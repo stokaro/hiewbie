@@ -346,7 +346,8 @@ screencast. The checks compare the module's output with values computed from
 generated inputs, check cancellation in the consent dialog and a second run in
 the same session, and check that the input file keeps its bytes. Elevate's run
 denies the Windows UAC prompt. SECTOR ran on a disposable test machine, with
-the owner's approval, as a standard user who cannot read raw drives.
+the owner's approval: as administrator it read sector 0 of drive C, and as a
+standard user Windows refused it the drive.
 
 ## Comparison with HIEW 8.63
 

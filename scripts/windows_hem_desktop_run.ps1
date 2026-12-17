@@ -20,6 +20,11 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 if ($LASTEXITCODE) { throw "the C# compiler failed with $LASTEXITCODE" }
 
 function Hash([string]$path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() }
+function Hex([byte[]]$bytes) { ($bytes | ForEach-Object { $_.ToString('x2') }) -join '' }
+function BytesHash([byte[]]$bytes) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { Hex $sha.ComputeHash($bytes) } finally { $sha.Dispose() }
+}
 
 # What the report says about the desktop.
 $version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -116,13 +121,36 @@ foreach ($scenario in $plan) {
 
     $written = @(Get-ChildItem -Recurse -File $folder | Where-Object {
             $before -notcontains $_.FullName -and $_.FullName -notlike "$settings\*" } | ForEach-Object {
-            [ordered]@{ file = $_.FullName.Substring($folder.Length + 1); size = $_.Length; sha256 = Hash $_.FullName }
+            $entry = [ordered]@{ file = $_.FullName.Substring($folder.Length + 1); size = $_.Length; sha256 = Hash $_.FullName }
+            if ($_.Length -gt 0 -and $_.Length -le 1MB) {
+                $bytes = [IO.File]::ReadAllBytes($_.FullName)
+                $entry.head = Hex $bytes[0..([Math]::Min(15, $bytes.Length - 1))]
+                $entry.tail = Hex $bytes[([Math]::Max(0, $bytes.Length - 2))..($bytes.Length - 1)]
+            }
+            $entry
         })
+    # A module that reads a device gets an independent read of the same
+    # device after the run, for the report to compare with.
+    $raw = $null
+    if ($scenario.raw_read) {
+        try {
+            $stream = New-Object IO.FileStream($scenario.raw_read, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+                [IO.FileShare]::ReadWrite)
+            try {
+                $buffer = New-Object byte[] 4096
+                $count = $stream.Read($buffer, 0, 4096)
+            } finally { $stream.Dispose() }
+            $raw = [ordered]@{ device = $scenario.raw_read; read = $count
+                sha256_512 = BytesHash $buffer[0..511]; sha256_4096 = BytesHash $buffer[0..($count - 1)] }
+        } catch { $raw = [ordered]@{ device = $scenario.raw_read; error = $_.Exception.Message } }
+    }
     [ordered]@{
         driver_exit = $run.ExitCode
         input_sha256_before = $inputBefore
         input_sha256 = Hash (Join-Path $folder $scenario.input)
         processes_left = $left.Count
+        elevated = $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        raw_reference = $raw
         written = $written
     } | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $result 'after.json')
     "$name`: driver $($run.ExitCode)"

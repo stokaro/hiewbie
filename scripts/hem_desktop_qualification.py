@@ -112,6 +112,9 @@ class Scenario:
     # A Python runtime that the run unpacks next to the editor: an MSI that
     # it unpacks with an administrative install, or an embeddable ZIP.
     python: str = ""
+    # A device that the runner reads after the run, for a module that reads
+    # one; the run needs an administrator.
+    raw_read: str = ""
     # Screenshots that the report shows: file, caption.
     shots: list[tuple[str, str]] = field(default_factory=list)
 
@@ -1408,13 +1411,9 @@ def elevate_plans(files: dict[str, bytes]) -> list[Scenario]:
 
 # What a module's report says about its status beyond the checks, when the
 # module could not do its work for a reason outside hiewbie.
-STATUS_NOTES = {
-    "sector": "hiewbie's part passed; the module's own work did not happen. Windows does not let a standard "
-              "user open a drive for reading, so SECTOR reported \"Error opening selected device C:\" and "
-              "read no sector. Reading one would need an administrator, which the qualification does not use.",
-}
+STATUS_NOTES: dict[str, str] = {}
 # Ledger status for a module whose checks passed but whose own work was blocked.
-LEDGER_STATUS = {"sector": "executed; the read was blocked by Windows"}
+LEDGER_STATUS: dict[str, str] = {}
 
 
 def sector_plans(files: dict[str, bytes]) -> list[Scenario]:
@@ -1455,9 +1454,47 @@ def sector_plans(files: dict[str, bytes]) -> list[Scenario]:
         Check("absent", "07-editor", "Extensions", "the editor is back after the second run"),
         Check("log", "", "helpers end: 0", "the helper of the second run ends too"),
         Check("unchanged", "data.bin", why="the open file stays as it was"),
-        Check("nothing_written", "", why="SECTOR wrote no sector file, since it could not read one"),
+        Check("nothing_written", "written files", why="SECTOR wrote no sector file, since it could not read one"),
     ]
-    return [Scenario(name="sector", module="SECTOR", evidence="sector", input="data.bin",
+    sector_file = "LogicalDrive_C_sect_00000_n_001"
+    admin_steps = begin("data.bin") + open_module(0, hem) + [
+        "sleep 400", "snap 01-consent", "keys Esc", "sleep 800", "snap 02-canceled", *state("canceled"),
+    ] + open_module(0, hem) + [
+        "keys F5", "wait 20 LogicalDrive", "sleep 400", "snap 03-menu", "keys Down Enter",
+        "wait 20 SECTOR:", "sleep 400", "snap 03-prompt", "keys Enter",
+        "wait 60 Created file", "sleep 400", "snap 04-created", "shot 04-created.png", "keys Enter",
+        "wait 60 drive to a file:", "sleep 600", "snap 04-review", "shot 04-review.png",
+        "ifsee HEM Esc", "sleep 600", "snap 05-catalog", "ifsee Extensions Esc", "sleep 600", "snap 05-editor",
+        *state("closed"),
+    ] + open_module(0, hem) + [
+        "keys F5", "wait 20 LogicalDrive", "sleep 400", "snap 06-menu", "keys Esc",
+        "wait 30 drive to a file:", "sleep 600", "snap 06-review",
+        "ifsee HEM Esc", "sleep 600", "snap 07-catalog", "ifsee Extensions Esc", "sleep 600", "snap 07-editor",
+        *state("end"), "keys Down", "sleep 400", "snap 08-down",
+    ] + FINISH
+    admin_checks = [
+        Check("screen", "01-consent", module, "the consent dialog shows the pinned SHA-256 of SECTOR.HEM"),
+        Check("absent", "02-canceled", "Run the HEM module", "Escape in the consent dialog cancels"),
+        Check("log", "", "helpers canceled: 0", "no helper runs after the cancel"),
+        Check("screen", "03-prompt", "Drive: C", "SECTOR asks for the drive, the first sector and the count"),
+        Check("screen", "04-created", f"Created file {sector_file}", "SECTOR names the file it wrote"),
+        Check("screen", "04-review", f"{name}: Completed", "hiewbie reports that the module completed"),
+        Check("absent", "04-review", "Error opening selected device", "Windows let the administrator open drive C"),
+        Check("sector_file", "written files", sector_file,
+              "SECTOR wrote sector 0 of drive C, byte for byte what an independent read gives"),
+        Check("boot_sector", "written files", sector_file, "the file is the NTFS boot sector of drive C"),
+        Check("absent", "05-editor", "Extensions", "the review and the catalog close"),
+        Check("log", "", "helpers closed: 0", "the helper ends with the module"),
+        Check("screen", "06-review", f"{name}: Failed: Aborted by", "a second run, canceled in SECTOR's menu"),
+        Check("log", "", "helpers end: 0", "the helper of the second run ends too"),
+        Check("unchanged", "data.bin", why="the open file stays as it was"),
+    ]
+    admin = Scenario(name="sector-admin", module="SECTOR", evidence="sector", input="data.bin",
+                     arguments=["--mode", "hex"], steps=admin_steps, checks=admin_checks, raw_read="\\\\.\\C:",
+                     summary="The same, run as administrator: SECTOR reads sector 0 of drive C into a file",
+                     shots=[("04-created.png", "SECTOR names the file it wrote"),
+                            ("04-review.png", "How the module ended as administrator")])
+    return [admin, Scenario(name="sector", module="SECTOR", evidence="sector", input="data.bin",
                      arguments=["--mode", "hex"], steps=steps, checks=checks,
                      summary="Logical drive C, sector 0, one sector, as a standard user on the test desktop",
                      shots=[("01-consent.png", "hiewbie asks for consent to run SECTOR"),
@@ -1673,7 +1710,7 @@ def kit(arguments: argparse.Namespace) -> None:
         (folder / "drive.txt").write_text("\r\n".join(scenario.steps) + "\r\n", encoding="utf-8")
         plan.append({"name": scenario.name, "input": scenario.input, "arguments": scenario.arguments,
                      "extra": [{"input": source, "name": name} for source, name in scenario.extra],
-                     "compile": scenario.compile, "python": scenario.python})
+                     "compile": scenario.compile, "python": scenario.python, "raw_read": scenario.raw_read})
     shutil.rmtree(output / "build")
     (output / "plan.json").write_text(json.dumps(plan, indent=1) + "\n")
     shutil.copyfile(DRIVER, output / DRIVER.name)
@@ -1736,7 +1773,25 @@ def evaluate(scenario: Scenario, out: Path, kit_inputs: dict[str, bytes]) -> lis
         elif check.kind == "nothing_written":
             written = after.get("written") or []
             passed = not written
-            observed = ", ".join(written) if written else "no file"
+            observed = ", ".join(entry["file"] for entry in written) if written else "no file"
+        elif check.kind == "sector_file":
+            # The module's file holds what an independent read of the same
+            # device gave: the first sector, or the first 4096 bytes.
+            raw = after.get("raw_reference") or {}
+            found = [entry for entry in after.get("written") or [] if entry["file"].startswith(check.text)]
+            entry = found[0] if len(found) == 1 else None
+            expected_hash = raw.get({512: "sha256_512", 4096: "sha256_4096"}.get(entry["size"] if entry else 0, ""))
+            passed = bool(entry and expected_hash and entry["sha256"] == expected_hash)
+            observed = (f"{entry['file']}, {entry['size']} bytes, SHA-256 {entry['sha256']}" if entry
+                        else ", ".join(e["file"] for e in after.get("written") or []) or "no file")
+            if not raw or raw.get("error"):
+                observed += f"; the reference read failed: {raw.get('error', 'not made')}"
+        elif check.kind == "boot_sector":
+            found = [entry for entry in after.get("written") or [] if entry["file"].startswith(check.text)]
+            head, tail = (found[0].get("head", ""), found[0].get("tail", "")) if found else ("", "")
+            oem = bytes.fromhex(head[6:22]).decode("latin-1") if len(head) >= 22 else ""
+            passed = oem == "NTFS    " and tail == "55aa"
+            observed = f"OEM ID {oem!r}, ends with {tail or 'nothing'}"
         else:
             raise SystemExit(f"unknown check {check.kind}")
         if check.kind == "near":
@@ -1746,6 +1801,11 @@ def evaluate(scenario: Scenario, out: Path, kit_inputs: dict[str, bytes]) -> lis
             shown = expected
         elif check.kind == "nothing_written":
             shown = "no file"
+        elif check.kind == "sector_file":
+            raw = after.get("raw_reference") or {}
+            shown = f"{check.text}*, the same bytes as a read of {raw.get('device', 'the device')}"
+        elif check.kind == "boot_sector":
+            shown = "OEM ID 'NTFS    ', ends with 55aa"
         else:
             shown = check.text
         results.append({"kind": check.kind, "where": check.where, "expected": shown, "why": check.why,
@@ -1882,6 +1942,8 @@ def reduce(arguments: argparse.Namespace) -> None:
                 "companions": [{"file": placed(name), "sha256": sha256((folder / placed(name)).read_bytes())}
                                for name in scenario.companions],
                 "python": scenario.python or None,
+                "elevated": after.get("elevated"),
+                "raw_reference": after.get("raw_reference"),
                 "input": input_record,
                 "extra_files": [{"file": name, "from": source, "sha256": sha256(kit_inputs[source]),
                                  "generator": INPUT_NOTES[source]} for source, name in scenario.extra],
@@ -1930,8 +1992,10 @@ MODULES_INFO = {
     "sector": (862, "SECTOR.HEM 1.00 (dosprog 0.000a)",
                "SECTOR reads sectors of a physical or logical drive into a file. F11 runs it after consent; "
                "it offers PhisicalDrive or LogicalDrive and then asks for the drive, the first sector and the "
-               "count. The run chose LogicalDrive, drive C, sector 0 and one sector, as a standard user on a "
-               "disposable test machine, which the owner allowed. hiewbie gives no warning about raw disk "
+               "count. Both runs chose LogicalDrive, drive C, sector 0 and one sector, on a disposable test "
+               "machine, which the owner allowed. As administrator, SECTOR wrote the sector to a file that "
+               "matches an independent read of the drive byte for byte. As a standard user, Windows refused "
+               "to open the drive and SECTOR reported its own error. hiewbie gives no warning about raw disk "
                "access and runs the module with the user's rights."),
     "mapandjump": (857, "Map and Jump 1.00",
                    "F11 runs Map and Jump. It shows the file as a map of 64-byte blocks; the arrows choose a "
@@ -2048,10 +2112,8 @@ def report(evidence: str, record: dict) -> str:
                   "isolated Windows container, not on a desktop (scenario `sector-logical`). Its menu offered "
                   "`PhisicalDrive` and `LogicalDrive`; with `LogicalDrive`, drive C, sector 0 and one sector, the "
                   "module returned -1, and the helper noted that data execution prevention was off because the "
-                  "module is not marked compatible with it. The desktop run shows the same path with the "
-                  "module's own message. A run as administrator, which would read the sector, was not made: it "
-                  "needs an administrator's consent on the test machine, and it would show the module's work, "
-                  "not more of hiewbie's.", ""]
+                  "module is not marked compatible with it. SECTOR also keeps its last answers in `sector.ini` "
+                  "next to the editor; the administrator run wrote that file as well.", ""]
     if evidence == "elevate":
         lines += ["An earlier run on the same desktop, at 13:41 on 2026-12-17, was not denied: an administrator's "
                   "credentials were entered in both prompts. Windows then started two copies of `hiewbie.exe` "
@@ -2067,6 +2129,14 @@ def report(evidence: str, record: dict) -> str:
                   "expected values below follow that.", ""]
     for scenario in record["scenarios"]:
         lines += [f"## {scenario['name']}: {scenario['status']}", "", scenario["summary"] + ".", ""]
+        if scenario.get("elevated"):
+            lines += ["This scenario ran as administrator: the runner, the editor and the helper were started "
+                      "from a PowerShell window that the desktop's owner opened as administrator.", ""]
+        raw = scenario.get("raw_reference")
+        if raw and not raw.get("error"):
+            lines += [f"After the run, the runner read the first {raw['read']} bytes of `{raw['device']}` itself: "
+                      f"SHA-256 `{raw['sha256_512']}` for the first 512. The sector's bytes are not part of "
+                      "this record.", ""]
         item = scenario["input"]
         source = (f"compiled on the desktop from `{item['compiled_from']['file']}`" if "compiled_from" in item
                   else f"{item.get('size')} bytes")

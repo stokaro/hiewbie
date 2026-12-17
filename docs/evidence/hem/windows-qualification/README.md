@@ -25,6 +25,6 @@ Status words: **passed** means the module was executed and every check against v
 | [#859](https://github.com/stokaro/hiewbie/issues/859) | HiewLua 1.02 | passed, through CalcLuator and TempLuator |  | [calcluator](calcluator/README.md), [templuator](templuator/README.md) |
 | [#860](https://github.com/stokaro/hiewbie/issues/860) | pyhiew 0.30 (Python Hiew 0.01) and 0.5.1 (Python Hiew 0.05) | passed | 3 of 3 | [pyhiew](pyhiew/README.md) |
 | [#861](https://github.com/stokaro/hiewbie/issues/861) | Elevate 1.03 | passed | 1 of 1 | [elevate](elevate/README.md) |
-| [#862](https://github.com/stokaro/hiewbie/issues/862) | SECTOR.HEM 1.00 (dosprog 0.000a) | executed; the read was blocked by Windows | 1 of 1 | [sector](sector/README.md) |
+| [#862](https://github.com/stokaro/hiewbie/issues/862) | SECTOR.HEM 1.00 (dosprog 0.000a) | passed | 2 of 2 | [sector](sector/README.md) |
 
 Every run uses fresh configuration folders, so each module asks for consent. Escape in the consent dialog is the cancellation that every main scenario checks; the main scenarios also run the module a second time in the same session and check that keys work afterward.
