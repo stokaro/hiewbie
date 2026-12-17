@@ -1,13 +1,16 @@
-# CPU encoding catalog v1
+# CPU encoding catalog v2
 
 [Issue #181](https://github.com/stokaro/hiewbie/issues/181) adds an optional
-interpretation to Decode under ISA-010. The selected CPU describes the file.
+interpretation to Decode under ISA-010. Version 2 adds AMD profiles from
+[issue #741](https://github.com/stokaro/hiewbie/issues/741). The selected CPU describes the file.
 The editor never queries the host CPU or executes the inspected instructions.
 
 ## Selecting a profile
 
 Open the decoder picker with Shift+F1 or Ctrl+A. Press C to cycle the x86
-CPU setting. It changes immediately, like the ARM revision setting. Esc keeps
+CPU setting through Intel x87, Intel 90672, AMD x87, AMD 800F12, strict and
+off. It changes immediately, like the ARM revision setting. Another AMD
+signature selected at startup or by a recording moves on to strict. Esc keeps
 the current architecture. Enter applies the highlighted architecture, which
 starts on Auto. For example, C then 1 then Enter selects Intel x87 with
 16-bit Decode from the default settings. The browser has an **x86 CPU**
@@ -19,10 +22,23 @@ selector in **Executable inspection**. A recording carries the setting as
 | Off (default) | Keep the current HIEW 8.63 or portable decoding policy. No CPU claims or extra comments. |
 | `intel-x87` | Apply Intel's compatibility descriptions below. No particular family, model or stepping is asserted. |
 | `intel-90672` | Inspect only findings qualified for Intel family 06h, model 97h, stepping 2, signature 00090672h. Leave the reserved register forms unknown. |
+| `amd-x87` | Apply AMD's opcode map below. No particular family, model or stepping is asserted. |
+| `amd-SIGNATURE` | Apply `amd-x87` plus the findings qualified for one AMD processor signature, such as `amd-800f12`. Other signatures get no model-specific note. |
 | `x86-strict` | Treat just the cataloged reserved forms as unknown. This is a conservative reading of the opcode map, not a validator for the rest of the ISA. |
 
+An AMD signature is the CPUID Fn0000_0001_EAX value in hexadecimal, or
+`amd-fFAMILY-mMODEL-sSTEPPING` with the displayed values in hexadecimal.
+`amd-f17-m01-s2` and `amd-00800F12` both select `amd-800f12`, which is the
+form shown and recorded. Following [24594 Rev 3.39, §E.3.2](https://docs.amd.com/api/khub/documents/BqEoC2FadIAgbrUdEzDJIg/content),
+the family is BaseFamily plus ExtFamily and the model is ExtModel:BaseModel
+when BaseFamily is Fh. Below Fh both extended fields are reserved, so
+`amd-10582` is rejected and so is a value with bits 31:28 or 15:12 set.
+Families run up to 10Eh. The selection describes the inspected code. It
+is never inferred from the file's machine type or the host CPU, and an
+Intel signature is not accepted in this form.
 The choice stays dormant outside x86. Use the same names with `--cpu` in
-interactive or headless inspection. To compare profiles on generated input,
+interactive or headless inspection. The browser selector lists the picker
+profiles and adds any other AMD signature that a command selects. To compare profiles on generated input,
 run these commands after building the CLI.
 
 ```sh
@@ -30,12 +46,20 @@ python3 -c 'from pathlib import Path; Path("x87.bin").write_bytes(bytes.fromhex(
 target/debug/hiewbie --disassemble --raw --arch x86-16 --cpu intel-x87 x87.bin
 target/debug/hiewbie --disassemble --raw --arch x86-16 --cpu intel-90672 x87.bin
 target/debug/hiewbie --disassemble --raw --arch x86-16 --cpu x86-strict x87.bin
+python3 -c 'from pathlib import Path; Path("amd.bin").write_bytes(bytes.fromhex("DFC3 DAC1 DBF1 DBC8"))'
+target/debug/hiewbie --disassemble --raw --arch x86-32 --cpu amd-x87 amd.bin
+target/debug/hiewbie --disassemble --raw --arch x86-32 --cpu amd-f17-m01-s2 amd.bin
+target/debug/hiewbie --disassemble --raw --arch x86-32 --cpu amd-830f10 amd.bin
 ```
 
 With `intel-x87`, the first row reads `ffreep st(3) ; Intel free + pop`.
 With either conservative interpretation it reads `db 0xdf, 0xc3 ; reserved x87`.
 The next row starts at offset 2 in every case. Only the model-specific
 profile adds `; real/v86 FDP risk` to the store at offset 4.
+
+Every AMD profile reads `DF C3` as `db 0xdf, 0xc3 ; AMD reserved x87`.
+Only `amd-800f12` adds `; FCOMI/FCMOV risk` to the two FCMOV rows. The
+Rome-B0 signature `830f10` is documented as unaffected and shows no note.
 
 ## Evidence and matching rules
 
@@ -76,6 +100,66 @@ are display names chosen for this decoder.
 | X87-XCH | DD C8–CF, DF C8–CF | `fxch st(i)` as D9 C8–CF | Intel reserved alias |
 | X87-STP | DF D0–D7, DF D8–DF | `fstp st(i)` as DD D8–DF | Intel reserved alias |
 
+### AMD opcode map
+
+**Map** — AMD [AMD64 Architecture Programmer's Manual Vol. 3, 24594 Rev 3.39,
+October 2026, Appendix A, Table A-15 "x87 Opcodes and ModRM Extensions"](https://docs.amd.com/api/khub/documents/BqEoC2FadIAgbrUdEzDJIg/content),
+printed pages 548 and 551–554. Every cell in the table above is marked
+**reserved**. Section A.1.3 says reserved and invalid cells "have
+implementation-specific functions", which can include #UD. The August 2002
+Rev 3.02, Table A-10, shows the same cells. Vol. 5 (26569 Rev 3.16,
+November 2021) lists only the canonical encodings: FFREE `DD C0+i`, FCOM
+`D8 D0+i`, FXCH `D9 C8+i` and FSTP `DD D8+i`.
+
+Under `amd-x87` and every `amd-SIGNATURE`, entry **AMD-X87** turns each of
+the 72 pairs into `Unknown` with `; AMD reserved x87`, in all three decode
+widths. AMD gives no mode or prefix rule for these cells, so prefixed forms
+read `; unverified prefix` as they do for Intel. No Intel alias or erratum
+is applied to an AMD profile, and no AMD note appears under an Intel,
+strict or unspecified profile.
+
+| Cells | Intel (`intel-x87`) | AMD (24594 Rev 3.39) | Older AMD evidence |
+| --- | --- | --- | --- |
+| DF C0–C7 | FFREEP | reserved (p. 554) | FFREEP in 22007J, below |
+| D9 D8–DF | FSTPNCE | reserved (p. 548) | none found |
+| DC D0–D7 | FCOM alias | reserved (p. 551) | none found |
+| DC D8–DF | FCOMP alias | reserved (p. 551) | none found |
+| DE D0–D7 | FCOMP alias | reserved (p. 553) | none found |
+| DD C8–CF | FXCH alias | reserved (p. 552) | none found |
+| DF C8–CF | FXCH alias | reserved (p. 554) | none found |
+| DF D0–D7 | FSTP alias | reserved (p. 554) | none found |
+| DF D8–DF | FSTP alias | reserved (p. 554) | none found |
+
+The AMD Athlon Processor x86 Code Optimization Guide, 22007J, August 2001,
+documents `FFREEP ST(i)` as `DF C0+i` (printed pages 154 and 295) and calls
+it supported by all 32-bit x86 processors. The only copy found is a
+mirror, and the current map marks the cells reserved. The catalog therefore
+does not assert FFREEP for AMD. A family-specific profile would need its
+own evidence.
+
+### AMD erratum 1049
+
+**Revision guide** — [AMD Family 17h Models 00h–0Fh, 55449 Rev 1.21, August 2023](https://docs.amd.com/api/khub/documents/abOrVU_gcO7ZsC3qDF4uNQ/content),
+erratum 1049 "FCMOV Instruction May Not Execute Correctly" on printed page 47.
+Table 10 marks signatures `00800F11h` (ZP-B1), `00800F12h` (ZP-B2) and
+`00800F82h` (PiR-B2), and the guide says no fix is planned. An FCMOV can
+yield incorrect data after an FCOMI and a non-FP instruction that modifies
+RFLAGS, under internal timing conditions. The workaround is an MSR setting
+that system software may apply.
+
+Entry **AMD-1049** adds `; FCOMI/FCMOV risk` to unprefixed register FCMOV
+rows, `DA C0–DF` and `DB C0–DF`, in all decode widths, for exactly those
+three signatures. Static inspection cannot see the earlier instructions on
+every path, the timing or the MSR, so the note states a risk. The row text,
+status, length and next boundary stay unchanged. Memory forms of `DA` and
+`DB`, FCOMI itself and prefixed FCMOV rows get no note.
+
+The [Family 17h Models 30h–3Fh guide, 56323 Rev 1.03, February 2026](https://docs.amd.com/api/khub/documents/V2_PYRjhtUCkuQy_LbO5Zg/content)
+does not list 1049 for Rome-B0, `00830F10h`. Its note says that errata that
+do not affect the family do not appear, so `amd-830f10` is the documented
+unaffected boundary. Signatures absent from both guides, such as
+`00800F10h` or `00800F13h`, are unknown and receive no note.
+
 A decoded prefix on one of these forms makes the interpretation unverified.
 With a CPU profile selected the full decoded span becomes `Unknown` with
 `; unverified prefix`. A preexisting rejection, truncated instruction, data
@@ -115,8 +199,15 @@ viewport can clip a long line. No instruction acquires a target from a note.
 
 - [Generated register and memory tests](../crates/hiewbie-core/src/instructions/tests.rs)
   cover all 72 register byte pairs, both decoder policies, three widths,
-  three explicit profiles, prefixes, neighboring opcodes, truncation,
-  false matches in immediates, ADL001 and the next aligned reference.
+  six explicit profiles, prefixes, neighboring opcodes, truncation,
+  false matches in immediates, ADL001, AMD-1049 and the next aligned
+  reference. AMD-1049 tests cover every register FCMOV, adjacent FCOMI,
+  FUCOMPP and memory forms, a prefix, a short final byte, the three
+  affected signatures, Rome-B0 and unknown neighboring steppings.
+  [Profile parsing tests](../crates/hiewbie-core/src/instructions/cpu.rs)
+  cover extended family and model fields, reserved bits, round trips and
+  invalid selectors. A recording keeps a signature that the picker does not
+  offer.
 - [Editor tests](../crates/hiewbie-core/src/analysis_tests.rs) cover stale
   searches, edits and Undo. The [CLI](../crates/hiewbie/tests/analysis_cli.rs),
   [printed selections](../crates/hiewbie/tests/block_export.rs),
@@ -133,11 +224,28 @@ viewport can clip a long line. No instruction acquires a target from a note.
 Check prefixed aliases, individual Intel generations, older coprocessors,
 additional Alder Lake signatures and other product updates before expanding
 the table. For example, an unlisted stepping remains unqualified even when
-its product line appears in a summary. Review [AMD revision guide 57926,
-family 19h models A0h–AFh](https://docs.amd.com/v/u/en-US/57926-PUB_1.05)
-and applicable AMD opcode maps separately. No AMD alias or erratum has
-been established here. Preserve independent evidence levels for any future
-hardware or emulator measurements.
+its product line appears in a summary. Preserve independent evidence levels
+for any future hardware or emulator measurements. No hardware or emulator
+result is recorded for any entry.
+
+AMD questions that remain open:
+
+- **FFREEP on AMD.** Only the 2001 Athlon guide documents it. Qualifying it
+  for a family needs an AMD-hosted source or a recorded hardware run.
+- **FXSAVE and FXRSTOR error pointers.** Vol. 5 26569 Rev 3.16 says both
+  skip FIP, FDP and FOP unless FSW.ES is set. Vol. 2 24593 Rev 3.46,
+  §11.5.10, ties the behavior to CPUID Fn8000_0008_EBX[2] (RstrFpErrPtrs),
+  which the Family 17h Model 31h and Family 19h Model A0h references report
+  as set. A note needs the bit for each family, which is not established.
+- **Erratum 695**, Family 15h Models 00h–0Fh (48063 Rev 3.24), affects
+  FNSAVE and FSAVE after a limit fault on `00600F12h` and `00600F20h`. It
+  has the same conditional shape as ADL001 and is a candidate for the next
+  version.
+- **Erratum 315** (Family 10h, 41322) and **erratum 166** (Family 0Fh, 25759)
+  need a nearby mode switch or only cost performance. **Erratum 1386**
+  depends on XSAVES runtime state. None is suitable for a static note.
+- The revision guides for Family 15h Models 10h–7Fh, Family 19h and
+  Family 1Ah models not listed above have not been reviewed for x87 errata.
 
 Other ISA work uses separate profile keys and evidence. See [AArch64 #732](https://github.com/stokaro/hiewbie/issues/732),
 [A32/Thumb #733](https://github.com/stokaro/hiewbie/issues/733),

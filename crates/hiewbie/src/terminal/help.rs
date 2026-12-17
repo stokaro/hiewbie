@@ -2095,7 +2095,10 @@ const LINEAR_IMPORT_RECORD: &[Entry] = &[key("R", "Go to the exact module record
 
 const DECODER: &[Entry] = &[
     key("0–7 / Arrows", "Select an instruction decoder"),
-    key("C", "Cycle x86 CPU notes: Intel x87, 90672, strict, off"),
+    key(
+        "C",
+        "Cycle x86 CPU notes: Intel, 90672, AMD, 800F12, strict, off",
+    ),
     key("Enter", "Apply the decoder and open Code"),
     key("L / B / E", "Select little, big, or inferred byte order"),
     key("R", "Toggle raw addressing"),

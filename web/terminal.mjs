@@ -3250,7 +3250,8 @@ function showAnalysis(request = true) {
     cpu.setAttribute("aria-label", "x86 CPU profile");
     for (const [value, label] of [
         ["", "Backend default"], ["intel-x87", "Intel x87 compatibility"],
-        ["intel-90672", "Intel 90672"], ["x86-strict", "Strict reserved encodings"],
+        ["intel-90672", "Intel 90672"], ["amd-x87", "AMD x87 opcode map"],
+        ["amd-800f12", "AMD 800F12"], ["x86-strict", "Strict reserved encodings"],
     ]) cpu.append(new Option(label, value));
     const cpuLabel = document.createElement("label");
     cpuLabel.append("x86 CPU", cpu);
@@ -3395,7 +3396,12 @@ function renderAnalysis(analysis) {
             false, slice.selected)));
     panel.slices.hidden = analysis.slices.length === 0;
     panel.profile.value = analysis.profile_mode ?? "";
-    panel.cpu.value = analysis.cpu_profile ?? "";
+    const cpuProfile = analysis.cpu_profile ?? "";
+    // A recording or the command palette can name any valid AMD signature.
+    if (![...panel.cpu.options].some((option) => option.value === cpuProfile)) {
+        panel.cpu.append(new Option(`AMD ${cpuProfile.slice(4).toUpperCase()}`, cpuProfile));
+    }
+    panel.cpu.value = cpuProfile;
     panel.revision.value = analysis.arm_revision ?? "";
     panel.endian.value = analysis.instruction_order ?? "";
     panel.recordPage.textContent = analysis.record_pages

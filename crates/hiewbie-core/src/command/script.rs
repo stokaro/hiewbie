@@ -571,7 +571,8 @@ mod tests {
             Command::SetRawBase(VirtualAddress::new(0x1000)),
             Command::SetDecodeMode(Some(DecodeMode::Arm)),
             Command::SetArmRevision(Some(ArmRevision::V6T2)),
-            Command::SetCpuProfile(Some(crate::instructions::CpuProfile::IntelX87)),
+            // A signature outside the picker survives the recording.
+            Command::SetCpuProfile(Some("amd-f17-m31-s0".parse().unwrap())),
             Command::SetEndian(Some(Endian::Big)),
             Command::SetDisplayBase(DisplayBaseRequest::Subtract(0x10)),
             Command::SetMode(ViewMode::Code),
@@ -614,9 +615,10 @@ mod tests {
         assert_eq!(replay.decode_mode_override(), Some(DecodeMode::Arm));
         assert_eq!(replay.arm_revision_override(), Some(ArmRevision::V6T2));
         assert_eq!(
-            replay.cpu_profile_override(),
-            Some(crate::instructions::CpuProfile::IntelX87)
+            replay.cpu_profile_override().map(|cpu| cpu.to_string()),
+            Some("amd-830f10".to_owned())
         );
+        assert!(String::from_utf8_lossy(&encoded).contains(r#""profile":"amd-830f10""#));
         assert_eq!(replay.decode_context().cpu, None);
         assert_eq!(replay.endian_override(), Some(Endian::Big));
         assert_eq!(replay.decode_context().base, VirtualAddress::new(0x1000));

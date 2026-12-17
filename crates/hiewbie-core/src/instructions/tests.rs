@@ -1925,6 +1925,9 @@ fn cpu_catalog_x87_register_fields_and_reserved_profiles() {
                     for cpu in [
                         CpuProfile::IntelX87,
                         CpuProfile::Intel90672,
+                        CpuProfile::AmdX87,
+                        CpuProfile::AMD_PICKER,
+                        "amd-830f10".parse().unwrap(),
                         CpuProfile::X86Strict,
                     ] {
                         let profile = InstructionProfile {
@@ -1933,14 +1936,20 @@ fn cpu_catalog_x87_register_fields_and_reserved_profiles() {
                         };
                         let row =
                             decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+                        let amd = matches!(cpu, CpuProfile::AmdX87 | CpuProfile::Amd(_));
                         assert_eq!(row.bytes(), baseline.bytes());
                         assert_eq!(row.length, 2);
                         assert_eq!(row.address, address);
                         assert!(row.direct_branch.is_none() && row.address_operand.is_none());
                         assert!(row.x86_far_branch.is_none() && !row.indirect_branch);
                         let note = row.cpu_note.unwrap();
-                        assert_eq!(note.entry, entry);
-                        if cpu == CpuProfile::IntelX87 {
+                        assert_eq!(note.entry, if amd { "AMD-X87" } else { entry });
+                        if amd {
+                            // 24594 Table A-15 marks all 72 cells reserved.
+                            assert_eq!(row.status, DecodeStatus::Unknown);
+                            assert_eq!(row.text, format!("db 0x{escape:02x}, 0x{:02x}", base + i));
+                            assert_eq!(note.comment, "AMD reserved x87");
+                        } else if cpu == CpuProfile::IntelX87 {
                             assert_eq!(row.status, DecodeStatus::Decoded);
                             assert_eq!(row.text, format!("{mnemonic} st({i})"));
                             assert_eq!(note.comment, comment);
@@ -1978,49 +1987,133 @@ fn cpu_catalog_preserves_recovery_and_never_matches_an_immediate_suffix() {
                 arm_revision: None,
             };
             let address = VirtualAddress::new(0);
-            let cpu = InstructionProfile {
-                cpu: Some(CpuProfile::IntelX87),
-                ..profile
-            };
-            for bytes in [
-                &[0xdf][..],
-                &[0x66, 0xdf],
-                &[0xd9, 0xd7],
-                &[0xd9, 0xe0],
-                &[0xdd, 0xc7],
-                &[0xdf, 0xe0],
-                &[0xd8, 0xd0],
-                &[0xd9, 0xc9],
-                &[0xdd, 0xdf],
-                &[0xf0, 0xdf, 0xc1],
-                &[0xc2, 0xdf, 0xc1],
-                &[0xd0, 0xc8],
+            for selected in [
+                CpuProfile::IntelX87,
+                CpuProfile::AmdX87,
+                CpuProfile::AMD_PICKER,
             ] {
-                let plain = decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
-                let qualified = decode_in_profile(bytes, address, cpu, Endian::Little).unwrap();
-                assert_eq!(qualified, plain, "{mode} {bytes:x?}");
-            }
-            let prefixed = [0x66, 0xdf, 0xc1, 0x90];
-            let row = decode_in_profile(&prefixed, address, cpu, Endian::Little).unwrap();
-            assert_eq!(row.bytes(), &prefixed[..3]);
-            assert_eq!(row.status, DecodeStatus::Unknown);
-            assert_eq!(row.cpu_note.unwrap().comment, "unverified prefix");
-            assert!(row.direct_branch.is_none() && row.address_operand.is_none());
-            // 48 is a REX prefix only in long mode, otherwise a separate DEC.
-            let rex = [0x48, 0xdf, 0xc3];
-            let row = decode_in_profile(&rex, address, cpu, Endian::Little).unwrap();
-            if mode == DecodeMode::X86_64 {
-                assert_eq!(row.bytes(), &rex);
+                let cpu = InstructionProfile {
+                    cpu: Some(selected),
+                    ..profile
+                };
+                for bytes in [
+                    &[0xdf][..],
+                    &[0x66, 0xdf],
+                    &[0xd9, 0xd7],
+                    &[0xd9, 0xe0],
+                    &[0xdd, 0xc7],
+                    &[0xdf, 0xe0],
+                    &[0xd8, 0xd0],
+                    &[0xd9, 0xc9],
+                    &[0xdd, 0xdf],
+                    &[0xf0, 0xdf, 0xc1],
+                    &[0xc2, 0xdf, 0xc1],
+                    &[0xd0, 0xc8],
+                ] {
+                    let plain = decode_in_profile(bytes, address, profile, Endian::Little).unwrap();
+                    let qualified = decode_in_profile(bytes, address, cpu, Endian::Little).unwrap();
+                    assert_eq!(qualified, plain, "{mode} {bytes:x?}");
+                }
+                let prefixed = [0x66, 0xdf, 0xc1, 0x90];
+                let row = decode_in_profile(&prefixed, address, cpu, Endian::Little).unwrap();
+                assert_eq!(row.bytes(), &prefixed[..3]);
                 assert_eq!(row.status, DecodeStatus::Unknown);
                 assert_eq!(row.cpu_note.unwrap().comment, "unverified prefix");
-            } else {
-                assert_eq!(row.bytes(), &rex[..1]);
-                assert!(row.cpu_note.is_none());
+                assert!(row.direct_branch.is_none() && row.address_operand.is_none());
+                // 48 is a REX prefix only in long mode, otherwise a separate DEC.
+                let rex = [0x48, 0xdf, 0xc3];
+                let row = decode_in_profile(&rex, address, cpu, Endian::Little).unwrap();
+                if mode == DecodeMode::X86_64 {
+                    assert_eq!(row.bytes(), &rex);
+                    assert_eq!(row.status, DecodeStatus::Unknown);
+                    assert_eq!(row.cpu_note.unwrap().comment, "unverified prefix");
+                } else {
+                    assert_eq!(row.bytes(), &rex[..1]);
+                    assert!(row.cpu_note.is_none());
+                }
+                let big = decode_in_profile(&prefixed, address, cpu, Endian::Big).unwrap();
+                assert_eq!(big.status, DecodeStatus::Unsupported);
+                assert_eq!(big.bytes(), &[0x66]);
+                assert!(big.cpu_note.is_none());
             }
-            let big = decode_in_profile(&prefixed, address, cpu, Endian::Big).unwrap();
-            assert_eq!(big.status, DecodeStatus::Unsupported);
-            assert_eq!(big.bytes(), &[0x66]);
-            assert!(big.cpu_note.is_none());
+        }
+    }
+}
+
+#[test]
+fn cpu_catalog_amd_1049_marks_register_fcmov_only_for_listed_signatures() {
+    let address = VirtualAddress::new(0x2000);
+    let affected = ["amd-800f11", "amd-800f12", "amd-800f82", "amd-f17-m08-s2"];
+    // Rome-B0 is documented as unaffected. The others are not in 55449.
+    let unaffected = [
+        "amd-830f10",
+        "amd-800f10",
+        "amd-800f13",
+        "amd-800f81",
+        "amd-810f12",
+        "amd-a00f12",
+        "amd-x87",
+        "intel-x87",
+        "intel-90672",
+        "x86-strict",
+    ];
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        for hiew_x86 in [false, true] {
+            let profile = InstructionProfile {
+                mode,
+                hiew_x86,
+                cpu: None,
+                arm_revision: None,
+            };
+            let mut cases: Vec<(Vec<u8>, bool)> = Vec::new();
+            for escape in [0xda_u8, 0xdb] {
+                for modrm in 0xc0_u8..=0xdf {
+                    cases.push((vec![escape, modrm, 0xeb, 0x00], true));
+                }
+                // Neighbors: FUCOMPP, FCOMI and FUCOMI, FNCLEX, memory forms.
+                for modrm in [0xe0_u8, 0xe9, 0xe8, 0xf0, 0xbf, 0x01] {
+                    cases.push((vec![escape, modrm, 0xeb, 0x00, 0x00, 0x00], false));
+                }
+                // A prefixed register form, a short final byte and a data immediate.
+                cases.push((vec![0x66, escape, 0xc1, 0x90], false));
+                cases.push((vec![escape], false));
+                cases.push((vec![0xb8, escape, 0xc1, 0x90, 0x90], false));
+            }
+            for (bytes, applies) in cases {
+                let plain = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+                for (names, expected) in [(&affected[..], applies), (&unaffected[..], false)] {
+                    for name in names {
+                        let cpu: CpuProfile = name.parse().unwrap();
+                        let mut row = decode_in_profile(
+                            &bytes,
+                            address,
+                            InstructionProfile {
+                                cpu: Some(cpu),
+                                ..profile
+                            },
+                            Endian::Little,
+                        )
+                        .unwrap();
+                        let note = row.cpu_note.take();
+                        assert_eq!(
+                            note,
+                            expected.then_some(CpuNote {
+                                entry: "AMD-1049",
+                                comment: "FCOMI/FCMOV risk",
+                            }),
+                            "{mode} {name} {bytes:x?}"
+                        );
+                        if note.is_some() || plain.cpu_note.is_none() {
+                            // The note never changes the row or its boundary.
+                            assert_eq!(row, plain, "{mode} {name} {bytes:x?}");
+                        }
+                    }
+                }
+                if applies {
+                    assert_eq!(plain.length, 2);
+                    assert!(plain.text.starts_with("fcmov"), "{}", plain.text);
+                }
+            }
         }
     }
 }

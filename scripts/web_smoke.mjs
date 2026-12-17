@@ -1028,7 +1028,7 @@ try {
     assert.equal(await evaluate('document.querySelector("#popup").hidden'), true);
 
     const cpuFixture = join(directory, "x87.bin");
-    const cpuBytes = Buffer.from("DFC3DDC9D930EB00C3DF", "hex");
+    const cpuBytes = Buffer.from("DFC3DDC9D930EB00C3DAC1DF", "hex");
     await writeFile(cpuFixture, cpuBytes);
     await selectFile("#file", cpuFixture);
     const bookmarkPanel = async () => {
@@ -1101,13 +1101,31 @@ try {
         return viewport.includes("db 0xdf, 0xc3 ; reserved x87")
             && viewport.includes(" ; real/v86 FDP risk") && !viewport.includes("ffreep");
     });
+    await runNamed("analysis.set-cpu-profile", '{"profile":"amd-800f12"}');
+    await poll("AMD 1049 note", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("db 0xdf, 0xc3 ; AMD reserved x87")
+            && viewport.includes(" ; FCOMI/FCMOV risk") && !viewport.includes("FDP risk");
+    });
+    await runNamed("analysis.set-cpu-profile", '{"profile":"amd-f17-m31-s0"}');
+    await poll("unaffected AMD signature", async () => {
+        const viewport = await text("#viewport");
+        return viewport.includes("AMD reserved x87") && !viewport.includes("FCMOV risk");
+    });
+    await click("#shell-analysis");
+    await poll("signature outside the picker", async () => await evaluate(`(() => {
+        const profile = document.querySelector('select[aria-label="x86 CPU profile"]');
+        return profile?.value === "amd-830f10"
+            && profile.selectedOptions[0].textContent === "AMD 830F10";
+    })()`));
+    await dismissPanels();
     await runNamed("analysis.set-cpu-profile", '{"profile":null}');
     await poll("default x87 profile", async () => {
         const viewport = await text("#viewport");
         return viewport.includes("ffreep") && !viewport.includes("FDP risk");
     });
     assert.deepEqual(await readFile(cpuFixture), cpuBytes);
-    console.log("PASS: Chromium selected CPU profiles and rendered x87 aliases, reserved bytes and the conditional FDP note.");
+    console.log("PASS: Chromium selected Intel and AMD CPU profiles and rendered x87 aliases, reserved bytes and the conditional FDP and FCMOV notes.");
 
     const keyboardFixture = join(directory, "keyboard.bin");
     const keyboardOriginal = Buffer.from("ABCDEF");

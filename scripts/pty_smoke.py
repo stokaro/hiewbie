@@ -10483,7 +10483,7 @@ def arm_thumb_mode_exchange(binary: Path, directory: Path) -> None:
 def x87_cpu_profile(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "cpu.bin"
-    data = bytes.fromhex("DFC3 D930 EB00 C3 DF")
+    data = bytes.fromhex("DFC3 D930 EB00 C3 DAC1 DF")
     path.write_bytes(data)
     mtime = path.stat().st_mtime_ns
     with PtySession(binary, path, "Decode CPU profiles",
@@ -10499,6 +10499,9 @@ def x87_cpu_profile(binary: Path, directory: Path) -> None:
         session.send(b"\x01c1\r", "Select Alder Lake with x86-16")
         session.wait_for_screen(" ; real/v86 FDP risk", "Missing conditional store note")
         session.wait_for_screen("db 0xdf, 0xc3 ; reserved x87", "Unverified meaning leaked")
+        session.send(b"\x01cc1\r", "Select AMD 800F12 with x86-16")
+        session.wait_for_screen("db 0xdf, 0xc3 ; AMD reserved x87", "Missing AMD reserved note")
+        session.wait_for_screen(" ; FCOMI/FCMOV risk", "Missing conditional FCMOV note")
         session.send(ESC, "Exit without editing", expect_exit=True)
         session.finish()
         session.expect_file(data, mtime_ns=mtime)

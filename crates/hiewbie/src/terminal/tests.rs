@@ -8765,7 +8765,7 @@ fn decode_x87_wait_rows_match_observed_instruction_cells() {
 
 #[test]
 fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
-    let original = [0xdf, 0xc3, 0xdd, 0xc9, 0xeb, 0x00, 0xc3];
+    let original = [0xdf, 0xc3, 0xdd, 0xc9, 0xeb, 0x00, 0xc3, 0xda, 0xc1];
     let mut app = ui(&original);
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Enter);
@@ -8792,13 +8792,25 @@ fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
     key(&mut app, KeyCode::Char('1'));
     assert_eq!(app.editor.cursor().get(), 6);
     key(&mut app, KeyCode::Char('0'));
-    control(&mut app, KeyCode::Char('a'));
-    key(&mut app, KeyCode::Char('c'));
-    key(&mut app, KeyCode::Char('c'));
-    key(&mut app, KeyCode::Enter);
-    app.dispatch(Command::Goto(FileOffset::new(0)));
-    let strict = screen(&mut app, 80, 25);
-    assert!(strict.contains("db 0xdf, 0xc3 ; reserved x87"), "{strict}");
+    for (profile, reserved, risk) in [
+        ("intel-90672", "db 0xdf, 0xc3 ; reserved x87", false),
+        ("amd-x87", "db 0xdf, 0xc3 ; AMD reserved x87", false),
+        ("amd-800f12", "db 0xdf, 0xc3 ; AMD reserved x87", true),
+        ("x86-strict", "db 0xdf, 0xc3 ; reserved x87", false),
+    ] {
+        control(&mut app, KeyCode::Char('a'));
+        key(&mut app, KeyCode::Char('c'));
+        let picker = screen(&mut app, 80, 25);
+        assert!(
+            picker.contains(&format!("C x86 CPU: {profile}")),
+            "{picker}"
+        );
+        key(&mut app, KeyCode::Enter);
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        let rows = screen(&mut app, 80, 25);
+        assert!(rows.contains(reserved), "{rows}");
+        assert_eq!(rows.contains(" ; FCOMI/FCMOV risk"), risk, "{rows}");
+    }
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('c'));
     key(&mut app, KeyCode::Enter);
