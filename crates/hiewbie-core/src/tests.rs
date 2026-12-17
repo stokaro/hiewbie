@@ -1029,6 +1029,7 @@ fn every_command() -> Vec<Command> {
         Command::SelectSlice(0),
         Command::SetDecodeMode(None),
         Command::SetAddressMap(crate::address_map::MapChoice::Auto),
+        Command::SetFormatView(crate::format_view::ViewChoice::Auto),
         Command::SelectBank { slot: 0, bank: 1 },
         Command::SetCpuProfile(Some(crate::instructions::CpuProfile::IntelX87)),
         Command::SetArmRevision(Some(crate::instructions::ArmRevision::V6)),
