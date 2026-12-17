@@ -178,6 +178,21 @@ Both layouts have ten eight-cell slots at 80 columns. Approval covers the
 shared wide bar and matching click boundaries, including PE and NES.
 Color, availability and command labels remain separate decisions.
 
+## DEC-01
+
+**Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=decoder@1`, such as
+[`chip8-decoder`](../examples/plugins/chip8-decoder/README.md), and press
+Ctrl+A or Shift+F1 in Hex at 80×25. HIEW 8.63 has no decoders from
+extensions, so its picker and the Code title show only built-in
+architectures. The candidate adds one row per extension decoder after the
+built-in rows, as `<key>  <plugin>.<decoder> [<name>, extension]`, and the
+Code title shows the first four characters of the decoder id in upper case,
+such as `CHIP`. C on such a row cycles the plugin's profiles, and the CPU
+field shows the profile name instead of its id. The rows exist only while the
+plugin is loaded, so a file without such a plugin looks as before. Approval
+covers the picker rows, the short Code title and the profile names in the CPU
+field.
+
 ## F11 catalog comparisons
 
 These [paired observations](evidence/extension-discovery.md#f11-comparison)

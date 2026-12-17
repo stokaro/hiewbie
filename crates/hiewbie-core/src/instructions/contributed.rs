@@ -1,0 +1,693 @@
+//! Instruction sets that extensions contribute (ADR 0015, decoder point 1).
+//!
+//! The core knows such an architecture only by its name and its declaration.
+//! A frontend implements [`Decoders`] over the plugin runtime, and the
+//! analysis checks every instruction it gets back with [`check_batch`] before
+//! a Code row uses it. Nothing here runs guest code.
+
+use std::fmt;
+use std::str::FromStr;
+
+use crate::formats::VirtualAddress;
+
+/// Characters of a contributed name: a plugin id of up to 32 characters and
+/// up to two local ids of up to 15 characters, joined by dots.
+const NAME_BYTES: usize = 64;
+/// The most characters of the id of a decoder or a CPU profile.
+pub const MAX_LOCAL_ID_BYTES: usize = 15;
+/// The most decoders one plugin declares.
+pub const MAX_DECODERS: usize = 4;
+/// The most CPU profiles of one decoder.
+pub const MAX_DECODER_PROFILES: usize = 8;
+/// The most instructions one decoder call returns.
+pub const MAX_BATCH_INSTRUCTIONS: usize = 64;
+/// The most characters of the text of one instruction.
+pub const MAX_CONTRIBUTED_TEXT_CHARS: usize = 80;
+/// The most operand spans of one instruction.
+pub const MAX_OPERAND_SPANS: usize = 16;
+/// The most static targets of one instruction.
+pub const MAX_STATIC_TARGETS: usize = 8;
+/// The narrowest and the widest address a decoder may declare, in bits.
+pub const MIN_ADDRESS_BITS: u8 = 8;
+pub const MAX_ADDRESS_BITS: u8 = 64;
+
+/// The name of a contributed architecture, `<plugin>.<decoder>`, or of one of
+/// its CPU profiles, `<plugin>.<decoder>.<profile>`. The name is stored
+/// inline, so that decoder selections stay `Copy`.
+#[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ContributedName {
+    len: u8,
+    bytes: [u8; NAME_BYTES],
+}
+
+/// Whether `id` is a local id of a decoder or a profile: lowercase ASCII
+/// letters, digits and hyphens.
+#[must_use]
+pub fn valid_local_id(id: &str) -> bool {
+    (1..=MAX_LOCAL_ID_BYTES).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+impl ContributedName {
+    fn join(parts: &[&str]) -> Option<Self> {
+        let (plugin, local) = parts.split_first()?;
+        if !crate::extensions::valid_id(plugin) || !local.iter().all(|id| valid_local_id(id)) {
+            return None;
+        }
+        let mut name = Self {
+            len: 0,
+            bytes: [0; NAME_BYTES],
+        };
+        for (index, part) in parts.iter().enumerate() {
+            if index > 0 {
+                name.push(b".")?;
+            }
+            name.push(part.as_bytes())?;
+        }
+        Some(name)
+    }
+
+    fn push(&mut self, bytes: &[u8]) -> Option<()> {
+        let start = usize::from(self.len);
+        let end = start
+            .checked_add(bytes.len())
+            .filter(|end| *end <= NAME_BYTES)?;
+        self.bytes[start..end].copy_from_slice(bytes);
+        self.len = u8::try_from(end).ok()?;
+        Some(())
+    }
+
+    /// `<plugin>.<decoder>`.
+    #[must_use]
+    pub fn architecture(plugin: &str, decoder: &str) -> Option<Self> {
+        Self::join(&[plugin, decoder])
+    }
+
+    /// `<plugin>.<decoder>.<profile>` for a profile of this architecture.
+    #[must_use]
+    pub fn profile(self, profile: &str) -> Option<Self> {
+        let mut parts = self.as_str().split('.');
+        let (Some(plugin), Some(decoder), None) = (parts.next(), parts.next(), parts.next()) else {
+            return None;
+        };
+        Self::join(&[plugin, decoder, profile])
+    }
+
+    /// Read `<plugin>.<decoder>`.
+    #[must_use]
+    pub fn parse_architecture(text: &str) -> Option<Self> {
+        let parts: Vec<&str> = text.split('.').collect();
+        (parts.len() == 2).then(|| Self::join(&parts)).flatten()
+    }
+
+    /// Read `<plugin>.<decoder>.<profile>`.
+    #[must_use]
+    pub fn parse_profile(text: &str) -> Option<Self> {
+        let parts: Vec<&str> = text.split('.').collect();
+        (parts.len() == 3).then(|| Self::join(&parts)).flatten()
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        // Only ASCII ids enter through `join`.
+        std::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or_default()
+    }
+
+    /// The id of the plugin that contributes it.
+    #[must_use]
+    pub fn plugin(&self) -> &str {
+        self.as_str().split('.').next().unwrap_or_default()
+    }
+
+    /// The last part: the decoder id of an architecture, the profile id of a
+    /// profile.
+    #[must_use]
+    pub fn local(&self) -> &str {
+        self.as_str().rsplit('.').next().unwrap_or_default()
+    }
+
+    /// Whether this profile name belongs to `architecture`.
+    #[must_use]
+    pub fn is_profile_of(&self, architecture: Self) -> bool {
+        self.as_str()
+            .strip_prefix(architecture.as_str())
+            .and_then(|rest| rest.strip_prefix('.'))
+            .is_some_and(valid_local_id)
+    }
+}
+
+impl fmt::Display for ContributedName {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl fmt::Debug for ContributedName {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:?}", self.as_str())
+    }
+}
+
+impl serde::Serialize for ContributedName {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ContributedName {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+        Self::parse_architecture(&text)
+            .or_else(|| Self::parse_profile(&text))
+            .ok_or_else(|| serde::de::Error::custom("expected an extension architecture name"))
+    }
+}
+
+/// A CPU profile that a decoder declares with a `cpu=` line.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContributedProfile {
+    /// `<plugin>.<decoder>.<profile>`.
+    pub name: ContributedName,
+    pub title: String,
+}
+
+/// An architecture that a loaded plugin declares with a `decoder=` line.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContributedArchitecture {
+    /// `<plugin>.<decoder>`.
+    pub name: ContributedName,
+    /// The name the user sees.
+    pub title: String,
+    /// The index of the `decoder=` line, which the plugin receives.
+    pub index: usize,
+    /// The most bytes of one instruction.
+    pub longest: u8,
+    /// Bytes of one data row when the decoder cannot run.
+    pub alignment: u8,
+    /// Width of an address.
+    pub address_bits: u8,
+    /// In the order of the `cpu=` lines; the plugin receives the index.
+    pub profiles: Vec<ContributedProfile>,
+}
+
+impl ContributedArchitecture {
+    /// One past the highest address, or `None` for 64-bit addresses.
+    #[must_use]
+    pub fn address_end(&self) -> Option<u64> {
+        1u64.checked_shl(u32::from(self.address_bits))
+            .filter(|_| self.address_bits < 64)
+    }
+
+    /// Whether `address` fits the declared address bits.
+    #[must_use]
+    pub fn contains(&self, address: u64) -> bool {
+        self.address_end().is_none_or(|end| address < end)
+    }
+
+    /// The index of a profile of this architecture.
+    #[must_use]
+    pub fn profile_index(&self, profile: ContributedName) -> Option<usize> {
+        self.profiles
+            .iter()
+            .position(|declared| declared.name == profile)
+    }
+
+    /// The profile after `current` in the order of the `cpu=` lines; after
+    /// the last one, none.
+    #[must_use]
+    pub fn next_profile(&self, current: Option<super::CpuProfile>) -> Option<super::CpuProfile> {
+        let next = match current {
+            Some(super::CpuProfile::Contributed(profile)) => self
+                .profile_index(profile)
+                .map_or(0, |index| index.saturating_add(1)),
+            _ => 0,
+        };
+        self.profiles
+            .get(next)
+            .map(|profile| super::CpuProfile::Contributed(profile.name))
+    }
+}
+
+/// What a decoder says about one instruction.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ContributedStatus {
+    /// `ok`: a decoded instruction.
+    Decoded,
+    /// `unknown`: bytes the decoder does not know.
+    Unknown,
+    /// `truncated`: an instruction that the window ends inside.
+    Truncated,
+    /// `data`: bytes the decoder knows are not code.
+    Data,
+}
+
+impl ContributedStatus {
+    pub const ALL: [Self; 4] = [Self::Decoded, Self::Unknown, Self::Truncated, Self::Data];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Decoded => "ok",
+            Self::Unknown => "unknown",
+            Self::Truncated => "truncated",
+            Self::Data => "data",
+        }
+    }
+}
+
+/// What part of the text an operand span marks.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OperandRole {
+    Mnemonic,
+    Register,
+    Immediate,
+    Address,
+}
+
+impl OperandRole {
+    pub const ALL: [Self; 4] = [
+        Self::Mnemonic,
+        Self::Register,
+        Self::Immediate,
+        Self::Address,
+    ];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Mnemonic => "mnemonic",
+            Self::Register => "register",
+            Self::Immediate => "immediate",
+            Self::Address => "address",
+        }
+    }
+}
+
+/// A span of the instruction text, in characters, `start..end`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct OperandSpan {
+    pub start: usize,
+    pub end: usize,
+    pub role: OperandRole,
+}
+
+/// How an instruction uses a static address.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TargetKind {
+    /// An unconditional transfer.
+    Jump,
+    /// A conditional transfer, including a skip.
+    Branch,
+    Call,
+    /// A data address the instruction reads.
+    Read,
+    Write,
+    /// The address of a pointer to code.
+    Vector,
+}
+
+impl TargetKind {
+    pub const ALL: [Self; 6] = [
+        Self::Jump,
+        Self::Branch,
+        Self::Call,
+        Self::Read,
+        Self::Write,
+        Self::Vector,
+    ];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Jump => "jump",
+            Self::Branch => "branch",
+            Self::Call => "call",
+            Self::Read => "read",
+            Self::Write => "write",
+            Self::Vector => "vector",
+        }
+    }
+
+    /// Whether the target is code that control can reach.
+    #[must_use]
+    pub const fn is_code(self) -> bool {
+        matches!(self, Self::Jump | Self::Branch | Self::Call)
+    }
+}
+
+macro_rules! named {
+    ($type:ty) => {
+        impl FromStr for $type {
+            type Err = ();
+
+            fn from_str(value: &str) -> Result<Self, Self::Err> {
+                Self::ALL
+                    .into_iter()
+                    .find(|item| item.name() == value)
+                    .ok_or(())
+            }
+        }
+    };
+}
+
+named!(ContributedStatus);
+named!(OperandRole);
+named!(TargetKind);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StaticTarget {
+    pub kind: TargetKind,
+    pub address: VirtualAddress,
+}
+
+/// One instruction of a decoder's reply.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContributedInstruction {
+    pub length: usize,
+    pub status: ContributedStatus,
+    /// Empty only when the status is not `ok`; the host then shows the bytes.
+    pub text: String,
+    pub operands: Vec<OperandSpan>,
+    pub targets: Vec<StaticTarget>,
+}
+
+/// One call of a decoder: decode up to `count` instructions from `bytes`,
+/// whose first byte is at `address`.
+#[derive(Clone, Copy, Debug)]
+pub struct DecodeRequest<'a> {
+    pub architecture: &'a ContributedArchitecture,
+    /// Index into [`ContributedArchitecture::profiles`], or `None` for the
+    /// decoder's default.
+    pub profile: Option<usize>,
+    pub address: VirtualAddress,
+    pub bytes: &'a [u8],
+    pub count: usize,
+}
+
+/// Decoders of the loaded plugins. A frontend implements this over the
+/// plugin runtime and gives it to the editor with
+/// [`crate::Editor::set_decoders`]. An error stops the plugin for the
+/// document; its bytes stay unchanged.
+pub trait Decoders: Send + Sync {
+    /// The architectures of the loaded plugins.
+    fn architectures(&self) -> &[ContributedArchitecture];
+
+    /// Run one call. The caller checks the result with [`check_batch`].
+    fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String>;
+}
+
+/// The Code row instruction of a checked contributed instruction at
+/// `address`. `bytes` start at the instruction. The analysis adds targets
+/// after it checks them against the file's mapping.
+pub(crate) fn decoded(
+    bytes: &[u8],
+    address: VirtualAddress,
+    contributed: &ContributedInstruction,
+) -> super::DecodedInstruction {
+    let bytes = &bytes[..contributed.length.min(bytes.len())];
+    let status = match contributed.status {
+        ContributedStatus::Decoded => super::DecodeStatus::Decoded,
+        ContributedStatus::Unknown => super::DecodeStatus::Unknown,
+        ContributedStatus::Truncated => super::DecodeStatus::Truncated,
+        ContributedStatus::Data => super::DecodeStatus::Data,
+    };
+    if contributed.text.is_empty() {
+        let reason = match contributed.status {
+            ContributedStatus::Decoded | ContributedStatus::Data => "",
+            ContributedStatus::Unknown => "unknown to the extension",
+            ContributedStatus::Truncated => "truncated instruction",
+        };
+        return super::fallback_with_reason(bytes, address, status, reason);
+    }
+    super::instruction(bytes, address, contributed.text.clone(), status, None)
+}
+
+/// Whether a character may appear in instruction text.
+fn printable(character: char) -> bool {
+    crate::extensions::is_printable(character)
+}
+
+/// Check a decoder's reply against its request and declaration. Each rule of
+/// ADR 0015 has its own message, so the user learns why a plugin stopped.
+pub fn check_batch(
+    request: &DecodeRequest<'_>,
+    instructions: &[ContributedInstruction],
+) -> Result<(), &'static str> {
+    if instructions.is_empty() {
+        return Err("the reply has no instruction");
+    }
+    if instructions.len() > request.count.min(MAX_BATCH_INSTRUCTIONS) {
+        return Err("the reply has more instructions than the host asked for");
+    }
+    let longest = usize::from(request.architecture.longest);
+    let mut consumed = 0usize;
+    for instruction in instructions {
+        if !(1..=longest).contains(&instruction.length) {
+            return Err("an instruction length is 0 or more than the declared longest instruction");
+        }
+        consumed = consumed
+            .checked_add(instruction.length)
+            .filter(|end| *end <= request.bytes.len())
+            .ok_or("an instruction extends past the bytes the host gave")?;
+        check_instruction(request.architecture, instruction)?;
+    }
+    Ok(())
+}
+
+fn check_instruction(
+    architecture: &ContributedArchitecture,
+    instruction: &ContributedInstruction,
+) -> Result<(), &'static str> {
+    let characters = instruction.text.chars().count();
+    if characters > MAX_CONTRIBUTED_TEXT_CHARS || !instruction.text.chars().all(printable) {
+        return Err("instruction text must be at most 80 printable characters");
+    }
+    if instruction.text.trim() != instruction.text {
+        return Err("instruction text must not start or end with a space");
+    }
+    if instruction.status == ContributedStatus::Decoded && instruction.text.is_empty() {
+        return Err("a decoded instruction needs text");
+    }
+    if instruction.operands.len() > MAX_OPERAND_SPANS {
+        return Err("an instruction has more than 16 operand spans");
+    }
+    let mut after = 0;
+    for span in &instruction.operands {
+        if span.start < after || span.start >= span.end || span.end > characters {
+            return Err("operand spans must lie inside the text, in order, and not overlap");
+        }
+        after = span.end;
+    }
+    if instruction.targets.len() > MAX_STATIC_TARGETS {
+        return Err("an instruction has more than 8 targets");
+    }
+    if instruction
+        .targets
+        .iter()
+        .any(|target| !architecture.contains(target.address.get()))
+    {
+        return Err("a target does not fit the declared address bits");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::instructions::DecodeMode;
+
+    fn architecture() -> ContributedArchitecture {
+        ContributedArchitecture {
+            name: ContributedName::architecture("chip8-decoder", "chip8").unwrap(),
+            title: "CHIP-8".into(),
+            index: 0,
+            longest: 2,
+            alignment: 2,
+            address_bits: 12,
+            profiles: Vec::new(),
+        }
+    }
+
+    fn instruction(length: usize, text: &str) -> ContributedInstruction {
+        ContributedInstruction {
+            length,
+            status: ContributedStatus::Decoded,
+            text: text.into(),
+            operands: Vec::new(),
+            targets: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_profile_key_cycles_through_the_declared_profiles() {
+        use crate::instructions::CpuProfile;
+        let mut architecture = architecture();
+        assert_eq!(architecture.next_profile(None), None);
+        for id in ["vip", "schip"] {
+            architecture.profiles.push(ContributedProfile {
+                name: architecture.name.profile(id).unwrap(),
+                title: id.into(),
+            });
+        }
+        let vip = CpuProfile::Contributed(architecture.profiles[0].name);
+        let schip = CpuProfile::Contributed(architecture.profiles[1].name);
+        assert_eq!(architecture.next_profile(None), Some(vip));
+        assert_eq!(architecture.next_profile(Some(vip)), Some(schip));
+        assert_eq!(architecture.next_profile(Some(schip)), None);
+        assert_eq!(
+            architecture.next_profile(Some(CpuProfile::X86Strict)),
+            Some(vip)
+        );
+        assert!(vip.applies_to(DecodeMode::Contributed(architecture.name)));
+        assert!(!vip.applies_to(DecodeMode::X86_32));
+        assert!(!CpuProfile::X86Strict.applies_to(DecodeMode::Contributed(architecture.name)));
+        assert_eq!("chip8-decoder.chip8.vip".parse::<CpuProfile>(), Ok(vip));
+        assert_eq!(
+            "chip8-decoder.chip8".parse::<DecodeMode>(),
+            Ok(DecodeMode::Contributed(architecture.name))
+        );
+        assert!("chip8-decoder.Chip8".parse::<DecodeMode>().is_err());
+    }
+
+    #[test]
+    fn names_have_two_or_three_checked_parts() {
+        let name = ContributedName::parse_architecture("chip8-decoder.chip8").unwrap();
+        assert_eq!(name.as_str(), "chip8-decoder.chip8");
+        assert_eq!(name.plugin(), "chip8-decoder");
+        assert_eq!(name.local(), "chip8");
+        let profile = name.profile("cosmac-vip").unwrap();
+        assert_eq!(profile.to_string(), "chip8-decoder.chip8.cosmac-vip");
+        assert!(profile.is_profile_of(name));
+        assert!(!profile.is_profile_of(ContributedName::parse_architecture("a.chip8x").unwrap()));
+        assert_eq!(
+            ContributedName::parse_profile(profile.as_str()),
+            Some(profile)
+        );
+        for invalid in [
+            "chip8",
+            "chip8.",
+            ".chip8",
+            "Chip8.chip8",
+            "chip8.sixteen-chars-xx",
+            "a.b.c",
+            "x86-32",
+        ] {
+            assert_eq!(
+                ContributedName::parse_architecture(invalid),
+                None,
+                "{invalid}"
+            );
+        }
+        let longest = format!("{}.{}.{}", "p".repeat(32), "d".repeat(15), "c".repeat(15));
+        assert_eq!(
+            ContributedName::parse_profile(&longest).unwrap().as_str(),
+            longest
+        );
+        let json = serde_json::to_string(&name).unwrap();
+        assert_eq!(json, "\"chip8-decoder.chip8\"");
+        assert_eq!(
+            serde_json::from_str::<ContributedName>(&json).unwrap(),
+            name
+        );
+        assert!(serde_json::from_str::<ContributedName>("\"x86\"").is_err());
+    }
+
+    #[test]
+    fn a_batch_is_checked_against_the_request_and_the_declaration() {
+        let architecture = architecture();
+        let bytes = [0x12, 0x00, 0x00, 0xe0];
+        let request = DecodeRequest {
+            architecture: &architecture,
+            profile: None,
+            address: VirtualAddress::new(0x200),
+            bytes: &bytes,
+            count: 2,
+        };
+        let good = [instruction(2, "JP 200"), instruction(2, "CLS")];
+        assert_eq!(check_batch(&request, &good), Ok(()));
+        let cases: [(Vec<ContributedInstruction>, &str); 9] = [
+            (Vec::new(), "no instruction"),
+            (
+                vec![
+                    instruction(1, "A"),
+                    instruction(1, "B"),
+                    instruction(1, "C"),
+                ],
+                "more instructions",
+            ),
+            (vec![instruction(0, "X")], "length is 0"),
+            (vec![instruction(3, "X")], "length is 0"),
+            (vec![instruction(2, "A"), instruction(2, "B")], ""),
+            (vec![instruction(2, &"x".repeat(81))], "80 printable"),
+            (vec![instruction(2, "bad\u{7}")], "80 printable"),
+            (vec![instruction(2, "")], "needs text"),
+            (
+                vec![ContributedInstruction {
+                    targets: vec![StaticTarget {
+                        kind: TargetKind::Jump,
+                        address: VirtualAddress::new(0x1000),
+                    }],
+                    ..instruction(2, "JP 1000")
+                }],
+                "address bits",
+            ),
+        ];
+        for (instructions, expected) in cases {
+            let result = check_batch(&request, &instructions);
+            if expected.is_empty() {
+                assert_eq!(result, Ok(()));
+            } else {
+                assert!(
+                    result.is_err_and(|problem| problem.contains(expected)),
+                    "{expected}"
+                );
+            }
+        }
+        let past = DecodeRequest {
+            bytes: &bytes[..3],
+            ..request
+        };
+        assert!(check_batch(&past, &good).is_err_and(|problem| problem.contains("past the bytes")));
+        let spans = |operands: Vec<OperandSpan>| {
+            vec![ContributedInstruction {
+                operands,
+                ..instruction(2, "LD V1, 2")
+            }]
+        };
+        let span = |start, end| OperandSpan {
+            start,
+            end,
+            role: OperandRole::Register,
+        };
+        assert_eq!(
+            check_batch(&request, &spans(vec![span(0, 2), span(3, 5)])),
+            Ok(())
+        );
+        for wrong in [
+            vec![span(3, 9)],
+            vec![span(2, 2)],
+            vec![span(3, 5), span(0, 2)],
+            vec![span(0, 3), span(2, 5)],
+        ] {
+            assert!(
+                check_batch(&request, &spans(wrong))
+                    .is_err_and(|problem| problem.contains("operand spans"))
+            );
+        }
+        let too_many = ContributedInstruction {
+            targets: vec![
+                StaticTarget {
+                    kind: TargetKind::Read,
+                    address: VirtualAddress::new(0x300),
+                };
+                9
+            ],
+            ..instruction(2, "LD I, 300")
+        };
+        assert!(
+            check_batch(&request, &[too_many]).is_err_and(|problem| problem.contains("8 targets"))
+        );
+    }
+}

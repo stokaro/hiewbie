@@ -3,7 +3,10 @@
 Most modules use plugin ABI 1, described in
 [ADR 0008](../../docs/adr/0008-wasm-plugin-runtime.md#production-analysis-abi),
 and contribute ordinary editor commands. `byte-map`, `entropy-map`, and
-`same-bytes` use plugin ABI 2 for resident views. The `base64-decoder` service
+`same-bytes` use plugin ABI 2 for resident views. `chip8-decoder` uses plugin
+ABI 2 for the `decoder` contribution point of
+[ADR 0015](../../docs/adr/0015-extension-contribution-points.md): it adds an
+instruction set to Code view. The `base64-decoder` service
 has no standalone user action; its consumer contributes the command. The
 integrated contract is specified by
 [ADR 0013](../../docs/adr/0013-integrated-plugin-workflows.md). Each directory
@@ -16,7 +19,7 @@ do and what it still cannot.
 step-by-step native and browser instructions, and command-line examples.** The
 modules are already built; you do not need Rust to try them. The browser's
 initial Extensions list does not include these examples: load the ones you want.
-Each of the 25 guides also includes a native terminal GIF and its original
+Each of the 26 guides also includes a native terminal GIF and its original
 asciicast recording. [Recording instructions](../../docs/plugin-demos.md)
 describe the generated inputs, checks, and how to regenerate the complete set.
 
@@ -26,6 +29,7 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | [base64-text](base64-text) | 64 KiB from the cursor | The `extension.base64-text.inspect` command lists Base64 text and what it decodes to, with the service of `base64-decoder`; `ready` applicability disables it until that dependency is loaded |
 | [block-sum](block-sum) | The marked block | The `extension.block-sum.checksum` command opens a choice of CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes |
 | [byte-map](byte-map) | The whole file | The `extension.byte-map.open` command opens a resident map: zeros, text, other data and dense data, such as compressed bytes. Each character goes to its own part of the file. `+` and `-` zoom at the selected character, and the ABI 2 size subscription redraws after a resize |
+| [chip8-decoder](chip8-decoder) | The bytes that Code view shows | The CHIP-8 instruction set as the Code architecture `chip8-decoder.chip8`, with the COSMAC VIP and SUPER-CHIP 1.1 profiles and jump-table targets for `JP`, `CALL`, skips and `LD I`. Its manifest has `contributes=decoder@1`, `decoder=` and `cpu=` lines. The `extension.chip8-decoder.listing` command lists the instructions of the marked block |
 | [command-menu](command-menu) | 64 KiB from the cursor | The `extension.command-menu.open` command opens a menu of editor commands. Each row names one in a `C - -` record, and the editor runs it after the view closes |
 | [copy-as-c](copy-as-c) | The marked block | The `extension.copy-as-c.copy-as-c` command produces the block as a C array in text that you can save to a file; its manifest declares `output=text` |
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | The `extension.dwords-in-range.find` command finds 32-bit values between two entered bounds, for example addresses that point into one section; its manifest has two `argument=` lines |
@@ -152,7 +156,7 @@ these and other plugin-specific limits.
 
 ![MZ and PE headers in native Hiewbie](mz-header/native-demo.gif)
 
-This example is one of the 25 native Linux x86_64 PTY recordings. The
+This example is one of the 26 native Linux x86_64 PTY recordings. The
 application was built from
 [`1baa472`](https://github.com/stokaro/hiewbie/commit/1baa472866b492997113ecf93710fcbff73cbece).
 It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
@@ -214,6 +218,11 @@ To find packed or encrypted parts of a file, load
 takes a while. Each part appears when it is done; Escape stops the run and
 keeps the parts so far. The resident map recalculates after edits.
 
+To read a CHIP-8 program in Code, load `chip8-decoder/chip8-decoder.hxe`,
+press Ctrl+A, choose `chip8-decoder.chip8` with **8**, press **V** and enter
+`200` as the raw base, then press Enter. The architecture leaves the list when
+the plugin unloads.
+
 To find a packed section of a program, load `section-entropy/section-entropy.hxe` and run
 **Entropy of sections**.
 
@@ -262,6 +271,7 @@ hiewbie --run-extension pattern-list/pattern-list.hxe \
 hiewbie --run-extension known-file/known-file.hxe \
     --extension-allow https://hashlookup.circl.lu program.exe
 hiewbie --run-extension file-type/file-type.hxe --extension-allow file program.exe
+hiewbie --run-extension chip8-decoder/chip8-decoder.hxe --extension-block 0:11 demo.ch8
 ```
 
 ## Build

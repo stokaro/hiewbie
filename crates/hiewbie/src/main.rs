@@ -858,12 +858,24 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                                         .map_err(|error| format!("invalid --arch: {error}"))?,
                                 )
                             };
+                            if let Some(DecodeMode::Contributed(name)) = mode {
+                                return Err(format!(
+                                    "--arch {name} is the decoder of an extension; \
+                                     load the extension in the editor and choose it with Ctrl+A"
+                                ));
+                            }
                             set_once(&mut architecture, mode, flag)?;
                         }
                         "--cpu" => {
                             let profile = value
                                 .parse::<CpuProfile>()
                                 .map_err(|error| format!("--cpu: {error}"))?;
+                            if let CpuProfile::Contributed(name) = profile {
+                                return Err(format!(
+                                    "--cpu {name} is a profile of an extension's decoder; \
+                                     load the extension in the editor and choose it with Ctrl+A"
+                                ));
+                            }
                             set_once(&mut cpu, profile, flag)?;
                         }
                         "--arm-revision" => {
@@ -2439,6 +2451,8 @@ mod tests {
             &["--base=0", "--slice=0", "file"],
             &["--arch=auto", "--arch=x86-64", "file"],
             &["--arch=not-an-isa", "file"],
+            &["--arch=chip8-decoder.chip8", "file"],
+            &["--cpu=chip8-decoder.chip8.schip", "file"],
             &["--endian=middle", "file"],
             &["--slice=-1", "file"],
             &["--base=+100", "file"],

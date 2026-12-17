@@ -499,6 +499,7 @@ impl FileSession {
         // session. Marks stay behind: they describe the previous document.
         next.extensions = std::mem::take(&mut ui.extensions);
         next.extension_plugins = std::mem::take(&mut ui.extension_plugins);
+        next.install_decoders();
         next.extension_discovery = std::mem::take(&mut ui.extension_discovery);
         next.extension_grants = std::mem::take(&mut ui.extension_grants);
         next.extension_directory = ui.extension_directory.take();

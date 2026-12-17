@@ -11,10 +11,19 @@ use std::str::FromStr;
 use crate::formats::{Endian, VirtualAddress};
 
 mod arm;
+mod contributed;
 mod cpu;
 pub(crate) use arm::{
     ThumbItState, arm32_span_fits, decode_reference_candidate, decode_thumb_with_it,
     thumb_encoded_width,
+};
+pub(crate) use contributed::decoded as contributed_decoded;
+pub use contributed::{
+    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedProfile,
+    ContributedStatus, DecodeRequest, Decoders, MAX_ADDRESS_BITS, MAX_BATCH_INSTRUCTIONS,
+    MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES, MAX_DECODERS, MAX_LOCAL_ID_BYTES,
+    MAX_OPERAND_SPANS, MAX_STATIC_TARGETS, MIN_ADDRESS_BITS, OperandRole, OperandSpan,
+    StaticTarget, TargetKind, check_batch, valid_local_id,
 };
 pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
@@ -44,6 +53,9 @@ pub enum DecodeMode {
     Arm,
     Thumb,
     Aarch64,
+    /// An architecture that a loaded extension declares, `<plugin>.<decoder>`.
+    /// Its declaration, not this value, gives its lengths and address width.
+    Contributed(ContributedName),
 }
 
 impl DecodeMode {
@@ -56,6 +68,7 @@ impl DecodeMode {
             Self::Nes2a03 => 3,
             Self::X86_16 | Self::X86_32 | Self::X86_64 => MAX_INSTRUCTION_BYTES,
             Self::Arm | Self::Thumb | Self::Aarch64 => 4,
+            Self::Contributed(_) => MAX_INSTRUCTION_BYTES,
         }
     }
 
@@ -66,6 +79,7 @@ impl DecodeMode {
             Self::X86_16 | Self::X86_32 | Self::X86_64 => 1,
             Self::Thumb => 2,
             Self::Arm | Self::Aarch64 => 4,
+            Self::Contributed(_) => 1,
         }
     }
 
@@ -74,7 +88,7 @@ impl DecodeMode {
             Self::Nes2a03 => 8,
             Self::X86_16 => 16,
             Self::X86_32 | Self::Arm | Self::Thumb => 32,
-            Self::X86_64 | Self::Aarch64 => 64,
+            Self::X86_64 | Self::Aarch64 | Self::Contributed(_) => 64,
         }
     }
 
@@ -83,12 +97,16 @@ impl DecodeMode {
             Self::Nes2a03 => "hiewbie 2A03",
             Self::X86_16 | Self::X86_32 | Self::X86_64 => "iced-x86 1.22.0",
             Self::Arm | Self::Thumb | Self::Aarch64 => "yaxpeax-arm 0.5.0",
+            Self::Contributed(_) => "extension",
         }
     }
 }
 
 impl fmt::Display for DecodeMode {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Self::Contributed(name) = self {
+            return formatter.write_str(name.as_str());
+        }
         formatter.write_str(match self {
             Self::Nes2a03 => "2a03",
             Self::X86_16 => "x86-16",
@@ -97,6 +115,7 @@ impl fmt::Display for DecodeMode {
             Self::Arm => "arm",
             Self::Thumb => "thumb",
             Self::Aarch64 => "aarch64",
+            Self::Contributed(_) => "",
         })
     }
 }
@@ -106,7 +125,9 @@ pub struct ParseDecodeModeError;
 
 impl fmt::Display for ParseDecodeModeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("expected 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64")
+        formatter.write_str(
+            "expected 2a03, x86-16, x86-32, x86-64, arm, thumb, aarch64, or <extension>.<decoder>",
+        )
     }
 }
 
@@ -124,7 +145,9 @@ impl FromStr for DecodeMode {
             "arm" => Ok(Self::Arm),
             "thumb" => Ok(Self::Thumb),
             "aarch64" | "arm64" => Ok(Self::Aarch64),
-            _ => Err(ParseDecodeModeError),
+            _ => ContributedName::parse_architecture(value)
+                .map(Self::Contributed)
+                .ok_or(ParseDecodeModeError),
         }
     }
 }
@@ -330,6 +353,14 @@ pub(crate) fn decode_in_profile(
             x86::decode(bytes, address, profile)
         }
         (DecodeMode::Aarch64, Endian::Little) => arm::decode_aarch64(bytes, address, profile.cpu),
+        // Only the Code view calls an extension's decoder, through its batch
+        // interface. Other users see the byte.
+        (DecodeMode::Contributed(_), _) => fallback_with_reason(
+            &bytes[..1],
+            address,
+            DecodeStatus::Unsupported,
+            "decoded by an extension in Code view",
+        ),
         (_, Endian::Big) => fallback(bytes, address, mode, DecodeStatus::Unsupported),
     })
 }

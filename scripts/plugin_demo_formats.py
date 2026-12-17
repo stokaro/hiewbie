@@ -23,6 +23,7 @@ import zipfile
 import zlib
 
 from pty_smoke import (
+    BACKSPACE,
     DOWN,
     END,
     ESC,
@@ -47,6 +48,7 @@ ENTER = b"\r"
 SHIFT_F12 = b"\x1b[24;2~"
 CTRL_F10 = b"\x1b[21;5~"
 ALT_F1 = b"\x1b[1;3P"
+CTRL_A = b"\x01"
 HEX_OPTIONS = ("--mode", "hex")
 
 
@@ -55,6 +57,32 @@ def _file_argument(demo: Any, path: Path, label: str, result: str) -> None:
     demo.press(bracketed_paste(path.name.encode()), f"Choose {path.name}: {label}",
                visible=path.name)
     demo.press(ENTER, "Enter: run with the selected file", visible=result)
+
+
+def chip8_decoder(demo: Any) -> None:
+    """Choose the decoder of the plugin and follow a target in Code."""
+    # CLS; LD I, #20C; LD V0, #0C; LD V1, #08; DRW V0, V1, #5; JP #20A;
+    # then the five bytes of the font digit 0.
+    original = bytes.fromhex("00e0a20c600c6108d015120af0909090f0")
+    path = demo.write("demo.ch8", original)
+    demo.open(path, caption="CHIP-8 decoder: a generated 17-byte CHIP-8 program",
+              editor_options=HEX_OPTIONS)
+    demo.load("chip8-decoder")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.press(CTRL_A, "Ctrl+A: the plugin adds chip8-decoder.chip8 to the architectures",
+               visible="chip8-decoder.chip8")
+    demo.press(b"8", "8: select the CHIP-8 decoder of the plugin")
+    demo.press(b"v", "V: CHIP-8 programs start at 200h, so set the raw base", visible="base")
+    demo.press(bracketed_paste(b"200") + ENTER, "200, Enter: use 200h as the raw base")
+    demo.press(ENTER, "Enter: show Code with the CHIP-8 decoder", visible="LD I, #20C")
+    demo.press(b"1", "1: the LD I target opens the sprite bytes in Hex", visible="0000000C")
+    demo.press(BACKSPACE, "Backspace: return to Code", visible="LD I, #20C")
+    demo.press(CTRL_A + b"8", "Ctrl+A, 8: select the CHIP-8 decoder again",
+               visible="C CPU: off")
+    demo.press(b"c", "C: choose the COSMAC VIP profile", visible="C CPU: COSMAC VIP CHIP-8")
+    demo.press(b"c", "C: choose the SUPER-CHIP 1.1 profile", visible="C CPU: SUPER-CHIP 1.1")
+    demo.press(ESC, "Esc: return to Code with the new profile", visible="JP #20A")
+    demo.finish(expected_bytes=original, escapes=1)
 
 
 def file_diff(demo: Any) -> None:
@@ -414,6 +442,7 @@ def zip_entries(demo: Any) -> None:
 
 
 SCENARIOS: dict[str, Callable[[Any], None]] = {
+    "chip8-decoder": chip8_decoder,
     "file-diff": file_diff,
     "file-type": file_type,
     "known-file": known_file,

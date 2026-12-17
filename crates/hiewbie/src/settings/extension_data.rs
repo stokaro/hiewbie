@@ -91,6 +91,7 @@ mod tests {
             arguments: Vec::new(),
             integration: None,
             help: Vec::new(),
+            contributions: Default::default(),
         }
     }
 

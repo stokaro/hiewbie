@@ -943,6 +943,7 @@ fn manifest(input: Input) -> AnalysisManifest {
         actions: Vec::new(),
         integration: None,
         help: Vec::new(),
+        contributions: Default::default(),
     }
 }
 

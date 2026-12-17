@@ -48,6 +48,17 @@
       "recordings": ["examples/plugins/byte-map/native-demo.cast", "examples/plugins/byte-map/native-demo.gif", "examples/plugins/byte-map/native-demo.json"]
     },
     {
+      "id": "chip8-decoder",
+      "role": "command",
+      "commands": ["extension.chip8-decoder.listing"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::chip8_decoder",
+      "readme": "examples/plugins/chip8-decoder/README.md",
+      "recordings": ["examples/plugins/chip8-decoder/native-demo.cast", "examples/plugins/chip8-decoder/native-demo.gif", "examples/plugins/chip8-decoder/native-demo.json"]
+    },
+    {
       "id": "command-menu",
       "role": "command",
       "commands": ["extension.command-menu.open"],

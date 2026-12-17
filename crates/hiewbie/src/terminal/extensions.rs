@@ -2328,6 +2328,7 @@ impl<S: ByteSource> Ui<S> {
             .map_err(|error| error.to_string())?;
         let id = descriptor.id();
         self.extension_plugins.retain(|loaded| loaded.id != id);
+        self.install_decoders();
         self.extension_grants.revoke(id);
         self.editor.clear_extension_marks(Some(id));
         if self
@@ -2375,7 +2376,27 @@ impl<S: ByteSource> Ui<S> {
             plugin: Arc::new(plugin),
             arguments: None,
         });
+        self.install_decoders();
         Ok(index)
+    }
+
+    /// Give Code the decoders of the loaded plugins (ADR 0015). An
+    /// architecture disappears from the lists with its plugin.
+    pub(super) fn install_decoders(&mut self) {
+        let decoders = hiewbie_plugin::PluginDecoders::new(
+            self.extension_plugins
+                .iter()
+                .map(|loaded| Arc::clone(&loaded.plugin)),
+            hiewbie_plugin::monotonic,
+        );
+        if decoders.is_none() && self.editor.contributed_architectures().is_empty() {
+            return;
+        }
+        self.editor.set_decoders(
+            decoders.map(|decoders| {
+                Arc::new(decoders) as Arc<dyn hiewbie_core::instructions::Decoders>
+            }),
+        );
     }
 
     /// Invoke a contributed command through the same analysis runner as F11.

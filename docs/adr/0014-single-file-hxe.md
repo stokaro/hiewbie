@@ -51,13 +51,15 @@ The complete group order is:
 
 ```text
 header, kind, id, name, version, input,
-provides?, format*, reads=names?, reads=image?, reads=view?, storage?, output?, run?,
+provides?, format*, contributes*, decoder*, cpu*, reads=names?, reads=image?, reads=view?, storage?, output?, run?,
 uses*, argument*, http*, link*, program*, key*, asks*,
 command*, placement*, applies*, shortcut*, view*, subscribe*,
 writes?, capability?, help*
 ```
 
 Here `?` means at most one declaration and `*` means a bounded repeated group.
+`contributes`, `decoder` and `cpu` are the decoder point of
+[ADR 0015](0015-extension-contribution-points.md#decoder).
 `input` is `block`, `window`, `document` or `request`. The existing per-field
 grammar, bounds and cross-field rules are specified in the
 [command reference](../commands.md#analysis-extensions) and

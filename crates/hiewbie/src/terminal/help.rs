@@ -2094,10 +2094,14 @@ const LEGACY_MODULE_NAVIGATION: &[Entry] = &[
 const LINEAR_IMPORT_RECORD: &[Entry] = &[key("R", "Go to the exact module record")];
 
 const DECODER: &[Entry] = &[
-    key("0–7 / Arrows", "Select an instruction decoder"),
+    key("0–9 / Arrows", "Select an instruction decoder"),
     key(
         "C",
         "Cycle CPU notes for the selected x86 or Arm code, then off",
+    ),
+    key(
+        "",
+        "For an extension's decoder, cycle its declared profiles",
     ),
     key("Enter", "Apply the decoder and open Code"),
     key("L / B / E", "Select little, big, or inferred byte order"),

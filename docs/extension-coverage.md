@@ -67,6 +67,19 @@ there, not that a particular module has a replacement.
 | Work after each cursor move | Works | The `same-bytes` resident list follows cursor and revision changes until the view closes; the older F3 follow route remains available for compatible schema 4 plugin declarations |
 | Change what keys type | Works | A [key map](../examples/key-maps/README.md) changes the characters that keys type into Text and Hex. It is data, not a module, and one is on at a time. No map for commands or for dialogs |
 
+## Contribution points
+
+[ADR 0015](adr/0015-extension-contribution-points.md) lets a module supply
+parts of a platform that the host then uses in its own views. A manifest
+declares each point with `contributes=<point>@<version>`.
+
+| Need | State | What there is, and what is not |
+| --- | --- | --- |
+| Decode an instruction set in Code | Part | `contributes=decoder@1` with `decoder=` and `cpu=` lines (`chip8-decoder`). The architecture is `<plugin>.<decoder>` in `analysis.set-architecture`, the native Ctrl+A and Shift+F1 list and the browser's architecture list while the module is loaded, and its profiles go through `analysis.set-cpu-profile`. Code rows, stepping, the jump-table keys and labels work, and the host caches the instructions by revision. An invalid reply, a trap or a decoder that takes more than 20 million fuel or 100 ms stops the module for the document, and Code shows data rows with the reason. Tests: the manifest and runtime tests in `hiewbie-core` and `hiewbie-plugin`, the core Code tests, the native terminal test, the browser session test, the CLI test of the listing command and a step of `scripts/web_smoke.mjs`. Not yet: colors for the operand spans, more than one target on a row, and `--disassemble` with an extension's architecture |
+| Map CPU addresses to the file, with banks | Missing | The `address-map` point is proposed in ADR 0015; the manifest refuses it as not implemented yet |
+| Own F8 with pages and editable fields | Missing | The `format-view` point is proposed; until then a `format=` line opens an ordinary view (`zip-entries`) |
+| Draw pixels | Missing | The `pixels` point is proposed |
+
 ## Limits that a module cannot cross
 
 These hold for every extension and have tests of their own:

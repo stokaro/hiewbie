@@ -12,6 +12,10 @@ pub use artifact::{
 
 use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
+use crate::instructions::{
+    ContributedArchitecture, ContributedName, ContributedProfile, MAX_ADDRESS_BITS,
+    MAX_DECODER_PROFILES, MAX_DECODERS, MAX_LOCAL_ID_BYTES, MIN_ADDRESS_BITS, valid_local_id,
+};
 use crate::patch::hex;
 use crate::{
     BookmarkCommand, ByteSource, Command, Document, DocumentRevision, Error, FileNavigation,
@@ -562,6 +566,80 @@ pub struct AnalysisManifest {
     /// Optional declarations for ordinary commands and resident views.
     /// Their absence retains the single analysis invocation contract.
     pub integration: Option<IntegrationManifest>,
+    /// Declared with `contributes=` lines and the lines of each point, such as
+    /// `decoder=` and `cpu=` (ADR 0015).
+    pub contributions: Contributions,
+}
+
+/// A point at which a plugin extends the editor itself (ADR 0015).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ContributionPoint {
+    /// Instructions for the Code view: `contributes=decoder@1`.
+    Decoder,
+}
+
+impl ContributionPoint {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Decoder => "decoder",
+        }
+    }
+
+    /// The versions of this point that the host implements.
+    #[must_use]
+    pub const fn versions(self) -> &'static [u16] {
+        match self {
+            Self::Decoder => &[1],
+        }
+    }
+}
+
+/// Points that ADR 0015 proposes and that a later version of the host
+/// implements. A manifest that names one fails to load with its own message.
+const PROPOSED_POINTS: [&str; 3] = ["address-map", "format-view", "pixels"];
+
+/// One `contributes=<point>@<version>` line.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Contribution {
+    pub point: ContributionPoint,
+    pub version: u16,
+}
+
+/// A CPU profile of a decoder: `cpu=<decoder>:<profile>:<name>`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DecoderProfile {
+    pub id: String,
+    pub name: String,
+}
+
+/// An instruction set: `decoder=<id>:<name>:<longest>:<alignment>:<address bits>`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DecoderDeclaration {
+    pub id: String,
+    pub name: String,
+    /// The most bytes of one instruction, 1 to 15.
+    pub longest: u8,
+    /// Bytes of one data row when the decoder cannot run, 1 to `longest`.
+    pub alignment: u8,
+    /// Width of an address, 8 to 64.
+    pub address_bits: u8,
+    pub profiles: Vec<DecoderProfile>,
+}
+
+/// What a plugin contributes to the editor itself.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Contributions {
+    /// In manifest order, each point once.
+    pub points: Vec<Contribution>,
+    pub decoders: Vec<DecoderDeclaration>,
+}
+
+impl Contributions {
+    #[must_use]
+    pub fn declares(&self, point: ContributionPoint) -> bool {
+        self.points.iter().any(|declared| declared.point == point)
+    }
 }
 
 /// Contributions to ordinary editor workflows.
@@ -1104,11 +1182,43 @@ impl AnalysisManifest {
         })
     }
 
+    /// The architectures of the `decoder=` lines, named `<plugin>.<decoder>`.
+    #[must_use]
+    pub fn architectures(&self) -> Vec<ContributedArchitecture> {
+        self.contributions
+            .decoders
+            .iter()
+            .enumerate()
+            .filter_map(|(index, decoder)| {
+                let name = ContributedName::architecture(&self.id, &decoder.id)?;
+                Some(ContributedArchitecture {
+                    name,
+                    title: decoder.name.clone(),
+                    index,
+                    longest: decoder.longest,
+                    alignment: decoder.alignment,
+                    address_bits: decoder.address_bits,
+                    profiles: decoder
+                        .profiles
+                        .iter()
+                        .filter_map(|profile| {
+                            Some(ContributedProfile {
+                                name: name.profile(&profile.id)?,
+                                title: profile.name.clone(),
+                            })
+                        })
+                        .collect(),
+                })
+            })
+            .collect()
+    }
+
     /// What a run does besides analyzing, for the catalog: ` · ` and a list,
     /// or nothing.
     #[must_use]
     pub fn traits(&self) -> String {
         let traits: Vec<&str> = [
+            (!self.contributions.decoders.is_empty(), "decodes code"),
             (!self.formats.is_empty(), "opens with F8"),
             (self.names, "reads names"),
             (self.image, "reads sections"),
@@ -1244,9 +1354,12 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 21] = [
+const OPTIONAL_LINES: [&str; 24] = [
     "provides",
     "format",
+    "contributes",
+    "decoder",
+    "cpu",
     "reads",
     "storage",
     "output",
@@ -1589,6 +1702,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             manifest_error("expected format=offset:bytes with up to 16 hexadecimal bytes")
         })?);
     }
+    let contributions = parse_contributions(&mut line, &mut lines)?;
     let mut reads = |kind| {
         let present = line.and_then(|line| line.strip_prefix("reads=")) == Some(kind);
         if present {
@@ -1932,6 +2046,197 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         arguments,
         integration,
         help,
+        contributions,
+    })
+}
+
+/// A manifest line for an error message: printable and short.
+fn quoted(line: &str) -> String {
+    let mut text: String = line
+        .chars()
+        .take(60)
+        .map(|c| if (' '..='~').contains(&c) { c } else { '?' })
+        .collect();
+    if line.chars().nth(60).is_some() {
+        text.push_str("...");
+    }
+    text
+}
+
+/// A positive decimal number without a sign or leading zeros.
+fn small_number(text: &str) -> Option<u16> {
+    (!text.is_empty() && !text.starts_with('0') && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
+/// Read the `contributes=` lines and the lines of each declared point, in
+/// this order: `contributes=`, `decoder=`, `cpu=`.
+fn parse_contributions<'a>(
+    line: &mut Option<&'a str>,
+    lines: &mut std::str::Lines<'a>,
+) -> Result<Contributions, Error> {
+    let mut contributions = Contributions::default();
+    while let Some(text) = line.and_then(|line| line.strip_prefix("contributes=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        let (point, version) = text.split_once('@').ok_or_else(|| {
+            manifest_error(&format!(
+                "{named}: expected contributes=<point>@<version>, such as contributes=decoder@1"
+            ))
+        })?;
+        let version = small_number(version).ok_or_else(|| {
+            manifest_error(&format!(
+                "{named}: the version of a point is a number from 1"
+            ))
+        })?;
+        let point = match point {
+            "decoder" => ContributionPoint::Decoder,
+            point if PROPOSED_POINTS.contains(&point) => {
+                return Err(manifest_error(&format!(
+                    "{named}: this version of hiewbie does not implement the {point} point yet"
+                )));
+            }
+            _ => {
+                return Err(manifest_error(&format!(
+                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1"
+                )));
+            }
+        };
+        if !point.versions().contains(&version) {
+            return Err(manifest_error(&format!(
+                "{named}: this version of hiewbie implements {}@1",
+                point.name()
+            )));
+        }
+        if contributions.declares(point) {
+            return Err(manifest_error(&format!(
+                "{named}: a manifest declares each point once"
+            )));
+        }
+        contributions.points.push(Contribution { point, version });
+    }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("decoder=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if !contributions.declares(ContributionPoint::Decoder) {
+            return Err(manifest_error(&format!(
+                "{named}: a decoder= line needs contributes=decoder@1 before it"
+            )));
+        }
+        let decoder = parse_decoder(text)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
+        if contributions
+            .decoders
+            .iter()
+            .any(|other| other.id == decoder.id)
+        {
+            return Err(manifest_error(&format!(
+                "{named}: two decoder= lines have the id {}",
+                decoder.id
+            )));
+        }
+        if contributions.decoders.len() == MAX_DECODERS {
+            return Err(manifest_error(&format!(
+                "{named}: a module declares at most {MAX_DECODERS} decoders"
+            )));
+        }
+        contributions.decoders.push(decoder);
+    }
+    if contributions.declares(ContributionPoint::Decoder) && contributions.decoders.is_empty() {
+        return Err(manifest_error(
+            "contributes=decoder@1 needs at least one decoder= line after it",
+        ));
+    }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("cpu=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        let mut fields = text.splitn(3, ':');
+        let (Some(decoder), Some(id), Some(name)) = (fields.next(), fields.next(), fields.next())
+        else {
+            return Err(manifest_error(&format!(
+                "{named}: expected cpu=<decoder>:<profile>:<name>"
+            )));
+        };
+        let Some(decoder) = contributions
+            .decoders
+            .iter_mut()
+            .find(|declared| declared.id == decoder)
+        else {
+            return Err(manifest_error(&format!(
+                "{named}: a cpu= line names the id of a decoder= line before it"
+            )));
+        };
+        if !valid_local_id(id) {
+            return Err(manifest_error(&format!(
+                "{named}: a profile id has 1 to {MAX_LOCAL_ID_BYTES} lowercase letters, digits or hyphens"
+            )));
+        }
+        if !valid_contribution_text(name, 40) {
+            return Err(manifest_error(&format!(
+                "{named}: a profile name has 1 to 40 printable ASCII characters"
+            )));
+        }
+        if decoder.profiles.iter().any(|profile| profile.id == id) {
+            return Err(manifest_error(&format!(
+                "{named}: the decoder has a profile {id} already"
+            )));
+        }
+        if decoder.profiles.len() == MAX_DECODER_PROFILES {
+            return Err(manifest_error(&format!(
+                "{named}: a decoder has at most {MAX_DECODER_PROFILES} profiles"
+            )));
+        }
+        decoder.profiles.push(DecoderProfile {
+            id: id.into(),
+            name: name.into(),
+        });
+    }
+    Ok(contributions)
+}
+
+/// Read `<id>:<name>:<longest>:<alignment>:<address bits>`. The name may
+/// contain colons; the numbers are decimal.
+fn parse_decoder(text: &str) -> Result<DecoderDeclaration, String> {
+    const FORM: &str = "expected decoder=<id>:<name>:<longest>:<alignment>:<address bits>";
+    let (id, rest) = text.split_once(':').ok_or(FORM)?;
+    let mut tail = rest.rsplitn(4, ':');
+    let (Some(bits), Some(alignment), Some(longest), Some(name)) =
+        (tail.next(), tail.next(), tail.next(), tail.next())
+    else {
+        return Err(FORM.into());
+    };
+    if !valid_local_id(id) {
+        return Err(format!(
+            "a decoder id has 1 to {MAX_LOCAL_ID_BYTES} lowercase letters, digits or hyphens"
+        ));
+    }
+    if !valid_contribution_text(name, 40) {
+        return Err("a decoder name has 1 to 40 printable ASCII characters".into());
+    }
+    let longest = small_number(longest)
+        .filter(|longest| usize::from(*longest) <= crate::instructions::MAX_INSTRUCTION_BYTES)
+        .ok_or_else(|| {
+            format!(
+                "the longest instruction is 1 to {} bytes",
+                crate::instructions::MAX_INSTRUCTION_BYTES
+            )
+        })?;
+    let alignment = small_number(alignment)
+        .filter(|alignment| *alignment <= longest)
+        .ok_or("the alignment is 1 to the longest instruction")?;
+    let address_bits = small_number(bits)
+        .filter(|bits| (u16::from(MIN_ADDRESS_BITS)..=u16::from(MAX_ADDRESS_BITS)).contains(bits))
+        .ok_or_else(|| format!("an address has {MIN_ADDRESS_BITS} to {MAX_ADDRESS_BITS} bits"))?;
+    // Each value was checked against a bound below 256.
+    let byte = |value: u16| u8::try_from(value).unwrap_or(u8::MAX);
+    Ok(DecoderDeclaration {
+        id: id.into(),
+        name: name.into(),
+        longest: byte(longest),
+        alignment: byte(alignment),
+        address_bits: byte(address_bits),
+        profiles: Vec::new(),
     })
 }
 
@@ -2809,6 +3114,210 @@ mod tests {
 
     fn integrated(lines: &str) -> String {
         analysis(&[]) + lines
+    }
+
+    fn parsed(lines: &str) -> Result<AnalysisManifest, String> {
+        match Descriptor::parse(&integrated(lines)) {
+            Ok(Descriptor::Analysis(manifest)) => Ok(*manifest),
+            Ok(_) => Err("not a plugin".into()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    #[test]
+    fn a_plugin_declares_each_point_with_its_version_and_its_decoders() {
+        let manifest = parsed(
+            "contributes=decoder@1\n\
+             decoder=chip8:CHIP-8 (COSMAC: VIP):2:2:12\n\
+             decoder=schip:SUPER-CHIP:2:1:16\n\
+             cpu=chip8:cosmac-vip:COSMAC VIP\n\
+             cpu=schip:schip-11:SUPER-CHIP 1.1\n\
+             cpu=chip8:hp48:HP 48 CHIP-48\n\
+             reads=image\n",
+        )
+        .unwrap();
+        assert_eq!(
+            manifest.contributions.points,
+            [Contribution {
+                point: ContributionPoint::Decoder,
+                version: 1
+            }]
+        );
+        let [chip8, schip] = &manifest.contributions.decoders[..] else {
+            panic!("expected two decoders");
+        };
+        assert_eq!(
+            (chip8.id.as_str(), chip8.name.as_str()),
+            ("chip8", "CHIP-8 (COSMAC: VIP)")
+        );
+        assert_eq!(
+            (chip8.longest, chip8.alignment, chip8.address_bits),
+            (2, 2, 12)
+        );
+        assert_eq!(
+            chip8
+                .profiles
+                .iter()
+                .map(|profile| (profile.id.as_str(), profile.name.as_str()))
+                .collect::<Vec<_>>(),
+            [("cosmac-vip", "COSMAC VIP"), ("hp48", "HP 48 CHIP-48")]
+        );
+        assert_eq!(schip.profiles.len(), 1);
+        assert!(manifest.image);
+        assert!(manifest.traits().contains("decodes code"));
+        let architectures = manifest.architectures();
+        assert_eq!(architectures[1].name.as_str(), "int3-runs.schip");
+        assert_eq!(architectures[1].index, 1);
+        assert_eq!(
+            architectures[0].profiles[1].name.as_str(),
+            "int3-runs.chip8.hp48"
+        );
+        assert_eq!(architectures[0].address_end(), Some(0x1000));
+
+        // Without the lines a manifest is as it was.
+        let plain = parsed("").unwrap();
+        assert_eq!(plain.contributions, Contributions::default());
+        assert!(plain.architectures().is_empty());
+    }
+
+    #[test]
+    fn contribution_lines_are_checked_and_errors_name_the_line() {
+        let decoder = "decoder=chip8:CHIP-8:2:2:12\n";
+        for (lines, expected) in [
+            (
+                "contributes=decoder\n",
+                "contributes=decoder: expected contributes=<point>@<version>",
+            ),
+            (
+                "contributes=decoder@0\n",
+                "contributes=decoder@0: the version of a point is a number from 1",
+            ),
+            ("contributes=decoder@01\n", "a number from 1"),
+            (
+                "contributes=decoder@2\n",
+                "contributes=decoder@2: this version of hiewbie implements decoder@1",
+            ),
+            (
+                "contributes=pixels@1\n",
+                "contributes=pixels@1: this version of hiewbie does not implement the pixels point yet",
+            ),
+            ("contributes=address-map@1\n", "the address-map point yet"),
+            ("contributes=format-view@1\n", "the format-view point yet"),
+            (
+                "contributes=sound@1\n",
+                "contributes=sound@1: unknown contribution point",
+            ),
+            (
+                "contributes=decoder@1\ncontributes=decoder@1\n",
+                "declares each point once",
+            ),
+            (
+                "contributes=decoder@1\n",
+                "contributes=decoder@1 needs at least one decoder= line",
+            ),
+            (
+                decoder,
+                "decoder=chip8:CHIP-8:2:2:12: a decoder= line needs contributes=decoder@1 before it",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2\n",
+                "expected decoder=<id>:<name>",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=Chip8:CHIP-8:2:2:12\n",
+                "a decoder id has 1 to 15",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=sixteen-chars-xx:CHIP-8:2:2:12\n",
+                "a decoder id has 1 to 15",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8::2:2:12\n",
+                "a decoder name has 1 to 40",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:0:1:12\n",
+                "the longest instruction is 1 to 15 bytes",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:16:1:12\n",
+                "the longest instruction is 1 to 15 bytes",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:3:12\n",
+                "the alignment is 1 to the longest",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:0:12\n",
+                "the alignment is 1 to the longest",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:7\n",
+                "an address has 8 to 64 bits",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:65\n",
+                "an address has 8 to 64 bits",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:A:2:2:12\ndecoder=chip8:B:2:2:12\n",
+                "two decoder= lines have the id chip8",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=a:A:1:1:8\ndecoder=b:B:1:1:8\ndecoder=c:C:1:1:8\ndecoder=d:D:1:1:8\ndecoder=e:E:1:1:8\n",
+                "at most 4 decoders",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:12\ncpu=schip:vip:VIP\n",
+                "cpu=schip:vip:VIP: a cpu= line names the id of a decoder= line",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:12\ncpu=chip8:VIP:VIP\n",
+                "a profile id has 1 to 15",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:12\ncpu=chip8:vip\n",
+                "expected cpu=<decoder>:<profile>:<name>",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:12\ncpu=chip8:vip:\n",
+                "a profile name has 1 to 40",
+            ),
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:12\ncpu=chip8:vip:A\ncpu=chip8:vip:B\n",
+                "has a profile vip already",
+            ),
+            (
+                "cpu=chip8:vip:VIP\n",
+                "a cpu= line names the id of a decoder= line",
+            ),
+            // The order is fixed: contributes=, decoder=, cpu=, then reads=.
+            (
+                "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:12\nreads=image\ncpu=chip8:vip:VIP\n",
+                "cpu= is there twice, or after a line that it must precede, such as reads=",
+            ),
+            (
+                "reads=image\ncontributes=decoder@1\n",
+                "contributes= is there twice, or after a line that it must precede",
+            ),
+        ] {
+            let error = parsed(lines).unwrap_err();
+            assert!(error.contains(expected), "{lines:?}: {error}");
+        }
+        let nine = (0..9)
+            .map(|index| format!("cpu=chip8:p{index}:Profile {index}\n"))
+            .collect::<String>();
+        let error = parsed(&format!("contributes=decoder@1\n{decoder}{nine}")).unwrap_err();
+        assert!(error.contains("cpu=chip8:p8:Profile 8: a decoder has at most 8 profiles"));
+        // A long or unprintable line is shortened in the message.
+        let error = parsed(&format!(
+            "contributes=decoder@1\ndecoder=x:{}\u{7}:2:2:12\n",
+            "N".repeat(80)
+        ))
+        .unwrap_err();
+        assert!(error.contains("decoder=x:NNN"), "{error}");
+        assert!(error.contains("..."));
+        assert!(!error.contains('\u{7}'));
     }
 
     #[test]

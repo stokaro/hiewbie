@@ -4,7 +4,7 @@
 
 use std::{fmt, str::FromStr};
 
-use super::DecodeMode;
+use super::{ContributedName, DecodeMode};
 
 pub const CPU_CATALOG_VERSION: u32 = 3;
 
@@ -22,6 +22,9 @@ pub enum CpuProfile {
     X86Strict,
     /// One Arm core revision. It applies only to that core's instruction sets.
     Arm(ArmCore),
+    /// A profile that an extension's decoder declares,
+    /// `<plugin>.<decoder>.<profile>`. It applies only to that architecture.
+    Contributed(ContributedName),
 }
 
 impl CpuProfile {
@@ -29,7 +32,8 @@ impl CpuProfile {
     pub const AMD_PICKER: Self = Self::Amd(AmdSignature(0x0080_0F12));
     pub const EXPECTED: &'static str = "expected intel-x87, intel-90672, amd-x87, \
         amd-<CPUID signature>, amd-f<family>-m<model>-s<stepping>, x86-strict, \
-        or cortex-a9, cortex-a53 or cortex-a710 with -r<variant>p<revision>";
+        or cortex-a9, cortex-a53 or cortex-a710 with -r<variant>p<revision>, \
+        or <extension>.<decoder>.<profile>";
 
     /// Native picker stops, by architecture. A profile outside its list,
     /// such as an AMD signature from `--cpu`, moves on to the last stop.
@@ -70,19 +74,32 @@ impl CpuProfile {
         }
     }
 
-    const fn same_architecture(self, other: Self) -> bool {
+    fn same_architecture(self, other: Self) -> bool {
         match (self, other) {
             (Self::Arm(left), Self::Arm(right)) => {
                 left.part.is_aarch64() == right.part.is_aarch64()
             }
             (Self::Arm(_), _) | (_, Self::Arm(_)) => false,
+            (Self::Contributed(left), Self::Contributed(right)) => {
+                let architecture = |name: &ContributedName| {
+                    name.as_str()
+                        .rsplit_once('.')
+                        .map(|(architecture, _)| architecture.to_owned())
+                };
+                architecture(&left) == architecture(&right)
+            }
+            (Self::Contributed(_), _) | (_, Self::Contributed(_)) => false,
             _ => true,
         }
     }
 
     /// Whether the profile describes code in this instruction set.
-    pub const fn applies_to(self, mode: DecodeMode) -> bool {
+    pub fn applies_to(self, mode: DecodeMode) -> bool {
         match self {
+            Self::Contributed(profile) => {
+                matches!(mode, DecodeMode::Contributed(architecture) if profile.is_profile_of(architecture))
+            }
+            _ if matches!(mode, DecodeMode::Contributed(_)) => false,
             Self::Arm(core) if core.part.is_aarch64() => matches!(mode, DecodeMode::Aarch64),
             Self::Arm(_) => matches!(mode, DecodeMode::Arm | DecodeMode::Thumb),
             _ => mode.is_x86(),
@@ -99,6 +116,7 @@ impl fmt::Display for CpuProfile {
             Self::Amd(signature) => write!(f, "amd-{signature}"),
             Self::X86Strict => f.write_str("x86-strict"),
             Self::Arm(core) => write!(f, "{core}"),
+            Self::Contributed(name) => f.write_str(name.as_str()),
         }
     }
 }
@@ -112,6 +130,9 @@ impl FromStr for CpuProfile {
             "intel-90672" => Ok(Self::Intel90672),
             "amd-x87" => Ok(Self::AmdX87),
             "x86-strict" => Ok(Self::X86Strict),
+            _ if value.contains('.') => ContributedName::parse_profile(value)
+                .map(Self::Contributed)
+                .ok_or(Self::EXPECTED),
             _ => match value.strip_prefix("amd-") {
                 Some(identity) => identity.parse().map(Self::Amd),
                 None => value.parse().map(Self::Arm),

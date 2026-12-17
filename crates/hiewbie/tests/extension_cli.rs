@@ -1171,3 +1171,48 @@ fn renamed_artifacts_keep_grants_but_changed_metadata_requires_a_new_decision() 
     assert!(!root.join("second.bin").exists());
     assert_eq!(fs::read(root.join("input.bin")).unwrap(), [0xcc; 8]);
 }
+
+#[test]
+fn the_chip8_listing_runs_headless_and_its_decoder_is_not_a_headless_architecture() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let program = [
+        0x00, 0xe0, 0xa2, 0x0c, 0x60, 0x0c, 0x61, 0x08, 0xd0, 0x15, 0x12, 0x0a, 0xf0, 0x90, 0x90,
+        0x90, 0xf0,
+    ];
+    fs::write(root.join("demo.ch8"), program).unwrap();
+    let plugin = example("chip8-decoder");
+    let plugin = plugin.to_str().unwrap();
+    let json = report(&invoke(
+        root,
+        &[
+            "--run-extension",
+            plugin,
+            "--extension-block",
+            "0:11",
+            "--json",
+            "demo.ch8",
+        ],
+    ));
+    assert_eq!(json["message"], "9 CHIP-8 instructions", "{json}");
+    let rows: Vec<&str> = json["view"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(rows[0], "0200  00E0  CLS", "{json}");
+    assert_eq!(rows[5], "020A  120A  JP #20A", "{json}");
+    assert_eq!(rows.len(), 9, "{json}");
+    assert_eq!(json["view"][1]["target"]["offset"], "2");
+
+    // Code needs the editor's loaded extension; the command line says so.
+    let error = refusal(&invoke(
+        root,
+        &["--disassemble", "--arch", "chip8-decoder.chip8", "demo.ch8"],
+    ));
+    assert!(
+        error.contains("--arch chip8-decoder.chip8 is the decoder of an extension"),
+        "{error}"
+    );
+}

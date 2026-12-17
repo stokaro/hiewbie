@@ -30,6 +30,20 @@ unsafe extern "C" {
 unsafe extern "C" {
     fn read_edit_snapshot(id: u32, offset: u64, destination: *mut u8, length: usize) -> i32;
     fn release_edit_snapshot(id: u32);
+    /// Milliseconds of the worker's monotonic clock, `performance.now()`.
+    fn monotonic_ms() -> f64;
+}
+
+/// The worker's clock, for the deadline of an extension's decoder batch.
+pub(crate) fn monotonic() -> std::time::Duration {
+    // The worker gives a finite, non-negative number of milliseconds.
+    #[allow(unsafe_code)]
+    let milliseconds = unsafe { monotonic_ms() };
+    if milliseconds.is_finite() && milliseconds >= 0.0 {
+        std::time::Duration::from_secs_f64(milliseconds / 1000.0)
+    } else {
+        std::time::Duration::ZERO
+    }
 }
 
 #[derive(Debug)]

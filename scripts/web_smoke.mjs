@@ -5789,6 +5789,38 @@ try {
     assert.deepEqual(await readFile(paddingFixture), padding);
     console.log("PASS: Chromium reviewed, discarded, applied, exported, denied and saved decisions on Wasm edit proposals.");
 
+    // The decoder of a module adds its architecture to Decode while it is loaded.
+    const chip8Example = fileURLToPath(new URL("../examples/plugins/chip8-decoder/", import.meta.url));
+    await writeFile(join(pluginDirectory, "chip8-decoder.hxe"),
+        await readFile(join(chip8Example, "chip8-decoder.hxe")));
+    const chip8Fixture = join(directory, "demo.ch8");
+    const chip8Program = Buffer.from([0x00, 0xe0, 0xa2, 0x0c, 0x60, 0x0c, 0x61, 0x08, 0xd0, 0x15,
+        0x12, 0x0a, 0xf0, 0x90, 0x90, 0x90, 0xf0]);
+    await writeFile(chip8Fixture, chip8Program);
+    await selectFile("#file", chip8Fixture);
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"chip8-decoder.chip8"}'), "failed");
+    assert((await text('#dialog-form [role="alert"]')).includes("No loaded extension decodes chip8-decoder.chip8"));
+    await key("Escape");
+    await loadPlugin("chip8-decoder.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("analysis.set-raw-base", '{"address":"0x200"}'), "completed");
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"chip8-decoder.chip8"}'), "completed");
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the extension architecture in the inspection", async () =>
+        (await text("#dialog-title")) === "Executable inspection" && await evaluate(`
+            document.querySelector('select[aria-label="Decode architecture"]').value === "chip8-decoder.chip8"
+            && [...document.querySelectorAll('select[aria-label="CPU profile"] option')]
+                .some((option) => option.value === "chip8-decoder.chip8.schip")`));
+    await key("Escape");
+    await mode("Decode");
+    await poll("the CHIP-8 rows", async () => {
+        const rows = await text("#viewport");
+        return rows.includes("LD I, #20C") && rows.includes("JP #20A");
+    });
+    assert.deepEqual(await readFile(chip8Fixture), chip8Program);
+    console.log("PASS: Chromium listed and decoded CHIP-8 with the decoder of a Wasm module.");
+
     // The browser ran every checked-in module, byte for byte the same file that
     // `build/extension-check.sh` runs in the native editor.
     const examples = fileURLToPath(new URL("../examples/plugins/", import.meta.url));
