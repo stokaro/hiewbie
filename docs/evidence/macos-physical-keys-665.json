@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "scenario": "Physical keyboard chords in macOS terminal applications",
+  "issues": [665, 885],
+  "requirements": ["UI-002", "UI-005", "KEY-006", "TEST-011"],
+  "observed": "2026-12-17",
+  "candidate": {
+    "source_commit": "4b54accb2b59567203342a73341033018f28920f",
+    "merged_as": "77319c3e (#879)",
+    "build": "debug, aarch64-apple-darwin",
+    "binary_sha256": "8a3c912ab4813577e0a5da322b3b89fb9c8b2cd4068f8b388efe03d8359e75ee"
+  },
+  "host": {"system": "macOS 27.2.1 (26B131)", "machine": "arm64"},
+  "fixture": {
+    "bytes": 4096,
+    "content": "byte i is i mod 256",
+    "sha256": "c8f5d0341d54d951a71b136e6e2afcb14d11ed8489a7ae126a8fee0df6ecf193"
+  },
+  "procedure": [
+    "Start hiewbie --mode hex on a fresh copy of the fixture under script -r, which records terminal input and output with timestamps.",
+    "The owner pressed each chord on the built-in keyboard. Input bytes come from the recording; screens are rebuilt from the recorded output with scripts/terminal_screen.py.",
+    "The owner's Command and Control keys are swapped in macOS. Chords below name the logical modifier that reached the terminal.",
+    "Bytes on disk are read after the session."
+  ],
+  "terminals": [
+    {
+      "application": "Terminal.app 488.9",
+      "size": [80, 25],
+      "keyboard_transport": "legacy VT; no modifier, release or focus reports",
+      "observations": [
+        {"chord": "F2", "delivered": "ESC O Q", "result": "PutBlk explains that a block must be marked first"},
+        {"chord": "F3, 4, 1, Left, F3, Escape", "delivered": "ESC O R, 4, 1, ESC [D, ESC O R, ESC", "result": "byte 0 becomes 41, F3 restores 00, Escape leaves edit"},
+        {"chord": "Shift, Ctrl or Option held alone", "delivered": "nothing", "result": "the footer keeps the plain layer"},
+        {"chord": "Shift+F7", "delivered": "ESC [28~", "result": "NextSr reports that there is no previous search"},
+        {"chord": "Ctrl+F5", "delivered": "nothing", "result": "macOS keeps the chord (Move focus to the window toolbar); Base does not open"},
+        {"chord": "Option+F8", "delivered": "ESC [25~", "result": "read as Shift+F5, the sequence Terminal.app's default profile sends for it; CpyBlk explains that a block must be marked first"},
+        {"chord": "Command+Down, Command+Up", "delivered": "nothing", "result": "Terminal.app scrolls its own history to earlier marks"},
+        {"chord": "focus moved to another window with Ctrl held, then Right", "delivered": "ESC [C after the focus change", "result": "the cursor moves to offset 1 and the footer stays plain"},
+        {"chord": "F9, Escape", "delivered": "ESC [20~, ESC", "result": "Files opens and Escape closes only Files"},
+        {"chord": "F3, 4, 1, F9", "delivered": "ESC O R, 4, 1, ESC [20~", "result": "the file on disk has 41 at offset 1 and no other change"},
+        {"chord": "F10", "delivered": "ESC [21~", "result": "exit disables mouse and bracketed paste, shows the cursor and leaves the alternate screen"}
+      ]
+    },
+    {
+      "application": "iTerm2 3.7.10",
+      "size": [364, 53],
+      "keyboard_transport": "Kitty keyboard protocol, flags 15; focus reports",
+      "observations": [
+        {"chord": "F2, F3, digits, Left, F3, Escape", "delivered": "press and release events for each key", "result": "edit and restore as in Terminal.app"},
+        {"chord": "Shift, Ctrl or Option held alone", "delivered": "modifier press, then release", "result": "the footer shows the Shift, Ctrl or Alt layer while held and the plain layer after release"},
+        {"chord": "Shift+F7", "delivered": "ESC [18:0;2~", "result": "NextSr reports that there is no previous search"},
+        {"chord": "Ctrl+F5, Ctrl held in Base, Escape", "delivered": "ESC [15;5~, Ctrl press and release, ESC [27u", "result": "Base opens, its footer shows the Ctrl layer while held, Escape closes only Base"},
+        {"chord": "Option+F8, Escape", "delivered": "ESC [19;3~, ESC [27u", "result": "Select table opens and Escape closes it"},
+        {"chord": "Ctrl+Up, Ctrl+Down", "delivered": "Ctrl press, focus out", "result": "macOS keeps the arrows for Mission Control; the footer returns to the plain layer when focus leaves, before the release arrives"},
+        {"chord": "Right after focus returns", "delivered": "ESC [C", "result": "the cursor moves to offset 1"},
+        {"chord": "F9, Escape", "delivered": "ESC [20~, ESC [27u", "result": "Files opens and Escape closes only Files"},
+        {"chord": "F3, 4, 1, F9", "delivered": "key events", "result": "the file on disk has 41 at offset 1 and no other change"},
+        {"chord": "F10", "delivered": "ESC [21~", "result": "exit pops the Kitty flags and disables focus reports, mouse and bracketed paste before leaving the alternate screen; no key release reaches the shell"}
+      ]
+    }
+  ],
+  "not_observed": [
+    "Command+Up and Command+Down in iTerm2: the owner's Command key sends Control, which macOS keeps for Mission Control. An earlier iTerm2 3.7.9 trial with the forwarding profile is recorded in ADR 0002.",
+    "Windows Terminal with a physical keyboard: issue 885."
+  ]
+}

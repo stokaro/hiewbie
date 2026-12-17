@@ -25,8 +25,8 @@ The original observations come from the registered Windows runs for
 [mixed navigation](hiew-8.63-windows-mixed-navigation.json).
 The browser selector, sidecar transfer and explicit member selection are
 hiewbie extensions. No additional HIEW key or placement difference surfaced
-in these cases. Physical key delivery and caret appearance remain with
-[#665](https://github.com/stokaro/hiewbie/issues/665) and
+in these cases. Physical key delivery in Windows Terminal and caret appearance
+remain with [#885](https://github.com/stokaro/hiewbie/issues/885) and
 [#667](https://github.com/stokaro/hiewbie/issues/667).
 
 On macOS, the eight PTY cases passed (`startup_modes`, `file_history`,

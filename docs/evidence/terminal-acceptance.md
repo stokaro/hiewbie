@@ -142,11 +142,34 @@ binding in that layer. The file is writable.
   `modifier_help`, `terminal_application_keys`, `terminal_key_report` and
   `inherited_private_modes`.
 
-[Issue #665](https://github.com/stokaro/hiewbie/issues/665) still needs
-physical keys and focus changes in Windows Terminal, Terminal.app and iTerm2.
-Compare interception, release and the next ordinary key in document, edit and
-modal states. Injected input cannot establish which chords reach the terminal
-from a physical keyboard. [Issue #666](https://github.com/stokaro/hiewbie/issues/666)
+### Physical keys on macOS
+
+On December 17, 2026 the owner pressed the chords on the built-in keyboard of
+an arm64 Mac with macOS 27.2.1, in Terminal.app 488.9 at 80×25 and in iTerm2
+3.7.10. The candidate was a debug build of
+[`4b54accb`](https://github.com/stokaro/hiewbie/commit/4b54accb2b59567203342a73341033018f28920f),
+merged as `77319c3e`, on a generated 4,096-byte file. `script -r` recorded the
+terminal input and output. The [record](macos-physical-keys-665.json) lists
+each chord, the bytes that arrived and the result.
+
+| Case | Terminal.app 488.9 | iTerm2 3.7.10 |
+| --- | --- | --- |
+| F2, F3, F9, F10 | Delivered | Delivered, with release events |
+| Shift, Ctrl or Option held alone | Not reported; the footer stays plain | The footer shows that layer until release |
+| Shift+F7 | NextSr | NextSr |
+| Ctrl+F5 | Kept by macOS; Base does not open | Base opens; Ctrl held in Base shows its layer |
+| Option+F8 | Arrives as Shift+F5 (`ESC [25~`) | Select table |
+| Command+Up and Command+Down | Kept by Terminal.app for its marks | Not observed |
+| Focus lost with Ctrl held, then Right | No focus report; Right moves one byte | The footer returns to plain on focus loss; Right moves one byte |
+| Edit, restore and save | Exact bytes on disk | Exact bytes on disk |
+| Exit | Modes restored | Modes and Kitty flags restored; no release reaches the shell |
+
+The owner's Command and Control keys are swapped, so Command+arrows in iTerm2
+reached macOS as Control+arrows, which Mission Control keeps. The earlier
+iTerm2 3.7.9 trial in [ADR 0002](../adr/0002-terminal-input.md) covers
+Command+arrows with the forwarding profile. Windows Terminal was not observed
+with a physical keyboard; [#885](https://github.com/stokaro/hiewbie/issues/885)
+keeps that case. [Issue #666](https://github.com/stokaro/hiewbie/issues/666)
 tracks the remaining comparison of intercepted shortcuts with menu, catalog
 and macro routes.
 
