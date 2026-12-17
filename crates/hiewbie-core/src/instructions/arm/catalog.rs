@@ -109,7 +109,7 @@ pub(super) fn qualify_a64(row: &mut DecodedInstruction, cpu: Option<CpuProfile>)
             }
         },
         ArmPart::CortexA710 => (hint == Some(18)
-            && matches!((core.variant, core.revision), (0 | 1 | 2, 0)))
+            && matches!((core.variant, core.revision), (0..=2, 0)))
         .then_some(A710_2054223),
         ArmPart::CortexA9 => None,
     };
