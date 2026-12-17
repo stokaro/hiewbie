@@ -96,7 +96,7 @@ additional IDs and fields while rejecting unknown required schema versions.
 | ELF symbols | hiewbie-core | Section-backed and sectionless dynamic symbols with versions, qualified slots, and source records for conflicting slot claims | Runtime bindings and unsupported relocation families |
 | Mach-O symbols | hiewbie-core | Nlist, export tries, classic dyld streams, legacy ARM64e threaded binding, indirect symbols, and supported chained fixups including 32-bit firmware and four-byte-stride ARM64e layouts, with bounded zlib name inspection and checked shared-cache and kernel-cache slots. Firmware sections support file and virtual offsets | Cache destinations require external bases. Unknown pointer or name encodings remain raw. The pinned Apple loader rejects the zlib marker |
 | Portable extensions | hiewbie-core, hiewbie-plugin and the native/browser catalogs | Single binary `.hxe` files embed schema 4 metadata for built-in operations, key maps and [WebAssembly plugins](adr/0008-wasm-plugin-runtime.md), with consent for protected effects | Section addresses, names from a module, richer views, network and other host services in #82; see [extension coverage](extension-coverage.md) |
-| Original Windows HEM binaries | hiewbie-hem, hiewbie-hem-host | Windows x64 and ARM64 | F11 lists the `Hem` folder next to `hiewbie.exe` and runs a module after a grant for its SHA-256; `--run-hem` runs one without a terminal. Both archives carry the 32-bit helper. Native ARM64 CI executes the generated fixture through F11 and CLI; original public modules on ARM64 remain unqualified under [#572](https://github.com/stokaro/hiewbie/issues/572). |
+| Original Windows HEM binaries | hiewbie-hem, hiewbie-hem-host | Windows x64 and ARM64 | F11 lists the `Hem` folder next to `hiewbie.exe` and runs a module after a grant for its SHA-256. `--run-hem` runs one without a terminal. Both archives carry the 32-bit helper. The [ARM64 package replay](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay) checks the generated fixture, XorBlock 1.00 and PeEntryPointHere 1.05 through F11 and the CLI. |
 | Raw devices | Native Linux, macOS, Windows, and FreeBSD adapters | Explicit read-only inspection and reviewed, same-length in-place writes on supported devices | Access depends on the platform and device class. FreeBSD write access is advisory and limited to DISK, MD, and PART providers. [Device workflow](commands.md#native-devices) · [Storage contract](architecture.md#4-persistence-and-editing) |
 
 [PE/COFF and ELF loader inspection evidence](evidence/pe-elf-loader-acceptance.md)
@@ -298,8 +298,8 @@ its status: `limited` when `hiewbie-hem-host.exe` is next to `hiewbie.exe` (or
 `HIEWBIE_HEM_HOST` names one), `unavailable` with the reason otherwise.
 Execution needs a grant for each module's SHA-256, and the native code then
 runs with the user's rights outside any sandbox. Coverage lists what tests run
-and what stays unverified, such as modules that need a desktop and Windows
-ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)). A recording or a
+and what stays unverified, such as modules that need a desktop
+([#574](https://github.com/stokaro/hiewbie/issues/574)). A recording or a
 passing workflow on one host does not imply the others. The macOS, GNU/Linux,
 and FreeBSD packages carry a same-target `hiewbie-hem-portable-host` next to
 the editor. Its
