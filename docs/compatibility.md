@@ -569,9 +569,10 @@ separate worker and stages their edits for review and Undo/Redo; a browser packa
 fixture through the selected hiewbie-owned retrowin32 fork on macOS arm64.
 It reaches the common checked packet translator shared with the native Windows
 helper. The runtime offers every validated PE32 x86 HEM under one generic,
-bounded admission policy. Thirty-four exact public artifacts separately carry
+bounded admission policy. Thirty-seven exact public artifacts separately carry
 SHA-256-bound qualification records: PeEntryPointHere 1.05, XorBlock 1.00,
-SubBlock 1.00, AddBlock 1.00, FileWalker 1.12, mbytes2csrc 1.00, nineteen dosprog modules,
+SubBlock 1.00, AddBlock 1.00, FileWalker 1.12, mbytes2csrc 1.00, CheckSumAdjust 1.33,
+LibView 1.01, ElTorito 1.00, nineteen dosprog modules,
 including BASE64 1.00, KBD_CYR 0.001a and CURSOR 0.001a, Kiewtai 0.5, the SDK
 Sample1 1.20/Sample2 1.01 pair,
 Merces CopyAs 2.00 plus Hashes 2.00, the SVD CopyAs 1.00, Hashes 1.02,
@@ -580,9 +581,10 @@ A matching file name grants nothing. A matching digest reports **Qualified**;
 another validated artifact reports **Best effort** without a parity or support
 claim in F11 and headless use. Both receive the same checked HEM bridge, safe
 compiler-runtime shims, resource ceilings, and host-authority denials.
-Thirty-one corpus variants pass end to end on macOS arm64 and under Rosetta 2
+Thirty-four corpus variants pass end to end on macOS arm64 and under Rosetta 2
 with x86-64 binaries. The [catalog replay](evidence/hem/macos-catalog.md)
-covers arithmetic masks, ZIP and JPEG navigation, and C array and Base64 clipboard output.
+covers arithmetic masks, ZIP, JPEG, COFF library and El Torito navigation, a
+reviewed PE checksum adjustment, and C array and Base64 clipboard output.
 PeEntryPointHere and XorBlock match
 licensed HIEW 8.63 on the same generated input. GOTO, BLOCK and BL_MD5 match
 direct licensed-HIEW replays; the [MBYTES2 live clipboard replay](evidence/hem/mbytes2-live-clipboard.md)

@@ -19,7 +19,7 @@ class ReplayContractTests(unittest.TestCase):
     def test_profiles_cover_all_qualified_artifacts(self):
         with tempfile.TemporaryDirectory() as temporary:
             profiles = replay.profiles(Path(temporary))
-        self.assertEqual(len(profiles), 57)
+        self.assertEqual(len(profiles), 69)
         self.assertEqual(
             {name for profile in profiles for name, _ in profile.modules},
             {
@@ -30,6 +30,9 @@ class ReplayContractTests(unittest.TestCase):
                 "FileWalker.hem",
                 "BASE64.HEM",
                 "mbytes2csrc.hem",
+                "CheckSumAdjust.hem",
+                "LibView.hem",
+                "ElTorito.hem",
                 "GOTO.HEM",
                 "BLOCK.HEM",
                 "BL_MD5.HEM",

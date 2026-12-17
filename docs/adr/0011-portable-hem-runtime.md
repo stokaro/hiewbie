@@ -71,12 +71,12 @@ may be deleted in the guest without granting deletion of a host file.
 A qualification record is evidence for an immutable SHA-256 artifact and one
 bounded scenario. Pairing with HIEW or the native helper is stated per
 workflow; missing original outputs use an explicit independent model.
-Thirty-four public artifacts currently have such records. F11
+Thirty-seven public artifacts currently have such records. F11
 offers exact matches as **Qualified** and other validated artifacts as
 **Best effort**, with no parity or support claim. F11 and headless may run
 either under the same restricted policy. Qualification never
 changes runtime authority or a resource ceiling. CI replays all
-thirty-four artifacts when the retrowin32 pin changes and compares
+thirty-seven artifacts when the retrowin32 pin changes and compares
 deterministic HEM and Win32 reached-operation traces. A newly reached operation
 that is already safe is qualification drift for developers to replay against the applicable
 versioned licensed-HIEW reference; it is
@@ -272,9 +272,10 @@ child owns and discards all interpreter state; the parent can still terminate
 that boundary earlier when the user cancels.
 
 The qualification registry records measured coverage independently of
-runtime permissions. Thirty-four exact public artifact identities now cover
+runtime permissions. Thirty-seven exact public artifact identities now cover
 PeEntryPointHere 1.05, XorBlock 1.00, AddBlock 1.00, SubBlock 1.00,
-FileWalker 1.12, mbytes2csrc 1.00, nineteen dosprog modules (GOTO 0.001a,
+FileWalker 1.12, mbytes2csrc 1.00, CheckSumAdjust 1.33, LibView 1.01,
+ElTorito 1.00, nineteen dosprog modules (GOTO 0.001a,
 BLOCK 1.00, BL_MD5 1.00, MBYTES2 1.00, CRACK 0.004a, PE_SPLIT 1.00,
 PE_WIN9X 1.00, KBD_CYR 0.001a, CURSOR 0.001a, BL_FILE 1.00, LOCATE 0.001a,
 PE_TAIL 1.00, PE_TIME 1.00, PE_RWE 1.00,
@@ -310,8 +311,8 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. The macOS
-CI jobs download every digest-pinned artifact, run all fifty-seven scenarios
-covering the thirty-four artifacts, and compare their HEM/Win32 traces. BL_FILE
+CI jobs download every digest-pinned artifact, run all sixty-nine scenarios
+covering the thirty-seven artifacts, and compare their HEM/Win32 traces. BL_FILE
 replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
 no output; the successful call then starts a clean child. PE_TAIL identifies
@@ -403,17 +404,25 @@ is an ABI and behavior reference rather than a byte-for-byte cross-host
 agreement claim. The independent Unicorn probe uses a separately generated
 document and changes only the entry point from RVA `0x1000` to `0x1040`.
 
-The production [corpus records](../hem-corpus-results.md) have all 31 included
+The production [corpus records](../hem-corpus-results.md) have all 34 included
 variants passing on macOS arm64 and with x86-64 binaries under Rosetta 2 on
 Apple silicon; SECTOR is excluded. The [qualification record](../evidence/hem/portable-qualified-traces.json)
-binds 34 exact public artifacts and 57 behavioral scenarios to their digests,
+binds 37 exact public artifacts and 69 behavioral scenarios to their digests,
 reached services, and resource profiles. The [catalog replay](../evidence/hem/macos-catalog.md)
-checks SubBlock, AddBlock, FileWalker, mbytes2csrc and BASE64 through the CLI
-and F11. The catalog mbytes2csrc artifact has a different identity and menu
+checks SubBlock, AddBlock, FileWalker, mbytes2csrc, BASE64, CheckSumAdjust,
+LibView and ElTorito through the CLI and F11. The catalog mbytes2csrc artifact has a different identity and menu
 from MBYTES2. Six additional runtime calls use the existing virtual clock,
 guest module and heap metadata, reversible guest pointer values and
 single-processor critical section initialization. They grant no host clock,
-library loading or file access. GOTO,
+library loading or file access. CheckSumAdjust, LibView and ElTorito add
+unnamed file views, `wsprintfA` and complete pointer probes. A view is a
+private copy of a granted file; a writable view also needs a write grant and a
+handle opened for writing, and its bytes return as a proposal for review.
+HIEW lets CheckSumAdjust write the file itself. With a read-only document
+hiewbie denies the writable view and stops the module, which is stricter than
+HIEW. LibView stops at an unsupported `RaiseException` on input that is not a
+COFF library; [#866](https://github.com/stokaro/hiewbie/issues/866) owns guest
+exception dispatch. GOTO,
 BLOCK, and BL_MD5 match direct
 licensed-HIEW replays. PE_SPLIT matches the six files created by licensed HIEW 8.63
 on the same generated input while leaving the source unchanged.
@@ -590,7 +599,7 @@ for the scope of each frontend and helper.
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | The x86-64 editor and child passed all fifty-seven qualification scenarios without trace drift. All 31 included public-corpus variants pass under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
+| macOS x86-64 | The x86-64 editor and child passed all sixty-nine qualification scenarios without trace drift. All 34 included public-corpus variants pass under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
 | Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
 | Windows arm64 | None | None | Untested |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |

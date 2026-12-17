@@ -54,7 +54,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`023f2d7a08206d341f806e593b8e21e95081a819`, derived from the upstream revision
+`c06628d437ec360509fbc41f2ea3ce64993da3a7`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
 high-distance guest values through checked memory access, as PE-OVL requires.
@@ -70,6 +70,12 @@ guest enters zero-filled executable memory during teardown.
 It also validates cached decoded x86 blocks against current guest bytes before
 reuse, so an unpacker that changes its entry point is not reexecuted during
 `DLL_PROCESS_DETACH`.
+It maps unnamed views of host-granted files as private copies and writes a
+writable view back through the grant when it is unmapped, as CheckSumAdjust
+requires. `wsprintfA` formats into a bounded buffer from checked guest reads.
+The probes behind `IsBadReadPtr` and `IsBadCodePtr` check the whole guest range.
+The embedder sets the file-view limits through `MachineLimits`; hiewbie keeps
+the fork's defaults because a granted file is at most 4 MiB.
 It also implements checked CNG MD5, SHA-1, and SHA-256 hashing, CRC-32, and
 thread completion waits used by the public Hashes 2.00 module. The hash
 implementations use the RustCrypto crates recorded in this inventory.

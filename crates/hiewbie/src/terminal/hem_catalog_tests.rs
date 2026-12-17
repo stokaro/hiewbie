@@ -272,3 +272,125 @@ fn base64() {
         clean(&mut ui, &data);
     }
 }
+
+/// Chooses a row of the module's menu and waits for the module to return.
+fn choose(ui: &mut Ui<MemorySource>, row: usize) {
+    key(ui, KeyCode::Home);
+    for _ in 0..row {
+        key(ui, KeyCode::Down);
+    }
+    key(ui, KeyCode::Enter);
+    run_until_settled(ui);
+}
+
+fn dismiss(ui: &mut Ui<MemorySource>) {
+    key(ui, KeyCode::Esc);
+    run_until_settled(ui);
+    assert!(ui.dialog.is_none());
+}
+
+#[test]
+fn checksum_adjust() {
+    let Some(root) = prepared() else { return };
+    let module = QualifiedModule::CheckSumAdjust133;
+    let (_directory, mut ui, data) = open(&root, module, "pe-checksum.exe", false);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    run(&mut ui, "Adjust file to conform PE CheckSum");
+    dismiss(&mut ui);
+    clean(&mut ui, &data);
+
+    // The licensed HIEW run changes TimeDateStamp to these bytes.
+    let mut expected = data.clone();
+    expected[0x88..0x8B].copy_from_slice(&[0xED, 0x8F, 0x5D]);
+    for apply in [false, true] {
+        run(&mut ui, "Adjust file to conform PE CheckSum");
+        choose(&mut ui, 0);
+        let text = screen(&mut ui, 120, 30);
+        assert!(
+            text.contains("-3 +3 bytes in 1 range, 00000088-0000008A"),
+            "{text}"
+        );
+        clean(&mut ui, &data);
+        if !apply {
+            close_review(&mut ui);
+            clean(&mut ui, &data);
+            continue;
+        }
+        key(&mut ui, KeyCode::F(5));
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), expected);
+        ui.editor.dispatch(Command::Undo).unwrap();
+        clean(&mut ui, &data);
+        ui.editor.dispatch(Command::Redo).unwrap();
+        assert_eq!(bytes(&mut ui), expected);
+        assert_eq!(std::fs::read(&ui.source_path).unwrap(), data);
+    }
+
+    // A read-only document grants no writable mapping, so the module stops
+    // before it can change anything.
+    let (_directory, mut ui, data) = open(&root, module, "pe-checksum.exe", true);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    run(&mut ui, "Adjust file to conform PE CheckSum");
+    choose(&mut ui, 0);
+    let text = screen(&mut ui, 120, 30);
+    assert!(
+        text.contains("Stopped: the helper exited with status 1")
+            && text.contains("CheckSumAdjust.hem stopped during"),
+        "{text}"
+    );
+    close_review(&mut ui);
+    clean(&mut ui, &data);
+}
+
+#[test]
+fn lib_view() {
+    let Some(root) = prepared() else { return };
+    let (_directory, mut ui, data) = open(&root, QualifiedModule::LibView101, "probe.lib", false);
+    // The menu keeps the width the module asks for, so the first name is cut.
+    run(&mut ui, "1 00000150 CODE  _probe");
+    dismiss(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    run(&mut ui, "1 00000150 CODE  _probe");
+    choose(&mut ui, 1);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0x150);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    clean(&mut ui, &data);
+}
+
+#[test]
+fn el_torito() {
+    let Some(root) = prepared() else { return };
+    let module = QualifiedModule::ElTorito100;
+    let (_directory, mut ui, data) = open(&root, module, "boot.iso", false);
+    for (row, offset, mode) in [
+        (None, 0, ViewMode::Hex),
+        (Some(0), 0x8800, ViewMode::Hex),
+        (Some(1), 0xA000, ViewMode::Hex),
+        (Some(2), 0xA800, ViewMode::Code),
+    ] {
+        ui.editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(0)))
+            .unwrap();
+        ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        run(&mut ui, "BootCatalog = 20, 80x86, 'hiewbie'");
+        match row {
+            Some(row) => choose(&mut ui, row),
+            None => dismiss(&mut ui),
+        }
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor().get(), offset);
+        assert_eq!(ui.editor.mode(), mode);
+        clean(&mut ui, &data);
+    }
+    let (_directory, mut ui, data) = open(&root, module, "plain.iso", false);
+    run(&mut ui, "No bootable disk");
+    dismiss(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    clean(&mut ui, &data);
+}
