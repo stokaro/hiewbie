@@ -121,6 +121,9 @@ pub(crate) struct Session {
     /// Events retained while a preceding file-publication diagnostic is
     /// delivered to the frontend.
     deferred_events: VecDeque<Event>,
+    /// The helper's note when it was the last message received. A helper
+    /// that stops on an error sends the error as a note and then exits.
+    last_note: Option<String>,
 }
 
 /// A helper whose module and peers are still registering.
@@ -231,6 +234,7 @@ impl LoadingSession {
                 file_outputs: Vec::new(),
                 file_time_outputs: BTreeMap::new(),
                 deferred_events: VecDeque::new(),
+                last_note: None,
             }),
             peer_count: peer_paths.len(),
             hello: false,
@@ -320,7 +324,7 @@ impl LoadingSession {
                     session.gates.push((short_name, result));
                 }
                 Event::Ended(reason) if reason.is_empty() => {
-                    return Err(describe_exit(&mut session.child));
+                    return Err(describe_exit(&mut session.child, None));
                 }
                 Event::Ended(reason) => return Err(reason),
                 Event::Message(other) => {
@@ -355,7 +359,9 @@ fn crash_text(code: u32, place: Option<&str>) -> String {
     }
 }
 
-fn describe_exit(child: &mut Child) -> String {
+/// Describes how the helper ended. When it exited with a failure status right
+/// after a note, the note names the reason better than the status does.
+fn describe_exit(child: &mut Child, note: Option<String>) -> String {
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         match child.try_wait() {
@@ -363,6 +369,7 @@ fn describe_exit(child: &mut Child) -> String {
                 return match exit.code() {
                     // NTSTATUS exception codes have the high bit set.
                     Some(code) if code < 0 => crash_text(code as u32, None),
+                    Some(code) if code > 0 && note.is_some() => note.unwrap_or_default(),
                     Some(code) => format!("the helper exited with status {code}"),
                     None => "the helper was stopped".into(),
                 };
@@ -531,6 +538,7 @@ impl Session {
                     self.file_time_outputs.insert(path, modified_unix_nanos);
                 }
                 Ok(event @ Event::Message(FromHelper::Returned { result, .. })) => {
+                    self.last_note = None;
                     let outputs = std::mem::take(&mut self.file_outputs);
                     let times = std::mem::take(&mut self.file_time_outputs);
                     if result >= 0 {
@@ -574,16 +582,25 @@ impl Session {
                     self.file_time_outputs.clear();
                     self.document_output = None;
                     self.document_mtime = None;
-                    return Some(Event::Ended(describe_exit(&mut self.child)));
+                    let note = self.last_note.take();
+                    return Some(Event::Ended(describe_exit(&mut self.child, note)));
                 }
-                Ok(event) => return Some(event),
+                Ok(Event::Message(FromHelper::Note(note))) => {
+                    self.last_note = Some(note.clone());
+                    return Some(Event::Message(FromHelper::Note(note)));
+                }
+                Ok(event) => {
+                    self.last_note = None;
+                    return Some(event);
+                }
                 Err(RecvTimeoutError::Timeout) => return None,
                 Err(RecvTimeoutError::Disconnected) => {
                     self.file_outputs.clear();
                     self.file_time_outputs.clear();
                     self.document_output = None;
                     self.document_mtime = None;
-                    return Some(Event::Ended(describe_exit(&mut self.child)));
+                    let note = self.last_note.take();
+                    return Some(Event::Ended(describe_exit(&mut self.child, note)));
                 }
             }
         }
@@ -1106,6 +1123,31 @@ mod tests {
     use hiewbie_core::{Command, MAX_READ_BYTES, MemorySource};
     use hiewbie_hem::abi::{find, names};
     use hiewbie_hem::wire::Request;
+
+    #[test]
+    fn a_failed_exit_after_a_note_reports_the_note_as_the_reason() {
+        let exit = |code: &str| {
+            #[cfg(windows)]
+            let child = std::process::Command::new("cmd")
+                .args(["/C", "exit", code])
+                .spawn();
+            #[cfg(not(windows))]
+            let child = std::process::Command::new("sh")
+                .args(["-c", &format!("exit {code}")])
+                .spawn();
+            child.unwrap()
+        };
+        let reason = "CheckSumAdjust.hem tried to change a read-only file; the change was refused";
+        assert_eq!(describe_exit(&mut exit("1"), Some(reason.into())), reason);
+        assert_eq!(
+            describe_exit(&mut exit("1"), None),
+            "the helper exited with status 1"
+        );
+        assert_eq!(
+            describe_exit(&mut exit("0"), Some(reason.into())),
+            "the helper exited with status 0"
+        );
+    }
 
     #[test]
     fn a_portable_helper_always_gets_the_portable_policy_preamble() {

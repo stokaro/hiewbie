@@ -3593,7 +3593,8 @@ the child under the exact path returned by HEM `GetData`. Pending edits are in
 the copy. The direct Win32 file view is limited to 4 MiB; a larger document
 remains available through the normal HEM document services and the run reports
 that no direct-file snapshot was granted. In a read-only editor the copy is
-read-only. Otherwise, a module can write or truncate the private copy, and a
+read-only: a module that tries to change it stops, and the dialog names the
+module and the refused change ([HEM-01](ux-deviations.md#hem-01)). Otherwise, a module can write or truncate the private copy, and a
 successful change becomes one reviewed, undoable edit. The child never opens
 the host path.
 

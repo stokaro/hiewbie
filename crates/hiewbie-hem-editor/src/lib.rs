@@ -85,6 +85,20 @@ impl Notes {
         }
     }
 
+    /// Removes one occurrence of `note` when it is the latest note, because
+    /// the frontend shows it elsewhere, such as the reason a run stopped.
+    pub fn remove_latest(&mut self, note: &str) {
+        if let Some((text, count)) = self.0.last_mut()
+            && text == note
+        {
+            if *count > 1 {
+                *count -= 1;
+            } else {
+                self.0.pop();
+            }
+        }
+    }
+
     /// One line per note, with the number of times it happened.
     pub fn lines(&self) -> Vec<String> {
         self.0
@@ -668,5 +682,23 @@ fn mark_block<S: ByteSource>(editor: &mut Editor<S>, start: u64, end: u64) -> Re
     match editor.dispatch(Command::SelectFileBlock(range)) {
         Ok(_) => Reply::Status(status::OK),
         Err(_) => Reply::Status(status::ERROR),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Notes;
+
+    #[test]
+    fn removing_the_latest_note_keeps_earlier_and_repeated_notes() {
+        let mut notes = Notes::default();
+        notes.push("unsupported service");
+        notes.push("stopped");
+        notes.remove_latest("unsupported service");
+        notes.remove_latest("stopped");
+        assert_eq!(notes.lines(), ["unsupported service"]);
+        notes.push("unsupported service");
+        notes.remove_latest("unsupported service");
+        assert_eq!(notes.lines(), ["unsupported service"]);
     }
 }
