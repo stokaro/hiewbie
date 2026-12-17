@@ -23,6 +23,8 @@ mod pe_navigation;
 mod address_presentation;
 #[path = "annotation_view_tests.rs"]
 mod annotation_views;
+#[path = "decode_navigation_tests.rs"]
+mod decode_navigation;
 #[path = "header_reference_tests.rs"]
 mod header_reference;
 #[path = "logical_section_tests.rs"]

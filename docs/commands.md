@@ -2575,6 +2575,15 @@ zero to 15 bytes. Short rows stay aligned, and longer instructions show only
 the bytes that fit. The selected file byte, decoded instruction span, and
 branch targets stay in place. The command catalog also provides both controls.
 
+In view mode the requested byte count is an upper limit. Decode can narrow
+the column for the whole viewport to keep a numbered destination visible.
+For example, at 80 columns a 64-bit Mach-O `lea` can show all seven bytes,
+the full operand address and `--↓1` with an eight-byte column. A wider window
+restores the requested width when the rows fit. If you hid the opcode bytes,
+they stay hidden. When even the narrowest column leaves too little room for
+the operand, `…` marks the cut before the arrow and key. The key still follows
+the full address.
+
 F3 opens editing with a 15-byte column where it fits. Ctrl+Left and Ctrl+Right
 leave the edit width in place. On return to view, the previous width applies
 again. The native session retains the setting across views and files.
