@@ -1238,11 +1238,7 @@ fn dos_overlay_keys_select_headers_without_moving_hex_and_rebase_each_jump() {
             let column = bar.find(caption).unwrap() as u16;
             assert_eq!(
                 cells[(column, 34)].fg,
-                if enabled {
-                    Color::Black
-                } else {
-                    Color::DarkGray
-                }
+                if enabled { Color::Black } else { Color::Gray }
             );
         }
     }

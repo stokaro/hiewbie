@@ -4,7 +4,6 @@ use ratatui::layout::Rect;
 
 use super::render::{
     render_full_function_bar, render_function_slots, render_function_slots_with_key,
-    render_wide_function_bar,
 };
 
 #[derive(Clone, Copy)]
@@ -130,7 +129,6 @@ pub(super) enum Bar {
     TwelveSlots,
     TwelveSlotsWithKey(usize, &'static str),
     Wide,
-    WideWithGrayInactive,
 }
 
 pub(super) fn render<Action>(
@@ -197,7 +195,6 @@ pub(super) fn render_named<Action>(
             render_function_slots_with_key(frame, area, &labels, disabled, Some((slot, label)));
         }
         Bar::Wide => render_full_function_bar(frame, area, &labels, disabled),
-        Bar::WideWithGrayInactive => render_wide_function_bar(frame, area, &labels, disabled, true),
     }
 }
 

@@ -31,7 +31,7 @@ fn role(foreground: Color, background: Color) -> Role {
         (LightYellow | Yellow, Blue) => Role::Dirty,
         (Black, Cyan | LightCyan | Yellow) | (Blue, Gray) => Role::Selected,
         (White, Black) | (White, Cyan) => Role::Focus,
-        (DarkGray, _) => Role::Dim,
+        (DarkGray, _) | (Gray, Cyan) => Role::Dim,
         (_, Gray | White | Cyan | LightCyan | Yellow) => Role::Panel,
         _ => Role::Surface,
     }
@@ -64,6 +64,8 @@ pub(super) fn adapted(theme: Theme, original: &Cell) -> Cell {
         Role::Mark => Modifier::BOLD | Modifier::UNDERLINED,
         Role::Dirty => Modifier::UNDERLINED,
         Role::Error => Modifier::BOLD | Modifier::REVERSED,
+        // A struck-through blank caption would only draw a line.
+        Role::Dim if cell.symbol().trim().is_empty() => Modifier::empty(),
         Role::Dim => Modifier::CROSSED_OUT,
         Role::Surface | Role::Panel => Modifier::empty(),
     };
@@ -102,6 +104,7 @@ mod tests {
             (LightYellow, Blue, Role::Dirty, Modifier::UNDERLINED),
             (LightYellow, Red, Role::Error, Modifier::REVERSED),
             (DarkGray, Cyan, Role::Dim, Modifier::CROSSED_OUT),
+            (Gray, Cyan, Role::Dim, Modifier::CROSSED_OUT),
         ];
         for (fg, bg, expected, modifier) in cases {
             assert_eq!(role(fg, bg), expected);
@@ -119,6 +122,21 @@ mod tests {
                 assert!(cell.modifier.contains(modifier));
                 assert_eq!(cell.symbol(), "X");
             }
+        }
+    }
+
+    #[test]
+    fn accessible_themes_mark_inactive_captions_without_striking_blank_cells() {
+        let mut caption = Cell::default();
+        caption.set_style(Style::new().fg(Color::Gray).bg(Color::Cyan));
+        for theme in [Theme::HighContrast, Theme::Monochrome] {
+            let blank = adapted(theme, &caption);
+            assert!(!blank.modifier.contains(Modifier::CROSSED_OUT));
+            let mut text = caption.clone();
+            text.set_symbol("P");
+            let text = adapted(theme, &text);
+            assert!(text.modifier.contains(Modifier::CROSSED_OUT));
+            assert_eq!((blank.fg, blank.bg), (text.fg, text.bg));
         }
     }
 }

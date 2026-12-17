@@ -2099,6 +2099,53 @@ fn byte_restore_keys_preserve_other_edits_and_support_undo_redo() {
 }
 
 #[test]
+fn search_dims_the_document_under_its_shadow_and_grays_inactive_captions() {
+    use ratatui::style::Color;
+
+    // HIEW 8.63 at 80x25 keeps the glyphs under the two-field Search shadow
+    // in color 03h and draws blank and inactive captions in color 37h.
+    let original = vec![0x90; 1800];
+    let mut ui = ui(&original);
+    let view = screen_cells(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(7));
+    let search = screen_cells(&mut ui, 80, 25);
+    let shadow = (4..79)
+        .map(|x| (x, 16))
+        .chain((10..16).flat_map(|y| [(77, y), (78, y)]));
+    for (x, y) in shadow {
+        let (before, after) = (&view[(x, y)], &search[(x, y)]);
+        assert_eq!(after.symbol(), before.symbol(), "({x}, {y})");
+        assert_eq!(after.bg, Color::Black, "({x}, {y})");
+        let dimmed = match before.fg {
+            Color::LightCyan => Color::Cyan,
+            color => color,
+        };
+        assert_eq!(after.fg, dimmed, "({x}, {y})");
+    }
+    assert_eq!(search[(13, 16)].symbol(), "9");
+    assert_eq!(search[(13, 16)].fg, Color::Cyan);
+    assert_eq!(search[(3, 16)].bg, view[(3, 16)].bg);
+    for (slot, color) in [
+        (1, Color::Black),
+        (2, Color::Black),
+        (4, Color::Black),
+        (5, Color::Gray),
+        (6, Color::Gray),
+        (7, Color::Black),
+        (8, Color::Gray),
+        (9, Color::Gray),
+    ] {
+        for x in (slot - 1) * 8 + 2..slot * 8 {
+            assert_eq!(search[(x, 24)].fg, color, "F{slot} at {x}");
+            assert_eq!(search[(x, 24)].bg, Color::Cyan, "F{slot} at {x}");
+        }
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen_cells(&mut ui, 80, 25), view);
+    assert_unchanged(&mut ui, &original);
+}
+
+#[test]
 fn mode_and_search_dialogs_center_on_the_middle_row() {
     let mut ui = ui(b"0123456789");
     let sizes = [(80, 24), (80, 25), (81, 26), (100, 34), (160, 50)];
@@ -10189,7 +10236,8 @@ fn modal_function_bar_agrees_with_search_capabilities_and_nested_history() {
     key(&mut ui, KeyCode::F(7));
     terminal.draw(|frame| ui.render(frame)).unwrap();
     assert_eq!(slot_color(&terminal, 4), Color::Black);
-    assert_eq!(slot_color(&terminal, 5), Color::DarkGray);
+    // HIEW 8.63 draws the inactive GoLast caption gray on cyan.
+    assert_eq!(slot_color(&terminal, 5), Color::Gray);
     let before = terminal.backend().buffer().clone();
     key(&mut ui, KeyCode::F(5));
     terminal.draw(|frame| ui.render(frame)).unwrap();

@@ -1605,13 +1605,13 @@ impl<S: ByteSource> Ui<S> {
                         Binding::new(8, "Header", AnalysisAction::Page(AnalysisPage::Overview))
                             .documented("Return to the cartridge header"),
                     ],
-                    Bar::WideWithGrayInactive,
+                    Bar::Wide,
                     HelpTopic::Nes,
                 ));
             }
             return Some(use_bindings(
                 &nes_bindings(self.viewport_area.width),
-                Bar::WideWithGrayInactive,
+                Bar::Wide,
                 HelpTopic::Nes,
             ));
         }

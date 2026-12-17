@@ -509,7 +509,7 @@ fn check_help_fallback(app: &mut Ui<MemorySource>, context: &str) {
         for x in start..start + "Filter".len() {
             let index = 29 * 100 + x;
             assert_eq!(before.buffer.content[index].symbol(), " ");
-            after.buffer.content[index].set_symbol(" ");
+            after.buffer.content[index] = before.buffer.content[index].clone();
         }
     }
     assert!(
