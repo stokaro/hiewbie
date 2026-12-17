@@ -9,8 +9,8 @@ Positions are zero-based (column, row). All byte values below are hexadecimal.
 Registered HIEW 8.63 and the [earlier Windows x64 build](https://github.com/stokaro/hiewbie/actions/runs/49783983044)
 at `d40d374e` ran in Windows Server 2022 ConPTY with keyboard flushing off.
 These are injected console events. The results describe logical focus and
-cursor cells. Physical chords, cursor visibility and the rest of the panel
-chrome remain with [#665](https://github.com/stokaro/hiewbie/issues/665) and
+cursor cells. Physical chords in Windows Terminal, cursor visibility and the
+rest of the panel chrome remain with [#885](https://github.com/stokaro/hiewbie/issues/885) and
 [#667](https://github.com/stokaro/hiewbie/issues/667).
 
 Start Hex at offset zero on 64 bytes increasing from 40 through 7F. Press

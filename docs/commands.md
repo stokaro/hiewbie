@@ -209,6 +209,13 @@ shows the last full page. The terminal must pass the chords to hiewbie.
 If it uses them to scroll terminal history, configure those shortcuts to send
 Ctrl+Home and Ctrl+End to the app.
 
+Terminal.app with its default profile does exactly that. It also reports no
+modifier pressed on its own, so the bar does not switch layers while Shift,
+Ctrl or Option is held; the chords themselves still work. Terminal.app does
+not receive Ctrl+F5, which macOS uses to move focus to the toolbar, and its
+default profile sends Option+F8 as Shift+F5. Run these commands from F1 Help,
+or use a terminal with the Kitty keyboard protocol, such as iTerm2 or Kitty.
+
 Above 80 columns, the function-key bar distributes its visible slots across
 the terminal width. The 80-column layout retains the eight-column slots.
 Click a labeled slot in the regular editor bar to run its key binding.
