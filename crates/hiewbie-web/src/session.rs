@@ -10618,10 +10618,11 @@ mod tests {
                 .text
                 .contains("fcom st(1) ; Intel reserved alias")
         );
+        // HIEW 8.63 decodes the final byte as if zero bytes followed it.
         assert!(
             frame.lines[2][1]
                 .text
-                .contains("db 0xdf ; truncated instruction")
+                .ends_with(" 00000004: DF                  fild st,word ptr [bx+si]")
         );
         assert!(frame.branches.is_empty());
         request(

@@ -6922,7 +6922,8 @@ fn decode_end_places_the_exact_byte_in_the_last_page() {
         (&nops[..180], 80, 25, 0, 0xA5),
         (mixed.as_slice(), 80, 25, 0x6E1, 0x705),
         (interrupt.as_slice(), 80, 25, 0x6DC, 0x706),
-        (padded.as_slice(), 80, 25, 0x6DD, 0x708),
+        // From 6DDh, the final `21 90` decodes as one zero-padded `and`.
+        (padded.as_slice(), 80, 25, 0x6DD, 0x707),
     ] {
         let mut ui = ui(source);
         startup.apply(&mut ui.editor).unwrap();
@@ -9514,6 +9515,79 @@ fn code_uses_encoded_x86_displacements_and_hides_implicit_fld_destination() {
         let output = screen(&mut ui, 120, 25);
         let displayed: String = output.lines().nth(1).unwrap().chars().skip(43).collect();
         assert_eq!(displayed.trim_end(), expected, "{bytes:02X?}");
+    }
+}
+
+#[test]
+fn code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file() {
+    // Rows observed in HIEW 8.63 at 80x25 after 64 NOPs and each tail.
+    for (tail, x86_16, x86_32) in [
+        (
+            &[0x21, 0x90][..],
+            "2190                           and          [bx][si][0],dx",
+            "2190                           and          [eax][0],edx",
+        ),
+        (
+            &[0x21, 0x90, 0x90],
+            "219090                         and          [bx][si][00090],dx",
+            "219090                         and          [eax][000000090],edx",
+        ),
+        (
+            &[0xcd],
+            "CD                             int          0",
+            "CD                             int          0",
+        ),
+        (
+            &[0xe8, 0x01, 0x00],
+            "E80100                         call         000000044 --X",
+            "E80100                         call         000000046 --X",
+        ),
+        (
+            &[0x0f],
+            "0F                             sldt         [bx][si]",
+            "0F                             sldt         [eax]",
+        ),
+        (
+            &[0x66],
+            "66                             add          [bx][si],al",
+            "66                             add          [eax],al",
+        ),
+    ] {
+        let mut original = vec![0x90; 64];
+        original.extend_from_slice(tail);
+        for (mode, expected) in [(DecodeMode::X86_16, x86_16), (DecodeMode::X86_32, x86_32)] {
+            let mut ui = ui(&original);
+            ui.editor
+                .dispatch(Command::SetDecodeMode(Some(mode)))
+                .unwrap();
+            key(&mut ui, KeyCode::Enter);
+            control(&mut ui, KeyCode::End);
+            let output = screen(&mut ui, 80, 25);
+            let rows: Vec<_> = output
+                .lines()
+                .skip(1)
+                .take(23)
+                .map(|line| line.chars().skip(1).collect::<String>())
+                .filter(|line| !line.trim().is_empty())
+                .collect();
+            let last = rows.last().unwrap();
+            assert_eq!(
+                last.trim_end(),
+                format!(" 00000040: {expected}"),
+                "{tail:02X?} {mode:?}"
+            );
+            assert_eq!(
+                rows[rows.len() - 2].trim_end(),
+                " 0000003C: 90909090                       nop"
+            );
+            assert_eq!(
+                ui.editor.cursor(),
+                FileOffset::new(original.len() as u64 - 1)
+            );
+            key(&mut ui, KeyCode::Up);
+            assert_eq!(ui.editor.cursor(), FileOffset::new(0x3c));
+            assert_unchanged(&mut ui, &original);
+        }
     }
 }
 
