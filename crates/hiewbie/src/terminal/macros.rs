@@ -278,6 +278,10 @@ impl MacroPanel {
     }
 }
 
+/// Hiewbie keeps one macro. While it plays, the title shows it as HIEW's
+/// slot 0.
+pub(super) const RECORDED_MACRO_SLOT: char = '0';
+
 pub(super) struct Replay {
     playback: ScriptPlayback,
     startup: bool,

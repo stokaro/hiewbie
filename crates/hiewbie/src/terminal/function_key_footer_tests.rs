@@ -272,18 +272,24 @@ fn fk_46_held_modifiers_blank_the_table_chooser_chart_and_bit_editor() {
 }
 
 #[test]
-fn fk_49_recording_marks_the_title_with_r_before_the_arrow() {
+fn fk_49_recording_and_playback_mark_the_title_before_the_arrow() {
     for (width, height) in [(80, 25), (100, 35)] {
         let mut ui = view(ViewMode::Hex, false);
         let idle = screen(&mut ui, width, height);
         let idle = idle.lines().next().unwrap().to_owned();
+        let arrow = usize::from(width) - 58;
+        let mark = |ui: &mut Ui<MemorySource>| {
+            let cells = screen_cells(ui, width, height);
+            let cell = &cells[(arrow as u16 - 1, 0)];
+            (cell.symbol().to_owned(), cell.fg, cell.bg)
+        };
         ui.key(KeyEvent::new(KeyCode::Char('.'), KeyModifiers::CONTROL));
         assert!(ui.editor.is_recording());
         let frame = screen(&mut ui, width, height);
         let title = frame.lines().next().unwrap().chars().collect::<Vec<_>>();
-        let arrow = usize::from(width) - 58;
-        assert_eq!(title[arrow - 1], 'R', "{width}x{height}");
         assert_eq!(title[arrow], '↓', "{width}x{height}");
+        // HIEW 8.63 draws `R` bright white on red (CFh).
+        assert_eq!(mark(&mut ui), ("R".into(), Color::White, Color::LightRed));
         let title = title.into_iter().collect::<String>();
         assert!(!title.contains("RECORD"), "{title}");
         // Only the cell before the arrow changes.
@@ -293,5 +299,17 @@ fn fk_49_recording_marks_the_title_with_r_before_the_arrow() {
             .filter(|(now, before)| now != before)
             .count();
         assert_eq!(changed, 1, "{idle}\n{title}");
+        // Record one step, stop, and play it back: the slot digit takes the
+        // same cell, bright white on green (2Fh), until playback ends.
+        key(&mut ui, KeyCode::Right);
+        ui.key(KeyEvent::new(KeyCode::Char('.'), KeyModifiers::CONTROL));
+        assert!(!ui.editor.is_recording());
+        assert_eq!(mark(&mut ui).0, " ");
+        ui.start_macro_replay(None).unwrap();
+        assert_eq!(mark(&mut ui), ("0".into(), Color::White, Color::Green));
+        while ui.macro_replay.is_some() {
+            ui.advance_macro();
+        }
+        assert_eq!(mark(&mut ui).0, " ");
     }
 }

@@ -333,11 +333,12 @@ operations and uses local controls for picker and download effects.
 ### Semantic macros
 
 Start or stop recording with Ctrl+Period. In terminals that intercept the chord,
-use F1 then `.`. While recording, the title shows `R` before the search
-direction arrow, as in HIEW 8.63; titles narrower than 63 columns show
-`RECORD` in the state field. Start with a clean document in view mode. A byte edit records
-the completed byte, and the address prompt records the resolved navigation
-command. Canceling a draft or typing only one Hex digit adds no command.
+use F1 then `.`. As in HIEW 8.63, the title shows `R` on red before the
+search direction arrow while recording, and `0` on green while the macro
+plays; hiewbie keeps one macro, shown as HIEW's slot 0. Titles narrower than
+63 columns show `RECORD` in the state field while recording. Start with a
+clean document in view mode. A byte edit records the completed byte, and the
+address prompt records the resolved navigation command. Canceling a draft or typing only one Hex digit adds no command.
 Completed block fills and transfers record their accepted arguments. Finish the
 recording before saving the binary or switching files.
 

@@ -10,7 +10,7 @@ use ratatui::widgets::Paragraph;
 
 use super::mouse::PercentBarAction;
 use super::text_encoding::{HexTable, utf8_hex_glyphs};
-use super::{Dialog, EntryColumn, FileAccess, Ui, UiAction, render};
+use super::{Dialog, EntryColumn, FileAccess, Ui, UiAction, macros, render};
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
 const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -601,9 +601,21 @@ impl<S: ByteSource> Ui<S> {
                 Paragraph::new(label).style(render::PANEL),
                 Rect::new(area.x + 5, area.y, label_width, 1),
             );
-            if recording && start > area.x {
+            // HIEW 8.63 uses the cell before the arrow for `R` on red while
+            // recording and for the slot digit on green while a macro plays.
+            let mark = if recording {
+                Some(('R', Color::LightRed))
+            } else if self.macro_replay.is_some() {
+                Some((macros::RECORDED_MACRO_SLOT, Color::Green))
+            } else {
+                None
+            };
+            if let Some((mark, background)) = mark
+                && start > area.x
+            {
                 frame.render_widget(
-                    Paragraph::new("R").style(render::PANEL),
+                    Paragraph::new(mark.to_string())
+                        .style(Style::new().fg(Color::White).bg(background)),
                     Rect::new(start - 1, area.y, 1, 1),
                 );
             }
