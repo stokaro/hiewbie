@@ -285,6 +285,8 @@ The regression still checks both readers' byte sequences.
   An identity mismatch detects both move-away with substitution and deletion
   with substitution. Remote changes such as another NFS client's writes may
   escape local notifications. The FreeBSD guest runs the file tests on UFS.
+  The [restart qualification](#restart-qualification) cuts power to it on
+  UFS and ZFS.
 - On NTFS an exclusive byte-range lock spans the final check and publication.
   Another handle's ordinary reads and writes fail while the lock is held.
   A conflicting lock refuses publication. Before linking the stage, the
@@ -547,11 +549,64 @@ unrelated changes with each fsync: it lost the unsynced partial stage that the
 checkpoint file's fsync made durable on ext4 and XFS. A missing directory sync
 is therefore more likely to show on Btrfs.
 
+[`build/freebsd/restart.sh`](../../build/freebsd/restart.sh) runs the same
+three boots in the official FreeBSD 14.5-RELEASE amd64 BASIC-CI image. A
+[workflow](../../.github/workflows/freebsd-restart-durability.yml) runs it for
+changes to the file layer, once for UFS and once for ZFS. The root disk is a
+QEMU snapshot. Each case gives the guest a new blank virtio disk, which the
+first boot formats. Every boot logs in on the serial console and runs its
+phase from a read-only ISO. [`build/power_cut.py`](../../build/power_cut.py)
+holds the boundary list and the power-cut loop of both drivers, and the
+guest's test alone decides what recovery may leave behind.
+
+FreeBSD has no atomic exchange, so every save takes the fallback without a
+test fault, and each boundary runs once: the five before publication, the
+four fallback boundaries and Save Copy As. Every case that reached
+publication reported the reservation.
+
+| Filesystem | Disk and format | Flush settings | What an fsync makes durable |
+| --- | --- | --- | --- |
+| UFS | 128 MiB, `newfs -U -j`: UFS2 with soft updates and their journal, the installer's default | Defaults. The syncer writes a changed file, directory or metadata block 30, 29 or 28 seconds after the change. Each boot after a cut runs `fsck_ffs -p`, which replays the journal | That file or directory, after the metadata it depends on. The journal lets fsck fix link counts and free space; it does not restore directory changes |
+| ZFS | 256 MiB pool, `zpool create` defaults, OpenZFS 2.2.9 | `vfs.zfs.txg.timeout=60` instead of 5 seconds. Each boot after a cut imports the pool, which replays its intent log | It commits the intent log, which holds every namespace change and the writes to that file |
+
+The host fails a UFS case if a cut comes 27 seconds or more after the mount,
+and a ZFS case at 60 seconds; the syncer advances once a second, so 27
+seconds is below its shortest delay. The longest interval in the workflow
+runs was 0.2 seconds. Every boot has the same SMBIOS UUID and therefore the
+same host ID, so the pool imports without `-f`. The guest runs under QEMU
+8.2.2 with KVM when the host offers it, and TCG otherwise; the fault model is
+the same.
+
+Both filesystems gave the results of the table above at all ten boundaries:
+the rows before replacement, the four fallback rows and Save Copy As. Before
+the checkpoint is published, UFS and ZFS kept the partial stage and the
+checkpoint scratch file, as ext4 and XFS do. After each cut, `fsck_ffs -p`
+replayed the UFS journal and freed up to four orphan inodes, and the pool
+imported without errors. Each recovery copy and cleared record survived the
+second cut.
+
+A recovery record names its files by device and inode number. On UFS the
+device number is the devfs number of the disk, which FreeBSD assigns in the
+order devices appear at boot. In local runs a boot renumbered the test disk.
+Recovery then reported SourceChanged for an unchanged original, or failed
+when the stage name was already gone; Clear fails the same way, and F9
+refuses to save while the record exists
+([evidence](../evidence/save-recovery-boundaries.md#restart-evidence)). The
+drivers print the device number on every boot and stop a case whose number
+changed; it did not change in the workflow runs. ZFS derives the number from
+the dataset. A record identity that
+survives renumbering is not implemented.
+
 Not yet measured: loss of a volatile device write cache (a host crash or
-real power loss), other Linux filesystems and mount options, a filesystem
-that refuses the exchange by itself, and APFS, NTFS, UFS, and ZFS hosts.
-These remain open; see [#881](https://github.com/stokaro/hiewbie/issues/881). Exports, Strings Store, and
-annotation files are published without a directory sync.
+real power loss), other Linux filesystems and mount options, UFS without
+soft updates or their journal, ZFS with its default 5 second interval, ARM64
+FreeBSD guests, and a filesystem that refuses the exchange by itself. APFS
+and NTFS were not measured because no guest operating system was available.
+The prepared Windows Hyper-V guest stopped at the Windows Setup license
+screen, and its license and accounts are for the project owner to set up.
+APFS needs a macOS guest with a restore image and Setup Assistant. See
+[#901](https://github.com/stokaro/hiewbie/issues/901). Exports, Strings Store,
+and annotation files are published without a directory sync.
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native
 save path with real staged files and injected I/O failures:

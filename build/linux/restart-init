@@ -58,6 +58,8 @@ done
 mount -t "$filesystem" -o "$options" /dev/vda /mnt || fail mount
 echo "HIEWBIE_RESTART_MOUNT $(grep ' /mnt ' /proc/mounts)"
 echo "HIEWBIE_RESTART_KERNEL $(uname -r)"
+# Recovery records name files by device and inode number.
+echo "HIEWBIE_RESTART_DEVICE $(stat -c %d /mnt)"
 # The host checks that no periodic commit interval elapsed before each cut.
 report_uptime() {
     echo "HIEWBIE_RESTART_UPTIME $1=$(cut -d ' ' -f 1 /proc/uptime)"

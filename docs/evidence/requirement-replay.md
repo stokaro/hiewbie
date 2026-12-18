@@ -108,7 +108,7 @@ change. The replay itself changes no requirement status.
 | EDIT-014 | **Native storage** · PE checksum preview beyond 4 GiB and stale-revision refusal | `checksum_scans_a_sparse_pe_past_four_gib` | Pass | — |
 | EDIT-015 | **Native UI** · Read-only session across the key map | `terminal::tests::contract_bindings::no_key_edits_or_saves_in_a_read_only_session` | Pass | — |
 | EDIT-016 | **Native storage** · Same-length external write with restored time | `save_refuses_a_same_length_external_write_with_saved_mtime` | Pass | — |
-| EDIT-017 | **PTY** · Recovery into a separate file | `pty_smoke::recovery_copy` | Pass | [#881](https://github.com/stokaro/hiewbie/issues/881) Interrupted recovery on APFS, NTFS, UFS and ZFS |
+| EDIT-017 | **PTY** · Recovery into a separate file | `pty_smoke::recovery_copy` | Pass | [#901](https://github.com/stokaro/hiewbie/issues/901) Interrupted recovery on APFS and NTFS |
 | EDIT-018 | **Native storage** · Symbolic and hard link aliases | `unix::symlink_and_hardlink_saves_leave_all_aliases_unchanged` | Pass | — |
 | EDIT-019 | **Native storage** · Executable mode after replacement | `unix::executable_mode_is_preserved` | Pass | — |
 | EDIT-020 | **Native storage** · Portable patch bytes and pending edits | `native_patch_contains_exact_portable_bytes_and_keeps_pending_edits` | Pass | — |
@@ -293,7 +293,7 @@ change. The replay itself changes no requirement status.
 | TEST-010 | **Core** · Interior overlap, zero-fill and wrapped symbols | `symbols::tests::symbol_va_ranges_reject_interior_overlaps_zero_fill_and_wraparound` | Pass | — |
 | TEST-011 | **PTY** · Modified keys and Help | `pty_smoke::modifier_help` | Pass | — |
 | TEST-012 | **Core** · Unknown and truncated x86 instructions | `instructions::tests::unknown_and_truncated_x86_keep_raw_bytes_and_progress` | Pass | — |
-| TEST-013 | **Native storage** · External change after staging | `source_change_after_staging_prevents_replacement` | Pass | [#881](https://github.com/stokaro/hiewbie/issues/881) Restart after a save interruption on APFS, NTFS, UFS and ZFS |
+| TEST-013 | **Native storage** · External change after staging | `source_change_after_staging_prevents_replacement` | Pass | [#901](https://github.com/stokaro/hiewbie/issues/901) Restart after a save interruption on APFS and NTFS |
 | TEST-014 | **xtask** · Notice inventory completeness | `package::notices::tests::notice_sets_must_match_their_inventory` | Pass | [#98](https://github.com/stokaro/hiewbie/issues/98) Candidate and published package verification |
 
 ## UX scenarios and reference evidence
