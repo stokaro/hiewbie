@@ -2987,7 +2987,8 @@ status. The keys follow HIEW, with three additions in slots HIEW leaves empty:
 
 F9 and F10 are dimmed where they do nothing, and say why when pressed. F6 Info
 shows the file, name, version and ID, the description, the input and traits,
-the decisions, the SHA-256 and the last result of an extension. For a HEM
+the decisions, the first half of the SHA-256 and the last result of an
+extension. For a HEM
 module it shows the loader status, the resource budgets, whether it stays
 resident and the last result. For an extension that keeps decisions or private
 data, **F8 Forget** in Info asks first; Y removes them and any other key keeps

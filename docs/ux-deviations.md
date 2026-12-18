@@ -627,9 +627,10 @@ removes saved decisions and private data with one key. Hiewbie now follows
 HIEW: F6 opens a read-only Info box for the selected entry, 66 cells wide,
 centered, gray (70h), four rows taller than its lines, with the entry name as
 its title. It shows the file, name, version and ID, the description, the input
-and traits, the decisions, the SHA-256 and the last result; for a HEM module the
-loader status, budgets, resident state and last result. Forget moved into the
-box as F8 and asks first: only Y forgets. The regressions are
+and traits, the decisions, the first half of the SHA-256 and the last result;
+for a HEM module the loader status, budgets, resident state and last result.
+Forget moved into the box as F8, offered for an extension that keeps decisions
+or data, and asks first: only Y forgets. The regressions are
 [`f11_03_info_is_a_read_only_box_over_the_list_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs),
 [`f11_03_forget_needs_info_f8_and_y`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
 and [`a_saved_decision_survives_restart_and_unload_until_f6_forgets_it`](../crates/hiewbie/src/terminal/extensions_tests.rs).
@@ -664,8 +665,9 @@ Follow keeps its slot.
 
 **Resolved.** F11 then Esc restores the editor grid in both programs. The
 earlier record showed the reported console position one column apart at 80
-columns. At 8b35b903 hiewbie reported (79,24) before F11 and after Esc, and both
-programs restored all 2,000 cells; the shift did not reproduce. See the
+columns. At 8b35b903, and again with the hybrid window at 571fa60b,
+hiewbie reported (79,24) before F11 and after Esc, and both programs
+restored all 2,000 cells; the shift did not reproduce. See the
 [measurement](evidence/extension-discovery.md#f11-comparison).
 
 ## H21 header comparisons
