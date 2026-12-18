@@ -1303,6 +1303,20 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// HIEW 8.63 labels Ctrl+F6 with the state it switches to.
+    pub(super) fn text_tabs_label(&self) -> &'static str {
+        if self
+            .text
+            .options
+            .as_ref()
+            .is_none_or(|options| options.tabs)
+        {
+            "TabOff"
+        } else {
+            "TabOn"
+        }
+    }
+
     pub(super) fn toggle_text_tabs(&mut self) -> UiAction {
         let mut options = self.text_options();
         options.tabs = !options.tabs;

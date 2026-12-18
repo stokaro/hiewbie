@@ -1392,6 +1392,13 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// A built-in format or an extension's map gives the file addresses.
+    /// Whether current analysis found no virtual addresses, so Global has
+    /// nothing to switch.
+    #[must_use]
+    pub fn lacks_address_mapping(&self) -> bool {
+        self.analysis.is_current(&self.document) && !self.has_address_mapping()
+    }
+
     fn has_address_mapping(&self) -> bool {
         self.executable().is_some() || self.analysis.active_map().is_some()
     }

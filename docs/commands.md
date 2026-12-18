@@ -449,7 +449,7 @@ an ASCII or Hex pattern of up to 20 bytes, using Tab to switch fields. F7
 opens the assembler and appends the assembled instruction to the draft.
 Enter in the pattern prompt remembers the pattern without changing the file.
 Ctrl+F8 reopens an accepted pattern. Accepting an empty field clears it, and
-Escape retains the previous pattern. In Edit Help, select Xor or XorStr and
+Escape retains the previous pattern. In Edit Help, select Xor or XorSet and
 press Space to run the same action.
 
 Each later F8 XORs the bytes beginning at the cursor once and advances by the
@@ -1683,8 +1683,10 @@ Move the caret to edit the existing value, or press Page Up to clear it.
 Page Down opens history. Choosing a history row restores its direction and
 scope. A scoped query requires the same marked block. Explicit history recall
 of an XLT character query requires the same translation table and console page.
-F2 switches the draft's direction. Alt+F7 switches direction in view mode and
-updates the arrow in the title. The next prompt inherits that direction.
+F2 switches the draft's direction. While the dialog is open, the title shows
+the draft's direction and area, as in HIEW 8.63. Alt+F7 switches direction in
+view mode and updates the arrow in the title. The next prompt inherits that
+direction.
 With a saved pattern, repeat applies the new direction to the last hit. If
 the pattern had no hit, reversing an exhausted search starts from the current
 cursor. F5 in the dialog jumps to the most recent accepted pattern hit in the
@@ -1725,7 +1727,9 @@ in the status line and includes the logical EOF offset for a zero-byte forward
 miss. Escape cancels the scan. Ctrl+F7 keeps the CrySet binding while editing.
 
 A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
-resume after the full match when searching forward in the terminal. Backward
+resume after the full match when searching forward in the terminal. Without a
+previous query they open Search, as Shift+F7 does in HIEW 8.63. The browser
+still reports that no search is available. Backward
 repeat starts one byte before the start of the last hit and can find overlapping
 matches. Cursor movement and F5 Goto preserve that point.
 Ctrl+Home and Ctrl+End reset repeat to the first possible match position in

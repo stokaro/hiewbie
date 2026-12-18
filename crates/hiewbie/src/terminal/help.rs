@@ -976,7 +976,7 @@ const IMPORT: Entry = function(
 );
 const REPLACE: Entry = function(
     "Ctrl-F3",
-    "Replce",
+    "Replac",
     "Review replacements in the current file",
 );
 const REREAD: Entry = function("Ctrl-F4", "ReRead", "Read the same file again");
@@ -1132,7 +1132,7 @@ const TEXT: &[Entry] = &[
     LEAVE,
     REPLACE,
     REREAD,
-    function("Ctrl-F6", "Tab", "Toggle tab expansion"),
+    function("Ctrl-F6", "TabOff", "Toggle tab expansion"),
     OTHER,
     ARGUMENTS,
     SAVE_STATE,
@@ -1183,11 +1183,11 @@ const CODE: &[Entry] = &[
     GLOBAL,
     FILL,
     RELOAD,
-    function("Alt-F5", "Ord", "Load or show NE ordinal names"),
+    function("Alt-F5", "OrdLdr", "Load or show NE ordinal names"),
     STRINGS,
     DIRECTION,
     TABLE,
-    function("Alt-F9", "Cmd/1b", "Toggle instruction and byte scanning"),
+    function("Alt-F9", "1byte", "Toggle instruction and byte scanning"),
     LEAVE,
     function("Alt-F11", "Naked", "Show or hide PE import names"),
     ADD_NAME,
@@ -1252,7 +1252,7 @@ const XOR_AT_CURSOR: Entry = function(
     "Xor",
     "Apply the XOR pattern at the cursor or enter the first pattern",
 );
-const EDIT_XOR_PATTERN: Entry = function("Ctrl-F8", "XorStr", "Enter or replace the XOR pattern");
+const EDIT_XOR_PATTERN: Entry = function("Ctrl-F8", "XorSet", "Enter or replace the XOR pattern");
 const UPDATE: Entry = function("F9", "Update", "Commit pending bytes (also Ctrl-S)");
 const SAVE_COPY: Entry = key(
     "Alt-S",

@@ -3596,10 +3596,10 @@ fn a_scan_worker_start_failure_leaves_the_editor_ready_for_input() {
 fn shift_f7_repeats_search_only_from_view_without_modifier_collisions() {
     let mut ui = ui(b"a--a--a");
     let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+    // HIEW 8.63 opens Search when there is no query to repeat.
     ui.key(repeat);
-    assert!(ui.message.contains("No previous search"));
-    assert!(ui.dialog.is_none());
-    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
+    assert!(!ui.message.contains("No previous search"));
     type_text(&mut ui, "61");
     ui.key(repeat);
     assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
@@ -14822,7 +14822,7 @@ fn document_help_and_modifier_menu_use_the_active_function_bindings() {
     assert!(help.contains("F2       - PutBlk - Finish marking a block with * before exporting"));
     assert!(help.contains("Shift-F5 - CpyBlk - Finish marking a block first"));
     assert!(help.contains("Alt-F4   - ReLoad - Reopen the current path"));
-    assert!(help.contains("Ctrl-F3  - Replce"));
+    assert!(help.contains("Ctrl-F3  - Replac"));
     assert!(help.contains("Ctrl-F10 - SavSta - Select a state path with --state"));
     ui.state_enabled = true;
     for (slot, row, description, navigation) in [
@@ -15802,6 +15802,92 @@ fn held_modifier_transitions_display_contextual_bar_until_release() {
     assert!(!ui.editor.document().is_dirty());
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
+fn held_layers_use_the_hiew_863_labels_and_toggle_states() {
+    use KeyModifiers as Mod;
+
+    // Labels measured with registered HIEW 8.63 in a Windows console (#907).
+    fn held_row(ui: &mut Ui<MemorySource>, held: KeyModifiers) -> String {
+        ui.update_held_modifiers(held, true);
+        let frame = screen(ui, 80, 25);
+        ui.update_held_modifiers(Mod::NONE, false);
+        frame.lines().last().unwrap().to_owned()
+    }
+    let fixture = b"Line 00 abcdefgh\r\nLine 01 abcdefgh\r\n";
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let control = held_row(&mut ui, Mod::CONTROL);
+    assert!(
+        control.contains("3Replac") && control.contains("6TabOff"),
+        "{control}"
+    );
+    ui.key(KeyEvent::new(KeyCode::F(6), Mod::CONTROL));
+    assert!(held_row(&mut ui, Mod::CONTROL).contains("6TabOn"));
+    ui.key(KeyEvent::new(KeyCode::F(6), Mod::CONTROL));
+    assert!(held_row(&mut ui, Mod::CONTROL).contains("6TabOff"));
+
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    let alt = held_row(&mut ui, Mod::ALT);
+    assert!(alt.contains("5OrdLdr") && alt.contains("91byte"), "{alt}");
+    ui.key(KeyEvent::new(KeyCode::F(9), Mod::ALT));
+    assert!(ui.editor.reference_bytewise());
+    assert!(held_row(&mut ui, Mod::ALT).contains("9Comand"));
+    ui.key(KeyEvent::new(KeyCode::F(9), Mod::ALT));
+    assert!(!ui.editor.reference_bytewise());
+
+    key(&mut ui, KeyCode::F(3));
+    assert!(ui.editor.is_editing());
+    assert!(held_row(&mut ui, Mod::ALT).contains("2NOPs"));
+    assert!(held_row(&mut ui, Mod::CONTROL).contains("8XorSet"));
+    key(&mut ui, KeyCode::Esc);
+    assert_unchanged(&mut ui, fixture);
+}
+
+#[test]
+fn open_search_shows_its_direction_and_area_in_the_title() {
+    fn title(ui: &mut Ui<MemorySource>) -> String {
+        screen(ui, 80, 25).lines().next().unwrap().to_owned()
+    }
+    let fixture = b"ABCDEFGH";
+    let mut ui = ui(fixture);
+    assert!(title(&mut ui).contains("\u{2193}F"));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(2));
+    // HIEW 8.63 shows the reversed direction while Search is open.
+    assert!(title(&mut ui).contains("\u{2191}F"));
+    key(&mut ui, KeyCode::F(4));
+    assert!(title(&mut ui).contains("\u{2191}B"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    // H07-01 keeps the accepted direction after Esc.
+    assert_eq!(ui.editor.search_direction(), SearchDirection::Forward);
+    assert!(title(&mut ui).contains("\u{2193}F"));
+    assert_unchanged(&mut ui, fixture);
+}
+
+#[test]
+fn global_is_unavailable_without_virtual_addresses() {
+    let fixture = b"ABCD";
+    let mut raw = ui(fixture);
+    screen(&mut raw, 80, 25);
+    raw.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+    assert!(
+        raw.message
+            .contains("Available for images with virtual addresses")
+    );
+    assert!(!raw.editor.shows_file_offsets());
+    assert_unchanged(&mut raw, fixture);
+
+    let source = pe_fixture();
+    let mut image = ui(&source);
+    screen(&mut image, 80, 25);
+    let before = image.editor.shows_file_offsets();
+    image.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+    assert_ne!(image.editor.shows_file_offsets(), before);
+    assert!(!image.message.contains("virtual addresses"));
+    assert_unchanged(&mut image, &source);
 }
 
 #[test]

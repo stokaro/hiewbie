@@ -1296,7 +1296,8 @@ impl<S: ByteSource> Ui<S> {
                 self.scan_position = None;
                 self.hint("Searching; Esc cancels");
             }
-            SearchRepeat::NoQuery => self.notice("No previous search; F7/Ctrl+F opens search"),
+            // HIEW 8.63 opens Search when there is nothing to repeat.
+            SearchRepeat::NoQuery => self.open_search_prompt(),
             SearchRepeat::Exhausted => {
                 self.hint("No further match; search does not wrap");
                 self.dialog = Some(Dialog::SearchMiss(self.editor.search_miss_boundary()));

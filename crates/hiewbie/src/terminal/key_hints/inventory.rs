@@ -615,7 +615,8 @@ fn document_help_runs_the_same_action_as_each_function_key() {
             }
         }
     }
-    assert_eq!((compared, named), (503, 467));
+    // Global is unavailable on the raw fixture.
+    assert_eq!((compared, named), (491, 455));
 }
 
 /// Each available document function that runs an editor command reaches the
@@ -775,7 +776,8 @@ fn document_editor_commands_match_headless_replay() {
             }
         }
     }
-    assert_eq!(compared, 32);
+    // Global is unavailable on the raw fixture.
+    assert_eq!(compared, 20);
 }
 
 #[test]
