@@ -2537,23 +2537,29 @@ fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
     let caret = terminal.get_cursor_position().unwrap();
     let field = &terminal.backend().buffer()[(caret.x, caret.y)];
     assert_eq!(field.symbol(), "0");
-    assert_eq!(field.bg, ratatui::style::Color::Cyan);
+    assert_eq!(field.bg, ratatui::style::Color::Gray);
     let initial = screen(&mut ui, 80, 25);
-    assert!(initial.contains("Word bits"));
-    assert!(initial.contains("16 bits LE   02A1h   Bit 15"));
+    assert!(initial.contains("00000010 10100001 ▌ 02A1"));
     assert!(initial.contains('╔') && initial.contains('╝'));
     assert!(initial.contains("Not") && initial.contains("Update"));
+    let at = |ui: &mut Ui<MemorySource>, terminal: &mut Terminal<TestBackend>| {
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        terminal.get_cursor_position().unwrap().x - caret.x
+    };
 
     key(&mut ui, KeyCode::F(2));
-    assert!(screen(&mut ui, 80, 25).contains("82A1h   Bit 14"));
+    assert!(screen(&mut ui, 80, 25).contains("▌ 82A1"));
+    assert_eq!(at(&mut ui, &mut terminal), 1);
     assert!(!ui.editor.document().is_dirty());
     key(&mut ui, KeyCode::Left);
     key(&mut ui, KeyCode::F(3));
-    assert!(screen(&mut ui, 80, 25).contains("02A1h   Bit 14"));
+    assert!(screen(&mut ui, 80, 25).contains("▌ 02A1"));
+    assert_eq!(at(&mut ui, &mut terminal), 1);
     key(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::Backspace);
-    assert!(screen(&mut ui, 80, 25).contains("02A1h   Bit 15"));
+    assert!(screen(&mut ui, 80, 25).contains("▌ 02A1"));
+    assert_eq!(at(&mut ui, &mut terminal), 0);
     key(&mut ui, KeyCode::F(2));
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let initial_caret = terminal.get_cursor_position().unwrap();
@@ -2564,7 +2570,7 @@ fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
     key(&mut ui, KeyCode::Esc);
     terminal.draw(|frame| ui.render(frame)).unwrap();
     assert_eq!(terminal.get_cursor_position().unwrap(), initial_caret);
-    assert!(screen(&mut ui, 80, 25).contains("82A1h   Bit 14"));
+    assert!(screen(&mut ui, 80, 25).contains("▌ 82A1"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.pending_nibble, Some(10));
     assert!(ui.has_input_caret());
@@ -2572,7 +2578,7 @@ fn integer_bit_panel_restores_focus_and_stages_only_on_update() {
 
     key(&mut ui, KeyCode::F(6));
     key(&mut ui, KeyCode::F(2));
-    assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
+    assert!(screen(&mut ui, 80, 25).contains("▌ 840302A1"));
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
     assert_eq!(bytes(&mut ui), [0xa1, 2, 3, 0x84, 5, 6, 7, 8, 9]);
     assert_eq!(ui.editor.cursor(), FileOffset::new(4));
@@ -2630,8 +2636,11 @@ fn integer_help_runs_bit_actions_and_value_update_without_saving() {
         terminal.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
         terminal.paste("FE");
     }
+    // HIEW's value field has no Help; Ctrl+S applies it like Enter.
     key(&mut physical, KeyCode::Enter);
-    run_help(&mut fallback, 1, "Apply this value to the pending edit");
+    assert_eq!(key(&mut fallback, KeyCode::F(1)), UiAction::Continue);
+    assert!(fallback.active_help().is_none());
+    control(&mut fallback, KeyCode::Char('s'));
     assert_eq!(bytes(&mut fallback), [0x31, 0xfe, 0, 0, 0, 6, 7, 8]);
     assert_eq!(bytes(&mut fallback), bytes(&mut physical));
     assert_eq!(fallback.editor.document().generation(), 2);
@@ -2661,26 +2670,27 @@ fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context()
     assert_eq!(screen(&mut ui, 80, 25), choices);
     assert_eq!(ui.pending_nibble, Some(15));
     key(&mut ui, KeyCode::Char('4'));
-    assert!(screen(&mut ui, 80, 25).contains("32 bits LE"));
+    // The pending high digit F is part of the first byte.
+    assert!(screen(&mut ui, 80, 25).contains("A5A5A5F5"));
     let generation = ui.editor.document().generation();
     type_text(&mut ui, "100000000");
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 80, 25).contains("value does not fit the selected width"));
     assert_eq!(ui.editor.document().generation(), generation);
     assert_eq!(ui.pending_nibble, Some(15));
+    // HIEW's value field has no Help.
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[IntegerEdit]"));
-    key(&mut ui, KeyCode::Esc);
+    assert!(ui.active_help().is_none());
     assert!(screen(&mut ui, 80, 25).contains("100000000"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.pending_nibble, Some(15));
     assert_eq!(bytes(&mut ui), original);
 
     ui.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
-    assert!(screen(&mut ui, 80, 25).contains("Dword value"));
+    assert!(screen(&mut ui, 80, 25).contains("║ A5A5A5F5░░░ ║"));
     key(&mut ui, KeyCode::Esc);
     ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
-    assert!(screen(&mut ui, 80, 25).contains("64 bits LE"));
+    assert!(screen(&mut ui, 80, 25).contains("║ A5A5A5A5A5A5A5F5░░░░░░ ║"));
     type_text(&mut ui, "-9223372036854775808t");
     control(&mut ui, KeyCode::Char('s'));
     assert_eq!(bytes(&mut ui), [0, 0, 0, 0, 0, 0, 0, 0x80, 0xa5, 0xa5]);
@@ -2711,11 +2721,9 @@ fn typed_integer_field_pastes_safely_and_recalls_only_the_same_width() {
     ui.paste("1A");
     ui.paste("2\r\x1b[21~");
     assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    // HIEW's value field has no Help, so F1 leaves the draft in place.
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[IntegerEdit]"));
-    assert!(!ui.has_input_caret());
-    ui.paste("FFFF");
-    key(&mut ui, KeyCode::Esc);
+    assert!(ui.active_help().is_none());
     assert!(ui.has_input_caret());
     assert_eq!(bytes(&mut ui), original);
     assert_eq!(ui.pending_nibble, Some(0xf));
@@ -13104,6 +13112,8 @@ mod hem_tests;
 
 #[path = "f11_catalog_tests.rs"]
 mod f11_catalog_tests;
+#[path = "fk_integer_tests.rs"]
+mod fk_integer_tests;
 #[path = "fk_prompt_tests.rs"]
 mod fk_prompt_tests;
 #[path = "pixel_view_tests.rs"]
@@ -14696,7 +14706,7 @@ fn mouse_close_uses_escape_for_integer_and_resize_over_pending_edits() {
         let mut ui = ui(b"abcd");
         key(&mut ui, KeyCode::F(3));
         type_text(&mut ui, "5AB");
-        for (command, contains) in [(KeyCode::F(4), "Bit"), (KeyCode::F(10), "Truncate file")] {
+        for (command, contains) in [(KeyCode::F(4), "▌"), (KeyCode::F(10), "Truncate file")] {
             key(&mut ui, command);
             let frame = screen(&mut ui, width, height);
             assert!(frame.contains(contains));

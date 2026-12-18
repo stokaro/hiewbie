@@ -2033,16 +2033,17 @@ try {
     }
     $savedBits = [byte[]](130,3,4)
     Exercise 'integer-bits.bin' ([byte[]](2,3,4)) {
+        # HIEW's untitled bit panel shows the bits, then the value in hex.
         Send-Key F4; Send-Key F2; Send-Key F3; Send-Key F4
-        Expect-Screen '8 bits LE'
+        Expect-Screen '00000010'
         Send-Key F1; Expect-Screen '[BitsEdit]'
         Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
-        Expect-Screen '82h' '[BitsEdit]'
+        Expect-Screen '10000010' '[BitsEdit]'
         Assert-Unchanged
         Send-Key F1; Expect-Screen '[BitsEdit]'
         Send-Key DownArrow; Send-Key DownArrow; Send-Key DownArrow; Send-Key DownArrow
         Send-Key Spacebar 32
-        Expect-Screen '82 03 04' '8 bits LE'
+        Expect-Screen '82 03 04' '10000010'
         Assert-Unchanged
         Send-Key F9
         Expect-Screen 'FUO' 'EDITMODE'
@@ -2051,22 +2052,22 @@ try {
     $savedInteger = [byte[]](26,0,0,0,5,6,7,8)
     Exercise 'integer.bin' ([byte[]](165,2,3,4,5,6,7,8)) {
         Send-Key F3; Send-Key F 70 # F3, pending Hex nibble F
+        # HIEW's untitled value field holds the dword with the pending digit
+        # and has no function keys; Enter applies it.
         Send-Key F3 0 $alt # Alt+F3
-        Expect-Screen '32 bits LE'
+        Expect-Screen '040302F5'
         [PromptConsole]::Clipboard('1A')
         Send-Key Insert 0 $shift # Shift+Insert
-        Expect-Screen '1A'
+        Expect-Screen '1A' '040302F5'
         Reject-ControlPaste
-        Check-FieldHelp '[IntegerEdit]' '1A'
+        Send-Key F1; Send-Key F9
         Assert-Unchanged
-        Send-Key F1; Expect-Screen '[IntegerEdit]'
-        Send-Key DownArrow; Send-Key Spacebar 32
-        Expect-Screen '1A 00 00 00-05 06 07 08' '32 bits LE'
+        Send-Key Enter 13
+        Expect-Screen '1A 00 00 00-05 06 07 08'
         Send-Key F3 0 $alt; Send-Key PageDown
         Expect-Screen 'History'
         Send-Key Enter 13
-        Expect-Screen '32 bits LE' 'History'
-        Expect-Screen '1A'
+        Expect-Screen '1A' 'History'
         Send-Key Escape 27
         Assert-Unchanged
         Send-Key F9

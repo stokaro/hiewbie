@@ -2746,22 +2746,23 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
             session.wait_for_markers(start, (output,), lambda code: f"{label} did not show {code!r}")
 
         session.send(F4 + F2 + F5 + b"1\r" + F3, "Enter Hex edit at unaligned offset 1")
-        expect_input(F5, "Open the Word bit editor", b"16 bits LE")
+        expect_input(F5, "Open the Word bit editor", "▌ 0302".encode())
         session.send(F2 + LEFT, "Toggle bit 15 and reselect it in the draft")
         expect_input(b"\x1bOP", "Open nested bit-edit Help", b"[BitsEdit]")
-        session.send(DOWN * 3 + b" ", "Restore bit 15 through Help", expect_output=b"0302h")
+        session.send(DOWN * 3 + b" ", "Restore bit 15 through Help", expect_output="▌ 0302".encode())
         session.send(ESC, "Cancel the bit draft")
         session.expect_file(source, mtime_ns=mtime)
 
-        expect_input(F4, "Open the Byte bit editor", b"8 bits LE")
+        expect_input(F4, "Open the Byte bit editor", "00000010 ▌ 02".encode())
         session.send(F2 + F9, "Toggle bit 7 and stage one byte")
         session.send(b"\x144", "Use Ctrl+T at the byte after the applied field")
         expect_input(b"100000000\r", "Reject a 33-bit value", b"selected")
         session.send(CTRL_U + bracketed_paste(b"0x11223344"), "Paste the Dword draft")
         session.send(bracketed_paste(b"\x1b[20~\r"), "Reject a control sequence in the value",
                      expect_output=b"control")
-        session.send(F1, "Help still belongs to the unsubmitted value", expect_output=b"[IntegerEdit]")
-        session.send(DOWN + b" ", "Stage the little-endian Dword from Help")
+        # HIEW's value field has no Help or function keys; Enter applies it.
+        session.send(F1 + F9, "Leave the unsubmitted value with F1 and F9", require_output=False)
+        session.send(b"\r", "Stage the little-endian Dword")
         session.send(b"\x144" + PAGE_DOWN, "Recall a Dword from its own history", expect_output=b"History")
         session.send(b"\r", "Pick the value without applying it")
         session.send(ESC, "Cancel the recalled value")
@@ -2772,7 +2773,7 @@ def integer_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.expect_file(expected)
 
         session.send(F5 + b"2\r" + F3, "Start a separate edit transaction at offset two")
-        expect_input(b"\x1b[1;3S", "Open the Qword value editor with Alt+F4", b"64 bits LE")
+        expect_input(b"\x1b[1;3S", "Open the Qword value editor with Alt+F4", b"AC09080711223344")
         session.send(b"-1\r", "Stage signed minus one across eight bytes")
         session.expect_file(expected)
         session.send(F9, "Save the Qword", commit_path=path)

@@ -56,7 +56,7 @@ The labels remain visible in those measured states.
 | Truncate file confirmation | H05 | Empty binding table |
 | Integer edit chooser | H10 | `F1` / `Ctrl+G` Help |
 | Integer bits | H10 | `F1` / `Ctrl+G` Help<br>`F2` Not<br>`F3` Undo<br>`F9` Update |
-| Integer value | H10 | `F1` / `Ctrl+G` Help<br>`F9` Update |
+| Integer value | H10 | Empty binding table |
 | Save Copy As | H05, H10 | `F1` / `Ctrl+G` Help |
 | Edit instruction | H20 | `F1` / `Ctrl+G` Help<br>`F4` Select |
 | Copy block overwrite confirmation | H13 | `F1` / `Ctrl+G` Help |

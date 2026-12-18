@@ -140,7 +140,6 @@ pub(super) enum HelpTopic {
     OffsetChoices,
     IntegerChoice,
     BitsEdit,
-    IntegerValue,
     Strings,
     StringsStore { confirming: bool },
     ReferenceResults,
@@ -244,7 +243,6 @@ impl HelpTopic {
             Self::OffsetChoices => "[Go to cursor offset]",
             Self::IntegerChoice => "[Integer edit]",
             Self::BitsEdit => "[BitsEdit]",
-            Self::IntegerValue => "[IntegerEdit]",
             Self::Strings => "[Strings]",
             Self::StringsStore { confirming: false } => "[Strings Store]",
             Self::StringsStore { confirming: true } => "[Replace Strings output]",
@@ -381,7 +379,6 @@ impl HelpTopic {
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
             Self::IntegerChoice => [INTEGER_CHOICE_KEYS, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
-            Self::IntegerValue => [INTEGER_VALUE, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::StringsStore { confirming: false } => [STRING_STORE, FIELD_EDITING, &[]],
             Self::StringsStore { confirming: true } => [STRING_STORE_REPLACE, &[], &[]],
@@ -1340,19 +1337,6 @@ const BITS_EDIT: &[Entry] = &[
     key("Backspace", "Restore and select the previous bit"),
     key("0 or 1", "Set the selected bit and advance"),
     key("Enter, Ctrl-S", "Apply the bits to the pending edit"),
-];
-
-const INTEGER_VALUE: &[Entry] = &[
-    key("Escape", "Cancel this edit"),
-    function(
-        "F9",
-        "Update",
-        "Apply this value to the pending edit (also Enter or Ctrl-S)",
-    ),
-    key("Ctrl-U", "Clear the value field"),
-    key("Hex", "Use bare hexadecimal or a 0x prefix"),
-    key("Decimal", "Use the t suffix, for example 100t"),
-    key("Minus", "Enter a signed value within the current width"),
 ];
 
 const CODE_EDIT: &[Entry] = &[
