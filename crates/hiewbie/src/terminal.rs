@@ -356,6 +356,7 @@ fn run_session(
         },
     };
     ui.editor.set_jump_table(settings.jump_table);
+    ui.control_digits_differ = guard.distinguishes_control_digits();
     ui.code_colors = settings.profile.code_colors;
     ui.ne_ordinals.autoload = settings.profile.autoload_ordinals;
     ui.theme = settings.profile.theme;
@@ -1010,6 +1011,7 @@ fn run_session(
                         let mut result = ui_for_picked_file(source, true);
                         result.theme = ui.theme;
                         result.code_colors = ui.code_colors;
+                        result.control_digits_differ = ui.control_digits_differ;
                         result.dispatch(Command::SetMode(ViewMode::Hex));
                         result.dispatch(Command::Goto(offset));
                         result.notice("Search result is read-only. Esc returns to the results.");
@@ -2111,6 +2113,8 @@ struct Ui<S: ByteSource> {
     entry_column: EntryColumn,
     pending_nibble: Option<u8>,
     macros: macro_slots::MacroSlots,
+    /// The terminal tells Ctrl+7 apart from Ctrl+/, so Ctrl+7 plays slot 7.
+    control_digits_differ: bool,
     macro_replay: Option<macros::Replay>,
     startup_macro_error: Option<String>,
     pointed_low_nibble: bool,
@@ -2243,6 +2247,7 @@ impl<S: ByteSource> Ui<S> {
             entry_column: EntryColumn::Hex,
             pending_nibble: None,
             macros: macro_slots::MacroSlots::default(),
+            control_digits_differ: false,
             macro_replay: None,
             startup_macro_error: None,
             pointed_low_nibble: false,
@@ -3145,7 +3150,7 @@ impl<S: ByteSource> Ui<S> {
             self.open_macro_list();
             return UiAction::Continue;
         }
-        if let Some(slot) = macros::slot_key(key) {
+        if let Some(slot) = macros::slot_key(key, self.control_digits_differ) {
             // HIEW 8.63 does nothing for an empty slot.
             if self.macros.get(slot).is_loaded()
                 && let Err(error) = self.play_slot(slot)
@@ -3155,7 +3160,8 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         let plain_key = match (key.code, key.modifiers) {
-            // Legacy VT encodes Ctrl+/ as 0x1f, decoded as Ctrl+7.
+            // Legacy VT encodes Ctrl+/ as 0x1f, decoded as Ctrl+7. Where the
+            // keys differ, Ctrl+7 plays slot 7 above and never gets here.
             (KeyCode::Char('/' | '_' | '7'), KeyModifiers::CONTROL) => Some(KeyCode::F(1)),
             (code, KeyModifiers::NONE) => Some(code),
             _ => None,

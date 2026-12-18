@@ -197,7 +197,9 @@ the panel reports the metadata error and keeps the editor on the same
 document. Enter or Esc returns to Help.
 
 F1 or Ctrl+/ opens the editor's Help. Legacy terminals may send the same
-control byte for Ctrl+/, Ctrl+_, and Ctrl+7. In Help, Tab opens the contextual
+control byte for Ctrl+/, Ctrl+_, and Ctrl+7, and there that byte opens Help.
+The Windows console and the kitty keyboard protocol report Ctrl+7 apart, and
+there it plays macro slot 7. In Help, Tab opens the contextual
 function-key index on the Shift layer. Left opens the plain keys. Right cycles through
 Ctrl and Alt. Up and Down select a binding, and Enter runs it. Unavailable
 bindings give their reason. The plain index, bar, and physical F-keys share
@@ -352,10 +354,10 @@ are not stored, Ctrl+Period asks before it records over them.
 Up and Down select a slot; Home and Page Up select slot 0, End and Page Down
 slot 8. Enter plays the selected slot and closes the list; an empty slot shows
 an error. In the editor, Ctrl+0 to Ctrl+8 play a slot and do nothing for an
-empty one. Ctrl+7 stays the Help alias, because legacy terminals send Ctrl+/ as
-the same control byte. Ctrl+2, Ctrl+3 and Ctrl+8 arrive only from terminals
-that report modified digits, such as the kitty keyboard protocol and the
-Windows console. Ctrl+Period in the list starts or stops recording and keeps
+empty one. Ctrl+7 plays slot 7 in the Windows console and with the kitty
+keyboard protocol. Legacy terminals send Ctrl+7 and Ctrl+/ as the same control
+byte, so there Ctrl+7 opens Help and Enter in the list plays slot 7. Ctrl+2,
+Ctrl+3 and Ctrl+8 also arrive only from terminals that report modified digits. Ctrl+Period in the list starts or stops recording and keeps
 the list open.
 
 The footer follows HIEW. F2 From 0 copies slot 0 and its columns into the

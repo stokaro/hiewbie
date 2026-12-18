@@ -462,9 +462,75 @@ fn macro_slots_play_with_their_delay_and_ctrl_digits() {
     assert_eq!(ui.editor.cursor().get(), 2);
     finish(&mut ui);
     assert!(ui.message.contains("Replayed 2 commands"));
-    // Ctrl+7 stays the Help alias.
-    control(&mut ui, KeyCode::Char('7'));
-    assert!(ui.active_help().is_some());
+}
+
+#[test]
+fn ctrl_7_plays_slot_7_only_where_the_terminal_tells_it_from_ctrl_slash() {
+    // Legacy VT sends Ctrl+/ and Ctrl+7 as 0x1f, which stays the Help alias.
+    let mut legacy = ui(&[0x41; 0x400]);
+    legacy.macros.load(7, moves(1), "seven.json".into());
+    control(&mut legacy, KeyCode::Char('7'));
+    assert!(legacy.active_help().is_some());
+    assert!(legacy.macro_replay.is_none());
+    assert_eq!(legacy.editor.cursor().get(), 0);
+
+    // The Windows console and the kitty keyboard protocol report the keys
+    // apart, so Ctrl+7 plays slot 7 there as in HIEW 8.63 and Ctrl+/ is Help.
+    let mut distinct = ui(&[0x41; 0x400]);
+    distinct.control_digits_differ = true;
+    distinct.macros.load(7, moves(1), "seven.json".into());
+    control(&mut distinct, KeyCode::Char('7'));
+    assert!(distinct.active_help().is_none());
+    assert!(distinct.macro_replay.is_some());
+    finish(&mut distinct);
+    assert_eq!(distinct.editor.cursor().get(), 1);
+    control(&mut distinct, KeyCode::Char('/'));
+    assert!(distinct.active_help().is_some());
+
+    // An empty slot 7 does nothing, as an empty slot does in HIEW.
+    let mut empty = ui(&[0x41; 0x400]);
+    empty.control_digits_differ = true;
+    control(&mut empty, KeyCode::Char('7'));
+    assert!(empty.active_help().is_none());
+    assert!(empty.dialog.is_none());
+}
+
+#[test]
+fn macro_list_keeps_hiewbies_steps_names_and_command_counts() {
+    let mut ui = ui(&[0x41; 0x400]);
+    let row = |ui: &mut Ui<MemorySource>, slot: u16| {
+        text(&screen_cells(ui, 80, 25), 12, 8 + slot, 55)
+            .trim_end()
+            .to_owned()
+    };
+    // MAC-04: F5, 2, Enter is three keys in HIEW and one accepted Goto here.
+    control(&mut ui, KeyCode::Char('.'));
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "2");
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::Char('.'));
+    open_list(&mut ui);
+    assert_eq!(row(&mut ui, 0), "*0 .S    1        400");
+
+    // MAC-01: I shows the commands of the slot; HIEW ignores the key.
+    key(&mut ui, KeyCode::Char('i'));
+    let steps = screen(&mut ui, 80, 25);
+    assert!(steps.contains(" Macro 0 commands "));
+    assert!(steps.contains("navigate.file-target"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(row(&mut ui, 0), "*0 .S    1        400");
+
+    // MAC-02: a name given to an empty slot shows on that slot only. HIEW
+    // shows it on every empty slot.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "xy");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(row(&mut ui, 1), "*1 ..    0          0 xy");
+    for slot in 2..9 {
+        assert_eq!(row(&mut ui, slot), format!(" {slot} ..    0          0"));
+    }
 }
 
 #[test]

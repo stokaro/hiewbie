@@ -1568,39 +1568,49 @@ dialog. See `checksum_adjust` in the
 ## H24 macro slots
 
 These entries compare the Ctrl+Minus list of nine slots, which follows HIEW
-8.63 for FK-48, with the reference at 80×25 in the #920 captures. The cell and
+8.63 for FK-48, with the reference at 80×25 in the #920 captures. The owner
+decided each entry on 2026-12-18 after seeing the paired views. The cell and
 state tests are in
 [`macros_tests.rs`](../crates/hiewbie/src/terminal/macros_tests.rs).
 
 ### MAC-01
 
-**Pending.** Record Right, Right into slot 0, open the list and press I.
-HIEW ignores the key. Hiewbie opens the commands of the selected slot with
-their arguments, where U, D and X or Delete reorder and remove steps, as the
-former Macros panel did; the slot then counts as changed. Without this view a
-wrong step can only be fixed by recording again.
+**Approved by the owner on 2026-12-18.** Record Right, Right into slot 0,
+open the list and press I. HIEW ignores the key. Hiewbie opens the commands
+of the selected slot with their arguments, where U, D and X or Delete reorder
+and remove steps, as the former Macros panel did; the slot then counts as
+changed. Without this view a wrong step can only be fixed by recording again.
+The regression is
+[`macro_list_keeps_hiewbies_steps_names_and_command_counts`](../crates/hiewbie/src/terminal/macros_tests.rs).
 
 ### MAC-02
 
-**Pending.** In the list, select the empty slot 1, press F5, type `xy` and
-press Enter. HIEW marks slot 1 with `*` and shows `xy` in the Name column of
-every empty slot. Hiewbie marks slot 1 and shows `xy` only there. The other
-empty slots have no name of their own in HIEW either, so their rows show a
-name that belongs to slot 1.
+**Approved by the owner on 2026-12-18.** In the list, select the empty slot
+1, press F5, type `xy` and press Enter. HIEW marks slot 1 with `*` and shows
+`xy` in the Name column of every empty slot. Hiewbie marks slot 1 and shows
+`xy` only there. The other empty slots have no name of their own in HIEW
+either, so their rows show a name that belongs to slot 1. The regression is
+[`macro_list_keeps_hiewbies_steps_names_and_command_counts`](../crates/hiewbie/src/terminal/macros_tests.rs).
 
 ### MAC-03
 
-**Pending.** Copy a recording into slot 7 with F2 and press Ctrl+7 in the
-editor. HIEW plays slot 7 and shows the digit 7 in the title while it plays.
-Hiewbie opens Help, because legacy terminals send Ctrl+/ and Ctrl+7 as the
-same byte and Ctrl+/ is the Help alias. It does the same in the Windows
-console and with the kitty keyboard protocol, where the two keys differ.
-Enter on slot 7 in the list plays it. Ctrl+0 to Ctrl+6 and Ctrl+8 play their
-slots as in HIEW.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW where the
+keys differ. Copy a recording into slot 7 with F2 and press Ctrl+7 in the
+editor: HIEW plays slot 7. Hiewbie plays it in the Windows console with
+win32-input-mode and with the kitty keyboard protocol, which report Ctrl+7
+apart from Ctrl+/. Legacy terminals send both as the same control byte, so
+there that byte stays the Help alias and Enter on slot 7 in the list plays
+the slot. The regressions are
+[`ctrl_7_plays_slot_7_only_where_the_terminal_tells_it_from_ctrl_slash`](../crates/hiewbie/src/terminal/macros_tests.rs)
+and
+[`only_the_kitty_protocol_tells_ctrl_7_from_ctrl_slash`](../crates/hiewbie/src/terminal/lifecycle/tests.rs).
 
 ### MAC-04
 
-**Pending.** Record F5, `2`, Enter and open the list. HIEW counts three keys
-in the Keys column. Hiewbie counts one command, the accepted Goto, because a
-recording keeps accepted commands and their arguments rather than keys
-(KEY-008 in the [compatibility contract](compatibility.md#2-compatibility-contract)).
+**Approved by the owner on 2026-12-18.** Record F5, `2`, Enter and open the
+list. HIEW counts three keys in the Keys column. Hiewbie counts one command,
+the accepted Goto, because a recording keeps accepted commands and their
+arguments rather than keys (KEY-008 in the
+[compatibility contract](compatibility.md#2-compatibility-contract)). The
+regression is
+[`macro_list_keeps_hiewbies_steps_names_and_command_counts`](../crates/hiewbie/src/terminal/macros_tests.rs).

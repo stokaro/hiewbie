@@ -78,13 +78,15 @@ fn shortcut_spans(
     })
 }
 
-/// A Ctrl+digit chord that plays a slot. Ctrl+7 stays the Help alias because
-/// legacy terminals send Ctrl+/ as the same byte.
-pub(super) fn slot_key(key: KeyEvent) -> Option<usize> {
+/// A Ctrl+digit chord that plays a slot. Ctrl+7 is a slot only where the
+/// terminal reports it apart from Ctrl+/, the Help alias.
+pub(super) fn slot_key(key: KeyEvent, control_digits_differ: bool) -> Option<usize> {
     match (key.code, key.modifiers) {
         (KeyCode::Char(digit @ ('0'..='6' | '8')), KeyModifiers::CONTROL) => {
             Some(usize::from(digit as u8 - b'0'))
         }
+        // Legacy VT sends Ctrl+/ as the same byte, so there it stays Help.
+        (KeyCode::Char('7'), KeyModifiers::CONTROL) if control_digits_differ => Some(7),
         _ => None,
     }
 }
@@ -1154,15 +1156,21 @@ mod tests {
     }
 
     #[test]
-    fn slot_keys_skip_the_help_alias() {
+    fn ctrl_7_is_a_slot_only_where_it_differs_from_ctrl_slash() {
         let chord = |digit| KeyEvent::new(KeyCode::Char(digit), KeyModifiers::CONTROL);
-        assert_eq!(slot_key(chord('0')), Some(0));
-        assert_eq!(slot_key(chord('8')), Some(8));
-        assert_eq!(slot_key(chord('7')), None);
-        assert_eq!(slot_key(chord('9')), None);
-        assert_eq!(
-            slot_key(KeyEvent::new(KeyCode::Char('3'), KeyModifiers::NONE)),
-            None
-        );
+        for differ in [false, true] {
+            assert_eq!(slot_key(chord('0'), differ), Some(0));
+            assert_eq!(slot_key(chord('8'), differ), Some(8));
+            assert_eq!(slot_key(chord('9'), differ), None);
+            assert_eq!(
+                slot_key(
+                    KeyEvent::new(KeyCode::Char('3'), KeyModifiers::NONE),
+                    differ
+                ),
+                None
+            );
+        }
+        assert_eq!(slot_key(chord('7'), false), None);
+        assert_eq!(slot_key(chord('7'), true), Some(7));
     }
 }

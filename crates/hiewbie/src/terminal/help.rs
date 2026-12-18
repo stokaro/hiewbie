@@ -1221,7 +1221,10 @@ const CODE_MORE: &[Entry] = &[
 const VIEW_FALLBACKS: &[Entry] = &[
     key("Ctrl-., . in Help", "Start or stop macro recording"),
     key("Ctrl--, - in Help", "Open the nine macro slots"),
-    key("Ctrl-0 ... Ctrl-8", "Play a macro slot; Ctrl-7 stays Help"),
+    key(
+        "Ctrl-0 ... Ctrl-8",
+        "Play a slot; Ctrl-7 is Help on legacy VT",
+    ),
     section(20, "Bookmarks"),
     key("+", "Save the current screen"),
     key("-", "Restore the active bookmark"),

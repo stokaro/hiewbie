@@ -403,6 +403,17 @@ impl TerminalGuard {
         Ok(())
     }
 
+    /// Whether Ctrl+7 arrives apart from Ctrl+/. Legacy VT sends both as 0x1f.
+    pub(super) fn distinguishes_control_digits(&self) -> bool {
+        #[cfg(unix)]
+        return self.acquired.contains(&Mode::KeyboardEnhancement);
+        #[cfg(windows)]
+        return self.input.is_windows_console()
+            && (self.acquired.contains(&Mode::EncodedKeys) || !self.input.vt_enabled);
+        #[cfg(not(any(unix, windows)))]
+        false
+    }
+
     pub(super) fn keyboard_transport(&self) -> &'static str {
         #[cfg(unix)]
         if self.acquired.contains(&Mode::KeyboardEnhancement) {
