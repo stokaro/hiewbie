@@ -89,6 +89,9 @@ public static class PromptConsole {
     [DllImport("kernel32.dll", EntryPoint = "WriteConsoleInputW", SetLastError = true)]
     static extern bool WriteConsoleInput(SafeFileHandle input, KeyRecord[] records,
         uint length, out uint written);
+    [DllImport("kernel32.dll", EntryPoint = "PeekConsoleInputW", SetLastError = true)]
+    static extern bool PeekConsoleInput(SafeFileHandle input, [Out] KeyRecord[] records,
+        uint length, out uint read);
 
     [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint kind);
     [DllImport("user32.dll", SetLastError = true)]
@@ -128,6 +131,31 @@ public static class PromptConsole {
             throw error;
         }
         return handle;
+    }
+
+    // What a shell would read from the console input now: the characters of the
+    // waiting key presses, and the virtual key and character code of the others.
+    public static string PendingInput() {
+        using (var input = Open("CONIN$", 0x80000000)) {
+            var records = new KeyRecord[256];
+            uint read;
+            if (!PeekConsoleInput(input, records, (uint)records.Length, out read)) throw LastError();
+            var text = new StringBuilder();
+            for (int i = 0; i < read; i++) {
+                if (records[i].type != 1 || records[i].down == 0) continue;
+                ushort unit = records[i].text;
+                // A modifier press alone gives a shell nothing to read.
+                if (unit == 0 && IsModifier(records[i].key)) continue;
+                if (unit >= 0x20 && unit != 0x7f) text.Append((char)unit);
+                else text.AppendFormat("<{0:X2}:{1:X2}>", records[i].key, unit);
+            }
+            return text.ToString();
+        }
+    }
+
+    static bool IsModifier(ushort key) {
+        return key == 0x10 || key == 0x11 || key == 0x12 || key == 0x14 || key == 0x5B ||
+            key == 0x5C || key == 0x90 || key == 0x91 || (key >= 0xA0 && key <= 0xA5);
     }
 
     public static uint InputMode() {
@@ -316,6 +344,17 @@ public static class PromptConsole {
         if (alt) records.Add(PhysicalKeyRecord(0x12, true));
         if (control) records.Add(PhysicalKeyRecord(0x11, true));
         if (shift) records.Add(PhysicalKeyRecord(0x10, true));
+        SendKeys(records.ToArray());
+    }
+
+    // Presses and releases each key in turn with one call, as SendKeys does.
+    public static void PhysicalKeys(ushort[] keys) {
+        BringTerminalToFront();
+        var records = new List<NativeInput>();
+        foreach (ushort key in keys) {
+            records.Add(PhysicalKeyRecord(key, false));
+            records.Add(PhysicalKeyRecord(key, true));
+        }
         SendKeys(records.ToArray());
     }
 

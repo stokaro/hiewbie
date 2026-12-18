@@ -74,7 +74,7 @@ function keys.
 | Suspend and resume with another size | The second session of each macOS and Linux replay: the terminal has its own state while the editor is suspended, and the same dialog and pending digit come back at 100×34. Windows has no suspend |
 | Default and other states at the start | The first session has the defaults of the application. The second one starts with echo off, another erase key, a hidden bar cursor and bracketed paste |
 | What a terminal cannot answer | Terminal.app answers no query about its modes, so `reports_terminal_modes` is false there. The replay then checks the primary screen, the tty settings and the next command. The editor resets what it has set itself |
-| The shell works afterward | Each macOS and Linux replay runs a command in the same window. On Windows the input mode and the primary screen are compared after each scenario |
+| The shell works afterward | Each macOS and Linux replay runs a command in the same window. On Windows the input mode and the primary screen are compared after each scenario, and no key press that a shell would read may wait in the console. In Windows Terminal cmd.exe then reads the key typed after the exit key; see [input after exit](#input-after-exit-in-windows-terminal) |
 
 ## Criteria of #40
 
@@ -216,6 +216,49 @@ replaced the file; it starts with `00 41 02 03` and keeps 4,096 bytes. The
 first attempt drew without colors: the automation service that started the
 guide had set `NO_COLOR`, which the terminal library honors. The recorded run
 removed the variable.
+
+## Input after exit in Windows Terminal
+
+After F10 from SendKeys, PowerShell in Windows Terminal showed `[121;68;0;0;32;1_`
+([#899](https://github.com/stokaro/hiewbie/issues/899)). The cause and the fix are in
+[ADR 0002](../adr/0002-terminal-input.md#terminal-lifecycle).
+
+On December 18, 2026 the checks ran in Windows Terminal 1.25.3131.0 at 80×25 on the
+Windows 10 machine of [the physical keys](#physical-keys-in-windows-terminal), build
+19044, x64, as a standard user. The editor before the fix was the x86_64 release
+package that CI built from
+[`8b35b903`](https://github.com/stokaro/hiewbie/commit/8b35b90371562917aa5366bc755684107a0487dd)
+(#892); the terminal code of main has not changed since. The editor after the fix was a
+release build of this change, cross-compiled with cargo-xwin. The two checks with
+`SendInput` and SendKeys were then repeated with the x86_64 package that CI built from
+the merge of this change, `fd4fb6f2` (executable sha256 `19d79754…7185`). The results
+were the same as with the cross-compiled build.
+
+| Check | Before the fix | After the fix |
+| --- | --- | --- |
+| F10 from SendKeys; then the waiting input is read without waiting | In 2 of 3 runs, 18 character records spelled `ESC [121;68;0;0;32;1_`. In the third the release came after the exit as a key record | In 3 of 3 runs no character waited. Two runs kept the release of F10 as a key record, which a shell ignores |
+| F10 and x in one `SendInput` call; then `set /p` in cmd.exe | 3 of 3 runs read the encoded release of F10, and x as an encoded press | 3 of 3 runs read `x` |
+| The console session test `no_win32_input_mode_record_reaches_the_shell_after_exit` | Without the write-back 53 character records waited: the release of F10, and the press and release of x | Passed |
+
+The size record of the console buffer also waited each time; a shell does not read it
+as a key.
+
+The session test writes F10 and x to the console with one call while the editor runs,
+so the host encodes them, and the test checks that it did. Then the editor exits once
+normally and once by a panic after it has read the first three characters of the
+release. Each time cmd.exe reads `x`. In a console window and in raw ConPTY of build
+19044 the test stops at that check, because the host encoded nothing. The editor does
+not ask for win32-input-mode in the raw ConPTY jobs of CI either, so the test runs in
+the Windows Terminal jobs of the [terminal application workflow](../../.github/workflows/terminal-applications.yml).
+
+Every Windows replay scenario now fails if a key press waits in the console after the
+editor or the key report has exited. The Windows Terminal replay adds two scenarios:
+`windows-terminal-exit-key-typeahead` sends F10 and x with one `SendInput` call and
+expects cmd.exe to read `x`, and `windows-terminal-encoded-keys-after-exit` runs the
+session test in the replay window. Both passed in
+[run 50270763489](https://github.com/stokaro/hiewbie/actions/runs/50270763489) with
+Windows Terminal 1.23.20211.0 on build 26100 x64 and 1.25.3131.0 on build 26200 ARM64,
+together with the other 51 scenarios of each replay.
 
 ## Caret in Windows Terminal and conhost
 

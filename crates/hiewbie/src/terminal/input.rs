@@ -63,6 +63,9 @@ impl From<InputEvent> for ReportedInput {
 pub(super) struct Input {
     console: Option<ConsoleInput>,
     pub(super) vt_enabled: bool,
+    /// Whether win32-input-mode is wanted whatever the console does with a
+    /// modifier pressed alone.
+    pub(super) encode_keys: bool,
     vt: windows_vt::WindowsVt,
     deferred: Option<ReportedInput>,
 }
@@ -83,10 +86,11 @@ impl Input {
     /// Whether only win32-input-mode brings a modifier that is pressed alone.
     pub(super) fn needs_encoded_keys(&self) -> bool {
         self.vt_enabled
-            && self
-                .console
-                .as_ref()
-                .is_some_and(|console| console.drops_modifiers().unwrap_or(false))
+            && (self.encode_keys
+                || self
+                    .console
+                    .as_ref()
+                    .is_some_and(|console| console.drops_modifiers().unwrap_or(false)))
     }
 
     /// Whether key records go to the caller as they are, to pass through a
@@ -117,6 +121,17 @@ impl Input {
             self.vt.observe_console_key(*decoded);
         }
         Some(InputEvent::Terminal(event))
+    }
+
+    /// At the end of the session: the key records that still wait as
+    /// win32-input-mode sequences go to the next reader as records, without a
+    /// release whose press the editor read.
+    pub(super) fn hand_back_encoded_keys(&mut self) -> io::Result<()> {
+        let started = self.vt.take_started();
+        match &self.console {
+            Some(console) if self.vt_enabled => console.hand_back_encoded_keys(&started),
+            _ => Ok(()),
+        }
     }
 
     pub(super) fn has_waiting_records(&self) -> io::Result<bool> {

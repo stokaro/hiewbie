@@ -8,6 +8,9 @@ param(
     [Parameter(Mandatory = $true)][string] $Target,
     [Parameter(Mandatory = $true)][ValidateSet('x86_64', 'aarch64')][string] $Machine,
     [Parameter(Mandatory = $true)][string] $Report,
+    # The editor's test program, for the console session test that needs
+    # Windows Terminal's console host.
+    [string] $SessionTests = '',
     [int] $TimeoutSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
@@ -25,6 +28,7 @@ $values = [ordered]@{
     Target = $Target
     Machine = $Machine
     Report = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Report)
+    SessionTests = if ($SessionTests) { (Resolve-Path -LiteralPath $SessionTests).Path } else { '' }
 }
 $directory = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
 try {
@@ -38,7 +42,8 @@ $result = 'failed'
 try {
     $values = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'arguments.json') -Raw | ConvertFrom-Json
     & $values.Smoke -Binary $values.Binary -Inspection $values.Inspection -Commit $values.Commit `
-        -Target $values.Target -Machine $values.Machine -Report $values.Report
+        -Target $values.Target -Machine $values.Machine -Report $values.Report `
+        -SessionTests $values.SessionTests
     $result = 'passed'
 } catch {
     $result = ($_ | Out-String) + $_.ScriptStackTrace

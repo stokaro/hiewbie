@@ -3,7 +3,10 @@ use std::fs;
 use std::os::windows::fs::OpenOptionsExt;
 use std::time::Instant;
 
-use hiewbie_windows_input::{ConsoleState, EncodedKey};
+use hiewbie_windows_input::{
+    ConsoleInput, ConsoleState, DiagnosticKey, EncodedKey, WaitingKey, put_back_keys,
+    take_waiting_keys,
+};
 use winconsole::console::{
     get_cursor_size, get_input_mode, get_output_mode, is_cursor_visible, read_output,
     set_cursor_size, set_cursor_visible, set_input_mode, set_output_mode, write_output,
@@ -192,6 +195,137 @@ fn windows_editor_restores_console_after_frame_input_and_replacement_failures() 
         exercise(scenario);
     }
     if let Some(path) = std::env::var_os("HIEWBIE_TEST_LIFECYCLE_REPORT") {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .unwrap()
+            .write_all(b"passed\n")
+            .unwrap();
+    }
+}
+
+/// A key as a keyboard gives it to the console.
+fn keyboard(virtual_key: u16, scan_code: u16, unit: u16, pressed: bool) -> EncodedKey {
+    EncodedKey::from_fields(pressed, 1, virtual_key, scan_code, unit, 0)
+}
+
+fn waiting(virtual_key: u16, scan_code: u16, unit: u16, pressed: bool) -> WaitingKey {
+    WaitingKey {
+        pressed,
+        repeat: 1,
+        virtual_key,
+        scan_code,
+        unit,
+        control: 0,
+    }
+}
+
+/// The line that a shell reads after the editor, once Enter follows the keys
+/// that wait in the console.
+fn shell_line(console: &ConsoleInput) -> String {
+    let enter = |pressed| keyboard(0x0d, 0x1c, 0x0d, pressed);
+    console.push_records(&[enter(true), enter(false)]).unwrap();
+    let output = std::process::Command::new("cmd.exe")
+        .args(["/d", "/v:on", "/c", "set /p line=& echo [!line!]"])
+        .stdin(std::process::Stdio::inherit())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8_lossy(&output.stdout)
+        .trim_end()
+        .to_owned()
+}
+
+/// F10 pressed and released at once, as SendKeys sends it, then x for the shell.
+fn exit_with_typeahead(console: &ConsoleInput, guard: &mut TerminalGuard) {
+    assert_eq!(
+        guard.keyboard_transport(),
+        "Windows console input with VT and win32-input-mode"
+    );
+    let f10 = |pressed| keyboard(0x79, 0x44, 0, pressed);
+    let x = |pressed| keyboard(0x58, 0x2d, u16::from(b'x'), pressed);
+    console
+        .push_records(&[f10(true), f10(false), x(true), x(false)])
+        .unwrap();
+    // A size report of the new screen buffer and a release of a key that
+    // was down before can come first.
+    let exit = std::iter::repeat_with(|| guard.wait_for_input_report().unwrap())
+        .take(16)
+        .find(|input| {
+            matches!(input.event, Some(InputEvent::Terminal(Event::Key(key)))
+                if key.kind == KeyEventKind::Press)
+        })
+        .expect("no key press arrived");
+    assert!(
+        matches!(exit.event, Some(InputEvent::Terminal(Event::Key(key)))
+            if key.code == KeyCode::F(10)),
+        "another key came first"
+    );
+    // The report has the record of the press rather than VT bytes, so the
+    // console encoded it, and its release waits encoded as well.
+    assert!(
+        matches!(
+            exit.key,
+            Some(DiagnosticKey::Physical {
+                virtual_key: 0x79,
+                pressed: true,
+                ..
+            })
+        ),
+        "the console did not encode the key"
+    );
+}
+
+#[test]
+#[ignore = "requires an attached Windows console"]
+fn no_win32_input_mode_record_reaches_the_shell_after_exit() {
+    let _restore = RestoreConsole(Some(ConsoleState::capture()));
+    let mut shell_mode = get_input_mode().unwrap();
+    shell_mode.LineInput = true;
+    shell_mode.EchoInput = true;
+    shell_mode.ProcessedInput = true;
+    shell_mode.VirtualTerminalInput = false;
+    set_input_mode(shell_mode).unwrap();
+    let shell_mode = get_input_mode().unwrap();
+    let console = ConsoleInput::open().unwrap();
+    take_waiting_keys(1 << 16).unwrap();
+    let typed = [
+        waiting(0x58, 0x2d, u16::from(b'x'), true),
+        waiting(0x58, 0x2d, u16::from(b'x'), false),
+    ];
+
+    let mut guard = TerminalGuard::enter_with_encoded_keys().unwrap();
+    exit_with_typeahead(&console, &mut guard);
+    drop(guard);
+    assert_eq!(get_input_mode().unwrap(), shell_mode);
+    let left = take_waiting_keys(64).unwrap().unwrap();
+    assert_eq!(left, typed);
+    put_back_keys(&left).unwrap();
+    assert_eq!(shell_line(&console), "[x]");
+
+    // A failure while the editor has read the start of the release. The
+    // shell can have changed the mode.
+    set_input_mode(shell_mode).unwrap();
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut guard = TerminalGuard::enter_with_encoded_keys().unwrap();
+        exit_with_typeahead(&console, &mut guard);
+        // Each poll without time reads one more character: Esc, [ and 1.
+        for _ in 0..3 {
+            assert!(guard.poll_input(Duration::ZERO).unwrap().is_none());
+        }
+        panic!("editor failure");
+    }));
+    assert_eq!(
+        failure.unwrap_err().downcast_ref::<&str>(),
+        Some(&"editor failure")
+    );
+    assert_eq!(get_input_mode().unwrap(), shell_mode);
+    let left = take_waiting_keys(64).unwrap().unwrap();
+    assert_eq!(left, typed);
+    put_back_keys(&left).unwrap();
+    assert_eq!(shell_line(&console), "[x]");
+    if let Some(path) = std::env::var_os("HIEWBIE_TEST_SHELL_INPUT_REPORT") {
         fs::OpenOptions::new()
             .write(true)
             .create_new(true)

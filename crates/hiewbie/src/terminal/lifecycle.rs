@@ -157,6 +157,17 @@ fn discardable_typeahead(event: &InputEvent) -> bool {
 
 impl TerminalGuard {
     pub(super) fn enter(mouse: bool) -> io::Result<Self> {
+        Self::enter_console(mouse, false)
+    }
+
+    /// A session in win32-input-mode also where the console keeps a modifier
+    /// pressed alone without it, for tests in such a console.
+    #[cfg(all(test, windows))]
+    pub(super) fn enter_with_encoded_keys() -> io::Result<Self> {
+        Self::enter_console(false, true)
+    }
+
+    fn enter_console(mouse: bool, encode_keys: bool) -> io::Result<Self> {
         #[cfg(unix)]
         let requests = signals::Requests::register()?;
         let mut guard = Self::new(Mode::apply);
@@ -169,7 +180,10 @@ impl TerminalGuard {
             console.enable_vt_output();
             guard.input = Input::open();
             guard.input.vt_enabled = guard.input.is_windows_console() && console.enable_vt_input();
+            guard.input.encode_keys = encode_keys;
         }
+        #[cfg(not(windows))]
+        let _ = encode_keys;
         #[cfg(windows)]
         let bracketed = guard.input.vt_enabled;
         #[cfg(unix)]
@@ -568,7 +582,15 @@ impl TerminalGuard {
         }
         #[cfg(windows)]
         if let Some(console_state) = self.console_state.take() {
-            first_error = first_error.and(console_state.restore());
+            let restored = console_state.restore();
+            // Without VT input the console keeps a key record that arrives
+            // from now on as a record, so the queue has all that it encoded.
+            let handed_back = if restored.is_ok() {
+                self.input.hand_back_encoded_keys()
+            } else {
+                Ok(())
+            };
+            first_error = first_error.and(restored).and(handed_back);
         }
         self.mouse_enabled = false;
         first_error

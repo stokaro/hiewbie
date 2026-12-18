@@ -598,15 +598,20 @@ labels the resulting report `WindowsTerminal` rather than `RawConPTY`. Keep the
 pane in the foreground: the additional host-input scenarios use `SendInput` so
 Windows Terminal itself translates physical Alt+F3 and Ctrl+V. They check the
 reported modified key, accepted bracketed text, rejection of pasted Enter/F10,
-unchanged bytes, and restored input mode and primary screen. The wrapper also
+unchanged bytes, and restored input mode and primary screen. One sends F10 and x
+together and expects cmd.exe to read only `x`. The wrapper also
 records the installed Windows Terminal package and version; the remaining
 deterministic scenarios continue to use explicit Win32 console records.
+With `-SessionTests`, the wrapper also runs the console session test that
+needs Windows Terminal's console host; the inbox host of Windows 10 does not
+encode key records for win32-input-mode. Pass the editor's test program, which
+`cargo test --locked --release --package hiewbie --bin hiewbie --no-run` builds.
 
 ```powershell
 ./scripts/windows_terminal_smoke.ps1 -Binary target/release/hiewbie.exe `
     -Inspection target/evidence/inspection.json -Commit $commit `
     -Target x86_64-pc-windows-msvc -Machine x86_64 `
-    -Report target/evidence/windows-terminal.json
+    -Report target/evidence/windows-terminal.json -SessionTests $sessionTests
 ```
 
 The PTY harness keeps a supervisor alive as the controlling session leader

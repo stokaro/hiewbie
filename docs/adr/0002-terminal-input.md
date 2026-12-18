@@ -130,6 +130,24 @@ would print it as text. On Unix the guard therefore sends one more terminal attr
 query before it leaves raw mode and discards the input up to the reply, for at most
 two seconds, as at the start. It does this only if the terminal answered the first query.
 
+On Windows the console host itself encodes the keys. While the editor asks for
+[win32-input-mode](#modifier-input-and-fallback), the host of Windows Terminal turns
+each key record into the characters of a sequence when the record is written, not when
+it is read. SendKeys writes the press and the release of F10 together, so the release
+waited as characters, and PowerShell showed `[121;68;0;0;32;1_` after the exit
+([#899](https://github.com/stokaro/hiewbie/issues/899)). The guard therefore restores the
+inherited input mode first. The host keeps a record that arrives after that as a record,
+so the queue then holds all that it encoded. The guard reads at most 4,096 waiting records
+once, without waiting for more, and writes back what the shell would have read without
+the editor: each encoded press as a key record, the release of such a press, and every
+other record in its place. It drops the release of a key whose press the editor read,
+and the rest of a sequence that the editor began. A key typed after the exit key
+therefore still reaches the shell. Records that arrive while the guard reads and writes
+the queue, and records past the first 4,096, come before the written-back keys. This
+runs on normal exit, on errors and during unwinding; Windows has no suspension. The
+host of Windows 10 build 19044 encodes nothing for the client, in a console window or
+in ConPTY, so its queue stays as it is.
+
 An 80×25 xterm 379 session on Linux x64 verified both states with a generated
 file. The reported steady bar measured 2×12 pixels before launch and after
 exit. Search showed a steady 5×2-pixel underline. With the bar initially
