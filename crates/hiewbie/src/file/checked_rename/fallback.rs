@@ -57,6 +57,16 @@ fn check_original(path: &Path, source: &File, watch: &SourceWatch<'_>) -> io::Re
     Ok(())
 }
 
+/// Remove one name of a file that this save still holds open. Windows build
+/// 17763 would keep such a name until the last handle closes, and the
+/// reservation directory could not be removed.
+fn remove_name(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    return hiewbie_windows_metadata::remove_name_now(path);
+    #[cfg(not(windows))]
+    fs::remove_file(path)
+}
+
 pub(super) fn replace(
     from: &Path,
     to: &Path,
@@ -129,7 +139,7 @@ pub(super) fn replace(
             // A competing entry at the original path must never be replaced.
             let restore = fs::hard_link(&backup, to)
                 .and_then(|()| sync_directory(to))
-                .and_then(|()| fs::remove_file(&backup));
+                .and_then(|()| remove_name(&backup));
             return match restore {
                 Ok(()) => Err(problem),
                 Err(error) => Err(io::Error::other(format!(
@@ -148,18 +158,18 @@ pub(super) fn replace(
             check_entry(to, staged)?;
             sync_directory(to)?;
             check_entry(from, staged)?;
-            fs::remove_file(from)?;
+            remove_name(from)?;
             #[cfg(test)]
             fail_at(Fault::AfterUnlink)?;
             check_original(&backup, source, watch)?;
-            fs::remove_file(&backup)
+            remove_name(&backup)
         })();
         finish.map_err(|error| PublishedOverChange::retained(&backup, error))
     })();
     // Only remove our own staging link and an empty reservation directory.
     // On a conflict, the directory may still hold the only displaced copy.
     let cleanup = if check_entry(&ready, staged).is_ok() {
-        fs::remove_file(&ready)
+        remove_name(&ready)
     } else {
         Ok(())
     }

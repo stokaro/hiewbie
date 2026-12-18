@@ -1,10 +1,12 @@
 use crate::stream_info::{StreamInfo, parse};
 use std::{
     ffi::OsString,
-    fs::File,
+    fs::{self, File},
     io,
     os::windows::ffi::OsStringExt,
+    os::windows::fs::OpenOptionsExt,
     os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
+    path::Path,
     ptr,
 };
 use windows_sys::Win32::{
@@ -14,10 +16,12 @@ use windows_sys::Win32::{
         INVALID_HANDLE_VALUE,
     },
     Storage::FileSystem::{
-        BACKUP_ALTERNATE_DATA, BackupWrite, FILE_BASIC_INFO, FILE_COMPRESSION_INFO,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FileBasicInfo,
-        FileCompressionInfo, FileStreamInfo, GetFileInformationByHandleEx, GetLogicalDrives,
-        GetVolumeInformationByHandleW, QueryDosDeviceW, ReOpenFile,
+        BACKUP_ALTERNATE_DATA, BackupWrite, DELETE, FILE_BASIC_INFO, FILE_COMPRESSION_INFO,
+        FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+        FILE_DISPOSITION_INFO_EX, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, FileBasicInfo, FileCompressionInfo,
+        FileDispositionInfoEx, FileStreamInfo, GetFileInformationByHandleEx, GetLogicalDrives,
+        GetVolumeInformationByHandleW, QueryDosDeviceW, ReOpenFile, SetFileInformationByHandle,
     },
     System::{
         IO::DeviceIoControl,
@@ -107,6 +111,45 @@ pub fn change_time(handle: BorrowedHandle<'_>) -> io::Result<i64> {
         return Err(io::Error::last_os_error());
     }
     Ok(info.ChangeTime)
+}
+
+/// Remove one name of a file at once, even while other handles hold the file.
+///
+/// On Windows 10 1809 (build 17763) `DeleteFileW` only marks an open file for
+/// deletion: its name stays in the directory until the last handle closes, so
+/// the directory cannot be removed. POSIX delete semantics unlink the name
+/// immediately, as `DeleteFileW` does by default on later builds. A file system
+/// that refuses them, such as FAT, gets the ordinary deletion. The name itself
+/// is removed, never the target of a reparse point.
+pub fn remove_name_now(path: &Path) -> io::Result<()> {
+    let file = fs::OpenOptions::new()
+        .access_mode(DELETE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let info = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+    };
+    // SAFETY: The pointer refers to a live FILE_DISPOSITION_INFO_EX of the size
+    // passed for FileDispositionInfoEx, and the handle stays open for the call.
+    let success = unsafe {
+        SetFileInformationByHandle(
+            file.as_raw_handle(),
+            FileDispositionInfoEx,
+            (&raw const info).cast(),
+            std::mem::size_of::<FILE_DISPOSITION_INFO_EX>() as u32,
+        )
+    };
+    if success != 0 {
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    match error.raw_os_error().map(|code| code as u32) {
+        Some(ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED | ERROR_INVALID_PARAMETER) => {
+            drop(file);
+            fs::remove_file(path)
+        }
+        _ => Err(error),
+    }
 }
 
 /// Acquire attribute-write access to the open object without resolving its path.
@@ -317,3 +360,6 @@ pub(super) fn backup_write(
     }
     result
 }
+
+#[cfg(test)]
+mod tests;
