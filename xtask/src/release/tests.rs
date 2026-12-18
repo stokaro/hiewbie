@@ -20,6 +20,21 @@ fn asset_name(template: &str) -> String {
     template.replace("{version}", VERSION)
 }
 
+/// Versions that a hosted runner of the selected minimum reports. A macOS
+/// runner has a later update of the selected release, such as 15.8.3 for 15.0.
+fn hosted_versions(target: &Target) -> BTreeMap<String, String> {
+    let mut versions = target.runtime.minimum_versions.clone();
+    if target.runtime.system == System::Macos {
+        versions.insert("os".into(), hosted_macos(target));
+    }
+    versions
+}
+
+fn hosted_macos(target: &Target) -> String {
+    let floor = &target.runtime.minimum_versions["os"];
+    format!("{}.8.3", floor.split('.').next().unwrap())
+}
+
 fn write_json(path: &Path, value: &Value) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
@@ -211,7 +226,7 @@ impl Fixture {
                         "class": "native",
                         "system": target.runtime.system,
                         "machine": target.runtime.machine,
-                        "versions": target.runtime.minimum_versions,
+                        "versions": hosted_versions(target),
                         "features": [],
                         "description": "generated fixture",
                     },
@@ -320,7 +335,7 @@ impl Fixture {
                     "source_commit": COMMIT,
                     "target": triple,
                     "class": "native",
-                    "macos_version": format!("{}.1", target.runtime.minimum_versions["os"]),
+                    "macos_version": hosted_macos(target),
                     "sha256": sha256(&files["hiewbie"]),
                     "archive_sha256": archive_sha256,
                     "help_version_capabilities_pty": "passed",
@@ -771,6 +786,16 @@ fn universal_slices_inputs_and_runtimes_must_match() {
             .join(UNIVERSAL)
             .join("x86_64-apple-darwin.json"),
         |runtime| runtime["macos_version"] = json!("26.1"),
+    );
+    assert!(fixture.error().contains("no passing run on macOS"));
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture
+            .evidence
+            .join(UNIVERSAL)
+            .join("aarch64-apple-darwin.json"),
+        |runtime| runtime["macos_version"] = json!("14.8.3"),
     );
     assert!(fixture.error().contains("no passing run on macOS"));
 

@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::Result;
-use crate::evidence::{self, EvidenceState, same_selected_version};
+use crate::evidence::{self, EvidenceState, tests_selected_minimum};
 use crate::inspection::{ArtifactIdentity, hex_identifier, open_artifact};
 use crate::manifest::{Manifest, SupplementalArtifact, System, Target, version};
 
@@ -621,7 +621,7 @@ fn verify_universal(
             .ok_or("macOS targets select a minimum OS version")?;
         if !runtime.minimum_runtime_tested
             || runtime.help_version_capabilities_pty != "passed"
-            || !same_selected_version(&runtime.macos_version, floor)
+            || !tests_selected_minimum(System::Macos, "os", &runtime.macos_version, floor)
         {
             return Err(format!(
                 "universal evidence for {triple} has no passing run on macOS {floor}"

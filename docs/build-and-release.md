@@ -656,6 +656,9 @@ rejects Intel runs under Rosetta, and runs the same packaged CLI and PTY suite.
 It accepts any update of the selected release: since macOS 11, the major number
 names the release and the minor numbers are its updates. The report records
 the exact version that ran. Earlier 15.x updates are not exercised individually.
+`validate-evidence`, `package` and `verify-release` apply the same rule to the
+thin and universal records, so the hosted runners' 15.8.3 and 15.7.9 count
+for the 15.0 floor and 14.x or 16.x do not.
 The universal verification job repeats its checks with `--minimum-runtime` on
 both runners. To qualify a thin candidate or another host, use a checkout at the
 package's source commit, copy the complete candidate artifact directory to a

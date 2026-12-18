@@ -227,3 +227,53 @@ fn recorded_output_and_abi_facts_must_agree() {
     wrong.inspection.as_mut().unwrap().status = InspectionStatus::Unsupported;
     assert!(validate(&manifest, &target, &identity, &wrong).is_err());
 }
+
+#[test]
+fn a_macos_floor_selects_its_release_and_other_floors_their_prefix() {
+    // Hosted runners report later updates of the selected macOS release.
+    for actual in ["15", "15.0", "15.0.1", "15.7.9", "15.8.3"] {
+        assert!(
+            tests_selected_minimum(System::Macos, "os", actual, "15.0"),
+            "{actual}"
+        );
+    }
+    for actual in ["14.7.1", "16.0", "26.1", "15.x", ""] {
+        assert!(
+            !tests_selected_minimum(System::Macos, "os", actual, "15.0"),
+            "{actual}"
+        );
+    }
+    // A selected update must still be reached, and macOS 10 releases keep two numbers.
+    assert!(!tests_selected_minimum(System::Macos, "os", "15.1", "15.2"));
+    assert!(tests_selected_minimum(
+        System::Macos,
+        "os",
+        "10.15.7",
+        "10.15"
+    ));
+    assert!(!tests_selected_minimum(
+        System::Macos,
+        "os",
+        "10.14.6",
+        "10.15"
+    ));
+    // Other systems and components keep the exact prefix rule.
+    assert!(tests_selected_minimum(
+        System::Windows,
+        "os",
+        "10.0.17763",
+        "10.0"
+    ));
+    assert!(!tests_selected_minimum(
+        System::Linux,
+        "glibc",
+        "2.40",
+        "2.35"
+    ));
+    assert!(!tests_selected_minimum(
+        System::Linux,
+        "os",
+        "22.10",
+        "22.04"
+    ));
+}

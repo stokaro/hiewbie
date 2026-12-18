@@ -11,7 +11,7 @@ use crate::Result;
 use crate::inspection::{
     ArtifactIdentity, BaselineVerdict, InspectionReport, InspectionStatus, assess,
 };
-use crate::manifest::{HelperKind, Manifest, System, Target, version};
+use crate::manifest::{HelperKind, Manifest, System, Target, version, version_exceeds};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -215,7 +215,7 @@ pub fn validate(
                     .versions
                     .get(component)
                     .ok_or_else(|| format!("minimum-runtime evidence lacks {component}"))?;
-                if !same_selected_version(actual, selected) {
+                if !tests_selected_minimum(target.runtime.system, component, actual, selected) {
                     return Err(format!("runtime {component}={actual} does not test selected minimum {selected}; newer runtime success is separate evidence").into());
                 }
             }
@@ -311,10 +311,33 @@ fn validate_capabilities(manifest: &Manifest, target: &Target, ids: &[String]) -
     Ok(())
 }
 
-pub(crate) fn same_selected_version(actual: &str, selected: &str) -> bool {
+fn same_selected_version(actual: &str, selected: &str) -> bool {
     match (version(actual), version(selected)) {
         (Some(actual), Some(selected)) => actual.starts_with(&selected),
         _ => false,
+    }
+}
+
+/// Whether `actual` is a run on the selected minimum of one runtime component.
+///
+/// Since macOS 11 the major number names the release and the minor numbers are
+/// its updates. A macOS floor such as 15.0 therefore selects macOS 15: any 15.x
+/// update at or above it counts, as `build/macos/candidate.py` accepts. Every
+/// other component must match the selected version as a prefix.
+pub(crate) fn tests_selected_minimum(
+    system: System,
+    component: &str,
+    actual: &str,
+    selected: &str,
+) -> bool {
+    let release = |value: &str| version(value).and_then(|parts| parts.first().copied());
+    match (release(actual), release(selected)) {
+        (Some(actual_release), Some(selected_release))
+            if system == System::Macos && component == "os" && selected_release >= 11 =>
+        {
+            actual_release == selected_release && !version_exceeds(selected, actual)
+        }
+        _ => same_selected_version(actual, selected),
     }
 }
 
