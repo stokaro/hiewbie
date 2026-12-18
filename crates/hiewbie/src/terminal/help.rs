@@ -90,6 +90,7 @@ pub(super) enum HelpTopic {
     ReplacementConfirm,
     ReplacementMetadata,
     UnicodeSearch,
+    Replace,
     TextChart,
     TextTable,
     TextEncoding,
@@ -186,7 +187,7 @@ impl HelpTopic {
             Self::Edit(ViewMode::Text) => "[TextEdit]",
             Self::Edit(ViewMode::Hex) => "[HexEdit]",
             Self::Edit(ViewMode::Code) => "[CodeEdit]",
-            Self::Search | Self::UnicodeSearch => "[FindEdit]",
+            Self::Search | Self::UnicodeSearch | Self::Replace => "[FindEdit]",
             Self::FileSetSetup => "[File-set search setup]",
             Self::FileSetReview => "[File-set review]",
             Self::FileSetResults => "[File-set results]",
@@ -301,6 +302,7 @@ impl HelpTopic {
             Self::ReplacementConfirm => [REPLACEMENT_CONFIRM, &[], &[]],
             Self::ReplacementMetadata => [REPLACEMENT_METADATA, &[], &[]],
             Self::UnicodeSearch => [UNICODE_FIND, FIND_EDIT_KEYS, &[]],
+            Self::Replace => [REPLACE_FIND, REPLACE_EDIT_KEYS, NATIVE_FIND_NOTE],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable => [TEXT_TABLE, &[], &[]],
             Self::TextEncoding => [TEXT_ENCODING, &[], &[]],
@@ -976,7 +978,7 @@ const IMPORT: Entry = function(
 const REPLACE: Entry = function(
     "Ctrl-F3",
     "Replac",
-    "Review replacements in the current file",
+    "Search and replace in the current file",
 );
 const REREAD: Entry = function("Ctrl-F4", "ReRead", "Read the same file again");
 const BASE: Entry = function("Ctrl-F5", "Base", "Adjust displayed addresses");
@@ -1864,6 +1866,28 @@ const NATIVE_FIND_NOTE: &[Entry] = &[Entry::Text(
 const UNICODE_FIND: &[Entry] = &[
     key("Tab, Up, Down", "Toggle Unicode case comparison"),
     key("Enter", "Search for Unicode text at the selected alignment"),
+];
+
+const REPLACE_FIND: &[Entry] = &[
+    key("Alt-? or ??", "Match any byte in the search Hex field"),
+    key(
+        "Tab, Up, Down",
+        "Switch between ASCII and Hex in the active part",
+    ),
+    key(
+        "Enter",
+        "Move to the replacement, then review the matches before writing",
+    ),
+];
+
+const REPLACE_EDIT_KEYS: &[Entry] = &[
+    key("Escape", "Close the replace window"),
+    key("Ctrl-U", "Clear the active field"),
+    key("PgDn", "Browse recent search patterns"),
+    INSERT_MODE,
+    key("Ctrl-End, Alt-X", "Trim the rest of the field"),
+    CLIPBOARD_HELP,
+    SCREEN,
 ];
 
 const FIND_EDIT_KEYS: &[Entry] = &[

@@ -682,11 +682,7 @@ impl<S: ByteSource> Ui<S> {
             RecordMacro => self.toggle_recording(),
             AddressMap => self.open_address_map(),
             Macros => self.open_macro_list(),
-            ViewControl::ReplaceCurrent => {
-                self.dialog = Some(super::Dialog::MultiSearch(Box::new(
-                    super::multi_search::Panel::replace_current(),
-                )));
-            }
+            ViewControl::ReplaceCurrent => self.open_replace_prompt(),
             ViewControl::SearchFiles => {
                 self.dialog = Some(super::Dialog::MultiSearch(Box::new(
                     super::multi_search::Panel::new(),

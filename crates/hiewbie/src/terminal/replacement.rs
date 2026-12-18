@@ -408,6 +408,39 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// Continues Ctrl+F3 after the scan of the current file. Returns true
+    /// when the replacement from HIEW's window is ready for review.
+    pub(super) fn continue_current_replacement(&mut self) -> bool {
+        let scan = match &mut self.dialog {
+            Some(Dialog::MultiSearch(panel)) => panel.start_current_replacement(),
+            _ => None,
+        };
+        if scan.is_some() {
+            // The file-set preparation notice no longer applies.
+            self.message.clear();
+        }
+        match scan {
+            Some(multi_search::CurrentScan::Review(bytes)) => {
+                if let Some(Dialog::MultiSearch(origin)) = self.dialog.take() {
+                    let mut panel = Panel::new(origin);
+                    let hex = bytes
+                        .iter()
+                        .map(|byte| format!("{byte:02X}"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    panel.input = Field::inserting(hex.chars().collect());
+                    self.dialog = Some(Dialog::Replacement(Box::new(panel)));
+                }
+                true
+            }
+            Some(multi_search::CurrentScan::NotFound) => {
+                self.dialog = Some(Dialog::SearchMiss(None));
+                false
+            }
+            None => false,
+        }
+    }
+
     pub(super) fn replacement_key(&mut self, mut panel: Panel, key: KeyEvent) -> UiAction {
         if let Some(action) = panel.key(key) {
             self.dialog = Some(Dialog::Replacement(Box::new(panel)));
@@ -421,6 +454,35 @@ impl<S: ByteSource> Ui<S> {
             UiAction::Continue
         }
     }
+}
+
+/// Builds the review of the current replacement draft against the scan.
+pub(super) fn review(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut ratatui::Terminal<super::EditorBackend<impl io::Write>>,
+    guard: &mut super::TerminalGuard,
+) -> io::Result<()> {
+    let Some(Dialog::Replacement(panel)) = &ui.dialog else {
+        return Ok(());
+    };
+    let result = super::prepare_file(
+        terminal,
+        guard,
+        super::render::FilePreparation::Replacements,
+        None,
+        || {
+            let active = if ui.editor.is_editing() || ui.editor.document().is_dirty() {
+                Some(SourceStamp::capture(ui.editor.document().source())?)
+            } else {
+                None
+            };
+            panel.prepare(active.as_ref(), ui.editor.is_read_only())
+        },
+    )?;
+    if let Some(Dialog::Replacement(panel)) = &mut ui.dialog {
+        panel.reviewed(result);
+    }
+    Ok(())
 }
 
 pub(super) fn advance(
@@ -437,9 +499,6 @@ pub(super) fn advance(
     let (Some(index), Some(batch)) = (panel.working, &mut panel.batch) else {
         return Ok(());
     };
-    let active = source_stamp
-        .as_ref()
-        .is_some_and(|stamp| batch.files[index].matches_source(stamp));
     let publication = Publication::default();
     let canceled = Cell::new(false);
     let resumed = Cell::new(false);
@@ -457,15 +516,47 @@ pub(super) fn advance(
             Ok(())
         },
     )??;
+    finish_file(ui, index, source_stamp.as_ref(), result, canceled.get());
+    super::redraw_after_worker_resume(terminal, &resumed)
+}
+
+/// Applies the working file without the terminal event loop.
+#[cfg(test)]
+pub(super) fn apply_working_file(ui: &mut Ui<FileSource>) {
+    let source_stamp = SourceStamp::capture(ui.editor.document().source()).ok();
+    let Some(Dialog::Replacement(panel)) = &mut ui.dialog else {
+        return;
+    };
+    let (Some(index), Some(batch)) = (panel.working, &mut panel.batch) else {
+        return;
+    };
+    let result = batch.apply_file(index, &Publication::default());
+    finish_file(ui, index, source_stamp.as_ref(), result, false);
+}
+
+fn finish_file(
+    ui: &mut Ui<FileSource>,
+    index: usize,
+    source_stamp: Option<&SourceStamp>,
+    result: Option<hiewbie::file::replacement::Applied>,
+    canceled: bool,
+) {
+    let Some(Dialog::Replacement(panel)) = &mut ui.dialog else {
+        return;
+    };
+    let Some(batch) = &panel.batch else {
+        return;
+    };
+    let active = source_stamp.is_some_and(|stamp| batch.files[index].matches_source(stamp));
     panel.file = index;
     panel.hit = 0;
     let failure = matches!(
         batch.files[index].outcome,
         Outcome::Failed(_) | Outcome::PublishedWithWarning(_)
     );
-    if failure || canceled.get() {
+    if failure || canceled {
         panel.working = None;
-        panel.message = if canceled.get() {
+        panel.message = if canceled {
             "Stopped. Applied files have recovery copies.".into()
         } else {
             "Paused after a file outcome that needs review".into()
@@ -485,5 +576,4 @@ pub(super) fn advance(
             ui.notice("The active file was published. Review the recovery record and reopen it.");
         }
     }
-    super::redraw_after_worker_resume(terminal, &resumed)
 }

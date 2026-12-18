@@ -749,6 +749,15 @@ fn search(output: &mut String) {
     key(&mut app, KeyCode::PageDown);
     assert!(observe(output, &mut app, "Search history", "H10", 0).contains("History"));
 
+    let mut app = ui(b"-A-A");
+    control(&mut app, KeyCode::F(3));
+    assert!(observe(output, &mut app, "Replace search part", "H08", 1).contains("Replace"));
+    type_text(&mut app, "41");
+    key(&mut app, KeyCode::Enter);
+    observe(output, &mut app, "Replace replacement part", "H08", 1);
+    key(&mut app, KeyCode::F(7));
+    assert!(observe(output, &mut app, "Replace assembler", "H19", 1).contains("CommandSelect"));
+
     let mut app = ui(b"ABC\nDEF\n");
     app.dispatch(Command::SetMode(ViewMode::Text));
     key(&mut app, KeyCode::F(7));

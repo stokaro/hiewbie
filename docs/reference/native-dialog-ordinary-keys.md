@@ -41,6 +41,9 @@ working directory. Each dialog's regressions cover its Enter action.
 | Search assembler | returns to Hex Search before the first hit | no effect |
 | Hex Search with hit and marked block | closes | edits the field |
 | Search history | changes the panel | no effect |
+| Replace search part | closes | no effect |
+| Replace replacement part | closes | no effect |
+| Replace assembler | returns to Replace replacement part | no effect |
 | Text Search | closes | no effect |
 | Search Files | closes | no effect |
 | Search Files with Shift held | no effect, after release closes | no effect |

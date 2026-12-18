@@ -655,12 +655,9 @@ fn run_session(
             multi_search::advance(&mut ui, &mut terminal, &mut guard)?;
             continue 'draw;
         }
-        let start_replacement = match &mut ui.dialog {
-            Some(Dialog::MultiSearch(panel)) => panel.start_current_replacement(),
-            _ => false,
-        };
-        if start_replacement {
-            ui.open_replacement_from_results();
+        if ui.continue_current_replacement() {
+            replacement::review(&mut ui, &mut terminal, &mut guard)?;
+            continue 'draw;
         }
         if matches!(&ui.dialog, Some(Dialog::Replacement(panel)) if panel.working.is_some()) {
             replacement::advance(&mut ui, &mut terminal, &mut guard)?;
@@ -975,30 +972,7 @@ fn run_session(
                 }
             }
             UiAction::OpenReplace => ui.open_replacement_from_results(),
-            UiAction::ReviewReplacement => {
-                if let Some(Dialog::Replacement(panel)) = &ui.dialog {
-                    let result = prepare_file(
-                        &mut terminal,
-                        &mut guard,
-                        FilePreparation::Replacements,
-                        None,
-                        || {
-                            let active =
-                                if ui.editor.is_editing() || ui.editor.document().is_dirty() {
-                                    Some(hiewbie::file::multi_search::SourceStamp::capture(
-                                        ui.editor.document().source(),
-                                    )?)
-                                } else {
-                                    None
-                                };
-                            panel.prepare(active.as_ref(), ui.editor.is_read_only())
-                        },
-                    )?;
-                    if let Some(Dialog::Replacement(panel)) = &mut ui.dialog {
-                        panel.reviewed(result);
-                    }
-                }
-            }
+            UiAction::ReviewReplacement => replacement::review(&mut ui, &mut terminal, &mut guard)?,
             UiAction::OpenMultiSearchHit(index) => {
                 let hit = match &ui.dialog {
                     Some(Dialog::MultiSearch(panel)) => {
@@ -4035,10 +4009,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 action.unwrap_or(UiAction::Continue)
             }
-            Dialog::Search(search) => {
-                self.search_key(search, key);
-                UiAction::Continue
-            }
+            Dialog::Search(search) => self.search_key(search, key),
             Dialog::Input(input) => self.prompt_key(input, key),
             Dialog::TextPatch(panel) => self.text_patch_key(panel, key),
             Dialog::Base(base) => self.base_key(base, key),

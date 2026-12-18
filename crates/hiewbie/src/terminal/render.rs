@@ -2629,6 +2629,94 @@ pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &
     surface.close
 }
 
+fn search_title(search: &SearchDialog) -> String {
+    let direction = match search.direction {
+        SearchDirection::Forward => "Forward",
+        SearchDirection::Backward => "Backward",
+    };
+    let scope = if search.block_area { "Block" } else { "File" };
+    let case = search.case_label();
+    let alignment = search.alignment_label();
+    format!("══[{direction:<8}•{scope:<5}•{case}•{alignment}]")
+}
+
+/// One ASCII or Hex row of a search part. The field with the caret shows the
+/// typed input and the other shows the same bytes in its representation.
+struct SearchRow<'a> {
+    index: u16,
+    field: SearchField,
+    label: &'a str,
+    /// Cells kept free between the field and the right frame.
+    margin: u16,
+}
+
+fn render_search_rows(
+    frame: &mut Frame<'_>,
+    content: Rect,
+    search: &SearchDialog,
+    rows: &[SearchRow<'_>],
+    active: bool,
+    caret: bool,
+    table: super::text_encoding::HexTable<'_>,
+) {
+    let mut alternate = String::new();
+    if rows.len() > 1 {
+        alternate = match search.field {
+            SearchField::Hex => search.hex_preview(table),
+            SearchField::Text => {
+                let mut bytes = search
+                    .alternate_input()
+                    .unwrap_or_else(|_| "<unavailable>".into());
+                if !bytes.is_empty() {
+                    bytes.push(' ');
+                }
+                bytes
+            }
+        };
+    }
+    let active_input = search.input();
+    for row_spec in rows {
+        if row_spec.index >= content.height {
+            break;
+        }
+        let typed = row_spec.field == search.field;
+        let input = if typed {
+            active_input.as_str()
+        } else {
+            &alternate
+        };
+        let label_width = row_spec.label.len() as u16;
+        frame.render_widget(
+            Paragraph::new(row_spec.label).style(PANEL),
+            row(content, row_spec.index),
+        );
+        let preferred_width = match row_spec.field {
+            SearchField::Text => 20,
+            SearchField::Hex => 60,
+        };
+        let width = content
+            .width
+            .saturating_sub(label_width + row_spec.margin)
+            .min(preferred_width);
+        let field = Rect::new(
+            content.x + label_width,
+            content.y + row_spec.index,
+            width,
+            1,
+        );
+        let focused = active && typed;
+        let style = if focused { ACTIVE_SEARCH_FIELD } else { PANEL };
+        render_edit_field(
+            frame,
+            field,
+            input,
+            (focused && caret && search.assembly.is_none()).then_some(search.caret()),
+            style,
+            true,
+        );
+    }
+}
+
 fn render_search(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -2636,17 +2724,12 @@ fn render_search(
     assembly_history: &super::field::History<String>,
     table: super::text_encoding::HexTable<'_>,
 ) {
-    let direction = match search.direction {
-        SearchDirection::Forward => "Forward",
-        SearchDirection::Backward => "Backward",
-    };
+    if search.replacement.is_some() {
+        render_replace(frame, area, search, assembly_history, table);
+        return;
+    }
     let panel = PANEL;
-    let title = {
-        let scope = if search.block_area { "Block" } else { "File" };
-        let case = search.case_label();
-        let alignment = search.alignment_label();
-        format!("══[{direction:<8}•{scope:<5}•{case}•{alignment}]")
-    };
+    let title = search_title(search);
     let unicode = search.is_legacy_unicode();
     let content = draw_dialog(
         frame,
@@ -2664,101 +2747,54 @@ fn render_search(
     )
     .content;
 
-    let mut alternate = String::new();
-    if !unicode {
-        alternate = match search.field {
-            SearchField::Hex => search.hex_preview(table),
-            SearchField::Text => {
-                let mut bytes = search
-                    .alternate_input()
-                    .unwrap_or_else(|_| "<unavailable>".into());
-                if !bytes.is_empty() {
-                    bytes.push(' ');
-                }
-                bytes
-            }
-        };
-    }
-    let active_input = search.input();
     let hex_row = if content.height >= 3 { 2 } else { 1 };
-    let fields: &[_] = if unicode {
-        &[(0, SearchField::Text, "  Unic: ")]
+    let rows: &[_] = if unicode {
+        &[SearchRow {
+            index: 0,
+            field: SearchField::Text,
+            label: "  Unic: ",
+            margin: 1,
+        }]
     } else {
         &[
-            (0, SearchField::Text, " ASCII: "),
-            (hex_row, SearchField::Hex, "   Hex: "),
+            SearchRow {
+                index: 0,
+                field: SearchField::Text,
+                label: " ASCII: ",
+                margin: 1,
+            },
+            SearchRow {
+                index: hex_row,
+                field: SearchField::Hex,
+                label: "   Hex: ",
+                margin: 1,
+            },
         ]
     };
-    for &(index, field, label) in fields {
-        if index >= content.height {
-            break;
-        }
-        let active = field == search.field;
-        let input = if active {
-            active_input.as_str()
-        } else {
-            &alternate
-        };
-        let label_width = label.len() as u16;
-        frame.render_widget(Paragraph::new(label).style(panel), row(content, index));
-        let preferred_width = match field {
-            SearchField::Text => 20,
-            SearchField::Hex => 60,
-        };
-        let width = content
-            .width
-            .saturating_sub(label_width + 1)
-            .min(preferred_width);
-        let field = Rect::new(content.x + label_width, content.y + index, width, 1);
-        let style = if active { ACTIVE_SEARCH_FIELD } else { PANEL };
-        render_edit_field(
-            frame,
-            field,
-            input,
-            (active && search.has_caret() && search.assembly.is_none()).then_some(search.caret()),
-            style,
-            true,
-        );
-    }
+    render_search_rows(
+        frame,
+        content,
+        search,
+        rows,
+        true,
+        search.has_caret(),
+        table,
+    );
 
-    if let Some(input) = &search.assembly {
-        if let Some(error) = search.error.as_deref() {
-            render_search_notice(frame, area, error);
-            return;
-        }
-        if let Some(choices) = &input.choices {
-            super::assembly::render_choices(frame, super::assembly::assembly_area(area), choices);
-            return;
-        }
+    if search.assembly.is_some() {
         let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
         let width = available.width.min(72);
-        let height = available.height.min(5);
-        let surface = Rect::new(
-            content
-                .x
-                .saturating_sub(1)
-                .clamp(available.x, available.right() - width),
-            content.y.saturating_add(3).min(available.bottom() - height),
-            width,
-            height,
-        );
-        let selection = if input.select { "On " } else { "Off" };
-        let title = format!(
-            " CodeSize: {}, CommandSelect: {selection} ",
-            input.mode.bitness()
-        );
-        let body = draw_dialog_at(
+        let x = content
+            .x
+            .saturating_sub(1)
+            .clamp(available.x, available.right() - width);
+        render_search_assembly(
             frame,
-            available,
-            surface,
-            Line::from(title).centered(),
-            PANEL,
-            DialogFrame::BottomTitle,
-        )
-        .content;
-        input
-            .source
-            .render(frame, body.inner(Margin::new(1, 0)), area, assembly_history);
+            area,
+            search,
+            (x, content.y.saturating_add(3)),
+            assembly_history,
+        );
         return;
     }
 
@@ -2771,6 +2807,139 @@ fn render_search(
             frame.render_widget(Paragraph::new(error).style(panel), status);
         }
     }
+}
+
+/// HIEW 8.63 Ctrl+F3: the Search window with a replacement part below a
+/// `Replace` separator. Only the field with the caret uses the active color.
+fn render_replace(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    search: &SearchDialog,
+    assembly_history: &super::field::History<String>,
+    table: super::text_encoding::HexTable<'_>,
+) {
+    let Some(replacement) = search.replacement.as_deref() else {
+        return;
+    };
+    let content = draw_dialog(
+        frame,
+        area,
+        74,
+        11,
+        search_title(search).into(),
+        PANEL,
+        DialogFrame::LowerCenterDimShadow,
+    )
+    .content;
+    let rows = |first: u16| {
+        [
+            SearchRow {
+                index: first,
+                field: SearchField::Text,
+                label: " ASCII: ",
+                margin: 0,
+            },
+            SearchRow {
+                index: first + 2,
+                field: SearchField::Hex,
+                label: "   Hex: ",
+                margin: 0,
+            },
+        ]
+    };
+    let caret = search.has_caret();
+    render_search_rows(
+        frame,
+        content,
+        search,
+        &rows(0),
+        !replacement.active,
+        caret,
+        table,
+    );
+    if content.height > 3 {
+        let label = " Replace ";
+        let width = usize::from(content.width.saturating_sub(2)).saturating_sub(label.len());
+        let left = width.div_ceil(2);
+        let separator = format!(" {}{label}{} ", "─".repeat(left), "─".repeat(width - left));
+        frame.render_widget(Paragraph::new(separator).style(PANEL), row(content, 3));
+    }
+    render_search_rows(
+        frame,
+        content,
+        &replacement.fields,
+        &rows(4),
+        replacement.active,
+        caret,
+        table,
+    );
+
+    let active = search.active_fields();
+    if active.assembly.is_some() {
+        // HIEW opens the assembler at the same place for both parts.
+        let width = area.width.min(72);
+        let x = area.x + (area.width - width) / 2;
+        render_search_assembly(
+            frame,
+            area,
+            active,
+            (x, content.y.saturating_add(5)),
+            assembly_history,
+        );
+        return;
+    }
+    if let Some(error) = active.error.as_deref() {
+        let status = row(content, if replacement.active { 5 } else { 1 });
+        frame.render_widget(Paragraph::new(error).style(PANEL), status);
+    }
+}
+
+/// The instruction prompt of Search Asm. `origin` is the preferred top-left
+/// corner of its surface; the prompt stays above the function bar.
+fn render_search_assembly(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    search: &SearchDialog,
+    origin: (u16, u16),
+    assembly_history: &super::field::History<String>,
+) {
+    let Some(input) = &search.assembly else {
+        return;
+    };
+    if let Some(error) = search.error.as_deref() {
+        render_search_notice(frame, area, error);
+        return;
+    }
+    if let Some(choices) = &input.choices {
+        super::assembly::render_choices(frame, super::assembly::assembly_area(area), choices);
+        return;
+    }
+    let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+    let width = available.width.min(72);
+    let height = available.height.min(5);
+    let surface = Rect::new(
+        origin.0,
+        origin.1.min(available.bottom() - height),
+        width,
+        height,
+    );
+    let selection = if input.select { "On " } else { "Off" };
+    let title = format!(
+        " CodeSize: {}, CommandSelect: {selection} ",
+        input.mode.bitness()
+    );
+    let body = draw_dialog_at(
+        frame,
+        available,
+        surface,
+        Line::from(title).centered(),
+        PANEL,
+        DialogFrame::BottomTitle,
+    )
+    .content;
+    input
+        .source
+        .render(frame, body.inner(Margin::new(1, 0)), area, assembly_history);
 }
 
 pub(super) fn visible_tail(input: &str, columns: u16) -> &str {
