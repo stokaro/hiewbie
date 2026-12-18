@@ -19,7 +19,7 @@ use crate::startup::FileStartup;
 
 use super::EditorBackend;
 use super::help::{Help, HelpTopic};
-use super::input::InputEvent;
+use super::input::{HeldModifiers, InputEvent};
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
@@ -86,6 +86,24 @@ impl Position {
         }
     }
 
+    /// The mode and place that Files Ctrl+F9 carries to another file. A
+    /// place past that file's end becomes its start.
+    fn carried(ui: &Ui<FileSource>) -> Self {
+        Self {
+            at_eof: false,
+            text_viewport: None,
+            ..Self::save(ui)
+        }
+    }
+
+    fn carry_to(mut self, ui: &mut Ui<FileSource>) {
+        if self.offset.get() > ui.editor.document().len() {
+            self.offset = FileOffset::new(0);
+            self.top = 0;
+        }
+        self.restore(ui);
+    }
+
     fn restore(self, ui: &mut Ui<FileSource>) {
         ui.dispatch(Command::SetMode(self.mode));
         let same_eof = self.at_eof && self.offset.get() == ui.editor.document().len();
@@ -146,6 +164,7 @@ pub(super) struct FileSession {
     startup: FileStartup,
     read_only: bool,
     full_paths: bool,
+    keep_state: bool,
 }
 
 impl FileSession {
@@ -195,6 +214,23 @@ impl FileSession {
             startup,
             read_only,
             full_paths: true,
+            keep_state: false,
+        }
+    }
+
+    /// Files Ctrl+F9: a file opened from Files or by Ctrl+F11 and Ctrl+F12
+    /// starts in the mode and at the offset of the file it replaces. History
+    /// keeps the place it recorded for each file.
+    pub(super) fn set_keep_state(&mut self, keep: bool) {
+        self.keep_state = keep;
+    }
+
+    fn carry_state(&mut self, ui: &mut Ui<FileSource>, kept: Option<Position>, from: &Path) {
+        if let Some(position) = kept
+            && active_path(ui) != from
+        {
+            position.carry_to(ui);
+            self.update(ui);
         }
     }
 
@@ -319,7 +355,11 @@ impl FileSession {
         ui: &mut Ui<FileSource>,
         source: FileSource,
     ) -> Result<(), String> {
-        self.switch(ui, source, true, None, false)
+        let from = active_path(ui).to_path_buf();
+        let kept = self.keep_state.then(|| Position::carried(ui));
+        self.switch(ui, source, true, None, false)?;
+        self.carry_state(ui, kept, &from);
+        Ok(())
     }
 
     pub(super) fn refresh(&mut self, ui: &mut Ui<FileSource>, reread: bool) {
@@ -588,13 +628,16 @@ impl FileSession {
             return;
         };
         let path = path.to_path_buf();
-        if let Err(error) = self.select_path(
+        let from = active_path(ui).to_path_buf();
+        let kept = (self.keep_state && argument.is_some()).then(|| Position::carried(ui));
+        match self.select_path(
             ui,
             &path,
             navigation != FileNavigation::NextRecent,
             argument,
         ) {
-            ui.notice(error.message());
+            Ok(()) => self.carry_state(ui, kept, &from),
+            Err(error) => ui.notice(error.message()),
         }
     }
 
@@ -645,6 +688,7 @@ impl FileSession {
         guard: &mut TerminalGuard,
         ui: &mut Ui<FileSource>,
         kind: ListKind,
+        held: &mut HeldModifiers,
     ) -> io::Result<Selection> {
         self.update(ui);
         let selected = match kind {
@@ -653,6 +697,7 @@ impl FileSession {
         };
         let current = active_path(ui).to_path_buf();
         let mut dialog = List::new(kind, selected.unwrap_or(0));
+        dialog.held = *held;
         loop {
             guard.set_input_caret(
                 dialog.alternate.is_some() && dialog.alternate_field_available(),
@@ -662,8 +707,15 @@ impl FileSession {
                 dialog.render(frame, self, &current);
             })?;
             let action = loop {
-                match guard.wait_for_input()? {
-                    InputEvent::Terminal(Event::Key(key)) => break dialog.key(self, &current, key),
+                let event = guard.wait_for_input()?;
+                if dialog.held.track(&event) {
+                    break ListAction::Continue;
+                }
+                match event {
+                    InputEvent::Terminal(Event::Key(key)) => {
+                        let key = dialog.held.key(key);
+                        break dialog.key(self, &current, key);
+                    }
                     InputEvent::Terminal(Event::Paste(text))
                         if dialog.paste_alternate(Ok(&text)) =>
                     {
@@ -691,6 +743,7 @@ impl FileSession {
                     _ => {}
                 }
             };
+            *held = dialog.held;
             let (path, argument, alternate) = match action {
                 ListAction::Continue => continue,
                 ListAction::Close => return Ok(Selection::Close),
@@ -823,7 +876,7 @@ enum HistoryCommand {
     Delete,
     Files,
     MarkAll(bool),
-    Clear,
+    DeleteAll,
 }
 
 struct List {
@@ -835,6 +888,7 @@ struct List {
     alternate: Option<alternate::AlternateOpen>,
     error: Option<ListAlert>,
     pointer: ListPointer,
+    held: HeldModifiers,
 }
 
 impl List {
@@ -848,6 +902,7 @@ impl List {
             alternate: None,
             error: None,
             pointer: ListPointer::default(),
+            held: HeldModifiers::default(),
         }
     }
 
@@ -901,9 +956,9 @@ impl List {
             Binding::new(5, "UnMark", MarkAll(false))
                 .modified(KeyModifiers::ALT)
                 .documented("Remove all marks"),
-            Binding::new(8, "Clear", Clear)
+            Binding::new(8, "DelAll", DeleteAll)
                 .modified(KeyModifiers::CONTROL)
-                .documented("Clear history except the current file")
+                .documented("Delete every entry except the current file")
                 .disabled_if(files.recent.len() <= 1, "History has no other files"),
         ]
     }
@@ -973,11 +1028,9 @@ impl List {
                     files.recent.remove(self.selected);
                     self.selected = self.selected.min(files.recent.len().saturating_sub(1));
                 }
-                Ok(Clear) => {
+                // HIEW asks nothing and keeps the current file's mark.
+                Ok(DeleteAll) => {
                     files.recent.retain(|entry| entry.path == current);
-                    if let Some(entry) = files.recent.first_mut() {
-                        entry.marked = false;
-                    }
                     self.selected = 0;
                 }
                 Ok(Files) => return ListAction::Files,
@@ -1136,7 +1189,12 @@ impl List {
             let close = input.render(frame, area);
             self.pointer.frame(Rect::default(), 0, 0, close);
         } else if self.kind == ListKind::Recent {
-            modal_keys::render(frame, bar, &self.bindings(files, current), Bar::Wide);
+            let modifiers = self
+                .held
+                .get()
+                .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+            let bindings = self.bindings(files, current);
+            modal_keys::render_layer(frame, bar, &bindings, Bar::Wide, modifiers);
         } else {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
         }

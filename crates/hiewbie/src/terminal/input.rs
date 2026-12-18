@@ -302,6 +302,7 @@ pub(super) fn restore_terminal_app_shift(event: Event) -> Event {
 }
 
 #[cfg(unix)]
+#[derive(Clone, Copy)]
 pub(super) struct ModifierKeys {
     left: KeyModifiers,
     right: KeyModifiers,
@@ -346,5 +347,112 @@ impl ModifierKeys {
 
     pub(super) fn clear(&mut self) {
         *self = Self::default();
+    }
+}
+
+/// The modifiers held alone in a list that reads its own keys, such as Files
+/// or History, which shows the layer of the held modifier as HIEW does.
+#[derive(Clone, Copy)]
+pub(super) struct HeldModifiers {
+    held: ratatui::crossterm::event::KeyModifiers,
+    #[cfg(unix)]
+    keys: ModifierKeys,
+}
+
+impl Default for HeldModifiers {
+    fn default() -> Self {
+        Self {
+            held: ratatui::crossterm::event::KeyModifiers::NONE,
+            #[cfg(unix)]
+            keys: ModifierKeys::default(),
+        }
+    }
+}
+
+impl HeldModifiers {
+    #[cfg(unix)]
+    pub(super) fn new(held: ratatui::crossterm::event::KeyModifiers, keys: ModifierKeys) -> Self {
+        Self { held, keys }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn new(held: ratatui::crossterm::event::KeyModifiers) -> Self {
+        Self { held }
+    }
+
+    pub(super) fn get(&self) -> ratatui::crossterm::event::KeyModifiers {
+        self.held
+    }
+
+    #[cfg(unix)]
+    pub(super) fn keys(&self) -> ModifierKeys {
+        self.keys
+    }
+
+    #[cfg(test)]
+    pub(super) fn hold(&mut self, held: ratatui::crossterm::event::KeyModifiers) {
+        self.held = held;
+    }
+
+    /// Follow a modifier pressed or released alone. Returns whether the event
+    /// was such a transition or a loss of focus, which releases every
+    /// modifier; the list redraws its bar and reads nothing else from it.
+    pub(super) fn track(&mut self, event: &InputEvent) -> bool {
+        use ratatui::crossterm::event::Event as TerminalEvent;
+        #[cfg(unix)]
+        use ratatui::crossterm::event::KeyCode as Code;
+        match event {
+            #[cfg(windows)]
+            InputEvent::Modifier { held, .. } => {
+                self.held = *held;
+                true
+            }
+            #[cfg(unix)]
+            InputEvent::Terminal(TerminalEvent::Key(key)) => {
+                let Code::Modifier(modifier) = key.code else {
+                    return false;
+                };
+                if let Some(held) = self.keys.update(modifier, key.kind) {
+                    self.held = held;
+                }
+                true
+            }
+            InputEvent::Terminal(TerminalEvent::FocusLost) => {
+                *self = Self::default();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The key as the list dispatches it. A terminal can report Shift apart
+    /// from a function key, or send F13 to F24 for Shift+F1 to Shift+F12.
+    pub(super) fn key(
+        &mut self,
+        mut key: ratatui::crossterm::event::KeyEvent,
+    ) -> ratatui::crossterm::event::KeyEvent {
+        use ratatui::crossterm::event::{KeyCode as Code, KeyModifiers as Modifiers};
+        let explicit_shift = key.modifiers == Modifiers::SHIFT;
+        let held_shift = key.modifiers.is_empty() && self.held == Modifiers::SHIFT;
+        if let Code::F(slot @ 1..=24) = key.code
+            && (explicit_shift || held_shift)
+        {
+            if slot > 12 {
+                key.code = Code::F(slot - 12);
+            }
+            key.modifiers.insert(Modifiers::SHIFT);
+        }
+        // A console record carries the modifiers held with its key, and a
+        // console can consume Shift when it produces a character.
+        #[cfg(windows)]
+        {
+            let reported = if matches!(key.code, Code::Char(_)) {
+                key.modifiers | Modifiers::SHIFT
+            } else {
+                key.modifiers
+            };
+            self.held &= reported;
+        }
+        key
     }
 }

@@ -962,9 +962,11 @@ the same semantic commands and remain supplementary to the keyboard.
 Start without a filename or press F9 in a file view. The browser starts in
 the working directory. Use arrows, Page Up, Page Down, Home, and End to
 select a row. Enter on a directory lists it. Enter on a different file opens it in
-Text at offset zero. Enter on `..` returns to its parent and highlights the
+Text at offset zero unless Ctrl+F9 keeps the state. Enter on `..` returns to its parent and highlights the
 previous directory. Esc returns to the current document and retains the
 browser's directory, selection, sort, and mask for the next F9.
+The border caption centers the directory name. A name too long for the
+window shows its end, with one border cell left on each side.
 
 Windows Files shows the actual read-only, archive, system, and hidden flags in
 the four-cell Attr column. Unix Files shows file type and permission bits,
@@ -1007,18 +1009,39 @@ show their reason. Enter or Esc closes Help and restores the active draft.
 A field's History owns its keys while open.
 `--read-only` applies to every file opened by the session.
 
-Alt+F1 or Alt+F2 opens the root chooser. Windows lists the host's assigned
+Hold Ctrl or Alt in Files to show that layer on the bar, as HIEW does. Shift
+shows an empty bar.
+
+Alt+F1 or Alt+F2 `Drive` opens the drive chooser. Windows lists the host's assigned
 drive letters, including mapped drives, and shows the selected drive's native
 target. Use Left or Right and Enter, type a drive letter, or double-click it.
-On Unix, the chooser exposes `/`. Select it with Enter or double-click it.
-Mounted filesystems are accessible through their normal paths. Escape returns
+Unix and macOS have no drive letters, so the chooser lists `/` and the
+mounted filesystems, read from the mount table without opening a device.
+Pseudo filesystems such as proc, sysfs and devfs, and macOS volumes marked
+as not browsable, are left out. The chooser selects the filesystem that holds
+the listed directory. Select a row with Enter or double-click it. Escape returns
 to the unchanged listing.
 
-Ctrl+F1, Ctrl+F3, Ctrl+F5, and Ctrl+F7 store the current directory and selected
-name in slots 1 through 4. Ctrl+F2, Ctrl+F4, Ctrl+F6, and Ctrl+F8 restore the
-corresponding location. The slots last for the current session. Recalling a
+Alt+F6 `SizeKb` shows sizes in K below 1 M and then in M, G and T, such as
+`1,468 K`. The three digits after the comma are thousandths, cut rather than
+rounded. Press it again for bytes. As in HIEW, a size that does not fit in
+32 bits uses units in either setting.
+
+Ctrl+F1, Ctrl+F3, Ctrl+F5, and Ctrl+F7 `Store` keep the current directory in
+slots 0 through 3. Ctrl+F2, Ctrl+F4, Ctrl+F6, and Ctrl+F8 `recal0` to `recal3`
+open the stored directory at its first row, as HIEW does. A recall slot is
+gray until it holds a directory. Ctrl+F10 `Home` opens the working directory
+at start-up in the same way. The slots last for the current session. Recalling a
 missing or inaccessible directory keeps the active listing and selected row.
-The root and stored-directory actions are also available through Files Help.
+
+Ctrl+F9 `StaOn` keeps the state for the next file, and the label changes to
+`StaOff`, the key that turns it off. While it is on, a file opened from Files
+or with Ctrl+F11 and Ctrl+F12 starts in the mode, at the offset and with the
+top row of the file it replaces, and keeps the Text encoding. When the offset
+is past the end of the new file, the file starts at offset zero in that mode.
+History still restores each file's own place. Bookmarks and blocks are not
+carried. The setting lasts for the current session.
+The drive, size, stored-directory and state actions are also available through Files Help.
 
 The browser reads up to 16,384 directory entries per batch. When more entries
 are available, the border shows `+ F12 More`. Press F12 or press Page Down on
@@ -1072,9 +1095,12 @@ to the current document.
 
 The most recently selected file starts at the top after an explicit open.
 Tab cycles the existing order. If any entries are marked, Tab cycles only
-those entries. F5 toggles a mark and Ctrl+F5 and Alt+F5 mark or unmark the
-entire list. F2 toggles full paths. F8 removes an inactive entry. Ctrl+F8 clears
-all other history entries and unmarks the current one. The argument list is
+those entries. F5 toggles a mark. Hold Ctrl to show `MrkAll` and `DelAll` on
+the bar, or Alt to show `UnMark`, also when History opens with Ctrl still held.
+Ctrl+F5 marks every entry, the current one included, and Alt+F5 removes every
+mark. F2 toggles full paths. F8 removes an inactive entry. Ctrl+F8 asks nothing
+and deletes every entry except the current file, which keeps its mark. It is
+gray when History lists no other file. The argument list is
 independent of History.
 File reads still use the native file adapter and the session's read-only setting.
 

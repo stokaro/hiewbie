@@ -193,6 +193,26 @@ impl<S: ByteSource> Ui<S> {
         self.modifier_keys.clear();
     }
 
+    /// Hand the modifiers still held to a list that opens from the view, so
+    /// that Files or History shows their layer until the release.
+    pub(super) fn take_held_modifiers(&mut self) -> super::input::HeldModifiers {
+        #[cfg(unix)]
+        let held = super::input::HeldModifiers::new(self.held_modifiers, self.modifier_keys);
+        #[cfg(windows)]
+        let held = super::input::HeldModifiers::new(self.held_modifiers);
+        self.clear_held_modifiers();
+        held
+    }
+
+    /// Take back the modifiers that a list read while it was open.
+    pub(super) fn restore_held_modifiers(&mut self, held: super::input::HeldModifiers) {
+        self.held_modifiers = held.get();
+        #[cfg(unix)]
+        {
+            self.modifier_keys = held.keys();
+        }
+    }
+
     fn editor_modifiers_available(&self) -> bool {
         self.dialog.is_none()
             && self.screen_export.is_none()

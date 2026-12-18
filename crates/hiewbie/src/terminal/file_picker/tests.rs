@@ -17,8 +17,9 @@ fn names(picker: &FilePicker) -> Vec<&str> {
         .collect()
 }
 
+/// HIEW recalls the directory of a slot and selects its first row.
 #[test]
-fn four_stored_paths_restore_native_directories_and_selection() {
+fn four_stored_paths_return_to_native_directories_at_the_first_row() {
     let root = tempfile::tempdir().unwrap();
     let directory = root.path();
     let mut picker = FilePicker::new(directory.into(), None);
@@ -41,14 +42,14 @@ fn four_stored_paths_restore_native_directories_and_selection() {
             KeyModifiers::CONTROL,
         ));
         assert_eq!(&picker.directory, path);
-        assert_eq!(picker.selected_name(), Some(OsStr::new(selected)));
+        assert_eq!(picker.selected_name(), Some(OsStr::new("..")));
         assert_eq!(fs::read(path.join(selected)).unwrap(), b"unchanged bytes");
     }
 
     fs::remove_dir_all(&paths[3]).unwrap();
     picker.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::CONTROL));
     assert_eq!(picker.directory, paths[0]);
-    assert_eq!(picker.selected_name(), Some(OsStr::new(selected)));
+    assert_eq!(picker.selected_name(), Some(OsStr::new("..")));
     assert!(picker.error.as_ref().unwrap().contains("fourth"));
 }
 
@@ -264,8 +265,10 @@ fn file_help_runs_the_same_reload_and_protects_unavailable_history() {
 
     fs::write(root.path().join("arrived.bin"), b"new").unwrap();
     assert!(!names(&picker).contains(&"arrived.bin"));
-    press(&mut picker, KeyCode::Down);
-    press(&mut picker, KeyCode::Down);
+    // Alt-F4 ReRead follows F10 Filter and Alt-F1 to Alt-F3.
+    for _ in 0..5 {
+        press(&mut picker, KeyCode::Down);
+    }
     press(&mut picker, KeyCode::Char(' '));
     assert!(picker.help.is_none());
     assert!(names(&picker).contains(&"arrived.bin"));
@@ -302,7 +305,8 @@ fn large_directory_continues_a_mask_past_the_first_batch() {
 
     picker.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
     press(&mut picker, KeyCode::F(1));
-    for _ in 0..10 {
+    // F12 More follows F2 to F10.
+    for _ in 0..9 {
         press(&mut picker, KeyCode::Down);
     }
     press(&mut picker, KeyCode::Char(' '));
@@ -838,10 +842,8 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     select_help_binding(index, |code| {
         press(&mut picker, code);
     });
-    let from_help = picker.stored_paths[1].as_ref().unwrap();
-    let from_key = direct.stored_paths[1].as_ref().unwrap();
-    assert_eq!(from_help.directory, from_key.directory);
-    assert_eq!(from_help.selection, from_key.selection);
+    assert!(picker.stored_paths[1].is_some());
+    assert_eq!(picker.stored_paths[1], direct.stored_paths[1]);
 
     let child = root.path().join("child");
     fs::create_dir(&child).unwrap();
@@ -863,7 +865,7 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     direct.key(recall);
     assert_eq!(picker.directory, direct.directory);
     assert_eq!(picker.selected_name(), direct.selected_name());
-    assert_eq!(picker.selected_name(), file.file_name());
+    assert_eq!(picker.selected_name(), Some(OsStr::new("..")));
 
     picker.history_available = true;
     observe_frame(output, "Files from an open document", "H15", 1, |frame| {
@@ -928,4 +930,297 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         })
         .contains("History")
     );
+}
+
+/// The text of a bar row and its HIEW console attributes as runs, such as
+/// `0-1:07 2-7:30`: 07h for a key number, 30h for a caption that acts and
+/// 37h for a blank or inactive one.
+pub(in crate::terminal) fn bar_row(
+    buffer: &ratatui::buffer::Buffer,
+    y: u16,
+    width: u16,
+) -> (String, String) {
+    let attribute = |x| {
+        let cell = &buffer[(x, y)];
+        match (cell.fg, cell.bg) {
+            (Color::Gray, Color::Black) => 0x07,
+            (Color::Black, Color::Cyan) => 0x30,
+            (Color::Gray, Color::Cyan) => 0x37,
+            colors => panic!("unexpected bar colors {colors:?} at {x},{y}"),
+        }
+    };
+    let text = (0..width).map(|x| buffer[(x, y)].symbol()).collect();
+    let mut runs = Vec::new();
+    let mut start = 0;
+    for x in 1..=width {
+        if x == width || attribute(x) != attribute(start) {
+            runs.push(format!("{start}-{}:{:02X}", x - 1, attribute(start)));
+            start = x;
+        }
+    }
+    (text, runs.join(" "))
+}
+
+fn render_bar(picker: &mut FilePicker, width: u16, height: u16) -> (String, String) {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    bar_row(terminal.backend().buffer(), height - 1, width)
+}
+
+/// The caption of each slot and its attribute. At 100 columns hiewbie
+/// spreads the slots over the whole row, where HIEW leaves four cells.
+pub(in crate::terminal) fn bar_slots(text: &str, runs: &str) -> Vec<(String, String)> {
+    let cells: Vec<char> = text.chars().collect();
+    let runs: Vec<_> = runs
+        .split(' ')
+        .map(|run| {
+            let (range, attribute) = run.split_once(':').unwrap();
+            let (start, end) = range.split_once('-').unwrap();
+            (
+                start.parse::<usize>().unwrap(),
+                end.parse::<usize>().unwrap(),
+                attribute.to_owned(),
+            )
+        })
+        .collect();
+    runs.chunks(2)
+        .filter(|pair| pair.len() == 2)
+        .map(|pair| {
+            let (start, end, attribute) = &pair[1];
+            (
+                cells[*start..=*end]
+                    .iter()
+                    .collect::<String>()
+                    .trim()
+                    .to_owned(),
+                attribute.clone(),
+            )
+        })
+        .collect()
+}
+
+/// FK-30: the Ctrl and Alt layers of HIEW 8.63's Files bar, measured at
+/// 80x25 and 100x35, with the recall slots inactive until a store. Shift
+/// shows a blank bar.
+#[test]
+fn fk_30_held_ctrl_and_alt_show_hiew_files_layers_at_80x25_and_100x35() {
+    let root = tempfile::tempdir().unwrap();
+    let mut picker = FilePicker::new(root.path().into(), None);
+    picker.reload();
+    let ctrl_80 =
+        " 1Store  2recal0 3Store  4recal1 5Store  6recal2 7Store  8recal3 9StaOn 10Home  ";
+    let alt_80 = " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7       8       9      10      ";
+    let slots = |text: &str, runs: &str| bar_slots(text, runs);
+    let empty_slots = "0-1:07 2-7:30 8-9:07 10-15:37 16-17:07 18-23:30 24-25:07 26-31:37 \
+        32-33:07 34-39:30 40-41:07 42-47:37 48-49:07 50-55:30 56-57:07 58-63:37 64-65:07 \
+        66-71:30 72-73:07 74-79:30";
+    let alt = "0-1:07 2-7:30 8-9:07 10-15:30 16-17:07 18-23:30 24-25:07 26-31:30 32-33:07 \
+        34-39:37 40-41:07 42-47:30 48-49:07 50-55:37 56-57:07 58-63:37 64-65:07 66-71:37 \
+        72-73:07 74-79:37";
+
+    let wide = |text: &str, runs: &str| {
+        let mut slots = slots(text, runs);
+        slots.extend([("".into(), "37".into()), ("".into(), "37".into())]);
+        slots
+    };
+
+    picker.held.hold(KeyModifiers::CONTROL);
+    assert_eq!(
+        render_bar(&mut picker, 80, 25),
+        (ctrl_80.into(), empty_slots.into())
+    );
+    let (text, runs) = render_bar(&mut picker, 100, 35);
+    assert_eq!(slots(&text, &runs), wide(ctrl_80, empty_slots));
+    picker.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::CONTROL));
+    let (_, stored) = render_bar(&mut picker, 80, 25);
+    assert!(
+        stored.starts_with("0-1:07 2-7:30 8-9:07 10-15:30 16-17:07"),
+        "{stored}"
+    );
+    picker.key(KeyEvent::new(KeyCode::F(9), KeyModifiers::CONTROL));
+    assert!(
+        render_bar(&mut picker, 80, 25)
+            .0
+            .contains(" 9StaOff10Home  ")
+    );
+
+    picker.held.hold(KeyModifiers::ALT);
+    assert_eq!(render_bar(&mut picker, 80, 25), (alt_80.into(), alt.into()));
+    let (text, runs) = render_bar(&mut picker, 100, 35);
+    assert_eq!(slots(&text, &runs), wide(alt_80, alt));
+
+    picker.held.hold(KeyModifiers::SHIFT);
+    let (text, runs) = render_bar(&mut picker, 80, 25);
+    assert_eq!(
+        text,
+        " 1       2       3       4       5       6       7       8       9      10      "
+    );
+    assert!(!runs.contains(":30"), "{runs}");
+
+    picker.held.hold(KeyModifiers::NONE);
+    assert!(
+        render_bar(&mut picker, 80, 25)
+            .0
+            .starts_with(" 1Help   2Hidden 3byName")
+    );
+}
+
+/// FK-30: Store keeps the directory, a recall and Home open the directory
+/// at its first row as HIEW does, and nothing on disk changes.
+#[test]
+fn fk_30_store_recall_and_home_open_directories_at_the_first_row() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("work");
+    let deep = home.join("sub").join("deep");
+    fs::create_dir_all(&deep).unwrap();
+    fs::write(deep.join("leaf.bin"), b"leaf").unwrap();
+    fs::write(home.join("top.bin"), b"top").unwrap();
+    let mut picker = FilePicker::new(home.clone(), None);
+    picker.reload();
+    let ctrl = |code| KeyEvent::new(code, KeyModifiers::CONTROL);
+
+    picker.load_directory(deep.clone(), Some(OsStr::new("leaf.bin")));
+    assert_eq!(picker.selected_name(), Some(OsStr::new("leaf.bin")));
+    picker.key(ctrl(KeyCode::F(5)));
+    assert_eq!(picker.stored_paths[2].as_deref(), Some(deep.as_path()));
+    picker.key(ctrl(KeyCode::F(10)));
+    assert_eq!(picker.directory, home);
+    assert_eq!(picker.selected_name(), Some(OsStr::new("..")));
+    assert!(matches!(
+        modal_keys::action(&picker.path_bindings(), ctrl(KeyCode::F(2))),
+        Some(Err("This path slot is empty"))
+    ));
+    picker.key(ctrl(KeyCode::F(6)));
+    assert_eq!(picker.directory, deep);
+    assert_eq!(picker.selected_name(), Some(OsStr::new("..")));
+
+    assert!(!picker.keeps_state());
+    picker.key(ctrl(KeyCode::F(9)));
+    assert!(picker.keeps_state());
+    picker.key(ctrl(KeyCode::F(9)));
+    assert!(!picker.keeps_state());
+    assert_eq!(fs::read(deep.join("leaf.bin")).unwrap(), b"leaf");
+    assert_eq!(fs::read(home.join("top.bin")).unwrap(), b"top");
+}
+
+/// FK-31: the size strings that HIEW 8.63 showed for the measured sizes.
+#[test]
+fn fk_31_sizes_in_units_match_the_measured_hiew_strings() {
+    for (size, bytes, units) in [
+        (0, "0", "0 K"),
+        (1, "1", "0,000 K"),
+        (64, "64", "0,062 K"),
+        (1023, "1023", "0,999 K"),
+        (1025, "1025", "1,000 K"),
+        (1535, "1535", "1,499 K"),
+        (1536, "1536", "1,500 K"),
+        (102_399, "102399", "99,999 K"),
+        (999_999, "999999", "976,561 K"),
+        (1_048_575, "1048575", "1023,999 K"),
+        (1_048_576, "1048576", "1,000 M"),
+        (1_503_232, "1503232", "1,433 M"),
+        (9_999_999, "9999999", "9,536 M"),
+        (1_073_741_823, "1073741823", "1023,999 M"),
+        (1_073_741_824, "1073741824", "1,000 G"),
+        (2_147_483_648, "2147483648", "2,000 G"),
+        (4_294_967_295, "4294967295", "3,999 G"),
+        (4_294_967_296, "4,000 G", "4,000 G"),
+        (5_000_000_000, "4,656 G", "4,656 G"),
+        (9_999_999_999, "9,312 G", "9,312 G"),
+        (10_995_116_277_760, "10,000 T", "10,000 T"),
+        // Not measured: the largest size still fits the ten cells.
+        (u64::MAX, "15,999 E", "15,999 E"),
+    ] {
+        assert_eq!(size_cell(size, false), bytes, "{size} in bytes");
+        assert_eq!(size_cell(size, true), units, "{size} in units");
+        assert!(units.len() <= usize::from(SIZE_WIDTH));
+    }
+}
+
+/// FK-31: Alt+F6 switches the column to units in the same cells at 80x25
+/// and 100x35, keeps the size order and lasts until the next press.
+#[test]
+fn fk_31_alt_f6_shows_sizes_in_hiew_units_at_80x25_and_100x35() {
+    let root = tempfile::tempdir().unwrap();
+    for (name, size) in [("n02.bin", 1023), ("n05.bin", 1535), ("fixture.bin", 1025)] {
+        fs::write(root.path().join(name), vec![7; size]).unwrap();
+    }
+    let mut picker = FilePicker::new(root.path().into(), None);
+    picker.reload();
+    picker.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        picker.size_in_units = false;
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        let row = |terminal: &Terminal<TestBackend>, y: u16| {
+            (0..width)
+                .map(|x| terminal.backend().buffer()[(x, y)].symbol())
+                .collect::<String>()
+        };
+        assert!(row(&terminal, 5).contains("│      1023│"));
+        picker.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT));
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        assert!(
+            row(&terminal, 5).contains("n02.bin     │   0,999 K│"),
+            "{}",
+            row(&terminal, 5)
+        );
+        assert!(row(&terminal, 6).contains("fixture.bin │   1,000 K│"));
+        assert!(row(&terminal, 7).contains("n05.bin     │   1,499 K│"));
+    }
+    assert!(picker.size_in_units);
+    let fixture = root.path().join("fixture.bin");
+    assert_eq!(fs::read(fixture).unwrap(), vec![7; 1025]);
+}
+
+/// FK-33: the caption keeps one border cell on each side, centers a name
+/// that fits and shows the end of one that does not, at 80x25 and 100x35.
+#[test]
+fn fk_33_a_long_directory_caption_shows_its_end_at_80x25_and_100x35() {
+    let root = tempfile::tempdir().unwrap();
+    let mut long = root.path().to_path_buf();
+    for (level, letters) in ["bcdef", "cdefg", "defgh", "efghi", "fghij", "ghijk"]
+        .iter()
+        .enumerate()
+    {
+        long.push(format!("d{:02}_{letters}", level + 1));
+    }
+    fs::create_dir_all(&long).unwrap();
+    for (directory, width, height) in [
+        (PathBuf::from("/"), 80, 25),
+        (long.clone(), 80, 25),
+        (long.clone(), 100, 35),
+    ] {
+        let mut picker = FilePicker::new(directory.clone(), None);
+        picker.reload();
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let row: Vec<_> = (0..width).map(|x| buffer[(x, 3)].symbol()).collect();
+        let left = row.iter().position(|cell| *cell == "╔").unwrap();
+        let right = row.iter().position(|cell| *cell == "╗").unwrap();
+        #[cfg(windows)]
+        assert_eq!((left, right), if width == 80 { (14, 65) } else { (24, 75) });
+        let inner = right - left - 1;
+        let name = escaped_native_name(directory.as_os_str());
+        let shown: String = name
+            .chars()
+            .skip(name.chars().count().saturating_sub(inner - 2))
+            .collect();
+        let fill = inner - shown.chars().count();
+        let expected = format!(
+            "{}{shown}{}",
+            "═".repeat(fill / 2),
+            "═".repeat(fill - fill / 2)
+        );
+        assert_eq!(row[left + 1..right].concat(), expected);
+        assert!(row[left + 1].starts_with('═') && row[right - 1].starts_with('═'));
+        if directory == long {
+            assert!(shown.ends_with("d06_ghijk") && shown.len() < name.len());
+        }
+        assert_eq!(
+            buffer[(u16::try_from(left).unwrap() + 2, 3)].bg,
+            Color::Cyan
+        );
+    }
 }

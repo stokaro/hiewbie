@@ -24,7 +24,7 @@ pub(super) use timestamp::utc_time;
 use super::EditorBackend;
 use super::field::History;
 use super::help::{Help, HelpTopic};
-use super::input::InputEvent;
+use super::input::{HeldModifiers, InputEvent};
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
@@ -35,6 +35,8 @@ use filter::FilterInput;
 pub(super) use information::FileInformation;
 
 const MAX_ENTRIES: usize = 16_384;
+/// HIEW keeps the size column ten cells wide.
+const SIZE_WIDTH: u16 = 10;
 const BODY: Style = HEADER.fg(Color::Blue);
 const ERROR: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 
@@ -44,6 +46,7 @@ pub(super) fn browse(
     state: &mut Option<FilePicker>,
     mut editor: Option<&mut Ui<FileSource>>,
     read_only: bool,
+    held: &mut HeldModifiers,
 ) -> io::Result<BrowseOutcome> {
     if state.is_none() {
         let current_file = editor
@@ -64,12 +67,15 @@ pub(super) fn browse(
     let picker = state.as_mut().expect("the browser has been initialized");
     picker.history_available = editor.is_some();
     picker.read_only = read_only;
+    picker.held = *held;
     picker.reset_pointer();
     if !picker.later_page {
         picker.reload();
     }
     loop {
-        let action = picker.read_action(terminal, guard, editor.as_deref_mut())?;
+        let action = picker.read_action(terminal, guard, editor.as_deref_mut());
+        *held = picker.held;
+        let action = action?;
         match action {
             Action::Continue => {}
             Action::Close => return Ok(BrowseOutcome::Close),
@@ -134,6 +140,7 @@ pub(super) fn browse_output(
         .filter(|parent| parent.is_dir())
         .unwrap_or(&working_directory);
     let mut picker = FilePicker::new(directory.to_owned(), hint.as_deref());
+    picker.set_home(working_directory.clone());
     picker.output_selection = true;
     picker.reload();
     loop {
@@ -167,6 +174,9 @@ enum FileCommand {
     Device,
     StorePath(usize),
     RecallPath(usize),
+    KeepState,
+    Home,
+    SizeInUnits,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -233,11 +243,6 @@ impl Entry {
     }
 }
 
-struct StoredPath {
-    directory: PathBuf,
-    selection: Option<OsString>,
-}
-
 pub(super) struct FilePicker {
     directory: PathBuf,
     entries: Vec<Entry>,
@@ -246,7 +251,6 @@ pub(super) struct FilePicker {
     first: usize,
     rows: usize,
     name_width: u16,
-    size_width: u16,
     initial_selection: Option<OsString>,
     sort: Sort,
     reverse: bool,
@@ -263,8 +267,15 @@ pub(super) struct FilePicker {
     help: Option<Help>,
     roots: Option<roots::Chooser>,
     device: Option<device::Prompt>,
-    stored_paths: [Option<StoredPath>; 4],
+    stored_paths: [Option<PathBuf>; 4],
+    /// Ctrl+F10 returns here: the working directory of the session.
+    home: PathBuf,
+    /// Ctrl+F9: the next file opens with the mode and offset of this one.
+    keep_state: bool,
+    /// Alt+F6: sizes in K, M, G and larger units.
+    size_in_units: bool,
     pointer: ListPointer,
+    held: HeldModifiers,
 }
 
 impl FilePicker {
@@ -274,6 +285,7 @@ impl FilePicker {
             .and_then(Path::file_name)
             .map(OsStr::to_owned);
         Self {
+            home: directory.clone(),
             directory,
             entries: Vec::new(),
             order: Vec::new(),
@@ -281,7 +293,6 @@ impl FilePicker {
             first: 0,
             rows: 1,
             name_width: 12,
-            size_width: 10,
             initial_selection,
             sort: Sort::Name,
             reverse: false,
@@ -299,7 +310,10 @@ impl FilePicker {
             roots: None,
             device: None,
             stored_paths: [None, None, None, None],
+            keep_state: false,
+            size_in_units: false,
             pointer: ListPointer::default(),
+            held: HeldModifiers::default(),
         }
     }
 
@@ -376,8 +390,15 @@ impl FilePicker {
         )?;
         terminal.draw(|frame| self.render_over(frame, editor))?;
         let action = loop {
-            match guard.wait_for_input()? {
-                InputEvent::Terminal(Event::Key(key)) => break self.key(key),
+            let event = guard.wait_for_input()?;
+            if self.held.track(&event) {
+                break Action::Continue;
+            }
+            match event {
+                InputEvent::Terminal(Event::Key(key)) => {
+                    let key = self.held.key(key);
+                    break self.key(key);
+                }
                 InputEvent::Terminal(Event::Paste(text)) => {
                     if let Some(prompt) = &mut self.device {
                         prompt.paste(Ok(&text));
@@ -529,13 +550,8 @@ impl FilePicker {
             });
         }
         self.name_width = 12;
-        self.size_width = 10;
         for entry in &self.entries {
             self.name_width = self.name_width.max(entry.screen_width);
-            if !entry.directory() {
-                let digits = entry.size().checked_ilog10().unwrap_or(0) + 1;
-                self.size_width = self.size_width.max(digits as u16);
-            }
         }
         self.selected = selection
             .and_then(|name| {
@@ -554,7 +570,8 @@ impl FilePicker {
         self.first = self.first.min(self.order.len().saturating_sub(self.rows));
     }
 
-    fn bindings(&self) -> [Binding<FileCommand>; 12] {
+    /// The plain layer of the bar.
+    fn bindings(&self) -> [Binding<FileCommand>; 11] {
         use FileCommand::*;
         [
             Binding::help_key(ShowHelp),
@@ -577,9 +594,6 @@ impl FilePicker {
                     },
                 ),
             Binding::new(10, "Filter", Filter).documented("Edit the filename mask"),
-            Binding::new(4, "ReRead", Reload)
-                .modified(KeyModifiers::ALT)
-                .documented("Reload the current directory"),
             if self.remaining.is_some() {
                 Binding::new(12, "More", NextPage)
                     .documented("Read the next batch of a large directory")
@@ -589,28 +603,28 @@ impl FilePicker {
         ]
     }
 
-    fn path_bindings(&self) -> [Binding<FileCommand>; 11] {
+    /// The Ctrl and Alt layers, as HIEW 8.63 labels them.
+    fn path_bindings(&self) -> [Binding<FileCommand>; 15] {
         use FileCommand::*;
-        let root_label = if cfg!(windows) { "Drive" } else { "Root" };
         let root_action = if cfg!(windows) {
             "Choose an assigned Windows drive"
         } else {
-            "Open the Unix filesystem root"
+            "Choose a mounted filesystem"
         };
         let root = |key| {
-            Binding::new(key, root_label, Roots)
+            Binding::new(key, "Drive", Roots)
                 .modified(KeyModifiers::ALT)
                 .documented(root_action)
         };
-        let store = |slot, label| {
-            Binding::new(1 + 2 * slot as u8, label, StorePath(slot))
+        let store = |slot| {
+            Binding::new(1 + 2 * slot as u8, "Store", StorePath(slot))
                 .modified(KeyModifiers::CONTROL)
-                .documented("Store this directory and its selection")
+                .documented("Store this directory")
         };
         let recall = |slot: usize, label| {
             Binding::new(2 + 2 * slot as u8, label, RecallPath(slot))
                 .modified(KeyModifiers::CONTROL)
-                .documented("Return to the stored directory and selection")
+                .documented("Return to the stored directory")
                 .disabled_if(self.stored_paths[slot].is_none(), "This path slot is empty")
         };
         [
@@ -620,15 +634,45 @@ impl FilePicker {
                 .modified(KeyModifiers::ALT)
                 .documented("Select an explicit native device")
                 .disabled_if(self.output_selection, "Select an ordinary output file"),
-            store(0, "Store1"),
-            recall(0, "Path1"),
-            store(1, "Store2"),
-            recall(1, "Path2"),
-            store(2, "Store3"),
-            recall(2, "Path3"),
-            store(3, "Store4"),
-            recall(3, "Path4"),
+            Binding::new(4, "ReRead", Reload)
+                .modified(KeyModifiers::ALT)
+                .documented("Reload the current directory"),
+            Binding::new(6, "SizeKb", SizeInUnits)
+                .modified(KeyModifiers::ALT)
+                .documented("Show sizes in bytes or in K, M and G"),
+            store(0),
+            recall(0, "recal0"),
+            store(1),
+            recall(1, "recal1"),
+            store(2),
+            recall(2, "recal2"),
+            store(3),
+            recall(3, "recal3"),
+            Binding::new(
+                9,
+                if self.keep_state { "StaOff" } else { "StaOn" },
+                KeepState,
+            )
+            .modified(KeyModifiers::CONTROL)
+            .documented(if self.keep_state {
+                "Open the next file in its own mode"
+            } else {
+                "Keep this mode and offset for the next file"
+            }),
+            Binding::new(10, "Home", Home)
+                .modified(KeyModifiers::CONTROL)
+                .documented("Return to the working directory"),
         ]
+    }
+
+    /// Whether the next file opens with the mode and offset of this one.
+    pub(super) fn keeps_state(&self) -> bool {
+        self.keep_state
+    }
+
+    /// Ctrl+F10 returns to this directory.
+    fn set_home(&mut self, home: PathBuf) {
+        self.home = home;
     }
 
     fn reset_pointer(&mut self) {
@@ -724,19 +768,16 @@ impl FilePicker {
                         self.error = Some(escaped_text(&format!("Cannot list file roots. {error}")))
                     }
                 },
-                Ok(StorePath(slot)) => {
-                    self.stored_paths[slot] = Some(StoredPath {
-                        directory: self.directory.clone(),
-                        selection: self.selected_name().map(OsStr::to_owned),
-                    });
-                }
+                Ok(StorePath(slot)) => self.stored_paths[slot] = Some(self.directory.clone()),
+                // HIEW selects the first row of a recalled or home directory.
                 Ok(RecallPath(slot)) => {
-                    if let Some(path) = &self.stored_paths[slot] {
-                        let (directory, selection) =
-                            (path.directory.clone(), path.selection.clone());
-                        self.load_directory(directory, selection.as_deref());
+                    if let Some(directory) = self.stored_paths[slot].clone() {
+                        self.load_directory(directory, None);
                     }
                 }
+                Ok(Home) => self.load_directory(self.home.clone(), None),
+                Ok(KeepState) => self.keep_state = !self.keep_state,
+                Ok(SizeInUnits) => self.size_in_units = !self.size_in_units,
                 Ok(command @ (Hidden | SortBy(_) | Reverse)) => self.change_order(command),
                 Err(_) => {}
             }
@@ -835,8 +876,7 @@ impl FilePicker {
             self.pointer.frame(Rect::default(), 0, 0, Rect::default());
             return;
         }
-        let size_width = self.size_width;
-        let other_width = size_width + 30 + attributes::WIDTH as u16;
+        let other_width = SIZE_WIDTH + 30 + attributes::WIDTH as u16;
         let name_width = self.name_width.min(
             area.width
                 .saturating_sub(40 + attributes::WIDTH as u16)
@@ -853,9 +893,10 @@ impl FilePicker {
             centered,
             name_width.saturating_add(other_width),
             area.height.saturating_sub(4).max(5),
-            Line::raw(escaped_native_name(self.directory.as_os_str())).centered(),
+            Line::default(),
             HEADER,
         );
+        render_caption(frame, surface.content, self.directory.as_os_str());
         let body = surface.content.inner(Margin::new(1, 0));
         self.rows = usize::from(body.height).max(1);
         self.scroll();
@@ -892,7 +933,7 @@ impl FilePicker {
                     Rect::new(body.x, body.y + (row - self.first) as u16, body.width, 1),
                     &self.entries[*index],
                     name_width,
-                    size_width,
+                    self.size_in_units,
                     row == self.selected,
                 );
             }
@@ -926,7 +967,16 @@ impl FilePicker {
             };
             modal_keys::render(frame, bar, bindings, Bar::Wide);
         } else {
-            modal_keys::render(frame, bar, &self.bindings(), Bar::Wide);
+            let modifiers = self
+                .held
+                .get()
+                .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+            let layers: Vec<_> = self
+                .bindings()
+                .into_iter()
+                .chain(self.path_bindings())
+                .collect();
+            modal_keys::render_layer(frame, bar, &layers, Bar::Wide, modifiers);
         }
         if let Some(error) = &self.error {
             let error_box = dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);
@@ -975,12 +1025,68 @@ fn entry_metadata(entry: &fs::DirEntry) -> io::Result<(Metadata, Option<Metadata
     fs::metadata(entry.path()).map(|metadata| (metadata, None))
 }
 
+/// HIEW centers the directory on the top border with at least one border
+/// cell on each side, and shows the end of a name that does not fit.
+fn render_caption(frame: &mut Frame<'_>, content: Rect, directory: &OsStr) {
+    let room = usize::from(content.width.saturating_sub(2));
+    if room == 0 || content.y == 0 {
+        return;
+    }
+    let caption = escaped_native_name(directory);
+    let mut width = 0;
+    let mut start = caption.len();
+    for (index, character) in caption.char_indices().rev() {
+        let cells = Line::raw(&caption[index..index + character.len_utf8()]).width();
+        if width + cells > room {
+            break;
+        }
+        width += cells;
+        start = index;
+    }
+    let width = width as u16;
+    frame.render_widget(
+        Paragraph::new(&caption[start..]).style(HEADER),
+        Rect::new(
+            content.x + (content.width - width) / 2,
+            content.y - 1,
+            width,
+            1,
+        ),
+    );
+}
+
+/// The size column: bytes, or with `units` the size in K below one M, then
+/// in M, G and larger units, as `1,468 K`. HIEW also uses units for a size
+/// that does not fit in 32 bits. It divides the size in the next smaller
+/// unit, cut to a whole number, so the three digits after the comma are
+/// thousandths cut rather than rounded: 9,999,999,999 bytes are 9,536 M
+/// and so `9,312 G`.
+fn size_cell(size: u64, units: bool) -> String {
+    if !units && size <= u64::from(u32::MAX) {
+        return size.to_string();
+    }
+    if size == 0 {
+        return "0 K".into();
+    }
+    let mut names = ['K', 'M', 'G', 'T', 'P', 'E'].into_iter().peekable();
+    let mut name = 'K';
+    let mut lower = size;
+    while let Some(next) = names.next() {
+        name = next;
+        if lower < 1024 * 1024 || names.peek().is_none() {
+            break;
+        }
+        lower >>= 10;
+    }
+    format!("{},{:03} {name}", lower / 1024, lower % 1024 * 1000 / 1024)
+}
+
 fn render_entry(
     frame: &mut Frame<'_>,
     area: Rect,
     entry: &Entry,
     name_width: u16,
-    size_width: u16,
+    size_in_units: bool,
     selected: bool,
 ) {
     let name_width = name_width.min(area.width);
@@ -996,7 +1102,7 @@ fn render_entry(
             let size = if metadata.is_dir() {
                 ">SUB--DIR<".into()
             } else {
-                entry.size().to_string()
+                size_cell(entry.size(), size_in_units)
             };
             let (date, time) = timestamp::columns(metadata);
             (
@@ -1009,7 +1115,7 @@ fn render_entry(
     };
     let rest = format!(
         "│{size:>width$}│{attrs}│{date}│{time}",
-        width = usize::from(size_width)
+        width = usize::from(SIZE_WIDTH)
     );
     frame.render_widget(Block::default().style(style), area);
     frame.render_widget(
@@ -1036,4 +1142,4 @@ mod tests;
 mod restore_tests;
 
 #[cfg(test)]
-pub(super) use tests::record_inventory;
+pub(super) use tests::{bar_row, bar_slots, record_inventory};
