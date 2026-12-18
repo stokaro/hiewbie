@@ -871,9 +871,8 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     });
 
     let mut editor = crate::terminal::ui_for_picked_file(FileSource::open(&file).unwrap(), true);
-    editor.dialog = Some(crate::terminal::Dialog::License(
-        crate::terminal::key_hints::LicenseReturn::Editor,
-    ));
+    editor.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+    editor.key(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE));
     editor.open_file_information();
     let information = observe_frame(output, "File information", "H15", 0, |frame| {
         editor.render(frame);

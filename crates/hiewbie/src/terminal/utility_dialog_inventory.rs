@@ -35,7 +35,7 @@ fn native_help_and_catalog(output: &mut String) {
         key(&mut app, KeyCode::Right);
     }
     key(&mut app, KeyCode::Char('i'));
-    assert!(observe(output, &mut app, "License panel", "H01", 0).contains("F2 / I File info"));
+    assert!(observe(output, &mut app, "License panel", "H01", 0).contains("License: MIT"));
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Char('/'));
     assert!(observe(output, &mut app, "Command catalog filter", "H10", 0).contains("Filter"));

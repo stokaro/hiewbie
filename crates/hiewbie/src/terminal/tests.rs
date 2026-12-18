@@ -12387,6 +12387,9 @@ mod native_encoding_tests;
 #[path = "patches_tests.rs"]
 mod patches_tests;
 
+#[path = "license_tests.rs"]
+mod license_tests;
+
 #[test]
 fn display_base_shifts_hex_decode_and_interactive_goto() {
     let original = [0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0x90];
@@ -15825,8 +15828,6 @@ fn macro_playback_stops_at_the_interactive_error_and_cancel_boundary() {
 
 #[test]
 fn license_and_modifier_menu_restore_pending_hex_input() {
-    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::*};
-
     let mut ui = ui(b"ABCD");
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "A");
@@ -15834,17 +15835,14 @@ fn license_and_modifier_menu_restore_pending_hex_input() {
     key(&mut ui, KeyCode::Char('i'));
     let license = screen(&mut ui, 80, 25);
     assert!(license.contains("License: MIT"));
-    assert!(license.contains(concat!("hiewbie ", env!("CARGO_PKG_VERSION"))));
-    assert!(license.contains("F2 / I File info"));
+    assert!(license.contains(concat!(" hiewbie ", env!("CARGO_PKG_VERSION"), " ")));
     for code in [KeyCode::F(2), KeyCode::Char('i')] {
         assert_eq!(key(&mut ui, code), UiAction::FileInformation);
         assert_eq!(screen(&mut ui, 80, 25), license);
         assert_eq!(ui.pending_nibble, Some(10));
         assert_eq!(bytes(&mut ui), b"ABCD");
     }
-    let (x, y) = close_control(&license);
-    assert_eq!(pointer(&mut ui, Down(Left), x, y), None);
-    assert_eq!(pointer(&mut ui, Up(Left), x, y), Some(UiAction::Continue));
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
     assert!(matches!(ui.dialog, Some(Dialog::Help(_))));
     key(&mut ui, KeyCode::Tab);
     key(&mut ui, KeyCode::Left);
@@ -16059,41 +16057,6 @@ fn shifted_alt_view_layer_advertises_alias_overrides() {
     assert!(ui.editor.is_editing());
     assert!(!ui.editor.document().is_dirty());
     assert_eq!(bytes(&mut ui), b"ABCD");
-}
-
-#[test]
-fn held_ctrl_alt_opens_the_license_without_disrupting_edits_or_dialogs() {
-    use KeyModifiers as Mod;
-
-    let mut ui = ui(b"ABCD");
-    key(&mut ui, KeyCode::F(3));
-    type_text(&mut ui, "A");
-    ui.update_held_modifiers(Mod::ALT, true);
-    assert!(
-        screen(&mut ui, 80, 25)
-            .lines()
-            .last()
-            .unwrap()
-            .contains("3Dword")
-    );
-    ui.update_held_modifiers(Mod::ALT | Mod::CONTROL, true);
-    assert!(screen(&mut ui, 80, 25).contains("License: MIT"));
-    ui.update_held_modifiers(Mod::CONTROL, false);
-    ui.update_held_modifiers(Mod::empty(), false);
-    key(&mut ui, KeyCode::Esc);
-    assert!(ui.dialog.is_none());
-    assert_eq!(ui.pending_nibble, Some(10));
-    assert!(!ui.editor.document().is_dirty());
-    type_text(&mut ui, "5");
-    assert_eq!(bytes(&mut ui), b"\xa5BCD");
-
-    key(&mut ui, KeyCode::F(1));
-    ui.update_held_modifiers(Mod::CONTROL, true);
-    ui.update_held_modifiers(Mod::ALT | Mod::CONTROL, true);
-    assert!(matches!(ui.dialog, Some(Dialog::Help(_))));
-    ui.clear_held_modifiers();
-    key(&mut ui, KeyCode::Esc);
-    assert!(!screen(&mut ui, 80, 25).contains("License: MIT"));
 }
 
 #[test]

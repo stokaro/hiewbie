@@ -929,10 +929,13 @@ const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
 const NEXT_FILE: Entry = key("Tab", "Switch to the next recent file");
 const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen to a file");
 const CALCULATOR: Entry = key("Alt-=", "Open the calculator");
-const INFORMATION: Entry = key("Ctrl-Alt", "I License; Tab lists modifier keys; / Commands");
+const INFORMATION: Entry = key(
+    "Ctrl-Alt",
+    "Hold or I: license; Tab lists modifier keys; / Commands",
+);
 const MODIFIER_FALLBACKS: &[Entry] = &[
     key("Tab", "Browse the Shift, Ctrl, and Alt function keys"),
-    key("I", "Show license information"),
+    key("I", "License panel; F2 or I there shows file information"),
 ];
 const REPEAT: Entry = key("Ctrl-Enter", "Repeat the last search");
 const COMMENT: Entry = key("Semicolon", "Add or edit a comment at the current byte");

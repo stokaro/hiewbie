@@ -182,12 +182,19 @@ while viewing.
 
 In an attached Windows console that delivers standalone modifier events,
 holding Shift, Ctrl, or Alt shows its function-key layer in the editor.
-Releasing the key restores the regular bar. Ctrl+Alt opens hiewbie's license.
-Press F2 or I there to see the current native path, file size, attributes, UTC
-modification time, access state, and byte position. If the file was removed or
-replaced, the panel reports the metadata error and keeps the editor on the
-same document. Enter or Esc returns to License. You can also reach the panel
-with F1 → I → I when the terminal omits standalone modifier events.
+Releasing the key restores the regular bar. As in HIEW, holding Ctrl and Alt
+together shows hiewbie's license panel (8,9 62×10 at 80×25) over any state,
+including edit, a marked block, Search, Goto, Help and other windows, and
+blanks the footer. While both keys are held, keys go to the panel: F2 does
+nothing, I hides the panel until the next key, and the state below does not
+change. Releasing either key hides the panel. The kitty keyboard protocol
+reports the same transitions on Unix. A terminal that reports no key releases
+cannot show a panel only while keys are held, so F1 → I opens the same panel
+there and the next key closes it. F2 or I in that panel shows file
+information: the current native path, file size, attributes, UTC modification
+time, access state, and byte position. If the file was removed or replaced,
+the panel reports the metadata error and keeps the editor on the same
+document. Enter or Esc returns to Help.
 
 F1 or Ctrl+/ opens the editor's Help. Legacy terminals may send the same
 control byte for Ctrl+/, Ctrl+_, and Ctrl+7. In Help, Tab opens the contextual

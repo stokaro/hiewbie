@@ -2329,7 +2329,7 @@ links identify the work that owns each command or remaining gap.
 | Context and command | Initial lines | Later lines | Scenarios | Owners | Current disposition |
 | --- | --- | --- | --- | --- | --- |
 | Screen export | 224 | — | H24 | [#216](https://github.com/stokaro/hiewbie/issues/216) | Alt+P or Ctrl+P opens native export. H24 tracks file formats, terminal restoration, and the independent browser frame path. |
-| Modifier information | 226 | — | H01, H15 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#216](https://github.com/stokaro/hiewbie/issues/216) | Ctrl+Alt or I in Help opens License. F2 or I in License opens File Information. |
+| Modifier information | 226 | — | H01, H15 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#216](https://github.com/stokaro/hiewbie/issues/216) | Holding Ctrl+Alt shows the license panel only while both keys are held, as in HIEW ([FK-47](../ux-deviations.md)). I in Help opens the same panel until the next key; F2 or I there opens File Information. |
 | Comments, names, and color ranges | 228, 244, 252, 331, 332, 333 | 693, 705, 725, 836, 837, 838 | H22 | [#54](https://github.com/stokaro/hiewbie/issues/54) | Semicolon edits a comment, Names lists annotations, AddNam labels the address, and Hex has mark and next-mark actions. Entries are stored by document revision. |
 | Quit and timestamps | 241 | — | H05 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | View F10 keeps the current modification time. The documented Escape exit route attempts to restore the opening time where supported. |
 | Extensions | 243 | — | UX-ADV-04 | [#84](https://github.com/stokaro/hiewbie/issues/84), [#253](https://github.com/stokaro/hiewbie/issues/253) | Native F11 or Ctrl+N opens [portable extensions](../commands.md#portable-extensions). The original HEM ABI and compatible rebuilding remain separate compatibility work under #253. |
@@ -3507,8 +3507,8 @@ replaced the prefilled path. A missing target left the active file open and
 raised `File not found`. Dismissing it returned to History with the failed
 path in the selected row. Hiewbie matches the alert's border, message, and
 text attributes at 80×25. Dismissing it restores the editable draft, and the
-original History entry remains available for another open. Ctrl+Alt opens the
-license view. F2 in that view opens hiewbie's file information.
+original History entry remains available for another open. Holding Ctrl+Alt
+shows the license panel. F1 → I → F2 opens hiewbie's file information.
 
 ### H24 macro files
 

@@ -163,7 +163,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Function-key menu on Shift | returns to Document Help | no effect |
 | Function-key menu on Ctrl | returns to Document Help | no effect |
 | Function-key menu on Alt | returns to Document Help | no effect |
-| License panel | returns to Function-key menu on Plain | no effect |
+| License panel | returns to Function-key menu on Plain | returns to Function-key menu on Plain |
 | Command catalog filter | returns to Function-key menu on Plain | no effect |
 | Command catalog with no matches | returns to Function-key menu on Plain | edits the field |
 | Command argument input | changes the panel | edits the field |

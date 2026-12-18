@@ -27,6 +27,7 @@ mod integer_edit;
 mod key_hints;
 mod key_report;
 mod legacy_exports;
+mod license;
 mod lifecycle;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/linear_images.rs"]
@@ -666,8 +667,9 @@ fn run_session(
         }
         let input_caret = ui.has_input_caret();
         guard.set_input_caret(input_caret)?;
-        if !input_caret && ui.screen_export.is_some() {
-            // The capture can overlay a dialog that also draws its own cursor.
+        if !input_caret && (ui.screen_export.is_some() || ui.license_hides_caret()) {
+            // The capture and the Ctrl+Alt panel can overlay a dialog that
+            // also draws its own cursor.
             terminal.backend_mut().suppress_caret_for_frame();
         }
         if std::mem::take(&mut ui.hem.repaint) {
@@ -2043,6 +2045,8 @@ struct Ui<S: ByteSource> {
     pointed_low_nibble: bool,
     mouse_map: mouse::MouseMap,
     held_modifiers: KeyModifiers,
+    /// I hid the Ctrl+Alt panel until the next key.
+    license_hidden: bool,
     #[cfg(unix)]
     modifier_keys: input::ModifierKeys,
     shortcut_pointer: mouse::ListPointer,
@@ -2173,6 +2177,7 @@ impl<S: ByteSource> Ui<S> {
             pointed_low_nibble: false,
             mouse_map: mouse::MouseMap::default(),
             held_modifiers: KeyModifiers::empty(),
+            license_hidden: false,
             #[cfg(unix)]
             modifier_keys: input::ModifierKeys::default(),
             shortcut_pointer: mouse::ListPointer::default(),
@@ -2944,6 +2949,9 @@ impl<S: ByteSource> Ui<S> {
         if key.kind == KeyEventKind::Release {
             return UiAction::Continue;
         }
+        if self.license_key(key) {
+            return UiAction::Continue;
+        }
         self.mouse_map.reset_gestures();
         self.shortcut_pointer.reset();
         if self.text_index_seek().is_some() {
@@ -3309,6 +3317,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn has_input_caret(&self) -> bool {
+        if self.license_hides_caret() {
+            return false;
+        }
         if let Some(SaveDisplay::CopyPath(prompt)) = &self.save_display {
             return prompt.has_caret();
         }
@@ -3978,6 +3989,9 @@ impl<S: ByteSource> Ui<S> {
                 self.key_hints_key(hints, key)
             }
             Dialog::License(origin) => {
+                // Without release events the panel cannot follow held keys,
+                // so this fallback closes on the next key. F2 and I keep the
+                // F1 → I → I route to File information.
                 self.shortcut_pointer.reset();
                 if matches!(
                     (key.code, key.modifiers),
@@ -3987,20 +4001,13 @@ impl<S: ByteSource> Ui<S> {
                     self.dialog = Some(Dialog::License(origin));
                     return UiAction::FileInformation;
                 }
-                self.dialog = if key.code == KeyCode::Esc
-                    || is_control_char(key, 'c')
-                    || (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE)
-                {
-                    origin.restore()
-                } else {
-                    Some(Dialog::License(origin))
-                };
+                self.dialog = Some(origin.restore());
                 UiAction::Continue
             }
             Dialog::FileInformation(mut information) => {
                 self.shortcut_pointer.reset();
                 self.dialog = if information.close_or_scroll(key) {
-                    information.origin.map(Dialog::License)
+                    information.origin.map(key_hints::LicenseReturn::restore)
                 } else {
                     Some(Dialog::FileInformation(information))
                 };

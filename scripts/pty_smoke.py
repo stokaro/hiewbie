@@ -1472,12 +1472,12 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
     alternate_mtime = alternate.stat().st_mtime_ns
     with PtySession(binary, path, "file information and alternate history opening", record=record,
                     additional_files=(previous.name,)) as session:
-        session.send(F1 + b"i", "Open License through Help", expect_output=b"MIT")
+        session.send(F1 + b"i", "Open the license panel through Help", expect_output=b"MIT")
         session.send(F2, "Open contextual file information", expect_output=b"Modified UTC")
-        session.send(ESC, "Return to License", expect_output=b"MIT")
+        session.send(ESC, "Return to the Help that opened the panel", expect_output=b"Tab lists modifier keys")
+        session.send(b"i", "Open the license panel again", expect_output=b"MIT")
         session.send(b"i", "Open the same file information with an ordinary key", expect_output=b"Modified UTC")
-        session.send(ESC, "Return to License again", expect_output=b"MIT")
-        session.send(ESC, "Return to the underlying Help")
+        session.send(ESC, "Return to Help again", expect_output=b"Tab lists modifier keys")
         session.send(ESC, "Return to the document")
         session.send(b"\x1b[24;5~", "Visit prior.bin", expect_output=b"prior.bin")
         session.send(b"\x1b[23;5~", "Return to the initial file")
@@ -6185,9 +6185,10 @@ def kitty_modifier_help(binary: Path, directory: Path) -> None:
         session.send(b"\x1b[57444;9:3u", "Release Cmd", require_output=False)
         session.send(b"\x1b[57443u", "Press Option", expect_output=b"String")
         session.send(b"\x1b[57442;7u", "Press Ctrl with Option held", expect_output=b"MIT")
-        session.send(b"\x1b[57443;7:3u", "Release Option", require_output=False)
+        session.send(b"\x1b[105;7u", "I hides the license panel while both are held", expect_output=b"PutBlk")
+        session.send(b"\x1b[13;7u", "The next key shows the panel again", expect_output=b"MIT")
+        session.send(b"\x1b[57443;7:3u", "Release Option to hide the panel", expect_output=b"GetBlk")
         session.send(b"\x1b[57442;5:3u", "Release Ctrl", require_output=False)
-        session.send(b"\x1b[27u", "Close license")
         session.send(b"\x1b[57442u", "Press Ctrl", expect_output=b"Base")
         # ReRead and Mode share a cell. The redraw can emit only "Mod".
         # Every cell in Search differs from the Ctrl layer's Other slot.
