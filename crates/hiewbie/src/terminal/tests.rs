@@ -53,6 +53,80 @@ mod nes_images;
 mod edit_boundaries;
 #[path = "macros_tests.rs"]
 mod macros_tests;
+
+/// The macro list keeps a pending Hex digit, the transaction and the drafts.
+#[test]
+fn macro_management_preserves_pending_bytes_and_input() {
+    let mut ui = ui(b"ABCD");
+    ui.macros.load(
+        0,
+        hiewbie_core::CommandScript::decode(
+            br#"{"schema_version":1,"commands":[{"id":"edit.begin"},{"id":"edit.write-byte","arguments":{"byte":"255"}}]}"#,
+        )
+        .unwrap(),
+        "Original".into(),
+    );
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "FEA");
+    let generation = ui.editor.document().generation();
+    let cursor = ui.editor.cursor();
+
+    key(&mut ui, KeyCode::F(1));
+    type_text(&mut ui, "-");
+    let list = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Macro list]"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), list);
+    key(&mut ui, KeyCode::F(5));
+    ui.paste("bad\nname");
+    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
+    key(&mut ui, KeyCode::Esc);
+    type_text(&mut ui, "Discarded");
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Original"));
+
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "Accepted");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "Draft");
+    key(&mut ui, KeyCode::Left);
+    assert!(ui.has_input_caret());
+    let draft = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
+    assert!(!ui.has_input_caret());
+    ui.paste("ignored");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+    assert!(ui.has_input_caret());
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains("History"));
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.macros.get(0).name, "Accepted");
+    assert_eq!(
+        ui.macros.get(0).script.as_ref().unwrap().name(),
+        Some("Accepted")
+    );
+    // Playing is refused while the edit is pending.
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.macro_replay.is_none());
+    assert!(
+        ui.message
+            .contains("Finish the current recording, edit, or recovery")
+    );
+
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.pending_nibble, Some(10));
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert_eq!(ui.editor.document().generation(), generation);
+    assert_eq!(bytes(&mut ui), b"\xfeBCD");
+}
 #[path = "nes_tests.rs"]
 mod nes_tests;
 

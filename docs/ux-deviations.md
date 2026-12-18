@@ -645,14 +645,18 @@ Help. File information keeps its existing keys.
 
 ### FK-48
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Press Ctrl+Minus. HIEW opens a list of the nine macro slots 0
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`macro_list_matches_hiew_cells_at_both_sizes`](../crates/hiewbie/src/terminal/macros_tests.rs)). Press Ctrl+Minus. HIEW opens a list of the nine macro slots 0
 to 8 (7,10 59×11) with a column header and a row per slot, and a footer:
 `Help`, `From 0`, `Delay`, `Rename`, `Unload`, `Store` and `Load`, with
 `Loop` and `FailSr` on the Alt layer. Delay, Rename and Load open one-line
 prompts (11,23 34×3, 11,22 36×3 and 11,7 66×3), and Alt+F1 and Alt+F2 change
-the list. Hiewbie opens a Macros panel (6,7 66×13) driven by letter keys
-with a blank footer. F1 opens Help in both (6,6 68×13 in HIEW, 7,6 68×11 in
-hiewbie); the other function keys do nothing in hiewbie.
+the list. Hiewbie opened a Macros panel (6,7 66×13) driven by letter keys
+with a blank footer. F1 opened Help in both (6,6 68×13 in HIEW, 7,6 68×11 in
+hiewbie); the other function keys did nothing in hiewbie.
+Each slot keeps a portable recording with its name, delay, Loop and FailSr,
+and Store and Load use the existing JSON files with an optional `playback`
+object; files written before it load with no delay, Loop or FailSr. The
+differences inside the list are [MAC-01](#mac-01) to [MAC-04](#mac-04).
 
 ### FK-49
 
