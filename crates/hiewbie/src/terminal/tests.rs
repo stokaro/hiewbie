@@ -9180,6 +9180,27 @@ fn decode_ini_colors_apply_to_memory_and_numeric_cells_independently() {
 }
 
 #[test]
+fn code_names_the_carry_branch_jc_in_32_bit_mode() {
+    // HIEW 8.63 shows `jc` for 72h in 32-bit and 64-bit Decode.
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let mut ui = ui(&[0x72, 0x73, 0x0f, 0x82, 0, 0, 0, 0]);
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 80, 25);
+        let rows: Vec<_> = output.lines().skip(1).take(2).collect();
+        for row in &rows {
+            let mnemonic = row.split_whitespace().nth(3).unwrap();
+            assert_eq!(mnemonic, "jc", "{mode:?}: {row}");
+        }
+        assert_unchanged(&mut ui, &[0x72, 0x73, 0x0f, 0x82, 0, 0, 0, 0]);
+    }
+}
+
+#[test]
 fn x64_code_preserves_observed_invalid_row_boundaries() {
     let mut ui = ui(&[0xff, 0xff, 0x90, 0x1f, 0x72, 0x00, 0x6d, 0xc3]);
     ui.editor
