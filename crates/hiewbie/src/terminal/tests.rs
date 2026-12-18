@@ -9253,8 +9253,8 @@ fn decode_ini_colors_apply_to_memory_and_numeric_cells_independently() {
 
 #[test]
 fn code_names_the_carry_branch_jc_in_32_bit_mode() {
-    // HIEW 8.63 shows `jc` for 72h in 32-bit and 64-bit Decode.
-    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+    // HIEW 8.63 shows `jc` for 72h in 16-bit (#920), 32-bit and 64-bit Decode.
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
         let mut ui = ui(&[0x72, 0x73, 0x0f, 0x82, 0, 0, 0, 0]);
         ui.editor
             .dispatch(Command::SetDecodeMode(Some(mode)))
