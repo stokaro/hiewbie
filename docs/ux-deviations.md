@@ -622,7 +622,7 @@ it available. F1 opens Help at 10,6 68×6 in HIEW and 9,6 68×8 in hiewbie.
 
 ### FK-46
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Hold Shift, Ctrl, Alt or a pair of them in the table chooser,
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_46_held_modifiers_blank_the_table_chooser_chart_and_bit_editor`](../crates/hiewbie/src/terminal/function_key_footer_tests.rs)). Hold Shift, Ctrl, Alt or a pair of them in the table chooser,
 the byte chart or the bit editor. HIEW blanks every slot of the footer,
 including `Help`. Hiewbie keeps the plain footer. [FK-37](#fk-37) records the
 same in Search and Goto.
@@ -661,12 +661,14 @@ differences inside the list are [MAC-01](#mac-01) to [MAC-04](#mac-04).
 ### FK-49
 
 **Approved by the owner on 2026-12-18** for the hints on the row above the
-footer. **Declined** for the title: hiewbie will show `R` as HIEW does;
-[#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change.
+footer. **Declined** for the title: hiewbie now shows `R` as HIEW does
+([`fk_49_recording_and_playback_mark_the_title_before_the_arrow`](../crates/hiewbie/src/terminal/function_key_footer_tests.rs)).
 Press Ctrl+Period to record a macro. HIEW shows `R` in the
 title before the direction arrow and nothing else. Hiewbie shows `RECORD` in
 the title and a hint on the row above the footer while recording, and
 another hint with the number of recorded commands when recording stops.
+While a macro plays, HIEW shows the slot digit in the same cell; hiewbie now
+shows `0` there, because it keeps one macro.
 
 ### FK-50
 
