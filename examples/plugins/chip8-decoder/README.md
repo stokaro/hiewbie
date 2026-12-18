@@ -144,6 +144,28 @@ Block offsets are hexadecimal; the end is excluded. The report has one row per
 instruction and the message `9 CHIP-8 instructions`. Add `--json` for a
 structured report.
 
+The decoder itself runs without a terminal as a
+[contribution](../../../docs/commands.md#contribution-points-on-the-command-line),
+with the same windows and checks as Code:
+
+```sh
+hiewbie --run-extension examples/plugins/chip8-decoder/chip8-decoder.hxe \
+  --contribution decoder --base 200 --count 3 demo.ch8
+```
+
+```text
+Extension: CHIP-8 decoder 1.0.0 (chip8-decoder)
+Decoder: CHIP-8 (chip8-decoder.chip8), 12-bit addresses
+Profile: the decoder's default
+FO 0000000000000000 200  00E0  CLS
+FO 0000000000000002 202  A20C  LD I, #20C  -> read 20C
+FO 0000000000000004 204  600C  LD V0, #0C
+End: the count of instructions
+```
+
+`--cpu chip8-decoder.chip8.schip` selects the SUPER-CHIP profile, and
+`--address 20A` starts at that address. `--json` adds the operand spans.
+
 ## Limits
 
 - The listing always uses the COSMAC VIP profile and gives addresses from 200h,

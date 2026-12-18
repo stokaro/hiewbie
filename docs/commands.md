@@ -2446,8 +2446,10 @@ F1 or Ctrl+G opens Help in the decoder picker and the raw base field.
 The decoders of loaded extensions ([ADR 0015](adr/0015-extension-contribution-points.md))
 follow the built-in rows as `<plugin>.<decoder>`, from key 8 on, and leave the
 list when their plugin unloads. C cycles the profiles of their `cpu=` lines,
-then off, which leaves the choice to the plugin. `--arch` and `--cpu` do not
-accept these names, because the extension is loaded in the editor. If the
+then off, which leaves the choice to the plugin. On the command line `--arch`
+and `--cpu` accept these names only with
+[`--contribution decoder`](#contribution-points-on-the-command-line), which
+loads the module; `--disassemble` and the other commands refuse them. If the
 plugin is unloaded or stops for the document, Code shows the bytes as data rows
 with the reason; Hex and the bytes are not affected. The
 [`chip8-decoder` example](../examples/plugins/chip8-decoder/README.md) shows
@@ -3313,6 +3315,91 @@ name the file, so no saved decision is needed.
 `--extension-argument ID=VALUE` sets one value the module asks for and can be
 repeated. The other values keep the defaults from the manifest. A value that does
 not fit its kind ends the command before the module runs.
+
+### Contribution points on the command line
+
+`--contribution POINT[:ID]` runs one
+[contribution point](adr/0015-extension-contribution-points.md) of the module
+in place of its analysis command. The module goes through the same calls,
+host checks and limits as in the editor, and the command prints the checked
+result:
+
+```sh
+hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 game.ch8
+hiewbie --run-extension chip8-decoder.hxe --contribution decoder:chip8 --offset 0 --address 200 --count 4 --cpu chip8-decoder.chip8.schip game.ch8
+hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --offset 2010 game.bnk
+hiewbie --run-extension header-fields.hxe --contribution format-view --json file.hdf
+hiewbie --run-extension header-fields.hxe --contribution format-view:0 --extension-field 3=1234 --extension-copy new.hdf file.hdf
+hiewbie --run-extension tile-pixels.hxe --contribution pixels:grid --json tiles.pxt
+```
+
+The point needs a `contributes=` line of the module. The id may be left out
+when the module declares one decoder, one address space or one pixel view.
+Naming the module applies its point to any file, as choosing it by name does
+in the editor; `format=` lines are not checked.
+
+`decoder[:ID]` decodes up to `--count N` instructions, 16 by default and at
+most 1024, from the position that `--offset`, `--entry` or `--end` selects.
+Without them it starts at offset 0. The address of the first instruction is
+the one that Code shows there: through the module's address map when one
+applies, the virtual address of an executable, or the raw base of `--base`.
+`--address ADDR` alone goes to that address as Goto `.ADDR` does; with a
+position option it names the address of that position. `--arch` may repeat
+the decoder as `PLUGIN.DECODER`, and `--cpu PLUGIN.DECODER.PROFILE` selects one
+of its profiles; without `--cpu` the module uses its default. The decoder gets
+the windows that Code gives it: batches of up to 64 instructions, cut at the
+end of the file, of the address space and of a mapped range, and an
+instruction that may continue past a window is decoded again at the start of
+the next one. Each row has the file offset, the address, the bytes, the text
+or the status, and the static targets; JSON also has the operand spans. The
+last line says why decoding ended: the count, the end of the file, of the
+address space or of the map's range.
+
+`address-map[:ID]` prints the ranges, mirrors, slots, banks and vectors of the
+module's map for the file, as Shift+F8 lists them. `--bank SLOT:BANK` selects
+a bank first, as Enter on a bank does, and can be repeated for other slots.
+`--address ADDR` prints the file offset of that address, and a position option
+prints the address of that file offset; when there is none, the line gives the
+reason, and the command still succeeds.
+
+`format-view` prints page 0 and each page that its rows open, in row order,
+at most 64 pages and 16 levels deep, as F8 and Enter show them. Pages that do
+not fit are listed by number. `format-view:PAGE` prints one page. A row shows
+its file range, the page it opens, or its field: number, kind, name, range,
+current value and the choices of a choice field.
+`--extension-field FIELD=VALUE` passes a value to a field of that page, page 0
+by default, as F3 does. The host checks the value against the field first.
+The module's answer is printed as a proposed edit that is not applied, or as
+its message when it changes nothing. With `--extension-copy OUTPUT` the copy
+rules of the analysis command above apply: a saved **Always** decision, a new
+file, and an input file that never changes.
+
+`pixels[:VIEW]` prints the grid of a `view=` line of the kind `pixels`: its
+size, the palette as RGB hex, one hex digit per cell for its palette index,
+and the byte range of each cell range. `--extension-argument`,
+`--extension-service` and `--extension-allow` work as for the analysis
+command; the module sees the view's invocation and a view of 80 columns by
+20 rows.
+
+A format view or a pixel view reads and keeps the module's private data as
+in the editor. Options that a point does not take are refused, and so are
+`--extension-block`, `--extension-output` and `--extension-append`. `--json`
+prints a schema version 2 object: `extension`, `contribution` with the point,
+its version, the full name and the title, and then `instructions` with
+`profile`, `address_bits` and `end`; `address_map` with `address_bits`;
+`pages` with `field_edit`; or `pixels`. Offsets, lengths and addresses are
+decimal text, as in version 1.
+
+The command exits with status 0 when it printed its result, and with status 1
+for any error, as the other commands do. An invalid option, a module without
+the point, a module that traps, runs out of fuel or time or gives a reply that
+the host refuses, and a copy that cannot be written all end with status 1 and
+one line on standard error that names the point and the reason, for example
+`hiewbie: the decoder chip8-decoder.chip8 stopped: module trapped` or
+`hiewbie: the map of banked-map stopped for this document: invalid address
+map: the map has no range`. Nothing is printed on standard output then, and
+no byte of any file changes. An address that the map does not have is a
+result of `address-map`, not an error.
 
 ### Services of other modules
 

@@ -130,8 +130,22 @@ Vector      RESET F000
 Vector      IRQ F008
 ```
 
-The map itself is not available on the command line yet; ADR 0015 plans
-`--contribution address-map`.
+The map itself runs as a
+[contribution](../../../docs/commands.md#contribution-points-on-the-command-line).
+`--bank` selects a bank first, `--address` looks up an address and `--offset`
+a file offset:
+
+```sh
+hiewbie --run-extension banked-map.hxe --contribution address-map \
+  --bank 0:1 --address 8000 --offset 1010 demo.bnk
+```
+
+ends with:
+
+```text
+Address 8000: FO 0000000000002010
+FO 0000000000001010: Switchable bank 0 is not selected
+```
 
 ## How it works
 

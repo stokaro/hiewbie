@@ -326,16 +326,7 @@ impl Analysis {
 
     /// Why Code shows a byte that the map does not have as data.
     pub(crate) fn unmapped_reason(active: &ActiveMap, offset: FileOffset) -> String {
-        match active.map.hidden_bank_at(offset.get()) {
-            Some(bank) => {
-                let slot = active
-                    .map
-                    .slot(bank.slot)
-                    .map_or("", |slot| slot.name.as_str());
-                format!("{slot} bank {} is not selected", bank.bank)
-            }
-            None => format!("not in the address map of {}", active.space.title),
-        }
+        active.map.unmapped_reason(&active.space, offset)
     }
 
     /// Look at the bytes of `address` through its range or mirror, so that a

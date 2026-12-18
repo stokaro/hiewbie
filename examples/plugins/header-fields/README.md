@@ -120,8 +120,27 @@ Payload length  0020
 Checksum        02D1 correct
 ```
 
-The pages and field edits are not available on the command line yet; ADR 0015
-plans `--contribution format-view`.
+The pages run as a
+[contribution](../../../docs/commands.md#contribution-points-on-the-command-line).
+`--contribution format-view` prints the header page, Flag bits and Checksum
+with the field of each row. A value for a field gives the same proposal as F3:
+
+```sh
+hiewbie --run-extension header-fields.hxe --contribution format-view \
+  --extension-field 3=1234 demo.hdf
+```
+
+ends with:
+
+```text
+Field 3 = 1234: Title changed; the checksum follows it
+Proposed edit: 5 bytes in 2 ranges, 00000008-0000001E
+  00000008: 44 45 4D 4F → 31 32 33 34
+  approval required; not applied
+```
+
+`--extension-copy new.hdf` writes a copy with the edit after you saved the
+Always decision for the module in the editor; `demo.hdf` never changes.
 
 ## How it works
 
