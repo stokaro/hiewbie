@@ -1,6 +1,9 @@
 # Rust build outputs. Cargo.lock is intentionally tracked for this application.
 /target/
 **/target/
+# Extra target directories, such as a cross-build in target-win/.
+/target-*/
+**/target-*/
 /dist/
 /node_modules/
 /.wrangler/
