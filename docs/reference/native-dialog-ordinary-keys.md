@@ -79,7 +79,8 @@ working directory. Each dialog's regressions cover its Enter action.
 | Strings store prefilled path | returns to Strings list | edits the field |
 | Strings store history | returns to Strings store prefilled path | no effect |
 | Save screen | closes | no effect |
-| Crypt program | closes | changes the panel |
+| Crypt program | closes | no effect |
+| Crypt instruction | returns to Crypt program | no effect |
 | Crypt preview | returns to Crypt program | no effect |
 | Crypt export path | returns to Crypt preview | no effect |
 | PE header without TLS callback | closes | no effect |

@@ -135,6 +135,28 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    /// The registers that the last applied Crypt run left, in x86 encoding
+    /// order: RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, then R8 to R15.
+    #[must_use]
+    pub const fn transform_registers(&self) -> [u64; 16] {
+        self.transform_registers
+    }
+
+    /// The zero-based line of `source` where its next run starts: the loop
+    /// target that the last applied run of the same program reached, or the
+    /// first instruction. Line 0 when `source` is not a valid program.
+    #[must_use]
+    pub fn transform_start_line(&self, source: &str) -> usize {
+        let Ok(program) = TransformProgram::parse(source) else {
+            return 0;
+        };
+        let index = match &self.transform_resume {
+            Some((resumed, line)) if *resumed == program => *line,
+            _ => 0,
+        };
+        crate::transform::instruction_line(source, index).unwrap_or(0)
+    }
+
     /// Clear the registers retained from successful Crypt applications.
     pub fn reset_transform(&mut self) {
         self.clear_transform_registers();

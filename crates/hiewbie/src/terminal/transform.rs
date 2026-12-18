@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use hiewbie::file::{self, FileSource, SaveError};
@@ -19,7 +20,7 @@ use ratatui::{
 use super::{
     Dialog, Field, FileAccess, Help, HelpTopic, Ui, UiAction, is_control_char,
     modal_keys::{self, Bar, Binding},
-    render::{FOCUSED_ROW, PANEL, dialog_surface},
+    render::{ACTIVE_SEARCH_FIELD, FOCUSED_ROW, PANEL, dialog_surface, render_edit_field},
     unsafe_terminal_character,
 };
 
@@ -44,8 +45,13 @@ impl FileOperation {
 }
 
 enum Page {
-    Draft {
-        focus: Focus,
+    /// The program list with the register column.
+    Draft,
+    /// The instruction field over the list. `insert` adds a line after the
+    /// selected one; otherwise Enter replaces the selected line.
+    Instruction {
+        field: Field<char>,
+        insert: bool,
     },
     Running,
     Preview,
@@ -63,8 +69,7 @@ enum Shortcut {
     Clear,
     ClearRegisters,
     GoError,
-    Preview,
-    Done,
+    Exit,
     Store,
     Load,
     Export,
@@ -72,23 +77,24 @@ enum Shortcut {
 
 const HELP: Binding<Shortcut> = Binding::help_key(Shortcut::Help);
 const FILE_BINDINGS: &[Binding<Shortcut>] = &[HELP];
+const INSTRUCTION_BINDINGS: &[Binding<Shortcut>] = &[HELP];
 const PREVIEW_BINDINGS: &[Binding<Shortcut>] = &[
     HELP,
     Binding::new(9, "Export", Shortcut::Export)
         .documented("Choose a new file for the preview bytes"),
 ];
-const PREVIEW: Binding<Shortcut> = Binding::new(7, "Prevw", Shortcut::Preview)
-    .documented("Preview the output for the selected range");
-const DONE: Binding<Shortcut> = Binding::new(7, "Done", Shortcut::Done)
-    .documented("Keep the settings and return to the editor");
-const DRAFT_BINDINGS: [[Binding<Shortcut>; 9]; 2] = [
-    draft_bindings(PREVIEW, false),
-    draft_bindings(PREVIEW, true),
+const EXIT: Binding<Shortcut> =
+    Binding::new(7, "Exit", Shortcut::Exit).documented("Keep the program and return to the editor");
+const EXIT_TO_PREVIEW: Binding<Shortcut> = Binding::new(7, "Exit", Shortcut::Exit)
+    .documented("Keep the program and preview the output for the block");
+const BLOCK_BINDINGS: [[Binding<Shortcut>; 9]; 2] = [
+    draft_bindings(EXIT_TO_PREVIEW, false),
+    draft_bindings(EXIT_TO_PREVIEW, true),
 ];
-const SETTINGS_BINDINGS: [[Binding<Shortcut>; 9]; 2] =
-    [draft_bindings(DONE, false), draft_bindings(DONE, true)];
+const EDIT_BINDINGS: [[Binding<Shortcut>; 9]; 2] =
+    [draft_bindings(EXIT, false), draft_bindings(EXIT, true)];
 
-const fn draft_bindings(run: Binding<Shortcut>, has_error: bool) -> [Binding<Shortcut>; 9] {
+const fn draft_bindings(exit: Binding<Shortcut>, has_error: bool) -> [Binding<Shortcut>; 9] {
     [
         HELP,
         Binding::new(2, "Size", Shortcut::Size).documented("Cycle the input unit size"),
@@ -99,34 +105,65 @@ const fn draft_bindings(run: Binding<Shortcut>, has_error: bool) -> [Binding<Sho
         Binding::new(6, "GoErr", Shortcut::GoError)
             .documented("Go to the instruction at the last program error")
             .disabled_if(!has_error, "No instruction error for the current draft"),
-        run,
+        exit,
         Binding::new(9, "Store", Shortcut::Store).documented("Choose a new file for the program"),
         Binding::new(10, "Load", Shortcut::Load).documented("Choose a Crypt program to load"),
     ]
 }
 
+/// The register column lists RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP and R8 to
+/// R15 with their index in the x86 encoding order of the interpreter.
+const REGISTERS: [(&str, usize); 16] = [
+    ("rax", 0),
+    ("rbx", 3),
+    ("rcx", 1),
+    ("rdx", 2),
+    ("rsi", 6),
+    ("rdi", 7),
+    ("rbp", 5),
+    ("rsp", 4),
+    ("r8", 8),
+    ("r9", 9),
+    ("r10", 10),
+    ("r11", 11),
+    ("r12", 12),
+    ("r13", 13),
+    ("r14", 14),
+    ("r15", 15),
+];
+/// HIEW 8.63 draws the Crypt window 64 cells wide, including its margin.
+const WINDOW_WIDTH: u16 = 64;
+/// The line number, the start marker and the instruction text.
+const NUMBER_WIDTH: u16 = 3;
+const INSTRUCTION_WIDTH: u16 = 30;
+/// The instruction field: 30 cells inside a 38×5 window with its margin.
+const FIELD_WINDOW: (u16, u16) = (38, 5);
+
 struct ProgramDiagnostic {
     program: String,
-    offset: String,
-    length: String,
     line: usize,
     error: TransformError,
 }
 
-#[derive(Clone, Copy)]
-enum Focus {
-    Program,
-    Offset,
-    Length,
+/// What the window shows from the editor besides the program.
+pub(super) struct CryptState<'a> {
+    pub(super) progress: Option<(usize, usize)>,
+    pub(super) output: Option<&'a [u8]>,
+    pub(super) read_only: bool,
+    pub(super) registers: [u64; 16],
+    /// The zero-based program line where the next run starts.
+    pub(super) start_line: usize,
 }
 
 pub(super) struct Panel {
     action: TransformAction,
     settings: TransformSource,
-    program: Field<char>,
-    offset: Field<char>,
-    length: Field<char>,
-    default_length: bool,
+    lines: Vec<String>,
+    /// The selected line. `lines.len()` selects the empty line after the program.
+    selected: usize,
+    /// The list rows of the last frame, for PgUp and PgDn.
+    list_rows: Cell<usize>,
+    preview: Option<FileRange>,
     page: Page,
     error: Option<String>,
     diagnostic: Option<ProgramDiagnostic>,
@@ -134,39 +171,33 @@ pub(super) struct Panel {
 }
 
 impl Panel {
-    fn new(action: TransformAction, settings: TransformSource, range: Option<FileRange>) -> Self {
+    fn new(action: TransformAction, settings: TransformSource) -> Self {
+        let lines: Vec<String> = settings.source.lines().map(str::to_owned).collect();
         Self {
             action,
-            program: Field::inserting(settings.source.chars().collect()),
+            selected: lines.len(),
+            lines,
             settings,
-            offset: Field::new(
-                range
-                    .map(|range| format!("{:X}", range.offset.get()))
-                    .unwrap_or_default()
-                    .chars()
-                    .collect(),
-            ),
-            length: Field::new(
-                range
-                    .map(|range| format!("{:X}", range.len))
-                    .unwrap_or_default()
-                    .chars()
-                    .collect(),
-            ),
-            default_length: true,
-            page: Page::Draft {
-                focus: Focus::Program,
-            },
+            list_rows: Cell::new(1),
+            preview: None,
+            page: Page::Draft,
             error: None,
             diagnostic: None,
             help: None,
         }
     }
 
+    pub(super) fn source(&self) -> String {
+        self.lines.join("\n")
+    }
+
+    fn set_source(&mut self, source: &str) {
+        self.lines = source.lines().map(str::to_owned).collect();
+        self.selected = self.lines.len();
+    }
+
     fn draft(&mut self) {
-        self.page = Page::Draft {
-            focus: Focus::Program,
-        };
+        self.page = Page::Draft;
     }
 
     fn file(&mut self, operation: FileOperation) {
@@ -178,20 +209,21 @@ impl Panel {
     }
 
     fn retain_settings(&mut self) -> TransformSource {
-        self.settings.source = self.program.text();
+        self.settings.source = self.source();
         self.settings.clone()
     }
 
     fn bindings(&self) -> &'static [Binding<Shortcut>] {
         match self.page {
-            Page::Draft { .. } => {
+            Page::Draft => {
                 let available = usize::from(self.current_diagnostic().is_some());
-                if self.action == TransformAction::Settings {
-                    &SETTINGS_BINDINGS[available]
+                if self.action == TransformAction::Block {
+                    &BLOCK_BINDINGS[available]
                 } else {
-                    &DRAFT_BINDINGS[available]
+                    &EDIT_BINDINGS[available]
                 }
             }
+            Page::Instruction { .. } => INSTRUCTION_BINDINGS,
             Page::Preview => PREVIEW_BINDINGS,
             Page::File { .. } => FILE_BINDINGS,
             Page::Running => &[],
@@ -202,6 +234,7 @@ impl Panel {
         match self.page {
             Page::Preview => HelpTopic::CryptPreview,
             Page::File { .. } => HelpTopic::CryptPath,
+            Page::Instruction { .. } => HelpTopic::CryptInstruction,
             _ if self.action == TransformAction::Settings => HelpTopic::CryptSettings,
             _ => HelpTopic::CryptDraft,
         }
@@ -215,7 +248,13 @@ impl Panel {
     ) {
         let modifiers = held_modifiers
             .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
-        modal_keys::render_layer(frame, area, self.bindings(), Bar::Compact, modifiers);
+        // HIEW 8.63 draws twelve slots; wide screens show the last two.
+        modal_keys::render_layer(frame, area, self.bindings(), Bar::TwelveSlots, modifiers);
+    }
+
+    /// Only the instruction field shows the terminal caret.
+    pub(super) fn has_caret(&self) -> bool {
+        self.help.is_none() && matches!(self.page, Page::Instruction { .. })
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -223,10 +262,7 @@ impl Panel {
             return None;
         }
         match self.page {
-            Page::Draft {
-                focus: Focus::Program,
-            } => Some(MAX_TRANSFORM_SOURCE),
-            Page::Draft { .. } => Some(24),
+            Page::Draft | Page::Instruction { .. } => Some(MAX_TRANSFORM_SOURCE),
             Page::File { .. } => Some(PATH_LIMIT),
             _ => None,
         }
@@ -236,11 +272,10 @@ impl Panel {
         if self.paste_limit().is_none() {
             return;
         }
+        let budget = self.line_budget();
         self.error = data
             .and_then(|data| match &mut self.page {
-                Page::Draft {
-                    focus: Focus::Program,
-                } => {
+                Page::Draft => {
                     let data = data.replace("\r\n", "\n");
                     if data
                         .chars()
@@ -248,22 +283,27 @@ impl Panel {
                     {
                         return Err("Crypt program input contains a control character");
                     }
-                    self.program.put_text(&data, MAX_TRANSFORM_SOURCE)
+                    let pasted: Vec<String> = data.lines().map(str::to_owned).collect();
+                    let added = pasted.iter().map(|line| line.len() + 1).sum::<usize>();
+                    if self.source().len() + added > MAX_TRANSFORM_SOURCE {
+                        return Err("Input limit reached");
+                    }
+                    let at = self.selected.min(self.lines.len());
+                    self.selected = at + pasted.len();
+                    self.lines.splice(at..at, pasted);
+                    Ok(())
                 }
-                Page::Draft { focus } => {
-                    super::field::check_paste(data, 24)?;
-                    if !data.is_ascii() {
-                        return Err("Paste requires ASCII offset or length input");
+                Page::Instruction { field, .. } => {
+                    if data.contains(['\r', '\n']) {
+                        return Err("Paste one Crypt instruction at a time");
                     }
-                    if matches!(focus, Focus::Offset) {
-                        self.offset.put_text(data, 24)
-                    } else {
-                        self.length.put_text(data, 24)?;
-                        if !data.is_empty() {
-                            self.default_length = false;
-                        }
-                        Ok(())
+                    if data
+                        .chars()
+                        .any(|ch| unsafe_terminal_character(ch) && ch != '\t')
+                    {
+                        return Err("Crypt program input contains a control character");
                     }
+                    field.put_text(data, budget)
                 }
                 Page::File { path, .. } => {
                     super::field::check_paste(data, PATH_LIMIT)?;
@@ -276,42 +316,114 @@ impl Panel {
         self.discard_stale_diagnostic();
     }
 
-    fn field(&mut self, focus: Focus) -> &mut Field<char> {
-        match focus {
-            Focus::Program => &mut self.program,
-            Focus::Offset => &mut self.offset,
-            Focus::Length => {
-                self.default_length = false;
-                &mut self.length
+    /// The bytes that the selected line can hold within the source limit.
+    fn line_budget(&self) -> usize {
+        let insert = matches!(self.page, Page::Instruction { insert: true, .. });
+        let others = self
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| insert || *index != self.selected)
+            .map(|(_, line)| line.len() + 1)
+            .sum::<usize>();
+        MAX_TRANSFORM_SOURCE.saturating_sub(others)
+    }
+
+    fn select(&mut self, line: usize) {
+        self.selected = line.min(self.lines.len());
+    }
+
+    fn open_field(&mut self, text: &str, insert: bool) {
+        self.page = Page::Instruction {
+            field: Field::inserting(text.chars().collect()),
+            insert,
+        };
+    }
+
+    /// Store the field text, then edit the next line as HIEW does.
+    fn store_instruction(&mut self) {
+        let Page::Instruction { field, insert } = &self.page else {
+            return;
+        };
+        let text = field.text();
+        let insert = *insert;
+        if text.is_empty() && (insert || self.selected == self.lines.len()) {
+            self.draft();
+            return;
+        }
+        if text.len() > self.line_budget() {
+            self.file_failed("Input limit reached");
+            return;
+        }
+        let next = if insert {
+            let at = (self.selected + 1).min(self.lines.len());
+            self.lines.insert(at, text);
+            at
+        } else {
+            if let Some(line) = self.lines.get_mut(self.selected) {
+                *line = text;
+            } else {
+                self.lines.push(text);
             }
+            self.selected + 1
+        };
+        self.select(next);
+        let following = if insert {
+            ""
+        } else {
+            self.lines.get(self.selected).map_or("", String::as_str)
+        };
+        let following = following.to_owned();
+        self.open_field(&following, insert);
+        self.discard_stale_diagnostic();
+    }
+
+    fn edit_instruction(&mut self, key: KeyEvent) {
+        let budget = self.line_budget();
+        if let Page::Instruction { field, .. } = &mut self.page
+            && let Err(error) = edit_field(field, key, budget)
+        {
+            self.file_failed(error);
         }
     }
 
-    fn range(&self, document_len: u64) -> Result<FileRange, Error> {
-        let offset =
-            hiewbie_core::parse_goto(&self.offset.text(), FileOffset::new(0), document_len)?;
-        let length = hiewbie_core::parse_virtual_address(&self.length.text())?;
-        Ok(FileRange {
-            offset,
-            len: length.get(),
-        })
+    fn list_key(&mut self, key: KeyEvent) {
+        let rows = self.list_rows.get().max(1);
+        match (key.code, key.modifiers) {
+            (KeyCode::Up, KeyModifiers::NONE) => self.select(self.selected.saturating_sub(1)),
+            (KeyCode::Down, KeyModifiers::NONE) => self.select(self.selected + 1),
+            (KeyCode::PageUp, KeyModifiers::NONE) => {
+                self.select(self.selected.saturating_sub(rows - 1));
+            }
+            (KeyCode::PageDown, KeyModifiers::NONE) => self.select(self.selected + rows - 1),
+            (KeyCode::Home, KeyModifiers::NONE) => self.select(0),
+            (KeyCode::End, KeyModifiers::NONE) => self.select(self.lines.len()),
+            (KeyCode::Enter, KeyModifiers::NONE) => {
+                let text = self.lines.get(self.selected).cloned().unwrap_or_default();
+                self.open_field(&text, false);
+            }
+            (KeyCode::Insert, KeyModifiers::NONE) => self.open_field("", true),
+            (KeyCode::Delete, KeyModifiers::NONE) => {
+                if self.selected < self.lines.len() {
+                    self.lines.remove(self.selected);
+                    self.discard_stale_diagnostic();
+                }
+            }
+            // HIEW moves the run start with Plus and Minus; neither starts an instruction.
+            (KeyCode::Char('+' | '-'), _) => {}
+            (KeyCode::Char(ch), KeyModifiers::NONE | KeyModifiers::SHIFT)
+                if !unsafe_terminal_character(ch) =>
+            {
+                self.open_field(&ch.to_string(), false);
+            }
+            _ => {}
+        }
     }
 
     fn current_diagnostic(&self) -> Option<&ProgramDiagnostic> {
-        self.diagnostic.as_ref().filter(|diagnostic| {
-            diagnostic
-                .program
-                .chars()
-                .eq(self.program.values().iter().copied())
-                && diagnostic
-                    .offset
-                    .chars()
-                    .eq(self.offset.values().iter().copied())
-                && diagnostic
-                    .length
-                    .chars()
-                    .eq(self.length.values().iter().copied())
-        })
+        self.diagnostic
+            .as_ref()
+            .filter(|diagnostic| diagnostic.program == self.source())
     }
 
     fn discard_stale_diagnostic(&mut self) {
@@ -322,11 +434,9 @@ impl Panel {
 
     fn program_failed(&mut self, error: TransformError) {
         self.file_failed(&error);
-        let program = self.program.text();
+        let program = self.source();
         self.diagnostic = error.source_line(&program).map(|line| ProgramDiagnostic {
             program,
-            offset: self.offset.text(),
-            length: self.length.text(),
             line,
             error,
         });
@@ -336,19 +446,9 @@ impl Panel {
         let Some(diagnostic) = self.current_diagnostic() else {
             return;
         };
-        let position = if diagnostic.line == 0 {
-            0
-        } else {
-            self.program
-                .values()
-                .iter()
-                .enumerate()
-                .filter(|(_, ch)| **ch == '\n')
-                .nth(diagnostic.line - 1)
-                .map_or(0, |(index, _)| index + 1)
-        };
+        let line = diagnostic.line;
         let message = diagnostic.error.to_string();
-        self.program.move_caret(position);
+        self.select(line);
         self.draft();
         self.file_failed(message);
     }
@@ -357,43 +457,43 @@ impl Panel {
         self.error = Some(super::escaped_text(&error.to_string()));
     }
 
-    fn title(&self) -> &'static str {
-        match &self.page {
-            Page::File { operation, .. } => operation.title(),
-            Page::Preview => " Crypt preview ",
-            Page::Running => " Crypt progress ",
-            Page::Draft { .. } => match self.action {
-                TransformAction::Block => " CryBlk ",
-                TransformAction::Value => " Crypt ",
-                TransformAction::Settings => " CrySet ",
-            },
-        }
+    fn title(&self) -> Line<'static> {
+        Line::raw(match &self.page {
+            Page::File { operation, .. } => operation.title().to_owned(),
+            Page::Preview => " Crypt preview ".to_owned(),
+            Page::Running => " Crypt progress ".to_owned(),
+            Page::Draft | Page::Instruction { .. } => format!(
+                "══[{:>5}/{:<8}]",
+                self.settings.width.label(),
+                self.settings.direction.label()
+            ),
+        })
     }
 
-    pub(super) fn render(
-        &self,
-        frame: &mut Frame<'_>,
-        area: Rect,
-        progress: Option<(usize, usize)>,
-        output: Option<&[u8]>,
-        read_only: bool,
-    ) {
-        let body = dialog_surface(frame, area, 76, 17, self.title(), PANEL);
+    pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, state: &CryptState<'_>) {
+        let height = area.height.saturating_sub(4);
+        let body = dialog_surface(frame, area, WINDOW_WIDTH, height, self.title(), PANEL);
         let mut lines = match &self.page {
-            Page::Draft { focus } => self.draft_lines(*focus),
+            Page::Draft | Page::Instruction { .. } => {
+                self.render_list(frame, body, state);
+                if let Page::Instruction { field, .. } = &self.page {
+                    render_instruction_field(frame, area, field, self.help.is_none());
+                }
+                return;
+            }
             Page::Running => {
-                let (done, total) = progress.unwrap_or_default();
+                let (done, total) = state.progress.unwrap_or_default();
                 vec![
                     Line::raw(format!("Processed {done} / {total} bytes")),
                     Line::raw("Esc cancels"),
                 ]
             }
             Page::Preview => {
-                let bytes = output.unwrap_or_default();
+                let bytes = state.output.unwrap_or_default();
                 let mut lines = vec![Line::raw(format!(
-                    "{} bytes at file offset 0x{}",
+                    "{} bytes at file offset 0x{:X}",
                     bytes.len(),
-                    self.offset.text()
+                    self.preview.map_or(0, |range| range.offset.get())
                 ))];
                 for (index, chunk) in bytes[..bytes.len().min(PREVIEW_BYTES)]
                     .chunks(8)
@@ -409,7 +509,7 @@ impl Panel {
                 if bytes.len() > PREVIEW_BYTES {
                     lines.push(Line::raw("Full output is available through Export."));
                 }
-                lines.push(Line::raw(if read_only {
+                lines.push(Line::raw(if state.read_only {
                     "Read-only | Esc Back"
                 } else {
                     "Enter Apply | Esc Back"
@@ -437,48 +537,87 @@ impl Panel {
         );
     }
 
-    fn draft_lines(&self, focus: Focus) -> Vec<Line<'_>> {
-        let focused =
-            |active, line: String| Line::styled(line, if active { FOCUSED_ROW } else { PANEL });
-        let mut lines = vec![Line::raw(format!(
-            "{} / {}",
-            self.settings.width.label(),
-            self.settings.direction.label()
-        ))];
-        if self.action != TransformAction::Settings {
-            lines.push(focused(
-                matches!(focus, Focus::Offset),
-                format!("Offset (hex)  {}", self.offset.text()),
-            ));
-            lines.push(focused(
-                matches!(focus, Focus::Length),
-                format!("Length (hex)  {}", self.length.text()),
-            ));
+    /// Draw the numbered program on the left and the registers on the right.
+    fn render_list(&self, frame: &mut Frame<'_>, body: Rect, state: &CryptState<'_>) {
+        let separator = NUMBER_WIDTH + 1 + INSTRUCTION_WIDTH;
+        if body.height == 0 || body.width <= separator {
+            return;
         }
-        let current = self.program.values()[..self.program.caret()]
-            .iter()
-            .filter(|ch| **ch == '\n')
-            .count();
-        let scroll = current.saturating_sub(3);
-        for (index, line) in self
-            .program
-            .text()
-            .split('\n')
-            .enumerate()
-            .skip(scroll)
-            .take(4)
-        {
-            lines.push(focused(
-                matches!(focus, Focus::Program) && index == current,
+        let mut rows = usize::from(body.height);
+        if let Some(error) = &self.error {
+            rows -= 1;
+            frame.render_widget(
+                Paragraph::new(error.as_str()).style(PANEL),
+                Rect::new(body.x, body.bottom() - 1, body.width, 1),
+            );
+        }
+        self.list_rows.set(rows.max(1));
+        let first = self.selected.saturating_sub(rows.saturating_sub(1));
+        let selected_row = matches!(self.page, Page::Draft | Page::Instruction { .. });
+        for row in 0..rows {
+            let y = body.y + row as u16;
+            let index = first + row;
+            let text = if index <= self.lines.len() {
+                let instruction = self.lines.get(index).map_or("", String::as_str);
+                let marker = if index == state.start_line {
+                    '→'
+                } else {
+                    ' '
+                };
                 format!(
-                    "{:>3}  {}",
+                    "{:>3}{marker}{}",
                     index + 1,
-                    super::escaped_text(&line.replace('\t', " "))
-                ),
-            ));
+                    super::escaped_text(&instruction.replace('\t', " "))
+                )
+            } else {
+                String::new()
+            };
+            let list = Rect::new(body.x, y, separator, 1);
+            frame.render_widget(Paragraph::new(text).style(PANEL), list);
+            if selected_row && index == self.selected {
+                frame.buffer_mut().set_style(
+                    Rect::new(body.x + 1, y, separator - 1, 1),
+                    ACTIVE_SEARCH_FIELD,
+                );
+            }
+            let register = REGISTERS
+                .get(row)
+                .map_or_else(String::new, |(name, index)| {
+                    let value = state.registers[*index];
+                    format!(
+                        " {name:<3}={:08X}`{:08X} ",
+                        value >> 32,
+                        value & 0xFFFF_FFFF
+                    )
+                });
+            frame.render_widget(
+                Paragraph::new(format!("│{register}")).style(PANEL),
+                Rect::new(body.x + separator, y, body.width - separator, 1),
+            );
         }
-        lines
     }
+}
+
+fn render_instruction_field(frame: &mut Frame<'_>, area: Rect, field: &Field<char>, caret: bool) {
+    let (width, height) = FIELD_WINDOW;
+    let body = dialog_surface(frame, area, width, height, Line::default(), PANEL);
+    if body.height == 0 || body.width < 3 {
+        return;
+    }
+    let input = Rect::new(
+        body.x + 1,
+        body.y,
+        (body.width - 2).min(INSTRUCTION_WIDTH),
+        1,
+    );
+    render_edit_field(
+        frame,
+        input,
+        &field.text(),
+        caret.then_some(field.caret()),
+        ACTIVE_SEARCH_FIELD,
+        true,
+    );
 }
 
 fn field_line(field: &Field<char>, width: usize) -> Line<'static> {
@@ -495,49 +634,6 @@ fn field_line(field: &Field<char>, width: usize) -> Line<'static> {
     ])
 }
 
-fn edit_program(field: &mut Field<char>, key: KeyEvent) -> Result<(), &'static str> {
-    if key.modifiers == KeyModifiers::NONE {
-        let chars = field.values();
-        let caret = field.caret();
-        let start = chars[..caret]
-            .iter()
-            .rposition(|ch| *ch == '\n')
-            .map_or(0, |index| index + 1);
-        let end = chars[caret..]
-            .iter()
-            .position(|ch| *ch == '\n')
-            .map_or(chars.len(), |index| caret + index);
-        let column = caret - start;
-        let destination = match key.code {
-            KeyCode::Enter => return field.type_char('\n', MAX_TRANSFORM_SOURCE),
-            KeyCode::Home => Some(start),
-            KeyCode::End => Some(end),
-            KeyCode::Up if start > 0 => {
-                let previous_end = start - 1;
-                let previous = chars[..previous_end]
-                    .iter()
-                    .rposition(|ch| *ch == '\n')
-                    .map_or(0, |index| index + 1);
-                Some((previous + column).min(previous_end))
-            }
-            KeyCode::Down if end < chars.len() => {
-                let next = end + 1;
-                let next_end = chars[next..]
-                    .iter()
-                    .position(|ch| *ch == '\n')
-                    .map_or(chars.len(), |index| next + index);
-                Some((next + column).min(next_end))
-            }
-            _ => None,
-        };
-        if let Some(destination) = destination {
-            field.move_caret(destination);
-            return Ok(());
-        }
-    }
-    edit_field(field, key, MAX_TRANSFORM_SOURCE)
-}
-
 fn edit_field(field: &mut Field<char>, key: KeyEvent, limit: usize) -> Result<(), &'static str> {
     if !field.edits(key)
         && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
@@ -552,8 +648,8 @@ fn edit_field(field: &mut Field<char>, key: KeyEvent, limit: usize) -> Result<()
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_transform(&mut self, action: TransformAction) {
         match self.editor.transform_range(action, self.crypt.width) {
-            Ok(range) => {
-                let mut panel = Panel::new(action, self.crypt.clone(), range);
+            Ok(_) => {
+                let mut panel = Panel::new(action, self.crypt.clone());
                 if action == TransformAction::Value && !panel.settings.source.trim().is_empty() {
                     self.start_transform_preview(&mut panel);
                 }
@@ -563,19 +659,39 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    pub(super) fn crypt_state(&self, panel: &Panel) -> CryptState<'_> {
+        CryptState {
+            progress: self.editor.transform_progress(),
+            output: self.editor.transform_output(),
+            read_only: self.editor.is_read_only(),
+            registers: self.editor.transform_registers(),
+            start_line: self.editor.transform_start_line(&panel.source()),
+        }
+    }
+
     fn start_transform_preview(&mut self, panel: &mut Panel) {
         self.crypt = panel.retain_settings();
         panel.diagnostic = None;
-        let result = panel.range(self.editor.document().len()).and_then(|range| {
-            let program = TransformProgram::parse(&panel.settings.source)?;
-            self.editor.start_transform(
-                panel.action,
-                range,
-                program,
-                panel.settings.width,
-                panel.settings.direction,
-            )
-        });
+        panel.preview = None;
+        let result = self
+            .editor
+            .transform_range(panel.action, panel.settings.width)
+            .and_then(|range| {
+                let range = range.unwrap_or(FileRange {
+                    offset: FileOffset::new(0),
+                    len: 0,
+                });
+                let program = TransformProgram::parse(&panel.settings.source)?;
+                self.editor.start_transform(
+                    panel.action,
+                    range,
+                    program,
+                    panel.settings.width,
+                    panel.settings.direction,
+                )?;
+                panel.preview = Some(range);
+                Ok(())
+            });
         match result {
             Ok(()) => panel.page = Page::Running,
             Err(Error::Transform(error)) => panel.program_failed(error),
@@ -595,11 +711,10 @@ impl<S: ByteSource> Ui<S> {
         };
         let bindings = panel.bindings();
         if let Some(binding) = modal_keys::action(bindings, key) {
-            if let Ok(shortcut) = binding {
-                self.transform_shortcut(&mut panel, shortcut);
-                if matches!(shortcut, Shortcut::Done) {
-                    return UiAction::Continue;
-                }
+            if let Ok(shortcut) = binding
+                && self.transform_shortcut(&mut panel, shortcut)
+            {
+                return UiAction::Continue;
             }
             self.dialog = Some(Dialog::Crypt(panel));
             return UiAction::Continue;
@@ -608,32 +723,22 @@ impl<S: ByteSource> Ui<S> {
         let plain = key.modifiers == KeyModifiers::NONE;
         let mut action = UiAction::Continue;
         match &mut panel.page {
-            Page::Draft { focus } => {
-                let focus = *focus;
+            Page::Draft => {
                 if cancel {
                     self.crypt = panel.retain_settings();
                     return action;
                 }
                 panel.error = None;
-                match key.code {
-                    KeyCode::Tab if plain && panel.action != TransformAction::Settings => {
-                        let focus = match focus {
-                            Focus::Program => Focus::Offset,
-                            Focus::Offset => Focus::Length,
-                            Focus::Length => Focus::Program,
-                        };
-                        panel.page = Page::Draft { focus };
-                    }
-                    _ => {
-                        let result = match focus {
-                            Focus::Program => edit_program(&mut panel.program, key),
-                            _ => edit_field(panel.field(focus), key, 24),
-                        };
-                        if let Err(error) = result {
-                            panel.file_failed(error);
-                        }
-                        panel.discard_stale_diagnostic();
-                    }
+                panel.list_key(key);
+            }
+            Page::Instruction { .. } => {
+                panel.error = None;
+                if cancel {
+                    panel.draft();
+                } else if key.code == KeyCode::Enter && plain {
+                    panel.store_instruction();
+                } else {
+                    panel.edit_instruction(key);
                 }
             }
             Page::Preview => {
@@ -665,9 +770,7 @@ impl<S: ByteSource> Ui<S> {
                     panel.page = if operation == FileOperation::Export {
                         Page::Preview
                     } else {
-                        Page::Draft {
-                            focus: Focus::Program,
-                        }
+                        Page::Draft
                     };
                     panel.error = None;
                 } else if key.code == KeyCode::Enter && plain {
@@ -691,7 +794,8 @@ impl<S: ByteSource> Ui<S> {
         action
     }
 
-    fn transform_shortcut(&mut self, panel: &mut Panel, shortcut: Shortcut) {
+    /// Run a function key of the window. Return whether the window closed.
+    fn transform_shortcut(&mut self, panel: &mut Panel, shortcut: Shortcut) -> bool {
         if !matches!(shortcut, Shortcut::Help) {
             panel.error = None;
         }
@@ -704,13 +808,6 @@ impl<S: ByteSource> Ui<S> {
                     .unwrap_or_default();
                 panel.settings.width =
                     TransformWidth::ALL[(current + 1) % TransformWidth::ALL.len()];
-                if panel.action == TransformAction::Value && panel.default_length {
-                    panel.length.set(
-                        format!("{:X}", panel.settings.width.bytes())
-                            .chars()
-                            .collect(),
-                    );
-                }
             }
             Shortcut::Direction => {
                 panel.diagnostic = None;
@@ -718,7 +815,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Shortcut::Clear => {
                 panel.diagnostic = None;
-                panel.program.set(Vec::new());
+                panel.set_source("");
                 self.editor.reset_transform();
             }
             Shortcut::ClearRegisters => {
@@ -726,9 +823,14 @@ impl<S: ByteSource> Ui<S> {
                 self.editor.clear_transform_registers();
             }
             Shortcut::GoError => panel.focus_error(),
-            Shortcut::Preview => self.start_transform_preview(panel),
-            Shortcut::Done => self.crypt = panel.retain_settings(),
-            Shortcut::Store => match TransformProgram::parse(&panel.program.text()) {
+            Shortcut::Exit if panel.action == TransformAction::Block => {
+                self.start_transform_preview(panel);
+            }
+            Shortcut::Exit => {
+                self.crypt = panel.retain_settings();
+                return true;
+            }
+            Shortcut::Store => match TransformProgram::parse(&panel.source()) {
                 Ok(_) => panel.file(FileOperation::Store),
                 Err(error) => panel.program_failed(error),
             },
@@ -738,6 +840,7 @@ impl<S: ByteSource> Ui<S> {
                 panel.help = Some(Help::new(panel.help_topic()).with_bindings(panel.bindings()));
             }
         }
+        false
     }
 
     pub(super) fn report_transform_progress(&mut self, result: Result<bool, SaveError>) {
@@ -772,15 +875,8 @@ impl Ui<FileSource> {
         match result {
             Ok(settings) => {
                 panel.diagnostic = None;
-                panel.program.set(settings.source.chars().collect());
+                panel.set_source(&settings.source);
                 panel.settings = settings;
-                if panel.action == TransformAction::Value && panel.default_length {
-                    panel.length.set(
-                        format!("{:X}", panel.settings.width.bytes())
-                            .chars()
-                            .collect(),
-                    );
-                }
                 panel.draft();
                 panel.error = None;
                 self.crypt = panel.retain_settings();
@@ -812,9 +908,7 @@ impl Ui<FileSource> {
                 panel.page = if operation == FileOperation::Export {
                     Page::Preview
                 } else {
-                    Page::Draft {
-                        focus: Focus::Program,
-                    }
+                    Page::Draft
                 };
                 panel.error = Some(
                     if operation == FileOperation::Export {

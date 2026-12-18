@@ -179,12 +179,7 @@ impl TransformError {
     /// Return the zero-based source line for this diagnostic in the original program.
     #[must_use]
     pub fn source_line(&self, source: &str) -> Option<usize> {
-        source
-            .lines()
-            .enumerate()
-            .filter(|(_, line)| !instruction_text(line).is_empty())
-            .nth(self.line?.checked_sub(1)?)
-            .map(|(index, _)| index)
+        instruction_line(source, self.line?.checked_sub(1)?)
     }
 
     fn at_line(mut self, line: usize) -> Self {
@@ -423,6 +418,18 @@ impl Instruction {
         }
         Ok(Self::Binary(binary, left, right))
     }
+}
+
+/// Return the zero-based source line of the zero-based instruction `index`.
+/// Blank lines and comments hold no instruction.
+#[must_use]
+pub fn instruction_line(source: &str, index: usize) -> Option<usize> {
+    source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !instruction_text(line).is_empty())
+        .nth(index)
+        .map(|(line, _)| line)
 }
 
 /// Parsed Crypt code. Instruction operands can only access the virtual register file.

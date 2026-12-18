@@ -419,16 +419,23 @@ Update.
 
 ### FK-24
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In edit press F7 or Ctrl+F7, or with a block press Alt+F3. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`crypt_window_matches_hiew_geometry`](../crates/hiewbie/src/terminal/tests.rs)). In edit press F7 or Ctrl+F7, or with a block press Alt+F3. HIEW
 opens the Crypt window at 3,10 60×19, titled with the unit and direction, and
-labels F7 `Exit`. Hiewbie opens a window at 5,4 72×15 titled Crypt, CrySet or
-CryBlk and labels F7 `Prevw` or `Done`.
+labels F7 `Exit`. Hiewbie opened a window at 5,4 72×15 titled Crypt, CrySet or
+CryBlk and labeled F7 `Prevw` or `Done`. It now draws the HIEW window with the
+numbered program, the register column and the instruction field. The offset
+and length fields are gone; mark a block for another range. F7 `Exit` keeps the
+program; in CryBlk it opens the preview, and Enter there stages the bytes that
+HIEW writes at once. HIEW's F11 `Trace` and the Plus and Minus keys that move
+the start line are missing; [#937](https://github.com/stokaro/hiewbie/issues/937)
+tracks them.
 
 ### FK-25
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In edit, press F8 the first time or Ctrl+F8. HIEW opens the XOR
-string window at 10,5 70×5 with the caption centered. Hiewbie draws it at
-10,4 71×5 with the caption at the left.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`xor_string_window_matches_hiew_geometry`](../crates/hiewbie/src/terminal/tests.rs)). In edit, press F8 the first time or Ctrl+F8. HIEW opens the XOR
+string window at 10,5 70×5 with the caption centered. Hiewbie drew it at
+10,4 71×5 with the caption at the left. The F1 slot is now blank as in HIEW;
+Ctrl+G still opens Help.
 
 ### FK-26
 

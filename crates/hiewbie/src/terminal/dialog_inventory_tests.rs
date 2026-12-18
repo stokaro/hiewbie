@@ -1008,8 +1008,13 @@ fn crypt(output: &mut String) {
     assert!(matches!(app.dialog, Some(Dialog::Crypt(_))));
     app.paste("XOR AL,55");
     observe(output, &mut app, "Crypt program", "H14", 1);
+    key(&mut app, KeyCode::Enter);
+    observe(output, &mut app, "Crypt instruction", "H14", 1);
+    key(&mut app, KeyCode::Esc);
 
     key(&mut app, KeyCode::F(7));
+    assert!(app.dialog.is_none());
+    app.open_transform(TransformAction::Value);
     let finished = app.editor.advance_transform().unwrap();
     assert!(finished);
     app.report_transform_progress(Ok(finished));

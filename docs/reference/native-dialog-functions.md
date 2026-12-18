@@ -81,7 +81,8 @@ The labels remain visible in those measured states.
 | Strings store prefilled path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings store history | H10, H22 | Empty binding table |
 | Save screen | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
-| Crypt program | H14 | `F1` / `Ctrl+G` Help<br>`F2` Size<br>`F3` Direct<br>`F4` Clear<br>`F5` ClrReg<br>`F6` GoErr **Unavailable** (No instruction error for the current draft)<br>`F7` Prevw<br>`F9` Store<br>`F10` Load |
+| Crypt program | H14 | `F1` / `Ctrl+G` Help<br>`F2` Size<br>`F3` Direct<br>`F4` Clear<br>`F5` ClrReg<br>`F6` GoErr **Unavailable** (No instruction error for the current draft)<br>`F7` Exit<br>`F9` Store<br>`F10` Load |
+| Crypt instruction | H14 | `F1` / `Ctrl+G` Help |
 | Crypt preview | H14 | `F1` / `Ctrl+G` Help<br>`F9` Export |
 | Crypt export path | H14 | `F1` / `Ctrl+G` Help |
 | Files at startup | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis **Unavailable** (Open a file before using History)<br>`F10` Filter<br>`F12` **Unlabeled** |

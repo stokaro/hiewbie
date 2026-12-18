@@ -3325,6 +3325,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Annotations(panel)) => panel.has_caret(),
             Some(Dialog::NameTransfer(panel)) => panel.has_caret(),
             Some(Dialog::BytePattern(input)) => input.has_caret(),
+            Some(Dialog::Crypt(panel)) => panel.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::TextPatch(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Base(base)) => base.has_caret(),

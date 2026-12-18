@@ -362,3 +362,50 @@ fn edit_crypt_resumes_the_same_loop_after_committing_one_unit() {
     }
     assert_eq!(contents(&mut editor), [1, 1, 1, 9]);
 }
+
+#[test]
+fn applied_crypt_reports_its_registers_and_the_next_start_line() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(vec![0; 4])), false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let source = "; counter\nADD BL,1\n\nMOV AL,BL\nLOOP 2";
+    assert_eq!(editor.transform_registers(), [0; 16]);
+    assert_eq!(editor.transform_start_line(source), 1);
+    assert_eq!(editor.transform_start_line(""), 0);
+    let width = TransformWidth::Byte;
+    let program = TransformProgram::parse(source).unwrap();
+    for _ in 0..2 {
+        let range = editor
+            .transform_range(TransformAction::Value, width)
+            .unwrap()
+            .unwrap();
+        editor
+            .start_transform(
+                TransformAction::Value,
+                range,
+                program.clone(),
+                width,
+                TransformDirection::Forward,
+            )
+            .unwrap();
+        assert!(editor.advance_transform().unwrap());
+        editor.apply_transform().unwrap();
+    }
+    let mut registers = [0; 16];
+    // The first run adds 1 to BL; the second resumes at MOV AL,BL.
+    registers[0] = 1;
+    registers[3] = 1;
+    assert_eq!(editor.transform_registers(), registers);
+    assert_eq!(editor.transform_start_line(source), 3);
+    // Comments do not change the program, another instruction does.
+    assert_eq!(
+        editor.transform_start_line("ADD BL,1\nMOV AL,BL\nLOOP 2"),
+        1
+    );
+    assert_eq!(
+        editor.transform_start_line("ADD BL,2\nMOV AL,BL\nLOOP 2"),
+        0
+    );
+    editor.reset_transform();
+    assert_eq!(editor.transform_registers(), [0; 16]);
+    assert_eq!(editor.transform_start_line(source), 1);
+}

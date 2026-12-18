@@ -483,13 +483,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Crypt(panel)) = &self.dialog {
-            panel.render(
-                frame,
-                area,
-                self.editor.transform_progress(),
-                self.editor.transform_output(),
-                self.editor.is_read_only(),
-            );
+            panel.render(frame, area, &self.crypt_state(panel));
             return;
         }
         if let Some(Dialog::Strings(browser)) = &mut self.dialog {
@@ -1060,13 +1054,7 @@ impl<S: ByteSource> Ui<S> {
                 },
                 &self.fill_history,
             ),
-            Some(Dialog::Crypt(panel)) => panel.render(
-                frame,
-                area,
-                self.editor.transform_progress(),
-                self.editor.transform_output(),
-                self.editor.is_read_only(),
-            ),
+            Some(Dialog::Crypt(panel)) => panel.render(frame, area, &self.crypt_state(panel)),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
             Some(Dialog::SearchMiss(_)) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::OtherMiss(_)) => render_search_notice(frame, area, "None"),

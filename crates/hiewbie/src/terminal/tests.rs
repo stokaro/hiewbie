@@ -3903,7 +3903,8 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
     key(&mut ui, KeyCode::Char('4'));
     ui.key(other);
     assert_eq!(ui.pending_nibble, Some(4));
-    assert!(screen(&mut ui, 80, 25).contains("CrySet"));
+    assert!(screen(&mut ui, 80, 25).contains("[ Byte/Forward ]"));
+    assert!(matches!(ui.dialog, Some(Dialog::Crypt(_))));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.pending_nibble, Some(4));
     ui.key(direct);
@@ -3995,7 +3996,7 @@ fn crypt_help_runs_the_same_actions_as_its_footer() {
         (1, 3, "Direct"),
         (2, 4, "Clear"),
         (3, 5, "ClrReg"),
-        (5, 7, "Done"),
+        (5, 7, "Exit"),
         (6, 9, "Store"),
         (7, 10, "Load"),
     ] {
@@ -4047,9 +4048,9 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
         assert_eq!(limit, MAX_TRANSFORM_SOURCE);
         Ok("XOR AL,55\r\nLOOP 1".into())
     }));
-    key(&mut ui, KeyCode::Tab);
     let draft = screen(&mut ui, 80, 25);
-    assert!(draft.contains("  2  LOOP 1"));
+    assert!(draft.contains("  2 LOOP 1"));
+    assert!(!ui.has_input_caret());
     ui.update_held_modifiers(KeyModifiers::CONTROL, true);
     let modified = screen(&mut ui, 80, 25);
     assert!(!modified.lines().last().unwrap().contains("2Size"));
@@ -4061,15 +4062,31 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
     assert!(!ui.clipboard_key(clipboard, |_| panic!("Help may not access the clipboard")));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(screen(&mut ui, 80, 25), draft);
-    key(&mut ui, KeyCode::Char('0'));
-    let edited_draft = screen(&mut ui, 80, 25);
-    assert!(edited_draft.contains("Offset (hex)  00"));
 
+    // A typed character opens the instruction field; Help keeps its text.
+    key(&mut ui, KeyCode::Char('0'));
+    assert!(ui.has_input_caret());
+    let field = screen(&mut ui, 80, 25);
+    assert!(field.contains("║ 0░"), "{field}");
+    key(&mut ui, KeyCode::F(1));
+    assert!(screen(&mut ui, 80, 25).contains("[Crypt instruction]"));
+    assert!(!ui.has_input_caret());
+    ui.paste("1");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), field);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), draft);
+
+    // F7 Exit keeps the program; F7 in edit then previews the unit at the cursor.
     key(&mut ui, KeyCode::F(1));
     for _ in 0..5 {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.crypt.source, "XOR AL,55\nLOOP 1");
+    assert_eq!(bytes(&mut ui), fixture);
+    key(&mut ui, KeyCode::F(7));
     let finished = ui.editor.advance_transform().unwrap();
     assert!(finished);
     ui.report_transform_progress(Ok(finished));
@@ -4107,33 +4124,339 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
 }
 
 #[test]
-fn crypt_range_rejection_does_not_detach_length_from_value_width() {
+fn crypt_window_edits_program_lines_as_hiew() {
     use hiewbie_core::TransformAction;
 
-    let fixture = [0x00, 0x55, 0xAA, 0xFF];
+    let fixture = [0x00, 0x55];
     let mut ui = ui(&fixture);
     key(&mut ui, KeyCode::F(3));
-    ui.open_transform(TransformAction::Value);
-    key(&mut ui, KeyCode::Tab);
-    ui.paste("界");
-    let rejected_offset = screen(&mut ui, 80, 25);
-    assert!(rejected_offset.contains("Paste requires ASCII"));
-    assert!(!rejected_offset.contains('界'));
-    assert!(rejected_offset.contains("Offset (hex)  0"));
+    ui.open_transform(TransformAction::Settings);
+    // Typing opens the field; Enter stores the line and edits the next one.
+    type_text(&mut ui, "mov bl,1");
+    key(&mut ui, KeyCode::Enter);
+    let next = screen(&mut ui, 80, 25);
+    assert!(next.contains("  1→mov bl,1"), "{next}");
+    assert!(next.contains("║ ░░░"), "{next}");
+    type_text(&mut ui, "loop 1");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.has_input_caret());
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains("  1→mov bl,1"), "{list}");
+    assert!(list.contains("  2 loop 1"), "{list}");
+    assert!(list.contains("  3   "), "{list}");
 
-    key(&mut ui, KeyCode::Tab);
-    ui.paste(&"1".repeat(24));
-    let rejected_length = screen(&mut ui, 80, 25);
-    assert!(rejected_length.contains("Input limit reached"));
-    assert!(rejected_length.contains("Length (hex)  1"));
-    key(&mut ui, KeyCode::F(2));
-    assert!(screen(&mut ui, 80, 25).contains("Length (hex)  2"));
+    // Enter edits the selected line in place.
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("║ mov bl,1░"));
+    key(&mut ui, KeyCode::Backspace);
+    type_text(&mut ui, "2");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("║ loop 1░"));
+    key(&mut ui, KeyCode::Esc);
 
-    ui.paste("0");
-    key(&mut ui, KeyCode::F(2));
-    assert!(screen(&mut ui, 80, 25).contains("Length (hex)  20"));
+    // Insert adds a line after the selected one; Delete removes it.
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Insert);
+    type_text(&mut ui, "add al,bl");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(
+        ui.crypt.source.as_str(),
+        "",
+        "the window keeps its draft until it closes"
+    );
+    let inserted = screen(&mut ui, 80, 25);
+    assert!(inserted.contains("  1→mov bl,2"), "{inserted}");
+    assert!(inserted.contains("  2 add al,bl"), "{inserted}");
+    assert!(inserted.contains("  3 loop 1"), "{inserted}");
+    key(&mut ui, KeyCode::Delete);
+    let deleted = screen(&mut ui, 80, 25);
+    assert!(deleted.contains("  2 loop 1"), "{deleted}");
+    assert!(!deleted.contains("add al,bl"));
+
+    // Pasted lines go before the selection; the field takes one line only.
+    key(&mut ui, KeyCode::End);
+    ui.paste("; one\r\n; two");
+    assert!(screen(&mut ui, 80, 25).contains("  4 ; two"));
+    key(&mut ui, KeyCode::Enter);
+    ui.paste("a\nb");
+    let rejected = screen(&mut ui, 80, 25);
+    assert!(
+        rejected.contains("Paste one Crypt instruction at a time"),
+        "{rejected}"
+    );
+    assert!(rejected.contains("║ ░░░"), "{rejected}");
+    key(&mut ui, KeyCode::Esc);
+    // Plus and Minus do not open the field.
+    key(&mut ui, KeyCode::Char('+'));
+    key(&mut ui, KeyCode::Char('-'));
+    assert!(!ui.has_input_caret());
+
+    key(&mut ui, KeyCode::F(7));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.crypt.source, "mov bl,2\nloop 1\n; one\n; two");
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
+}
+
+/// The text of the cells `x0..=x1` on row `y`.
+fn cell_text(cells: &ratatui::buffer::Buffer, x0: u16, x1: u16, y: u16) -> String {
+    (x0..=x1).map(|x| cells[(x, y)].symbol()).collect()
+}
+
+/// HIEW 8.63 draws Crypt, CrySet and CryBlk in one window: the frame is at
+/// 3,10 60×19 on 80×25 and at 3,20 60×29 on 100×35.
+#[test]
+fn crypt_window_matches_hiew_geometry() {
+    use hiewbie_core::TransformAction;
+
+    let panel = (Color::Black, Color::Gray);
+    let selected = (Color::White, Color::Cyan);
+    let colors = |cells: &ratatui::buffer::Buffer, x: u16, y: u16| {
+        let cell = &cells[(x, y)];
+        (cell.fg, cell.bg)
+    };
+    for (width, height, x) in [(80, 25, 10), (100, 35, 20)] {
+        let bottom = height - 4;
+        let mut windows = Vec::new();
+        for action in [
+            TransformAction::Value,
+            TransformAction::Settings,
+            TransformAction::Block,
+        ] {
+            let mut ui = ui(&[0x4C; 64]);
+            if action == TransformAction::Block {
+                ui.dispatch(Command::SelectFileBlock(FileRange {
+                    offset: FileOffset::new(0),
+                    len: 4,
+                }));
+                alt(&mut ui, KeyCode::F(3));
+            } else {
+                key(&mut ui, KeyCode::F(3));
+                if action == TransformAction::Value {
+                    key(&mut ui, KeyCode::F(7));
+                } else {
+                    control(&mut ui, KeyCode::F(7));
+                }
+            }
+            assert!(matches!(ui.dialog, Some(Dialog::Crypt(_))));
+            assert!(!ui.has_input_caret());
+            let cells = screen_cells(&mut ui, width, height);
+            windows.push(
+                (2..height - 1)
+                    .map(|y| cell_text(&cells, x - 2, x + 63, y))
+                    .collect::<Vec<_>>(),
+            );
+            if action != TransformAction::Value {
+                continue;
+            }
+            assert_eq!(
+                cell_text(&cells, x - 2, x + 61, 2),
+                format!("{}[x]", " ".repeat(61))
+            );
+            assert_eq!(colors(&cells, x + 59, 2), (Color::DarkGray, Color::Gray));
+            assert_eq!(
+                cell_text(&cells, x, x + 59, 3),
+                format!("╔══[ Byte/Forward ]{}╗", "═".repeat(40))
+            );
+            assert_eq!(
+                cell_text(&cells, x, x + 59, 4),
+                format!("║  1→{}│ rax=00000000`00000000 ║", " ".repeat(30))
+            );
+            for (row, name) in [(5, "rbx"), (11, "rsp"), (12, "r8 "), (19, "r15")] {
+                assert_eq!(
+                    cell_text(&cells, x, x + 59, row),
+                    format!("║{}│ {name}=00000000`00000000 ║", " ".repeat(34))
+                );
+            }
+            for row in 20..bottom {
+                assert_eq!(
+                    cell_text(&cells, x, x + 59, row),
+                    format!("║{}│{}║", " ".repeat(34), " ".repeat(23))
+                );
+            }
+            assert_eq!(
+                cell_text(&cells, x, x + 59, bottom),
+                format!("╚{}╝", "═".repeat(58))
+            );
+            assert_eq!(colors(&cells, x - 2, 2), panel);
+            assert_eq!(colors(&cells, x + 61, bottom + 1), panel);
+            assert_eq!(colors(&cells, x + 1, 4), panel);
+            for column in x + 2..=x + 34 {
+                assert_eq!(colors(&cells, column, 4), selected);
+            }
+            assert_eq!(colors(&cells, x + 35, 4), panel);
+            for (column, row) in [(x + 62, 3), (x + 63, bottom + 1), (x, bottom + 2)] {
+                assert_eq!(cells[(column, row)].bg, Color::Black);
+            }
+            assert_ne!(cells[(x - 1, bottom + 2)].bg, Color::Black);
+            let footer = cell_text(&cells, 0, width - 1, height - 1);
+            if width == 80 {
+                assert_eq!(
+                    footer,
+                    " 1Help   2Size   3Direct 4Clear  5ClrReg 6GoErr  7Exit   8       9Store 10Load  "
+                );
+                // GoErr waits for an error; the other labels are available.
+                assert_eq!(colors(&cells, 42, 24), (Color::Gray, Color::Cyan));
+                assert_eq!(colors(&cells, 50, 24), (Color::Black, Color::Cyan));
+                assert_eq!(colors(&cells, 66, 24), (Color::Black, Color::Cyan));
+            } else {
+                assert!(footer.contains("7Exit"), "{footer}");
+                assert!(footer.contains("10Load"), "{footer}");
+                assert!(footer.contains("11"), "{footer}");
+            }
+
+            // The instruction field: a 34×3 frame centered on the screen.
+            key(&mut ui, KeyCode::Char('x'));
+            assert!(ui.has_input_caret());
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let cells = terminal.backend().buffer().clone();
+            let (field_x, field_y) = ((width - 38) / 2 + 2, (height - 5) / 2 + 1);
+            assert_eq!(
+                cell_text(&cells, field_x + 33, field_x + 35, field_y - 1),
+                "[x]"
+            );
+            assert_eq!(
+                cell_text(&cells, field_x, field_x + 33, field_y),
+                format!("╔{}╗", "═".repeat(32))
+            );
+            assert_eq!(
+                cell_text(&cells, field_x, field_x + 33, field_y + 1),
+                format!("║ x{} ║", "░".repeat(29))
+            );
+            for column in field_x + 2..field_x + 32 {
+                assert_eq!(colors(&cells, column, field_y + 1), selected);
+            }
+            assert_eq!(
+                terminal.get_cursor_position().unwrap(),
+                (field_x + 3, field_y + 1).into()
+            );
+            // The field shadow hides the register text under it.
+            assert_eq!(
+                colors(&cells, field_x + 36, field_y),
+                (Color::Black, Color::Black)
+            );
+            if width == 80 {
+                assert_eq!(
+                    cell_text(&cells, 0, 79, 24),
+                    " 1Help   2       3       4       5       6       7       8       9      10      "
+                );
+            }
+        }
+        assert!(windows.windows(2).all(|pair| pair[0] == pair[1]));
+    }
+}
+
+#[test]
+fn crypt_window_title_follows_the_unit_and_direction() {
+    use hiewbie_core::TransformAction;
+
+    let mut ui = ui(&[0; 16]);
+    key(&mut ui, KeyCode::F(3));
+    ui.open_transform(TransformAction::Settings);
+    for (keys, title) in [
+        (&[][..], "╔══[ Byte/Forward ]═"),
+        (&[KeyCode::F(2)][..], "╔══[ Word/Forward ]═"),
+        (&[KeyCode::F(2)][..], "╔══[Dword/Forward ]═"),
+        (&[KeyCode::F(2)][..], "╔══[Qword/Forward ]═"),
+        (&[KeyCode::F(2), KeyCode::F(3)][..], "╔══[ Byte/Backward]═"),
+    ] {
+        for code in keys {
+            key(&mut ui, *code);
+        }
+        let frame = screen(&mut ui, 80, 25);
+        assert!(frame.lines().nth(3).unwrap().contains(title), "{frame}");
+    }
+}
+
+/// HIEW 8.63 runs `xor al,55` once per F7 in Hex edit: 4C 69 becomes 19 69,
+/// then 19 3C, and the cursor moves one byte each time.
+#[test]
+fn crypt_exit_keeps_the_program_and_edit_f7_applies_it_at_the_cursor() {
+    let original = [0x4C, 0x69, 0x6E, 0x65];
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "xor al,55");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.crypt.source, "");
+    key(&mut ui, KeyCode::F(7));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.crypt.source, "xor al,55");
+    assert_unchanged_editing(&mut ui, &original);
+
+    for (expected, cursor) in [([0x19, 0x69, 0x6E, 0x65], 1), ([0x19, 0x3C, 0x6E, 0x65], 2)] {
+        key(&mut ui, KeyCode::F(7));
+        let finished = ui.editor.advance_transform().unwrap();
+        ui.report_transform_progress(Ok(finished));
+        assert!(screen(&mut ui, 80, 25).contains("Enter Apply"));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(cursor - 1));
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.dialog.is_none());
+        assert_eq!(bytes(&mut ui), expected);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(cursor));
+        assert!(ui.editor.document().is_dirty());
+        assert!(ui.editor.is_editing());
+    }
+    // The registers stay for the next run and the window shows them.
+    key(&mut ui, KeyCode::F(7));
+    let finished = ui.editor.advance_transform().unwrap();
+    ui.report_transform_progress(Ok(finished));
+    key(&mut ui, KeyCode::Esc);
+    let window = screen(&mut ui, 80, 25);
+    assert!(window.contains("  1→xor al,55"), "{window}");
+    assert!(window.contains("│ rax=00000000`0000003C"), "{window}");
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), [0x19, 0x69, 0x6E, 0x65]);
+    key(&mut ui, KeyCode::Esc);
+    assert_unchanged(&mut ui, &original);
+}
+
+/// The document holds `original` while the edit transaction is still open.
+fn assert_unchanged_editing<S: ByteSource>(ui: &mut Ui<S>, original: &[u8]) {
+    assert_eq!(bytes(ui), original);
+    assert!(!ui.editor.document().is_dirty());
+    assert!(ui.editor.is_editing());
+}
+
+/// CryBlk F7 leaves the window as HIEW does and previews the block before the
+/// staged write that HIEW makes at once.
+#[test]
+fn cryblk_exit_previews_the_block_before_staging_it() {
+    let original = [0x00, 0x4C, 0x69, 0x6E, 0xFF];
+    let mut ui = ui(&original);
+    ui.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(1),
+        len: 3,
+    }));
+    alt(&mut ui, KeyCode::F(3));
+    ui.paste("xor al,55");
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(ui.dialog, Some(Dialog::Crypt(_))));
+    let finished = ui.editor.advance_transform().unwrap();
+    ui.report_transform_progress(Ok(finished));
+    let preview = screen(&mut ui, 80, 25);
+    assert!(preview.contains("3 bytes at file offset 0x1"), "{preview}");
+    assert!(preview.contains("+0000  19 3C 3B"), "{preview}");
+    assert_unchanged(&mut ui, &original);
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("  1→xor al,55"));
+    key(&mut ui, KeyCode::F(7));
+    let finished = ui.editor.advance_transform().unwrap();
+    ui.report_transform_progress(Ok(finished));
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(bytes(&mut ui), [0x00, 0x19, 0x3C, 0x3B, 0xFF]);
+    assert!(ui.editor.document().is_dirty());
+    assert_eq!(ui.crypt.source, "xor al,55");
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
 }
 
 #[test]
@@ -4163,7 +4486,10 @@ fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
             key(ui, KeyCode::Char('A'));
             ui.open_transform(TransformAction::Value);
             ui.paste(source);
+            // F7 keeps the program; F7 in edit runs it at the cursor.
             key(ui, KeyCode::F(7));
+            assert!(ui.dialog.is_none());
+            ui.open_transform(TransformAction::Value);
             if runtime {
                 let error = ui.editor.advance_transform().unwrap_err();
                 ui.report_transform_progress(Err(error.into()));
@@ -4173,7 +4499,6 @@ fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
             assert!(failed.contains("Line 2:"), "{failed}");
             key(ui, KeyCode::Up);
             key(ui, KeyCode::Up);
-            key(ui, KeyCode::Tab);
         }
         key(&mut direct, KeyCode::F(6));
         key(&mut via_help, KeyCode::F(1));
@@ -4184,8 +4509,12 @@ fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
         key(&mut via_help, KeyCode::Char(' '));
         assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
         assert!(screen(&mut via_help, 80, 25).contains(diagnostic));
+        key(&mut via_help, KeyCode::Enter);
+        key(&mut via_help, KeyCode::Home);
         key(&mut via_help, KeyCode::Char(';'));
-        assert!(screen(&mut via_help, 80, 25).contains(&format!("4  ;{instruction}")));
+        key(&mut via_help, KeyCode::Enter);
+        key(&mut via_help, KeyCode::Esc);
+        assert!(screen(&mut via_help, 80, 25).contains(&format!("  4 ;{instruction}")));
         key(&mut via_help, KeyCode::F(1));
         for _ in 0..4 {
             key(&mut via_help, KeyCode::Down);
@@ -13360,7 +13689,10 @@ fn xor_pattern_acceptance_and_repeat_preserve_the_mark_and_edit_transaction() {
     assert!(frame.lines().last().unwrap().contains("7Asm"));
     type_text(&mut ui, "QZ");
     assert!(screen(&mut ui, 80, 25).contains("Hex: 51 5A"));
+    let typed = screen(&mut ui, 80, 25);
     key(&mut ui, KeyCode::F(1));
+    assert_eq!(screen(&mut ui, 80, 25), typed);
+    control(&mut ui, KeyCode::Char('g'));
     assert!(screen(&mut ui, 80, 25).contains("[XOR string]"));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Enter);
@@ -13395,6 +13727,95 @@ fn xor_pattern_acceptance_and_repeat_preserve_the_mark_and_edit_transaction() {
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.is_editing());
+}
+
+/// HIEW 8.63 draws the XOR string frame at 10,5 70×5 on 80×25 and at
+/// 15,15 70×5 on 100×35, centers the caption and leaves F1 blank.
+#[test]
+fn xor_string_window_matches_hiew_geometry() {
+    let panel = (Color::Black, Color::Gray);
+    let active = (Color::White, Color::Cyan);
+    for (width, height, x, y) in [(80, 25, 5, 10), (100, 35, 15, 15)] {
+        let mut ui = ui(b"Line 00 abcdefgh");
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, KeyCode::F(8));
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer().clone();
+        let colors = |x: u16, y: u16| (cells[(x, y)].fg, cells[(x, y)].bg);
+        assert_eq!(cell_text(&cells, x + 69, x + 71, y - 1), "[x]");
+        assert_eq!(colors(x + 69, y - 1), (Color::DarkGray, Color::Gray));
+        assert_eq!(
+            cell_text(&cells, x, x + 69, y),
+            format!("╔{0} XOR string {0}╗", "═".repeat(28))
+        );
+        assert_eq!(
+            cell_text(&cells, x, x + 69, y + 1),
+            format!("║ ASCII: {}{}║", "░".repeat(20), " ".repeat(40))
+        );
+        assert_eq!(
+            cell_text(&cells, x, x + 69, y + 2),
+            format!("║{}║", " ".repeat(68))
+        );
+        assert_eq!(
+            cell_text(&cells, x, x + 69, y + 3),
+            format!("║   Hex: {}║", "░".repeat(60))
+        );
+        assert_eq!(
+            cell_text(&cells, x, x + 69, y + 4),
+            format!("╚{}╝", "═".repeat(68))
+        );
+        for column in x + 9..x + 29 {
+            assert_eq!(colors(column, y + 1), active);
+        }
+        assert_eq!(colors(x + 29, y + 1), panel);
+        for column in x + 9..x + 69 {
+            assert_eq!(colors(column, y + 3), panel);
+        }
+        assert_eq!(cells[(x + 72, y)].bg, Color::Black);
+        assert_eq!(cells[(x, y + 6)].bg, Color::Black);
+        assert_eq!(
+            terminal.get_cursor_position().unwrap(),
+            (x + 9, y + 1).into()
+        );
+        let footer = cell_text(&cells, 0, width - 1, height - 1);
+        if width == 80 {
+            assert_eq!(
+                footer,
+                " 1       2       3       4       5       6       7Asm    8       9      10      "
+            );
+            assert_eq!(colors(50, 24), (Color::Black, Color::Cyan));
+        } else {
+            assert!(footer.starts_with(" 1 "), "{footer}");
+            assert!(footer.contains(" 7Asm "), "{footer}");
+            assert!(footer.trim_end().ends_with("12"), "{footer}");
+        }
+        assert_eq!(colors(2, height - 1), (Color::Gray, Color::Cyan));
+    }
+}
+
+/// HIEW 8.63 XORs "QZ" over 4C 69 to 1D 33 and moves the cursor two bytes.
+#[test]
+fn xor_string_applies_at_the_cursor_and_undoes_in_one_step() {
+    let original = [0x4C, 0x69, 0x6E, 0x65];
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(8));
+    type_text(&mut ui, "QZ");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_unchanged_editing(&mut ui, &original);
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(bytes(&mut ui), [0x1D, 0x33, 0x6E, 0x65]);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+    assert!(ui.editor.document().is_dirty());
+    control(&mut ui, KeyCode::F(8));
+    let reopened = screen(&mut ui, 80, 25);
+    assert!(reopened.contains("ASCII: QZ░"), "{reopened}");
+    assert!(reopened.contains("Hex: 51 5A ░"), "{reopened}");
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_unchanged_editing(&mut ui, &original);
 }
 
 #[test]
