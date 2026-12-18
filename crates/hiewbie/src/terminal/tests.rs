@@ -2680,11 +2680,6 @@ fn numeric_prompt_help_and_footer_keep_document_edit_commands_inactive() {
             "[StringEdit]",
             "Set the raw base address",
         ),
-        (
-            PromptKind::Insert,
-            "[Insert bytes]",
-            "Stage an insertion at the cursor",
-        ),
     ] {
         let mut ui = ui(b"ABCD");
         key(&mut ui, KeyCode::F(3));
@@ -2794,7 +2789,7 @@ fn contextual_help_routes_keep_the_same_prompt_and_pending_edit() {
 }
 
 #[test]
-fn resize_confirmation_help_and_unbound_extension_keep_pending_edit_input() {
+fn resize_question_and_unbound_extension_keep_pending_edit_input() {
     let mut ui = ui(b"ABCD");
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "B");
@@ -2804,12 +2799,13 @@ fn resize_confirmation_help_and_unbound_extension_keep_pending_edit_input() {
     assert_eq!(ui.pending_nibble, Some(0xb));
     key(&mut ui, KeyCode::F(10));
     let prompt = screen(&mut ui, 100, 30);
-    assert!(prompt.lines().last().unwrap().contains("Help"));
+    assert!(!prompt.lines().last().unwrap().contains("Help"));
+    // HIEW's question has no Help; only Y, N and Esc answer it (FK-26).
     control(&mut ui, KeyCode::Char('g'));
-    let help = screen(&mut ui, 100, 30);
-    assert!(help.contains("Stage the displayed length change"));
+    assert_eq!(key(&mut ui, KeyCode::F(1)), UiAction::Continue);
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
     assert_eq!(screen(&mut ui, 100, 30), prompt);
+    assert!(ui.active_help().is_none());
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.pending_nibble, Some(0xb));
     assert_eq!(bytes(&mut ui), b"ABCD");
@@ -9893,7 +9889,7 @@ fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
 }
 
 #[test]
-fn ctrl_g_opens_help_in_the_encoding_chooser_and_name_field() {
+fn ctrl_g_opens_help_in_the_encoding_chooser_and_comment_field() {
     use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 
     let fixture = b"\xff\xfeA\0";
@@ -9914,9 +9910,10 @@ fn ctrl_g_opens_help_in_the_encoding_chooser_and_name_field() {
 
     let mut direct = ui(b"ABCD");
     let mut fallback = ui(b"ABCD");
+    // HIEW's name prompt has no Help (FK-13); the comment prompt keeps it.
     for ui in [&mut direct, &mut fallback] {
         ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
-            TextAnnotation::Name,
+            TextAnnotation::Comment,
         )));
         ui.paste("entry");
     }
@@ -9942,8 +9939,10 @@ fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
     let fixture = b"ABCD";
     let paste = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
     let mut ui = ui(fixture);
+    // The comment prompt keeps Help and Domain; HIEW's name prompt has
+    // neither (FK-13).
     ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
-        TextAnnotation::Name,
+        TextAnnotation::Comment,
     )));
     assert!(ui.clipboard_key(paste, |limit| {
         assert_eq!(limit, MAX_ANNOTATION_TEXT);
@@ -11729,7 +11728,7 @@ fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
         key(&mut ui, KeyCode::Right);
     }
     key(&mut ui, KeyCode::F(10));
-    assert!(screen(&mut ui, 80, 25).contains("Shorten to 2h bytes?"));
+    assert!(screen(&mut ui, 80, 25).contains("Truncate file"));
     assert!(!ui.has_input_caret());
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), b"ABCDE");
@@ -11743,14 +11742,14 @@ fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
     key(&mut ui, KeyCode::F(10));
     let confirmation = screen(&mut ui, 80, 25);
     let generation = ui.editor.document().generation();
-    key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[Resize confirmation]"));
-    key(&mut ui, KeyCode::F(9));
-    key(&mut ui, KeyCode::Enter);
-    assert_eq!(screen(&mut ui, 80, 25), confirmation);
+    // Only Y and N answer HIEW's question; F1, F9 and Enter keep it.
+    for code in [KeyCode::F(1), KeyCode::F(9), KeyCode::Enter] {
+        key(&mut ui, code);
+        assert_eq!(screen(&mut ui, 80, 25), confirmation, "{code:?}");
+    }
     assert_eq!(ui.editor.document().generation(), generation);
     assert_eq!(bytes(&mut ui), b"ABXCDE");
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Char('y'));
     assert_eq!(bytes(&mut ui), b"ABX");
     control(&mut ui, KeyCode::Char('z'));
     assert_eq!(bytes(&mut ui), b"ABXCDE");
@@ -11762,7 +11761,7 @@ fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
 
     key(&mut ui, KeyCode::Home);
     ui.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::SHIFT));
-    assert!(screen(&mut ui, 80, 25).contains("Hex count and optional fill byte"));
+    assert!(screen(&mut ui, 80, 25).contains("Insert 1"));
     for character in "2 A5".chars() {
         key(&mut ui, KeyCode::Char(character));
     }
@@ -11775,8 +11774,8 @@ fn structural_prompts_stage_only_confirmed_lengths_and_keep_focus() {
     key(&mut ui, KeyCode::Right);
     key(&mut ui, KeyCode::Char('*'));
     ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::SHIFT));
-    assert!(screen(&mut ui, 80, 25).contains("Delete 2h bytes at 0h?"));
-    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Delete block"));
+    key(&mut ui, KeyCode::Char('Y'));
     assert_eq!(bytes(&mut ui), b"CDE");
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
 }
@@ -12754,6 +12753,8 @@ mod hem_tests;
 
 #[path = "f11_catalog_tests.rs"]
 mod f11_catalog_tests;
+#[path = "fk_prompt_tests.rs"]
+mod fk_prompt_tests;
 #[path = "pixel_view_tests.rs"]
 mod pixel_view_tests;
 
@@ -14341,7 +14342,7 @@ fn mouse_close_uses_escape_for_integer_and_resize_over_pending_edits() {
         let mut ui = ui(b"abcd");
         key(&mut ui, KeyCode::F(3));
         type_text(&mut ui, "5AB");
-        for (command, contains) in [(KeyCode::F(4), "Bit"), (KeyCode::F(10), "Shorten")] {
+        for (command, contains) in [(KeyCode::F(4), "Bit"), (KeyCode::F(10), "Truncate file")] {
             key(&mut ui, command);
             let frame = screen(&mut ui, width, height);
             assert!(frame.contains(contains));

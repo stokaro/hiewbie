@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use hiewbie::file::{ExportFormat, ExportOffset};
+use hiewbie::file::{ExportFormat, ExportOffset, SaveError};
 use hiewbie_core::encoding::EncodingId;
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::strings::StringEncoding;
@@ -18,9 +18,11 @@ use super::field::{History, TextField};
 use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
-    FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_tinted_shadow, row, text_table_surface,
+    FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout, dialog_surface_with_tinted_shadow, row,
+    text_table_surface, visible_tail,
 };
 use super::{AnalysisDialog, Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
+use crate::clipboard::Copied;
 use crate::hiew_xlt::TextTables;
 
 #[derive(Debug, Eq, PartialEq)]
@@ -31,6 +33,8 @@ pub(super) struct BlockExportRequest {
     pub(super) offset: ExportOffset,
     pub(super) replace_existing: bool,
     pub(super) format: ExportFormat,
+    /// HIEW 8.63 copies a printed block to the clipboard for the name `*`.
+    pub(super) clipboard: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,6 +62,8 @@ pub(super) struct BlockWrite {
     pub(super) help: Option<Help>,
     pub(super) resource_origin: Option<Box<AnalysisDialog>>,
     print_view: Option<ViewMode>,
+    /// The working directory, shown in the lower frame of the print prompt.
+    print_directory: String,
 }
 
 #[derive(Clone, Copy)]
@@ -68,10 +74,11 @@ pub(super) enum OutputCommand {
 
 const OUTPUT_HELP: Binding<OutputCommand> = Binding::help_key(OutputCommand::Help);
 const UNICODE_OEM_LABEL: &str = "Unicode OEM/Even";
-const OUTPUT_KEYS: &[Binding<OutputCommand>] = &[
-    OUTPUT_HELP,
-    Binding::new(9, "Files", OutputCommand::Browse).documented("Choose an output file"),
-];
+const OUTPUT_FILES: Binding<OutputCommand> =
+    Binding::new(9, "Files", OutputCommand::Browse).documented("Choose an output file");
+const OUTPUT_KEYS: &[Binding<OutputCommand>] = &[OUTPUT_HELP, OUTPUT_FILES];
+/// HIEW 8.63's print prompt offers only F9 Files.
+const PRINT_KEYS: &[Binding<OutputCommand>] = &[OUTPUT_FILES];
 
 impl BlockWrite {
     pub(super) fn functions(&self) -> &'static [Binding<OutputCommand>] {
@@ -82,6 +89,8 @@ impl BlockWrite {
                 .is_some_and(|(input, _)| input.browsing_history())
         {
             &[]
+        } else if self.print_view.is_some() {
+            if self.confirming { &[] } else { PRINT_KEYS }
         } else if self.focus == BlockField::File && !self.path_only() && !self.confirming {
             OUTPUT_KEYS
         } else {
@@ -137,6 +146,7 @@ impl BlockWrite {
             help: None,
             resource_origin: None,
             print_view: None,
+            print_directory: String::new(),
         }
     }
 
@@ -152,7 +162,14 @@ impl BlockWrite {
     pub(super) fn for_print(range: FileRange, mode: ViewMode) -> Self {
         let mut dialog = Self::new(range, Ok(Arc::default()), None, None);
         dialog.print_view = Some(mode);
+        dialog.print_directory = std::env::current_dir()
+            .map(|directory| escaped_text(&directory.to_string_lossy()))
+            .unwrap_or_default();
         dialog
+    }
+
+    pub(super) fn is_print_prompt(&self) -> bool {
+        self.print_view.is_some()
     }
 
     fn path_only(&self) -> bool {
@@ -233,12 +250,12 @@ impl BlockWrite {
         area: Rect,
         histories: &[History<String>; 2],
     ) {
+        if self.print_view.is_some() {
+            self.render_print_prompt(frame, area, &histories[0]);
+            return;
+        }
         if self.path_only() {
-            let title = match self.print_view {
-                Some(ViewMode::Code) => " Print Decode block ",
-                Some(_) => " Print Hex block ",
-                None => " Store resource ",
-            };
+            let title = " Store resource ";
             let surface = dialog_surface_with_tinted_shadow(
                 frame,
                 area,
@@ -396,11 +413,58 @@ impl BlockWrite {
         }
     }
 
+    /// HIEW 8.63's one-line print prompt: a 66 by 3 frame titled with the
+    /// clipboard choice, the working directory in its lower frame, a shaded
+    /// 62-cell field and a dimmed shadow.
+    fn render_print_prompt(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        history: &History<String>,
+    ) {
+        let surface = dialog_surface_layout(
+            frame,
+            area,
+            70,
+            5,
+            Line::from(" Enter filename, '*' = save to clipboard ").centered(),
+            PANEL,
+        );
+        let content = surface.content;
+        self.pointer.frame(Rect::default(), 0, 0, surface.close);
+        if content.height > 0 {
+            self.file.render(
+                frame,
+                row(content, 0).inner(Margin::new(1, 0)),
+                !self.confirming && !self.picking_output,
+                true,
+            );
+            if content.bottom() < area.bottom() {
+                // Centered like HIEW: the odd cell goes to the right.
+                let directory = visible_tail(&self.print_directory, content.width);
+                let width = Line::raw(directory).width() as u16;
+                let inset = (content.width - width) / 2;
+                frame.render_widget(
+                    Paragraph::new(directory).style(PANEL),
+                    Rect::new(content.x + inset, content.bottom(), width, 1),
+                );
+            }
+        }
+        if let Some(message) = self.message.as_deref() {
+            frame.render_widget(
+                Paragraph::new(message).style(PANEL),
+                row(area, area.height.saturating_sub(1)),
+            );
+        }
+        self.file.render_history(frame, area, history);
+    }
+
     fn request(&self) -> Result<BlockExportRequest, String> {
         if self.file.is_empty() {
             return Err("Enter an output file path".into());
         }
         Ok(BlockExportRequest {
+            clipboard: self.print_view.is_some() && self.file.text() == "*",
             range: self.range,
             resource: self.resource_origin.is_some(),
             path: PathBuf::from(self.file.text()),
@@ -516,8 +580,6 @@ impl<S: ByteSource> Ui<S> {
                 Ok(OutputCommand::Help) => {
                     let topic = if dialog.confirming {
                         HelpTopic::BlockWriteReplace
-                    } else if dialog.print_view.is_some() {
-                        HelpTopic::PrintBlock
                     } else if dialog.choosing_table() {
                         HelpTopic::BlockWriteFormat
                     } else {
@@ -644,6 +706,23 @@ impl<S: ByteSource> Ui<S> {
             dialog.offset.remember(&mut self.block_write_histories[1]);
         }
         self.notice(format!("Exported {bytes} block bytes"));
+    }
+
+    /// Close the print prompt after `*` put the printed block on the clipboard.
+    pub(super) fn report_block_copy(&mut self, copied: Result<Copied, SaveError>) {
+        match copied {
+            Ok(copied) => {
+                self.export_in_progress = false;
+                if let Some(Dialog::BlockWrite(dialog)) = self.dialog.take() {
+                    dialog.file.remember(&mut self.block_write_histories[0]);
+                }
+                self.notice(match copied {
+                    Copied::Clipboard => "Block copied to the clipboard",
+                    Copied::Terminal => "Block sent to the terminal's clipboard",
+                });
+            }
+            Err(error) => self.report_export_failure(error.to_string()),
+        }
     }
 
     pub(super) fn report_export_failure(&mut self, error: impl AsRef<str>) {

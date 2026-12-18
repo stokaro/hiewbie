@@ -435,12 +435,14 @@ digit reaches EOF. Typing there appends one byte. A first hex digit initially
 supplies a zero low digit, and editing that low digit is a separate undoable
 change. In Hex, Tab keeps an appended byte and switches input columns at its
 address. F9 preserves EOF in Hex and uses saved bytes as the next edit source.
-In Hex and Code, Shift+F3 prompts for a hexadecimal
-count and an optional two-digit fill byte, which defaults to `00`. Shift+F2
-confirms deletion of a fixed block. F10 in edit mode confirms truncation at the
-cursor. Enter in either confirmation stages one undoable edit. Esc cancels the
-dialog or discards staged edits when back in edit mode. F9 saves all pending
-changes. The original prompt layouts still require a paired runtime check.
+In Hex and Code, Shift+F3 opens HIEW's one-line Insert prompt for a
+hexadecimal count. It offers 1, and the first character replaces it. An
+optional two-digit fill byte may follow the count; it defaults to `00`.
+Shift+F2 asks `Delete block` for a fixed block, and F10 in edit mode asks
+`Truncate file` at the cursor, both in HIEW's Yes or No window. Y stages one
+undoable edit, N or Esc closes the question, and other keys keep it. None of
+these windows has Help, as in HIEW. Esc cancels the prompt or discards staged
+edits when back in edit mode. F9 saves all pending changes.
 
 ### XOR at the cursor
 
@@ -1917,9 +1919,13 @@ or Decode view to a separate file. Hex prints physical offsets, 16-byte rows,
 and the printable ASCII cells. Decode prints one instruction per row using the
 active decoder and physical file offsets. A selected tail that ends inside an
 instruction prints only the selected bytes and labels the partial instruction.
-Both formats use CRLF. Enter accepts the output path. Confirming an existing
-file replaces the whole output. The original source and its modification time
-are preserved. Esc cancels before publication.
+Both formats use CRLF. The prompt follows HIEW: its lower frame shows the
+working directory, against which a relative path resolves, and F9 Files
+chooses an output file. Enter accepts the output path. Confirming an existing
+file replaces the whole output. The name `*` puts the printed text on the
+clipboard instead, up to 16 MiB, as the prompt's title says. The original
+source and its modification time are preserved. Esc cancels before
+publication.
 
 Ctrl+F2 GetBlk in Hex or Decode view imports a range from a distinct
 regular file. Enter accepts the source path, absolute hexadecimal offset,
@@ -1960,8 +1966,11 @@ F2 in Names or Ctrl+F10 writes the
 [revision-bound annotation sidecar](annotations.md). F3 in Names explicitly
 opts the current file into persisting its eight screen slots per view.
 Use F1 and Space to run the selected enabled action in Names or in a Names
-import review. F1 also opens Help over a name, comment, or transfer path.
-Escape returns to the current field without changing its text or caret.
+import review. F1 also opens Help over a comment or transfer path, and F2
+chooses the address domain of a new comment. Escape returns to the current
+field without changing its text or caret. The name prompt follows HIEW: its
+title shows the file offset, and it has no Help or other function keys. A new
+name uses the file offset domain.
 
 ## Analysis contexts
 

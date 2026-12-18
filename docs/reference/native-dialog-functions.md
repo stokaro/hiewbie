@@ -48,12 +48,13 @@ The labels remain visible in those measured states.
 | Search Files with Shift held | H08 | Empty binding table |
 | Replace Files input | H08 | `F1` / `Ctrl+G` Help<br>`F3` Encode |
 | Read block | H13 | `F1` / `Ctrl+G` Help |
-| Insert byte count | H10 | `F1` / `Ctrl+G` Help |
-| Delete marked block confirmation | H12 | `F1` / `Ctrl+G` Help |
+| Insert byte count | H10 | Empty binding table |
+| Delete marked block confirmation | H12 | Empty binding table |
 | Write block | H13 | `F1` / `Ctrl+G` Help<br>`F9` Files |
+| Print block | H13 | `F9` Files |
 | Fill block before input | H14 | Empty binding table |
 | Fill block with a pattern | H14 | `F1` / `Ctrl+G` Help<br>`F7` Asm |
-| Truncate file confirmation | H05 | `F1` / `Ctrl+G` Help |
+| Truncate file confirmation | H05 | Empty binding table |
 | Integer edit chooser | H10 | `F1` / `Ctrl+G` Help |
 | Integer bits | H10 | `F1` / `Ctrl+G` Help<br>`F2` Not<br>`F3` Undo<br>`F9` Update |
 | Integer value | H10 | `F1` / `Ctrl+G` Help<br>`F9` Update |
@@ -225,10 +226,10 @@ The labels remain visible in those measured states.
 | Canceled byte search notice | H06–H08 | No shared binding table |
 | Byte search with no match | H06–H08 | No shared binding table |
 | Names with no entries | H22 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Bkmark<br>`F4` Recon **Unavailable** (The sidecar is current)<br>`F5` Edit **Unavailable** (Select a name or comment to edit)<br>`F12` Import |
-| New name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Domain |
+| New name | H22 | Empty binding table |
 | Names with a selected name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Bkmark<br>`F4` Recon **Unavailable** (The sidecar is current)<br>`F5` Edit<br>`F12` Import |
 | Names with Shift held | H22 | `Shift+F12` Export |
-| Edit existing name | H22 | `F1` / `Ctrl+G` Help |
+| Edit existing name | H22 | Empty binding table |
 | Names import path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Names import review | H22 | `F1` / `Ctrl+G` Help<br>`F2` Merge<br>`F3` Replac |
 | Names export path | H10, H22 | `F1` / `Ctrl+G` Help |

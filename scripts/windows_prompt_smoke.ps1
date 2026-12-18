@@ -1095,7 +1095,7 @@ try {
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13
         Send-Key F3
         Send-Key F3 0 $shift
-        Expect-Screen 'Hex count and optional fill byte'
+        Expect-Screen 'byte(s)'
         [PromptConsole]::Clipboard('2 A5')
         Send-Key V 22 $control; Send-Key Enter 13
         Expect-Screen 'Length 8'
@@ -1107,11 +1107,11 @@ try {
         Send-Key F5; Send-Key D4 52; Send-Key Enter 13; Send-Key Multiply 42
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13; Send-Key Multiply 42
         Send-Key F2 0 $shift
-        Expect-Screen 'Delete 3h bytes at 2h?'
+        Expect-Screen 'Delete block'
         Send-Key Escape 27
         Send-Key F2 0 $shift
-        Expect-Screen 'Delete 3h bytes at 2h?'
-        Send-Key Enter 13
+        Expect-Screen 'Delete block'
+        Send-Key Y 89
         Expect-Screen 'Length 8'
         Assert-Unchanged
         Send-Key Z 26 $control; Send-Key Y 25 $control

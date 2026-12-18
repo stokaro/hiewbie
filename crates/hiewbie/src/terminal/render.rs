@@ -979,41 +979,11 @@ impl<S: ByteSource> Ui<S> {
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
             Some(Dialog::BlockTransfer(confirmation)) => {
-                let body = dialog_surface_with_bottom_title(
-                    frame,
-                    area,
-                    48,
-                    5,
-                    Line::from(" (Y)es or (N)o ? ").centered(),
-                    ERROR_PANEL,
-                );
-                let message = confirmation.message();
-                let inset = body.width.saturating_sub(message.len() as u16) / 2;
-                let message_area =
-                    Rect::new(body.x + inset, body.y, body.width - inset, body.height);
-                frame.render_widget(Paragraph::new(message).style(ERROR_PANEL), message_area);
+                render_question(frame, area, confirmation.message());
             }
             Some(Dialog::Resize(confirmation)) => {
-                let surface = dialog_surface_layout(frame, area, 52, 6, confirmation.title, PANEL);
-                let body = surface.content;
-                self.shortcut_pointer
-                    .frame(Rect::default(), 0, 0, surface.close);
-                if body.height > 0 {
-                    frame.render_widget(
-                        Paragraph::new(confirmation.detail.as_str())
-                            .centered()
-                            .style(PANEL),
-                        row(body, 0),
-                    );
-                }
-                if body.height > 1 {
-                    frame.render_widget(
-                        Paragraph::new("Enter stages | Esc cancels")
-                            .centered()
-                            .style(PANEL),
-                        row(body, 1),
-                    );
-                }
+                let close = render_question(frame, area, &confirmation.message);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
             Some(Dialog::Assembly(input)) => super::assembly::render_assembly(
                 frame,
@@ -1414,14 +1384,21 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Input(input)) = &self.dialog {
-            modal_keys::render(frame, area, input.functions(), Bar::Compact);
+            // HIEW 8.63 shows twelve blank slots under its Insert count.
+            let bar = if input.kind == PromptKind::Insert {
+                Bar::Wide
+            } else {
+                Bar::Compact
+            };
+            modal_keys::render(frame, area, input.functions(), bar);
             return;
         }
-        if matches!(
-            self.dialog,
-            Some(Dialog::Resize(_) | Dialog::BlockTransfer(_))
-        ) {
+        if matches!(self.dialog, Some(Dialog::BlockTransfer(_))) {
             modal_keys::render(frame, area, modal_keys::HELP_KEYS, Bar::Compact);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::Resize(_))) {
+            modal_keys::render::<()>(frame, area, &[], Bar::Wide);
             return;
         }
         if self.render_held_modifiers(frame, area) {
@@ -1487,7 +1464,12 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::BlockWrite(dialog)) = self.dialog.as_ref()
             && !self.export_in_progress
         {
-            modal_keys::render(frame, area, dialog.functions(), Bar::Compact);
+            let bar = if dialog.is_print_prompt() {
+                Bar::Wide
+            } else {
+                Bar::Compact
+            };
+            modal_keys::render(frame, area, dialog.functions(), bar);
             return;
         }
         if let Some(Dialog::BlockRead(dialog)) = self.dialog.as_ref() {
@@ -1869,6 +1851,25 @@ pub(super) fn dimmed_dialog_at<'a>(
         style,
         DialogFrame::LowerCenterDimShadow,
     )
+}
+
+/// HIEW 8.63's untitled Yes or No question: one centered line in a red
+/// 44 by 3 frame with the answer keys in the lower border.
+fn render_question(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
+    let surface = draw_dialog(
+        frame,
+        area,
+        48,
+        5,
+        Line::from(" (Y)es or (N)o ? ").centered(),
+        ERROR_PANEL,
+        DialogFrame::BottomTitle,
+    );
+    let body = surface.content;
+    let inset = body.width.saturating_sub(message.chars().count() as u16) / 2;
+    let message_area = Rect::new(body.x + inset, body.y, body.width - inset, body.height);
+    frame.render_widget(Paragraph::new(message).style(ERROR_PANEL), message_area);
+    surface.close
 }
 
 pub(super) fn dialog_surface_with_bottom_title<'a>(
@@ -2402,20 +2403,17 @@ fn render_prompt_field(
         }
         return Rect::default();
     }
+    if input.kind == PromptKind::Insert {
+        return render_insert_count(frame, area, input, text, caret);
+    }
     let (width, title, label, hint) = match input.kind {
-        PromptKind::Insert => (
-            66,
-            " Insert ",
-            " Count ",
-            "Hex count and optional fill byte. Enter stages insertion.",
-        ),
         PromptKind::RawBase => (
             66,
             " Raw virtual base ",
             " Base ",
             "Enter sets raw base in hex or decimal with suffix t.",
         ),
-        PromptKind::Goto | PromptKind::HeaderField => unreachable!(),
+        PromptKind::Goto | PromptKind::HeaderField | PromptKind::Insert => unreachable!(),
     };
     let surface = dialog_surface_layout(frame, area, width, 7, title, PANEL);
     let content = surface.content;
@@ -2436,6 +2434,36 @@ fn render_prompt_field(
             Paragraph::new(input.error.as_deref().unwrap_or(hint)).style(PANEL),
             row(content, 1),
         );
+    }
+    surface.close
+}
+
+/// HIEW 8.63's untitled Insert count: `Insert`, a shaded 22-cell field and
+/// `byte(s)` on one row of a 46 by 3 frame, with every footer slot blank.
+fn render_insert_count(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    input: &InputDialog,
+    text: &str,
+    caret: Option<usize>,
+) -> Rect {
+    const LABEL: &str = "   Insert ";
+    const FIELD: u16 = 22;
+    let surface = dialog_surface_layout(frame, area, 50, 5, Line::default(), PANEL);
+    let content = surface.content;
+    if content.height > 0 && content.width >= LABEL.len() as u16 + FIELD {
+        frame.render_widget(Paragraph::new(LABEL).style(PANEL), row(content, 0));
+        let field = Rect::new(content.x + LABEL.len() as u16, content.y, FIELD, 1);
+        render_edit_field(frame, field, text, caret, ACTIVE_SEARCH_FIELD, true);
+        frame.render_widget(
+            Paragraph::new(" byte(s)").style(PANEL),
+            Rect::new(field.right(), content.y, content.right() - field.right(), 1),
+        );
+    }
+    if let Some(error) = input.error.as_deref() {
+        let notice = row(area, area.height.saturating_sub(2));
+        frame.render_widget(Clear, notice);
+        frame.render_widget(Paragraph::new(error).style(BASE.fg(Color::Yellow)), notice);
     }
     surface.close
 }
@@ -2635,7 +2663,7 @@ fn render_search(
     }
 }
 
-fn visible_tail(input: &str, columns: u16) -> &str {
+pub(super) fn visible_tail(input: &str, columns: u16) -> &str {
     let mut available = usize::from(columns);
     let mut start = input.len();
     for (index, character) in input.char_indices().rev() {

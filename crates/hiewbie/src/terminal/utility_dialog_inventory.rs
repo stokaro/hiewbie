@@ -384,7 +384,7 @@ fn names(output: &mut String) {
     app.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
         TextAnnotation::Name,
     )));
-    assert!(observe(output, &mut app, "New name", "H22", 1).contains("File offset"));
+    assert!(observe(output, &mut app, "New name", "H22", 1).contains("Name at offset"));
     key(&mut app, KeyCode::Esc);
     app.dispatch(Command::SetAnnotationText {
         kind: TextAnnotation::Name,

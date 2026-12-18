@@ -46,9 +46,10 @@ working directory. Each dialog's regressions cover its Enter action.
 | Search Files with Shift held | no effect, after release closes | no effect |
 | Replace Files input | returns to Search Files | no effect |
 | Read block | runs CancelBlockImport, closes | no effect |
-| Insert byte count | closes | no effect |
+| Insert byte count | closes | edits the field |
 | Delete marked block confirmation | closes | no effect |
 | Write block | closes | no effect |
+| Print block | closes | no effect |
 | Fill block before input | closes | edits the field |
 | Fill block with a pattern | closes | edits the field |
 | Truncate file confirmation | closes | no effect |
