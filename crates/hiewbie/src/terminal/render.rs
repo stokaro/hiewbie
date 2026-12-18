@@ -1785,6 +1785,26 @@ pub(super) fn dialog_surface_layout<'a>(
     )
 }
 
+/// The History list frame. HIEW 8.63 dims the document glyphs under its shadow.
+pub(super) fn history_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: impl Into<Line<'a>>,
+    style: Style,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title.into(),
+        style,
+        DialogFrame::History,
+    )
+}
+
 pub(super) fn dialog_surface_with_tinted_shadow<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -2066,7 +2086,7 @@ pub(super) fn byte_chart_surface<'a>(
         21,
         title,
         PANEL,
-        DialogFrame::TwoTitles(color_label),
+        DialogFrame::ByteChart(color_label),
     )
 }
 
@@ -2102,8 +2122,12 @@ enum DialogFrame<'a> {
     FilePrompt,
     WithoutClose,
     TintedShadow,
+    /// The History list: the inset of `TintedShadow` with a dimmed shadow.
+    History,
     TextTable,
     TwoTitles(Line<'a>),
+    /// The byte chart: `TwoTitles` with a dimmed shadow.
+    ByteChart(Line<'a>),
     CenteredTable(Line<'a>),
 }
 
@@ -2237,12 +2261,14 @@ fn draw_dialog_at<'a>(
                 && matches!(
                     frame_style,
                     DialogFrame::TintedShadow
+                        | DialogFrame::History
                         | DialogFrame::TextTable
                         | DialogFrame::LowerCenter
                         | DialogFrame::LowerCenterCyanShadow
                         | DialogFrame::LowerCenterDimShadow
                         | DialogFrame::CenteredTable(_)
                         | DialogFrame::TwoTitles(_)
+                        | DialogFrame::ByteChart(_)
                 ))
         {
             2
@@ -2257,9 +2283,9 @@ fn draw_dialog_at<'a>(
         .style(style);
     let border = match frame_style {
         DialogFrame::BottomTitle | DialogFrame::FilePrompt => border.title_bottom(title),
-        DialogFrame::TwoTitles(bottom) | DialogFrame::CenteredTable(bottom) => {
-            border.title(title).title_bottom(bottom)
-        }
+        DialogFrame::TwoTitles(bottom)
+        | DialogFrame::ByteChart(bottom)
+        | DialogFrame::CenteredTable(bottom) => border.title(title).title_bottom(bottom),
         _ => border.title(title),
     };
     let content = border.inner(inset);

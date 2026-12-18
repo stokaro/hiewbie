@@ -12,6 +12,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::{Frame, Terminal};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::settings::{same_location, state};
 use crate::startup::FileStartup;
@@ -22,7 +23,7 @@ use super::input::InputEvent;
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
-    FOCUSED_ROW, HEADER, dialog_surface_layout, dialog_surface_with_tinted_shadow,
+    FOCUSED_ROW, HEADER, dialog_surface_layout, dialog_surface_with_tinted_shadow, history_surface,
     render_compact_alert, render_full_function_bar,
 };
 use super::text_encoding::EncodingSelection;
@@ -963,7 +964,7 @@ impl List {
         );
         let height = area.height.saturating_sub(4).max(5);
         let surface = if self.kind == ListKind::Recent {
-            dialog_surface_with_tinted_shadow(
+            history_surface(
                 frame,
                 centered,
                 area.width.saturating_sub(8).max(12),
@@ -1002,7 +1003,10 @@ impl List {
                 };
                 frame.render_widget(Block::default().style(style), line);
                 let row = if self.kind == ListKind::Recent {
-                    history_row(&files.recent[index], files.full_paths)
+                    fit_history_row(
+                        history_row(&files.recent[index], files.full_paths),
+                        usize::from(line.width),
+                    )
                 } else {
                     files.arguments[index].label.as_str().into()
                 };
@@ -1050,6 +1054,26 @@ impl List {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
         }
     }
+}
+
+/// HIEW 8.63 cuts a History row that does not fit and puts an arrow in its
+/// last cell.
+fn fit_history_row(row: String, width: usize) -> String {
+    if width == 0 || Line::raw(row.as_str()).width() <= width {
+        return row;
+    }
+    let mut fitted = String::with_capacity(row.len());
+    let mut used = 0;
+    for grapheme in row.graphemes(true) {
+        let cells = Line::raw(grapheme).width();
+        if used + cells >= width {
+            break;
+        }
+        used += cells;
+        fitted.push_str(grapheme);
+    }
+    fitted.push('→');
+    fitted
 }
 
 fn history_row(entry: &Visit, full_path: bool) -> String {
