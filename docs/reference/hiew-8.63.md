@@ -1678,9 +1678,8 @@ generated PE32 and PE32+ files at 80×25 and 100×35. HIEW draws F7 Import and
 F9 Export in the inactive gray when the import and export directories are
 zero. Hiewbie matches that and keeps Import active when only bound,
 address-table or delay-load directories are declared, a case that was not
-measured. HIEW also enables summary F2 Flags and F3 Edit and the ObjTbl
-editing actions F2 to F8, which hiewbie does not implement and shows
-inactive. The summary names 29 machines in the order of HIEW's machine
+measured. The summary F2 Flags and F3 Edit and the ObjTbl editing actions
+are described [below](#pe-header-and-section-editing). The summary names 29 machines in the order of HIEW's machine
 list, from `Intel386` (14Ch), `Intel486` and `Pentium` to `AMD64` (8664h)
 and `M32R` (9041h), including `IA64` for 200h. Every other measured value
 reads in decimal in parentheses, such as `(452)` for 1C4h and `(43620)` for
@@ -1720,6 +1719,52 @@ bytes `9AFFFF0000` at `.00010004`. Pressing `1` opened `.00020004`, and
 Backspace restored `.00010004` to the first row. HIEW printed `callf` with
 operand `002:00004` and `retf` with a separator at the destination. Hiewbie
 printed `call` with operand `.00020004` and `retn far` at the destination.
+
+### PE header and section editing
+
+A [#889 capture](../evidence/hiew-8.63-windows-screen-differences.json) on
+`sections-32.exe` and `sections-64.exe` recorded each editing action of the
+summary and ObjTbl. Hiewbie's native cells were compared with each frame;
+no Windows candidate capture was made. Summary F2 shows a 65×10 panel at
+(7,8) at 80×25 with the set Characteristics bits on the left and the
+DllCharacteristics bits and loader flags on the right, over a blank bar.
+ObjTbl F2 lists the set bits of the selected row the same way. Summary F3
+opens a 72-cell list of the header fields in black on magenta with the
+selected row in 0Fh, 17 rows at 80×25 and 27 at 100×35. The bar offers
+Help, Edit, Undo, Gl/Loc and Update. PgDn moves a page and selects the last
+visible row, and F5 shows offsets from the PE signature. F3 or a typed
+character opens an 11-cell value field. A value too long for a 32-bit field
+is stored as FFFFFFFF, and 1FF on a one-byte field shows `Number too great`.
+Flag fields open a bit editor that marks changed bits in 7Fh, and a typed
+letter blanks its bar. Machine and Subsystem open a 20-cell name list. F3
+on Checksum stores the calculated checksum, 00007B57 for `sections-32.exe`.
+Changed rows are yellow until F9 Update.
+
+In ObjTbl, F3 opens the same list for the selected section header. F4 adds
+a header after the last one, F5 and F6 shift the RVA or the file offset of
+this and later rows by a signed hexadecimal value in a 19×3 box, F7 clears
+a row and F8 deletes it. At 100 columns F11 and F12 move the row up and down.
+Update stays gray until an action changes the table, and a move undone by
+the opposite move still counts. Escape or Enter on a changed table asks
+`Save changes to disk ?` in a 48×5 box in 4Eh. After Enter, Y writes the
+table and N discards it, and both move Hex to the selected row of the
+working copy. Escape at that question ended the process with exit code 1
+in two runs. With 16 rows, F4 asks `Expand the header`, and Y writes the
+file grown by one FileAlignment unit at once, with SizeOfHeaders and the
+raw offsets of the sections moved by 200h.
+
+Hiewbie matches these cells and bytes. It stages each update as one edit
+transaction that F9 in the view saves ([H21-12](../ux-deviations.md#h21-12)),
+keeps the inserted header bytes with the table
+([H21-13](../ux-deviations.md#h21-13)), words the question as `Keep the
+changed section table ?` ([H21-14](../ux-deviations.md#h21-14)) and closes
+the Enter question on Escape ([H21-15](../ux-deviations.md#h21-15)). After
+F8 Delete, HIEW drops the `Offset out` label from the ObjTbl frame, while
+hiewbie keeps it. F4 on a full table whose header area cannot grow, and
+expansion with certificate or debug data, were not measured; hiewbie
+reports `No room for another section header` and moves only the section
+raw offsets. The cell tests are in
+[`pe_edit_tests.rs`](../../crates/hiewbie/src/terminal/pe_edit_tests.rs).
 
 ### x86 reference search
 

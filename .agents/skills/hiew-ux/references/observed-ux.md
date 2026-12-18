@@ -244,6 +244,8 @@ virtual size, RVA, physical size, file offset, and flags. The selected section
 uses inverse video. Its bar becomes Help, Flags, Edit, Add, RVA, Offset, Clear,
 Delete, Update. Escape returns one level at a time, first to the PE summary and
 then to the primary view.
+The [PE editing notes](../../../../docs/reference/hiew-8.63.md#pe-header-and-section-editing)
+record each action, its dialogs and the written bytes.
 
 This observation confirms the overlay hierarchy and contextual command labels.
 It does not establish behavior for imports, exports, directories, malformed PE,

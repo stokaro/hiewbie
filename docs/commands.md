@@ -1972,6 +1972,23 @@ section's stored data, an Overlay row gives their offset and their size in hex,
 in decimal and in Kb, Mb or Gb with three truncated decimals. The compact
 layout shows one column below 74 cells.
 
+In the PE summary, F2 Flags shows the set bits of Characteristics and
+DllCharacteristics, and F3 Edit lists the header fields. In that list F3 or a
+typed character edits the selected value, a flag field opens a bit
+editor where F2 inverts a bit, and Machine and Subsystem open a name list.
+F3 on Checksum calculates it. F4 restores the stored value of the row, F5
+switches between file and header-relative offsets, and Alt+F3 edits any row
+as a hexadecimal number. In ObjTbl, F2 shows the section's attribute bits, F3
+edits the selected header, F4 adds one after the last section, F5 and F6
+shift the RVA or file offset of this and later rows, F7 clears a row and F8
+deletes it; F11 and F12 move it up or down. When the table is full and the
+header area has room to grow by one FileAlignment unit, F4 offers to expand
+it. F9 Update stages the list or table as one undoable edit and returns to
+the view or the summary; F9 there saves it as for any byte edit
+([H21-12](ux-deviations.md#h21-12)). Escape or Enter on a changed table asks
+whether to keep it ([H21-14](ux-deviations.md#h21-14)). These actions need a
+writable document.
+
 In the PE fields, file ranges, structure records, and symbol list, F1 or
 Ctrl+G opens Help for that page. Space runs the selected enabled
 function through the same checks as its key. Escape closes Help at the
