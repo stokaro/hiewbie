@@ -197,15 +197,23 @@ fn f11_03_info_is_a_read_only_box_over_the_list_at_80x25_and_100x35() {
             let row = text(&frame, top + 2 + index as u16, left + 4, right - 3);
             assert_eq!(row.trim_end(), *line, "{shown}");
         }
-        // The shadow hides what is below it, as HIEW's 00h.
+        // The shadow turns the cells below it 00h and keeps their glyphs, as
+        // HIEW's does: the list frame stays under the bottom row.
         for y in top + 1..=bottom + 1 {
             for x in right + 1..=right + 2 {
-                assert_eq!(frame[(x, y)].bg, Color::Black, "shadow at {x},{y}");
+                assert_eq!(attribute(&frame, x, y), 0x00, "shadow at {x},{y}");
+                assert_eq!(frame[(x, y)].symbol(), list[(x, y)].symbol());
             }
         }
         for x in left + 2..=right + 2 {
-            assert_eq!(frame[(x, bottom + 1)].bg, Color::Black, "shadow at {x}");
+            assert_eq!(attribute(&frame, x, bottom + 1), 0x00, "shadow at {x}");
+            assert_eq!(
+                frame[(x, bottom + 1)].symbol(),
+                list[(x, bottom + 1)].symbol(),
+                "shadow at {x}"
+            );
         }
+        assert_eq!(frame[((width + 70) / 2 - 3, bottom + 1)].symbol(), "║");
         // Read-only: typing and arrows change nothing; Esc returns.
         for code in [
             KeyCode::Down,
@@ -331,4 +339,45 @@ fn f11_03_forget_needs_info_f8_and_y() {
     let info = screen(&mut app, 80, 25);
     let bar = info.lines().last().unwrap();
     assert!(!bar.contains("Forget"), "{bar}");
+}
+
+/// F11 Hem in the list runs the selected entry as Enter does. In a 100×35
+/// console the list shows twelve slots with `11Hem` and its Info twelve
+/// blank slots after Help, as HIEW's module list does; at 80 columns the
+/// bar keeps ten.
+#[test]
+fn f11_hem_runs_the_selected_entry_as_enter_and_shows_at_100_columns() {
+    use hiewbie_core::FileOffset;
+    use hiewbie_core::formats::FileRange;
+
+    let original = b"0123456789ABCDEF".repeat(8);
+    let mut outcomes = Vec::new();
+    for code in [KeyCode::Enter, KeyCode::F(11)] {
+        let mut app = catalog();
+        app.editor
+            .dispatch(Command::SelectFileBlock(FileRange {
+                offset: FileOffset::new(2),
+                len: 3,
+            }))
+            .unwrap();
+        key(&mut app, KeyCode::Down);
+        let wide = screen(&mut app, 100, 35);
+        let bar = wide.lines().last().unwrap();
+        assert!(bar.contains("10Load"), "{bar}");
+        assert!(bar.contains("11Hem"), "{bar}");
+        assert_eq!(bar.trim_end().rsplit(' ').next(), Some("12"), "{bar}");
+        let narrow = screen(&mut app, 80, 25);
+        let bar = narrow.lines().last().unwrap();
+        assert!(!bar.contains("11"), "{bar}");
+        key(&mut app, KeyCode::F(6));
+        let info = screen(&mut app, 100, 35);
+        let bar = info.lines().last().unwrap();
+        assert!(!bar.contains("Hem"), "{bar}");
+        assert_eq!(bar.trim_end().rsplit(' ').next(), Some("12"), "{bar}");
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, code);
+        outcomes.push((bytes(&mut app), app.dialog.is_some()));
+    }
+    assert_ne!(outcomes[0].0, original, "Enter inverted the block");
+    assert_eq!(outcomes[0], outcomes[1]);
 }

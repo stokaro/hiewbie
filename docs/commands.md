@@ -3027,13 +3027,19 @@ status. The keys follow HIEW, with three additions in slots HIEW leaves empty:
 | F6 Info | Show what is known about the selected entry, read-only |
 | F9 Unload | Unload the selected extension or HEM module; its row stays without a bullet |
 | F10 Load | Load the selected entry that is not loaded, from its file |
+| F11 Hem | Run the selected entry, as Enter does |
 
-F9 and F10 are dimmed where they do nothing, and say why when pressed. F6 Info
+F9 and F10 are dimmed where they do nothing, and say why when pressed. A
+console wider than 80 columns shows twelve slots, as HIEW does. F6 Info
 shows the file, name, version and ID, the description, the input and traits,
 the decisions, the first half of the SHA-256 and the last result of an
 extension. For a HEM
 module it shows the loader status, the resource budgets, whether it stays
-resident and the last result. For an extension that keeps decisions or private
+resident and the last result. Once a HEM module has loaded in this session,
+Info also shows its registration in HIEW's rows: the three about lines, the
+module and SDK versions, the modes, the file kinds and whether it offers a
+Hem2Hem gate, with its short name as the title. A failed load shows
+`Load error:` with the reason in place of the last result. For an extension that keeps decisions or private
 data, **F8 Forget** in Info asks first; Y removes them and any other key keeps
 them. Escape closes Info, the load form or the catalog. The browser opens the same catalog with the Hem button or F11 when
 the browser forwards it.
