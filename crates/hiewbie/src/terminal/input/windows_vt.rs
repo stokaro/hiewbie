@@ -81,6 +81,13 @@ impl WindowsVt {
         self.ready.take()
     }
 
+    /// The bytes of a sequence that the console stream began to give, which
+    /// the reader forgets.
+    pub(super) fn take_started(&mut self) -> Vec<u8> {
+        self.stream.pending_escape = None;
+        std::mem::take(&mut self.stream.sequence)
+    }
+
     pub(super) fn push(&mut self, unit: u16, now: Instant, report: bool) -> Option<ReportedInput> {
         match self.stream.push(unit, now, report)? {
             Decoded::Input(input) => Some(input),

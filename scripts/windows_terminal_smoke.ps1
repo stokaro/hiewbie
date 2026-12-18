@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory = $true)][string] $Commit,
     [Parameter(Mandatory = $true)][string] $Target,
     [Parameter(Mandatory = $true)][ValidateSet('x86_64', 'aarch64')][string] $Machine,
-    [Parameter(Mandatory = $true)][string] $Report
+    [Parameter(Mandatory = $true)][string] $Report,
+    [string] $SessionTests = ''
 )
 $ErrorActionPreference = 'Stop'
 if (!$env:WT_SESSION) {
@@ -20,7 +21,8 @@ if ($terminalPackage.Count -ne 1) {
 
 $suite = Join-Path $PSScriptRoot 'windows_prompt_smoke.ps1'
 & $suite -Binary $Binary -Inspection $Inspection -Commit $Commit -ExpectedTarget $Target `
-    -ExpectedMachine $Machine -Report $Report -TerminalBackend WindowsTerminal -IsolatedConsole
+    -ExpectedMachine $Machine -Report $Report -TerminalBackend WindowsTerminal -IsolatedConsole `
+    -SessionTests $SessionTests
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $record = Get-Content -LiteralPath $Report -Raw | ConvertFrom-Json
 if ($record.result -ne 'passed' -or !$record.terminal.windows_terminal_host) {

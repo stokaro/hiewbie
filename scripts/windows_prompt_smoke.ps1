@@ -13,13 +13,22 @@ param(
     [string] $ScenarioProfile = 'Full',
     [string] $VtInputDirectory,
     [string] $ResizeRequestDirectory,
-    [switch] $DeviceFixtures
+    [switch] $DeviceFixtures,
+    # The editor's test program. Its console session test needs a console host
+    # that encodes key records for win32-input-mode, as Windows Terminal's does.
+    [string] $SessionTests
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'An isolated test console is required.' }
 if ($Commit -notmatch '^[0-9a-f]{40}$') { throw 'Commit must be a complete lowercase Git object ID.' }
 if ($TerminalBackend -eq 'WindowsTerminal' -and !$env:WT_SESSION) {
     throw 'Windows Terminal evidence requires a live WT_SESSION.'
+}
+if ($SessionTests) {
+    if ($TerminalBackend -ne 'WindowsTerminal') {
+        throw 'The console session test requires Windows Terminal.'
+    }
+    $SessionTests = (Resolve-Path -LiteralPath $SessionTests).Path
 }
 if ($ScenarioProfile -eq 'Windows1809Minimum') {
     if ($TerminalBackend -ne 'RawConPTY') {
@@ -62,6 +71,26 @@ function Send-HostKey([ConsoleKey] $Key, [int] $Flags = 0) {
         throw 'Host-delivered input requires Windows Terminal.'
     }
     [PromptConsole]::PhysicalKey([uint16] $Key, $Flags)
+}
+# Presses and releases each key in turn with one call, as SendKeys does.
+function Send-HostKeys([ConsoleKey[]] $Keys) {
+    if ($TerminalBackend -ne 'WindowsTerminal') {
+        throw 'Host-delivered input requires Windows Terminal.'
+    }
+    [PromptConsole]::PhysicalKeys([uint16[]] $Keys)
+}
+# The shell reads the console input after the editor. Keys that the editor got,
+# such as the release of its last key, must not wait there.
+function Assert-NoShellInput([string] $LastKey) {
+    $pending = [PromptConsole]::PendingInput()
+    if ($pending) { throw "After $LastKey the shell would read '$pending'." }
+}
+# The line that cmd.exe reads now, after Enter follows the waiting keys.
+function Read-ShellLine {
+    Send-Key Enter 13
+    $line = & cmd.exe /d /v:on /c 'set /p line=& echo [!line!]'
+    if ($LASTEXITCODE -ne 0) { throw "cmd.exe could not read a line: $LASTEXITCODE" }
+    return [string] $line
 }
 function Send-MouseClick([int] $X, [int] $Y, [uint32] $Button = 1) {
     [PromptConsole]::Mouse($X, $Y, $Button, 0, 0)
@@ -212,6 +241,7 @@ function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byt
         Send-Key F10 # F10
         if (!$editor.WaitForExit(15000)) { throw 'Editor did not exit.' }
         if ($editor.ExitCode -ne 0) { throw "Editor exited with $($editor.ExitCode)." }
+        Assert-NoShellInput 'F10'
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) { throw 'Console input mode was not restored.' }
         if (![PromptConsole]::Screen().Contains($primary)) { throw 'Primary console buffer was not restored.' }
         if ($null -eq $SavedBytes) { Assert-Unchanged } else { Assert-Bytes $SavedBytes }
@@ -253,6 +283,7 @@ function Check-KeyReport {
         Send-Key Escape 27
         if (!$editor.WaitForExit(15000)) { throw 'Key report did not exit.' }
         if ($editor.ExitCode -ne 0) { throw "Key report exited with $($editor.ExitCode)." }
+        Assert-NoShellInput 'Esc'
         $report = [PromptConsole]::Screen().Replace($newline, '')
         foreach ($entry in @('VT bytes 1B 5B 31 3B 33 52', 'VT bytes 1B 70',
                 'unknown VT sequence (content omitted)',
@@ -320,6 +351,7 @@ function Check-WindowsTerminalModifiedKey {
         if ($editor.ExitCode -ne 0) {
             throw "Windows Terminal key report exited with $($editor.ExitCode)."
         }
+        Assert-NoShellInput 'Esc'
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
             throw 'Windows Terminal key report did not restore the input mode.'
         }
@@ -354,6 +386,64 @@ function Check-WindowsTerminalHostInput {
         Assert-Unchanged
     }
     Invoke-Check 'windows-terminal-modified-key' { Check-WindowsTerminalModifiedKey }
+    Invoke-Check 'windows-terminal-exit-key-typeahead' { Check-WindowsTerminalExitKey }
+    if ($SessionTests) {
+        Invoke-Check 'windows-terminal-encoded-keys-after-exit' { Check-EncodedKeysAfterExit }
+    }
+}
+# SendKeys presses and releases F10 with one call, and the typist goes on with
+# x for the shell. Windows Terminal encodes the keys for the editor while it
+# runs. The shell must read x and nothing of F10.
+function Check-WindowsTerminalExitKey {
+    $inheritedInputMode = [PromptConsole]::InputMode()
+    $name = 'exit-key.bin'
+    [IO.File]::WriteAllBytes((Join-Path $root $name), [byte[]](65, 66, 67))
+    $start = New-Object Diagnostics.ProcessStartInfo
+    $start.FileName = $Binary
+    $start.Arguments = "--mode hex $name"
+    $start.WorkingDirectory = $root
+    $start.UseShellExecute = $false
+    $editor = [Diagnostics.Process]::Start($start)
+    try {
+        Assert-NativeEditor $editor
+        Expect-Screen $name
+        Send-HostKeys @([ConsoleKey]::F10, [ConsoleKey]::X)
+        if (!$editor.WaitForExit(15000)) { throw 'The editor did not exit on F10.' }
+        if ($editor.ExitCode -ne 0) { throw "The editor exited with $($editor.ExitCode)." }
+        if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
+            throw 'The editor did not restore the input mode.'
+        }
+        # The x can arrive after the editor has gone.
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        while (![PromptConsole]::PendingInput() -and $deadline.Elapsed.TotalSeconds -lt 5) {
+            Start-Sleep -Milliseconds 40
+        }
+        $pending = [PromptConsole]::PendingInput()
+        if ($pending -cne 'x') { throw "After F10 and x the shell would read '$pending'." }
+        $line = Read-ShellLine
+        if ($line -cne '[x]') { throw "After F10 and x the shell read '$line'." }
+    } finally {
+        if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+        $editor.Dispose()
+    }
+}
+# The test gives F10 and x to the editor with one write, then fails while the
+# editor has read part of the encoded release. Each time the shell reads x.
+function Check-EncodedKeysAfterExit {
+    $report = Join-Path $root 'encoded-keys-after-exit.txt'
+    $env:HIEWBIE_TEST_SHELL_INPUT_REPORT = $report
+    try {
+        & $SessionTests --ignored --exact `
+            terminal::windows_session_tests::no_win32_input_mode_record_reaches_the_shell_after_exit `
+            --color never
+        if ($LASTEXITCODE -ne 0) { throw "The console session test exited with $LASTEXITCODE." }
+    } finally {
+        Remove-Item Env:HIEWBIE_TEST_SHELL_INPUT_REPORT -ErrorAction SilentlyContinue
+    }
+    if (!(Test-Path -LiteralPath $report -PathType Leaf) -or
+            [IO.File]::ReadAllText($report) -cne "passed`n") {
+        throw 'The console session test did not report completion.'
+    }
 }
 function Exercise-FilePicker {
     $name = 'picked-Ž.bin'
@@ -454,6 +544,7 @@ function Exercise-FilePicker {
         Send-Key F10
         if (!$editor.WaitForExit(15000)) { throw 'Editor did not exit after Files and History.' }
         if ($editor.ExitCode -ne 0) { throw "Editor exited with $($editor.ExitCode)." }
+        Assert-NoShellInput 'F10'
         if ([PromptConsole]::InputMode() -ne $inheritedInputMode) {
             throw 'Files and History did not restore the console input mode.'
         }
@@ -2273,7 +2364,7 @@ try {
         Invoke-Check 'disposable-windows-device-fixtures' { Exercise-WindowsDevices }
     }
     $minimumScenarios = if ($TerminalBackend -eq 'WindowsTerminal') {
-        35
+        36 + [int][bool] $SessionTests
     } elseif ($ScenarioProfile -eq 'Windows1809Minimum') {
         44
     } elseif ($TerminalBackend -eq 'RawConPTY') {
