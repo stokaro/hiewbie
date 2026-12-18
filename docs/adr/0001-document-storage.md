@@ -543,11 +543,12 @@ because the host itself does not crash.
 | Fallback, before reopening | Replacement | `Committed` | None |
 | Fallback, after a completed save | Replacement | None | None |
 
-All three filesystems gave these results at revision 8b502cb1, except the
-last column of the two fallback rows: Clear recovery did not then touch a
-reservation or the stage name of a `Committed` record, and both remained.
-The check phase now requires them gone. Each recovery copy holds the exact
-staged bytes and survives the second power cut, as does each cleared record.
+All three Linux filesystems gave these results at revision e27c4dc9 of
+#903. At 8b502cb1, before recovery moved a reserved original back and Clear
+removed the fallback's leftovers, the last column of the two fallback rows
+held the reservation and, after the link, the stage name. Each recovery copy
+holds the exact staged bytes and survives the second power cut, as does each
+cleared record.
 An exchange that is not yet synced may be lost or kept; after replacement and
 before its sync, the verifier accepts `Prepared` with the original and
 `Committed` with the replacement. The fallback syncs the directory after the

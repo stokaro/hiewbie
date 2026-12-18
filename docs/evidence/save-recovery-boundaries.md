@@ -171,7 +171,19 @@ was at `8b502cb1`, `d6e00e66` and `1e96dee9`. Since then, recovery moves the
 reserved original back before the copy, and Clear of a `Committed` record
 removes the stage name and the reservation. The check phase requires the
 original bytes at the path, or the replacement, with no reservation and no
-stage name left. No power-cut run is recorded here for that behavior yet.
+stage name left.
+
+The [workflow run](https://github.com/stokaro/hiewbie/actions/runs/50266157141)
+for revision `e27c4dc9` of [#903](https://github.com/stokaro/hiewbie/pull/903),
+before its rebase, passed all 13 cases on ext4, XFS and Btrfs with these
+checks. At the cut before the link, the second boot moved the original back
+from the reservation, copied the staged bytes and cleared the record; the
+third boot found the original bytes at the path. In all four fallback cases
+no stage name and no reservation remained after the second power cut. The
+exchange cases and the orphan files before checkpoint publication matched the
+`8b502cb1` results. A local ext4 run of the same commit, in the
+`build/linux/Dockerfile` image on a 6-CPU x86_64 Docker host, gave the same
+results.
 
 These VM results apply to the stated configurations. They come from a QEMU
 kill, which loses the guest's memory but not writes already passed to the
