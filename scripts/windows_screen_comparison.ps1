@@ -2,7 +2,10 @@
 # the Search footer and shadow, Decode rows under Search and at a truncated
 # instruction at EOF, the PE summary and object table, the title's file name
 # field, and the console caret before, during and after Help. The #889 runs
-# add the held-Shift footers and the PE summary for other COFF machines.
+# add the held-Shift footers and the PE summary for other COFF machines. The
+# #920 runs add Search history and cancellation, the integer bit and value
+# panels, the table chooser and byte chart, the license panel, the macro slot
+# list, Tab in History and 72h in 16-bit Decode.
 #
 # Each run starts one program in its own ConPTY at 80x25 and 100x35 with a
 # generated input, a private INI or profile and a private state file. Raw
@@ -69,6 +72,25 @@ $titleLengths = 15, 16, 17, 22, 35, 36, 45
 foreach ($length in $titleLengths) {
     Write-Fixture (('n' * ($length - 4)) + '.bin') (Repeat @(0x90) 64)
 }
+# The function-key sweep's 32 CRLF text lines and 256-byte file, a short
+# carry branch forward and back among NOPs, and three translation tables. The
+# reference reads hiew.xlt from its own directory: copy fixtures\hiew.xlt
+# there before a table run. The candidate reads it from its working directory.
+$lines = New-Object Text.StringBuilder
+for ($line = 0; $line -lt 32; $line++) {
+    [void]$lines.Append(('Line {0:D2} abcdefghijklmnopqrstuvwxyz 0123456789' -f $line)).Append("`r`n")
+}
+Write-Fixture 'lines-32.txt' ([Text.Encoding]::ASCII.GetBytes($lines.ToString()))
+Write-Fixture 'bytes-256.bin' ([byte[]](0..255))
+Write-Fixture 'jc16.bin' ([byte[]]((@(0x72, 0x02, 0x90, 0x90, 0x72, 0xFA)) + (Repeat @(0x90) 58)))
+$xlt = New-Object Collections.Generic.List[byte]
+$xlt.AddRange([Text.Encoding]::ASCII.GetBytes("HiewXlat`0"))
+$xlt.AddRange([byte[]](0, 0, 0, 0, 0, 5, 0x40))
+foreach ($name in 'Generated one', 'Generated two', 'Generated three') {
+    $xlt.AddRange([Text.Encoding]::ASCII.GetBytes($name.PadRight(16, [char]0)))
+    for ($map = 0; $map -lt 3; $map++) { $xlt.AddRange([byte[]](0..255)) }
+}
+Write-Fixture 'hiew.xlt' $xlt.ToArray()
 
 # PE inputs from the generator, plus private variants of coverage-32.exe:
 # distinct stack and heap sizes, and a 0E10h-byte section with 100h file
@@ -142,6 +164,29 @@ foreach ($tail in $tails.Keys) {
 foreach ($length in $titleLengths) {
     $plan += @{ name = "title-$length"; fixture = (('n' * ($length - 4)) + '.bin'); start = '/Oh=0'; actions = 'Home' }
 }
+# Issue #920. Each panel opens, moves or takes one key, and closes. Escape
+# in a view quits HIEW, so a run ends inside the panel or the view.
+$plan += @(
+    @{ name = 'search-typed-hex'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Text=Line 05,Enter' }
+    @{ name = 'search-history'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=Line 05,Enter,F7,PageDown,Down,Enter,Escape' }
+    @{ name = 'search-history-empty'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,PageDown,Enter,Escape' }
+    @{ name = 'search-esc-hex'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,F2,F4,Escape' }
+    @{ name = 'search-esc-text'; fixture = 'lines-32.txt'; start = '/Ot=0'; actions = 'F7,F2,F4,Escape' }
+    @{ name = 'search-esc-query'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=Line 05,Enter,F7,F2,F4,Escape' }
+    @{ name = 'bits-byte'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F4,Right,1,F3,F2,End,Home,F9' }
+    @{ name = 'bits-f3'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F4,F3,F3' }
+    @{ name = 'bits-word'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F5,Right,0,F9' }
+    @{ name = 'bits-dword'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F6,End,Escape' }
+    @{ name = 'value-dword'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,Alt+F3,1,2,F9' }
+    @{ name = 'value-qword'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,Alt+F4,1,Escape' }
+    @{ name = 'tables'; fixture = 'lines-32.txt'; start = '/Ot=0'; xlt = $true; actions = 'F8,Down,F9,Right,Down,PageDown,Escape,Escape' }
+    @{ name = 'license'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Press=Alt,F2,I,Enter,Release=Alt,Release=Ctrl' }
+    @{ name = 'macros'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,Down' }
+    @{ name = 'macros-held'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Minus,Release=Ctrl,Down' }
+    @{ name = 'macros-recorded'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Press=Ctrl,Minus,Release=Ctrl,Down' }
+    @{ name = 'history-tab'; fixture = 'bytes-256.bin'; before = @('lines-32.txt'); start = '/Oh=0'; actions = 'Ctrl+F12,Ctrl+Backspace/127,Tab,Tab,Escape' }
+    @{ name = 'jc16'; fixture = 'jc16.bin'; start = '/Oh=0'; actions = 'Enter,Down,Down' }
+)
 
 # The distribution settings with keyboard flushing off for injected input.
 $settings = Join-Path (Split-Path -Parent $Reference) 'hiew8.ini'
@@ -160,15 +205,22 @@ foreach ($size in $Sizes) {
             New-Item -ItemType Directory -Path $folder | Out-Null
             $fixture = Join-Path $folder $entry.fixture
             Copy-Item -LiteralPath (Join-Path $fixtures $entry.fixture) -Destination $fixture
+            $earlier = @(foreach ($extra in @($entry.before | Where-Object { $_ })) {
+                Copy-Item -LiteralPath (Join-Path $fixtures $extra) -Destination (Join-Path $folder $extra)
+                Join-Path $folder $extra
+            })
+            if ($entry.xlt) {
+                Copy-Item -LiteralPath (Join-Path $fixtures 'hiew.xlt') -Destination (Join-Path $folder 'hiew.xlt')
+            }
             $state = Join-Path $folder 'run.sav'
             if ($side -eq 'reference') {
                 $ini = Join-Path $folder 'run.ini'
                 [IO.File]::WriteAllText($ini, $iniText, [Text.Encoding]::ASCII)
                 $binary, $ready = $Reference, 'Hiew 8.63'
-                $programArguments = @($entry.start, "/INI=$ini", "/SAV=$state")
+                $programArguments = @($entry.start, "/INI=$ini", "/SAV=$state") + $earlier
             } else {
                 $binary, $ready = $Candidate, 'hiewbie'
-                $programArguments = @('--profile', 'hiew-8.63', '--kbd-flush', 'off', $entry.start, "/SAV=$state")
+                $programArguments = @('--profile', 'hiew-8.63', '--kbd-flush', 'off', $entry.start, "/SAV=$state") + $earlier
             }
             $actions = $entry.actions
             if ($entry.alert) {

@@ -8,10 +8,13 @@ param(
     [ValidatePattern('^[0-9a-f]{40}$')][string] $CandidateCommit,
     [Parameter(Mandatory = $true)]
     [ValidateSet('text','hex','decode','hexedit','decodeedit','hexblock','decodeblock',
-        'search','goto','files','history','texttabs','decodealign')][string] $State,
+        'search','goto','files','history','texttabs','decodealign',
+        'tables','chart','bits','macros','searchhistory')][string] $State,
     # Private directory for the settled frames. Keep it outside the repository.
     [Parameter(Mandatory = $true)][string] $Frames,
     [string[]] $Keys = @(),
+    # Record the starting frame and the held layers, and press no chord.
+    [switch] $LayersOnly,
     [Parameter(Mandatory = $true)][switch] $IsolatedConsole
 )
 $ErrorActionPreference = 'Stop'
@@ -27,6 +30,7 @@ if (($size -join 'x') -notin @('80x25','100x35')) { throw 'Select 80x25 or 100x3
 $banner = if ($Editor -eq 'Reference') { 'Hiew 8.63' } else { 'hiewbie' }
 $file = 'fixture.txt'
 $second = 'second.bin'
+$xlt = 'hiew.xlt'
 
 # Thirty-two CRLF lines of printable ASCII give each view a full page.
 $builder = New-Object Text.StringBuilder
@@ -35,11 +39,34 @@ for ($line = 0; $line -lt 32; $line++) {
 }
 [byte[]] $source = [Text.Encoding]::ASCII.GetBytes($builder.ToString())
 
+# Three translation tables in HiewXlat 5.40 format, so that both editors list
+# the same tables in Text F8. The reference reads the file from its own
+# directory and the candidate from its working directory; place this file next
+# to the reference executable before the run.
+$tables = New-Object Collections.Generic.List[byte]
+$tables.AddRange([Text.Encoding]::ASCII.GetBytes("HiewXlat`0"))
+$tables.AddRange([byte[]](0, 0, 0, 0, 0, 5, 0x40))
+foreach ($name in 'Generated one', 'Generated two', 'Generated three') {
+    $tables.AddRange([Text.Encoding]::ASCII.GetBytes($name.PadRight(16, [char]0)))
+    for ($map = 0; $map -lt 3; $map++) { $tables.AddRange([byte[]](0..255)) }
+}
+[byte[]] $xltBytes = $tables.ToArray()
+
 $modifiers = [ordered]@{
     plain=@{keys=@(); mask=0}
     shift=@{keys=@(16); mask=16}
     ctrl=@{keys=@(17); mask=8}
     alt=@{keys=@(18); mask=2}
+}
+# Held layers. Each key goes down with the state of all keys before it and
+# comes up in reverse order.
+$held = [ordered]@{
+    shift=@{keys=@(16); masks=@(16)}
+    ctrl=@{keys=@(17); masks=@(8)}
+    alt=@{keys=@(18); masks=@(2)}
+    'ctrl+alt'=@{keys=@(17,18); masks=@(8,2)}
+    'ctrl+shift'=@{keys=@(17,16); masks=@(8,16)}
+    'alt+shift'=@{keys=@(18,16); masks=@(2,16)}
 }
 $Keys = @($Keys | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $chords = foreach ($layer in $modifiers.Keys) {
@@ -81,10 +108,21 @@ function Footer-Attributes {
     ([PromptConsole]::AttributeRow($size[1] - 1) | ForEach-Object { '{0:X2}' -f $_ }) -join ''
 }
 
+function Type-Text([string]$text) {
+    foreach ($character in $text.ToCharArray()) {
+        $code = [int]$character
+        if ($character -cmatch '[A-Z]') { Tap $code $code 16 }
+        elseif ($character -cmatch '[a-z]') { Tap ($code - 32) $code }
+        elseif ($character -match '[0-9]') { Tap $code $code }
+        elseif ($character -eq ' ') { Tap 32 32 }
+        else { throw "No key for '$character'." }
+    }
+}
+
 function Start-Editor([string]$directory) {
     $mode = switch -regex ($State) {
-        '^(search|goto|files|history)$' { 'hex' }
-        '^texttabs$' { 'text' }
+        '^(search|goto|files|history|bits|macros|searchhistory)$' { 'hex' }
+        '^(texttabs|tables|chart)$' { 'text' }
         '^decodealign$' { 'decode' }
         default { $State -replace 'edit$|block$','' }
     }
@@ -138,6 +176,26 @@ function Start-Editor([string]$directory) {
         # Alt+F9 switches the reference scan between instructions and single bytes.
         Stable-Screen | Out-Null
         Modifier 18 $true 2; Tap 120 0 2; Modifier 18 $false 0
+    } elseif ($State -in 'tables','chart') {
+        # F8 in Text opens the table chooser; F9 there opens the byte chart.
+        Stable-Screen | Out-Null
+        Tap 119
+        if ($State -eq 'chart') { Stable-Screen | Out-Null; Tap 120 }
+    } elseif ($State -eq 'bits') {
+        # F4 in Hex edit opens the bit editor for the byte under the caret.
+        Stable-Screen | Out-Null
+        Tap 114; Stable-Screen | Out-Null; Tap 115
+    } elseif ($State -eq 'macros') {
+        # Ctrl+Minus opens the macro slot list.
+        Stable-Screen | Out-Null
+        Modifier 17 $true 8; Tap 189 0 8; Modifier 17 $false 0
+    } elseif ($State -eq 'searchhistory') {
+        # One accepted query, then Page Down in a new Search opens its history.
+        Stable-Screen | Out-Null
+        Tap 118; Stable-Screen | Out-Null
+        Type-Text 'Line 05'; Tap 13 13
+        Stable-Screen | Out-Null
+        Tap 118; Stable-Screen | Out-Null; Tap 34
     }
     $ready = Stable-Screen
     if ($null -eq $ready) { throw "The editor did not settle in $State." }
@@ -151,6 +209,7 @@ function New-Workspace {
     [IO.File]::WriteAllText((Join-Path $directory 'settings.json'), '{"version":1,"active":"classic","profiles":{}}', [Text.Encoding]::ASCII)
     [IO.File]::WriteAllBytes((Join-Path $directory $file), $source)
     [IO.File]::WriteAllBytes((Join-Path $directory $second), [byte[]](0..255))
+    [IO.File]::WriteAllBytes((Join-Path $directory $xlt), $xltBytes)
     return $directory
 }
 
@@ -171,10 +230,25 @@ function Compare-Frames([string[]]$before,[string[]]$after) {
     return [ordered]@{rows=$changed; left=$left; right=$right}
 }
 
+function Press-Layer($spec,[bool]$down) {
+    $state = 0
+    $order = if ($down) { 0..($spec.keys.Count - 1) } else { ($spec.keys.Count - 1)..0 }
+    foreach ($index in $order) {
+        $state = 0
+        $last = if ($down) { $index } else { $index - 1 }
+        for ($k = 0; $k -le $last; $k++) { $state = $state -bor $spec.masks[$k] }
+        Modifier $spec.keys[$index] $down $state
+    }
+}
+
+# The starting frame and each held layer, in a session of their own. A layer
+# can open a window that stays after release; the next layer then starts the
+# editor again.
 $heldLayers = [ordered]@{}
-$results = New-Object Collections.Generic.List[object]
 $baseline = $null
-foreach ($chord in $chords) {
+$layerNames = @($held.Keys)
+$next = 0
+while ($next -lt $layerNames.Count) {
     $directory = New-Workspace
     $app = $null
     try {
@@ -188,18 +262,50 @@ foreach ($chord in $chords) {
                 footer_attributes=Footer-Attributes; caret=[PromptConsole]::Caret()
             }
             [IO.File]::WriteAllText((Join-Path $framePath "$State-baseline.txt"), $ready, [Text.Encoding]::UTF8)
-            foreach ($layer in @('shift','ctrl','alt')) {
-                $spec = $modifiers[$layer]
-                Modifier $spec.keys[0] $true $spec.mask
-                $held = Stable-Screen
-                $heldLayers[$layer] = [ordered]@{
-                    footer=(Rows $held)[$size[1] - 1].TrimEnd(); footer_attributes=Footer-Attributes
-                    body_unchanged=((Rows $held)[0..($size[1] - 2)] -join "`n") -ceq ($before[0..($size[1] - 2)] -join "`n")
-                }
-                Modifier $spec.keys[0] $false 0
-                if ((Stable-Screen) -cne $ready) { throw "Releasing $layer did not restore $State." }
+        }
+        while ($next -lt $layerNames.Count) {
+            $layer = $layerNames[$next]
+            $next++
+            Press-Layer $held[$layer] $true
+            $frame = Stable-Screen
+            if ($null -eq $frame) { $frame = [PromptConsole]::Screen() }
+            $rows = Rows $frame
+            $heldLayers[$layer] = [ordered]@{
+                footer=$rows[$size[1] - 1].TrimEnd(); footer_attributes=Footer-Attributes
+                body_unchanged=($rows[0..($size[1] - 2)] -join "`n") -ceq ($before[0..($size[1] - 2)] -join "`n")
+            }
+            [IO.File]::WriteAllText((Join-Path $framePath ("$State-held-" + ($layer -replace '\+','-') + '.txt')),
+                $frame, [Text.Encoding]::UTF8)
+            Press-Layer $held[$layer] $false
+            $released = Stable-Screen
+            $heldLayers[$layer].release_restores = $released -ceq $ready
+            if ($released -cne $ready) {
+                [IO.File]::WriteAllText((Join-Path $framePath ("$State-released-" + ($layer -replace '\+','-') + '.txt')),
+                    $released, [Text.Encoding]::UTF8)
+                break
             }
         }
+    } finally {
+        if ($null -ne $app) {
+            if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+            $app.Dispose()
+        }
+        for ($attempt = 0; $attempt -lt 10; $attempt++) {
+            try { [IO.Directory]::Delete($directory, $true); break } catch { Start-Sleep -Milliseconds 200 }
+        }
+    }
+}
+if ($LayersOnly) { $chords = @() }
+
+$results = New-Object Collections.Generic.List[object]
+foreach ($chord in $chords) {
+    $directory = New-Workspace
+    $app = $null
+    try {
+        $started = Start-Editor $directory
+        $app = $started[0]
+        $ready = $started[1]
+        $before = Rows $ready
         $spec = $modifiers[$chord.layer]
         foreach ($key in $spec.keys) { Modifier $key $true $spec.mask }
         [PromptConsole]::Key($chord.key, 0, $spec.mask)

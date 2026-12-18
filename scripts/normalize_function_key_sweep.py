@@ -18,6 +18,8 @@ from pathlib import Path
 # A Hex or Decode row: scrollbar cell, space, eight-digit offset.
 DOCUMENT_ROW = re.compile(r"^. [0-9A-F]{8}:")
 LAYERS = ("plain", "shift", "ctrl", "alt")
+# Held pairs of modifiers. Reports from before they were recorded lack them.
+PAIRS = ("ctrl+alt", "ctrl+shift", "alt+shift")
 # Console attribute of an unavailable footer label.
 DISABLED = {"37"}
 
@@ -100,10 +102,11 @@ def classify(case: dict, before: list[str] | None, after: list[str] | None, heig
     return "view"
 
 
-def load_state(directories: list[Path], state: str) -> tuple[dict, dict, dict]:
+def load_state(directories: list[Path], state: str) -> tuple[dict, dict, dict, Path | None]:
     baseline: dict = {}
     held: dict = {}
     cases: dict = {}
+    frames = None
     for directory in directories:
         report = directory / f"{state}.json"
         if not report.is_file():
@@ -111,19 +114,37 @@ def load_state(directories: list[Path], state: str) -> tuple[dict, dict, dict]:
         data = json.loads(report.read_text(encoding="utf-8-sig"))
         if data.get("baseline"):
             baseline, held = data["baseline"], data["held_layers"]
-        for case in data["cases"]:
+            frames = directory / "frames"
+        for case in data.get("cases") or []:
             cases[case["key"]] = (case, directory / "frames")
-    return baseline, held, cases
+    return baseline, held, cases, frames
+
+
+def held_layer(state: str, layer: str, data: dict, frames: Path | None, height: int) -> dict:
+    """Footer slots of a held layer, and a window it opened."""
+    result = footer_slots(data["footer"], data["footer_attributes"])
+    result["body_unchanged"] = data["body_unchanged"]
+    if frames is not None and not data["body_unchanged"]:
+        before = read_frame(frames / f"{state}-baseline.txt", height)
+        after = read_frame(frames / f"{state}-held-{layer.replace('+', '-')}.txt", height)
+        if before is not None and after is not None:
+            opened = [box for box in windows(after) if box not in windows(before)]
+            if opened:
+                row, column, width, depth = min(opened)
+                result["window"] = f"{row},{column} {width}x{depth}"
+    if data.get("release_restores") is False:
+        result["release_restores"] = False
+    return result
 
 
 def editor_state(directories: list[Path], state: str, height: int) -> dict:
-    baseline, held, cases = load_state(directories, state)
+    baseline, held, cases, frames = load_state(directories, state)
     if not baseline:
         raise SystemExit(f"No {state} report in {', '.join(map(str, directories))}")
     footers = {"plain": footer_slots(baseline["footer"], baseline["footer_attributes"])}
-    for layer in LAYERS[1:]:
-        footers[layer] = footer_slots(held[layer]["footer"], held[layer]["footer_attributes"])
-        footers[layer]["body_unchanged"] = held[layer]["body_unchanged"]
+    for layer in LAYERS[1:] + PAIRS:
+        if layer in held:
+            footers[layer] = held_layer(state, layer, held[layer], frames, height)
     effects = {}
     for key, (case, directory) in cases.items():
         # Each report run saves its own starting frame.

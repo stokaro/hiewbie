@@ -190,10 +190,11 @@ public static class HiewReferenceConsole {
     }
 
     // One modifier key changing state on its own, so that a frame can be
-    // captured while it is held. The record carries the state after the change.
-    public static void Modifier(ushort key, uint bit, bool down) {
+    // captured while it is held. The record carries the state after the change,
+    // which includes any other modifier still held.
+    public static void Modifier(ushort key, uint state, bool down) {
         var record = new InputRecord { type = 1, down = down ? 1 : 0, repeat = 1, key = key,
-            scan = (ushort)MapVirtualKeyW(key, 0), text = 0, state = down ? bit : 0 };
+            scan = (ushort)MapVirtualKeyW(key, 0), text = 0, state = state };
         Write(new InputRecord[] { record });
     }
 
@@ -236,13 +237,20 @@ $keyMap = @{
     F10 = @(0x79, 0)
     F11 = @(0x7A, 0)
     F12 = @(0x7B, 0)
+    Insert = @(0x2D, 0)
+    Delete = @(0x2E, 0)
     Multiply = @(0x6A, 42)
+    Minus = @(0xBD, 45)
+    Period = @(0xBE, 46)
     LeftBracket = @(0xDB, 91)
     RightBracket = @(0xDD, 93)
 }
 
 # Left-hand modifier bits of a console key record.
 $modifierState = @{ Shift = 0x10; Ctrl = 0x08; Alt = 0x02 }
+# Modifiers pressed with Press= and not yet released. Keys sent meanwhile
+# carry them, as a keyboard reports a chord.
+$script:held = 0
 
 function Send-ReferenceKey([string] $Action) {
     # Text=abc types each character with the key that produces it.
@@ -271,16 +279,18 @@ function Send-ReferenceKey([string] $Action) {
     }
     # Press=Shift and Release=Shift send the left-hand modifier's down and
     # up records as separate actions, so the frame between them shows the
-    # held layer.
+    # held layer. Press=Ctrl then Press=Alt holds both.
     if ($Action -match '^(Press|Release)=(Ctrl|Alt|Shift)$') {
         $virtual = @{ Ctrl = 0x11; Alt = 0x12; Shift = 0x10 }
-        [HiewReferenceConsole]::Modifier([uint16]$virtual[$Matches[2]],
-            [uint32]$modifierState[$Matches[2]], $Matches[1] -eq 'Press')
+        $pressed = $Matches[1] -eq 'Press'
+        $bit = $modifierState[$Matches[2]]
+        $script:held = if ($pressed) { $script:held -bor $bit } else { $script:held -band -bnot $bit }
+        [HiewReferenceConsole]::Modifier([uint16]$virtual[$Matches[2]], [uint32]$script:held, $pressed)
         return
     }
     # Ctrl+, Alt+ and Shift+ prefixes set the modifier state. A console
     # reports no character for a Ctrl chord; a trailing /N forces text N.
-    $state = 0
+    $state = $script:held
     $forced = $null
     if ($Action -match '^(.*)/(\d+)$') {
         $Action = $Matches[1]
