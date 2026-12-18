@@ -171,6 +171,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Raw base entry | returns to Decoder profile chooser | no effect |
 | Raw base history | returns to Raw base entry | no effect |
 | Extensions catalog | closes | no effect |
+| Extension Info | returns to Extensions catalog | no effect |
 | Extension file entry | returns to Extensions catalog | no effect |
 | Extension file history | returns to Extension file entry | no effect |
 | Extension edit review | shows Extension findings | no effect |

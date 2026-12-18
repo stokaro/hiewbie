@@ -1607,7 +1607,14 @@ const EXTENSION_LIST: &[Entry] = &[
         "Enter",
         "Apply bytes an edit extension proposes, after review",
     ),
-    key("Escape", "Close the extension list, or return from results"),
+    key(
+        "Y",
+        "In Info, after F8, forget the saved decisions and data; another key keeps them",
+    ),
+    key(
+        "Escape",
+        "Close Info or the extension list, or return from results",
+    ),
     key("Escape", "Discard bytes an edit extension proposes"),
 ];
 

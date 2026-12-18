@@ -8,38 +8,61 @@ covers the 25 example artifacts. Neither requires an original HEM DLL.
 
 Use 128 ASCII bytes made by repeating `0123456789ABCDEF` eight times. Open
 Hex at offset 4 with keyboard flushing off. Send separate console events.
-For each geometry, run F11, Down, Up, Esc in registered HIEW 8.63 and the
-Windows x64 candidate at `d40d374e`. Repeat with F11, Down, F6, Esc, Esc
-in the reference and Ctrl+N, Down, F1, Esc, Esc in the candidate. This second
-pass tests each program's own information or Help route. F1 Help and F6 Info
-have different contents. The same-key [paired catalog replay](hem/paired-hiew-863.json)
-also records the F6/F9/F10 differences with a single public module.
+Windows Server 2022 x64, isolated ConPTY, registered HIEW 8.63 and the
+Windows x64 package that pull request CI built at `571fa60b` (the hybrid
+catalog of [#667](https://github.com/stokaro/hiewbie/issues/667)). For each
+geometry run F11; F11, Down; F11, Down, F6; F11, F5; and F11, Esc in both
+programs. F9 and F10 ran on a row each program can unload: Down in the
+reference, Down, Down in the candidate, whose first two rows are bundled.
 
-Windows Server 2022 x64, isolated ConPTY. Zero-based coordinates. The two
-catalogs have different contents. The reference used its installed modules
-and the candidate had two bundled entries without a helper. Ranges give
-changed cells, including the shadow where present. They describe this
-fixture only.
+The two catalogs have different contents. The reference had four HEM modules
+in its folder and loaded two. The candidate had two bundled entries, one
+local extension, and the same four modules beside it, all offered through
+the helper. Zero-based coordinates; 100×35 is the 80×25 layout moved ten
+columns right with ten more list rows.
 
 | Observation | 80×25 | 100×35 |
 | --- | --- | --- |
-| First line of the reference catalog | x5–74, y2 | x15–84, y2 |
-| First line of the candidate catalog | x7–72, y7 | x17–82, y12 |
-| Down in the reference | x9–70, y4 and y5 | x19–80, y4 and y5 |
-| Down in the candidate | x11–68, y9 and y10, detail changes on y12 | x21–78, y14 and y15, detail changes on y17 |
-| First line changed by reference Info | x7–72, y5 | x17–82, y10 |
-| First line changed by candidate Help | x4–75, y4 | x4–95, y9 |
+| Window surface, both programs, 30h | x5–74, y2–22 | x15–84, y2–32 |
+| Frame, both programs | x7–72, y3–21 | x17–82, y3–31 |
+| `[x]`, 38h | x72–74, y2 | x82–84, y2 |
+| Shadow, 03h | x75–76, y3–22 and x7–76, y23 | x85–86, y3–32 and x17–86, y33 |
+| Entry rows: selected 0Fh, others 31h, bullet, name | x9–70, bullet x9, name x12 | x19–80, bullet x19, name x22 |
+| Candidate footer: divider, description, HEM line | y18–20 | y28–30 |
+| Info box, 66 wide, 70h, `[x]` 78h | x7–72 | x17–82 |
 
-The first Esc from Info or Help returned to the selected second row with
-all characters and attributes restored. On both routes each program's
-final editor grid matched its opening grid in all 2,000 or 3,500 cells,
-including attributes. All eight input files remained byte-identical.
-The console cursor stayed at (0,0) in the reference. In the 80-column
-candidate the recorded position went from (79,24) to (78,24) on return.
-At 100 columns it returned to (99,34). This measures the console write
-position. Visible caret appearance remains open in [#889](https://github.com/stokaro/hiewbie/issues/889).
+Outside the entry rows and the function bar, every cell of the window had
+the same attribute in both programs, at both sizes, after F11 and after
+Down. The candidate's extra entries are 31h where the reference has empty
+30h rows. The candidate footer rows keep 30h, as the reference's empty rows
+there. The bottom frame names the extension directory in the candidate and
+the module folder in the reference.
+
+The bar differs in three places. hiewbie adds F1 Help, F2 Path, F3 Follow
+and F4 Rescan, which HIEW leaves empty. F9 Unload is dimmed on a bundled
+row. At 100 columns hiewbie's wide bar keeps its own slot widths, while
+HIEW keeps six-cell slots and adds `11Hem`.
+
+Both Info boxes are centered, as tall as their lines plus four, with the
+frame inset by two columns and one row. The reference showed a module with
+11 lines (15 rows, y5–19 at 80×25); the candidate showed a bundled
+operation with 6 lines (10 rows, y7–16). Both shadows cover two columns to
+the right and one row below. The reference keeps the characters there at
+00h; the candidate clears them to 07h. Both show black.
+
+F9 kept the row and removed its bullet in both programs, and F10 restored
+the bullet. F5 showed the reference's two modules that did not load; the
+candidate had nothing hidden and its divider changed to say that F5 hides
+what is not loaded.
+
+F11-06: Esc restored the opening grid in all 2,000 or 3,500 cells,
+including attributes, in both programs. The reference kept the console
+position at (0,0). The candidate reported (79,24) or (99,34) before F11 and
+after Esc, so the one-column shift recorded at `d40d374e` did not reproduce
+here or at `8b35b903`. All 28 input files remained byte-identical. Visible
+caret appearance remains open in [#889](https://github.com/stokaro/hiewbie/issues/889).
 The [decision register](../ux-deviations.md#f11-catalog-comparisons)
-keeps the existing differences pending.
+records the owner's decisions.
 
 ## Repeatable candidate checks
 
@@ -51,7 +74,10 @@ keeps the existing differences pending.
 - In [the same suite](../../crates/hiewbie/src/terminal/extensions_tests.rs),
   `the_extension_catalog_footer_stays_outside_the_selectable_list`
   checks arrow and pointer boundaries. `the_extension_directory_loads_in_name_order_and_rescans`
-  checks a malformed file, the failure row, F8 unload and F5 rescan.
+  checks a malformed file, the hidden failure row, F9 unload, F10 load and F4
+  rescan. The [window cell tests](../../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
+  check HIEW's window, the Info box, F5 Hidden and the dimmed keys at 80×25
+  and 100×35.
   `empty_results_only_offer_cleanup_for_state_owned_by_the_same_extension`
   and its browser counterpart protect [#498](https://github.com/stokaro/hiewbie/issues/498).
 - The `extensions`, `wasm_analysis` and `extension_commands` scenarios in
@@ -62,8 +88,8 @@ keeps the existing differences pending.
   descriptions and availability via the menu, Advanced commands and F11.
   Escape keeps offset 7 and the marked block. Three malformed loads leave
   the editor ready for the next valid file, Undo, Redo and export.
-  The browser picks a local artifact. F5 directory rescan and F8 unload
-  belong to the native catalog.
+  The browser picks a local artifact. F4 directory rescan, F5 Hidden, F6
+  Info, F9 unload and F10 load belong to the native catalog.
 
 ## Separate qualification claims
 

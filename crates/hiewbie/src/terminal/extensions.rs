@@ -43,7 +43,9 @@ use crate::extension_run::{
 };
 use crate::settings::extension_data;
 
+mod catalog;
 mod pixels;
+use catalog::{Info, Row, RowState, Unloaded};
 use pixels::PixelView;
 
 use super::analysis::AnalysisPage;
@@ -62,9 +64,14 @@ use super::{
 #[derive(Clone, Copy)]
 pub(super) enum ExtensionAction {
     Help,
+    /// F2: a binary .hxe from a path.
     Load,
     Rescan,
     Unload,
+    /// F10: the selected entry that is not loaded.
+    LoadSelected,
+    Hidden,
+    Info,
     Allow,
     Deny,
     Always,
@@ -80,20 +87,6 @@ pub(super) enum ExtensionAction {
 }
 
 const HELP_KEYS: &[Binding<ExtensionAction>] = &[Binding::help_key(ExtensionAction::Help)];
-const CATALOG_FOOTER_HEIGHT: u16 = 4;
-const LIST_KEYS: &[Binding<ExtensionAction>] = &[
-    Binding::help_key(ExtensionAction::Help),
-    Binding::new(2, "Load", ExtensionAction::Load).documented("Load a binary .hxe extension"),
-    Binding::new(3, "Follow", ExtensionAction::Follow).documented(
-        "Run the selected extension again as the cursor moves and mark its findings; F3 again stops it",
-    ),
-    Binding::new(5, "Rescan", ExtensionAction::Rescan)
-        .documented("Reload the .hxe files in the extension directory"),
-    Binding::new(6, "Forget", ExtensionAction::Forget)
-        .documented("Remove the decisions about the selected extension and its private data"),
-    Binding::new(8, "Unload", ExtensionAction::Unload)
-        .documented("Remove the selected local extension until the next rescan"),
-];
 
 const REVIEW_KEYS: &[Binding<ExtensionAction>] = &[
     Binding::help_key(ExtensionAction::Help),
@@ -163,6 +156,47 @@ pub(super) struct Discovery {
     loaded: Vec<String>,
     /// File name and error of each extension that did not load.
     pub(super) failures: Vec<(String, String)>,
+    /// The file of each failure, in the same order, for F10. A failure that
+    /// is not an extension file, such as an unreadable directory, has none.
+    failure_paths: Vec<Option<PathBuf>>,
+    /// The file each local extension came from, by ID.
+    paths: Vec<(String, PathBuf)>,
+    /// Local extensions that F9 unloaded. Their rows stay, without a bullet.
+    unloaded: Vec<Unloaded>,
+    /// IDs of local rows in the order they first appeared, so that a row
+    /// keeps its place when F9 unloads it and F10 loads it again.
+    order: Vec<String>,
+    /// How the last run of each extension ended, by ID.
+    results: Vec<(String, String)>,
+}
+
+impl Discovery {
+    fn push_failure(&mut self, file: String, error: String, path: Option<PathBuf>) {
+        self.failures.push((file, error));
+        self.failure_paths.push(path);
+    }
+
+    fn clear_failures(&mut self) {
+        self.failures.clear();
+        self.failure_paths.clear();
+    }
+
+    fn path(&self, id: &str) -> Option<&Path> {
+        self.paths
+            .iter()
+            .find_map(|(known, path)| (known == id).then_some(path.as_path()))
+    }
+
+    fn result(&self, id: &str) -> Option<&str> {
+        self.results
+            .iter()
+            .find_map(|(known, result)| (known == id).then_some(result.as_str()))
+    }
+
+    fn record_result(&mut self, id: &str, result: String) {
+        self.results.retain(|(known, _)| known != id);
+        self.results.push((id.to_owned(), result));
+    }
 }
 
 #[derive(Default)]
@@ -192,17 +226,25 @@ pub(super) struct ExtensionPicker {
     /// The reply to a key of a pixels view proposed the bytes under review,
     /// so the decision closes to that view.
     cells: bool,
+    /// F5 shows the entries that are not loaded, as HIEW's Hidden.
+    hidden: bool,
+    /// The read-only F6 box over the list.
+    info: Option<Box<Info>>,
+    /// What the selected row allows, refreshed before keys and drawing.
+    list: RowState,
 }
 
 /// What the catalog lists, and the state it shows for each entry.
 pub(super) struct Entries<'a> {
     pub(super) catalog: &'a Catalog,
-    /// File names and reasons from the extension directory.
-    pub(super) failures: &'a [(String, String)],
+    /// Failures, unloaded rows, files and results from the extension directory.
+    pub(super) discovery: &'a Discovery,
     pub(super) grants: &'a Grants,
     /// The id of the extension that follows the cursor.
     pub(super) following: Option<&'a str>,
     pub(super) hem: &'a super::hem::HemModules,
+    /// The extension directory, shown in the bottom frame.
+    pub(super) directory: Option<&'a Path>,
 }
 
 /// A loaded analysis module, kept beside its catalog entry.
@@ -1135,8 +1177,10 @@ impl ExtensionPicker {
                 }
                 keys
             }
+        } else if let Some(info) = &self.info {
+            info.keys()
         } else {
-            LIST_KEYS.to_vec()
+            catalog::list_keys(&self.list)
         }
     }
 
@@ -1149,10 +1193,20 @@ impl ExtensionPicker {
         let form = self.form.as_ref().map(|form| &form.manifest);
         let results = self.results.as_ref().map(|results| &results.manifest);
         form.or(results)
-            .or_else(|| match catalog.entry(self.selected)? {
+            .or_else(|| match catalog.entry(self.list.catalog?)? {
                 Entry::Analysis(manifest) => Some(manifest),
                 Entry::Operation { .. } | Entry::Keys { .. } => None,
             })
+    }
+
+    /// Whether the plain list shows, in HIEW's window: no results, prompt,
+    /// form or question covers it.
+    fn lists_catalog(&self) -> bool {
+        self.results.is_none()
+            && self.path.is_none()
+            && self.form.is_none()
+            && self.field_form.is_none()
+            && self.question.is_none()
     }
 
     /// The manifest of the run that waits for a decision.
@@ -1197,19 +1251,16 @@ impl ExtensionPicker {
         load_history: &History<String>,
         save_history: &History<String>,
     ) {
-        let Entries {
-            catalog,
-            failures,
-            grants,
-            following,
-            hem,
-        } = *entries;
+        let catalog = entries.catalog;
         if let Some(dialog) = &self.hem {
             self.pointer.frame(Rect::default(), 0, 0, Rect::default());
             super::hem::render(frame, area, dialog, self.error.as_deref());
             return;
         }
-        let rows = catalog.len() + failures.len() + hem.len();
+        if self.lists_catalog() {
+            catalog::render(self, frame, area, entries);
+            return;
+        }
         let reviewing = self
             .results
             .as_ref()
@@ -1229,8 +1280,7 @@ impl ExtensionPicker {
                 view_dialog_width(area),
                 (view_rows as u16).saturating_add(7).max(10),
             ),
-            None if self.results.is_some() => (66, (rows as u16 + 7).min(17)),
-            None => (66, (rows as u16 + 4 + CATALOG_FOOTER_HEIGHT).min(18)),
+            None => (66, 17),
         };
         let index = self.results.as_ref().filter(|r| r.image_index && r.viewing);
         let surface = if let Some(results) = index {
@@ -1525,128 +1575,6 @@ impl ExtensionPicker {
                     row(body, (height + 1 + index) as u16),
                 );
             }
-            return;
-        }
-        let list_height = body
-            .height
-            .saturating_sub(CATALOG_FOOTER_HEIGHT)
-            .max(body.height.min(2));
-        let height = usize::from(list_height);
-        let first = self.selected.saturating_sub(height.saturating_sub(1));
-        self.pointer.frame(
-            Rect {
-                height: list_height,
-                ..body
-            },
-            first,
-            rows,
-            surface.close,
-        );
-        for index in first..rows.min(first + height) {
-            let style = if index == self.selected {
-                FOCUSED_ROW
-            } else {
-                PANEL
-            };
-            let name = match catalog.entry(index) {
-                Some(entry) => entry.name().to_owned(),
-                None => match index
-                    .checked_sub(catalog.len())
-                    .and_then(|failure| failures.get(failure))
-                {
-                    Some((file, _)) => format!("{file} (not loaded)"),
-                    None => match index
-                        .checked_sub(catalog.len() + failures.len())
-                        .and_then(|module| hem.files.get(module))
-                    {
-                        Some(module) => format!(
-                            "{} (HEM · {})",
-                            module.file,
-                            module.availability.row_label()
-                        ),
-                        None => continue,
-                    },
-                },
-            };
-            frame.render_widget(
-                Paragraph::new(name).style(style),
-                row(body, (index - first) as u16),
-            );
-        }
-        let footer_height = body.height - list_height;
-        if footer_height < 2 {
-            return;
-        }
-        frame.render_widget(
-            Paragraph::new("─".repeat(usize::from(body.width))).style(PANEL),
-            row(body, list_height),
-        );
-        let detail = self
-            .error
-            .clone()
-            .or_else(|| match catalog.entry(self.selected) {
-                Some(Entry::Analysis(manifest)) => Some(format!(
-                    "{}{}{}{}{}{} · v{}",
-                    manifest.input.description(),
-                    match (manifest.edits, grants.decision(manifest, Permission::Edits),) {
-                        (None, _) => String::new(),
-                        (Some(edits), None) => format!(" · {}", edits.description()),
-                        (Some(_), Some(Decision::Allow))
-                            if grants.is_saved(manifest, Permission::Edits) =>
-                        {
-                            " · edits always allowed".into()
-                        }
-                        (Some(_), Some(Decision::Deny))
-                            if grants.is_saved(manifest, Permission::Edits) =>
-                        {
-                            " · edits never allowed".into()
-                        }
-                        (Some(_), Some(Decision::Allow)) => " · edits allowed".into(),
-                        (Some(_), Some(Decision::Deny)) => " · edits denied".into(),
-                    },
-                    // Before what does not change, because the row can end here.
-                    match grants.requests(manifest) {
-                        None => "",
-                        Some(Decision::Allow) => " · requests allowed",
-                        Some(Decision::Deny) => " · requests denied",
-                    },
-                    match grants.programs(manifest).next() {
-                        None => "",
-                        Some((.., Decision::Allow)) => " · a program is allowed",
-                        Some((.., Decision::Deny)) => " · a program is denied",
-                    },
-                    manifest.traits(),
-                    if following == Some(manifest.id.as_str()) {
-                        " · follows the cursor"
-                    } else {
-                        ""
-                    },
-                    manifest.version
-                )),
-                Some(entry) => Some(entry.description().to_owned()),
-                None => {
-                    let index = self.selected.checked_sub(catalog.len())?;
-                    match failures.get(index) {
-                        Some((_, error)) => Some(error.clone()),
-                        None => hem.detail(index - failures.len()),
-                    }
-                }
-            });
-        let hem_status = hem.status();
-        let footer = [
-            detail.as_deref().unwrap_or(""),
-            hem_status.as_str(),
-            "Enter runs | F2 load | F5 rescan | F8 unload | Esc closes",
-        ];
-        for (index, label) in footer
-            .into_iter()
-            .take(usize::from(footer_height - 1))
-            .enumerate()
-        {
-            frame.render_widget(
-                Paragraph::new(label).style(PANEL),
-                row(body, list_height + 1 + index as u16),
-            );
         }
     }
 }
@@ -1756,6 +1684,13 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Extensions(picker));
             return self.hem_key(key).unwrap_or(UiAction::Continue);
         }
+        if picker.lists_catalog() {
+            self.refresh_catalog_state(&mut picker);
+        }
+        if picker.info.is_some() && !self.info_key(&mut picker, key) {
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        }
         let saving = picker.results.is_some();
         let history = if saving {
             &self.extension_output_history
@@ -1789,6 +1724,11 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         let functions = picker.functions();
+        if let Some(Err(reason)) = modal_keys::action(&functions, key) {
+            picker.error = Some(reason.into());
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        }
         if let Some(Ok(action)) = modal_keys::action(&functions, key) {
             match action {
                 ExtensionAction::Help => {
@@ -1815,9 +1755,25 @@ impl<S: ByteSource> Ui<S> {
                     return self.output_path(picker, path.unwrap_or_default(), true);
                 }
                 ExtensionAction::Rescan => {
+                    let current = self.selected_catalog_row(&picker);
                     self.rescan_extensions();
-                    picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
+                    if let Some(row) = current {
+                        self.select_catalog_row(&mut picker, row);
+                    }
                     picker.error = Some(self.discovery_summary());
+                }
+                ExtensionAction::Hidden => {
+                    self.toggle_hidden_entries(&mut picker);
+                    picker.error = None;
+                }
+                ExtensionAction::Info => match self.selected_catalog_row(&picker) {
+                    Some(row) => picker.info = Some(Box::new(self.catalog_info(row))),
+                    None => picker.error = Some("No entry is selected".into()),
+                },
+                ExtensionAction::LoadSelected => {
+                    picker.error = Some(match self.load_catalog_row(&mut picker) {
+                        Ok(message) | Err(message) => message,
+                    });
                 }
                 ExtensionAction::Allow
                 | ExtensionAction::Deny
@@ -1844,7 +1800,7 @@ impl<S: ByteSource> Ui<S> {
                         let recorded =
                             if matches!(action, ExtensionAction::Always | ExtensionAction::Never) {
                                 self.save_decision(&manifest, Permission::Edits, decision)
-                                    .map(|()| (" always", "; F6 in the list forgets"))
+                                    .map(|()| (" always", "; F8 in F6 Info forgets"))
                             } else {
                                 self.extension_grants
                                     .set(&manifest, Permission::Edits, decision)
@@ -1918,10 +1874,16 @@ impl<S: ByteSource> Ui<S> {
                     picker.error = self.open_field_form(&mut picker).err();
                 }
                 ExtensionAction::Follow => {
-                    picker.error = Some(self.toggle_extension_follow(picker.selected));
+                    picker.error = Some(match picker.list.catalog {
+                        Some(index) => self.toggle_extension_follow(index),
+                        None => "Only analysis extensions can follow the cursor".into(),
+                    });
                 }
                 ExtensionAction::Forget => {
-                    picker.error = Some(self.forget_extension(picker.selected));
+                    if let Some(info) = &mut picker.info {
+                        info.confirming = true;
+                        info.note = None;
+                    }
                 }
                 ExtensionAction::Mark => {
                     if let Some(results) = &picker.results {
@@ -1981,11 +1943,9 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 ExtensionAction::Unload => {
-                    picker.error = match self.unload_extension(picker.selected) {
-                        Ok(name) => Some(format!("Unloaded {name}")),
-                        Err(error) => Some(error),
-                    };
-                    picker.selected = picker.selected.min(self.extension_rows().saturating_sub(1));
+                    picker.error = Some(match self.unload_catalog_row(&picker) {
+                        Ok(message) | Err(message) => message,
+                    });
                 }
             }
             self.dialog = Some(Dialog::Extensions(picker));
@@ -2006,9 +1966,9 @@ impl<S: ByteSource> Ui<S> {
                         Ok(index) => {
                             // A manual load stays across rescans.
                             path.remember(&mut self.extension_path_history);
-                            picker.selected = index;
                             picker.path = None;
                             picker.error = None;
+                            self.select_catalog_row(&mut picker, Row::Catalog(index));
                         }
                         Err(error) => picker.error = Some(error),
                     }
@@ -2409,12 +2369,17 @@ impl<S: ByteSource> Ui<S> {
                     picker.error = None;
                 }
                 (KeyCode::Down, KeyModifiers::NONE) => {
-                    picker.selected =
-                        (picker.selected + 1).min(self.extension_rows().saturating_sub(1));
+                    picker.selected = (picker.selected + 1)
+                        .min(self.catalog_rows(picker.hidden).len().saturating_sub(1));
                     picker.error = None;
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
-                    match self.extensions.entry(picker.selected) {
+                    let row = self.selected_catalog_row(&picker);
+                    let entry = match row {
+                        Some(Row::Catalog(index)) => self.extensions.entry(index),
+                        _ => None,
+                    };
+                    match entry {
                         Some(Entry::Analysis(manifest)) if !manifest.arguments.is_empty() => {
                             let texts = self.argument_texts(manifest);
                             picker.form = Some(Box::new(ArgumentForm::new(manifest, &texts)));
@@ -2431,7 +2396,8 @@ impl<S: ByteSource> Ui<S> {
                             }
                         }
                         Some(Entry::Keys { .. }) => {
-                            if let Some(message) = self.extensions.toggle_keys(picker.selected) {
+                            let index = picker.list.catalog.unwrap_or(usize::MAX);
+                            if let Some(message) = self.extensions.toggle_keys(index) {
                                 self.notice(message);
                             }
                             return UiAction::Continue;
@@ -2451,25 +2417,31 @@ impl<S: ByteSource> Ui<S> {
                                 Err(error) => picker.error = Some(error),
                             }
                         }
-                        None => {
-                            let failures = self.extension_discovery.failures.len();
-                            let index = picker.selected.checked_sub(self.extensions.len());
-                            if let Some((file, error)) = index
-                                .and_then(|failure| self.extension_discovery.failures.get(failure))
-                            {
-                                picker.error = Some(format!("{file}: {error}"));
-                            } else if let Some(module) =
-                                index.and_then(|index| index.checked_sub(failures))
-                            {
-                                match self.select_hem(module) {
-                                    Ok(dialog) => {
-                                        picker.hem = Some(Box::new(dialog));
-                                        picker.error = None;
-                                    }
-                                    Err(error) => picker.error = Some(error),
+                        None => match row {
+                            Some(Row::Failure(index)) => {
+                                if let Some((file, error)) =
+                                    self.extension_discovery.failures.get(index)
+                                {
+                                    picker.error = Some(format!("{file}: {error}"));
                                 }
                             }
-                        }
+                            Some(Row::Unloaded(_)) => {
+                                picker.error = Some("Not loaded; F10 loads it".into());
+                            }
+                            Some(Row::Hem(module))
+                                if self.hem.offered(module) && !self.hem.loaded(module) =>
+                            {
+                                picker.error = Some("Not loaded; F10 loads it".into());
+                            }
+                            Some(Row::Hem(module)) => match self.select_hem(module) {
+                                Ok(dialog) => {
+                                    picker.hem = Some(Box::new(dialog));
+                                    picker.error = None;
+                                }
+                                Err(error) => picker.error = Some(error),
+                            },
+                            Some(Row::Catalog(_)) | None => {}
+                        },
                     }
                 }
                 _ => {}
@@ -2571,11 +2543,6 @@ impl<S: ByteSource> Ui<S> {
                 true
             }
         }
-    }
-
-    /// Catalog rows plus the extensions that failed to load.
-    pub(super) fn extension_rows(&self) -> usize {
-        self.extensions.len() + self.extension_discovery.failures.len() + self.hem.len()
     }
 
     /// Load the extension directory the first time the catalog opens.
@@ -2770,6 +2737,10 @@ impl<S: ByteSource> Ui<S> {
 
     /// Reload the directory's extensions. Extensions loaded by path stay.
     fn rescan_extensions(&mut self) {
+        // A rescan loads the directory again, including what F9 unloaded.
+        self.extension_discovery
+            .unloaded
+            .retain(|unloaded| !unloaded.discovered);
         for id in std::mem::take(&mut self.extension_discovery.loaded) {
             if let Some(index) = (0..self.extensions.len())
                 .find(|index| self.extensions.id(*index) == Some(id.as_str()))
@@ -2785,16 +2756,18 @@ impl<S: ByteSource> Ui<S> {
     /// Load every `.hxe` file in the extension directory, in byte order of
     /// the file names. A missing directory is not an error.
     fn discover_extensions(&mut self) {
-        self.extension_discovery.failures.clear();
+        self.extension_discovery.clear_failures();
         let Some(directory) = self.extension_directory.clone() else {
             return;
         };
         let artifacts = match artifact_paths(&directory) {
             Ok(paths) => paths,
             Err(error) => {
-                self.extension_discovery
-                    .failures
-                    .push((escaped_text(&directory.display().to_string()), error));
+                self.extension_discovery.push_failure(
+                    escaped_text(&directory.display().to_string()),
+                    error,
+                    None,
+                );
                 return;
             }
         };
@@ -2806,7 +2779,9 @@ impl<S: ByteSource> Ui<S> {
                         self.extension_discovery.loaded.push(id.to_owned());
                     }
                 }
-                Err(error) => self.extension_discovery.failures.push((file, error)),
+                Err(error) => self
+                    .extension_discovery
+                    .push_failure(file, error, Some(path)),
             }
         }
     }
@@ -2943,14 +2918,14 @@ impl<S: ByteSource> Ui<S> {
             let file = path
                 .file_name()
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-            self.extension_discovery.failures.push((file, error));
+            self.extension_discovery.push_failure(file, error, None);
         }
     }
 
     /// Remove a local row and its module. Returns the removed name.
     fn unload_extension(&mut self, index: usize) -> Result<String, String> {
         if index >= self.extensions.len() {
-            return Err("Fix the extension, then press F5 to rescan".into());
+            return Err("Fix the extension, then press F4 to rescan".into());
         }
         let descriptor = self
             .extensions
@@ -2981,9 +2956,25 @@ impl<S: ByteSource> Ui<S> {
         Ok(descriptor.name().to_owned())
     }
 
-    /// Register one binary .hxe. Data extensions need no guest instance;
-    /// executable extensions compile the same bytes that supplied metadata.
+    /// Register one binary .hxe and note where it came from, so that F6
+    /// shows the file and F10 can load it again after F9.
     fn load_extension(&mut self, path: &Path) -> Result<usize, String> {
+        let index = self.register_extension(path)?;
+        if let Some(id) = self.extensions.id(index) {
+            let discovery = &mut self.extension_discovery;
+            discovery.unloaded.retain(|unloaded| unloaded.id != id);
+            discovery.paths.retain(|(known, _)| known != id);
+            discovery.paths.push((id.to_owned(), path.to_path_buf()));
+            if !discovery.order.iter().any(|known| known == id) {
+                discovery.order.push(id.to_owned());
+            }
+        }
+        Ok(index)
+    }
+
+    /// Data extensions need no guest instance; executable extensions
+    /// compile the same bytes that supplied metadata.
+    fn register_extension(&mut self, path: &Path) -> Result<usize, String> {
         let bytes = read_artifact(path)?;
         let artifact = Artifact::parse(&bytes).map_err(|error| error.to_string())?;
         let manifest = match artifact.descriptor {
@@ -3276,6 +3267,19 @@ impl<S: ByteSource> Ui<S> {
         early: Option<Report>,
     ) {
         let kept = self.keep_extension_data(&run, result.as_ref());
+        if let Some(id) = self.run_owner(&run) {
+            let outcome = match (&result, &early) {
+                (Some(Ok(_)), _) => "OK".to_owned(),
+                (None | Some(Err(RunError::Plugin(Rejection::Canceled))), Some(_)) => {
+                    "Canceled; the partial report was shown".to_owned()
+                }
+                (None | Some(Err(RunError::Plugin(Rejection::Canceled))), None) => {
+                    "Canceled".to_owned()
+                }
+                (Some(Err(error)), _) => error.to_string(),
+            };
+            self.extension_discovery.record_result(&id, outcome);
+        }
         if run.resident.is_some() {
             self.show_resident_run(run, result, early);
         } else {
@@ -3305,19 +3309,29 @@ impl<S: ByteSource> Ui<S> {
         else {
             return Ok(());
         };
-        // A view event runs the module of the open results.
-        let manifest = match (&run.source, &self.dialog) {
-            (Some(source), _) => &source.manifest,
-            (None, Some(Dialog::Extensions(picker))) => match &picker.results {
-                Some(results) => &results.manifest,
-                None => return Ok(()),
-            },
-            _ => match &self.extension_resident {
-                Some(resident) => &resident.results.manifest,
-                None => return Ok(()),
-            },
+        let Some(manifest) = self.run_manifest(run) else {
+            return Ok(());
         };
         extension_data::write(self.extension_data_directory.as_deref(), manifest, data)
+    }
+
+    /// The extension a run belongs to. A view event runs the module of the
+    /// open results.
+    fn run_manifest<'a>(&'a self, run: &'a PendingRun) -> Option<&'a AnalysisManifest> {
+        match (&run.source, &self.dialog) {
+            (Some(source), _) => Some(&source.manifest),
+            (None, Some(Dialog::Extensions(picker))) => {
+                picker.results.as_ref().map(|results| &results.manifest)
+            }
+            _ => self
+                .extension_resident
+                .as_ref()
+                .map(|resident| &resident.results.manifest),
+        }
+    }
+
+    fn run_owner(&self, run: &PendingRun) -> Option<String> {
+        self.run_manifest(run).map(|manifest| manifest.id.clone())
     }
 
     fn show_resident_run(
@@ -3700,6 +3714,13 @@ impl<S: ByteSource> Ui<S> {
             return Some(UiAction::Continue);
         }
         let gesture = picker.pointer.gesture(event, now)?;
+        if picker.info.is_some() {
+            // The Info box covers the list: a click outside closes it.
+            return Some(match gesture {
+                ListGesture::Close => self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+                _ => UiAction::Continue,
+            });
+        }
         let column = picker.pointer.column(event);
         let code = match gesture {
             ListGesture::Close => KeyCode::Esc,

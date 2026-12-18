@@ -155,6 +155,11 @@ pub(super) struct HemModules {
     /// Keys a portable module wrote to the guest console. Deliver them only
     /// after its dialogs have closed, in the order the module wrote them.
     console_input: VecDeque<KeyRecord>,
+    /// Modules that F9 unloaded in F11. Enter does not run them until F10
+    /// loads them again, as in HIEW.
+    unloaded: Vec<PathBuf>,
+    /// How the last run of each module ended, for F6 Info.
+    results: Vec<(PathBuf, String)>,
 }
 
 /// A module that stays loaded after its run, because the editor calls a
@@ -217,6 +222,75 @@ impl HemModules {
 
     pub(super) fn len(&self) -> usize {
         self.files.len()
+    }
+
+    /// Whether a module can run on this host. F11 lists the others only
+    /// with F5 Hidden.
+    pub(super) fn offered(&self, index: usize) -> bool {
+        self.unavailable.is_none()
+            && self
+                .files
+                .get(index)
+                .is_some_and(|file| !matches!(file.availability, HemAvailability::Unavailable(_)))
+    }
+
+    /// Whether a module is offered and not unloaded with F9: F11 shows its
+    /// bullet.
+    pub(super) fn loaded(&self, index: usize) -> bool {
+        self.offered(index) && !self.unloaded.contains(&self.files[index].path)
+    }
+
+    /// F9 in F11: the module stops being offered until F10, and a module
+    /// that stayed loaded for a hook ends now.
+    pub(super) fn unload(&mut self, index: usize) -> Result<String, String> {
+        if !self.loaded(index) {
+            return Err("The selected module is not loaded".into());
+        }
+        let file = self.files[index].clone();
+        if let Some(mut resident) = self.take_resident(&file.path) {
+            let _ = resident.session.unload();
+            self.repaint = true;
+        }
+        self.unloaded.push(file.path);
+        Ok(format!("Unloaded {}; F10 loads it again", file.file))
+    }
+
+    /// F10 in F11: offer an unloaded module again.
+    pub(super) fn load(&mut self, index: usize) -> Result<String, String> {
+        if let Some(reason) = &self.unavailable {
+            return Err(reason.clone());
+        }
+        let file = self
+            .files
+            .get(index)
+            .ok_or("The module is no longer listed")?;
+        if let HemAvailability::Unavailable(reason) = &file.availability {
+            return Err(reason.clone());
+        }
+        if !self.unloaded.contains(&file.path) {
+            return Err("The selected module is loaded".into());
+        }
+        let message = format!("Loaded {}", file.file);
+        let path = file.path.clone();
+        self.unloaded.retain(|unloaded| *unloaded != path);
+        Ok(message)
+    }
+
+    /// Whether a module stayed loaded after its run for a hook.
+    pub(super) fn is_resident(&self, path: &Path) -> bool {
+        self.resident.iter().any(|resident| resident.path == path)
+    }
+
+    /// How the last run of a module ended.
+    pub(super) fn result(&self, path: &Path) -> Option<&str> {
+        self.results
+            .iter()
+            .find_map(|(known, result)| (known == path).then_some(result.as_str()))
+    }
+
+    fn record_result(&mut self, path: &Path, result: String) {
+        self.results.retain(|(known, _)| known != path);
+        self.results.push((path.to_path_buf(), result));
     }
 
     /// Takes the resident module of a file, to run it again in its helper.
@@ -1579,6 +1653,13 @@ impl<S: ByteSource> Ui<S> {
             });
         }
         let completed = failure.is_none() && returned.is_some_and(|returned| returned.result >= 0);
+        let outcome = match (&failure, returned) {
+            (Some(reason), _) => reason.clone(),
+            (None, Some(returned)) if returned.result >= 0 => "OK".into(),
+            (None, Some(returned)) => format!("returned {}", returned.result),
+            (None, None) => "stopped".into(),
+        };
+        self.hem.record_result(&run.module, outcome);
         if completed {
             self.hem.console_input.extend(run.console_input.drain(..));
         }

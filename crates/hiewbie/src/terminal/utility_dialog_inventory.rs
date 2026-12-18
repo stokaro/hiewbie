@@ -114,6 +114,9 @@ fn extension_prompts(output: &mut String) {
         observe(output, &mut app, "Extensions catalog", "H24", 1)
             .contains("Original Windows HEM loader unavailable")
     );
+    key(&mut app, KeyCode::F(6));
+    assert!(observe(output, &mut app, "Extension Info", "H24", 1).contains("Bundled with hiewbie"));
+    key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(2));
     assert!(observe(output, &mut app, "Extension file entry", "H10, H24", 1).contains("Path:"));
     app.extension_path_history.remember("fixture.hxe".into());

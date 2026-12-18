@@ -2970,11 +2970,31 @@ further writes through stale source state.
 
 ## Portable extensions
 
-In view mode, **F11 Hem** or **Ctrl+N** opens the native catalog. Use Up/Down
-and Enter, or select and double-click an entry. The footer below the divider
-shows the selected entry's description, HEM loader status, and key hints.
-**F2** loads a local `.hxe` extension selected by path. Escape closes the load form or
-catalog. The browser opens the same catalog with the Hem button or F11 when
+In view mode, **F11 Hem** or **Ctrl+N** opens the native catalog in HIEW's
+window: 70 cells wide, from the third row to four rows above the bottom, with
+the extension directory in its bottom frame. A loaded entry has a bullet before
+its name. Use Up/Down and Enter, or select and double-click an entry. The rows
+below the divider show the selected entry's description and the HEM loader
+status. The keys follow HIEW, with three additions in slots HIEW leaves empty:
+
+| Key | Action |
+| --- | --- |
+| F2 Path | Load a binary `.hxe` extension selected by path (hiewbie) |
+| F3 Follow | Run the selected analysis again as the cursor moves (hiewbie) |
+| F4 Rescan | Reload the extension directory and read the HEM folder again (hiewbie) |
+| F5 Hidden | Show or hide the entries that are not loaded |
+| F6 Info | Show what is known about the selected entry, read-only |
+| F9 Unload | Unload the selected extension or HEM module; its row stays without a bullet |
+| F10 Load | Load the selected entry that is not loaded, from its file |
+
+F9 and F10 are dimmed where they do nothing, and say why when pressed. F6 Info
+shows the file, name, version and ID, the description, the input and traits,
+the decisions, the first half of the SHA-256 and the last result of an
+extension. For a HEM
+module it shows the loader status, the resource budgets, whether it stays
+resident and the last result. For an extension that keeps decisions or private
+data, **F8 Forget** in Info asks first; Y removes them and any other key keeps
+them. Escape closes Info, the load form or the catalog. The browser opens the same catalog with the Hem button or F11 when
 the browser forwards it.
 The browser load control reads one selected `.hxe` file locally.
 On macOS, the native bar shows `C-n Hem` and Help lists `C-n`. Press Ctrl+N
@@ -3043,8 +3063,8 @@ A key without a pair types itself, and a manifest names each key once. Package
 this source with `cargo xtask extension pack --manifest keys.manifest --output
 keys.hxe`, omitting `--module`. Put the resulting `.hxe` in the extension
 directory, or load it with F2. Enter on its row turns it
-on and Enter again turns it off; another map that was on goes off. F8 and a
-rescan with F5 turn it off too. The map applies to characters that you type in
+on and Enter again turns it off; another map that was on goes off. F9 and a
+rescan with F4 turn it off too. The map applies to characters that you type in
 a Text edit and in the character column of a Hex edit. Hexadecimal digits,
 dialogs, pasted text and commands do not use it. A character that the selected
 encoding does not have is refused with a message. The
@@ -3066,17 +3086,21 @@ FreeBSD the directory is `$XDG_CONFIG_HOME/hiewbie/extensions` or
 ignored, and a directory with more than 1,024 entries is reported instead of
 read.
 
-An artifact that does not load stays in the list as `name.hxe (not loaded)`.
-Its error appears on the detail line, and Enter repeats it. An ID that is
+An artifact that does not load is listed as `name.hxe (not loaded)` while
+F5 shows hidden entries; otherwise the divider counts it. Its error appears on
+the detail line, Enter repeats it, and F10 tries the file again. An ID that is
 already registered, the 16-entry limit, invalid embedded metadata and invalid
-Wasm are reported the same way. The detail line of an analysis entry shows
-its input and version.
+Wasm are reported the same way. A problem that is not an extension file, such
+as an unreadable directory or decision file, always shows. The detail line of
+an analysis entry shows its input and version.
 
-**F5** reloads the directory. It unloads the entries that came from it and
-scans again, so added, changed and removed files take effect. Extensions
-loaded with F2 stay; a directory artifact with the same ID is reported.
-**F8** unloads the selected local entry and its module until the next rescan.
-Bundled entries cannot be unloaded. The browser has no extension directory;
+**F4** reloads the directory. It unloads the entries that came from it and
+scans again, so added, changed and removed files take effect, including the
+ones F9 unloaded. Extensions loaded with F2 stay; a directory artifact with the
+same ID is reported. **F9** unloads the selected local entry and its module.
+The row keeps its place without the bullet, and **F10** loads the same file
+again. Bundled entries cannot be unloaded. A HEM module unloaded with F9 does
+not run from Enter until F10; one that stayed resident for a hook ends. The browser has no extension directory;
 load one `.hxe` at a time with its picker.
 
 ### Analysis extensions
@@ -3445,7 +3469,7 @@ with it. Read the address: it can contain parts of the open file.
 
 A decision belongs to one module with its ID and SHA-256, and to one server. A changed
 module asks again, and so does another server. The catalog shows `requests allowed` or
-`requests denied` when there is a decision, and **F6 Forget** removes it. Ctrl+C at the
+`requests denied` when there is a decision, and **F8 Forget** in F6 Info removes it. Ctrl+C at the
 question ends the run. Saved decisions are in the same `extension-grants.json` as those
 about [edits](#edit-extensions). The time you need for an answer does not count for the
 limits of the run.
@@ -3813,9 +3837,9 @@ difference is retained separately and does not excuse a byte difference.
 `pe-entry`, `pe-entry-declined`, `xor`, `xor-cancel`, `hashes`, `copyas`,
 `sample1`, `sample3-sum`, and `sample3-end` are named module scenarios.
 `hem-catalog` opens the same single-public-module folder on both sides and sends
-F6 Info, F9 Unload, and F10 Load in the original sequence. The semantic diff
-records that hiewbie currently exposes different catalog controls; it does not
-reinterpret those physical keys to hide the UX difference.
+F6 Info, F9 Unload, and F10 Load in the original sequence. Since the owner's
+F11 decisions both sides expose these keys; the semantic diff still records
+the controls each side shows and does not reinterpret physical keys.
 For module scenarios, the runner moves past hiewbie's two bundled commands to
 the HEM row before pressing Enter. Those navigation frames remain in the
 candidate transcript and are excluded only from step alignment.
@@ -4123,8 +4147,8 @@ The native editor and `--run-extension` use the file `extension-ID.data` in
 `$XDG_STATE_HOME/hiewbie/extensions`, `~/.local/state/hiewbie/extensions` or
 `%LOCALAPPDATA%\hiewbie\extensions`. The browser uses its local storage for this
 site. The data survives unload, rescan, restart and a new module version with the
-same ID. A module can store parts of a file it analyzed there. **F6 Forget** in
-the catalog, or **Forget** next to the entry in the browser, removes the data.
+same ID. A module can store parts of a file it analyzed there. **F8 Forget** in
+F6 Info, after Y, or **Forget** next to the entry in the browser, removes the data.
 Two editors that run the same extension at once keep the data stored last.
 An extension that keeps data cannot follow the cursor.
 
@@ -4156,7 +4180,7 @@ shows the findings. Nothing reaches the document before Enter.
 **F5 Allow** applies the proposal and applies the module's later proposals
 without asking. **F8 Deny** discards it and discards the later ones. Either
 decision belongs to that exact module, its ID and SHA-256, and lasts until
-the module is unloaded with F8 in the catalog or by a rescan, or until the
+the module is unloaded with F9 in the catalog or by a rescan, or until the
 editor exits. A changed module asks again. The catalog detail line shows
 `edits allowed` or `edits denied`. An allowed proposal still goes through
 the same checks and stages one undoable edit; the status line names
@@ -4168,9 +4192,9 @@ them in `extension-grants.json` in the configuration directory
 The file holds the extension ID, the module SHA-256, the decision, and the server if
 it is about [requests](#requests-to-a-server); no paths or document bytes. A saved decision survives unload, rescan and
 restart, and still matches only that module: an updated module asks again.
-The catalog shows `edits always allowed` or `edits never allowed`. **F6
-Forget** in the catalog removes the session and saved decisions of the
-selected extension, and its private data. When the file cannot be written, nothing is saved and
+The catalog shows `edits always allowed` or `edits never allowed`. **F8
+Forget** in F6 Info asks, then Y removes the session and saved decisions of
+the selected extension, and its private data. When the file cannot be written, nothing is saved and
 the proposal stays in the review. A file at that path that is not a list
 of decisions is reported in the catalog and never replaced.
 

@@ -261,11 +261,15 @@ def semantic_tokens(
         if "10load" in lowered:
             tokens.append("legacy-hem-load-control")
     if "extensions" in lowered:
-        if "f2 load" in lowered:
+        # The function bar of HIEW's window since F11-03..05; the hint line
+        # of earlier builds stays recognized for recorded pairs.
+        if "6info" in lowered:
+            tokens.append("hiewbie-hem-info-control")
+        if "f2 load" in lowered or "10load" in lowered:
             tokens.append("hiewbie-hem-load-control")
-        if "f5 rescan" in lowered:
+        if "f5 rescan" in lowered or "4rescan" in lowered:
             tokens.append("hiewbie-hem-rescan-control")
-        if "f8 unload" in lowered:
+        if "f8 unload" in lowered or "9unload" in lowered:
             tokens.append("hiewbie-hem-unload-control")
     if registered_module:
         if any(

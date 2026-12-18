@@ -431,6 +431,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         let area = frame.area();
+        self.refresh_open_catalog();
         // A dialog belongs to the document page, so a narrow screen shows that
         // page while one is open.
         let layout = self.extension_resident.as_ref().map(|resident| {
@@ -942,13 +943,14 @@ impl<S: ByteSource> Ui<S> {
                 area,
                 &super::extensions::Entries {
                     catalog: &self.extensions,
-                    failures: &self.extension_discovery.failures,
+                    discovery: &self.extension_discovery,
                     grants: &self.extension_grants,
                     following: self
                         .extension_follower
                         .as_ref()
                         .map(hiewbie_plugin::Follower::id),
                     hem: &self.hem,
+                    directory: self.extension_directory.as_deref(),
                 },
                 &self.extension_path_history,
                 &self.extension_output_history,
