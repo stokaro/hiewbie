@@ -775,7 +775,7 @@ commands retain their underlying addresses. The displacement lasts for the
 open document, including view changes and saves. Each newly opened document
 starts with zero and an empty set of presets.
 
-For a headerless COM file, select x86-16 through Shift+F1 or Ctrl+A and enter
+For a headerless COM file, select x86-16 through Ctrl+A and enter
 `100` in Base to display file offset zero at 0100h. The registered HIEW
 test treated the `.com` extension as ordinary raw input and kept its
 current architecture when applying Base.
@@ -2445,7 +2445,9 @@ the Thumb state bit.
 [PE base relocation types](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#base-relocation-types) ·
 [Windows on ARM calling conventions](https://learn.microsoft.com/en-us/cpp/build/overview-of-arm-abi-conventions#instruction-set).
 
-Shift+F1/Ctrl+A opens the interpretation profile. Keys 0–7 choose automatic
+Ctrl+A, or Shift+F1 (DisAsm) in Code, opens the interpretation profile.
+HIEW 8.63 leaves Shift+F1 blank in Hex and Text and toggles x86 and ARM
+from Decode without a list ([SHIFT-02](ux-deviations.md#shift-02)). Keys 0–7 choose automatic
 architecture, x86-16, x86-32, x86-64, ARM, Thumb, AArch64 or 2A03. Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
 unrecognized raw input. L/B/E select little/big/inferred endian, R toggles raw
