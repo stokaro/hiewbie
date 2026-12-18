@@ -452,6 +452,10 @@ impl<S: ByteSource> Ui<S> {
         if let Some(prompt) = &mut self.screen_export {
             prompt.render(frame, frame.area(), &self.screen_history);
         }
+        // HIEW draws its Ctrl+Alt panel over every state.
+        if self.license_panel_visible() {
+            self.render_license_panel(frame, area);
+        }
     }
 
     pub(super) fn render_scan_frame(
@@ -735,7 +739,10 @@ impl<S: ByteSource> Ui<S> {
                 render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
                 Some(self.render_macros(frame, area, panel))
             }
-            Some(Dialog::License(_)) => Some(super::key_hints::render_license(frame, area)),
+            Some(Dialog::License(_)) => {
+                self.render_license_panel(frame, area);
+                Some(Rect::default())
+            }
             Some(Dialog::FileInformation(information)) => Some(information.render(frame, area)),
             _ => None,
         };
@@ -2105,6 +2112,8 @@ pub(super) fn text_table_surface<'a>(
 enum DialogFrame<'a> {
     Default,
     LowerCenter,
+    /// The Ctrl+Alt information panel: lower-centered, without `[x]`.
+    LowerCenterWithoutClose,
     LowerCenterCyanShadow,
     LowerCenterDimShadow,
     BottomTitle,
@@ -2138,6 +2147,26 @@ pub(super) fn centered_offset_menu(
     )
 }
 
+/// HIEW's Ctrl+Alt panel: lower-centered, gray, with a dimmed shadow.
+pub(super) fn information_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: Line<'a>,
+) -> Rect {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title,
+        PANEL,
+        DialogFrame::LowerCenterWithoutClose,
+    )
+    .content
+}
+
 pub(super) fn base_surface(frame: &mut Frame<'_>, area: Rect, width: u16) -> DialogSurface {
     draw_dialog(
         frame,
@@ -2165,6 +2194,7 @@ fn draw_dialog<'a>(
     if matches!(
         frame_style,
         DialogFrame::LowerCenter
+            | DialogFrame::LowerCenterWithoutClose
             | DialogFrame::LowerCenterCyanShadow
             | DialogFrame::LowerCenterDimShadow
             | DialogFrame::CenteredTable(_)
@@ -2230,8 +2260,10 @@ fn draw_dialog_at<'a>(
     }
     frame.render_widget(Clear, surface);
     frame.render_widget(Block::default().style(style), surface);
-    let close = if !matches!(frame_style, DialogFrame::WithoutClose)
-        && surface.width >= 3
+    let close = if !matches!(
+        frame_style,
+        DialogFrame::WithoutClose | DialogFrame::LowerCenterWithoutClose
+    ) && surface.width >= 3
         && surface.height >= 5
     {
         let close = Rect::new(surface.right() - 3, surface.y, 3, 1);
@@ -2253,6 +2285,7 @@ fn draw_dialog_at<'a>(
                         | DialogFrame::History
                         | DialogFrame::TextTable
                         | DialogFrame::LowerCenter
+                        | DialogFrame::LowerCenterWithoutClose
                         | DialogFrame::LowerCenterCyanShadow
                         | DialogFrame::LowerCenterDimShadow
                         | DialogFrame::CenteredTable(_)

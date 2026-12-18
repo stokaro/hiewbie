@@ -6,7 +6,6 @@ use hiewbie_core::{
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
-use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::render::{
@@ -159,20 +158,17 @@ pub(super) struct KeyHints {
     selected: usize,
 }
 
+/// Where the F1 → I information panel returns.
 pub(super) enum LicenseReturn {
-    #[cfg(any(unix, windows, test))]
-    Editor,
     Help(Help),
     KeyHints(KeyHints),
 }
 
 impl LicenseReturn {
-    pub(super) fn restore(self) -> Option<Dialog> {
+    pub(super) fn restore(self) -> Dialog {
         match self {
-            #[cfg(any(unix, windows, test))]
-            Self::Editor => None,
-            Self::Help(help) => Some(Dialog::Help(help)),
-            Self::KeyHints(hints) => Some(Dialog::KeyHints(hints)),
+            Self::Help(help) => Dialog::Help(help),
+            Self::KeyHints(hints) => Dialog::KeyHints(hints),
         }
     }
 }
@@ -180,11 +176,11 @@ impl LicenseReturn {
 impl<S: ByteSource> Ui<S> {
     #[cfg(any(unix, windows, test))]
     pub(super) fn update_held_modifiers(&mut self, held: KeyModifiers, pressed: bool) {
-        let previous = std::mem::replace(&mut self.held_modifiers, held);
-        let license = KeyModifiers::CONTROL | KeyModifiers::ALT;
-        if pressed && held == license && previous != license && self.editor_modifiers_available() {
-            self.dialog = Some(Dialog::License(LicenseReturn::Editor));
+        // Completing Ctrl+Alt shows the information panel again after I.
+        if pressed && held == super::license::CHORD {
+            self.license_hidden = false;
         }
+        self.held_modifiers = held;
     }
 
     pub(super) fn clear_held_modifiers(&mut self) {
@@ -934,21 +930,5 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
-pub(super) fn render_license(frame: &mut Frame<'_>, area: Rect) -> Rect {
-    let surface = dialog_surface_layout(frame, area, 42, 9, " License ", PANEL);
-    frame.render_widget(
-        Paragraph::new(vec![
-            Line::raw(concat!("hiewbie ", env!("CARGO_PKG_VERSION"))),
-            Line::raw(concat!("License: ", env!("CARGO_PKG_LICENSE"))),
-            Line::raw("Copyright (c) 2026 Stokaro"),
-            Line::raw("See LICENSE for the full terms"),
-            Line::raw("F2 / I File info  Enter / Esc closes"),
-        ])
-        .centered()
-        .style(PANEL),
-        surface.content,
-    );
-    surface.close
-}
 #[cfg(test)]
 mod inventory;

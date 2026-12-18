@@ -125,6 +125,13 @@ mod tests {
             .collect()
     }
 
+    /// F1 → I opens the information panel on every terminal.
+    fn open_license_fallback(ui: &mut Ui<FileSource>) {
+        ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
+        ui.key(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE));
+        assert!(matches!(ui.dialog, Some(Dialog::License(_))));
+    }
+
     #[test]
     fn file_information_reports_native_metadata_and_returns_to_license() {
         let directory = tempfile::tempdir().unwrap();
@@ -144,7 +151,7 @@ mod tests {
             .unwrap();
         let mut ui = ui_for_picked_file(FileSource::open(&path).unwrap(), true);
         ui.dispatch(Command::Goto(FileOffset::new(2)));
-        ui.dialog = Some(Dialog::License(LicenseReturn::Editor));
+        open_license_fallback(&mut ui);
         assert_eq!(
             ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE)),
             UiAction::FileInformation
@@ -159,8 +166,9 @@ mod tests {
         assert!(output.contains("Mode          -rw-r-----"));
         #[cfg(windows)]
         assert!(output.contains("Attr          .a.."));
+        // File information returns to Help, which opened the panel.
         ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert!(matches!(ui.dialog, Some(Dialog::License(_))));
+        assert!(matches!(ui.dialog, Some(Dialog::Help(_))));
         ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(ui.dialog.is_none());
         assert_eq!(ui.editor.cursor(), FileOffset::new(2));
@@ -176,7 +184,7 @@ mod tests {
         let mut ui = ui_for_picked_file(FileSource::open(&path).unwrap(), false);
         fs::rename(&path, directory.path().join("retained.bin")).unwrap();
         fs::write(&path, b"a different file").unwrap();
-        ui.dialog = Some(Dialog::License(LicenseReturn::Editor));
+        open_license_fallback(&mut ui);
         ui.open_file_information();
         let output = screen(&mut ui);
         assert!(output.contains("File metadata unavailable"));
