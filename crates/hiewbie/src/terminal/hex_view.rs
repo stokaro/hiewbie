@@ -426,6 +426,8 @@ impl<S: ByteSource> Ui<S> {
             (Some(DecodeMode::Aarch64), _, _) => "A64",
             (None, _, _) => "",
         };
+        // HIEW 8.63 keeps the x86 width in the title after Shift+F1.
+        let context = self.toggled_decoder_label().unwrap_or(context);
         let address_width = address.len().max(13);
         let context_width = 26 - address_width;
         let detail = match self.hex_format() {

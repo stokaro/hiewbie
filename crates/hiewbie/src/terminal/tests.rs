@@ -8133,7 +8133,20 @@ fn raw_code_opens_in_x86_and_explicit_profiles_can_override_it() {
             .unwrap()
             .contains("32     00000000")
     );
+    // Shift+F1 switches to ARM at the same width and back, as in HIEW 8.63.
     ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::Arm));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .contains("32     00000000")
+    );
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::X86_32));
+    control(&mut ui, KeyCode::Char('a'));
     assert!(matches!(ui.dialog, Some(Dialog::Analysis(_))));
 }
 
@@ -15149,7 +15162,8 @@ fn command_index_runs_the_same_document_controls_as_function_keys() {
         ("search.open", Hex, KeyCode::F(7), plain),
         ("search.repeat", Hex, KeyCode::F(7), shift),
         ("analysis.open-header", Hex, KeyCode::F(8), plain),
-        ("analysis.choose-profile", Code, KeyCode::F(1), shift),
+        ("analysis.toggle-x86-arm", Code, KeyCode::F(1), shift),
+        ("analysis.choose-profile", Code, KeyCode::Char('a'), ctrl),
         ("analysis.cycle-x86-width", Code, KeyCode::F(1), ctrl),
         ("edit.open-insert", Hex, KeyCode::F(3), shift),
         ("view.quit", Hex, KeyCode::F(10), plain),

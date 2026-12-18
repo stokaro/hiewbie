@@ -183,7 +183,8 @@ protection, reproducible build checks, ABI probing and JSON output.
 | View / Edit | Alt+= / Ctrl+L | Open the 64-bit Calculator |
 | Calculator | Enter / Insert / Page Up | Evaluate / toggle insertion / clear the expression |
 | Calculator | Ctrl+E | Evaluate with checked signed 64-bit arithmetic |
-| View | Shift+F1 / Ctrl+A | Decoder profile, byte order and explicit raw base |
+| View | Ctrl+A | Decoder profile, byte order and explicit raw base |
+| Code | Shift+F1 | Switch between x86 and ARM at the same width |
 | Code | Ctrl+F1 / Ctrl+B | Cycle x86 16/32/64 bitness |
 | Hex / Decode view | F6 / Ctrl+D | Find the first x86 reference to the current address |
 | Decode, viewing | Ctrl+F6 / Ctrl+T | Find the next x86 reference |

@@ -27,7 +27,7 @@ the same action.
 | F10 | `Quit` `view.quit` | `Quit` `view.quit` | `Quit` `view.quit` | — | `Trunc` `edit.truncate` | `Trunc` `edit.truncate` |
 | F11 | `Hem` `extensions.open` | `Hem` `extensions.open` | `Hem` `extensions.open` | — | — | — |
 | F12 | — | `Names` `annotations.open` | `Names` `annotations.open` | — | — | — |
-| Shift+F1 | — | — | `DisAsm` `analysis.choose-profile` | — | — | — |
+| Shift+F1 | — | — | `DisAsm` `analysis.toggle-x86-arm` | — | — | — |
 | Shift+F2 | — | `DelBlk` `block.delete` (unavailable: Finish marking a block first) | `DelBlk` `block.delete` (unavailable: Finish marking a block first) | — | — | — |
 | Shift+F3 | — | `Insert` `edit.open-insert` | `Insert` `edit.open-insert` | — | `Insert` `edit.open-insert` | `Insert` `edit.open-insert` |
 | Shift+F4 | — | `PrtBlk` `block.print` (unavailable: Finish marking a block first) | `PrtBlk` `block.print` (unavailable: Finish marking a block first) | — | — | — |

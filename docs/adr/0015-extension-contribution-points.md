@@ -86,7 +86,7 @@ lines follow `format=` and come before `reads=`, in the order `contributes=`,
 needs at least one `decoder=` line.
 
 The architecture appears as `<plugin>.<id>` in `analysis.set-architecture`, in
-the Shift+F1 and Ctrl+A list and in the browser's architecture list only while
+the Ctrl+A list and in the browser's architecture list only while
 the plugin is loaded. Its profiles are `<plugin>.<id>.<profile>` in
 `analysis.set-cpu-profile`, and C in the Ctrl+A list cycles them. Without a
 selected profile the plugin uses its default. The alignment is the width of a

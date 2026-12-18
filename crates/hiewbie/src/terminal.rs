@@ -2017,6 +2017,8 @@ struct Ui<S: ByteSource> {
     code_viewport: code_view::CodeViewport,
     code_opcode_bytes: usize,
     code_import_names: bool,
+    /// The decoder that Shift+F1 replaced, so that the next press restores it.
+    decoder_toggle: Option<analysis::DecoderToggle>,
     ne_ordinals: ordinal_names::OrdinalView,
     code_colors: crate::hiew_ini::CodeColors,
     theme: crate::settings::Theme,
@@ -2147,6 +2149,7 @@ impl<S: ByteSource> Ui<S> {
             code_viewport: code_view::CodeViewport::default(),
             code_opcode_bytes: hiewbie_core::instructions::MAX_INSTRUCTION_BYTES,
             code_import_names: true,
+            decoder_toggle: None,
             ne_ordinals: ordinal_names::OrdinalView::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),
             theme: Default::default(),
@@ -3487,7 +3490,7 @@ impl<S: ByteSource> Ui<S> {
     fn view_key(&mut self, code: KeyCode) -> UiAction {
         match code {
             KeyCode::Enter => {
-                self.hint("Mode changed; Shift+F1/Ctrl+A selects the Code architecture");
+                self.hint("Mode changed; Ctrl+A selects the Code architecture");
                 self.dispatch(Command::CycleMode)
             }
             KeyCode::Backspace => self.dispatch(Command::ReturnNavigation),

@@ -126,15 +126,163 @@ fn held_shift_layers_match_hiew() {
     assert_unchanged(&mut ui, &image);
 }
 
+/// The title context before the divider and the first two Decode rows.
+fn decode_rows(ui: &mut Ui<MemorySource>, width: u16, height: u16) -> [String; 3] {
+    let frame = screen(ui, width, height);
+    let lines: Vec<&str> = frame.lines().collect();
+    let title: String = lines[0]
+        .split('│')
+        .next()
+        .unwrap()
+        .chars()
+        .rev()
+        .take(26)
+        .collect();
+    let title: String = title.chars().rev().collect();
+    [
+        title,
+        lines[1].trim_end().to_owned(),
+        lines[2].trim_end().to_owned(),
+    ]
+}
+
 #[test]
-fn shift_f1_switches_the_decoder_only_from_decode() {
-    // Shift+F1 is blank and inert in HIEW 8.63 Hex and Text.
+fn shift_f1_toggles_x86_and_arm_in_decode_like_hiew() {
+    // HIEW 8.63 Shift+F1 in Decode keeps the width and switches between
+    // x86 and ARM at each press: 32 bits decode ARM, 16 and 64 bits Thumb.
+    // The title keeps the x86 width. Hex and Text leave Shift+F1 inert.
+    let x86_32 = [
+        ": 4D                             dec          ebp",
+        ": 5A                             pop          edx",
+    ];
+    let arm = [
+        ": 4D5A0000                       andeq r5, r0, sp, asr 20",
+        ": 00000000                       andeq r0, r0, r0",
+    ];
+    let x86_64 = [
+        ": 4D5A                           pop          r10",
+        ": 0000                           add          [rax],al",
+    ];
+    let thumb = [
+        ": 4D5A                           IT? ldrh r5, [r1, r1]",
+        ": 0000                           movs r0, r0",
+    ];
+    let a64 = [
+        ": 4D5A0000                       udf #0x5a4d",
+        ": 00000000                       udf #0x0",
+    ];
+    let pe32 = "a32 PE .00400000";
+    let pe64 = "a64 PE+.00000001`40000000";
+    // The machine's own decoder, then each press.
+    let cases: [(u8, u16, (&str, [&str; 2]), (&str, [&str; 2], DecodeMode)); 5] = [
+        (32, 0x014c, (pe32, x86_32), (pe32, arm, DecodeMode::Arm)),
+        (64, 0x8664, (pe64, x86_64), (pe64, thumb, DecodeMode::Thumb)),
+        (
+            32,
+            0x01c0,
+            ("ARM PE .00400000", arm),
+            (pe32, x86_32, DecodeMode::X86_32),
+        ),
+        (
+            32,
+            0x01c4,
+            ("THM PE .00400000", thumb),
+            (pe32, x86_32, DecodeMode::X86_32),
+        ),
+        (
+            64,
+            0xaa64,
+            ("A64 PE+.00000001`40000000", a64),
+            (pe64, x86_64, DecodeMode::X86_64),
+        ),
+    ];
+    for (bits, machine, (own_title, own), (title, toggled, mode)) in cases {
+        let image = fixture::image(bits, machine);
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = ui(&image);
+            ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+            assert!(ui.dialog.is_none(), "{machine:X}");
+            assert_eq!(ui.editor.decode_mode_override(), None);
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            for press in 0..4 {
+                let rows = decode_rows(&mut ui, width, height);
+                let (expected_title, expected) = if press % 2 == 0 {
+                    assert_eq!(
+                        ui.editor.decode_mode_override(),
+                        None,
+                        "{machine:X} {press}"
+                    );
+                    (own_title, own)
+                } else {
+                    assert_eq!(ui.editor.decode_mode_override(), Some(mode), "{machine:X}");
+                    (title, toggled)
+                };
+                assert_eq!(
+                    rows[0].trim_start(),
+                    expected_title,
+                    "{machine:X} {press} {width}"
+                );
+                // The address column widens at 100 columns for PE32+.
+                for (row, expected) in rows[1..].iter().zip(expected) {
+                    assert!(row.ends_with(expected), "{machine:X} {press}: {row}");
+                }
+                ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+                assert!(ui.dialog.is_none());
+            }
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.mode(), ViewMode::Text);
+            ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.decode_mode_override(), None);
+            assert_unchanged(&mut ui, &image);
+        }
+    }
+}
+
+#[test]
+fn shift_f1_restores_an_explicit_decoder_and_ctrl_a_keeps_the_list() {
     let image = fixture::image(32, 0x14c);
     let mut ui = ui(&image);
-    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
-    assert!(ui.dialog.is_none());
     key(&mut ui, KeyCode::Enter);
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
+        .unwrap();
     ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::Thumb));
+    assert_eq!(
+        decode_rows(&mut ui, 80, 25)[0].trim_start(),
+        "16 PE .00400000"
+    );
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::X86_16));
+    assert_eq!(
+        decode_rows(&mut ui, 80, 25)[0].trim_start(),
+        "16 PE .00400000"
+    );
+
+    // Another selection ends the pair: the title names that decoder and
+    // the next press starts from it.
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
+        .unwrap();
+    assert_eq!(
+        decode_rows(&mut ui, 80, 25)[0].trim_start(),
+        "A64 PE .00400000"
+    );
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::X86_64));
+
+    // Ctrl+A opens the decoder list; Shift+F1 does nothing while editing.
+    ui.key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL));
     assert!(ui.dialog.is_some());
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::F(3));
+    assert!(ui.editor.is_editing());
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::X86_64));
+    key(&mut ui, KeyCode::Esc);
     assert_unchanged(&mut ui, &image);
 }

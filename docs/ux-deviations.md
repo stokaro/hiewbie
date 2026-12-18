@@ -749,7 +749,9 @@ truncated header. See `h21_netware_entry_exit_autoload_and_shared_payloads`.
 
 ## PE machines and the held Shift layer
 
-Each entry is **Pending** under [#889](https://github.com/stokaro/hiewbie/issues/889).
+The owner decided these entries on 2026-12-18 in
+[#889](https://github.com/stokaro/hiewbie/issues/889) after seeing the
+paired views. SHIFT-03 came from the Shift+F1 change and is **Pending**.
 The [paired captures](evidence/hiew-8.63-windows-screen-differences.json)
 use the images of [`pe_header_edits.rs`](../tests/fixtures/pe_header_edits.rs)
 at 80×25 and 100×35. The summary rows themselves match; see
@@ -758,43 +760,67 @@ at 80×25 and 100×35. The summary rows themselves match; see
 
 ### H21-09
 
-**Pending.** Open `machine-1c4.exe`, `machine-aa64.exe` or `machine-200.exe`
-in Hex. HIEW first shows a 48×5 alert, `Machine 01C4 is not support` with the
-machine in four hex digits, and Escape closes it. It does so for every
-measured machine except 14Ch, 8664h, 1C0h and 1C2h. The candidate opens
-the file without an alert. The alert reports only the missing x86 or ARM
-decoder, and the next entries cover the decoders that hiewbie uses instead.
+**Approved by the owner on 2026-12-18.** Open `machine-1c4.exe`,
+`machine-aa64.exe` or `machine-200.exe` in Hex. HIEW first shows a 48×5
+alert, `Machine 01C4 is not support` with the machine in four hex digits,
+and Escape closes it. It does so for every measured machine except 14Ch,
+8664h, 1C0h and 1C2h. Hiewbie opens the file without an alert. The alert
+reports only the missing x86 or ARM decoder, and the next entries cover the
+decoders that hiewbie uses instead.
 
 ### H21-10
 
-**Pending.** In the same files press Enter. For 1C4h HIEW decodes 32-bit
-x86 and the title reads `a32`. For AA64h it decodes 64-bit x86 with `a64`.
-The candidate decodes Thumb with `THM` and AArch64 with `A64`, from the
-machine field, so the listing shows the code that the machine runs.
-Ctrl+A still selects x86 explicitly.
+**Approved by the owner on 2026-12-18.** In the same files press Enter. For
+1C4h HIEW decodes 32-bit x86 and the title reads `a32`. For AA64h it decodes
+64-bit x86 with `a64`. Hiewbie decodes Thumb with `THM` and AArch64 with
+`A64`, from the machine field, so the listing shows the code that the
+machine runs. Shift+F1 switches to x86 of the same width
+([SHIFT-02](#shift-02)), and Ctrl+A selects any decoder.
 
 ### H21-11
 
-**Pending.** In `machine-200.exe` press Enter. HIEW decodes 64-bit x86 with
-`a64`. Hiewbie has no IA64 decoder and shows the raw byte list with the
-"Code unavailable" note. F6 DatRef in Hex is gray instead of active.
-Ctrl+A selects x86-64 explicitly.
+**Approved by the owner on 2026-12-18**, who asked for IA-64 decoding as
+well. [#914](https://github.com/stokaro/hiewbie/issues/914) tracks it. In
+`machine-200.exe` press Enter. HIEW decodes 64-bit x86 with `a64`. Until
+#914 lands, hiewbie shows the raw byte list with the "Code unavailable"
+note, F6 DatRef in Hex is gray instead of active, and Ctrl+A selects x86-64
+explicitly.
 
 ### SHIFT-01
 
-**Pending.** Press F3 in Hex or Decode and hold Shift. HIEW shows an empty
-bar, and Shift+F3 does not insert bytes. The candidate shows `Insert` in
-slot 3 and Shift+F3 opens its insertion count, so bytes can be inserted
-without leaving edit. The [structural confirmation replay](../scripts/pty_smoke.py)
-uses it with a pending digit.
+**Approved by the owner on 2026-12-18.** Press F3 in Hex or Decode and hold
+Shift. HIEW shows an empty bar, and Shift+F3 does not insert bytes. Hiewbie
+shows `Insert` in slot 3 and Shift+F3 opens its insertion count, so bytes
+can be inserted without leaving edit. The
+[structural confirmation replay](../scripts/pty_smoke.py) uses it with a
+pending digit.
 
 ### SHIFT-02
 
-**Pending.** In Decode press Shift+F1. HIEW switches the listing between
-x86 and ARM at each press without a list. The candidate uses the same
-`DisAsm` caption and opens its decoder list, which offers every built-in
-architecture and the profile options. In Hex and Text both leave Shift+F1
-blank and inert. Ctrl+A opens the list in every mode.
+**Declined by the owner on 2026-12-18.** The proposal kept the `DisAsm`
+caption on a key that opened the decoder list. Hiewbie now follows HIEW:
+Shift+F1 in Decode keeps the x86 width and switches the instruction set at
+each press. On a 32-bit image x86-32 becomes ARM, and on a 16-bit raw file
+x86-16 becomes Thumb. The title keeps the x86 width, such as `a32`. The
+next press restores the decoder that the first replaced, whether automatic
+or chosen. Hiewbie also switches its own ARM decoders back: Thumb (1C4h)
+and ARM (1C0h) to x86-32, AArch64 (AA64h) to x86-64. In Hex, Text and edit,
+Shift+F1 stays blank and inert. The decoder list stays on Ctrl+A. HIEW
+cycles the width with Ctrl+F1 while it shows ARM; hiewbie refuses Ctrl+F1
+outside x86, which remains open under #889. The regressions are
+[`shift_f1_toggles_x86_and_arm_in_decode_like_hiew`](../crates/hiewbie/src/terminal/pe_edit_tests.rs)
+and [`shift_f1_restores_an_explicit_decoder_and_ctrl_a_keeps_the_list`](../crates/hiewbie/src/terminal/pe_edit_tests.rs).
+
+### SHIFT-03
+
+**Pending.** Open `sections-64.exe`, press Enter and then Shift+F1. HIEW
+has no 64-bit ARM decoder and decodes Thumb, but it advances eight bytes per
+row: the row at `.40000000` shows `4D5A000000000000` and decodes only
+`ldrh r5,[r1,r1]` from the first two, and the six bytes after each Thumb
+instruction are never decoded. Hiewbie decodes the same Thumb instructions
+and advances by their length, two or four bytes. The other choices are
+HIEW's eight-byte rows, or AArch64, the decoder that hiewbie uses for
+AA64h images. See `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`.
 
 ## H05 native file replacement
 

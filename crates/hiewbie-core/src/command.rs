@@ -403,6 +403,9 @@ pub enum ViewControl {
     Header,
     Profiles,
     Bitness,
+    /// Switch Decode between the x86 and ARM decoders of the same width,
+    /// as HIEW 8.63 Shift+F1 does.
+    ToggleDisassembler,
     NarrowOpcodeColumn,
     WidenOpcodeColumn,
     ToggleCodeImportNames,
@@ -1298,8 +1301,8 @@ impl<S: ByteSource> Editor<S> {
                 Some("No extension address map applies to this document")
             }
             Mode | Goto | CopyAddress | Search | RepeatSearch | ReverseSearch
-            | FindDifferentByte | Header | Profiles | Bitness | Quit | FileInformation
-            | AddressMap
+            | FindDifferentByte | Header | Profiles | Bitness | ToggleDisassembler | Quit
+            | FileInformation | AddressMap
                 if self.is_editing() =>
             {
                 Some("Finish the edit transaction first")
@@ -1323,6 +1326,18 @@ impl<S: ByteSource> Editor<S> {
             Bitness if self.mode != ViewMode::Code => Some("Available in Code view"),
             Bitness if !self.decode_context().mode.is_some_and(DecodeMode::is_x86) => {
                 Some("Available for x86")
+            }
+            ToggleDisassembler if self.mode != ViewMode::Code => Some("Available in Decode view"),
+            ToggleDisassembler
+                if !self.decode_context().mode.is_some_and(|mode| {
+                    mode.is_x86()
+                        || matches!(
+                            mode,
+                            DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Aarch64
+                        )
+                }) =>
+            {
+                Some("Available for x86 and ARM")
             }
             _ => None,
         }
@@ -3780,7 +3795,9 @@ impl<S: ByteSource> Editor<S> {
             Command::ViewControl(control) => {
                 if matches!(
                     control,
-                    ViewControl::Bitness | ViewControl::ToggleNeOrdinalNames
+                    ViewControl::Bitness
+                        | ViewControl::ToggleDisassembler
+                        | ViewControl::ToggleNeOrdinalNames
                 ) {
                     self.refresh_analysis();
                 }

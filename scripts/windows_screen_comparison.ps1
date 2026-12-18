@@ -74,7 +74,7 @@ foreach ($length in $titleLengths) {
 # distinct stack and heap sizes, and a 0E10h-byte section with 100h file
 # alignment to show how the overlay start is rounded.
 foreach ($name in 'coverage-32.exe', 'coverage-64.exe', 'resource-store-32.exe', 'resource-store-64.exe',
-    'sections-32.exe', 'machine-1c4.exe', 'machine-aa64.exe', 'machine-200.exe') {
+    'sections-32.exe', 'sections-64.exe', 'machine-1c4.exe', 'machine-aa64.exe', 'machine-200.exe') {
     Copy-Item -LiteralPath (Join-Path $PeFixtures $name) -Destination (Join-Path $fixtures $name) -Force
 }
 $coverage = [IO.File]::ReadAllBytes((Join-Path $PeFixtures 'coverage-32.exe'))
@@ -114,6 +114,10 @@ $plan = @(
     @{ name = 'shift-hex'; fixture = 'sections-32.exe'; start = '/Oh=0'; actions = 'Press=Shift,Release=Shift,F3,Press=Shift,Release=Shift,Escape' }
     @{ name = 'shift-decode'; fixture = 'sections-32.exe'; start = '/Oh=0'; actions = 'Enter,Press=Shift,Release=Shift,F3,Press=Shift,Release=Shift,Escape' }
     @{ name = 'shift-text'; fixture = 'sections-32.exe'; start = '/Oh=0'; actions = 'Enter,Enter,Press=Shift,Release=Shift' }
+    # Shift+F1 in Decode switches between x86 and ARM at the same width.
+    @{ name = 'shift-f1-32'; fixture = 'sections-32.exe'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
+    @{ name = 'shift-f1-64'; fixture = 'sections-64.exe'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
+    @{ name = 'shift-f1-raw'; fixture = 'nop-1800.bin'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
 )
 # HIEW opens these machines with an alert that Escape dismisses. The
 # candidate shows none, so it presses Home at the file start instead and
@@ -121,6 +125,10 @@ $plan = @(
 foreach ($machine in '1c4', 'aa64', '200') {
     $plan += @{ name = "machine-$machine"; fixture = "machine-$machine.exe"; start = '/Oh=0'
         actions = 'F8,F6,Escape,Escape,Enter'; alert = 'is not support' }
+}
+foreach ($machine in '1c4', 'aa64') {
+    $plan += @{ name = "shift-f1-$machine"; fixture = "machine-$machine.exe"; start = '/Oh=0'
+        actions = 'Enter,Shift+F1,Shift+F1'; alert = 'is not support' }
 }
 foreach ($tail in $tails.Keys) {
     $plan += @{ name = "eof-tail-$tail"; fixture = "tail-$tail.bin"; start = '/Oh=0'; actions = $endKeys }

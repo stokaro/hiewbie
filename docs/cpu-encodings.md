@@ -9,7 +9,7 @@ The editor never queries the host CPU or executes the inspected instructions.
 
 ## Selecting a profile
 
-Open the decoder picker with Shift+F1 or Ctrl+A. Press C to cycle the CPU
+Open the decoder picker with Ctrl+A. Press C to cycle the CPU
 setting for the highlighted architecture row. On Auto the code at the cursor
 decides. For x86 the stops are Intel x87, Intel 90672, AMD x87, AMD 800F12,
 strict and off. For ARM and Thumb they are Cortex-A9 r2p0, r3p0 and off, and

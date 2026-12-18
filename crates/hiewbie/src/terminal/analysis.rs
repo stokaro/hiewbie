@@ -15,6 +15,42 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::{Field, History, TextField};
+
+/// The decoder that Shift+F1 selected and what it replaced.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct DecoderToggle {
+    /// The explicit decoder before the press, or automatic inference.
+    restore: Option<DecodeMode>,
+    applied: DecodeMode,
+    /// The x86 width that the title keeps, as HIEW 8.63 shows it.
+    label: &'static str,
+}
+
+impl DecoderToggle {
+    /// The decoder of the other instruction set and the x86 width that
+    /// pairs them.
+    fn counterpart(mode: DecodeMode) -> Option<(DecodeMode, DecodeMode)> {
+        Some(match mode {
+            DecodeMode::X86_16 => (DecodeMode::Thumb, DecodeMode::X86_16),
+            DecodeMode::X86_32 => (DecodeMode::Arm, DecodeMode::X86_32),
+            DecodeMode::X86_64 => (DecodeMode::Thumb, DecodeMode::X86_64),
+            DecodeMode::Arm | DecodeMode::Thumb => (DecodeMode::X86_32, DecodeMode::X86_32),
+            DecodeMode::Aarch64 => (DecodeMode::X86_64, DecodeMode::X86_64),
+            DecodeMode::Nes2a03 | DecodeMode::Contributed(_) => return None,
+        })
+    }
+
+    fn width_label(width: DecodeMode, automatic: bool) -> &'static str {
+        match (width, automatic) {
+            (DecodeMode::X86_16, true) => "a16",
+            (DecodeMode::X86_16, false) => "16",
+            (DecodeMode::X86_64, true) => "a64",
+            (DecodeMode::X86_64, false) => "64",
+            (_, true) => "a32",
+            (_, false) => "32",
+        }
+    }
+}
 use super::modal_keys::{self, Bar, Binding};
 use super::symbols::PeImportPicker;
 use super::wildcard_filter::{FilterInput, ResourceMask};
@@ -1334,6 +1370,46 @@ impl<S: ByteSource> Ui<S> {
             field_rows: None,
             field_edit: false,
         }));
+    }
+
+    /// Shift+F1 in Decode. HIEW 8.63 keeps one width and switches its
+    /// instruction set: 16 bits decode Thumb, 32 bits ARM, and 64 bits Thumb
+    /// again, because it has no 64-bit ARM decoder. The title keeps the x86
+    /// width. A second press restores the decoder that the first replaced.
+    pub(super) fn toggle_disassembler(&mut self) -> UiAction {
+        self.editor.refresh_analysis();
+        let current = self.editor.decode_mode_override();
+        if let Some(toggle) = self.decoder_toggle.take()
+            && current == Some(toggle.applied)
+        {
+            return self.dispatch(Command::SetDecodeMode(toggle.restore));
+        }
+        let Some((target, width)) = self
+            .editor
+            .decode_context()
+            .mode
+            .and_then(DecoderToggle::counterpart)
+        else {
+            self.notice("Shift+F1 switches between x86 and ARM; Ctrl+A selects other decoders");
+            return UiAction::Continue;
+        };
+        let label = DecoderToggle::width_label(width, current.is_none());
+        let action = self.dispatch(Command::SetDecodeMode(Some(target)));
+        if self.editor.decode_mode_override() == Some(target) {
+            self.decoder_toggle = Some(DecoderToggle {
+                restore: current,
+                applied: target,
+                label,
+            });
+        }
+        action
+    }
+
+    /// The title label while a Shift+F1 decoder is still selected.
+    pub(super) fn toggled_decoder_label(&self) -> Option<&'static str> {
+        self.decoder_toggle
+            .filter(|toggle| self.editor.decode_mode_override() == Some(toggle.applied))
+            .map(|toggle| toggle.label)
     }
 
     pub(super) fn cycle_bitness(&mut self) -> UiAction {
