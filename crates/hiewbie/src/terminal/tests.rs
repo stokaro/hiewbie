@@ -11211,6 +11211,88 @@ fn search_hex_field_moves_typed_text_to_the_text_field_like_hiew() {
 }
 
 #[test]
+fn search_ascii_preview_shows_hex_bytes_as_hex_view_glyphs() {
+    // Registered HIEW 8.63 (FK-51, #920): with the caret in the Hex field the
+    // ASCII field shows every byte as its console glyph, 10h as `►` and ABh
+    // as `½`, in the style of a printable preview.
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
+    for (width, height) in [(80, 25), (100, 35)] {
+        let preview = |typed: &str| {
+            let mut app = ui(fixture);
+            key(&mut app, KeyCode::F(7));
+            type_text(&mut app, typed);
+            let cells = screen_cells(&mut app, width, height);
+            let row = (0..height)
+                .find(|&y| {
+                    (0..width)
+                        .map(|x| cells[(x, y)].symbol())
+                        .collect::<String>()
+                        .contains(" ASCII: ")
+                })
+                .expect("ASCII field");
+            let label = (0..width)
+                .find(|&x| {
+                    (x..width.min(x + 8))
+                        .map(|x| cells[(x, row)].symbol())
+                        .collect::<String>()
+                        == " ASCII: "
+                })
+                .expect("label");
+            let start = label + 8;
+            let shown: Vec<(String, ratatui::style::Style)> = (start..start + 3)
+                .map(|x| (cells[(x, row)].symbol().to_owned(), cells[(x, row)].style()))
+                .collect();
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(bytes(&mut app), fixture);
+            shown
+        };
+        let printable = preview("41");
+        assert_eq!(printable[0].0, "A");
+        let control = preview("10");
+        assert_eq!(
+            control[0],
+            ("►".to_owned(), printable[0].1),
+            "{width}x{height}"
+        );
+        let both = preview("10 AB");
+        assert_eq!(
+            (both[0].0.as_str(), both[1].0.as_str()),
+            ("►", "½"),
+            "{width}x{height}"
+        );
+        assert_eq!((both[0].1, both[1].1), (printable[0].1, printable[0].1));
+        assert_eq!(both[2].0, "░", "{width}x{height}");
+    }
+}
+
+#[test]
+fn search_hex_backspace_deletes_one_digit() {
+    // FK-50, approved by the owner on 2026-12-18: Backspace in the Search Hex
+    // field deletes the digit before the caret. HIEW 8.63 deletes a whole
+    // byte instead.
+    let fixture = b"Line 00 abcdefgh\r\n";
+    for (typed, field, column) in [("123", "12", 16), ("12", "10", 14), ("1", "", 13)] {
+        let mut app = ui(fixture);
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, typed);
+        key(&mut app, KeyCode::Backspace);
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let row: String = (13..73)
+            .map(|x| terminal.backend().buffer()[(x, 13)].symbol().to_owned())
+            .collect();
+        let caret = terminal.get_cursor_position().unwrap();
+        assert_eq!(
+            (row.trim_end_matches('░').trim_end(), caret.x, caret.y),
+            (field, column, 13),
+            "{typed}"
+        );
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app), fixture);
+    }
+}
+
+#[test]
 fn search_history_window_uses_the_hiew_frame_with_or_without_patterns() {
     // Registered HIEW 8.63 (FK-44, #920): Page Down in Search opens History
     // as a 64-cell frame centered on the screen, 11,8 64x3 with one pattern

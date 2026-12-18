@@ -16,7 +16,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::assembly::{AssemblyField, Choices};
 use super::field::{Field, HistoryMenu, check_paste};
-use super::text_encoding::{TextByteEncoding, TextDecoder};
+use super::text_encoding::{HexTable, TextByteEncoding, TextDecoder, utf8_hex_glyphs};
 use super::{Dialog, Ui, escaped_text, is_control_char, unsafe_terminal_character};
 
 pub(super) const SEARCH_STEP_BYTES: usize = 64 * 1024;
@@ -522,6 +522,38 @@ impl SearchDialog {
                 &self.text_profile.decode(&self.hex_units()?)?,
             )),
         }
+    }
+
+    /// The ASCII field while the Hex field is active. HIEW 8.63 shows every
+    /// byte as the glyph the Hex view gives it, control and non-ASCII bytes
+    /// included (FK-51); a byte with a wildcard nibble shows as `?`.
+    pub(super) fn hex_preview(&self, table: HexTable<'_>) -> String {
+        let digits: Vec<char> = self
+            .hex_input()
+            .chars()
+            .filter(|digit| !digit.is_ascii_whitespace())
+            .collect();
+        let bytes: Vec<Option<u8>> = digits
+            .chunks(2)
+            .map(|pair| match pair {
+                [high, low] => Some(high.to_digit(16)? << 4 | low.to_digit(16)?)
+                    .and_then(|value| u8::try_from(value).ok()),
+                _ => None,
+            })
+            .collect();
+        let utf8 = matches!(table, HexTable::Utf8).then(|| {
+            let known: Vec<u8> = bytes.iter().map(|byte| byte.unwrap_or(b'?')).collect();
+            utf8_hex_glyphs(&known)
+        });
+        bytes
+            .iter()
+            .enumerate()
+            .map(|(index, byte)| match (byte, &utf8) {
+                (None, _) => '?',
+                (Some(_), Some(glyphs)) => glyphs[index],
+                (Some(byte), None) => table.byte_glyph(*byte),
+            })
+            .collect()
     }
 
     /// A Search history row as HIEW 8.63 lists it: every entry in the

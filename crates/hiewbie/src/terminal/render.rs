@@ -1002,7 +1002,8 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::MultiSearch(panel)) => panel.render(frame, area),
             Some(Dialog::Replacement(panel)) => panel.render(frame, area),
             Some(Dialog::Search(search)) => {
-                render_search(frame, area, search, &self.search_assembly_history);
+                let table = self.text.encoding.hex_table();
+                render_search(frame, area, search, &self.search_assembly_history, table);
                 if let Some(history) = &search.history {
                     // HIEW 8.63 (FK-44): a 68-cell panel centered on the
                     // screen, the bare pattern on each row, and a frame even
@@ -2599,6 +2600,7 @@ fn render_search(
     area: Rect,
     search: &SearchDialog,
     assembly_history: &super::field::History<String>,
+    table: super::text_encoding::HexTable<'_>,
 ) {
     let direction = match search.direction {
         SearchDirection::Forward => "Forward",
@@ -2630,12 +2632,18 @@ fn render_search(
 
     let mut alternate = String::new();
     if !unicode {
-        alternate = search
-            .alternate_input()
-            .unwrap_or_else(|_| "<unavailable>".into());
-        if search.field == SearchField::Text && !alternate.is_empty() {
-            alternate.push(' ');
-        }
+        alternate = match search.field {
+            SearchField::Hex => search.hex_preview(table),
+            SearchField::Text => {
+                let mut bytes = search
+                    .alternate_input()
+                    .unwrap_or_else(|_| "<unavailable>".into());
+                if !bytes.is_empty() {
+                    bytes.push(' ');
+                }
+                bytes
+            }
+        };
     }
     let active_input = search.input();
     let hex_row = if content.height >= 3 { 2 } else { 1 };

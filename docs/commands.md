@@ -1724,7 +1724,10 @@ Tab or Up/Down converts the query to the other representation when possible.
 In the Hex field, as in HIEW 8.63, hex digits and `?` enter nibbles and other
 characters are held back. The third held-back character since the field was
 last empty moves everything typed so far to the ASCII field as text, with
-case comparison off.
+case comparison off. While the caret is in the Hex field, the ASCII field
+previews every byte as the Hex view's glyph, control and non-ASCII bytes
+included (`►` for 10h and `½` for ABh with the default table), and `?` for a
+byte with a wildcard nibble. Backspace deletes the digit before the caret.
 With Unicode OEM selected in Text, Search presents a single `Unic:` field.
 Tab, Up, and Down toggle case comparison and F6 selects absolute word
 alignment. F7 Asm is unavailable in this prompt. Open Search in Hex to enter
