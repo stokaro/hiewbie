@@ -2196,7 +2196,18 @@ says that N lists the parsed symbols. SymTbl is disabled when the image has no
 Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
 Region and Alt+F7 Import. F9 Export and S slices are hiewbie additions. This
 replaces the earlier hiewbie keys F4 Fields, F6 Region, F7 Import and, in ELF,
-F8 Header.
+F8 Header. Alt+F6 lists the load regions in the Mach-O section table frame
+over the header: name, memory address and size, file offset and size, and
+`rwx` protection ([HDR-02](ux-deviations.md#hdr-02)). It opens on the region
+that holds the cursor, `Offset out` in its bottom border means that none does,
+and Enter goes to the selected region's file bytes.
+
+G opens the file ranges in the same table over any header window, PE
+included ([HDR-03](ux-deviations.md#hdr-03)). Each row shows where the range
+starts (`FO` file offset, `VA` zero-fill address, `LM` offset in the DOS load
+module, `DS` offset in NetWare data), its size and what it holds. Enter goes
+to the range's file bytes, and F2 Block or B marks them as a block. The bottom
+border reads `Incomplete` when the inventory does not classify every byte.
 
 Enter in Region follows the selected backed range, and Enter in S selects a
 slice. Escape from a flags view returns to its table, Escape from a list or

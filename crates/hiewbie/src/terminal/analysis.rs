@@ -389,6 +389,8 @@ enum AnalysisAction {
     RowFlags(AnalysisPage),
     /// A PE summary or ObjTbl editing function.
     PeEdit(pe_edit::Action),
+    /// Mark the selected file range as a block.
+    MarkFileRange,
     Follow(Command, &'static str),
     NoOp,
     Unavailable,
@@ -444,6 +446,14 @@ fn te_header_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 6] {
             .documented("Browse parsed imports and coverage notes"),
     ]
 }
+
+/// The file range table marks the selected range as a block on F2, as B
+/// does.
+const FILE_RANGE_BINDINGS: [Binding<AnalysisAction>; 2] = [
+    ANALYSIS_HELP,
+    Binding::new(2, "Block", AnalysisAction::MarkFileRange)
+        .documented("Mark the selected file range as a block"),
+];
 
 /// HIEW 8.63 TE ObjTbl keys.
 const TE_OBJECT_TABLE_BINDINGS: [Binding<AnalysisAction>; 2] = [
@@ -1273,6 +1283,34 @@ pub(super) struct AnalysisDialog {
 }
 
 impl AnalysisDialog {
+    /// The header window under a table that opens over it, such as G.
+    fn header_under(&self) -> Self {
+        Self {
+            page: AnalysisPage::Overview,
+            selected: 0,
+            detail_scroll: 0,
+            coff_auxiliary: None,
+            pe_resource_order: None,
+            pe_imports: None,
+            pe_import_picker: None,
+            pe_exports: None,
+            help: None,
+            timestamp_utc: self.timestamp_utc,
+            nes_header_note: self.nes_header_note,
+            layout: None,
+            rows_origin: None,
+            resource_filter_input: None,
+            resource_filter_history: History::default(),
+            resource_filter: ResourceMask::default(),
+            resource_filter_hint: false,
+            legacy_exports: None,
+            field_scope: None,
+            field_rows: None,
+            field_edit: false,
+            pe_edit: None,
+        }
+    }
+
     /// Whether a PE header or section editor shows an input caret.
     pub(super) fn pe_edit_caret(&self) -> bool {
         self.help.is_none()
@@ -1844,8 +1882,20 @@ impl<S: ByteSource> Ui<S> {
         }
         let image = self.editor.executable()?;
         let read_only = self.editor.is_read_only();
+        // G opens the same file range table over every header (HDR-03).
+        if page == AnalysisPage::FileLayout {
+            let topic = if pe_header::is_pe(image) {
+                HelpTopic::PeMetadata(page)
+            } else {
+                HelpTopic::ExecutableMetadata(page)
+            };
+            return Some(use_bindings(&FILE_RANGE_BINDINGS, Bar::TwelveSlots, topic));
+        }
         if portable_header::is_elf(image) || portable_header::is_macho(image) {
             let topic = HelpTopic::ExecutableMetadata(page);
+            if page == AnalysisPage::Regions {
+                return Some(use_bindings(&[ANALYSIS_HELP], Bar::TwelveSlots, topic));
+            }
             if page == AnalysisPage::Fields && dialog.field_edit {
                 return Some(use_bindings(
                     &field_bindings(read_only),
@@ -2348,6 +2398,11 @@ impl<S: ByteSource> Ui<S> {
             AnalysisAction::RowFlags(page) => {
                 if self.analysis_count(dialog) > 0 {
                     dialog.page = page;
+                }
+            }
+            AnalysisAction::MarkFileRange => {
+                if self.analysis_count(dialog) > 0 {
+                    return self.follow_file_layout_range(dialog, true);
                 }
             }
             AnalysisAction::PeEdit(action) => self.run_pe_action(dialog, action),
@@ -3716,6 +3771,7 @@ impl<S: ByteSource> Ui<S> {
         if matches!(
             dialog.page,
             AnalysisPage::Overview
+                | AnalysisPage::Regions
                 | AnalysisPage::MachOFlags
                 | AnalysisPage::LoadCommands
                 | AnalysisPage::MachOSections
@@ -3748,6 +3804,9 @@ impl<S: ByteSource> Ui<S> {
                     portable_header::render_macho_segments(frame, area, image, selected, cursor);
                     portable_header::render_segment_flags(frame, area, image, selected);
                 }
+                AnalysisPage::Regions => {
+                    portable_header::render_regions(frame, area, image, selected, cursor);
+                }
                 _ => {}
             }
             return;
@@ -3777,7 +3836,8 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .executable()
             .is_some_and(portable_header::is_elf);
-        if ((elf && dialog.page == AnalysisPage::Overview) || dialog.page.is_portable_table())
+        if ((elf && matches!(dialog.page, AnalysisPage::Overview | AnalysisPage::Regions))
+            || dialog.page.is_portable_table())
             && dialog.page != AnalysisPage::LoadCommands
             && let Some(image) = self.editor.executable()
         {
@@ -3793,6 +3853,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 AnalysisPage::ElfSections => {
                     portable_header::render_elf_sections(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::Regions => {
+                    portable_header::render_regions(frame, area, image, selected, cursor);
                 }
                 AnalysisPage::SymbolTable => portable_header::render_symbol_table(
                     frame,
@@ -4253,42 +4316,15 @@ impl<S: ByteSource> Ui<S> {
         frame.render_widget(Paragraph::new(lines).style(PANEL), content);
     }
 
+    /// G: the file ranges table (UX register HDR-03) over the header window.
     fn render_file_layout(&self, frame: &mut Frame<'_>, area: Rect, dialog: &AnalysisDialog) {
-        let content = dialog_surface(frame, area, 76, 20, " Image file ranges ", PANEL);
-        let mut lines = vec![Line::raw(
-            "Enter follows FO bytes   B marks for export   F8 overview",
-        )];
+        self.render_image_dialog(frame, area, &dialog.header_under());
         let current = dialog
             .layout
             .as_ref()
-            .filter(|snapshot| snapshot.is_current(&self.editor));
-        if let Some(snapshot) = current {
-            let layout = snapshot.layout();
-            let rows = layout.ranges();
-            if layout.inventory_incomplete() {
-                lines.push(Line::raw(
-                    "File range inventory incomplete. Unclassified bytes stay raw.",
-                ));
-            }
-            if rows.is_empty() {
-                lines.push(Line::raw("<no file or zero-fill ranges>"));
-            } else {
-                let available = usize::from(content.height).saturating_sub(lines.len());
-                let first = dialog.selected.saturating_sub(available.saturating_sub(1));
-                lines.extend(
-                    rows.iter()
-                        .enumerate()
-                        .skip(first)
-                        .take(available)
-                        .map(|(index, row)| {
-                            selected_line(row.to_string(), index == dialog.selected)
-                        }),
-                );
-            }
-        } else {
-            lines.push(Line::raw("File ranges are stale. Press G to refresh."));
-        }
-        frame.render_widget(Paragraph::new(lines).style(PANEL), content);
+            .filter(|snapshot| snapshot.is_current(&self.editor))
+            .map(FileLayoutSnapshot::layout);
+        portable_header::render_file_ranges(frame, area, current, dialog.selected);
     }
 }
 

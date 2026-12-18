@@ -240,7 +240,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             KeyCode::F(6),
             KeyModifiers::ALT,
             "ELF regions",
-            "Sections / load regions",
+            "Region name    Memory address",
         ),
         (
             KeyCode::F(7),
@@ -258,7 +258,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             KeyCode::Char('g'),
             KeyModifiers::NONE,
             "ELF file ranges",
-            "Image file ranges",
+            "Start             Size     Range",
         ),
         (
             KeyCode::Char('t'),
@@ -552,13 +552,10 @@ fn range_browser_navigates_only_the_stored_intervals() {
             for _ in 0..index {
                 key(&mut app, KeyCode::Down);
             }
+            let text = super::portable_header::file_range_row(&layout.ranges()[index]);
             let frame = screen(&mut app, 100, 25);
-            assert!(frame.contains(&row.label), "{}: {frame}", case.name);
-            assert_eq!(
-                frame.contains("File range inventory incomplete."),
-                case.incomplete,
-                "{frame}"
-            );
+            assert!(frame.contains(text.trim_end()), "{}: {frame}", case.name);
+            assert_eq!(frame.contains("═ Incomplete "), case.incomplete, "{frame}");
             key(&mut app, KeyCode::Enter);
             if let Some(span) = row.stored {
                 assert!(app.dialog.is_none(), "{}", case.name);
@@ -591,20 +588,20 @@ fn range_browser_refreshes_a_paged_member_after_insert_undo_and_switch() {
         for _ in 0..4 {
             key(app, KeyCode::Down);
         }
-        assert!(screen(app, 100, 25).contains("FO 00000000000014F8+4  Load-backed bytes"));
+        assert!(screen(app, 100, 25).contains("FO 00000000`000014F8 00000004 Load-backed bytes"));
     };
     select_segment(&mut app);
     let at = FileOffset::new(source.len() as u64);
     app.editor.document_mut().insert(at, b"suffix").unwrap();
-    assert!(screen(&mut app, 100, 25).contains("File ranges are stale"));
+    assert!(screen(&mut app, 100, 25).contains("Stale: press G"));
     key(&mut app, KeyCode::Char('g'));
     key(&mut app, KeyCode::End);
     assert!(
         screen(&mut app, 100, 25)
-            .contains("FO 0000000000001800+6  Unclaimed universal Mach-O tail")
+            .contains("FO 00000000`00001800 00000006 Unclaimed universal Mach-O tail")
     );
     assert!(app.editor.document_mut().undo().unwrap());
-    assert!(screen(&mut app, 100, 25).contains("File ranges are stale"));
+    assert!(screen(&mut app, 100, 25).contains("Stale: press G"));
     key(&mut app, KeyCode::Char('g'));
     key(&mut app, KeyCode::End);
     assert!(!screen(&mut app, 100, 25).contains("Unclaimed universal Mach-O tail"));
@@ -670,15 +667,16 @@ fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::End);
-    assert!(screen(&mut ui, 80, 25).contains("Minimum allocation (no file bytes)"));
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("DOS minimum allocation"), "{output}");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert!(ui.message.contains("declared allocation has no file bytes"));
     key(&mut ui, KeyCode::Up);
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Image file ranges"));
-    assert!(output.contains("FO 0000000000000140+10  DOS overlay"));
-    assert!(output.contains("B marks for export"));
+    assert!(output.contains("Start             Size     Range"));
+    assert!(output.contains("FO 00000000`00000140 00000010 DOS overlay"));
+    assert!(output.lines().last().unwrap_or_default().contains("2Block"));
     assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
     key(&mut ui, KeyCode::Char('b'));
     assert!(ui.dialog.is_none());
@@ -700,14 +698,24 @@ fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
 fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
     let original = pe::file_tail_sample(0x8664);
     for (down, label, offset, len) in [
-        (2, "FO 0000000000000680+80  Stored padding", 0x680, 0x80),
+        (
+            2,
+            "FO 00000000`00000680 00000080 Stored padding",
+            0x680,
+            0x80,
+        ),
         (
             5,
-            "FO 0000000000000764+1C  PE overlay (unclaimed)",
+            "FO 00000000`00000764 0000001C PE overlay (unclaimed)",
             0x764,
             0x1c,
         ),
-        (6, "FO 0000000000000780+20  PE file metadata", 0x780, 0x20),
+        (
+            6,
+            "FO 00000000`00000780 00000020 PE file metadata",
+            0x780,
+            0x20,
+        ),
     ] {
         let mut ui = ui(&original);
         key(&mut ui, KeyCode::F(8));
@@ -772,7 +780,7 @@ fn pe_range_browser_marks_coff_section_payload_for_export() {
     }
     let output = screen(&mut ui, 80, 25);
     assert!(
-        output.contains("FO 0000000000000748+C  PE file metadata"),
+        output.contains("FO 00000000`00000748 0000000C PE file metadata"),
         "{output}"
     );
     key(&mut ui, KeyCode::Char('b'));
@@ -847,8 +855,8 @@ fn pe_incomplete_range_browser_still_marks_the_unclassified_tail_for_export() {
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::End);
     let output = screen(&mut ui, 100, 25);
-    assert!(output.contains("File range inventory incomplete. Unclassified bytes stay raw."));
-    assert!(output.contains("FO 00000000000007C6+3A  Outside load map"));
+    assert!(output.contains("═ Incomplete "));
+    assert!(output.contains("FO 00000000`000007C6 0000003A Outside load map"));
     assert!(!output.contains("PE overlay (unclaimed)"));
     key(&mut ui, KeyCode::Char('b'));
     let range = hiewbie_core::formats::FileRange {
@@ -954,7 +962,9 @@ fn linked_elf_range_browser_marks_the_raw_tail_and_reports_incomplete_metadata()
     key(&mut viewer, KeyCode::Char('g'));
     key(&mut viewer, KeyCode::End);
     key(&mut viewer, KeyCode::Up);
-    assert!(screen(&mut viewer, 80, 25).contains("FO 0000000000000780+C0  Unclaimed image tail"));
+    assert!(
+        screen(&mut viewer, 80, 25).contains("FO 00000000`00000780 000000C0 Unclaimed image tail")
+    );
     key(&mut viewer, KeyCode::Char('b'));
     let span = hiewbie_core::formats::FileRange {
         offset: FileOffset::new(0x780),
@@ -972,7 +982,7 @@ fn linked_elf_range_browser_marks_the_raw_tail_and_reports_incomplete_metadata()
     key(&mut viewer, KeyCode::F(8));
     key(&mut viewer, KeyCode::Char('g'));
     let output = screen(&mut viewer, 80, 25);
-    assert!(output.contains("File range inventory incomplete. Unclassified bytes stay raw."));
+    assert!(output.contains("═ Incomplete "));
     assert!(!output.contains("Unclaimed image tail"));
 }
 

@@ -2030,7 +2030,9 @@ const METADATA_FIELDS: &[Entry] = &[key("Enter", "Follow the selected field's ba
 const METADATA_REGIONS: &[Entry] = &[key("Enter", "Follow the selected file-backed region")];
 const METADATA_RANGES: &[Entry] = &[
     key("Enter", "Follow the selected backed range"),
-    key("B", "Mark the selected file range for export"),
+    key("B", "Mark the selected file range for export, as F2 does"),
+    Entry::Text("Start: FO file offset, VA zero-fill address,"),
+    Entry::Text("LM DOS load module offset, DS NetWare data offset."),
 ];
 const METADATA_SLICES: &[Entry] = &[key("Enter", "Select the current Mach-O slice")];
 const METADATA_PROGRAMS: &[Entry] = &[

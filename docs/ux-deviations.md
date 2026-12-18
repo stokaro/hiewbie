@@ -1487,14 +1487,17 @@ Enter follows the field's bytes and F3 edits the selected field.
 Region. HIEW's nearest window is the Mach-O section table, a 70-column table
 over the header. Hiewbie lists the regions as prose. Decision: the same
 table over the header, with name, memory address and size, file offset and
-size, and protection columns. Enter follows the selected range.
+size, and protection columns. Enter follows the selected range. The
+[table tests](../crates/hiewbie/src/terminal/header_table_tests.rs) keep
+the ELF and Mach-O cells at 80×25 and 100×35.
 
 ### HDR-03
 
 **Approved by the owner on 2026-12-18.** In a header window press G. Hiewbie
 opens "Image file ranges" with a line of key hints over the ranges.
 Decision: the HDR-02 table with start, size and kind columns. F2 Block marks
-the selected range (B still works) and Enter follows its file bytes.
+the selected range (B still works) and Enter follows its file bytes. The
+same tests keep the Mach-O and PE cells.
 
 ### HDR-04
 
