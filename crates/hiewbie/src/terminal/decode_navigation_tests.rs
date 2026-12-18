@@ -216,3 +216,41 @@ fn decode_keeps_hidden_bytes_hidden_after_edit_and_resize() {
     assert_eq!(screen(&mut app, 80, 25), hidden.replacen("↓FRO", "↓FWO", 1));
     assert_unchanged(&mut app, &image);
 }
+
+/// FK-20 in the #920 follow-ups to the HIEW 8.63 function-key sweep of #907.
+#[test]
+fn fk_20_decode_edit_hides_the_branch_arrows() {
+    // The sweep's 32 CRLF lines decode with short conditional jumps.
+    let lines = (0..32)
+        .flat_map(|line| {
+            format!("Line {line:02} abcdefghijklmnopqrstuvwxyz 0123456789\r\n").into_bytes()
+        })
+        .collect::<Vec<_>>();
+    let arrows = |frame: &str| {
+        frame
+            .lines()
+            .skip(1)
+            .filter(|row| row.contains("--↓") || row.contains("--↑"))
+            .count()
+    };
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut app = ui(&lines);
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        let view = screen(&mut app, width, height);
+        assert!(arrows(&view) > 0, "{view}");
+        key(&mut app, KeyCode::F(3));
+        let edit = screen(&mut app, width, height);
+        assert_eq!(arrows(&edit), 0, "{edit}");
+        // The rows keep their instructions; only the arrows go.
+        assert!(
+            edit.lines()
+                .any(|row| row.contains(" jc ") || row.contains(" jb ")),
+            "{edit}"
+        );
+        key(&mut app, KeyCode::Esc);
+        // The title keeps the writable access token after the first edit.
+        let rows = |frame: &str| frame.lines().skip(1).collect::<Vec<_>>().join("\n");
+        assert_eq!(rows(&screen(&mut app, width, height)), rows(&view));
+        assert_eq!(bytes(&mut app), lines);
+    }
+}
