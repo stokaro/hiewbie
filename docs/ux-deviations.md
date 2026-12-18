@@ -373,7 +373,7 @@ the F3 label, the form and the page staying open after a reviewed change.
 
 ## PIX-01
 
-**Pending.** Load an HXE plugin with `contributes=pixels@1`, such as
+**Approved by the owner on 2026-12-18.** Load an HXE plugin with `contributes=pixels@1`, such as
 [`tile-pixels`](../examples/plugins/tile-pixels/README.md), open a file that
 its view applies to, and run `extension.tile-pixels.tiles` from the F1 command
 index in Hex at 80×25. HIEW 8.63 has no pixel views and no views from
@@ -434,7 +434,7 @@ keys and the opening rule.
 
 ## PIX-02
 
-**Pending.** In the same state, select pixel 2,0 and press `0`. HIEW 8.63 has
+**Approved by the owner on 2026-12-18.** In the same state, select pixel 2,0 and press `0`. HIEW 8.63 has
 no edits from extension views. The plugin answers with the changed bytes and
 the grid as it would be. At 80 columns the review that other extension edits
 use opens over the editor:
@@ -495,7 +495,7 @@ proposed grid beside it, and the return to the view with its message.
 
 ## PIX-03
 
-**Pending.** In the same state, let the plugin fail on a key, for example with
+**Approved by the owner on 2026-12-18.** In the same state, let the plugin fail on a key, for example with
 a trap. HIEW 8.63 has no extension views that can fail. The view keeps its
 last grid, its keys line shows the reason, keys do nothing and no byte
 changes:
