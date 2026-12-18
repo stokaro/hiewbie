@@ -286,7 +286,29 @@ agree with the console reports in the
 After F10 the conhost prompt showed the console's default caret. In Windows
 Terminal the prompt also received the win32-input-mode record of the F10
 release, which [#899](https://github.com/stokaro/hiewbie/issues/899) tracks.
-Terminal.app, iTerm2 and a Linux terminal are not recorded.
+[Terminal.app and iTerm2](#caret-in-terminalapp-and-iterm2) are recorded below;
+a Linux terminal is not recorded.
+
+## Caret in Terminal.app and iTerm2
+
+On December 18, 2026 a release build of
+[`b0cca84c`](https://github.com/stokaro/hiewbie/commit/b0cca84ce01632ceb148cc901847a5ed1350c407) ran
+`--mode=hex` on a generated 4,096-byte x86 file on macOS 27.2.1 (26B131),
+arm64, in Terminal.app 2.15 (488.9) and in iTerm2 3.7.10. A launcher asked
+each window for 80×25 before starting the editor. The owner pressed the keys
+on the physical keyboard and reported what each terminal drew; no screenshot
+was taken.
+
+| State | Terminal.app 2.15 and iTerm2 3.7.10 |
+| --- | --- |
+| Hex edit (F3) | A thin underline |
+| Decode edit (Enter, then F3) | A thin underline |
+| Search (F7) | A thin underline in the field |
+| Goto (F5) | A thin underline in the field |
+| Shell prompt after F10 | The terminal's own cursor again |
+
+The report does not cover blinking, Help over these states, or the font and
+cursor settings of the two profiles.
 
 ## Not covered
 
