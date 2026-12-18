@@ -2077,8 +2077,21 @@ pub(super) fn render_legacy_name_list<'a>(
     names: impl Iterator<Item = &'a str>,
     selected: usize,
 ) {
-    let outer = popup(area, 24, area.height.saturating_sub(4));
-    let body = nested_table_surface(frame, area, outer, Line::from(title), Line::default());
+    render_name_list(frame, area, Line::from(title), 24, names, selected);
+}
+
+/// A HIEW name list four rows shorter than the screen. `width` includes the
+/// two-column margin on each side of the frame.
+pub(super) fn render_name_list<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: Line<'_>,
+    width: u16,
+    names: impl Iterator<Item = &'a str>,
+    selected: usize,
+) {
+    let outer = popup(area, width, area.height.saturating_sub(4));
+    let body = nested_table_surface(frame, area, outer, title, Line::default());
     let visible = usize::from(body.height);
     let first = selected.saturating_sub(visible.saturating_sub(1));
     for (row, name) in names.skip(first).take(visible).enumerate() {

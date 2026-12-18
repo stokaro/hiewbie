@@ -340,7 +340,7 @@ impl HelpTopic {
                         [selection, PE_METADATA_NAVIGATION, PE_AUXILIARY_SHORTCUT]
                     }
                     Self::PeMetadata(_) => [selection, PE_METADATA_NAVIGATION, &[]],
-                    _ => [selection, METADATA_NAVIGATION, &[]],
+                    _ => [selection, METADATA_NAVIGATION, METADATA_NOTES],
                 }
             }
             Self::PeHeader => [PE_HEADER, &[], &[]],
@@ -1973,6 +1973,14 @@ const METADATA_NAVIGATION: &[Entry] = &[
     key("S", "Browse universal Mach-O slices when present"),
     key("T", "Browse parsed structure records"),
     key("Escape", "Return to the document"),
+];
+
+/// The notes that the executable header windows leave out of their bodies.
+const METADATA_NOTES: &[Entry] = &[
+    Entry::Text(""),
+    Entry::Text("Import, export and symbol tables are read on request, within fixed limits."),
+    Entry::Text("Byte edits do not rebuild headers, checksums, or signatures."),
+    Entry::Text("--structures prints every structure record and coverage note."),
 ];
 
 const PE_METADATA_NAVIGATION: &[Entry] = &[

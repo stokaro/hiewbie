@@ -190,7 +190,7 @@ def capture(directory, binary, freebsd) -> Iterator[Scene]:
 
     with viewer(mac, "--mode", "hex") as session:
         _, press = frames(session, "Inspect the Mach-O layout", MACHO)
-        yield from press(F8, "F8  ·  Open the executable index", ("F8", "Open headers"), visible="Executable headers")
+        yield from press(F8, "F8  ·  Open the executable index", ("F8", "Open headers"), visible="Load commands count:")
         yield from press(F6, "F6  ·  List the file-backed and virtual ranges", ("F6", "List regions"), 3200,
                          visible="__TEXT")
         yield from press(ESC, "Esc  ·  Close the region list", ("Esc", "Close regions"), visible="CF FA ED FE")

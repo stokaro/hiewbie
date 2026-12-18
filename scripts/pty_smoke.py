@@ -10233,7 +10233,8 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
     mtime = commands.stat().st_mtime_ns
     with PtySession(binary, commands, "Mach-O header keys", read_only=True) as session:
         session.send(F4 + F2 + b"\x1b[1;3P", "Display physical file offsets")
-        session.send(F8 + F10, "Open the first member's load commands", expect_output=b"Command[1]")
+        # HIEW 8.63's LdCmd lists the command names; these two types have none.
+        session.send(F8 + F10, "Open the first member's load commands", expect_output=b"70000001")
         session.send(DOWN + b"\r", "Follow the second load command")
         expect_offset(session, "macho-load-command.txt", 0x124)
         session.send(F8 + F4, "Go to the member's Mach-O header via F4 GoHdr")
@@ -10277,7 +10278,7 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
         # At 80 columns the title cuts a name longer than 15 cells to 14 and a mark, as HIEW 8.63 does.
         session.send(b"\t", "Restore the Mach-O visit from History", expect_output="navigation.mac\u25ba".encode())
         expect_offset(session, "macho-visit-restored.txt", 0x260)
-        session.send(F8, "Inspect the restored member", expect_output=b"Selected slice 1")
+        session.send(F8, "Inspect the restored member", expect_output=b"I386_ALL")
         session.send(ESC, "Close the restored member's header")
         session.send(SHIFT_F7, "Resume physical search in the restored visit", expect_output=b"DatRef")
         expect_offset(session, "macho-search-visit.txt", 0x290)

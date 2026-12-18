@@ -176,7 +176,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | History | F2 / F5 / F8 | Toggle full paths / mark for Tab / remove a history entry |
 | Files | Arrows / Enter / Esc | Select / open a directory or file / cancel |
 | Files | F2 / F3–F8 / F10 | Toggle hidden entries / sort and reverse / set a filename mask |
-| View | F8 / Ctrl+O | Executable headers; F5 entry, F6 regions, F4 fields, S slices, T structures |
+| View | F8 / Ctrl+O | Executable header window with the format's keys in the footer; S slices, T structures, G file ranges |
 | [NES cartridge](docs/nes-cartridges.md) | F8, then F5 / F6 / F7 / F9 | Go to RESET (Enter in Hex opens Code) / inspect banks / browse CHR tiles / open declared resources |
 | Headers | F7 / F9 / N | Parsed imports / exports / all symbols; tables load on request |
 | Symbols | Enter / R | Follow target bytes / the exact metadata record |

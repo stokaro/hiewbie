@@ -16,7 +16,10 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::escaped_text;
-use super::render::{FOCUSED_ROW, HEADER, nested_table_surface};
+use super::render::{
+    FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface,
+    render_name_list,
+};
 
 /// HIEW draws the ELF program and section tables in a fixed 72x16 frame.
 const ELF_TABLE_WIDTH: u16 = 72;
@@ -492,36 +495,35 @@ fn fitted_height(area: Rect, rows: usize) -> u16 {
         .min(area.height.saturating_sub(4))
 }
 
-const HEADER_FLAGS: [(u32, &str); 29] = [
-    (0x1, "NOUNDEFS"),
-    (0x2, "INCRLINK"),
-    (0x4, "DYLDLINK"),
-    (0x8, "BINDATLOAD"),
-    (0x10, "PREBOUND"),
-    (0x20, "SPLIT_SEGS"),
-    (0x40, "LAZY_INIT"),
-    (0x80, "TWOLEVEL"),
-    (0x100, "FORCE_FLAT"),
-    (0x200, "NOMULTIDEFS"),
-    (0x400, "NOFIXPREBINDING"),
-    (0x800, "PREBINDABLE"),
-    (0x1000, "ALLMODSBOUND"),
-    (0x2000, "SUBSECTIONS_VIA_SYMBOLS"),
-    (0x4000, "CANONICAL"),
-    (0x8000, "WEAK_DEFINES"),
-    (0x1_0000, "BINDS_TO_WEAK"),
-    (0x2_0000, "ALLOW_STACK_EXECUTION"),
-    (0x4_0000, "ROOT_SAFE"),
-    (0x8_0000, "SETUID_SAFE"),
-    (0x10_0000, "NO_REEXPORTED_DYLIBS"),
-    (0x20_0000, "PIE"),
-    (0x40_0000, "DEAD_STRIPPABLE_DYLIB"),
-    (0x80_0000, "HAS_TLV_DESCRIPTORS"),
-    (0x100_0000, "NO_HEAP_EXECUTION"),
-    (0x200_0000, "APP_EXTENSION_SAFE"),
-    (0x400_0000, "NLIST_OUTOFSYNC_WITH_DYLDINFO"),
-    (0x800_0000, "SIM_SUPPORT"),
-    (0x8000_0000, "DYLIB_IN_CACHE"),
+/// HIEW 8.63's names of the `mach_header` flag bits, by bit number. Higher
+/// bits have no name, and `SUBSECTIONS_VIA_SYMBOLS` loses its last letter to
+/// the 22-column name.
+const HEADER_FLAGS: [&str; 25] = [
+    "NOUNDEFS",
+    "INCRLINK",
+    "DYLDLINK",
+    "BINDATLOAD",
+    "PREBOUND",
+    "SPLIT_SEGS",
+    "LAZY_INIT",
+    "TWOLEVEL",
+    "FORCE_FLAT",
+    "NOMULTIDEFS",
+    "NOFIXPREBINDING",
+    "PREBINDABLE",
+    "ALLMODSBOUND",
+    "SUBSECTIONS_VIA_SYMBOLS",
+    "CANONICAL",
+    "WEAK_DEFINES",
+    "BINDS_TO_WEAK",
+    "ALLOW_STACK_EXECUTION",
+    "ROOT_SAFE",
+    "SETUID_SAFE",
+    "MH_NO_REEXPORTED_DYLIB",
+    "PIE",
+    "DEAD_STRIPPABLE_DYLIB",
+    "HAS_TLV_DESCRIPTORS",
+    "NO_HEAP_EXECUTION",
 ];
 
 /// Section attributes that the user sets (left column) and that the linker sets
@@ -573,13 +575,222 @@ const SEGMENT_FLAGS: [(u32, &str); 5] = [
     (0x10, "READ_ONLY"),
 ];
 
-/// The stored `mach_header.flags` value.
-pub(super) fn macho_flags(image: &Executable) -> Option<u32> {
+/// A stored 32-bit `mach_header` field.
+fn macho_field(image: &Executable, name: &str) -> Option<u32> {
     image
         .fields
         .iter()
-        .find(|field| field.name == "MachO.Flags")
+        .find(|field| field.name == name)
         .and_then(|field| u32::try_from(field.value).ok())
+}
+
+/// The stored `mach_header.flags` value.
+pub(super) fn macho_flags(image: &Executable) -> Option<u32> {
+    macho_field(image, "MachO.Flags")
+}
+
+/// HIEW 8.63 draws the Mach-O header in a 42-column frame: one column of
+/// labels, with the values from frame column 23.
+const MACHO_HEADER_WIDTH: u16 = 46;
+const MACHO_LABEL_WIDTH: usize = 20;
+/// LdCmd is as wide as its longest name, and never narrower than 16 columns.
+const LOAD_COMMAND_NAME_WIDTH: usize = 16;
+
+const MACHO_FILE_TYPES: [&str; 11] = [
+    "OBJECT",
+    "EXECUTE",
+    "FVMLIB",
+    "CORE",
+    "PRELOAD",
+    "DYLIB",
+    "DYLINKER",
+    "BUNDLE",
+    "DYLIB_STUB",
+    "DSYM",
+    "KEXT_BUNDLE",
+];
+
+/// HIEW 8.63 opens only x86 and x86-64 Mach-O files. The other names are the
+/// `CPU_TYPE_` constants of `<mach/machine.h>` (UX register MACHO-01).
+fn macho_cpu(cpu: u32) -> String {
+    let name = match cpu {
+        7 => "X86",
+        0x0100_0007 => "X86_64",
+        6 => "MC680x0",
+        10 => "MC98000",
+        11 => "HPPA",
+        12 => "ARM",
+        0x0100_000c => "ARM64",
+        0x0200_000c => "ARM64_32",
+        13 => "MC88000",
+        14 => "SPARC",
+        15 => "I860",
+        18 => "POWERPC",
+        0x0100_0012 => "POWERPC64",
+        _ => return format!("{cpu:08X}"),
+    };
+    name.to_owned()
+}
+
+/// HIEW 8.63 names only the x86 `ALL` subtype, with the `LIB64` capability bit.
+fn macho_subtype(cpu: u32, subtype: u32) -> String {
+    let x86 = cpu & 0x00ff_ffff == 7;
+    match (x86, subtype) {
+        (true, 3) => "I386_ALL".to_owned(),
+        (true, 0x8000_0003) => "LIB64|I386_ALL".to_owned(),
+        _ => format!("{subtype:08X}"),
+    }
+}
+
+fn macho_file_type(kind: u32) -> String {
+    kind.checked_sub(1)
+        .and_then(|index| MACHO_FILE_TYPES.get(index as usize))
+        .map_or_else(|| format!("{kind:08X}"), |name| (*name).to_owned())
+}
+
+/// The label and value rows of HIEW's Mach-O header window.
+fn macho_header_rows(image: &Executable) -> Vec<(&'static str, String)> {
+    let hex =
+        |name| macho_field(image, name).map_or_else(String::new, |value| format!("{value:08X}"));
+    let cpu = macho_field(image, "MachO.CpuType");
+    let subtype = macho_field(image, "MachO.CpuSubtype");
+    let mut rows = vec![
+        ("Magic:", hex("MachO.Magic")),
+        ("CPU:", cpu.map_or_else(String::new, macho_cpu)),
+        (
+            "Machine:",
+            cpu.zip(subtype)
+                .map_or_else(String::new, |(cpu, subtype)| macho_subtype(cpu, subtype)),
+        ),
+        (
+            "Filetype:",
+            macho_field(image, "MachO.FileType").map_or_else(String::new, macho_file_type),
+        ),
+        (
+            "Load commands count:",
+            macho_field(image, "MachO.CommandCount")
+                .map_or_else(String::new, |count| count.to_string()),
+        ),
+        (
+            "Load commands size:",
+            macho_field(image, "MachO.CommandBytes")
+                .map_or_else(String::new, |size| format!("{size:08X}/{size}")),
+        ),
+        ("Flags:", hex("MachO.Flags")),
+    ];
+    if image.format == BinaryFormat::MachO64 {
+        rows.push(("Reserved:", hex("MachO.Reserved")));
+    }
+    rows
+}
+
+/// HIEW 8.63's Mach-O header window, in the same dimmed-shadow surface as the
+/// PE summary.
+pub(super) fn render_macho_header(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
+    let rows = macho_header_rows(image);
+    let height = u16::try_from(rows.len())
+        .unwrap_or(u16::MAX)
+        .saturating_add(4);
+    let body =
+        dialog_surface_with_dimmed_shadow(frame, area, MACHO_HEADER_WIDTH, height, "", PANEL);
+    for (y, (label, value)) in (body.y..body.bottom()).zip(rows) {
+        frame.render_widget(
+            Paragraph::new(format!(" {label:<MACHO_LABEL_WIDTH$} {value}")).style(PANEL),
+            Rect::new(body.x, y, body.width, 1),
+        );
+    }
+}
+
+/// HIEW 8.63's LdCmd name: the `LC_` constant without its prefix, ignoring the
+/// `LC_REQ_DYLD` bit, or the remaining value in hex.
+fn load_command_name(kind: u32) -> String {
+    let name = match kind & 0x7fff_ffff {
+        0x1 => "SEGMENT",
+        0x2 => "SYMTAB",
+        0x3 => "SYMSEG",
+        0x4 => "THREAD",
+        0x5 => "UNIXTHREAD",
+        0x6 => "LOADFVMLIB",
+        0x7 => "IDFVMLIB",
+        0x8 => "IDENT",
+        0x9 => "FVMFILE",
+        0xa => "PREPAGE",
+        0xb => "DYSYMTAB",
+        0xc => "LOAD_DYLIB",
+        0xd => "ID_DYLIB",
+        0xe => "LOAD_DYLINKER",
+        0xf => "ID_DYLINKER",
+        0x10 => "PREBOUND_DYLIB",
+        0x11 => "ROUTINES",
+        0x12 => "SUB_FRAMEWORK",
+        0x13 => "SUB_UMBRELLA",
+        0x14 => "SUB_CLIENT",
+        0x15 => "SUB_LIBRARY",
+        0x16 => "TWOLEVEL_HINTS",
+        0x17 => "PREBIND_CKSUM",
+        0x18 => "LOAD_WEAK_DYLIB",
+        0x19 => "SEGMENT_64",
+        0x1a => "ROUTINES_64",
+        0x1b => "UUID",
+        0x1c => "RPATH",
+        0x1d => "CODE_SIGNATURE",
+        0x1e => "SEGMENT_SPLIT_INFO",
+        0x1f => "REEXPORT_DYLIB",
+        0x20 => "LAZY_LOAD_DYLIB",
+        0x21 => "ENCRYPTION_INFO",
+        0x22 => "DYLD_INFO",
+        0x23 => "LOAD_UPWARD_DYLIB",
+        0x24 => "VERSION_MIN_MACOSX",
+        0x25 => "VERSION_MIN_IPHONEOS",
+        0x26 => "FUNCTION_STARTS",
+        0x27 => "DYLD_ENVIRONMENT",
+        0x28 => "MAIN",
+        0x29 => "DATA_IN_CODE",
+        0x2a => "SOURCE_VERSION",
+        0x2b => "DYLIB_CODE_SIGN_DRS",
+        0x2c => "ENCRYPTION_INFO_64",
+        other => return format!("{other:08X}"),
+    };
+    name.to_owned()
+}
+
+/// The stored type of each load command, in file order, as LdCmd lists them.
+fn load_command_kinds(image: &Executable) -> Vec<u32> {
+    image
+        .fields
+        .iter()
+        .filter(|field| field.name.starts_with("Command[") && field.name.ends_with("].Type"))
+        .filter_map(|field| u32::try_from(field.value).ok())
+        .collect()
+}
+
+/// HIEW 8.63's LdCmd list over the header, sized to the longest name.
+pub(super) fn render_macho_load_commands(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+) {
+    let names: Vec<String> = load_command_kinds(image)
+        .into_iter()
+        .map(load_command_name)
+        .collect();
+    let longest = names
+        .iter()
+        .map(String::len)
+        .max()
+        .unwrap_or(0)
+        .max(LOAD_COMMAND_NAME_WIDTH);
+    // Two border columns and four margin columns around the names.
+    let width = u16::try_from(longest).unwrap_or(u16::MAX).saturating_add(8);
+    render_name_list(
+        frame,
+        area,
+        Line::from(" Load Commands ").centered(),
+        width,
+        names.iter().map(String::as_str),
+        selected,
+    );
 }
 
 fn flag_cell(value: u32, name: &str) -> String {
@@ -620,12 +831,20 @@ fn render_flag_columns(frame: &mut Frame<'_>, area: Rect, left: &[String], right
     );
 }
 
-/// The header flags in two columns; this layout is hiewbie's, because the H21
-/// corpus sets no header flags.
+/// HIEW 8.63 lists the set header flags from the highest bit, the upper half
+/// of the word on the left and the lower half on the right.
 pub(super) fn render_macho_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
-    let cells = set_flags(macho_flags(image).unwrap_or(0), &HEADER_FLAGS);
-    let split = cells.len().div_ceil(2);
-    render_flag_columns(frame, area, &cells[..split], &cells[split..]);
+    let flags = macho_flags(image).unwrap_or(0);
+    let cells = |bits: std::ops::Range<u32>| -> Vec<String> {
+        bits.rev()
+            .filter(|bit| flags & (1 << bit) != 0)
+            .map(|bit| {
+                let name = HEADER_FLAGS.get(bit as usize).copied().unwrap_or("");
+                format!(" {:08X}:{:<22} ", 1_u32 << bit, clipped(name, 22))
+            })
+            .collect()
+    };
+    render_flag_columns(frame, area, &cells(16..32), &cells(0..16));
 }
 
 pub(super) fn render_section_flags(

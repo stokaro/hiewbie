@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "scenario": "H21 Mach-O header window, F2 Flags and F10 LdCmd",
+  "issues": [957],
+  "reference": "Registered HIEW 8.63 console build for Windows x86-64",
+  "verified_on": "2026-12-18",
+  "candidate_source_commit": "1ec2fe0e430ee1c96ccd4c38dba7cccf9e88e47a",
+  "candidate_check": "The change on this revision draws the cells below in TestBackend regressions; no candidate run in the Windows console.",
+  "environment": {
+    "host": "Windows Server Core 2022 in a Hyper-V container without network",
+    "terminal": "Raw ConPTY",
+    "input": "Win32 key records through scripts/run_conpty.ps1 and scripts/hiew_reference_probe.ps1",
+    "sizes": [[80, 25], [100, 35]]
+  },
+  "fixture": {
+    "generator": "tests/fixtures/non_pe_headers.rs",
+    "corpus": ["macho32-main", "macho64-main", "macho32-thread", "macho64-thread", "macho64-high-vm", "macho64-relocatable", "macho-universal"],
+    "variants": "macho64-main with one header word replaced: cpusubtype at 8h, filetype at 0Ch, flags at 18h, cputype at 4h; and with the commands after __TEXT replaced by zero-filled commands of the listed types (16, 24, 32 or 80 bytes), string commands pointing at 'a'. The regressions in crates/hiewbie/src/terminal/macho_header_tests.rs build the same bytes."
+  },
+  "measurement": "Zero-based cells: x, y, width, height of the double frame. Attributes are console attribute bytes.",
+  "header": {
+    "frame": {
+      "64-bit": {"80x25": [19, 8, 42, 10], "100x35": [29, 13, 42, 10]},
+      "32-bit": {"80x25": [19, 8, 42, 9], "100x35": [29, 13, 42, 9]}
+    },
+    "panel": "Two columns and one row outside the frame, attribute 70h, [x] at its top right in 78h, no title. The shadow two columns right and one row down keeps the document glyphs dimmed (03h over the cyan Hex columns).",
+    "rows": ["Magic:", "CPU:", "Machine:", "Filetype:", "Load commands count:", "Load commands size:", "Flags:", "Reserved: (64-bit only)"],
+    "label_column": "frame x + 2",
+    "value_column": "frame x + 23, left-aligned",
+    "values": {
+      "Magic": "%08X of the stored magic (FEEDFACF, FEEDFACE)",
+      "CPU": "X86 for 7, X86_64 for 01000007h. Any other cputype is refused before the first screen with 'Macho cputype %08X is not support', and the file opens raw.",
+      "Machine": "cpusubtype: I386_ALL for 3, LIB64|I386_ALL for 80000003h, otherwise %08X (0, 1, 2, 4..0Ch, 16h, 1Ah, 84h, 100h, 40000003h, 80000000h, 80000004h, FF000003h observed)",
+      "Filetype": "OBJECT, EXECUTE, FVMLIB, CORE, PRELOAD, DYLIB, DYLINKER, BUNDLE, DYLIB_STUB, DSYM, KEXT_BUNDLE for 1 to 0Bh, otherwise %08X (0000000C, 0000000D, 00000055 observed)",
+      "Load commands count": "decimal",
+      "Load commands size": "%08X/decimal, such as 00000060/96",
+      "Flags": "%08X",
+      "Reserved": "%08X"
+    },
+    "footer": {
+      "80x25": ["1Help", "2Flags", "3Edit", "4GoHdr", "5Entry", "6SecTbl", "7SymTbl", "8Header", "", "10LdCmd"],
+      "100x35": ["1Help", "2Flags", "3Edit", "4GoHdr", "5Entry", "6SecTbl", "7SymTbl", "8Header", "", "10LdCmd", "11SegTbl", ""],
+      "held_alt_ctrl_shift": "blank",
+      "f2_with_no_flags": "2Flags is drawn as available and F2 changes nothing",
+      "f3": "closes the window and enters Hex edit mode at the header"
+    }
+  },
+  "flags": {
+    "layout": "Two 33-column cells separated by a bar in a 69-column frame over the header. The left column lists the set bits of the upper half of the word, the right column those of the lower half, each from the highest bit. A cell is ' %08X:' with the name in 22 columns and a space. Bits 25 to 31 have no name.",
+    "frames_80x25": {"00010003h": [5, 11, 69, 4], "04000000h": [5, 11, 69, 3], "00200085h": [5, 10, 69, 5], "FFFFFFFFh": [5, 4, 69, 18]},
+    "names": ["NOUNDEFS", "INCRLINK", "DYLDLINK", "BINDATLOAD", "PREBOUND", "SPLIT_SEGS", "LAZY_INIT", "TWOLEVEL", "FORCE_FLAT", "NOMULTIDEFS", "NOFIXPREBINDING", "PREBINDABLE", "ALLMODSBOUND", "SUBSECTIONS_VIA_SYMBOL", "CANONICAL", "WEAK_DEFINES", "BINDS_TO_WEAK", "ALLOW_STACK_EXECUTION", "ROOT_SAFE", "SETUID_SAFE", "MH_NO_REEXPORTED_DYLIB", "PIE", "DEAD_STRIPPABLE_DYLIB", "HAS_TLV_DESCRIPTORS", "NO_HEAP_EXECUTION"]
+  },
+  "load_commands": {
+    "frame": {"80x25 names up to 16": [30, 3, 20, 19], "80x25 VERSION_MIN_IPHONEOS": [28, 3, 24, 19], "80x25 SEGMENT_SPLIT_INFO": [29, 3, 22, 19], "100x35": [40, 3, 20, 29]},
+    "geometry": "Centered over the header, four columns wider than the longest name and never narrower than 20, six rows shorter than the screen however many commands there are. ' Load Commands ' is centered in the top border.",
+    "attributes": {"panel": "30h", "row": "31h", "selected_row": "0Fh, from frame x + 2 for the frame width - 4"},
+    "names": "The LC_ constant without its prefix for (cmd & 7FFFFFFFh) from 1 to 2Ch: SEGMENT, SYMTAB, SYMSEG, THREAD, UNIXTHREAD, LOADFVMLIB, IDFVMLIB, IDENT, FVMFILE, PREPAGE, DYSYMTAB, LOAD_DYLIB, ID_DYLIB, LOAD_DYLINKER, ID_DYLINKER, PREBOUND_DYLIB, ROUTINES, SUB_FRAMEWORK, SUB_UMBRELLA, SUB_CLIENT, SUB_LIBRARY, TWOLEVEL_HINTS, PREBIND_CKSUM, LOAD_WEAK_DYLIB, SEGMENT_64, ROUTINES_64, UUID, RPATH, CODE_SIGNATURE, SEGMENT_SPLIT_INFO, REEXPORT_DYLIB, LAZY_LOAD_DYLIB, ENCRYPTION_INFO, DYLD_INFO, LOAD_UPWARD_DYLIB, VERSION_MIN_MACOSX, VERSION_MIN_IPHONEOS, FUNCTION_STARTS, DYLD_ENVIRONMENT, MAIN, DATA_IN_CODE, SOURCE_VERSION, DYLIB_CODE_SIGN_DRS, ENCRYPTION_INFO_64; otherwise the masked value as %08X (00000034, 0000002D, 0000007F, 12345678 observed).",
+    "keys": "Down and End move the selection; Enter closes the window on the selected command's first byte.",
+    "footer": "blank"
+  },
+  "tables_over_header": "F6 SecTbl and F11 SegTbl open over the header window, which stays visible above and below them: frames [5, 11, 70, 4] for macho64-relocatable and [5, 11, 70, 3] for macho64-main at 80x25.",
+  "universal": {
+    "chooser": "Before the first screen HIEW lists the members in a 51x4 frame at (14,11) at 80x25 with the columns Offset, Size, Align, Cputype and CpuSubtype; Enter opens the selected member and F8 shows its header as above."
+  },
+  "regressions": [
+    "crates/hiewbie/src/terminal/macho_header_tests.rs"
+  ]
+}

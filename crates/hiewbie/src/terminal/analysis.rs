@@ -2226,8 +2226,19 @@ impl<S: ByteSource> Ui<S> {
     ) -> bool {
         match command {
             AnalysisAction::Help => {
+                // The coverage notes are no longer part of the Mach-O header body.
+                let notes: Vec<String> = self
+                    .editor
+                    .executable()
+                    .filter(|image| {
+                        dialog.page == AnalysisPage::Overview && portable_header::is_macho(image)
+                    })
+                    .map(|image| image.notes.iter().map(|note| escaped_text(note)).collect())
+                    .unwrap_or_default();
                 dialog.help = self.with_analysis_bindings(dialog, |bindings, _, topic| {
-                    Help::new(topic).with_bindings(bindings)
+                    Help::new(topic)
+                        .with_notes("Coverage notes".to_owned(), &notes)
+                        .with_bindings(bindings)
                 });
             }
             AnalysisAction::OpenNes(action) => {
@@ -3619,6 +3630,46 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(Paragraph::new(STALE_IMAGE_ROWS).style(PANEL), content);
             return;
         }
+        // The Mach-O lists and tables open over the header, as in HIEW 8.63.
+        if matches!(
+            dialog.page,
+            AnalysisPage::Overview
+                | AnalysisPage::MachOFlags
+                | AnalysisPage::LoadCommands
+                | AnalysisPage::MachOSections
+                | AnalysisPage::MachOSegments
+                | AnalysisPage::MachOSectionFlags
+                | AnalysisPage::MachOSegmentFlags
+        ) && let Some(image) = self
+            .editor
+            .executable()
+            .filter(|image| portable_header::is_macho(image))
+        {
+            let (cursor, selected) = (self.editor.cursor(), dialog.selected);
+            portable_header::render_macho_header(frame, area, image);
+            match dialog.page {
+                AnalysisPage::MachOFlags => portable_header::render_macho_flags(frame, area, image),
+                AnalysisPage::LoadCommands => {
+                    portable_header::render_macho_load_commands(frame, area, image, selected)
+                }
+                AnalysisPage::MachOSections => {
+                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::MachOSegments => {
+                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::MachOSectionFlags => {
+                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
+                    portable_header::render_section_flags(frame, area, image, selected);
+                }
+                AnalysisPage::MachOSegmentFlags => {
+                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
+                    portable_header::render_segment_flags(frame, area, image, selected);
+                }
+                _ => {}
+            }
+            return;
+        }
         if dialog.page.is_portable_table()
             && dialog.page != AnalysisPage::LoadCommands
             && let Some(image) = self.editor.executable()
@@ -3650,21 +3701,6 @@ impl<S: ByteSource> Ui<S> {
                         .map(|dependency| dependency.name.as_str()),
                     selected,
                 ),
-                AnalysisPage::MachOSections => {
-                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
-                }
-                AnalysisPage::MachOSegments => {
-                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
-                }
-                AnalysisPage::MachOFlags => portable_header::render_macho_flags(frame, area, image),
-                AnalysisPage::MachOSectionFlags => {
-                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
-                    portable_header::render_section_flags(frame, area, image, selected);
-                }
-                AnalysisPage::MachOSegmentFlags => {
-                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
-                    portable_header::render_segment_flags(frame, area, image, selected);
-                }
                 _ => {}
             }
             return;

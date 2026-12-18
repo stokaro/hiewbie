@@ -1333,6 +1333,98 @@ instruction are never decoded. Hiewbie decodes the same Thumb instructions
 and advances by their length, two or four bytes, so no byte is skipped.
 See `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`.
 
+## Mach-O header window
+
+Captured on 2026-12-18 for [#957](https://github.com/stokaro/hiewbie/issues/957)
+with generated Mach-O files at 80×25 and 100×35. Hiewbie draws HIEW's
+header window, Flags view and LdCmd list
+([evidence](evidence/hiew-8.63-windows-macho-header.json)). The entry below
+covers files that HIEW does not open.
+
+### MACHO-01
+
+**Approved by the owner on 2026-12-18.** Open a thin Mach-O whose CPU type
+is not x86 or x86-64, such as ARM64, and press F8. HIEW 8.63 refuses the
+file with `Macho cputype 0100000C is not support` and shows raw bytes.
+Hiewbie parses the file and draws the same header window. The CPU row names
+the `CPU_TYPE_` constant of `<mach/machine.h>` without its prefix (`ARM`,
+`ARM64`, `ARM64_32`, `POWERPC`, `POWERPC64`, `MC680x0`, `MC98000`, `HPPA`,
+`MC88000`, `SPARC`, `I860`), or the value in hex. The Machine row shows the
+subtype in hex, because HIEW's only subtype names, `I386_ALL` and
+`LIB64|I386_ALL`, belong to x86. Hiewbie keeps these names, so that an ARM64
+header reads like an x86 one. See
+`macho_header_names_cpus_that_hiew_does_not_open`.
+
+## Header windows that HIEW lacks
+
+These decisions for [#957](https://github.com/stokaro/hiewbie/issues/957)
+cover windows that HIEW 8.63 does not have. Each one uses the layout of the
+nearest HIEW window, measured at 80×25. The
+[Mach-O evidence](evidence/hiew-8.63-windows-macho-header.json) records the
+Mach-O windows; the ELF and TE windows are recorded with their changes.
+Until each change lands, hiewbie draws the generic "Executable headers"
+window for these cases, with key hints and counts in its body.
+
+### MACHO-02
+
+**Approved by the owner on 2026-12-18.** Open a universal Mach-O, press F8,
+then S. HIEW 8.63 lists the members in a 51-column chooser (`Offset Size
+Align Cputype CpuSubtype`) only before the first screen and cannot change
+the member later. Hiewbie shows the members as prose in the 76-column
+window. Decision: open HIEW's member table over the selected member's
+header, with that member selected. Enter switches members and returns to the
+header; Esc returns without a change. CPU names follow MACHO-01.
+
+### TE-01
+
+**Approved by the owner on 2026-12-18.** Open a TE image for x86-64, ARM or
+AArch64 and press F8. HIEW 8.63 reads such a file as DOS MZ fields. Hiewbie
+shows the generic window. Decision: HIEW's TE window, rows and value columns
+(53×13 at 13,6), with the machine named as in the PE summary (`AMD64`,
+`ARM`, `ARM64`) and F5 Entry and F6 ObjTbl in the footer.
+
+### TE-02
+
+**Approved by the owner on 2026-12-18.** Open a TE image whose machine
+hiewbie does not know and press F8. HIEW 8.63 reads it as DOS MZ fields.
+Decision: the TE-01 window with the machine in decimal in parentheses, as
+HIEW shows an unknown TE subsystem.
+
+### HDR-01
+
+**Approved by the owner on 2026-12-18.** In any header window press Alt+F4
+Fields. HIEW has no such page; its nearest window is the ELF field editor on
+F3 (72×19 at 4,3). Hiewbie lists `Name = value FO offset+size` lines under
+two lines of key hints. Decision: the field editor layout, `offset: name
+value/decimal`, sorted by offset, with 64-bit values split by a backquote.
+Enter follows the field's bytes and F3 edits the selected field.
+
+### HDR-02
+
+**Approved by the owner on 2026-12-18.** In a header window press Alt+F6
+Region. HIEW's nearest window is the Mach-O section table, a 70-column table
+over the header. Hiewbie lists the regions as prose. Decision: the same
+table over the header, with name, memory address and size, file offset and
+size, and protection columns. Enter follows the selected range.
+
+### HDR-03
+
+**Approved by the owner on 2026-12-18.** In a header window press G. Hiewbie
+opens "Image file ranges" with a line of key hints over the ranges.
+Decision: the HDR-02 table with start, size and kind columns. F2 Block marks
+the selected range (B still works) and Enter follows its file bytes.
+
+### HDR-04
+
+**Approved by the owner on 2026-12-18.** Press Ctrl+A. HIEW's nearest window
+is the F4 Select mode chooser (25×5, cyan). Hiewbie opens a 76-column window
+with two lines of key hints and the decoder engine and version on each row.
+Decision: the chooser frame with the decoders as rows, a divider, and the
+endian, raw, raw base, ARM revision and CPU settings as label and value
+rows. The settings move to the footer as F2 Endian, F3 Raw, F4 Base, F5
+ArmRev and F6 CPU; the letter keys keep working. Engine versions move to
+Help.
+
 ## ARM Decode syntax
 
 Captured on 2026-12-18 for [#889](https://github.com/stokaro/hiewbie/issues/889)
