@@ -129,6 +129,8 @@ fn macro_management_preserves_pending_bytes_and_input() {
     assert_eq!(ui.editor.document().generation(), generation);
     assert_eq!(bytes(&mut ui), b"\xfeBCD");
 }
+#[path = "function_key_footer_tests.rs"]
+mod function_key_footers;
 #[path = "nes_tests.rs"]
 mod nes_tests;
 
@@ -15744,13 +15746,13 @@ fn document_help_and_modifier_menu_use_the_active_function_bindings() {
     for (slot, row, description, navigation) in [
         (
             11,
-            8,
+            7,
             "Ctrl-F11 - PrvFil - Open the previous command-line file",
             FileNavigation::PreviousArgument,
         ),
         (
             12,
-            9,
+            8,
             "Ctrl-F12 - NxtFil - Open the next command-line file",
             FileNavigation::NextArgument,
         ),

@@ -41,7 +41,7 @@ fn bindings(
     Layer::ALL
         .into_iter()
         .flat_map(|layer| {
-            let bindings = ui.layer_bindings(layer, false).collect::<Vec<_>>();
+            let bindings = ui.slot_bindings(layer, false).collect::<Vec<_>>();
             (1..=12).map(move |slot| {
                 bindings
                     .iter()
@@ -71,7 +71,12 @@ fn cell(binding: Binding) -> String {
         write!(&mut text, " {}", binding.description).unwrap();
     }
     if let Some(reason) = binding.unavailable {
-        write!(&mut text, " (unavailable: {reason})").unwrap();
+        let state = if binding.blank {
+            "blank"
+        } else {
+            "unavailable"
+        };
+        write!(&mut text, " ({state}: {reason})").unwrap();
     }
     text.replace('|', "&#124;")
 }
@@ -91,7 +96,9 @@ fn inventory() -> String {
         "the label and the portable command ID with arguments or native action.\n",
         "An em dash marks\n",
         "an unbound key. An unavailable reason describes a gate at binding\n",
-        "resolution. Live validation can still reject a command after it is\n",
+        "resolution. A blank binding leaves its slot and Help row empty, as\n",
+        "HIEW 8.63 does where the command never applies, and its key reports\n",
+        "the reason. Live validation can still reject a command after it is\n",
         "selected. Native frontend aliases such as macOS `C-n` for `Hem` keep\n",
         "the same action.\n\n",
         "## Writable document without a block\n\n",
@@ -558,9 +565,6 @@ fn document_help_runs_the_same_action_as_each_function_key() {
                             {
                                 // A refused index command stays open for correction.
                                 let reason = match info.id {
-                                    "block.import" if editing => {
-                                        "finish editing before opening a file"
-                                    }
                                     "edit.open-assembly" | "edit.nop-instruction" => {
                                         "Select a supported little-endian assembly profile"
                                     }
@@ -616,7 +620,7 @@ fn document_help_runs_the_same_action_as_each_function_key() {
         }
     }
     // Global is unavailable on the raw fixture.
-    assert_eq!((compared, named), (483, 447));
+    assert_eq!((compared, named), (477, 441));
 }
 
 /// Each available document function that runs an editor command reaches the

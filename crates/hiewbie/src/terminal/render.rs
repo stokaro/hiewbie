@@ -1398,13 +1398,24 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Input(input)) = &self.dialog {
-            // HIEW 8.63 shows twelve blank slots under its Insert count.
-            let bar = if input.kind == PromptKind::Insert {
-                Bar::Wide
-            } else {
-                Bar::Compact
-            };
-            modal_keys::render(frame, area, input.functions(), bar);
+            match input.kind {
+                PromptKind::Goto => {
+                    // HIEW 8.63 draws twelve slots in Goto above 80 columns
+                    // (FK-41) and blanks them while a modifier is held (FK-37).
+                    modal_keys::render_layer(
+                        frame,
+                        area,
+                        input.functions(),
+                        Bar::TwelveSlots,
+                        self.held_function_layer(),
+                    );
+                }
+                // HIEW 8.63 shows twelve blank slots under its Insert count.
+                PromptKind::Insert => {
+                    modal_keys::render(frame, area, input.functions(), Bar::Wide);
+                }
+                _ => modal_keys::render(frame, area, input.functions(), Bar::Compact),
+            }
             return;
         }
         if matches!(self.dialog, Some(Dialog::BlockTransfer(_))) {
@@ -1527,7 +1538,14 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         Bar::TwelveSlots
                     };
-                    modal_keys::render(frame, area, &bindings, style);
+                    // A held modifier blanks every slot, as in HIEW 8.63 (FK-37).
+                    modal_keys::render_layer(
+                        frame,
+                        area,
+                        &bindings,
+                        style,
+                        self.held_function_layer(),
+                    );
                 } else {
                     render_function_slots(frame, area, &[""; 12], &[]);
                 }

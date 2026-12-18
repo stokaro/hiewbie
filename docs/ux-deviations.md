@@ -269,7 +269,7 @@ message the HIEW user does not expect.
 
 ### FK-02
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Hold Ctrl in Text or Hex, or Ctrl or Alt in edit. HIEW leaves a
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_02_held_layers_leave_commands_that_never_apply_blank`](../crates/hiewbie/src/terminal/function_key_footer_tests.rs)). Hold Ctrl in Text or Hex, or Ctrl or Alt in edit. HIEW leaves a
 slot blank when its command does not apply there: OpSize, GetBlk and Base in
 Text, OpSize in Hex, ReRead and Base in edit, and ReLoad and Leave in Decode
 edit. Hiewbie draws these labels in the unavailable color, and Leave also in
@@ -542,7 +542,7 @@ same field with Ctrl+Enter.
 
 ### FK-37
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Hold Shift, Ctrl or Alt in Search or Goto. HIEW shows a footer
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_37_held_modifiers_blank_the_search_and_goto_footers`](../crates/hiewbie/src/terminal/function_key_footer_tests.rs)). Hold Shift, Ctrl or Alt in Search or Goto. HIEW shows a footer
 with every slot blank. Hiewbie keeps the plain footer. Modified function keys
 do nothing in either editor.
 
@@ -566,10 +566,11 @@ slot blank. See H22-07 for the window inset and caption.
 
 ### FK-41
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Open Goto (F5) in a 100×35 console. HIEW shows twelve blank
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_41_goto_draws_twelve_slots_above_80_columns`](../crates/hiewbie/src/terminal/function_key_footer_tests.rs)). Open Goto (F5) in a 100×35 console. HIEW shows twelve blank
 eight-cell slots and its shaded end cells. Hiewbie shows `Help` and nine
 blank slots spread over the width. [BAR-01](#bar-01) covers the spread; the
-number of slots differs only here.
+number of slots differs only here. Hiewbie now draws twelve slots, and slot 1
+keeps `Help` under [H01-03](#h01-03).
 
 ### FK-42
 

@@ -107,6 +107,10 @@ struct Binding {
     description: &'static str,
     action: Action,
     unavailable: Option<&'static str>,
+    /// The command never applies in this view or edit state, so the bar
+    /// and Help leave its slot blank as HIEW 8.63 does. The key still
+    /// reports the reason.
+    blank: bool,
 }
 
 impl Binding {
@@ -116,6 +120,7 @@ impl Binding {
             description,
             action,
             unavailable: None,
+            blank: false,
         }
     }
 
@@ -181,6 +186,12 @@ impl<S: ByteSource> Ui<S> {
             self.license_hidden = false;
         }
         self.held_modifiers = held;
+    }
+
+    /// The Shift, Ctrl and Alt keys held alone, for a dialog bar that shows
+    /// the plain layer only while none of them is held.
+    pub(super) fn held_function_layer(&self) -> KeyModifiers {
+        self.held_modifiers & (KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT)
     }
 
     pub(super) fn clear_held_modifiers(&mut self) {
@@ -593,11 +604,26 @@ impl<S: ByteSource> Ui<S> {
                 Some("Available in Hex or Code view")
             }
             Dispatch(Command::OpenBlockImport) if !non_text => Some("Available in Hex or Code"),
+            Dispatch(Command::OpenBlockImport) if editing => {
+                Some("Save with F9 or discard with Esc before reading a block")
+            }
             Dispatch(Command::OpenBlockImport) if self.editor.is_read_only() => {
                 Some("The document is read-only")
             }
             _ => None,
         });
+
+        // HIEW 8.63 leaves the slot of a command that never applies in this
+        // view or edit state blank instead of graying its caption (FK-02).
+        binding.blank = binding.unavailable.is_some()
+            && match binding.action {
+                Dispatch(Command::ViewControl(ViewControl::Bitness)) => mode != ViewMode::Code,
+                Dispatch(Command::OpenBlockImport | Command::OpenDisplayBase) => {
+                    !non_text || editing
+                }
+                Dispatch(Command::FileNavigation(_)) => editing,
+                _ => false,
+            };
         Some(binding)
     }
 
@@ -805,7 +831,18 @@ impl<S: ByteSource> Ui<S> {
         }));
     }
 
+    /// The bindings the bar, Help and the layer menu show. A blank binding
+    /// still answers its key with the reason, but none of them lists it.
     fn layer_bindings(
+        &self,
+        layer: Layer,
+        show_aliases: bool,
+    ) -> impl Iterator<Item = (u8, Binding)> + Clone {
+        self.slot_bindings(layer, show_aliases)
+            .filter(|(_, binding)| !binding.blank)
+    }
+
+    fn slot_bindings(
         &self,
         layer: Layer,
         show_aliases: bool,
