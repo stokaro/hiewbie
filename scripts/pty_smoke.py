@@ -2123,7 +2123,9 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
 
             session.send(b"\x1b[24;5~", "Open the next argument", expect_output=b"other.exe")
             session.send(F4 + F2 + F5 + b"210\r", "Select a known Hex address in the second document")
-            session.send(SHIFT_F7 + b"\x1b1", "Attempt to use the previous file's search and bookmark", require_output=False)
+            session.send(SHIFT_F7, "Shift+F7 opens an empty Search instead of the previous file's query", expect_output=b"ASCII:")
+            session.send(ESC, "Close Search without a query")
+            session.send(b"\x1b1", "Attempt to use the previous file's bookmark", require_output=False)
             expect("00000001`40001010", marked=False)
             session.send(b"\t", "Restore the first file through History", expect_output=b"nav.exe")
             expect("00000001`40001000", marked=True)
