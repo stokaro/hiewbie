@@ -281,11 +281,13 @@ fn a_renumbered_record_refuses_another_file_under_the_stage_name() {
     let other = directory.path().join("other.bin");
     fs::write(&other, STAGED).unwrap();
     fs::rename(&other, &stage).unwrap();
+    // Windows refuses to read the record while recovery holds its lock.
+    let recorded = recorded_volume(&journal);
     let recovery = Recovery::open(&source).unwrap();
     let error = recovery.state().unwrap_err().to_string();
     assert!(error.contains("different file identity"), "{error}");
     assert!(
-        error.contains(&format!("written on volume {}", recorded_volume(&journal))),
+        error.contains(&format!("written on volume {recorded}")),
         "{error}"
     );
     assert!(recovery.clear().is_err());
