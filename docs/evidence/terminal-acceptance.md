@@ -217,10 +217,39 @@ first attempt drew without colors: the automation service that started the
 guide had set `NO_COLOR`, which the terminal library honors. The recorded run
 removed the variable.
 
+## Caret in Windows Terminal and conhost
+
+On December 18, 2026 the x86_64 package that CI built from
+[`8b35b903`](https://github.com/stokaro/hiewbie/commit/8b35b90371562917aa5366bc755684107a0487dd)
+ran `--mode hex` on a generated 4,096-byte file at 80×25 on Windows 10 IoT
+Enterprise LTSC 2021, build 19044.7943, x64. It ran once in Windows Terminal
+1.25.3131.0 and once in the conhost window of Windows PowerShell 5.1. A script
+sent the keys with `SendKeys` and captured the window twice per state, 330 ms
+apart. The screenshots are not kept.
+
+| State | Windows Terminal 1.25 and conhost |
+| --- | --- |
+| Hex or Decode view | No caret; the current byte is highlighted |
+| Hex edit, Decode edit | A thin underline below the first digit of the current byte |
+| Search opened from Decode | A thin underline at the start of the Hex field |
+| Goto | A thin underline at the start of the field, cell (1,1) |
+| Help over any of these | No caret |
+| Escape from Help | The underline returns to the same cell |
+
+The caret cells were identical in both captures of every state in both
+terminals, so neither terminal blinked the caret at that sampling. The cells
+agree with the console reports in the
+[unresolved reference question](../reference/hiew-8.63.md#unresolved-reference-questions).
+After F10 the conhost prompt showed the console's default caret. In Windows
+Terminal the prompt also received the win32-input-mode record of the F10
+release, which [#899](https://github.com/stokaro/hiewbie/issues/899) tracks.
+Terminal.app, iTerm2 and a Linux terminal are not recorded.
+
 ## Not covered
 
-- Nothing was measured with a physical keyboard. System Events and `SendInput` put keys
-  into the system below the application; Kitty generates its own.
+- The CI replays use no physical keyboard. System Events and `SendInput` put keys
+  into the system below the application; Kitty generates its own. Physical keys
+  are recorded separately for Terminal.app, iTerm2 and Windows Terminal above.
 - AppleScript gives neither colors nor the place of the cursor, so the PTY scenarios check
   these.
 - Each application has one version per system. The runner image decides about
