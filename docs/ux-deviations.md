@@ -254,7 +254,7 @@ text lines. Window positions are zero-based row, column, width and height of
 the double frame at 80×25. [#913](https://github.com/stokaro/hiewbie/pull/913)
 fixed the footer labels, the Search title, Shift+F7 without a query, Global on
 a raw file, the cleared shadows and the `jc` mnemonic. Each entry below is
-**Pending** until the owner decides it; #TBD tracks the decisions.
+**Pending** until the owner decides it; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the decisions.
 
 ### FK-01
 
