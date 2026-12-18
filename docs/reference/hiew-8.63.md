@@ -3232,6 +3232,37 @@ programs at 80×25 and 100×35 in its own ConPTY with a private INI or the
 attribute codes and console caret reports. Its default output contains no
 screen text; `--text` adds rows for private review only.
 
+For issue #907, run [the function-key sweep](../../scripts/windows_function_key_sweep.ps1)
+with `-Editor`, `-Executable`, `-Report`, `-CandidateCommit`, `-State`, a
+private `-Frames` directory and `-IsolatedConsole` in the ConPTY wrapper at
+80×25 and 100×35, and require `FUNCTION KEY SWEEP PASSED`. `-Keys` limits a
+run to some of the 48 chords: F1 to F12 alone and with Shift, Ctrl or Alt.
+Each chord starts the editor again in a new directory with a 32-line CRLF
+text file, a 256-byte file, a local INI with `KbdFlush=Off` and an empty
+hiewbie settings file. The states are Text, Hex and Decode view, Hex and Decode
+edit, both views with a completed block, Search, Goto, Files and History, plus
+two toggles: Text tabs and the Decode scan step. For each chord the report
+records exit, the changed rows and columns, the title, the footer with its
+attributes, the caret and the file bytes, and it records the footer of each
+held modifier. Then run
+`python3 scripts/normalize_function_key_sweep.py --reference DIR --candidate DIR --rows 25 --state STATE`.
+It keeps the footer labels, the unavailable slots, and for each chord whether
+nothing changed, the editor exited, a notice appeared, or a window opened,
+with the window's position and size. It prints no screen text.
+
+On `767983d8` the [results](../evidence/hiew-8.63-windows-function-key-sweep.json)
+had the same effect for 309 of 528 chords at 80×25 and 307 at 100×35. In 111
+chords at each size HIEW changed nothing and hiewbie explained a refusal on
+the row above the footer. HIEW names toggles by the state they select: Text
+Ctrl+F6 reads `TabOff`, then `TabOn`, and Decode Alt+F9 reads `1byte`, then
+`Comand`. While Search is open, F2 and F4 change the direction arrow and the
+area letter in its title at once. Shift+F7 with no earlier query opens
+Search. Global is unavailable on a file without virtual addresses. Window
+shadows keep the document glyphs; HIEW clears two columns right of a frame
+and one row below it. In 32-bit Decode 72h reads `jc`. Hiewbie matches these
+after [#913](https://github.com/stokaro/hiewbie/pull/913); the other
+differences are [FK entries](../ux-deviations.md#fk-function-key-sweep).
+
 For Windows Files timestamps, use a Windows guest with the desired host time
 zone. Run the independent comparison in UTC, Central Europe Standard Time,
 Eastern Standard Time, and Lord Howe Standard Time at 80×25 and 100×35.
