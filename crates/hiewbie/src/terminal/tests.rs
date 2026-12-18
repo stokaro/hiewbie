@@ -2224,6 +2224,53 @@ fn search_dims_the_document_under_its_shadow_and_grays_inactive_captions() {
 }
 
 #[test]
+fn dialog_shadows_keep_the_document_glyphs() {
+    use ratatui::style::Color;
+
+    // HIEW 8.63 at 80x25 clears two columns right of each frame and one row
+    // below it. The shadow beyond that keeps the document glyphs, dimmed.
+    let original = vec![0x90; 1800];
+    for event in [
+        KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::F(9), KeyModifiers::SHIFT),
+        KeyEvent::new(KeyCode::F(11), KeyModifiers::SHIFT),
+    ] {
+        let mut ui = ui(&original);
+        let view = screen_cells(&mut ui, 80, 25);
+        ui.key(event);
+        let dialog = screen_cells(&mut ui, 80, 25);
+        let symbol = |x: u16, y: u16| dialog[(x, y)].symbol().to_owned();
+        let (top, left) = (1..23)
+            .find_map(|y| (0..80).find(|&x| symbol(x, y) == "╔").map(|x| (y, x)))
+            .unwrap_or_else(|| panic!("{event:?} opened no frame"));
+        let right = (left..80).find(|&x| symbol(x, top) == "╗").unwrap();
+        let bottom = (top..23).find(|&y| symbol(left, y) == "╚").unwrap();
+        // The surface extends two columns and one row past the frame.
+        let (surface_right, surface_bottom) = (right + 3, bottom + 2);
+        let shadow = (surface_right..surface_right + 2)
+            .flat_map(|x| (top..=surface_bottom).map(move |y| (x, y)))
+            .chain((left..surface_right).map(|x| (x, surface_bottom)))
+            .filter(|&(x, y)| x < 80 && y < 24);
+        let mut checked = 0;
+        for (x, y) in shadow {
+            let (before, after) = (&view[(x, y)], &dialog[(x, y)]);
+            assert_eq!(after.symbol(), before.symbol(), "{event:?} ({x}, {y})");
+            assert_eq!(after.bg, Color::Black, "{event:?} ({x}, {y})");
+            let dimmed = match before.fg {
+                Color::LightCyan => Color::Cyan,
+                Color::White => Color::Gray,
+                color => color,
+            };
+            assert_eq!(after.fg, dimmed, "{event:?} ({x}, {y})");
+            checked += 1;
+        }
+        assert!(checked > 0, "{event:?}");
+        assert_unchanged(&mut ui, &original);
+    }
+}
+
+#[test]
 fn mode_and_search_dialogs_center_on_the_middle_row() {
     let mut ui = ui(b"0123456789");
     let sizes = [(80, 24), (80, 25), (81, 26), (100, 34), (160, 50)];
