@@ -9915,7 +9915,9 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         session.send(F8 + F1, "Open contextual TE header Help", expect_output=b"[Executable metadata]")
         session.send(ESC, "Return to the TE header")
         session.send(CTRL_G, "Open the same Help with Ctrl+G", expect_output=b"[Executable metadata]")
-        session.send(HOME + DOWN + b" ", "Run Entry from Help through the stripped-header bias")
+        # Help lists the heading, a blank row and the one coverage note, then
+        # the Keys rule and HIEW's TE keys, Entry first.
+        session.send(HOME + DOWN * 4 + b" ", "Run Entry from Help through the stripped-header bias")
         session.save_hex_patch(b"CC", "Patch and save exactly entry byte F18", path)
         expected[0xF18] = 0xCC
         session.expect_file(bytes(expected))

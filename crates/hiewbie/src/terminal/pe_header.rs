@@ -408,6 +408,35 @@ pub(super) fn current_section(image: &Executable, cursor: FileOffset) -> Option<
         .ok()
 }
 
+/// Draw the empty ObjTbl frame and return its row area. H21 ObjTbl has a
+/// 63×14 frame below the document title and a one-cell margin on each side
+/// of its 59-column selection. TE uses the same table.
+pub(super) fn object_table(frame: &mut Frame<'_>, area: Rect, offset_out: bool) -> Rect {
+    use ratatui::layout::Margin;
+    use ratatui::text::Line;
+
+    use super::render::{nested_table_surface, popup};
+
+    let below_title = Rect::new(
+        area.x,
+        area.y.saturating_add(1),
+        area.width,
+        area.height.saturating_sub(1),
+    );
+    nested_table_surface(
+        frame,
+        area,
+        popup(below_title, 67, 16),
+        Line::from("═Number  Name   VirtSize   RVA    PhysSize  Offset    Flag"),
+        if offset_out {
+            Line::from("═ Offset out ")
+        } else {
+            Line::default()
+        },
+    )
+    .inner(Margin::new(1, 0))
+}
+
 /// The row count and row text of a changed ObjTbl working copy.
 pub(super) type WorkingRows<'a> = (usize, &'a dyn Fn(usize) -> Option<String>);
 
@@ -421,33 +450,12 @@ pub(super) fn render_sections(
     offset_out: bool,
     working: Option<WorkingRows<'_>>,
 ) {
-    use ratatui::layout::Margin;
     use ratatui::style::Color;
-    use ratatui::text::Line;
 
-    use super::render::{HEADER, nested_table_surface, popup};
+    use super::render::HEADER;
 
     let sections = image.pe_sections();
-    // H21 ObjTbl has a 63×14 frame below the document title and a
-    // one-cell margin on each side of its 59-column selection.
-    let below_title = Rect::new(
-        area.x,
-        area.y.saturating_add(1),
-        area.width,
-        area.height.saturating_sub(1),
-    );
-    let body = nested_table_surface(
-        frame,
-        area,
-        popup(below_title, 67, 16),
-        Line::from("═Number  Name   VirtSize   RVA    PhysSize  Offset    Flag"),
-        if offset_out {
-            Line::from("═ Offset out ")
-        } else {
-            Line::default()
-        },
-    )
-    .inner(Margin::new(1, 0));
+    let body = object_table(frame, area, offset_out);
     if body.is_empty() {
         return;
     }

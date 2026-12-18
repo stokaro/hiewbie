@@ -36,7 +36,7 @@ fn portable_image_headers_open_contextual_help() {
             macho_images::fat_objects(true, true),
             "Load commands count:",
         ),
-        ("TE", te::te64(), "Executable headers"),
+        ("TE", te::te64(), "Count of sections"),
     ] {
         let mut app = ui(&image);
         key(&mut app, KeyCode::F(8));
@@ -312,7 +312,10 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
 
     let mut te = ui(&te::te64());
     key(&mut te, KeyCode::F(8));
-    assert!(observe(output, &mut te, "TE64 executable overview", "H21", 1).contains("Format TE64"));
+    assert!(
+        observe(output, &mut te, "TE64 executable overview", "H21", 1)
+            .contains("Machine                                AMD64")
+    );
     key(&mut te, KeyCode::Char('t'));
     assert!(
         observe(output, &mut te, "TE64 structure records", "H21", 1).contains("Record FO 28+28")
@@ -1069,7 +1072,7 @@ fn te_structure_keys_follow_target_or_record_and_unknown_types_remain_visible() 
     let original = te::te64();
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 100, 28).contains("Format TE64"));
+    assert!(screen(&mut ui, 100, 28).contains("Machine                                AMD64"));
     key(&mut ui, KeyCode::Char('t'));
     let output = screen(&mut ui, 100, 28);
     assert!(output.contains("Format structure records"));

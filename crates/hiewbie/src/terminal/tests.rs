@@ -45,6 +45,8 @@ mod pe_loader_fixture;
 mod structures;
 #[path = "symbol_tests.rs"]
 mod symbols;
+#[path = "te_header_tests.rs"]
+mod te_header;
 
 #[path = "../../../../tests/fixtures/macho_dyld.rs"]
 mod dyld;

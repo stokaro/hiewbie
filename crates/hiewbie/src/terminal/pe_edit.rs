@@ -1237,7 +1237,7 @@ fn render_summary_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
     render_flag_columns(frame, area, 65, 28, rows);
 }
 
-fn render_section_flags(frame: &mut Frame<'_>, area: Rect, flags: u32) {
+pub(super) fn render_section_flags(frame: &mut Frame<'_>, area: Rect, flags: u32) {
     render_flag_columns(frame, area, 61, 26, section_flag_rows(flags));
 }
 

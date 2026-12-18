@@ -1304,6 +1304,20 @@ keeps `ARMv6` or `ARMv6T2`. The regression is
 [H21-10](#h21-10). Shift+F1 switches it to x86-32. This was an exploratory
 capture at 80×25 and is not in the replay.
 
+### H21-19
+
+**Approved by the owner on 2026-12-18** as an improvement over HIEW. Open
+`machine-aa64.exe` and press F8. HIEW 8.63 has no name for AA64h in its
+machine list and shows `Machine (43620)` in the summary. Hiewbie shows
+`Machine ARM64`, the name that the ELF and Mach-O headers and the TE window
+([TE-01](#te-01)) use, so one machine has one name everywhere. Other
+machines that HIEW does not list stay decimal in parentheses, such as
+`(452)` for 1C4h, and the F2 machine picker keeps HIEW's list. The
+regressions are `summary_names_machines_like_hiew` in the
+[PE cell tests](../crates/hiewbie/src/terminal/pe_edit_tests.rs) and
+`te_header_names_machines_that_hiew_reads_as_mz` in the
+[TE cell tests](../crates/hiewbie/src/terminal/te_header_tests.rs).
+
 ### SHIFT-01
 
 **Approved by the owner on 2026-12-18.** Press F3 in Hex or Decode and hold
@@ -1399,9 +1413,9 @@ These decisions for [#957](https://github.com/stokaro/hiewbie/issues/957)
 cover windows that HIEW 8.63 does not have. Each one uses the layout of the
 nearest HIEW window, measured at 80×25. The
 [Mach-O evidence](evidence/hiew-8.63-windows-macho-header.json) records the
-Mach-O windows; the ELF and TE windows are recorded with their changes.
-Until each change lands, hiewbie draws the generic "Executable headers"
-window for these cases, with key hints and counts in its body.
+Mach-O windows, and the ELF and TE evidence files record the others. Until
+each change lands, hiewbie draws the generic "Executable headers" window for
+these cases, with key hints and counts in its body.
 
 ### MACHO-02
 
@@ -1419,7 +1433,9 @@ header; Esc returns without a change. CPU names follow MACHO-01.
 AArch64 and press F8. HIEW 8.63 reads such a file as DOS MZ fields. Hiewbie
 shows the generic window. Decision: HIEW's TE window, rows and value columns
 (53×13 at 13,6), with the machine named as in the PE summary (`AMD64`,
-`ARM`, `ARM64`) and F5 Entry and F6 ObjTbl in the footer.
+`ARM`, and `ARM64` per [H21-19](#h21-19)) and F5 Entry and F6 ObjTbl in the
+footer. The [TE evidence](evidence/hiew-8.63-windows-te-header.json) records
+HIEW's i386 window and ObjTbl.
 
 ### TE-02
 
