@@ -229,7 +229,10 @@ Windows 10 machine of [the physical keys](#physical-keys-in-windows-terminal), b
 package that CI built from
 [`8b35b903`](https://github.com/stokaro/hiewbie/commit/8b35b90371562917aa5366bc755684107a0487dd)
 (#892); the terminal code of main has not changed since. The editor after the fix was a
-release build of this change, cross-compiled with cargo-xwin.
+release build of this change, cross-compiled with cargo-xwin. The two checks with
+`SendInput` and SendKeys were then repeated with the x86_64 package that CI built from
+the merge of this change, `fd4fb6f2` (executable sha256 `19d79754…7185`). The results
+were the same as with the cross-compiled build.
 
 | Check | Before the fix | After the fix |
 | --- | --- | --- |
@@ -252,7 +255,10 @@ Every Windows replay scenario now fails if a key press waits in the console afte
 editor or the key report has exited. The Windows Terminal replay adds two scenarios:
 `windows-terminal-exit-key-typeahead` sends F10 and x with one `SendInput` call and
 expects cmd.exe to read `x`, and `windows-terminal-encoded-keys-after-exit` runs the
-session test in the replay window.
+session test in the replay window. Both passed in
+[run 50270763489](https://github.com/stokaro/hiewbie/actions/runs/50270763489) with
+Windows Terminal 1.23.20211.0 on build 26100 x64 and 1.25.3131.0 on build 26200 ARM64,
+together with the other 51 scenarios of each replay.
 
 ## Not covered
 
