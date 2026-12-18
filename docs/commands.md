@@ -1721,6 +1721,13 @@ Hex syntax. The [Hex replay](evidence/hex-mask-search.cast) shows entry and
 repeat. The [field replay](evidence/native-search-wildcard-fields.cast) shows
 Tab conversion and a case-insensitive repeat on a generated file.
 Tab or Up/Down converts the query to the other representation when possible.
+In the Hex field, as in HIEW 8.63, hex digits and `?` enter nibbles and other
+characters are held back. The third held-back character since the field was
+last empty moves everything typed so far to the ASCII field as text, with
+case comparison off. While the caret is in the Hex field, the ASCII field
+previews every byte as the Hex view's glyph, control and non-ASCII bytes
+included (`►` for 10h and `½` for ABh with the default table), and `?` for a
+byte with a wildcard nibble. Backspace deletes the digit before the caret.
 With Unicode OEM selected in Text, Search presents a single `Unic:` field.
 Tab, Up, and Down toggle case comparison and F6 selects absolute word
 alignment. F7 Asm is unavailable in this prompt. Open Search in Hex to enter
@@ -1738,13 +1745,19 @@ field that submitted it when the profile and scope still match. The draft
 keeps the active direction. In Text, reopening an XLT character query under a
 different table displays its stored bytes through the active table. The
 single-byte As Is view also prefills queries it can display losslessly.
-The first valid character input or paste replaces the prefilled query.
+The first valid character input or paste replaces the prefilled query, also
+after Tab moves it to the other field.
 Move the caret to edit the existing value, or press Page Up to clear it.
-Page Down opens history. Choosing a history row restores its direction and
-scope. A scoped query requires the same marked block. Explicit history recall
+Page Down opens history inside the Search frame, as HIEW 8.63 does, even
+before the first query. Rows list the patterns, newest first, as bytes from
+the Hex field and as text from the ASCII field. Choosing a history row
+restores its direction and scope. A scoped query requires the same marked
+block. Explicit history recall
 of an XLT character query requires the same translation table and console page.
 F2 switches the draft's direction. While the dialog is open, the title shows
-the draft's direction and area, as in HIEW 8.63. Alt+F7 switches direction in
+the draft's direction and area, as in HIEW 8.63. After Esc the title keeps
+the canceled direction and area, and the next Search opens with them, until
+a query is accepted. Shift+F7 repeats in the canceled direction. Alt+F7 switches direction in
 view mode and updates the arrow in the title. The next prompt inherits that
 direction.
 With a saved pattern, repeat applies the new direction to the last hit. If

@@ -4940,8 +4940,9 @@ fn h19_scoped_choice_survives_goto_mode_changes_resets_and_cancel() {
     assert!(matches!(&ui.dialog,Some(Dialog::Search(s)) if s.block_area && s.input()=="8A C1 "));
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::Esc);
+    // FK-42: as in HIEW 8.63, the repeat takes the canceled direction.
     ui.key(repeat);
-    check(&mut ui, 12, SearchDirection::Backward);
+    check(&mut ui, 44, SearchDirection::Forward);
     assert_unchanged(&mut ui, &source);
 }
 
@@ -5159,7 +5160,7 @@ fn search_assembler_history_reassembles_a_slash_sequence_after_raw_base_changes(
         ui.search_history
             .latest()
             .unwrap()
-            .display()
+            .pattern()
             .contains("ByByte] jmp 10 / ret")
     );
     key(&mut ui, KeyCode::Enter);
@@ -11113,6 +11114,271 @@ fn search_prefills_the_last_field_and_live_block_in_the_current_direction() {
 }
 
 #[test]
+fn search_hex_field_moves_typed_text_to_the_text_field_like_hiew() {
+    // Registered HIEW 8.63 (FK-43, #920): the Hex field shows typed hex digits
+    // in uppercase and ignores other characters. The third character that is
+    // not a hex digit, a space included, moves everything typed since the
+    // field was empty to the ASCII field, which then reads noCase.
+    fn fields(app: &mut Ui<MemorySource>) -> (String, String, String, (u16, u16)) {
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let rows: Vec<String> = terminal
+            .backend()
+            .buffer()
+            .content
+            .chunks(80)
+            .map(|cells| cells.iter().map(|cell| cell.symbol()).collect())
+            .collect();
+        let field = |row: &str, width: usize| {
+            let cells: String = row.chars().skip(13).take(width).collect();
+            cells.trim_end_matches('░').to_owned()
+        };
+        let caret = terminal.get_cursor_position().unwrap();
+        (
+            rows[10].clone(),
+            field(&rows[11], 20),
+            field(&rows[13], 60).trim_end().to_owned(),
+            (caret.x, caret.y),
+        )
+    }
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n12 34 56 78\r\n";
+    // (typed, ASCII field, Hex field, caret) as measured at 80x25.
+    let cases: [(&str, &str, &str, (u16, u16)); 9] = [
+        ("abcAF", "", "AB CA F0", (20, 13)),
+        ("gh", "", "", (13, 13)),
+        ("ghi", "ghi", "67 68 69", (16, 11)),
+        ("1ghi", "1ghi", "31 67 68 69", (17, 11)),
+        ("41 4zq", "41 4zq", "34 31 20 34 7A 71", (19, 11)),
+        ("4zq", "", "40", (14, 13)),
+        ("ab cd x", "ab cd x", "61 62 20 63 64 20 78", (20, 11)),
+        (
+            "12 34 56 ",
+            "12 34 56 ",
+            "31 32 20 33 34 20 35 36 20",
+            (22, 11),
+        ),
+        ("ine ", "ine ", "69 6E 65 20", (17, 11)),
+    ];
+    for (typed, ascii, hex, caret) in cases {
+        let mut app = ui(fixture);
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, typed);
+        let (title, text, bytes_field, at) = fields(&mut app);
+        assert_eq!((bytes_field.as_str(), at), (hex, caret), "{typed}");
+        // Before the move the ASCII field previews the Hex bytes.
+        if !ascii.is_empty() {
+            assert_eq!(text, ascii, "{typed}");
+        }
+        let case = if ascii.is_empty() { "Case  " } else { "noCase" };
+        assert!(title.contains(case), "{typed}: {title}");
+        assert!(
+            app.dialog
+                .as_ref()
+                .is_some_and(|dialog| matches!(dialog, Dialog::Search(_)))
+        );
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app), fixture);
+    }
+
+    // Backspace before the move forgets an ignored character; after it, the
+    // caret stays in the ASCII field.
+    let mut app = ui(fixture);
+    key(&mut app, KeyCode::F(7));
+    type_text(&mut app, "gh");
+    key(&mut app, KeyCode::Backspace);
+    type_text(&mut app, "i");
+    assert_eq!(fields(&mut app).1, "");
+    type_text(&mut app, " ");
+    assert_eq!(fields(&mut app).1, "gi ");
+    for _ in 0..4 {
+        key(&mut app, KeyCode::Backspace);
+    }
+    type_text(&mut app, "1");
+    let (_, text, hex, caret) = fields(&mut app);
+    assert_eq!((text.as_str(), hex.as_str(), caret), ("1", "31", (14, 11)));
+    key(&mut app, KeyCode::Esc);
+
+    // The moved text is searched as text.
+    let mut app = ui(fixture);
+    key(&mut app, KeyCode::F(7));
+    type_text(&mut app, "ine 05");
+    key(&mut app, KeyCode::Enter);
+    app.advance_search();
+    assert!(app.dialog.is_none(), "{}", screen(&mut app, 80, 25));
+    assert_eq!(app.editor.cursor(), FileOffset::new(19));
+    assert_eq!(bytes(&mut app), fixture);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn search_ascii_preview_shows_hex_bytes_as_hex_view_glyphs() {
+    // Registered HIEW 8.63 (FK-51, #920): with the caret in the Hex field the
+    // ASCII field shows every byte as its console glyph, 10h as `►` and ABh
+    // as `½`, in the style of a printable preview.
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
+    for (width, height) in [(80, 25), (100, 35)] {
+        let preview = |typed: &str| {
+            let mut app = ui(fixture);
+            key(&mut app, KeyCode::F(7));
+            type_text(&mut app, typed);
+            let cells = screen_cells(&mut app, width, height);
+            let row = (0..height)
+                .find(|&y| {
+                    (0..width)
+                        .map(|x| cells[(x, y)].symbol())
+                        .collect::<String>()
+                        .contains(" ASCII: ")
+                })
+                .expect("ASCII field");
+            let label = (0..width)
+                .find(|&x| {
+                    (x..width.min(x + 8))
+                        .map(|x| cells[(x, row)].symbol())
+                        .collect::<String>()
+                        == " ASCII: "
+                })
+                .expect("label");
+            let start = label + 8;
+            let shown: Vec<(String, ratatui::style::Style)> = (start..start + 3)
+                .map(|x| (cells[(x, row)].symbol().to_owned(), cells[(x, row)].style()))
+                .collect();
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(bytes(&mut app), fixture);
+            shown
+        };
+        let printable = preview("41");
+        assert_eq!(printable[0].0, "A");
+        let control = preview("10");
+        assert_eq!(
+            control[0],
+            ("►".to_owned(), printable[0].1),
+            "{width}x{height}"
+        );
+        let both = preview("10 AB");
+        assert_eq!(
+            (both[0].0.as_str(), both[1].0.as_str()),
+            ("►", "½"),
+            "{width}x{height}"
+        );
+        assert_eq!((both[0].1, both[1].1), (printable[0].1, printable[0].1));
+        assert_eq!(both[2].0, "░", "{width}x{height}");
+    }
+}
+
+#[test]
+fn search_hex_backspace_deletes_one_digit() {
+    // FK-50, approved by the owner on 2026-12-18: Backspace in the Search Hex
+    // field deletes the digit before the caret. HIEW 8.63 deletes a whole
+    // byte instead.
+    let fixture = b"Line 00 abcdefgh\r\n";
+    for (typed, field, column) in [("123", "12", 16), ("12", "10", 14), ("1", "", 13)] {
+        let mut app = ui(fixture);
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, typed);
+        key(&mut app, KeyCode::Backspace);
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let row: String = (13..73)
+            .map(|x| terminal.backend().buffer()[(x, 13)].symbol().to_owned())
+            .collect();
+        let caret = terminal.get_cursor_position().unwrap();
+        assert_eq!(
+            (row.trim_end_matches('░').trim_end(), caret.x, caret.y),
+            (field, column, 13),
+            "{typed}"
+        );
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app), fixture);
+    }
+}
+
+#[test]
+fn search_history_window_uses_the_hiew_frame_with_or_without_patterns() {
+    // Registered HIEW 8.63 (FK-44, #920): Page Down in Search opens History
+    // as a 64-cell frame centered on the screen, 11,8 64x3 with one pattern
+    // and 12,8 64x2 with none at 80x25 (16,18 and 17,18 at 100x35). Rows
+    // list every pattern, newest first, in the representation of the field
+    // that opened the list; the caret is hidden and the footer is blank.
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let left = usize::from((width - 64) / 2);
+        let mut app = ui(fixture);
+        key(&mut app, KeyCode::F(7));
+        key(&mut app, KeyCode::PageDown);
+        assert!(!app.has_input_caret());
+        let empty = screen(&mut app, width, height);
+        let rows: Vec<&str> = empty.lines().collect();
+        let top = usize::from((height - 2).div_ceil(2));
+        let cell = |rows: &[&str], x: usize, y: usize| rows[y].chars().nth(x).unwrap();
+        assert_eq!(
+            (
+                cell(&rows, left, top),
+                cell(&rows, left + 63, top),
+                cell(&rows, left, top + 1)
+            ),
+            ('╔', '╗', '╚'),
+            "{empty}"
+        );
+        assert!(rows[top].contains(" History "), "{empty}");
+        assert!(
+            !rows[usize::from(height) - 1]
+                .chars()
+                .any(char::is_alphabetic),
+            "{empty}"
+        );
+        key(&mut app, KeyCode::Enter);
+        assert!(app.has_input_caret());
+        assert!(matches!(app.dialog, Some(Dialog::Search(ref dialog)) if dialog.history.is_none()));
+
+        // A Hex query, then a text query; F7 reopens in the field that
+        // submitted the last query, and after Tab the first character typed
+        // still replaces the recalled query, as in HIEW.
+        type_text(&mut app, "4C 69");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        key(&mut app, KeyCode::F(7));
+        key(&mut app, KeyCode::Tab);
+        type_text(&mut app, "ijk");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        key(&mut app, KeyCode::F(7));
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::PageDown);
+        let hex = screen(&mut app, width, height);
+        assert!(hex.contains("║ 69 6A 6B "), "{hex}");
+        assert!(hex.contains("║ 4C 69 "), "{hex}");
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::PageDown);
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let top = (height - 4).div_ceil(2);
+        let left = (width - 64) / 2;
+        let text = |y: u16| -> String {
+            (left + 2..left + 62)
+                .map(|x| buffer[(x, y)].symbol().to_owned())
+                .collect()
+        };
+        assert_eq!(buffer[(left, top)].symbol(), "╔");
+        assert_eq!(buffer[(left, top + 3)].symbol(), "╚");
+        assert_eq!(text(top + 1).trim_end(), "ijk");
+        assert_eq!(text(top + 2).trim_end(), "Li");
+        let selected = &buffer[(left + 2, top + 1)];
+        assert_eq!((selected.fg, selected.bg), (Color::White, Color::Black));
+        let other = &buffer[(left + 2, top + 2)];
+        assert_eq!((other.fg, other.bg), (Color::Blue, Color::Cyan));
+        assert_eq!(buffer[(left + 1, top + 1)].bg, Color::Cyan);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Enter);
+        assert!(screen(&mut app, width, height).contains("Hex: 4C 69"));
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app), fixture);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn search_history_only_remembers_accepted_queries() {
     let fixture = b"!A-X-A";
     let mut ui = ui(fixture);
@@ -11136,8 +11402,8 @@ fn search_history_only_remembers_accepted_queries() {
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::PageDown);
     let history = screen(&mut ui, 80, 25);
-    assert!(history.contains("Hex    41"));
-    assert!(!history.contains("Hex    58"));
+    assert!(history.contains("║ 41 "));
+    assert!(!history.contains("║ 58 "));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Esc);
 
@@ -11310,7 +11576,7 @@ fn search_history_restores_direction_and_a_live_matching_block_scope() {
 
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::PageDown);
-    assert!(screen(&mut ui, 80, 25).contains("[Backward] [Block]"));
+    assert!(screen(&mut ui, 80, 25).contains("║ 41 62 63 "));
     key(&mut ui, KeyCode::Enter);
     let recalled = screen(&mut ui, 80, 25);
     assert!(recalled.contains("[Backward•Block•Case"));
@@ -11325,7 +11591,7 @@ fn search_history_restores_direction_and_a_live_matching_block_scope() {
     let rejected = screen(&mut ui, 80, 25);
     assert!(rejected.contains("Mark the same block to recall this scoped query"));
     assert!(rejected.contains("[Backward•File •Case"));
-    assert!(rejected.contains("Hex: 7c"));
+    assert!(rejected.contains("Hex: 7C"));
     key(&mut ui, KeyCode::Esc);
 
     control(&mut ui, KeyCode::Char('r'));
@@ -16552,10 +16818,73 @@ fn open_search_shows_its_direction_and_area_in_the_title() {
     assert!(title(&mut ui).contains("\u{2191}B"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
-    // H07-01 keeps the accepted direction after Esc.
-    assert_eq!(ui.editor.search_direction(), SearchDirection::Forward);
-    assert!(title(&mut ui).contains("\u{2193}F"));
+    // FK-42: HIEW 8.63 keeps the canceled direction for the repeat and the
+    // canceled direction and area in the title.
+    assert_eq!(ui.editor.search_direction(), SearchDirection::Backward);
+    assert!(title(&mut ui).contains("\u{2191}B"));
     assert_unchanged(&mut ui, fixture);
+}
+
+#[test]
+fn canceled_search_keeps_its_direction_and_area_like_hiew() {
+    // Registered HIEW 8.63 (FK-42, #920): after F7, F2, F4 and Esc the title
+    // shows the canceled direction and area, in Hex and Text and also after
+    // an accepted query, Shift+F7 repeats in the canceled direction, and the
+    // next Search opens with them.
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        for mode in [ViewMode::Hex, ViewMode::Text] {
+            for accepted in [false, true] {
+                let mut app = ui(fixture);
+                app.dispatch(Command::SetMode(mode));
+                let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+                if accepted {
+                    key(&mut app, KeyCode::F(7));
+                    // Search opens in the Hex field in Hex and in ASCII in Text.
+                    if mode == ViewMode::Hex {
+                        key(&mut app, KeyCode::Tab);
+                    }
+                    type_text(&mut app, "ne 0");
+                    key(&mut app, KeyCode::Enter);
+                    app.advance_search();
+                    assert!(app.dialog.is_none());
+                    assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(2)));
+                    app.key(repeat);
+                    app.advance_search();
+                    assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(20)));
+                }
+                let title = |app: &mut Ui<MemorySource>| {
+                    screen(app, width, height)
+                        .lines()
+                        .next()
+                        .unwrap()
+                        .to_owned()
+                };
+                assert!(title(&mut app).contains("\u{2193}F"), "{}", title(&mut app));
+                key(&mut app, KeyCode::F(7));
+                key(&mut app, KeyCode::F(2));
+                key(&mut app, KeyCode::F(4));
+                key(&mut app, KeyCode::Esc);
+                assert!(app.dialog.is_none());
+                assert!(title(&mut app).contains("\u{2191}B"), "{}", title(&mut app));
+                if accepted {
+                    // Shift+F7 repeats in the canceled direction, as in HIEW.
+                    app.key(repeat);
+                    app.advance_search();
+                    assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(2)));
+                    assert!(title(&mut app).contains("\u{2191}B"), "{}", title(&mut app));
+                }
+                key(&mut app, KeyCode::F(7));
+                let reopened = screen(&mut app, width, height);
+                assert!(reopened.contains("[Backward•Block"), "{reopened}");
+                key(&mut app, KeyCode::F(2));
+                key(&mut app, KeyCode::F(4));
+                key(&mut app, KeyCode::Esc);
+                assert!(title(&mut app).contains("\u{2193}F"), "{}", title(&mut app));
+                assert_unchanged(&mut app, fixture);
+            }
+        }
+    }
 }
 
 #[test]

@@ -16,7 +16,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::assembly::{AssemblyField, Choices};
 use super::field::{Field, HistoryMenu, check_paste};
-use super::text_encoding::{TextByteEncoding, TextDecoder};
+use super::text_encoding::{HexTable, TextByteEncoding, TextDecoder, utf8_hex_glyphs};
 use super::{Dialog, Ui, escaped_text, is_control_char, unsafe_terminal_character};
 
 pub(super) const SEARCH_STEP_BYTES: usize = 64 * 1024;
@@ -43,6 +43,17 @@ pub(super) struct SearchDialog {
     instruction_parts: Vec<SelectedInstructionSearchPart>,
     instruction_mode: Option<DecodeMode>,
     instruction_step: InstructionSearchStep,
+    // Characters typed into the Hex field since it was empty. HIEW 8.63
+    // moves them to the Text field on the third one that is not a hex digit.
+    hex_typed: Option<String>,
+}
+
+/// Characters other than hex digits that HIEW 8.63 accepts in the Hex field
+/// before it treats the typed characters as text (FK-43).
+const HEX_FIELD_TEXT_THRESHOLD: usize = 3;
+
+fn is_hex_unit(character: char) -> bool {
+    character.is_ascii_hexdigit() || character == '?'
 }
 
 pub(super) struct SearchAssembly {
@@ -234,6 +245,15 @@ enum SearchQuery {
     },
 }
 
+/// Direction and area of a canceled Search. HIEW 8.63 keeps them in the
+/// title and in the next Search until a query is accepted (FK-42); the
+/// direction also applies to the repeat.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct SearchDraft {
+    pub(super) direction: SearchDirection,
+    pub(super) block_area: bool,
+}
+
 #[derive(Eq, PartialEq)]
 pub(super) struct SearchHistoryEntry {
     query: SearchQuery,
@@ -242,49 +262,28 @@ pub(super) struct SearchHistoryEntry {
 }
 
 impl SearchHistoryEntry {
-    pub(super) fn display(&self) -> String {
-        let (pattern, exact, odd) = match &self.query {
-            SearchQuery::Text(text, profile) => (
-                format!("ASCII  {}", display_characters(text)),
-                profile.case == SearchCase::Exact,
-                profile.odd,
-            ),
-            SearchQuery::Hex(pattern) => (format!("Hex    {pattern}"), false, false),
-            SearchQuery::Mapped { bytes, .. } => {
-                (format!("Table  {}", format_hex(bytes)), false, false)
-            }
+    /// The pattern as HIEW 8.63 lists it in Search history: the text of a
+    /// text query and the bytes of a Hex query, without direction or scope.
+    /// Table and instruction queries, which the reference did not show,
+    /// keep their kind so that equal bytes remain distinguishable.
+    pub(super) fn pattern(&self) -> String {
+        match &self.query {
+            SearchQuery::Text(text, _) => display_characters(text),
+            SearchQuery::Hex(pattern) => pattern.to_string(),
+            SearchQuery::Mapped { bytes, .. } => format!("Table  {}", format_hex(bytes)),
             SearchQuery::Instructions { parts, mode, step } => {
                 let source = parts
                     .iter()
                     .map(SelectedInstructionSearchPart::source)
                     .collect::<Vec<_>>()
                     .join(" / ");
-                (
-                    format!(
-                        "Asm    [{mode} {}] {source}",
-                        match step {
-                            InstructionSearchStep::Command => "ByCmd",
-                            InstructionSearchStep::Byte => "ByByte",
-                        }
-                    ),
-                    false,
-                    false,
-                )
-            }
-        };
-        let mut label = String::new();
-        for (enabled, marker) in [
-            (exact, "[Case] "),
-            (odd, "[Odd] "),
-            (self.direction == SearchDirection::Backward, "[Backward] "),
-            (self.scope.is_some(), "[Block] "),
-        ] {
-            if enabled {
-                label.push_str(marker);
+                let step = match step {
+                    InstructionSearchStep::Command => "ByCmd",
+                    InstructionSearchStep::Byte => "ByByte",
+                };
+                format!("Asm    [{mode} {step}] {source}")
             }
         }
-        label.push_str(&pattern);
-        label
     }
 }
 
@@ -525,6 +524,62 @@ impl SearchDialog {
         }
     }
 
+    /// The ASCII field while the Hex field is active. HIEW 8.63 shows every
+    /// byte as the glyph the Hex view gives it, control and non-ASCII bytes
+    /// included (FK-51); a byte with a wildcard nibble shows as `?`.
+    pub(super) fn hex_preview(&self, table: HexTable<'_>) -> String {
+        let digits: Vec<char> = self
+            .hex_input()
+            .chars()
+            .filter(|digit| !digit.is_ascii_whitespace())
+            .collect();
+        let bytes: Vec<Option<u8>> = digits
+            .chunks(2)
+            .map(|pair| match pair {
+                [high, low] => Some(high.to_digit(16)? << 4 | low.to_digit(16)?)
+                    .and_then(|value| u8::try_from(value).ok()),
+                _ => None,
+            })
+            .collect();
+        let utf8 = matches!(table, HexTable::Utf8).then(|| {
+            let known: Vec<u8> = bytes.iter().map(|byte| byte.unwrap_or(b'?')).collect();
+            utf8_hex_glyphs(&known)
+        });
+        bytes
+            .iter()
+            .enumerate()
+            .map(|(index, byte)| match (byte, &utf8) {
+                (None, _) => '?',
+                (Some(_), Some(glyphs)) => glyphs[index],
+                (Some(byte), None) => table.byte_glyph(*byte),
+            })
+            .collect()
+    }
+
+    /// A Search history row as HIEW 8.63 lists it: every entry in the
+    /// representation of the field that opened the list (FK-44). Entries
+    /// that do not convert keep their own form.
+    pub(super) fn history_row(&self, entry: &SearchHistoryEntry) -> String {
+        let bytes = match (&entry.query, self.field) {
+            (SearchQuery::Text(text, _), SearchField::Text) => return display_characters(text),
+            (SearchQuery::Text(text, profile), SearchField::Hex) => profile.encode(text).ok(),
+            (SearchQuery::Hex(pattern), SearchField::Hex) => return pattern.to_string(),
+            (SearchQuery::Hex(pattern), SearchField::Text) => pattern.whole_bytes(),
+            (SearchQuery::Mapped { bytes, .. }, _) => Some(bytes.clone()),
+            (SearchQuery::Instructions { .. }, _) => None,
+        };
+        let converted = bytes.and_then(|bytes| match self.field {
+            SearchField::Hex => Some(format_hex(&bytes)),
+            SearchField::Text if self.translated.is_none() && !self.legacy_unicode => self
+                .text_profile
+                .decode(&bytes)
+                .ok()
+                .map(|text| display_characters(&text)),
+            SearchField::Text => None,
+        });
+        converted.unwrap_or_else(|| entry.pattern())
+    }
+
     fn hex_units(&self) -> Result<Vec<Option<u8>>, String> {
         if self.input.values().is_empty() {
             return Ok(Vec::new());
@@ -541,6 +596,12 @@ impl SearchDialog {
                 "Clear the query before switching between decoded Text and Hex bytes".into(),
             );
         }
+        // HIEW 8.63 keeps a recalled query replaceable across Tab: the first
+        // character typed in the other field still replaces it (#920).
+        let replacing = match (&self.translated, self.field) {
+            (Some(input), SearchField::Text) => input.bytes.replaces_on_input(),
+            _ => self.input.replaces_on_input(),
+        };
         match self.field {
             SearchField::Text => {
                 let display = self.alternate_input()?;
@@ -583,6 +644,12 @@ impl SearchDialog {
                     self.input.reset(units, caret);
                 }
                 self.field = SearchField::Text;
+            }
+        }
+        if replacing {
+            match (&mut self.translated, self.field) {
+                (Some(input), SearchField::Text) => input.bytes.replace_on_next_input(),
+                _ => self.input.replace_on_next_input(),
             }
         }
         self.clear_instructions();
@@ -681,14 +748,87 @@ impl SearchDialog {
     }
 
     fn edits(&mut self, key: KeyEvent) -> bool {
+        if self.field == SearchField::Hex
+            && (key.code, key.modifiers) == (KeyCode::Backspace, KeyModifiers::NONE)
+            && let Some(typed) = self.tracked_hex_typing()
+            && let Some(last) = typed.pop()
+            && !is_hex_unit(last)
+        {
+            // The character never reached the Hex digits; only forget it.
+            // A popped digit is deleted from the field by the code below.
+            return true;
+        }
         let changed = match (self.field, &mut self.translated) {
             (SearchField::Text, Some(input)) => input.bytes.edits(key),
             _ => self.input.edits(key),
         };
         if changed {
             self.clear_instructions();
+            if self.field == SearchField::Hex && self.input.values().is_empty() {
+                self.hex_typed = Some(String::new());
+            }
         }
         changed
+    }
+
+    /// The typed Hex text, while it still matches the digits in the field.
+    fn tracked_hex_typing(&mut self) -> Option<&mut String> {
+        let caret_at_end = self.input.caret() == self.input.values().len();
+        let matches = self.hex_typed.as_ref().is_some_and(|typed| {
+            caret_at_end
+                && typed
+                    .chars()
+                    .filter(|&ch| is_hex_unit(ch))
+                    .map(|ch| Some(ch.to_ascii_uppercase()))
+                    .eq(self.input.values().iter().copied())
+        });
+        if !matches {
+            self.hex_typed = None;
+        }
+        self.hex_typed.as_mut()
+    }
+
+    /// Types one character. In the Hex field HIEW 8.63 shows only hex
+    /// digits; the third other character moves everything typed since the
+    /// field was empty to the Text field as text (FK-43).
+    fn type_char(&mut self, character: char) -> Result<(), &'static str> {
+        if self.field != SearchField::Hex
+            || self.legacy_unicode
+            || !self.instruction_parts.is_empty()
+        {
+            let mut utf8 = [0; 4];
+            return self.put(character.encode_utf8(&mut utf8));
+        }
+        if self.input.replaces_on_input()
+            || self.input.values().is_empty() && self.tracked_hex_typing().is_none()
+        {
+            self.hex_typed = Some(String::new());
+        }
+        if is_hex_unit(character) {
+            let mut utf8 = [0; 4];
+            let tracked = self.tracked_hex_typing().is_some();
+            self.put(character.encode_utf8(&mut utf8))?;
+            if tracked && let Some(typed) = &mut self.hex_typed {
+                typed.push(character);
+            }
+            return Ok(());
+        }
+        if self.input.replaces_on_input() {
+            self.input.reset(Vec::new(), 0);
+        }
+        let Some(typed) = self.tracked_hex_typing() else {
+            return Ok(());
+        };
+        typed.push(character);
+        if typed.chars().filter(|&ch| !is_hex_unit(ch)).count() < HEX_FIELD_TEXT_THRESHOLD {
+            return Ok(());
+        }
+        let text = std::mem::take(typed);
+        self.hex_typed = None;
+        self.input.reset(Vec::new(), 0);
+        self.switch_field()
+            .map_err(|_| "Clear the query before switching between decoded Text and Hex bytes")?;
+        self.put(&text)
     }
 
     fn put(&mut self, text: &str) -> Result<(), &'static str> {
@@ -858,9 +998,10 @@ fn display_characters(units: &[Option<char>]) -> String {
 }
 
 fn hex_field_units(text: &str) -> Vec<Option<char>> {
+    // HIEW 8.63 displays typed hex digits in uppercase.
     text.chars()
         .filter(|digit| !digit.is_ascii_whitespace())
-        .map(Some)
+        .map(|digit| Some(digit.to_ascii_uppercase()))
         .collect()
 }
 
@@ -937,6 +1078,7 @@ impl<S: ByteSource> Ui<S> {
             instruction_parts: Vec::new(),
             instruction_mode: None,
             instruction_step: InstructionSearchStep::Command,
+            hex_typed: None,
         };
         if let Some(entry) = self.search_history.latest() {
             let block = self
@@ -945,6 +1087,10 @@ impl<S: ByteSource> Ui<S> {
                 .filter(|block| !block.is_marking)
                 .map(|block| block.range);
             dialog.prefill(entry, block, &mut self.editor);
+        }
+        if let Some(draft) = self.search_draft {
+            dialog.direction = draft.direction;
+            dialog.block_area = draft.block_area;
         }
         self.dialog = Some(Dialog::Search(dialog));
     }
@@ -969,6 +1115,20 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if is_control_char(key, 'c') || key.code == KeyCode::Esc && key.modifiers.is_empty()
         {
+            let draft = SearchDraft {
+                direction: dialog.direction,
+                block_area: dialog.block_area,
+            };
+            // HIEW 8.63 also repeats in the canceled direction (FK-42, which
+            // supersedes the repeat part of H07-01).
+            if draft.direction != self.editor.search_direction() {
+                self.editor.reverse_search_direction();
+            }
+            let accepted = SearchDraft {
+                direction: self.editor.search_direction(),
+                block_area: self.editor.search_uses_block(),
+            };
+            self.search_draft = (draft != accepted).then_some(draft);
             self.hint("Search dialog canceled");
             return;
         } else if let Some(action) = modal_keys::action(
@@ -1049,6 +1209,7 @@ impl<S: ByteSource> Ui<S> {
                     block.filter(|_| dialog.block_area).map(|block| block.range),
                 ) {
                     Ok((request, entry)) => {
+                        self.search_draft = None;
                         self.pending_search_history = Some(entry);
                         let cursor = self.editor.cursor();
                         // Ctrl+End displays the last Text page. A new
@@ -1077,7 +1238,8 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 (KeyCode::PageDown, KeyModifiers::NONE) => {
-                    dialog.history = self.search_history.menu();
+                    // HIEW 8.63 opens the window with no patterns as well.
+                    dialog.history = Some(HistoryMenu::default());
                 }
                 (KeyCode::Char('?'), modifiers)
                     if modifiers - KeyModifiers::SHIFT == KeyModifiers::ALT =>
@@ -1087,11 +1249,7 @@ impl<S: ByteSource> Ui<S> {
                 (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
                     if !unsafe_terminal_character(character) =>
                 {
-                    let mut utf8 = [0; 4];
-                    dialog.error = dialog
-                        .put(character.encode_utf8(&mut utf8))
-                        .err()
-                        .map(str::to_owned);
+                    dialog.error = dialog.type_char(character).err().map(str::to_owned);
                 }
                 _ if dialog.edits(key) => dialog.error = None,
                 _ => {}
@@ -1269,6 +1427,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn reverse_search(&mut self) {
+        self.search_draft = None;
         let direction = match self.editor.reverse_search_direction() {
             SearchDirection::Forward => "Forward",
             SearchDirection::Backward => "Backward",

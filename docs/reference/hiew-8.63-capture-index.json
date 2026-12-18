@@ -964,7 +964,12 @@
         "crates/hiewbie/src/terminal/tests.rs::code_names_the_carry_branch_jc_in_32_bit_mode",
         "crates/hiewbie/src/terminal/file_history/tests.rs::history_and_arguments_have_their_own_reference_geometry",
         "crates/hiewbie/src/terminal/tests.rs::byte_chart_dims_the_text_under_its_shadow",
-        "crates/hiewbie/src/terminal/file_history/tests.rs::a_history_row_that_does_not_fit_ends_with_an_arrow"
+        "crates/hiewbie/src/terminal/file_history/tests.rs::a_history_row_that_does_not_fit_ends_with_an_arrow",
+        "crates/hiewbie/src/terminal/tests.rs::search_hex_field_moves_typed_text_to_the_text_field_like_hiew",
+        "crates/hiewbie/src/terminal/tests.rs::search_history_window_uses_the_hiew_frame_with_or_without_patterns",
+        "crates/hiewbie/src/terminal/tests.rs::canceled_search_keeps_its_direction_and_area_like_hiew",
+        "crates/hiewbie/src/terminal/tests.rs::search_hex_backspace_deletes_one_digit",
+        "crates/hiewbie/src/terminal/tests.rs::search_ascii_preview_shows_hex_bytes_as_hex_view_glyphs"
       ]
     },
     "hiew-8.63-windows-pe-dll-picker-help.json": {

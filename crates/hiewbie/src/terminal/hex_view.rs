@@ -471,10 +471,13 @@ impl<S: ByteSource> Ui<S> {
         // HIEW 8.63 shows F2 Direct and F4 Area in the title while Search is open.
         let (search_direction, search_block) = match &self.dialog {
             Some(Dialog::Search(search)) => (search.direction, search.block_area),
-            _ => (
-                self.editor.search_direction(),
-                self.editor.search_uses_block(),
-            ),
+            _ => match self.search_draft {
+                Some(draft) => (draft.direction, draft.block_area),
+                None => (
+                    self.editor.search_direction(),
+                    self.editor.search_uses_block(),
+                ),
+            },
         };
         let scope = if search_block { 'B' } else { 'F' };
         let access = match (self.file_access, inserting_in_view) {
