@@ -79,8 +79,12 @@ pub(super) const SUBSYSTEMS: [(u16, &str); 10] = [
 ];
 
 /// HIEW 8.63 shows any other value in decimal and in parentheses,
-/// including ARMNT (1C4h) and ARM64 (AA64h).
+/// including ARMNT (1C4h) and ARM64 (AA64h). Hiewbie names ARM64, as the
+/// ELF and Mach-O headers do (UX register H21-19).
 pub(super) fn machine_name(machine: u64) -> String {
+    if machine == 0xaa64 {
+        return "ARM64".to_owned();
+    }
     known_name(&MACHINES, machine)
 }
 
