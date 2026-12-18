@@ -157,16 +157,16 @@ fn shift_f1_toggles_x86_and_arm_in_decode_like_hiew() {
         ": 5A                             pop          edx",
     ];
     let arm = [
-        ": 4D5A0000                       andeq r5, r0, sp, asr 20",
-        ": 00000000                       andeq r0, r0, r0",
+        ": 4D5A0000                       andeq       r5,r0,sp,asr #20",
+        ": 00000000                       andeq       r0,r0,r0",
     ];
     let x86_64 = [
         ": 4D5A                           pop          r10",
         ": 0000                           add          [rax],al",
     ];
     let thumb = [
-        ": 4D5A                           IT? ldrh r5, [r1, r1]",
-        ": 0000                           movs r0, r0",
+        ": 4D5A                           IT? ldrh        r5,[r1,r1]",
+        ": 0000                           movs        r0,r0",
     ];
     let a64 = [
         ": 4D5A0000                       udf #0x5a4d",
@@ -298,7 +298,7 @@ fn h21_16_automatic_arm_keeps_the_width_in_the_title() {
         assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::Arm));
         let rows = decode_rows(&mut ui, width, height);
         assert_eq!(rows[0].trim_start(), "a32 PE .00400000", "{width}");
-        assert!(rows[1].ends_with(": 4D5A0000                       andeq r5, r0, sp, asr 20"));
+        assert!(rows[1].ends_with(": 4D5A0000                       andeq       r5,r0,sp,asr #20"));
 
         ui.editor
             .dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)))
@@ -319,6 +319,110 @@ fn h21_16_automatic_arm_keeps_the_width_in_the_title() {
         );
         assert_unchanged(&mut ui, &image);
     }
+}
+
+#[test]
+fn arm_and_thumb_rows_take_hiew_spelling_and_colors() {
+    // HIEW 8.63 rows for the same encodings: the mnemonic fills 12 cells,
+    // operands are joined by bare commas, immediates take `#` and HIEW's
+    // numbers, and a `.` branch target starts one cell earlier.
+    let arm: [(u32, &str); 15] = [
+        (0xE381_20FF, "orr         r2,r1,#0000000FF"),
+        (0xE081_2283, "add         r2,r1,r3,lsl #5"),
+        (0xE081_2413, "add         r2,r1,r3,lsl r4"),
+        (0xE1A0_2063, "mov         r2,r3,rrx"),
+        (0xE801_00F0, "stmda       r1,{r4-r7}"),
+        (0xE9D1_8001, "ldmib       r1,{r0,pc}^"),
+        (0xE10F_2000, "mrs         r2,CPSR"),
+        (0xE129_F003, "msr         CPSR_cf,r3"),
+        (0xE328_F00F, "msr         CPSR_f,#00000000F"),
+        (0xED91_2504, "ldc         p5,c2,[r1,#010]"),
+        (0xEE11_0F10, "mrc         p15,0,r0,c1,c0"),
+        (0xEE22_3F34, "mcr         p15,1,r3,c2,c4,1"),
+        (0xF5D1_F004, "pld         [r1,#4]"),
+        (0xB25D_D008, "subslt      sp,sp,#8"),
+        (0xEAFF_FFF0, "b           000000000 --↑1"),
+    ];
+    let thumb: [(u16, &str); 9] = [
+        (0x45C8, "cmp         r8,r9"),
+        (0x5088, "str         r0,[r1,r2]"),
+        (0x6888, "ldr         r0,[r1,#8]"),
+        (0xAA01, "add         r2,sp,#4"),
+        (0xB530, "push        {r4,r5,lr}"),
+        (0xBE12, "bkpt        012"),
+        (0xB672, "cpsid       i"),
+        (0xB2D1, "uxtb        r1,r2"),
+        // HIEW points a branch to itself up.
+        (0xE7FE, "b           000000010 --↑1"),
+    ];
+    let colors = crate::hiew_ini::CodeColors {
+        number: 0x1d,
+        memory: 0x1a,
+        name: 0x1e,
+    };
+    let bytes: Vec<u8> = arm
+        .iter()
+        .flat_map(|(word, _)| word.to_le_bytes())
+        .collect();
+    let thumb_bytes: Vec<u8> = thumb
+        .iter()
+        .flat_map(|(half, _)| half.to_le_bytes())
+        .collect();
+    for (data, mode, rows) in [
+        (
+            bytes,
+            DecodeMode::Arm,
+            arm.iter()
+                .map(|(word, text)| (format!("{:08X}", word.swap_bytes()), *text))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            thumb_bytes,
+            DecodeMode::Thumb,
+            thumb
+                .iter()
+                .map(|(half, text)| (format!("{:04X}", half.swap_bytes()), *text))
+                .collect(),
+        ),
+    ] {
+        let mut ui = ui(&data);
+        ui.code_colors = colors;
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let cells = screen_cells(&mut ui, 80, 25);
+        // Opcodes start at column 12 and mnemonics at 43 after the label column.
+        for (index, (opcode, text)) in rows.iter().enumerate() {
+            let y = index as u16 + 1;
+            assert_eq!(cells_text(&cells, 12, y, 30).trim_end(), opcode, "{mode:?}");
+            assert_eq!(cells_text(&cells, 43, y, 37).trim_end(), *text, "{mode:?}");
+        }
+        if mode == DecodeMode::Arm {
+            // `orr r2,r1,#0000000FF`: registers 17h, commas 1Bh, numbers 1Dh.
+            let mut expected = vec![0x1b; 12];
+            expected.extend([0x17, 0x17, 0x1b, 0x17, 0x17, 0x1b]);
+            expected.extend([0x1d; 10]);
+            assert_eq!(cells_attributes(&cells, 43, 1, 28), expected);
+            // `ldc p5,c2,[r1,#010]`: the bracketed address is one 1Ah piece.
+            assert_eq!(cells_attributes(&cells, 61, 10, 9), vec![0x1a; 9]);
+            // `msr CPSR_cf,r3`: the status register takes ColorCodeName.
+            assert_eq!(cells_attributes(&cells, 55, 8, 7), vec![0x1e; 7]);
+        }
+        assert_eq!(ui.editor.document().generation(), 0);
+    }
+
+    // A mapped target starts one cell before the operand column.
+    let mut image = fixture::image(32, 0x01c0);
+    image[0x40..0x44].copy_from_slice(&0xEA00_0001_u32.to_le_bytes());
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::Enter);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_text(&cells, 1, 17, 10), ".00400040:");
+    assert_eq!(cells_text(&cells, 43, 17, 26), "b          .00040004C --↓1");
+    assert_unchanged(&mut ui, &image);
 }
 
 /// The console attribute byte of a cell: background in the high nibble.
