@@ -112,10 +112,38 @@ found the replacement and a Committed record. Clear removed the record, and
 the reservation and the stage name, a second link to the saved file,
 remained after the second power cut.
 
+The [FreeBSD workflow run](https://github.com/stokaro/hiewbie/actions/runs/50264884768)
+on revision [`d6e00e66`](https://github.com/stokaro/hiewbie/commit/d6e00e660e94e04367271bf4f01cb15ea2499c46)
+cut power to the FreeBSD 14.5 amd64 guest on UFS (soft updates with their
+journal) and on ZFS. Both jobs passed all ten cases: the five boundaries
+before publication, the four fallback boundaries and Save Copy As. FreeBSD
+has no exchange, so every save that reached publication entered the
+reservation without a test fault. The runner offered KVM. A case took 38 to
+43 seconds; the cross build and the ten cases together took 8 to 9 minutes.
+The [Linux run](https://github.com/stokaro/hiewbie/actions/runs/50264884786) of
+the same revision passed the 13 cases on ext4, XFS and Btrfs with the shared
+driver.
+
+The UFS and ZFS results agree with the
+[measured table](../adr/0001-document-storage.md#restart-qualification). The
+cut before checkpoint publication kept the partial stage and the checkpoint
+scratch file, as on ext4 and XFS. The fallback cuts left what they leave on
+Linux: before the link, the original in the reservation with a SourceChanged
+record; after the link, the replacement with a Committed record, and after
+Clear the reservation and the stage name. Every cut came 0.1 seconds or less
+after mounting, well inside the 27 second UFS and 60 second ZFS windows.
+`fsck_ffs -p` replayed the UFS journal after all 20 cuts.
+
 These VM results apply to the stated configurations. They come from a QEMU
 kill, which loses the guest's memory but not writes already passed to the
 host. They are separate from the process interruptions and injected faults
-above. APFS, NTFS, UFS and ZFS restart results, other Linux filesystems and
-mount options, and a fallback that the filesystem itself forces remain open;
-see [#881](https://github.com/stokaro/hiewbie/issues/881). The VM leaves the host running and cannot qualify
-loss of a physical device cache.
+above. The VM leaves the host running and cannot qualify loss of a physical
+device cache, which remains unmeasured. Other Linux filesystems and mount
+options, other UFS and ZFS settings, ARM64 FreeBSD guests and a fallback that
+the filesystem itself forces are also unmeasured.
+
+APFS and NTFS were not measured because no guest operating system was
+available. The prepared Windows Hyper-V guest stopped at the Windows Setup
+license screen, and its license and accounts are for the project owner to
+set up. APFS needs a macOS guest with a restore image and Setup Assistant.
+Both remain open in [#901](https://github.com/stokaro/hiewbie/issues/901).
