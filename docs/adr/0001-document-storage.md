@@ -543,7 +543,7 @@ because the host itself does not crash.
 | Fallback, before reopening | Replacement | `Committed` | None |
 | Fallback, after a completed save | Replacement | None | None |
 
-All three Linux filesystems gave these results at revision e27c4dc9 of
+All three Linux filesystems gave these results at revision 2ab14ccc of
 #903. At 8b502cb1, before recovery moved a reserved original back and Clear
 removed the fallback's leftovers, the last column of the two fallback rows
 held the reservation and, after the link, the stage name. Each recovery copy
@@ -601,7 +601,8 @@ Both filesystems gave the results of the table above at all ten boundaries:
 the rows before replacement, the four fallback rows and Save Copy As. The
 runs at d6e00e66 and 1e96dee9 predate the restore and the fuller Clear, so,
 as at 8b502cb1, the reservation and the stage name remained in the last
-column of the two fallback rows. Before
+column of the two fallback rows. At 2ab14ccc of #903 both filesystems
+matched the whole table. Before
 the checkpoint is published, UFS and ZFS kept the partial stage and the
 checkpoint scratch file, as ext4 and XFS do. After each cut, `fsck_ffs -p`
 replayed the UFS journal and freed up to four orphan inodes, and the pool

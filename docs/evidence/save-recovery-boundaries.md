@@ -173,16 +173,19 @@ removes the stage name and the reservation. The check phase requires the
 original bytes at the path, or the replacement, with no reservation and no
 stage name left.
 
-The [workflow run](https://github.com/stokaro/hiewbie/actions/runs/50266157141)
-for revision `e27c4dc9` of [#903](https://github.com/stokaro/hiewbie/pull/903),
-before its rebase, passed all 13 cases on ext4, XFS and Btrfs with these
-checks. At the cut before the link, the second boot moved the original back
-from the reservation, copied the staged bytes and cleared the record; the
-third boot found the original bytes at the path. In all four fallback cases
-no stage name and no reservation remained after the second power cut. The
-exchange cases and the orphan files before checkpoint publication matched the
-`8b502cb1` results. A local ext4 run of the same commit, in the
-`build/linux/Dockerfile` image on a 6-CPU x86_64 Docker host, gave the same
+The workflow runs for revision `2ab14ccc` of
+[#903](https://github.com/stokaro/hiewbie/pull/903) passed with these checks:
+all 13 cases on ext4, XFS and Btrfs in the [Linux run](https://github.com/stokaro/hiewbie/actions/runs/50289928603), and all ten
+cases on UFS and ZFS in the [FreeBSD run](https://github.com/stokaro/hiewbie/actions/runs/50289928440), with KVM. At the cut before
+the link, the second boot moved the original back from the reservation,
+copied the staged bytes and cleared the record; the third boot found the
+original bytes at the path. In every fallback case no stage name and no
+reservation remained after the second power cut. The other cases, including
+the orphan files before checkpoint publication, matched the earlier results,
+and each case kept its device number on all three boots. The Linux
+[run](https://github.com/stokaro/hiewbie/actions/runs/50266157141) at
+`e27c4dc9`, before #903 was rebased onto the FreeBSD drivers, and a local
+ext4 run of that commit on a 6-CPU x86_64 Docker host gave the same Linux
 results.
 
 These VM results apply to the stated configurations. They come from a QEMU
