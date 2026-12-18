@@ -3,6 +3,7 @@
 mod address_map;
 mod analysis;
 mod annotations;
+mod arm_listing;
 mod assembly;
 mod backend;
 mod base;
