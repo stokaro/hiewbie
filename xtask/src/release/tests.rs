@@ -20,6 +20,21 @@ fn asset_name(template: &str) -> String {
     template.replace("{version}", VERSION)
 }
 
+/// Versions that a hosted runner of the selected minimum reports. A macOS
+/// runner has a later update of the selected release, such as 15.8.3 for 15.0.
+fn hosted_versions(target: &Target) -> BTreeMap<String, String> {
+    let mut versions = target.runtime.minimum_versions.clone();
+    if target.runtime.system == System::Macos {
+        versions.insert("os".into(), hosted_macos(target));
+    }
+    versions
+}
+
+fn hosted_macos(target: &Target) -> String {
+    let floor = &target.runtime.minimum_versions["os"];
+    format!("{}.8.3", floor.split('.').next().unwrap())
+}
+
 fn write_json(path: &Path, value: &Value) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
@@ -211,7 +226,7 @@ impl Fixture {
                         "class": "native",
                         "system": target.runtime.system,
                         "machine": target.runtime.machine,
-                        "versions": target.runtime.minimum_versions,
+                        "versions": hosted_versions(target),
                         "features": [],
                         "description": "generated fixture",
                     },
@@ -257,6 +272,10 @@ impl Fixture {
         let name = asset_name(&supplement.artifact_template);
         let mut files = Files::from([
             ("hiewbie".into(), fat(slices)),
+            (
+                "hiewbie-hem-portable-host".into(),
+                b"signed universal helper".to_vec(),
+            ),
             ("README.txt".into(), b"hiewbie universal".to_vec()),
             ("notices/crossterm/LICENSE".into(), b"MIT".to_vec()),
         ]);
@@ -320,8 +339,13 @@ impl Fixture {
                     "source_commit": COMMIT,
                     "target": triple,
                     "class": "native",
-                    "macos_version": format!("{}.1", target.runtime.minimum_versions["os"]),
+                    "macos_version": hosted_macos(target),
                     "sha256": sha256(&files["hiewbie"]),
+                    // A fixture may omit the helper to test that the verifier notices.
+                    "helper_sha256": files
+                        .get("hiewbie-hem-portable-host")
+                        .map(|helper| sha256(helper))
+                        .unwrap_or_default(),
                     "archive_sha256": archive_sha256,
                     "help_version_capabilities_pty": "passed",
                     "minimum_runtime_tested": true,
@@ -779,6 +803,16 @@ fn universal_slices_inputs_and_runtimes_must_match() {
         &fixture
             .evidence
             .join(UNIVERSAL)
+            .join("aarch64-apple-darwin.json"),
+        |runtime| runtime["macos_version"] = json!("14.8.3"),
+    );
+    assert!(fixture.error().contains("no passing run on macOS"));
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture
+            .evidence
+            .join(UNIVERSAL)
             .join("x86_64-apple-darwin.json"),
         |runtime| runtime["source_commit"] = json!(OTHER_COMMIT),
     );
@@ -797,6 +831,36 @@ fn universal_slices_inputs_and_runtimes_must_match() {
         |runtime| runtime["archive_sha256"] = json!("e".repeat(64)),
     );
     assert!(fixture.error().contains("describes another archive"));
+
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture
+            .evidence
+            .join(UNIVERSAL)
+            .join("aarch64-apple-darwin.json"),
+        |runtime| runtime["helper_sha256"] = json!("f".repeat(64)),
+    );
+    assert!(
+        fixture
+            .error()
+            .contains("universal evidence for aarch64-apple-darwin replayed another HEM helper")
+    );
+
+    let fixture = Fixture::new();
+    let mut files = fixture.universal_files(&[
+        (0x0100_000C, &b"signed arm64 slice"[..]),
+        (0x0100_0007, &b"signed x86_64 slice"[..]),
+    ]);
+    files.remove("hiewbie-hem-portable-host");
+    let mut record: Value = serde_json::from_slice(&files["package.json"]).unwrap();
+    record["files"]
+        .as_object_mut()
+        .unwrap()
+        .remove("hiewbie-hem-portable-host");
+    files.insert("package.json".into(), serde_json::to_vec(&record).unwrap());
+    fixture.write_universal_files(&files);
+    fixture.refresh_checksums();
+    assert!(fixture.error().contains("lacks hiewbie-hem-portable-host"));
 }
 
 #[test]

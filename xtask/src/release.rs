@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::Result;
-use crate::evidence::{self, EvidenceState, same_selected_version};
+use crate::evidence::{self, EvidenceState, tests_selected_minimum};
 use crate::inspection::{ArtifactIdentity, hex_identifier, open_artifact};
 use crate::manifest::{Manifest, SupplementalArtifact, System, Target, version};
 
@@ -492,6 +492,7 @@ struct UniversalRuntime {
     class: String,
     macos_version: String,
     sha256: String,
+    helper_sha256: String,
     archive_sha256: String,
     help_version_capabilities_pty: String,
     minimum_runtime_tested: bool,
@@ -588,6 +589,17 @@ fn verify_universal(
             )
             .into());
         }
+        let helper = target
+            .build
+            .helpers
+            .first()
+            .ok_or_else(|| format!("universal input {triple} names no HEM helper"))?;
+        let helper_digest = sha256(
+            &files
+                .get(&helper.file)
+                .ok_or_else(|| format!("package {name} lacks {}", helper.file))?
+                .bytes,
+        );
         let path = request
             .evidence
             .join(UNIVERSAL)
@@ -614,6 +626,11 @@ fn verify_universal(
                 format!("universal evidence for {triple} describes another archive").into(),
             );
         }
+        if runtime.helper_sha256 != helper_digest {
+            return Err(
+                format!("universal evidence for {triple} replayed another HEM helper").into(),
+            );
+        }
         let floor = target
             .runtime
             .minimum_versions
@@ -621,7 +638,7 @@ fn verify_universal(
             .ok_or("macOS targets select a minimum OS version")?;
         if !runtime.minimum_runtime_tested
             || runtime.help_version_capabilities_pty != "passed"
-            || !same_selected_version(&runtime.macos_version, floor)
+            || !tests_selected_minimum(System::Macos, "os", &runtime.macos_version, floor)
         {
             return Err(format!(
                 "universal evidence for {triple} has no passing run on macOS {floor}"
