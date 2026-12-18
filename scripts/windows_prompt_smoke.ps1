@@ -512,7 +512,7 @@ function Exercise-FilePicker {
 
         Send-Key G 7 $control
         Expect-Screen '[FileList]'
-        for ($row = 0; $row -lt 12; $row++) { Send-Key DownArrow }
+        for ($row = 0; $row -lt 11; $row++) { Send-Key DownArrow }
         Send-Key Spacebar 32
         Expect-Screen 'Open Device' '[FileList]'
         [PromptConsole]::Clipboard('draft-device')

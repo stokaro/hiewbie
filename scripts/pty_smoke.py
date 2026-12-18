@@ -7598,7 +7598,7 @@ def prompt_fields(binary: Path, directory: Path) -> None:
             session.fail("Canceling the recalled filename mask changed the file list")
 
         session.send(CTRL_G, "Open Files Help without a function key", expect_output=b"[FileList]")
-        session.send(DOWN * 12 + b" ", "Open the device path from its Files Help row", expect_output=b"Open Device")
+        session.send(DOWN * 11 + b" ", "Open the device path from its Files Help row", expect_output=b"Open Device")
         session.send(paste(b"draft-device") + LEFT, "Place the device path caret inside the draft")
         device_draft = capture()
         session.send(CTRL_G, "Open device path Help without a function key", expect_output=b"[Device path]")
