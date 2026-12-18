@@ -5963,7 +5963,10 @@ def modifier_help(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return from License")
         session.send(LEFT, "Return to the Ctrl layer")
         session.send(LEFT, "Return to the Shift layer")
-        session.send(b"\r", "Run Shift+F1 from the menu", expect_output=b"Decoder and raw addressing")
+        # Hex has no Shift+F1, as in HIEW 8.63, so the first row is DelBlk.
+        session.send(DOWN + b"\r", "Run Shift+F3 from the menu", expect_output="╔ Insert ".encode())
+        session.send(ESC, "Cancel Insert")
+        session.send(b"\x01", "Open the decoder profiles", expect_output=b"Decoder and raw addressing")
         session.send(CTRL_G, "Open decoder Help without F1", expect_output=b"[Decoder]")
         session.send(ESC, "Return to the same decoder profile")
         session.send(b"3v3000", "Draft a raw base from the selected decoder")
