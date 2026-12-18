@@ -29,6 +29,8 @@ struct InstructionLayout {
     wide_address: bool,
     compact: bool,
     max_labeled_width: Option<usize>,
+    /// HIEW 8.63 removes the branch arrows such as `--↓1` while editing.
+    branch_indicators: bool,
 }
 
 #[derive(Default)]
@@ -199,6 +201,7 @@ impl<S: ByteSource> Ui<S> {
             compact,
             // Reserve at least the selected byte unless the user hid all bytes.
             max_labeled_width: (!editing).then_some(space.saturating_sub(2 * opcode_bytes.min(1))),
+            branch_indicators: !editing,
         };
         // Format operands once, including resolved names, before placing bytes.
         // Share one column across the viewport without changing the user's setting.
@@ -521,7 +524,9 @@ fn instruction_spans(
         } else {
             spans.push(Span::raw(escaped_text(&instruction.text)));
         }
-        append_branch_indicator(&mut spans, row, layout.max_labeled_width);
+        if layout.branch_indicators {
+            append_branch_indicator(&mut spans, row, layout.max_labeled_width);
+        }
         return spans;
     }
     let text = instruction.text.as_str();
@@ -821,7 +826,7 @@ fn instruction_spans(
             span.style = BYTE_BODY;
         }
     }
-    if !matches!(offsets, CodeOffsets::Edit(_)) {
+    if layout.branch_indicators {
         append_branch_indicator(&mut spans, row, layout.max_labeled_width);
     }
     spans

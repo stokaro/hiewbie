@@ -394,7 +394,7 @@ NewHdr and GoHdr. Hiewbie opens a full-screen Executable headers window
 
 ### FK-20
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode, press F3. HIEW removes the branch arrows such as
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_20_decode_edit_hides_the_branch_arrows`](../crates/hiewbie/src/terminal/decode_navigation_tests.rs)). In Decode, press F3. HIEW removes the branch arrows such as
 `--↓1` from the rows while editing and restores them after F9. Hiewbie keeps
 them in edit.
 

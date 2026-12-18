@@ -2706,7 +2706,9 @@ they stay hidden. When even the narrowest column leaves too little room for
 the operand, `…` marks the cut before the arrow and key. The key still follows
 the full address.
 
-F3 opens editing with a 15-byte column where it fits. Ctrl+Left and Ctrl+Right
+F3 opens editing with a 15-byte column where it fits. As in HIEW 8.63, the
+rows drop their branch arrows and keys such as `--↓1` while editing and show
+them again after F9 or Esc. Ctrl+Left and Ctrl+Right
 leave the edit width in place. On return to view, the previous width applies
 again. The native session retains the setting across views and files.
 
