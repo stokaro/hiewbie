@@ -232,3 +232,66 @@ fn fk_41_goto_draws_twelve_slots_above_80_columns() {
     let bar = row.lines().last().unwrap();
     assert!(bar.contains("11") && bar.contains("12"), "{bar}");
 }
+
+#[test]
+fn fk_46_held_modifiers_blank_the_table_chooser_chart_and_bit_editor() {
+    let held_layers = [
+        KeyModifiers::SHIFT,
+        KeyModifiers::CONTROL,
+        KeyModifiers::ALT,
+        KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+        KeyModifiers::ALT | KeyModifiers::SHIFT,
+    ];
+    let mut chooser = view(ViewMode::Text, false);
+    key(&mut chooser, KeyCode::F(8));
+    assert!(matches!(chooser.dialog, Some(Dialog::TextEncoding(_))));
+    let mut chart = view(ViewMode::Text, false);
+    key(&mut chart, KeyCode::F(8));
+    key(&mut chart, KeyCode::F(9));
+    let mut bits = view(ViewMode::Hex, true);
+    key(&mut bits, KeyCode::F(4));
+    assert!(matches!(bits.dialog, Some(Dialog::Integer(_))));
+    for (name, ui) in [
+        ("table chooser", &mut chooser),
+        ("byte chart", &mut chart),
+        ("bit editor", &mut bits),
+    ] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let plain = footer(ui, width, height);
+            assert!(plain.starts_with("Help "), "{name}: {plain}");
+            for modifiers in held_layers {
+                let row = held(ui, modifiers, width, height);
+                assert!(
+                    row.split(' ').all(|caption| caption == "_"),
+                    "{name} {modifiers:?} at {width}x{height}: {row}"
+                );
+            }
+            assert_eq!(footer(ui, width, height), plain, "{name}");
+        }
+    }
+}
+
+#[test]
+fn fk_49_recording_marks_the_title_with_r_before_the_arrow() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = view(ViewMode::Hex, false);
+        let idle = screen(&mut ui, width, height);
+        let idle = idle.lines().next().unwrap().to_owned();
+        ui.key(KeyEvent::new(KeyCode::Char('.'), KeyModifiers::CONTROL));
+        assert!(ui.editor.is_recording());
+        let frame = screen(&mut ui, width, height);
+        let title = frame.lines().next().unwrap().chars().collect::<Vec<_>>();
+        let arrow = usize::from(width) - 58;
+        assert_eq!(title[arrow - 1], 'R', "{width}x{height}");
+        assert_eq!(title[arrow], '↓', "{width}x{height}");
+        let title = title.into_iter().collect::<String>();
+        assert!(!title.contains("RECORD"), "{title}");
+        // Only the cell before the arrow changes.
+        let changed = title
+            .chars()
+            .zip(idle.chars())
+            .filter(|(now, before)| now != before)
+            .count();
+        assert_eq!(changed, 1, "{idle}\n{title}");
+    }
+}

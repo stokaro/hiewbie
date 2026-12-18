@@ -1474,6 +1474,17 @@ impl<S: ByteSource> Ui<S> {
             modal_keys::render(frame, area, input.functions(), Bar::Wide);
             return;
         }
+        // HIEW 8.63 blanks every slot of the table chooser, its byte chart
+        // and the integer editors while a modifier is held (FK-46).
+        if !self.held_function_layer().is_empty()
+            && matches!(
+                self.dialog,
+                Some(Dialog::TextEncoding(_) | Dialog::Integer(_))
+            )
+        {
+            modal_keys::render::<()>(frame, area, &[], Bar::Wide);
+            return;
+        }
         if let Some(Dialog::Integer(input)) = self.dialog.as_ref() {
             modal_keys::render(frame, area, input.functions(), Bar::Wide);
             return;
