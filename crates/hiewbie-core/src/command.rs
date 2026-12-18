@@ -4572,8 +4572,9 @@ impl<S: ByteSource> Editor<S> {
             }
             self.analysis.reset_code_window();
         }
-        if (interworking || arm_literal)
-            && target_mode == Some(DecodeMode::Thumb)
+        // A branch cannot enter an IT block, so its Thumb target starts
+        // outside one.
+        if target_mode == Some(DecodeMode::Thumb)
             && let Some(branch) = row.branch_target()
         {
             self.analysis

@@ -1725,6 +1725,50 @@ fn thumb_it_follows_the_mask_across_mixed_widths_and_recovers_from_a_mapped_entr
 }
 
 #[test]
+fn thumb_rows_start_outside_an_it_block_at_known_starts() {
+    // An ARM image decoded as Thumb by choice. Nothing in the file or a
+    // section precedes their first byte, and execution reaches the entry
+    // point and a branch target by a branch, which cannot enter an IT block.
+    let mut pe = pe32();
+    put16(&mut pe, 0x84, 0x1c0);
+    put32(&mut pe, 0x98 + 16, 0x1010);
+    for at in (0x200..0x400).step_by(2) {
+        put16(&mut pe, at, 0x0088); // lsls r0, r1, 2
+    }
+    put16(&mut pe, 0x220, 0xe006); // b 0x401030
+    let mut editor = editor(pe);
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Thumb)))
+        .unwrap();
+    let unknown = |editor: &mut Editor<MemorySource>, at: u64| {
+        let rows = editor.code_viewport(FileOffset::new(at), 1).unwrap();
+        if at >= 0x200 {
+            assert_eq!(rows[0].instruction.text, "lsls r0, r1, 0x2", "{at:#x}");
+        }
+        rows[0].thumb_it_unknown
+    };
+    // The file start, the section start, the entry point, and a row that
+    // the look-behind reaches from the section start.
+    for at in [0, 0x200, 0x210, 0x204] {
+        assert!(!unknown(&mut editor, at), "{at:#x}");
+    }
+    // Further in, nothing tells whether an IT block is open.
+    assert!(unknown(&mut editor, 0x230));
+    assert!(unknown(&mut editor, 0x2f0));
+
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x220)))
+        .unwrap();
+    editor.refresh_analysis();
+    editor.code_viewport(FileOffset::new(0x220), 1).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), FileOffset::new(0x230));
+    assert!(!unknown(&mut editor, 0x230));
+    assert!(unknown(&mut editor, 0x2f0));
+}
+
+#[test]
 fn thumb_it_keeps_a_known_boundary_between_pages_and_discards_it_on_resync_or_edit() {
     let mut bytes = vec![0; 0x400];
     bytes.extend_from_slice(THUMB_IT);

@@ -1719,7 +1719,7 @@ names the row color 1Bh.
 Hiewbie now prints its ARM and Thumb rows in that form in the native
 terminal (`arm_and_thumb_rows_take_hiew_spelling_and_colors`); 121 of the
 178 captured rows match HIEW character for character. The other rows differ
-in the decoder, not the layout, and are Pending as
+in the decoder, not the layout, and are recorded as
 [ARM-01](../ux-deviations.md#arm-01) to [ARM-06](../ux-deviations.md#arm-06).
 The assembler prompt and the browser keep hiewbie's UAL text. The same
 captures showed that HIEW starts the raw `arm-raw.bin` in ARM and
@@ -1874,8 +1874,9 @@ of the file when they lie past it. F3 Edit opens a 15-field DOS editor.
 
 Hiewbie opens the same stubs as PE and matches the Hex view, the summary and
 the panel cells of all 25 variants. It grays a jump whose target lies past
-the end of the file ([H21-18](../ux-deviations.md#h21-18), Pending) and
-keeps F3 Edit gray in the stub panel. NE, LE and LX stubs that DOS could not
+the end of the file ([H21-18](../ux-deviations.md#h21-18), approved) and
+keeps F3 Edit gray in the stub panel
+([#958](https://github.com/stokaro/hiewbie/issues/958)). NE, LE and LX stubs that DOS could not
 load were not measured and still leave OldHdr gray; their panels use the
 same stored-word rows, and the NewExe rule applies only to PE. The
 [measurements](../evidence/hiew-8.63-windows-screen-differences.json) are
