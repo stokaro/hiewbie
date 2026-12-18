@@ -3,6 +3,10 @@
 **Status: Accepted by #874. The `decoder`, `address-map`, `format-view` and
 `pixels` points and their headless use are implemented.**
 
+The owner approved the proposal on 2026-12-17. On 2026-12-18 the owner
+reviewed and accepted the changes made during implementation, which this
+record describes as built.
+
 ## Context
 
 A plugin can read bytes, add commands and resident views, propose reviewed
