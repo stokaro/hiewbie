@@ -29,6 +29,10 @@ mod decode_navigation;
 mod header_reference;
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
+#[path = "pe_edit_tests.rs"]
+mod pe_edit_ui;
+#[path = "../../../../tests/fixtures/pe_header_edits.rs"]
+mod pe_header_edits;
 #[path = "pe_loader_tests.rs"]
 mod pe_loader;
 #[path = "../../../../tests/fixtures/pe_loader.rs"]
@@ -15000,7 +15004,7 @@ fn modifier_layers_run_contextual_keys_and_explain_missing_block() {
     assert!(shift.contains("Shift function keys"));
     assert!(shift.contains("Finish marking a block first"));
     assert!(shift.lines().last().unwrap().contains("3Insert"));
-    key(&mut ui, KeyCode::Down);
+    // Hex has no Shift+F1, so the first row is the unavailable DelBlk.
     key(&mut ui, KeyCode::Enter);
     assert!(matches!(ui.dialog, Some(Dialog::KeyHints(_))));
     key(&mut ui, KeyCode::Down);

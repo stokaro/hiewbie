@@ -1,4 +1,5 @@
-//! Generate paired PE32 and PE32+ fixtures for the four H21 table workflows.
+//! Generate paired PE32 and PE32+ fixtures for the four H21 table workflows
+//! and the #889 header edits and machine names.
 
 #[path = "pe_directories.rs"]
 #[allow(
@@ -6,6 +7,8 @@
     reason = "The shared fixture module supplies other PE scenarios"
 )]
 mod directories;
+#[path = "pe_header_edits.rs"]
+mod header_edits;
 #[path = "pe_loader.rs"]
 mod loader;
 mod pe_workflow_image;
@@ -100,6 +103,9 @@ fn main() -> std::io::Result<()> {
             output.join(format!("imports-refany-mov-{bits}.exe")),
             imports_reference_sample(bits, machine, true),
         )?;
+    }
+    for (name, bytes) in header_edits::files() {
+        std::fs::write(output.join(name), bytes)?;
     }
     Ok(())
 }
