@@ -1,0 +1,7317 @@
+{
+ "schema_version": 1,
+ "scenario": "Every function key in each modifier layer of eleven editor states",
+ "requirements": [
+  "UI-002",
+  "UI-005",
+  "UI-006",
+  "KEY-006",
+  "TEST-011"
+ ],
+ "issues": [
+  907
+ ],
+ "reference": "Registered HIEW 8.63",
+ "verified_on": "2026-12-18",
+ "replay_script": "../../scripts/windows_function_key_sweep.ps1",
+ "normalizer": "../../scripts/normalize_function_key_sweep.py",
+ "candidate_source_commit": "767983d82cb0d23e6758aedf14c6e3a0715cbd46",
+ "fixed_after_capture": {
+  "pull_request": 913,
+  "summary": "Footer labels Replac, TabOff/TabOn, XorSet, NOPs, OrdLdr and 1byte/Comand; the Search title while Search is open; Shift+F7 without a query; Global unavailable without virtual addresses; dimmed shadows; jc for 72h. The Rust regressions listed in the capture index check these. The sweep was not repeated with that build."
+ },
+ "environment": {
+  "host": "Windows Server Core",
+  "windows_build": 20348,
+  "candidate_target": "x86_64-pc-windows-msvc",
+  "terminal": "Raw ConPTY",
+  "input": "Win32 key down and key up records with the modifier mask; a held modifier is a separate key down record",
+  "sizes": [
+   [
+    80,
+    25
+   ],
+   [
+    100,
+    35
+   ]
+  ]
+ },
+ "fixture": {
+  "fixture.txt": "32 CRLF lines 'Line NN abcdefghijklmnopqrstuvwxyz 0123456789' for NN = 00..31, 1,504 bytes",
+  "second.bin": "bytes 00h..FFh",
+  "local.ini": "[HiewIni 5.03] KbdFlush=Off",
+  "settings.json": "{\"version\":1,\"active\":\"classic\",\"profiles\":{}}"
+ },
+ "procedure": [
+  "Start the editor in a new directory for each chord: HIEW with /Ot=0, /Oh=0 or /Oc=0, the local INI and a state path; hiewbie with --config, --mode and --kbd-flush off.",
+  "Reach the state: F3 for edit; keypad * at offset 0, Right twice and keypad * for a completed block; F7 for Search; F5 for Goto; F9 for Files; Ctrl+F12 to the second argument then Ctrl+Backspace for History; Ctrl+F6 in Text and Alt+F9 in Decode for the toggles.",
+  "Record the starting frame, then hold Shift, Ctrl and Alt in turn and record each footer with its attributes.",
+  "Press one chord, wait until the screen is stable, and record exit, changed rows and columns, title, footer, footer attributes, caret and whether fixture.txt kept its bytes.",
+  "Reduce both reports with the normalizer. Frames stay private."
+ ],
+ "effect_classes": {
+  "none": "no cell changed, or only a status hint from the starting state was cleared",
+  "exit": "the editor exited",
+  "notice": "only the row above the footer changed",
+  "title": "only the title row changed",
+  "footer": "only the title and footer rows changed",
+  "view": "document rows changed and no new double frame appeared",
+  "window R,C WxH": "a new double frame at zero-based row R and column C, W columns by H rows"
+ },
+ "footer_fields": "labels lists slots 1 to 10 at 80 columns and 1 to 12 at 100 columns; unavailable lists the slots drawn with attribute 37h instead of 30h. A layer shown once as same is identical in both editors.",
+ "summary": {
+  "80x25": {
+   "chords": 528,
+   "same_effect": 309,
+   "notice_only_in_hiewbie": 111
+  },
+  "100x35": {
+   "chords": 528,
+   "same_effect": 307,
+   "notice_only_in_hiewbie": 111
+  },
+  "toggles_80x25": "After Ctrl+F6 in Text HIEW labels Ctrl+F6 TabOn; after Alt+F9 in Decode it labels Alt+F9 Comand."
+ },
+ "decisions": {
+  "fixed in #913": "the candidate now matches; see fixed_after_capture",
+  "FK-01 .. FK-41": "Pending entries in docs/ux-deviations.md#fk-function-key-sweep",
+  "F11-01": "earlier F11 catalog decisions",
+  "H01-02, H01-03": "approved Search F10 Files and Goto F1 Help",
+  "H22-07": "pending Strings window entry; FK-40 adds its F5 label",
+  "environment": "HIEW lists three more tables, read from a translation file in its own directory, so its table chooser is taller"
+ },
+ "footer_differences": {
+  "fixed in #913": [
+   "Ctrl slot 3 Replac",
+   "Text Ctrl slot 6 TabOff/TabOn",
+   "edit Ctrl slot 8 XorSet",
+   "Decode edit Alt slot 2 NOPs",
+   "Decode Alt slot 5 OrdLdr label",
+   "Decode Alt slot 9 1byte/Comand",
+   "Alt slot 1 Global unavailable on a raw file"
+  ],
+  "FK-02": "OpSize, GetBlk and Base in Text Ctrl, OpSize in Hex Ctrl, ReRead and Base in edit Ctrl, ReLoad and Leave in edit Alt",
+  "FK-03": "Shift slot 1 Profil in Text and Hex",
+  "FK-04": "Shift slot 1 DisAsm in Decode",
+  "FK-05": "Text Ctrl slot 8 Encode",
+  "FK-06": "Ctrl slot 9 FilArg availability with one argument",
+  "FK-07": "Ctrl slot 10 SavSta availability",
+  "FK-08": "Alt slot 10 Leave and Ctrl slots 11 and 12 PrvFil and NxtFil availability with one file",
+  "FK-09": "Ctrl slot 2 GetBlk availability without a block and in edit",
+  "FK-11": "Alt slot 12 AddNam availability at 100 columns",
+  "FK-12": "Decode Shift slot 12 AddNam at 100 columns",
+  "FK-15": "edit Shift slot 3 Insert",
+  "FK-17": "Decode Ctrl slot 6 NextRf availability",
+  "FK-18": "Decode Alt slot 5 OrdLdr availability",
+  "FK-21": "Decode edit slots 4 to 6 availability",
+  "FK-30": "Files Ctrl and Alt layers",
+  "FK-35": "History Ctrl and Alt layers",
+  "FK-36": "History slot 4 AltPth",
+  "FK-37": "Search and Goto Shift, Ctrl and Alt layers",
+  "FK-41": "Goto bar at 100 columns has ten slots in hiewbie",
+  "H01-02": "Search slot 10 Files",
+  "H01-03": "Goto slot 1 Help"
+ },
+ "not_measured": "Search after Esc (the attempt sent Esc without its character, so HIEW stayed in Search), 16-bit Decode, the bit editor, the table chooser bar and the Ctrl+Alt, Ctrl+Shift and Alt+Shift layers outside view states. See the follow-up issue named in docs/compatibility-status.md.",
+ "results": {
+  "80x25": {
+   "text": {
+    "matching_keys": 18,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "Wrap",
+        "",
+        "Mode",
+        "Goto",
+        "LnFeed",
+        "Search",
+        "Table",
+        "Files",
+        "Quit"
+       ],
+       "unavailable": [
+        3
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "NextSr",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "NextSr",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "Replac",
+        "ReRead",
+        "",
+        "TabOff",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        8,
+        9
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "Tab",
+        "Other",
+        "Encode",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        5,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        5,
+        9
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 68x19",
+     "F2": "footer",
+     "F3": "none",
+     "F4": "window 10,27 25x5",
+     "F5": "view",
+     "F6": "window 10,28 23x6",
+     "F7": "window 10,4 71x5",
+     "F8": {
+      "reference": "window 9,29 22x8",
+      "candidate": "window 10,29 22x5",
+      "decision": "environment"
+     },
+     "F9": "window 3,13 53x19",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,7 66x19",
+      "candidate": "window 8,9 62x8",
+      "decision": "F11-01"
+     },
+     "F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "window 10,4 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 8,5 70x9",
+      "candidate": "window 6,4 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "view",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "window 10,29 22x6",
+      "decision": "FK-05"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,32 16x19",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 11,7 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 68x19",
+      "candidate": "window 3,3 74x19",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 9,29 22x8",
+      "candidate": "window 10,29 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": "none",
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "hex": {
+    "matching_keys": 21,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "DatRef",
+        "Search",
+        "Header",
+        "Files",
+        "Quit"
+       ],
+       "unavailable": [
+        2
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        8
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        2,
+        4,
+        5,
+        6,
+        8
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        1,
+        2,
+        6,
+        8,
+        9
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        1,
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        5,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        2,
+        3,
+        5,
+        9
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 68x19",
+     "F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "F3": "footer",
+     "F4": "window 10,27 25x5",
+     "F5": "view",
+     "F6": {
+      "reference": "view",
+      "candidate": "window 11,18 44x3",
+      "decision": "FK-16"
+     },
+     "F7": "window 10,4 71x5",
+     "F8": {
+      "reference": "window 5,18 44x16",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-19"
+     },
+     "F9": "window 3,13 53x19",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,7 66x19",
+      "candidate": "window 8,9 62x8",
+      "decision": "F11-01"
+     },
+     "F12": "window 3,6 68x19",
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "window 11,17 46x3",
+      "candidate": "window 10,9 62x5",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "window 10,4 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": "window 3,19 41x19",
+     "Shift+F10": "window 10,25 29x6",
+     "Shift+F11": "window 9,33 14x7",
+     "Shift+F12": "window 11,7 66x3",
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "window 7,7 66x10",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 8,5 70x9",
+      "candidate": "window 6,4 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "window 8,33 14x10",
+     "Ctrl+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F7": "title",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,32 16x19",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 11,7 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 68x19",
+      "candidate": "window 3,3 74x19",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 9,29 22x8",
+      "candidate": "window 10,29 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": "none",
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "window 11,7 66x3",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "decode": {
+    "matching_keys": 22,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "Refer",
+        "Search",
+        "Header",
+        "Files",
+        "Quit"
+       ],
+       "unavailable": [
+        2
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "DisAsm",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        2,
+        4,
+        5,
+        6,
+        8
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        2,
+        4,
+        5,
+        6,
+        8
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        2,
+        8,
+        9
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "OrdLdr",
+        "String",
+        "Direct",
+        "Table",
+        "1byte",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "Ord",
+        "String",
+        "Direct",
+        "Table",
+        "Cmd/1b",
+        "Leave"
+       ],
+       "unavailable": [
+        2,
+        3,
+        5
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 68x19",
+     "F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "F3": {
+      "reference": "view",
+      "candidate": "footer",
+      "decision": "FK-20"
+     },
+     "F4": "window 10,27 25x5",
+     "F5": "view",
+     "F6": "window 11,18 44x3",
+     "F7": "window 10,4 71x5",
+     "F8": {
+      "reference": "window 5,18 44x16",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-19"
+     },
+     "F9": "window 3,13 53x19",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,7 66x19",
+      "candidate": "window 8,9 62x8",
+      "decision": "F11-01"
+     },
+     "F12": "window 3,6 68x19",
+     "Shift+F1": {
+      "reference": "view",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-04"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "window 11,17 46x3",
+      "candidate": "window 10,9 62x5",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "window 10,4 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": "window 3,19 41x19",
+     "Shift+F10": "window 10,25 29x6",
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "window 11,7 66x3",
+      "candidate": "notice",
+      "decision": "FK-12"
+     },
+     "Ctrl+F1": "view",
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "window 7,7 66x10",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 8,5 70x9",
+      "candidate": "window 6,4 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "window 8,33 14x10",
+     "Ctrl+F6": {
+      "reference": "window 11,18 44x3",
+      "candidate": "notice",
+      "decision": "FK-17"
+     },
+     "Ctrl+F7": "title",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,32 16x19",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 11,7 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-18"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 68x19",
+      "candidate": "window 3,3 74x19",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 9,29 22x8",
+      "candidate": "window 10,29 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "window 11,7 66x3",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "hexedit": {
+    "matching_keys": 5,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "",
+        "Undo",
+        "Byte",
+        "Word",
+        "Dword",
+        "Crypt",
+        "Xor",
+        "Update",
+        "Trunc"
+       ],
+       "unavailable": [
+        2
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "Insert",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "CrySet",
+        "XorSet",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "GetBlk",
+        "",
+        "ReRead",
+        "Base",
+        "",
+        "CrySet",
+        "XorStr",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "Dword",
+        "Qword",
+        "",
+        "",
+        "",
+        "Table",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        6,
+        7,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "Dword",
+        "Qword",
+        "",
+        "",
+        "",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        6,
+        7,
+        9,
+        10
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 68x19",
+     "F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "F3": "title",
+     "F4": {
+      "reference": "window 11,15 50x3",
+      "candidate": "window 9,15 50x6",
+      "decision": "FK-22"
+     },
+     "F5": {
+      "reference": "window 11,15 50x3",
+      "candidate": "window 9,15 50x6",
+      "decision": "FK-22"
+     },
+     "F6": {
+      "reference": "window 11,15 50x3",
+      "candidate": "window 9,15 50x6",
+      "decision": "FK-22"
+     },
+     "F7": {
+      "reference": "window 3,10 60x19",
+      "candidate": "window 5,4 72x15",
+      "decision": "FK-24"
+     },
+     "F8": {
+      "reference": "window 10,5 70x5",
+      "candidate": "window 10,4 71x5",
+      "decision": "FK-25"
+     },
+     "F9": "footer",
+     "F10": {
+      "reference": "window 11,18 44x3",
+      "candidate": "window 10,16 48x4",
+      "decision": "FK-26"
+     },
+     "F11": "none",
+     "F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "none",
+      "candidate": "window 10,9 62x5",
+      "decision": "FK-15"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F7": {
+      "reference": "window 3,10 60x19",
+      "candidate": "window 5,4 72x15",
+      "decision": "FK-24"
+     },
+     "Ctrl+F8": {
+      "reference": "window 10,5 70x5",
+      "candidate": "window 10,4 71x5",
+      "decision": "FK-25"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F1": "none",
+     "Alt+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F3": {
+      "reference": "window 11,32 15x3",
+      "candidate": "window 9,15 50x6",
+      "decision": "FK-23"
+     },
+     "Alt+F4": {
+      "reference": "window 11,27 26x3",
+      "candidate": "window 9,15 50x6",
+      "decision": "FK-23"
+     },
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F7": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F8": {
+      "reference": "window 10,29 22x6",
+      "candidate": "window 11,29 22x3",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     }
+    }
+   },
+   "decodeedit": {
+    "matching_keys": 6,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "reference": {
+       "labels": [
+        "Help",
+        "Asm",
+        "Undo",
+        "Byte",
+        "Word",
+        "Dword",
+        "Crypt",
+        "Xor",
+        "Update",
+        "Trunc"
+       ],
+       "unavailable": []
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Asm",
+        "Undo",
+        "Byte",
+        "Word",
+        "Dword",
+        "Crypt",
+        "Xor",
+        "Update",
+        "Trunc"
+       ],
+       "unavailable": [
+        4,
+        5,
+        6
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "Insert",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "CrySet",
+        "XorSet",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "GetBlk",
+        "",
+        "ReRead",
+        "Base",
+        "",
+        "CrySet",
+        "XorStr",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "NOPs",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Table",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        7,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "Nop",
+        "",
+        "ReLoad",
+        "",
+        "",
+        "",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        7,
+        9,
+        10
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 4,6 68x17",
+     "F2": "window 11,6 68x3",
+     "F3": "title",
+     "F4": {
+      "reference": "window 11,15 50x3",
+      "candidate": "notice",
+      "decision": "FK-21"
+     },
+     "F5": {
+      "reference": "window 11,15 50x3",
+      "candidate": "notice",
+      "decision": "FK-21"
+     },
+     "F6": {
+      "reference": "window 11,15 50x3",
+      "candidate": "notice",
+      "decision": "FK-21"
+     },
+     "F7": {
+      "reference": "window 3,10 60x19",
+      "candidate": "window 5,4 72x15",
+      "decision": "FK-24"
+     },
+     "F8": {
+      "reference": "window 10,5 70x5",
+      "candidate": "window 10,4 71x5",
+      "decision": "FK-25"
+     },
+     "F9": {
+      "reference": "view",
+      "candidate": "footer",
+      "decision": "FK-20"
+     },
+     "F10": {
+      "reference": "window 11,18 44x3",
+      "candidate": "window 10,16 48x4",
+      "decision": "FK-26"
+     },
+     "F11": "none",
+     "F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "none",
+      "candidate": "window 10,9 62x5",
+      "decision": "FK-15"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F7": {
+      "reference": "window 3,10 60x19",
+      "candidate": "window 5,4 72x15",
+      "decision": "FK-24"
+     },
+     "Ctrl+F8": {
+      "reference": "window 10,5 70x5",
+      "candidate": "window 10,4 71x5",
+      "decision": "FK-25"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F1": "none",
+     "Alt+F2": "view",
+     "Alt+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F7": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F8": {
+      "reference": "window 10,29 22x6",
+      "candidate": "window 11,29 22x3",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     }
+    }
+   },
+   "hexblock": {
+    "matching_keys": 26,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "DatRef",
+        "Search",
+        "Header",
+        "Files",
+        "Quit"
+       ],
+       "unavailable": []
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        1,
+        8
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        8
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        1,
+        6,
+        8,
+        9
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        1,
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        5,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        5,
+        9
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 68x19",
+     "F2": "window 9,7 66x7",
+     "F3": "footer",
+     "F4": "window 10,27 25x5",
+     "F5": "view",
+     "F6": "window 11,18 44x3",
+     "F7": "window 10,4 71x5",
+     "F8": {
+      "reference": "window 5,18 44x16",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-19"
+     },
+     "F9": "window 3,13 53x19",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,7 66x19",
+      "candidate": "window 8,9 62x8",
+      "decision": "F11-01"
+     },
+     "F12": "window 3,6 68x19",
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "window 11,18 44x3",
+      "candidate": "window 10,16 48x4",
+      "decision": "FK-27"
+     },
+     "Shift+F3": {
+      "reference": "window 11,17 46x3",
+      "candidate": "window 10,9 62x5",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "window 11,7 66x3",
+      "candidate": "window 10,7 66x5",
+      "decision": "FK-28"
+     },
+     "Shift+F5": "window 11,18 44x3",
+     "Shift+F6": "window 11,18 44x3",
+     "Shift+F7": {
+      "reference": "window 10,4 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": "window 3,19 41x19",
+     "Shift+F10": "window 10,25 29x6",
+     "Shift+F11": "window 9,33 14x7",
+     "Shift+F12": "window 11,7 66x3",
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "window 9,7 66x7",
+      "candidate": "window 7,7 66x10",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 8,5 70x9",
+      "candidate": "window 6,4 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "window 8,33 14x10",
+     "Ctrl+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F7": "title",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,32 16x19",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 11,7 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "window 10,4 71x5",
+     "Alt+F3": {
+      "reference": "window 3,10 60x19",
+      "candidate": "window 5,4 72x15",
+      "decision": "FK-24"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 68x19",
+      "candidate": "window 3,3 74x19",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 9,29 22x8",
+      "candidate": "window 10,29 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": "none",
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "window 11,7 66x3",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "decodeblock": {
+    "matching_keys": 26,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "Refer",
+        "Search",
+        "Header",
+        "Files",
+        "Quit"
+       ],
+       "unavailable": []
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "DisAsm",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        8
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        8
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        8,
+        9
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "OrdLdr",
+        "String",
+        "Direct",
+        "Table",
+        "1byte",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "Ord",
+        "String",
+        "Direct",
+        "Table",
+        "Cmd/1b",
+        "Leave"
+       ],
+       "unavailable": [
+        5
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 68x19",
+     "F2": "window 9,7 66x7",
+     "F3": {
+      "reference": "view",
+      "candidate": "footer",
+      "decision": "FK-20"
+     },
+     "F4": "window 10,27 25x5",
+     "F5": "view",
+     "F6": "window 11,18 44x3",
+     "F7": "window 10,4 71x5",
+     "F8": {
+      "reference": "window 5,18 44x16",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-19"
+     },
+     "F9": "window 3,13 53x19",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,7 66x19",
+      "candidate": "window 8,9 62x8",
+      "decision": "F11-01"
+     },
+     "F12": "window 3,6 68x19",
+     "Shift+F1": {
+      "reference": "view",
+      "candidate": "window 2,2 76x21",
+      "decision": "FK-04"
+     },
+     "Shift+F2": {
+      "reference": "window 11,18 44x3",
+      "candidate": "window 10,16 48x4",
+      "decision": "FK-27"
+     },
+     "Shift+F3": {
+      "reference": "window 11,17 46x3",
+      "candidate": "window 10,9 62x5",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "window 11,7 66x3",
+      "candidate": "window 10,7 66x5",
+      "decision": "FK-28"
+     },
+     "Shift+F5": "window 11,18 44x3",
+     "Shift+F6": "window 11,18 44x3",
+     "Shift+F7": {
+      "reference": "window 10,4 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": "window 3,19 41x19",
+     "Shift+F10": "window 10,25 29x6",
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "window 11,7 66x3",
+      "candidate": "notice",
+      "decision": "FK-12"
+     },
+     "Ctrl+F1": "view",
+     "Ctrl+F2": {
+      "reference": "window 9,7 66x7",
+      "candidate": "window 7,7 66x10",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 8,5 70x9",
+      "candidate": "window 6,4 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "window 8,33 14x10",
+     "Ctrl+F6": {
+      "reference": "window 11,18 44x3",
+      "candidate": "notice",
+      "decision": "FK-17"
+     },
+     "Ctrl+F7": "title",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,32 16x19",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 11,7 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "window 10,4 71x5",
+     "Alt+F3": {
+      "reference": "window 3,10 60x19",
+      "candidate": "window 5,4 72x15",
+      "decision": "FK-24"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-18"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 68x19",
+      "candidate": "window 3,3 74x19",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 9,29 22x8",
+      "candidate": "window 10,29 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "window 11,7 66x3",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "search": {
+    "matching_keys": 46,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "reference": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "Files"
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "Files"
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "Files"
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "Files"
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": {
+      "reference": "window 4,6 68x17",
+      "candidate": "window 3,6 68x19",
+      "decision": "FK-38"
+     },
+     "F2": "view",
+     "F3": "none",
+     "F4": "view",
+     "F5": "none",
+     "F6": "none",
+     "F7": "window 15,6 68x3",
+     "F8": "none",
+     "F9": "none",
+     "F10": {
+      "reference": "none",
+      "candidate": "window 6,4 72x13",
+      "decision": "H01-02"
+     },
+     "F11": "none",
+     "F12": "none",
+     "Shift+F1": "none",
+     "Shift+F2": "none",
+     "Shift+F3": "none",
+     "Shift+F4": "none",
+     "Shift+F5": "none",
+     "Shift+F6": "none",
+     "Shift+F7": "none",
+     "Shift+F8": "none",
+     "Shift+F9": "none",
+     "Shift+F10": "none",
+     "Shift+F11": "none",
+     "Shift+F12": "none",
+     "Ctrl+F1": "none",
+     "Ctrl+F2": "none",
+     "Ctrl+F3": "none",
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "none",
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "none",
+     "Ctrl+F8": "none",
+     "Ctrl+F9": "none",
+     "Ctrl+F10": "none",
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "none",
+     "Alt+F3": "none",
+     "Alt+F4": "none",
+     "Alt+F5": "none",
+     "Alt+F6": "none",
+     "Alt+F7": "none",
+     "Alt+F8": "none",
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": "none"
+    }
+   },
+   "goto": {
+    "matching_keys": 47,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": {
+      "reference": "none",
+      "candidate": "window 7,6 68x12",
+      "decision": "H01-03"
+     },
+     "F2": "none",
+     "F3": "none",
+     "F4": "none",
+     "F5": "none",
+     "F6": "none",
+     "F7": "none",
+     "F8": "none",
+     "F9": "none",
+     "F10": "none",
+     "F11": "none",
+     "F12": "none",
+     "Shift+F1": "none",
+     "Shift+F2": "none",
+     "Shift+F3": "none",
+     "Shift+F4": "none",
+     "Shift+F5": "none",
+     "Shift+F6": "none",
+     "Shift+F7": "none",
+     "Shift+F8": "none",
+     "Shift+F9": "none",
+     "Shift+F10": "none",
+     "Shift+F11": "none",
+     "Shift+F12": "none",
+     "Ctrl+F1": "none",
+     "Ctrl+F2": "none",
+     "Ctrl+F3": "none",
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "none",
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "none",
+     "Ctrl+F8": "none",
+     "Ctrl+F9": "none",
+     "Ctrl+F10": "none",
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "none",
+     "Alt+F3": "none",
+     "Alt+F4": "none",
+     "Alt+F5": "none",
+     "Alt+F6": "none",
+     "Alt+F7": "none",
+     "Alt+F8": "none",
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": "none"
+    }
+   },
+   "files": {
+    "matching_keys": 45,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "Hidden",
+        "byName",
+        "byExt",
+        "byTime",
+        "Size",
+        "Unsort",
+        "Revers",
+        "FilHis",
+        "Filter"
+       ],
+       "unavailable": []
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Hidden",
+        "byName",
+        "byExt",
+        "byTime",
+        "Size",
+        "Unsort",
+        "Revers",
+        "FilHis",
+        "Filter"
+       ],
+       "unavailable": []
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "Store",
+        "recal0",
+        "Store",
+        "recal1",
+        "Store",
+        "recal2",
+        "Store",
+        "recal3",
+        "StaOn",
+        "Home"
+       ],
+       "unavailable": [
+        2,
+        4,
+        6,
+        8
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Hidden",
+        "byName",
+        "byExt",
+        "byTime",
+        "Size",
+        "Unsort",
+        "Revers",
+        "FilHis",
+        "Filter"
+       ],
+       "unavailable": []
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Drive",
+        "Drive",
+        "Device",
+        "ReRead",
+        "",
+        "SizeKb",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        5,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Hidden",
+        "byName",
+        "byExt",
+        "byTime",
+        "Size",
+        "Unsort",
+        "Revers",
+        "FilHis",
+        "Filter"
+       ],
+       "unavailable": []
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 68x19",
+     "F2": "none",
+     "F3": "none",
+     "F4": "view",
+     "F5": {
+      "reference": "view",
+      "candidate": "none",
+      "decision": "FK-34"
+     },
+     "F6": "view",
+     "F7": "none",
+     "F8": "view",
+     "F9": "window 3,6 68x19",
+     "F10": "window 11,18 44x3",
+     "F11": "none",
+     "F12": "none",
+     "Shift+F1": "none",
+     "Shift+F2": "none",
+     "Shift+F3": "none",
+     "Shift+F4": "none",
+     "Shift+F5": "none",
+     "Shift+F6": "none",
+     "Shift+F7": "none",
+     "Shift+F8": "none",
+     "Shift+F9": "none",
+     "Shift+F10": "none",
+     "Shift+F11": "none",
+     "Shift+F12": "none",
+     "Ctrl+F1": "none",
+     "Ctrl+F2": "none",
+     "Ctrl+F3": "none",
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "none",
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "none",
+     "Ctrl+F8": "none",
+     "Ctrl+F9": "none",
+     "Ctrl+F10": "none",
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "window 11,6 68x3",
+     "Alt+F2": "window 11,6 68x3",
+     "Alt+F3": {
+      "reference": "window 11,31 18x3",
+      "candidate": "window 8,6 68x8",
+      "decision": "FK-32"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": "none",
+     "Alt+F6": {
+      "reference": "view",
+      "candidate": "none",
+      "decision": "FK-31"
+     },
+     "Alt+F7": "none",
+     "Alt+F8": "none",
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": "none"
+    }
+   },
+   "history": {
+    "matching_keys": 47,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "reference": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        ""
+       ],
+       "unavailable": [
+        3,
+        4,
+        6,
+        7,
+        8,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "AltPth",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        ""
+       ],
+       "unavailable": [
+        3,
+        6,
+        7,
+        8,
+        10
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "AltPth",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        ""
+       ],
+       "unavailable": [
+        3,
+        6,
+        7,
+        8,
+        10
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "MrkAll",
+        "",
+        "",
+        "DelAll",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "AltPth",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        ""
+       ],
+       "unavailable": [
+        3,
+        6,
+        7,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "UnMark",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "AltPth",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        ""
+       ],
+       "unavailable": [
+        3,
+        6,
+        7,
+        8,
+        10
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 68x15",
+     "F2": "view",
+     "F3": "none",
+     "F4": {
+      "reference": "none",
+      "candidate": "window 11,7 66x3",
+      "decision": "FK-36"
+     },
+     "F5": "view",
+     "F6": "none",
+     "F7": "none",
+     "F8": "none",
+     "F9": "window 3,13 53x19",
+     "F10": "none",
+     "F11": "none",
+     "F12": "none",
+     "Shift+F1": "none",
+     "Shift+F2": "none",
+     "Shift+F3": "none",
+     "Shift+F4": "none",
+     "Shift+F5": "none",
+     "Shift+F6": "none",
+     "Shift+F7": "none",
+     "Shift+F8": "none",
+     "Shift+F9": "none",
+     "Shift+F10": "none",
+     "Shift+F11": "none",
+     "Shift+F12": "none",
+     "Ctrl+F1": "none",
+     "Ctrl+F2": "none",
+     "Ctrl+F3": "none",
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "view",
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "none",
+     "Ctrl+F8": "view",
+     "Ctrl+F9": "none",
+     "Ctrl+F10": "none",
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "none",
+     "Alt+F3": "none",
+     "Alt+F4": "none",
+     "Alt+F5": "none",
+     "Alt+F6": "none",
+     "Alt+F7": "none",
+     "Alt+F8": "none",
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": "none"
+    }
+   }
+  },
+  "100x35": {
+   "text": {
+    "matching_keys": 18,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "Wrap",
+        "",
+        "Mode",
+        "Goto",
+        "LnFeed",
+        "Search",
+        "Table",
+        "Files",
+        "Quit",
+        "Hem",
+        ""
+       ],
+       "unavailable": [
+        3,
+        12
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "NextSr",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "NextSr",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "Replac",
+        "ReRead",
+        "",
+        "TabOff",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        8,
+        9,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "Tab",
+        "Other",
+        "Encode",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        5,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        5,
+        9,
+        11,
+        12
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 88x29",
+     "F2": "footer",
+     "F3": "none",
+     "F4": "window 15,37 25x5",
+     "F5": "view",
+     "F6": "window 15,38 23x6",
+     "F7": "window 15,14 71x5",
+     "F8": {
+      "reference": "window 14,39 22x8",
+      "candidate": "window 15,39 22x5",
+      "decision": "environment"
+     },
+     "F9": "window 3,23 53x29",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,17 66x29",
+      "candidate": "window 13,19 62x8",
+      "decision": "F11-01"
+     },
+     "F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "window 15,14 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 13,15 70x9",
+      "candidate": "window 11,14 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "view",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "window 15,39 22x6",
+      "decision": "FK-05"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,42 16x29",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 16,17 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 88x29",
+      "candidate": "window 3,3 94x29",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 14,39 22x8",
+      "candidate": "window 15,39 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": "none",
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "hex": {
+    "matching_keys": 21,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "DatRef",
+        "Search",
+        "Header",
+        "Files",
+        "Quit",
+        "Hem",
+        "Names"
+       ],
+       "unavailable": [
+        2
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "Jump",
+        "AddNam"
+       ],
+       "unavailable": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        8
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "Jump",
+        "AddNam"
+       ],
+       "unavailable": [
+        2,
+        4,
+        5,
+        6,
+        8
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        1,
+        2,
+        6,
+        8,
+        9,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        1,
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave",
+        "",
+        "AddNam"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        5,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave",
+        "",
+        "AddNam"
+       ],
+       "unavailable": [
+        2,
+        3,
+        5,
+        9,
+        11
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 88x29",
+     "F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "F3": "footer",
+     "F4": "window 15,37 25x5",
+     "F5": "view",
+     "F6": {
+      "reference": "view",
+      "candidate": "window 16,28 44x3",
+      "decision": "FK-16"
+     },
+     "F7": "window 15,14 71x5",
+     "F8": {
+      "reference": "window 10,28 44x16",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-19"
+     },
+     "F9": "window 3,23 53x29",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,17 66x29",
+      "candidate": "window 13,19 62x8",
+      "decision": "F11-01"
+     },
+     "F12": "window 3,6 88x29",
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "window 16,27 46x3",
+      "candidate": "window 15,19 62x5",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "window 15,14 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": "window 3,29 41x29",
+     "Shift+F10": "window 15,35 29x6",
+     "Shift+F11": "window 14,43 14x7",
+     "Shift+F12": "window 16,7 86x3",
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "window 12,17 66x10",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 13,15 70x9",
+      "candidate": "window 11,14 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "window 13,43 14x10",
+     "Ctrl+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F7": "title",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,42 16x29",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 16,17 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 88x29",
+      "candidate": "window 3,3 94x29",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 14,39 22x8",
+      "candidate": "window 15,39 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": "none",
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "window 16,7 86x3",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "decode": {
+    "matching_keys": 22,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "Refer",
+        "Search",
+        "Header",
+        "Files",
+        "Quit",
+        "Hem",
+        "Names"
+       ],
+       "unavailable": [
+        2
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "DisAsm",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "",
+        "AddNam"
+       ],
+       "unavailable": [
+        2,
+        4,
+        5,
+        6,
+        8,
+        11
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        4,
+        5,
+        6,
+        8,
+        11,
+        12
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        2,
+        8,
+        9,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "OrdLdr",
+        "String",
+        "Direct",
+        "Table",
+        "1byte",
+        "Leave",
+        "Naked",
+        "AddNam"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        10,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "Ord",
+        "String",
+        "Direct",
+        "Table",
+        "Cmd/1b",
+        "Leave",
+        "Naked",
+        "AddNam"
+       ],
+       "unavailable": [
+        2,
+        3,
+        5
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 88x29",
+     "F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "F3": {
+      "reference": "view",
+      "candidate": "footer",
+      "decision": "FK-20"
+     },
+     "F4": "window 15,37 25x5",
+     "F5": "view",
+     "F6": "window 16,28 44x3",
+     "F7": "window 15,14 71x5",
+     "F8": {
+      "reference": "window 10,28 44x16",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-19"
+     },
+     "F9": "window 3,23 53x29",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,17 66x29",
+      "candidate": "window 13,19 62x8",
+      "decision": "F11-01"
+     },
+     "F12": "window 3,6 88x29",
+     "Shift+F1": {
+      "reference": "view",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-04"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "window 16,27 46x3",
+      "candidate": "window 15,19 62x5",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "window 15,14 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": "window 3,29 41x29",
+     "Shift+F10": "window 15,35 29x6",
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "window 16,7 86x3",
+      "candidate": "notice",
+      "decision": "FK-12"
+     },
+     "Ctrl+F1": "view",
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "window 12,17 66x10",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 13,15 70x9",
+      "candidate": "window 11,14 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "window 13,43 14x10",
+     "Ctrl+F6": {
+      "reference": "window 16,28 44x3",
+      "candidate": "notice",
+      "decision": "FK-17"
+     },
+     "Ctrl+F7": "title",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,42 16x29",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 16,17 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-18"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 88x29",
+      "candidate": "window 3,3 94x29",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 14,39 22x8",
+      "candidate": "window 15,39 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "window 16,7 86x3",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "hexedit": {
+    "matching_keys": 4,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "",
+        "Undo",
+        "Byte",
+        "Word",
+        "Dword",
+        "Crypt",
+        "Xor",
+        "Update",
+        "Trunc",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        11,
+        12
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "Insert",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "CrySet",
+        "XorSet",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "GetBlk",
+        "",
+        "ReRead",
+        "Base",
+        "",
+        "CrySet",
+        "XorStr",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11,
+        12
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "Dword",
+        "Qword",
+        "",
+        "",
+        "",
+        "Table",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        6,
+        7,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "Dword",
+        "Qword",
+        "",
+        "",
+        "",
+        "Table",
+        "",
+        "Leave",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        6,
+        7,
+        9,
+        10,
+        11,
+        12
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": {
+      "reference": "window 8,6 88x20",
+      "candidate": "window 3,6 88x29",
+      "decision": "FK-38"
+     },
+     "F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "F3": "title",
+     "F4": {
+      "reference": "window 16,25 50x3",
+      "candidate": "window 14,25 50x6",
+      "decision": "FK-22"
+     },
+     "F5": {
+      "reference": "window 16,25 50x3",
+      "candidate": "window 14,25 50x6",
+      "decision": "FK-22"
+     },
+     "F6": {
+      "reference": "window 16,25 50x3",
+      "candidate": "window 14,25 50x6",
+      "decision": "FK-22"
+     },
+     "F7": {
+      "reference": "window 3,20 60x29",
+      "candidate": "window 10,14 72x15",
+      "decision": "FK-24"
+     },
+     "F8": {
+      "reference": "window 15,15 70x5",
+      "candidate": "window 15,14 71x5",
+      "decision": "FK-25"
+     },
+     "F9": "footer",
+     "F10": {
+      "reference": "window 16,28 44x3",
+      "candidate": "window 15,26 48x4",
+      "decision": "FK-26"
+     },
+     "F11": "none",
+     "F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "none",
+      "candidate": "window 15,19 62x5",
+      "decision": "FK-15"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F7": {
+      "reference": "window 3,20 60x29",
+      "candidate": "window 10,14 72x15",
+      "decision": "FK-24"
+     },
+     "Ctrl+F8": {
+      "reference": "window 15,15 70x5",
+      "candidate": "window 15,14 71x5",
+      "decision": "FK-25"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F1": "none",
+     "Alt+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F3": {
+      "reference": "window 16,42 15x3",
+      "candidate": "window 14,25 50x6",
+      "decision": "FK-23"
+     },
+     "Alt+F4": {
+      "reference": "window 16,37 26x3",
+      "candidate": "window 14,25 50x6",
+      "decision": "FK-23"
+     },
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F7": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F8": {
+      "reference": "window 15,39 22x6",
+      "candidate": "window 16,39 22x3",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     }
+    }
+   },
+   "decodeedit": {
+    "matching_keys": 6,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "reference": {
+       "labels": [
+        "Help",
+        "Asm",
+        "Undo",
+        "Byte",
+        "Word",
+        "Dword",
+        "Crypt",
+        "Xor",
+        "Update",
+        "Trunc",
+        "",
+        ""
+       ],
+       "unavailable": [
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Asm",
+        "Undo",
+        "Byte",
+        "Word",
+        "Dword",
+        "Crypt",
+        "Xor",
+        "Update",
+        "Trunc",
+        "",
+        ""
+       ],
+       "unavailable": [
+        4,
+        5,
+        6,
+        11,
+        12
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "Insert",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "CrySet",
+        "XorSet",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "GetBlk",
+        "",
+        "ReRead",
+        "Base",
+        "",
+        "CrySet",
+        "XorStr",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        9,
+        10,
+        11,
+        12
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "NOPs",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Table",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        7,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "Nop",
+        "",
+        "ReLoad",
+        "",
+        "",
+        "",
+        "Table",
+        "",
+        "Leave",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        7,
+        9,
+        10,
+        11,
+        12
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 9,6 88x17",
+     "F2": "window 16,16 68x3",
+     "F3": "title",
+     "F4": {
+      "reference": "window 16,25 50x3",
+      "candidate": "notice",
+      "decision": "FK-21"
+     },
+     "F5": {
+      "reference": "window 16,25 50x3",
+      "candidate": "notice",
+      "decision": "FK-21"
+     },
+     "F6": {
+      "reference": "window 16,25 50x3",
+      "candidate": "notice",
+      "decision": "FK-21"
+     },
+     "F7": {
+      "reference": "window 3,20 60x29",
+      "candidate": "window 10,14 72x15",
+      "decision": "FK-24"
+     },
+     "F8": {
+      "reference": "window 15,15 70x5",
+      "candidate": "window 15,14 71x5",
+      "decision": "FK-25"
+     },
+     "F9": {
+      "reference": "view",
+      "candidate": "footer",
+      "decision": "FK-20"
+     },
+     "F10": {
+      "reference": "window 16,28 44x3",
+      "candidate": "window 15,26 48x4",
+      "decision": "FK-26"
+     },
+     "F11": "none",
+     "F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F3": {
+      "reference": "none",
+      "candidate": "window 15,19 62x5",
+      "decision": "FK-15"
+     },
+     "Shift+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F7": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F7": {
+      "reference": "window 3,20 60x29",
+      "candidate": "window 10,14 72x15",
+      "decision": "FK-24"
+     },
+     "Ctrl+F8": {
+      "reference": "window 15,15 70x5",
+      "candidate": "window 15,14 71x5",
+      "decision": "FK-25"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F1": "none",
+     "Alt+F2": "view",
+     "Alt+F3": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F4": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F7": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F8": {
+      "reference": "window 15,39 22x6",
+      "candidate": "window 16,39 22x3",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     }
+    }
+   },
+   "hexblock": {
+    "matching_keys": 26,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "DatRef",
+        "Search",
+        "Header",
+        "Files",
+        "Quit",
+        "Hem",
+        "Names"
+       ],
+       "unavailable": []
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "Jump",
+        "AddNam"
+       ],
+       "unavailable": [
+        1,
+        8
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "Jump",
+        "AddNam"
+       ],
+       "unavailable": [
+        8
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        1,
+        6,
+        8,
+        9,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        1,
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave",
+        "",
+        "AddNam"
+       ],
+       "unavailable": [
+        1,
+        5,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave",
+        "",
+        "AddNam"
+       ],
+       "unavailable": [
+        5,
+        9,
+        11
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 88x29",
+     "F2": "window 14,17 66x7",
+     "F3": "footer",
+     "F4": "window 15,37 25x5",
+     "F5": "view",
+     "F6": "window 16,28 44x3",
+     "F7": "window 15,14 71x5",
+     "F8": {
+      "reference": "window 10,28 44x16",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-19"
+     },
+     "F9": "window 3,23 53x29",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,17 66x29",
+      "candidate": "window 13,19 62x8",
+      "decision": "F11-01"
+     },
+     "F12": "window 3,6 88x29",
+     "Shift+F1": {
+      "reference": "none",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-03"
+     },
+     "Shift+F2": {
+      "reference": "window 16,28 44x3",
+      "candidate": "window 15,26 48x4",
+      "decision": "FK-27"
+     },
+     "Shift+F3": {
+      "reference": "window 16,27 46x3",
+      "candidate": "window 15,19 62x5",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "window 16,17 66x3",
+      "candidate": "window 15,17 66x5",
+      "decision": "FK-28"
+     },
+     "Shift+F5": "window 16,28 44x3",
+     "Shift+F6": "window 16,28 44x3",
+     "Shift+F7": {
+      "reference": "window 15,14 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": "window 3,29 41x29",
+     "Shift+F10": "window 15,35 29x6",
+     "Shift+F11": "window 14,43 14x7",
+     "Shift+F12": "window 16,7 86x3",
+     "Ctrl+F1": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F2": {
+      "reference": "window 14,17 66x7",
+      "candidate": "window 12,17 66x10",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 13,15 70x9",
+      "candidate": "window 11,14 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "window 13,43 14x10",
+     "Ctrl+F6": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F7": "title",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,42 16x29",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 16,17 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "window 15,14 71x5",
+     "Alt+F3": {
+      "reference": "window 3,20 60x29",
+      "candidate": "window 10,14 72x15",
+      "decision": "FK-24"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 88x29",
+      "candidate": "window 3,3 94x29",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 14,39 22x8",
+      "candidate": "window 15,39 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F10": "none",
+     "Alt+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "window 16,7 86x3",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "decodeblock": {
+    "matching_keys": 26,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "Refer",
+        "Search",
+        "Header",
+        "Files",
+        "Quit",
+        "Hem",
+        "Names"
+       ],
+       "unavailable": []
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "DisAsm",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "",
+        "AddNam"
+       ],
+       "unavailable": [
+        8,
+        11
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "",
+        ""
+       ],
+       "unavailable": [
+        8,
+        11,
+        12
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        8,
+        9,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta",
+        "PrvFil",
+        "NxtFil"
+       ],
+       "unavailable": [
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "OrdLdr",
+        "String",
+        "Direct",
+        "Table",
+        "1byte",
+        "Leave",
+        "Naked",
+        "AddNam"
+       ],
+       "unavailable": [
+        1,
+        10,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "Ord",
+        "String",
+        "Direct",
+        "Table",
+        "Cmd/1b",
+        "Leave",
+        "Naked",
+        "AddNam"
+       ],
+       "unavailable": [
+        5
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 88x29",
+     "F2": "window 14,17 66x7",
+     "F3": {
+      "reference": "view",
+      "candidate": "footer",
+      "decision": "FK-20"
+     },
+     "F4": "window 15,37 25x5",
+     "F5": "view",
+     "F6": "window 16,28 44x3",
+     "F7": "window 15,14 71x5",
+     "F8": {
+      "reference": "window 10,28 44x16",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-19"
+     },
+     "F9": "window 3,23 53x29",
+     "F10": "exit",
+     "F11": {
+      "reference": "window 3,17 66x29",
+      "candidate": "window 13,19 62x8",
+      "decision": "F11-01"
+     },
+     "F12": "window 3,6 88x29",
+     "Shift+F1": {
+      "reference": "view",
+      "candidate": "window 7,4 92x21",
+      "decision": "FK-04"
+     },
+     "Shift+F2": {
+      "reference": "window 16,28 44x3",
+      "candidate": "window 15,26 48x4",
+      "decision": "FK-27"
+     },
+     "Shift+F3": {
+      "reference": "window 16,27 46x3",
+      "candidate": "window 15,19 62x5",
+      "decision": "FK-14"
+     },
+     "Shift+F4": {
+      "reference": "window 16,17 66x3",
+      "candidate": "window 15,17 66x5",
+      "decision": "FK-28"
+     },
+     "Shift+F5": "window 16,28 44x3",
+     "Shift+F6": "window 16,28 44x3",
+     "Shift+F7": {
+      "reference": "window 15,14 71x5",
+      "candidate": "notice",
+      "decision": "fixed in #913"
+     },
+     "Shift+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F9": "window 3,29 41x29",
+     "Shift+F10": "window 15,35 29x6",
+     "Shift+F11": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Shift+F12": {
+      "reference": "window 16,7 86x3",
+      "candidate": "notice",
+      "decision": "FK-12"
+     },
+     "Ctrl+F1": "view",
+     "Ctrl+F2": {
+      "reference": "window 14,17 66x7",
+      "candidate": "window 12,17 66x10",
+      "decision": "FK-09"
+     },
+     "Ctrl+F3": {
+      "reference": "window 13,15 70x9",
+      "candidate": "window 11,14 72x13",
+      "decision": "FK-10"
+     },
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "window 13,43 14x10",
+     "Ctrl+F6": {
+      "reference": "window 16,28 44x3",
+      "candidate": "notice",
+      "decision": "FK-17"
+     },
+     "Ctrl+F7": "title",
+     "Ctrl+F8": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-01"
+     },
+     "Ctrl+F9": {
+      "reference": "none",
+      "candidate": "window 3,42 16x29",
+      "decision": "FK-06"
+     },
+     "Ctrl+F10": {
+      "reference": "window 16,17 66x3",
+      "candidate": "notice",
+      "decision": "FK-07"
+     },
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "window 15,14 71x5",
+     "Alt+F3": {
+      "reference": "window 3,20 60x29",
+      "candidate": "window 10,14 72x15",
+      "decision": "FK-24"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": {
+      "reference": "none",
+      "candidate": "notice",
+      "decision": "FK-18"
+     },
+     "Alt+F6": {
+      "reference": "window 3,6 88x29",
+      "candidate": "window 3,3 94x29",
+      "decision": "H22-07"
+     },
+     "Alt+F7": "title",
+     "Alt+F8": {
+      "reference": "window 14,39 22x8",
+      "candidate": "window 15,39 22x5",
+      "decision": "environment"
+     },
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": {
+      "reference": "none",
+      "candidate": "window 16,7 86x3",
+      "decision": "FK-11"
+     }
+    }
+   },
+   "search": {
+    "matching_keys": 46,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "reference": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "Files",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9,
+        11,
+        12
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "Files",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9,
+        11,
+        12
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "Files",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9,
+        11,
+        12
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Direct",
+        "",
+        "Area",
+        "GoLast",
+        "Even",
+        "Asm",
+        "",
+        "",
+        "Files",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        5,
+        6,
+        8,
+        9,
+        11,
+        12
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": {
+      "reference": "window 9,6 88x17",
+      "candidate": "window 8,6 88x20",
+      "decision": "FK-38"
+     },
+     "F2": "view",
+     "F3": "none",
+     "F4": "view",
+     "F5": "none",
+     "F6": "none",
+     "F7": "window 20,16 68x3",
+     "F8": "none",
+     "F9": "none",
+     "F10": {
+      "reference": "none",
+      "candidate": "window 11,14 72x13",
+      "decision": "H01-02"
+     },
+     "F11": "none",
+     "F12": "none",
+     "Shift+F1": "none",
+     "Shift+F2": "none",
+     "Shift+F3": "none",
+     "Shift+F4": "none",
+     "Shift+F5": "none",
+     "Shift+F6": "none",
+     "Shift+F7": "none",
+     "Shift+F8": "none",
+     "Shift+F9": "none",
+     "Shift+F10": "none",
+     "Shift+F11": "none",
+     "Shift+F12": "none",
+     "Ctrl+F1": "none",
+     "Ctrl+F2": "none",
+     "Ctrl+F3": "none",
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "none",
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "none",
+     "Ctrl+F8": "none",
+     "Ctrl+F9": "none",
+     "Ctrl+F10": "none",
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "none",
+     "Alt+F3": "none",
+     "Alt+F4": "none",
+     "Alt+F5": "none",
+     "Alt+F6": "none",
+     "Alt+F7": "none",
+     "Alt+F8": "none",
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": "none"
+    }
+   },
+   "goto": {
+    "matching_keys": 47,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": {
+      "reference": "none",
+      "candidate": "window 12,6 88x12",
+      "decision": "H01-03"
+     },
+     "F2": "none",
+     "F3": "none",
+     "F4": "none",
+     "F5": "none",
+     "F6": "none",
+     "F7": "none",
+     "F8": "none",
+     "F9": "none",
+     "F10": "none",
+     "F11": "none",
+     "F12": "none",
+     "Shift+F1": "none",
+     "Shift+F2": "none",
+     "Shift+F3": "none",
+     "Shift+F4": "none",
+     "Shift+F5": "none",
+     "Shift+F6": "none",
+     "Shift+F7": "none",
+     "Shift+F8": "none",
+     "Shift+F9": "none",
+     "Shift+F10": "none",
+     "Shift+F11": "none",
+     "Shift+F12": "none",
+     "Ctrl+F1": "none",
+     "Ctrl+F2": "none",
+     "Ctrl+F3": "none",
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "none",
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "none",
+     "Ctrl+F8": "none",
+     "Ctrl+F9": "none",
+     "Ctrl+F10": "none",
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "none",
+     "Alt+F3": "none",
+     "Alt+F4": "none",
+     "Alt+F5": "none",
+     "Alt+F6": "none",
+     "Alt+F7": "none",
+     "Alt+F8": "none",
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": "none"
+    }
+   },
+   "files": {
+    "matching_keys": 44,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "Hidden",
+        "byName",
+        "byExt",
+        "byTime",
+        "Size",
+        "Unsort",
+        "Revers",
+        "FilHis",
+        "Filter",
+        "",
+        ""
+       ],
+       "unavailable": [
+        11,
+        12
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Hidden",
+        "byName",
+        "byExt",
+        "byTime",
+        "Size",
+        "Unsort",
+        "Revers",
+        "FilHis",
+        "Filter",
+        "",
+        ""
+       ],
+       "unavailable": [
+        11,
+        12
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "Store",
+        "recal0",
+        "Store",
+        "recal1",
+        "Store",
+        "recal2",
+        "Store",
+        "recal3",
+        "StaOn",
+        "Home",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        4,
+        6,
+        8,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Hidden",
+        "byName",
+        "byExt",
+        "byTime",
+        "Size",
+        "Unsort",
+        "Revers",
+        "FilHis",
+        "Filter",
+        "",
+        ""
+       ],
+       "unavailable": [
+        11,
+        12
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Drive",
+        "Drive",
+        "Device",
+        "ReRead",
+        "",
+        "SizeKb",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        5,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Hidden",
+        "byName",
+        "byExt",
+        "byTime",
+        "Size",
+        "Unsort",
+        "Revers",
+        "FilHis",
+        "Filter",
+        "",
+        ""
+       ],
+       "unavailable": [
+        11,
+        12
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": {
+      "reference": "window 3,6 88x29",
+      "candidate": "window 4,6 88x28",
+      "decision": "FK-38"
+     },
+     "F2": "none",
+     "F3": "none",
+     "F4": "view",
+     "F5": {
+      "reference": "view",
+      "candidate": "none",
+      "decision": "FK-34"
+     },
+     "F6": "view",
+     "F7": "none",
+     "F8": "view",
+     "F9": "window 3,6 88x29",
+     "F10": "window 16,28 44x3",
+     "F11": "none",
+     "F12": "none",
+     "Shift+F1": "none",
+     "Shift+F2": "none",
+     "Shift+F3": "none",
+     "Shift+F4": "none",
+     "Shift+F5": "none",
+     "Shift+F6": "none",
+     "Shift+F7": "none",
+     "Shift+F8": "none",
+     "Shift+F9": "none",
+     "Shift+F10": "none",
+     "Shift+F11": "none",
+     "Shift+F12": "none",
+     "Ctrl+F1": "none",
+     "Ctrl+F2": "none",
+     "Ctrl+F3": "none",
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "none",
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "none",
+     "Ctrl+F8": "none",
+     "Ctrl+F9": "none",
+     "Ctrl+F10": "none",
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "window 16,16 68x3",
+     "Alt+F2": "window 16,16 68x3",
+     "Alt+F3": {
+      "reference": "window 16,41 18x3",
+      "candidate": "window 13,16 68x8",
+      "decision": "FK-32"
+     },
+     "Alt+F4": "none",
+     "Alt+F5": "none",
+     "Alt+F6": {
+      "reference": "view",
+      "candidate": "none",
+      "decision": "FK-31"
+     },
+     "Alt+F7": "none",
+     "Alt+F8": "none",
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": "none"
+    }
+   },
+   "history": {
+    "matching_keys": 47,
+    "keys_pressed": 48,
+    "footers": {
+     "plain": {
+      "reference": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        4,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "AltPth",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "AltPth",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "MrkAll",
+        "",
+        "",
+        "DelAll",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "AltPth",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "UnMark",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Help",
+        "Path",
+        "",
+        "AltPth",
+        "Mark",
+        "",
+        "",
+        "Delete",
+        "Files",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        3,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12
+       ]
+      }
+     }
+    },
+    "effects": {
+     "F1": "window 3,6 88x20",
+     "F2": "view",
+     "F3": "none",
+     "F4": {
+      "reference": "none",
+      "candidate": "window 16,17 66x3",
+      "decision": "FK-36"
+     },
+     "F5": "view",
+     "F6": "none",
+     "F7": "none",
+     "F8": "none",
+     "F9": "window 3,23 53x29",
+     "F10": "none",
+     "F11": "none",
+     "F12": "none",
+     "Shift+F1": "none",
+     "Shift+F2": "none",
+     "Shift+F3": "none",
+     "Shift+F4": "none",
+     "Shift+F5": "none",
+     "Shift+F6": "none",
+     "Shift+F7": "none",
+     "Shift+F8": "none",
+     "Shift+F9": "none",
+     "Shift+F10": "none",
+     "Shift+F11": "none",
+     "Shift+F12": "none",
+     "Ctrl+F1": "none",
+     "Ctrl+F2": "none",
+     "Ctrl+F3": "none",
+     "Ctrl+F4": "none",
+     "Ctrl+F5": "view",
+     "Ctrl+F6": "none",
+     "Ctrl+F7": "none",
+     "Ctrl+F8": "view",
+     "Ctrl+F9": "none",
+     "Ctrl+F10": "none",
+     "Ctrl+F11": "none",
+     "Ctrl+F12": "none",
+     "Alt+F1": "none",
+     "Alt+F2": "none",
+     "Alt+F3": "none",
+     "Alt+F4": "none",
+     "Alt+F5": "none",
+     "Alt+F6": "none",
+     "Alt+F7": "none",
+     "Alt+F8": "none",
+     "Alt+F9": "none",
+     "Alt+F10": "none",
+     "Alt+F11": "none",
+     "Alt+F12": "none"
+    }
+   }
+  },
+  "toggles_80x25": {
+   "texttabs": {
+    "matching_keys": 1,
+    "keys_pressed": 1,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "Wrap",
+        "",
+        "Mode",
+        "Goto",
+        "LnFeed",
+        "Search",
+        "Table",
+        "Files",
+        "Quit"
+       ],
+       "unavailable": [
+        3
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "NextSr",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "NextSr",
+        "",
+        "",
+        ""
+       ],
+       "unavailable": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "Replac",
+        "ReRead",
+        "",
+        "TabOn",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        8,
+        9
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "Tab",
+        "Other",
+        "Encode",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        1,
+        2,
+        5,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "",
+        "",
+        "",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        5,
+        9,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "",
+        "",
+        "",
+        "ReLoad",
+        "",
+        "String",
+        "Direct",
+        "Table",
+        "",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        5,
+        9
+       ]
+      }
+     }
+    },
+    "effects": {
+     "Ctrl+F6": "none"
+    }
+   },
+   "decodealign": {
+    "matching_keys": 1,
+    "keys_pressed": 1,
+    "footers": {
+     "plain": {
+      "same": {
+       "labels": [
+        "Help",
+        "PutBlk",
+        "Edit",
+        "Mode",
+        "Goto",
+        "Refer",
+        "Search",
+        "Header",
+        "Files",
+        "Quit"
+       ],
+       "unavailable": [
+        2
+       ]
+      }
+     },
+     "shift": {
+      "reference": {
+       "labels": [
+        "DisAsm",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        2,
+        4,
+        5,
+        6,
+        8
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Profil",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs"
+       ],
+       "unavailable": [
+        2,
+        4,
+        5,
+        6,
+        8
+       ]
+      }
+     },
+     "ctrl": {
+      "reference": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replac",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        2,
+        8,
+        9
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "OpSize",
+        "GetBlk",
+        "Replce",
+        "ReRead",
+        "Base",
+        "NextRf",
+        "Other",
+        "",
+        "FilArg",
+        "SavSta"
+       ],
+       "unavailable": [
+        6,
+        8,
+        10
+       ]
+      }
+     },
+     "alt": {
+      "reference": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "OrdLdr",
+        "String",
+        "Direct",
+        "Table",
+        "Comand",
+        "Leave"
+       ],
+       "unavailable": [
+        1,
+        2,
+        3,
+        10
+       ]
+      },
+      "candidate": {
+       "labels": [
+        "Global",
+        "FilBlk",
+        "CryBlk",
+        "ReLoad",
+        "Ord",
+        "String",
+        "Direct",
+        "Table",
+        "Cmd/1b",
+        "Leave"
+       ],
+       "unavailable": [
+        2,
+        3,
+        5
+       ]
+      }
+     }
+    },
+    "effects": {
+     "Alt+F9": "none"
+    }
+   }
+  }
+ }
+}

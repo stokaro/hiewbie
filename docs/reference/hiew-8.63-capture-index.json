@@ -584,6 +584,23 @@
         "crates/hiewbie/src/terminal/structure_tests.rs::dos_header_field_edit_previews_cancels_and_commits_one_reversible_word"
       ]
     },
+    "hiew-8.63-windows-function-key-sweep.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/sizes",
+      "fixture": "/fixture",
+      "expected": "/results",
+      "differences": "ux-deviations.md#fk-function-key-sweep",
+      "regression": [
+        "crates/hiewbie/src/terminal/tests.rs::held_layers_use_the_hiew_863_labels_and_toggle_states",
+        "crates/hiewbie/src/terminal/tests.rs::open_search_shows_its_direction_and_area_in_the_title",
+        "crates/hiewbie/src/terminal/tests.rs::shift_f7_repeats_search_only_from_view_without_modifier_collisions",
+        "crates/hiewbie/src/terminal/tests.rs::global_is_unavailable_without_virtual_addresses",
+        "crates/hiewbie/src/terminal/tests.rs::dialog_shadows_keep_the_document_glyphs",
+        "crates/hiewbie/src/terminal/tests.rs::code_names_the_carry_branch_jc_in_32_bit_mode"
+      ]
+    },
     "hiew-8.63-windows-header-workflows.json": {
       "candidate_commit": "/candidate_commit",
       "reference_version": "/reference",

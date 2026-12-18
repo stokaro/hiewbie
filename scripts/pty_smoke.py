@@ -7047,6 +7047,42 @@ def terminal_application_keys(binary: Path, directory: Path) -> None:
                     session.fail(f"the report does not show F{slot} for code {code}: {report!r}")
 
 
+def legacy_function_key_layers(binary: Path, directory: Path) -> None:
+    """Decode all 48 xterm function-key chords: F1-F12 plain, Shift, Alt and Ctrl."""
+    path, mtime_ns = fixture(directory)
+    codes = {5: 15, 6: 17, 7: 18, 8: 19, 9: 20, 10: 21, 11: 23, 12: 24}
+    chords = []
+    for parameter, modifiers in ((1, "0x0"), (2, "SHIFT"), (3, "ALT"), (5, "CONTROL")):
+        for slot in range(1, 13):
+            if slot <= 4:
+                final = b"PQRS"[slot - 1:slot]
+                wire = b"\x1bO" + final if parameter == 1 else b"\x1b[1;%d" % parameter + final
+            elif parameter == 1:
+                wire = b"\x1b[%d~" % codes[slot]
+            else:
+                wire = b"\x1b[%d;%d~" % (codes[slot], parameter)
+            chords.append((slot, modifiers, wire))
+    with PtySession(binary, path, "Every function key in each modifier layer", start_in_picker=True,
+                    editor_options=("--key-report",), editor_environment={"TERM_PROGRAM": ""}) as session:
+        for start in range(0, len(chords), 12):
+            batch = chords[start:start + 12]
+            # The list scrolls, so later layers redraw only the changed cells.
+            session.send(b"".join(wire for _, _, wire in batch), "Send one modifier layer",
+                         require_output=start == 0, expect_output=b"F(12)" if start == 0 else None)
+        session.send(ESC, "Report Esc alone", expect_output=b"Esc")
+        session.send(ESC, "Print the report", expect_exit=True)
+        session.finish()
+        report = session.output[session.output.rfind(b"\x1b[?1049l"):].decode()
+        if report.count("key code=F(") != len(chords):
+            session.fail(f"the report does not list exactly {len(chords)} function keys: {report!r}")
+        for slot, modifiers, wire in chords:
+            hex_wire = wire.hex(" ").upper()
+            if not re.search(rf"code=F\({slot}\) modifiers=KeyModifiers\({modifiers}\)[^\n]*VT bytes {hex_wire}\r?\n",
+                             report):
+                session.fail(f"the report does not show F{slot} with {modifiers} for {hex_wire}: {report!r}")
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
 def unix_legacy_escape(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "legacy Escape followed by a function key") as session:
@@ -11268,6 +11304,8 @@ def main() -> int:
             terminal_key_report(binary, root / "key-report")
             terminal_application_keys(binary, root / "application-keys")
             print("PASS: key report on Kitty and silent legacy VT, privacy, and terminal restoration")
+            legacy_function_key_layers(binary, root / "function-key-layers")
+            print("PASS: legacy VT decodes all 48 plain, Shift, Alt and Ctrl function keys")
             unix_legacy_escape(binary, root / "legacy-escape")
             print("PASS: legacy Escape, consecutive cancellations, and an immediate function key")
             kitty_modified_dialog_escape(binary, root / "kitty-dialog-escape")
