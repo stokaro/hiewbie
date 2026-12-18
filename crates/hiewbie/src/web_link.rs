@@ -122,8 +122,6 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn the_program_of_the_user_gets_the_link_and_nothing_else() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = tempfile::tempdir().unwrap();
         let program = directory.path().join("show-link");
         let seen = directory.path().join("seen");
@@ -142,9 +140,7 @@ mv "$dir/seen.part" "$dir/seen" || exit 1
 {end}
 "#
             );
-            std::fs::write(&program, text).unwrap();
-            let mode = std::fs::Permissions::from_mode(0o755);
-            std::fs::set_permissions(&program, mode).unwrap();
+            crate::test_script::write_script(&program, &text);
         };
         let read_seen = || {
             let deadline = Instant::now() + Duration::from_secs(5);

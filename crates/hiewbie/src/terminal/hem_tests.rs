@@ -284,11 +284,9 @@ fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
     assert!(error.starts_with("zz.hem: "), "{error}");
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 #[test]
 fn portable_loading_is_visible_and_escape_stops_the_helper() {
-    use std::os::unix::fs::PermissionsExt;
-
     let module = dll(b"loading");
     let (directory, mut ui) = with_modules(b"data", &[("slow.hem", &module)]);
     ui.hem.scan(false);
@@ -307,10 +305,7 @@ fn portable_loading_is_visible_and_escape_stops_the_helper() {
     }));
 
     let helper = directory.path().join("slow-helper");
-    std::fs::write(&helper, "#!/bin/sh\nexec sleep 60\n").unwrap();
-    let mut permissions = std::fs::metadata(&helper).unwrap().permissions();
-    permissions.set_mode(0o700);
-    std::fs::set_permissions(&helper, permissions).unwrap();
+    crate::test_script::write_script(&helper, "#!/bin/sh\nexec sleep 60\n");
     let loading = crate::hem_run::LoadingSession::start(
         &helper,
         &directory.path().join("Hem").join("slow.hem"),

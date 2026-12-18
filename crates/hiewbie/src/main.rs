@@ -22,6 +22,8 @@ mod startup;
 mod structure_output;
 mod symbol_output;
 mod terminal;
+#[cfg(all(test, unix))]
+mod test_script;
 mod web_link;
 
 use std::env;

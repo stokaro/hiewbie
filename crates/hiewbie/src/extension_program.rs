@@ -585,7 +585,6 @@ impl Drop for Running {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
     use std::time::Instant;
 
     use super::*;
@@ -598,9 +597,10 @@ mod tests {
     }
 
     fn write(directory: &Path, script: &str) {
-        let path = directory.join("tool");
-        fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_script::write_script(
+            &directory.join("tool"),
+            &format!("#!/bin/sh\n{script}\n"),
+        );
     }
 
     fn programs(directory: &Path) -> Programs {
