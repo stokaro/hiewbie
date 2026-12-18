@@ -661,7 +661,8 @@ another hint with the number of recorded commands when recording stops.
 
 ### FK-50
 
-**Pending.** Open Search in Hex and type `123` in the Hex field, then press
+**Approved by the owner on 2026-12-18.** Hiewbie keeps deleting one digit.
+Open Search in Hex and type `123` in the Hex field, then press
 Backspace. HIEW deletes the whole byte before the byte that holds the caret,
 leaves `30` and moves the caret to the start of the field; after `12` it
 empties the field, and in the first byte, after `1`, it changes nothing.
@@ -672,7 +673,10 @@ the digit the user just typed; HIEW's can remove a byte typed earlier.
 
 ### FK-51
 
-**Pending.** Open Search in Hex and type `1`, `2` or `abcAF` in the Hex
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW and preview
+every byte with the code page and glyphs of the Hex view;
+[#955](https://github.com/stokaro/hiewbie/pull/955) makes the change.
+Open Search in Hex and type `1`, `2` or `abcAF` in the Hex
 field. HIEW previews every byte in the ASCII field as a console glyph:
 `►` for 10h, `↕` for 12h, and `½╩≡` for AB CA F0. Hiewbie shows
 `<unavailable>` while any byte is below 20h or above 7Fh, because Search
