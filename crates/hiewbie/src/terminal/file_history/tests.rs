@@ -613,6 +613,8 @@ fn file_lifecycle_shortcuts_protect_the_dirty_transaction_and_pending_digit() {
     let path = fixture(root.path(), "pending.bin", b"abcd");
     let mut ui = open(&path, false);
     ui.dispatch(Command::SetMode(ViewMode::Hex));
+    // Leave needs another visit (FK-08).
+    ui.file_choices.other_visit = true;
     let shortcuts = [
         (4, KeyModifiers::ALT, FileNavigation::Reload),
         (4, KeyModifiers::CONTROL, FileNavigation::Reread),
@@ -1417,6 +1419,8 @@ fn file_navigation_keys_are_contextual() {
     let root = tempfile::tempdir().unwrap();
     let file = fixture(root.path(), "a.bin", &[1]);
     let mut ui = open(&file, false);
+    // FilArg, PrvFil and NxtFil need another command-line file (FK-06, FK-08).
+    ui.file_choices.other_argument = true;
     for (key, modifiers, operation) in [
         (KeyCode::Tab, KeyModifiers::NONE, FileNavigation::NextRecent),
         (
@@ -1872,4 +1876,43 @@ fn fk_30_sta_keeps_mode_and_offset_for_files_and_arguments_but_not_history() {
     ] {
         assert_eq!(fs::read(path).unwrap(), vec![byte; length]);
     }
+}
+
+#[test]
+fn file_choices_follow_the_command_line_and_the_visits() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"first");
+    let second = fixture(root.path(), "second.bin", b"second");
+    let ui = open(&first, true);
+    let single = FileSession::new(&ui, Some(&first), Vec::new(), true, FileStartup::default());
+    // One file: FilArg, PrvFil, NxtFil and Leave have nowhere to go.
+    assert_eq!(single.choices(&ui), FileChoices::default());
+
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    assert_eq!(
+        files.choices(&ui),
+        FileChoices {
+            other_argument: true,
+            other_visit: false,
+        }
+    );
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    assert_eq!(
+        files.choices(&ui),
+        FileChoices {
+            other_argument: true,
+            other_visit: true,
+        }
+    );
+    files.close(&mut ui);
+    assert_eq!(active_path(&ui), first);
+    assert!(!files.choices(&ui).other_visit);
 }

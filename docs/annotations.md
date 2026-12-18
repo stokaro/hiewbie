@@ -11,11 +11,11 @@ time. The directory must allow sidecar publication.
 | Key in view mode | Action |
 | --- | --- |
 | F12 in Hex or Decode | Open Names to browse names, comments, and color ranges. |
-| Shift+F12 in Hex or Alt+F12 in Hex or Decode | Add or edit a name at the current byte. |
+| Shift+F12 in Hex or Decode | Add or edit a name at the current byte. Alt+F12 shows `AddNam` unavailable, as in HIEW 8.63. |
 | `;` in Hex or Decode | Add or edit a comment at the current byte. |
 | Alt+M in Hex | Open the color palette for the completed block or current byte. |
 | Alt+N in Hex | Follow the next resolved color range in file order, wrapping at EOF. |
-| Ctrl+F10 | Save staged annotations, opted-in bookmark slots, and configured session positions. |
+| Ctrl+F10 | Save staged annotations, opted-in bookmark slots, and session positions. Without a configured state file it first asks for a state file name ([settings](settings.md)). |
 
 Names is HIEW's list: the top frame shows `+;` with every entry, `-;` with
 names only and `;;` with comments only, and each row shows the address and

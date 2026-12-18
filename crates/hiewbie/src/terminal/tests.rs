@@ -27,6 +27,8 @@ mod annotation_views;
 mod decode_navigation;
 #[path = "elf_header_tests.rs"]
 mod elf_header;
+#[path = "function_key_availability_tests.rs"]
+mod function_key_availability;
 #[path = "header_reference_tests.rs"]
 mod header_reference;
 #[path = "header_table_tests.rs"]
@@ -2715,7 +2717,10 @@ fn typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context()
     key(&mut ui, KeyCode::Esc);
     ui.dispatch(Command::SetMode(ViewMode::Code));
     key(&mut ui, KeyCode::F(3));
+    // Decode edit opens the bit editors as HIEW does (FK-21).
     key(&mut ui, KeyCode::F(4));
+    assert!(matches!(ui.dialog, Some(Dialog::Integer(_))));
+    key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
     assert_eq!(bytes(&mut ui), original);
 }
@@ -15773,13 +15778,16 @@ fn document_help_and_modifier_menu_use_the_active_function_bindings() {
     use hiewbie_core::FileNavigation;
 
     let mut ui = ui(b"ABCD");
+    ui.file_choices.other_argument = true;
     key(&mut ui, KeyCode::F(1));
     let help = screen(&mut ui, 132, 100);
     assert!(help.contains("F2       - PutBlk - Finish marking a block with * before exporting"));
     assert!(help.contains("Shift-F5 - CpyBlk - Finish marking a block first"));
     assert!(help.contains("Alt-F4   - ReLoad - Reopen the current path"));
     assert!(help.contains("Ctrl-F3  - Replac"));
-    assert!(help.contains("Ctrl-F10 - SavSta - Select a state path with --state"));
+    assert!(
+        help.contains("Ctrl-F10 - SavSta - Save analysis metadata and native session positions")
+    );
     ui.state_enabled = true;
     for (slot, row, description, navigation) in [
         (
@@ -16074,7 +16082,6 @@ fn command_index_runs_the_same_document_controls_as_function_keys() {
 fn analysis_catalog_and_help_report_the_same_unavailable_commands_as_dispatch() {
     let fixture = [0xcc; 0x40];
     let plain = KeyModifiers::NONE;
-    let ctrl = KeyModifiers::CONTROL;
     let alt = KeyModifiers::ALT;
     for (id, slot, modifiers, profile, editing, reason) in [
         (
@@ -16084,14 +16091,6 @@ fn analysis_catalog_and_help_report_the_same_unavailable_commands_as_dispatch() 
             DecodeMode::Aarch64,
             false,
             "AArch64 reference search requires little-endian instruction bytes",
-        ),
-        (
-            "analysis.next-reference",
-            6,
-            ctrl,
-            DecodeMode::X86_32,
-            false,
-            "No current reference search; use F6 first",
         ),
         (
             "edit.open-assembly",
@@ -16256,13 +16255,7 @@ fn integer_catalog_uses_the_same_transaction_guard_as_dispatch_and_help() {
             ViewMode::Text,
             true,
             false,
-            "integer editors are available in Hex edit",
-        ),
-        (
-            ViewMode::Code,
-            true,
-            false,
-            "integer editors are available in Hex edit",
+            "integer editors are available in Hex and Decode edit",
         ),
     ] {
         let mut editor = Editor::new(
@@ -16299,14 +16292,6 @@ fn integer_catalog_uses_the_same_transaction_guard_as_dispatch_and_help() {
             key(&mut terminal, KeyCode::Esc);
             assert_eq!(bytes(&mut terminal), original);
             assert_eq!(terminal.editor.document().generation(), 0);
-        }
-        if mode == ViewMode::Code {
-            plain_command_menu(&mut terminal);
-            assert!(screen(&mut terminal, 100, 40).contains(reason));
-            key(&mut terminal, KeyCode::Esc);
-            key(&mut terminal, KeyCode::Esc);
-            key(&mut terminal, KeyCode::F(4));
-            assert!(screen(&mut terminal, 100, 25).contains(reason));
         }
     }
 }

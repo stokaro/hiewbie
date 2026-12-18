@@ -77,6 +77,11 @@ impl IntegerPanel {
         self.kind.is_bits()
     }
 
+    #[cfg(test)]
+    pub(super) fn target(&self) -> IntegerTarget {
+        self.target
+    }
+
     /// HIEW 8.63 leaves every slot blank under its value fields.
     pub(super) fn functions(&self) -> &'static [Binding<Function>] {
         if self.has_caret() && self.is_bits() {
@@ -281,10 +286,10 @@ impl IntegerChoice {
 }
 
 impl<S: ByteSource> Ui<S> {
-    pub(super) fn integer_edit_unavailable(&self) -> Option<&'static str> {
+    pub(super) fn integer_edit_unavailable(&self, kind: IntegerEditor) -> Option<&'static str> {
         use hiewbie_core::Error;
 
-        match self.editor.check_integer_edit() {
+        match self.editor.check_integer_editor(kind) {
             Ok(()) => None,
             Err(Error::ReadOnly) => Some("the document is open read-only"),
             Err(Error::NotEditing) => Some("begin an edit transaction first"),

@@ -973,6 +973,11 @@ const ADD_NAME: Entry = function(
     "AddNam",
     "Add or edit a name at the current byte",
 );
+const SHIFT_ADD_NAME: Entry = function(
+    "Shift-F12",
+    "AddNam",
+    "Add or edit a name at the current byte",
+);
 const IMPORT: Entry = function(
     "Ctrl-F2",
     "GetBlk",
@@ -990,7 +995,7 @@ const ARGUMENTS: Entry = function("Ctrl-F9", "FilArg", "List the command-line fi
 const SAVE_STATE: Entry = function(
     "Ctrl-F10",
     "SavSta",
-    "Save staged annotations and configured session positions",
+    "Save staged annotations and session positions",
 );
 const PREV_FILE: Entry = function("Ctrl-F11", "PrvFil", "Open the previous command-line file");
 const FOLLOWING_FILE: Entry = function("Ctrl-F12", "NxtFil", "Open the next command-line file");
@@ -1083,11 +1088,7 @@ const HEX_MORE: &[Entry] = &[
         "Jump",
         "Follow an unsigned displacement at the cursor",
     ),
-    function(
-        "Shift-F12",
-        "AddNam",
-        "Add or edit a name at the current byte",
-    ),
+    SHIFT_ADD_NAME,
     key("Alt-M", "Color the completed block or current byte"),
     key("Alt-N", "Go to the next active color mark"),
     CURSORS,
@@ -1222,6 +1223,7 @@ const CODE_MORE: &[Entry] = &[
     key("Ctrl-X", "Open Base without the function-key chord"),
     COPY_BLOCK,
     MOVE_BLOCK,
+    SHIFT_ADD_NAME,
 ];
 
 const VIEW_FALLBACKS: &[Entry] = &[

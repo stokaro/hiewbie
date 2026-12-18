@@ -677,12 +677,13 @@ list. Reference continuation from the list keeps its local return target.
 F1 in the integer editor chooser lists its navigation and direct number
 choices. Closing Help returns to the same selection and pending Hex digit.
 
-Use F4/F5/F6 in Hex edit to open the 8/16/32-bit editor. Alt+F3 and Alt+F4
-open 32/64-bit value entry. Ctrl+T reaches all five editors on terminals that
-intercept the function keys. As in HIEW 8.63, each editor is an untitled
-one-line window. A bit editor shows the bits in groups of eight, then `▌` and
-the value in hex. A value field holds 11 or 22 characters. The native bindings
-read and write little-endian values. The shared integer command also accepts
+Use F4/F5/F6 in Hex or Decode edit to open the 8/16/32-bit editor, as in
+HIEW 8.63. Alt+F3 and Alt+F4 open 32/64-bit value entry in Hex edit. Ctrl+T
+reaches all five editors on terminals that intercept the function keys. As in
+HIEW 8.63, each editor is an untitled one-line window. A bit editor shows the
+bits in groups of eight, then `▌` and the value in hex. A value field holds 11
+or 22 characters. The native bindings read and write little-endian values. The
+shared integer command also accepts
 explicit big-endian order for other clients.
 
 In a bit editor, the highest-numbered bit is at the left. Move with Left/Right
@@ -1182,7 +1183,9 @@ the document open and keeps the highlighted argument as the starting point for
 Ctrl+F11 and Ctrl+F12. These keys cycle backward or forward and wrap at the ends. If the current
 file came from outside the argument list, the commands enter at the last or
 first argument. A failed open leaves the current document and argument
-position intact. Headless inspection commands take one file.
+position intact. Headless inspection commands take one file. As in HIEW 8.63,
+FilArg, PrvFil, and NxtFil are gray when the command line names no other file,
+and Leave is gray until another file has been opened.
 
 The session keeps up to 64 visited paths. Reopening a visited file restores
 its mode and byte position and uses the saved Hex or Code viewport origin
@@ -2045,7 +2048,7 @@ source and its modification time are preserved. Esc cancels before
 publication.
 
 Ctrl+F2 GetBlk in Hex or Decode view imports a range from a distinct
-regular file. Enter accepts the source path, absolute hexadecimal offset,
+regular file. As in HIEW 8.63, it is gray until a block has been marked. Enter accepts the source path, absolute hexadecimal offset,
 and hexadecimal length in sequence before showing a review. A blank offset
 starts at zero. A blank length reads to the end of the source. Insert
 switches between overwriting the destination span and inserting at the
@@ -2068,9 +2071,10 @@ reviewed snapshot even if the import source changes later.
 
 ## Names, comments, and saved bookmarks
 
-In Hex and Decode, F12 opens Names, Alt+F12 sets a name, and `;` sets a comment.
-Hex also provides Shift+F12 for naming, Alt+M for coloring the completed block
-or current byte, and Alt+N for following the next active color mark.
+In Hex and Decode, F12 opens Names, Shift+F12 sets a name, and `;` sets a comment.
+As in HIEW 8.63, Alt+F12 shows `AddNam` unavailable and does nothing. Hex also
+provides Alt+M for coloring the completed block or current byte, and Alt+N for
+following the next active color mark.
 Alt+M opens HIEW's attribute palette; the arrows choose a background and a
 foreground and Enter applies any of the 256 attributes. One other than the
 four [named colors](annotations.md#commands) saves as
@@ -3010,7 +3014,10 @@ decimal ordinal and a display name. Semicolons start comments. The file is
 limited to 512 KiB and 16,384 names. No ordinal-name table is bundled.
 
 Alt+F5 subsequently switches between the loaded names and the numeric
-`module.ordinal` labels. Set `AutoloadOrdinals = On` in the INI to load on
+`module.ordinal` labels. Its caption names the next step: OrdLdr before a
+table is loaded, OrdOff while names are shown, and OrdOn while they are
+hidden. As in HIEW 8.63, the key works in every file; outside NE Decode the
+listing has no ordinal operands to rename. Set `AutoloadOrdinals = On` in the INI to load on
 the first mapped NE Decode view. It defaults to Off. A missing or malformed
 table leaves the numeric labels available and Alt+F5 can retry the load.
 Textual labels only decorate checked far call and jump operands. Their
@@ -3020,7 +3027,9 @@ external targets stay unresolved for branch navigation and reference search.
 
 F6 or Ctrl+D finds the first reference to the address at the cursor. Starting
 in Hex switches to Decode for an instruction hit. Ctrl+F6 or Ctrl+T
-continues forward from Decode or after a relocation hit in Hex. Esc cancels an in-progress scan and
+continues forward from Decode or after a relocation hit in Hex. Before any F6
+search, Ctrl+F6 in Decode shows `No target`, as in HIEW 8.63; Esc or Enter
+closes it. Esc cancels an in-progress scan and
 keeps the current byte selected. A miss displays `Target not found` and leaves
 the cursor on its previous byte. The scan yields after at most 256 indirect
 branch probes per step so Esc remains responsive in files with many pointer

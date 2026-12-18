@@ -324,28 +324,28 @@ route to the Text encoding.
 
 ### FK-06
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. With one file on the command line, press Ctrl+F9 in a view. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_06_fk_08_file_commands_are_unavailable_without_another_file`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)). With one file on the command line, press Ctrl+F9 in a view. HIEW
 grays `FilArg` and nothing happens. Hiewbie draws it available and opens a
 one-entry argument list (3,32 16×19). The list can reopen the file with
 startup options; with one argument HIEW offers nothing.
 
 ### FK-07
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In a view without a configured state file, press Ctrl+F10. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie now opens the prompt without a configured state file ([`fk_07_savsta_asks_for_a_state_file_name`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)); [SAV-01](#sav-01) records the remaining differences. In a view without a configured state file, press Ctrl+F10. HIEW
 opens a one-line prompt for the state file name (11,7 66×3) with F9 Files.
 Hiewbie grays `SavSta` and says to use `--state` or `remember_position`.
 Saving the state to a path chosen in the editor is not available in hiewbie.
 
 ### FK-08
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. With one file open, hold Alt in a view. HIEW grays `Leave`, and
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_06_fk_08_file_commands_are_unavailable_without_another_file`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs), [`file_choices_follow_the_command_line_and_the_visits`](../crates/hiewbie/src/terminal/file_history/tests.rs)). With one file open, hold Alt in a view. HIEW grays `Leave`, and
 at 100 columns also `PrvFil` and `NxtFil` on the Ctrl layer. Hiewbie draws
 them available, and Alt+F10, Ctrl+F11 and Ctrl+F12 do nothing because there is
 no other file. The availability does not match the result.
 
 ### FK-09
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex or Decode view without a block, press Ctrl+F2. HIEW grays
+**Declined by the owner on 2026-12-18.** Without a block hiewbie now grays `GetBlk` as HIEW does ([`fk_09_getblk_needs_a_marked_block`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)); [BLK-01](#blk-01) records the Read block window. In Hex or Decode view without a block, press Ctrl+F2. HIEW grays
 `GetBlk` and nothing happens. Hiewbie opens Read block (7,7 66×10) and reads a
 file at the cursor without a block. With a completed block both open Read
 block, HIEW at 9,7 66×7 and hiewbie at 7,7 66×10. In edit, HIEW leaves the
@@ -366,14 +366,14 @@ and [`fk_10_accepted_replacement_writes_the_reviewed_bytes_and_saves_the_documen
 
 ### FK-11
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex or Decode view, press Alt+F12. HIEW does nothing; at 100
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_11_alt_f12_shows_addnam_unavailable`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)). In Hex or Decode view, press Alt+F12. HIEW does nothing; at 100
 columns it shows `AddNam` in the unavailable color. Hiewbie draws `AddNam`
 available and opens the name prompt (11,7 66×3). This adds a second route to
 the name prompt.
 
 ### FK-12
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode view, press Shift+F12. HIEW opens the name prompt for
+**Declined by the owner on 2026-12-18.** Hiewbie follows HIEW since [#905](https://github.com/stokaro/hiewbie/pull/905) ([`fk_12_shift_f12_names_a_decode_row`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)). In Decode view, press Shift+F12. HIEW opens the name prompt for
 the current offset (11,7 66×3) and labels the slot `AddNam` at 100 columns.
 Hiewbie leaves the slot blank and reports that the binding is not
 implemented; Alt+F12 opens the prompt there. A HIEW user cannot name a Decode
@@ -409,16 +409,18 @@ overwrite edit is pending.
 switches to Decode, scans to the end and shows the last instructions. Hiewbie
 stays in Hex and shows that no target was found (11,18 44×3). The HIEW user
 loses the Hex position; the hiewbie user keeps it.
+A remeasurement for #920 found that HIEW returns to the Hex position after the
+message; [REF-01](#ref-01) records the remaining difference.
 
 ### FK-17
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode before any reference search, press Ctrl+F6. HIEW keeps
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_17_nextrf_reports_no_target_before_a_reference_search`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)). In Decode before any reference search, press Ctrl+F6. HIEW keeps
 `NextRf` available and shows a message window (11,18 44×3). Hiewbie grays the
 label and writes a notice to use F6 first.
 
 ### FK-18
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode on a file that is not NE, hold Alt. HIEW draws `OrdLdr`
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_18_ordldr_steps_through_its_states_on_any_file`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)). In Decode on a file that is not NE, hold Alt. HIEW draws `OrdLdr`
 available, and Alt+F5 has no visible effect. Hiewbie grays it and explains
 that it needs a mapped NE image.
 
@@ -437,7 +439,7 @@ them in edit.
 
 ### FK-21
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode edit, press F4, F5 or F6. HIEW opens the bit panel for
+**Declined by the owner on 2026-12-18.** Hiewbie now opens the bit editors in Decode edit ([`fk_21_decode_edit_opens_the_bit_editors`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)); [FK-22](#fk-22) covers the panel. In Decode edit, press F4, F5 or F6. HIEW opens the bit panel for
 a byte, word or dword (11,15 50×3). Hiewbie grays the slots and says the
 integer editors are available in Hex edit.
 
@@ -754,6 +756,39 @@ included matches with a recovery copy, replacing each whole match, so a
 shorter or longer replacement changes the file length. The decision: Ctrl+F3
 follows HIEW's questions and in-place overwrite, and Review replacements moves
 to its own key, which the owner sees in a side-by-side before it merges.
+
+### REF-01
+
+**Pending.** In Hex at offset 0 of a file without references, press F6.
+Both show `Target not found` (11,18 44×3) with a blank footer and a progress
+bar in the title, and the next key returns to Hex at the original position;
+HIEW does the same from offset 170h. Behind the message HIEW 8.63 draws
+Decode rows from offset 0 with `a16` and 5DEh in the title. Hiewbie keeps the
+Hex rows and shows 5DFh. Only the view behind the message differs.
+
+### SAV-01
+
+**Pending.** In a view, press Ctrl+F10. HIEW 8.63 always opens
+`Save state file name` (11,7 66×3). It proposes the `/SAV` path, the last
+saved name or `hiew.sav`, and the lower frame shows the current folder. The
+footer is blank until the first key and then shows `9Files`. Enter writes
+the file without a message. Hiewbie opens the same prompt only without a
+configured state file. It proposes `hiewbie.sav` so that it does not replace
+a HIEW state file in the same folder. With `--state`, `/SAV` or
+`remember_position` it writes the configured file at once. Its footer stays
+blank, F9 opens no file list, and a save reports `Session positions saved`.
+The configured path saves a step, but a HIEW user cannot pick another file
+for one save.
+
+### BLK-01
+
+**Pending.** In Hex or Decode view with a completed block, press Ctrl+F2.
+HIEW 8.63 opens Read block at 9,7 66×7 with the block bounds, its length, a
+54-cell File field, a 21-cell Offset field and `Table: As Is`. Hiewbie opens
+Read block at 7,7 66×10 with the destination, path, offset, length and
+placement, and reviews the bytes before staging them. Following HIEW would
+remove the length, the insert placement and the review. Without a block both
+gray `GetBlk` ([FK-09](#fk-09)).
 
 ## NES-01
 

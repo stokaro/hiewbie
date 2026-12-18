@@ -20,9 +20,9 @@ the same action.
 | F1 | `Help` `view.help` | `Help` `view.help` | `Help` `view.help` | `Help` `view.help` | `Help` `view.help` | `Help` `view.help` |
 | F2 | `Unwrap` `text.toggle-wrap` | `PutBlk` `block.export` (unavailable: Finish marking a block with * before exporting) | `PutBlk` `block.export` (unavailable: Finish marking a block with * before exporting) | — | — | `Asm` `edit.open-assembly` |
 | F3 | — | `Edit` `edit.begin` | `Edit` `edit.begin` | `Rest` `edit.restore-byte` | `Undo` `edit.restore-byte` | `Undo` `edit.restore-byte` |
-| F4 | `Mode` `view.choose-mode` | `Mode` `view.choose-mode` | `Mode` `view.choose-mode` | — | `Byte` `edit.open-integer` `{"editor":"byte-bits"}` | `Byte` `edit.open-integer` `{"editor":"byte-bits"}` (unavailable: integer editors are available in Hex edit) |
-| F5 | `Goto` `navigate.open-goto` | `Goto` `navigate.open-goto` | `Goto` `navigate.open-goto` | — | `Word` `edit.open-integer` `{"editor":"word-bits"}` | `Word` `edit.open-integer` `{"editor":"word-bits"}` (unavailable: integer editors are available in Hex edit) |
-| F6 | `LnFeed` `text.choose-line-feed` | `DatRef` `analysis.find-references` | `Refer` `analysis.find-references` | — | `Dword` `edit.open-integer` `{"editor":"dword-bits"}` | `Dword` `edit.open-integer` `{"editor":"dword-bits"}` (unavailable: integer editors are available in Hex edit) |
+| F4 | `Mode` `view.choose-mode` | `Mode` `view.choose-mode` | `Mode` `view.choose-mode` | — | `Byte` `edit.open-integer` `{"editor":"byte-bits"}` | `Byte` `edit.open-integer` `{"editor":"byte-bits"}` |
+| F5 | `Goto` `navigate.open-goto` | `Goto` `navigate.open-goto` | `Goto` `navigate.open-goto` | — | `Word` `edit.open-integer` `{"editor":"word-bits"}` | `Word` `edit.open-integer` `{"editor":"word-bits"}` |
+| F6 | `LnFeed` `text.choose-line-feed` | `DatRef` `analysis.find-references` | `Refer` `analysis.find-references` | — | `Dword` `edit.open-integer` `{"editor":"dword-bits"}` | `Dword` `edit.open-integer` `{"editor":"dword-bits"}` |
 | F7 | `Search` `search.open` | `Search` `search.open` | `Search` `search.open` | — | `Crypt` `crypt.value` | `Crypt` `crypt.value` |
 | F8 | `Table` `text.choose-table` | `Header` `analysis.open-header` | `Header` `analysis.open-header` | — | `Xor` Apply the XOR pattern at the cursor or enter the first pattern | `Xor` Apply the XOR pattern at the cursor or enter the first pattern |
 | F9 | `Files` `file.browse` | `Files` `file.browse` | `Files` `file.browse` | `Save` `file.save` | `Update` `file.save` | `Update` `file.save` |
@@ -42,29 +42,29 @@ the same action.
 | Shift+F11 | — | `Jump` `navigate.offset-relative` | — | — | — | — |
 | Shift+F12 | — | `AddNam` `annotations.open-text` `{"kind":"name"}` | `AddNam` `annotations.open-text` `{"kind":"name"}` | — | — | — |
 | Ctrl+F1 | `OpSize` `analysis.cycle-x86-width` (blank: Available in Code view) | `OpSize` `analysis.cycle-x86-width` (blank: Available in Code view) | `OpSize` `analysis.cycle-x86-width` | — | — | — |
-| Ctrl+F2 | `GetBlk` `block.import` (blank: Available in Hex or Code) | `GetBlk` `block.import` | `GetBlk` `block.import` | `GetBlk` `block.import` (blank: Available in Hex or Code) | `GetBlk` `block.import` (blank: Save with F9 or discard with Esc before reading a block) | `GetBlk` `block.import` (blank: Save with F9 or discard with Esc before reading a block) |
+| Ctrl+F2 | `GetBlk` `block.import` (blank: Available in Hex or Code) | `GetBlk` `block.import` (unavailable: Mark a block first) | `GetBlk` `block.import` (unavailable: Mark a block first) | `GetBlk` `block.import` (blank: Available in Hex or Code) | `GetBlk` `block.import` (blank: Save with F9 or discard with Esc before reading a block) | `GetBlk` `block.import` (blank: Save with F9 or discard with Esc before reading a block) |
 | Ctrl+F3 | `Replac` `search.replace` | `Replac` `search.replace` | `Replac` `search.replace` | — | — | — |
 | Ctrl+F4 | `ReRead` `file.reread` | `ReRead` `file.reread` | `ReRead` `file.reread` | `ReRead` `file.reread` (blank: Save with F9 or discard with Esc before changing files) | `ReRead` `file.reread` (blank: Save with F9 or discard with Esc before changing files) | `ReRead` `file.reread` (blank: Save with F9 or discard with Esc before changing files) |
 | Ctrl+F5 | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` | `Base` `view.open-display-base` | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` (blank: Available in Hex or Code view) |
-| Ctrl+F6 | `TabOff` `text.toggle-tabs` | — | `NextRf` `analysis.next-reference` (unavailable: No current reference search; use F6 first) | — | — | — |
+| Ctrl+F6 | `TabOff` `text.toggle-tabs` | — | `NextRf` `analysis.next-reference` | — | — | — |
 | Ctrl+F7 | `Other` `search.different-byte` | `Other` `search.different-byte` | `Other` `search.different-byte` | — | `CrySet` `crypt.settings` | `CrySet` `crypt.settings` |
 | Ctrl+F8 | `Encode` `text.choose-encoding` | — | — | — | `XorSet` Enter or replace the XOR pattern | `XorSet` Enter or replace the XOR pattern |
-| Ctrl+F9 | `FilArg` `file.arguments` | `FilArg` `file.arguments` | `FilArg` `file.arguments` | — | — | — |
-| Ctrl+F10 | `SavSta` `file.save-state` (unavailable: Select a state path with --state or enable remember_position) | `SavSta` `file.save-state` (unavailable: Select a state path with --state or enable remember_position) | `SavSta` `file.save-state` (unavailable: Select a state path with --state or enable remember_position) | — | — | — |
-| Ctrl+F11 | `PrvFil` `file.previous-argument` | `PrvFil` `file.previous-argument` | `PrvFil` `file.previous-argument` | — | — | — |
-| Ctrl+F12 | `NxtFil` `file.next-argument` | `NxtFil` `file.next-argument` | `NxtFil` `file.next-argument` | — | — | — |
+| Ctrl+F9 | `FilArg` `file.arguments` (unavailable: The command line names no other file) | `FilArg` `file.arguments` (unavailable: The command line names no other file) | `FilArg` `file.arguments` (unavailable: The command line names no other file) | — | — | — |
+| Ctrl+F10 | `SavSta` `file.save-state` | `SavSta` `file.save-state` | `SavSta` `file.save-state` | — | — | — |
+| Ctrl+F11 | `PrvFil` `file.previous-argument` (unavailable: The command line names no other file) | `PrvFil` `file.previous-argument` (unavailable: The command line names no other file) | `PrvFil` `file.previous-argument` (unavailable: The command line names no other file) | — | — | — |
+| Ctrl+F12 | `NxtFil` `file.next-argument` (unavailable: The command line names no other file) | `NxtFil` `file.next-argument` (unavailable: The command line names no other file) | `NxtFil` `file.next-argument` (unavailable: The command line names no other file) | — | — | — |
 | Alt+F1 | — | `Global` `view.toggle-file-offsets` (unavailable: Available for images with virtual addresses) | `Global` `view.toggle-file-offsets` (unavailable: Available for images with virtual addresses) | — | — | — |
 | Alt+F2 | — | `FilBlk` (unavailable: Finish marking a block first) | `FilBlk` (unavailable: Finish marking a block first) | — | — | `NOPs` `edit.nop-instruction` |
 | Alt+F3 | — | `CryBlk` `crypt.block` (unavailable: Finish marking a block before opening CryBlk) | `CryBlk` `crypt.block` (unavailable: Finish marking a block before opening CryBlk) | — | `Dword` `edit.open-integer` `{"editor":"dword-value"}` | — |
 | Alt+F4 | `ReLoad` `file.reload` | `ReLoad` `file.reload` | `ReLoad` `file.reload` | `ReLoad` `file.reload` (blank: Save with F9 or discard with Esc before changing files) | `Qword` `edit.open-integer` `{"editor":"qword-value"}` | `ReLoad` `file.reload` (blank: Save with F9 or discard with Esc before changing files) |
-| Alt+F5 | — | — | `OrdLdr` `analysis.toggle-ne-ordinals` (unavailable: Available for mapped NE images) | — | — | — |
+| Alt+F5 | — | — | `OrdLdr` `analysis.toggle-ne-ordinals` | — | — | — |
 | Alt+F6 | `String` `tools.strings` | `String` `tools.strings` | `String` `tools.strings` | — | — | — |
 | Alt+F7 | `Direct` `search.reverse-direction` | `Direct` `search.reverse-direction` | `Direct` `search.reverse-direction` | — | — | — |
 | Alt+F8 | `Table` `text.choose-table` | `Table` Choose a display translation table | `Table` Choose a display translation table | — | `Table` Choose a display translation table | `Table` Choose a display translation table |
 | Alt+F9 | — | — | `1byte` `analysis.toggle-reference-alignment` | — | — | — |
-| Alt+F10 | `Leave` `file.close` | `Leave` `file.close` | `Leave` `file.close` | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) |
+| Alt+F10 | `Leave` `file.close` (unavailable: No other file is open) | `Leave` `file.close` (unavailable: No other file is open) | `Leave` `file.close` (unavailable: No other file is open) | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) |
 | Alt+F11 | — | — | `Naked` `analysis.toggle-import-names` | — | — | — |
-| Alt+F12 | — | `AddNam` `annotations.open-text` `{"kind":"name"}` | `AddNam` `annotations.open-text` `{"kind":"name"}` | — | — | — |
+| Alt+F12 | — | `AddNam` `annotations.open-text` `{"kind":"name"}` (unavailable: Shift+F12 adds a name) | `AddNam` `annotations.open-text` `{"kind":"name"}` (unavailable: Shift+F12 adds a name) | — | — | — |
 
 ## Context-dependent differences
 
@@ -96,6 +96,7 @@ Hex and Code.
 | Completed block, Hex | Shift+F4 | `PrtBlk` `block.print` |
 | Completed block, Hex | Shift+F5 | `CpyBlk` Copy the marked block |
 | Completed block, Hex | Shift+F6 | `MovBlk` Move the marked block |
+| Completed block, Hex | Ctrl+F2 | `GetBlk` `block.import` |
 | Completed block, Hex | Alt+F2 | `FilBlk` Fill the marked block |
 | Completed block, Hex | Alt+F3 | `CryBlk` `crypt.block` |
 | Completed block, Code | F2 | `PutBlk` `block.export` |
@@ -103,6 +104,7 @@ Hex and Code.
 | Completed block, Code | Shift+F4 | `PrtBlk` `block.print` |
 | Completed block, Code | Shift+F5 | `CpyBlk` Copy the marked block |
 | Completed block, Code | Shift+F6 | `MovBlk` Move the marked block |
+| Completed block, Code | Ctrl+F2 | `GetBlk` `block.import` |
 | Completed block, Code | Alt+F2 | `FilBlk` Fill the marked block |
 | Completed block, Code | Alt+F3 | `CryBlk` `crypt.block` |
 | Completed read-only block, Hex | F2 | `PutBlk` `block.export` |
@@ -127,9 +129,9 @@ Hex and Code.
 | Completed read-only block, Code | Alt+F3 | `CryBlk` `crypt.block` |
 | Editing with a block, Hex | — | Same bindings |
 | Editing with a block, Code | Alt+F2 | `NOPs` `edit.nop-instruction` (unavailable: NOP applies only without a marked block) |
-| State file configured, Text | Ctrl+F10 | `SavSta` `file.save-state` |
-| State file configured, Hex | Ctrl+F10 | `SavSta` `file.save-state` |
-| State file configured, Code | Ctrl+F10 | `SavSta` `file.save-state` |
+| State file configured, Text | — | Same bindings |
+| State file configured, Hex | — | Same bindings |
+| State file configured, Code | — | Same bindings |
 
 ## Enter, Escape, and Backspace
 

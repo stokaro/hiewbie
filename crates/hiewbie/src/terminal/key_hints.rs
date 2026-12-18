@@ -297,7 +297,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn integer_binding(&self, label: &'static str, editor: IntegerEditor) -> Binding {
         let mut binding = Binding::command(label, Command::OpenIntegerEdit(editor));
-        binding.unavailable = self.integer_edit_unavailable();
+        binding.unavailable = self.integer_edit_unavailable(editor);
         binding
     }
 
@@ -474,10 +474,17 @@ impl<S: ByteSource> Ui<S> {
                 "Jump",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Relative),
             ),
-            (Shift | Alt, 12) if !editing && non_text => Binding::command(
+            (Shift, 12) if !editing && non_text => Binding::command(
                 "AddNam",
                 Command::OpenAnnotations(AnnotationDialog::Text(TextAnnotation::Name)),
             ),
+            // HIEW 8.63 shows Alt+F12 AddNam unavailable and does nothing
+            // (FK-11).
+            (Alt, 12) if !editing && non_text => Binding::command(
+                "AddNam",
+                Command::OpenAnnotations(AnnotationDialog::Text(TextAnnotation::Name)),
+            )
+            .disabled("Shift+F12 adds a name"),
             (Control, 1) if !editing => self.view_binding("OpSize", ViewControl::Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
             (Control, 3) if !editing => self.view_binding("Replac", ViewControl::ReplaceCurrent),
@@ -494,7 +501,13 @@ impl<S: ByteSource> Ui<S> {
                         && mode == ViewMode::Hex
                         && self.editor.reference_relocation().is_some()) =>
             {
-                self.analysis_binding("NextRf", Command::NextReference)
+                let mut binding = self.analysis_binding("NextRf", Command::NextReference);
+                // HIEW 8.63 keeps NextRf available before the first F6 and
+                // answers with "No target" (FK-17).
+                if binding.unavailable == Some(hiewbie_core::NO_REFERENCE_SEARCH) {
+                    binding.unavailable = None;
+                }
+                binding
             }
             (Control, 7) if !editing => self.view_binding("Other", ViewControl::FindDifferentByte),
             (Control, 7) if non_text => self.view_binding(
@@ -513,16 +526,7 @@ impl<S: ByteSource> Ui<S> {
                 Binding::command("FilArg", Command::FileNavigation(FileNavigation::Arguments))
             }
             (Control, 10) if !editing => {
-                let mut binding =
-                    Binding::command("SavSta", Command::FileNavigation(FileNavigation::SaveState));
-                if !self.state_enabled
-                    && !self.annotation_visit.dirty
-                    && self.editor.persistent_bookmarks().is_none()
-                {
-                    binding.unavailable =
-                        Some("Select a state path with --state or enable remember_position");
-                }
-                binding
+                Binding::command("SavSta", Command::FileNavigation(FileNavigation::SaveState))
             }
             (Control, 11) if !editing => Binding::command(
                 "PrvFil",
@@ -560,7 +564,7 @@ impl<S: ByteSource> Ui<S> {
             }
             (Alt, 4) => Binding::command("ReLoad", Command::FileNavigation(FileNavigation::Reload)),
             (Alt, 5) if self.code_navigation() => {
-                self.view_binding("OrdLdr", ViewControl::ToggleNeOrdinalNames)
+                self.view_binding(self.ne_ordinals.label(), ViewControl::ToggleNeOrdinalNames)
             }
             (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
             (Alt, 7) if !editing => self.view_binding("Direct", ViewControl::ReverseSearch),
@@ -600,6 +604,16 @@ impl<S: ByteSource> Ui<S> {
             Dispatch(Command::FileNavigation(_)) if editing => {
                 Some("Save with F9 or discard with Esc before changing files")
             }
+            Dispatch(Command::FileNavigation(
+                FileNavigation::Arguments
+                | FileNavigation::PreviousArgument
+                | FileNavigation::NextArgument,
+            )) if !self.file_choices.other_argument => Some("The command line names no other file"),
+            Dispatch(Command::FileNavigation(FileNavigation::Close))
+                if !self.file_choices.other_visit =>
+            {
+                Some("No other file is open")
+            }
             Dispatch(Command::OpenDisplayBase) if !non_text || editing => {
                 Some("Available in Hex or Code view")
             }
@@ -609,6 +623,17 @@ impl<S: ByteSource> Ui<S> {
             }
             Dispatch(Command::OpenBlockImport) if self.editor.is_read_only() => {
                 Some("The document is read-only")
+            }
+            // HIEW 8.63 reads a file into a marked block, or into the block
+            // marked in the previous file (FK-09).
+            Dispatch(Command::OpenBlockImport)
+                if self.previous_block.is_none()
+                    && self
+                        .editor
+                        .block_selection()
+                        .is_none_or(|block| block.is_marking) =>
+            {
+                Some("Mark a block first")
             }
             _ => None,
         });

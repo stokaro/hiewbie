@@ -46,7 +46,7 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | Hex / Code view | Ctrl+F5 | Code |  | Ctrl+F5 | opens display base |
 | Hex view | F6 | Hex |  | F6 | opens reference notice |
 | Code view | F6 / Ctrl+F6 | Code |  | F6 | opens reference notice |
-| Code view | F6 / Ctrl+F6 | Code |  | Ctrl+F6 | updates the screen |
+| Code view | F6 / Ctrl+F6 | Code |  | Ctrl+F6 | opens search notice |
 | Code view | Alt+F9 | Code |  | Alt+F9 | references scan every byte |
 | Text view | F6 / Ctrl+F6 | Text |  | F6 | opens line ending chooser |
 | Text view | F6 / Ctrl+F6 | Text |  | Ctrl+F6 | updates the screen |
@@ -97,13 +97,12 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | Blocks | Shift+F2/F5/F6 | HexBlock |  | Shift+F2 | opens resize confirmation |
 | Blocks | Shift+F2/F5/F6 | HexBlock |  | Shift+F5 | opens block transfer confirmation |
 | Blocks | Shift+F2/F5/F6 | HexBlock |  | Shift+F6 | opens block transfer confirmation |
-| Hex / Decode view | F12 / Alt+F12 / ; | Hex |  | F12 | opens Names |
-| Hex / Decode view | F12 / Alt+F12 / ; | Hex |  | Alt+F12 | opens Names |
-| Hex / Decode view | F12 / Alt+F12 / ; | Code |  | ; | opens Names |
-| Hex view | Shift+F12 / Alt+M / Alt+N | Hex |  | Shift+F12 | opens Names |
-| Hex view | Shift+F12 / Alt+M / Alt+N | Hex |  | Alt+m | opens Names |
-| Hex view | Shift+F12 / Alt+M / Alt+N | Hex | Alt+m Up Up Up Up Enter Up | Alt+n | offset 1F0h → 200h |
-| View | Ctrl+F10 | Hex |  | Ctrl+F10 | updates the screen |
+| Hex / Decode view | F12 / Shift+F12 / ; | Hex |  | F12 | opens Names |
+| Hex / Decode view | F12 / Shift+F12 / ; | Code |  | Shift+F12 | opens Names |
+| Hex / Decode view | F12 / Shift+F12 / ; | Code |  | ; | opens Names |
+| Hex view | Alt+M / Alt+N | Hex |  | Alt+m | opens Names |
+| Hex view | Alt+M / Alt+N | Hex | Alt+m Up Up Up Up Enter Up | Alt+n | offset 1F0h → 200h |
+| View | Ctrl+F10 | Hex |  | Ctrl+F10 | opens state file prompt |
 | View | Alt+= | Hex |  | Alt+= | opens Calculator |
 | View | Ctrl+. / Ctrl+- | Hex |  | Ctrl+. | updates the screen |
 | View | Ctrl+. / Ctrl+- | Hex |  | Ctrl+- | opens macro list |

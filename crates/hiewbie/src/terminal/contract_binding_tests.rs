@@ -383,18 +383,17 @@ const ROWS: &[Row] = &[
     },
     Row {
         context: "Hex / Decode view",
-        keys: "F12 / Alt+F12 / ;",
+        keys: "F12 / Shift+F12 / ;",
         probes: &[
             probe(Hex, f(12)),
-            probe(Hex, alt(KeyCode::F(12))),
+            probe(Code, shift(KeyCode::F(12))),
             probe(Code, ch(';')),
         ],
     },
     Row {
         context: "Hex view",
-        keys: "Shift+F12 / Alt+M / Alt+N",
+        keys: "Alt+M / Alt+N",
         probes: &[
-            probe(Hex, shift(KeyCode::F(12))),
             probe(Hex, alt(KeyCode::Char('m'))),
             after(Hex, MARKED, alt(KeyCode::Char('n'))),
         ],
@@ -508,6 +507,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::Patches(_) => "patches",
         Dialog::PeChecksum(_) => "PE checksum",
         Dialog::SearchNotice(_) => "search notice",
+        Dialog::StateFile(_) => "state file prompt",
         Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => "not-found notice",
         Dialog::ReferenceMiss => "reference notice",
         Dialog::BlockWrite(_) => "Write block",

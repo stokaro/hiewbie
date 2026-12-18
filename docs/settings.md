@@ -282,7 +282,12 @@ disk state disabled.
 
 The editor loads the file once and writes recognized state on normal exit.
 **Ctrl+F10 SavSta** checkpoints state and staged [annotation metadata](annotations.md)
-from view mode. It is independent of the **F9** document save. State stores no source bytes, pending edits,
+from view mode. It is independent of the **F9** document save. Without a
+configured state file, Ctrl+F10 first asks for a state file name, as HIEW 8.63
+does. The field proposes the last accepted name or `hiewbie.sav`, and a
+relative name is resolved in the current folder shown under the field. Enter
+writes the state there and Esc cancels. An existing file is replaced only when
+it already holds hiewbie state. State stores no source bytes, pending edits,
 or preferences. Only bounded UTF-8 paths can be persisted. The file retains up
 to 64 visits and 64 KiB, preferring recent visits.
 
