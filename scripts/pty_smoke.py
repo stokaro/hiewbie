@@ -8851,8 +8851,11 @@ def strings_mouse(binary: Path, directory: Path, *, record: bool = False) -> lis
         type_options = b"\x1b[17;2~"
         session.send(type_options, "Open the Strings Type chooser", expect_output=b" Type ")
         session.send(mouse_click(30, 13), "Stage CP866 with a single click")
-        session.send(mouse_click(65, 4), "Cancel the staged type using its close control",
-                     expect_output=b"A01  File")
+        session.send(mouse_click(65, 4), "Cancel the staged type using its close control")
+        # The list shares cells with the Type window, so the renderer skips
+        # some of them; read the screen.
+        session.wait_until(lambda rows, _: any("A01  File" in row for row in rows),
+                           "Canceling Type did not return to the Strings list")
         session.send(type_options, "Reopen Type", expect_output=b" Type ")
         session.send(mouse_click(30, 12) * 2, "Apply CP437 with two complete clicks",
                      expect_output=b"CP437  File")
