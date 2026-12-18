@@ -1469,7 +1469,8 @@ and `old_header_reads_any_pe_stub_like_hiew` in the
 
 ### H21-18
 
-**Pending.** Set `e_cblp` to 90h, `e_cp` to 0 and `e_cparhdr` to 4 in
+**Approved by the owner on 2026-12-18** as an improvement over HIEW.
+Set `e_cblp` to 90h, `e_cp` to 0 and `e_cparhdr` to 4 in
 `sections-32.exe`, a 0A00h-byte file, press F8 F8 and then F2 GoOvr. Both
 programs show `Overlay length 00000B70`, because the declared image size
 wraps below zero in 32 bits. HIEW keeps GoOvr active and moves to the end of
@@ -1478,7 +1479,9 @@ for F4 Image and F5 Entry when the load module or the entry lies past the end,
 for example CS:IP `FFF0:0010` with entry `000FFF50`. Hiewbie grays these keys
 in that case and keeps the panel open with `No file-backed DOS overlay`, `load
 module` or `entry`, because its cursor always stays on a stored byte. A jump
-whose target lies in the file behaves the same in both programs.
+whose target lies in the file behaves the same in both programs. HIEW's F3
+Edit in this panel opens a 15-field DOS editor that hiewbie does not have
+yet ([#958](https://github.com/stokaro/hiewbie/issues/958)).
 
 ## H05 native file replacement
 
