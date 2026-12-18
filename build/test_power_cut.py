@@ -137,15 +137,24 @@ class CaseTests(unittest.TestCase):
     def test_the_device_number_of_each_boot_is_recorded(self):
         case = self.run_case([b"65", b"65", b"65"])
         self.assertEqual(case["device_numbers"], ["65", "65", "65"])
+        self.assertFalse(case["renumbered"])
         self.assertEqual(case["record"], "CheckpointReady")
 
-    def test_a_device_number_change_stops_the_case_before_its_result(self):
-        with self.assertRaisesRegex(RuntimeError, "changed device number from 54 to 65 .*after-checkpoint-verify.log"):
-            self.run_case([b"54", b"65", b"65"])
+    def test_a_device_number_change_before_recovery_is_recorded(self):
+        case = self.run_case([b"54", b"65", b"65"])
+        self.assertEqual(case["device_numbers"], ["54", "65", "65"])
+        self.assertTrue(case["renumbered"])
+        self.assertEqual(case["record"], "CheckpointReady")
 
-    def test_a_device_number_change_after_recovery_stops_the_case(self):
-        with self.assertRaisesRegex(RuntimeError, "from 65 to 54 .*after-checkpoint-check.log"):
-            self.run_case([b"65", b"65", b"54"])
+    def test_a_device_number_change_after_recovery_is_recorded(self):
+        case = self.run_case([b"65", b"65", b"54"])
+        self.assertEqual(case["device_numbers"], ["65", "65", "54"])
+        self.assertTrue(case["renumbered"])
+
+    def test_a_guest_without_device_numbers_records_none(self):
+        case = self.run_case([])
+        self.assertNotIn("device_numbers", case)
+        self.assertNotIn("renumbered", case)
 
 
 if __name__ == "__main__":

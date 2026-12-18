@@ -313,7 +313,8 @@ terminal combinations remain outside this evidence.
 The [FreeBSD restart workflow](../.github/workflows/freebsd-restart-durability.yml)
 uses the same builder image and the pinned x64 inputs, through
 [`build/freebsd/inputs.sh`](../build/freebsd/inputs.sh), to cut power to the
-guest during saves on UFS and ZFS; see the
+guest during saves on UFS and ZFS, and on UFS mounted under another device
+number after the first cut; see the
 [restart qualification](adr/0001-document-storage.md#restart-qualification).
 It runs for pull requests that change the file layer and on demand. The
 release candidate does not require it.

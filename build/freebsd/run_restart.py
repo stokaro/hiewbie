@@ -6,6 +6,11 @@ new blank second disk, which the guest formats as UFS or ZFS;
 `build/power_cut.py` describes the phases. The root disk is a QEMU snapshot,
 so only the second disk keeps what a cut left. FreeBSD has no atomic
 exchange, so every save takes the fallback publication.
+
+With `--renumber`, every boot after the first cut mounts the UFS disk through
+its `ufsid` label. That is another devfs node, so the files keep their inode
+numbers under another device number, as when a boot finds the disks in
+another order.
 """
 
 from __future__ import annotations
@@ -74,11 +79,17 @@ def boot(arguments: argparse.Namespace, accel: str, disk: Path, publication: str
     # The console echoes this line, so it spells no marker in full.
     line = (
         f"stty -echo; mount_cd9660 /dev/cd0 /media && /bin/sh /media/restart.sh {phase} {boundary} "
-        f"{arguments.filesystem} {publication} {window} || printf '\\nHIEWBIE_RESTART_%s=guest\\n' FAILED\r"
+        f"{arguments.filesystem} {publication} {window} {mount_path(arguments)} "
+        f"|| printf '\\nHIEWBIE_RESTART_%s=guest\\n' FAILED\r"
     )
     replies = ((rb"login: ", b"root\r"), (rb"root@[^\r\n]*# ", line.encode()))
     cut = power_cut.READY if phase == "prepare" else power_cut.EXIT
     return power_cut.boot(command, label, log, BOOT_SECONDS, replies, cut)
+
+
+def mount_path(arguments: argparse.Namespace) -> str:
+    """How the guest finds the test disk after the first cut."""
+    return "ufsid" if arguments.renumber else "disk"
 
 
 def main() -> int:
@@ -92,7 +103,11 @@ def main() -> int:
                         help="run only this boundary; repeat for more")
     parser.add_argument("--accel", choices=["auto", "kvm", "tcg"], default="auto",
                         help="QEMU accelerator; auto uses KVM when /dev/kvm is usable")
+    parser.add_argument("--renumber", action="store_true",
+                        help="after the first cut, mount the UFS disk under another device number")
     arguments = parser.parse_args()
+    if arguments.renumber and arguments.filesystem != "ufs":
+        parser.error("--renumber needs --filesystem ufs")
     filesystem = FILESYSTEMS[arguments.filesystem]
     accel = arguments.accel
     if accel == "auto":
@@ -104,8 +119,11 @@ def main() -> int:
         disk.unlink(missing_ok=True)
         subprocess.run(["truncate", "-s", filesystem["size"], str(disk)], check=True)
         start = functools.partial(boot, arguments, accel, disk, publication, boundary)
-        cases.append(power_cut.run_case(publication, boundary, arguments.out, filesystem["window"],
-                                        start))
+        case = power_cut.run_case(publication, boundary, arguments.out, filesystem["window"], start)
+        name = power_cut.case_name(publication, boundary)
+        if arguments.renumber and not case.get("renumbered"):
+            raise RuntimeError(f"{name}: the ufsid mount kept the device number; see {name}-verify.log")
+        cases.append(case)
         disk.unlink()
     # Every boot reports the guest kernel, the mount and the flush settings.
     console = (arguments.out / f"{power_cut.case_name(*plan[-1])}-check.log").read_bytes()
@@ -124,6 +142,10 @@ def main() -> int:
         "qemu": qemu,
         "accelerator": accel,
         "disk": f"virtio-blk, raw image of {filesystem['size']}, cache=writeback",
+        "mount_after_cut": (
+            "the ufsid label of the disk, another devfs node and so another device number"
+            if arguments.renumber else "the disk itself"
+        ),
         "cut_window_seconds": filesystem["window"],
         "fault_model": power_cut.FAULT_MODEL,
         "sync_guarantees": filesystem["sync_guarantees"],

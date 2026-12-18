@@ -6,7 +6,7 @@ set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
     echo "Usage: bash build/freebsd/restart.sh <new-output-dir> [--filesystem ufs|zfs]" \
-        "[--boundary <name>]... [--accel auto|kvm|tcg]" >&2
+        "[--boundary <name>]... [--accel auto|kvm|tcg] [--renumber]" >&2
     exit 2
 fi
 out=$(realpath -m "$1")

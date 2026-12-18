@@ -474,8 +474,8 @@ that was recorded on another volume than its record cannot be followed this
 way and leaves the source status uncertain. When the stage does not match
 after such a move, the refusal names both volume numbers. The record format
 is unchanged, so version 1 and 2 records are read the same way. ZFS kept
-its dataset's number across the restarts observed for #881, and NTFS stores
-its serial number in the volume; the same rule covers either if it changes.
+its dataset's number across the FreeBSD restart runs, and NTFS stores its
+serial number in the volume; the same rule covers either if it changes.
 ReFS has 128-bit file IDs, and Windows does not guarantee that their 64-bit
 index is unique there. That limit predates this rule.
 
@@ -594,7 +594,8 @@ is therefore more likely to show on Btrfs.
 [`build/freebsd/restart.sh`](../../build/freebsd/restart.sh) runs the same
 three boots in the official FreeBSD 14.5-RELEASE amd64 BASIC-CI image. A
 [workflow](../../.github/workflows/freebsd-restart-durability.yml) runs it for
-changes to the file layer, once for UFS and once for ZFS. The root disk is a
+changes to the file layer, once for UFS, once for ZFS, and once for UFS
+mounted under another device number after the first cut. The root disk is a
 QEMU snapshot. Each case gives the guest a new blank virtio disk, which the
 first boot formats. Every boot logs in on the serial console and runs its
 phase from a read-only ISO. [`build/power_cut.py`](../../build/power_cut.py)
@@ -633,15 +634,23 @@ second cut.
 
 A recovery record names its files by device and inode number. On UFS the
 device number is the devfs number of the disk, which FreeBSD assigns in the
-order devices appear at boot. In local runs a boot renumbered the test disk.
-Recovery then reported SourceChanged for an unchanged original, or failed
-when the stage name was already gone; Clear fails the same way, and F9
-refuses to save while the record exists
-([evidence](../evidence/save-recovery-boundaries.md#restart-evidence)). The
-drivers print the device number on every boot and stop a case whose number
-changed; it did not change in the workflow runs. ZFS derives the number from
-the dataset. A record identity that
-survives renumbering is not implemented.
+order devices appear at boot. In local runs before #908 a boot renumbered
+the test disk. Recovery then reported SourceChanged for an unchanged
+original, or failed when the stage name was already gone; Clear failed the
+same way, and F9 refused to save while the record existed
+([evidence](../evidence/save-recovery-boundaries.md#restart-evidence)).
+Recovery now compares a record's identities on the record's current volume
+(see [interrupted replacement](#interrupted-replacement)). The drivers print
+the device number on every boot and keep it in `restart.json`. A case whose
+number changed is marked `renumbered` and runs to its result; the number did
+not change in the workflow runs above. ZFS derives the number from the
+dataset.
+
+To make the renumbering repeatable, `--renumber` makes the FreeBSD driver
+mount the UFS disk through its `ufsid` label on every boot after the first
+cut. The label is another devfs node for the same disk, so the guest finds
+the same inode numbers under another device number. The workflow runs this
+as a third job, and the driver fails a case whose number did not change.
 
 Not yet measured: loss of a volatile device write cache (a host crash or
 real power loss), other Linux filesystems and mount options, UFS without

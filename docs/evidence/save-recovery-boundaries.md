@@ -169,9 +169,17 @@ the stage name was gone, and Copy failed with "opening the staged recovery
 data". The saved file is the stage's inode, so only the device number can
 have differed. Clear fails the same way, and F9 refuses to save while the
 record exists, so the record has to be removed by hand. The drivers now
-print the device number on every boot, keep it in `restart.json`, and stop a
-case whose number changed with a message that names it. ZFS reports a number
-derived from the dataset, which did not change in 18 local boots.
+print the device number on every boot and keep it in `restart.json`. ZFS
+reports a number derived from the dataset, which did not change in 18 local
+boots.
+
+Those failures predate [#908](https://github.com/stokaro/hiewbie/issues/908).
+Recovery now compares a record's identities on the record's current volume,
+and a case whose device number changed is marked `renumbered` in
+`restart.json` and runs to its result instead of stopping. The FreeBSD
+driver's `--renumber` option mounts the UFS disk through its `ufsid` label
+on every boot after the first cut, which gives the same inodes another
+device number on every run, and fails a case whose number stayed the same.
 
 The fallback results above, on Linux and on FreeBSD, describe Clear as it
 was at `8b502cb1`, `d6e00e66` and `1e96dee9`. Since then, recovery moves the

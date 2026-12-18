@@ -1,6 +1,7 @@
 #!/bin/sh
 # Guest side of build/freebsd/run_restart.py. Runs as root from the read-only
-# media with: <phase> <boundary> <ufs|zfs> <publication> <window-seconds>.
+# media with: <phase> <boundary> <ufs|zfs> <publication> <window-seconds>
+# <disk|ufsid>.
 # The host cuts power after the prepare and verify phases and boots the same
 # second disk again; the check phase reports what recovery left behind.
 set -u
@@ -10,6 +11,7 @@ boundary=$2
 filesystem=$3
 publication=$4
 window=$5
+mount_path=$6
 disk=/dev/vtbd1
 
 fail() {
@@ -37,6 +39,15 @@ case "$filesystem" in
             # Soft updates with journaling, as the FreeBSD installer creates UFS.
             newfs -U -j "$disk" > /dev/null || fail newfs
         else
+            if [ "$mount_path" = ufsid ]; then
+                # The ufsid label is another devfs node for the same disk, so
+                # the filesystem gets another device number, as when a boot
+                # finds the disks in another order.
+                label=$(glabel status -s | awk -v disk="${disk#/dev/}" \
+                    '$1 ~ /^ufsid\// && $3 == disk { print $1 }')
+                [ -n "$label" ] || fail ufsid
+                disk=/dev/$label
+            fi
             # A boot after power loss checks UFS before mounting it, as
             # rc.d/fsck does. With journaled soft updates fsck replays the
             # journal.
