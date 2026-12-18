@@ -167,11 +167,55 @@ each chord, the bytes that arrived and the result.
 The owner's Command and Control keys are swapped, so Command+arrows in iTerm2
 reached macOS as Control+arrows, which Mission Control keeps. The earlier
 iTerm2 3.7.9 trial in [ADR 0002](../adr/0002-terminal-input.md) covers
-Command+arrows with the forwarding profile. Windows Terminal was not observed
-with a physical keyboard; [#885](https://github.com/stokaro/hiewbie/issues/885)
-keeps that case. [Issue #666](https://github.com/stokaro/hiewbie/issues/666)
+Command+arrows with the forwarding profile. Windows Terminal is recorded
+[below](#physical-keys-in-windows-terminal). [Issue #666](https://github.com/stokaro/hiewbie/issues/666)
 tracks the remaining comparison of intercepted shortcuts with menu, catalog
 and macro routes.
+
+### Physical keys in Windows Terminal
+
+On December 18, 2026 the owner pressed the chords in Windows Terminal
+1.25.3131.0 at 80×25 on Windows 10 IoT Enterprise LTSC 2021, build 19044.7943,
+x64, as a standard user. The keyboard was the owner's Mac keyboard in a Remote
+Desktop session, so Windows received the keys from the session and not from
+`SendInput`. The candidate was the x86_64 release package that CI built from
+[`96f22686`](https://github.com/stokaro/hiewbie/commit/96f22686c514fe53f240cf4f95fb43db2d34970b)
+(#872, merged as `eec8ebf5`). Its sources differ from the macOS candidate only
+in the HEM loader. The file was the same generated 4,096 bytes. A guide
+script named each step and took a screenshot after it; the screenshots are not
+kept. The [record](windows-terminal-keys-885.json) lists each case.
+
+| Case | Windows Terminal 1.25 |
+| --- | --- |
+| F2, F3, F9, F10 | Delivered |
+| Shift, Ctrl or Alt held alone | The footer shows that layer until release |
+| Shift+F7 | NextSr |
+| Ctrl+F5 | Base opens; Ctrl held in Base shows its layer |
+| Alt+F8 | Select table |
+| Focus lost with Ctrl held | Not observed |
+| Click on the title bar, then Right | The footer is plain; Right moves one byte |
+| Edit, restore and save | Exact bytes on disk |
+| Exit | PowerShell prompt; the next command runs with a visible cursor |
+
+Neither Windows Terminal nor Windows kept any tested chord. F11, which Windows
+Terminal binds to full screen by default, was not observed because macOS keeps
+F11 before the Remote Desktop client. The Shift screenshots show the plain
+footer after release. For Ctrl and Alt the release comes from the owner's
+observation: the screenshot two seconds after the release signal still shows
+the layer, so it does not fix the release time.
+
+Focus loss with Ctrl held was not observed. On the Mac, Ctrl with a click is a
+secondary click and did not move the focus through Remote Desktop, and the
+next Enter reached hiewbie and switched Hex to Decode. The owner removed this
+case from [#885](https://github.com/stokaro/hiewbie/issues/885) on
+December 18, 2026. iTerm2 covers it [above](#physical-keys-on-macos).
+
+F9 showed the [hidden metadata](../adr/0001-document-storage.md#hidden-metadata-and-separate-output)
+warning, because a standard user cannot read the file's audit policy. Y
+replaced the file; it starts with `00 41 02 03` and keeps 4,096 bytes. The
+first attempt drew without colors: the automation service that started the
+guide had set `NO_COLOR`, which the terminal library honors. The recorded run
+removed the variable.
 
 ## Not covered
 

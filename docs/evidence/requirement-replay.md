@@ -59,10 +59,10 @@ change. The replay itself changes no requirement status.
 | ID | Surface and input | Automated check | Result | Remaining evidence |
 | --- | --- | --- | --- | --- |
 | UI-001 | **PTY** · Text, Hex and Code on one open document | `pty_smoke::edit_save` | Pass | — |
-| UI-002 | **Native UI** · Function keys in the active table | `terminal::modal_keys::tests::plain_function_keys_resolve_only_the_active_table` | Pass | [#885](https://github.com/stokaro/hiewbie/issues/885) Physical modifier delivery and interception in Windows Terminal |
+| UI-002 | **Native UI** · Function keys in the active table | `terminal::modal_keys::tests::plain_function_keys_resolve_only_the_active_table` | Pass | — |
 | UI-003 | **PTY** · Base list, edit and address transitions | `pty_smoke::display_base_workflow` | Pass | — |
 | UI-004 | **PTY** · Nested jumps and return to the saved viewport | `pty_smoke::navigation_return` | Pass | — |
-| UI-005 | **Native UI** · Commands with state-dependent meanings | `terminal::tests::plain_commands_route_context_collisions_and_keep_unavailable_rows_visible` | Pass | [#885](https://github.com/stokaro/hiewbie/issues/885) Focus loss while holding Ctrl or Shift in Windows Terminal |
+| UI-005 | **Native UI** · Commands with state-dependent meanings | `terminal::tests::plain_commands_route_context_collisions_and_keep_unavailable_rows_visible` | Pass | — |
 | UI-006 | **Native UI** · Active document and modifier bindings | `terminal::tests::document_help_and_modifier_menu_use_the_active_function_bindings` | Pass | — |
 | UI-007 | **Native UI** · Command index versus document shortcuts | `terminal::tests::command_index_runs_the_same_document_controls_as_function_keys` | Pass | — |
 | UI-008 | **Native UI** · Assembly prompt geometry, caret and alternatives | `terminal::tests::assembly_tests::assembler_matches_observed_prompt_geometry_caret_and_candidate_rows` | Pass | [#667](https://github.com/stokaro/hiewbie/issues/667) Matching terminal fonts, frames and caret shapes |
@@ -84,7 +84,7 @@ change. The replay itself changes no requirement status.
 | KEY-003 | **Core** · Hex, decimal, relative and empty-file Goto | `tests::goto_supports_hex_decimal_relative_and_empty_file_zero` | Pass | — |
 | KEY-004 | **Core** · Code bookmarks with independent decoder mode | `tests::code_bookmarks_restore_decoder_mode_without_changing_the_raw_base` | Pass | — |
 | KEY-005 | **PTY** · Hex insert, F10 truncation and Help over F9 | `pty_smoke::structural_edit` | Pass | — |
-| KEY-006 | **Native UI** · Modifier release and default bindings | `terminal::tests::key_release_and_modifier_collisions_do_not_trigger_default_bindings` | Pass | [#885](https://github.com/stokaro/hiewbie/issues/885) Physical F2, F3 and F9 in Windows Terminal modal contexts |
+| KEY-006 | **Native UI** · Modifier release and default bindings | `terminal::tests::key_release_and_modifier_collisions_do_not_trigger_default_bindings` | Pass | — |
 | KEY-007 | **Native UI** · Escape during final checks before publication | `terminal::tests::escape_during_final_checks_aborts_publication_and_preserves_the_edit` | Pass | — |
 | KEY-008 | **Core** · Recorded outer commands and changed input | `command::script::tests::records_outer_commands_and_rejects_a_changed_input_before_replay` | Pass | — |
 
@@ -291,7 +291,7 @@ change. The replay itself changes no requirement status.
 | TEST-008 | **PTY** · Boundary-spanning queries | `pty_smoke::search_chunk_boundaries` | Pass | — |
 | TEST-009 | **Core** · Sparse overlapping copy and move | `document::patch::tests::all_copy_and_move_overlap_relations_round_trip_with_sparse_edits` | Pass | — |
 | TEST-010 | **Core** · Interior overlap, zero-fill and wrapped symbols | `symbols::tests::symbol_va_ranges_reject_interior_overlaps_zero_fill_and_wraparound` | Pass | — |
-| TEST-011 | **PTY** · Modified keys and Help | `pty_smoke::modifier_help` | Pass | [#885](https://github.com/stokaro/hiewbie/issues/885) Physical Windows Terminal chords and post-exit state |
+| TEST-011 | **PTY** · Modified keys and Help | `pty_smoke::modifier_help` | Pass | — |
 | TEST-012 | **Core** · Unknown and truncated x86 instructions | `instructions::tests::unknown_and_truncated_x86_keep_raw_bytes_and_progress` | Pass | — |
 | TEST-013 | **Native storage** · External change after staging | `source_change_after_staging_prevents_replacement` | Pass | [#881](https://github.com/stokaro/hiewbie/issues/881) Restart after a save interruption on APFS, NTFS, UFS and ZFS |
 | TEST-014 | **xtask** · Notice inventory completeness | `package::notices::tests::notice_sets_must_match_their_inventory` | Pass | [#98](https://github.com/stokaro/hiewbie/issues/98) Candidate and published package verification |
