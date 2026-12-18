@@ -269,16 +269,29 @@ The regression still checks both readers' byte sequences.
   retries by renaming over an occupied destination. A filesystem without
   same-volume hard links, write access to the directory, or the required
   source checks can refuse F9. Use Alt+S (Save Copy As) with a new path.
-- A process stop during the gap can leave the path missing. Inspect
-  `.hiewbie-reserve-*/original` for the displaced file. The `ready` entry
-  can still link to the edit. Run `hiewbie --recovery FILE` using the original
-  pathname and `hiewbie --recover-copy OUTPUT FILE` with an unused output name
-  to verify and save the recorded bytes. Compare the files before restoring
-  the displaced entry to a vacant path. Clearing the verified record never
-  restores the path or deletes the reservation directory. Interrupted
-  cleanup can leave additional links that must be inspected separately.
-  The process termination test covers this interval without claiming
-  power-loss durability.
+- A process stop during the gap can leave the path missing, with the
+  displaced file in `.hiewbie-reserve-*/original` and `ready` still linked
+  to the edit. Opening the path, or `hiewbie --recovery FILE` on a terminal,
+  reports this and asks before moving the original back. Without a terminal,
+  `hiewbie --restore-original FILE` does it. Recovery finds the reservation
+  beside the path by its name and its contents: it belongs to the record
+  only if `original` is the recorded source revision or `ready` is the
+  recorded stage, it holds nothing else, and each entry still has its
+  recorded identity and metadata. Anything else refuses restore and Clear
+  and names the reservation for inspection. Restore links `original` back
+  without replacement, so a file that has taken the path stays and the
+  original stays in the reservation. The reservation is removed only after
+  the original is back at the path and the directory is synced. Clear
+  refuses while the path is empty and the original is reserved, because the
+  record is then the only check of the reserved file. After a restore, the
+  recorded bytes can still be copied with `--recover-copy`.
+- A stop after the link but before cleanup leaves the saved file at the path
+  and the record `Committed`. Clear then verifies that the path and the
+  staging name are both the saved file and removes the staging name, the
+  reservation and the record, as the completed save would have done. If
+  another file has taken the path instead, Clear removes the record, the
+  stage and `ready` and keeps the reserved original. The process termination
+  test covers both intervals without claiming power-loss durability.
 - The fallback requires an active inotify watch on Linux or a kqueue vnode
   watch on macOS and FreeBSD. It checks local writes and truncations before
   and after linking. Moving the source into the reservation is expected.
@@ -447,8 +460,10 @@ status.
 `hiewbie --recover-copy OUTPUT FILE` checks the digest while streaming to a
 private temporary file and publishes only to a new path. Open that copy
 explicitly to adopt its bytes. `hiewbie --clear-recovery FILE` explicitly
-discards a verified record and any still-staged file. No recovery command
-writes to the source. A corrupt record or payload is refused. The lock prevents
+discards a verified record and any still-staged file. Only
+`hiewbie --restore-original FILE`, or the confirmed prompt, writes to the
+source path, and only to an empty one: it links the reserved original back.
+A corrupt record or payload is refused. The lock prevents
 a second hiewbie process from copying or clearing while a save is committing.
 
 Cancellation during staging drops the temporary files and retains the
@@ -484,8 +499,9 @@ disposable Linux VM at each save boundary. A
 to the file layer, once for each of ext4, XFS and Btrfs. Each case formats a
 new disk and boots the guest three times. The first boot pauses a save at the
 boundary, and QEMU is killed. The second boot verifies the source and the
-record, writes a recovery copy to another directory, clears the record, and
-loses power again. The third boot checks that the copy and the clear survived.
+record, moves a reserved original back to an empty path, writes a recovery
+copy to another directory, clears the record, and loses power again. The
+third boot checks that the restore, the copy and the clear survived.
 
 The exchange publication runs all nine boundaries. Every filesystem measured
 here supports `RENAME_EXCHANGE`, so the fallback publication runs four
@@ -522,22 +538,25 @@ because the host itself does not crash.
 | Before reopening the replacement | Replacement | `Committed` | None |
 | After a completed save | Replacement | None | None |
 | After a completed Save Copy As | Original, and the exact copy | None | None |
-| Fallback, before the link | None at the path: the original is in the reservation | `SourceChanged` | After Clear recovery, the reservation with the original and a link to the staged bytes |
-| Fallback, after the link, before its sync | Replacement | `Committed` | After Clear recovery, the reservation with the original, and the stage name as a second link to the saved file |
+| Fallback, before the link | None at the path: the original is in the reservation | `SourceChanged` | None after the original is moved back and the record is cleared |
+| Fallback, after the link, before its sync | Replacement | `Committed` | None after Clear recovery |
 | Fallback, before reopening | Replacement | `Committed` | None |
 | Fallback, after a completed save | Replacement | None | None |
 
-All three filesystems gave these results. Each recovery copy holds the exact
+All three filesystems gave these results at revision 8b502cb1, except the
+last column of the two fallback rows: Clear recovery did not then touch a
+reservation or the stage name of a `Committed` record, and both remained.
+The check phase now requires them gone. Each recovery copy holds the exact
 staged bytes and survives the second power cut, as does each cleared record.
 An exchange that is not yet synced may be lost or kept; after replacement and
 before its sync, the verifier accepts `Prepared` with the original and
 `Committed` with the replacement. The fallback syncs the directory after the
-link, so at its matching boundary only the replacement is accepted. Clear
-recovery does not touch a reservation, and for a `Committed` record it
-removes only the record. The check phase accepts what
-remains only if each stage name links to the saved file and each reservation
-holds the original and the staged bytes. This matches the documented process
-stop, which can leave private names for inspection after Clear.
+link, so at its matching boundary only the replacement is accepted. Before
+the link, the second boot moves the original back from the reservation, and
+the third boot requires the original bytes at the path. After a cleared
+record the check phase accepts no reservation, and no stage name unless the
+record is absent and the stage is an orphan from before checkpoint
+publication.
 
 Without the directory syncs added with this qualification, a completed save
 restored its `Committed` record after the power cut, a cleared `Prepared`
@@ -578,7 +597,10 @@ same host ID, so the pool imports without `-f`. The guest runs under QEMU
 the same.
 
 Both filesystems gave the results of the table above at all ten boundaries:
-the rows before replacement, the four fallback rows and Save Copy As. Before
+the rows before replacement, the four fallback rows and Save Copy As. The
+runs at d6e00e66 and 1e96dee9 predate the restore and the fuller Clear, so,
+as at 8b502cb1, the reservation and the stage name remained in the last
+column of the two fallback rows. Before
 the checkpoint is published, UFS and ZFS kept the partial stage and the
 checkpoint scratch file, as ext4 and XFS do. After each cut, `fsck_ffs -p`
 replayed the UFS journal and freed up to four orphan inodes, and the pool

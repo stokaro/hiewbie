@@ -86,8 +86,9 @@ case "$phase" in
         fail kill
         ;;
     verify)
-        # Recovery copies and clears the record. The host cuts power again
-        # after this, so neither result may depend on a later sync.
+        # Recovery moves a reserved original back, copies and clears the
+        # record. The host cuts power again after this, so no result may
+        # depend on a later sync.
         /probe/hiewbie-tests --exact file::recovery::tests::restart_durability_case \
             --nocapture --test-threads=1
         status=$?

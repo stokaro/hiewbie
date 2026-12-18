@@ -14,7 +14,7 @@ on macOS arm64. The VM evidence has a separate revision below.
 | Backend | Before checkpoint | Before publication | Published, verification pending | Reopen and cleanup |
 | --- | --- | --- | --- | --- |
 | Linux and macOS with exchange | Original, no recovery record | Checkpoint needs unchanged spans from the original. Prepared stage is self-contained | Check the swapped entries and source watch. Roll back a conflict if possible. Report the displaced entry if rollback fails | Verify the new file before clearing the record. A failed refresh requires reconciliation |
-| FreeBSD, Windows and Linux or macOS without exchange | Same checkpoint rule | The original may briefly be under the private backup name. An intervening file prevents restoration over it | The exclusive hard link commits the edit. On failed verification retain the backup and diagnose the published save | Reopen the checked file. A process stop can leave private names for inspection even after Clear |
+| FreeBSD, Windows and Linux or macOS without exchange | Same checkpoint rule | The original may briefly be under the private backup name. An intervening file prevents restoration over it | The exclusive hard link commits the edit. On failed verification retain the backup and diagnose the published save | Reopen the checked file. After a stop before the link, recovery offers to move the reserved original back. After the link, Clear removes the stage name and reservation |
 | Save Copy As and recovery copy | Source retained | A private file holds the copy. A used destination is refused | The new directory entry exists. Sync or refresh errors report publication | Verify a separate copy before clearing recovery. Never retry by replacing the copy |
 | File-set replacement | Each file starts independently | Per-file backup and identity checks can stop the run | Each published file has its own outcome | Retry skips previous commits and reuses a checked backup |
 | Browser | Selected File stays unchanged | F9 generates a checked Blob and validates the new File length | The worker adopts the new source only after validation | No disk checkpoint. The session remains modified until reload or close. Download is separate |
@@ -45,6 +45,15 @@ a fresh destination gets exactly `or!!iginal`, and Clear removes only the
 record and its stage. Both copies and the expected source survive.
 The same suite checks corrupt and stale records, an absent original,
 a directory in its place and interruption in the fallback publication gap.
+The [reservation tests](../../crates/hiewbie/src/file/recovery/tests/reservation.rs)
+stop a fallback save before and after its link. Before the link, Clear
+refuses while the path is empty; restore links the original back, removes
+the reservation and never replaces a file that took the path. After the
+link, Clear removes the stage name, the reservation and the record. A changed
+original, another file as `ready` or as the stage name, or an extra entry in
+the reservation refuses both commands and changes nothing. The
+[CLI tests](../../crates/hiewbie/tests/recovery_cli.rs) cover the same
+layout through `--recovery`, `--restore-original` and `--clear-recovery`.
 The two [PTY cases](../../scripts/pty_smoke.py), `recover_interrupted_save`
 and `recovery_copy`, cover CLI diagnostics, corrupt data refusal, separate
 copy and reopen.
@@ -156,6 +165,13 @@ record exists, so the record has to be removed by hand. The drivers now
 print the device number on every boot, keep it in `restart.json`, and stop a
 case whose number changed with a message that names it. ZFS reports a number
 derived from the dataset, which did not change in 18 local boots.
+
+The fallback results above, on Linux and on FreeBSD, describe Clear as it
+was at `8b502cb1`, `d6e00e66` and `1e96dee9`. Since then, recovery moves the
+reserved original back before the copy, and Clear of a `Committed` record
+removes the stage name and the reservation. The check phase requires the
+original bytes at the path, or the replacement, with no reservation and no
+stage name left. No power-cut run is recorded here for that behavior yet.
 
 These VM results apply to the stated configurations. They come from a QEMU
 kill, which loses the guest's memory but not writes already passed to the

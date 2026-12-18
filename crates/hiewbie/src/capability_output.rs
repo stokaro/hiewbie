@@ -41,7 +41,7 @@ const NATIVE_SAVE: Capability<'static> = Capability {
         "View Esc restores the opening modification time after a verified save. F10 keeps the saved time.",
         SAVE_METADATA,
         SAVE_PUBLICATION,
-        "Without atomic exchange F9 requires hard links and briefly leaves the path absent. Publication and restoration refuse occupied paths. Check .hiewbie-reserve-*/original after interruption or use Save Copy As.",
+        "Without atomic exchange F9 requires hard links and briefly leaves the path absent. Publication and restoration refuse occupied paths. After interruption, opening the path or --recovery offers to move .hiewbie-reserve-*/original back. Save Copy As writes a separate file.",
         "Filesystem capabilities, access rights, and concurrent changes can prevent replacement. Power-loss qualification is pending.",
     ],
     evidence: &[

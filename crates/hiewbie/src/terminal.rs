@@ -53,6 +53,7 @@ mod portable_header;
 mod references;
 mod render;
 mod replacement;
+mod restore_offer;
 mod save;
 mod scan_io;
 mod screen_export;
@@ -122,6 +123,7 @@ pub(crate) use key_report::run as key_report;
 use lifecycle::TerminalGuard;
 use patches::PatchExportRequest;
 use render::FilePreparation;
+pub(crate) use restore_offer::RestoreOffer;
 use save::{CompletedWrite, FileWrite, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
@@ -195,8 +197,38 @@ pub(crate) struct OpenedArgument<'a> {
     pub(crate) startup: FileStartup,
 }
 
+/// The file named on the command line.
+pub(crate) enum Start<'a> {
+    Opened(Box<OpenedArgument<'a>>),
+    /// The path is empty because an interrupted save reserved its original.
+    /// The session offers to move it back before opening it.
+    Restore(Box<RestoreOffer<'a>>),
+}
+
+impl<'a> Start<'a> {
+    const fn path(&self) -> &'a Path {
+        match self {
+            Self::Opened(argument) => argument.path,
+            Self::Restore(offer) => offer.path,
+        }
+    }
+}
+
+/// Ends the session before a document opens. The message is the whole
+/// report, without the generic terminal error prefix.
+#[derive(Debug)]
+pub(crate) struct StartupRefusal(pub(crate) String);
+
+impl std::fmt::Display for StartupRefusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for StartupRefusal {}
+
 pub(crate) fn run(
-    start: Option<OpenedArgument<'_>>,
+    start: Option<Start<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     settings: crate::settings::Settings,
@@ -246,7 +278,7 @@ struct SaveFeedback {
 }
 
 fn run_session(
-    start: Option<OpenedArgument<'_>>,
+    start: Option<Start<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     settings: crate::settings::Settings,
@@ -269,17 +301,32 @@ fn run_session(
     // cursor position from terminals that cannot answer the report request.
     terminal.backend_mut().clear()?;
     let mut picker = None;
-    let first_argument = start.as_ref().map(|argument| argument.path);
+    let first_argument = start.as_ref().map(Start::path);
     let (mut ui, startup) = match start {
-        Some(OpenedArgument {
-            editor,
-            recovery_pending,
-            startup,
-            ..
-        }) => {
+        Some(Start::Opened(argument)) => {
+            let OpenedArgument {
+                editor,
+                recovery_pending,
+                startup,
+                ..
+            } = *argument;
             let label = editor.document().source().path().as_os_str().to_owned();
             let mut ui = Ui::new_deferred(editor, label);
             ui.report_open_file_constraints(recovery_pending);
+            (ui, startup)
+        }
+        Some(Start::Restore(offer)) => {
+            let source = restore_offer::ask(&mut terminal, &mut guard, &offer)?;
+            let (editor, recovery_pending) = open_document(source, read_only);
+            let label = editor.document().source().path().as_os_str().to_owned();
+            let mut ui = Ui::new_deferred(editor, label);
+            ui.report_open_file_constraints(recovery_pending);
+            ui.notice(restore_offer::RESTORED_NOTICE);
+            let mut startup = offer.startup;
+            startup.apply_profile(&settings.profile);
+            startup
+                .apply_interactive(&mut ui.editor)
+                .map_err(io::Error::other)?;
             (ui, startup)
         }
         None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None, read_only)?

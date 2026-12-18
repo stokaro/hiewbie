@@ -4,7 +4,10 @@
 use std::{fs, fs::File, io, path::Path};
 
 use super::{PublishedOverChange, SourceWatch};
-use crate::file::recovery::{check_entry, sync_directory};
+use crate::file::recovery::{
+    RESERVE_PREFIX, RESERVE_RANDOM_BYTES, RESERVED_ORIGINAL, RESERVED_STAGE, check_entry,
+    sync_directory,
+};
 
 #[cfg(test)]
 use crate::file::save_faults::{Fault, fail_at};
@@ -82,7 +85,10 @@ pub(super) fn replace(
         .parent()
         .ok_or_else(|| io::Error::other("missing save directory"))?;
     let mut builder = tempfile::Builder::new();
-    builder.prefix(".hiewbie-reserve-");
+    // Recovery recognizes an interrupted save's reservation by this name.
+    builder
+        .prefix(RESERVE_PREFIX)
+        .rand_bytes(RESERVE_RANDOM_BYTES);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -90,8 +96,8 @@ pub(super) fn replace(
     }
     // Never let TempDir recursively delete a displaced file, even on unwind.
     let directory = builder.tempdir_in(parent)?.keep();
-    let backup = directory.join("original");
-    let ready = directory.join("ready");
+    let backup = directory.join(RESERVED_ORIGINAL);
+    let ready = directory.join(RESERVED_STAGE);
     let result = (|| {
         // Pin the staged inode under a private name and test link support
         // before moving the original. Recovery still owns the public stage.

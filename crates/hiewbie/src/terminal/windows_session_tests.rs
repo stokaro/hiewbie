@@ -113,12 +113,12 @@ fn exercise(scenario: Scenario) {
     let fail_flush = Cell::new(false);
     let deadline = Instant::now() + Duration::from_secs(8);
     let result = run_session(
-        Some(OpenedArgument {
+        Some(Start::Opened(Box::new(OpenedArgument {
             editor,
             path: &fixture,
             recovery_pending: recovery,
             startup: FileStartup::default(),
-        }),
+        }))),
         false,
         Vec::new(),
         crate::settings::Settings::default(),
@@ -588,12 +588,12 @@ fn exercise_hem(case: HemCase) -> String {
     let mut typist = None;
     let deadline = Instant::now() + Duration::from_secs(30);
     let result = run_session(
-        Some(OpenedArgument {
+        Some(Start::Opened(Box::new(OpenedArgument {
             editor,
             path: &document,
             recovery_pending: recovery,
             startup: FileStartup::default(),
-        }),
+        }))),
         false,
         Vec::new(),
         crate::settings::Settings::default(),

@@ -687,7 +687,7 @@ mod fallback {
     }
 
     #[test]
-    fn failed_verification_after_link_reports_commit_and_preserves_backup() {
+    fn failed_verification_after_link_keeps_the_backup_until_clear() {
         let (directory, path, mut document) = fixture();
         let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
             panic!("expected an active save");
@@ -713,9 +713,12 @@ mod fallback {
         assert_eq!(fs::read(&path).unwrap(), TARGET);
         let record = Recovery::open(&path).unwrap();
         assert_eq!(record.state().unwrap(), RecoveryState::Committed);
+        // The published save is verified, so Clear removes the previous file
+        // as the completed save would have.
         assert_eq!(record.clear().unwrap(), RecoveryState::Committed);
         assert_eq!(fs::read(&path).unwrap(), TARGET);
-        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+        assert!(!backup.parent().unwrap().try_exists().unwrap());
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
     #[test]
