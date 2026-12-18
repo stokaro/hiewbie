@@ -194,7 +194,9 @@ These decisions apply only to canceling F7.
 
 ### H07-01
 
-**Accepted by the owner on 2026-12-16** in [#671](https://github.com/stokaro/hiewbie/issues/671).
+**Superseded by [FK-42](#fk-42) on 2026-12-18 by the owner's decision.** Hiewbie
+will repeat in the canceled direction, as HIEW does. It was
+**accepted by the owner on 2026-12-16** in [#671](https://github.com/stokaro/hiewbie/issues/671).
 At a backward hit at 1Ch in the [marked MOV case](evidence/search-cross-mode.md),
 press F7, F2, Esc, Shift+F7. The original applies the canceled direction
 change and advances to 2Ch. Hiewbie retains the accepted backward direction
@@ -568,6 +570,119 @@ slot blank. See H22-07 for the window inset and caption.
 eight-cell slots and its shaded end cells. Hiewbie shows `Help` and nine
 blank slots spread over the width. [BAR-01](#bar-01) covers the spread; the
 number of slots differs only here.
+
+### FK-42
+
+FK-42 to FK-51 come from the [#920 paired captures](evidence/hiew-8.63-windows-paired-dialogs.json)
+and the repeated sweep, at 80×25 like the entries above.
+
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Open Search, press F2 and F4, then Esc. HIEW keeps the canceled
+direction and area in the title, `↑` and `B`, in Hex and Text and also after
+an accepted query, and the next Search opens with them. Shift+F7 then
+repeats in the canceled direction. Hiewbie shows the accepted `↓` and `F`
+again and repeats in the accepted direction. The owner chose HIEW's
+behavior for all three, which supersedes [H07-01](#h07-01).
+
+### FK-43
+
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW once more
+captures settle the rule; [#920](https://github.com/stokaro/hiewbie/issues/920)
+tracks the change. Open Search in Hex and type `Line 05` while the caret is in the
+Hex field. HIEW moves the typed text to the ASCII field, switches the title
+to `noCase`, puts the caret at the end of the ASCII text (20,11) and finds
+the text on Enter. Hiewbie keeps `Li ne 05` in the Hex field and Enter
+reports an invalid pattern. Later captures settled the rule: HIEW shows hex
+digits and `?` as nibbles and counts every other character, the space
+included, without showing it. The third counted character since the field
+was last empty moves everything typed since then to the ASCII field. So
+`41 4Zq` moves on `q`, `gh` shows nothing and `ghi` moves.
+
+### FK-44
+
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Search, press Page Down. HIEW clears the inside of the Search
+frame and opens a History window inside it (11,8 64×3, or 12,8 64×2 with no
+entries) that lists the earlier patterns, hides the caret and blanks the
+footer. Hiewbie opens a smaller window over the fields (11,25 30×3) that
+prefixes each pattern with its field, `ASCII`, and opens nothing when there
+are no patterns. Enter recalls the pattern and returns the caret to the same
+cell in both.
+
+### FK-45
+
+**Approved by the owner on 2026-12-18** for `Native` and `Detect` in slots 2
+and 7 and for the notice on F4 and F6. **Declined** for `CodePg` and Help:
+hiewbie will keep `CodePg` unavailable on a table from the translation file
+and open Help at 10,6 68×6, as HIEW does. In Text, press F8. Both open the table chooser with the same
+tables from the same translation file, and F9 opens the same byte chart.
+HIEW leaves slots 2 and 7 blank; hiewbie labels them `Native` (2,4 72×20,
+the native encodings) and `Detect` (8,6 68×8). F4 and F6 are unavailable in
+both on `As Is`; HIEW ignores them and hiewbie writes a notice. On a table
+from the translation file HIEW keeps `CodePg` unavailable and hiewbie makes
+it available. F1 opens Help at 10,6 68×6 in HIEW and 9,6 68×8 in hiewbie.
+
+### FK-46
+
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Hold Shift, Ctrl, Alt or a pair of them in the table chooser,
+the byte chart or the bit editor. HIEW blanks every slot of the footer,
+including `Help`. Hiewbie keeps the plain footer. [FK-37](#fk-37) records the
+same in Search and Goto.
+
+### FK-47
+
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Hold Ctrl and Alt in any state of the sweep, including edit,
+block, Search, Goto, the table chooser, the byte chart and the bit editor.
+HIEW shows a license panel (8,9 62×10) only while both keys are held and
+blanks the footer; F2 does nothing, I hides the panel until the next key and
+releasing Alt hides it. Hiewbie opens a License dialog (9,21 38×7) in view
+and edit but not over another window, and it stays after the keys are
+released. There I opens File information (8,6 68×8) and Esc closes the
+dialog.
+
+### FK-48
+
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Press Ctrl+Minus. HIEW opens a list of the nine macro slots 0
+to 8 (7,10 59×11) with a column header and a row per slot, and a footer:
+`Help`, `From 0`, `Delay`, `Rename`, `Unload`, `Store` and `Load`, with
+`Loop` and `FailSr` on the Alt layer. Delay, Rename and Load open one-line
+prompts (11,23 34×3, 11,22 36×3 and 11,7 66×3), and Alt+F1 and Alt+F2 change
+the list. Hiewbie opens a Macros panel (6,7 66×13) driven by letter keys
+with a blank footer. F1 opens Help in both (6,6 68×13 in HIEW, 7,6 68×11 in
+hiewbie); the other function keys do nothing in hiewbie.
+
+### FK-49
+
+**Approved by the owner on 2026-12-18** for the hints on the row above the
+footer. **Declined** for the title: hiewbie will show `R` as HIEW does;
+[#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change.
+Press Ctrl+Period to record a macro. HIEW shows `R` in the
+title before the direction arrow and nothing else. Hiewbie shows `RECORD` in
+the title and a hint on the row above the footer while recording, and
+another hint with the number of recorded commands when recording stops.
+
+### FK-50
+
+**Approved by the owner on 2026-12-18.** Hiewbie keeps deleting one digit.
+Open Search in Hex and type `123` in the Hex field, then press
+Backspace. HIEW deletes the whole byte before the byte that holds the caret,
+leaves `30` and moves the caret to the start of the field; after `12` it
+empties the field, and in the first byte, after `1`, it changes nothing.
+Backspace also lowers HIEW's count of held-back characters from
+[FK-43](#fk-43). Hiewbie deletes the digit before the caret: `123` becomes
+`12`, `12` becomes `10` and `1` empties the field. Hiewbie's Backspace edits
+the digit the user just typed; HIEW's can remove a byte typed earlier.
+
+### FK-51
+
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW and preview
+every byte with the code page and glyphs of the Hex view;
+[#955](https://github.com/stokaro/hiewbie/pull/955) makes the change.
+Open Search in Hex and type `1`, `2` or `abcAF` in the Hex
+field. HIEW previews every byte in the ASCII field as a console glyph:
+`►` for 10h, `↕` for 12h, and `½╩≡` for AB CA F0. Hiewbie shows
+`<unavailable>` while any byte is below 20h or above 7Fh, because Search
+from Hex view converts the field as UTF-8 text without control characters.
+The bytes and the search
+result are the same; only the preview differs.
 
 ## NES-01
 

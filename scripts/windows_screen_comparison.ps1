@@ -2,7 +2,10 @@
 # the Search footer and shadow, Decode rows under Search and at a truncated
 # instruction at EOF, the PE summary and object table, the title's file name
 # field, and the console caret before, during and after Help. The #889 runs
-# add the held-Shift footers and the PE summary for other COFF machines.
+# add the held-Shift footers and the PE summary for other COFF machines. The
+# #920 runs add Search history and cancellation, the integer bit and value
+# panels, the table chooser and byte chart, the license panel, the macro slot
+# list, Tab in History and 72h in 16-bit Decode.
 #
 # Each run starts one program in its own ConPTY at 80x25 and 100x35 with a
 # generated input, a private INI or profile and a private state file. Raw
@@ -69,6 +72,25 @@ $titleLengths = 15, 16, 17, 22, 35, 36, 45
 foreach ($length in $titleLengths) {
     Write-Fixture (('n' * ($length - 4)) + '.bin') (Repeat @(0x90) 64)
 }
+# The function-key sweep's 32 CRLF text lines and 256-byte file, a short
+# carry branch forward and back among NOPs, and three translation tables. The
+# reference reads hiew.xlt from its own directory: copy fixtures\hiew.xlt
+# there before a table run. The candidate reads it from its working directory.
+$lines = New-Object Text.StringBuilder
+for ($line = 0; $line -lt 32; $line++) {
+    [void]$lines.Append(('Line {0:D2} abcdefghijklmnopqrstuvwxyz 0123456789' -f $line)).Append("`r`n")
+}
+Write-Fixture 'lines-32.txt' ([Text.Encoding]::ASCII.GetBytes($lines.ToString()))
+Write-Fixture 'bytes-256.bin' ([byte[]](0..255))
+Write-Fixture 'jc16.bin' ([byte[]]((@(0x72, 0x02, 0x90, 0x90, 0x72, 0xFA)) + (Repeat @(0x90) 58)))
+$xlt = New-Object Collections.Generic.List[byte]
+$xlt.AddRange([Text.Encoding]::ASCII.GetBytes("HiewXlat`0"))
+$xlt.AddRange([byte[]](0, 0, 0, 0, 0, 5, 0x40))
+foreach ($name in 'Generated one', 'Generated two', 'Generated three') {
+    $xlt.AddRange([Text.Encoding]::ASCII.GetBytes($name.PadRight(16, [char]0)))
+    for ($map = 0; $map -lt 3; $map++) { $xlt.AddRange([byte[]](0..255)) }
+}
+Write-Fixture 'hiew.xlt' $xlt.ToArray()
 
 # PE inputs from the generator, plus private variants of coverage-32.exe:
 # distinct stack and heap sizes, and a 0E10h-byte section with 100h file
@@ -142,6 +164,103 @@ foreach ($tail in $tails.Keys) {
 foreach ($length in $titleLengths) {
     $plan += @{ name = "title-$length"; fixture = (('n' * ($length - 4)) + '.bin'); start = '/Oh=0'; actions = 'Home' }
 }
+# Issue #920. Each panel opens, moves or takes one key, and closes. Escape
+# in a view quits HIEW, so a run ends inside the panel or the view.
+$plan += @(
+    @{ name = 'search-typed-hex'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Text=Line 05,Enter' }
+    @{ name = 'search-hex-letter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Text=41 4,Text=Z,Text=q,Tab,Escape' }
+    @{ name = 'search-history'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=Line 05,Enter,F7,PageDown,Down,Enter,Escape' }
+    @{ name = 'search-history-empty'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,PageDown,Enter,Escape' }
+    @{ name = 'search-esc-hex'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,F2,F4,Escape' }
+    @{ name = 'search-esc-text'; fixture = 'lines-32.txt'; start = '/Ot=0'; actions = 'F7,F2,F4,Escape' }
+    @{ name = 'search-esc-query'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=Line 05,Enter,F7,F2,F4,Escape' }
+    @{ name = 'bits-byte'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F4,Right,1,F3,F2,End,Home,F9' }
+    @{ name = 'bits-f3'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F4,F3,F3' }
+    @{ name = 'bits-word'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F5,Right,0,F9' }
+    @{ name = 'bits-dword'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F6,End,Escape' }
+    @{ name = 'value-dword'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,Alt+F3,1,2,F9' }
+    @{ name = 'value-qword'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,Alt+F4,1,Escape' }
+    @{ name = 'tables'; fixture = 'lines-32.txt'; start = '/Ot=0'; xlt = $true; actions = 'F8,Down,F9,Right,Down,PageDown,Escape,Escape' }
+    @{ name = 'license'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Press=Alt,F2,I,Enter,Release=Alt,Release=Ctrl' }
+    @{ name = 'macros'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,Down' }
+    @{ name = 'macros-held'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Minus,Release=Ctrl,Down' }
+    @{ name = 'macros-recorded'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Press=Ctrl,Minus,Release=Ctrl,Down' }
+    @{ name = 'history-tab'; fixture = 'bytes-256.bin'; before = @('lines-32.txt'); start = '/Oh=0'; actions = 'Ctrl+F12,Ctrl+Backspace/127,Tab,Tab,Escape' }
+    @{ name = 'jc16'; fixture = 'jc16.bin'; start = '/Oh=0'; actions = 'Enter,Down,Down' }
+    # Owner review: the Search title reopened after Esc, held Ctrl in the
+    # chooser, chart and bit editor, and the macro list Alt layer and Delay.
+    @{ name = 'search-esc-reopen'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,F2,F4,Escape,F7' }
+    @{ name = 'held-chooser'; fixture = 'lines-32.txt'; start = '/Ot=0'; xlt = $true; actions = 'F8,Press=Ctrl,Release=Ctrl' }
+    @{ name = 'held-chart'; fixture = 'lines-32.txt'; start = '/Ot=0'; xlt = $true; actions = 'F8,F9,Press=Ctrl,Release=Ctrl' }
+    @{ name = 'held-bits'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F4,Press=Ctrl,Release=Ctrl' }
+    @{ name = 'macros-alt'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,Down,Up,Press=Alt,Release=Alt,F4' }
+    # Held Ctrl+Shift and Alt+Shift in Hex and Decode edit, then the chords.
+    @{ name = 'held-pair-hexedit'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,Press=Ctrl,Press=Shift,Release=Shift,Release=Ctrl,Press=Alt,Press=Shift,Release=Shift,Release=Alt,Ctrl+Shift+F8,Escape,Alt+Shift+F8,Escape' }
+    @{ name = 'held-pair-decodeedit'; fixture = 'lines-32.txt'; start = '/Oc=0'; actions = 'F3,Press=Ctrl,Press=Shift,Release=Shift,Release=Ctrl,Ctrl+Shift+F7,Escape,Alt+Shift+F2' }
+    # FK-44: Search history with a Hex entry and a text entry, and with twelve.
+    @{ name = 'search-history-two'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,C,Space,6,9,Enter,F7,PageDown,Escape,Tab,PageDown,Escape,Escape,F7,Tab,Text=ne 0,Enter,F7,PageDown,Escape,Tab,PageDown,Down,Escape,Escape,Escape' }
+    @{ name = 'search-history-many'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=a,Enter,F7,Tab,Text=b,Enter,F7,Tab,Text=c,Enter,F7,Tab,Text=d,Enter,F7,Tab,Text=e,Enter,F7,Tab,Text=f,Enter,F7,Tab,Text=g,Enter,F7,Tab,Text=h,Enter,F7,Tab,Text=i,Enter,F7,Tab,Text=j,Enter,F7,Tab,Text=k,Enter,F7,Tab,Text=l,Enter,F7,PageDown,End,Escape,Escape' }
+    # FK-47/FK-48: what each macro list command does in HIEW.
+    @{ name = 'mac-enter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,Enter' }
+    @{ name = 'mac-from0'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,Down,F2,Escape' }
+    @{ name = 'mac-unload'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,F8,Escape' }
+    @{ name = 'mac-store'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,F9,Escape,Escape' }
+    @{ name = 'mac-delay'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,F4,Backspace,Backspace,Backspace,1,5,0,Enter,Escape' }
+    @{ name = 'mac-rename'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,F5,a,b,c,Enter,Escape' }
+    @{ name = 'mac-load'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,F10,Escape,Escape' }
+    @{ name = 'mac-flags'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,Alt+F1,Alt+F2,Alt+F1,Escape' }
+    @{ name = 'mac-play'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+0' }
+    @{ name = 'mac-enter-empty'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,Down,Enter,Escape' }
+    # FK-43: characters typed into the Search Hex field, one frame each.
+    @{ name = 'hexfield-abc'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,a,b,c,A,F' }
+    @{ name = 'hexfield-first-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,1' }
+    @{ name = 'hexfield-first-upper'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,G,Text=H' }
+    @{ name = 'hexfield-nibble-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,g,h' }
+    @{ name = 'hexfield-byte-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,g' }
+    @{ name = 'hexfield-space-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,Space,g' }
+    @{ name = 'hexfield-4z-q'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,1,Space,4,Z,q' }
+    @{ name = 'hexfield-nibble-z'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,z,1' }
+    @{ name = 'hexfield-back'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,Backspace,Backspace,1' }
+    @{ name = 'hexfield-back2'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,g,Backspace,Backspace,Backspace' }
+    @{ name = 'hexfield-punct'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Period,Minus' }
+    @{ name = 'hexfield-after-ascii'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=ab,Tab,g' }
+    @{ name = 'hexfield-enter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,e,Space,0,5,Enter' }
+    @{ name = 'hexfield-text'; fixture = 'lines-32.txt'; start = '/Ot=0'; actions = 'F7,Tab,g,h' }
+    @{ name = 'hexfield-decode'; fixture = 'lines-32.txt'; start = '/Oc=0'; actions = 'F7,g,h' }
+    @{ name = 'hx-ghijk'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,i,j,k' }
+    @{ name = 'hx-g-space'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,Space' }
+    @{ name = 'hx-gh-space'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,Space' }
+    @{ name = 'hx-in-space'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,Space' }
+    @{ name = 'hx-exy'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,e,x,y' }
+    @{ name = 'hx-1ghij'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,g,h,i,j' }
+    @{ name = 'hx-41-4zq'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,1,Space,4,z,q' }
+    @{ name = 'hx-4-upper-z-q'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,Z,q' }
+    @{ name = 'hx-4zq'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,z,q' }
+    @{ name = 'hx-41-upper-z-q'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,1,Z,q' }
+    @{ name = 'hx-41zq'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,1,z,q' }
+    @{ name = 'hx-ab-cd-xy'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,a,b,Space,c,d,Space,x,y' }
+    @{ name = 'hx-12-gh'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,Space,g,h' }
+    @{ name = 'hx-Line'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,L,i,n,e,Space' }
+    @{ name = 'hx-e-space'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,e,Space,e,e,e' }
+    @{ name = 'hx-4Z-back-q'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,Z,Backspace,q' }
+    @{ name = 'hx-gh-back-1'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,Backspace,1' }
+    @{ name = 'hx-moved-back'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,e,Space,Backspace,Backspace,Backspace,Backspace,Backspace,1' }
+    @{ name = 'hx-text-ine'; fixture = 'lines-32.txt'; start = '/Ot=0'; actions = 'F7,Tab,i,n,e,Space' }
+    @{ name = 'hx-decode-ine'; fixture = 'lines-32.txt'; start = '/Oc=0'; actions = 'F7,i,n,e,Space' }
+    @{ name = 'hx-ine-enter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,e,Space,Enter' }
+    @{ name = 'hx-qz'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,q,z,Space,1' }
+    @{ name = 'hx-bs-12'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,Backspace,1,Backspace,Backspace' }
+    @{ name = 'hx-bs-gh-i'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,Backspace,i' }
+    @{ name = 'hx-bs-12gh-i'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,g,h,Backspace,i' }
+    @{ name = 'hx-spaces'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Space,Space,Space,Space' }
+    @{ name = 'hx-12-34-56'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,Space,3,4,Space,5,6,Space,7,8' }
+    @{ name = 'hx-1-sp-sp-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,Space,Space,g' }
+    @{ name = 'hx-abcdx'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,a,b,c,d,x,y' }
+    @{ name = 'hx-g1h2i'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,1,h,2,i' }
+    @{ name = 'hx-upper-ghi'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,G,H,I' }
+    @{ name = 'hx-punct3'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Period,Minus,Period' }
+    @{ name = 'hx-bs-123'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,3,Backspace,Backspace' }
+)
 
 # The distribution settings with keyboard flushing off for injected input.
 $settings = Join-Path (Split-Path -Parent $Reference) 'hiew8.ini'
@@ -160,15 +279,22 @@ foreach ($size in $Sizes) {
             New-Item -ItemType Directory -Path $folder | Out-Null
             $fixture = Join-Path $folder $entry.fixture
             Copy-Item -LiteralPath (Join-Path $fixtures $entry.fixture) -Destination $fixture
+            $earlier = @(foreach ($extra in @($entry.before | Where-Object { $_ })) {
+                Copy-Item -LiteralPath (Join-Path $fixtures $extra) -Destination (Join-Path $folder $extra)
+                Join-Path $folder $extra
+            })
+            if ($entry.xlt) {
+                Copy-Item -LiteralPath (Join-Path $fixtures 'hiew.xlt') -Destination (Join-Path $folder 'hiew.xlt')
+            }
             $state = Join-Path $folder 'run.sav'
             if ($side -eq 'reference') {
                 $ini = Join-Path $folder 'run.ini'
                 [IO.File]::WriteAllText($ini, $iniText, [Text.Encoding]::ASCII)
                 $binary, $ready = $Reference, 'Hiew 8.63'
-                $programArguments = @($entry.start, "/INI=$ini", "/SAV=$state")
+                $programArguments = @($entry.start, "/INI=$ini", "/SAV=$state") + $earlier
             } else {
                 $binary, $ready = $Candidate, 'hiewbie'
-                $programArguments = @('--profile', 'hiew-8.63', '--kbd-flush', 'off', $entry.start, "/SAV=$state")
+                $programArguments = @('--profile', 'hiew-8.63', '--kbd-flush', 'off', $entry.start, "/SAV=$state") + $earlier
             }
             $actions = $entry.actions
             if ($entry.alert) {
