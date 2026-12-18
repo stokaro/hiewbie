@@ -962,7 +962,9 @@
         "crates/hiewbie/src/terminal/tests.rs::held_ctrl_alt_opens_the_license_without_disrupting_edits_or_dialogs",
         "crates/hiewbie/src/terminal/tests.rs::macro_management_preserves_pending_bytes_and_input",
         "crates/hiewbie/src/terminal/tests.rs::code_names_the_carry_branch_jc_in_32_bit_mode",
-        "crates/hiewbie/src/terminal/file_history/tests.rs::history_and_arguments_have_their_own_reference_geometry"
+        "crates/hiewbie/src/terminal/file_history/tests.rs::history_and_arguments_have_their_own_reference_geometry",
+        "crates/hiewbie/src/terminal/tests.rs::byte_chart_dims_the_text_under_its_shadow",
+        "crates/hiewbie/src/terminal/file_history/tests.rs::a_history_row_that_does_not_fit_ends_with_an_arrow"
       ]
     },
     "hiew-8.63-windows-pe-dll-picker-help.json": {
