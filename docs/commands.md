@@ -1609,9 +1609,11 @@ An optional `hiew.xlt` version 5.40 adds display tables. With `--ini`, look
 beside that INI file. Otherwise look in the working directory and then beside
 the executable. XLT output bytes use the CP437 console mapping by default.
 On Windows, a console using CP866 selects the CP866 glyph mapping instead.
-F4 on an XLT entry selects an explicit native single-byte target code page;
-the `text.xlt_code_page` setting persists this choice. It changes the output
-glyph interpretation while retaining the independent XLT input and case maps.
+F4 CodePg is unavailable on an XLT entry, as in HIEW 8.63. The
+`text.xlt_code_page` setting selects an explicit native single-byte target
+code page instead. It changes the output glyph interpretation while retaining
+the independent XLT input and case maps. Help (F1) lists F4, F6, F8 and F9 in
+HIEW's six-row frame; Native and Detect follow them below.
 Invalid table files report an error when opening F8, with the built-in choices still
 available. The input and case maps are used by the Text [search](#search)
 dialog and by encoded character entry. The output maps are also available in

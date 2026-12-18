@@ -6036,6 +6036,82 @@ fn text_f8_matches_the_picker_cells_and_keeps_modal_mouse_input_scoped() {
 }
 
 #[test]
+fn table_chooser_keeps_codepg_off_an_xlt_table_and_opens_hiew_help() {
+    // Registered HIEW 8.63 (FK-45): CodePg stays unavailable on a table from
+    // hiew.xlt, and Help lists F4, F6, F8 and F9 in a 68x6 frame at 10,6
+    // (88x6 at 15,6 in 100x35). Native and Detect follow them.
+    let fixture = b"\x80Z\n\x80";
+    let mut xlt = vec![0; 16 + 784];
+    xlt[..9].copy_from_slice(b"HiewXlat\0");
+    xlt[14..16].copy_from_slice(&[5, 0x40]);
+    xlt[16..20].copy_from_slice(b"Demo");
+    for (value, byte) in xlt[32..288].iter_mut().enumerate() {
+        *byte = value as u8;
+    }
+    for (width, height, top) in [(80u16, 25u16, 10u16), (100, 35, 15)] {
+        let mut ui = ui(fixture);
+        ui.text
+            .encoding
+            .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
+                .unwrap()
+                .into()));
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        let original = screen(&mut ui, width, height);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Down);
+        let chooser = screen(&mut ui, width, height);
+        assert!(chooser.contains("Demo"), "{chooser}");
+        let bar = chooser.lines().last().unwrap();
+        assert!(bar.contains("4CodePg"), "{bar}");
+        let backend = TestBackend::new(width, height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        assert_eq!(
+            terminal.backend().buffer()[(26, height - 1)].fg,
+            Color::Gray,
+            "{bar}"
+        );
+        key(&mut ui, KeyCode::F(4));
+        assert!(!ui.has_input_caret());
+        assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_))));
+
+        key(&mut ui, KeyCode::F(1));
+        let help = screen(&mut ui, width, height);
+        let rows: Vec<&str> = help.lines().collect();
+        let right = 6 + (width - 12) - 1;
+        let at = |x: u16, y: u16| rows[usize::from(y)].chars().nth(usize::from(x)).unwrap();
+        assert_eq!(
+            (
+                at(6, top),
+                at(right, top),
+                at(6, top + 5),
+                at(right, top + 5)
+            ),
+            ('╔', '╗', '╚', '╝'),
+            "{help}"
+        );
+        for (row, slot) in ["F4", "F6", "F8", "F9"].into_iter().enumerate() {
+            assert!(rows[usize::from(top) + 1 + row].contains(slot), "{help}");
+        }
+        assert!(
+            !help.contains("Native") && !help.contains("Detect"),
+            "{help}"
+        );
+        key(&mut ui, KeyCode::End);
+        let scrolled = screen(&mut ui, width, height);
+        assert!(
+            scrolled.contains("Native") && scrolled.contains("Detect"),
+            "{scrolled}"
+        );
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, width, height), original);
+        assert_eq!(bytes(&mut ui), fixture);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn text_alt_f8_opens_the_same_table_as_f8() {
     let fixture = "AЖB\n".as_bytes();
     let mut plain = ui(fixture);
@@ -6419,13 +6495,15 @@ fn table_help_runs_available_functions_in_the_existing_rows() {
     }
     let original_picker = screen(&mut direct, 80, 25);
     key(&mut fallback, KeyCode::F(1));
-    key(&mut fallback, KeyCode::Down); // F2 Native precedes the legacy F4 row.
+    // HIEW's order: F4, F6, F8 and F9, then Native and Detect (FK-45).
     let blocked = screen(&mut fallback, 100, 25);
     assert!(blocked.contains("Code page is available for Unicode OEM"));
     assert!(blocked.contains("Alignment is available for UTF-16"));
     key(&mut fallback, KeyCode::Char(' '));
     assert_eq!(screen(&mut fallback, 100, 25), blocked);
-    key(&mut fallback, KeyCode::End);
+    for _ in 0..3 {
+        key(&mut fallback, KeyCode::Down);
+    }
     key(&mut fallback, KeyCode::Char(' '));
     key(&mut direct, KeyCode::F(9));
     assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
@@ -6437,13 +6515,11 @@ fn table_help_runs_available_functions_in_the_existing_rows() {
 
     key(&mut fallback, KeyCode::F(1));
     key(&mut fallback, KeyCode::Down);
-    key(&mut fallback, KeyCode::Down);
     assert!(screen(&mut fallback, 100, 25).contains("F6       - Odd"));
     key(&mut fallback, KeyCode::Char(' '));
     key(&mut direct, KeyCode::F(6));
     assert_eq!(screen(&mut fallback, 80, 25), screen(&mut direct, 80, 25));
     key(&mut fallback, KeyCode::F(1));
-    key(&mut fallback, KeyCode::Down);
     key(&mut fallback, KeyCode::Char(' '));
     key(&mut direct, KeyCode::F(4));
     for editor in [&mut direct, &mut fallback] {
@@ -16408,6 +16484,60 @@ fn held_layers_use_the_hiew_863_labels_and_toggle_states() {
 }
 
 #[test]
+fn held_pairs_in_edit_use_the_control_and_alt_layers() {
+    use KeyModifiers as Mod;
+
+    // Registered HIEW 8.63 (#920): in Hex and Decode edit, held Ctrl+Shift
+    // shows the Ctrl bar and Alt+Shift the Alt bar, and their function keys
+    // act as the single-modifier chords.
+    fn bar(ui: &mut Ui<MemorySource>, width: u16, height: u16) -> String {
+        screen(ui, width, height).lines().last().unwrap().to_owned()
+    }
+    let fixture = b"Line 00 abcdefgh\r\nLine 01 abcdefgh\r\n";
+    for (width, height) in [(80, 25), (100, 35)] {
+        for mode in [ViewMode::Hex, ViewMode::Code] {
+            let mut ui = ui(fixture);
+            ui.dispatch(Command::SetMode(mode));
+            key(&mut ui, KeyCode::F(3));
+            assert!(ui.editor.is_editing());
+            for (single, pair) in [
+                (Mod::CONTROL, Mod::CONTROL | Mod::SHIFT),
+                (Mod::ALT, Mod::ALT | Mod::SHIFT),
+            ] {
+                ui.update_held_modifiers(single, true);
+                let expected = bar(&mut ui, width, height);
+                ui.update_held_modifiers(pair, true);
+                assert_eq!(bar(&mut ui, width, height), expected, "{mode:?} {pair:?}");
+                ui.update_held_modifiers(Mod::NONE, false);
+            }
+
+            ui.update_held_modifiers(Mod::CONTROL | Mod::SHIFT, true);
+            ui.key(KeyEvent::new(KeyCode::F(8), Mod::CONTROL | Mod::SHIFT));
+            ui.update_held_modifiers(Mod::NONE, false);
+            assert!(
+                matches!(ui.dialog, Some(Dialog::BytePattern(_))),
+                "{mode:?}"
+            );
+            key(&mut ui, KeyCode::Esc);
+            assert!(ui.dialog.is_none() && ui.editor.is_editing());
+
+            ui.update_held_modifiers(Mod::ALT | Mod::SHIFT, true);
+            ui.key(KeyEvent::new(KeyCode::F(8), Mod::ALT | Mod::SHIFT));
+            ui.update_held_modifiers(Mod::NONE, false);
+            assert!(
+                matches!(ui.dialog, Some(Dialog::TextEncoding(_))),
+                "{mode:?}"
+            );
+            key(&mut ui, KeyCode::Esc);
+            assert!(ui.dialog.is_none() && ui.editor.is_editing());
+            assert_eq!(bytes(&mut ui), fixture);
+            key(&mut ui, KeyCode::Esc);
+            assert_unchanged(&mut ui, fixture);
+        }
+    }
+}
+
+#[test]
 fn open_search_shows_its_direction_and_area_in_the_title() {
     fn title(ui: &mut Ui<MemorySource>) -> String {
         screen(ui, 80, 25).lines().next().unwrap().to_owned()
@@ -16517,12 +16647,19 @@ fn shifted_alt_view_layer_advertises_alias_overrides() {
     key(&mut ui, KeyCode::Esc);
     ui.update_held_modifiers(Mod::NONE, false);
 
+    // The view alias does not apply in edit, where held Alt+Shift shows the
+    // Alt layer as HIEW 8.63 does (#920).
     key(&mut ui, KeyCode::F(3));
-    let plain_edit = screen(&mut ui, 100, 35);
+    ui.update_held_modifiers(Mod::ALT, true);
+    let alt_edit = screen(&mut ui, 100, 35);
     ui.update_held_modifiers(Mod::ALT | Mod::SHIFT, true);
     let shifted_edit = screen(&mut ui, 100, 35);
-    assert_eq!(shifted_edit.lines().last(), plain_edit.lines().last());
+    assert_eq!(shifted_edit.lines().last(), alt_edit.lines().last());
+    assert!(!shifted_edit.lines().last().unwrap().contains("8Alias"));
     ui.key(KeyEvent::new(KeyCode::F(8), Mod::ALT | Mod::SHIFT));
+    assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_))));
+    key(&mut ui, KeyCode::Esc);
+    ui.update_held_modifiers(Mod::NONE, false);
     assert!(ui.dialog.is_none());
     assert!(ui.editor.is_editing());
     assert!(!ui.editor.document().is_dirty());

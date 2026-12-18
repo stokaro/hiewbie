@@ -625,10 +625,12 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn document_modifier_layer(&self, modifiers: KeyModifiers) -> Option<Layer> {
-        let held_in_view = self.held_modifiers == modifiers && !self.editor.is_editing();
+        // HIEW 8.63 treats held Ctrl+Shift as Ctrl and Alt+Shift as Alt in
+        // view and edit alike, for the bar and for the function keys (#920).
+        let held = self.held_modifiers == modifiers;
         match modifiers {
-            CONTROL_SHIFT if held_in_view => Some(Layer::Control),
-            ALIAS_MODIFIERS if held_in_view => Some(Layer::Alt),
+            CONTROL_SHIFT if held => Some(Layer::Control),
+            ALIAS_MODIFIERS if held => Some(Layer::Alt),
             _ => Layer::from_modifiers(modifiers),
         }
     }

@@ -631,6 +631,9 @@ impl Help {
             // The observed CodeEdit panel shows 15 commands within 19 rows.
             // Additional commands scroll within that frame.
             HelpTopic::Edit(ViewMode::Code) => 19,
+            // HIEW 8.63 lists the four table chooser keys in a 68x6 frame
+            // (FK-45). Native and Detect follow them and scroll into view.
+            HelpTopic::TextTable => 8,
             _ => len as u16 + 4,
         };
         let height = preferred_height.min(area.height.saturating_sub(4));
@@ -883,20 +886,20 @@ const LOGICAL_SECTION: &[Entry] = &[
 ];
 
 const TEXT_TABLE: &[Entry] = &[
+    function("F4", "CodePg", "Edit the Unicode output code page"),
+    function("F6", "Even/Odd", "Set Unicode byte alignment"),
+    function("F8", "Next", "Apply the table after the current one"),
+    function("F9", "Table", "Inspect a single-byte table"),
     function(
         "F2",
         "Native",
         "Browse the searchable native encoding catalog",
     ),
-    function("F4", "CodePg", "Edit the Unicode output code page"),
-    function("F6", "Even/Odd", "Set Unicode byte alignment"),
     function(
         "F7",
         "Detect",
         "Detect the encoding of the marked block or file prefix",
     ),
-    function("F8", "Next", "Apply the table after the current one"),
-    function("F9", "Table", "Inspect a single-byte table"),
 ];
 
 const TEXT_ENCODING: &[Entry] = &[
