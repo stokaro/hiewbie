@@ -168,6 +168,7 @@ foreach ($length in $titleLengths) {
 # in a view quits HIEW, so a run ends inside the panel or the view.
 $plan += @(
     @{ name = 'search-typed-hex'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Text=Line 05,Enter' }
+    @{ name = 'search-hex-letter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Text=41 4,Text=Z,Text=q,Tab,Escape' }
     @{ name = 'search-history'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=Line 05,Enter,F7,PageDown,Down,Enter,Escape' }
     @{ name = 'search-history-empty'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,PageDown,Enter,Escape' }
     @{ name = 'search-esc-hex'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,F2,F4,Escape' }

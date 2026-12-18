@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "scenario": "Paired captures of the panels and dialogs that the function-key sweep opened without measuring their cells",
+  "requirements": [
+    "UI-002",
+    "UI-005",
+    "KEY-006"
+  ],
+  "issues": [
+    920
+  ],
+  "reference": "Registered HIEW 8.63 x64",
+  "verified_on": "2026-12-18",
+  "replay_script": "../../scripts/windows_screen_comparison.ps1",
+  "candidate_source_commit": "f6e895538883a2e0d10d27268aa27f7ad78d30cc",
+  "candidate_note": "f6e89553 is pull request 930 on main 392e6432. An earlier run at 80×25 used main e46a1ad0; it differed only in the byte chart and History shadows and the History row arrow, which 930 fixes.",
+  "environment": {
+    "host": "Windows Server Core, Hyper-V isolation",
+    "windows_build": 20348,
+    "candidate_target": "x86_64-pc-windows-msvc",
+    "terminal": "Raw ConPTY",
+    "input": "Win32 key down and key up records; Press= and Release= hold a modifier as separate records and add it to the following keys",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ]
+  },
+  "fixture": {
+    "lines-32.txt": "32 CRLF lines 'Line NN abcdefghijklmnopqrstuvwxyz 0123456789' for NN = 00..31",
+    "bytes-256.bin": "bytes 00h..FFh",
+    "jc16.bin": "72 02 90 90 72 FA followed by 58 bytes 90h",
+    "hiew.xlt": "generated: three identity tables named Generated one, two and three; placed next to both executables",
+    "settings": "HIEW: the distribution hiew8.ini with KbdFlush=Off; hiewbie: --profile hiew-8.63 --kbd-flush off"
+  },
+  "cells": "A window is the zero-based row, column, width and height of its double frame. A caret is column,row. Attributes are Windows console attributes in hexadecimal: 70h panel, 3Fh input field, 1Bh document, 03h dimmed document under a shadow, 78h close mark.",
+  "results": {
+    "bit_editor": {
+      "keys": "Hex edit, then F4, F5 or F6; Right, 1, F3, F2, End, Home, F9 and Esc",
+      "frame": {
+        "reference": {
+          "80x25": "11,15 50x3",
+          "100x35": "16,25 50x3"
+        },
+        "candidate": {
+          "80x25": "9,15 50x6",
+          "100x35": "14,25 50x6"
+        }
+      },
+      "title": {
+        "reference": "none",
+        "candidate": "Byte bits, Word bits or Dword bits"
+      },
+      "bits_row": {
+        "80x25": 12,
+        "100x35": 17,
+        "same": true
+      },
+      "first_bit_column": {
+        "80x25": {
+          "byte": 44,
+          "word": 35,
+          "dword": 17
+        },
+        "100x35": {
+          "byte": 54,
+          "word": 45,
+          "dword": 27
+        },
+        "same": true
+      },
+      "bits_attribute": {
+        "reference": "70h",
+        "candidate": "3Fh"
+      },
+      "after_bits": {
+        "reference": "space, ▌, space and the value in hexadecimal",
+        "candidate": "nothing; a separate line shows the width, byte order, value and bit number"
+      },
+      "footer": {
+        "same": "1Help 2Not 3Undo 9Update"
+      },
+      "keys_effect": "same caret on every key: Right and typed bits advance one cell, End and Home reach the last and first bit, F2 Not and F3 Undo advance, F9 applies and moves the Hex caret to the next byte, word or dword, Esc restores the edit caret",
+      "help": {
+        "reference": "8,6 68x9",
+        "candidate": "8,6 68x10",
+        "size": "80x25"
+      },
+      "held_modifiers": {
+        "reference": "every slot blank",
+        "candidate": "plain footer"
+      },
+      "decision": "FK-22, FK-46"
+    },
+    "value_field": {
+      "keys": "Hex edit, then Alt+F3 or Alt+F4; 1, 2, F9 and Esc",
+      "frame": {
+        "reference": {
+          "80x25": {
+            "dword": "11,32 15x3",
+            "qword": "11,27 26x3"
+          },
+          "100x35": {
+            "dword": "16,42 15x3",
+            "qword": "16,37 26x3"
+          }
+        },
+        "candidate": {
+          "80x25": "9,15 50x6",
+          "100x35": "14,25 50x6"
+        }
+      },
+      "input_cells": {
+        "80x25": {
+          "dword": "row 12, columns 34-44",
+          "qword": "row 12, columns 29-50"
+        },
+        "100x35": {
+          "dword": "row 17, columns 44-54",
+          "qword": "row 17, columns 39-60"
+        },
+        "attribute": "3Fh",
+        "same": true
+      },
+      "caret": {
+        "80x25": {
+          "open_dword": "42,12",
+          "open_qword": "45,12",
+          "after_1": "35,12 and 30,12"
+        },
+        "100x35": {
+          "open_dword": "52,17",
+          "open_qword": "55,17",
+          "after_1": "45,17 and 40,17"
+        },
+        "same": true
+      },
+      "footer": {
+        "reference": "every slot blank",
+        "candidate": "1Help 9Update"
+      },
+      "f9": {
+        "reference": "no change",
+        "candidate": "writes the value and moves the Hex caret to the next dword"
+      },
+      "decision": "FK-23"
+    },
+    "table_chooser": {
+      "keys": "Text F8, Down, every function-key chord",
+      "window": {
+        "80x25": "9,29 22x8",
+        "100x35": "14,39 22x8",
+        "same": true
+      },
+      "rows": "same tables in the same order and attributes",
+      "footer": {
+        "reference": "1Help 4CodePg 6Odd 8Next 9Table",
+        "candidate": "1Help 2Native 4CodePg 6Odd 7Detect 8Next 9Table"
+      },
+      "codepg_on_a_translation_table": {
+        "reference": "unavailable",
+        "candidate": "available"
+      },
+      "keys_effect": {
+        "F2": [
+          "none",
+          "window 2,4 72x20"
+        ],
+        "F7": [
+          "none",
+          "window 8,6 68x8"
+        ],
+        "F4 and F6 on As Is": [
+          "none",
+          "notice"
+        ],
+        "F1": [
+          "window 10,6 68x6",
+          "window 9,6 68x8"
+        ],
+        "F9": "the byte chart in both",
+        "F3 and every modified chord": "none in both"
+      },
+      "held_modifiers": {
+        "reference": "every slot blank",
+        "candidate": "plain footer"
+      },
+      "decision": "FK-45, FK-46"
+    },
+    "byte_chart": {
+      "keys": "Text F8, F9, Right, Down, Page Down, Esc, every function-key chord",
+      "window": {
+        "80x25": "3,13 54x19",
+        "100x35": "8,23 54x19",
+        "same": true
+      },
+      "cells": "same glyphs, color sample label and attributes after each move",
+      "shadow": {
+        "reference": "document glyphs kept at 03h",
+        "candidate_e46a1ad0": "0Bh",
+        "candidate": "03h"
+      },
+      "footer": {
+        "same": "1Help"
+      },
+      "held_modifiers": {
+        "reference": "every slot blank, including Help",
+        "candidate": "1Help"
+      },
+      "decision": "shadow fixed in pull request 930; held layers FK-46"
+    },
+    "history": {
+      "keys": "Ctrl+F12 to the second argument, Ctrl+Backspace, Tab, Tab, Esc",
+      "tab": "no visible change in either",
+      "shadow": {
+        "reference": "03h",
+        "candidate_e46a1ad0": "0Bh",
+        "candidate": "03h"
+      },
+      "long_row": {
+        "reference": "→ in the last cell of the row, then a space and the frame",
+        "candidate_e46a1ad0": "cut without a mark",
+        "candidate": "→ in the same cell"
+      },
+      "decision": "fixed in pull request 930; footers FK-35 and FK-36"
+    },
+    "search_after_escape": {
+      "keys": "F7, F2, F4, Esc in Hex and Text, and after an accepted query",
+      "title": {
+        "reference": "↑ and B",
+        "candidate": "↓ and F"
+      },
+      "decision": "FK-42; H07-01 accepts that Esc discards the direction"
+    },
+    "search_text_in_hex_field": {
+      "keys": "F7, then Line 05 typed with the caret in the Hex field, Enter; and F7, 41 4, Z, q, Tab",
+      "reference": "the typed text moves to the ASCII field, the title reads noCase, caret 20,11 at 80x25 and 30,16 at 100x35, Enter finds the text; after 41 4, Z completes the byte as 40 and q moves 41 4Zq to the ASCII field",
+      "candidate": "the characters stay in the Hex field and Enter reports an invalid pattern",
+      "decision": "FK-43"
+    },
+    "search_history": {
+      "keys": "F7, Tab, Line 05, Enter, F7, Page Down, Down, Enter; and F7, Page Down, Enter with no history",
+      "window": {
+        "reference": {
+          "80x25": "11,8 64x3, empty 12,8 64x2",
+          "100x35": "16,18 64x3, empty 17,18 64x2"
+        },
+        "candidate": {
+          "80x25": "11,25 30x3, nothing when empty",
+          "100x35": "16,35 30x3, nothing when empty"
+        }
+      },
+      "search_frame": {
+        "reference": "inside cleared",
+        "candidate": "fields kept"
+      },
+      "entry": {
+        "reference": "pattern only",
+        "candidate": "field name, then pattern"
+      },
+      "footer": {
+        "same": "every slot blank"
+      },
+      "recall": "Enter recalls the pattern with the caret at 20,11 (30,16) in both",
+      "decision": "FK-44"
+    },
+    "search_dialog": {
+      "window": {
+        "80x25": "10,4 71x5",
+        "100x35": "15,14 71x5",
+        "same": true
+      },
+      "hit_mark": {
+        "reference": "the selected byte only",
+        "candidate": "the whole match at 71h"
+      },
+      "decision": "existing difference, see docs/reference/hiew-8.63.md"
+    },
+    "license_panel": {
+      "keys": "hold Ctrl, hold Alt, F2, I, Enter, release Alt, release Ctrl",
+      "reference": {
+        "window": {
+          "80x25": "8,9 62x10",
+          "100x35": "13,19 62x10"
+        },
+        "shown": "only while Ctrl and Alt are held, in every state measured",
+        "footer": "every slot blank",
+        "F2": "no change",
+        "I": "hides the panel until the next key",
+        "release_alt": "hides the panel"
+      },
+      "candidate": {
+        "window": {
+          "80x25": "9,21 38x7",
+          "100x35": "14,31 38x7"
+        },
+        "shown": "in view and edit, not over another window, and kept after release",
+        "I": "File information 8,6 68x8 (13,16 68x8)",
+        "Esc": "closes"
+      },
+      "content": "not recorded: the reference panel shows registration data",
+      "decision": "FK-47"
+    },
+    "macro_list": {
+      "keys": "Ctrl+Minus, Down; Ctrl+Period, Right, Down, Ctrl+Period, Ctrl+Minus, Down",
+      "window": {
+        "reference": {
+          "80x25": "7,10 59x11",
+          "100x35": "12,20 59x11"
+        },
+        "candidate": {
+          "80x25": "6,7 66x13",
+          "100x35": "11,17 66x13"
+        }
+      },
+      "reference_rows": "nine slots, 0 to 8, under a column header",
+      "footer": {
+        "reference": "1Help 2From 0 4Delay 5Rename 8Unload 9Store 10Load; Alt layer 1Loop 2FailSr",
+        "candidate": "every slot blank"
+      },
+      "keys_effect": {
+        "F4": [
+          "window 11,23 34x3",
+          "none"
+        ],
+        "F5": [
+          "window 11,22 36x3",
+          "none"
+        ],
+        "F10": [
+          "window 11,7 66x3",
+          "none"
+        ],
+        "Alt+F1 and Alt+F2": [
+          "view",
+          "none"
+        ],
+        "F1": [
+          "window 6,6 68x13",
+          "window 7,6 68x11"
+        ]
+      },
+      "recording": {
+        "reference": "R in the title before the direction arrow",
+        "candidate": "RECORD in the title and a hint above the footer"
+      },
+      "decision": "FK-48, FK-49"
+    },
+    "decode_16_bit_72h": {
+      "keys": "/Oh=0, Enter, Down, Down",
+      "result": "same glyphs and attributes at both sizes: a16, jc with its branch arrows"
+    }
+  },
+  "not_measured": "The key that applies a HIEW value field; the HIEW rule for letters in the Search Hex field beyond the two cases above; the Arguments list and legacy name list shadows."
+}

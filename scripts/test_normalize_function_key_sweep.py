@@ -94,5 +94,34 @@ class CompareTests(unittest.TestCase):
         self.assertNotIn("Mark a block", json.dumps(result))
 
 
+class HeldPairTests(unittest.TestCase):
+    def test_a_held_pair_names_the_window_it_opens_without_its_text(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            base = screen({})
+            panel = screen({8: "   ╔══════╗", 9: "   ║secret║", 10: "   ╚══════╝"})
+            blank = " " + "".join(f"{n:>2}      " for n in range(1, 11)).strip()
+            for side, frames, layer in (
+                ("ref", {"baseline": base, "held-ctrl-alt": panel},
+                 {"footer": blank, "footer_attributes": attributes(set(range(1, 11))),
+                  "body_unchanged": False}),
+                ("cand", {"baseline": base, "held-ctrl-alt": base},
+                 {"footer": FOOTER, "footer_attributes": attributes(set()),
+                  "body_unchanged": True, "release_restores": False}),
+            ):
+                write_state(root / side, "hex", [], frames)
+                report = json.loads((root / side / "hex.json").read_text(encoding="utf-8"))
+                report["held_layers"]["ctrl+alt"] = layer
+                (root / side / "hex.json").write_text(json.dumps(report), encoding="utf-8")
+            result = compare([root / "ref"], [root / "cand"], ["hex"], 25)
+        footers = result["hex"]["footers"]
+        self.assertEqual(footers["reference"]["ctrl+alt"]["window"], "8,3 8x3")
+        self.assertEqual(footers["reference"]["ctrl+alt"]["disabled"], list(range(1, 11)))
+        self.assertNotIn("window", footers["candidate"]["ctrl+alt"])
+        self.assertFalse(footers["candidate"]["ctrl+alt"]["release_restores"])
+        self.assertNotIn("release_restores", footers["reference"]["ctrl+alt"])
+        self.assertNotIn("ctrl+shift", footers["reference"])
+        self.assertNotIn("secret", json.dumps(result))
+
 if __name__ == "__main__":
     unittest.main()

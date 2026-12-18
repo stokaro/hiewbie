@@ -3442,10 +3442,17 @@ Each chord starts the editor again in a new directory with a 32-line CRLF
 text file, a 256-byte file, a local INI with `KbdFlush=Off` and an empty
 hiewbie settings file. The states are Text, Hex and Decode view, Hex and Decode
 edit, both views with a completed block, Search, Goto, Files and History, plus
-two toggles: Text tabs and the Decode scan step. For each chord the report
-records exit, the changed rows and columns, the title, the footer with its
-attributes, the caret and the file bytes, and it records the footer of each
-held modifier. Then run
+two toggles: Text tabs and the Decode scan step. For #920 it also reaches the
+Text table chooser (`tables`), its byte chart (`chart`), the Hex bit editor
+(`bits`), the macro slot list (`macros`) and Search pattern history
+(`searchhistory`). Each workspace gets a generated `hiew.xlt`; copy it next
+to the HIEW executable so both editors list the same tables. For each chord
+the report records exit, the changed rows and columns, the title, the footer
+with its attributes, the caret and the file bytes. Before the chords, a
+separate session holds Shift, Ctrl and Alt and the pairs Ctrl+Alt,
+Ctrl+Shift and Alt+Shift, records each footer, whether the body changed and
+whether releasing the keys restored the frame, and starts the editor again
+when it did not. `-LayersOnly` records only these. Then run
 `python3 scripts/normalize_function_key_sweep.py --reference DIR --candidate DIR --rows 25 --state STATE`.
 It keeps the footer labels, the unavailable slots, and for each chord whether
 nothing changed, the editor exited, a notice appeared, or a window opened,
@@ -3463,6 +3470,24 @@ window shadow HIEW dims the document glyphs instead of clearing them. In
 32-bit Decode 72h reads `jc`. Hiewbie matches these
 after [#913](https://github.com/stokaro/hiewbie/pull/913); the other
 differences are [FK entries](../ux-deviations.md#fk-function-key-sweep).
+
+For #920 the screen comparison adds paired scenarios for the panels the sweep
+only located: Search typing, pattern history and cancellation, the bit editor
+and value fields, the table chooser and byte chart, held Ctrl+Alt, the macro
+slot list and recording, Tab in History and 72h in 16-bit Decode. The probe
+can hold two modifiers at once (`Press=Ctrl,Press=Alt`) and press Minus and
+Period. The [measured cells](../evidence/hiew-8.63-windows-paired-dialogs.json)
+at 80×25 and 100×35 show that the bit editor and value fields put their
+input cells and caret where hiewbie does, that F2, F3 and F9 in the bit
+editor and F3 and F9 in the table chooser act the same, and that the byte
+chart and 16-bit `jc` rows match cell for cell. HIEW dims the document under
+the byte chart and History shadows and marks a History path that does not fit
+with `→` in the last cell of its row; hiewbie matches these
+after [#930](https://github.com/stokaro/hiewbie/pull/930). HIEW shows its
+license panel only while Ctrl and Alt are held. After Esc, the Search title
+keeps the canceled direction and area. Letters typed in the Search Hex field
+move to the ASCII field. These and the other differences are FK-42 to FK-49
+in the [register](../ux-deviations.md#fk-42).
 
 For Windows Files timestamps, use a Windows guest with the desired host time
 zone. Run the independent comparison in UTC, Central Europe Standard Time,
