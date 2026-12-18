@@ -652,7 +652,12 @@ publication failures, resize during a gated replacement, and a subsequent
 shell command. On macOS it also injects read failure and EOF through libc.
 A slow-read case delays every `read` of the viewed file by 100 ms while five
 paging keys are queued. It requires the final Hex offset, at least the injected
-delay, and at most two file reads per key.
+delay, and at most two file reads per key. A reservation case refuses the
+entry exchange and holds the publishing link of a real F9, stops the editor
+there, and takes the Recovery offer for the empty path from the command line,
+Files and History. It lives here rather than in `pty_smoke.py` because only
+the injector can stop the shipped binary between setting the original aside
+and linking the edit.
 
 ## Select meaningful checks
 

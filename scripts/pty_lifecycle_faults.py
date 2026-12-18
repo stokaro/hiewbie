@@ -13,8 +13,8 @@ import sys
 import tempfile
 import time
 
-from pty_smoke import (ESC, F2, F3, F4, F5, F7, F9, F10, FIXTURE_BYTES, HEIGHT, PAGE_DOWN, UP, WIDTH,
-                       PtySession, SmokeFailure, fixture)
+from pty_smoke import (DOWN, ESC, F2, F3, F4, F5, F7, F9, F10, FIXTURE_BYTES, HEIGHT, HOME, PAGE_DOWN,
+                       PAGE_UP, UP, WIDTH, PtySession, SmokeFailure, fixture)
 
 
 def build_injector(root: Path) -> dict[str, str]:
@@ -182,6 +182,115 @@ def slow_viewport(binary: Path, directory: Path, environment: dict[str, str]) ->
     print(f"PASS: five queued keys applied in order over {reads} slow reads in {elapsed:.2f}s")
 
 
+def reserved_original_offer(binary: Path, directory: Path, environment: dict[str, str]) -> None:
+    """Stop a fallback F9 before its link, then take the Recovery offer from
+    the command line, Files and History (H05-03, EDIT-016, EDIT-017)."""
+    directory.mkdir()
+    source = directory / "lifecycle.bin"
+    other = directory / "other.bin"
+    source.write_bytes(FIXTURE_BYTES)
+    other.write_bytes(b"other bytes")
+    original = source.stat().st_ino
+    staged = b"N" + FIXTURE_BYTES[1:]
+    reserved = sorted([".hiewbie-recovery-*", ".hiewbie-reserve-*", ".hiewbie-reserve-*/original",
+                       ".hiewbie-reserve-*/ready", ".hiewbie-save-*", "other.bin"])
+    restored = sorted([".hiewbie-recovery-*", ".hiewbie-save-*", "lifecycle.bin", "other.bin"])
+    cleared = ["lifecycle.bin", "other.bin"]
+
+    def entries() -> list[str]:
+        names = []
+        for entry in directory.iterdir():
+            name = entry.name
+            if name.startswith(".hiewbie-reserve-"):
+                names.extend(f".hiewbie-reserve-*/{inner.name}" for inner in entry.iterdir())
+            for prefix in (".hiewbie-recovery-", ".hiewbie-reserve-", ".hiewbie-save-"):
+                if name.startswith(prefix):
+                    name = prefix + "*"
+            names.append(name)
+        return sorted(names)
+
+    def expect_entries(expected: list[str], step: str) -> None:
+        if entries() != expected:
+            raise SmokeFailure(f"{step}: unexpected entries {entries()}")
+
+    def expect_restored(step: str) -> None:
+        expect_entries(restored, step)
+        if source.read_bytes() != FIXTURE_BYTES or source.stat().st_ino != original:
+            raise SmokeFailure(f"{step}: the original file is not back at its path")
+
+    def clear_recovery() -> None:
+        result = subprocess.run([str(binary), "--clear-recovery", "--", source.name], cwd=directory,
+                                capture_output=True, timeout=10)
+        if result.returncode != 0 or b"Recovery record cleared" not in result.stdout:
+            raise SmokeFailure(f"--clear-recovery failed: {result.stderr[-400:]!r}")
+        expect_entries(cleared, "Clear after the restore")
+
+    def stop_before_link() -> None:
+        markers = [directory / ".no-exchange", directory / ".pause-link"]
+        for marker in markers:
+            marker.touch()
+        try:
+            with PtySession(binary, source, "stop a fallback F9 before its link",
+                            editor_environment=environment) as session:
+                session.send(F3 + b"4E", "Edit the first byte")
+                session.steps.append("Start F9 without an exchange")
+                if os.write(session.master, F9) != len(F9):
+                    session.fail("incomplete F9 write to the PTY")
+                wait_for_marker(session, directory / ".linking", present=True)
+                session.crash_editor()
+        finally:
+            for marker in [*markers, directory / ".linking"]:
+                marker.unlink(missing_ok=True)
+        expect_entries(reserved, "Stop before the link")
+        reservation = next(directory.glob(".hiewbie-reserve-*"))
+        if (reservation / "original").read_bytes() != FIXTURE_BYTES or (reservation / "ready").read_bytes() != staged:
+            raise SmokeFailure("the stopped save left other bytes in its reservation")
+
+    with PtySession(binary, other, "Recovery offer from Files and History", session_seconds=60) as lists:
+        lists.send(F9, "Open Files", expect_output=b">UP---DIR<")
+        lists.send(F10 + PAGE_UP + source.name.encode() + b"\r" + HOME + DOWN, "Select lifecycle.bin")
+        stop_before_link()
+
+        # The command line, from #903: Esc exits and names the reservation.
+        with PtySession(binary, source, "Recovery offer at startup") as startup:
+            startup.wait_for_screen("Y moves it back | Esc cancels", "the startup offer was not shown")
+            startup.send(ESC, "Keep the original reserved", expect_exit=True)
+            startup.finish(1)
+            if b"The original file is still in" not in startup.output:
+                startup.fail("the startup refusal did not name the reservation")
+        expect_entries(reserved, "Esc at startup")
+
+        lists.send(b"\r", "Open the emptied Files entry", expect_output=b"Recovery")
+        lists.wait_for_screen("lifecycle.bin is missing.", "Files did not name the missing file")
+        lists.send(ESC, "Keep the original reserved", expect_output=b".hiewbie-reserve-")
+        lists.wait_for_screen("lifecycle.bin is missing. The original file is still in",
+                              "Files did not report the reservation")
+        expect_entries(reserved, "Esc in Files")
+        lists.send(ESC, "Dismiss the message")
+        lists.send(b"\r", "Open the entry again", expect_output=b"Recovery")
+        lists.send(b"y", "Move the original back", expect_output=b"Original file moved back")
+        expect_restored("Y in Files")
+        clear_recovery()
+
+        lists.send(b"\t", "Return to other.bin", expect_output=b"other.bin")
+        stop_before_link()
+        lists.send(b"\x08", "Open History", expect_output=b"Mode  Offset")
+        lists.send(HOME, "Select lifecycle.bin")
+        lists.send(b"\r", "Open the emptied visit", expect_output=b"Recovery")
+        lists.send(b"n", "Keep the original reserved", expect_output=b".hiewbie-reserve-")
+        expect_entries(reserved, "N in History")
+        lists.send(ESC, "Dismiss the message")
+        lists.send(b"\r", "Open the visit again", expect_output=b"Recovery")
+        lists.send(b"y", "Move the original back", expect_output=b"Original file moved back")
+        expect_restored("Y in History")
+        lists.send(F10, "Exit the restored file", expect_exit=True)
+        lists.finish(0)
+    clear_recovery()
+    if source.read_bytes() != FIXTURE_BYTES or other.read_bytes() != b"other bytes":
+        raise SmokeFailure("the offer changed the bytes of a file")
+    print("PASS: a fallback F9 stopped before its link is offered back from the command line, Files and History")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, type=Path)
@@ -199,6 +308,7 @@ def main() -> int:
             slow_save(binary, root / "resize", environment, fail_render=False)
             slow_save(binary, root / "worker-render-error", environment, fail_render=True)
             slow_viewport(binary, root / "slow-viewport", environment)
+            reserved_original_offer(binary, root / "reserved-original", environment)
     except (OSError, SmokeFailure, subprocess.SubprocessError) as error:
         print(f"PTY lifecycle test failed: {error}", file=sys.stderr)
         return 1

@@ -76,29 +76,62 @@ HOOK(ssize_t, writev, (int fd, const struct iovec *iov, int count)) {
     return ORIGINAL(writev)(fd, iov, count);
 }
 
+static int names_fixture(const char *path) {
+    const char *slash = strrchr(path, '/');
+    return strcmp(slash ? slash + 1 : path, "lifecycle.bin") == 0;
+}
+
+/* Hold the calling thread while `pause` exists, after creating `reached` so
+ * the supervisor knows where it stopped. Returns 1 to proceed, or -1. */
+static int hold_while(const char *pause, const char *reached) {
+    int marker = open(reached, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (marker == -1) return -1;
+    close(marker);
+    for (int attempt = 0; attempt < 500; ++attempt) {
+        if (access(pause, F_OK) != 0) return 1;
+        nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL);
+    }
+    errno = ETIMEDOUT;
+    return -1;
+}
+
+/* While .no-exchange exists, the filesystem cannot exchange lifecycle.bin,
+ * so F9 takes the fallback publication through a reservation. */
+static int exchange_refused(const char *to) {
+    if (!names_fixture(to) || access(".no-exchange", F_OK) != 0) return 0;
+    errno = EINVAL;
+    return 1;
+}
+
 /* Fail or hold the publication of lifecycle.bin. Returns 1 to proceed with the
  * original call and -1 with errno set to refuse it. Publication is a rename
  * or, where the filesystem supports it, an exchange of the two entries. */
 static int replacement_fault(const char *to) {
-    const char *slash = strrchr(to, '/');
-    const char *name = slash ? slash + 1 : to;
-    if (strcmp(name, "lifecycle.bin") != 0) return 1;
+    if (!names_fixture(to)) return 1;
     if (unlink(".fail-replacement") == 0) {
         errno = ENOSPC;
         return -1;
     }
-    if (access(".pause-replacement", F_OK) == 0) {
-        int marker = open(".replacing", O_WRONLY | O_CREAT | O_EXCL, 0600);
-        if (marker == -1) return -1;
-        close(marker);
-        for (int attempt = 0; attempt < 500; ++attempt) {
-            if (access(".pause-replacement", F_OK) != 0) return 1;
-            nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL);
-        }
-        errno = ETIMEDOUT;
-        return -1;
-    }
+    if (access(".pause-replacement", F_OK) == 0) return hold_while(".pause-replacement", ".replacing");
     return 1;
+}
+
+/* While .pause-link exists, hold the link that publishes lifecycle.bin.
+ * The fallback has then moved the original into its reservation, so the
+ * supervisor can stop the editor where the path is empty. */
+static int link_fault(const char *to) {
+    if (!names_fixture(to) || access(".pause-link", F_OK) != 0) return 1;
+    return hold_while(".pause-link", ".linking");
+}
+
+HOOK(int, link, (const char *from, const char *to)) {
+    if (link_fault(to) == -1) return -1;
+    return ORIGINAL(link)(from, to);
+}
+
+HOOK(int, linkat, (int from_dir, const char *from, int to_dir, const char *to, int flags)) {
+    if (link_fault(to) == -1) return -1;
+    return ORIGINAL(linkat)(from_dir, from, to_dir, to, flags);
 }
 
 HOOK(int, rename, (const char *from, const char *to)) {
@@ -108,11 +141,16 @@ HOOK(int, rename, (const char *from, const char *to)) {
 
 #ifdef __APPLE__
 HOOK(int, renamex_np, (const char *from, const char *to, unsigned int flags)) {
+    if ((flags & RENAME_SWAP) && exchange_refused(to)) return -1;
     if (replacement_fault(to) == -1) return -1;
     return ORIGINAL(renamex_np)(from, to, flags);
 }
 #else
+#ifndef RENAME_EXCHANGE
+#define RENAME_EXCHANGE (1 << 1)
+#endif
 HOOK(int, renameat2, (int from_dir, const char *from, int to_dir, const char *to, unsigned int flags)) {
+    if ((flags & RENAME_EXCHANGE) && exchange_refused(to)) return -1;
     if (replacement_fault(to) == -1) return -1;
     return ORIGINAL(renameat2)(from_dir, from, to_dir, to, flags);
 }
@@ -124,4 +162,6 @@ INTERPOSE(write);
 INTERPOSE(writev);
 INTERPOSE(rename);
 INTERPOSE(renamex_np);
+INTERPOSE(link);
+INTERPOSE(linkat);
 #endif
