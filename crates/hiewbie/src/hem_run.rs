@@ -1218,15 +1218,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn canceling_a_loading_session_stops_the_child_without_waiting_for_it() {
-        use std::os::unix::fs::PermissionsExt;
-
         let directory = tempfile::tempdir().unwrap();
         let helper = directory.path().join("slow-helper");
         let module = directory.path().join("module.hem");
-        std::fs::write(&helper, "#!/bin/sh\nexec sleep 60\n").unwrap();
-        let mut permissions = std::fs::metadata(&helper).unwrap().permissions();
-        permissions.set_mode(0o700);
-        std::fs::set_permissions(&helper, permissions).unwrap();
+        crate::test_script::write_script(&helper, "#!/bin/sh\nexec sleep 60\n");
         std::fs::write(&module, b"fixture").unwrap();
 
         let loading =
