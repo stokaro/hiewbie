@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "scenario": "Physical keyboard chords in Windows Terminal",
+  "issues": [
+    885
+  ],
+  "requirements": [
+    "UI-002",
+    "UI-005",
+    "KEY-006",
+    "TEST-011"
+  ],
+  "observed": "2026-12-18",
+  "candidate": {
+    "source_commit": "96f22686c514fe53f240cf4f95fb43db2d34970b",
+    "merged_as": "eec8ebf5 (#872)",
+    "build": "release package hiewbie-0.1.0-x86_64-pc-windows-msvc.zip from CI run 50029282936",
+    "binary_sha256": "b7d8af2d1c6fd4a73fb7e65bcc4781cbbff9e4b8f834d82295fd01a208954737",
+    "relation_to_macos_candidate": "crates/ differs from 4b54accb only in crates/hiewbie/src/terminal/hem.rs, the HEM loader"
+  },
+  "host": {
+    "system": "Windows 10 IoT Enterprise LTSC 2021 21H2, build 19044.7943",
+    "machine": "x64",
+    "account": "standard user in a Remote Desktop session"
+  },
+  "terminal": {
+    "application": "Windows Terminal 1.25.3131.0, portable package; it reports 1.25.261109001",
+    "size": [
+      80,
+      25
+    ],
+    "shell": "Windows PowerShell 5.1",
+    "package": {
+      "file": "Microsoft.WindowsTerminal_1.25.3131.0_x64.zip",
+      "source": "https://github.com/microsoft/terminal/releases/tag/v1.25.3131.0",
+      "sha256": "273d6f1502eca1b5bd95c43f5d4d7ec72cc503df340102f8659717e5bead3437"
+    }
+  },
+  "fixture": {
+    "bytes": 4096,
+    "content": "byte i is i mod 256",
+    "sha256": "c8f5d0341d54d951a71b136e6e2afcb14d11ed8489a7ae126a8fee0df6ecf193"
+  },
+  "procedure": [
+    "A guide script copied the candidate, wrote a fresh fixture and started hiewbie --mode hex on it in a new Windows Terminal window.",
+    "The owner pressed each chord on a Mac keyboard connected through the Remote Desktop session; Windows received the keys from the session, not from SendInput.",
+    "The guide named one step at a time, took a screenshot after it and recorded the owner's verdict. The screenshots stay outside the repository.",
+    "Two editor windows were open by the end. The exit step closed the one in use; the other stayed open.",
+    "Bytes on disk were read after the session."
+  ],
+  "observations": [
+    {
+      "chord": "F2",
+      "result": "PutBlk explains that a block must be marked first"
+    },
+    {
+      "chord": "F3, 4, 1, Left, F3, Escape",
+      "result": "byte 0 becomes 41 and the cursor moves to byte 1; F3 restores 00 and Escape leaves edit"
+    },
+    {
+      "chord": "Shift held alone",
+      "result": "the footer shows the Shift layer while held and the plain layer after release"
+    },
+    {
+      "chord": "Ctrl held alone",
+      "result": "the footer shows 1OpSize 2GetBlk 3Replce 4ReRead 5Base 7Other 9FilArg 10SavSta while held; the owner saw the plain layer return on release"
+    },
+    {
+      "chord": "Alt held alone",
+      "result": "the footer shows 1Global 2FilBlk 3CryBlk 4ReLoad 6String 7Direct 8Table 10Leave while held; the owner saw the plain layer return on release"
+    },
+    {
+      "chord": "Shift+F7",
+      "result": "NextSr reports that there is no previous search"
+    },
+    {
+      "chord": "Ctrl+F5, Ctrl held, Escape",
+      "result": "Base opens; Ctrl held in Base shows its layer and release restores it; Escape closes Base"
+    },
+    {
+      "chord": "Alt+F8, Escape",
+      "result": "Select table opens with As Is, Unicode OEM and Utf-8; Escape closes it"
+    },
+    {
+      "chord": "F11",
+      "result": "not observed: macOS keeps F11 before the Remote Desktop client"
+    },
+    {
+      "chord": "focus lost with Ctrl held",
+      "result": "not observed: Ctrl with a click is a secondary click on the Mac and did not move the focus; the next Enter reached hiewbie and switched Hex to Decode. The owner removed this case from #885 on 2026-12-18."
+    },
+    {
+      "chord": "click on the title bar, then Right",
+      "result": "the footer is plain and Right moves one byte"
+    },
+    {
+      "chord": "F3, 4, 1, F9, Y",
+      "result": "F9 shows the EDIT-018 warning that a standard user cannot verify the audit policy; Y replaces the file"
+    },
+    {
+      "chord": "F10, then dir and Enter",
+      "result": "hiewbie exits to the PowerShell prompt; the next command runs with a visible cursor and no stray characters"
+    }
+  ],
+  "intercepted_by_terminal_or_system": [],
+  "saved_file": {
+    "bytes": 4096,
+    "first_bytes": "00 41 02 03"
+  },
+  "limits": [
+    "The Ctrl and Alt release results come from the owner's observation. The guide's screenshot two seconds after the release signal still shows the layer, so it does not fix the release time.",
+    "The first attempt drew without colors because the automation service that started the guide had set NO_COLOR, which the terminal library honors. The recorded run removed the variable."
+  ]
+}
