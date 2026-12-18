@@ -667,8 +667,8 @@ Press Ctrl+Period to record a macro. HIEW shows `R` in the
 title before the direction arrow and nothing else. Hiewbie shows `RECORD` in
 the title and a hint on the row above the footer while recording, and
 another hint with the number of recorded commands when recording stops.
-While a macro plays, HIEW shows the slot digit in the same cell; hiewbie now
-shows `0` there, because it keeps one macro.
+While a macro plays, HIEW shows the slot digit in the same cell, and so does
+hiewbie now.
 
 ### FK-50
 

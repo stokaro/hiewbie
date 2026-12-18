@@ -10,7 +10,7 @@ use ratatui::widgets::Paragraph;
 
 use super::mouse::PercentBarAction;
 use super::text_encoding::{HexTable, utf8_hex_glyphs};
-use super::{Dialog, EntryColumn, FileAccess, Ui, UiAction, macros, render};
+use super::{Dialog, EntryColumn, FileAccess, Ui, UiAction, render};
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
 const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -605,10 +605,10 @@ impl<S: ByteSource> Ui<S> {
             // recording and for the slot digit on green while a macro plays.
             let mark = if recording {
                 Some(('R', Color::LightRed))
-            } else if self.macro_replay.is_some() {
-                Some((macros::RECORDED_MACRO_SLOT, Color::Green))
             } else {
-                None
+                self.macro_replay
+                    .as_ref()
+                    .map(|replay| (replay.slot_digit(), Color::Green))
             };
             if let Some((mark, background)) = mark
                 && start > area.x

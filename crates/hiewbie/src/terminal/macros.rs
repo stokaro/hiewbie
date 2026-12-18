@@ -278,19 +278,27 @@ impl MacroPanel {
     }
 }
 
-/// Hiewbie keeps one macro. While it plays, the title shows it as HIEW's
-/// slot 0.
-pub(super) const RECORDED_MACRO_SLOT: char = '0';
-
 pub(super) struct Replay {
     playback: ScriptPlayback,
     startup: bool,
+    /// The slot that plays; a startup recording plays as slot 0.
+    slot: usize,
     commands: Vec<Command>,
     options: PlaybackOptions,
     /// When the next command may run.
     due: Option<Instant>,
     /// Commands run in the passes before the current one.
     earlier: usize,
+}
+
+impl Replay {
+    /// HIEW 8.63 shows this digit in the title while the slot plays.
+    pub(super) fn slot_digit(&self) -> char {
+        u32::try_from(self.slot)
+            .ok()
+            .and_then(|slot| char::from_digit(slot, 10))
+            .unwrap_or('?')
+    }
 }
 
 enum Progress {
@@ -745,7 +753,7 @@ impl<S: ByteSource> Ui<S> {
         let Some(script) = startup else {
             return self.play_slot(0);
         };
-        self.begin_replay(&script, PlaybackOptions::default(), true)?;
+        self.begin_replay(&script, PlaybackOptions::default(), true, 0)?;
         let name = script.name().unwrap_or_default().to_owned();
         self.macros.load(0, script, name);
         Ok(())
@@ -756,7 +764,7 @@ impl<S: ByteSource> Ui<S> {
         let slot = self.macros.get(index);
         let (script, options) = (slot.script.clone(), slot.options);
         let script = self.check_macro_play(script.as_ref())?;
-        self.begin_replay(script, options, false)
+        self.begin_replay(script, options, false, index)
     }
 
     fn begin_replay(
@@ -764,6 +772,7 @@ impl<S: ByteSource> Ui<S> {
         script: &CommandScript,
         options: PlaybackOptions,
         startup: bool,
+        slot: usize,
     ) -> Result<(), String> {
         self.check_macro_play(Some(script))?;
         let commands = script.prepare()?;
@@ -777,6 +786,7 @@ impl<S: ByteSource> Ui<S> {
         self.macro_replay = Some(Replay {
             playback: ScriptPlayback::new(commands.clone()),
             startup,
+            slot,
             commands,
             options,
             due: None,

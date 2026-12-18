@@ -311,5 +311,14 @@ fn fk_49_recording_and_playback_mark_the_title_before_the_arrow() {
             ui.advance_macro();
         }
         assert_eq!(mark(&mut ui).0, " ");
+        // Another slot shows its own digit.
+        let script = ui.macros.get(0).script.clone().unwrap();
+        ui.macros.load(3, script, "Three".into());
+        ui.play_slot(3).unwrap();
+        assert_eq!(mark(&mut ui), ("3".into(), Color::White, Color::Green));
+        while ui.macro_replay.is_some() {
+            ui.advance_macro();
+        }
+        assert_eq!(mark(&mut ui).0, " ");
     }
 }
