@@ -425,6 +425,139 @@ fn arm_and_thumb_rows_take_hiew_spelling_and_colors() {
     assert_unchanged(&mut ui, &image);
 }
 
+#[test]
+fn ctrl_f1_visits_each_width_and_returns_to_automatic_like_hiew() {
+    // HIEW 8.63 Ctrl+F1 in Decode selects the next width of the current
+    // instruction set: x86 16, 32 and 64, ARM 16 (Thumb) and 32 (ARM).
+    // After each width once, the automatic width returns. Shift+F1 keeps
+    // the width and restarts the count; a chosen 64 becomes ARM at 32.
+    let pe32 = |label: &str| format!("{label:>3} PE .00400000");
+    let pe64 = |label: &str| format!("{label:>3} PE+.00000001`40000000");
+    let thumb = Some(DecodeMode::Thumb);
+    let arm = Some(DecodeMode::Arm);
+    let (x16, x32, x64) = (
+        Some(DecodeMode::X86_16),
+        Some(DecodeMode::X86_32),
+        Some(DecodeMode::X86_64),
+    );
+    // (bits, machine, keys after Enter, (title label, override, first opcode bytes) after each key)
+    type Step<'a> = (&'a str, &'a str, Option<DecodeMode>, &'a str);
+    let ctrl = "Ctrl+F1";
+    let shift = "Shift+F1";
+    let cases: [(u8, u16, Vec<Step>); 5] = [
+        // An ARM image: 16, 32, automatic; then x86 at the same width.
+        (
+            32,
+            0x01c0,
+            vec![
+                (ctrl, "16", thumb, "4D5A "),
+                (ctrl, "32", arm, "4D5A0000 "),
+                (ctrl, "a32", None, "4D5A0000 "),
+                (shift, "a32", x32, "4D "),
+                (ctrl, "64", x64, "4D5A "),
+            ],
+        ),
+        // An x86 image: 64, 16, 32, automatic.
+        (
+            32,
+            0x014c,
+            vec![
+                (ctrl, "64", x64, "4D5A "),
+                (ctrl, "16", x16, "4D "),
+                (ctrl, "32", x32, "4D "),
+                (ctrl, "a32", None, "4D "),
+                (ctrl, "64", x64, "4D5A "),
+            ],
+        ),
+        // Shift+F1 after a chosen width restarts the count at that width.
+        (
+            32,
+            0x01c0,
+            vec![
+                (ctrl, "16", thumb, "4D5A "),
+                (shift, "16", x16, "4D "),
+                (ctrl, "32", x32, "4D "),
+                (ctrl, "64", x64, "4D5A "),
+                (ctrl, "16", x16, "4D "),
+                (ctrl, "a32", x32, "4D "),
+            ],
+        ),
+        // A chosen x86 64 switches to ARM at 32.
+        (
+            32,
+            0x014c,
+            vec![
+                (ctrl, "64", x64, "4D5A "),
+                (shift, "32", arm, "4D5A0000 "),
+                (ctrl, "16", thumb, "4D5A "),
+                (ctrl, "32", arm, "4D5A0000 "),
+                (ctrl, "a32", arm, "4D5A0000 "),
+                (shift, "a32", None, "4D "),
+            ],
+        ),
+        // ARM has no 64-bit width: automatic 64 is Thumb, then 16, 32, back.
+        (
+            64,
+            0x8664,
+            vec![
+                (shift, "a64", thumb, "4D5A "),
+                (ctrl, "16", thumb, "4D5A "),
+                (ctrl, "32", arm, "4D5A0000 "),
+                (ctrl, "a64", thumb, "4D5A "),
+                (shift, "a64", None, "4D5A "),
+            ],
+        ),
+    ];
+    for (bits, machine, steps) in cases {
+        let image = fixture::image(bits, machine);
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = ui(&image);
+            key(&mut ui, KeyCode::Enter);
+            for (index, (press, label, mode, opcode)) in steps.iter().enumerate() {
+                let modifiers = if *press == ctrl {
+                    KeyModifiers::CONTROL
+                } else {
+                    KeyModifiers::SHIFT
+                };
+                ui.key(KeyEvent::new(KeyCode::F(1), modifiers));
+                assert!(ui.dialog.is_none(), "{machine:X} {index}");
+                assert_eq!(
+                    ui.editor.decode_mode_override(),
+                    *mode,
+                    "{machine:X} {index} {width}"
+                );
+                let rows = decode_rows(&mut ui, width, height);
+                let title = if bits == 64 { pe64(label) } else { pe32(label) };
+                assert_eq!(
+                    rows[0],
+                    format!("{title:>26}"),
+                    "{machine:X} {index} {width}"
+                );
+                // The first row starts at the image base.
+                assert!(
+                    rows[1].contains(&format!("00000: {opcode}")),
+                    "{machine:X} {index} {width}: {}",
+                    rows[1]
+                );
+            }
+            assert_unchanged(&mut ui, &image);
+        }
+    }
+
+    // Ctrl+F1 outside Decode and for other decoders changes nothing.
+    let image = fixture::image(32, 0x01c0);
+    let mut ui = ui(&image);
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::CONTROL));
+    assert_eq!(ui.editor.decode_mode_override(), None);
+    key(&mut ui, KeyCode::Enter);
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .unwrap();
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::CONTROL));
+    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::Nes2a03));
+    assert_unchanged(&mut ui, &image);
+}
+
 /// The console attribute byte of a cell: background in the high nibble.
 fn attribute(cell: &ratatui::buffer::Cell) -> u8 {
     let nibble = |color: Color, default: u8| match color {

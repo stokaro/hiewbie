@@ -69,8 +69,8 @@ effect. See [commands.md](../commands.md) for the actual inventory.
   F7 Import, and F9 Export. Header commands depend on the active format and
   selected slice. [Analysis contexts](../commands.md#analysis-contexts)
 - Ctrl+A opens architecture/endian/raw-base settings. Shift+F1 switches Code
-  between x86 and ARM at the same width. Ctrl+F1/Ctrl+B cycles x86 bitness
-  in Code. Outside edit mode, Code branch numbers follow
+  between x86 and ARM at the same width. Ctrl+F1/Ctrl+B cycles the x86 or
+  ARM width and then returns to the automatic one in Code. Outside edit mode, Code branch numbers follow
   direct targets, Backspace returns, and `/` resynchronizes at the selected byte.
 - Esc cancels a search or dialog before discarding an edit, then exits from
   view. Search accepts exact bytes, nibble wildcards, selected character
