@@ -1594,13 +1594,14 @@ try {
         Send-Key F1; Send-Key OemPeriod 46
         Expect-Screen 'Recorded 2 commands'
         Send-Key F1; Send-Key OemMinus 45
-        Expect-Screen '2 commands ready'
-        Send-Key S 115
+        Expect-Screen '*0 .S    2'
+        Send-Key F9
+        Expect-Screen 'Store macro to file'
         [PromptConsole]::Clipboard('asm-record.json')
         Send-Key V 22 $control
         Expect-Screen 'asm-record.json'
         Send-Key Enter 13
-        Expect-Screen '2 commands ready' 'asm-record.json'
+        Expect-Screen ' 0 .S    2        400 asm-record.json' 'Store macro to file'
         Send-Key Escape 27
         Send-Key Escape 27
         Expect-Screen 'B801020304' 'EDITMODE'
