@@ -3257,9 +3257,9 @@ the row above the footer. HIEW names toggles by the state they select: Text
 Ctrl+F6 reads `TabOff`, then `TabOn`, and Decode Alt+F9 reads `1byte`, then
 `Comand`. While Search is open, F2 and F4 change the direction arrow and the
 area letter in its title at once. Shift+F7 with no earlier query opens
-Search. Global is unavailable on a file without virtual addresses. Window
-shadows keep the document glyphs; HIEW clears two columns right of a frame
-and one row below it. In 32-bit Decode 72h reads `jc`. Hiewbie matches these
+Search. Global is unavailable on a file without virtual addresses. Under a
+window shadow HIEW dims the document glyphs instead of clearing them. In
+32-bit Decode 72h reads `jc`. Hiewbie matches these
 after [#913](https://github.com/stokaro/hiewbie/pull/913); the other
 differences are [FK entries](../ux-deviations.md#fk-function-key-sweep).
 
