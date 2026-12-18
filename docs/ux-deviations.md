@@ -571,7 +571,7 @@ number of slots differs only here.
 
 ### FK-42
 
-FK-42 to FK-49 come from the [#920 paired captures](evidence/hiew-8.63-windows-paired-dialogs.json)
+FK-42 to FK-51 come from the [#920 paired captures](evidence/hiew-8.63-windows-paired-dialogs.json)
 and the repeated sweep, at 80×25 like the entries above.
 
 **Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Open Search, press F2 and F4, then Esc. HIEW keeps the canceled
@@ -588,9 +588,11 @@ tracks the change. Open Search in Hex and type `Line 05` while the caret is in t
 Hex field. HIEW moves the typed text to the ASCII field, switches the title
 to `noCase`, puts the caret at the end of the ASCII text (20,11) and finds
 the text on Enter. Hiewbie keeps `Li ne 05` in the Hex field and Enter
-reports an invalid pattern. After `41 4`, HIEW takes `Z` as a nibble and
-shows `41 40`, and only the next letter, `q`, moves `41 4Zq` to the ASCII
-field. The rule HIEW applies is not known beyond these two cases.
+reports an invalid pattern. Later captures settled the rule: HIEW shows hex
+digits and `?` as nibbles and counts every other character, the space
+included, without showing it. The third counted character since the field
+was last empty moves everything typed since then to the ASCII field. So
+`41 4Zq` moves on `q`, `gh` shows nothing and `ghi` moves.
 
 ### FK-44
 
@@ -653,6 +655,27 @@ Press Ctrl+Period to record a macro. HIEW shows `R` in the
 title before the direction arrow and nothing else. Hiewbie shows `RECORD` in
 the title and a hint on the row above the footer while recording, and
 another hint with the number of recorded commands when recording stops.
+
+### FK-50
+
+**Pending.** Open Search in Hex and type `123` in the Hex field, then press
+Backspace. HIEW deletes the whole byte before the byte that holds the caret,
+leaves `30` and moves the caret to the start of the field; after `12` it
+empties the field, and in the first byte, after `1`, it changes nothing.
+Backspace also lowers HIEW's count of held-back characters from
+[FK-43](#fk-43). Hiewbie deletes the digit before the caret: `123` becomes
+`12`, `12` becomes `10` and `1` empties the field. Hiewbie's Backspace edits
+the digit the user just typed; HIEW's can remove a byte typed earlier.
+
+### FK-51
+
+**Pending.** Open Search in Hex and type `1`, `2` or `abcAF` in the Hex
+field. HIEW previews every byte in the ASCII field as a console glyph:
+`►` for 10h, `↕` for 12h, and `½╩≡` for AB CA F0. Hiewbie shows
+`<unavailable>` while any byte is below 20h or above 7Fh, because Search
+from Hex view converts the field as UTF-8 text without control characters.
+The bytes and the search
+result are the same; only the preview differs.
 
 ## NES-01
 

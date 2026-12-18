@@ -197,6 +197,9 @@ $plan += @(
     # Held Ctrl+Shift and Alt+Shift in Hex and Decode edit, then the chords.
     @{ name = 'held-pair-hexedit'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,Press=Ctrl,Press=Shift,Release=Shift,Release=Ctrl,Press=Alt,Press=Shift,Release=Shift,Release=Alt,Ctrl+Shift+F8,Escape,Alt+Shift+F8,Escape' }
     @{ name = 'held-pair-decodeedit'; fixture = 'lines-32.txt'; start = '/Oc=0'; actions = 'F3,Press=Ctrl,Press=Shift,Release=Shift,Release=Ctrl,Ctrl+Shift+F7,Escape,Alt+Shift+F2' }
+    # FK-44: Search history with a Hex entry and a text entry, and with twelve.
+    @{ name = 'search-history-two'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,C,Space,6,9,Enter,F7,PageDown,Escape,Tab,PageDown,Escape,Escape,F7,Tab,Text=ne 0,Enter,F7,PageDown,Escape,Tab,PageDown,Down,Escape,Escape,Escape' }
+    @{ name = 'search-history-many'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=a,Enter,F7,Tab,Text=b,Enter,F7,Tab,Text=c,Enter,F7,Tab,Text=d,Enter,F7,Tab,Text=e,Enter,F7,Tab,Text=f,Enter,F7,Tab,Text=g,Enter,F7,Tab,Text=h,Enter,F7,Tab,Text=i,Enter,F7,Tab,Text=j,Enter,F7,Tab,Text=k,Enter,F7,Tab,Text=l,Enter,F7,PageDown,End,Escape,Escape' }
     # FK-47/FK-48: what each macro list command does in HIEW.
     @{ name = 'mac-enter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,Enter' }
     @{ name = 'mac-from0'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,Down,F2,Escape' }

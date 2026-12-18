@@ -3458,10 +3458,15 @@ It keeps the footer labels, the unavailable slots, and for each chord whether
 nothing changed, the editor exited, a notice appeared, or a window opened,
 with the window's position and size. It prints no screen text.
 
-On `767983d8` the [results](../evidence/hiew-8.63-windows-function-key-sweep.json)
-had the same effect for 309 of 528 chords at 80×25 and 307 at 100×35. In 111
-chords at each size HIEW changed nothing and hiewbie explained a refusal on
-the row above the footer. HIEW names toggles by the state they select: Text
+On `767983d8` the first run had the same effect for 309 of 528 chords at
+80×25 and 307 at 100×35. In 111 chords at each size HIEW changed nothing and
+hiewbie explained a refusal on the row above the footer. The
+[results](../evidence/hiew-8.63-windows-function-key-sweep.json) now come
+from a rerun on `e46a1ad0`, after #913, with eighteen states and the held
+pairs: 608 of 864 chords had the same effect at 80×25 and 606 at 100×35, and
+in 160 at each size hiewbie wrote a notice where HIEW changed nothing. In
+every state HIEW treats held Ctrl+Shift as Ctrl and Alt+Shift as Alt, and
+held Ctrl+Alt shows its license panel. HIEW names toggles by the state they select: Text
 Ctrl+F6 reads `TabOff`, then `TabOn`, and Decode Alt+F9 reads `1byte`, then
 `Comand`. While Search is open, F2 and F4 change the direction arrow and the
 area letter in its title at once. Shift+F7 with no earlier query opens
@@ -3485,9 +3490,19 @@ the byte chart and History shadows and marks a History path that does not fit
 with `→` in the last cell of its row; hiewbie matches these
 after [#930](https://github.com/stokaro/hiewbie/pull/930). HIEW shows its
 license panel only while Ctrl and Alt are held. After Esc, the Search title
-keeps the canceled direction and area. Letters typed in the Search Hex field
-move to the ASCII field. These and the other differences are FK-42 to FK-49
-in the [register](../ux-deviations.md#fk-42).
+keeps the canceled direction and area. In the Search Hex field HIEW shows hex
+digits and `?` as nibbles and counts every other character without showing
+it; the third one since the field was last empty moves everything typed to
+the ASCII field and turns case comparison off. Backspace there deletes the
+byte before the caret's byte. The ASCII field previews any byte as a console
+glyph. Page Down opens a 64-cell History frame centered on the screen, also
+when it is empty, and lists the patterns newest first, as bytes from the Hex
+field and as text from the ASCII field. After F7 recalls a query, Tab keeps
+it replaceable. The macro slot list holds nine slots with Loop and FailSr
+flags, a key count, a delay and a name; its function keys copy slot 0, set
+the delay, rename, unload, and store or load a slot through a file prompt.
+These and the other differences are FK-42 to FK-51 in the
+[register](../ux-deviations.md#fk-42).
 
 For Windows Files timestamps, use a Windows guest with the desired host time
 zone. Run the independent comparison in UTC, Central Europe Standard Time,
