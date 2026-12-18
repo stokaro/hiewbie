@@ -173,30 +173,35 @@ fn shift_f1_toggles_x86_and_arm_in_decode_like_hiew() {
     ];
     let pe32 = "a32 PE .00400000";
     let pe64 = "a64 PE+.00000001`40000000";
-    // The machine's own decoder, then each press.
-    let cases: [(u8, u16, (&str, [&str; 2]), (&str, [&str; 2], DecodeMode)); 5] = [
-        (32, 0x014c, (pe32, x86_32), (pe32, arm, DecodeMode::Arm)),
-        (64, 0x8664, (pe64, x86_64), (pe64, thumb, DecodeMode::Thumb)),
+    // A title and the first two rows after the address.
+    type Listing<'a> = (&'a str, [&'a str; 2]);
+    // The machine's own decoder, then each odd press.
+    let cases: [(u8, u16, Listing, Listing, DecodeMode); 5] = [
+        (32, 0x014c, (pe32, x86_32), (pe32, arm), DecodeMode::Arm),
+        (64, 0x8664, (pe64, x86_64), (pe64, thumb), DecodeMode::Thumb),
         (
             32,
             0x01c0,
             ("ARM PE .00400000", arm),
-            (pe32, x86_32, DecodeMode::X86_32),
+            (pe32, x86_32),
+            DecodeMode::X86_32,
         ),
         (
             32,
             0x01c4,
             ("THM PE .00400000", thumb),
-            (pe32, x86_32, DecodeMode::X86_32),
+            (pe32, x86_32),
+            DecodeMode::X86_32,
         ),
         (
             64,
             0xaa64,
             ("A64 PE+.00000001`40000000", a64),
-            (pe64, x86_64, DecodeMode::X86_64),
+            (pe64, x86_64),
+            DecodeMode::X86_64,
         ),
     ];
-    for (bits, machine, (own_title, own), (title, toggled, mode)) in cases {
+    for (bits, machine, (own_title, own), (title, toggled), mode) in cases {
         let image = fixture::image(bits, machine);
         for (width, height) in [(80, 25), (100, 35)] {
             let mut ui = ui(&image);
