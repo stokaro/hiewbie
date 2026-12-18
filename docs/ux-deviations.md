@@ -1199,11 +1199,14 @@ x86-16 becomes Thumb. The title keeps the x86 width, such as `a32`. The
 next press restores the decoder that the first replaced, whether automatic
 or chosen. Hiewbie also switches its own ARM decoders back: Thumb (1C4h)
 and ARM (1C0h) to x86-32, AArch64 (AA64h) to x86-64. In Hex, Text and edit,
-Shift+F1 stays blank and inert. The decoder list stays on Ctrl+A. HIEW
-cycles the width with Ctrl+F1 while it shows ARM; hiewbie refuses Ctrl+F1
-outside x86, which remains open under #889. The regressions are
-[`shift_f1_toggles_x86_and_arm_in_decode_like_hiew`](../crates/hiewbie/src/terminal/pe_edit_tests.rs)
-and [`shift_f1_restores_an_explicit_decoder_and_ctrl_a_keeps_the_list`](../crates/hiewbie/src/terminal/pe_edit_tests.rs).
+Shift+F1 stays blank and inert. The decoder list stays on Ctrl+A. Ctrl+F1
+follows HIEW on both sides: it selects each width of the current set once,
+x86 16, 32 and 64 or ARM 16 (Thumb) and 32, and then returns to the
+automatic width. Shift+F1 starts that count again, and a chosen x86 64
+becomes ARM 32. The regressions are
+[`shift_f1_toggles_x86_and_arm_in_decode_like_hiew`](../crates/hiewbie/src/terminal/pe_edit_tests.rs),
+[`shift_f1_restores_an_explicit_decoder_and_ctrl_a_keeps_the_list`](../crates/hiewbie/src/terminal/pe_edit_tests.rs)
+and [`ctrl_f1_visits_each_width_and_returns_to_automatic_like_hiew`](../crates/hiewbie/src/terminal/pe_edit_tests.rs).
 
 ### SHIFT-03
 

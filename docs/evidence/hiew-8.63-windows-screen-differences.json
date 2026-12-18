@@ -624,9 +624,38 @@
         "ARM and Thumb operand syntax, which stays open under #889 with the other Decode syntax",
         "Thumb rows on sections-64.exe advance by the instruction length instead of eight bytes (SHIFT-03)"
       ],
-      "changed_after_capture": "The owner declined H21-16, so automatic ARM is now titled a32 as in HIEW; h21_16_automatic_arm_keeps_the_width_in_the_title checks it at 80x25 and 100x35. The Windows replay was not rerun for that change",
+      "changed_after_capture": "The owner declined H21-16, so automatic ARM is now titled a32 as in HIEW; h21_16_automatic_arm_keeps_the_width_in_the_title checks it at 80x25 and 100x35",
+      "h21_16_replay": {
+        "candidate_source_commit": "392e6432",
+        "replay_script": "scripts/windows_screen_comparison.ps1 -Scenarios shift-f1-1c0",
+        "runs": 4,
+        "bytes_and_mtime_unchanged_in_every_run": true,
+        "matched": "The title cells left of the program name in all 8 frames at 80x25 and 100x35, a32 in every Decode frame, and the x86-32 body rows",
+        "remaining": "ARM operand syntax"
+      },
       "not_compared": "HIEW keeps the Shift bar after a scripted Shift+F1 chord until the next key record; the footer of those frames is not compared",
-      "exploratory_reference": "Ctrl+F1 on the ARM side of sections-32.exe and sections-64.exe cycles the title through 16, 32 and the automatic width, with Thumb at 16 and ARM at 32. Hiewbie refuses Ctrl+F1 outside x86. sections-32.exe with machine 1C2h opens without an alert and decodes ARM with a32 at 80x25; hiewbie decodes Thumb (H21-17)"
+      "exploratory_reference": "sections-32.exe with machine 1C2h opens without an alert and decodes ARM with a32 at 80x25; hiewbie decodes Thumb (H21-17)"
+    },
+    "ctrl_f1": {
+      "verified_on": "2026-12-18",
+      "candidate_source_commit": "fd16db2ce30dffea9d2a34d3376f0c839fe2ef0e",
+      "replay_script": "scripts/windows_screen_comparison.ps1 -Scenarios ctrl-f1-1c0,ctrl-f1-32,ctrl-f1-switch,ctrl-f1-64-arm,ctrl-f1-a64,ctrl-f1-raw",
+      "runs": 24,
+      "frames_per_side_and_size": 44,
+      "bytes_and_mtime_unchanged_in_every_run": true,
+      "rule": "Ctrl+F1 in Decode selects the next width of the current instruction set after the shown one, in the order 16, 32, 64, and skips 64 on the ARM side. After each width of the set once (three presses for x86, two for ARM) the next press returns to the automatic width. Shift+F1 keeps the width and starts the count again; a chosen x86 64 becomes ARM 32. Hex ignores Ctrl+F1",
+      "reference_titles": {
+        "ctrl-f1-1c0": "machine-1c0.exe: a32 ARM, 16 Thumb, 32 ARM, a32 ARM, Shift+F1 a32 x86, 64 x86",
+        "ctrl-f1-32": "sections-32.exe: a32, 64, 16, 32, a32, 64",
+        "ctrl-f1-switch": "machine-1c0.exe: a32 ARM, 16 Thumb, Shift+F1 16 x86, 32, 64, 16, a32",
+        "ctrl-f1-64-arm": "sections-32.exe: a32, 64, Shift+F1 32 ARM, 16 Thumb, 32 ARM, a32 ARM, Shift+F1 a32 x86",
+        "ctrl-f1-a64": "sections-64.exe: a64, Shift+F1 a64 Thumb, 16, 32, a64 Thumb, Shift+F1 a64 x86",
+        "ctrl-f1-raw": "nop-1800.bin: a16, Shift+F1 a16 Thumb, 32 ARM, 16 Thumb, a16 Thumb, Shift+F1 a16 x86"
+      },
+      "candidate_before_fix": "Ctrl+F1 on the ARM side showed a notice and kept the decoder; on x86 it cycled 16, 32 and 64 without returning to the automatic width",
+      "matched": "The title cells left of the program name in every frame of every run, and the opcode bytes of the first Decode row except the automatic 64-bit Thumb frames",
+      "remaining": "Automatic 64-bit Thumb rows advance by the instruction length instead of eight bytes (SHIFT-03), and ARM operand syntax",
+      "regression": "ctrl_f1_visits_each_width_and_returns_to_automatic_like_hiew"
     },
     "pe_edit": {
       "verified_on": "2026-12-18",

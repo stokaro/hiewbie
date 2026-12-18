@@ -269,8 +269,8 @@ PTY test, not a comparison recording of proprietary HIEW.
 
 The inspected architecture is independent of the host: the same ARM64 Mac build
 can decode an x86 PE and an ARM64 Mach-O. Automatic selection uses image metadata
-and starts ordinary unrecognized raw files in x86-32. Ctrl+F1 cycles x86 modes
-in Decode. Profiles are `x86-16`, `x86-32`, `x86-64`,
+and starts ordinary unrecognized raw files in x86-32. In Decode, Shift+F1
+switches between x86 and ARM and Ctrl+F1 cycles the width. Profiles are `x86-16`, `x86-32`, `x86-64`,
 `arm`, `thumb` and `aarch64`. The profile dialog offers automatic selection,
 little/big/automatic instruction byte order, raw addressing and an explicit base.
 The title and Decode rows distinguish mapped VAs, raw-based addresses and unmapped

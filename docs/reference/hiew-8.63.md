@@ -1668,8 +1668,13 @@ four-byte rows and then `4D dec ebp` again. On the 16-bit raw
 `nop-1800.bin` (`a16`) the ARM side is Thumb, `9090 str r0,[sp,#0240]` in
 two-byte rows. On `sections-64.exe` (`a64`) it is also Thumb, but each row
 advances eight bytes and decodes only its first two: `4D5A000000000000
-ldrh r5,[r1,r1]`. Ctrl+F1 on the ARM side cycles the title through `16`,
-`32` and the automatic width, with Thumb at 16 and ARM at 32. HIEW decodes
+ldrh r5,[r1,r1]`. Ctrl+F1 selects the next width of the current
+instruction set after the one shown, in the order 16, 32, 64, and skips 64
+on the ARM side, where 16 is Thumb and 32 is ARM. After each width once,
+three presses for x86 and two for ARM, the next press returns to the
+automatic width; on `sections-32.exe` the titles read `64`, `16`, `32`,
+`a32`, `64`. Shift+F1 keeps the width and starts the count again, and a
+chosen x86 64 becomes ARM `32`. HIEW decodes
 `machine-1c4.exe` as x86-32 and `machine-aa64.exe` as x86-64, so Shift+F1
 gives ARM and Thumb there as on the x86 images. `machine-1c0.exe`, the same
 image with machine 1C0h, opens in ARM with the title `a32`, and Shift+F1
@@ -1680,7 +1685,10 @@ length on the 64-bit side ([SHIFT-02](../ux-deviations.md#shift-02),
 [SHIFT-03](../ux-deviations.md#shift-03)). Its own Thumb and AArch64 for
 1C4h and AA64h switch to x86-32 and x86-64. Its 1C0h title read `ARM`
 before the first press; it now reads `a32` for automatic ARM, as HIEW's does
-([H21-16](../ux-deviations.md#h21-16)). Ctrl+F1 is refused on the ARM side.
+([H21-16](../ux-deviations.md#h21-16)); a replay of `shift-f1-1c0` with
+candidate `392e6432` matched the title cells of all eight frames. Its
+Ctrl+F1 now follows the same cycle: six paired `ctrl-f1-*` replays at 80×25
+and 100×35 matched the title cells of every frame.
 An exploratory capture of the same image with machine 1C2h (THUMB) showed
 HIEW decoding ARM with `a32`, where hiewbie decodes Thumb
 ([H21-17](../ux-deviations.md#h21-17)).
