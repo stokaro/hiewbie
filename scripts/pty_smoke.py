@@ -10230,7 +10230,8 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
     mtime = commands.stat().st_mtime_ns
     with PtySession(binary, commands, "Mach-O header keys", read_only=True) as session:
         session.send(F4 + F2 + b"\x1b[1;3P", "Display physical file offsets")
-        session.send(F8 + F10, "Open the first member's load commands", expect_output=b"Command[1]")
+        # HIEW 8.63's LdCmd lists the command names; these two types have none.
+        session.send(F8 + F10, "Open the first member's load commands", expect_output=b"70000001")
         session.send(DOWN + b"\r", "Follow the second load command")
         expect_offset(session, "macho-load-command.txt", 0x124)
         session.send(F8 + F4, "Go to the member's Mach-O header via F4 GoHdr")

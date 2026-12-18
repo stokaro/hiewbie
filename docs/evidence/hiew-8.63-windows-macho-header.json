@@ -4,7 +4,7 @@
   "issues": [957],
   "reference": "Registered HIEW 8.63 console build for Windows x86-64",
   "verified_on": "2026-12-18",
-  "candidate_source_commit": "fb767ed6d18ef078f7b7f7336a5a0c89f440588e",
+  "candidate_source_commit": "1ec2fe0e430ee1c96ccd4c38dba7cccf9e88e47a",
   "candidate_check": "The change on this revision draws the cells below in TestBackend regressions; no candidate run in the Windows console.",
   "environment": {
     "host": "Windows Server Core 2022 in a Hyper-V container without network",
