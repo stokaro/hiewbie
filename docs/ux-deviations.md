@@ -424,10 +424,14 @@ that it needs a mapped NE image.
 
 ### FK-19
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. On a file with no executable header, press F8 in any view. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#959](https://github.com/stokaro/hiewbie/issues/959) tracks the change. On a file with no executable header, press F8 in any view. HIEW
 opens its header window at 5,18 44×16 with GoOvr, Edit, Image, Entry, NewExe,
 NewHdr and GoHdr. Hiewbie opens a full-screen Executable headers window
 (2,2 76×21) whose footer is a line of key hints instead of function slots.
+The owner chose HIEW's MZ header window over the first 64 bytes. When the
+target of GoOvr, Image or Entry lies past the end of the file, the key is
+grayed with its message, as [H21-18](#h21-18) records for DOS images, instead
+of HIEW's jump to the end.
 
 ### FK-20
 
@@ -536,8 +540,17 @@ in [FK-30](#fk-30).
 
 ### FK-32
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Files, press Alt+F3. HIEW lists devices in a small window
+**Declined by the owner on 2026-12-18** for the window: Alt+F3 will open
+HIEW's untitled 18-column Devices list on every platform;
+[#959](https://github.com/stokaro/hiewbie/issues/959) tracks the change.
+**Approved by the owner on 2026-12-18** for a separate key in that list that
+opens the typed Open Device dialog with its geometry and access review and the
+F3 write check. In Files, press Alt+F3. HIEW lists devices in a small window
 (11,31 18×3). Hiewbie opens Open Device (8,6 68×8) for a typed device path.
+On Windows the list shows the drive letters as HIEW does. On Unix it lists
+block devices: diskN and diskNsM on macOS, `/sys/class/block` on Linux, and
+the ada, da, nvd, nda and vtbd nodes on FreeBSD. Enter opens the selected
+device read-only.
 
 ### FK-33
 
@@ -581,10 +594,11 @@ do nothing in either editor.
 
 ### FK-38
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Press F1 in Search, in Hex edit at 100×35 or in Files at
-100×35. HIEW opens Help at 4,6 68×17, 8,6 88×20 and 3,6 88×29. Hiewbie opens
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk38_search_and_edit_help_use_hiews_frames_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/fk_help_tests.rs), [`fk38_files_help_uses_hiews_frame_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/file_picker/tests.rs)). Press F1 in Search, in Hex edit at 100×35 or in Files at
+100×35. HIEW opens Help at 4,6 68×17, 8,6 88×20 and 3,6 88×29. Hiewbie opened
 it at 3,6 68×19, 3,6 88×29 and 4,6 88×28. The sizes follow the number of Help
-rows in each editor.
+rows in each editor. Hiewbie now uses HIEW's frame heights for these topics
+and scrolls any further rows inside the frame.
 
 ### FK-39
 

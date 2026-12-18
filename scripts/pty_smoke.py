@@ -6791,7 +6791,8 @@ def modal_mouse(binary: Path, directory: Path) -> None:
         session.send(F7 + b"\t", "Focus the text field in Search")
         session.send(b"\x1bOP", "Open Search Help", expect_output=b"[FindEdit]")
         before = len(session.output)
-        session.send(mouse_click(74, 2), "Close only Help with the pointer", expect_output=b"\x1b[?25h")
+        # HIEW's FindEdit Help frame starts on row 4, so its [x] is on row 3.
+        session.send(mouse_click(74, 3), "Close only Help with the pointer", expect_output=b"\x1b[?25h")
         restored = session.output[before:]
         if b"\x1b[12;14H" not in restored:
             session.fail("closing Help did not restore the Search text-field caret")

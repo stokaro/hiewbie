@@ -300,6 +300,8 @@ Space to run it. Enter and Escape dismiss Help. Press Tab in Help to browse
 plain or modifier function keys by layer and run them with Enter. The index
 also links to the searchable catalog and restores the active key layer when
 you return. Commands specific to an open dialog use that dialog's controls.
+As in HIEW 8.63, Help in Search and Decode edit holds 15 rows, Hex edit 18 and
+Files 27, as far as the screen allows; further rows scroll inside the frame.
 
 Pass a JSON scenario to `hiewbie --replay-commands scenario.json input.bin`.
 This example overwrites one logical byte and returns the first four bytes.
