@@ -175,3 +175,89 @@ fn file_ranges_open_over_every_header_and_f2_marks_a_block() {
         );
     }
 }
+
+#[test]
+fn fields_open_in_hiews_field_list_sorted_by_offset() {
+    let original = fixture("macho64-main");
+    let mut app = header(&original);
+    app.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    assert_eq!(page(&app), Some((AnalysisPage::Fields, 0)));
+    // The frame of HIEW's ELF F3 field editor: 72×19 at (4,3) for 17 rows.
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(text(&frame, 75, 2, 3), "[x]");
+    assert_eq!(text(&frame, 4, 3, 2), "╔═");
+    for (y, row) in [
+        (
+            4,
+            "║ 00000000: MachO.Magic                          FEEDFACF/4277009103   ║",
+        ),
+        (
+            5,
+            "║ 00000004: MachO.CpuType                        01000007/16777223     ║",
+        ),
+        (
+            14,
+            "║ 00000028: Segment[0].Name                      __TEXT                ║",
+        ),
+        (
+            15,
+            "║ 00000038: Segment[0].VirtualAddress            00000000`00001000     ║",
+        ),
+    ] {
+        assert_eq!(text(&frame, 4, y, 72), row);
+    }
+    assert_eq!(text(&frame, 4, 21, 2), "╚═");
+    assert_eq!(frame[(2, 2)].bg, Color::Magenta);
+    assert_eq!(
+        (frame[(6, 4)].fg, frame[(6, 4)].bg),
+        (Color::White, Color::Black)
+    );
+    assert_eq!(
+        (frame[(6, 5)].fg, frame[(6, 5)].bg),
+        (Color::White, Color::Magenta)
+    );
+    assert_eq!(
+        footer(&mut app),
+        " 1Help   2       3Edit   4       5       6       7       8       9      10"
+    );
+    // At 100 columns the list grows to every field.
+    let frame = screen_cells(&mut app, 100, 35);
+    assert_eq!(
+        text(&frame, 14, 6, 72),
+        "║ 00000000: MachO.Magic                          FEEDFACF/4277009103   ║"
+    );
+    assert_eq!(text(&frame, 14, 29, 2), "╚═");
+
+    // Enter follows the selected field's bytes.
+    for _ in 0..10 {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x28));
+    assert_unchanged(&mut app, &original);
+}
+
+#[test]
+fn every_field_list_is_in_file_order_and_f3_edits_the_selected_field() {
+    for name in ["elf64-linked", "te-x86", "macho64-relocatable"] {
+        let original = fixture(name);
+        let mut app = header(&original);
+        app.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+        let Some(Dialog::Analysis(dialog)) = &app.dialog else {
+            panic!("{name}: no field list");
+        };
+        let image = app.editor.executable().expect("executable");
+        let offsets: Vec<u64> = (0..dialog.field_count(image))
+            .filter_map(|row| image.header_field(dialog.field_index(row)?))
+            .map(|field| field.range.offset.get())
+            .collect();
+        assert_eq!(offsets.len(), image.header_field_count(), "{name}");
+        assert!(offsets.is_sorted(), "{name}: {offsets:X?}");
+        // F3 opens the field prompt; Escape returns to the list unchanged.
+        key(&mut app, KeyCode::F(3));
+        assert!(matches!(app.dialog, Some(Dialog::Input(_))), "{name}");
+        key(&mut app, KeyCode::Esc);
+        assert_unchanged(&mut app, &original);
+    }
+}

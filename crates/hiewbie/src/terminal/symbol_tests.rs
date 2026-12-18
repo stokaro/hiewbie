@@ -58,7 +58,7 @@ fn pe_metadata_help_runs_the_same_actions_as_the_footer() {
 
     let original = fixtures::pe64();
     for (open, slot, label) in [
-        ('h', 5, "Entry"),
+        ('h', 3, "Edit"),
         ('g', 2, "Block"),
         ('t', 7, "Import"),
         ('n', 8, "Header"),

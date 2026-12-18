@@ -5,7 +5,7 @@
 //! undoable overwrite, so F9 in the view saves it and Escape there discards it.
 
 use hiewbie_core::formats::pe_edit::{FieldValues, PeField, PeFieldKind, PeReview, SectionTable};
-use hiewbie_core::formats::{BinaryFormat, Executable};
+use hiewbie_core::formats::{BinaryFormat, Executable, HeaderFieldValue, HeaderFieldView};
 use hiewbie_core::{ByteSource, Error};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -1235,6 +1235,90 @@ fn render_summary_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
         value("Optional.LoaderFlags") as u32,
     );
     render_flag_columns(frame, area, 65, 28, rows);
+}
+
+/// One row of HIEW's field list: the file offset, the name and the value as
+/// `hex/decimal` by the field's width, or `hi`lo` for eight bytes.
+pub(super) fn field_row(field: &HeaderFieldView<'_>) -> String {
+    let value = match field.value {
+        HeaderFieldValue::Number(value) => match field.range.len {
+            1 => format!("{value:02X}/{value}"),
+            2 => format!("{value:04X}/{value}"),
+            4 => format!("{value:08X}/{value}"),
+            8 => format!("{:08X}`{:08X}", value >> 32, value & 0xffff_ffff),
+            _ => format!("{value:X}"),
+        },
+        // A name padded with zeros reads as text; anything else stays hex,
+        // so bytes after the terminator remain visible.
+        HeaderFieldValue::Bytes(bytes) => {
+            let end = bytes
+                .iter()
+                .position(|byte| *byte == 0)
+                .unwrap_or(bytes.len());
+            let (text, padding) = bytes.split_at(end);
+            if text
+                .iter()
+                .all(|byte| byte.is_ascii_graphic() || *byte == b' ')
+                && padding.iter().all(|byte| *byte == 0)
+            {
+                text.iter().map(|byte| char::from(*byte)).collect()
+            } else {
+                bytes.iter().map(|byte| format!("{byte:02X}")).collect()
+            }
+        }
+    };
+    // The value has 21 cells before the frame; a longer one ends in `►`.
+    let value = if value.chars().count() > FIELD_VALUE_CELLS {
+        let mut clipped: String = value.chars().take(FIELD_VALUE_CELLS - 1).collect();
+        clipped.push('►');
+        clipped
+    } else {
+        value
+    };
+    format!(
+        "{:08X}: {:<37}{}",
+        field.range.offset.get() & 0xffff_ffff,
+        escaped_text(field.name)
+            .chars()
+            .take(36)
+            .collect::<String>(),
+        value
+    )
+}
+
+const FIELD_VALUE_CELLS: usize = 21;
+
+/// HIEW's magenta field list, as the PE and ELF F3 editors draw it, for
+/// hiewbie's Fields page (UX register HDR-01). `row` returns the text of a
+/// row by its index.
+pub(super) fn render_field_list(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    count: usize,
+    selected: usize,
+    row: impl Fn(usize) -> Option<String>,
+) {
+    let height = u16::try_from(count)
+        .unwrap_or(u16::MAX)
+        .saturating_add(4)
+        .min(area.height.saturating_sub(4));
+    let body = dimmed_dialog_layout(frame, area, LIST_WIDTH, height, "", LIST).content;
+    let visible = usize::from(body.height);
+    if visible == 0 || body.width < 3 {
+        return;
+    }
+    let top = selected.saturating_sub(visible - 1);
+    for (line, index) in (top..count).take(visible).enumerate() {
+        let style = if index == selected {
+            FOCUSED_ROW
+        } else {
+            LIST_ROW
+        };
+        frame.render_widget(
+            Paragraph::new(row(index).unwrap_or_default()).style(style),
+            Rect::new(body.x + 1, body.y + line as u16, body.width - 2, 1),
+        );
+    }
 }
 
 pub(super) fn render_section_flags(frame: &mut Frame<'_>, area: Rect, flags: u32) {

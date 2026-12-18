@@ -119,7 +119,7 @@ The labels remain visible in those measured states.
 | PE import DLL mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE export list | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
 | PE export name mask | H10, H21 | `F1` / `Ctrl+G` Help |
-| PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | PE file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F2` Block |
 | PE structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | Empty slice page on PE | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
@@ -169,7 +169,7 @@ The labels remain visible in those measured states.
 | ELF libraries | H21 | `F1` / `Ctrl+G` Help |
 | ELF symbol table | H21 | `F1` / `Ctrl+G` Help |
 | ELF exports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
-| ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | ELF regions | H21 | `F1` / `Ctrl+G` Help |
 | ELF imports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF all symbols | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |

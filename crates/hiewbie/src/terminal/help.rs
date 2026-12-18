@@ -2026,7 +2026,10 @@ const COFF_AUXILIARIES: &[Entry] = &[
     key("Escape", "Return to the selected symbol"),
 ];
 
-const METADATA_FIELDS: &[Entry] = &[key("Enter", "Follow the selected field's backing bytes")];
+const METADATA_FIELDS: &[Entry] = &[
+    key("Enter", "Follow the selected field's backing bytes"),
+    Entry::Text("Rows: file offset, field name, value as hex/decimal."),
+];
 const METADATA_REGIONS: &[Entry] = &[key("Enter", "Follow the selected file-backed region")];
 const METADATA_RANGES: &[Entry] = &[
     key("Enter", "Follow the selected backed range"),

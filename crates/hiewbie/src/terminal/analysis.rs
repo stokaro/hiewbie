@@ -426,6 +426,14 @@ fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
     ]
 }
 
+/// The formats whose Fields page is HIEW's field list (UX register HDR-01).
+fn uses_field_list(image: &Executable) -> bool {
+    pe_header::is_pe(image)
+        || te_header::is_te(image)
+        || portable_header::is_elf(image)
+        || portable_header::is_macho(image)
+}
+
 /// HIEW 8.63 TE header keys. Hiewbie's own pages move to Alt and the free F9.
 fn te_header_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 6] {
     use AnalysisAction::{Entry, Page};
@@ -1396,6 +1404,9 @@ impl AnalysisDialog {
         self.field_rows = None;
         self.field_edit = false;
         self.pe_edit = None;
+        if page == AnalysisPage::Fields {
+            self.rebuild_field_rows(image);
+        }
     }
 
     fn show_field_page(
@@ -1411,6 +1422,19 @@ impl AnalysisDialog {
     }
 
     fn rebuild_field_rows(&mut self, image: Option<&Executable>) {
+        // The field list sorts every parsed field by its file offset (HDR-01).
+        if self.field_scope.is_none()
+            && let Some(image) = image.filter(|image| uses_field_list(image))
+        {
+            let mut rows: Vec<(u64, usize)> = image
+                .header_fields()
+                .enumerate()
+                .map(|(index, field)| (field.range.offset.get(), index))
+                .collect();
+            rows.sort_unstable();
+            self.field_rows = Some(rows.into_iter().map(|(_, index)| index).collect());
+            return;
+        }
         self.field_rows = self.field_scope.and_then(|scope| {
             let image = image?;
             Some(
@@ -1423,13 +1447,13 @@ impl AnalysisDialog {
         });
     }
 
-    fn field_count(&self, image: &Executable) -> usize {
+    pub(super) fn field_count(&self, image: &Executable) -> usize {
         self.field_rows
             .as_ref()
             .map_or_else(|| image.header_field_count(), Vec::len)
     }
 
-    fn field_index(&self, row: usize) -> Option<usize> {
+    pub(super) fn field_index(&self, row: usize) -> Option<usize> {
         self.field_rows
             .as_ref()
             .map_or(Some(row), |rows| rows.get(row).copied())
@@ -1890,6 +1914,18 @@ impl<S: ByteSource> Ui<S> {
                 HelpTopic::ExecutableMetadata(page)
             };
             return Some(use_bindings(&FILE_RANGE_BINDINGS, Bar::TwelveSlots, topic));
+        }
+        if page == AnalysisPage::Fields && !dialog.field_edit && uses_field_list(image) {
+            let topic = if pe_header::is_pe(image) {
+                HelpTopic::PeMetadata(page)
+            } else {
+                HelpTopic::ExecutableMetadata(page)
+            };
+            return Some(use_bindings(
+                &field_bindings(read_only),
+                Bar::TwelveSlots,
+                topic,
+            ));
         }
         if portable_header::is_elf(image) || portable_header::is_macho(image) {
             let topic = HelpTopic::ExecutableMetadata(page);
@@ -3026,6 +3062,7 @@ impl<S: ByteSource> Ui<S> {
                         && matches!(
                             dialog.page,
                             AnalysisPage::Overview
+                                | AnalysisPage::Fields
                                 | AnalysisPage::Regions
                                 | AnalysisPage::TeSectionFlags
                         ))
@@ -3765,6 +3802,26 @@ impl<S: ByteSource> Ui<S> {
         if dialog.rows_stale(self.editor.executable()) {
             let content = dialog_surface(frame, area, 72, 7, " Executable metadata ", PANEL);
             frame.render_widget(Paragraph::new(STALE_IMAGE_ROWS).style(PANEL), content);
+            return;
+        }
+        if dialog.page == AnalysisPage::Fields
+            && !dialog.field_edit
+            && let Some(image) = self
+                .editor
+                .executable()
+                .filter(|image| uses_field_list(image))
+        {
+            let row = |row| {
+                let field = image.header_field(dialog.field_index(row)?)?;
+                Some(pe_edit::field_row(&field))
+            };
+            pe_edit::render_field_list(
+                frame,
+                area,
+                dialog.field_count(image),
+                dialog.selected,
+                row,
+            );
             return;
         }
         // The Mach-O lists and tables open over the header, as in HIEW 8.63.

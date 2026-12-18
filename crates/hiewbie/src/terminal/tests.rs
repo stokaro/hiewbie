@@ -8709,7 +8709,7 @@ fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
     assert_eq!(ui.editor.cursor().get(), 0x200);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('h'));
-    assert!(screen(&mut ui, 80, 25).contains("DOS.e_lfanew = 80  FO 3C+4"));
+    assert!(screen(&mut ui, 80, 25).contains("0000003C: DOS.e_lfanew"));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x3c);
     key(&mut ui, KeyCode::F(8));

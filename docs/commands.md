@@ -2196,7 +2196,12 @@ says that N lists the parsed symbols. SymTbl is disabled when the image has no
 Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
 Region and Alt+F7 Import. F9 Export and S slices are hiewbie additions. This
 replaces the earlier hiewbie keys F4 Fields, F6 Region, F7 Import and, in ELF,
-F8 Header. Alt+F6 lists the load regions in the Mach-O section table frame
+F8 Header. Alt+F4 lists every parsed header field in HIEW's magenta field
+list, as its PE and ELF F3 editors draw it, in file order: file offset, name,
+and the value as `hex/decimal` by its width, `hi`lo` for eight bytes, or text
+for a zero-padded name ([HDR-01](ux-deviations.md#hdr-01)). A value too
+long for its column ends in `►`. Enter goes to the field's bytes and F3 edits
+the selected numeric field. PE uses the same list for H. Alt+F6 lists the load regions in the Mach-O section table frame
 over the header: name, memory address and size, file offset and size, and
 `rwx` protection ([HDR-02](ux-deviations.md#hdr-02)). It opens on the region
 that holds the cursor, `Offset out` in its bottom border means that none does,

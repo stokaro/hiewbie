@@ -234,7 +234,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             KeyCode::F(4),
             KeyModifiers::ALT,
             "ELF header fields",
-            "Header fields and backing bytes",
+            "00000004: ELF.Class",
         ),
         (
             KeyCode::F(6),
@@ -402,10 +402,13 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     let origin = ui.editor.cursor();
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(4));
-    key(&mut ui, KeyCode::End);
+    select_field(&mut ui, "Section[2].SegmentName");
     let output = screen(&mut ui, 100, 25);
     assert!(
-        output.contains("Section[2].SegmentName = 5345434F4E44534547001B80FF000001"),
+        output.contains(&format!(
+            "{:<37}{}",
+            "Section[2].SegmentName", "5345434F4E4453454700►"
+        )),
         "{output}"
     );
     key(&mut ui, KeyCode::Enter);
@@ -416,7 +419,7 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
 
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(4));
-    key(&mut ui, KeyCode::End);
+    select_field(&mut ui, "Section[2].SegmentName");
     let generation = ui.editor.document().generation();
     ui.editor.dispatch(Command::SelectSlice(0)).unwrap();
     assert_eq!(ui.editor.document().generation(), generation);
@@ -426,8 +429,11 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     assert_eq!(ui.editor.cursor(), cursor);
     assert_eq!(ui.editor.navigation_order(), history);
     assert!(ui.message.contains("stale"));
+    // The field list keeps HIEW's keys; Escape returns to the header,
+    // where Alt+F4 opens the current member's list.
+    key(&mut ui, KeyCode::Esc);
     alt(&mut ui, KeyCode::F(4));
-    key(&mut ui, KeyCode::End);
+    select_field(&mut ui, "Section[2].SegmentName");
     key(&mut ui, KeyCode::Enter);
     let first = 0x1000 + macho_images::section_at(0x0100_0007, 1) + 16;
     assert_eq!(ui.editor.cursor(), FileOffset::new(first as u64));
@@ -451,10 +457,13 @@ fn macho_field_list_follows_note_owner_after_the_payload_is_rejected() {
     let origin = ui.editor.cursor();
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(4));
-    key(&mut ui, KeyCode::End);
+    select_field(&mut ui, "Command[2].DataOwner");
     let output = screen(&mut ui, 100, 25);
     assert!(
-        output.contains("Command[2].DataOwner = 6F776E657200FF70616464696E672121"),
+        output.contains(&format!(
+            "{:<37}{}",
+            "Command[2].DataOwner", "6F776E657200FF706164►"
+        )),
         "{output}"
     );
     key(&mut ui, KeyCode::Enter);
@@ -477,9 +486,9 @@ fn pe_header_field_list_reaches_the_last_section_name_bytes_and_returns() {
     ui.editor.dispatch(Command::Goto(origin)).unwrap();
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('h'));
-    key(&mut ui, KeyCode::End);
-    let output = screen(&mut ui, 100, 25);
     let name = format!("Section[{}].Name", count - 1);
+    select_field(&mut ui, &name);
+    let output = screen(&mut ui, 100, 25);
     assert!(output.contains(&name), "{output}");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(last as u64));
@@ -505,18 +514,10 @@ fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
     ui.editor.dispatch(Command::Goto(origin)).unwrap();
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(4));
-    let index = ui
-        .editor
-        .executable()
-        .unwrap()
-        .fields
-        .iter()
-        .position(|field| field.name == "ELF.OsAbi")
-        .unwrap();
-    for _ in 0..index {
-        key(&mut ui, KeyCode::Down);
-    }
-    assert!(screen(&mut ui, 100, 25).contains("ELF.OsAbi = 9  FO 7+1"));
+    select_field(&mut ui, "ELF.OsAbi");
+    assert!(
+        screen(&mut ui, 100, 25).contains("00000007: ELF.OsAbi                            09/9")
+    );
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(7));
     assert!(ui.dialog.is_none());
@@ -524,6 +525,25 @@ fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
     assert_eq!(ui.editor.cursor(), origin);
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
+}
+
+/// Select a field of the list by name; the list is in file order.
+fn select_field(ui: &mut Ui<MemorySource>, name: &str) {
+    let image = ui.editor.executable().expect("executable");
+    let Some(Dialog::Analysis(dialog)) = &ui.dialog else {
+        panic!("no field list");
+    };
+    let row = (0..dialog.field_count(image))
+        .position(|row| {
+            dialog
+                .field_index(row)
+                .and_then(|index| image.header_field(index))
+                .is_some_and(|field| field.name == name)
+        })
+        .unwrap_or_else(|| panic!("missing {name}"));
+    if let Some(Dialog::Analysis(dialog)) = &mut ui.dialog {
+        dialog.selected = row;
+    }
 }
 
 #[path = "../../../../tests/fixtures/image_range_cases.rs"]
@@ -915,7 +935,8 @@ fn elf_metadata_lists_reject_old_rows_after_save_and_follow_the_reopened_image()
     let origin = FileOffset::new(0x7d0);
     for (open, follow, target) in [
         (KeyCode::F(6), KeyCode::Enter, 0x20),
-        (KeyCode::F(4), KeyCode::Enter, 4),
+        // The field list starts with the magic at offset 0.
+        (KeyCode::F(4), KeyCode::Enter, 0),
         (KeyCode::Char('t'), KeyCode::Char('r'), 0x40),
         (KeyCode::Char('n'), KeyCode::Char('r'), 0x398),
     ] {

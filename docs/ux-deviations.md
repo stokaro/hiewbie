@@ -1479,7 +1479,10 @@ Fields. HIEW has no such page; its nearest window is the ELF field editor on
 F3 (72×19 at 4,3). Hiewbie lists `Name = value FO offset+size` lines under
 two lines of key hints. Decision: the field editor layout, `offset: name
 value/decimal`, sorted by offset, with 64-bit values split by a backquote.
-Enter follows the field's bytes and F3 edits the selected field.
+Enter follows the field's bytes and F3 edits the selected field. The
+[table tests](../crates/hiewbie/src/terminal/header_table_tests.rs) keep
+the Mach-O cells at 80×25 and 100×35 and the file order for ELF, TE and
+Mach-O objects.
 
 ### HDR-02
 
