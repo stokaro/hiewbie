@@ -1743,7 +1743,8 @@ Changed rows are yellow until F9 Update.
 In ObjTbl, F3 opens the same list for the selected section header. F4 adds
 a header after the last one, F5 and F6 shift the RVA or the file offset of
 this and later rows by a signed hexadecimal value in a 19×3 box, F7 clears
-a row and F8 deletes it. At 100 columns F11 and F12 move the row up and down.
+a row and F8 deletes it. F11 and F12 move the row up and down; their
+captions appear at 100 columns.
 Update stays gray until an action changes the table, and a move undone by
 the opposite move still counts. Escape or Enter on a changed table asks
 `Save changes to disk ?` in a 48×5 box in 4Eh. After Enter, Y writes the
