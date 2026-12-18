@@ -5969,14 +5969,14 @@ def modifier_help(binary: Path, directory: Path) -> None:
         # Hex has no Shift+F1, as in HIEW 8.63, so the first row is DelBlk.
         session.send(DOWN + b"\r", "Run Shift+F3 from the menu", expect_output=b"byte(s)")
         session.send(ESC, "Cancel Insert")
-        session.send(b"\x01", "Open the decoder profiles", expect_output=b"Decoder and raw addressing")
+        session.send(b"\x01", "Open the decoder profiles", expect_output=b"Endian")
         session.send(CTRL_G, "Open decoder Help without F1", expect_output=b"[Decoder]")
         session.send(ESC, "Return to the same decoder profile")
         session.send(b"3v3000", "Draft a raw base from the selected decoder")
         session.send(F1, "Open Raw base field Help", expect_output=b"[StringEdit]")
         session.send(ESC, "Return to the raw base draft", expect_output=b"3000")
-        session.send(ESC, "Cancel the draft and return to the decoder", expect_output=b"Decoder and raw addressing")
-        session.send(b"v4000\r", "Apply a raw base and return to the same decoder", expect_output=b"Decoder and raw addressing")
+        session.send(ESC, "Cancel the draft and return to the decoder", expect_output=b"Endian")
+        session.send(b"v4000\r", "Apply a raw base and return to the same decoder", expect_output=b"Endian")
         session.send(ESC, "Close decoder profiles")
         session.send(F1 + b"\t" + LEFT, "Open the plain command index", expect_output=b"Plain")
         session.send(DOWN * 4, "Select Goto in the plain command index")
@@ -7455,8 +7455,8 @@ def numeric_prompt_help(binary: Path, directory: Path) -> None:
             if current != caret or updated[caret[0]] != rows[caret[0]]:
                 session.fail("A rejected paste changed the raw base draft or caret")
             session.expect_file(original)
-        session.send(ESC, "Cancel the pasted address", expect_output=b"Decoder and raw addressing")
-        if any("raw base 3000" in row for row in capture()[0]):
+        session.send(ESC, "Cancel the pasted address", expect_output=b"Endian")
+        if any("Raw base" in row and "3000" in row for row in capture()[0]):
             session.fail("Paste applied the raw base before confirmation")
         session.send(ESC, "Close the decoder profile")
         session.send(F3 + b"B", "Begin editing with one pending high digit", expect_output=b"EDITMODE")

@@ -754,7 +754,8 @@ such as `CHIP`. C on such a row cycles the plugin's profiles, and the CPU
 field shows the profile name instead of its id. The rows exist only while the
 plugin is loaded, so a file without such a plugin looks as before. Approval
 covers the picker rows, the short Code title and the profile names in the CPU
-field.
+field. Since [HDR-04](#hdr-04) the row reads `<plugin>.<decoder>` with the
+extension's name on the right, and Help names the engine as an extension.
 
 ## MAP-01
 
@@ -1512,6 +1513,15 @@ endian, raw, raw base, ARM revision and CPU settings as label and value
 rows. The settings move to the footer as F2 Endian, F3 Raw, F4 Base, F5
 ArmRev and F6 CPU; the letter keys keep working. Engine versions move to
 Help.
+
+The window is 34×18 and lower-centered by HIEW's mode window rule, so its
+frame starts at row 5 at 80×25 and row 10 at 100×35. The selected row is
+0Fh, the other decoder rows 31h, the frame and settings 30h. Endian shows
+the inferred order after `auto`, as the old window did. When the screen is
+too short, the decoder rows scroll and the settings stay. An extension's
+decoder ([DEC-01](#dec-01)) shows its id with the extension's name on the
+right. The [table tests](../crates/hiewbie/src/terminal/header_table_tests.rs)
+keep the cells at 80×25 and 100×35, the colors, the keys and the Help rows.
 
 ## ARM Decode syntax
 

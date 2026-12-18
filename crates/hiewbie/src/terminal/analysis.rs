@@ -14,6 +14,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::decoder_chooser::{self, Setting};
 use super::field::{Field, History, TextField};
 
 /// HIEW 8.63's Decode state behind Shift+F1 and Ctrl+F1: an instruction set,
@@ -188,6 +189,178 @@ const PROFILES: [Option<DecodeMode>; 8] = [
 ];
 
 impl<S: ByteSource> Ui<S> {
+    /// Change one decoder chooser setting; the base opens its own prompt.
+    fn change_decoder_setting(&mut self, dialog: &AnalysisDialog, setting: Setting) {
+        match setting {
+            Setting::Endian => {
+                let (endian, message) = match self.editor.endian_override() {
+                    None => (Some(Endian::Little), "Explicit little-endian decoding"),
+                    Some(Endian::Little) => (
+                        Some(Endian::Big),
+                        "Big-endian selected; unsupported decoding remains explicit",
+                    ),
+                    Some(Endian::Big) => {
+                        (None, "Byte order follows the parsed image or raw default")
+                    }
+                };
+                self.analysis_dispatch(Command::SetEndian(endian), message);
+            }
+            Setting::Raw => {
+                let raw = !self.editor.decode_context().raw;
+                self.analysis_dispatch(
+                    Command::SetRaw(raw),
+                    "Raw addressing toggled; decoder selection is independent",
+                );
+            }
+            Setting::Base => {}
+            Setting::ArmRevision => {
+                let revision = match self.editor.arm_revision_override() {
+                    None => Some(ArmRevision::V6),
+                    Some(ArmRevision::V6) => Some(ArmRevision::V6T2),
+                    Some(ArmRevision::V6T2) => None,
+                };
+                self.analysis_dispatch(
+                    Command::SetArmRevision(revision),
+                    "ARM revision profile updated",
+                );
+            }
+            Setting::Cpu => {
+                // The stops follow the selected row, or the code at the cursor.
+                let selected = self
+                    .decode_profiles()
+                    .get(dialog.selected)
+                    .copied()
+                    .flatten();
+                let mode = selected.or_else(|| {
+                    self.editor
+                        .code_rows(1)
+                        .ok()
+                        .and_then(|rows| rows.first().and_then(|row| row.mode))
+                });
+                let current = self.editor.cpu_profile_override();
+                let profile = match mode {
+                    Some(DecodeMode::Contributed(name)) => self
+                        .editor
+                        .contributed_architectures()
+                        .iter()
+                        .find(|architecture| architecture.name == name)
+                        .and_then(|architecture| architecture.next_profile(current)),
+                    _ => CpuProfile::next_for(current, mode),
+                };
+                self.analysis_dispatch(Command::SetCpuProfile(profile), "CPU profile updated");
+            }
+        }
+    }
+
+    /// The decoder chooser's row name: HIEW's spelling for a built-in
+    /// decoder, the id for an extension's.
+    fn decoder_label(mode: Option<DecodeMode>) -> String {
+        match mode {
+            None => "Auto".to_owned(),
+            Some(DecodeMode::Arm) => "ARM".to_owned(),
+            Some(DecodeMode::Thumb) => "Thumb".to_owned(),
+            Some(DecodeMode::Aarch64) => "AArch64".to_owned(),
+            Some(DecodeMode::Nes2a03) => "2A03".to_owned(),
+            Some(mode) => escaped_text(&mode.to_string()),
+        }
+    }
+
+    /// The extension's name for a decoder it contributes.
+    fn contributed_title(&self, mode: Option<DecodeMode>) -> Option<&str> {
+        let Some(DecodeMode::Contributed(name)) = mode else {
+            return None;
+        };
+        self.editor
+            .contributed_architectures()
+            .iter()
+            .find(|architecture| architecture.name == name)
+            .map(|architecture| architecture.title.as_str())
+    }
+
+    /// Help's list of the engine behind each decoder, one row per engine.
+    fn decoder_engines(&self) -> Vec<String> {
+        let mut engines: Vec<(String, Vec<String>)> = Vec::new();
+        for mode in self.decode_profiles().into_iter().flatten() {
+            let engine = match self.contributed_title(Some(mode)) {
+                Some(title) => format!("{}, extension", escaped_text(title)),
+                None => mode.backend().to_owned(),
+            };
+            let label = Self::decoder_label(Some(mode));
+            match engines.iter_mut().find(|(name, _)| *name == engine) {
+                Some((_, labels)) => labels.push(label),
+                None => engines.push((engine, vec![label])),
+            }
+        }
+        engines
+            .into_iter()
+            .map(|(engine, labels)| format!("{}: {engine}", labels.join(", ")))
+            .collect()
+    }
+
+    fn render_decoder_chooser(&self, frame: &mut Frame<'_>, area: Rect, dialog: &AnalysisDialog) {
+        let decoders: Vec<_> = self
+            .decode_profiles()
+            .into_iter()
+            .map(|mode| decoder_chooser::Row {
+                label: Self::decoder_label(mode),
+                // Auto shows what it resolves to; an extension row its name.
+                value: match mode {
+                    None => self
+                        .editor
+                        .automatic_decode_mode()
+                        .map_or_else(|| "none".to_owned(), |mode| Self::decoder_label(Some(mode))),
+                    Some(_) => self
+                        .contributed_title(mode)
+                        .map(escaped_text)
+                        .unwrap_or_default(),
+                },
+            })
+            .collect();
+        let context = self.editor.decode_context();
+        let setting = |label: &str, value: String| decoder_chooser::Row {
+            label: label.to_owned(),
+            value,
+        };
+        let cpu = match self.editor.cpu_profile_override() {
+            None => "off".to_owned(),
+            // An extension's profile shows its name.
+            Some(CpuProfile::Contributed(name)) => self
+                .editor
+                .contributed_architectures()
+                .iter()
+                .flat_map(|architecture| &architecture.profiles)
+                .find(|profile| profile.name == name)
+                .map_or_else(|| name.to_string(), |profile| escaped_text(&profile.title)),
+            Some(cpu) => cpu.to_string(),
+        };
+        let settings = [
+            setting(
+                "Endian",
+                match self.editor.endian_override() {
+                    None => format!("auto, {}", context.endian),
+                    Some(endian) => endian.to_string(),
+                },
+            ),
+            setting("Raw", if context.raw { "on" } else { "off" }.to_owned()),
+            setting(
+                "Raw base",
+                if context.raw {
+                    format!("{:X}", context.base.get())
+                } else {
+                    "image".to_owned()
+                },
+            ),
+            setting(
+                "ARM revision",
+                self.editor
+                    .arm_revision_override()
+                    .map_or_else(|| "any".to_owned(), |revision| revision.to_string()),
+            ),
+            setting("CPU", cpu),
+        ];
+        decoder_chooser::render(frame, area, &decoders, dialog.selected, &settings);
+    }
+
     /// The rows of the architecture list: the built-in decoders, then those
     /// of the loaded extensions.
     fn decode_profiles(&self) -> Vec<Option<DecodeMode>> {
@@ -391,6 +564,8 @@ enum AnalysisAction {
     PeEdit(pe_edit::Action),
     /// Mark the selected file range as a block.
     MarkFileRange,
+    /// Change a decoder chooser setting.
+    Decoder(Setting),
     Follow(Command, &'static str),
     NoOp,
     Unavailable,
@@ -461,6 +636,21 @@ const FILE_RANGE_BINDINGS: [Binding<AnalysisAction>; 2] = [
     ANALYSIS_HELP,
     Binding::new(2, "Block", AnalysisAction::MarkFileRange)
         .documented("Mark the selected file range as a block"),
+];
+
+/// The decoder chooser keys (HDR-04); the letters still work.
+const DECODER_BINDINGS: [Binding<AnalysisAction>; 6] = [
+    ANALYSIS_HELP,
+    Binding::new(2, "Endian", AnalysisAction::Decoder(Setting::Endian))
+        .documented("Cycle little, big and inferred byte order"),
+    Binding::new(3, "Raw", AnalysisAction::Decoder(Setting::Raw))
+        .documented("Toggle raw addressing"),
+    Binding::new(4, "Base", AnalysisAction::Decoder(Setting::Base))
+        .documented("Edit the raw address base"),
+    Binding::new(5, "ArmRev", AnalysisAction::Decoder(Setting::ArmRevision))
+        .documented("Cycle the ARM instruction revision override"),
+    Binding::new(6, "CPU", AnalysisAction::Decoder(Setting::Cpu))
+        .documented("Cycle CPU notes for the selected decoder"),
 ];
 
 /// HIEW 8.63 TE ObjTbl keys.
@@ -1899,8 +2089,8 @@ impl<S: ByteSource> Ui<S> {
         let page = dialog.page;
         if page == AnalysisPage::Profiles {
             return Some(use_bindings(
-                &[ANALYSIS_HELP],
-                Bar::Compact,
+                &DECODER_BINDINGS,
+                Bar::TwelveSlots,
                 HelpTopic::Decoder,
             ));
         }
@@ -2380,9 +2570,15 @@ impl<S: ByteSource> Ui<S> {
                     })
                     .map(|image| image.notes.iter().map(|note| escaped_text(note)).collect())
                     .unwrap_or_default();
+                // The decoder chooser lists each decoder's engine in Help.
+                let (heading, notes) = if dialog.page == AnalysisPage::Profiles {
+                    ("Decoder engines", self.decoder_engines())
+                } else {
+                    ("Coverage notes", notes)
+                };
                 dialog.help = self.with_analysis_bindings(dialog, |bindings, _, topic| {
                     Help::new(topic)
-                        .with_notes("Coverage notes".to_owned(), &notes)
+                        .with_notes(heading.to_owned(), &notes)
                         .with_bindings(bindings)
                 });
             }
@@ -2441,6 +2637,7 @@ impl<S: ByteSource> Ui<S> {
                     return self.follow_file_layout_range(dialog, true);
                 }
             }
+            AnalysisAction::Decoder(setting) => self.change_decoder_setting(dialog, setting),
             AnalysisAction::PeEdit(action) => self.run_pe_action(dialog, action),
             AnalysisAction::ElfSectionLink | AnalysisAction::ElfSectionInfo => {
                 let link = matches!(command, AnalysisAction::ElfSectionLink);
@@ -2997,6 +3194,10 @@ impl<S: ByteSource> Ui<S> {
                     self.open_header_field_prompt(dialog);
                     return;
                 }
+                Ok(AnalysisAction::Decoder(Setting::Base)) => {
+                    self.open_prompt_from_analysis(PromptKind::RawBase, Some(dialog));
+                    return;
+                }
                 Ok(command) => self.run_analysis_binding(&mut dialog, command),
                 Err(reason) => {
                     if !(dialog.page == AnalysisPage::NeSelfLoader
@@ -3201,40 +3402,10 @@ impl<S: ByteSource> Ui<S> {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
             KeyCode::Char('c' | 'C') if dialog.page == AnalysisPage::Profiles => {
-                // The stops follow the selected row, or the code at the cursor.
-                let selected = self
-                    .decode_profiles()
-                    .get(dialog.selected)
-                    .copied()
-                    .flatten();
-                let mode = selected.or_else(|| {
-                    self.editor
-                        .code_rows(1)
-                        .ok()
-                        .and_then(|rows| rows.first().and_then(|row| row.mode))
-                });
-                let current = self.editor.cpu_profile_override();
-                let profile = match mode {
-                    Some(DecodeMode::Contributed(name)) => self
-                        .editor
-                        .contributed_architectures()
-                        .iter()
-                        .find(|architecture| architecture.name == name)
-                        .and_then(|architecture| architecture.next_profile(current)),
-                    _ => CpuProfile::next_for(current, mode),
-                };
-                self.analysis_dispatch(Command::SetCpuProfile(profile), "CPU profile updated");
+                self.change_decoder_setting(&dialog, Setting::Cpu);
             }
             KeyCode::Char('a' | 'A') if dialog.page == AnalysisPage::Profiles => {
-                let revision = match self.editor.arm_revision_override() {
-                    None => Some(ArmRevision::V6),
-                    Some(ArmRevision::V6) => Some(ArmRevision::V6T2),
-                    Some(ArmRevision::V6T2) => None,
-                };
-                self.analysis_dispatch(
-                    Command::SetArmRevision(revision),
-                    "ARM revision profile updated",
-                );
+                self.change_decoder_setting(&dialog, Setting::ArmRevision);
             }
             KeyCode::Char('l' | 'L') if dialog.page == AnalysisPage::Profiles => {
                 self.analysis_dispatch(
@@ -3255,11 +3426,7 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
             KeyCode::Char('r' | 'R') if dialog.page == AnalysisPage::Profiles => {
-                let raw = !self.editor.decode_context().raw;
-                self.analysis_dispatch(
-                    Command::SetRaw(raw),
-                    "Raw addressing toggled; decoder selection is independent",
-                );
+                self.change_decoder_setting(&dialog, Setting::Raw);
             }
             KeyCode::Char('v' | 'V') if dialog.page == AnalysisPage::Profiles => {
                 self.open_prompt_from_analysis(PromptKind::RawBase, Some(dialog));
@@ -3795,6 +3962,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn render_image_dialog(&self, frame: &mut Frame<'_>, area: Rect, dialog: &AnalysisDialog) {
+        if dialog.page == AnalysisPage::Profiles {
+            self.render_decoder_chooser(frame, area, dialog);
+            return;
+        }
         if dialog.page == AnalysisPage::FileLayout {
             self.render_file_layout(frame, area, dialog);
             return;
@@ -4116,7 +4287,6 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Regions => " Sections / load regions ",
             AnalysisPage::Fields => " Header fields and backing bytes ",
             AnalysisPage::Slices => " Universal Mach-O slices ",
-            AnalysisPage::Profiles => " Decoder and raw addressing ",
             AnalysisPage::Structures
             | AnalysisPage::FileLayout
             | AnalysisPage::PeDirectories
@@ -4147,7 +4317,8 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::LoadCommands
             | AnalysisPage::MachOSectionFlags
             | AnalysisPage::MachOSegmentFlags
-            | AnalysisPage::TeSectionFlags => unreachable!(),
+            | AnalysisPage::TeSectionFlags
+            | AnalysisPage::Profiles => unreachable!(),
         };
         let content = dialog_surface(frame, area, 96, 23, title, PANEL);
         let available = content.height.saturating_sub(5) as usize;
@@ -4175,199 +4346,141 @@ impl<S: ByteSource> Ui<S> {
             "{mode} / {} / {source} / {addressing}",
             context.endian,
         ))];
-        if dialog.page == AnalysisPage::Profiles {
-            let profiles = self.decode_profiles();
-            let last = profiles.len().saturating_sub(1).min(9);
-            lines.push(Line::raw(format!(
-                "Up/Down or 0..{last} selects; Enter applies; Esc cancels"
-            )));
-            let start = dialog.selected.saturating_sub(available.saturating_sub(1));
-            for (index, profile) in profiles.iter().enumerate().skip(start).take(available) {
-                let label = match profile {
-                    None => "Auto from image or ordinary raw x86-32".to_owned(),
-                    // An extension's decoder shows the name its manifest gives.
-                    Some(mode @ DecodeMode::Contributed(name)) => {
-                        let title = self
-                            .editor
-                            .contributed_architectures()
-                            .iter()
-                            .find(|architecture| architecture.name == *name)
-                            .map_or("", |architecture| architecture.title.as_str());
-                        format!("{mode} [{}, extension]", escaped_text(title))
-                    }
-                    Some(mode) => format!("{mode} [{}]", mode.backend()),
-                };
-                let key = if index <= 9 {
-                    index.to_string()
-                } else {
-                    " ".to_owned()
-                };
-                lines.push(selected_line(
-                    format!("{key}  {label}"),
-                    index == dialog.selected,
-                ));
-            }
-            lines.push(Line::raw(
-                "L little / B big / E automatic endian; R raw toggle",
-            ));
-            let revision = self.editor.arm_revision_override().map_or_else(
-                || "unrestricted".to_owned(),
-                |revision| format!("{revision} integer"),
-            );
-            let cpu = match self.editor.cpu_profile_override() {
-                None => "off".to_owned(),
-                // The name of a profile can be longer than the line.
-                Some(CpuProfile::Contributed(name)) => self
-                    .editor
-                    .contributed_architectures()
-                    .iter()
-                    .flat_map(|architecture| &architecture.profiles)
-                    .find(|profile| profile.name == name)
-                    .map_or_else(|| name.to_string(), |profile| profile.title.clone()),
-                Some(cpu) => cpu.to_string(),
-            };
-            lines.push(Line::raw(format!(
-                "V raw base / A ARM revision: {revision} / C CPU: {cpu}"
-            )));
+        lines.push(Line::raw(
+            "F5 entry / F6 regions / F4 fields / S slices / G file ranges / F8 overview",
+        ));
+        lines.push(Line::raw(if dialog.page == AnalysisPage::Overview {
+            "F7 imports / F9 exports / N symbols / T structures; Esc closes"
         } else {
-            lines.push(Line::raw(
-                "F5 entry / F6 regions / F4 fields / S slices / G file ranges / F8 overview",
-            ));
-            lines.push(Line::raw(if dialog.page == AnalysisPage::Overview {
-                "F7 imports / F9 exports / N symbols / T structures; Esc closes"
-            } else {
-                "F7 imports / F9 exports / N symbols / T structures; Esc returns"
-            }));
-            match self.editor.executable() {
-                Some(executable) => {
-                    let entry = executable.entry.map_or_else(
-                        || "unavailable".to_owned(),
-                        |entry| format!("{:016X}", entry.get()),
-                    );
-                    match dialog.page {
-                        AnalysisPage::Overview => {
-                            if pe_header::is_pe(executable) {
-                                lines.push(Line::raw("F10 Dir / F11 Tls / F12 Resour"));
-                            }
-                            let summary = [
+            "F7 imports / F9 exports / N symbols / T structures; Esc returns"
+        }));
+        match self.editor.executable() {
+            Some(executable) => {
+                let entry = executable.entry.map_or_else(
+                    || "unavailable".to_owned(),
+                    |entry| format!("{:016X}", entry.get()),
+                );
+                match dialog.page {
+                    AnalysisPage::Overview => {
+                        if pe_header::is_pe(executable) {
+                            lines.push(Line::raw("F10 Dir / F11 Tls / F12 Resour"));
+                        }
+                        let summary = [
+                            format!(
+                                "Format {} | machine {} | {} bit | {} endian",
+                                executable.format,
+                                executable.machine,
+                                if executable.bitness == 0 {
+                                    "unknown".to_owned()
+                                } else {
+                                    executable.bitness.to_string()
+                                },
+                                executable.endian
+                            ),
+                            format!("Entry VA {entry}"),
+                            format!(
+                                "Image base {}",
+                                executable.image_base.map_or_else(
+                                    || "not declared".to_owned(),
+                                    |base| format!("{:016X}", base.get())
+                                )
+                            ),
+                            format!(
+                                "Image bytes FO {:016X}, size {:X}",
+                                executable.slice.offset.get(),
+                                executable.slice.len
+                            ),
+                            format!(
+                                "Regions {} | fields {} | structures {} | slices {}",
+                                executable.regions.len(),
+                                executable.header_field_count(),
+                                executable.records.len(),
+                                executable.slices.len()
+                            ),
+                            format!(
+                                "Selected slice {} | logical generation {}",
+                                executable
+                                    .selected_slice
+                                    .map_or_else(|| "none".to_owned(), |slice| slice.to_string()),
+                                executable.generation
+                            ),
+                            "F7/F9/N read bounded import/export/symbol tables on request."
+                                .to_owned(),
+                            "Byte edits do not rebuild headers, checksums, or signatures."
+                                .to_owned(),
+                            executable.notes.first().map_or_else(String::new, |note| {
                                 format!(
-                                    "Format {} | machine {} | {} bit | {} endian",
-                                    executable.format,
-                                    executable.machine,
-                                    if executable.bitness == 0 {
-                                        "unknown".to_owned()
-                                    } else {
-                                        executable.bitness.to_string()
-                                    },
-                                    executable.endian
-                                ),
-                                format!("Entry VA {entry}"),
-                                format!(
-                                    "Image base {}",
-                                    executable.image_base.map_or_else(
-                                        || "not declared".to_owned(),
-                                        |base| format!("{:016X}", base.get())
-                                    )
-                                ),
-                                format!(
-                                    "Image bytes FO {:016X}, size {:X}",
-                                    executable.slice.offset.get(),
-                                    executable.slice.len
-                                ),
-                                format!(
-                                    "Regions {} | fields {} | structures {} | slices {}",
-                                    executable.regions.len(),
-                                    executable.header_field_count(),
-                                    executable.records.len(),
-                                    executable.slices.len()
-                                ),
-                                format!(
-                                    "Selected slice {} | logical generation {}",
-                                    executable.selected_slice.map_or_else(
-                                        || "none".to_owned(),
-                                        |slice| slice.to_string()
-                                    ),
-                                    executable.generation
-                                ),
-                                "F7/F9/N read bounded import/export/symbol tables on request."
-                                    .to_owned(),
-                                "Byte edits do not rebuild headers, checksums, or signatures."
-                                    .to_owned(),
-                                executable.notes.first().map_or_else(String::new, |note| {
+                                    "Coverage: {} (--structures lists all notes)",
+                                    escaped_text(note)
+                                )
+                            }),
+                        ];
+                        lines.extend(summary.into_iter().take(available).map(Line::raw));
+                    }
+                    page => {
+                        let count = self.analysis_count(dialog);
+                        let start = dialog.selected.saturating_sub(available.saturating_sub(1));
+                        if count == 0 {
+                            lines.push(Line::raw("<no entries available>"));
+                        }
+                        for index in start..count.min(start.saturating_add(available)) {
+                            let text = match page {
+                                AnalysisPage::Regions => {
+                                    let region = &executable.regions[index];
                                     format!(
-                                        "Coverage: {} (--structures lists all notes)",
-                                        escaped_text(note)
+                                        "{index:>3} {} FO {:X}+{:X} VA {:X}+{:X} {}{}{}",
+                                        escaped_text(&region.name),
+                                        region.file.offset.get(),
+                                        region.file.len,
+                                        region.address.get(),
+                                        region.memory_size,
+                                        if region.readable { 'r' } else { '-' },
+                                        if region.writable { 'w' } else { '-' },
+                                        if region.executable { 'x' } else { '-' }
                                     )
-                                }),
-                            ];
-                            lines.extend(summary.into_iter().take(available).map(Line::raw));
-                        }
-                        page => {
-                            let count = self.analysis_count(dialog);
-                            let start = dialog.selected.saturating_sub(available.saturating_sub(1));
-                            if count == 0 {
-                                lines.push(Line::raw("<no entries available>"));
-                            }
-                            for index in start..count.min(start.saturating_add(available)) {
-                                let text = match page {
-                                    AnalysisPage::Regions => {
-                                        let region = &executable.regions[index];
-                                        format!(
-                                            "{index:>3} {} FO {:X}+{:X} VA {:X}+{:X} {}{}{}",
-                                            escaped_text(&region.name),
-                                            region.file.offset.get(),
-                                            region.file.len,
-                                            region.address.get(),
-                                            region.memory_size,
-                                            if region.readable { 'r' } else { '-' },
-                                            if region.writable { 'w' } else { '-' },
-                                            if region.executable { 'x' } else { '-' }
-                                        )
-                                    }
-                                    AnalysisPage::Fields => {
-                                        let Some(field_index) = dialog.field_index(index) else {
-                                            continue;
-                                        };
-                                        let Some(field) = executable.header_field(field_index)
-                                        else {
-                                            continue;
-                                        };
-                                        format!(
-                                            "{} = {:X}  FO {:X}+{:X}",
-                                            escaped_text(field.name),
-                                            field.value,
-                                            field.range.offset.get(),
-                                            field.range.len
-                                        )
-                                    }
-                                    AnalysisPage::Slices => {
-                                        let slice = &executable.slices[index];
-                                        format!(
-                                            "{}: {} CPU {:X}/{:X} FO {:X}+{:X}",
-                                            slice.index,
-                                            slice.machine,
-                                            slice.cpu_type,
-                                            slice.cpu_subtype,
-                                            slice.file.offset.get(),
-                                            slice.file.len
-                                        )
-                                    }
-                                    _ => String::new(),
-                                };
-                                lines.push(selected_line(text, index == dialog.selected));
-                            }
+                                }
+                                AnalysisPage::Fields => {
+                                    let Some(field_index) = dialog.field_index(index) else {
+                                        continue;
+                                    };
+                                    let Some(field) = executable.header_field(field_index) else {
+                                        continue;
+                                    };
+                                    format!(
+                                        "{} = {:X}  FO {:X}+{:X}",
+                                        escaped_text(field.name),
+                                        field.value,
+                                        field.range.offset.get(),
+                                        field.range.len
+                                    )
+                                }
+                                AnalysisPage::Slices => {
+                                    let slice = &executable.slices[index];
+                                    format!(
+                                        "{}: {} CPU {:X}/{:X} FO {:X}+{:X}",
+                                        slice.index,
+                                        slice.machine,
+                                        slice.cpu_type,
+                                        slice.cpu_subtype,
+                                        slice.file.offset.get(),
+                                        slice.file.len
+                                    )
+                                }
+                                _ => String::new(),
+                            };
+                            lines.push(selected_line(text, index == dialog.selected));
                         }
                     }
                 }
-                None => {
-                    lines.push(Line::raw("<raw bytes; executable metadata is unavailable>"));
-                    if let Some(problem) = self.editor.analysis_problem() {
-                        lines.push(Line::raw(escaped_text(problem)));
-                    }
-                    lines.push(Line::raw(
-                        "Ctrl+A selects an explicit decoder and raw address base.",
-                    ));
+            }
+            None => {
+                lines.push(Line::raw("<raw bytes; executable metadata is unavailable>"));
+                if let Some(problem) = self.editor.analysis_problem() {
+                    lines.push(Line::raw(escaped_text(problem)));
                 }
+                lines.push(Line::raw(
+                    "Ctrl+A selects an explicit decoder and raw address base.",
+                ));
             }
         }
         frame.render_widget(Paragraph::new(lines).style(PANEL), content);

@@ -2656,11 +2656,17 @@ title keeps the x86 width, and the next press restores the previous decoder.
 From the Thumb, ARM or AArch64 that hiewbie picks for an ARM image it
 switches to x86-32 or x86-64 ([SHIFT-02](ux-deviations.md#shift-02),
 [SHIFT-03](ux-deviations.md#shift-03)). Hex and Text leave Shift+F1 blank.
-Ctrl+A opens the interpretation profile. Keys 0–7 choose automatic
-architecture, x86-16, x86-32, x86-64, ARM, Thumb, AArch64 or 2A03. Enter applies it and
+Ctrl+A opens the decoder chooser in the frame of HIEW's F4 Select mode
+window ([HDR-04](ux-deviations.md#hdr-04)): the decoders as rows, a divider,
+and the current settings as label and value rows. Keys 0–7 or the arrows
+choose automatic architecture, x86-16, x86-32, x86-64, ARM, Thumb, AArch64 or
+2A03; the Auto row shows the decoder it resolves to. Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
-unrecognized raw input. L/B/E select little/big/inferred endian, R toggles raw
-interpretation, and V opens the raw base field. Enter applies that base and
+unrecognized raw input. F2 Endian cycles little, big and inferred byte order,
+F3 Raw toggles raw interpretation, F4 Base opens the raw base field, F5 ArmRev
+cycles the ARM revision and F6 CPU the CPU profile. The letters L/B/E, R, V, A
+and C still do the same. Help lists the engine and version behind each
+decoder. Enter in the raw base field applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
 can require an explicit decoder. In Code, Ctrl+F1/Ctrl+B selects the next
@@ -2681,7 +2687,8 @@ The native viewport omits a note that would only fit in part.
 F1 or Ctrl+G opens Help in the decoder picker and the raw base field.
 
 The decoders of loaded extensions ([ADR 0015](adr/0015-extension-contribution-points.md))
-follow the built-in rows as `<plugin>.<decoder>`, from key 8 on, and leave the
+follow the built-in rows as `<plugin>.<decoder>` with the extension's name on
+the right, from key 8 on, and leave the
 list when their plugin unloads. C cycles the profiles of their `cpu=` lines,
 then off, which leaves the choice to the plugin. On the command line `--arch`
 and `--cpu` accept these names only with

@@ -2414,6 +2414,26 @@ fn draw_dialog_at<'a>(
     DialogSurface { content, close }
 }
 
+/// A chooser in the frame of HIEW 8.63's F4 Select mode window: cyan,
+/// lower-centered, with a centered title.
+pub(super) fn chooser_dialog(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: &str,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        Line::from(title).centered(),
+        HEADER,
+        DialogFrame::LowerCenter,
+    )
+}
+
 fn render_mode_picker(frame: &mut Frame<'_>, area: Rect, picker: &mut ModePicker) {
     let surface = draw_dialog(
         frame,

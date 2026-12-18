@@ -197,7 +197,7 @@ The labels remain visible in those measured states.
 | Command argument Help | H10 | No shared binding table |
 | Command filter history | H10 | No shared binding table |
 | Command argument history | H10 | No shared binding table |
-| Decoder profile chooser | H21 | `F1` / `Ctrl+G` Help |
+| Decoder profile chooser | H21 | `F1` / `Ctrl+G` Help<br>`F2` Endian<br>`F3` Raw<br>`F4` Base<br>`F5` ArmRev<br>`F6` CPU |
 | Raw base entry | H10, H17 | `F1` / `Ctrl+G` Help |
 | Raw base history | H10, H17 | Empty binding table |
 | Extensions catalog | H24 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F3` Follow<br>`F4` Rescan<br>`F5` Hidden<br>`F6` Info<br>`F9` Unload **Unavailable** (Bundled extensions cannot be unloaded)<br>`F10` Load **Unavailable** (The selected entry is loaded)<br>`F11` Hem |

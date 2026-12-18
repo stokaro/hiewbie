@@ -86,7 +86,7 @@ fn decoder_profiles(output: &mut String) {
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Down);
     let profile = observe(output, &mut app, "Decoder profile chooser", "H21", 1);
-    assert!(profile.contains("Decoder and raw addressing"));
+    assert!(profile.contains("═ Decoder ═"));
     key(&mut app, KeyCode::F(1));
     let help = screen(&mut app, 100, 30);
     assert!(help.contains("[Decoder]"));

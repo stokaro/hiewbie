@@ -8584,7 +8584,7 @@ fn raw_code_opens_in_x86_and_explicit_profiles_can_override_it() {
             .contains("90                             nop")
     );
     control(&mut ui, KeyCode::Char('a'));
-    assert!(screen(&mut ui, 80, 25).contains("Decoder and raw addressing"));
+    assert!(screen(&mut ui, 80, 25).contains("═ Decoder ═"));
     key(&mut ui, KeyCode::Char('3'));
     key(&mut ui, KeyCode::Enter);
     let output = screen(&mut ui, 80, 25);
@@ -8650,7 +8650,7 @@ fn raw_base_prompt_returns_to_the_same_decoder_selection() {
 
     type_text(&mut ui, "v4000");
     key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 90, 27).contains("raw base 4000"));
+    assert!(screen(&mut ui, 90, 27).contains("Raw base              4000"));
     assert!(matches!(
         ui.dialog.as_ref(),
         Some(Dialog::Analysis(dialog)) if dialog.selected == 6
@@ -8671,7 +8671,9 @@ fn decoder_picker_exposes_the_in_tree_2a03_backend() {
     let mut app = ui(&[0xA9, 0x42, 0x60]); // LDA #$42; RTS
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('7'));
-    assert!(screen(&mut app, 80, 25).contains("2a03 [hiewbie 2A03]"));
+    key(&mut app, KeyCode::F(1));
+    assert!(screen(&mut app, 80, 35).contains("2A03: hiewbie 2A03"));
+    key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Enter);
     assert_eq!(app.editor.decode_context().mode, Some(DecodeMode::Nes2a03));
     app.dispatch(Command::SetMode(ViewMode::Code));
@@ -9437,6 +9439,11 @@ fn decode_x87_wait_rows_match_observed_instruction_cells() {
     ));
 }
 
+/// The decoder chooser's CPU row with `value` on the right.
+fn cpu_row(value: &str) -> String {
+    format!("║ CPU{value:>23} ║")
+}
+
 #[test]
 fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
     let original = [0xdf, 0xc3, 0xdd, 0xc9, 0xeb, 0x00, 0xc3, 0xda, 0xc1];
@@ -9447,7 +9454,7 @@ fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
     assert!(before.contains("fxch4"));
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('c'));
-    assert!(screen(&mut app, 80, 25).contains("C CPU: intel-x87"));
+    assert!(screen(&mut app, 80, 25).contains(&cpu_row("intel-x87")));
     key(&mut app, KeyCode::Enter);
     let wide = screen(&mut app, 80, 25);
     assert!(wide.contains("CPU intel-x87"), "{wide}");
@@ -9475,7 +9482,7 @@ fn cpu_catalog_does_not_displace_code_or_navigation_on_resize() {
         control(&mut app, KeyCode::Char('a'));
         key(&mut app, KeyCode::Char('c'));
         let picker = screen(&mut app, 80, 25);
-        assert!(picker.contains(&format!("C CPU: {profile}")), "{picker}");
+        assert!(picker.contains(&cpu_row(profile)), "{picker}");
         key(&mut app, KeyCode::Enter);
         app.dispatch(Command::Goto(FileOffset::new(0)));
         let rows = screen(&mut app, 80, 25);
@@ -9516,7 +9523,7 @@ fn arm_core_notes_follow_the_selected_architecture_on_resize() {
         key(&mut app, KeyCode::Char('6'));
         key(&mut app, KeyCode::Char('c'));
         let picker = screen(&mut app, 80, 25);
-        assert!(picker.contains(&format!("C CPU: {profile}")), "{picker}");
+        assert!(picker.contains(&cpu_row(profile)), "{picker}");
         key(&mut app, KeyCode::Enter);
         app.dispatch(Command::Goto(FileOffset::new(0)));
         let rows = screen(&mut app, 80, 25);
@@ -9543,7 +9550,7 @@ fn arm_core_notes_follow_the_selected_architecture_on_resize() {
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('5'));
     key(&mut app, KeyCode::Char('c'));
-    assert!(screen(&mut app, 80, 25).contains("C CPU: cortex-a9-r2p0"));
+    assert!(screen(&mut app, 80, 25).contains(&cpu_row("cortex-a9-r2p0")));
     key(&mut app, KeyCode::Esc);
     let a64 = screen(&mut app, 80, 25);
     assert!(a64.contains("A64 ") && a64.contains("│hiewbie "), "{a64}");
@@ -9552,11 +9559,11 @@ fn arm_core_notes_follow_the_selected_architecture_on_resize() {
     control(&mut app, KeyCode::Char('a'));
     key(&mut app, KeyCode::Char('6'));
     key(&mut app, KeyCode::Char('c'));
-    assert!(screen(&mut app, 80, 25).contains("C CPU: cortex-a53-r0p4"));
+    assert!(screen(&mut app, 80, 25).contains(&cpu_row("cortex-a53-r0p4")));
     for _ in 0..3 {
         key(&mut app, KeyCode::Char('c'));
     }
-    assert!(screen(&mut app, 80, 25).contains("C CPU: off"));
+    assert!(screen(&mut app, 80, 25).contains(&cpu_row("off")));
     key(&mut app, KeyCode::Enter);
     app.dispatch(Command::Goto(FileOffset::new(0)));
     assert_eq!(screen(&mut app, 80, 25), before);
@@ -10608,7 +10615,15 @@ fn raw_base_endian_and_malformed_headers_remain_explicit() {
     assert!(output.lines().next().unwrap().contains("A64"));
     assert!(output.contains("unsupported"));
     control(&mut ui, KeyCode::Char('a'));
-    assert!(screen(&mut ui, 100, 25).contains("aarch64 / big / override / raw base 100000000"));
+    let picker = screen(&mut ui, 100, 25);
+    for row in [
+        "Endian                 big",
+        "Raw                     on",
+        "Raw base         100000000",
+    ] {
+        assert!(picker.contains(row), "{row}: {picker}");
+    }
+    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::Aarch64));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, ".100000004");

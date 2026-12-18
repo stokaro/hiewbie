@@ -261,3 +261,150 @@ fn every_field_list_is_in_file_order_and_f3_edits_the_selected_field() {
         assert_unchanged(&mut app, &original);
     }
 }
+
+/// The decoder chooser row at `y` of the frame whose left column is `left`.
+fn chooser_row(frame: &Buffer, left: u16, y: u16) -> String {
+    text(frame, left, y, 30)
+}
+
+fn decoder_chooser(app: &mut Ui<MemorySource>, width: u16, height: u16) -> Buffer {
+    screen_cells(app, width, height)
+}
+
+#[test]
+fn ctrl_a_opens_the_decoder_chooser_in_the_select_mode_frame() {
+    for (width, height, left, top) in [(80, 25, 25, 5), (100, 35, 35, 10)] {
+        let mut app = ui(&fixture("macho64-main"));
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        control(&mut app, KeyCode::Char('a'));
+        let frame = decoder_chooser(&mut app, width, height);
+        assert_eq!(text(&frame, left + 29, top - 1, 3), "[x]", "{width}");
+        let rows = [
+            "╔═════════ Decoder ══════════╗",
+            "║ Auto                x86-64 ║",
+            "║ x86-16                     ║",
+            "║ x86-32                     ║",
+            "║ x86-64                     ║",
+            "║ ARM                        ║",
+            "║ Thumb                      ║",
+            "║ AArch64                    ║",
+            "║ 2A03                       ║",
+            "╟────────────────────────────╢",
+            "║ Endian        auto, little ║",
+            "║ Raw                    off ║",
+            "║ Raw base             image ║",
+            "║ ARM revision           any ║",
+            "║ CPU                    off ║",
+            "╚════════════════════════════╝",
+        ];
+        for (index, expected) in rows.iter().enumerate() {
+            assert_eq!(
+                chooser_row(&frame, left, top + index as u16),
+                *expected,
+                "{width}x{height} row {index}"
+            );
+        }
+        // HIEW's chooser colors: the selected row 0Fh, the others 31h, and
+        // the frame and settings 30h.
+        let focused = &frame[(left + 2, top + 1)];
+        assert_eq!((focused.fg, focused.bg), (Color::White, Color::Black));
+        let other = &frame[(left + 2, top + 2)];
+        assert_eq!((other.fg, other.bg), (Color::Blue, Color::Cyan));
+        let setting = &frame[(left + 2, top + 10)];
+        assert_eq!((setting.fg, setting.bg), (Color::Black, Color::Cyan));
+    }
+    let mut app = ui(&fixture("macho64-main"));
+    control(&mut app, KeyCode::Char('a'));
+    assert_eq!(
+        footer(&mut app),
+        " 1Help   2Endian 3Raw    4Base   5ArmRev 6CPU    7       8       9      10"
+    );
+}
+
+#[test]
+fn the_decoder_chooser_keys_change_the_settings_rows() {
+    let mut app = ui(&fixture("macho64-main"));
+    control(&mut app, KeyCode::Char('a'));
+    let setting = |app: &mut Ui<MemorySource>, row: u16| {
+        let frame = decoder_chooser(app, 80, 25);
+        chooser_row(&frame, 25, 5 + row)
+    };
+    key(&mut app, KeyCode::F(2));
+    assert_eq!(setting(&mut app, 10), "║ Endian              little ║");
+    key(&mut app, KeyCode::F(2));
+    assert_eq!(setting(&mut app, 10), "║ Endian                 big ║");
+    key(&mut app, KeyCode::F(2));
+    assert_eq!(setting(&mut app, 10), "║ Endian        auto, little ║");
+    // The letters keep working.
+    type_text(&mut app, "b");
+    assert_eq!(setting(&mut app, 10), "║ Endian                 big ║");
+    type_text(&mut app, "e");
+
+    key(&mut app, KeyCode::F(3));
+    assert_eq!(setting(&mut app, 11), "║ Raw                     on ║");
+    assert_ne!(setting(&mut app, 12), "║ Raw base             image ║");
+    key(&mut app, KeyCode::F(3));
+    assert_eq!(setting(&mut app, 11), "║ Raw                    off ║");
+
+    key(&mut app, KeyCode::F(4));
+    assert!(matches!(
+        &app.dialog,
+        Some(Dialog::Input(input)) if input.kind == PromptKind::RawBase
+    ));
+    type_text(&mut app, "4000");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(page(&app), Some((AnalysisPage::Profiles, 0)));
+    assert_eq!(setting(&mut app, 11), "║ Raw                     on ║");
+    assert_eq!(setting(&mut app, 12), "║ Raw base              4000 ║");
+
+    for revision in ["armv6", "armv6t2", "any"] {
+        key(&mut app, KeyCode::F(5));
+        assert_eq!(
+            setting(&mut app, 13),
+            format!("║ ARM revision {revision:>13} ║")
+        );
+    }
+
+    // CPU notes follow the selected decoder.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::F(6));
+    assert_ne!(setting(&mut app, 14), "║ CPU                    off ║");
+    assert_eq!(page(&app), Some((AnalysisPage::Profiles, 3)));
+    assert_eq!(bytes(&mut app), fixture("macho64-main"));
+}
+
+#[test]
+fn decoder_rows_scroll_and_the_settings_stay_on_a_short_screen() {
+    let mut app = ui(&fixture("macho64-main"));
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::End);
+    let output = screen(&mut app, 80, 16);
+    assert!(
+        output.contains("║ 2A03                       ║"),
+        "{output}"
+    );
+    assert!(!output.contains("║ Auto "), "{output}");
+    assert!(
+        output.contains("║ CPU                    off ║"),
+        "{output}"
+    );
+}
+
+#[test]
+fn decoder_help_lists_the_engines_and_the_letter_keys() {
+    let mut app = ui(&fixture("macho64-main"));
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::F(1));
+    let output = screen(&mut app, 80, 35);
+    for line in [
+        "Decoder engines",
+        "x86-16, x86-32, x86-64: iced-x86 1.22.0",
+        "ARM, Thumb, AArch64: yaxpeax-arm 0.5.0",
+        "F2       - Endian - Cycle little, big and inferred byte order",
+        "L / B / E         - Little, big or inferred byte order",
+    ] {
+        assert!(output.contains(line), "{line}: {output}");
+    }
+}
