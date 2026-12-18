@@ -70,7 +70,7 @@ foreach ($length in $titleLengths) {
     Write-Fixture (('n' * ($length - 4)) + '.bin') (Repeat @(0x90) 64)
 }
 
-# PE inputs from the generator, plus two private variants of coverage-32.exe:
+# PE inputs from the generator, plus private variants of coverage-32.exe:
 # distinct stack and heap sizes, and a 0E10h-byte section with 100h file
 # alignment to show how the overlay start is rounded.
 foreach ($name in 'coverage-32.exe', 'coverage-64.exe', 'resource-store-32.exe', 'resource-store-64.exe',
@@ -88,6 +88,11 @@ $overlay = [byte[]]$coverage.Clone()
 Set-Dword $overlay (0x178 + 16) 0xE10
 Set-Dword $overlay (0x98 + 36) 0x100
 Write-Fixture 'overlay-e10-fa100.exe' $overlay
+# sections-32.exe with machine 1C0h (ARM), which HIEW decodes without an alert.
+$arm = [IO.File]::ReadAllBytes((Join-Path $PeFixtures 'sections-32.exe'))
+$arm[0x84] = 0xC0
+$arm[0x85] = 0x01
+Write-Fixture 'machine-1c0.exe' $arm
 
 $endKeys = 'Enter,Ctrl+End,Ctrl+F1,Ctrl+Home,Ctrl+End,Up,Up'
 $plan = @(
@@ -118,6 +123,7 @@ $plan = @(
     @{ name = 'shift-f1-32'; fixture = 'sections-32.exe'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
     @{ name = 'shift-f1-64'; fixture = 'sections-64.exe'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
     @{ name = 'shift-f1-raw'; fixture = 'nop-1800.bin'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
+    @{ name = 'shift-f1-1c0'; fixture = 'machine-1c0.exe'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
 )
 # HIEW opens these machines with an alert that Escape dismisses. The
 # candidate shows none, so it presses Home at the file start instead and

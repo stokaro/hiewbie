@@ -751,7 +751,8 @@ truncated header. See `h21_netware_entry_exit_autoload_and_shared_payloads`.
 
 The owner decided these entries on 2026-12-18 in
 [#889](https://github.com/stokaro/hiewbie/issues/889) after seeing the
-paired views. SHIFT-03 came from the Shift+F1 change and is **Pending**.
+paired views. H21-16 and SHIFT-03 came from the Shift+F1 replay and are
+**Pending**.
 The [paired captures](evidence/hiew-8.63-windows-screen-differences.json)
 use the images of [`pe_header_edits.rs`](../tests/fixtures/pe_header_edits.rs)
 at 80×25 and 100×35. The summary rows themselves match; see
@@ -785,6 +786,15 @@ well. [#914](https://github.com/stokaro/hiewbie/issues/914) tracks it. In
 #914 lands, hiewbie shows the raw byte list with the "Code unavailable"
 note, F6 DatRef in Hex is gray instead of active, and Ctrl+A selects x86-64
 explicitly.
+
+### H21-16
+
+**Pending.** Open `machine-1c0.exe`, which the
+[replay script](../scripts/windows_screen_comparison.ps1) writes from
+`sections-32.exe` with machine 1C0h, and press Enter. Both programs decode
+ARM without an alert. HIEW titles it with the width, `a32`, as it does for
+x86. Hiewbie names the decoder, `ARM`, as it does for `THM` and `A64` in
+[H21-10](#h21-10). After Shift+F1 both show x86-32 with `a32`.
 
 ### SHIFT-01
 

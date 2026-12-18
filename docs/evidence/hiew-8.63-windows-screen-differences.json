@@ -492,12 +492,11 @@
         "inactive_or_blank": "37"
       },
       "slots_11_and_12": "100 columns only",
-      "shift_f1": "Decode switches between x86 and ARM at each press; Hex shows no change",
+      "shift_f1": "Decode switches between x86 and ARM at each press; Hex shows no change. Hiewbie follows since the owner declined SHIFT-02; see shift_f1",
       "candidate_before_fix": "Slot 1 read Profil in Text, Hex and Decode, and Decode left slot 12 blank",
       "matched_after_fix": "Every 80x25 view frame in Hex, Decode and Text, cells and attributes",
       "remaining": [
         "Hex and Decode edit: hiewbie shows Insert in slot 3 (SHIFT-01)",
-        "Shift+F1 opens the decoder list in hiewbie (SHIFT-02)",
         "At 100 columns the document bar spreads its slots under UI-008 and BAR-01"
       ],
       "not_compared": "A key record without the Shift state while Shift is still down. HIEW shows its plain bar; hiewbie keeps the held layer until the release record."
@@ -593,6 +592,43 @@
         "Summary F8 OldHdr is inactive in hiewbie for these stubs"
       ]
     },
-    "decode_edit_footer": "Outside the held layer, HIEW enables F4 Byte, F5 Word and F6 Dword in Decode edit; hiewbie offers its integer editors only in Hex edit and shows them inactive."
+    "decode_edit_footer": "Outside the held layer, HIEW enables F4 Byte, F5 Word and F6 Dword in Decode edit; hiewbie offers its integer editors only in Hex edit and shows them inactive.",
+    "shift_f1": {
+      "verified_on": "2026-12-18",
+      "candidate_source_commit": "4e230bd817476e120e6f15cb115c2acfc6448c6a",
+      "replay_script": "scripts/windows_screen_comparison.ps1 -Scenarios shift-f1-32,shift-f1-64,shift-f1-raw,shift-f1-1c0,shift-f1-1c4,shift-f1-aa64",
+      "actions": "Enter,Shift+F1,Shift+F1 at 80x25 and 100x35",
+      "runs": 24,
+      "bytes_and_mtime_unchanged_in_every_run": true,
+      "fixtures": {
+        "sections-64.exe": "PE32+, machine 8664h, from the same generator",
+        "machine-1c0.exe": "sections-32.exe with the machine word at 84h set to 1C0h, written by the replay script",
+        "nop-1800.bin": "1800 bytes of 90h, written by the replay script"
+      },
+      "reference": {
+        "sections-32.exe": "Title a32 in every frame. x86-32 4D dec ebp, then ARM 4D5A0000 andeq r5,r0,sp,asr #20 in 4-byte rows, then x86-32 again",
+        "sections-64.exe": "Title a64 in every frame. x86-64 4D5A pop r10, then Thumb in 8-byte rows: 4D5A000000000000 ldrh r5,[r1,r1], then x86-64 again",
+        "nop-1800.bin": "Title a16 in every frame. x86-16 nop, then Thumb 9090 str r0,[sp,#0240] in 2-byte rows, then x86-16 again",
+        "machine-1c0.exe": "No alert. Title a32 in every frame. ARM, then x86-32, then ARM again",
+        "machine-1c4.exe": "After the alert, as sections-32.exe",
+        "machine-aa64.exe": "After the alert, as sections-64.exe"
+      },
+      "candidate": {
+        "sections-32.exe": "Same decoders, row lengths and title",
+        "sections-64.exe": "Same title and Thumb instructions in 2-byte rows (SHIFT-03)",
+        "nop-1800.bin": "Same decoders, row lengths and title",
+        "machine-1c0.exe": "Title ARM, then a32 with x86-32, then ARM again",
+        "machine-1c4.exe": "Thumb with title THM (H21-10), then x86-32 with a32, then Thumb again",
+        "machine-aa64.exe": "AArch64 with title A64 (H21-10), then x86-64 with a64, then AArch64 again"
+      },
+      "matched": "The title cells of every frame for sections-32.exe, sections-64.exe and nop-1800.bin, and every body row of their x86 frames at both sizes; the x86-32 body rows of machine-1c0.exe after the first press",
+      "remaining": [
+        "ARM and Thumb operand syntax, which stays open under #889 with the other Decode syntax",
+        "Thumb rows on sections-64.exe advance by the instruction length instead of eight bytes (SHIFT-03)",
+        "The machine-1c0.exe title reads ARM where HIEW shows a32 before the first press and after the second (H21-16)"
+      ],
+      "not_compared": "HIEW keeps the Shift bar after a scripted Shift+F1 chord until the next key record; the footer of those frames is not compared",
+      "exploratory_reference": "Ctrl+F1 on the ARM side of sections-32.exe and sections-64.exe cycles the title through 16, 32 and the automatic width, with Thumb at 16 and ARM at 32. Hiewbie refuses Ctrl+F1 outside x86"
+    }
   }
 }

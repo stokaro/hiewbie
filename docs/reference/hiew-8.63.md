@@ -1622,14 +1622,16 @@ advances eight bytes and decodes only its first two: `4D5A000000000000
 ldrh r5,[r1,r1]`. Ctrl+F1 on the ARM side cycles the title through `16`,
 `32` and the automatic width, with Thumb at 16 and ARM at 32. HIEW decodes
 `machine-1c4.exe` as x86-32 and `machine-aa64.exe` as x86-64, so Shift+F1
-gives ARM and Thumb there as on the x86 images. A PE image with machine 1C0h
-opens in ARM with the title `a32`, and Shift+F1 gives x86-32. The title
+gives ARM and Thumb there as on the x86 images. `machine-1c0.exe`, the same
+image with machine 1C0h, opens in ARM with the title `a32`, and Shift+F1
+gives x86-32. The title
 keeps the width in every case. Hiewbie now switches in the same way and
 keeps the same title, except that it advances by the Thumb instruction
 length on the 64-bit side ([SHIFT-02](../ux-deviations.md#shift-02),
 [SHIFT-03](../ux-deviations.md#shift-03)). Its own Thumb and AArch64 for
 1C4h and AA64h switch to x86-32 and x86-64. Its 1C0h title reads `ARM`
-before the first press, and Ctrl+F1 is refused on the ARM side.
+before the first press ([H21-16](../ux-deviations.md#h21-16)), and Ctrl+F1
+is refused on the ARM side.
 
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to
