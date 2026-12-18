@@ -2016,7 +2016,8 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
         ini.write_bytes(config)
         with PtySession(binary, first, f"mapped navigation and {kind} JumpTable", read_only=True,
                         additional_files=(second.name,),
-                        editor_options=("--mode=decode", "--offset=200", f"--ini={ini.name}")) as session:
+                        editor_options=("--mode=decode", "--offset=200", f"--ini={ini.name}"),
+                        session_seconds=35.0) as session:
             screen = TerminalScreen(WIDTH, HEIGHT)
             consumed = 0
 
