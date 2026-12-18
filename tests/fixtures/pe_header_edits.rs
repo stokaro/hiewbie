@@ -14,8 +14,10 @@ pub const FILE_ALIGNMENT: u32 = 0x200;
 pub const SECTION_ALIGNMENT: u32 = 0x1000;
 pub const FILE_LEN: usize = 0xa00;
 
-/// Name, virtual size, RVA, raw size, raw offset and flags of each section.
-pub const SECTIONS: [(&[u8], u32, u32, u32, u32, u32); 3] = [
+/// Name, virtual size, RVA, raw size, raw offset and flags of a section.
+pub type Section = (&'static [u8], u32, u32, u32, u32, u32);
+
+pub const SECTIONS: [Section; 3] = [
     (b".text", 0x180, 0x1000, 0x200, 0x400, 0x6000_0020),
     (b".data", 0x84, 0x2000, 0x200, 0x600, 0xc000_0040),
     (b".rsrc", 0x40, 0x3000, 0x200, 0x800, 0x4000_0040),
