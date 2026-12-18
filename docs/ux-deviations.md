@@ -1183,6 +1183,74 @@ instruction are never decoded. Hiewbie decodes the same Thumb instructions
 and advances by their length, two or four bytes, so no byte is skipped.
 See `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`.
 
+## ARM Decode syntax
+
+Captured on 2026-12-18 for [#889](https://github.com/stokaro/hiewbie/issues/889)
+with generated A32 and Thumb inputs, in a PE with machine 1C0h and as raw
+files, at 80×25 and for A32 also at 100×35. Hiewbie prints the HIEW layout, punctuation and
+numbers (see [the reference](reference/hiew-8.63.md#x86-decode-viewport)).
+The entries below are the remaining rows, where the two decoders differ.
+
+### ARM-01
+
+**Pending.** Decode `08D05DB2`, `0100A021`, `30402DE9`, `3080BDE8`,
+`0E0091E8` and `563412EF` as A32. HIEW uses the older ARM spelling:
+`sublts sp,sp,#8`, `movcs r0,r1`, `stmfd sp!,{r4,r5,lr}`,
+`ldmfd sp!,{r4,r5,pc}`, `ldmia r1,{r1-r3}` and `swi 0123456`. Hiewbie uses
+the unified spelling that its assembler accepts: `subslt`, `movhs`,
+`push {r4,r5,lr}`, `pop {r4,r5,pc}`, `ldm` and `svc`. `D820C1E1` is
+`ldrd r2,[r1,#8]` in HIEW and `ldrd r2,r3,[r1,#8]` in hiewbie, which names
+the second register. Proposal: keep the unified spelling, so the Decode row
+can be typed back into the assembler.
+
+### ARM-02
+
+**Pending.** Decode Thumb `8800`, `8818`, `1220`, `5142`, `5143`, `02B0`
+and `0EC9`. HIEW prints the 16-bit forms without the flag suffix and with
+two operands where the encoding has two: `lsl r0,r1,#2`, `add r0,r1,r2`,
+`mov r0,#012`, `neg r1,r2`, `mul r1,r2`, `add sp,#8` and
+`ldmia r1!,{r1-r3}`, and `0000` is `lsl r0,r0,#0`. Hiewbie prints the
+unified forms: `lsls`, `adds`, `movs`, `rsbs r1,r2,#0`, `muls r1,r2,r1`,
+`add sp,sp,#8`, `ldm r1,{r1-r3}` and `movs r0,r0`. HIEW's `!` on an LDM
+whose base is in the list does not match the encoding, which does not write
+back. Proposal: keep the unified spelling for the same reason as ARM-01.
+
+### ARM-03
+
+**Pending.** Decode A32 `10209FE5` at `.004010A8` and Thumb `044A` and
+`01A2`. HIEW resolves a PC-relative load to its address and the loaded
+word, `ldr r2,[0004010C0] ;=E1D120B2`, and ADR to its address,
+`adr r2,000401068`, with a branch label. Hiewbie prints the encoded
+offset: `ldr r2,[pc,#010]` and `adr r2,#4`. Proposal: follow HIEW in a
+later change, since this needs the target bytes rather than a different
+spelling.
+
+### ARM-04
+
+**Pending.** Decode A32 `731220E1`. HIEW prints `bkpt 000123`, six digits
+for a 16-bit field, and hiewbie prints `bkpt 0123`. Thumb `12BE` is
+`bkpt 012` in both. Proposal: keep the shortest form until another capture
+explains HIEW's width.
+
+### ARM-05
+
+**Pending.** Decode A32 `9203E1E0`. HIEW prints `smla r0,r1,r2,r3`,
+which names a different instruction; the encoding is SMLAL, and hiewbie
+prints `smlal r0,r1,r2,r3`. Proposal: keep the correct name.
+
+### ARM-06
+
+**Pending.** HIEW decodes A32 as an ARMv5 core. It reads `FF2001E3` and
+`341200E3` as `tst r1,#0000000FF` and `tst r0,#040000003` where hiewbie
+decodes ARMv6T2 `movw`, and it shows `#UD` for `ubfx`, `udf`, `FFFFFFFF`
+and the ARMv7 hint `5FF07FF5`. `00F020E3` is `msr CPSR,#0` in HIEW and
+`nop` in hiewbie. HIEW also decodes encodings that hiewbie rejects as
+invalid or unknown: `teq`, `cmn`, `mov` and `mvn` with nonzero should-be-zero
+fields, `cdp p15,1,c3,c2,c4,2`, and coprocessor 10 operations
+`cdp p10,3,c1,c0,c2` and `ldc p10,c0,[r1]`, which hiewbie leaves to VFP.
+Proposal: keep hiewbie's default decoder; the ARMv5 profile in
+[CPU profiles](cpu-encodings.md) can follow HIEW for these rows later.
+
 ## PE header and section editing
 
 The owner decided each entry on 2026-12-18 in

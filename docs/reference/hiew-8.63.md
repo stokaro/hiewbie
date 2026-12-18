@@ -1658,6 +1658,38 @@ An exploratory capture of the same image with machine 1C2h (THUMB) showed
 HIEW decoding ARM with `a32`, where hiewbie decodes Thumb
 ([H21-17](../ux-deviations.md#h21-17)).
 
+ARM and Thumb rows were captured on generated inputs with 110 A32 words and
+83 Thumb halfwords, in a PE with machine 1C0h and as raw files, at 80×25,
+and the A32 rows also at 100×35. HIEW pads the mnemonic to 12 cells, so operands start at column
+55 at 80 columns. A `.` branch target starts one cell earlier, as on x86:
+`b          .000401138`. Operands are joined by a comma with no space,
+immediates start with `#` and shift amounts are decimal: `andeq
+r5,r0,sp,asr #20`, `add r2,r1,r3,lsl #5`, `ldr r2,[r1,#-4]`. A value below
+ten is one digit, such as `#8`. A larger value is `0` and uppercase hex: the
+last immediate of an A32 data-processing instruction or `msr` has eight
+digits (`orr r2,r1,#0000000FF`, `msr CPSR_f,#00000000F`), and other values
+have as few as needed (`ldc p5,c2,[r1,#010]`, Thumb `mov r0,#012`,
+`swi 0123456`). Coprocessor opcodes are decimal without `#`, and a zero
+second opcode is left out: `mrc p15,0,r0,c1,c0`. Status registers are
+`CPSR`, `SPSR`, `CPSR_cf` and `CPSR_f`. Lists join three or more
+consecutive registers, `{r4-r7}` and `{r1-r3}`, but not two, `{r4,r5,lr}`,
+and r9 to r12 keep their numbers. A branch target is `0` and eight digits,
+after `.` in a mapped image (`.000401138`) and without it in a raw file
+(`000000138`). A branch to itself points up, `--↑5`, on ARM and on x86
+(`jmps 000000000 --↑1`). Registers use attribute 17h, numbers ColorCodeNumber
+(1Dh), a bracketed address ColorCodeMemory (1Ah) as one piece, status
+registers ColorCodeName (1Eh), and the mnemonic, commas, braces and shift
+names the row color 1Bh.
+
+Hiewbie now prints its ARM and Thumb rows in that form in the native
+terminal (`arm_and_thumb_rows_take_hiew_spelling_and_colors`); 121 of the
+178 captured rows match HIEW character for character. The other rows differ
+in the decoder, not the layout, and are Pending as
+[ARM-01](../ux-deviations.md#arm-01) to [ARM-06](../ux-deviations.md#arm-06).
+The assembler prompt and the browser keep hiewbie's UAL text. The same
+captures showed that HIEW starts the raw `arm-raw.bin` in ARM and
+`thumb-raw.bin` in x86-16, where hiewbie starts both in x86-32.
+
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to
 15 or 35 cells in full and leaves two blank cells before the status. A

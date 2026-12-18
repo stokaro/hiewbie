@@ -516,7 +516,11 @@ fn instruction_spans(
         if row.thumb_it_unknown {
             spans.push(Span::styled("IT? ", MODIFIED_BYTE));
         }
-        spans.push(Span::raw(escaped_text(&instruction.text)));
+        if matches!(mode, Some(DecodeMode::Arm | DecodeMode::Thumb)) {
+            spans.extend(arm_spans(row, mapped, layout, base, colors, offsets));
+        } else {
+            spans.push(Span::raw(escaped_text(&instruction.text)));
+        }
         append_branch_indicator(&mut spans, row, layout.max_labeled_width);
         return spans;
     }
@@ -878,6 +882,69 @@ fn import_label(symbol: &Symbol) -> String {
     }
 }
 
+/// An A32 or Thumb row in HIEW's spelling. A direct branch target shows a
+/// zero and eight digits, after `.` when mapped, whatever its value.
+fn arm_spans(
+    row: &CodeRow,
+    mapped: bool,
+    layout: InstructionLayout,
+    base: DisplayBase,
+    colors: CodeColors,
+    offsets: CodeOffsets<'_>,
+) -> Vec<Span<'static>> {
+    use super::arm_listing::{MNEMONIC_WIDTH, Part, listing};
+
+    let instruction = &row.instruction;
+    let target = instruction.direct_branch.as_ref().map(|target| {
+        let file_target = offsets.branch_offset(row, target.address);
+        let value = file_target.map_or_else(
+            || i128::from(target.address.get()),
+            |offset| base.apply(offset.get()),
+        );
+        let marker = if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none())
+        {
+            "."
+        } else {
+            ""
+        };
+        let shown = u32::try_from(value).map_or_else(
+            |_| display_address(value, '.', true),
+            |value| format!("{marker}0{value:08X}"),
+        );
+        (target.address.get(), shown)
+    });
+    let row_listing = listing(
+        &instruction.text,
+        row.mode == Some(DecodeMode::Thumb),
+        target
+            .as_ref()
+            .map(|(address, shown)| (*address, shown.as_str())),
+    );
+    let mnemonic = escaped_text(&row_listing.mnemonic);
+    let mut spans = vec![Span::raw(if row_listing.parts.is_empty() {
+        mnemonic
+    } else if layout.compact || instruction.cpu_note.is_some() {
+        format!("{mnemonic} ")
+    } else {
+        let width = MNEMONIC_WIDTH - usize::from(row_listing.hangs);
+        format!("{mnemonic:<width$}")
+    })];
+    spans.extend(row_listing.parts.into_iter().map(|(text, part)| {
+        let text = escaped_text(&text);
+        match part {
+            Part::Plain => Span::raw(text),
+            Part::Register => Span::styled(text, BYTE_BODY.fg(Color::Reset)),
+            Part::Number => Span::styled(text, dos_style(colors.number)),
+            Part::Memory => Span::styled(text, dos_style(colors.memory)),
+            Part::Status => Span::styled(text, dos_style(colors.name)),
+        }
+    }));
+    if let Some(note) = row_listing.note {
+        spans.push(Span::raw(format!(" ; {}", escaped_text(&note))));
+    }
+    spans
+}
+
 fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow, width: Option<usize>) {
     if let Some(label) = row.branch_label
         && let Some(address) = row
@@ -885,7 +952,8 @@ fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow, width:
             .map(|branch| branch.address)
             .or_else(|| row.operand.map(AddressOperand::address))
     {
-        let arrow = if address < row.instruction.address {
+        // HIEW 8.63 points a branch to its own address up.
+        let arrow = if address <= row.instruction.address {
             '↑'
         } else {
             '↓'
