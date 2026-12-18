@@ -751,25 +751,19 @@ struct DetectionReview {
 struct CodePageInput {
     field: TextField,
     error: Option<&'static str>,
-    xlt: bool,
 }
 
 impl CodePageInput {
-    fn new(number: u16, xlt: bool) -> Self {
+    fn new(number: u16) -> Self {
         Self {
             field: TextField::code_page(number),
             error: None,
-            xlt,
         }
     }
 
     fn render(&self, frame: &mut Frame<'_>, area: Rect, has_caret: bool) {
         let display = lower_center_dialog_with_dimmed_shadow(frame, area, 31, PANEL);
-        let label = if self.xlt {
-            "  XLT console page:"
-        } else {
-            "  Unicode codepage:"
-        };
+        let label = "  Unicode codepage:";
         if display.height != 0 && display.width >= (label.len() + CODE_PAGE_DIGITS + 1) as u16 {
             let content = format!("{:░<CODE_PAGE_DIGITS$}", self.field.text());
             frame.render_widget(
@@ -1042,21 +1036,15 @@ impl<S: ByteSource> Ui<S> {
             } else if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
                 picker.help = Some(Help::new(HelpTopic::CodePage));
             } else if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
-                match input.field.text().parse::<u16>().ok().filter(|&number| {
-                    if input.xlt {
-                        encoding::resolve(&number.to_string()).is_some_and(|id| {
-                            matches!(id.profile().backend, CodecBackend::SingleByte(_))
-                        })
-                    } else {
-                        self.text.encoding.code_pages.conversion(number).is_some()
-                    }
-                }) {
+                match input
+                    .field
+                    .text()
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|&number| self.text.encoding.code_pages.conversion(number).is_some())
+                {
                     Some(number) => {
-                        if input.xlt {
-                            picker.selected.xlt_target = encoding::resolve(&number.to_string());
-                        } else {
-                            picker.selected.page = number;
-                        }
+                        picker.selected.page = number;
                         picker.code_page = None;
                     }
                     None => input.error = Some("Invalid codepage"),
@@ -1166,11 +1154,7 @@ impl<S: ByteSource> Ui<S> {
                     picker.refilter(&self.text.encoding);
                 }
                 Some(Ok(PickerFunction::CodePage)) => {
-                    let xlt = self.text.encoding.is_xlt(picker.selected.index);
-                    picker.code_page = Some(CodePageInput::new(
-                        if xlt { 437 } else { picker.selected.page },
-                        xlt,
-                    ));
+                    picker.code_page = Some(CodePageInput::new(picker.selected.page));
                 }
                 Some(Ok(PickerFunction::Alignment)) => picker.selected.odd = !picker.selected.odd,
                 Some(Ok(PickerFunction::Detect)) => match self.detect_text_encoding() {
@@ -1301,7 +1285,6 @@ impl<S: ByteSource> Ui<S> {
 
         let decoder = self.picker_decoder(picker);
         let legacy = picker.selected.index == LEGACY_UNICODE;
-        let xlt = self.text.encoding.is_xlt(picker.selected.index);
         let utf16 = matches!(decoder, TextDecoder::Utf16(_));
         let alignment = if picker.selected.odd { "Even" } else { "Odd" };
         let mut bindings = vec![
@@ -1312,10 +1295,9 @@ impl<S: ByteSource> Ui<S> {
                 CodePage,
             )
             .documented("Edit the Unicode output code page")
-            .disabled_if(
-                !legacy && !xlt,
-                "Code page is available for Unicode OEM and user XLT",
-            ),
+            // HIEW 8.63 keeps CodePg unavailable on a translation table
+            // (FK-45); `text.xlt_code_page` still sets its console page.
+            .disabled_if(!legacy, "Code page is available for Unicode OEM"),
             Binding::new(
                 6,
                 if picker.kind.extended() && !utf16 {

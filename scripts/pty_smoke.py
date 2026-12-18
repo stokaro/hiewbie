@@ -5768,9 +5768,10 @@ def text_code_page(binary: Path, directory: Path) -> None:
         session.send(F4 + b"\x1bOP", "Select Text", expect_output=b"LnFeed")
         session.send(F8 + DOWN, "Highlight legacy Unicode", expect_output=b"CodePg")
         session.send(F1, "Open the table's contextual Help", expect_output=b"XlatTable")
-        session.send(DOWN + DOWN + b" ", "Stage odd alignment through Help", expect_output=b"Odd")
+        # HIEW's Help order: F4, F6, F8, F9, then Native and Detect.
+        session.send(DOWN + b" ", "Stage odd alignment through Help", expect_output=b"Odd")
         session.send(F1, "Reopen Help at the selected table", expect_output=b"XlatTable")
-        session.send(DOWN + b" ", "Open the numeric code page through Help",
+        session.send(b" ", "Open the numeric code page through Help",
                      expect_output=b"Unicode codepage:")
         session.send(b"99999\r", "Reject the unrecognized page", expect_output=b"Invalid codepage")
         session.send(b"\r", "Return to the input", expect_output=b"Unicode codepage:")
