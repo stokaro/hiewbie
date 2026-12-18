@@ -127,7 +127,7 @@ CTRL_F10 = b"\x1b[21;5~"
 
 
 def save_state(session: "PtySession", label: str, **options) -> None:
-    """Ctrl+F10 without a configured state file asks for a name first, as in HIEW."""
+    """Ctrl+F10 asks for the state file name, as in HIEW."""
     session.send(CTRL_F10, f"{label}: name the state file", expect_output=b"Save state file name")
     session.send(b"\r", label, **options)
 
@@ -1136,7 +1136,14 @@ def settings_profiles(binary: Path, directory: Path) -> None:
         session.send(alias_goto, "Run the configured key from Hex view", expect_output=b"\x1b[?25h")
         session.send(ESC, "Cancel the dialog")
         session.send(RIGHT * 4, "Keep all four queued keys with the CLI override")
-        session.send(ctrl_f10, "Write state with Ctrl+F10", commit_path=state)
+        session.send(ctrl_f10, "Propose the /SAV file with Ctrl+F10", expect_output=b"Save state file name")
+        session.send(F1, "Show F9 Files after the first key", expect_output=b"Files")
+        session.send(F9, "List the state folder", expect_output=b"FilHis")
+        session.send(ESC, "Return to the state prompt", expect_output=b"Save state file name")
+        before = len(session.output)
+        session.send(b"\r", "Write the proposed /SAV file", commit_path=state)
+        if b"Session positions saved" in session.output[before:]:
+            session.fail("HIEW writes the state file without a message")
         entry = json.loads(state.read_bytes())["visits"][0]
         if (entry["offset"], entry["mode"]) != (4, "hex"):
             session.fail(f"unexpected saved offset or mode {entry}")

@@ -15,7 +15,7 @@ time. The directory must allow sidecar publication.
 | `;` in Hex or Decode | Add or edit a comment at the current byte. |
 | Alt+M in Hex | Open the color palette for the completed block or current byte. |
 | Alt+N in Hex | Follow the next resolved color range in file order, wrapping at EOF. |
-| Ctrl+F10 | Save staged annotations, opted-in bookmark slots, and session positions. Without a configured state file it first asks for a state file name ([settings](settings.md)). |
+| Ctrl+F10 | Save staged annotations, opted-in bookmark slots, and session positions. It first asks for a state file name and proposes the configured one ([settings](settings.md)). |
 
 Names is HIEW's list: the top frame shows `+;` with every entry, `-;` with
 names only and `;;` with comments only, and each row shows the address and

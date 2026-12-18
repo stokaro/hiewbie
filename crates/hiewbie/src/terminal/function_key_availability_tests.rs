@@ -189,14 +189,72 @@ fn fk_07_savsta_asks_for_a_state_file_name() {
         assert!(rows[y + 2].contains("Invalid state st2.sav"), "{text}");
         ui.dialog = None;
     }
-    // A configured state file is written without the prompt.
-    let mut ui = view(ViewMode::Hex);
-    ui.state_enabled = true;
-    assert_eq!(
-        press(&mut ui, KeyModifiers::CONTROL, 10),
-        UiAction::NavigateFile(FileNavigation::SaveState)
-    );
-    assert!(ui.dialog.is_none());
+}
+
+#[test]
+fn sav_01_savsta_proposes_the_configured_file_and_lists_the_folder() {
+    #[cfg(windows)]
+    let (configured, chosen) = (r"C:\work\run.sav", r"C:\work\nop-64.bin");
+    #[cfg(not(windows))]
+    let (configured, chosen) = ("/work/run.sav", "/work/nop-64.bin");
+    for (width, height, (x, y)) in [(80, 25, (7, 11)), (100, 35, (17, 16))] {
+        let blank = vec!["_"; if width > 80 { 12 } else { 10 }].join(" ");
+        let mut files = blank.split(' ').collect::<Vec<_>>();
+        files[8] = "Files";
+        let files = files.join(" ");
+        let field = |ui: &mut Ui<MemorySource>| {
+            let text = screen(ui, width, height);
+            let row = text.lines().nth(y + 1).unwrap().to_owned();
+            row.chars().skip(x + 2).take(62).collect::<String>()
+        };
+        // A configured state file is proposed instead of being written at once.
+        let mut ui = view(ViewMode::Hex);
+        ui.use_state_file(Some(Path::new(configured)));
+        assert_eq!(
+            press(&mut ui, KeyModifiers::CONTROL, 10),
+            UiAction::Continue
+        );
+        assert!(field(&mut ui).starts_with(&format!("{configured}░")));
+        assert_eq!(footer(&mut ui, width, height), blank);
+        // HIEW draws F9 Files after the first key, and F1 does nothing else.
+        assert_eq!(key(&mut ui, KeyCode::F(1)), UiAction::Continue);
+        assert!(matches!(ui.dialog, Some(Dialog::StateFile(_))));
+        assert_eq!(footer(&mut ui, width, height), files);
+        // F9 lists the folder; the list draws its own footer.
+        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseStateFile);
+        assert_eq!(footer(&mut ui, width, height), blank);
+        // Enter in the list puts the full path into the field.
+        let Some(Dialog::StateFile(prompt)) = &mut ui.dialog else {
+            panic!("the prompt closed for the file list");
+        };
+        prompt.finish_browsing(Some(Path::new(chosen)));
+        assert!(field(&mut ui).starts_with(&format!("{chosen}░")));
+        assert_eq!(footer(&mut ui, width, height), files);
+        // Esc in the list keeps the name.
+        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseStateFile);
+        let Some(Dialog::StateFile(prompt)) = &mut ui.dialog else {
+            panic!("the prompt closed for the file list");
+        };
+        prompt.finish_browsing(None);
+        assert!(field(&mut ui).starts_with(&format!("{chosen}░")));
+        match ui.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
+            UiAction::SaveStateAs(path) => assert_eq!(path, Path::new(chosen)),
+            action => panic!("Enter returned {action:?}"),
+        }
+        assert!(ui.dialog.is_none());
+        // Without a save, the next prompt proposes the configured file again.
+        let mut ui = view(ViewMode::Hex);
+        ui.use_state_file(Some(Path::new(configured)));
+        press(&mut ui, KeyModifiers::CONTROL, 10);
+        key(&mut ui, KeyCode::F(9));
+        let Some(Dialog::StateFile(prompt)) = &mut ui.dialog else {
+            panic!("the prompt closed for the file list");
+        };
+        prompt.finish_browsing(Some(Path::new(chosen)));
+        assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
+        press(&mut ui, KeyModifiers::CONTROL, 10);
+        assert!(field(&mut ui).starts_with(&format!("{configured}░")));
+    }
 }
 
 #[test]
@@ -226,6 +284,52 @@ fn fk_09_getblk_needs_a_marked_block() {
             press(&mut ui, KeyModifiers::CONTROL, 2);
             assert!(matches!(ui.dialog, Some(Dialog::BlockRead(_))));
         }
+    }
+}
+
+#[test]
+fn blk_01_read_block_fits_its_rows() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = view(ViewMode::Hex);
+        key(&mut ui, KeyCode::Char('*'));
+        key(&mut ui, KeyCode::Right);
+        key(&mut ui, KeyCode::Char('*'));
+        press(&mut ui, KeyModifiers::CONTROL, 2);
+        let text = screen(&mut ui, width, height);
+        let rows = text.lines().collect::<Vec<_>>();
+        let top = rows
+            .iter()
+            .position(|row| row.contains(" Read block "))
+            .unwrap();
+        let x = rows[top].chars().position(|c| c == '╔').unwrap();
+        let edge = |y: usize| rows[y].chars().skip(x).take(66).collect::<String>();
+        assert!(edge(top).ends_with('╗'), "{text}");
+        // Five rows: the destination, three fields and the units or status.
+        let body = (top + 1..top + 6).map(edge).collect::<Vec<_>>();
+        assert!(
+            body.iter()
+                .all(|row| row.starts_with('║') && row.ends_with('║')),
+            "{text}"
+        );
+        assert!(
+            body[0].contains("At file offset 00000001   Overwrite"),
+            "{text}"
+        );
+        for (row, label) in body[1..4].iter().zip(["File:", "Offset:", "Length:"]) {
+            assert!(row.contains(label), "{text}");
+        }
+        assert!(body[4].contains("Hex offset and length"), "{text}");
+        assert!(
+            edge(top + 6).starts_with('╚') && edge(top + 6).ends_with('╝'),
+            "{text}"
+        );
+        // The keys are in F1, not in the window.
+        assert!(!text.contains("Ins/Ctrl+B"), "{text}");
+        assert_eq!(
+            footer(&mut ui, width, height).split(' ').next(),
+            Some("Help")
+        );
+        ui.dialog = None;
     }
 }
 

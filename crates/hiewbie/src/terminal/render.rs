@@ -1582,8 +1582,10 @@ impl<S: ByteSource> Ui<S> {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
-                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss | Dialog::StateFile(_)) => {
-                    Some([""; 10])
+                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss) => Some([""; 10]),
+                Some(Dialog::StateFile(prompt)) => {
+                    modal_keys::render(frame, area, prompt.functions(), Bar::TwelveSlots);
+                    return;
                 }
                 _ => None,
             }

@@ -331,7 +331,7 @@ startup options; with one argument HIEW offers nothing.
 
 ### FK-07
 
-**Declined by the owner on 2026-12-18.** Hiewbie now opens the prompt without a configured state file ([`fk_07_savsta_asks_for_a_state_file_name`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)); [SAV-01](#sav-01) records the remaining differences. In a view without a configured state file, press Ctrl+F10. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie now opens the prompt without a configured state file ([`fk_07_savsta_asks_for_a_state_file_name`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)); [SAV-01](#sav-01) records the prompt with a configured state file. In a view without a configured state file, press Ctrl+F10. HIEW
 opens a one-line prompt for the state file name (11,7 66×3) with F9 Files.
 Hiewbie grays `SavSta` and says to use `--state` or `remember_position`.
 Saving the state to a path chosen in the editor is not available in hiewbie.
@@ -759,7 +759,8 @@ to its own key, which the owner sees in a side-by-side before it merges.
 
 ### REF-01
 
-**Pending.** In Hex at offset 0 of a file without references, press F6.
+**Approved by the owner on 2026-12-18:** hiewbie keeps the Hex rows behind
+the message. In Hex at offset 0 of a file without references, press F6.
 Both show `Target not found` (11,18 44×3) with a blank footer and a progress
 bar in the title, and the next key returns to Hex at the original position;
 HIEW does the same from offset 170h. Behind the message HIEW 8.63 draws
@@ -768,27 +769,32 @@ Hex rows and shows 5DFh. Only the view behind the message differs.
 
 ### SAV-01
 
-**Pending.** In a view, press Ctrl+F10. HIEW 8.63 always opens
-`Save state file name` (11,7 66×3). It proposes the `/SAV` path, the last
-saved name or `hiew.sav`, and the lower frame shows the current folder. The
-footer is blank until the first key and then shows `9Files`. Enter writes
-the file without a message. Hiewbie opens the same prompt only without a
-configured state file. It proposes `hiewbie.sav` so that it does not replace
-a HIEW state file in the same folder. With `--state`, `/SAV` or
-`remember_position` it writes the configured file at once. Its footer stays
-blank, F9 opens no file list, and a save reports `Session positions saved`.
-The configured path saves a step, but a HIEW user cannot pick another file
-for one save.
+**Approved by the owner on 2026-12-18:** hiewbie follows HIEW and proposes
+`hiewbie.sav` instead of `hiew.sav`
+([`sav_01_savsta_proposes_the_configured_file_and_lists_the_folder`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)).
+In a view, press Ctrl+F10. HIEW 8.63 and hiewbie always open
+`Save state file name` (11,7 66×3). The field proposes the last saved name,
+the configured state file (`/SAV`, `--state` or `remember_position`) or the
+default name, and the lower frame shows the current folder. The footer is
+blank until the first key and then shows `9Files`. F9 lists the folder in the
+Files window with its footer, and Enter in the list puts the full path into
+the field. Enter writes the file without a message. HIEW proposes
+`hiew.sav`; hiewbie writes its own state format, so it proposes
+`hiewbie.sav` to avoid replacing a HIEW state file in the same folder.
 
 ### BLK-01
 
-**Pending.** In Hex or Decode view with a completed block, press Ctrl+F2.
-HIEW 8.63 opens Read block at 9,7 66×7 with the block bounds, its length, a
-54-cell File field, a 21-cell Offset field and `Table: As Is`. Hiewbie opens
-Read block at 7,7 66×10 with the destination, path, offset, length and
-placement, and reviews the bytes before staging them. Following HIEW would
-remove the length, the insert placement and the review. Without a block both
-gray `GetBlk` ([FK-09](#fk-09)).
+**Approved by the owner on 2026-12-18:** hiewbie keeps its Read block fields
+and fits the window to them
+([`blk_01_read_block_fits_its_rows`](../crates/hiewbie/src/terminal/function_key_availability_tests.rs)).
+In Hex or Decode view with a completed block, press Ctrl+F2. HIEW 8.63 opens
+Read block (9,7 66×7) with the block bounds, its length, a 54-cell File
+field, `Table: As Is` and, after Enter on File, a 21-cell Offset field.
+Hiewbie opens Read block 66×7 with the destination and placement, the path,
+offset and length, and one row for the units, the review or an error. It
+reviews the bytes before staging them. Its keys are in F1 and F2 `PrevBlk`
+on the bar. Following HIEW would remove the length, the insert placement and
+the review. Without a block both gray `GetBlk` ([FK-09](#fk-09)).
 
 ## NES-01
 

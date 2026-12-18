@@ -122,11 +122,12 @@ impl BlockRead {
         progress: Option<&str>,
         histories: &[History<String>; 3],
     ) {
+        // The window fits its five rows. The keys are in F1 and on the bar.
         let content = dialog_surface(
             frame,
             area,
             70,
-            12,
+            9,
             Line::from(" Read block ").centered(),
             PANEL,
         );
@@ -139,39 +140,24 @@ impl BlockRead {
             "  At file offset {:08X}   {placement}",
             self.destination.get()
         );
-        let (summary, hint) = if let Some((range, file_size)) = self.reviewed {
-            (
-                format!(
-                    "  Source: {:08X} + {:08X}  |  File size: {file_size:08X}",
-                    range.offset.get(),
-                    range.len
-                ),
-                "  Enter stages the import | Esc cancels",
-            )
-        } else {
-            (
-                "  Hex offset and length | Blank length reads to EOF".into(),
-                "  Ins/Ctrl+B placement | Ctrl+T typing mode | Tab field",
-            )
+        let summary = match self.reviewed {
+            Some((range, file_size)) => format!(
+                "  Source: {:08X} + {:08X}  |  File size: {file_size:08X}",
+                range.offset.get(),
+                range.len
+            ),
+            None => "  Hex offset and length | Blank length reads to EOF".into(),
         };
         let source_lines = match &self.previous_label {
             Some((name, path)) if self.using_previous => [name.as_str(), path.as_str(), ""],
             _ => ["        File:", "      Offset:", "      Length:"],
-        };
-        let previous_hint = if self.previous_label.is_some() && !self.reviewing() {
-            "  F2 reviews the marked block from the previous file"
-        } else {
-            ""
         };
         for (index, label) in [
             destination.as_str(),
             source_lines[0],
             source_lines[1],
             source_lines[2],
-            &summary,
-            hint,
-            progress.or(self.error.as_deref()).unwrap_or(""),
-            previous_hint,
+            progress.or(self.error.as_deref()).unwrap_or(&summary),
         ]
         .into_iter()
         .take(usize::from(content.height))

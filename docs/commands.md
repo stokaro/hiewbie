@@ -2055,6 +2055,9 @@ switches between overwriting the destination span and inserting at the
 initial cursor position. An empty source range or an out-of-range overwrite
 is rejected. Loading data into an empty destination requires insertion.
 
+The Read block window holds the destination and placement, the three
+fields and one row for the units, the review or an error. F1 lists its keys.
+
 Leaving a clean file with a completed mark retains its file identity and
 marked range for the next file. In Read block, select the placement and then
 press F2 PrevBlk or choose PrevBlk in F1 Help and press Space. Review shows the source file, exact

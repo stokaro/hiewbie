@@ -398,7 +398,7 @@ fn run_session(
             }
         }
     }
-    ui.state_enabled = state_path.is_some();
+    ui.use_state_file(state_path.as_deref());
     let startup_notices = settings
         .warnings
         .iter()
@@ -1058,6 +1058,8 @@ fn run_session(
                 }
                 if let Some(path) = chosen.or(state_path.as_deref()) {
                     match files.save_state(&ui, path) {
+                        // HIEW 8.63 writes the state file without a message.
+                        Ok(()) if chosen.is_some() => {}
                         Ok(()) => messages.push("Session positions saved".into()),
                         // A name typed in the prompt is offered again with the reason.
                         Err(error) if chosen.is_some() => ui.open_state_prompt(Some(error)),
@@ -1165,6 +1167,17 @@ fn run_session(
                     )?;
                     if let Some(Dialog::Macro(panel)) = &mut ui.dialog {
                         panel.finish_path_choice(chosen.as_deref());
+                    }
+                }
+            }
+            UiAction::BrowseStateFile => {
+                if let Some(Dialog::StateFile(prompt)) = &ui.dialog {
+                    let draft = PathBuf::from(prompt.name());
+                    ui.clear_held_modifiers();
+                    let chosen =
+                        file_picker::browse_output(&mut terminal, &mut guard, &mut ui, &draft)?;
+                    if let Some(Dialog::StateFile(prompt)) = &mut ui.dialog {
+                        prompt.finish_browsing(chosen.as_deref());
                     }
                 }
             }
@@ -1875,6 +1888,7 @@ enum UiAction {
     SaveDense(SaveDestination),
     CancelSave,
     BrowseBlockOutput,
+    BrowseStateFile,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
     ReviewBlockImport(ImportRequest),
@@ -2575,8 +2589,8 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::BrowseFiles => UiAction::BrowseFiles,
-            // Without a configured state file HIEW asks for a name first.
-            Effect::FileNavigation(FileNavigation::SaveState) if !self.state_enabled => {
+            // HIEW 8.63 always asks for the state file name.
+            Effect::FileNavigation(FileNavigation::SaveState) => {
                 self.open_state_prompt(None);
                 UiAction::Continue
             }
@@ -3993,6 +4007,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     /// Opens the Ctrl+F10 state file prompt, with `error` from a failed save.
+    /// Saves the state at exit and proposes the file in the Ctrl+F10 prompt,
+    /// as HIEW 8.63 does with `/SAV`.
+    fn use_state_file(&mut self, path: Option<&Path>) {
+        self.state_enabled = path.is_some();
+        self.state_file_name = path.and_then(Path::to_str).map(str::to_owned);
+    }
+
     fn open_state_prompt(&mut self, error: Option<String>) {
         let folder = std::env::current_dir().ok();
         let name = self.state_file_name.as_deref();
@@ -4155,6 +4176,10 @@ impl<S: ByteSource> Ui<S> {
                 state_prompt::Action::Save(path) => {
                     self.state_file_name = Some(prompt.name());
                     UiAction::SaveStateAs(path)
+                }
+                state_prompt::Action::Browse => {
+                    self.dialog = Some(Dialog::StateFile(prompt));
+                    UiAction::BrowseStateFile
                 }
             },
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {

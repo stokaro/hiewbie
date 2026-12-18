@@ -1,5 +1,4 @@
-//! Ctrl+F10 asks for a state file name when no state file is configured, as
-//! HIEW 8.63 does.
+//! Ctrl+F10 asks for the state file name, as HIEW 8.63 does.
 
 use std::path::{Path, PathBuf};
 
@@ -9,6 +8,7 @@ use ratatui::layout::{Margin, Rect};
 use ratatui::text::Line;
 
 use super::field::TextField;
+use super::modal_keys::{self, Binding};
 use super::render::titled_file_prompt_surface;
 use super::{escaped_native_name, is_control_char};
 
@@ -16,21 +16,29 @@ use super::{escaped_native_name, is_control_char};
 /// another name instead of replacing a HIEW state file in the same folder.
 pub(super) const DEFAULT_STATE_FILE: &str = "hiewbie.sav";
 
+/// HIEW 8.63 lists the folder on F9 and offers no other key.
+const KEYS: &[Binding<()>] =
+    &[Binding::new(9, "Files", ()).documented("Choose the state file in a file list")];
+
 pub(super) enum Action {
     Continue,
     Cancel,
     Save(PathBuf),
+    Browse,
 }
 
 pub(super) struct StatePrompt {
     field: TextField,
     folder: Option<PathBuf>,
     error: Option<String>,
+    /// HIEW draws the footer only after the first key.
+    keys_shown: bool,
+    browsing: bool,
 }
 
 impl StatePrompt {
-    /// Prefills the last saved name, or the default name. The first typed
-    /// character replaces the prefill.
+    /// Prefills the last saved name, the configured state file or the default
+    /// name. The first typed character replaces the prefill.
     pub(super) fn new(previous: Option<&str>, folder: Option<PathBuf>) -> Self {
         let field = previous
             .and_then(|name| TextField::prefilled_path(name).ok())
@@ -40,6 +48,33 @@ impl StatePrompt {
             field,
             folder,
             error: None,
+            keys_shown: false,
+            browsing: false,
+        }
+    }
+
+    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+        if self.keys_shown && !self.browsing {
+            KEYS
+        } else {
+            &[]
+        }
+    }
+
+    /// Puts the path chosen in the file list into the field, as HIEW does.
+    pub(super) fn finish_browsing(&mut self, chosen: Option<&Path>) {
+        self.browsing = false;
+        let Some(path) = chosen else { return };
+        match path
+            .to_str()
+            .ok_or("The selected path cannot be represented in the name field")
+            .and_then(TextField::prefilled_path)
+        {
+            Ok(field) => {
+                self.field = field;
+                self.error = None;
+            }
+            Err(error) => self.error = Some(error.into()),
         }
     }
 
@@ -86,6 +121,11 @@ impl StatePrompt {
             || (key.code, key.modifiers) == (KeyCode::Esc, KeyModifiers::NONE)
         {
             return Action::Cancel;
+        }
+        self.keys_shown = true;
+        if matches!(modal_keys::action(KEYS, key), Some(Ok(()))) {
+            self.browsing = true;
+            return Action::Browse;
         }
         if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
             match self.target() {
