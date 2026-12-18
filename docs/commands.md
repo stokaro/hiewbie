@@ -509,7 +509,10 @@ and any still-staged data. See [interrupted replacement](adr/0001-document-stora
 If the save stopped after setting the original aside and before linking the
 edit, `--recovery` reports that the path is empty and where the original is.
 On a terminal it asks `Move it back to FILE? (Y/N)`. Without one, use
-`hiewbie --restore-original FILE`. Restore never replaces a file that has
+`hiewbie --restore-original FILE`. Opening the path from the command line
+shows the same offer in a Recovery window ([H05-03](ux-deviations.md#h05-03));
+Files and History do not show it yet
+([#916](https://github.com/stokaro/hiewbie/issues/916)). Restore never replaces a file that has
 taken the path, and Clear refuses while the path is empty. If the save stopped
 after the link, Clear also removes the staging name and the reservation that
 the completed save would have removed.

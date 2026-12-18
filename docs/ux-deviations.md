@@ -785,6 +785,29 @@ See the [decision and host fixtures](adr/0001-document-storage.md#hidden-metadat
 [batch confirmation](../crates/hiewbie/src/terminal/replacement.rs) and
 [terminal regressions](../crates/hiewbie/src/terminal/tests.rs).
 
+### H05-03
+
+**Approved by the owner on 2026-12-18** for
+[#881](https://github.com/stokaro/hiewbie/issues/881) in
+[#903](https://github.com/stokaro/hiewbie/pull/903). HIEW 8.63 has no
+interrupted-save recovery, so there is no reference screen. Stop F9 on the
+fallback path after the original was set aside and before the edit was
+linked, so the path is empty and the original is in
+`.hiewbie-reserve-*/original`. Open the path from the command line. A
+centered Recovery window names the missing file and the reservation, with
+`Y moves it back | Esc cancels` and a blank function bar. Y links the
+original back, removes the reservation and opens the file with
+`Original file moved back. Run hiewbie --recovery FILE.` in the message line.
+Esc, N or Ctrl+C changes nothing and exits with a message that names the
+reservation. `hiewbie --recovery FILE` asks `Move it back to FILE? (Y/N)` on
+a terminal, and `hiewbie --restore-original FILE` moves it back without a
+prompt. Approval covers these three entry points and their messages. Files
+and History still report an open error that names the reservation; the same
+offer there is [#916](https://github.com/stokaro/hiewbie/issues/916). See the
+[offer](../crates/hiewbie/src/terminal/restore_offer.rs), the
+[reservation tests](../crates/hiewbie/src/file/recovery/tests/reservation.rs)
+and the [CLI tests](../crates/hiewbie/tests/recovery_cli.rs).
+
 ## HEM-01
 
 **Approved by the owner on 2026-12-17.** Open a generated PE32 with a wrong checksum using `--read-only`
