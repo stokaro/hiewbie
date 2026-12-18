@@ -14,7 +14,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `file.previous-argument` / `file.next-argument` | None | Move backward or forward through the argument list |
 | `file.information` | None | Show the name, size, attributes and times of the file; native only |
 | `macro.record` | None | Start to record commands, or stop; native only |
-| `macro.open` | None | Open the macros; the browser asks for a macro file to play |
+| `macro.open` | None | Open the nine macro slots; the browser asks for a macro file to play |
 | `edit.begin` | None | Enter edit mode unless readonly |
 | `edit.discard` | None | Discard the active overlay/history and leave edit mode |
 | `edit.write-byte` | `u8` | Write at the cursor using the explicit Hex insert/overwrite state and advance |
@@ -341,22 +341,54 @@ bytes that a shorter encoding preserves. A mismatch leaves the failed step
 unapplied. Apply decoding overrides before replay or record the commands that
 select them. The resulting overwrite has one undo step.
 
-Open the manager with Ctrl+Minus or F1 then `-`. Use R to start or stop, I to
-inspect commands and arguments, N to rename, or P to play. In the step list,
-use the arrow keys to select a step, U or D to move it, and X or Delete to
-remove it. At least one step must remain. These operations modify the recording
-in memory. Canceling the name prompt keeps the previous name. A name is
-optional and may use up to 128 UTF-8 bytes.
-F1 or Ctrl+G opens Help in the manager, step list, or input prompt. Manager
-and step Help show which commands are available and why a command is disabled.
-Move to a command with the arrow keys and press Space to run it. Enter or Esc
-closes Help and keeps the recording, draft, and selected step intact.
+Ctrl+Minus, or F1 then `-`, opens HIEW 8.63's list of nine macro slots, 0 to
+8. Each row shows `*` when the slot has changes that are not stored, the slot
+number, `L` for Loop and `S` for FailSr, the number of commands, the delay in
+milliseconds and the name. A new recording replaces the commands of slot 0
+and keeps its name and columns. Slot 0 starts with HIEW's 400 ms delay and
+FailSr on; the other slots start with neither. When slot 0 has changes that
+are not stored, Ctrl+Period asks before it records over them.
 
-S saves the current recording to a new JSON file, L loads an existing
-recording, and D in the manager clears the loaded recording. The source JSON
-file is left intact. Loading validates the schema, optional name, and command
-arguments before replacing the in-memory recording. Recorded files use the
-same schema as `--replay-commands`.
+Up and Down select a slot; Home and Page Up select slot 0, End and Page Down
+slot 8. Enter plays the selected slot and closes the list; an empty slot shows
+an error. In the editor, Ctrl+0 to Ctrl+8 play a slot and do nothing for an
+empty one. Ctrl+7 stays the Help alias, because legacy terminals send Ctrl+/ as
+the same control byte. Ctrl+2, Ctrl+3 and Ctrl+8 arrive only from terminals
+that report modified digits, such as the kitty keyboard protocol and the
+Windows console. Ctrl+Period in the list starts or stops recording and keeps
+the list open.
+
+The footer follows HIEW. F2 From 0 copies slot 0 and its columns into the
+selected slot. F4 Delay sets the pause between two commands; the first digit
+replaces the current value. F5 Rename names the slot. F8 Unload empties the
+slot; for a slot with changes it first asks whether to store them, and Y opens
+Store. F9 Store writes the slot to a new file and F10 Load reads a file into
+the slot; in both prompts F9 opens the file browser. After Store or Load the
+Name column shows the file name. F11 and F12 trade the slot with its neighbor;
+slot 0 never moves. With Alt held, F1 switches Loop and F2 switches FailSr.
+Loop plays the slot again from the current position until Esc or an error.
+FailSr stops playback when a search in the recording finds nothing; without
+it playback goes on with the next command. Reference scans are the only
+searches a recording can hold today, because a byte search interrupts the
+recording. Leaving hiewbie with slots that have changes asks about each one;
+Y opens Store, N leaves the slot, and Esc keeps the session.
+
+I shows the commands of the selected slot with their arguments; HIEW has no
+such view. Use the arrow keys to select a step, U or D to move it, and X or
+Delete to remove it. At least one step must remain. These operations change
+the slot in memory and mark it. A name may use up to 128 UTF-8 bytes.
+F1 or Ctrl+G opens Help in the list, the step list and the prompts. List and
+step Help show which commands are available and why a command is disabled.
+Move to a command with the arrow keys and press Space to run it. Enter or Esc
+closes Help and keeps the slot, draft and selected step intact.
+
+Store refuses to replace an existing file and leaves the source JSON intact.
+Loading validates the schema, optional name and command arguments before it
+replaces the slot. Stored files use the same schema as `--replay-commands`,
+with an optional `playback` object for the delay, Loop and FailSr columns.
+Files written before the slot list have no `playback` object; they load with
+no delay, no Loop and no FailSr, which plays them as before. Headless replay
+and the browser ignore the object and play the commands once without a delay.
 
 A recording carries the starting mode, file offset, file length, and a SHA-256
 sample of the first 64 bytes and up to 64 bytes around the starting offset.
@@ -382,7 +414,8 @@ completed steps stay pending under the normal undo and discard rules. Use F9
 explicitly to save pending edits. The headless driver never writes the binary.
 
 Launch the native editor with `hiewbie --macro recording.json input.bin`.
-The editor reads only the supplied script. It opens the file, applies the
+The editor reads only the supplied script, plays it once without a delay and
+then keeps it in slot 0. It opens the file, applies the
 command-line interpretation and starting address, and loads the selected
 configuration before playback. When present, the recording's initial mode and
 offset take precedence over the startup mode and position. On a playback error
@@ -1301,7 +1334,7 @@ save that high digit with the original low digit.
 | Strings Store | History records successfully published output paths. Recall fills the path without submitting it. Failed or canceled writes keep the path and caret available for retry. Enter submits, and Y confirms replacement. N or Esc returns from confirmation to the path. | The [Windows Store prompt replay](evidence/hiew-8.63-windows-strings-store-prompt.json) covers Shift+Insert, prefill after success, and the result of Page Down. |
 | Extension manifest path | From the extension list, choose Load with F2 or from Help with Space. History records paths of successfully loaded manifests. The field accepts Unicode paths up to 4,096 UTF-8 bytes. | Hiewbie manifest workflow. |
 | Dword and Qword values | Separate histories for applied values. Paste accepts up to 32 ASCII bytes. The usual width and value validation runs on Enter. | Candidate field editing and history. Original clipboard behavior is unmeasured. |
-| Macro load, save, and rename | Separate histories record successful loads, saves, and names. F1 opens field Help. Paths accept up to 4,096 UTF-8 bytes, and names accept up to 128. Recalling a path fills the field. Saving still requires a new destination, and loading still requires a second Enter. | [H24 macro files](reference/hiew-8.63.md#h24-macro-files) establishes the original file workflow. The field editing and history described here are candidate behavior. |
+| Macro load, store, and rename | Separate histories record successful loads, stores, and names. F1 opens field Help. Paths accept up to 4,096 UTF-8 bytes, and names accept up to 128. Recalling a path fills the field. Store still requires a new destination, and loading still requires a second Enter. | [H24 macro files](reference/hiew-8.63.md#h24-macro-files) establishes the original file workflow. The field editing and history described here are candidate behavior. |
 
 The native editor keeps at most 32 distinct accepted values per history in the
 current session. Histories follow file switches and are not persisted.

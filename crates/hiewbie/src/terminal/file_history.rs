@@ -548,6 +548,8 @@ impl FileSession {
         next.extension_path_history = std::mem::take(&mut ui.extension_path_history);
         next.extension_output_history = std::mem::take(&mut ui.extension_output_history);
         next.macro_histories = std::mem::take(&mut ui.macro_histories);
+        // HIEW 8.63 keeps the macro slots for the next file.
+        next.macros = std::mem::take(&mut ui.macros);
         next.command_index_history = std::mem::take(&mut ui.command_index_history);
         // Loaded extensions and the decisions about them belong to the
         // session. Marks stay behind: they describe the previous document.

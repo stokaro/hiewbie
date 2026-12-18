@@ -35,6 +35,7 @@ mod lifecycle;
 mod linear_fixture;
 mod linear_header;
 mod logical_section;
+mod macro_slots;
 mod macros;
 mod mode_view;
 mod mouse;
@@ -707,15 +708,17 @@ fn run_session(
             }
         }
         let action = loop {
-            let timeout = if ui.macro_replay.is_some() && ui.screen_export.is_none()
-                || ui.follow_pending()
-                || ui.text_patch_pending()
-                || ui.hem_pending()
-            {
+            let macro_wait = ui
+                .macro_wait(Instant::now())
+                .filter(|_| ui.screen_export.is_none());
+            let timeout = if ui.follow_pending() || ui.text_patch_pending() || ui.hem_pending() {
                 // Advance incremental work as soon as no input is waiting.
                 Duration::ZERO
             } else {
-                Duration::from_millis(100)
+                // A macro delay waits for its slot's pause between commands.
+                macro_wait.map_or(Duration::from_millis(100), |wait| {
+                    wait.min(Duration::from_millis(100))
+                })
             };
             #[cfg(unix)]
             let resumed =
@@ -1155,6 +1158,22 @@ fn run_session(
                 )?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
+            UiAction::BrowseMacroFile => {
+                if let Some(Dialog::Macro(panel)) = &ui.dialog
+                    && let Some(draft) = panel.path_draft()
+                {
+                    ui.clear_held_modifiers();
+                    let chosen = file_picker::browse_output(
+                        &mut terminal,
+                        &mut guard,
+                        &mut ui,
+                        Path::new(&draft),
+                    )?;
+                    if let Some(Dialog::Macro(panel)) = &mut ui.dialog {
+                        panel.finish_path_choice(chosen.as_deref());
+                    }
+                }
+            }
             UiAction::BrowseBlockOutput => {
                 if let Some(Dialog::BlockWrite(dialog)) = &ui.dialog {
                     let draft = dialog.output_draft();
@@ -1841,6 +1860,8 @@ fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
 enum UiAction {
     Continue,
     BrowseFiles,
+    /// F9 in the Store or Load prompt of the macro list.
+    BrowseMacroFile,
     ReviewMultiFiles,
     OpenReplace,
     ReviewReplacement,
@@ -2089,7 +2110,7 @@ struct Ui<S: ByteSource> {
     text: text_view::TextView,
     entry_column: EntryColumn,
     pending_nibble: Option<u8>,
-    recorded_macro: Option<hiewbie_core::CommandScript>,
+    macros: macro_slots::MacroSlots,
     macro_replay: Option<macros::Replay>,
     startup_macro_error: Option<String>,
     pointed_low_nibble: bool,
@@ -2221,7 +2242,7 @@ impl<S: ByteSource> Ui<S> {
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,
             pending_nibble: None,
-            recorded_macro: None,
+            macros: macro_slots::MacroSlots::default(),
             macro_replay: None,
             startup_macro_error: None,
             pointed_low_nibble: false,
@@ -3121,7 +3142,16 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if is_control_char(key, '-') {
-            self.dialog = Some(Dialog::Macro(macros::MacroPanel::manage()));
+            self.open_macro_list();
+            return UiAction::Continue;
+        }
+        if let Some(slot) = macros::slot_key(key) {
+            // HIEW 8.63 does nothing for an empty slot.
+            if self.macros.get(slot).is_loaded()
+                && let Err(error) = self.play_slot(slot)
+            {
+                self.notice(error);
+            }
             return UiAction::Continue;
         }
         let plain_key = match (key.code, key.modifiers) {
@@ -3505,7 +3535,11 @@ impl<S: ByteSource> Ui<S> {
             self.notice("Pending edits exist; resolve the edit transaction before exiting");
             UiAction::Continue
         } else {
-            action
+            match action {
+                UiAction::Exit => self.leave_with_macros(macros::Leave::Exit),
+                UiAction::ExitKeepTimestamp => self.leave_with_macros(macros::Leave::KeepTimestamp),
+                action => action,
+            }
         }
     }
 
@@ -4119,9 +4153,7 @@ impl<S: ByteSource> Ui<S> {
                 match (key.code, key.modifiers) {
                     (KeyCode::Tab, KeyModifiers::NONE) => self.open_key_hints(help),
                     (KeyCode::Char('.'), KeyModifiers::NONE) => self.toggle_recording(),
-                    (KeyCode::Char('-'), KeyModifiers::NONE) => {
-                        self.dialog = Some(Dialog::Macro(macros::MacroPanel::manage()));
-                    }
+                    (KeyCode::Char('-'), KeyModifiers::NONE) => self.open_macro_list(),
                     (KeyCode::Char('/'), KeyModifiers::NONE) => {
                         self.dialog = Some(Dialog::CommandIndex(Box::new(
                             command_index::CommandIndex::new(

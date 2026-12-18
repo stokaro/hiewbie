@@ -51,6 +51,8 @@ mod nes_images;
 
 #[path = "edit_boundary_tests.rs"]
 mod edit_boundaries;
+#[path = "macros_tests.rs"]
+mod macros_tests;
 #[path = "nes_tests.rs"]
 mod nes_tests;
 
@@ -3959,74 +3961,6 @@ fn search_direction_and_other_are_available_in_view_and_keep_edit_keys_scoped() 
     );
     assert_eq!(bytes(&mut ui), b"aaabaaa");
     assert!(!ui.editor.document().is_dirty());
-}
-
-#[test]
-fn macro_help_matches_direct_command_availability_and_dispatch() {
-    use dialog_inventory::{help_binding_index, select_help_binding};
-
-    fn choose(app: &mut Ui<MemorySource>, input: char, available: bool) {
-        let help = app.active_help().expect("macro Help is open");
-        let event = KeyEvent::new(KeyCode::Char(input), KeyModifiers::NONE);
-        let index = help_binding_index(help, event);
-        let (_, binding) = help.binding_rows().find(|(row, _)| *row == index).unwrap();
-        assert_eq!(binding.available, available, "{input:?}");
-        select_help_binding(index, |code| {
-            key(app, code);
-        });
-    }
-
-    let original = b"ABCD";
-    let mut via_help = ui(original);
-    let mut direct = ui(original);
-    for app in [&mut via_help, &mut direct] {
-        control(app, KeyCode::Char('-'));
-    }
-    control(&mut via_help, KeyCode::Char('g'));
-    choose(&mut via_help, 'p', false);
-    assert!(screen(&mut via_help, 80, 25).contains("No macro is loaded"));
-    assert!(via_help.active_help().is_some());
-    choose(&mut via_help, 's', false);
-    assert!(via_help.active_help().is_some());
-    choose(&mut via_help, 'l', true);
-    key(&mut direct, KeyCode::Char('l'));
-    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
-
-    for app in [&mut via_help, &mut direct] {
-        key(app, KeyCode::Esc);
-        key(app, KeyCode::Char('r'));
-        key(app, KeyCode::Right);
-        key(app, KeyCode::F(5));
-        type_text(app, "3");
-        key(app, KeyCode::Enter);
-        app.toggle_recording();
-        assert_eq!(app.recorded_macro.as_ref().unwrap().commands.len(), 2);
-        control(app, KeyCode::Char('-'));
-    }
-    key(&mut via_help, KeyCode::F(1));
-    choose(&mut via_help, 'i', true);
-    key(&mut direct, KeyCode::Char('i'));
-    control(&mut via_help, KeyCode::Char('g'));
-    choose(&mut via_help, 'u', false);
-    assert!(via_help.active_help().is_some());
-    choose(&mut via_help, 'd', true);
-    key(&mut direct, KeyCode::Char('d'));
-    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
-    key(&mut via_help, KeyCode::F(1));
-    choose(&mut via_help, 'x', true);
-    key(&mut direct, KeyCode::Delete);
-    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
-    control(&mut via_help, KeyCode::Char('g'));
-    choose(&mut via_help, 'x', false);
-    assert!(via_help.active_help().is_some());
-    key(&mut via_help, KeyCode::Enter);
-    assert_eq!(via_help.recorded_macro.as_ref().unwrap().commands.len(), 1);
-    assert_eq!(
-        serde_json::to_value(&via_help.recorded_macro).unwrap(),
-        serde_json::to_value(&direct.recorded_macro).unwrap()
-    );
-    assert_eq!(bytes(&mut via_help), original);
-    assert!(!via_help.editor.document().is_dirty());
 }
 
 #[test]
@@ -16244,131 +16178,6 @@ fn command_index_preserves_pending_input_and_native_confirmations() {
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), b"\xa5BCD");
     assert!(ui.editor.is_editing());
-}
-
-#[test]
-fn macro_management_preserves_pending_bytes_and_input() {
-    let mut ui = ui(b"ABCD");
-    ui.recorded_macro = Some(
-        hiewbie_core::CommandScript::decode(
-            br#"{"schema_version":1,"name":"Original","commands":[
-                {"id":"edit.begin"},
-                {"id":"edit.write-byte","arguments":{"byte":"255"}}
-            ]}"#,
-        )
-        .unwrap(),
-    );
-    key(&mut ui, KeyCode::F(3));
-    type_text(&mut ui, "FEA");
-    let generation = ui.editor.document().generation();
-    let cursor = ui.editor.cursor();
-
-    key(&mut ui, KeyCode::F(1));
-    type_text(&mut ui, "-");
-    let manager = screen(&mut ui, 80, 25);
-    key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[Macro manager]"));
-    type_text(&mut ui, "d");
-    key(&mut ui, KeyCode::Enter);
-    assert_eq!(screen(&mut ui, 80, 25), manager);
-    type_text(&mut ui, "n");
-    control(&mut ui, KeyCode::Char('u'));
-    ui.paste("bad\nname");
-    assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
-    type_text(&mut ui, "Discarded");
-    key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("Original (2 commands)"));
-
-    type_text(&mut ui, "n");
-    control(&mut ui, KeyCode::Char('u'));
-    type_text(&mut ui, "Accepted");
-    key(&mut ui, KeyCode::Enter);
-    type_text(&mut ui, "n");
-    control(&mut ui, KeyCode::Char('u'));
-    type_text(&mut ui, "Draft");
-    key(&mut ui, KeyCode::Left);
-    assert!(ui.has_input_caret());
-    let draft = screen(&mut ui, 80, 25);
-    key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[StringEdit]"));
-    assert!(!ui.has_input_caret());
-    ui.paste("ignored");
-    key(&mut ui, KeyCode::Esc);
-    assert_eq!(screen(&mut ui, 80, 25), draft);
-    assert!(ui.has_input_caret());
-
-    key(&mut ui, KeyCode::PageDown);
-    assert!(screen(&mut ui, 80, 25).contains("History"));
-    assert!(!ui.has_input_caret());
-    key(&mut ui, KeyCode::Esc);
-    assert_eq!(screen(&mut ui, 80, 25), draft);
-    type_text(&mut ui, "Z");
-    assert!(screen(&mut ui, 80, 25).contains("DrafZ"));
-    key(&mut ui, KeyCode::PageDown);
-    key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 80, 25).contains("Rename macro"));
-    assert!(ui.has_input_caret());
-    assert_eq!(ui.recorded_macro.as_ref().unwrap().name(), Some("Accepted"));
-    key(&mut ui, KeyCode::Esc);
-
-    type_text(&mut ui, "i");
-    assert!(screen(&mut ui, 80, 25).contains("edit.write-byte"));
-    key(&mut ui, KeyCode::Down);
-    let steps = screen(&mut ui, 80, 25);
-    key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[Macro steps]"));
-    key(&mut ui, KeyCode::Delete);
-    key(&mut ui, KeyCode::Esc);
-    assert_eq!(screen(&mut ui, 80, 25), steps);
-    type_text(&mut ui, "u");
-    assert!(screen(&mut ui, 80, 25).contains("1 edit.write-byte"));
-    key(&mut ui, KeyCode::Esc);
-    key(&mut ui, KeyCode::Esc);
-
-    assert!(ui.dialog.is_none());
-    assert!(ui.macro_replay.is_none());
-    assert!(ui.editor.is_editing());
-    assert_eq!(ui.pending_nibble, Some(10));
-    assert_eq!(ui.editor.cursor(), cursor);
-    assert_eq!(ui.editor.document().generation(), generation);
-    assert_eq!(bytes(&mut ui), b"\xfeBCD");
-}
-
-#[test]
-fn macro_playback_stops_at_the_interactive_error_and_cancel_boundary() {
-    let script = serde_json::json!({
-        "schema_version": 1,
-        "commands": [
-            {"id": "edit.begin"},
-            {"id": "edit.write-byte", "arguments": {"byte": 254}},
-            {"id": "edit.delete-bytes", "arguments": {"length": 99}},
-            {"id": "edit.write-byte", "arguments": {"byte": 255}}
-        ]
-    });
-    for cancel in [true, false] {
-        let mut ui = ui(b"ABCD");
-        ui.recorded_macro =
-            Some(hiewbie_core::CommandScript::decode(script.to_string().as_bytes()).unwrap());
-        key(&mut ui, KeyCode::F(1));
-        key(&mut ui, KeyCode::Char('-'));
-        key(&mut ui, KeyCode::Char('p'));
-        assert!(ui.macro_replay.is_some());
-        ui.advance_macro();
-        ui.advance_macro();
-        if cancel {
-            key(&mut ui, KeyCode::Esc);
-            assert!(ui.message.contains("Macro canceled"));
-        } else {
-            ui.advance_macro();
-            assert!(ui.message.contains("command 3 (edit.delete-bytes)"));
-        }
-        assert!(ui.macro_replay.is_none());
-        assert!(ui.editor.is_editing());
-        assert_eq!(bytes(&mut ui), b"\xfeBCD");
-        assert_eq!(ui.editor.document().source().as_slice(), b"ABCD");
-        control(&mut ui, KeyCode::Char('z'));
-        assert_eq!(bytes(&mut ui), b"ABCD");
-    }
 }
 
 #[test]

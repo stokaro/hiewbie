@@ -1835,25 +1835,23 @@ try {
     } ([byte[]](204,144,144))
     Exercise 'macro-help.bin' ([byte[]](65,66,67,68)) {
         Send-Key F1; Send-Key OemMinus 45
-        Expect-Screen 'No macro loaded'
+        Expect-Screen 'Delay(ms)'
         Send-Key G 7 $control
-        Expect-Screen '[Macro manager]'
-        Send-Key DownArrow; Send-Key Spacebar 32
-        Expect-Screen 'No macro is loaded'
+        Expect-Screen '[Macro list]'
+        Expect-Screen 'Slot 0 is the source'
         Send-Key Enter 13
-        Expect-Screen 'No macro loaded' '[Macro manager]'
-        Send-Key R 114
+        Expect-Screen 'Delay(ms)' '[Macro list]'
+        Send-Key Escape 27
+        Send-Key F1; Send-Key OemPeriod 46
         Expect-Screen 'Recording commands'
         Send-Key RightArrow
         Send-Key F5; Send-Key D2 50; Send-Key Enter 13
         Send-Key F1; Send-Key OemPeriod 46
         Expect-Screen 'Recorded 2 commands'
         Send-Key F1; Send-Key OemMinus 45
-        Expect-Screen '2 commands ready'
-        Send-Key G 7 $control
-        Expect-Screen '[Macro manager]'
-        Send-Key DownArrow; Send-Key DownArrow; Send-Key Spacebar 32
-        Expect-Screen 'navigate.file-target' '[Macro manager]'
+        Expect-Screen '*0 .S    2'
+        Send-Key I 105
+        Expect-Screen 'navigate.file-target'
         Send-Key G 7 $control
         Expect-Screen 'This is the first step'
         Send-Key Spacebar 32
@@ -1870,18 +1868,21 @@ try {
         Expect-Screen '[Macro steps]'
         Send-Key Escape 27
         Send-Key Escape 27
-        Expect-Screen '1 commands ready'
-        Send-Key S 115
-        Expect-Screen 'Save new recording as'
+        Expect-Screen '*0 .S    1'
+        Send-Key F9
+        Expect-Screen 'Store macro to file'
         [PromptConsole]::Clipboard('macro-help.json')
         Send-Key V 22 $control
         Expect-Screen 'macro-help.json'
         Send-Key Enter 13
-        Expect-Screen '1 commands ready' 'Save new recording as'
+        Expect-Screen ' 0 .S    1        400 macro-help.json' 'Store macro to file'
         $script = Get-Content -LiteralPath (Join-Path $root 'macro-help.json') -Raw | ConvertFrom-Json
         if ($script.commands.Count -ne 1 -or $script.commands[0].id -ne 'navigate.file-target' -or
                 $script.commands[0].arguments.offset -ne 2) {
-            throw 'Macro Help did not save exactly the second recorded step.'
+            throw 'Macro Help did not store exactly the second recorded step.'
+        }
+        if ($script.playback.delay_ms -ne 400 -or !$script.playback.stop_on_search_miss) {
+            throw 'Store did not keep the columns of slot 0.'
         }
         Send-Key Escape 27
         Assert-Unchanged

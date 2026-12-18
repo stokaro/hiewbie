@@ -183,6 +183,8 @@ enum TextKind {
     FileNumber,
     MacroName,
     CodePage,
+    /// The decimal milliseconds of a macro slot.
+    Delay,
     Integer,
     Filter,
     CommandFilter,
@@ -197,6 +199,7 @@ impl TextKind {
             Self::FileNumber => 64,
             Self::MacroName => hiewbie_core::CommandScript::MAX_NAME_BYTES,
             Self::CodePage => 5,
+            Self::Delay => 10,
             Self::Integer => 32,
             Self::Filter => hiewbie_core::strings::MAX_STRING_FILTER_CHARS,
             Self::CommandFilter => 80,
@@ -218,6 +221,9 @@ impl TextKind {
             Self::FileNumber if !text.is_ascii() => Err("Use ASCII for offsets and lengths"),
             Self::CodePage if !text.bytes().all(|digit| digit.is_ascii_digit()) => {
                 Err("Use decimal digits for CodePg")
+            }
+            Self::Delay if !text.bytes().all(|digit| digit.is_ascii_digit()) => {
+                Err("Use decimal digits for the delay")
             }
             Self::Integer if !text.is_ascii() => Err("Use ASCII for the integer value"),
             _ => Ok(()),
@@ -257,6 +263,11 @@ impl TextField {
         Self::new(&number.to_string(), TextKind::CodePage)
     }
 
+    /// The first typed digit replaces the current delay, as in HIEW.
+    pub(super) fn delay(milliseconds: u32) -> Self {
+        Self::new(&milliseconds.to_string(), TextKind::Delay)
+    }
+
     pub(super) fn integer(text: &str) -> Self {
         Self::new(text, TextKind::Integer)
     }
@@ -293,9 +304,10 @@ impl TextField {
             TextKind::MacroName | TextKind::CommandFilter | TextKind::CommandArguments => {
                 Field::new(text.chars().collect())
             }
-            TextKind::Filter | TextKind::CodePage | TextKind::ExtensionArgument => {
-                Field::inserting(text.chars().collect())
-            }
+            TextKind::Filter
+            | TextKind::CodePage
+            | TextKind::Delay
+            | TextKind::ExtensionArgument => Field::inserting(text.chars().collect()),
             TextKind::Integer => {
                 let mut input = Field::inserting(Vec::new());
                 input.reset(text.chars().collect(), 0);
@@ -308,7 +320,10 @@ impl TextField {
             history: None,
             replace_prefill: matches!(
                 kind,
-                TextKind::CodePage | TextKind::Integer | TextKind::ExtensionArgument
+                TextKind::CodePage
+                    | TextKind::Delay
+                    | TextKind::Integer
+                    | TextKind::ExtensionArgument
             ),
         }
     }

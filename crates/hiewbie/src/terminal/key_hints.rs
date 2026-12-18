@@ -681,9 +681,7 @@ impl<S: ByteSource> Ui<S> {
             }
             RecordMacro => self.toggle_recording(),
             AddressMap => self.open_address_map(),
-            Macros => {
-                self.dialog = Some(super::Dialog::Macro(super::macros::MacroPanel::manage()));
-            }
+            Macros => self.open_macro_list(),
             ViewControl::ReplaceCurrent => {
                 self.dialog = Some(super::Dialog::MultiSearch(Box::new(
                     super::multi_search::Panel::replace_current(),

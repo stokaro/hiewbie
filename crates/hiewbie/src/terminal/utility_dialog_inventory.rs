@@ -429,45 +429,45 @@ fn names(output: &mut String) {
 fn macros(output: &mut String) {
     let mut app = ui(b"ABCD");
     control(&mut app, KeyCode::Char('-'));
-    let empty = observe(
-        output,
-        &mut app,
-        "Macro manager with no recording",
-        "H24",
-        0,
-    );
-    assert!(empty.contains("No macro loaded") && empty.contains("F1 Help"));
-    macro_help_rows(output, &mut app, "Macro manager Help with no recording");
-    key(&mut app, KeyCode::Char('l'));
+    let empty = observe(output, &mut app, "Macro list with empty slots", "H24", 1);
+    assert!(empty.contains("Delay(ms)") && empty.contains("10Load"));
+    macro_help_rows(output, &mut app, "Macro list Help with empty slots");
+    key(&mut app, KeyCode::F(10));
     assert!(
         observe(output, &mut app, "Macro load path", "H10, H24", 0)
-            .contains("Load a recording from")
+            .contains("Load macro from file")
     );
     key(&mut app, KeyCode::Esc);
-    key(&mut app, KeyCode::Char('r'));
+    key(&mut app, KeyCode::F(4));
+    assert!(observe(output, &mut app, "Macro delay", "H24", 0).contains("milliseconds"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    app.toggle_recording();
     key(&mut app, KeyCode::Right);
     key(&mut app, KeyCode::Right);
     app.toggle_recording();
     control(&mut app, KeyCode::Char('-'));
     assert!(
-        observe(output, &mut app, "Macro manager with a recording", "H24", 0)
-            .contains("2 commands ready")
+        observe(output, &mut app, "Macro list with a recording", "H24", 1).contains("*0 .S    2")
     );
-    macro_help_rows(output, &mut app, "Macro manager Help with a recording");
+    macro_help_rows(output, &mut app, "Macro list Help with a recording");
     key(&mut app, KeyCode::Char('i'));
     assert!(observe(output, &mut app, "Macro step list", "H24", 0).contains("X Delete step"));
     macro_help_rows(output, &mut app, "Macro step Help at the first step");
     key(&mut app, KeyCode::Char('x'));
     macro_help_rows(output, &mut app, "Macro step Help with one step left");
     key(&mut app, KeyCode::Esc);
-    key(&mut app, KeyCode::Char('n'));
-    assert!(observe(output, &mut app, "Macro rename", "H10, H24", 0).contains("Rename macro"));
+    key(&mut app, KeyCode::F(5));
+    assert!(observe(output, &mut app, "Macro rename", "H10, H24", 0).contains("Macro name"));
     key(&mut app, KeyCode::Esc);
-    key(&mut app, KeyCode::Char('s'));
+    key(&mut app, KeyCode::F(9));
     assert!(
-        observe(output, &mut app, "Macro save path", "H10, H24", 0)
-            .contains("Save new recording as")
+        observe(output, &mut app, "Macro store path", "H10, H24", 0)
+            .contains("Store macro to file")
     );
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(8));
+    assert!(observe(output, &mut app, "Macro unload question", "H24", 0).contains("(Y)es or (N)o"));
 }
 
 fn macro_help_rows(output: &mut String, app: &mut Ui<MemorySource>, context: &str) {
@@ -477,7 +477,13 @@ fn macro_help_rows(output: &mut String, app: &mut Ui<MemorySource>, context: &st
         .unwrap()
         .binding_rows()
         .map(|(_, binding)| {
-            let mut row = format!("`{}` {}", binding.key_label(), binding.label);
+            // macOS shows F11 as C-n; the inventory names the key itself so
+            // that every host produces the same table.
+            let key = match (binding.key.code, binding.key.modifiers) {
+                (KeyCode::F(slot), KeyModifiers::NONE) => format!("F{slot}"),
+                _ => binding.key_label(),
+            };
+            let mut row = format!("`{key}` {}", binding.label);
             if !binding.available {
                 write!(row, " **Unavailable** ({})", binding.description).unwrap();
             }

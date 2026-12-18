@@ -735,10 +735,7 @@ impl<S: ByteSource> Ui<S> {
                 render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
                 Some(self.render_command_index(frame, area, index))
             }
-            Some(Dialog::Macro(panel)) => {
-                render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
-                Some(self.render_macros(frame, area, panel))
-            }
+            Some(Dialog::Macro(panel)) => Some(self.render_macros(frame, area, panel)),
             Some(Dialog::License(_)) => {
                 self.render_license_panel(frame, area);
                 Some(Rect::default())

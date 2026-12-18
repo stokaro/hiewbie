@@ -156,7 +156,7 @@ pub(super) enum HelpTopic {
     ScreenExport,
     ScreenReplace,
     Calculator,
-    MacroManager,
+    MacroList,
     MacroSteps,
 }
 
@@ -261,7 +261,7 @@ impl HelpTopic {
             Self::ScreenExport => "[Save screen]",
             Self::ScreenReplace => "[Replace screen file]",
             Self::Calculator => "[Calculator]",
-            Self::MacroManager => "[Macro manager]",
+            Self::MacroList => "[Macro list]",
             Self::MacroSteps => "[Macro steps]",
         }
     }
@@ -398,7 +398,7 @@ impl HelpTopic {
             Self::ScreenExport => [SCREEN_EXPORT, &[], &[]],
             Self::ScreenReplace => [SCREEN_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
-            Self::MacroManager => [MACRO_MANAGER, &[], &[]],
+            Self::MacroList => [MACRO_LIST, &[], &[]],
             Self::MacroSteps => [MACRO_STEPS, &[], &[]],
         }
     }
@@ -1220,7 +1220,8 @@ const CODE_MORE: &[Entry] = &[
 
 const VIEW_FALLBACKS: &[Entry] = &[
     key("Ctrl-., . in Help", "Start or stop macro recording"),
-    key("Ctrl--, - in Help", "Manage recorded macros"),
+    key("Ctrl--, - in Help", "Open the nine macro slots"),
+    key("Ctrl-0 ... Ctrl-8", "Play a macro slot; Ctrl-7 stays Help"),
     section(20, "Bookmarks"),
     key("+", "Save the current screen"),
     key("-", "Restore the active bookmark"),
@@ -1895,8 +1896,13 @@ const BLOCK_TRANSFER: &[Entry] = &[
     key("N / Escape", "Cancel the transfer"),
 ];
 
-const MACRO_MANAGER: &[Entry] = &[
-    key("Space", "Run the selected available command"),
+const MACRO_LIST: &[Entry] = &[
+    key("Up / Down", "Select the previous or next slot"),
+    key("Home / End", "Select slot 0 or slot 8"),
+    key("Page Up / Down", "Select slot 0 or slot 8"),
+    key("Enter", "Play the selected slot"),
+    key("Ctrl-.", "Start or stop recording into slot 0"),
+    key("I", "Show and reorder the commands of the slot"),
     key("Escape", "Return to the editor"),
 ];
 
@@ -1904,7 +1910,7 @@ const MACRO_STEPS: &[Entry] = &[
     key("Up / Down", "Select the previous or next step"),
     key("Home / End", "Select the first or last step"),
     key("Space", "Run the selected available command"),
-    key("Escape", "Return to the macro manager"),
+    key("Escape", "Return to the macro list"),
 ];
 
 const REFERENCE_RESULTS: &[Entry] = &[
