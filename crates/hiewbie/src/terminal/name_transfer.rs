@@ -55,10 +55,10 @@ const REVIEW_KEYS: &[Binding<Action>] = &[
 ];
 
 impl Panel {
-    pub(super) fn new(direction: Direction) -> Self {
+    pub(super) fn with_path(direction: Direction, path: TextField) -> Self {
         Self {
             direction,
-            path: TextField::path(),
+            path,
             preview: None,
             first: 0,
             error: String::new(),
@@ -298,7 +298,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::NameTransfer(Box::new(panel)));
             action
         } else {
-            self.dialog = Some(Dialog::Annotations(annotations::Panel::list(0, "")));
+            self.dialog = Some(Dialog::Annotations(annotations::Panel::list(0)));
             UiAction::Continue
         }
     }

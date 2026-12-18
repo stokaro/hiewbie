@@ -552,6 +552,7 @@ pub(in crate::terminal) fn observe_frame(
                 | "Display Base list with Ctrl held"
                 | "Display Base value with Ctrl held"
                 | "Names with Shift held" // Release the modifier, Ctrl+G, Space
+                | "Names with Ctrl held"
                 | "Print block" // HIEW's prompt has only F9 Files; type the path
                 ),
                 "{context}: missing keyboard fallback"

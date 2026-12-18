@@ -839,7 +839,7 @@ impl<S: ByteSource> Ui<S> {
         Line::from(spans)
     }
 
-    fn title_address_marker(&self, mapped: bool) -> char {
+    pub(super) fn title_address_marker(&self, mapped: bool) -> char {
         if mapped {
             '.'
         } else if self.editor.display_base().delta() != 0 {

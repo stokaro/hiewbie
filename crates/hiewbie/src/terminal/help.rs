@@ -72,6 +72,7 @@ pub(super) enum HelpTopic {
     HeaderFieldInput,
     DisplayBase,
     Names,
+    NamesFilter,
     NameText,
     MarkColor,
     NamesTransferPath,
@@ -175,6 +176,7 @@ impl HelpTopic {
             Self::HeaderFieldInput => "[Header field]",
             Self::DisplayBase => "[Base]",
             Self::Names => "[Names]",
+            Self::NamesFilter => "[Names filter]",
             Self::NameText => "[Annotation text]",
             Self::MarkColor => "[Color mark]",
             Self::NamesTransferPath => "[Names path]",
@@ -280,6 +282,7 @@ impl HelpTopic {
             Self::HeaderFieldInput => [HEADER_FIELD_INPUT, NUMERIC_FIELD_EDITING, &[]],
             Self::DisplayBase => [DISPLAY_BASE, FIELD_EDITING, &[]],
             Self::Names => [NAMES_LIST, &[], &[]],
+            Self::NamesFilter => [NAMES_FILTER, FIELD_EDITING, &[]],
             Self::NameText => [NAME_TEXT, FIELD_EDITING, &[]],
             Self::MarkColor => [MARK_COLOR, &[], &[]],
             Self::NamesTransferPath => [NAMES_TRANSFER_PATH, FIELD_EDITING, &[]],
@@ -1522,10 +1525,19 @@ const CRYPT_PATH: &[Entry] = &[
 ];
 
 const NAMES_LIST: &[Entry] = &[
-    key("Enter", "Go to the selected annotation"),
-    key("Delete", "Remove the selected annotation"),
-    key("R", "Reattach the selected annotation at the cursor"),
+    key("Enter", "Go to the selected entry and close Names"),
+    key("Delete", "Remove the selected entry"),
+    key("Letters", "Select the first entry that starts with them"),
+    key("Backspace", "Remove the last typed letter"),
     key("Escape", "Close Names"),
+];
+
+const NAMES_FILTER: &[Entry] = &[
+    key(
+        "Enter",
+        "Show the entries that match; * and ? are wildcards",
+    ),
+    key("Escape", "Keep the current filter"),
 ];
 
 const NAME_TEXT: &[Entry] = &[

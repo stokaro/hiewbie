@@ -227,14 +227,17 @@ The labels remain visible in those measured states.
 | Byte search in progress | H06–H08 | No shared binding table |
 | Canceled byte search notice | H06–H08 | No shared binding table |
 | Byte search with no match | H06–H08 | No shared binding table |
-| Names with no entries | H22 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Bkmark<br>`F4` Recon **Unavailable** (The sidecar is current)<br>`F5` Edit **Unavailable** (Select a name or comment to edit)<br>`F12` Import |
+| Names with no entries | H22 | `F1` / `Ctrl+G` Help<br>`F2` Coment<br>`F3` Local **Unavailable** (Names is empty)<br>`F4` Global **Unavailable** (Names is empty)<br>`F5` Names **Unavailable** (Names is empty)<br>`F6` Shift **Unavailable** (No names or comments)<br>`F8` Clear **Unavailable** (No names or comments)<br>`F9` Filter<br>`F10` Load<br>`F11` Store **Unavailable** (No names or comments)<br>`F12` Import |
 | New name | H22 | Empty binding table |
-| Names with a selected name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Save<br>`F3` Bkmark<br>`F4` Recon **Unavailable** (The sidecar is current)<br>`F5` Edit<br>`F12` Import |
+| Names with a selected name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Coment<br>`F3` Local **Unavailable** (Names shows file offsets)<br>`F4` Global<br>`F5` Names<br>`F6` Shift<br>`F8` Clear<br>`F9` Filter<br>`F10` Load<br>`F11` Store<br>`F12` Import |
 | Names with Shift held | H22 | `Shift+F12` Export |
-| Edit existing name | H22 | Empty binding table |
+| Names with Ctrl held | H22 | `Ctrl+F3` Bkmark<br>`Ctrl+F4` Recon **Unavailable** (The sidecar is current)<br>`Ctrl+F5` Attach |
+| Names filter | H22 | `F1` / `Ctrl+G` Help |
+| Names shift | H22 | Empty binding table |
 | Names import path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Names import review | H22 | `F1` / `Ctrl+G` Help<br>`F2` Merge<br>`F3` Replac |
 | Names export path | H10, H22 | `F1` / `Ctrl+G` Help |
+| Names clear question | H22 | Empty binding table |
 | Macro list with empty slots | H24 | `F1` / `Ctrl+G` Help<br>`F2` From 0 **Unavailable** (Slot 0 is the source)<br>`F4` Delay<br>`F5` Rename<br>`F8` Unload **Unavailable** (The slot is empty)<br>`F9` Store **Unavailable** (The slot is empty)<br>`F10` Load<br>`F11` Up **Unavailable** (Slot 0 does not move)<br>`F12` Down **Unavailable** (Slot 0 and slot 8 do not move down) |
 | Macro list Help with empty slots | H24 | `F1` Help<br>`F2` From 0 **Unavailable** (Slot 0 is the source)<br>`F4` Delay<br>`F5` Rename<br>`F8` Unload **Unavailable** (The slot is empty)<br>`F9` Store **Unavailable** (The slot is empty)<br>`F10` Load<br>`F11` Up **Unavailable** (Slot 0 does not move)<br>`F12` Down **Unavailable** (Slot 0 and slot 8 do not move down)<br>`Alt-F1` Loop **Unavailable** (The slot is empty)<br>`Alt-F2` FailSr **Unavailable** (The slot is empty) |
 | Macro load path | H10, H24 | No shared binding table |

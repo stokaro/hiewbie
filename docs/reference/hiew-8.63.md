@@ -3458,6 +3458,57 @@ remains the implementation record for the existing bounded scanner and
 navigation. [#54](https://github.com/stokaro/hiewbie/issues/54) owns Names and
 comments, including their separate persistence.
 
+### H22 Names list
+
+The FK-39 capture of 2026-12-18 used registered HIEW 8.63 in a Windows
+console with a generated 32-line text file and a generated PE32 image at
+80×25 and 100×35. Positions are zero-based column and row.
+
+F12 in a view opened a double frame at 6,3, 68×19 at 80×25 and 88×29 at
+100×35, on a 30h surface from column 4 and row 2 to four columns and two rows
+inside the screen edge, with `[x]` (38h) above the right corner and a
+two-column 03h shadow. The caret was hidden. The top border carried `+;` at
+columns 8 and 9 and no other title. Each row started at column 8 with a dot
+for a local address or a space, then eight hexadecimal digits from column 9,
+a space, a semicolon for a comment or a space at column 18, and the text from
+column 19. Rows were 31h from
+column 8 to eight columns inside the right edge, the selected row 0Fh and
+empty rows 30h. Names and comments were sorted together by text. The list
+opened on the entry at the cursor, otherwise on the first row.
+
+F2 cycled the title through `-;` (names only), `;;` (comments only) and
+`+;`. F4 sorted by file offset and F5 by name; on the PE image F3 sorted by
+local address. After a sort the selection kept its row number. With no
+entries F1, F2, F9, F10 and F12 were available and F3 to F6, F8 and F11 gray;
+with entries on the raw file only F3 was gray, on the PE image only F4. Slot
+7 was blank. Held Shift showed only slot 12, Export, which has no room at 80
+columns; held Ctrl and Alt showed a blank bar. At 100 columns slots 11 and 12
+read Store and Import.
+
+F6 opened a 19×3 frame at 30,11 titled ` Shift globals `, or ` Shift locals `
+on the PE image, with a 15-cell 3Fh field holding `+0` and a blank footer.
+The first character replaced the text. Enter with `2` moved all four entries,
+the comment included, two bytes forward and reported the count in a red 4Eh
+48×5 box; any key closed it. F8 with unsaved names asked in the same red box
+whether to save them first. N and Escape both cleared the list; on an empty
+list F8 did nothing. F9 opened a 48×5 70h window titled `Enter filter` with a
+40-cell field holding the current filter and only F1 on the footer. Escape
+kept the previous filter. The filter matched the whole text: `*eta` kept
+`beta` and `zeta`, and `b` kept nothing. The bottom border showed the filter.
+F10 Load, F11 Store, F12 Import and Shift+F12 Export opened a one-line path
+prompt 66 cells wide at column 7 holding the document path with `.names` or
+`.namet`, with the current directory in the bottom border.
+
+Typed letters appeared in a 32-cell 30h field under the frame, at column 8 of
+the row below it, shaded after the text, and selected the first entry that
+starts with them. A letter that matched nothing cleared the field, Backspace
+with an empty field selected the first row and the arrows cleared it. Enter
+went to the selected entry and closed the list. Delete and Insert did
+nothing, and Escape closed the list. The capture could not create a color
+mark, so it did not show whether Names lists one; Y at the F8 question, the
+letter case of sorting, search and filter, and the number base of the F6
+distance were not measured.
+
 ### Follow-up ownership for edit, search, and navigation
 
 | Scenario | Recorded behavior | Acceptance and ownership |

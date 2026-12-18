@@ -3,7 +3,7 @@ use crate::annotations::{
     SavedColor, TextAnnotation,
 };
 use crate::document::DocumentRevision;
-use crate::formats::FileRange;
+use crate::formats::{FileRange, VirtualAddress};
 use crate::{Bookmarks, ByteSource, Command, Editor, Effect, Error, ExtensionMark, FileOffset};
 
 impl<S: ByteSource> Editor<S> {
@@ -223,6 +223,71 @@ impl<S: ByteSource> Editor<S> {
         Ok(())
     }
 
+    /// Remove every name and comment and keep the color marks. Returns how many
+    /// were removed.
+    pub fn clear_annotation_texts(&mut self) -> Result<usize, Error> {
+        self.check_annotation_context()?;
+        let count = self
+            .annotations
+            .entries()
+            .iter()
+            .filter(|entry| entry.value.text().is_some())
+            .count();
+        self.annotations.clear_texts();
+        Ok(count)
+    }
+
+    /// Move every name and comment `delta` bytes through the file, or `delta`
+    /// through the virtual addresses of the image when `local` is set. Each
+    /// entry keeps its address domain. Stale entries and color marks stay where
+    /// they are. Nothing moves when one entry has no byte to move to. Returns
+    /// how many moved.
+    pub fn shift_annotation_texts(&mut self, delta: i64, local: bool) -> Result<usize, Error> {
+        self.check_annotation_context()?;
+        self.refresh_analysis();
+        let len = self.document.len();
+        let image = self.executable();
+        if local && image.is_none() {
+            return Err(Error::Unavailable("No virtual addresses to shift"));
+        }
+        let mut moves = Vec::new();
+        for entry in self.annotations.entries() {
+            if entry.value.text().is_none() {
+                continue;
+            }
+            let Some(range) = entry.anchor.resolve(len, image) else {
+                continue;
+            };
+            let target = match image.filter(|_| local) {
+                Some(image) => image
+                    .unique_file_to_va(range.offset)
+                    .ok()
+                    .and_then(|address| address.get().checked_add_signed(delta))
+                    .and_then(|address| image.unique_va_to_file(VirtualAddress::new(address)).ok()),
+                None => range
+                    .offset
+                    .get()
+                    .checked_add_signed(delta)
+                    .filter(|&offset| offset < len)
+                    .map(FileOffset::new),
+            }
+            .ok_or(Error::Unavailable("A name would move outside the file"))?;
+            let target = FileRange {
+                offset: target,
+                len: 1,
+            };
+            moves.push((
+                entry.id,
+                AnnotationAnchor::at(target, entry.anchor.domain, image)?,
+            ));
+        }
+        let count = moves.len();
+        for (id, anchor) in moves {
+            self.annotations.move_to(id, anchor)?;
+        }
+        Ok(count)
+    }
+
     pub(super) fn retarget_annotation(&mut self, id: u64) -> Result<(), Error> {
         let entry = self.annotations.find(id)?;
         let value = entry.value.clone();
@@ -276,6 +341,93 @@ mod tests {
                 id: None,
             })
             .unwrap();
+    }
+
+    fn names_and_a_color() -> Editor<MemorySource> {
+        let mut editor = Editor::new(
+            Document::new(MemorySource::new(b"abcdefgh".to_vec())),
+            false,
+        );
+        tag(&mut editor, 0, AnnotationDomain::File, "zeta");
+        tag(&mut editor, 6, AnnotationDomain::File, "beta");
+        editor
+            .dispatch(Command::SetAnnotationText {
+                kind: TextAnnotation::Comment,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("note").unwrap(),
+                id: None,
+            })
+            .unwrap();
+        editor
+            .dispatch(Command::SelectFileBlock(FileRange {
+                offset: FileOffset::new(1),
+                len: 2,
+            }))
+            .unwrap();
+        editor
+            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan.into()))
+            .unwrap();
+        editor
+    }
+
+    fn offsets(editor: &Editor<MemorySource>) -> Vec<(u64, u64, u64)> {
+        let entries = editor.annotations().entries();
+        entries
+            .iter()
+            .map(|entry| (entry.id, entry.anchor.offset, entry.anchor.address))
+            .collect()
+    }
+
+    #[test]
+    fn shifting_names_moves_every_name_and_comment_and_keeps_the_colors() {
+        let mut editor = names_and_a_color();
+        assert_eq!(editor.shift_annotation_texts(1, false).unwrap(), 3);
+        assert_eq!(
+            offsets(&editor),
+            [(1, 1, 1), (2, 7, 7), (3, 7, 7), (4, 1, 1)]
+        );
+        assert_eq!(editor.annotations().entries()[3].anchor.length, 2);
+        assert_eq!(editor.shift_annotation_texts(-1, false).unwrap(), 3);
+        assert_eq!(
+            offsets(&editor),
+            [(1, 0, 0), (2, 6, 6), (3, 6, 6), (4, 1, 1)]
+        );
+        // A name that would leave the file keeps all of them in place.
+        let before = editor.annotations().clone();
+        for delta in [2, -1, i64::MAX, i64::MIN] {
+            assert!(editor.shift_annotation_texts(delta, false).is_err());
+            assert_eq!(editor.annotations(), &before);
+        }
+        // A raw file has no virtual addresses to shift.
+        assert!(editor.shift_annotation_texts(1, true).is_err());
+        assert_eq!(editor.annotations(), &before);
+    }
+
+    #[test]
+    fn shifting_or_clearing_names_skips_stale_entries_and_waits_for_edits() {
+        let mut editor = names_and_a_color();
+        let mut stale = editor.annotations().clone();
+        stale.mark_stale();
+        editor.replace_annotations(stale.clone()).unwrap();
+        assert_eq!(editor.shift_annotation_texts(1, false).unwrap(), 0);
+        assert_eq!(editor.annotations(), &stale);
+
+        let mut editor = names_and_a_color();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let before = editor.annotations().clone();
+        assert!(editor.shift_annotation_texts(1, false).is_err());
+        assert!(editor.clear_annotation_texts().is_err());
+        assert_eq!(editor.annotations(), &before);
+        editor.dispatch(Command::DiscardEdit).unwrap();
+
+        assert_eq!(editor.clear_annotation_texts().unwrap(), 3);
+        let kept = editor.annotations().entries();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(
+            kept[0].value,
+            AnnotationValue::Color(MarkColor::Cyan.into())
+        );
+        assert_eq!(editor.clear_annotation_texts().unwrap(), 0);
     }
 
     #[test]

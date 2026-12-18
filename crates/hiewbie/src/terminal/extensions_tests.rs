@@ -1649,9 +1649,9 @@ fn findings_kept_with_f4_become_comments_that_f4_removes_again() {
     assert!(shown.contains("; [int3-runs] int3 padding"), "{shown}");
     key(&mut ui, KeyCode::F(12));
     let shown = screen(&mut ui, 80, 25);
-    assert!(shown.contains("FO 10  ; mine"), "{shown}");
+    assert!(shown.contains(" 00000010 ;mine"), "{shown}");
     assert!(
-        shown.contains("FO 38  ; [int3-runs] int3 padding"),
+        shown.contains(" 00000038 ;[int3-runs] int3 padding"),
         "{shown}"
     );
 }

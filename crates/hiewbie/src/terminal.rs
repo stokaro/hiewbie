@@ -1018,11 +1018,23 @@ fn run_session(
                 ui.clear_held_modifiers();
                 files.refresh(&mut ui, navigation == FileNavigation::Reread);
             }
-            UiAction::SaveAnnotations | UiAction::NavigateFile(FileNavigation::SaveState) => {
-                let explicit = matches!(action, UiAction::SaveAnnotations);
-                let save_annotations = explicit
-                    || ui.annotation_visit.dirty
-                    || ui.editor.persistent_bookmarks().is_some();
+            UiAction::SaveAndClearNames => {
+                let result = match annotations::save(
+                    &mut ui,
+                    &mut terminal,
+                    &mut guard,
+                    &mut deferred_keys,
+                )? {
+                    Ok(()) => ui.clear_names(),
+                    Err(error) => Err(error),
+                };
+                if let Err(error) = result {
+                    ui.annotation_save_message(error);
+                }
+            }
+            UiAction::NavigateFile(FileNavigation::SaveState) => {
+                let save_annotations =
+                    ui.annotation_visit.dirty || ui.editor.persistent_bookmarks().is_some();
                 let mut messages = Vec::new();
                 if save_annotations {
                     messages.push(
@@ -1037,7 +1049,7 @@ fn run_session(
                         },
                     );
                 }
-                if !explicit && let Some(path) = state_path.as_deref() {
+                if let Some(path) = state_path.as_deref() {
                     messages.push(match files.save_state(&ui, path) {
                         Ok(()) => "Session positions saved".into(),
                         Err(error) => error,
@@ -1345,10 +1357,8 @@ fn run_session(
                 })();
                 match result {
                     Ok(()) => {
-                        ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(
-                            0,
-                            "Names exported",
-                        )))
+                        ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(0)));
+                        ui.notice("Names exported");
                     }
                     Err(error) => {
                         if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
@@ -1375,10 +1385,8 @@ fn run_session(
                     match result {
                         Ok(changed) => {
                             ui.annotation_visit.dirty |= changed;
-                            ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(
-                                0,
-                                "Names import reviewed. F2 saves the sidecar.",
-                            )));
+                            ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(0)));
+                            ui.notice("Names imported. Ctrl-F10 saves the sidecar.");
                         }
                         Err(error) => panel.error(error),
                     }
@@ -1846,7 +1854,8 @@ enum UiAction {
     NavigateFile(FileNavigation),
     NamesFile(name_transfer::Direction, std::path::PathBuf),
     ApplyNames(hiewbie_core::annotations::name_transfer::ImportChoice),
-    SaveAnnotations,
+    /// F8 in Names: save the names, then clear them.
+    SaveAndClearNames,
     SaveAnnotationsAndLeave(Box<UiAction>),
     DiscardAnnotations(Box<UiAction>),
     Save,
@@ -2082,6 +2091,7 @@ struct Ui<S: ByteSource> {
     profile_startup: Option<ViewMode>,
     state_enabled: bool,
     annotation_visit: annotations::Visit,
+    names_view: annotations::NamesView,
     /// The console attribute the Alt+M palette starts at: the last one chosen.
     mark_attribute: u8,
     aliases: Vec<crate::settings::Alias>,
@@ -2227,6 +2237,7 @@ impl<S: ByteSource> Ui<S> {
             profile_startup: None,
             state_enabled: false,
             annotation_visit: annotations::Visit::default(),
+            names_view: annotations::NamesView::default(),
             mark_attribute: 0x70,
             aliases: Vec::new(),
             text: text_view::TextView::default(),

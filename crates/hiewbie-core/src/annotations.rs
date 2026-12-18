@@ -678,6 +678,13 @@ impl Annotations {
         Ok(())
     }
 
+    /// Give an entry a new anchor and keep its value and owner.
+    pub(crate) fn move_to(&mut self, id: u64, anchor: AnnotationAnchor) -> Result<(), Error> {
+        let index = self.position(id)?;
+        self.entries[index].anchor = anchor;
+        Ok(())
+    }
+
     /// Retain the old coordinates as quarantined records for explicit repair.
     pub fn mark_stale(&mut self) {
         for entry in &mut self.entries {

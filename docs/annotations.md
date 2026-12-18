@@ -17,11 +17,28 @@ time. The directory must allow sidecar publication.
 | Alt+N in Hex | Follow the next resolved color range in file order, wrapping at EOF. |
 | Ctrl+F10 | Save staged annotations, opted-in bookmark slots, and configured session positions. |
 
-Enter in Names follows the selected entry and records the origin for
-Backspace. F5 edits its text, Delete removes the entry, and R reattaches it
-to the editor cursor or completed block. F2 saves the sidecar. F3 toggles
-bookmark persistence for that file. F4 starts reconciliation when the sidecar
-describes another revision. An unsaved metadata change prompts for Save,
+Names is HIEW's list: the top frame shows `+;` with every entry, `-;` with
+names only and `;;` with comments only, and each row shows the address and
+the text, with a semicolon before a comment. Names opens on the entry at the
+cursor. Enter follows the selected entry, closes Names and records the origin
+for Backspace. Typed letters select the first entry whose text starts with
+them, shown under the list. Delete removes the entry.
+
+| Key in Names | Action |
+| --- | --- |
+| F2 Coment | Show every entry, names only, or comments only. |
+| F3 Local, F4 Global, F5 Names | Sort by local address, by file offset or by text. F3 applies when the list shows local addresses, F4 when it shows file offsets. |
+| F6 Shift | Move every name and comment by a signed hexadecimal distance, local or file, and report the count. Nothing moves if one would leave the file. |
+| F8 Clear | Remove every name and comment. With unsaved changes Names asks whether to save first; Y saves, N and Escape clear without saving. Color marks stay. |
+| F9 Filter | Show the entries whose whole text matches a pattern with `*` and `?`. The bottom frame shows the pattern. |
+| F10 Load, F11 Store | Import or export a [HIEW binary Names file](#hiew-863-binary-names). F11 needs 100 columns to appear on the bar. |
+| F12 Import, Shift+F12 Export | Import or export [NAMET or MAP](#hiew-names-text-transfer). |
+| Ctrl+F3 Bkmark | Save the screen bookmarks with the names, or stop saving them. |
+| Ctrl+F4 Recon | Keep the entries of a sidecar that describes another revision. |
+| Ctrl+F5 Attach | Move the selected entry to the editor cursor or completed block. |
+
+To change a name or comment, follow it with Enter and press Shift+F12 or `;`.
+Ctrl+F10 saves the sidecar. An unsaved metadata change prompts for Save,
 Discard, or Stay before leaving the visit. The annotation editor is available
 from view mode. Enter commits the field to memory, and Escape cancels it.
 Clearing an existing native name or comment and pressing Enter removes
@@ -60,9 +77,9 @@ it. Temporary extension marks keep their underline. Browser views distinguish
 the four named colors from ordinary bytes and draw an attribute in the same
 16-color palette. The
 latest added overlapping range takes precedence. Navigation excludes stale
-entries. The list labels file offsets `FO`, virtual addresses `VA`, and
-slice offsets `SL`. Mapped entries outside their recorded slice appear
-stale while another member is active.
+entries. Names shows each entry at the address of its byte, as the title
+does: a dot marks a local address. Stale entries are gray, including mapped
+entries outside their recorded slice while another member is active.
 
 An [extension](commands.md#analysis-extensions) can add names and comments when you press
 F4 in its results. The list shows its ID before the text. The sidecar stores that ID in
@@ -73,8 +90,8 @@ comments](commands.md#names-for-a-module), but it cannot change them.
 
 The default keeps all eight slots per view in memory. Tab and History restore
 those slots for an unchanged visit. Opening an argument starts with empty
-transient slots. F3 in Names opts the current file into snapshots. Save
-explicitly with F2 in Names or Ctrl+F10. A matching reopen restores the
+transient slots. Ctrl+F3 in Names opts the current file into snapshots. Save
+explicitly with Ctrl+F10. A matching reopen restores the
 numbered slots, active slot, cursor, viewport, and saved Decode bitness.
 A bookmark saved for a selected container member also selects that member
 on recall. The snapshot can retain historical and native Text encoding settings. The
@@ -185,11 +202,13 @@ The native terminal owns sidecar publication and the bookmark opt-in UI.
 
 ## HIEW Names text transfer
 
-Inside Names, F12 opens import and Shift+F12 opens export. Enter reviews
+Inside Names, F12 opens import and Shift+F12 opens export with the document
+name and `.namet` in the path; F10 and F11 offer `.names`. The first typed
+character replaces the offered path. Enter reviews
 every imported name and comment at its checked file and address coordinates.
 F2 merges records into the current visit. F3 replaces all names and comments.
-Color marks and bookmarks remain available in either case. A separate F2 in
-Names writes the revision-bound sidecar. Escape cancels the import preview.
+Color marks and bookmarks remain available in either case. Ctrl+F10 then
+writes the revision-bound sidecar. Escape cancels the import preview.
 The [Windows replay](evidence/hiew-8.63-windows-names-help.json) checks import
 through Names Help, clipboard handling in the path field, and Merge through
 review Help.

@@ -50,7 +50,9 @@ fn h22_fields_and_list_keep_the_measured_columns_on_resize() {
             let frame = screen_cells(&mut app, width, height);
             assert_eq!(frame[(6, 3)].symbol(), "╔");
             assert_eq!(frame[(width - 7, height - 4)].symbol(), "╝");
-            for (row, glyph) in [(4, "A"), (5, "C")] {
+            // HIEW 8.63 marks a comment with a semicolon before its text.
+            for (row, kind, glyph) in [(4, " ", "A"), (5, ";", "C")] {
+                assert_eq!(frame[(18, row)].symbol(), kind);
                 assert_eq!(frame[(19, row)].symbol(), glyph);
                 let colors = if row == selected {
                     (Color::White, Color::Black)
