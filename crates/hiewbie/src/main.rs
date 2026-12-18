@@ -183,8 +183,9 @@ View: F9 opens the file browser. Enter cycles Text/Hex/Decode and F4 selects a m
       Alt+- removes the active bookmark. Alt+0 clears all view bookmarks.
       Ctrl+Backspace opens History; Tab cycles visited files.
       Ctrl+F9 selects command-line files; Ctrl+F11/F12 moves between them.
-Code: F8/Ctrl+O shows headers; Shift+F1/Ctrl+A opens the analysis profile.
-      Ctrl+F1/Ctrl+B cycles x86 bitness; / resynchronizes; Backspace returns.
+Code: F8/Ctrl+O shows headers; Ctrl+A opens the analysis profile.
+      Shift+F1 switches x86 and ARM; Ctrl+F1/Ctrl+B cycles x86 bitness.
+      / resynchronizes; Backspace returns.
       The profile selects architecture, instruction byte order, and raw base.
       Headers: S selects a slice; F7 imports; F9 exports; N symbols; T structures.
       Symbol/structure tables: Enter follows target bytes; R follows the record.

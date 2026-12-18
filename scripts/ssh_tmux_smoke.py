@@ -16,7 +16,7 @@ import tempfile
 import threading
 import time
 
-from pty_smoke import ESC, F1, F3, F7, F9, F10, HEIGHT, SHIFT_F7, WIDTH, PtySession
+from pty_smoke import DOWN, ESC, F1, F3, F7, F9, F10, HEIGHT, SHIFT_F7, WIDTH, PtySession
 from terminal_screen import TerminalScreen
 
 
@@ -194,10 +194,12 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, ext
             session.send(F1 + b"\t", "Open the legacy Shift layer through Help")
             if not any("Shift function keys" in line for line in visible_lines(session, pane)):
                 session.fail("The legacy Help route did not display the Shift layer")
-            session.send(b"\r", "Open Decoder without a Shift+F1 key")
-            if not any("Decoder and raw addressing" in line for line in visible_lines(session, pane)):
-                session.fail("The Help fallback did not run Shift+F1")
-            session.send(ESC, "Close the decoder without changing the source")
+            # Hex leaves Shift+F1 blank, as HIEW 8.63 does, so the first
+            # row is DelBlk.
+            session.send(DOWN + b"\r", "Open Insert without a Shift+F3 key")
+            if not any("╔ Insert " in line for line in visible_lines(session, pane)):
+                session.fail("The Help fallback did not run Shift+F3")
+            session.send(ESC, "Close Insert without changing the source")
             session.send(F7, "Open byte search")
             if not any("Hex:" in line for line in visible_lines(session, pane)):
                 session.fail("F7 did not display the Hex search field")

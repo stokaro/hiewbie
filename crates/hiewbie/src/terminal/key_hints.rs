@@ -409,7 +409,11 @@ impl<S: ByteSource> Ui<S> {
         let mode = self.editor.mode();
         let non_text = mode != ViewMode::Text;
         let mut binding = match (layer, slot) {
-            (Shift, 1) if !editing => self.view_binding("Profil", ViewControl::Profiles),
+            // HIEW 8.63 labels Shift+F1 only in Decode and leaves it blank
+            // in Hex and Text. Ctrl+A opens the decoder list in every mode.
+            (Shift, 1) if !editing && mode == ViewMode::Code => {
+                self.view_binding("DisAsm", ViewControl::ToggleDisassembler)
+            }
             (Shift, 2) if !editing && non_text => {
                 Binding::new("DelBlk", "Delete the marked block", DeleteBlock)
             }
@@ -443,14 +447,10 @@ impl<S: ByteSource> Ui<S> {
                 "Jump",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Relative),
             ),
-            (Shift | Alt, 12)
-                if !editing && (mode == ViewMode::Hex || non_text && matches!(layer, Alt)) =>
-            {
-                Binding::command(
-                    "AddNam",
-                    Command::OpenAnnotations(AnnotationDialog::Text(TextAnnotation::Name)),
-                )
-            }
+            (Shift | Alt, 12) if !editing && non_text => Binding::command(
+                "AddNam",
+                Command::OpenAnnotations(AnnotationDialog::Text(TextAnnotation::Name)),
+            ),
             (Control, 1) if !editing => self.view_binding("OpSize", ViewControl::Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
             (Control, 3) if !editing => self.view_binding("Replac", ViewControl::ReplaceCurrent),
@@ -739,6 +739,7 @@ impl<S: ByteSource> Ui<S> {
             Header => self.open_header(),
             Profiles => self.open_analysis(AnalysisPage::Profiles),
             Bitness => return self.cycle_bitness(),
+            ToggleDisassembler => return self.toggle_disassembler(),
             NarrowOpcodeColumn => self.step_opcode_column(false),
             WidenOpcodeColumn => self.step_opcode_column(true),
             ToggleCodeImportNames => self.code_import_names = !self.code_import_names,

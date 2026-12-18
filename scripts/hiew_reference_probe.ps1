@@ -189,6 +189,14 @@ public static class HiewReferenceConsole {
         Write(records);
     }
 
+    // One modifier key changing state on its own, so that a frame can be
+    // captured while it is held. The record carries the state after the change.
+    public static void Modifier(ushort key, uint bit, bool down) {
+        var record = new InputRecord { type = 1, down = down ? 1 : 0, repeat = 1, key = key,
+            scan = (ushort)MapVirtualKeyW(key, 0), text = 0, state = down ? bit : 0 };
+        Write(new InputRecord[] { record });
+    }
+
     static void Write(InputRecord[] records) {
         using (var input = Open("CONIN$", 0x40000000)) {
             uint written;
@@ -259,6 +267,15 @@ function Send-ReferenceKey([string] $Action) {
         $virtual = @{ Ctrl = 0x11; Alt = 0x12; Shift = 0x10 }
         [HiewReferenceConsole]::Modifiers([uint16[]]@($names | ForEach-Object { $virtual[$_] }),
             [uint32[]]@($names | ForEach-Object { $modifierState[$_] }))
+        return
+    }
+    # Press=Shift and Release=Shift send the left-hand modifier's down and
+    # up records as separate actions, so the frame between them shows the
+    # held layer.
+    if ($Action -match '^(Press|Release)=(Ctrl|Alt|Shift)$') {
+        $virtual = @{ Ctrl = 0x11; Alt = 0x12; Shift = 0x10 }
+        [HiewReferenceConsole]::Modifier([uint16]$virtual[$Matches[2]],
+            [uint32]$modifierState[$Matches[2]], $Matches[1] -eq 'Press')
         return
     }
     # Ctrl+, Alt+ and Shift+ prefixes set the modifier state. A console

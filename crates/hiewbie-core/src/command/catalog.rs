@@ -926,6 +926,8 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Profiles);
     Command::ViewControl(ViewControl::Bitness) => "analysis.cycle-x86-width", "Cycle x86 decoding width", Frontend,
         [] => Command::ViewControl(ViewControl::Bitness);
+    Command::ViewControl(ViewControl::ToggleDisassembler) => "analysis.toggle-x86-arm", "Switch Decode between x86 and ARM", Frontend,
+        [] => Command::ViewControl(ViewControl::ToggleDisassembler);
     Command::ViewControl(ViewControl::NarrowOpcodeColumn) => "analysis.narrow-opcode-column", "Shorten the Decode opcode column", Frontend,
         [] => Command::ViewControl(ViewControl::NarrowOpcodeColumn);
     Command::ViewControl(ViewControl::WidenOpcodeColumn) => "analysis.widen-opcode-column", "Widen the Decode opcode column", Frontend,
@@ -1104,6 +1106,7 @@ mod tests {
         for (id, reason) in [
             ("text.toggle-wrap", "Available in Text view"),
             ("analysis.cycle-x86-width", "Available in Code view"),
+            ("analysis.toggle-x86-arm", "Available in Decode view"),
         ] {
             assert!(matches!(
                 editor.dispatch_named(id, &args),

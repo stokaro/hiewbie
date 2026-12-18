@@ -116,13 +116,14 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 
 | ID | Native function keys | Browser |
 | --- | --- | --- |
-| `analysis.choose-profile` | Shift+F1 | analysis |
+| `analysis.choose-profile` | — | analysis |
 | `analysis.cycle-x86-width` | Ctrl+F1 | analysis |
 | `analysis.narrow-opcode-column` | — | The browser uses its own Decode presentation. |
 | `analysis.open-address-map` | — | The browser switches banks with analysis.select-bank in Advanced commands. |
 | `analysis.open-header` | F8 | analysis |
 | `analysis.toggle-import-names` | Alt+F11 | The browser uses its own Decode presentation. |
 | `analysis.toggle-ne-ordinals` | Alt+F5 | The browser uses its own Decode presentation. |
+| `analysis.toggle-x86-arm` | Shift+F1 | analysis |
 | `analysis.widen-opcode-column` | — | The browser uses its own Decode presentation. |
 | `annotations.open` | F12 | annotations |
 | `annotations.open-color` | — | annotations |

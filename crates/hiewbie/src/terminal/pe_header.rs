@@ -30,6 +30,71 @@ pub(super) fn header_address(image: &Executable) -> Option<u64> {
         .map(|field| field.value)
 }
 
+/// The COFF machine names of HIEW 8.63 in the order of its machine list.
+/// The summary, the header field list and the list's picker share them.
+pub(super) const MACHINES: [(u16, &str); 29] = [
+    (0x014c, "Intel386"),
+    (0x014d, "Intel486"),
+    (0x014e, "Pentium"),
+    (0x0162, "MIPS-I"),
+    (0x0163, "MIPS-II"),
+    (0x0166, "MIPS-III"),
+    (0x0168, "MIPS-IV"),
+    (0x0169, "WCEMIPSV2"),
+    (0x0184, "ALPHA"),
+    (0x01a2, "SH3"),
+    (0x01a3, "SH3DSP"),
+    (0x01a4, "SH3E"),
+    (0x01a6, "SH4"),
+    (0x01a8, "SH5"),
+    (0x01c0, "ARM"),
+    (0x01c2, "THUMB"),
+    (0x01d3, "AM33"),
+    (0x01f0, "PPC"),
+    (0x01f1, "PPCFP"),
+    (0x0200, "IA64"),
+    (0x0266, "MIPS16"),
+    (0x0268, "M68K"),
+    (0x0284, "ALPHA64"),
+    (0x0366, "MIPSFPU"),
+    (0x0466, "MIPSFPU16"),
+    (0x0520, "TRICORE"),
+    (0x0601, "MPPC"),
+    (0x8664, "AMD64"),
+    (0x9041, "M32R"),
+];
+
+/// The subsystem names of HIEW 8.63 in the order of its subsystem list.
+pub(super) const SUBSYSTEMS: [(u16, &str); 10] = [
+    (1, "Native"),
+    (2, "GUI"),
+    (3, "Console"),
+    (5, "OS/2 char"),
+    (7, "Posix char"),
+    (9, "WindowsCE"),
+    (10, "EFI app"),
+    (11, "EFI boot"),
+    (12, "EFI driver"),
+    (13, "EFI ROM"),
+];
+
+/// HIEW 8.63 shows any other value in decimal and in parentheses,
+/// including ARMNT (1C4h) and ARM64 (AA64h).
+pub(super) fn machine_name(machine: u64) -> String {
+    known_name(&MACHINES, machine)
+}
+
+pub(super) fn subsystem_name(subsystem: u64) -> String {
+    known_name(&SUBSYSTEMS, subsystem)
+}
+
+fn known_name(names: &[(u16, &str)], value: u64) -> String {
+    names
+        .iter()
+        .find(|(code, _)| u64::from(*code) == value)
+        .map_or_else(|| format!("({value})"), |(_, name)| (*name).to_owned())
+}
+
 fn summary_rows(image: &Executable, utc: bool) -> Vec<[(&'static str, String); 2]> {
     let fields = image
         .fields
@@ -52,29 +117,8 @@ fn summary_rows(image: &Executable, utc: bool) -> Vec<[(&'static str, String); 2
             format!("{value:08X}")
         }
     };
-    let machine = match value("COFF.Machine") {
-        0x014c => "Intel386".into(),
-        0x8664 => "AMD64".into(),
-        0x01c0 => "ARM".into(),
-        0x01c2 => "THUMB".into(),
-        0x01c4 => "ARMNT".into(),
-        0xaa64 => "ARM64".into(),
-        machine => format!("{machine:04X}"),
-    };
-    // The names and the decimal fallback that HIEW 8.63 shows.
-    let subsystem = match value("Optional.Subsystem") {
-        1 => "Native".into(),
-        2 => "GUI".into(),
-        3 => "Console".into(),
-        5 => "OS/2 char".into(),
-        7 => "Posix char".into(),
-        9 => "WindowsCE".into(),
-        10 => "EFI app".into(),
-        11 => "EFI boot".into(),
-        12 => "EFI driver".into(),
-        13 => "EFI ROM".into(),
-        subsystem => format!("({subsystem})"),
-    };
+    let machine = machine_name(value("COFF.Machine"));
+    let subsystem = subsystem_name(value("Optional.Subsystem"));
     // PE32 shows each reserve and commit pair on one row; PE32+ splits them.
     let reserve_commit = |reserve, commit| format!("{}/{}", hex(reserve, 8), hex(commit, 8));
     let base_of_data = if image.format == BinaryFormat::Pe32 {

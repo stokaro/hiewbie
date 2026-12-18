@@ -80,7 +80,7 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | View | Alt+1…8 / Alt+Minus / Alt+0 | Hex | + | Alt+- | updates the screen |
 | View | Alt+1…8 / Alt+Minus / Alt+0 | Hex | + | Alt+0 | updates the screen |
 | Code | Ctrl+F1 / Shift+F1 | Code |  | Ctrl+F1 | updates the screen |
-| Code | Ctrl+F1 / Shift+F1 | Code |  | Shift+F1 | opens header panel |
+| Code | Ctrl+F1 / Shift+F1 | Code |  | Shift+F1 | updates the screen |
 | Code | / | Code | Down | / | changes what Up shows: offset 200h → 201h |
 | Hex / Code view | * / [ / ] | Hex |  | * | marking |
 | Hex / Code view | * / [ / ] | HexBlock | Right | [ | offset 204h → 200h |

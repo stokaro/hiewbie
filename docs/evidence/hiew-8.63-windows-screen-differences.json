@@ -325,7 +325,6 @@
       "HIEW enables F8 OldHdr for these stubs; hiewbie shows it only for a stub that DOS could load."
     ],
     "not_measured": [
-      "Machines 1C4h, AA64h and 200h",
       "Import with only bound, address-table or delay-load directories"
     ]
   },
@@ -420,5 +419,216 @@
   },
   "graphical_observations_missing": "Caret shape, fonts and colors in native terminal applications were not captured.",
   "distribution_and_raw_capture_in_repository": false,
-  "scope": "This records positions, widths, attribute codes, counts and short decoded values. Raw captures and screen text stay outside the repository."
+  "scope": "This records positions, widths, attribute codes, counts and short decoded values. Raw captures and screen text stay outside the repository.",
+  "issue_889": {
+    "issue": 889,
+    "verified_on": "2026-12-18",
+    "windows_build": 22621,
+    "isolation": "Windows Server 2022 container with Hyper-V isolation",
+    "candidate_source_commit": "80543bd8db8cce6d81b3f2723f26caf8d98bd6e6",
+    "replay_script": "scripts/windows_screen_comparison.ps1 -Scenarios shift-hex,shift-decode,shift-text,machine-1c4,machine-aa64,machine-200",
+    "probe_addition": "Press=Shift and Release=Shift send the left Shift key down and up as separate records with the matching control-key state",
+    "fixtures": {
+      "generator": "tests/fixtures/pe_header_edits.rs, written by tests/fixtures/pe_workflows.rs",
+      "sections-32.exe": "PE32, machine 14Ch, three sections",
+      "machine-1c4.exe": "sections-32.exe layout with machine 1C4h",
+      "machine-aa64.exe": "PE32+ layout with machine AA64h",
+      "machine-200.exe": "PE32+ layout with machine 200h"
+    },
+    "bytes_and_mtime_unchanged_in_every_run": true,
+    "runs": 24,
+    "held_shift": {
+      "decode_captions": [
+        "DisAsm",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "",
+        "AddNam"
+      ],
+      "hex_captions": [
+        "",
+        "DelBlk",
+        "Insert",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk",
+        "NextSr",
+        "",
+        "OffTbl",
+        "GoCurs",
+        "Jump",
+        "AddNam"
+      ],
+      "text_captions": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "NextSr",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "edit_captions": "None in Hex or Decode edit",
+      "inactive_without_block": [
+        "DelBlk",
+        "PrtBlk",
+        "CpyBlk",
+        "MovBlk"
+      ],
+      "caption_attributes": {
+        "active": "30",
+        "inactive_or_blank": "37"
+      },
+      "slots_11_and_12": "100 columns only",
+      "shift_f1": "Decode switches between x86 and ARM at each press; Hex shows no change. Hiewbie follows since the owner declined SHIFT-02; see shift_f1",
+      "candidate_before_fix": "Slot 1 read Profil in Text, Hex and Decode, and Decode left slot 12 blank",
+      "matched_after_fix": "Every 80x25 view frame in Hex, Decode and Text, cells and attributes",
+      "remaining": [
+        "Hex and Decode edit: hiewbie shows Insert in slot 3 (SHIFT-01)",
+        "At 100 columns the document bar spreads its slots under UI-008 and BAR-01"
+      ],
+      "not_compared": "A key record without the Shift state while Shift is still down. HIEW shows its plain bar; hiewbie keeps the held layer until the release record."
+    },
+    "machines": {
+      "summary_row": {
+        "1C4h": "(452)",
+        "AA64h": "(43620)",
+        "200h": "IA64"
+      },
+      "candidate_before_fix": {
+        "1C4h": "ARMNT",
+        "AA64h": "ARM64",
+        "200h": "0200"
+      },
+      "named_list_order": [
+        "14C Intel386",
+        "14D Intel486",
+        "14E Pentium",
+        "162 MIPS-I",
+        "163 MIPS-II",
+        "166 MIPS-III",
+        "168 MIPS-IV",
+        "169 WCEMIPSV2",
+        "184 ALPHA",
+        "1A2 SH3",
+        "1A3 SH3DSP",
+        "1A4 SH3E",
+        "1A6 SH4",
+        "1A8 SH5",
+        "1C0 ARM",
+        "1C2 THUMB",
+        "1D3 AM33",
+        "1F0 PPC",
+        "1F1 PPCFP",
+        "200 IA64",
+        "266 MIPS16",
+        "268 M68K",
+        "284 ALPHA64",
+        "366 MIPSFPU",
+        "466 MIPSFPU16",
+        "520 TRICORE",
+        "601 MPPC",
+        "8664 AMD64",
+        "9041 M32R"
+      ],
+      "decimal_values_measured": [
+        "0",
+        "1",
+        "1C4",
+        "AA64",
+        "CEF",
+        "EBC",
+        "5032",
+        "5064",
+        "5128",
+        "6232",
+        "6264",
+        "A641",
+        "A64E",
+        "C0EE"
+      ],
+      "summary_measured_for": "Each named and decimal value above at 80x25; 14Ch and 8664h come from the earlier pairs",
+      "startup_alert": {
+        "box_xywh_80x25": [
+          18,
+          11,
+          44,
+          3
+        ],
+        "attribute": "4E",
+        "shown_for": "Every measured machine except 14Ch, 8664h, 1C0h and 1C2h",
+        "candidate": "No alert (H21-09)"
+      },
+      "decode": {
+        "1C4h": {
+          "reference": "x86-32, title a32",
+          "candidate": "Thumb, title THM"
+        },
+        "AA64h": {
+          "reference": "x86-64, title a64",
+          "candidate": "AArch64, title A64"
+        },
+        "200h": {
+          "reference": "x86-64, title a64",
+          "candidate": "Raw byte list, no decoder; Hex F6 DatRef gray"
+        }
+      },
+      "matched_after_fix": "Summary and ObjTbl cells at 80x25 and 100x35, except the footer slots listed below",
+      "remaining": [
+        "The startup alert (H21-09) and the decoders (H21-10, H21-11)",
+        "Summary F2 Flags, F3 Edit and ObjTbl F2 to F8 are inactive in hiewbie",
+        "Summary F8 OldHdr is inactive in hiewbie for these stubs"
+      ]
+    },
+    "decode_edit_footer": "Outside the held layer, HIEW enables F4 Byte, F5 Word and F6 Dword in Decode edit; hiewbie offers its integer editors only in Hex edit and shows them inactive.",
+    "shift_f1": {
+      "verified_on": "2026-12-18",
+      "candidate_source_commit": "4e230bd817476e120e6f15cb115c2acfc6448c6a",
+      "replay_script": "scripts/windows_screen_comparison.ps1 -Scenarios shift-f1-32,shift-f1-64,shift-f1-raw,shift-f1-1c0,shift-f1-1c4,shift-f1-aa64",
+      "actions": "Enter,Shift+F1,Shift+F1 at 80x25 and 100x35",
+      "runs": 24,
+      "bytes_and_mtime_unchanged_in_every_run": true,
+      "fixtures": {
+        "sections-64.exe": "PE32+, machine 8664h, from the same generator",
+        "machine-1c0.exe": "sections-32.exe with the machine word at 84h set to 1C0h, written by the replay script",
+        "nop-1800.bin": "1800 bytes of 90h, written by the replay script"
+      },
+      "reference": {
+        "sections-32.exe": "Title a32 in every frame. x86-32 4D dec ebp, then ARM 4D5A0000 andeq r5,r0,sp,asr #20 in 4-byte rows, then x86-32 again",
+        "sections-64.exe": "Title a64 in every frame. x86-64 4D5A pop r10, then Thumb in 8-byte rows: 4D5A000000000000 ldrh r5,[r1,r1], then x86-64 again",
+        "nop-1800.bin": "Title a16 in every frame. x86-16 nop, then Thumb 9090 str r0,[sp,#0240] in 2-byte rows, then x86-16 again",
+        "machine-1c0.exe": "No alert. Title a32 in every frame. ARM, then x86-32, then ARM again",
+        "machine-1c4.exe": "After the alert, as sections-32.exe",
+        "machine-aa64.exe": "After the alert, as sections-64.exe"
+      },
+      "candidate": {
+        "sections-32.exe": "Same decoders, row lengths and title",
+        "sections-64.exe": "Same title and Thumb instructions in 2-byte rows (SHIFT-03)",
+        "nop-1800.bin": "Same decoders, row lengths and title",
+        "machine-1c0.exe": "Title ARM, then a32 with x86-32, then ARM again",
+        "machine-1c4.exe": "Thumb with title THM (H21-10), then x86-32 with a32, then Thumb again",
+        "machine-aa64.exe": "AArch64 with title A64 (H21-10), then x86-64 with a64, then AArch64 again"
+      },
+      "matched": "The title cells of every frame for sections-32.exe, sections-64.exe and nop-1800.bin, and every body row of their x86 frames at both sizes; the x86-32 body rows of machine-1c0.exe after the first press",
+      "remaining": [
+        "ARM and Thumb operand syntax, which stays open under #889 with the other Decode syntax",
+        "Thumb rows on sections-64.exe advance by the instruction length instead of eight bytes (SHIFT-03)"
+      ],
+      "changed_after_capture": "The owner declined H21-16, so automatic ARM is now titled a32 as in HIEW; h21_16_automatic_arm_keeps_the_width_in_the_title checks it at 80x25 and 100x35. The Windows replay was not rerun for that change",
+      "not_compared": "HIEW keeps the Shift bar after a scripted Shift+F1 chord until the next key record; the footer of those frames is not compared",
+      "exploratory_reference": "Ctrl+F1 on the ARM side of sections-32.exe and sections-64.exe cycles the title through 16, 32 and the automatic width, with Thumb at 16 and ARM at 32. Hiewbie refuses Ctrl+F1 outside x86. sections-32.exe with machine 1C2h opens without an alert and decodes ARM with a32 at 80x25; hiewbie decodes Thumb (H21-17)"
+    }
+  }
 }

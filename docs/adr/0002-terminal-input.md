@@ -68,8 +68,9 @@ effect. See [commands.md](../commands.md) for the actual inventory.
 - In Hex and Code, F8/Ctrl+O opens parsed headers. The PE overview has F5 Entry, F6 ObjTbl,
   F7 Import, and F9 Export. Header commands depend on the active format and
   selected slice. [Analysis contexts](../commands.md#analysis-contexts)
-- Shift+F1/Ctrl+A opens architecture/endian/raw-base settings. Ctrl+F1/Ctrl+B
-  cycles x86 bitness in Code. Outside edit mode, Code branch numbers follow
+- Ctrl+A opens architecture/endian/raw-base settings. Shift+F1 switches Code
+  between x86 and ARM at the same width. Ctrl+F1/Ctrl+B cycles x86 bitness
+  in Code. Outside edit mode, Code branch numbers follow
   direct targets, Backspace returns, and `/` resynchronizes at the selected byte.
 - Esc cancels a search or dialog before discarding an edit, then exits from
   view. Search accepts exact bytes, nibble wildcards, selected character
@@ -321,7 +322,12 @@ prompt on every launch.
 The [transport replay](../../scripts/ssh_tmux_smoke.py) passed through tmux,
 loopback SSH, and SSH into tmux on both Linux x64 and ARM64. Each run used an
 80×25 terminal in Debian 12 with glibc 2.36, tmux 3.3a, and OpenSSH 9.2p1.
-F1, Tab, and Enter open Decoder through Help without Shift+F1. F7 and
+F1, Tab, and Enter opened Decoder through Help without Shift+F1. Hex now
+leaves Shift+F1 blank, as HIEW 8.63 does, so the replay runs Shift+F3 Insert
+by the same route. That version passed all three transports, with and without
+`--extended`, on Linux x64 in Debian 13 with glibc 2.41, tmux 3.5a and
+OpenSSH 10.0p2. That container refused the key login in the PAM account
+stack, so the test server ran with `UsePAM no`. F7 and
 Shift+F7 select the second exact byte match. Alt+P opens screen export and
 bare Escape dismisses it. Ctrl+B switches between Insert and Overwrite.
 The test sends the default tmux prefix twice to forward one Ctrl+B to the

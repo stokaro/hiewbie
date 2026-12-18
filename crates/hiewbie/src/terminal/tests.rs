@@ -29,6 +29,10 @@ mod decode_navigation;
 mod header_reference;
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
+#[path = "pe_edit_tests.rs"]
+mod pe_edit_ui;
+#[path = "../../../../tests/fixtures/pe_header_edits.rs"]
+mod pe_header_edits;
 #[path = "pe_loader_tests.rs"]
 mod pe_loader;
 #[path = "../../../../tests/fixtures/pe_loader.rs"]
@@ -8129,7 +8133,20 @@ fn raw_code_opens_in_x86_and_explicit_profiles_can_override_it() {
             .unwrap()
             .contains("32     00000000")
     );
+    // Shift+F1 switches to ARM at the same width and back, as in HIEW 8.63.
     ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::Arm));
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .contains("32     00000000")
+    );
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::X86_32));
+    control(&mut ui, KeyCode::Char('a'));
     assert!(matches!(ui.dialog, Some(Dialog::Analysis(_))));
 }
 
@@ -15000,7 +15017,7 @@ fn modifier_layers_run_contextual_keys_and_explain_missing_block() {
     assert!(shift.contains("Shift function keys"));
     assert!(shift.contains("Finish marking a block first"));
     assert!(shift.lines().last().unwrap().contains("3Insert"));
-    key(&mut ui, KeyCode::Down);
+    // Hex has no Shift+F1, so the first row is the unavailable DelBlk.
     key(&mut ui, KeyCode::Enter);
     assert!(matches!(ui.dialog, Some(Dialog::KeyHints(_))));
     key(&mut ui, KeyCode::Down);
@@ -15145,7 +15162,8 @@ fn command_index_runs_the_same_document_controls_as_function_keys() {
         ("search.open", Hex, KeyCode::F(7), plain),
         ("search.repeat", Hex, KeyCode::F(7), shift),
         ("analysis.open-header", Hex, KeyCode::F(8), plain),
-        ("analysis.choose-profile", Code, KeyCode::F(1), shift),
+        ("analysis.toggle-x86-arm", Code, KeyCode::F(1), shift),
+        ("analysis.choose-profile", Code, KeyCode::Char('a'), ctrl),
         ("analysis.cycle-x86-width", Code, KeyCode::F(1), ctrl),
         ("edit.open-insert", Hex, KeyCode::F(3), shift),
         ("view.quit", Hex, KeyCode::F(10), plain),

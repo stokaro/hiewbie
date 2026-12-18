@@ -1591,10 +1591,50 @@ compared the two-field Search footer in Hex, Decode, Text and PE32+ Decode.
 The labels matched, except that hiewbie also offers F3 Case in the ASCII
 field and F10 Files, which HIEW leaves blank. HIEW draws blank and
 inactive captions, such as GoLast before a hit and Even outside UTF-16,
-gray on cyan (37h), as it does in every other captured bar. The held-Shift
-Decode footer remains a comparison gap. After a scripted Ctrl chord, HIEW
-keeps its Ctrl footer until the next key record because the probe sends no
-separate Ctrl release, so those footer frames are not compared.
+gray on cyan (37h), as it does in every other captured bar. After a scripted
+Ctrl chord, HIEW keeps its Ctrl footer until the next key record because the
+probe sends no separate Ctrl release, so those footer frames are not compared.
+
+A [later capture](../evidence/hiew-8.63-windows-screen-differences.json)
+sent Shift down and up as separate key records on `sections-32.exe`. With
+Shift held, the Decode bar reads `DisAsm`, `DelBlk`, `Insert`, `PrtBlk`,
+`CpyBlk`, `MovBlk`, `NextSr`, a blank slot 8, `OffTbl` and `GoCurs`. At 100
+columns slot 11 is blank and slot 12 reads `AddNam`. Without a block,
+DelBlk, PrtBlk, CpyBlk and MovBlk are gray (37h). Hex leaves slot 1 blank
+and shows `Jump` in slot 11. Text shows only `NextSr`. Hex and Decode edit
+show no captions while Shift is held. Shift+F1 in Hex has no effect.
+Hiewbie now shows the same captions and colors in the three views, and the
+same empty layer in edit except for `Insert` in slot 3
+([SHIFT-01](../ux-deviations.md#shift-01)). A key record sent
+while Shift is still down but without the Shift state makes HIEW show its
+plain bar, while hiewbie keeps the held layer until the release record.
+A physical keyboard reports the state with each key, so that frame is not
+compared.
+
+Shift+F1 in Decode keeps the width that the title shows and switches HIEW's
+decoder between x86 and ARM at each press, without a list. A
+[later replay](../evidence/hiew-8.63-windows-screen-differences.json) on
+`sections-32.exe` (`a32`) showed `4D5A0000 andeq r5,r0,sp,asr #20` in
+four-byte rows and then `4D dec ebp` again. On the 16-bit raw
+`nop-1800.bin` (`a16`) the ARM side is Thumb, `9090 str r0,[sp,#0240]` in
+two-byte rows. On `sections-64.exe` (`a64`) it is also Thumb, but each row
+advances eight bytes and decodes only its first two: `4D5A000000000000
+ldrh r5,[r1,r1]`. Ctrl+F1 on the ARM side cycles the title through `16`,
+`32` and the automatic width, with Thumb at 16 and ARM at 32. HIEW decodes
+`machine-1c4.exe` as x86-32 and `machine-aa64.exe` as x86-64, so Shift+F1
+gives ARM and Thumb there as on the x86 images. `machine-1c0.exe`, the same
+image with machine 1C0h, opens in ARM with the title `a32`, and Shift+F1
+gives x86-32. The title
+keeps the width in every case. Hiewbie now switches in the same way and
+keeps the same title, except that it advances by the Thumb instruction
+length on the 64-bit side ([SHIFT-02](../ux-deviations.md#shift-02),
+[SHIFT-03](../ux-deviations.md#shift-03)). Its own Thumb and AArch64 for
+1C4h and AA64h switch to x86-32 and x86-64. Its 1C0h title read `ARM`
+before the first press; it now reads `a32` for automatic ARM, as HIEW's does
+([H21-16](../ux-deviations.md#h21-16)). Ctrl+F1 is refused on the ARM side.
+An exploratory capture of the same image with machine 1C2h (THUMB) showed
+HIEW decoding ARM with `a32`, where hiewbie decodes Thumb
+([H21-17](../ux-deviations.md#h21-17)).
 
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to
@@ -1640,7 +1680,16 @@ zero. Hiewbie matches that and keeps Import active when only bound,
 address-table or delay-load directories are declared, a case that was not
 measured. HIEW also enables summary F2 Flags and F3 Edit and the ObjTbl
 editing actions F2 to F8, which hiewbie does not implement and shows
-inactive. Machines 1C4h, AA64h and 200h were not measured. F4 GoHdr, F5 Entry and Enter in ObjTbl
+inactive. The summary names 29 machines in the order of HIEW's machine
+list, from `Intel386` (14Ch), `Intel486` and `Pentium` to `AMD64` (8664h)
+and `M32R` (9041h), including `IA64` for 200h. Every other measured value
+reads in decimal in parentheses, such as `(452)` for 1C4h and `(43620)` for
+AA64h. Hiewbie uses the same table. For every measured machine except 14Ch,
+8664h, 1C0h and 1C2h, HIEW first shows a 48×5 alert that names the machine
+as not supported, and decodes 1C4h as 32-bit x86 and AA64h and 200h as
+64-bit x86. Hiewbie opens these files without the alert, decodes Thumb and
+AArch64, and shows raw bytes for 200h
+([H21-09 to H21-11](../ux-deviations.md#h21-09)). F4 GoHdr, F5 Entry and Enter in ObjTbl
 put the target on the first Hex row. F8 OldHdr replaces the summary with the
 44-cell DOS panel titled with the stub's offset, including the NewExe offset
 row; F8 NewHdr restores the summary and Escape closes to Hex. Hiewbie matches
