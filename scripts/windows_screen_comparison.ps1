@@ -194,6 +194,20 @@ $plan += @(
     @{ name = 'held-chart'; fixture = 'lines-32.txt'; start = '/Ot=0'; xlt = $true; actions = 'F8,F9,Press=Ctrl,Release=Ctrl' }
     @{ name = 'held-bits'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F4,Press=Ctrl,Release=Ctrl' }
     @{ name = 'macros-alt'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,Down,Up,Press=Alt,Release=Alt,F4' }
+    # Held Ctrl+Shift and Alt+Shift in Hex and Decode edit, then the chords.
+    @{ name = 'held-pair-hexedit'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,Press=Ctrl,Press=Shift,Release=Shift,Release=Ctrl,Press=Alt,Press=Shift,Release=Shift,Release=Alt,Ctrl+Shift+F8,Escape,Alt+Shift+F8,Escape' }
+    @{ name = 'held-pair-decodeedit'; fixture = 'lines-32.txt'; start = '/Oc=0'; actions = 'F3,Press=Ctrl,Press=Shift,Release=Shift,Release=Ctrl,Ctrl+Shift+F7,Escape,Alt+Shift+F2' }
+    # FK-47/FK-48: what each macro list command does in HIEW.
+    @{ name = 'mac-enter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,Enter' }
+    @{ name = 'mac-from0'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,Down,F2,Escape' }
+    @{ name = 'mac-unload'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,F8,Escape' }
+    @{ name = 'mac-store'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,F9,Escape,Escape' }
+    @{ name = 'mac-delay'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,F4,Backspace,Backspace,Backspace,1,5,0,Enter,Escape' }
+    @{ name = 'mac-rename'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,F5,a,b,c,Enter,Escape' }
+    @{ name = 'mac-load'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,F10,Escape,Escape' }
+    @{ name = 'mac-flags'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+Minus,Alt+F1,Alt+F2,Alt+F1,Escape' }
+    @{ name = 'mac-play'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Ctrl+0' }
+    @{ name = 'mac-enter-empty'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,Down,Enter,Escape' }
     # FK-43: characters typed into the Search Hex field, one frame each.
     @{ name = 'hexfield-abc'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,a,b,c,A,F' }
     @{ name = 'hexfield-first-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,1' }
@@ -210,6 +224,39 @@ $plan += @(
     @{ name = 'hexfield-enter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,e,Space,0,5,Enter' }
     @{ name = 'hexfield-text'; fixture = 'lines-32.txt'; start = '/Ot=0'; actions = 'F7,Tab,g,h' }
     @{ name = 'hexfield-decode'; fixture = 'lines-32.txt'; start = '/Oc=0'; actions = 'F7,g,h' }
+    @{ name = 'hx-ghijk'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,i,j,k' }
+    @{ name = 'hx-g-space'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,Space' }
+    @{ name = 'hx-gh-space'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,Space' }
+    @{ name = 'hx-in-space'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,Space' }
+    @{ name = 'hx-exy'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,e,x,y' }
+    @{ name = 'hx-1ghij'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,g,h,i,j' }
+    @{ name = 'hx-41-4zq'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,1,Space,4,z,q' }
+    @{ name = 'hx-4-upper-z-q'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,Z,q' }
+    @{ name = 'hx-4zq'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,z,q' }
+    @{ name = 'hx-41-upper-z-q'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,1,Z,q' }
+    @{ name = 'hx-41zq'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,1,z,q' }
+    @{ name = 'hx-ab-cd-xy'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,a,b,Space,c,d,Space,x,y' }
+    @{ name = 'hx-12-gh'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,Space,g,h' }
+    @{ name = 'hx-Line'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,L,i,n,e,Space' }
+    @{ name = 'hx-e-space'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,e,Space,e,e,e' }
+    @{ name = 'hx-4Z-back-q'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,Z,Backspace,q' }
+    @{ name = 'hx-gh-back-1'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,Backspace,1' }
+    @{ name = 'hx-moved-back'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,e,Space,Backspace,Backspace,Backspace,Backspace,Backspace,1' }
+    @{ name = 'hx-text-ine'; fixture = 'lines-32.txt'; start = '/Ot=0'; actions = 'F7,Tab,i,n,e,Space' }
+    @{ name = 'hx-decode-ine'; fixture = 'lines-32.txt'; start = '/Oc=0'; actions = 'F7,i,n,e,Space' }
+    @{ name = 'hx-ine-enter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,e,Space,Enter' }
+    @{ name = 'hx-qz'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,q,z,Space,1' }
+    @{ name = 'hx-bs-12'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,Backspace,1,Backspace,Backspace' }
+    @{ name = 'hx-bs-gh-i'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,Backspace,i' }
+    @{ name = 'hx-bs-12gh-i'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,g,h,Backspace,i' }
+    @{ name = 'hx-spaces'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Space,Space,Space,Space' }
+    @{ name = 'hx-12-34-56'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,Space,3,4,Space,5,6,Space,7,8' }
+    @{ name = 'hx-1-sp-sp-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,Space,Space,g' }
+    @{ name = 'hx-abcdx'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,a,b,c,d,x,y' }
+    @{ name = 'hx-g1h2i'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,1,h,2,i' }
+    @{ name = 'hx-upper-ghi'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,G,H,I' }
+    @{ name = 'hx-punct3'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Period,Minus,Period' }
+    @{ name = 'hx-bs-123'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,3,Backspace,Backspace' }
 )
 
 # The distribution settings with keyboard flushing off for injected input.
