@@ -625,6 +625,23 @@ pub(super) fn record_pe_inventory(output: &mut String) {
     assert!(!viewer.editor.document().is_dirty());
     assert_eq!(bytes(&mut viewer), image);
 
+    let mut viewer = ui(&image);
+    key(&mut viewer, KeyCode::F(8));
+    key(&mut viewer, KeyCode::F(3));
+    observe(output, &mut viewer, "PE header field list", "H21", 1);
+    for _ in 0..7 {
+        key(&mut viewer, KeyCode::Down);
+    }
+    key(&mut viewer, KeyCode::F(3));
+    assert!(viewer.has_input_caret());
+    observe(output, &mut viewer, "PE header bits editor", "H21", 1);
+    key(&mut viewer, KeyCode::Esc);
+    key(&mut viewer, KeyCode::Esc);
+    key(&mut viewer, KeyCode::F(6));
+    key(&mut viewer, KeyCode::F(3));
+    observe(output, &mut viewer, "PE section header fields", "H21", 1);
+    assert!(!viewer.editor.document().is_dirty());
+
     for (slot, page, context) in [
         (6, AnalysisPage::Regions, "PE section list"),
         (10, AnalysisPage::PeDirectories, "PE data directory list"),

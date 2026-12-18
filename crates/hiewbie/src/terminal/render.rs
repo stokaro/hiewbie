@@ -1843,6 +1843,26 @@ pub(super) fn dimmed_dialog_layout<'a>(
     )
 }
 
+/// Draw a dialog with a dimmed shadow at a chosen position, as the editors
+/// that HIEW 8.63 keeps off the selected list row.
+pub(super) fn dimmed_dialog_at<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    surface: Rect,
+    title: impl Into<Line<'a>>,
+    style: Style,
+) -> DialogSurface {
+    let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+    draw_dialog_at(
+        frame,
+        available,
+        surface.intersection(available),
+        title.into(),
+        style,
+        DialogFrame::LowerCenterDimShadow,
+    )
+}
+
 pub(super) fn dialog_surface_with_bottom_title<'a>(
     frame: &mut Frame<'_>,
     area: Rect,

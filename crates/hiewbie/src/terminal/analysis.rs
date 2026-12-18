@@ -65,6 +65,9 @@ use super::{
     render::{PANEL, dialog_surface, render_legacy_name_list},
 };
 
+#[path = "pe_edit.rs"]
+mod pe_edit;
+
 const PROFILES: [Option<DecodeMode>; 8] = [
     None,
     Some(DecodeMode::X86_16),
@@ -272,6 +275,8 @@ enum AnalysisAction {
     ElfSectionInfo,
     /// Show the flags of the selected table row over the table.
     RowFlags(AnalysisPage),
+    /// A PE summary or ObjTbl editing function.
+    PeEdit(pe_edit::Action),
     Follow(Command, &'static str),
     NoOp,
     Unavailable,
@@ -542,13 +547,14 @@ fn pe_directory_declared(image: &Executable, wanted: &[usize]) -> bool {
     })
 }
 
-fn pe_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 14] {
+fn pe_summary_bindings(image: &Executable, read_only: bool) -> [Binding<AnalysisAction>; 14] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
+    let [flags, edit] = pe_edit::summary_bindings(read_only);
     [
         Binding::help_key(Help),
-        unavailable(2, "Flags", "PE header flag editing is unavailable"),
-        unavailable(3, "Edit", "General PE header editing is unavailable"),
+        flags,
+        edit,
         Binding::new(4, "GoHdr", Header).documented("Go to the PE signature"),
         Binding::new(5, "Entry", Entry).documented("Follow the file-backed entry point"),
         Binding::new(6, "ObjTbl", Page(Regions)).documented("Inspect sections"),
@@ -722,22 +728,6 @@ fn pe_resource_string_bindings(show_filter: bool) -> [Binding<AnalysisAction>; 2
         .documented("Filter PE string values with a wildcard mask"),
     ]
 }
-
-const PE_SECTION_BINDINGS: [Binding<AnalysisAction>; 9] = [
-    Binding::help_key(AnalysisAction::Help),
-    unavailable(2, "Flags", "Section flag editing is unavailable"),
-    unavailable(3, "Edit", "Section editing is unavailable"),
-    unavailable(4, "Add", "Adding sections is unavailable"),
-    unavailable(5, "RVA", "Changing the section RVA is unavailable"),
-    unavailable(
-        6,
-        "Offset",
-        "Changing the section file offset is unavailable",
-    ),
-    unavailable(7, "Clear", "Clearing sections is unavailable"),
-    unavailable(8, "Delete", "Deleting sections is unavailable"),
-    unavailable(9, "Update", "Saving section edits is unavailable"),
-];
 
 const ANALYSIS_HELP: Binding<AnalysisAction> = Binding::help_key(AnalysisAction::Help);
 const ENTRY: Binding<AnalysisAction> = Binding::new(5, "Entry", AnalysisAction::Entry)
@@ -1103,9 +1093,19 @@ pub(super) struct AnalysisDialog {
     field_scope: Option<FieldScope>,
     field_rows: Option<Vec<usize>>,
     field_edit: bool,
+    pe_edit: Option<pe_edit::PeEdit>,
 }
 
 impl AnalysisDialog {
+    /// Whether a PE header or section editor shows an input caret.
+    pub(super) fn pe_edit_caret(&self) -> bool {
+        self.help.is_none()
+            && self
+                .pe_edit
+                .as_ref()
+                .is_some_and(pe_edit::PeEdit::has_caret)
+    }
+
     #[cfg(test)]
     pub(super) fn uses_utc_timestamp(&self) -> bool {
         self.timestamp_utc
@@ -1181,6 +1181,7 @@ impl AnalysisDialog {
         self.field_scope = None;
         self.field_rows = None;
         self.field_edit = false;
+        self.pe_edit = None;
     }
 
     fn show_field_page(
@@ -1369,6 +1370,7 @@ impl<S: ByteSource> Ui<S> {
             field_scope: None,
             field_rows: None,
             field_edit: false,
+            pe_edit: None,
         }));
     }
 
@@ -1480,7 +1482,11 @@ impl<S: ByteSource> Ui<S> {
                 .netware
                 .as_ref()
                 .map_or(0, |module| module.libraries.len()),
-            AnalysisPage::Regions if pe_header::is_pe(executable) => executable.pe_sections().len(),
+            AnalysisPage::Regions if pe_header::is_pe(executable) => dialog
+                .pe_edit
+                .as_ref()
+                .and_then(pe_edit::PeEdit::sections)
+                .map_or(executable.pe_sections().len(), |edit| edit.table.len()),
             AnalysisPage::Regions => executable.regions.len(),
             AnalysisPage::FileLayout => dialog
                 .layout
@@ -1746,15 +1752,20 @@ impl<S: ByteSource> Ui<S> {
             });
         }
         if pe_header::is_pe(image) {
+            if let Some(edit) = &dialog.pe_edit
+                && let Some(bindings) = edit.overlay_bindings()
+            {
+                return Some(use_bindings(bindings, Bar::TwelveSlots, edit.help_topic()));
+            }
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
-                    &pe_summary_bindings(image),
+                    &pe_summary_bindings(image, read_only),
                     Bar::TwelveSlots,
                     HelpTopic::PeHeader,
                 )),
                 AnalysisPage::Regions => Some(use_bindings(
-                    &PE_SECTION_BINDINGS,
-                    Bar::Compact,
+                    &self.pe_section_bindings(dialog, image),
+                    Bar::TwelveSlots,
                     HelpTopic::PeSections,
                 )),
                 AnalysisPage::PeDirectories => Some(use_bindings(
@@ -1939,6 +1950,31 @@ impl<S: ByteSource> Ui<S> {
         })
     }
 
+    fn pe_section_bindings(
+        &self,
+        dialog: &AnalysisDialog,
+        image: &Executable,
+    ) -> [Binding<AnalysisAction>; 11] {
+        let read_only = self.editor.is_read_only();
+        let selected = dialog.selected;
+        if let Some(edit) = dialog.pe_edit.as_ref().and_then(pe_edit::PeEdit::sections) {
+            return pe_edit::section_bindings(
+                edit.row(selected),
+                selected,
+                edit.table.len(),
+                edit.is_touched(),
+                read_only,
+            );
+        }
+        let sections = image.pe_sections();
+        let row = sections.get(selected).map(|section| pe_edit::SectionRow {
+            rva: u32::try_from(section.rva.get()).unwrap_or(u32::MAX),
+            offset: u32::try_from(section.raw_offset.get()).unwrap_or(u32::MAX),
+            flags: section.characteristics,
+        });
+        pe_edit::section_bindings(row, selected, sections.len(), false, read_only)
+    }
+
     pub(super) fn render_analysis_functions(
         &self,
         frame: &mut Frame<'_>,
@@ -2098,6 +2134,7 @@ impl<S: ByteSource> Ui<S> {
                     dialog.page = page;
                 }
             }
+            AnalysisAction::PeEdit(action) => self.run_pe_action(dialog, action),
             AnalysisAction::ElfSectionLink | AnalysisAction::ElfSectionInfo => {
                 let link = matches!(command, AnalysisAction::ElfSectionLink);
                 let target = self.editor.executable().and_then(|image| {
@@ -2392,6 +2429,18 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         };
+        match self.pe_edit_key(&mut dialog, key) {
+            pe_edit::Flow::Pass => {}
+            pe_edit::Flow::Keep => {
+                self.dialog = Some(Dialog::Analysis(dialog));
+                return;
+            }
+            pe_edit::Flow::Close => return,
+            pe_edit::Flow::Checksum => {
+                self.open_list_checksum(dialog);
+                return;
+            }
+        }
         if let Some(selected) = dialog.coff_auxiliary {
             self.coff_auxiliary_key(dialog, key, selected);
             return;
@@ -3485,19 +3534,32 @@ impl<S: ByteSource> Ui<S> {
         {
             pe_header::render_summary(frame, area, image, dialog.timestamp_utc);
             match dialog.page {
-                AnalysisPage::Overview => return,
+                AnalysisPage::Overview => {
+                    pe_edit::render_overlay(frame, area, image, dialog);
+                    return;
+                }
                 AnalysisPage::PeResourceStrings => {
                     pe_header::render_resource_strings(frame, area, image, dialog);
                     return;
                 }
                 AnalysisPage::Regions => {
+                    let edit = dialog
+                        .pe_edit
+                        .as_ref()
+                        .and_then(pe_edit::PeEdit::sections)
+                        .filter(|edit| edit.table.is_changed());
+                    let text = |index| edit.and_then(|edit| edit.row_text(index));
                     pe_header::render_sections(
                         frame,
                         area,
                         image,
                         dialog.selected,
                         self.editor.cursor(),
+                        edit.map(|edit| {
+                            (edit.table.len(), &text as &dyn Fn(usize) -> Option<String>)
+                        }),
                     );
+                    pe_edit::render_overlay(frame, area, image, dialog);
                     return;
                 }
                 _ => {}

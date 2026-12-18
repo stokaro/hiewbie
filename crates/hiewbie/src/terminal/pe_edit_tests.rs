@@ -1,6 +1,7 @@
 //! HIEW 8.63 cells for #889 on the images of `tests/fixtures/pe_header_edits.rs`.
 use super::pe_header_edits as fixture;
 use super::*;
+use crate::terminal::analysis::AnalysisPage;
 
 /// The caption of each footer slot and whether it is active. The document
 /// bar spreads its slots over a wide window under UI-008, so the slots are
@@ -317,5 +318,684 @@ fn h21_16_automatic_arm_keeps_the_width_in_the_title() {
             "ARMv6 PE .00400000"
         );
         assert_unchanged(&mut ui, &image);
+    }
+}
+
+/// The console attribute byte of a cell: background in the high nibble.
+fn attribute(cell: &ratatui::buffer::Cell) -> u8 {
+    let nibble = |color: Color, default: u8| match color {
+        Color::Black => 0,
+        Color::Blue => 1,
+        Color::Green => 2,
+        Color::Cyan => 3,
+        Color::Red => 4,
+        Color::Magenta => 5,
+        Color::Yellow => 6,
+        Color::Gray => 7,
+        Color::DarkGray => 8,
+        Color::LightBlue => 9,
+        Color::LightGreen => 10,
+        Color::LightCyan => 11,
+        Color::LightRed => 12,
+        Color::LightMagenta => 13,
+        Color::LightYellow => 14,
+        Color::White => 15,
+        _ => default,
+    };
+    nibble(cell.bg, 0) << 4 | nibble(cell.fg, 7)
+}
+
+/// `width` cells of row `y` from column `x`.
+fn cells_text(cells: &ratatui::buffer::Buffer, x: u16, y: u16, width: u16) -> String {
+    (x..x + width).map(|x| cells[(x, y)].symbol()).collect()
+}
+
+/// The attributes of `width` cells of row `y` from column `x`.
+fn cells_attributes(cells: &ratatui::buffer::Buffer, x: u16, y: u16, width: u16) -> Vec<u8> {
+    (x..x + width).map(|x| attribute(&cells[(x, y)])).collect()
+}
+
+fn read_only(bytes: &[u8]) -> Ui<MemorySource> {
+    Ui::new(
+        Editor::new(Document::new(MemorySource::new(bytes.to_vec())), true),
+        "fixture.bin".into(),
+    )
+}
+
+fn analysis_page(ui: &Ui<MemorySource>) -> Option<AnalysisPage> {
+    match &ui.dialog {
+        Some(Dialog::Analysis(dialog)) => Some(dialog.page),
+        _ => None,
+    }
+}
+
+fn press(ui: &mut Ui<MemorySource>, keys: &[KeyCode]) {
+    for &code in keys {
+        key(ui, code);
+    }
+}
+
+fn down(ui: &mut Ui<MemorySource>, count: usize) {
+    for _ in 0..count {
+        key(ui, KeyCode::Down);
+    }
+}
+
+fn blank_footer(width: u16) -> Vec<(String, bool)> {
+    vec![(String::new(), false); if width > 80 { 12 } else { 10 }]
+}
+
+#[test]
+fn summary_flags_panels_match_hiew_cells() {
+    // HIEW 8.63 F8 F2: a 65-cell panel below the center with the set bits of
+    // Characteristics on the left and of DllCharacteristics on the right.
+    for (bits, width, height, x, y, rows) in [
+        (
+            32,
+            80,
+            25,
+            7,
+            8,
+            [
+                "║ 0103 =Characteristics       │ 8140 =DLL flag              ║",
+                "║ 0100:32 bit machine         │ 8000:Terminal Server aware  ║",
+                "║ 0002:Executable             │ 0100:NX compatible          ║",
+                "║ 0001:Relocations stripped   │ 0040:Dynamic base           ║",
+                "║                             │                             ║",
+                "║                             │ 00000000 =Loader flag       ║",
+            ],
+        ),
+        (
+            64,
+            100,
+            35,
+            17,
+            13,
+            [
+                "║ 0022 =Characteristics       │ 8140 =DLL flag              ║",
+                "║ 0020:Handle >2Gb addresses  │ 8000:Terminal Server aware  ║",
+                "║ 0002:Executable             │ 0100:NX compatible          ║",
+                "║                             │ 0040:Dynamic base           ║",
+                "║                             │                             ║",
+                "║                             │ 00000000 =Loader flag       ║",
+            ],
+        ),
+    ] {
+        let image = fixture::image(bits, if bits == 64 { 0x8664 } else { 0x14c });
+        let mut ui = ui(&image);
+        press(&mut ui, &[KeyCode::F(8), KeyCode::F(2)]);
+        let cells = screen_cells(&mut ui, width, height);
+        assert_eq!(cells_text(&cells, x + 62, y, 3), "[x]");
+        assert_eq!(cells_attributes(&cells, x + 62, y, 3), [0x78; 3]);
+        assert_eq!(
+            cells_text(&cells, x + 2, y + 1, 61),
+            format!("╔{}╗", "═".repeat(59))
+        );
+        for (row, expected) in rows.iter().enumerate() {
+            assert_eq!(cells_text(&cells, x + 2, y + 2 + row as u16, 61), *expected);
+        }
+        assert_eq!(cells_attributes(&cells, x, y + 2, 65), [0x70; 65]);
+        // The shadow dims the summary under it.
+        assert_eq!(cells_attributes(&cells, x + 65, y + 1, 2), [0, 0]);
+        assert_eq!(cells_attributes(&cells, x + 2, y + 10, 2)[1], 0);
+        assert_eq!(footer(&mut ui, width, height), blank_footer(width));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview));
+        assert!(!screen(&mut ui, width, height).contains("=Characteristics"));
+        assert_unchanged(&mut ui, &image);
+    }
+}
+
+#[test]
+fn section_flags_panel_lists_the_set_bits_of_the_selected_row() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(
+        &mut ui,
+        &[KeyCode::F(8), KeyCode::F(6), KeyCode::Down, KeyCode::F(2)],
+    );
+    let frame = screen(&mut ui, 80, 25);
+    for row in [
+        "║ 80000000:Writeable        │ 00000040:Initialized      ║",
+        "║ 40000000:Readable         │                           ║",
+    ] {
+        assert!(frame.contains(row), "{frame}");
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn header_list_matches_hiew_rows_colors_and_paging() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(3)]);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 4, 4, 72),
+        "║ 00000080: Signature                            00004550/17744        ║"
+    );
+    assert_eq!(
+        cells_text(&cells, 4, 20, 72),
+        "║ 000000B0: Base of data                         00002000/8192         ║"
+    );
+    assert_eq!(
+        cells_text(&cells, 4, 21, 72),
+        format!("╚{}╝", "═".repeat(70))
+    );
+    assert_eq!(cells_attributes(&cells, 4, 4, 2), [0x50, 0x50]);
+    assert_eq!(cells_attributes(&cells, 6, 4, 68), [0x0f; 68]);
+    assert_eq!(cells_attributes(&cells, 6, 5, 68), [0x5f; 68]);
+    assert!(cells_text(&cells, 0, 0, 80).contains("FWO"));
+    let on = true;
+    let off = false;
+    assert_eq!(
+        footer(&mut ui, 80, 25),
+        slots(&[
+            ("Help", on),
+            ("", off),
+            ("Edit", on),
+            ("Undo", on),
+            ("Gl", on),
+            ("", off),
+            ("", off),
+            ("", off),
+            ("Update", on),
+            ("", off),
+        ])
+    );
+    // PgDn scrolls a page and selects the last visible row; PgUp the first.
+    key(&mut ui, KeyCode::PageDown);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert!(cells_text(&cells, 4, 4, 30).contains("000000B4: Image base"));
+    assert_eq!(cells_attributes(&cells, 6, 20, 1), [0x0f]);
+    key(&mut ui, KeyCode::PageUp);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert!(cells_text(&cells, 4, 4, 30).contains("00000080: Signature"));
+    assert_eq!(cells_attributes(&cells, 6, 4, 1), [0x0f]);
+    // F5 shows offsets from the PE signature.
+    key(&mut ui, KeyCode::F(5));
+    assert!(screen(&mut ui, 80, 25).contains("║ 00000006: Count of sections"));
+
+    // 100x35 shows 27 rows.
+    let cells = screen_cells(&mut ui, 100, 35);
+    assert_eq!(
+        cells_text(&cells, 14, 3, 72),
+        format!("╔{}╗", "═".repeat(70))
+    );
+    assert!(cells_text(&cells, 14, 30, 72).contains("Win32 version"));
+    assert_eq!(
+        cells_text(&cells, 14, 31, 72),
+        format!("╚{}╝", "═".repeat(70))
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview));
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn value_editor_saturates_and_reports_values_too_great() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(3)]);
+    // A typed letter that is not a digit opens an empty field.
+    type_text(&mut ui, "G");
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 4, 11, 72),
+        format!("╔{}╗", "═".repeat(70))
+    );
+    assert_eq!(cells_text(&cells, 35, 12, 9), "Signature");
+    assert_eq!(cells_text(&cells, 53, 12, 11), "░".repeat(11));
+    assert_eq!(cells_attributes(&cells, 53, 12, 11), [0x3f; 11]);
+    assert_eq!(footer(&mut ui, 80, 25), blank_footer(80));
+    assert!(ui.has_input_caret());
+    type_text(&mut ui, "123456789ABC");
+    assert_eq!(
+        cells_text(&screen_cells(&mut ui, 80, 25), 53, 12, 11),
+        "123456789AB"
+    );
+    key(&mut ui, KeyCode::Enter);
+    // Input beyond 32 bits saturates, as in HIEW 8.63.
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 6, 4, 68),
+        "00000080: Signature                            FFFFFFFF/4294967295  "
+    );
+    assert_eq!(cells_attributes(&cells, 6, 4, 1), [0x0e]);
+
+    // A one-byte row rejects 1FF and keeps the text as eight digits.
+    down(&mut ui, 9);
+    type_text(&mut ui, "1FF");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Number too great"));
+    key(&mut ui, KeyCode::Char(' '));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(!frame.contains("Number too great"));
+    assert!(
+        frame.contains("Linker version major   000001FF░░░"),
+        "{frame}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    // F4 restores the stored value of the selected row.
+    press(&mut ui, &[KeyCode::Home, KeyCode::F(4)]);
+    assert!(screen(&mut ui, 80, 25).contains("00004550/17744"));
+    // Escape closes the list without a question.
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview));
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn wide_editors_and_questions_sit_where_hiew_draws_them() {
+    // HIEW 8.63 at 100x35: the value editor of the first row and the
+    // ObjTbl question.
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(3), KeyCode::F(3)]);
+    let cells = screen_cells(&mut ui, 100, 35);
+    assert_eq!(
+        cells_text(&cells, 14, 16, 72),
+        format!("╔{}╗", "═".repeat(70))
+    );
+    assert_eq!(cells_text(&cells, 45, 17, 9), "Signature");
+    assert_eq!(cells_text(&cells, 63, 17, 11), "00004550░░░");
+    assert_eq!(cells_attributes(&cells, 63, 17, 11), [0x3f; 11]);
+    press(
+        &mut ui,
+        &[
+            KeyCode::Esc,
+            KeyCode::Esc,
+            KeyCode::F(6),
+            KeyCode::Down,
+            KeyCode::F(7),
+        ],
+    );
+    key(&mut ui, KeyCode::Esc);
+    let cells = screen_cells(&mut ui, 100, 35);
+    assert_eq!(cells_text(&cells, 71, 15, 3), "[x]");
+    assert_eq!(
+        cells_text(&cells, 28, 16, 44),
+        format!("╔{}╗", "═".repeat(42))
+    );
+    assert_eq!(
+        cells_text(&cells, 34, 17, 32),
+        "Keep the changed section table ?"
+    );
+    assert_eq!(cells_text(&cells, 41, 18, 17), " (Y)es or (N)o ? ");
+    assert_eq!(cells_attributes(&cells, 26, 17, 48), [0x4e; 48]);
+    assert_eq!(cells_attributes(&cells, 74, 17, 2), [0, 0]);
+    assert_eq!(cells_attributes(&cells, 28, 20, 48), [0; 48]);
+    type_text(&mut ui, "n");
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn bits_editor_toggles_restores_and_highlights_changed_bits() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(3)]);
+    down(&mut ui, 7);
+    key(&mut ui, KeyCode::F(3));
+    let row = |ui: &mut Ui<MemorySource>| cells_text(&screen_cells(ui, 80, 25), 35, 14, 24);
+    assert_eq!(row(&mut ui), "00000001 00000011 ▌ 0103");
+    let on = true;
+    assert_eq!(
+        footer(&mut ui, 80, 25)[..3],
+        slots(&[("Help", on), ("Not", on), ("Undo", on)])
+    );
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(row(&mut ui), "10000001 00000011 ▌ 8103");
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_attributes(&cells, 35, 14, 2), [0x7f, 0x70]);
+    assert_eq!(cells_attributes(&cells, 55, 14, 2), [0x7f, 0x70]);
+    type_text(&mut ui, "1");
+    assert_eq!(row(&mut ui), "11000001 00000011 ▌ C103");
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(row(&mut ui), "10000001 00000011 ▌ 8103");
+    // A letter blanks the function bar, as in HIEW 8.63.
+    type_text(&mut ui, "A");
+    assert_eq!(footer(&mut ui, 80, 25), blank_footer(80));
+    key(&mut ui, KeyCode::Enter);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert!(cells_text(&cells, 6, 11, 68).contains("8103/33027"));
+    assert_eq!(cells_attributes(&cells, 6, 11, 1), [0x0e]);
+    key(&mut ui, KeyCode::Esc);
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn machine_list_writes_the_selected_code() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(
+        &mut ui,
+        &[KeyCode::F(8), KeyCode::F(3), KeyCode::Down, KeyCode::F(3)],
+    );
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 30, 3, 20),
+        format!("╔{}╗", "═".repeat(18))
+    );
+    assert_eq!(cells_text(&cells, 30, 4, 20), "║ Intel386         ║");
+    assert_eq!(cells_attributes(&cells, 32, 4, 16), [0x0f; 16]);
+    assert_eq!(cells_attributes(&cells, 32, 5, 16), [0x31; 16]);
+    assert_eq!(cells_attributes(&cells, 52, 5, 2), [0x07, 0x07]);
+    press(&mut ui, &[KeyCode::Down, KeyCode::Enter]);
+    assert!(
+        screen(&mut ui, 80, 25)
+            .contains("00000084: Machine                              014D/Intel486")
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn header_update_stages_one_undoable_edit_for_save() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(3)]);
+    down(&mut ui, 3);
+    type_text(&mut ui, "4");
+    key(&mut ui, KeyCode::Enter);
+    // Nothing reaches the document before Update.
+    assert_eq!(bytes(&mut ui), image);
+    key(&mut ui, KeyCode::F(9));
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    let mut expected = image.clone();
+    expected[0x88..0x8c].copy_from_slice(&[4, 0, 0, 0]);
+    assert_eq!(bytes(&mut ui), expected);
+    assert!(ui.message.contains("F9 saves"), "{}", ui.message);
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), image);
+    ui.editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(bytes(&mut ui), expected);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
+fn checksum_row_calculates_the_image_checksum() {
+    // HIEW 8.63 F3 on the Checksum row puts the calculated value in the list.
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(3)]);
+    down(&mut ui, 29);
+    key(&mut ui, KeyCode::F(3));
+    finish_checksum(&mut ui);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert!(
+        cells_text(&cells, 6, 20, 68)
+            .starts_with("000000D8: Checksum                             00007B57/31575")
+    );
+    assert_eq!(cells_attributes(&cells, 6, 20, 1), [0x0e]);
+    key(&mut ui, KeyCode::F(9));
+    let mut expected = image.clone();
+    expected[0xd8..0xdc].copy_from_slice(&0x7b57_u32.to_le_bytes());
+    assert_eq!(bytes(&mut ui), expected);
+}
+
+/// Every changed byte run between two images as `(offset, after)`.
+fn changes(before: &[u8], after: &[u8]) -> Vec<(usize, Vec<u8>)> {
+    let mut runs: Vec<(usize, Vec<u8>)> = Vec::new();
+    for (offset, (old, new)) in before.iter().zip(after).enumerate() {
+        if old == new {
+            continue;
+        }
+        match runs.last_mut() {
+            Some((start, bytes)) if *start + bytes.len() == offset => bytes.push(*new),
+            _ => runs.push((offset, vec![*new])),
+        }
+    }
+    runs
+}
+
+#[test]
+fn section_table_update_stages_and_returns_to_the_summary() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(6)]);
+    let on = true;
+    let off = false;
+    let functions = |flags, update| {
+        slots(&[
+            ("Help", on),
+            ("Flags", flags),
+            ("Edit", on),
+            ("Add", on),
+            ("RVA", flags),
+            ("Offset", flags),
+            ("Clear", on),
+            ("Delete", on),
+            ("Update", update),
+            ("", off),
+        ])
+    };
+    assert_eq!(footer(&mut ui, 80, 25), functions(on, off));
+    let wide = footer(&mut ui, 100, 35);
+    assert_eq!(wide[10..], slots(&[("Up", off), ("Down", on)]));
+    press(&mut ui, &[KeyCode::Down, KeyCode::F(7)]);
+    assert_eq!(footer(&mut ui, 80, 25), functions(off, on));
+    assert_eq!(bytes(&mut ui), image);
+    key(&mut ui, KeyCode::F(9));
+    assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview));
+    assert!(ui.editor.is_editing());
+    // HIEW 8.63 writes the same runs for F7 F9 on the second row.
+    assert_eq!(
+        changes(&image, &bytes(&mut ui)),
+        [
+            (0x1a0, vec![0; 5]),
+            (0x1a8, vec![0]),
+            (0x1ad, vec![0]),
+            (0x1b1, vec![0]),
+            (0x1b5, vec![0]),
+            (0x1c4, vec![0]),
+            (0x1c7, vec![0]),
+        ]
+    );
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn escape_asks_before_leaving_a_changed_table() {
+    for (answer, staged) in [('y', true), ('n', false)] {
+        let image = fixture::image(32, 0x14c);
+        let mut ui = ui(&image);
+        press(
+            &mut ui,
+            &[KeyCode::F(8), KeyCode::F(6), KeyCode::Down, KeyCode::F(11)],
+        );
+        // Moving the row back still counts as a change, as in HIEW 8.63.
+        key(&mut ui, KeyCode::F(12));
+        assert_eq!(footer(&mut ui, 80, 25)[8], ("Update".to_owned(), true));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::Esc);
+        let cells = screen_cells(&mut ui, 80, 25);
+        assert_eq!(
+            cells_text(&cells, 24, 12, 32),
+            "Keep the changed section table ?"
+        );
+        assert_eq!(cells_text(&cells, 31, 13, 17), " (Y)es or (N)o ? ");
+        assert_eq!(cells_attributes(&cells, 20, 12, 1), [0x4e]);
+        assert_eq!(footer(&mut ui, 80, 25), blank_footer(80));
+        // Other keys keep the question.
+        key(&mut ui, KeyCode::F(9));
+        assert!(screen(&mut ui, 80, 25).contains("(Y)es or (N)o"));
+        type_text(&mut ui, &answer.to_string());
+        assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview));
+        assert_eq!(ui.editor.is_editing(), staged);
+        assert_eq!(bytes(&mut ui) != image, staged);
+    }
+}
+
+#[test]
+fn enter_on_a_changed_table_asks_then_follows_the_working_row() {
+    // HIEW 8.63 asks the same question; after either answer it moves to the
+    // selected row of the working copy, here .data at file offset 600h.
+    for (answer, staged) in ['y', 'n'].into_iter().zip([true, false]) {
+        let image = fixture::image(32, 0x14c);
+        let mut ui = ui(&image);
+        press(
+            &mut ui,
+            &[KeyCode::F(8), KeyCode::F(6), KeyCode::Down, KeyCode::F(12)],
+        );
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, 80, 25).contains("Keep the changed section table ?"));
+        // Escape returns to the table.
+        key(&mut ui, KeyCode::Esc);
+        assert!(screen(&mut ui, 80, 25).contains("3 .data"));
+        key(&mut ui, KeyCode::Enter);
+        type_text(&mut ui, &answer.to_string());
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor().get(), 0x600);
+        assert_eq!(ui.editor.is_editing(), staged);
+        let mut expected = image.clone();
+        if staged {
+            let (second, third) = (0x1a0, 0x1c8);
+            expected[second..second + 40].copy_from_slice(&image[third..third + 40]);
+            expected[third..third + 40].copy_from_slice(&image[second..second + 40]);
+        }
+        assert_eq!(bytes(&mut ui), expected);
+    }
+}
+
+#[test]
+fn shift_dialogs_move_this_and_later_rows() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(
+        &mut ui,
+        &[KeyCode::F(8), KeyCode::F(6), KeyCode::Down, KeyCode::F(5)],
+    );
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_text(&cells, 48, 10, 3), "[x]");
+    assert_eq!(cells_text(&cells, 30, 11, 19), "╔═══ Shift RVA ═══╗");
+    assert_eq!(
+        cells_text(&cells, 32, 12, 15),
+        format!("+0{}", "░".repeat(13))
+    );
+    assert_eq!(cells_attributes(&cells, 32, 12, 15), [0x3f; 15]);
+    // The shadow dims the table under it.
+    assert_eq!(cells_attributes(&cells, 30, 15, 2), [0, 0]);
+    type_text(&mut ui, "-1000");
+    key(&mut ui, KeyCode::Enter);
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("2 .data    00000084 00001000"), "{frame}");
+    assert!(frame.contains("3 .rsrc    00000040 00002000"), "{frame}");
+    key(&mut ui, KeyCode::F(6));
+    assert!(screen(&mut ui, 80, 25).contains(" Shift Offset "));
+    type_text(&mut ui, "12G");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Invalid number"));
+    key(&mut ui, KeyCode::Char(' '));
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("12G"), "{frame}");
+    // The next character replaces the kept text.
+    type_text(&mut ui, "200");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("00000200 00000800 C0000040"));
+    key(&mut ui, KeyCode::F(9));
+    assert_eq!(
+        changes(&image, &bytes(&mut ui)),
+        [
+            (0x1ad, vec![0x10]),
+            (0x1b5, vec![8]),
+            (0x1d5, vec![0x20]),
+            (0x1dd, vec![0x0a]),
+        ]
+    );
+}
+
+#[test]
+fn add_offers_to_expand_a_full_header() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(6)]);
+    for _ in 0..14 {
+        key(&mut ui, KeyCode::F(4));
+    }
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_text(&cells, 31, 12, 17), "Expand the header");
+    // Only Y and N answer.
+    key(&mut ui, KeyCode::F(4));
+    assert!(screen(&mut ui, 80, 25).contains("Expand the header"));
+    type_text(&mut ui, "n");
+    assert!(screen(&mut ui, 80, 25).contains("16 #16"));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "y");
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("17 #17      00000000 00004000"), "{frame}");
+    // The stored section data moves by one file alignment unit.
+    key(&mut ui, KeyCode::Home);
+    let frame = screen(&mut ui, 80, 25);
+    assert!(
+        frame.contains("1 .text    00000180 00001000 00000200 00000600"),
+        "{frame}"
+    );
+    assert!(
+        frame.contains("3 .rsrc    00000040 00003000 00000200 00000A00"),
+        "{frame}"
+    );
+    key(&mut ui, KeyCode::F(9));
+    let staged = bytes(&mut ui);
+    assert_eq!(staged.len(), image.len() + 0x200);
+    assert_eq!(staged[0x600..], image[0x400..]);
+    assert_eq!(staged[0xd4..0xd8], 0x600_u32.to_le_bytes());
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), image);
+}
+
+#[test]
+fn section_record_editor_stores_names_in_the_working_copy() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    press(
+        &mut ui,
+        &[KeyCode::F(8), KeyCode::F(6), KeyCode::F(3), KeyCode::F(3)],
+    );
+    type_text(&mut ui, "ab");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(9));
+    // The record returns to the table, which still holds the change.
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("1 ab       00000180"), "{frame}");
+    assert_eq!(bytes(&mut ui), image);
+    key(&mut ui, KeyCode::F(9));
+    assert_eq!(
+        changes(&image, &bytes(&mut ui)),
+        [(0x178, b"ab\0\0\0".to_vec())]
+    );
+}
+
+#[test]
+fn read_only_documents_keep_pe_edits_unavailable() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = read_only(&image);
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(footer(&mut ui, 80, 25)[2], ("Edit".to_owned(), false));
+    key(&mut ui, KeyCode::F(3));
+    assert!(!screen(&mut ui, 80, 25).contains("00000080: Signature"));
+    key(&mut ui, KeyCode::F(6));
+    let bar = footer(&mut ui, 80, 25);
+    for slot in [2, 3, 4, 5, 6, 7, 8] {
+        assert!(!bar[slot].1, "{bar:?}");
+    }
+    assert!(bar[1].1, "Flags shows bits without editing");
+    press(
+        &mut ui,
+        &[KeyCode::F(7), KeyCode::F(8), KeyCode::F(4), KeyCode::Esc],
+    );
+    assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview));
+    assert_unchanged(&mut ui, &image);
+}
+
+/// Run a checksum scan that a key started, as the event loop does.
+fn finish_checksum(ui: &mut Ui<MemorySource>) {
+    if ui.checksum_scanning() {
+        let result = pe_checksum::calculate(&mut ui.editor, |_| Ok(None), |_, _| Ok(())).unwrap();
+        ui.complete_checksum(result);
     }
 }

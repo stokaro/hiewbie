@@ -159,6 +159,7 @@ mod image_lines;
 mod integer_edit;
 mod nes;
 mod pe_checksum;
+mod pe_edit;
 mod script;
 mod xor;
 

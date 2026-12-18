@@ -404,12 +404,16 @@ pub(super) fn current_section(image: &Executable, cursor: FileOffset) -> Option<
         .ok()
 }
 
+/// The row count and row text of a changed ObjTbl working copy.
+pub(super) type WorkingRows<'a> = (usize, &'a dyn Fn(usize) -> Option<String>);
+
 pub(super) fn render_sections(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
     selected: usize,
     cursor: FileOffset,
+    working: Option<WorkingRows<'_>>,
 ) {
     use ratatui::layout::Margin;
     use ratatui::style::Color;
@@ -443,13 +447,25 @@ pub(super) fn render_sections(
     }
     let visible = usize::from(body.height);
     let start = selected.saturating_sub(visible.saturating_sub(1));
-    for (row, section) in sections.iter().skip(start).take(visible).enumerate() {
-        let index = start + row;
-        let style = if index == selected {
+    let style = |index: usize| {
+        if index == selected {
             FOCUSED_ROW
         } else {
             HEADER.fg(Color::Blue)
-        };
+        }
+    };
+    if let Some((count, text)) = working {
+        for (row, index) in (start..count).take(visible).enumerate() {
+            frame.render_widget(
+                Paragraph::new(text(index).unwrap_or_default()).style(style(index)),
+                Rect::new(body.x, body.y + row as u16, body.width, 1),
+            );
+        }
+        return;
+    }
+    for (row, section) in sections.iter().skip(start).take(visible).enumerate() {
+        let index = start + row;
+        let style = style(index);
         let marker = if section.unavailable.is_some() {
             '!'
         } else {

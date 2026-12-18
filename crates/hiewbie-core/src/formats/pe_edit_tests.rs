@@ -1,0 +1,372 @@
+use super::pe_edit::{PeFieldKind, SectionTableError, header_fields};
+use crate::{Command, Document, Editor, Error, FileOffset, MemorySource};
+
+#[path = "../../../../tests/fixtures/pe_header_edits.rs"]
+mod fixture;
+
+fn editor(bytes: Vec<u8>, read_only: bool) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), read_only);
+    editor.refresh_analysis();
+    editor
+}
+
+fn bytes(editor: &mut Editor<MemorySource>) -> Vec<u8> {
+    let mut out = vec![0; editor.document().len() as usize];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut out)
+        .unwrap();
+    out
+}
+
+/// Every changed byte run as `(offset, before, after)`.
+fn diff(before: &[u8], after: &[u8]) -> Vec<(usize, Vec<u8>, Vec<u8>)> {
+    let mut runs = Vec::new();
+    let mut index = 0;
+    while index < before.len() {
+        if before[index] == after[index] {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        while index < before.len() && before[index] != after[index] {
+            index += 1;
+        }
+        runs.push((
+            start,
+            before[start..index].to_vec(),
+            after[start..index].to_vec(),
+        ));
+    }
+    runs
+}
+
+fn run(offset: usize, before: &[u8], after: &[u8]) -> (usize, Vec<u8>, Vec<u8>) {
+    (offset, before.to_vec(), after.to_vec())
+}
+
+#[test]
+fn header_rows_follow_the_hiew_order_for_pe32_and_pe32_plus() {
+    // HIEW 8.63 F8 F3 rows on the generated sections-32 and sections-64 images.
+    for (bits, tail) in [
+        (
+            32,
+            &[
+                (0xb0, 4, "Base of data"),
+                (0xb4, 4, "Image base"),
+                (0xe0, 4, "Stack allocation"),
+                (0xec, 4, "Heap commit"),
+                (0xf0, 4, "Loader flag"),
+                (0xf4, 4, "Number of dirs"),
+            ][..],
+        ),
+        (
+            64,
+            &[
+                (0xb0, 8, "Image base"),
+                (0xe0, 8, "Stack allocation"),
+                (0xf8, 8, "Heap commit"),
+                (0x100, 4, "Loader flag"),
+                (0x104, 4, "Number of dirs"),
+            ][..],
+        ),
+    ] {
+        let machine = if bits == 64 { 0x8664 } else { 0x14c };
+        let editor = editor(fixture::image(bits, machine), false);
+        let fields = header_fields(editor.executable().unwrap()).unwrap();
+        assert_eq!(fields.len(), if bits == 32 { 38 } else { 37 });
+        let first: Vec<_> = fields
+            .iter()
+            .take(11)
+            .map(|field| (field.offset.get(), field.width, field.label))
+            .collect();
+        assert_eq!(
+            first,
+            [
+                (0x80, 4, "Signature"),
+                (0x84, 2, "Machine"),
+                (0x86, 2, "Count of sections"),
+                (0x88, 4, "TimeStamp"),
+                (0x8c, 4, "Symbol table offset"),
+                (0x90, 4, "Symbol table count"),
+                (0x94, 2, "Size of optional header"),
+                (0x96, 2, "Characteristics"),
+                (0x98, 2, "Magic optional header"),
+                (0x9a, 1, "Linker version major"),
+                (0x9b, 1, "Linker version minor"),
+            ]
+        );
+        for &(offset, width, label) in tail {
+            let field = fields.iter().find(|field| field.label == label).unwrap();
+            assert_eq!(
+                (field.offset.get(), field.width),
+                (offset, width),
+                "{label}"
+            );
+        }
+        let flags: Vec<_> = fields
+            .iter()
+            .filter(|field| field.kind == PeFieldKind::Flags)
+            .map(|field| field.label)
+            .collect();
+        assert_eq!(flags, ["Characteristics", "DLL flag", "Loader flag"]);
+        assert_eq!(fields.last().unwrap().label, "Number of dirs");
+    }
+}
+
+/// Apply one table action, stage it and compare the bytes HIEW 8.63 wrote
+/// for the same action on sections-32.exe.
+fn table_case(
+    action: impl FnOnce(&mut super::pe_edit::SectionTable),
+    expected: &[(usize, Vec<u8>, Vec<u8>)],
+) {
+    let original = fixture::image(32, 0x14c);
+    let mut editor = editor(original.clone(), false);
+    let mut table = editor.pe_section_table().unwrap();
+    action(&mut table);
+    let review = table.review().unwrap();
+    assert!(editor.stage_pe_review(&review).unwrap());
+    assert!(editor.is_editing());
+    assert!(editor.document().is_dirty());
+    let staged = bytes(&mut editor);
+    assert_eq!(diff(&original, &staged), expected);
+    // The whole review is one undo step.
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut editor), original);
+    editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(bytes(&mut editor), staged);
+}
+
+#[test]
+fn section_table_actions_write_the_bytes_hiew_writes() {
+    table_case(
+        |table| assert_eq!(table.add(), Ok(3)),
+        &[
+            run(0x86, &[3], &[4]),
+            run(0x1f0, &[0, 0], b"#4"),
+            run(0x1fd, &[0], &[0x40]),
+        ],
+    );
+    table_case(
+        |table| table.shift_rva(1, 0x1000).unwrap(),
+        &[run(0x1ad, &[0x20], &[0x30]), run(0x1d5, &[0x30], &[0x40])],
+    );
+    table_case(
+        |table| table.shift_offset(1, -0x200).unwrap(),
+        &[run(0x1b5, &[6], &[4]), run(0x1dd, &[8], &[6])],
+    );
+    table_case(
+        |table| table.clear(1).unwrap(),
+        &[
+            run(0x1a0, b".data", &[0; 5]),
+            run(0x1a8, &[0x84], &[0]),
+            run(0x1ad, &[0x20], &[0]),
+            run(0x1b1, &[2], &[0]),
+            run(0x1b5, &[6], &[0]),
+            run(0x1c4, &[0x40], &[0]),
+            run(0x1c7, &[0xc0], &[0]),
+        ],
+    );
+    // Delete keeps the old last header bytes after the new count.
+    table_case(
+        |table| table.delete(1).unwrap(),
+        &[
+            run(0x86, &[3], &[2]),
+            run(0x1a1, b"data", b"rsrc"),
+            run(0x1a8, &[0x84], &[0x40]),
+            run(0x1ad, &[0x20], &[0x30]),
+            run(0x1b5, &[6], &[8]),
+            run(0x1c7, &[0xc0], &[0x40]),
+        ],
+    );
+    table_case(
+        |table| assert_eq!(table.move_down(1), Ok(2)),
+        &[
+            run(0x1a1, b"data", b"rsrc"),
+            run(0x1a8, &[0x84], &[0x40]),
+            run(0x1ad, &[0x20], &[0x30]),
+            run(0x1b5, &[6], &[8]),
+            run(0x1c7, &[0xc0], &[0x40]),
+            run(0x1c9, b"rsrc", b"data"),
+            run(0x1d0, &[0x40], &[0x84]),
+            run(0x1d5, &[0x30], &[0x20]),
+            run(0x1dd, &[8], &[6]),
+            run(0x1ef, &[0x40], &[0xc0]),
+        ],
+    );
+    table_case(
+        |table| {
+            let (fields, mut values) = table.record(1).unwrap();
+            values.set_value(fields[1], 1).unwrap();
+            table.store_record(1, &values).unwrap();
+        },
+        &[run(0x1a8, &[0x84], &[1])],
+    );
+    table_case(
+        |table| {
+            let (fields, mut values) = table.record(0).unwrap();
+            values.set_bytes(fields[0], b"ab\0\0\0\0\0\0").unwrap();
+            table.store_record(0, &values).unwrap();
+        },
+        &[run(0x178, b".text", b"ab\0\0\0")],
+    );
+}
+
+#[test]
+fn added_headers_follow_the_last_section_and_stop_before_section_data() {
+    // HIEW 8.63 starts a new header at the last RVA plus the aligned virtual
+    // size, not at SizeOfImage, and offers to expand the header after 16 rows.
+    let mut image = fixture::image(32, 0x14c);
+    fixture::dword(&mut image, fixture::OPTIONAL + 56, 0x8000);
+    fixture::dword(&mut image, fixture::section_table(32) + 80 + 8, 0x1800);
+    let mut editor = editor(image, false);
+    let mut table = editor.pe_section_table().unwrap();
+    assert_eq!(table.add(), Ok(3));
+    assert_eq!(table.entry(3).unwrap()[12..16], 0x5000_u32.to_le_bytes());
+    assert_eq!(table.add(), Ok(4));
+    assert_eq!(&table.entry(4).unwrap()[..3], b"#5\0");
+    assert_eq!(table.entry(4).unwrap()[12..16], 0x5000_u32.to_le_bytes());
+
+    let mut editor = self::editor(fixture::image(32, 0x14c), false);
+    let mut table = editor.pe_section_table().unwrap();
+    for row in 3..16 {
+        assert_eq!(table.add(), Ok(row));
+    }
+    assert_eq!(table.add(), Err(SectionTableError::Full));
+    assert_eq!(table.len(), 16);
+    assert_eq!(table.move_up(0), Err(SectionTableError::NoRow));
+    assert_eq!(table.move_down(15), Err(SectionTableError::NoRow));
+    assert_eq!(table.clear(16), Err(SectionTableError::NoRow));
+    assert_eq!(table.shift_rva(16, 1), Err(SectionTableError::NoRow));
+}
+
+#[test]
+fn header_values_stage_only_changed_bytes_once() {
+    let original = fixture::image(64, 0x8664);
+    let mut editor = editor(original.clone(), false);
+    let (fields, mut values) = editor.pe_header_values().unwrap();
+    let timestamp = fields[3];
+    let image_base = fields
+        .iter()
+        .find(|f| f.label == "Image base")
+        .copied()
+        .unwrap();
+    assert_eq!(values.value(image_base), 0x1_4000_0000);
+    values.set_value(timestamp, 4).unwrap();
+    values.set_value(image_base, 0xfff_ffff_ffff).unwrap();
+    assert!(values.is_modified(timestamp));
+    values.restore(timestamp);
+    assert!(!values.is_modified(timestamp));
+    values.set_value(timestamp, 4).unwrap();
+    let review = values.review().unwrap();
+    assert!(editor.stage_pe_review(&review).unwrap());
+    assert_eq!(
+        diff(&original, &bytes(&mut editor)),
+        [
+            run(0x88, &[0x00, 0x10, 0x5e, 0x5f], &[4, 0, 0, 0]),
+            run(
+                0xb0,
+                &[0, 0, 0, 0x40, 1, 0],
+                &[0xff, 0xff, 0xff, 0xff, 0xff, 0x0f]
+            ),
+        ]
+    );
+    // A review belongs to one revision.
+    assert!(matches!(
+        editor.stage_pe_review(&review),
+        Err(Error::Analysis(_))
+    ));
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut editor), original);
+}
+
+#[test]
+fn reviews_refuse_read_only_and_stale_documents() {
+    let original = fixture::image(32, 0x14c);
+    let mut editor = editor(original.clone(), true);
+    let mut table = editor.pe_section_table().unwrap();
+    table.clear(0).unwrap();
+    assert!(matches!(
+        editor.stage_pe_review(&table.review().unwrap()),
+        Err(Error::ReadOnly)
+    ));
+    assert_eq!(bytes(&mut editor), original);
+
+    let mut editor = self::editor(original.clone(), false);
+    let mut table = editor.pe_section_table().unwrap();
+    table.clear(0).unwrap();
+    let review = table.review().unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x900), &[1])
+        .unwrap();
+    assert!(matches!(
+        editor.stage_pe_review(&review),
+        Err(Error::Analysis(_))
+    ));
+    assert_eq!(bytes(&mut editor)[0x178..0x1a0], original[0x178..0x1a0]);
+
+    // An unchanged copy plans nothing.
+    let mut editor = self::editor(original, false);
+    let table = editor.pe_section_table().unwrap();
+    assert!(!table.is_changed());
+    let review = table.review().unwrap();
+    assert!(review.is_empty());
+    assert!(!editor.stage_pe_review(&review).unwrap());
+    assert!(!editor.is_editing());
+}
+
+#[test]
+fn expanding_the_header_inserts_one_file_alignment_unit_like_hiew() {
+    // HIEW 8.63 on sections-32.exe: F6, F4 until 16 rows, F4, Y, F9. Y
+    // inserts 0x200 zero bytes before the first section data, moves the raw
+    // offsets after it, grows SizeOfHeaders and then adds header 17.
+    let original = fixture::image(32, 0x14c);
+    let mut editor = editor(original.clone(), false);
+    let mut table = editor.pe_section_table().unwrap();
+    for row in 3..16 {
+        assert_eq!(table.add(), Ok(row));
+    }
+    assert_eq!(table.add(), Err(SectionTableError::Full));
+    assert!(table.can_expand());
+    table.expand().unwrap();
+    assert_eq!(table.add(), Ok(16));
+    let review = table.review().unwrap();
+    assert!(editor.stage_pe_review(&review).unwrap());
+    let staged = bytes(&mut editor);
+    assert_eq!(staged.len(), original.len() + 0x200);
+    // Section data moves intact; the inserted bytes hold the end of header 17.
+    assert_eq!(staged[0x600..], original[0x400..]);
+    let mut inserted = vec![0; 0x200];
+    inserted[5] = 0x40;
+    assert_eq!(staged[0x400..0x600], inserted[..]);
+    let header = diff(&original[..0x400], &staged[..0x400]);
+    assert_eq!(
+        header[..3],
+        [
+            run(0x86, &[3], &[17]),
+            run(0xd5, &[4], &[6]),
+            run(0x18d, &[4], &[6]),
+        ]
+    );
+    assert_eq!(
+        header[3..5],
+        [run(0x1b5, &[6], &[8]), run(0x1dd, &[8], &[0x0a])]
+    );
+    assert_eq!(header.last().unwrap(), &run(0x3f8, &[0, 0, 0], b"#17"));
+    assert_eq!(header.len(), 32);
+    // Expansion and table are one undo step.
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut editor), original);
+    editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(bytes(&mut editor), staged);
+
+    // Without file alignment the header cannot grow.
+    let mut image = fixture::image(32, 0x14c);
+    fixture::dword(&mut image, fixture::OPTIONAL + 36, 0);
+    let mut editor = self::editor(image, false);
+    let mut table = editor.pe_section_table().unwrap();
+    assert!(!table.can_expand());
+    assert_eq!(table.expand(), Err(SectionTableError::NoExpansion));
+}

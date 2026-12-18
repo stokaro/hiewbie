@@ -108,6 +108,7 @@ pub(super) enum HelpTopic {
     ExecutableMetadata(AnalysisPage),
     Nes,
     PeHeader,
+    PeHeaderEdit,
     PeMetadata(AnalysisPage),
     CoffAuxiliaries,
     PeImports,
@@ -213,6 +214,7 @@ impl HelpTopic {
             Self::ExecutableMetadata(_) => "[Executable metadata]",
             Self::Nes => "[NES cartridge]",
             Self::PeHeader => "[HeaderPE]",
+            Self::PeHeaderEdit => "[HeaderEdit]",
             Self::PeMetadata(_) => "[PE metadata]",
             Self::CoffAuxiliaries => "[COFF auxiliary records]",
             Self::PeImports => "[PE imports]",
@@ -347,6 +349,7 @@ impl HelpTopic {
                 }
             }
             Self::PeHeader => [PE_HEADER, &[], &[]],
+            Self::PeHeaderEdit => [PE_HEADER_EDIT, &[], &[]],
             Self::CoffAuxiliaries => [COFF_AUXILIARIES, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeImportPicker => [PE_IMPORT_PICKER, &[], &[]],
@@ -2052,6 +2055,11 @@ const PE_HEADER: &[Entry] = &[
     key("C / Alt-K", "Preview and stage a PE checksum repair"),
 ];
 
+const PE_HEADER_EDIT: &[Entry] = &[
+    key("Escape", "Close the list without keeping its changes"),
+    key("Alt-F3", "Edit the row as a hexadecimal number"),
+];
+
 const PE_IMPORTS: &[Entry] = &[
     key("Enter", "Find the first reference to the selected import"),
     key("J", "Go to the checked import pointer slot"),
@@ -2092,7 +2100,11 @@ const PE_RESOURCE_STRINGS: &[Entry] = &[
 
 const PE_SECTIONS: &[Entry] = &[
     key("Enter", "Follow the selected section's file bytes"),
-    key("Escape", "Return to the PE summary"),
+    key(
+        "Escape",
+        "Return to the PE summary; a changed table asks first",
+    ),
+    Entry::Text("Update stages the changed table; F9 in the view saves it."),
 ];
 
 const LEGACY_HEADER: &[Entry] = &[

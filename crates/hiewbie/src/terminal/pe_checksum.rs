@@ -29,6 +29,8 @@ use super::{
 
 pub(super) struct ChecksumDialog {
     origin: Option<AnalysisDialog>,
+    /// The PE header list asked for the value; return it there.
+    into_list: bool,
     proposal: Option<PeChecksumProposal>,
     pub(super) pointer: ListPointer,
     pub(super) help: Option<Help>,
@@ -38,6 +40,18 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn open_checksum(&mut self, origin: Option<AnalysisDialog>) {
         self.dialog = Some(Dialog::PeChecksum(Box::new(ChecksumDialog {
             origin,
+            into_list: false,
+            proposal: None,
+            pointer: ListPointer::default(),
+            help: None,
+        })));
+    }
+
+    /// Calculate the checksum for the PE header list and return to it.
+    pub(super) fn open_list_checksum(&mut self, origin: AnalysisDialog) {
+        self.dialog = Some(Dialog::PeChecksum(Box::new(ChecksumDialog {
+            origin: Some(origin),
+            into_list: true,
             proposal: None,
             pointer: ListPointer::default(),
             help: None,
@@ -53,6 +67,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         match result {
+            Ok(proposal) if dialog.into_list => {
+                if let Some(mut origin) = dialog.origin {
+                    origin.set_pe_checksum(proposal.proposed());
+                    self.dialog = Some(Dialog::Analysis(origin));
+                }
+            }
             Ok(proposal) => {
                 dialog.proposal = Some(proposal);
                 self.dialog = Some(Dialog::PeChecksum(dialog));
