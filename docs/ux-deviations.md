@@ -1131,7 +1131,9 @@ See `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`.
 
 ## PE header and section editing
 
-Each entry is **Pending** under [#889](https://github.com/stokaro/hiewbie/issues/889).
+The owner decided each entry on 2026-12-18 in
+[#889](https://github.com/stokaro/hiewbie/issues/889) after seeing the
+paired views, and kept hiewbie's behavior in all four.
 The [paired captures](evidence/hiew-8.63-windows-screen-differences.json)
 use `sections-32.exe` from [`pe_header_edits.rs`](../tests/fixtures/pe_header_edits.rs)
 at 80×25. The lists, editors, dialogs and written bytes otherwise match; the
@@ -1139,7 +1141,7 @@ at 80×25. The lists, editors, dialogs and written bytes otherwise match; the
 
 ### H21-12
 
-**Pending.** In F8 F3 change TimeStamp and press F9. HIEW writes the bytes
+**Approved by the owner on 2026-12-18.** In F8 F3 change TimeStamp and press F9. HIEW writes the bytes
 to the file at once and returns to Hex. The same happens after F9 in F8 F6
 and after Y in its Escape or Enter question. The candidate stages the change
 as one edit transaction and opens Hex edit with
@@ -1150,7 +1152,7 @@ the save path that byte edits use.
 
 ### H21-13
 
-**Pending.** In F8 F6 on a table with 16 rows press F4. HIEW asks `Expand the
+**Approved by the owner on 2026-12-18.** In F8 F6 on a table with 16 rows press F4. HIEW asks `Expand the
 header`, and Y writes the file grown by one FileAlignment unit at once, before
 the table is saved or discarded. The candidate keeps the inserted bytes in the
 working copy and stages them with the table, so N at the next question leaves
@@ -1158,14 +1160,14 @@ the file unchanged.
 
 ### H21-14
 
-**Pending.** Change a row in F8 F6 and press Escape or Enter. HIEW asks
+**Approved by the owner on 2026-12-18.** Change a row in F8 F6 and press Escape or Enter. HIEW asks
 `Save changes to disk ?` in a 48×5 box. The candidate asks `Keep the changed
 section table ?` in the same box, because Y stages the table instead of
 writing it.
 
 ### H21-15
 
-**Pending.** Change a row in F8 F6, press Enter and then Escape at the
+**Approved by the owner on 2026-12-18.** Change a row in F8 F6, press Enter and then Escape at the
 question. HIEW ends with exit code 1 and leaves the file unchanged. The
 candidate closes the question and returns to the changed table, so no work
 is lost.
