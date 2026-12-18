@@ -1742,10 +1742,12 @@ field that submitted it when the profile and scope still match. The draft
 keeps the active direction. In Text, reopening an XLT character query under a
 different table displays its stored bytes through the active table. The
 single-byte As Is view also prefills queries it can display losslessly.
-The first valid character input or paste replaces the prefilled query.
+The first valid character input or paste replaces the prefilled query, also
+after Tab moves it to the other field.
 Move the caret to edit the existing value, or press Page Up to clear it.
 Page Down opens history inside the Search frame, as HIEW 8.63 does, even
-before the first query. Rows show the bare pattern. Choosing a history row
+before the first query. Rows list the patterns, newest first, as bytes from
+the Hex field and as text from the ASCII field. Choosing a history row
 restores its direction and scope. A scoped query requires the same marked
 block. Explicit history recall
 of an XLT character query requires the same translation table and console page.

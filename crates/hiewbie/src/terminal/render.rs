@@ -1017,7 +1017,7 @@ impl<S: ByteSource> Ui<S> {
                             row: HEADER.fg(Color::Blue),
                             anchored: true,
                         },
-                        super::search::SearchHistoryEntry::pattern,
+                        |entry| search.history_row(entry),
                     );
                 }
             }

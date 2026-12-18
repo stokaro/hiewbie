@@ -11214,7 +11214,8 @@ fn search_history_window_uses_the_hiew_frame_with_or_without_patterns() {
     // Registered HIEW 8.63 (FK-44, #920): Page Down in Search opens History
     // as a 64-cell frame centered on the screen, 11,8 64x3 with one pattern
     // and 12,8 64x2 with none at 80x25 (16,18 and 17,18 at 100x35). Rows
-    // show the bare pattern; the caret is hidden and the footer is blank.
+    // list every pattern, newest first, in the representation of the field
+    // that opened the list; the caret is hidden and the footer is blank.
     let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
     for (width, height) in [(80u16, 25u16), (100, 35)] {
         let left = usize::from((width - 64) / 2);
@@ -11246,15 +11247,25 @@ fn search_history_window_uses_the_hiew_frame_with_or_without_patterns() {
         assert!(app.has_input_caret());
         assert!(matches!(app.dialog, Some(Dialog::Search(ref dialog)) if dialog.history.is_none()));
 
-        // The second F7 opens in the ASCII field with the accepted query,
-        // which the first typed character replaces.
+        // A Hex query, then a text query; F7 reopens in the field that
+        // submitted the last query, and after Tab the first character typed
+        // still replaces the recalled query, as in HIEW.
+        type_text(&mut app, "4C 69");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        key(&mut app, KeyCode::F(7));
         key(&mut app, KeyCode::Tab);
-        for query in ["Line 05", "ijk"] {
-            type_text(&mut app, query);
-            key(&mut app, KeyCode::Enter);
-            app.advance_search();
-            key(&mut app, KeyCode::F(7));
-        }
+        type_text(&mut app, "ijk");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        key(&mut app, KeyCode::F(7));
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::PageDown);
+        let hex = screen(&mut app, width, height);
+        assert!(hex.contains("║ 69 6A 6B "), "{hex}");
+        assert!(hex.contains("║ 4C 69 "), "{hex}");
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Tab);
         key(&mut app, KeyCode::PageDown);
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| app.render(frame)).unwrap();
@@ -11269,7 +11280,7 @@ fn search_history_window_uses_the_hiew_frame_with_or_without_patterns() {
         assert_eq!(buffer[(left, top)].symbol(), "╔");
         assert_eq!(buffer[(left, top + 3)].symbol(), "╚");
         assert_eq!(text(top + 1).trim_end(), "ijk");
-        assert_eq!(text(top + 2).trim_end(), "Line 05");
+        assert_eq!(text(top + 2).trim_end(), "Li");
         let selected = &buffer[(left + 2, top + 1)];
         assert_eq!((selected.fg, selected.bg), (Color::White, Color::Black));
         let other = &buffer[(left + 2, top + 2)];
@@ -11277,7 +11288,7 @@ fn search_history_window_uses_the_hiew_frame_with_or_without_patterns() {
         assert_eq!(buffer[(left + 1, top + 1)].bg, Color::Cyan);
         key(&mut app, KeyCode::Down);
         key(&mut app, KeyCode::Enter);
-        assert!(screen(&mut app, width, height).contains("ASCII: Line 05"));
+        assert!(screen(&mut app, width, height).contains("Hex: 4C 69"));
         key(&mut app, KeyCode::Esc);
         assert_eq!(bytes(&mut app), fixture);
         assert!(!app.editor.document().is_dirty());

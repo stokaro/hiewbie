@@ -515,6 +515,30 @@ impl SearchDialog {
         }
     }
 
+    /// A Search history row as HIEW 8.63 lists it: every entry in the
+    /// representation of the field that opened the list (FK-44). Entries
+    /// that do not convert keep their own form.
+    pub(super) fn history_row(&self, entry: &SearchHistoryEntry) -> String {
+        let bytes = match (&entry.query, self.field) {
+            (SearchQuery::Text(text, _), SearchField::Text) => return display_characters(text),
+            (SearchQuery::Text(text, profile), SearchField::Hex) => profile.encode(text).ok(),
+            (SearchQuery::Hex(pattern), SearchField::Hex) => return pattern.to_string(),
+            (SearchQuery::Hex(pattern), SearchField::Text) => pattern.whole_bytes(),
+            (SearchQuery::Mapped { bytes, .. }, _) => Some(bytes.clone()),
+            (SearchQuery::Instructions { .. }, _) => None,
+        };
+        let converted = bytes.and_then(|bytes| match self.field {
+            SearchField::Hex => Some(format_hex(&bytes)),
+            SearchField::Text if self.translated.is_none() && !self.legacy_unicode => self
+                .text_profile
+                .decode(&bytes)
+                .ok()
+                .map(|text| display_characters(&text)),
+            SearchField::Text => None,
+        });
+        converted.unwrap_or_else(|| entry.pattern())
+    }
+
     fn hex_units(&self) -> Result<Vec<Option<u8>>, String> {
         if self.input.values().is_empty() {
             return Ok(Vec::new());
@@ -531,6 +555,12 @@ impl SearchDialog {
                 "Clear the query before switching between decoded Text and Hex bytes".into(),
             );
         }
+        // HIEW 8.63 keeps a recalled query replaceable across Tab: the first
+        // character typed in the other field still replaces it (#920).
+        let replacing = match (&self.translated, self.field) {
+            (Some(input), SearchField::Text) => input.bytes.replaces_on_input(),
+            _ => self.input.replaces_on_input(),
+        };
         match self.field {
             SearchField::Text => {
                 let display = self.alternate_input()?;
@@ -573,6 +603,12 @@ impl SearchDialog {
                     self.input.reset(units, caret);
                 }
                 self.field = SearchField::Text;
+            }
+        }
+        if replacing {
+            match (&mut self.translated, self.field) {
+                (Some(input), SearchField::Text) => input.bytes.replace_on_next_input(),
+                _ => self.input.replace_on_next_input(),
             }
         }
         self.clear_instructions();
