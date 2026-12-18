@@ -276,8 +276,11 @@ fn a_renumbered_record_refuses_another_file_under_the_stage_name() {
                 .starts_with(STAGE_PREFIX)
         })
         .unwrap();
-    fs::remove_file(&stage).unwrap();
-    fs::write(&stage, STAGED).unwrap();
+    // Create the other file while the stage exists, so that a filesystem
+    // that reuses inode numbers cannot give it the stage's number.
+    let other = directory.path().join("other.bin");
+    fs::write(&other, STAGED).unwrap();
+    fs::rename(&other, &stage).unwrap();
     let recovery = Recovery::open(&source).unwrap();
     let error = recovery.state().unwrap_err().to_string();
     assert!(error.contains("different file identity"), "{error}");
