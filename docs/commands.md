@@ -1721,6 +1721,10 @@ Hex syntax. The [Hex replay](evidence/hex-mask-search.cast) shows entry and
 repeat. The [field replay](evidence/native-search-wildcard-fields.cast) shows
 Tab conversion and a case-insensitive repeat on a generated file.
 Tab or Up/Down converts the query to the other representation when possible.
+In the Hex field, as in HIEW 8.63, hex digits and `?` enter nibbles and other
+characters are held back. The third held-back character since the field was
+last empty moves everything typed so far to the ASCII field as text, with
+case comparison off.
 With Unicode OEM selected in Text, Search presents a single `Unic:` field.
 Tab, Up, and Down toggle case comparison and F6 selects absolute word
 alignment. F7 Asm is unavailable in this prompt. Open Search in Hex to enter
@@ -1740,8 +1744,10 @@ different table displays its stored bytes through the active table. The
 single-byte As Is view also prefills queries it can display losslessly.
 The first valid character input or paste replaces the prefilled query.
 Move the caret to edit the existing value, or press Page Up to clear it.
-Page Down opens history. Choosing a history row restores its direction and
-scope. A scoped query requires the same marked block. Explicit history recall
+Page Down opens history inside the Search frame, as HIEW 8.63 does, even
+before the first query. Rows show the bare pattern. Choosing a history row
+restores its direction and scope. A scoped query requires the same marked
+block. Explicit history recall
 of an XLT character query requires the same translation table and console page.
 F2 switches the draft's direction. While the dialog is open, the title shows
 the draft's direction and area, as in HIEW 8.63. Alt+F7 switches direction in

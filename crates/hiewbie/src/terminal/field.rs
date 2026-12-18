@@ -4,11 +4,12 @@ use std::{borrow::Cow, collections::VecDeque};
 
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::layout::Rect;
+use ratatui::layout::{Margin, Rect};
+use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::render::{FOCUSED_ROW, HEADER, dialog_surface, row};
+use super::render::{FOCUSED_ROW, HEADER, dialog_surface, list_menu_surface, row};
 use super::{escaped_text, is_control_char, unsafe_terminal_character};
 
 const HISTORY_LIMIT: usize = 32;
@@ -96,6 +97,10 @@ impl<T> Field<T> {
 
     pub(super) fn replace_on_next_input(&mut self) {
         self.replace_on_input = !self.values.is_empty();
+    }
+
+    pub(super) fn replaces_on_input(&self) -> bool {
+        self.replace_on_input
     }
 
     pub(super) fn edits(&mut self, key: KeyEvent) -> bool {
@@ -509,11 +514,29 @@ impl<T: PartialEq> History<T> {
         area: Rect,
         format: impl Fn(&T) -> String,
     ) {
+        self.render_list(menu, frame, area, HistoryList::COMPACT, format);
+    }
+
+    /// Renders the menu with a given panel width and row layout. An empty
+    /// history still draws its frame when the caller opened the menu.
+    pub(super) fn render_list(
+        &self,
+        menu: &HistoryMenu,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        list: HistoryList,
+        format: impl Fn(&T) -> String,
+    ) {
         let rows = self.0.len().min(HISTORY_VISIBLE);
-        let body = dialog_surface(
+        let surface = if list.anchored {
+            list_menu_surface
+        } else {
+            dialog_surface
+        };
+        let body = surface(
             frame,
             area,
-            34,
+            list.width,
             rows as u16 + 4,
             Line::raw(" History ").centered(),
             HEADER,
@@ -529,14 +552,32 @@ impl<T: PartialEq> History<T> {
             let style = if position == menu.index {
                 FOCUSED_ROW
             } else {
-                HEADER
+                list.row
             };
             frame.render_widget(
                 Paragraph::new(escaped_text(&format(value))).style(style),
-                row(body, (position - first) as u16),
+                row(body, (position - first) as u16).inner(Margin::new(list.margin, 0)),
             );
         }
     }
+}
+
+/// Panel width and row style of a history menu.
+#[derive(Clone, Copy)]
+pub(super) struct HistoryList {
+    pub(super) width: u16,
+    pub(super) margin: u16,
+    pub(super) row: Style,
+    pub(super) anchored: bool,
+}
+
+impl HistoryList {
+    const COMPACT: Self = Self {
+        width: 34,
+        margin: 0,
+        row: HEADER,
+        anchored: false,
+    };
 }
 
 #[derive(Default)]

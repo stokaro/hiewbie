@@ -1004,11 +1004,20 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Search(search)) => {
                 render_search(frame, area, search, &self.search_assembly_history);
                 if let Some(history) = &search.history {
-                    self.search_history.render(
+                    // HIEW 8.63 (FK-44): a 68-cell panel centered on the
+                    // screen, the bare pattern on each row, and a frame even
+                    // when there are no patterns yet.
+                    self.search_history.render_list(
                         history,
                         frame,
                         area,
-                        super::search::SearchHistoryEntry::display,
+                        super::field::HistoryList {
+                            width: 68,
+                            margin: 1,
+                            row: HEADER.fg(Color::Blue),
+                            anchored: true,
+                        },
+                        super::search::SearchHistoryEntry::pattern,
                     );
                 }
             }
@@ -1782,6 +1791,27 @@ pub(super) fn history_surface<'a>(
     )
 }
 
+/// Surface of a list menu such as Search history (HIEW 8.63, FK-44).
+pub(super) fn list_menu_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: impl Into<Line<'a>>,
+    style: Style,
+) -> Rect {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title.into(),
+        style,
+        DialogFrame::ListMenu,
+    )
+    .content
+}
+
 pub(super) fn dialog_surface_with_tinted_shadow<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -2127,6 +2157,9 @@ enum DialogFrame<'a> {
     /// The byte chart: `TwoTitles` with a dimmed shadow.
     ByteChart(Line<'a>),
     CenteredTable(Line<'a>),
+    /// A list such as Search history: anchored like Search, and inset with a
+    /// close box even when the list is empty.
+    ListMenu,
 }
 
 pub(super) fn centered_offset_menu(
@@ -2198,6 +2231,7 @@ fn draw_dialog<'a>(
             | DialogFrame::LowerCenterCyanShadow
             | DialogFrame::LowerCenterDimShadow
             | DialogFrame::CenteredTable(_)
+            | DialogFrame::ListMenu
     ) && !(area.height - surface.height).is_multiple_of(2)
         && surface.bottom() < available.bottom()
     {
@@ -2260,11 +2294,12 @@ fn draw_dialog_at<'a>(
     }
     frame.render_widget(Clear, surface);
     frame.render_widget(Block::default().style(style), surface);
+    let list_menu = matches!(frame_style, DialogFrame::ListMenu);
     let close = if !matches!(
         frame_style,
         DialogFrame::WithoutClose | DialogFrame::LowerCenterWithoutClose
     ) && surface.width >= 3
-        && surface.height >= 5
+        && (surface.height >= 5 || list_menu && surface.height >= 4)
     {
         let close = Rect::new(surface.right() - 3, surface.y, 3, 1);
         frame.render_widget(
@@ -2297,7 +2332,7 @@ fn draw_dialog_at<'a>(
         } else {
             1
         },
-        u16::from(surface.height >= 5),
+        u16::from(surface.height >= 5 || list_menu && surface.height >= 4),
     ));
     let border = Block::default()
         .borders(Borders::ALL)

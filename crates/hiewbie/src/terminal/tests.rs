@@ -5159,7 +5159,7 @@ fn search_assembler_history_reassembles_a_slash_sequence_after_raw_base_changes(
         ui.search_history
             .latest()
             .unwrap()
-            .display()
+            .pattern()
             .contains("ByByte] jmp 10 / ret")
     );
     key(&mut ui, KeyCode::Enter);
@@ -11113,6 +11113,178 @@ fn search_prefills_the_last_field_and_live_block_in_the_current_direction() {
 }
 
 #[test]
+fn search_hex_field_moves_typed_text_to_the_text_field_like_hiew() {
+    // Registered HIEW 8.63 (FK-43, #920): the Hex field shows typed hex digits
+    // in uppercase and ignores other characters. The third character that is
+    // not a hex digit, a space included, moves everything typed since the
+    // field was empty to the ASCII field, which then reads noCase.
+    fn fields(app: &mut Ui<MemorySource>) -> (String, String, String, (u16, u16)) {
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let rows: Vec<String> = terminal
+            .backend()
+            .buffer()
+            .content
+            .chunks(80)
+            .map(|cells| cells.iter().map(|cell| cell.symbol()).collect())
+            .collect();
+        let field = |row: &str, width: usize| {
+            let cells: String = row.chars().skip(13).take(width).collect();
+            cells.trim_end_matches('░').to_owned()
+        };
+        let caret = terminal.get_cursor_position().unwrap();
+        (
+            rows[10].clone(),
+            field(&rows[11], 20),
+            field(&rows[13], 60).trim_end().to_owned(),
+            (caret.x, caret.y),
+        )
+    }
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n12 34 56 78\r\n";
+    // (typed, ASCII field, Hex field, caret) as measured at 80x25.
+    let cases: [(&str, &str, &str, (u16, u16)); 9] = [
+        ("abcAF", "", "AB CA F0", (20, 13)),
+        ("gh", "", "", (13, 13)),
+        ("ghi", "ghi", "67 68 69", (16, 11)),
+        ("1ghi", "1ghi", "31 67 68 69", (17, 11)),
+        ("41 4zq", "41 4zq", "34 31 20 34 7A 71", (19, 11)),
+        ("4zq", "", "40", (14, 13)),
+        ("ab cd x", "ab cd x", "61 62 20 63 64 20 78", (20, 11)),
+        (
+            "12 34 56 ",
+            "12 34 56 ",
+            "31 32 20 33 34 20 35 36 20",
+            (22, 11),
+        ),
+        ("ine ", "ine ", "69 6E 65 20", (17, 11)),
+    ];
+    for (typed, ascii, hex, caret) in cases {
+        let mut app = ui(fixture);
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, typed);
+        let (title, text, bytes_field, at) = fields(&mut app);
+        assert_eq!((bytes_field.as_str(), at), (hex, caret), "{typed}");
+        // Before the move the ASCII field previews the Hex bytes.
+        if !ascii.is_empty() {
+            assert_eq!(text, ascii, "{typed}");
+        }
+        let case = if ascii.is_empty() { "Case  " } else { "noCase" };
+        assert!(title.contains(case), "{typed}: {title}");
+        assert!(
+            app.dialog
+                .as_ref()
+                .is_some_and(|dialog| matches!(dialog, Dialog::Search(_)))
+        );
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app), fixture);
+    }
+
+    // Backspace before the move forgets an ignored character; after it, the
+    // caret stays in the ASCII field.
+    let mut app = ui(fixture);
+    key(&mut app, KeyCode::F(7));
+    type_text(&mut app, "gh");
+    key(&mut app, KeyCode::Backspace);
+    type_text(&mut app, "i");
+    assert_eq!(fields(&mut app).1, "");
+    type_text(&mut app, " ");
+    assert_eq!(fields(&mut app).1, "gi ");
+    for _ in 0..4 {
+        key(&mut app, KeyCode::Backspace);
+    }
+    type_text(&mut app, "1");
+    let (_, text, hex, caret) = fields(&mut app);
+    assert_eq!((text.as_str(), hex.as_str(), caret), ("1", "31", (14, 11)));
+    key(&mut app, KeyCode::Esc);
+
+    // The moved text is searched as text.
+    let mut app = ui(fixture);
+    key(&mut app, KeyCode::F(7));
+    type_text(&mut app, "ine 05");
+    key(&mut app, KeyCode::Enter);
+    app.advance_search();
+    assert!(app.dialog.is_none(), "{}", screen(&mut app, 80, 25));
+    assert_eq!(app.editor.cursor(), FileOffset::new(19));
+    assert_eq!(bytes(&mut app), fixture);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn search_history_window_uses_the_hiew_frame_with_or_without_patterns() {
+    // Registered HIEW 8.63 (FK-44, #920): Page Down in Search opens History
+    // as a 64-cell frame centered on the screen, 11,8 64x3 with one pattern
+    // and 12,8 64x2 with none at 80x25 (16,18 and 17,18 at 100x35). Rows
+    // show the bare pattern; the caret is hidden and the footer is blank.
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let left = usize::from((width - 64) / 2);
+        let mut app = ui(fixture);
+        key(&mut app, KeyCode::F(7));
+        key(&mut app, KeyCode::PageDown);
+        assert!(!app.has_input_caret());
+        let empty = screen(&mut app, width, height);
+        let rows: Vec<&str> = empty.lines().collect();
+        let top = usize::from((height - 2).div_ceil(2));
+        let cell = |rows: &[&str], x: usize, y: usize| rows[y].chars().nth(x).unwrap();
+        assert_eq!(
+            (
+                cell(&rows, left, top),
+                cell(&rows, left + 63, top),
+                cell(&rows, left, top + 1)
+            ),
+            ('╔', '╗', '╚'),
+            "{empty}"
+        );
+        assert!(rows[top].contains(" History "), "{empty}");
+        assert!(
+            !rows[usize::from(height) - 1]
+                .chars()
+                .any(char::is_alphabetic),
+            "{empty}"
+        );
+        key(&mut app, KeyCode::Enter);
+        assert!(app.has_input_caret());
+        assert!(matches!(app.dialog, Some(Dialog::Search(ref dialog)) if dialog.history.is_none()));
+
+        // The second F7 opens in the ASCII field with the accepted query,
+        // which the first typed character replaces.
+        key(&mut app, KeyCode::Tab);
+        for query in ["Line 05", "ijk"] {
+            type_text(&mut app, query);
+            key(&mut app, KeyCode::Enter);
+            app.advance_search();
+            key(&mut app, KeyCode::F(7));
+        }
+        key(&mut app, KeyCode::PageDown);
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let top = (height - 4).div_ceil(2);
+        let left = (width - 64) / 2;
+        let text = |y: u16| -> String {
+            (left + 2..left + 62)
+                .map(|x| buffer[(x, y)].symbol().to_owned())
+                .collect()
+        };
+        assert_eq!(buffer[(left, top)].symbol(), "╔");
+        assert_eq!(buffer[(left, top + 3)].symbol(), "╚");
+        assert_eq!(text(top + 1).trim_end(), "ijk");
+        assert_eq!(text(top + 2).trim_end(), "Line 05");
+        let selected = &buffer[(left + 2, top + 1)];
+        assert_eq!((selected.fg, selected.bg), (Color::White, Color::Black));
+        let other = &buffer[(left + 2, top + 2)];
+        assert_eq!((other.fg, other.bg), (Color::Blue, Color::Cyan));
+        assert_eq!(buffer[(left + 1, top + 1)].bg, Color::Cyan);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Enter);
+        assert!(screen(&mut app, width, height).contains("ASCII: Line 05"));
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app), fixture);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn search_history_only_remembers_accepted_queries() {
     let fixture = b"!A-X-A";
     let mut ui = ui(fixture);
@@ -11136,8 +11308,8 @@ fn search_history_only_remembers_accepted_queries() {
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::PageDown);
     let history = screen(&mut ui, 80, 25);
-    assert!(history.contains("Hex    41"));
-    assert!(!history.contains("Hex    58"));
+    assert!(history.contains("║ 41 "));
+    assert!(!history.contains("║ 58 "));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Esc);
 
@@ -11310,7 +11482,7 @@ fn search_history_restores_direction_and_a_live_matching_block_scope() {
 
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::PageDown);
-    assert!(screen(&mut ui, 80, 25).contains("[Backward] [Block]"));
+    assert!(screen(&mut ui, 80, 25).contains("║ 41 62 63 "));
     key(&mut ui, KeyCode::Enter);
     let recalled = screen(&mut ui, 80, 25);
     assert!(recalled.contains("[Backward•Block•Case"));
@@ -11325,7 +11497,7 @@ fn search_history_restores_direction_and_a_live_matching_block_scope() {
     let rejected = screen(&mut ui, 80, 25);
     assert!(rejected.contains("Mark the same block to recall this scoped query"));
     assert!(rejected.contains("[Backward•File •Case"));
-    assert!(rejected.contains("Hex: 7c"));
+    assert!(rejected.contains("Hex: 7C"));
     key(&mut ui, KeyCode::Esc);
 
     control(&mut ui, KeyCode::Char('r'));
