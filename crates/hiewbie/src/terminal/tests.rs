@@ -2275,6 +2275,53 @@ fn dialog_shadows_keep_the_document_glyphs() {
 }
 
 #[test]
+fn byte_chart_dims_the_text_under_its_shadow() {
+    use ratatui::style::Color;
+
+    // HIEW 8.63 at 80x25 and 100x35 (#920): Text F8 F9 keeps the Text glyphs
+    // under the chart shadow in 03h, two columns right and one row below.
+    let original =
+        b"Line 01 abcdefghijklmnopqrstuvwxyz 0123456789 Line 01 abcdefghijklmnopqrstuvwxyz\n"
+            .repeat(30);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = ui(&original);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        let view = screen_cells(&mut ui, width, height);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(9));
+        let chart = screen_cells(&mut ui, width, height);
+        let symbol = |x: u16, y: u16| chart[(x, y)].symbol().to_owned();
+        let (top, left) = (1..height - 1)
+            .find_map(|y| (0..width).find(|&x| symbol(x, y) == "╔").map(|x| (y, x)))
+            .expect("the byte chart opened");
+        let right = (left..width).find(|&x| symbol(x, top) == "╗").unwrap();
+        let bottom = (top..height - 1).find(|&y| symbol(left, y) == "╚").unwrap();
+        let (surface_right, surface_bottom) = (right + 3, bottom + 2);
+        let shadow = (surface_right..surface_right + 2)
+            .flat_map(|x| (top..=surface_bottom).map(move |y| (x, y)))
+            .chain((left..surface_right).map(|x| (x, surface_bottom)));
+        let mut checked = 0;
+        for (x, y) in shadow.filter(|&(x, y)| x < width && y < height - 1) {
+            let (before, after) = (&view[(x, y)], &chart[(x, y)]);
+            assert_eq!(
+                after.symbol(),
+                before.symbol(),
+                "{width}x{height} ({x}, {y})"
+            );
+            assert_eq!(before.fg, Color::LightCyan, "{width}x{height} ({x}, {y})");
+            assert_eq!(
+                (after.fg, after.bg),
+                (Color::Cyan, Color::Black),
+                "{width}x{height} ({x}, {y})"
+            );
+            checked += 1;
+        }
+        assert!(checked > 40, "{width}x{height}");
+        assert_unchanged(&mut ui, &original);
+    }
+}
+
+#[test]
 fn mode_and_search_dialogs_center_on_the_middle_row() {
     let mut ui = ui(b"0123456789");
     let sizes = [(80, 24), (80, 25), (81, 26), (100, 34), (160, 50)];
@@ -9535,8 +9582,8 @@ fn decode_ini_colors_apply_to_memory_and_numeric_cells_independently() {
 
 #[test]
 fn code_names_the_carry_branch_jc_in_32_bit_mode() {
-    // HIEW 8.63 shows `jc` for 72h in 32-bit and 64-bit Decode.
-    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+    // HIEW 8.63 shows `jc` for 72h in 16-bit (#920), 32-bit and 64-bit Decode.
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
         let mut ui = ui(&[0x72, 0x73, 0x0f, 0x82, 0, 0, 0, 0]);
         ui.editor
             .dispatch(Command::SetDecodeMode(Some(mode)))

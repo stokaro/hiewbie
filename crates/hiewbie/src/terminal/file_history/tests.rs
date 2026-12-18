@@ -1325,7 +1325,7 @@ fn history_and_arguments_have_their_own_reference_geometry() {
     terminal
         .draw(|frame| {
             frame.render_widget(
-                Paragraph::new("A").style(Style::new().fg(Color::Cyan).bg(Color::Blue)),
+                Paragraph::new("A").style(Style::new().fg(Color::LightCyan).bg(Color::Blue)),
                 Rect::new(76, 5, 1, 1),
             );
             history.render(frame, &files, &file);
@@ -1335,6 +1335,7 @@ fn history_and_arguments_have_their_own_reference_geometry() {
     assert_eq!(buffer[(6, 3)].symbol(), "╔");
     assert_eq!(buffer[(73, 21)].symbol(), "╝");
     assert_eq!(buffer[(8, 4)].bg, Color::Black);
+    // HIEW 8.63 dims the document glyphs under the History shadow (#920).
     assert_eq!(buffer[(76, 5)].symbol(), "A");
     assert_eq!(buffer[(76, 5)].fg, Color::Cyan);
     assert_eq!(buffer[(76, 5)].bg, Color::Black);
@@ -1371,6 +1372,44 @@ fn history_and_arguments_have_their_own_reference_geometry() {
     assert!(row_text(buffer, 10).contains("AltPth"));
     assert!(row_text(buffer, 10).contains("Ctrl-Enter"));
     assert_eq!(buffer[(8, 9)].bg, Color::Black);
+}
+
+#[test]
+fn a_history_row_that_does_not_fit_ends_with_an_arrow() {
+    // HIEW 8.63 (#920) cuts a long History path and puts an arrow in the last
+    // cell of the row, one column before the frame.
+    let root = tempfile::tempdir().unwrap();
+    let long = format!("{}.bin", "n".repeat(80));
+    for (name, cut) in [(long.as_str(), true), ("a.bin", false)] {
+        let file = fixture(root.path(), name, &[1]);
+        let ui = open(&file, false);
+        let mut files = FileSession::new(
+            &ui,
+            Some(Path::new(name)),
+            vec![],
+            false,
+            FileStartup::default(),
+        );
+        files.full_paths = false;
+        let mut history = List::new(ListKind::Recent, 0);
+        for (width, height, last) in [(80, 25, 71), (100, 35, 91)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal
+                .draw(|frame| history.render(frame, &files, &file))
+                .unwrap();
+            let buffer = terminal.backend().buffer();
+            let row = (0..width)
+                .map(|x| buffer[(x, 4)].symbol())
+                .collect::<String>();
+            assert_eq!(row.contains('→'), cut, "{name} {width}x{height}: {row}");
+            if cut {
+                assert_eq!(buffer[(last, 4)].symbol(), "→", "{width}x{height}");
+                assert_eq!(buffer[(last - 1, 4)].symbol(), "n", "{width}x{height}");
+                assert_eq!(buffer[(last + 1, 4)].symbol(), " ", "{width}x{height}");
+                assert_eq!(buffer[(last + 2, 4)].symbol(), "║", "{width}x{height}");
+            }
+        }
+    }
 }
 
 #[test]
