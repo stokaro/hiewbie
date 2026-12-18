@@ -83,8 +83,11 @@ fn entries(directory: &Path) -> Vec<String> {
 /// is arranged the way the fallback arranges it.
 #[cfg(unix)]
 fn reserved_before_link(directory: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::MetadataExt;
+
     let source = directory.join("source.bin");
     fs::write(&source, b"ABCD").unwrap();
+    let written = fs::metadata(&source).unwrap();
     let mut document = Document::new(FileSource::open(&source).unwrap());
     document.insert_fill(FileOffset::new(1), 3, b'!').unwrap();
     let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
@@ -94,10 +97,25 @@ fn reserved_before_link(directory: &Path) -> std::path::PathBuf {
         job.step(&mut document).unwrap();
     }
     // Advance only the change time, which refuses publication after the
-    // record is written and keeps every other recorded field.
+    // record is written and keeps every other recorded field. Linux stamps
+    // the change time from a coarse clock, so a link in the same tick as the
+    // write leaves it unchanged; repeat until it moves.
     let link = directory.join("link");
-    fs::hard_link(&source, &link).unwrap();
-    fs::remove_file(link).unwrap();
+    let mut advanced = false;
+    for _ in 0..8 {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        fs::hard_link(&source, &link).unwrap();
+        fs::remove_file(&link).unwrap();
+        let now = fs::metadata(&source).unwrap();
+        if (now.ctime(), now.ctime_nsec()) != (written.ctime(), written.ctime_nsec()) {
+            advanced = true;
+            break;
+        }
+    }
+    assert!(
+        advanced,
+        "the fixture filesystem did not advance the change time"
+    );
     assert!(job.commit(&document).is_err());
     drop(document);
     let reservation = directory.join(".hiewbie-reserve-Ab12Cd");
