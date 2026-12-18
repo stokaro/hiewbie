@@ -585,6 +585,17 @@ replayed the UFS journal and freed up to four orphan inodes, and the pool
 imported without errors. Each recovery copy and cleared record survived the
 second cut.
 
+A recovery record names its files by device and inode number. On UFS the
+device number is the devfs number of the disk, which FreeBSD assigns in the
+order devices appear at boot. In local runs a boot renumbered the test disk.
+Recovery then reported SourceChanged for an unchanged original, or failed
+when the stage name was already gone; Clear fails the same way, and F9
+refuses to save while the record exists
+([evidence](../evidence/save-recovery-boundaries.md#restart-evidence)). The
+drivers print the device number on every boot and stop a case whose number
+changed. ZFS derives the number from the dataset. A record identity that
+survives renumbering is not implemented.
+
 Not yet measured: loss of a volatile device write cache (a host crash or
 real power loss), other Linux filesystems and mount options, UFS without
 soft updates or their journal, ZFS with its default 5 second interval, ARM64

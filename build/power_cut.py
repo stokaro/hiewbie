@@ -55,6 +55,7 @@ EXIT = re.compile(rb"HIEWBIE_RESTART_EXIT=(\d+)\r?\n")
 READY = re.compile(rb"HIEWBIE_RESTART_READY\r?\n")
 UPTIME = re.compile(rb"HIEWBIE_RESTART_UPTIME (mounted|cut)=([0-9.]+)\r?\n")
 RESERVED = b"HIEWBIE_RESTART_PUBLICATION fallback"
+DEVICE = re.compile(rb"HIEWBIE_RESTART_DEVICE (\S+)\r?\n")
 
 FAULT_MODEL = (
     "QEMU is killed with SIGKILL once the guest reports the boundary, and again after recovery "
@@ -175,11 +176,14 @@ def run_case(publication: str, boundary: str, out: Path, window: float, start) -
     name = case_name(publication, boundary)
     prepared_console, prepared = start("prepare", f"{name} prepare", out / f"{name}-prepare.log")
     console, verified = start("verify", f"{name} verify", out / f"{name}-verify.log")
+    devices = [device_number(prepared_console)]
+    same_device(name, "verify", devices, console)
     status = EXIT.search(console)
     result = RESULT.search(console)
     if status is None or status[1] != b"0" or result is None or result[1].decode() != boundary:
         raise RuntimeError(f"{name}: verification failed; see {name}-verify.log")
     checked_console, checked = start("check", f"{name} check", out / f"{name}-check.log")
+    same_device(name, "check", devices, checked_console)
     checked_status = EXIT.search(checked_console)
     check = CHECK.search(checked_console)
     if checked_status is None or checked_status[1] != b"0" or check is None or check[1].decode() != boundary:
@@ -211,9 +215,31 @@ def run_case(publication: str, boundary: str, out: Path, window: float, start) -
         ],
         "seconds": round(prepared + verified + checked, 1),
     }
+    if devices[0] is not None:
+        case["device_numbers"] = devices
     print(f"PASS: {name}: {case['source']} source, record {case['record']}, "
           f"publication {path or 'not reached'}", flush=True)
     return case
+
+
+def device_number(console: bytes) -> str | None:
+    """Return the device number that the guest reported for the test mount."""
+    found = DEVICE.search(console)
+    return found[1].decode() if found else None
+
+
+def same_device(name: str, phase: str, devices: list[str | None], console: bytes) -> None:
+    """Stop a case whose test filesystem changed device number between boots.
+
+    A recovery record names its files by device and inode number, so recovery
+    after such a boot no longer matches them, whatever the cut left on disk.
+    """
+    devices.append(device_number(console))
+    if devices[-1] != devices[0]:
+        raise RuntimeError(
+            f"{name}: the test filesystem changed device number from {devices[0]} to "
+            f"{devices[-1]} between boots, and recovery records compare it; see {name}-{phase}.log"
+        )
 
 
 def console_line(console: bytes, marker: bytes) -> str | None:

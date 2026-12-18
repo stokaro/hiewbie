@@ -112,5 +112,41 @@ class BootTests(unittest.TestCase):
         self.assertRegex(console, re.compile(rb"HIEWBIE_RESTART_EXIT=0"))
 
 
+
+class CaseTests(unittest.TestCase):
+    """Fake boots return the consoles of the three phases."""
+
+    def run_case(self, devices):
+        common = b"HIEWBIE_RESTART_UPTIME mounted=10.0\nHIEWBIE_RESTART_UPTIME cut=10.5\n"
+        consoles = {
+            "prepare": common,
+            "verify": common + (b"HIEWBIE_RESTART_RESULT boundary=after-checkpoint source=original"
+                                b" record=CheckpointReady stages=1 checkpoints=1 reservations=0\n"
+                                b"HIEWBIE_RESTART_EXIT=0\n"),
+            "check": (b"HIEWBIE_RESTART_CHECK boundary=after-checkpoint stages=0 checkpoints=0"
+                      b" reservations=0\nHIEWBIE_RESTART_EXIT=0\n"),
+        }
+        for phase, device in zip(consoles, devices):
+            consoles[phase] = b"HIEWBIE_RESTART_DEVICE %s\n" % device + consoles[phase]
+
+        def start(phase, label, log):
+            return consoles[phase], 1.0
+
+        return power_cut.run_case("fallback", "after-checkpoint", Path("out"), 27, start)
+
+    def test_the_device_number_of_each_boot_is_recorded(self):
+        case = self.run_case([b"65", b"65", b"65"])
+        self.assertEqual(case["device_numbers"], ["65", "65", "65"])
+        self.assertEqual(case["record"], "CheckpointReady")
+
+    def test_a_device_number_change_stops_the_case_before_its_result(self):
+        with self.assertRaisesRegex(RuntimeError, "changed device number from 54 to 65 .*after-checkpoint-verify.log"):
+            self.run_case([b"54", b"65", b"65"])
+
+    def test_a_device_number_change_after_recovery_stops_the_case(self):
+        with self.assertRaisesRegex(RuntimeError, "from 65 to 54 .*after-checkpoint-check.log"):
+            self.run_case([b"65", b"65", b"54"])
+
+
 if __name__ == "__main__":
     unittest.main()

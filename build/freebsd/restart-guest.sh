@@ -62,6 +62,14 @@ case "$filesystem" in
 esac
 echo "HIEWBIE_RESTART_MOUNT $(mount | grep ' on /mnt ')"
 echo "HIEWBIE_RESTART_KERNEL $(uname -r)"
+# Recovery records name files by device and inode number.
+echo "HIEWBIE_RESTART_DEVICE $(stat -f %d /mnt)"
+if [ "$phase" != prepare ]; then
+    # Show what the cut left before recovery changes it.
+    ls -lai /mnt/case /mnt/case/.hiewbie-reserve-* 2> /dev/null
+    cat /mnt/case/.hiewbie-recovery-* 2> /dev/null
+    echo
+fi
 report_time mounted
 
 export HIEWBIE_TEST_RESTART_DIRECTORY=/mnt/case

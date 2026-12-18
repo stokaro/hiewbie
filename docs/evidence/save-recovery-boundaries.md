@@ -129,10 +129,27 @@ The UFS and ZFS results agree with the
 cut before checkpoint publication kept the partial stage and the checkpoint
 scratch file, as on ext4 and XFS. The fallback cuts left what they leave on
 Linux: before the link, the original in the reservation with a SourceChanged
-record; after the link, the replacement with a Committed record, and after
-Clear the reservation and the stage name. Every cut came 0.1 seconds or less
+record; before the replaced file's sync, the replacement with a Committed
+record, and after Clear the reservation and the stage name. Every cut came 0.1 seconds or less
 after mounting, well inside the 27 second UFS and 60 second ZFS windows.
 `fsck_ffs -p` replayed the UFS journal after all 20 cuts.
+
+Local runs on an x86_64 Docker host under TCG found a recovery failure that
+does not depend on what the cut kept. A recovery record stores the device and
+inode numbers of the original and the stage. FreeBSD gives a UFS file the
+devfs number of its disk, and that number follows the order in which devices
+appear at boot. Four guests started together on one host; two of them gave
+the test disk 54 instead of 65 on the first boot. After the cut, the
+CheckpointReady case found the unchanged original reported as SourceChanged.
+An earlier full UFS run failed at the cut before the reopen: the original
+path held the saved file, the stage name was gone, and Copy failed with
+"opening the staged recovery data". That file's inode matched the record, so
+only the device number can have differed. Clear fails the same way, and F9
+refuses to save while the record exists, so the record has to be removed by
+hand. In 34 UFS boots, 2 had the other number. The drivers now print the
+device number on every boot, keep it in `restart.json`, and stop a case
+whose number changed with a message that names it. ZFS reports a number
+derived from the dataset, which did not change.
 
 These VM results apply to the stated configurations. They come from a QEMU
 kill, which loses the guest's memory but not writes already passed to the
