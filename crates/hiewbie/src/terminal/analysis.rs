@@ -2226,12 +2226,14 @@ impl<S: ByteSource> Ui<S> {
     ) -> bool {
         match command {
             AnalysisAction::Help => {
-                // The coverage notes are no longer part of the Mach-O header body.
+                // The coverage notes are no longer part of the ELF and Mach-O
+                // header bodies.
                 let notes: Vec<String> = self
                     .editor
                     .executable()
                     .filter(|image| {
-                        dialog.page == AnalysisPage::Overview && portable_header::is_macho(image)
+                        dialog.page == AnalysisPage::Overview
+                            && (portable_header::is_elf(image) || portable_header::is_macho(image))
                     })
                     .map(|image| image.notes.iter().map(|note| escaped_text(note)).collect())
                     .unwrap_or_default();
@@ -3670,12 +3672,20 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
-        if dialog.page.is_portable_table()
+        let elf = self
+            .editor
+            .executable()
+            .is_some_and(portable_header::is_elf);
+        if ((elf && dialog.page == AnalysisPage::Overview) || dialog.page.is_portable_table())
             && dialog.page != AnalysisPage::LoadCommands
             && let Some(image) = self.editor.executable()
         {
             let cursor = self.editor.cursor();
             let selected = dialog.selected;
+            // The ELF tables and lists open over the header, as in HIEW 8.63.
+            if elf {
+                portable_header::render_elf_header(frame, area, image);
+            }
             match dialog.page {
                 AnalysisPage::ElfPrograms => {
                     portable_header::render_elf_programs(frame, area, image, selected, cursor);

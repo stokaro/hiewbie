@@ -483,6 +483,25 @@
         "crates/hiewbie/src/terminal/tests.rs::xor_pattern_reopens_assembles_and_clears_without_writing_a_draft"
       ]
     },
+    "hiew-8.63-windows-elf-header.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/sizes",
+      "fixture": "/fixture",
+      "expected": [
+        "/header",
+        "/tables_over_header"
+      ],
+      "differences": "ux-deviations.md#elf-header-window",
+      "regression": [
+        "crates/hiewbie/src/terminal/elf_header_tests.rs::elf_header_uses_the_hiew_frame_labels_and_values",
+        "crates/hiewbie/src/terminal/elf_header_tests.rs::elf_header_names_types_and_shows_raw_fields_as_hiew",
+        "crates/hiewbie/src/terminal/elf_header_tests.rs::elf_header_opens_machines_and_byte_orders_that_hiew_does_not",
+        "crates/hiewbie/src/terminal/elf_header_tests.rs::coverage_notes_move_from_the_header_body_to_help",
+        "crates/hiewbie/src/terminal/elf_header_tests.rs::elf_tables_open_over_the_header"
+      ]
+    },
     "hiew-8.63-windows-file-visits.json": {
       "candidate_commit": "/candidate/commit",
       "reference_version": "/reference",

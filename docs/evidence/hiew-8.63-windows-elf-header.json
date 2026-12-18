@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "scenario": "H21 ELF header window",
+  "issues": [957],
+  "reference": "Registered HIEW 8.63 console build for Windows x86-64",
+  "verified_on": "2026-12-18",
+  "candidate_source_commit": "c946a69aba207aff685f8916f2df1db3423b4bd9",
+  "candidate_check": "The change on this revision draws the cells below in TestBackend regressions; no candidate run in the Windows console.",
+  "measurement": "Zero-based cells: x, y, width, height of the double frame. Attributes are console attribute bytes.",
+  "environment": {
+    "host": "Windows Server Core 2022 in a Hyper-V container without network",
+    "terminal": "Raw ConPTY",
+    "input": "Win32 key records through scripts/run_conpty.ps1 and scripts/hiew_reference_probe.ps1",
+    "sizes": [[80, 25], [100, 35]]
+  },
+  "fixture": {
+    "generator": "tests/fixtures/non_pe_headers.rs",
+    "corpus": ["elf32-object", "elf64-object", "elf32-linked", "elf64-linked"],
+    "variants": "elf32-linked with e_machine at 12h replaced by 0, 2, 4, 5, 7, 8, 0Ah, 0Fh, 12h, 14h, 15h, 16h, 28h, 2Ah, 2Bh, 32h, B7h, F3h, 102h, 9026h and FFFFh; elf64-linked with e_type at 10h replaced by 0, 3, 4, 1234h, FE00h and FF00h; elf64-linked with EI_VERSION 7, e_version 01020304h and e_flags 80000001h; a shared-object elf64; and both classes big-endian. The regressions in crates/hiewbie/src/terminal/elf_header_tests.rs build the same bytes."
+  },
+  "header": {
+    "frame": {
+      "80x25": [13, 4, 54, 18],
+      "100x35": [23, 9, 54, 18]
+    },
+    "panel": "Two columns and one row outside the frame, attribute 70h, [x] at its top right in 78h, no title. The shadow two columns right and one row down keeps the document glyphs dimmed (03h over the cyan Hex columns).",
+    "rows": ["File class", "Data encoding", "File version", "Type", "Machine", "Module version", "Entry point", "Flags", "Program header table", "        entry size", "        entry count", "Section header table", "        entry size", "        entry count", "Size of header", "String table index"],
+    "label_column": "frame x + 2",
+    "value_column": "frame x + 38, left-aligned. In a 64-bit file the entry point and both table offsets print as %08X`%08X from frame x + 29, so the low half lines up with the other values.",
+    "values": {
+      "File class": "32-bit or 64-bit",
+      "Data encoding": "Little endian. A big-endian ELF of either class opens as an MZ file, and F8 shows the DOS header window.",
+      "File version": "EI_VERSION as %02X (01, 07)",
+      "Type": "None, Relocatable, Executable, Shared object, Core for 0 to 4; other values in decimal in parentheses: (4660), (65024), (65280)",
+      "Machine": "Intel 386 for 3, x86-64 for 3Eh, ARM for 28h. Any other e_machine is refused before the first screen with 'Machine %04X is not support'; the file keeps ELF addressing and F8 opens no window.",
+      "Module version": "e_version as %08X",
+      "Entry point": "e_entry as %08X, or %08X`%08X in a 64-bit file",
+      "Flags": "e_flags as %08X",
+      "Program header table": "e_phoff, formatted as the entry point",
+      "entry size and entry count": "e_phentsize, e_phnum, e_shentsize and e_shnum in decimal",
+      "Size of header": "e_ehsize in decimal",
+      "String table index": "e_shstrndx in decimal"
+    },
+    "footer": "1Help 3Edit 4PrgTbl 5Entry 6SecTbl 7Librar 8SymTbl at both sizes. Labels are 30h; in the objects, which have no program headers and a zero entry point, 4PrgTbl and 5Entry are 37h like an empty slot."
+  },
+  "tables_over_header": "F4 PrgTbl, F6 SecTbl, F7 Librar and F8 SymTbl open over the header window. At 80x25 PrgTbl and SecTbl use the frame [4, 5, 72, 16] and the header's top row stays visible above them; SymTbl's frame [6, 3, 68, 19] covers the header.",
+  "regressions": ["crates/hiewbie/src/terminal/elf_header_tests.rs"]
+}

@@ -29,7 +29,7 @@ fn portable_image_headers_open_contextual_help() {
         (
             "ELF",
             elf::file_tail_sample(64, false),
-            "Executable headers",
+            "String table index",
         ),
         (
             "Mach-O",
@@ -190,7 +190,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     let mut elf = ui(&elf::file_tail_sample(64, false));
     key(&mut elf, KeyCode::F(8));
     let frame = observe(output, &mut elf, "ELF executable overview", "H21", 1);
-    assert!(frame.contains("Executable headers"), "{frame}");
+    assert!(frame.contains("String table index"), "{frame}");
     control(&mut elf, KeyCode::Char('g'));
     record_modified_help(
         output,
