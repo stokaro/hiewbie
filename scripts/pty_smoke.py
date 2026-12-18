@@ -3113,24 +3113,25 @@ def names_transfer(binary: Path, directory: Path) -> None:
 
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
     path, mtime_ns = fixture(directory)
-    with PtySession(binary, path, "backward Shift+F7 search repeat", record=record) as session:
-        session.send(F5 + b"300\r", "Goto hexadecimal offset 300")
+    with PtySession(binary, path, "Shift+F7 repeat after a canceled direction", record=record) as session:
+        session.send(F5 + b"2FF\r", "Goto hexadecimal offset 2FF")
         session.send(F7, "F7: open the two-field search dialog")
         session.send(F2, "F2: change search direction to backward")
-        session.send(b"00\r", "Find a zero byte at offset 300")
+        session.send(b"00\r", "Find a zero byte backward at offset 200")
         session.send(F7, "Reopen Search with the accepted query", expect_output=b"00 ")
         session.send(bracketed_paste(b"FF"), "Replace the prefilled search bytes", expect_output=b"FF")
-        session.send(F2, "Change only the draft to forward", expect_output=b"Forward")
-        session.send(ESC, "Cancel the new query")
-        session.send(PAGE_UP, "Move the cursor before the next match")
+        session.send(F2, "Change the draft to forward", expect_output=b"Forward")
+        # HIEW 8.63 keeps the canceled direction for the repeat (FK-42).
+        session.send(ESC, "Cancel the new query and keep its direction")
+        session.send(PAGE_UP, "Move the cursor away from the last hit")
         session.send(F5 + b"100\r", "Goto 100 without resetting the search continuation")
-        session.send(SHIFT_F7, "Shift+F7: resume the backward search from the last hit")
+        session.send(SHIFT_F7, "Shift+F7: repeat the zero query forward from the last hit")
         session.send(F3, "F3: edit the repeated search result")
-        session.send(b"9D", "Replace only the match at offset 200")
+        session.send(b"9D", "Replace only the match at offset 300")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(F9, "F9: save the repeated-search edit", commit_path=path)
         expected = bytearray(FIXTURE_BYTES)
-        expected[512] = 0x9D
+        expected[0x300] = 0x9D
         session.expect_file(bytes(expected))
         session.send(ESC, "Escape: exit from view", expect_exit=True)
         session.finish()
@@ -3314,18 +3315,19 @@ def text_search_from_last_page(binary: Path, directory: Path) -> None:
             session.fail("Up after the hit changed the visible body")
         session.send(SHIFT_F7, "Find the fourth A after scrolling")
         wait_for_offset(0x0E)
+        # A canceled draft keeps its direction for the repeat, as in HIEW 8.63 (FK-42).
         for direction, label, previous_hit, next_hit in (
             (b"", b"Forward", 0x0E, 0x12),
-            (F2, b"Backward", 0x12, 0x13),
+            (F2, b"Backward", 0x12, 0x0E),
         ):
             session.send(F7 + PAGE_UP + direction + b"2", "Replace the query draft",
                          expect_output=label)
             session.send(ESC, "Cancel the replacement query")
             if wait_for_offset(previous_hit)[1:7] != first_page:
                 session.fail("canceling the replacement query changed the Text page")
-            session.send(SHIFT_F7, "Repeat the prior forward query after canceling the draft")
+            session.send(SHIFT_F7, "Repeat the prior query in the draft's direction")
             if wait_for_offset(next_hit)[1:7] != first_page:
-                session.fail("the preserved forward query changed the visible body")
+                session.fail("the preserved query changed the visible body")
         session.send(F10, "Exit the read-only file", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime_ns)
@@ -3730,9 +3732,10 @@ def cancel_sparse_scans(binary: Path, directory: Path) -> None:
                 session.send(ESC, "Dismiss the cancellation notice")
             if has_query_history:
                 session.send(F7, "Open Search after cancellation")
-                before = len(session.output)
-                session.send(PAGE_DOWN, "Open completed query history", expect_output=b"Hex    00")
-                if b"Hex    FF" in session.output[before:]:
+                session.send(PAGE_DOWN, "Open completed query history", require_output=False)
+                # History lists bare patterns inside the Search frame, as in HIEW 8.63 (FK-44).
+                screen = session.wait_for_screen("\u2551 00 ", "the completed query is missing from history")
+                if any("\u2551 FF" in row for row in screen.lines()):
                     session.fail("a canceled query appeared in completed history")
                 session.send(ESC, "Close query history")
                 session.send(ESC, "Close Search")
@@ -11242,7 +11245,7 @@ def main() -> int:
         help="record cancellation and retry of compressed ELF executable and symbol metadata",
     )
     parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
-    parser.add_argument("--record-search", type=Path, help="record the two-field search, backward repeat, and exact byte save")
+    parser.add_argument("--record-search", type=Path, help="record the two-field search, the repeat after a canceled direction, and exact byte save")
     parser.add_argument("--record-block-fill", type=Path, help="record marked block fill, nested assembly, and save")
     parser.add_argument("--record-block-transfer", type=Path, help="record overlapping copy, cancellation, undo, redo, and save")
     parser.add_argument("--record-block", type=Path, help="record reverse selection, scoped search, and raw block export")
@@ -11760,7 +11763,7 @@ def main() -> int:
             write_recording(
                 options.record_search,
                 search_events,
-                title="hiewbie search: backward repeat after cursor movement",
+                title="hiewbie search: repeat after a canceled direction",
                 filename=FIXTURE_NAME,
             )
             print(f"Search recording: {options.record_search}")
