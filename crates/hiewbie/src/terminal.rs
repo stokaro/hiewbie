@@ -117,7 +117,7 @@ use block_read::{BlockRead, ImportRequest, ImportSource};
 use calculator::Calculator;
 use field::{Field, History, HistoryMenu, check_paste, normalize_numeric_paste};
 use file_history::{FileSession, ListKind, Selection};
-use file_picker::BrowseOutcome;
+use file_picker::{BrowseOutcome, FilePicker};
 use help::{Help, HelpTopic};
 use input::InputEvent;
 pub(crate) use key_report::run as key_report;
@@ -330,8 +330,14 @@ fn run_session(
                 .map_err(io::Error::other)?;
             (ui, startup)
         }
-        None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None, read_only)?
-        {
+        None => match file_picker::browse(
+            &mut terminal,
+            &mut guard,
+            &mut picker,
+            None,
+            read_only,
+            &mut input::HeldModifiers::default(),
+        )? {
             BrowseOutcome::Open { source, restored } => {
                 let mut ui = ui_for_picked_file(*source, read_only);
                 if restored {
@@ -1006,7 +1012,7 @@ fn run_session(
             }
             UiAction::FileInformation => ui.open_file_information(),
             UiAction::BrowseFiles => {
-                ui.clear_held_modifiers();
+                let held = ui.take_held_modifiers();
                 choose_file(
                     &mut terminal,
                     &mut guard,
@@ -1014,6 +1020,7 @@ fn run_session(
                     &mut ui,
                     &mut files,
                     None,
+                    held,
                 )?;
             }
             UiAction::NavigateFile(
@@ -1068,7 +1075,7 @@ fn run_session(
                     _ => None,
                 };
                 if let Some(list) = list {
-                    ui.clear_held_modifiers();
+                    let held = ui.take_held_modifiers();
                     choose_file(
                         &mut terminal,
                         &mut guard,
@@ -1076,8 +1083,10 @@ fn run_session(
                         &mut ui,
                         &mut files,
                         Some(list),
+                        held,
                     )?;
                 } else {
+                    files.set_keep_state(picker.as_ref().is_some_and(FilePicker::keeps_state));
                     files.advance(&mut ui, navigation);
                 }
             }
@@ -1671,19 +1680,43 @@ fn choose_file(
     picker: &mut Option<file_picker::FilePicker>,
     ui: &mut Ui<FileSource>,
     files: &mut FileSession,
+    list: Option<ListKind>,
+    mut held: input::HeldModifiers,
+) -> io::Result<()> {
+    let result = choose_file_from(terminal, guard, picker, ui, files, list, &mut held);
+    // A modifier still held when the list closes keeps its layer in the view.
+    ui.restore_held_modifiers(held);
+    result
+}
+
+fn choose_file_from(
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
+    guard: &mut TerminalGuard,
+    picker: &mut Option<file_picker::FilePicker>,
+    ui: &mut Ui<FileSource>,
+    files: &mut FileSession,
     mut list: Option<ListKind>,
+    held: &mut input::HeldModifiers,
 ) -> io::Result<()> {
     loop {
         list = if let Some(kind) = list {
-            match files.pick(terminal, guard, ui, kind)? {
+            match files.pick(terminal, guard, ui, kind, held)? {
                 Selection::Close => return Ok(()),
                 Selection::Files => None,
             }
         } else {
-            match file_picker::browse(terminal, guard, picker, Some(ui), files.is_read_only())? {
+            match file_picker::browse(
+                terminal,
+                guard,
+                picker,
+                Some(ui),
+                files.is_read_only(),
+                held,
+            )? {
                 BrowseOutcome::Close => return Ok(()),
                 BrowseOutcome::History => Some(ListKind::Recent),
                 BrowseOutcome::Open { source, restored } => {
+                    files.set_keep_state(picker.as_ref().is_some_and(FilePicker::keeps_state));
                     match files.open_source(ui, *source) {
                         Ok(()) if restored => ui.notice(restore_offer::RESTORED_NOTICE),
                         Ok(()) => {}

@@ -14,9 +14,150 @@ use crate::terminal::render::{
     ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout, file_prompt_surface,
 };
 
+/// The most mount points that the Unix Drive list offers.
+#[cfg(unix)]
+const MAX_ROOTS: usize = 256;
+
+/// Kernel filesystems that hold no files to inspect.
+#[cfg(unix)]
+const PSEUDO_FILE_SYSTEMS: &[&[u8]] = &[
+    b"autofs",
+    b"binfmt_misc",
+    b"bpf",
+    b"cgroup",
+    b"cgroup2",
+    b"configfs",
+    b"debugfs",
+    b"devfs",
+    b"devpts",
+    b"devtmpfs",
+    b"efivarfs",
+    b"fdescfs",
+    b"fusectl",
+    b"hugetlbfs",
+    b"linprocfs",
+    b"linsysfs",
+    b"mqueue",
+    b"mqueuefs",
+    b"nsfs",
+    b"proc",
+    b"procfs",
+    b"pstore",
+    b"rpc_pipefs",
+    b"securityfs",
+    b"selinuxfs",
+    b"sysfs",
+    b"tracefs",
+];
+
+/// A mount point, its filesystem type, and whether the system hides it.
+#[cfg(unix)]
+type UnixMount = (std::ffi::OsString, std::ffi::OsString, bool);
+
+/// HIEW lists drive letters. A Unix host lists the mount points that hold
+/// files, and `/` when the mount table cannot be read. Nothing is opened.
 #[cfg(unix)]
 fn host_roots() -> io::Result<Vec<PathBuf>> {
-    Ok(vec![PathBuf::from("/")])
+    Ok(unix_roots(platform_mounts().unwrap_or_default()))
+}
+
+#[cfg(unix)]
+fn unix_roots(mounts: Vec<UnixMount>) -> Vec<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut roots: Vec<PathBuf> = mounts
+        .into_iter()
+        .filter(|(path, file_system, hidden)| {
+            !hidden
+                && path.as_bytes().starts_with(b"/")
+                && !PSEUDO_FILE_SYSTEMS.contains(&file_system.as_bytes())
+        })
+        .map(|(path, ..)| PathBuf::from(path))
+        .collect();
+    roots.push(PathBuf::from("/"));
+    roots.sort();
+    roots.dedup();
+    roots.truncate(MAX_ROOTS);
+    roots
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn platform_mounts() -> io::Result<Vec<UnixMount>> {
+    use std::io::Read;
+
+    const MAX_TABLE: u64 = 1024 * 1024;
+    let mut table = Vec::new();
+    std::fs::File::open("/proc/self/mounts")?
+        .take(MAX_TABLE)
+        .read_to_end(&mut table)?;
+    Ok(proc_mounts(&table))
+}
+
+#[cfg(any(target_os = "macos", target_os = "freebsd"))]
+fn platform_mounts() -> io::Result<Vec<UnixMount>> {
+    Ok(hiewbie_unix_device::mounts(MAX_ROOTS * 4)?
+        .into_iter()
+        .map(|mount| (mount.path, mount.file_system, mount.hidden))
+        .collect())
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "freebsd"
+    ))
+))]
+fn platform_mounts() -> io::Result<Vec<UnixMount>> {
+    Ok(Vec::new())
+}
+
+/// Parse `/proc/self/mounts`, whose fields escape space, tab, newline and
+/// backslash as three octal digits.
+#[cfg(any(target_os = "linux", target_os = "android", all(unix, test)))]
+fn proc_mounts(table: &[u8]) -> Vec<UnixMount> {
+    use std::os::unix::ffi::OsStringExt;
+
+    fn field(raw: &[u8]) -> std::ffi::OsString {
+        let mut bytes = Vec::with_capacity(raw.len());
+        let mut index = 0;
+        while index < raw.len() {
+            let escaped = raw
+                .get(index + 1..index + 4)
+                .filter(|digits| {
+                    raw[index] == b'\\' && digits.iter().all(|d| (b'0'..=b'7').contains(d))
+                })
+                .map(|digits| {
+                    digits
+                        .iter()
+                        .fold(0u16, |value, d| value * 8 + u16::from(d - b'0'))
+                })
+                .and_then(|value| u8::try_from(value).ok());
+            if let Some(byte) = escaped {
+                bytes.push(byte);
+                index += 4;
+            } else {
+                bytes.push(raw[index]);
+                index += 1;
+            }
+        }
+        std::ffi::OsString::from_vec(bytes)
+    }
+
+    table
+        .split(|&byte| byte == b'\n')
+        .filter_map(|line| {
+            let mut fields = line
+                .split(|&byte| byte == b' ')
+                .filter(|field| !field.is_empty());
+            let _source = fields.next()?;
+            let path = fields.next()?;
+            let file_system = fields.next()?;
+            Some((field(path), field(file_system), false))
+        })
+        .collect()
 }
 
 #[cfg(windows)]
@@ -72,10 +213,13 @@ pub(super) struct Chooser {
 impl Chooser {
     pub(super) fn host(current: &Path) -> io::Result<Self> {
         let roots = host_roots()?;
+        // The deepest mount that holds the listed directory.
         let selected = roots
             .iter()
-            .position(|root| contains_root(root, current))
-            .unwrap_or(0);
+            .enumerate()
+            .filter(|(_, root)| contains_root(root, current))
+            .max_by_key(|(_, root)| root.components().count())
+            .map_or(0, |(index, _)| index);
         Ok(Self {
             drive_targets: drive_targets(&roots),
             roots,
@@ -161,10 +305,19 @@ impl Chooser {
             return;
         }
         let height = (self.roots.len() as u16 + 4).min(area.height.saturating_sub(2));
+        let longest = self
+            .roots
+            .iter()
+            .map(|root| Line::raw(escaped_native_name(root.as_os_str())).width())
+            .max()
+            .unwrap_or(0);
+        let width = u16::try_from(longest.saturating_add(6))
+            .unwrap_or(u16::MAX)
+            .clamp(26, area.width.saturating_sub(4).max(26));
         let surface = dialog_surface_layout(
             frame,
             area,
-            26,
+            width,
             height,
             Line::raw("Select root").centered(),
             HEADER,
@@ -279,6 +432,58 @@ fn drive_targets(_: &[PathBuf]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_drive_list_offers_mount_points_with_files_and_always_the_root() {
+        let table = b"sysfs /sys sysfs rw 0 0\n\
+/dev/sda1 / ext4 rw 0 0\n\
+proc /proc proc rw 0 0\n\
+/dev/sdb1 /media/usb\\040key vfat rw 0 0\n\
+tmpfs /tmp tmpfs rw 0 0\n\
+server:/x /mnt/back\\134slash nfs4 rw 0 0\n\
+broken\n";
+        let mounts = proc_mounts(table);
+        assert_eq!(mounts.len(), 6);
+        assert_eq!(
+            unix_roots(mounts),
+            [
+                PathBuf::from("/"),
+                PathBuf::from("/media/usb key"),
+                PathBuf::from("/mnt/back\\slash"),
+                PathBuf::from("/tmp"),
+            ]
+        );
+        let hidden = vec![
+            ("/System/Volumes/VM".into(), "apfs".into(), true),
+            ("/Volumes/Data".into(), "apfs".into(), false),
+        ];
+        assert_eq!(
+            unix_roots(hidden),
+            [PathBuf::from("/"), PathBuf::from("/Volumes/Data")]
+        );
+        assert_eq!(unix_roots(Vec::new()), [PathBuf::from("/")]);
+        let many = (0..MAX_ROOTS + 10)
+            .map(|index| (format!("/m{index:04}").into(), "ext4".into(), false))
+            .collect();
+        assert_eq!(unix_roots(many).len(), MAX_ROOTS);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_drive_list_selects_the_deepest_mount_of_the_listing() {
+        let roots = unix_roots(vec![("/Volumes/Data".into(), "apfs".into(), false)]);
+        let selected = roots
+            .iter()
+            .enumerate()
+            .filter(|(_, root)| contains_root(root, Path::new("/Volumes/Data/work")))
+            .max_by_key(|(_, root)| root.components().count())
+            .map(|(index, _)| index);
+        assert_eq!(selected, Some(1));
+        let host = Chooser::host(Path::new("/")).unwrap();
+        assert!(host.roots.contains(&PathBuf::from("/")));
+        assert_eq!(host.roots[host.selected], Path::new("/"));
+    }
 
     #[test]
     fn drive_mask_lists_only_assigned_letters_in_order() {

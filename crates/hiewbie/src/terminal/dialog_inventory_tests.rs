@@ -22,8 +22,7 @@ displayed slots. Ctrl+G is shown when the binding explicitly registers the
 shared Help alias. In each of those states the generator opens Help with Ctrl+G
 and requires every labeled footer function to have a Help row with the same
 availability. Rows marked as Help shortcuts list the modified actions
-exposed by Help while the footer shows its ordinary layer. In Files, the root
-shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
+exposed by Help while the footer shows its ordinary layer. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
 the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
@@ -641,13 +640,7 @@ pub(in crate::terminal) fn record_modified_help(
             keys.insert(chord.clone()),
             "duplicate Help key {chord} in {context}"
         );
-        let label = match (chord.as_str(), binding.label) {
-            ("Alt+F1" | "Alt+F2", "Root" | "Drive") => {
-                assert_eq!(binding.label, if cfg!(windows) { "Drive" } else { "Root" });
-                "Root / Drive"
-            }
-            _ => binding.label,
-        };
+        let label = binding.label;
         let mut shortcut = format!("`{chord}` {label}");
         if !binding.available {
             write!(

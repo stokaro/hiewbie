@@ -1657,3 +1657,219 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         .contains("2 files")
     );
 }
+
+fn history_bar(
+    list: &mut List,
+    files: &FileSession,
+    current: &Path,
+    width: u16,
+    height: u16,
+) -> (String, String) {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal
+        .draw(|frame| list.render(frame, files, current))
+        .unwrap();
+    crate::terminal::file_picker::bar_row(terminal.backend().buffer(), height - 1, width)
+}
+
+/// FK-35: the Ctrl and Alt layers of HIEW 8.63's History bar, measured at
+/// 80x25 and 100x35. DelAll acts only when another file is listed, and a
+/// list opened with Ctrl still held shows the Ctrl layer at once.
+#[test]
+fn fk_35_held_ctrl_and_alt_show_hiew_history_layers_at_80x25_and_100x35() {
+    use crate::terminal::file_picker::bar_slots;
+
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"first");
+    let second = fixture(root.path(), "second.bin", b"second");
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        true,
+        FileStartup::default(),
+    );
+    let ctrl = " 1       2       3       4       5MrkAll 6       7       8DelAll 9      10      ";
+    let alt = " 1       2       3       4       5UnMark 6       7       8       9      10      ";
+    let one_visit = "0-1:07 2-7:37 8-9:07 10-15:37 16-17:07 18-23:37 24-25:07 26-31:37 32-33:07 \
+        34-39:30 40-41:07 42-47:37 48-49:07 50-55:37 56-57:07 58-63:37 64-65:07 66-71:37 \
+        72-73:07 74-79:37";
+    let two_visits = one_visit.replace("58-63:37", "58-63:30");
+    let wide = |text: &str, runs: &str| {
+        let mut slots = bar_slots(text, runs);
+        slots.extend([("".into(), "37".into()), ("".into(), "37".into())]);
+        slots
+    };
+
+    let mut held = HeldModifiers::default();
+    held.hold(KeyModifiers::CONTROL);
+    let mut list = List::new(ListKind::Recent, 0);
+    list.held = held;
+    assert_eq!(
+        history_bar(&mut list, &files, &first, 80, 25),
+        (ctrl.into(), one_visit.into())
+    );
+    let (text, runs) = history_bar(&mut list, &files, &first, 100, 35);
+    assert_eq!(bar_slots(&text, &runs), wide(ctrl, one_visit));
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(
+        history_bar(&mut list, &files, &second, 80, 25),
+        (ctrl.into(), two_visits.clone())
+    );
+    let (text, runs) = history_bar(&mut list, &files, &second, 100, 35);
+    assert_eq!(bar_slots(&text, &runs), wide(ctrl, &two_visits));
+
+    list.held.hold(KeyModifiers::ALT);
+    let alt_runs = "0-1:07 2-7:37 8-9:07 10-15:37 16-17:07 18-23:37 24-25:07 26-31:37 32-33:07 \
+        34-39:30 40-41:07 42-47:37 48-49:07 50-55:37 56-57:07 58-63:37 64-65:07 66-71:37 \
+        72-73:07 74-79:37";
+    assert_eq!(
+        history_bar(&mut list, &files, &second, 80, 25),
+        (alt.into(), alt_runs.into())
+    );
+    let (text, runs) = history_bar(&mut list, &files, &second, 100, 35);
+    assert_eq!(bar_slots(&text, &runs), wide(alt, alt_runs));
+
+    list.held.hold(KeyModifiers::NONE);
+    let (plain, _) = history_bar(&mut list, &files, &second, 80, 25);
+    assert_eq!(
+        plain,
+        " 1Help   2Path   3       4AltPth 5Mark   6       7       8Delete 9Files 10      "
+    );
+}
+
+/// FK-35: Ctrl+F5 marks every file and Alt+F5 removes the marks. Ctrl+F8
+/// asks nothing and deletes every entry but the current file, which keeps
+/// its mark, as in HIEW. The saved History and the files follow.
+#[test]
+fn fk_35_delall_keeps_only_the_current_file_and_its_mark() {
+    let root = tempfile::tempdir().unwrap();
+    let a = fixture(root.path(), "a.bin", b"aaaa");
+    let b = fixture(root.path(), "b.bin", b"bbbb");
+    let c = fixture(root.path(), "c.bin", b"cccc");
+    let state = root.path().join("state").join("visits.json");
+    let mut ui = open(&a, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&a),
+        vec![b.clone(), c.clone()],
+        true,
+        FileStartup::default(),
+    );
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), c);
+    ui.dispatch(Command::Goto(FileOffset::new(2)));
+    let mut list = List::new(ListKind::Recent, 0);
+    let key = |code, modifiers| KeyEvent::new(code, modifiers);
+
+    list.key(&mut files, &c, key(KeyCode::F(5), KeyModifiers::CONTROL));
+    assert!(files.recent.iter().all(|entry| entry.marked));
+    list.key(&mut files, &c, key(KeyCode::F(5), KeyModifiers::ALT));
+    assert!(files.recent.iter().all(|entry| !entry.marked));
+    list.key(&mut files, &c, key(KeyCode::F(5), KeyModifiers::NONE));
+    list.key(&mut files, &c, key(KeyCode::Down, KeyModifiers::NONE));
+    list.key(&mut files, &c, key(KeyCode::F(5), KeyModifiers::NONE));
+    assert_eq!(files.recent.iter().filter(|entry| entry.marked).count(), 2);
+
+    assert!(matches!(
+        list.key(&mut files, &c, key(KeyCode::F(8), KeyModifiers::CONTROL)),
+        ListAction::Continue
+    ));
+    assert!(list.alternate.is_none() && list.error.is_none());
+    assert_eq!(list.selected, 0);
+    assert_eq!(files.recent.len(), 1);
+    assert_eq!(files.recent[0].path, c);
+    assert!(files.recent[0].marked);
+    assert!(matches!(
+        modal_keys::action(
+            &list.bindings(&files, &c),
+            key(KeyCode::F(8), KeyModifiers::CONTROL)
+        ),
+        Some(Err("History has no other files"))
+    ));
+
+    files.update(&ui);
+    files.save_state(&ui, &state).unwrap();
+    let saved = crate::settings::state::read(&state).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].path, c);
+    assert_eq!(saved[0].offset, 2);
+    assert!(saved[0].marked);
+    assert_eq!(files.arguments.len(), 3);
+    for (path, bytes) in [(&a, b"aaaa"), (&b, b"bbbb"), (&c, b"cccc")] {
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}
+
+/// FK-30: with Files Ctrl+F9 on, a file from Files or Ctrl+F12 opens in the
+/// mode and at the offset of the file it replaces, or at its start when the
+/// offset lies past its end. History keeps each file's own place, and with
+/// Ctrl+F9 off a new file opens in Text at its start, as in HIEW.
+#[test]
+fn fk_30_sta_keeps_mode_and_offset_for_files_and_arguments_but_not_history() {
+    let root = tempfile::tempdir().unwrap();
+    let fixture_file = fixture(root.path(), "fixture.bin", &[1; 1024]);
+    let other = fixture(root.path(), "other.bin", &[2; 768]);
+    let short = fixture(root.path(), "short.bin", &[3; 256]);
+    let late = fixture(root.path(), "late.bin", &[4; 1024]);
+    let mut ui = open(&fixture_file, true);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&fixture_file),
+        vec![other.clone(), short.clone()],
+        true,
+        FileStartup::default(),
+    );
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(0x200)));
+
+    files.set_keep_state(true);
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), other);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+
+    ui.dispatch(Command::Goto(FileOffset::new(0x80)));
+    files
+        .open_source(&mut ui, FileSource::open(&short).unwrap())
+        .unwrap();
+    assert_eq!(active_path(&ui), short);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x80));
+
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x40)));
+    files
+        .select_path(&mut ui, &fixture_file, true, None)
+        .unwrap();
+    assert_eq!(active_path(&ui), fixture_file);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+
+    ui.dispatch(Command::Goto(FileOffset::new(0x3F0)));
+    files
+        .open_source(&mut ui, FileSource::open(&short).unwrap())
+        .unwrap();
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    files.set_keep_state(false);
+    ui.dispatch(Command::Goto(FileOffset::new(0x10)));
+    files
+        .open_source(&mut ui, FileSource::open(&late).unwrap())
+        .unwrap();
+    assert_eq!(active_path(&ui), late);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    for (path, byte, length) in [
+        (&fixture_file, 1, 1024),
+        (&other, 2, 768),
+        (&short, 3, 256),
+        (&late, 4, 1024),
+    ] {
+        assert_eq!(fs::read(path).unwrap(), vec![byte; length]);
+    }
+}

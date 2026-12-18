@@ -13,8 +13,7 @@ displayed slots. Ctrl+G is shown when the binding explicitly registers the
 shared Help alias. In each of those states the generator opens Help with Ctrl+G
 and requires every labeled footer function to have a Help row with the same
 availability. Rows marked as Help shortcuts list the modified actions
-exposed by Help while the footer shows its ordinary layer. In Files, the root
-shortcut uses Root on Unix and Drive on Windows. In the top-level DOS
+exposed by Help while the footer shows its ordinary layer. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
 the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
@@ -86,8 +85,8 @@ The labels remain visible in those measured states.
 | Crypt preview | H14 | `F1` / `Ctrl+G` Help<br>`F9` Export |
 | Crypt export path | H14 | `F1` / `Ctrl+G` Help |
 | Files at startup | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis **Unavailable** (Open a file before using History)<br>`F10` Filter<br>`F12` **Unlabeled** |
-| Files Help shortcuts with empty path slots | H15 | `Alt+F4` ReRead<br>`Alt+F1` Root / Drive<br>`Alt+F2` Root / Drive<br>`Alt+F3` Device<br>`Ctrl+F1` Store1<br>`Ctrl+F2` Path1 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store2<br>`Ctrl+F4` Path2 **Unavailable** (This path slot is empty)<br>`Ctrl+F5` Store3<br>`Ctrl+F6` Path3 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store4<br>`Ctrl+F8` Path4 **Unavailable** (This path slot is empty) |
-| Files Help shortcuts with a stored path | H15 | `Alt+F4` ReRead<br>`Alt+F1` Root / Drive<br>`Alt+F2` Root / Drive<br>`Alt+F3` Device<br>`Ctrl+F1` Store1<br>`Ctrl+F2` Path1 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store2<br>`Ctrl+F4` Path2<br>`Ctrl+F5` Store3<br>`Ctrl+F6` Path3 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store4<br>`Ctrl+F8` Path4 **Unavailable** (This path slot is empty) |
+| Files Help shortcuts with empty path slots | H15 | `Alt+F1` Drive<br>`Alt+F2` Drive<br>`Alt+F3` Device<br>`Alt+F4` ReRead<br>`Alt+F6` SizeKb<br>`Ctrl+F1` Store<br>`Ctrl+F2` recal0 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store<br>`Ctrl+F4` recal1 **Unavailable** (This path slot is empty)<br>`Ctrl+F5` Store<br>`Ctrl+F6` recal2 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store<br>`Ctrl+F8` recal3 **Unavailable** (This path slot is empty)<br>`Ctrl+F9` StaOn<br>`Ctrl+F10` Home |
+| Files Help shortcuts with a stored path | H15 | `Alt+F1` Drive<br>`Alt+F2` Drive<br>`Alt+F3` Device<br>`Alt+F4` ReRead<br>`Alt+F6` SizeKb<br>`Ctrl+F1` Store<br>`Ctrl+F2` recal0 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store<br>`Ctrl+F4` recal1<br>`Ctrl+F5` Store<br>`Ctrl+F6` recal2 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store<br>`Ctrl+F8` recal3 **Unavailable** (This path slot is empty)<br>`Ctrl+F9` StaOn<br>`Ctrl+F10` Home |
 | Files from an open document | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis<br>`F10` Filter<br>`F12` **Unlabeled** |
 | File information | H15 | No shared binding table |
 | Device path entry | H10, H15 | `F1` / `Ctrl+G` Help<br>`F3` Write |
@@ -95,9 +94,9 @@ The labels remain visible in those measured states.
 | Read-only device path entry | H10, H15 | `F1` / `Ctrl+G` Help<br>`F3` Write **Unavailable** (This session is read-only) |
 | Filename mask | H10, H15 | `F1` / `Ctrl+G` Help |
 | Filename mask history | H10, H15 | Empty binding table |
-| File History Help shortcuts with one visit | H15 | `Ctrl+F5` MrkAll<br>`Alt+F5` UnMark<br>`Ctrl+F8` Clear **Unavailable** (History has no other files) |
+| File History Help shortcuts with one visit | H15 | `Ctrl+F5` MrkAll<br>`Alt+F5` UnMark<br>`Ctrl+F8` DelAll **Unavailable** (History has no other files) |
 | File History on the current file | H15 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F4` AltPth<br>`F5` Mark<br>`F8` Delete **Unavailable** (The current file stays in History)<br>`F9` Files |
-| File History Help shortcuts with two visits | H15 | `Ctrl+F5` MrkAll<br>`Alt+F5` UnMark<br>`Ctrl+F8` Clear |
+| File History Help shortcuts with two visits | H15 | `Ctrl+F5` MrkAll<br>`Alt+F5` UnMark<br>`Ctrl+F8` DelAll |
 | File History on another file | H15 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F4` AltPth<br>`F5` Mark<br>`F8` Delete<br>`F9` Files |
 | Open alternate path | H10, H15 | `F1` / `Ctrl+G` Help |
 | Argument file list | H15 | No shared binding table |

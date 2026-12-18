@@ -463,18 +463,33 @@ block is complete.
 
 ### FK-30
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Files, hold Ctrl or Alt. HIEW shows the Ctrl layer (`Store`,
-`recal0` to `recal3`, `StaOn`, `Home`) and the Alt layer (`Drive`, `Device`,
-`ReRead`, `SizeKb`). Hiewbie keeps the plain footer and lists its path slots
-and drive keys in Help. The slots act on the same keys; only the footer
-differs.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW
+([`fk_30_held_ctrl_and_alt_show_hiew_files_layers_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/file_picker/tests.rs),
+[`fk_30_store_recall_and_home_open_directories_at_the_first_row`](../crates/hiewbie/src/terminal/file_picker/tests.rs),
+[`fk_30_sta_keeps_mode_and_offset_for_files_and_arguments_but_not_history`](../crates/hiewbie/src/terminal/file_history/tests.rs)).
+In Files, hold Ctrl or Alt. HIEW shows the Ctrl layer (`Store`, `recal0` to
+`recal3`, `StaOn`, `Home`) and the Alt layer (`Drive`, `Device`, `ReRead`,
+`SizeKb`); Shift shows an empty bar. The proposal kept the plain footer and
+listed the slots in Help. A recall slot is gray until its Store. A recall and
+Ctrl+F10 `Home` open the directory at its first row; `Home` is the working
+directory at start-up. Ctrl+F9 changes the label to `StaOff`. While it is on,
+a file opened from Files or with Ctrl+F11 and Ctrl+F12 starts in the mode, at
+the offset and with the top row of the file it replaces, or at offset 0 in
+that mode when the offset is past its end. History keeps each file's own
+place. Unix and macOS have no drive letters, so `Drive` lists `/` and the
+mounted filesystems from the mount table without opening a device.
 
 ### FK-31
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Files, press Alt+F6. HIEW shows the sizes in kilobytes, such
-as `1,468 K`. Hiewbie has no binding for the key and keeps bytes. HIEW also
-labels Ctrl+F9 `StaOn` and Ctrl+F10 `Home`; neither changed the window in the
-sweep, and hiewbie has no binding for them.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW
+([`fk_31_alt_f6_shows_sizes_in_hiew_units_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/file_picker/tests.rs),
+[`fk_31_sizes_in_units_match_the_measured_hiew_strings`](../crates/hiewbie/src/terminal/file_picker/tests.rs)).
+In Files, press Alt+F6. HIEW shows the sizes in K below 1 M and then in M, G
+and T, with three digits after the comma cut rather than rounded, such as
+`1,468 K`. The label stays `SizeKb` and the next press shows bytes. A size
+that does not fit in 32 bits uses units in either setting. The proposal had
+no binding and kept bytes. Ctrl+F9 `StaOn` and Ctrl+F10 `Home` are described
+in [FK-30](#fk-30).
 
 ### FK-32
 
@@ -483,9 +498,12 @@ sweep, and hiewbie has no binding for them.
 
 ### FK-33
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Press F9 in a directory with a long name. Both Files windows are
-at 3,13 53×19. HIEW fills the caption with the end of the directory name.
-Hiewbie shows only its last 26 characters.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW
+([`fk_33_a_long_directory_caption_shows_its_end_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/file_picker/tests.rs)).
+Press F9 in a directory with a long name. Both Files windows are at 3,13
+53×19. HIEW fills the caption with the end of the directory name and keeps
+one border cell on each side; a name that fits is centered. The proposal
+showed only the last 26 characters.
 
 ### FK-34
 
@@ -496,9 +514,15 @@ the HIEW order is not known.
 
 ### FK-35
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In History, hold Ctrl or Alt. HIEW shows `MrkAll` and `DelAll` on
-the Ctrl layer and `UnMark` on the Alt layer. Hiewbie keeps the plain footer
-and lists the same actions in Help.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW
+([`fk_35_held_ctrl_and_alt_show_hiew_history_layers_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/file_history/tests.rs),
+[`fk_35_delall_keeps_only_the_current_file_and_its_mark`](../crates/hiewbie/src/terminal/file_history/tests.rs)).
+In History, hold Ctrl or Alt. HIEW shows `MrkAll` and `DelAll` on the Ctrl
+layer and `UnMark` on the Alt layer, also when History opens with Ctrl still
+held. `DelAll` is gray with one entry. Ctrl+F5 marks every entry, the current
+one included. Ctrl+F8 asks nothing, deletes every entry except the current
+file and keeps its mark. The proposal kept the plain footer and unmarked the
+current file.
 
 ### FK-36
 

@@ -1433,8 +1433,8 @@ def stored_file_paths(binary: Path, directory: Path, *, record: bool = False) ->
         session.resize(WIDTH, HEIGHT)
         session.send(F9, "Reopen Files in the same process", expect_output=b"two-only.bin")
         session.send(CTRL_G, "Open Files Help without a function key", expect_output=b"[FileList]")
-        session.send(HOME + DOWN * 14, "Select the first recall command in Files Help")
-        session.expect_current_frame(b"Path1", "Files Help did not show the first recall command")
+        session.send(HOME + DOWN * 15, "Select the first recall command in Files Help")
+        session.expect_current_frame(b"recal0", "Files Help did not show the first recall command")
         session.send(b" ", "Recall the first slot through Files Help")
         session.expect_current_frame(b"one-only.bin", "Help did not restore the first stored path")
         session.send(ESC, "Cancel Files again")
@@ -1540,7 +1540,7 @@ def file_panel_commands(binary: Path, directory: Path) -> None:
         session.send(F9, "Open the file list", expect_output=b">UP---DIR<")
         session.send(F1, "Open Files Help", expect_output=b"[FileList]")
         (directory / "arrived.bin").write_bytes(b"new listing")
-        session.send(DOWN * 9 + b" ", "Run ReRead without Alt+F4", expect_output=b"arrived.bin")
+        session.send(DOWN * 12 + b" ", "Run ReRead without Alt+F4", expect_output=b"arrived.bin")
         session.send(F1, "Reopen Files Help", expect_output=b"[FileList]")
         session.send(DOWN * 7 + b" ", "Open History from Help", expect_output=b"Mode  Offset")
         session.send(F1, "Open History Help", expect_output=b"[HistoryFiles]")
@@ -7141,6 +7141,90 @@ def kitty_modal_modifiers(binary: Path, directory: Path) -> None:
         session.finish(check_shell=True)
 
 
+def kitty_files_history_layers(binary: Path, directory: Path) -> None:
+    """Hold Ctrl, Alt and Shift in Files and History, which show HIEW's layers."""
+    path, mtime_ns = fixture(directory)
+    other = directory / "other.bin"
+    other_bytes = bytes(range(256)) * 3
+    other.write_bytes(other_bytes)
+    other_mtime = other.stat().st_mtime_ns
+    ctrl, ctrl_up = b"\x1b[57442u", b"\x1b[57442;5:3u"
+    alt, alt_up = b"\x1b[57443u", b"\x1b[57443;3:3u"
+    shift, shift_up = b"\x1b[57441u", b"\x1b[57441;2:3u"
+    with PtySession(binary, path, "Held layers in Files and History", kitty_keyboard=True) as session:
+        def bar(text: str, failure: str) -> tuple[str, ...]:
+            return session.wait_until(lambda rows, _: text in rows[-1], failure)[0]
+
+        def hold(press: bytes, name: str, layer: str) -> None:
+            session.send(press, f"Hold {name}", require_output=False)
+            bar(layer, f"{name} did not show the HIEW layer")
+
+        session.send(F5 + b"2A0\r", "Go to offset 2A0 in Hex")
+        session.send(F9, "Open Files", expect_output=b">UP---DIR<")
+        session.send(F3, "Sort Files by name", require_output=False)
+        hold(ctrl, "Ctrl in Files",
+             " 1Store  2recal0 3Store  4recal1 5Store  6recal2 7Store  8recal3 9StaOn 10Home  ")
+        session.send(b"\x1b[20;5~", "Keep the mode and offset with Ctrl+F9", require_output=False)
+        bar(" 9StaOff10Home", "Ctrl+F9 did not name the next action StaOff")
+        session.send(ctrl_up, "Release Ctrl in Files", require_output=False)
+        bar(" 1Help", "Files did not return to its plain layer after Ctrl")
+        hold(alt, "Alt in Files",
+             " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7       8       9      10      ")
+        session.send(b"\x1b[17;3~", "Show sizes in K with Alt+F6", require_output=False)
+        session.wait_until(
+            lambda rows, _: any("1,000 K│" in row for row in rows)
+            and any("0,750 K│" in row for row in rows),
+            "Alt+F6 did not show the sizes in K")
+        session.send(alt_up, "Release Alt in Files", require_output=False)
+        bar(" 1Help", "Files did not return to its plain layer after Alt")
+        session.send(shift, "Hold Shift in Files", require_output=False)
+        session.wait_until(
+            lambda rows, _: not any(label in rows[-1] for label in ("Help", "Store", "Drive")),
+            "Files did not show a blank Shift layer")
+        session.send(shift_up, "Release Shift in Files", require_output=False)
+        bar(" 1Help", "Files did not return to its plain layer after Shift")
+
+        session.send(HOME + DOWN + b"\r", "Open other.bin with the kept state")
+        session.wait_until(
+            lambda rows, _: "other.bin" in rows[0] and "000002A0" in rows[0]
+            and any("000002A0" in row for row in rows[1:-1]),
+            "Files did not keep Hex at 2A0 for the next file")
+
+        ctrl_layer = " 1       2       3       4       5MrkAll 6       7       8DelAll 9      10      "
+        session.send(ctrl, "Hold Ctrl in the view", require_output=False)
+        session.send(b"\x1b[127;5u", "Open History with Ctrl+Backspace", expect_output=b"Mode  Offset")
+        bar(ctrl_layer, "History opened with Ctrl held did not show its Ctrl layer")
+        session.send(ctrl_up, "Release Ctrl in History", require_output=False)
+        bar(" 1Help", "History did not return to its plain layer after Ctrl")
+        session.send(F2, "Show the file names in History")
+        session.wait_until(lambda rows, _: any(FIXTURE_NAME in row for row in rows),
+                           "History did not list the first file")
+        hold(ctrl, "Ctrl in History", ctrl_layer)
+        session.send(b"\x1b[15;5~", "Mark every file with Ctrl+F5", require_output=False)
+        session.wait_until(lambda rows, _: sum("•" in row for row in rows) == 2,
+                           "Ctrl+F5 did not mark both files")
+        session.send(b"\x1b[19;5~", "Delete the other entries with Ctrl+F8", require_output=False)
+        session.wait_until(
+            lambda rows, _: not any(FIXTURE_NAME in row for row in rows)
+            and any("•" in row and "other.bin" in row for row in rows),
+            "Ctrl+F8 did not keep only the current file and its mark")
+        session.send(ctrl_up, "Release Ctrl in History", require_output=False)
+        bar(" 1Help", "History did not return to its plain layer after Ctrl")
+        hold(alt, "Alt in History",
+             " 1       2       3       4       5UnMark 6       7       8       9      10      ")
+        session.send(b"\x1b[15;3~", "Remove the marks with Alt+F5", require_output=False)
+        session.wait_until(lambda rows, _: not any("•" in row for row in rows),
+                           "Alt+F5 did not remove the mark")
+        session.send(alt_up, "Release Alt in History", require_output=False)
+        bar(" 1Help", "History did not return to its plain layer after Alt")
+        session.send(KITTY_ESC, "Close History")
+        session.send(F10, "Exit without changing either file", expect_exit=True)
+        session.finish()
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+        if other.read_bytes() != other_bytes or other.stat().st_mtime_ns != other_mtime:
+            session.fail("Files or History changed the other file")
+
+
 def kitty_modified_dialog_escape(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
@@ -7514,7 +7598,7 @@ def prompt_fields(binary: Path, directory: Path) -> None:
             session.fail("Canceling the recalled filename mask changed the file list")
 
         session.send(CTRL_G, "Open Files Help without a function key", expect_output=b"[FileList]")
-        session.send(DOWN * 12 + b" ", "Open the device path from its Files Help row", expect_output=b"Open Device")
+        session.send(DOWN * 11 + b" ", "Open the device path from its Files Help row", expect_output=b"Open Device")
         session.send(paste(b"draft-device") + LEFT, "Place the device path caret inside the draft")
         device_draft = capture()
         session.send(CTRL_G, "Open device path Help without a function key", expect_output=b"[Device path]")
@@ -11284,6 +11368,8 @@ def main() -> int:
             kitty_modifier_help(binary, root / "kitty-modifiers")
             kitty_modal_modifiers(binary, root / "kitty-modal-modifiers")
             print("PASS: Ctrl and Shift in five dialogs, release, focus, Help, one save and next shell command")
+            kitty_files_history_layers(binary, root / "kitty-files-history-layers")
+            print("PASS: held Ctrl, Alt and Shift show HIEW's Files and History layers and run their commands")
             print("PASS: Kitty PTY modifier edges, license, focus reset, and protocol restoration")
             overwrite_nibbles(binary, root / "overwrite-nibbles")
             xor_edit_patterns(binary, root / "xor-edit-patterns")
