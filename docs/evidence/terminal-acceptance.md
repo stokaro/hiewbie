@@ -247,8 +247,9 @@ Terminal.app, iTerm2 and a Linux terminal are not recorded.
 
 ## Not covered
 
-- Nothing was measured with a physical keyboard. System Events and `SendInput` put keys
-  into the system below the application; Kitty generates its own.
+- The CI replays use no physical keyboard. System Events and `SendInput` put keys
+  into the system below the application; Kitty generates its own. Physical keys
+  are recorded separately for Terminal.app, iTerm2 and Windows Terminal above.
 - AppleScript gives neither colors nor the place of the cursor, so the PTY scenarios check
   these.
 - Each application has one version per system. The runner image decides about
