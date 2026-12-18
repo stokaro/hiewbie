@@ -25,6 +25,7 @@ use super::render::{
     FOCUSED_ROW, HEADER, dialog_surface_layout, dialog_surface_with_tinted_shadow,
     render_compact_alert, render_full_function_bar,
 };
+use super::restore_offer::{RESTORED_NOTICE, ReservedPath};
 use super::text_encoding::EncodingSelection;
 use super::text_view::TextViewport;
 use super::{
@@ -38,6 +39,8 @@ const ERROR: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 #[derive(Debug)]
 enum OpenError {
     Missing(String),
+    /// The path is empty because an interrupted save reserved its original.
+    Reserved(Box<ReservedPath>),
     Other(String),
 }
 
@@ -45,8 +48,17 @@ impl OpenError {
     fn message(self) -> String {
         match self {
             Self::Missing(message) | Self::Other(message) => message,
+            Self::Reserved(reserved) => reserved.kept(),
         }
     }
+}
+
+const EDITS_BLOCK_SWITCH: &str =
+    "Save or discard the current edits before reopening or switching files";
+
+/// Why the session cannot leave the current document now.
+pub(super) fn switch_refusal(ui: &Ui<FileSource>) -> Option<&'static str> {
+    (ui.editor.is_editing() || ui.editor.document().is_dirty()).then_some(EDITS_BLOCK_SWITCH)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -350,6 +362,9 @@ impl FileSession {
         argument: Option<usize>,
     ) -> Result<(), OpenError> {
         let source = FileSource::open(path).map_err(|error| {
+            if let Some(reserved) = ReservedPath::after_open_error(path, &error) {
+                return OpenError::Reserved(Box::new(reserved));
+            }
             let name = escaped_native_name(path.file_name().unwrap_or(path.as_os_str()));
             let message = format!("Cannot open {name}. {error}");
             match error.kind() {
@@ -397,10 +412,8 @@ impl FileSession {
         argument: Option<usize>,
         restore_visit: bool,
     ) -> Result<(), String> {
-        if ui.editor.is_editing() || ui.editor.document().is_dirty() {
-            return Err(
-                "Save or discard the current edits before reopening or switching files".into(),
-            );
+        if let Some(refusal) = switch_refusal(ui) {
+            return Err(refusal.into());
         }
         let path = source.path().to_path_buf();
         let is_device = source.device_capabilities().is_some();
@@ -677,22 +690,96 @@ impl FileSession {
                     _ => {}
                 }
             };
-            match action {
-                ListAction::Continue => {}
+            let (path, argument, alternate) = match action {
+                ListAction::Continue => continue,
                 ListAction::Close => return Ok(Selection::Close),
                 ListAction::Files => return Ok(Selection::Files),
-                ListAction::OpenAlternate(path) => match self.open_path(ui, &path, true, None) {
-                    Ok(()) => return Ok(Selection::Close),
-                    Err(error) => dialog.report_open_error(error),
+                ListAction::OpenAlternate(path) => (path, None, true),
+                ListAction::Open(index) => (
+                    self.row_path(kind, index).to_path_buf(),
+                    (kind == ListKind::Arguments).then_some(index),
+                    false,
+                ),
+            };
+            let opened = self.open_listed(
+                ui,
+                &mut dialog,
+                &path,
+                argument,
+                alternate,
+                |files, ui, dialog, reserved| {
+                    reserved.ask(terminal, guard, |frame| {
+                        ui.render(frame);
+                        dialog.render(frame, files, &current);
+                    })
                 },
-                ListAction::Open(index) => {
-                    let path = self.row_path(kind, index).to_path_buf();
-                    let argument = (kind == ListKind::Arguments).then_some(index);
-                    match self.select_path(ui, &path, true, argument) {
-                        Ok(()) => return Ok(Selection::Close),
-                        Err(error) => dialog.report_open_error(error),
-                    }
-                }
+            )?;
+            if opened {
+                return Ok(Selection::Close);
+            }
+        }
+    }
+
+    /// Open `path` chosen in the list. When History chooses a path that an
+    /// interrupted save left empty, `ask` shows the Recovery offer over the
+    /// list. `true` means the path is open and the list closes.
+    fn open_listed(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        dialog: &mut List,
+        path: &Path,
+        argument: Option<usize>,
+        alternate: bool,
+        ask: impl FnOnce(&Self, &mut Ui<FileSource>, &mut List, &ReservedPath) -> io::Result<bool>,
+    ) -> io::Result<bool> {
+        let opened = if alternate {
+            self.open_path(ui, path, true, None)
+        } else {
+            self.select_path(ui, path, true, argument)
+        };
+        let reserved = match opened {
+            Ok(()) => return Ok(true),
+            Err(OpenError::Reserved(reserved)) if dialog.kind == ListKind::Recent => reserved,
+            Err(error) => {
+                dialog.report_open_error(error);
+                return Ok(false);
+            }
+        };
+        // Y would leave the current document, so refuse before moving
+        // anything, as opening an existing file would.
+        if let Some(refusal) = switch_refusal(ui) {
+            dialog.error = Some(ListAlert::Message(refusal.into()));
+            return Ok(false);
+        }
+        let accepted = ask(self, ui, dialog, &reserved)?;
+        Ok(self.answer_offer(ui, dialog, &reserved, argument, accepted))
+    }
+
+    /// Declined, the list reports where the original is. Accepted, the
+    /// original moves back and opens with the restore notice.
+    fn answer_offer(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        dialog: &mut List,
+        reserved: &ReservedPath,
+        argument: Option<usize>,
+        accepted: bool,
+    ) -> bool {
+        if !accepted {
+            dialog.error = Some(ListAlert::Message(reserved.kept()));
+            return false;
+        }
+        let opened = reserved
+            .restore()
+            .and_then(|source| self.switch(ui, source, true, argument, argument.is_none()));
+        match opened {
+            Ok(()) => {
+                ui.notice(RESTORED_NOTICE);
+                true
+            }
+            Err(message) => {
+                dialog.error = Some(ListAlert::Message(escaped_text(&message)));
+                false
             }
         }
     }
@@ -1071,6 +1158,10 @@ fn history_row(entry: &Visit, full_path: bool) -> String {
 #[cfg(test)]
 #[path = "file_history/tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "file_history/restore_tests.rs"]
+mod restore_tests;
 
 #[cfg(test)]
 pub(super) use tests::record_inventory;

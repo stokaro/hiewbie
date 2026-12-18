@@ -331,8 +331,11 @@ fn run_session(
         }
         None => match file_picker::browse(&mut terminal, &mut guard, &mut picker, None, read_only)?
         {
-            BrowseOutcome::Open(source) => {
+            BrowseOutcome::Open { source, restored } => {
                 let mut ui = ui_for_picked_file(*source, read_only);
+                if restored {
+                    ui.notice(restore_offer::RESTORED_NOTICE);
+                }
                 let mut startup = FileStartup::default();
                 startup.apply_profile(&settings.profile);
                 startup
@@ -1679,9 +1682,11 @@ fn choose_file(
             match file_picker::browse(terminal, guard, picker, Some(ui), files.is_read_only())? {
                 BrowseOutcome::Close => return Ok(()),
                 BrowseOutcome::History => Some(ListKind::Recent),
-                BrowseOutcome::Open(source) => {
-                    if let Err(error) = files.open_source(ui, *source) {
-                        ui.notice(error);
+                BrowseOutcome::Open { source, restored } => {
+                    match files.open_source(ui, *source) {
+                        Ok(()) if restored => ui.notice(restore_offer::RESTORED_NOTICE),
+                        Ok(()) => {}
+                        Err(error) => ui.notice(error),
                     }
                     return Ok(());
                 }
