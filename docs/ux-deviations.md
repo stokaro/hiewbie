@@ -582,7 +582,9 @@ and the title.
 
 ### FK-43
 
-**Pending.** Open Search in Hex and type `Line 05` while the caret is in the
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW once more
+captures settle the rule; [#920](https://github.com/stokaro/hiewbie/issues/920)
+tracks the change. Open Search in Hex and type `Line 05` while the caret is in the
 Hex field. HIEW moves the typed text to the ASCII field, switches the title
 to `noCase`, puts the caret at the end of the ASCII text (20,11) and finds
 the text on Enter. Hiewbie keeps `Li ne 05` in the Hex field and Enter
@@ -602,7 +604,10 @@ cell in both.
 
 ### FK-45
 
-**Pending.** In Text, press F8. Both open the table chooser with the same
+**Approved by the owner on 2026-12-18** for `Native` and `Detect` in slots 2
+and 7 and for the notice on F4 and F6. **Declined** for `CodePg` and Help:
+hiewbie will keep `CodePg` unavailable on a table from the translation file
+and open Help at 10,6 68×6, as HIEW does. In Text, press F8. Both open the table chooser with the same
 tables from the same translation file, and F9 opens the same byte chart.
 HIEW leaves slots 2 and 7 blank; hiewbie labels them `Native` (2,4 72×20,
 the native encodings) and `Detect` (8,6 68×8). F4 and F6 are unavailable in
