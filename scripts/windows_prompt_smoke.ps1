@@ -960,7 +960,7 @@ try {
             Send-VtFixture 4 ($esc + '[200~' + [char]13 + $esc + '[20~' + $esc + '[201~' +
                 $esc + '[F')
             # End scrolls Help so we can wait until the terminal has handled the paste.
-            Expect-Screen 'F2 or I there shows file information'
+            Expect-Screen 'License panel; F2 or I: file information'
             Assert-Unchanged
             Send-Key Escape 27
             Expect-Screen 'A1 42 43' '[HexEdit]'

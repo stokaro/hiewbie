@@ -935,7 +935,7 @@ const INFORMATION: Entry = key(
 );
 const MODIFIER_FALLBACKS: &[Entry] = &[
     key("Tab", "Browse the Shift, Ctrl, and Alt function keys"),
-    key("I", "License panel; F2 or I there shows file information"),
+    key("I", "License panel; F2 or I: file information"),
 ];
 const REPEAT: Entry = key("Ctrl-Enter", "Repeat the last search");
 const COMMENT: Entry = key("Semicolon", "Add or edit a comment at the current byte");
