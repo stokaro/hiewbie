@@ -287,13 +287,13 @@ fn truncation_requires_confirmation_and_preserves_a_reversible_transaction() {
             view.dispatch(Command::Goto(FileOffset::new(at)));
             key(&mut view, KeyCode::F(3));
             key(&mut view, KeyCode::F(10));
-            assert!(screen(&mut view, 80, 25).contains("Shorten"));
+            assert!(screen(&mut view, 80, 25).contains("Truncate file"));
             key(&mut view, KeyCode::Esc);
             assert_eq!(view.editor.cursor().get(), at);
             assert!(!view.editor.document().is_dirty());
             assert_eq!(bytes(&mut view), data);
             key(&mut view, KeyCode::F(10));
-            key(&mut view, KeyCode::Enter);
+            key(&mut view, KeyCode::Char('y'));
             assert_eq!(bytes(&mut view), &data[..at as usize]);
             assert!(view.editor.document().is_dirty());
             control(&mut view, KeyCode::Char('z'));

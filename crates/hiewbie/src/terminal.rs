@@ -608,6 +608,14 @@ fn run_session(
                     ui.complete_save_staging(&mut save, result);
                 }
                 Progress::Block(..) | Progress::BlockIndex(..) => match result {
+                    Ok(()) if export.as_ref().is_some_and(BlockExport::is_clipboard) => {
+                        let copied = export
+                            .take()
+                            .ok_or(SaveError::Unsupported("no staged block export"))
+                            .and_then(|job| job.take_text(ui.editor.document()))
+                            .and_then(|text| Ok(crate::clipboard::write(&text)?));
+                        ui.report_block_copy(copied);
+                    }
                     Ok(()) => ui.save_display = Some(SaveDisplay::Finishing(FileWrite::Block)),
                     Err(error) => {
                         export = None;
@@ -1163,6 +1171,15 @@ fn run_session(
                     FilePreparation::BlockExport,
                     None,
                     || {
+                        if request.clipboard {
+                            return BlockExport::begin_clipboard(
+                                ui.editor.document(),
+                                request.range,
+                                request.format,
+                                crate::clipboard::MAX_TEXT_BYTES as u64,
+                            )
+                            .map(Some);
+                        }
                         if request.resource {
                             return BlockExport::begin_range_copy(
                                 ui.editor.document(),
@@ -1908,19 +1925,20 @@ struct HeaderFieldPrompt {
 
 impl InputDialog {
     fn functions(&self) -> &'static [modal_keys::Binding<()>] {
-        if self.history.is_some() {
+        // HIEW 8.63 leaves every slot of its untitled Insert count blank.
+        if self.history.is_some() || self.kind == PromptKind::Insert {
             &[]
         } else {
             modal_keys::HELP_KEYS
         }
     }
 
-    fn help_topic(&self) -> HelpTopic {
+    fn help_topic(&self) -> Option<HelpTopic> {
         match self.kind {
-            PromptKind::Goto => HelpTopic::GotoInput,
-            PromptKind::RawBase => HelpTopic::RawBaseInput,
-            PromptKind::Insert => HelpTopic::InsertInput,
-            PromptKind::HeaderField => HelpTopic::HeaderFieldInput,
+            PromptKind::Goto => Some(HelpTopic::GotoInput),
+            PromptKind::RawBase => Some(HelpTopic::RawBaseInput),
+            PromptKind::Insert => None,
+            PromptKind::HeaderField => Some(HelpTopic::HeaderFieldInput),
         }
     }
 
@@ -1959,11 +1977,10 @@ struct ModePicker {
     pointer: mouse::ListPointer,
 }
 
+/// HIEW 8.63's one-line Yes or No question before a structural edit.
 struct ResizeConfirmation {
     command: Command,
-    title: &'static str,
-    detail: String,
-    help: Option<Help>,
+    message: String,
 }
 
 struct BlockTransferConfirmation {
@@ -2030,7 +2047,6 @@ enum Dialog {
 impl Dialog {
     fn confirmation_help(&mut self) -> Option<(HelpTopic, &mut Option<Help>)> {
         match self {
-            Self::Resize(confirmation) => Some((HelpTopic::Resize, &mut confirmation.help)),
             Self::BlockTransfer(confirmation) => {
                 Some((HelpTopic::BlockTransfer, &mut confirmation.help))
             }
@@ -2691,9 +2707,7 @@ impl<S: ByteSource> Ui<S> {
     fn confirm_truncate(&mut self) -> UiAction {
         self.dialog = Some(Dialog::Resize(ResizeConfirmation {
             command: Command::Truncate,
-            title: " Trunc ",
-            detail: format!("Shorten to {:X}h bytes?", self.editor.cursor().get()),
-            help: None,
+            message: "Truncate file".into(),
         }));
         UiAction::Continue
     }
@@ -2701,20 +2715,14 @@ impl<S: ByteSource> Ui<S> {
     fn confirm_delete_block(&mut self) -> UiAction {
         if self.editor.is_read_only() {
             self.notice("The document is open read-only");
-        } else if let Some(block) = self
+        } else if self
             .editor
             .block_selection()
-            .filter(|block| !block.is_marking)
+            .is_some_and(|block| !block.is_marking)
         {
             self.dialog = Some(Dialog::Resize(ResizeConfirmation {
                 command: Command::DeleteBlock,
-                title: " DelBlk ",
-                detail: format!(
-                    "Delete {:X}h bytes at {:X}h?",
-                    block.range.len,
-                    block.range.offset.get()
-                ),
-                help: None,
+                message: "Delete block".into(),
             }));
         } else {
             self.notice("Finish marking a block before deleting it");
@@ -3907,12 +3915,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn open_prompt_from_analysis(&mut self, kind: PromptKind, origin: Option<AnalysisDialog>) {
-        let prefill = if kind == PromptKind::Goto {
-            self.prompt_histories[kind as usize]
+        let prefill = match kind {
+            PromptKind::Goto => self.prompt_histories[kind as usize]
                 .latest()
-                .map(String::as_str)
-        } else {
-            None
+                .map(String::as_str),
+            // HIEW 8.63 offers one byte; the first character replaces it.
+            PromptKind::Insert => Some("1"),
+            PromptKind::RawBase | PromptKind::HeaderField => None,
         };
         let mut input = Field::new(prefill.unwrap_or_default().chars().collect());
         input.replace_on_next_input();
@@ -4084,12 +4093,17 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::Resize(confirmation) => {
-                if key.code == KeyCode::Enter && key.modifiers.is_empty() {
-                    if let Err(error) = self.apply_structural_edit(confirmation.command) {
-                        self.notice(error);
+                // As in HIEW, only Y and N answer; other keys keep the question.
+                match (key.code, key.modifiers) {
+                    (KeyCode::Char('n' | 'N'), KeyModifiers::NONE)
+                    | (KeyCode::Char('N'), KeyModifiers::SHIFT) => {}
+                    (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE)
+                    | (KeyCode::Char('Y'), KeyModifiers::SHIFT) => {
+                        if let Err(error) = self.apply_structural_edit(confirmation.command) {
+                            self.notice(error);
+                        }
                     }
-                } else {
-                    self.dialog = Some(Dialog::Resize(confirmation));
+                    _ => self.dialog = Some(Dialog::Resize(confirmation)),
                 }
                 UiAction::Continue
             }
@@ -4179,7 +4193,7 @@ impl<S: ByteSource> Ui<S> {
             self.hint("Dialog canceled");
             return UiAction::Continue;
         } else if modal_keys::action(input.functions(), key).is_some() {
-            input.help = Some(Help::new(input.help_topic()));
+            input.help = input.help_topic().map(Help::new);
         } else {
             match (key.code, key.modifiers) {
                 (KeyCode::Enter, KeyModifiers::NONE) => {

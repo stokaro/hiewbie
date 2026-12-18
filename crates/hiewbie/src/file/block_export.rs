@@ -57,6 +57,9 @@ pub struct BlockExport {
     output_len: u64,
     position: u64,
     buffer: Vec<u8>,
+    /// The printed text goes to the clipboard and not to `destination`,
+    /// up to this many bytes.
+    clipboard: Option<u64>,
 }
 
 #[derive(Debug, Default)]
@@ -106,12 +109,79 @@ impl BlockExport {
         Self::begin_operation(
             document,
             source_range,
-            path,
+            Some(path),
             offset,
             replace_existing,
             format,
             whole_file,
         )
+    }
+
+    /// Stage a printed block for the clipboard, as HIEW 8.63 does for `*`.
+    /// The text is staged in the temporary directory and read back whole,
+    /// so staging stops once it exceeds `limit` bytes.
+    pub fn begin_clipboard(
+        document: &Document<FileSource>,
+        source_range: FileRange,
+        format: ExportFormat,
+        limit: u64,
+    ) -> Result<Self, SaveError> {
+        if !format.is_printed() {
+            return Err(SaveError::Unsupported(
+                "only a printed block goes to the clipboard",
+            ));
+        }
+        let mut export = Self::begin_operation(
+            document,
+            source_range,
+            None,
+            ExportOffset::Absolute(FileOffset::new(0)),
+            false,
+            format,
+            true,
+        )?
+        .ok_or(SaveError::Unsupported(
+            "the clipboard stage was not created",
+        ))?;
+        export.clipboard = Some(limit);
+        Ok(export)
+    }
+
+    pub const fn is_clipboard(&self) -> bool {
+        self.clipboard.is_some()
+    }
+
+    /// The staged text of a clipboard export, for the same document revision.
+    pub fn take_text(mut self, document: &Document<FileSource>) -> Result<String, SaveError> {
+        if !self.is_clipboard() || !self.is_staged() {
+            return Err(SaveError::Unsupported("the clipboard text is not staged"));
+        }
+        self.validate_revision(document)?;
+        self.check_clipboard_limit()?;
+        let mut temporary = self.temporary.take().ok_or(SaveError::Unsupported(
+            "block export has no temporary output",
+        ))?;
+        let file = temporary.as_file_mut();
+        save_io(
+            "reading the staged clipboard text",
+            file.seek(io::SeekFrom::Start(0)),
+        )?;
+        let mut text = Vec::with_capacity(self.output_len as usize);
+        save_io(
+            "reading the staged clipboard text",
+            file.take(self.output_len).read_to_end(&mut text),
+        )?;
+        String::from_utf8(text)
+            .map_err(|_| SaveError::Unsupported("the printed block is not valid text"))
+    }
+
+    fn check_clipboard_limit(&self) -> Result<(), SaveError> {
+        if self.clipboard.is_some_and(|limit| self.position > limit) {
+            return Err(SaveError::Unsupported(
+                "the printed block is too long for the clipboard",
+            ));
+        }
+        Ok(())
     }
 
     /// Copy exactly one checked byte range to a whole output file.
@@ -124,7 +194,7 @@ impl BlockExport {
         Self::begin_operation(
             document,
             range,
-            path,
+            Some(path),
             ExportOffset::Absolute(FileOffset::new(0)),
             replace_existing,
             ExportFormat::Raw,
@@ -135,7 +205,7 @@ impl BlockExport {
     fn begin_operation(
         document: &Document<FileSource>,
         source_range: FileRange,
-        path: &Path,
+        path: Option<&Path>,
         offset: ExportOffset,
         replace_existing: bool,
         format: ExportFormat,
@@ -153,8 +223,13 @@ impl BlockExport {
             "checking the block source",
             document.source().check_unchanged(),
         )?;
-        let destination = save_io("resolving the output file path", std::path::absolute(path))?;
+        let temporary_only = path.is_none();
+        let destination = match path {
+            Some(path) => save_io("resolving the output file path", std::path::absolute(path))?,
+            None => std::env::temp_dir(),
+        };
         let previous = match fs::symlink_metadata(&destination) {
+            _ if temporary_only => None,
             Ok(entry) if !entry.is_file() => {
                 return Err(SaveError::Unsupported(
                     "block export requires a regular output path",
@@ -210,9 +285,13 @@ impl BlockExport {
                     "block output exceeds the maximum file offset",
                 ))?
         };
-        let parent = destination.parent().ok_or(SaveError::Unsupported(
-            "output path has no parent directory",
-        ))?;
+        let parent = if temporary_only {
+            destination.as_path()
+        } else {
+            destination.parent().ok_or(SaveError::Unsupported(
+                "output path has no parent directory",
+            ))?
+        };
         let temporary = save_io(
             "creating the temporary block output",
             tempfile::Builder::new()
@@ -241,6 +320,7 @@ impl BlockExport {
             },
             position: 0,
             buffer: vec![0; MAX_READ_BYTES],
+            clipboard: None,
         }))
     }
 
@@ -249,7 +329,9 @@ impl BlockExport {
         &mut self,
         document: &mut Document<FileSource>,
     ) -> Result<ExportProgress, SaveError> {
-        let progress = self.advance(document);
+        let progress = self
+            .advance(document)
+            .and_then(|progress| self.check_clipboard_limit().map(|()| progress));
         if progress.is_err() {
             // A failed write may have advanced the temporary handle. Discard the
             // staging file so a retry must start from the beginning.
@@ -266,7 +348,9 @@ impl BlockExport {
         if self.format != ExportFormat::PrintCode || self.is_staged() {
             return self.step(editor.document_mut());
         }
-        let result = self.stage_code(editor);
+        let result = self
+            .stage_code(editor)
+            .and_then(|progress| self.check_clipboard_limit().map(|()| progress));
         if result.is_err() {
             self.temporary = None;
         }
@@ -399,6 +483,11 @@ impl BlockExport {
     ) -> Result<u64, SaveError> {
         if !self.is_staged() {
             return Err(SaveError::Unsupported("block export is not fully staged"));
+        }
+        if self.is_clipboard() {
+            return Err(SaveError::Unsupported(
+                "the printed block goes to the clipboard",
+            ));
         }
         self.commit(document, publication)
     }

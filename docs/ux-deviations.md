@@ -348,16 +348,20 @@ row with the HIEW key.
 
 ### FK-13
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex, press Shift+F12. Both open a one-line prompt at
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk13_name_prompt_uses_hiews_title_field_and_footer_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/fk_prompt_tests.rs)). In Hex, press Shift+F12. Both open a one-line prompt at
 11,7 66×3. HIEW titles it with the offset, shades the input field and leaves
-the footer blank. Hiewbie titles it with column names, lists Enter, F1 and Esc
-in the lower frame and offers F1 Help and F2 Domain on the footer.
+the footer blank. Hiewbie titled it with column names, listed Enter, F1 and Esc
+in the lower frame and offered F1 Help and F2 Domain on the footer.
+The name prompt no longer has Help or F2 Domain; a new name uses the file
+offset domain, and the comment prompt keeps both.
 
 ### FK-14
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex or Decode view, press Shift+F3. HIEW opens a one-line
-untitled count prompt (11,17 46×3) with a blank footer. Hiewbie opens a titled
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk14_insert_count_uses_hiews_one_line_prompt_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/fk_prompt_tests.rs)). In Hex or Decode view, press Shift+F3. HIEW opens a one-line
+untitled count prompt (11,17 46×3) with a blank footer. Hiewbie opened a titled
 Insert window (10,9 62×5) with F1 Help.
+The count starts at 1 as in HIEW. The optional fill byte after the count
+remains; Help is gone.
 
 ### FK-15
 
@@ -439,21 +443,25 @@ Ctrl+G still opens Help.
 
 ### FK-26
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In edit, press F10. HIEW asks for confirmation in a one-line
-untitled window (11,18 44×3) with a blank footer. Hiewbie opens a titled Trunc
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk26_truncate_asks_hiews_yes_or_no_question_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/fk_prompt_tests.rs)). In edit, press F10. HIEW asks for confirmation in a one-line
+untitled window (11,18 44×3) with a blank footer. Hiewbie opened a titled Trunc
 window (10,16 48×4) with F1 Help.
+Only Y and N answer; Y stages the truncation in the edit transaction.
 
 ### FK-27
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. With a completed block, press Shift+F2. HIEW asks a Yes or No
-question in a one-line untitled window (11,18 44×3). Hiewbie opens a titled
-DelBlk window (10,16 48×4) that stages the deletion on Enter.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk27_delete_block_asks_hiews_yes_or_no_question_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/fk_prompt_tests.rs)). With a completed block, press Shift+F2. HIEW asks a Yes or No
+question in a one-line untitled window (11,18 44×3). Hiewbie opened a titled
+DelBlk window (10,16 48×4) that staged the deletion on Enter.
+Only Y and N answer; Enter no longer stages the deletion.
 
 ### FK-28
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. With a completed block, press Shift+F4. HIEW opens a one-line
-file name prompt (11,7 66×3) with F9 Files. Hiewbie opens Print Hex block or
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk28_print_prompt_uses_hiews_file_name_prompt_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/fk_prompt_tests.rs)). With a completed block, press Shift+F4. HIEW opens a one-line
+file name prompt (11,7 66×3) with F9 Files. Hiewbie opened Print Hex block or
 Print Decode block (10,7 66×5) with F1 Help.
+The name `*` copies the printed block to the clipboard, as the title says.
+Help is gone.
 
 ### FK-29
 

@@ -509,18 +509,16 @@ impl<S: ByteSource> Ui<S> {
                 placement,
             } => self.confirm_block_transfer_at(transfer, placement),
             Command::InsertFill { length, .. } | Command::DeleteBytes(length) => {
-                let (title, verb) = match command {
-                    Command::InsertFill { .. } => (" Insert ", "Insert"),
-                    _ => (" Delete ", "Delete"),
+                let verb = match command {
+                    Command::InsertFill { .. } => "Insert",
+                    _ => "Delete",
                 };
                 self.dialog = Some(Dialog::Resize(super::ResizeConfirmation {
                     command,
-                    title,
-                    detail: format!(
-                        "{verb} {length:X}h bytes at {:X}h?",
+                    message: format!(
+                        "{verb} {length:X}h bytes at {:X}h",
                         self.editor.cursor().get()
                     ),
-                    help: None,
                 }));
                 UiAction::Continue
             }

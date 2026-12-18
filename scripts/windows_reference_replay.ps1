@@ -217,7 +217,7 @@ function Replay([string] $Side, [string] $Case) {
         $savedTime = $null
         $savedTimeChanged = $null
         if ($Case -eq 'discard') {
-            $confirmation = if ($Side -eq 'reference') { 'Truncate file' } else { 'Shorten to 0h bytes' }
+            $confirmation = 'Truncate file'
             Press-Key F10
             $null = Wait-Frame { param($screen) $screen.Contains($confirmation) } 'truncate confirmation'
             Press-Key Esc

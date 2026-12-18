@@ -2258,11 +2258,11 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
         expect_input(b"\x02", "Ctrl+B selects insert mode", b"INSERT")
         session.send(b"58", "Insert X before C")
         session.expect_file(source, mtime_ns=mtime)
-        expect_input(F10, "Open the truncate confirmation", b"Shorten to 3h bytes?")
-        session.send(F1, "Open resize Help", expect_output=b"[Resize confirmation]")
-        session.send(F9 + b"\r", "Dismiss Help without shortening or saving", expect_output=b"Shorten to 3h bytes?")
+        expect_input(F10, "Open the truncate question", b"Truncate file")
+        session.send(F1 + F9 + b"\r", "Check that only Y and N answer the question", require_output=False)
+        session.expect_file(source, mtime_ns=mtime)
         session.send(ESC, "Cancel truncation")
-        session.send(F10 + b"\r", "Confirm truncation at offset 3")
+        session.send(F10 + b"y", "Confirm truncation at offset 3")
         session.send(b"\x1a\x19", "Undo and redo truncation")
         session.expect_file(source, mtime_ns=mtime)
         session.send(F9, "Save the insertion and truncation", commit_path=path)
@@ -2270,8 +2270,8 @@ def structural_edit(binary: Path, directory: Path, *, record: bool) -> list[list
 
         saved_mtime = path.stat().st_mtime_ns
         session.send(F5 + b"0\r*" + RIGHT + b"*", "Mark the first two bytes")
-        expect_input(b"\x1b[1;2Q", "Open the marked-block deletion confirmation", b"Delete 2h bytes at 0h?")
-        session.send(b"\r", "Stage deletion of the first two bytes")
+        expect_input(b"\x1b[1;2Q", "Open the marked-block deletion question", b"Delete block")
+        session.send(b"y", "Stage deletion of the first two bytes")
         session.expect_file(b"ABX", mtime_ns=saved_mtime)
         session.send(ESC, "Discard the staged deletion")
         session.expect_file(b"ABX", mtime_ns=saved_mtime)
@@ -2300,7 +2300,7 @@ def structural_confirmation_matrix(binary: Path, directory: Path) -> None:
                 if (width, height) != (WIDTH, HEIGHT):
                     session.resize(width, height)
                 session.send(F5 + b"2\r" + insert, "Open Insert at offset two",
-                             expect_output=b"Hex count and optional fill byte")
+                             expect_output=b"byte(s)")
                 session.send(b"2 A5" + ESC, "Discard the count and fill draft")
                 session.expect_file(original, mtime_ns=mtime)
                 session.send(insert + b"2 A5\r", "Confirm a filled run", expect_output=b"Length")
@@ -2308,25 +2308,25 @@ def structural_confirmation_matrix(binary: Path, directory: Path) -> None:
                 session.send(ESC, "Discard the pending run")
                 session.expect_file(original, mtime_ns=mtime)
                 session.send(F5 + b"4\r*" + F5 + b"2\r*", "Fix a reversed mark from offsets two through four")
-                session.send(delete, "Review the inclusive deletion", expect_output=b"Delete 3h bytes at 2h?")
-                session.send(ESC, "Cancel the deletion")
-                session.send(delete, "Check that cancel retains the same mark", expect_output=b"Delete 3h bytes at 2h?")
-                session.send(b"\r", "Stage the deletion")
+                session.send(delete, "Review the inclusive deletion", expect_output=b"Delete block")
+                session.send(b"n", "Decline the deletion")
+                session.send(delete, "Check that N retains the same mark", expect_output=b"Delete block")
+                session.send(b"Y", "Stage the deletion")
                 session.expect_file(original, mtime_ns=mtime)
                 session.send(ESC, "Discard the pending deletion")
-                session.send(F5 + b"0\r" + F3 + F10, "Review truncate at zero", expect_output=b"Shorten to 0h bytes?")
+                session.send(F5 + b"0\r" + F3 + F10, "Review truncate at zero", expect_output=b"Truncate file")
                 session.send(ESC, "Keep editing after cancel")
                 session.send(b"A5", "Stage a complete first-byte overwrite")
-                session.send(RIGHT * 2 + F10, "Review truncate with a pending overwrite", expect_output=b"Shorten to 2h bytes?")
-                session.send(b"\r", "Stage truncate over the pending overwrite")
+                session.send(RIGHT * 2 + F10, "Review truncate with a pending overwrite", expect_output=b"Truncate file")
+                session.send(b"y", "Stage truncate over the pending overwrite")
                 session.expect_file(original, mtime_ns=mtime)
                 session.send(b"\x1a\x19", "Undo and redo only the truncation")
                 session.send(F9, "Save the remaining bytes", commit_path=path)
                 session.expect_file(bytes.fromhex("A5 91"))
                 if mode == "hex":
                     session.send(F3 + b"\x02\x1b[1;5F" + F10,
-                                 "Review truncation at the Hex insertion EOF", expect_output=b"Shorten to 2h bytes?")
-                    session.send(b"\r", "Confirm the no-op truncation at EOF")
+                                 "Review truncation at the Hex insertion EOF", expect_output=b"Truncate file")
+                    session.send(b"y", "Confirm the no-op truncation at EOF")
                     session.expect_file(bytes.fromhex("A5 91"))
                     session.send(ESC, "Leave the empty edit transaction")
                 session.send(F5 + b"0\r" + F3 + b"B6", "Overwrite after saving the shorter file")
@@ -2433,7 +2433,7 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         ):
             session.fail("canceled save modified the source or left a temporary file")
 
-        session.send(F10 + b"\r", "Shorten the still-open edit to one byte")
+        session.send(F10 + b"y", "Shorten the still-open edit to one byte")
         session.send(F9, "Save the retained edit", commit_path=path)
         session.expect_file(b"X")
         session.send(ESC, "Exit after saving", expect_exit=True)
@@ -5273,7 +5273,7 @@ def previous_block_and_print(binary: Path, directory: Path) -> None:
                     additional_files=(destination.name,)) as session:
         session.send(F4 + F2, "Open the previous file in Hex")
         session.send(RIGHT * 5 + b"*" + LEFT * 3 + b"*", "Fix a reversed mark from offsets two through five")
-        session.send(b"\x1b[1;2S", "Open Shift+F4 PrtBlk", expect_output=b"Print Hex block")
+        session.send(b"\x1b[1;2S", "Open Shift+F4 PrtBlk", expect_output=b"save to clipboard")
         session.send(b"printed.txt\r", "Save the marked block as a text dump", commit_path=dump)
         assert dump.read_bytes() == (
             b" 00000000:        42 43-44 45      -           -               BCDE          \r\n"
@@ -5965,7 +5965,7 @@ def modifier_help(binary: Path, directory: Path) -> None:
         session.send(LEFT, "Return to the Ctrl layer")
         session.send(LEFT, "Return to the Shift layer")
         # Hex has no Shift+F1, as in HIEW 8.63, so the first row is DelBlk.
-        session.send(DOWN + b"\r", "Run Shift+F3 from the menu", expect_output="╔ Insert ".encode())
+        session.send(DOWN + b"\r", "Run Shift+F3 from the menu", expect_output=b"byte(s)")
         session.send(ESC, "Cancel Insert")
         session.send(b"\x01", "Open the decoder profiles", expect_output=b"Decoder and raw addressing")
         session.send(CTRL_G, "Open decoder Help without F1", expect_output=b"[Decoder]")
@@ -7444,14 +7444,19 @@ def numeric_prompt_help(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the decoder profile")
         session.send(F3 + b"B", "Begin editing with one pending high digit", expect_output=b"EDITMODE")
         session.send(b"\x1b[1;2R" + b"02" + LEFT, "Open Insert and leave the caret inside the count")
-        check_help(b"[Insert bytes]")
+        # HIEW's Insert count and Truncate question have no Help (FK-14, FK-26).
+        draft = capture()
+        if "Help" in draft[0][-1]:
+            session.fail("the Insert count footer offered Help")
+        session.send(ctrl_g + F1 + F2 + F9 + F10, "Ignore Help and covered editor commands", require_output=False)
+        if capture() != draft:
+            session.fail("a function key changed the Insert count or caret")
         session.send(ESC, "Cancel Insert without discarding the pending digit")
-        session.send(F10, "Open the truncation confirmation")
+        session.send(F10, "Open the truncation question", expect_output=b"Truncate file")
         rows = capture()[0]
-        session.send(ctrl_g, "Open truncation Help without F1", expect_output=b"[Resize confirmation]")
-        session.send(b"\r", "Return from Help without truncating")
+        session.send(ctrl_g + F1 + b"\r", "Keep the question on keys other than Y and N", require_output=False)
         if capture()[0] != rows or session.output.rfind(b"\x1b[?25h") > session.output.rfind(b"\x1b[?25l"):
-            session.fail("Help did not restore the pending confirmation")
+            session.fail("a key other than Y or N changed the truncation question")
         session.send(ESC, "Cancel truncation")
         session.send(F9, "Save just the original high-digit edit", commit_path=path)
         session.expect_file(b"\xb1" + original[1:])

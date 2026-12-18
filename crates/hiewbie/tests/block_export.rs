@@ -630,6 +630,57 @@ fn printed_hex_replaces_whole_output_without_touching_read_only_source() {
 }
 
 #[test]
+fn printed_block_for_the_clipboard_stays_bounded_and_leaves_no_output_file() {
+    use hiewbie_core::{Command, Editor, ViewMode};
+
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    fs::write(&source, b"@ABCDEFGHIJKLMNO").unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    let begin = |document: &Document<FileSource>, format, limit| {
+        BlockExport::begin_clipboard(document, range(2, 4), format, limit)
+    };
+    assert!(begin(&document, ExportFormat::Raw, 1024).is_err());
+
+    // The same text as a printed file, read back instead of published.
+    let mut operation = begin(&document, ExportFormat::PrintHex, 1024).unwrap();
+    assert!(operation.is_clipboard());
+    while !operation.is_staged() {
+        operation.step(&mut document).unwrap();
+    }
+    assert_eq!(
+        operation.take_text(&document).unwrap(),
+        " 00000000:        42 43-44 45      -           -               BCDE          \r\n"
+    );
+
+    // A clipboard stage is never published as a file.
+    let mut operation = begin(&document, ExportFormat::PrintHex, 1024).unwrap();
+    while !operation.is_staged() {
+        operation.step(&mut document).unwrap();
+    }
+    assert!(operation.publish(&document).is_err());
+
+    // Text beyond the limit stops staging.
+    let mut operation = begin(&document, ExportFormat::PrintHex, 78).unwrap();
+    assert!(operation.step(&mut document).is_err());
+
+    let mut editor = Editor::new(document, true);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let mut operation = begin(editor.document(), ExportFormat::PrintCode, 1024).unwrap();
+    while !operation.is_staged() {
+        operation.step_with_editor(&mut editor).unwrap();
+    }
+    assert!(
+        operation
+            .take_text(editor.document())
+            .unwrap()
+            .starts_with(" 00000002: 42 ")
+    );
+    assert_eq!(fs::read(&source).unwrap(), b"@ABCDEFGHIJKLMNO");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+}
+
+#[test]
 fn printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte() {
     use hiewbie_core::{Command, Editor, ViewMode};
 

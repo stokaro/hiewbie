@@ -552,6 +552,7 @@ pub(in crate::terminal) fn observe_frame(
                 | "Display Base list with Ctrl held"
                 | "Display Base value with Ctrl held"
                 | "Names with Shift held" // Release the modifier, Ctrl+G, Space
+                | "Print block" // HIEW's prompt has only F9 Files; type the path
                 ),
                 "{context}: missing keyboard fallback"
             );
@@ -777,7 +778,7 @@ fn editing(output: &mut String) {
     key(&mut app, KeyCode::Esc);
 
     app.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::SHIFT));
-    assert!(observe(output, &mut app, "Insert byte count", "H10", 1).contains("stages insertion"));
+    assert!(observe(output, &mut app, "Insert byte count", "H10", 1).contains("byte(s)"));
     key(&mut app, KeyCode::Esc);
 
     app.dispatch(Command::SelectWholeBlock);
@@ -795,6 +796,10 @@ fn editing(output: &mut String) {
     key(&mut app, KeyCode::F(2));
     assert!(matches!(app.dialog, Some(Dialog::BlockWrite(_))));
     observe(output, &mut app, "Write block", "H13", 1);
+    key(&mut app, KeyCode::Esc);
+    app.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::SHIFT));
+    assert!(matches!(app.dialog, Some(Dialog::BlockWrite(_))));
+    assert!(observe(output, &mut app, "Print block", "H13", 1).contains("save to clipboard"));
     key(&mut app, KeyCode::Esc);
     app.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
     assert!(matches!(app.dialog, Some(Dialog::BytePattern(_))));

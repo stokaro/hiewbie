@@ -41,7 +41,6 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::References(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
-            Dialog::Resize(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
             Dialog::BlockWrite(form) => form.help.as_mut(),
@@ -70,7 +69,6 @@ pub(super) enum HelpTopic {
     StringInput,
     GotoInput,
     RawBaseInput,
-    InsertInput,
     HeaderFieldInput,
     DisplayBase,
     Names,
@@ -148,12 +146,10 @@ pub(super) enum HelpTopic {
     ReferenceResults,
     Patches,
     PatchReplace,
-    Resize,
     BlockTransfer,
     BlockRead,
     BlockReadReview,
     BlockWrite,
-    PrintBlock,
     BlockWriteFormat,
     BlockWriteReplace,
     Extensions,
@@ -176,7 +172,6 @@ impl HelpTopic {
             Self::StringInput | Self::GotoInput | Self::RawBaseInput | Self::CodePage => {
                 "[StringEdit]"
             }
-            Self::InsertInput => "[Insert bytes]",
             Self::HeaderFieldInput => "[Header field]",
             Self::DisplayBase => "[Base]",
             Self::Names => "[Names]",
@@ -256,12 +251,10 @@ impl HelpTopic {
             Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
-            Self::Resize => "[Resize confirmation]",
             Self::BlockTransfer => "[Block transfer]",
             Self::BlockRead => "[Read block]",
             Self::BlockReadReview => "[Review block import]",
             Self::BlockWrite => "[Write block]",
-            Self::PrintBlock => "[Print block]",
             Self::BlockWriteFormat => "[Block output format]",
             Self::BlockWriteReplace => "[Update export file]",
             Self::Extensions => "[Extensions]",
@@ -285,7 +278,6 @@ impl HelpTopic {
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
             Self::GotoInput => [GOTO_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
             Self::RawBaseInput => [RAW_BASE_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
-            Self::InsertInput => [INSERT_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
             Self::HeaderFieldInput => [HEADER_FIELD_INPUT, NUMERIC_FIELD_EDITING, &[]],
             Self::DisplayBase => [DISPLAY_BASE, FIELD_EDITING, &[]],
             Self::Names => [NAMES_LIST, &[], &[]],
@@ -396,12 +388,10 @@ impl HelpTopic {
             Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
-            Self::Resize => [RESIZE_CONFIRMATION, &[], &[]],
             Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
             Self::BlockRead => [BLOCK_READ, &[], &[]],
             Self::BlockReadReview => [BLOCK_READ_REVIEW, &[], &[]],
             Self::BlockWrite => [BLOCK_WRITE, &[], &[]],
-            Self::PrintBlock => [PRINT_BLOCK, &[], &[]],
             Self::BlockWriteFormat => [BLOCK_WRITE_FORMAT, &[], &[]],
             Self::BlockWriteReplace => [BLOCK_WRITE_REPLACE, &[], &[]],
             Self::Extensions => [EXTENSION_LIST, &[], &[]],
@@ -1587,16 +1577,6 @@ const BLOCK_WRITE: &[Entry] = &[
     CLIPBOARD_HELP,
 ];
 
-const PRINT_BLOCK: &[Entry] = &[
-    key(
-        "Enter",
-        "Write the marked range as text to the entered path",
-    ),
-    key("Escape", "Cancel the text export"),
-    key("PgDn", "Recall a successful destination"),
-    CLIPBOARD_HELP,
-];
-
 const BLOCK_WRITE_FORMAT: &[Entry] = &[
     key("Arrow keys", "Select raw bytes or a translation table"),
     key(
@@ -1814,15 +1794,6 @@ const RAW_BASE_INPUT: &[Entry] = &[
     ),
 ];
 
-const INSERT_INPUT: &[Entry] = &[
-    key("Enter", "Stage an insertion at the cursor"),
-    key(
-        "Count [byte]",
-        "Use a hexadecimal count and an optional two-digit fill byte. The default byte is 00.",
-    ),
-    key("Escape", "Cancel the insertion draft"),
-];
-
 const HEADER_FIELD_INPUT: &[Entry] = &[
     key(
         "Enter",
@@ -1913,11 +1884,6 @@ const FIND_EDIT_KEYS: &[Entry] = &[
     CLIPBOARD_HELP,
     key("F10", "Review an explicit set of files to search"),
     SCREEN,
-];
-
-const RESIZE_CONFIRMATION: &[Entry] = &[
-    key("Enter", "Stage the displayed length change"),
-    key("Escape", "Cancel the length change"),
 ];
 
 const BLOCK_TRANSFER: &[Entry] = &[

@@ -226,6 +226,11 @@ impl<S: ByteSource> Ui<S> {
                     modifiers,
                 );
             }
+            // HIEW 8.63 leaves every slot blank under its name prompt.
+            Panel::Text {
+                kind: TextAnnotation::Name,
+                ..
+            } => modal_keys::render(frame, area, &[] as &[Binding<()>], Bar::Wide),
             Panel::Text { id, .. } => {
                 let keys = if id.is_none() { TEXT_KEYS } else { HELP_KEYS };
                 modal_keys::render(frame, area, keys, Bar::Wide);
@@ -360,14 +365,19 @@ impl<S: ByteSource> Ui<S> {
                     self.dialog = list.map(|index| Dialog::Annotations(Panel::list(index, "")));
                     return UiAction::Continue;
                 }
+                // HIEW 8.63's name prompt has no function keys.
+                let functions = *kind != TextAnnotation::Name;
                 match (key.code, key.modifiers) {
-                    _ if modal_keys::action(HELP_KEYS, key).is_some() => {
+                    _ if functions && modal_keys::action(HELP_KEYS, key).is_some() => {
                         let domain = [
                             DOMAIN.disabled_if(id.is_some(), "The saved address domain is fixed")
                         ];
                         *help = Some(Help::new(HelpTopic::NameText).with_bindings(&domain));
                     }
-                    _ if id.is_none() && modal_keys::action(&[DOMAIN], key).is_some() => {
+                    _ if functions
+                        && id.is_none()
+                        && modal_keys::action(&[DOMAIN], key).is_some() =>
+                    {
                         *domain = match domain {
                             AnnotationDomain::File => AnnotationDomain::Virtual,
                             AnnotationDomain::Virtual => AnnotationDomain::Slice,
@@ -496,6 +506,30 @@ impl<S: ByteSource> Ui<S> {
                 Line::from(" F1 Help   Esc Close ").centered(),
             ),
             Panel::Text {
+                kind: TextAnnotation::Name,
+                id,
+                ..
+            } => {
+                let target = id
+                    .and_then(|id| self.editor.annotation_range(id))
+                    .map_or(self.editor.cursor(), |range| range.offset)
+                    .get();
+                let title = if target > u64::from(u32::MAX) {
+                    format!(" Name at offset {target:016X} ")
+                } else {
+                    format!(" Name at offset {target:08X} ")
+                };
+                // Ten columns narrower than the screen, as in HIEW 8.63.
+                dialog_surface_layout(
+                    frame,
+                    area,
+                    area.width.saturating_sub(10).max(36),
+                    5,
+                    Line::from(title).centered(),
+                    PANEL,
+                )
+            }
+            Panel::Text {
                 kind,
                 domain,
                 error,
@@ -613,6 +647,34 @@ impl<S: ByteSource> Ui<S> {
                     "Enter Go   Del Remove   R Reattach",
                     HEADER,
                 );
+            }
+            Panel::Text {
+                kind: TextAnnotation::Name,
+                input,
+                error,
+                ..
+            } => {
+                // A shaded field with one blank cell on each side.
+                let field = row(body, 0).inner(ratatui::layout::Margin::new(1, 0));
+                if body.height > 0 {
+                    render_edit_field(
+                        frame,
+                        field,
+                        &input.text(),
+                        Some(input.caret()),
+                        ACTIVE_SEARCH_FIELD,
+                        true,
+                    );
+                }
+                if !error.is_empty() {
+                    let notice = row(area, area.height.saturating_sub(2));
+                    frame.render_widget(ratatui::widgets::Clear, notice);
+                    frame.render_widget(
+                        Paragraph::new(escaped_text(error))
+                            .style(super::render::BASE.fg(Color::Yellow)),
+                        notice,
+                    );
+                }
             }
             Panel::Text {
                 input, error, help, ..
