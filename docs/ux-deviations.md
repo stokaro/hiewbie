@@ -751,8 +751,8 @@ truncated header. See `h21_netware_entry_exit_autoload_and_shared_payloads`.
 
 The owner decided these entries on 2026-12-18 in
 [#889](https://github.com/stokaro/hiewbie/issues/889) after seeing the
-paired views. H21-16 and SHIFT-03 came from the Shift+F1 replay and are
-**Pending**.
+paired views. H21-16 and SHIFT-03 came from the Shift+F1 replay and were
+decided later the same day. H21-17 is **Pending**.
 The [paired captures](evidence/hiew-8.63-windows-screen-differences.json)
 use the images of [`pe_header_edits.rs`](../tests/fixtures/pe_header_edits.rs)
 at 80×25 and 100×35. The summary rows themselves match; see
@@ -789,12 +789,24 @@ explicitly.
 
 ### H21-16
 
-**Pending.** Open `machine-1c0.exe`, which the
+**Declined by the owner on 2026-12-18.** Open `machine-1c0.exe`, which the
 [replay script](../scripts/windows_screen_comparison.ps1) writes from
 `sections-32.exe` with machine 1C0h, and press Enter. Both programs decode
 ARM without an alert. HIEW titles it with the width, `a32`, as it does for
-x86. Hiewbie names the decoder, `ARM`, as it does for `THM` and `A64` in
-[H21-10](#h21-10). After Shift+F1 both show x86-32 with `a32`.
+x86. The proposal named the decoder, `ARM`. Hiewbie now follows HIEW:
+automatic ARM decoding is titled `a32`, and after Shift+F1 both show x86-32
+with `a32`. ARM chosen with Ctrl+A keeps `ARM`, and a chosen ARM revision
+keeps `ARMv6` or `ARMv6T2`. The regression is
+[`h21_16_automatic_arm_keeps_the_width_in_the_title`](../crates/hiewbie/src/terminal/pe_edit_tests.rs).
+
+### H21-17
+
+**Pending.** Change the machine word of `sections-32.exe` at 84h to 1C2h
+(THUMB) and press Enter. HIEW opens it without an alert and decodes ARM with
+`a32`: `4D5A0000 andeq r5,r0,sp,asr #20`. Hiewbie decodes Thumb with `THM`,
+`4D5A ldrh r5, [r1, r1]`, from the machine name, as it does for 1C4h in
+[H21-10](#h21-10). Shift+F1 switches it to x86-32. This was an exploratory
+capture at 80×25 and is not in the replay.
 
 ### SHIFT-01
 
@@ -823,14 +835,13 @@ and [`shift_f1_restores_an_explicit_decoder_and_ctrl_a_keeps_the_list`](../crate
 
 ### SHIFT-03
 
-**Pending.** Open `sections-64.exe`, press Enter and then Shift+F1. HIEW
+**Approved by the owner on 2026-12-18.** Open `sections-64.exe`, press Enter and then Shift+F1. HIEW
 has no 64-bit ARM decoder and decodes Thumb, but it advances eight bytes per
 row: the row at `.40000000` shows `4D5A000000000000` and decodes only
 `ldrh r5,[r1,r1]` from the first two, and the six bytes after each Thumb
 instruction are never decoded. Hiewbie decodes the same Thumb instructions
-and advances by their length, two or four bytes. The other choices are
-HIEW's eight-byte rows, or AArch64, the decoder that hiewbie uses for
-AA64h images. See `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`.
+and advances by their length, two or four bytes, so no byte is skipped.
+See `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`.
 
 ## H05 native file replacement
 

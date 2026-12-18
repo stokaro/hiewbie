@@ -421,6 +421,8 @@ impl<S: ByteSource> Ui<S> {
             (Some(DecodeMode::X86_16), false, _) => "16",
             (Some(DecodeMode::X86_32), false, _) => "32",
             (Some(DecodeMode::X86_64), false, _) => "64",
+            // HIEW 8.63 titles automatic ARM with its 32-bit width (H21-16).
+            (Some(DecodeMode::Arm), true, None) => "a32",
             (Some(DecodeMode::Arm), _, _) => "ARM",
             (Some(DecodeMode::Thumb), _, _) => "THM",
             (Some(DecodeMode::Aarch64), _, _) => "A64",

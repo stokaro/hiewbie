@@ -179,13 +179,7 @@ fn shift_f1_toggles_x86_and_arm_in_decode_like_hiew() {
     let cases: [(u8, u16, Listing, Listing, DecodeMode); 5] = [
         (32, 0x014c, (pe32, x86_32), (pe32, arm), DecodeMode::Arm),
         (64, 0x8664, (pe64, x86_64), (pe64, thumb), DecodeMode::Thumb),
-        (
-            32,
-            0x01c0,
-            ("ARM PE .00400000", arm),
-            (pe32, x86_32),
-            DecodeMode::X86_32,
-        ),
+        (32, 0x01c0, (pe32, arm), (pe32, x86_32), DecodeMode::X86_32),
         (
             32,
             0x01c4,
@@ -290,4 +284,38 @@ fn shift_f1_restores_an_explicit_decoder_and_ctrl_a_keeps_the_list() {
     assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::X86_64));
     key(&mut ui, KeyCode::Esc);
     assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn h21_16_automatic_arm_keeps_the_width_in_the_title() {
+    // HIEW 8.63 titles a 1C0h image a32, as it does for x86. A decoder or
+    // revision that the user chooses keeps its name.
+    let image = fixture::image(32, 0x01c0);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = ui(&image);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::Arm));
+        let rows = decode_rows(&mut ui, width, height);
+        assert_eq!(rows[0].trim_start(), "a32 PE .00400000", "{width}");
+        assert!(rows[1].ends_with(": 4D5A0000                       andeq r5, r0, sp, asr 20"));
+
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)))
+            .unwrap();
+        assert_eq!(
+            decode_rows(&mut ui, width, height)[0].trim_start(),
+            "ARM PE .00400000"
+        );
+        ui.editor.dispatch(Command::SetDecodeMode(None)).unwrap();
+        ui.editor
+            .dispatch(Command::SetArmRevision(Some(
+                hiewbie_core::instructions::ArmRevision::V6,
+            )))
+            .unwrap();
+        assert_eq!(
+            decode_rows(&mut ui, width, height)[0].trim_start(),
+            "ARMv6 PE .00400000"
+        );
+        assert_unchanged(&mut ui, &image);
+    }
 }

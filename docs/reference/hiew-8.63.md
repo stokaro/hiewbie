@@ -1629,9 +1629,12 @@ keeps the width in every case. Hiewbie now switches in the same way and
 keeps the same title, except that it advances by the Thumb instruction
 length on the 64-bit side ([SHIFT-02](../ux-deviations.md#shift-02),
 [SHIFT-03](../ux-deviations.md#shift-03)). Its own Thumb and AArch64 for
-1C4h and AA64h switch to x86-32 and x86-64. Its 1C0h title reads `ARM`
-before the first press ([H21-16](../ux-deviations.md#h21-16)), and Ctrl+F1
-is refused on the ARM side.
+1C4h and AA64h switch to x86-32 and x86-64. Its 1C0h title read `ARM`
+before the first press; it now reads `a32` for automatic ARM, as HIEW's does
+([H21-16](../ux-deviations.md#h21-16)). Ctrl+F1 is refused on the ARM side.
+An exploratory capture of the same image with machine 1C2h (THUMB) showed
+HIEW decoding ARM with `a32`, where hiewbie decodes Thumb
+([H21-17](../ux-deviations.md#h21-17)).
 
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to

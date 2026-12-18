@@ -624,11 +624,11 @@
       "matched": "The title cells of every frame for sections-32.exe, sections-64.exe and nop-1800.bin, and every body row of their x86 frames at both sizes; the x86-32 body rows of machine-1c0.exe after the first press",
       "remaining": [
         "ARM and Thumb operand syntax, which stays open under #889 with the other Decode syntax",
-        "Thumb rows on sections-64.exe advance by the instruction length instead of eight bytes (SHIFT-03)",
-        "The machine-1c0.exe title reads ARM where HIEW shows a32 before the first press and after the second (H21-16)"
+        "Thumb rows on sections-64.exe advance by the instruction length instead of eight bytes (SHIFT-03)"
       ],
+      "changed_after_capture": "The owner declined H21-16, so automatic ARM is now titled a32 as in HIEW; h21_16_automatic_arm_keeps_the_width_in_the_title checks it at 80x25 and 100x35. The Windows replay was not rerun for that change",
       "not_compared": "HIEW keeps the Shift bar after a scripted Shift+F1 chord until the next key record; the footer of those frames is not compared",
-      "exploratory_reference": "Ctrl+F1 on the ARM side of sections-32.exe and sections-64.exe cycles the title through 16, 32 and the automatic width, with Thumb at 16 and ARM at 32. Hiewbie refuses Ctrl+F1 outside x86"
+      "exploratory_reference": "Ctrl+F1 on the ARM side of sections-32.exe and sections-64.exe cycles the title through 16, 32 and the automatic width, with Thumb at 16 and ARM at 32. Hiewbie refuses Ctrl+F1 outside x86. sections-32.exe with machine 1C2h opens without an alert and decodes ARM with a32 at 80x25; hiewbie decodes Thumb (H21-17)"
     }
   }
 }
