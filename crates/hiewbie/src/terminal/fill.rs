@@ -41,6 +41,14 @@ fn pattern_bindings(xor: bool, can_assemble: bool) -> [Binding<PatternCommand>; 
     ]
 }
 
+/// HIEW 8.63 leaves F1 blank in the XOR string window. Ctrl-G still opens Help.
+fn visible_pattern_bindings(
+    pattern: &[Binding<PatternCommand>; 2],
+    xor: bool,
+) -> &[Binding<PatternCommand>] {
+    if xor { &pattern[1..] } else { pattern }
+}
+
 pub(super) struct BytePatternInput {
     xor: bool,
     bytes: Vec<u8>,
@@ -118,9 +126,14 @@ impl BytePatternInput {
             } else if self.assembly.is_some() {
                 &HELP_BINDING
             } else {
-                &pattern
+                visible_pattern_bindings(&pattern, self.xor)
             };
-        modal_keys::render(frame, area, bindings, Bar::Compact);
+        let bar = if self.xor {
+            Bar::TwelveSlots
+        } else {
+            Bar::Compact
+        };
+        modal_keys::render(frame, area, bindings, bar);
     }
 
     pub(super) fn has_caret(&self) -> bool {
@@ -367,9 +380,13 @@ impl<S: ByteSource> Ui<S> {
         let bindings: &[_] = if input.assembly.is_some() {
             &HELP_BINDING
         } else {
-            &pattern
+            visible_pattern_bindings(&pattern, input.xor)
         };
-        if let Some(command) = modal_keys::action(bindings, key) {
+        let command = modal_keys::action(bindings, key).or_else(|| {
+            (input.xor && input.assembly.is_none() && is_control_char(key, 'g'))
+                .then_some(Ok(PatternCommand::Help))
+        });
+        if let Some(command) = command {
             match command {
                 Ok(PatternCommand::Help) => {
                     let topic = match (input.xor, input.assembly.is_some()) {
@@ -497,8 +514,13 @@ pub(super) fn render_byte_pattern(
     assembly_history: &History<String>,
     fill_history: &History<BlockPattern>,
 ) {
-    let title = if input.xor { " XOR string " } else { "" };
-    let body = dialog_surface(frame, area, 75, 7, title, PANEL);
+    // HIEW 8.63 centers the XOR string caption over a 70-cell frame.
+    let (width, title) = if input.xor {
+        (74, Line::from(" XOR string ").centered())
+    } else {
+        (75, Line::default())
+    };
+    let body = dialog_surface(frame, area, width, 7, title, PANEL);
     let hex: String = input
         .bytes
         .iter()
@@ -532,7 +554,7 @@ pub(super) fn render_byte_pattern(
         let field = Rect::new(
             body.x + start,
             body.y + y,
-            body.width.saturating_sub(start + 1).min(width),
+            body.width.saturating_sub(start).min(width),
             1,
         );
         render_field(

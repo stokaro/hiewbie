@@ -444,9 +444,11 @@ changes. The original prompt layouts still require a paired runtime check.
 
 ### XOR at the cursor
 
-In native Hex or Decode edit, F8 opens **XOR string** the first time. Enter
-an ASCII or Hex pattern of up to 20 bytes, using Tab to switch fields. F7
-opens the assembler and appends the assembled instruction to the draft.
+In native Hex or Decode edit, F8 opens **XOR string** the first time. The
+window matches HIEW 8.63: a 70×5 frame with the caption centered, a 20-cell
+ASCII field and a 60-cell Hex field. Enter an ASCII or Hex pattern of up to
+20 bytes, using Tab to switch fields. F7 opens the assembler and appends the
+assembled instruction to the draft. F1 is blank as in HIEW; Ctrl+G opens Help.
 Enter in the pattern prompt remembers the pattern without changing the file.
 Ctrl+F8 reopens an accepted pattern. Accepting an empty field clears it, and
 Escape retains the previous pattern. In Edit Help, select Xor or XorSet and
@@ -1739,8 +1741,8 @@ Either alert retains the cursor and the displayed rows. Dismissing it restores
 the ordinary title without running the key's normal command. Backspace returns
 from a move made by Other. Ctrl+F7 runs Other in view mode. In edit mode it
 belongs to [CrySet](crypt.md). Alt+F3 opens CryBlk in Hex and Code view
-with a completed mark. In edit mode, F7 Crypt previews a transform starting
-at the cursor.
+with a completed mark. In edit mode, F7 Crypt opens the Crypt window, or
+previews the program at the cursor once one is set.
 
 In the browser, **Navigate → Find different byte** and the Commands palette
 provide Other when Ctrl+F7 is reserved. The browser reports the match or miss

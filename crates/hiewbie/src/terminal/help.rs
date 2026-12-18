@@ -102,6 +102,7 @@ pub(super) enum HelpTopic {
     XorAssembly,
     CryptDraft,
     CryptSettings,
+    CryptInstruction,
     CryptPreview,
     CryptPath,
     SearchAssembly,
@@ -208,6 +209,7 @@ impl HelpTopic {
             Self::XorAssembly => "[XOR assembler]",
             Self::CryptDraft => "[Crypt program]",
             Self::CryptSettings => "[Crypt settings]",
+            Self::CryptInstruction => "[Crypt instruction]",
             Self::CryptPreview => "[Crypt preview]",
             Self::CryptPath => "[Crypt file]",
             Self::SearchAssembly => "[Search assembler]",
@@ -319,6 +321,7 @@ impl HelpTopic {
             Self::XorAssembly => [XOR_ASSEMBLY, FIELD_HISTORY, FIELD_EDITING],
             Self::CryptDraft => [CRYPT_PROGRAM, CRYPT_RANGE, &[]],
             Self::CryptSettings => [CRYPT_PROGRAM, &[], &[]],
+            Self::CryptInstruction => [CRYPT_INSTRUCTION, FIELD_EDITING, &[]],
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
@@ -1032,11 +1035,7 @@ const HEX: &[Entry] = &[
     NAMES,
     GLOBAL,
     FILL,
-    function(
-        "Alt-F3",
-        "CryBlk",
-        "Preview a transform over the marked block",
-    ),
+    function("Alt-F3", "CryBlk", "Open Crypt for the marked block"),
     RELOAD,
     STRINGS,
     DIRECTION,
@@ -1249,7 +1248,11 @@ const VIEW_FALLBACKS: &[Entry] = &[
 
 const DISCARD: Entry = key("Escape", "Discard the pending edits");
 const RESTORE: Entry = function("F3", "Undo", "Restore this byte (Ctrl-Z/Y for undo/redo)");
-const CRYPT: Entry = function("F7", "Crypt", "Preview a transform at the cursor");
+const CRYPT: Entry = function(
+    "F7",
+    "Crypt",
+    "Open Crypt, or run its program at the cursor",
+);
 const XOR_AT_CURSOR: Entry = function(
     "F8",
     "Xor",
@@ -1497,11 +1500,20 @@ const DISPLAY_BASE: &[Entry] = &[
 ];
 
 const CRYPT_PROGRAM: &[Entry] = &[
-    key("Enter", "Add a program line"),
-    key("Up/Down", "Move between program lines"),
-    key("Esc", "Close Help and keep the draft"),
+    key("Enter", "Edit the selected instruction"),
+    key("Insert", "Insert an instruction after the selected one"),
+    key("Delete", "Delete the selected instruction"),
+    key("Up / Down", "Select an instruction"),
+    key("Escape", "Keep the program and close the window"),
 ];
-const CRYPT_RANGE: &[Entry] = &[key("Tab", "Select the program, offset, or length")];
+const CRYPT_RANGE: &[Entry] = &[
+    Entry::Text("Crypt reads the unit at the cursor and CryBlk the marked block."),
+    Entry::Text("For another range, mark it as a block and press Alt-F3."),
+];
+const CRYPT_INSTRUCTION: &[Entry] = &[
+    key("Enter", "Store the instruction and edit the next line"),
+    key("Escape", "Close the field and keep the program"),
+];
 const CRYPT_PREVIEW: &[Entry] = &[
     key("Enter", "Apply the preview in a writable session"),
     key("Esc", "Close Help and keep the preview"),

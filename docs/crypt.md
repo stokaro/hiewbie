@@ -8,36 +8,44 @@ See the [H14 reference inventory and Windows observations](reference/hiew-8.63.m
 ## Run a program
 
 - In Hex or Code view, finish a block mark and press **Alt+F3 CryBlk**. The
-  completed mark supplies the initial file offset and length.
-- In Hex or Code edit mode, **F7 Crypt** starts at the cursor with one value
-  of the selected width and immediately previews it when a program is set.
-  **Ctrl+F7 CrySet** edits the same program and parameters
-  without starting a preview.
-- Type or paste a program. **Enter** adds a program line. **Tab** cycles the
-  program, file offset, and length in CryBlk and Crypt. Those fields use hex
-  by default and accept a trailing `t` for decimal. Offsets refer to file bytes.
-- Program paste accepts up to 16 KiB of UTF-8, normalizes CRLF to LF, and
-  allows line feeds and tabs. A pasted offset or length is limited to 24 ASCII
-  bytes. Paste preserves the draft on rejection and leaves Preview and Apply
-  to their explicit controls.
+  completed mark is the input range.
+- In Hex or Code edit mode, **F7 Crypt** opens the window when no program is
+  set. With a program, F7 previews one value of the selected width at the
+  cursor. **Ctrl+F7 CrySet** opens the same window without a run.
+- All three commands open the HIEW window: 60 columns wide and as tall as the
+  screen allows, titled with the unit and direction such as `[ Byte/Forward ]`.
+  The left column numbers the program lines, followed by an empty line for the
+  next instruction. An arrow marks the line where the next run starts. The
+  right column shows RAX to R15 as the last applied run left them.
+- Select a line with the arrow keys, **Home**, **End**, **PgUp** and **PgDn**.
+  Typing a character or pressing **Enter** opens a one-line instruction field
+  over the list. Enter in the field stores the line and moves to the next one,
+  and Esc closes the field. **Insert** adds a line after the selected one and
+  **Delete** removes it. Plus and Minus do nothing yet; HIEW moves the start
+  line with them and traces one instruction with F11
+  ([#937](https://github.com/stokaro/hiewbie/issues/937)).
+- Program paste in the list accepts up to 16 KiB of UTF-8, normalizes CRLF to
+  LF, allows tabs, and inserts the lines before the selected one. The field
+  accepts one line. Paste preserves the program on rejection.
 - **F2** cycles Byte, Word, Dword, and Qword. **F3** switches between forward and
   backward traversal. **F4** clears the program and interpreter state. **F5**
-  clears the registers. **F6 GoErr** moves the program caret to the last
-  syntax or execution error for the current draft. Blank lines and comments
-  stay in place. Editing the input or changing the parameters clears the
-  previous instruction diagnostic. **F7** closes CrySet or starts a preview
-  in CryBlk and Crypt.
-- **F1** opens Help for the current Crypt form. Select a command with the
-  arrow keys and press **Space** to run its function-key action. In a draft,
-  F9 opens Store. In a preview, F9 opens Export. Esc dismisses Help and keeps
-  the focused field, draft, or preview. Clipboard data is ignored while Help
-  is open.
+  clears the registers. **F6 GoErr** selects the line of the last syntax or
+  execution error for the current program. Blank lines and comments stay in
+  place. Editing the program or changing the parameters clears the previous
+  instruction diagnostic. **F7 Exit** keeps the program and closes Crypt and
+  CrySet. In CryBlk it previews the block.
+- The window has no offset or length field. Crypt reads the unit at the cursor
+  and CryBlk the marked block. For another range, mark it and press Alt+F3.
+- **F1** opens Help for the current Crypt page. Select a command with the
+  arrow keys and press **Space** to run its function-key action. In the
+  program list, F9 opens Store. In a preview, F9 opens Export. Esc dismisses
+  Help and keeps the selection, field, or preview. Clipboard data is ignored
+  while Help is open.
 - Use **F9 Store** to write the program to a new file, and **F10 Load** to
-  restore it. The program, width, and direction also carry across Crypt forms
-  and file switches in the same hiewbie session. Each new form derives its
-  default range from the current cursor or mark.
+  restore it. The program, width, and direction also carry across Crypt windows
+  and file switches in the same hiewbie session.
 - Press **Esc** during progress to cancel, or from the completed preview to
-  return to the draft. The preview shows the beginning of the output in
+  return to the program. The preview shows the beginning of the output in
   file order. **F9 Export** writes the complete output to a new destination.
   The source path, its aliases, and other existing paths cannot be replaced
   with Store or Export.

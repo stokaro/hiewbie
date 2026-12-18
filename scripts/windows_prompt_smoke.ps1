@@ -2327,7 +2327,7 @@ try {
         }
         Exercise 'vt-crypt.bin' ([byte[]](0,85,170,255)) {
             Send-Key F3; Send-Key F7
-            Expect-Screen 'Length (hex)  1'
+            Expect-Screen '[ Byte/Forward ]'
             [PromptConsole]::Clipboard("XOR AL,55`r`nLOOP 1")
             Send-Key Insert 0 $shift
             Expect-Screen 'LOOP 1'
@@ -2337,16 +2337,22 @@ try {
             Send-VtFixture 11 ($begin + 'MOV AL,0' + [char]13 + $esc + '[20~' + $end)
             Expect-Screen 'Crypt program input contains a control character' 'MOV AL,0'
             Expect-Screen 'LOOP 1'
-            Send-Key Tab 9; Send-Key Tab 9
-            [PromptConsole]::Clipboard([string][char]0xe9)
+            # Enter on the empty line opens the one-line instruction field.
+            Send-Key Enter 13
+            Expect-Screen (([string][char]0x2591) * 30)
+            [PromptConsole]::Clipboard("MOV AL,1`r`nLOOP 2")
             Send-Key V 22 $control
-            Expect-Screen 'Paste requires ASCII'
-            Expect-Screen 'Length (hex)  1'
-            Send-VtFixture 12 ($begin + ('1' * 24) + $end)
-            Expect-Screen 'Input limit reached' '11111111'
-            Expect-Screen 'Length (hex)  1'
+            Expect-Screen 'Paste one Crypt instruction at a time' 'LOOP 2'
+            Send-VtFixture 12 ($begin + '; note' + $end)
+            Expect-Screen '; note'
+            Send-Key Enter 13
+            Expect-Screen '3 ; note'
+            Send-Key Escape 27
             Send-Key F2
-            Expect-Screen 'Length (hex)  2'
+            Expect-Screen '[ Word/Forward ]'
+            Assert-Unchanged
+            Send-Key F7
+            Expect-Screen '7Crypt'
             Assert-Unchanged
             Send-Key F7
             Expect-Screen '+0000  55 55'

@@ -903,12 +903,31 @@ advanced the cursor. The disk still held the original bytes after closing
 without F9. With `MOV BL,0` and `DIV BL`, CryBlk reported division by zero.
 Reopening marked the failing instruction as the execution position. Selecting
 the preceding instruction and pressing F6 left that selection in place in this
-replay. Hiewbie's GoErr moves the caret to the last diagnostic's source line in
-the active draft and keeps the file separate from the preview.
+replay. Hiewbie's GoErr selects the last diagnostic's source line in the
+program and keeps the file separate from the preview.
 
-**Implemented/tested:** hiewbie inserts bounded preview and explicit Apply ahead
-of the normal save, and offers cancellation and separate preview export. The
-reference exposes a one-instruction trace control and a register display.
+**Window (2026-12-18):** At 80×25 and 100×35, Crypt, CrySet and CryBlk drew the
+same window: 64 columns including its margin, from row 2 to the fourth row
+from the bottom, with the frame at 3,10 60×19 and 3,20 60×29. The title in the
+top border read `[ Byte/Forward ]`, `[Dword/Forward ]` or `[ Byte/Backward]`.
+Each row held a right-aligned line number in three cells, an arrow on the line
+where the next run starts, 30 cells of instruction, a vertical bar and the
+register column `` rax=00000000`00000000 `` in the order RAX, RBX, RCX, RDX, RSI,
+RDI, RBP, RSP and R8 to R15. The list always ended with an empty numbered line.
+The selected line was white on cyan from the second cell of its number to the
+bar. Typing or Enter opened an untitled 30-cell field in a 34×3 frame centered
+on the screen with only F1 Help in the footer. Enter stored the line, selected
+the next one and kept the field open; Escape closed it; Delete removed the
+selected line. The footer read `1Help 2Size 3Direct 4Clear 5ClrReg 6GoErr
+7Exit 9Store 10Load`, with `11Trace` added at 100 columns. GoErr was
+unavailable without an error; Store was drawn unavailable in most states but
+F9 still opened its prompt. After two F7 runs of `ADD BL,1`, `MOV AL,BL`,
+`LOOP 1` the window showed RAX and RBX equal to 2 and the arrow on line 1.
+
+**Implemented/tested:** hiewbie draws the same window and inserts bounded
+preview and explicit Apply ahead of the normal save, and offers cancellation
+and separate preview export. The reference also exposes a one-instruction
+trace control ([#937](https://github.com/stokaro/hiewbie/issues/937)).
 The required CryBlk/Crypt/CrySet workflows, including parameters, persistence,
 and range, are listed in [Crypt programs](../crypt.md).
 
@@ -952,7 +971,10 @@ native PTY scenario checks both restore keys before and after reopening.
 ### XOR a pattern in Hex and Decode Edit
 
 In the licensed Windows 80×25 run, F8 in Hex Edit opened the `XOR string`
-prompt. ASCII `QZ` and Hex `A5 3C` each produced a two-byte pattern.
+prompt. A 2026-12-18 capture placed its frame at 10,5 70×5 on 80×25 and at
+15,15 70×5 on 100×35, with the caption centered in the top border, a 20-cell
+ASCII field and a 60-cell Hex field that reaches the right border. The footer
+showed only `7Asm`; F1 did nothing. ASCII `QZ` and Hex `A5 3C` each produced a two-byte pattern.
 Enter accepted the pattern and returned to the same byte. Each subsequent
 F8 XORed the two bytes beginning at the cursor and advanced two bytes.
 A completed block from offsets 0 through 3 left that range rule unchanged.
