@@ -107,10 +107,11 @@ and [NetWare contract](https://github.com/stokaro/hiewbie/issues/70) likewise
 require explicit unsupported records and checked file positions.
 
 These are implementation results for FMT-002, FMT-007, FMT-009 and FMT-011.
-They do not certify every screen. [The UX register](../ux-deviations.md)
-keeps the measured navigation and display differences open for
-[#667](https://github.com/stokaro/hiewbie/issues/667).
-No owner decision or release qualification is inferred.
+They do not certify every screen. On 2026-12-18 in
+[#667](https://github.com/stokaro/hiewbie/issues/667) the owner approved the
+measured navigation and display differences as
+[H21-01 to H21-08](../ux-deviations.md#h21-header-comparisons), keeping
+hiewbie's behavior. No release qualification is inferred.
 
 ## Reproduction
 

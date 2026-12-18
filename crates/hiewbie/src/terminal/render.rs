@@ -654,6 +654,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
 
+        let notes = self.cursor_notes();
         if hex {
             self.render_hex(
                 frame,
@@ -680,7 +681,7 @@ impl<S: ByteSource> Ui<S> {
             self.render_status_details(frame, row(area, 1));
             self.render_bytes(frame, area);
         }
-        let annotation = self.cursor_annotation();
+        let annotation = if hex { notes.mark() } else { notes.joined() };
         if (!hex && !text && !code)
             || annotation.is_some()
             || self.show_hex_message
@@ -709,6 +710,11 @@ impl<S: ByteSource> Ui<S> {
                 self.message.as_str()
             };
             self.render_status_message(frame, message, text);
+        }
+        if hex {
+            let body = Rect::new(area.x, area.y + 1, area.width, area.height - 2);
+            let column = self.hex_layout(area.width).notes_column();
+            self.render_hex_notes(frame, body, column, &notes);
         }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
             render_calculator(frame, area, &self.calculator);
@@ -1955,6 +1961,25 @@ pub(super) fn centered_table<'a>(
     );
     surface.content = surface.content.inner(Margin::new(1, 0));
     surface
+}
+
+/// The HIEW 8.63 Alt+M palette: a centered 58 by 21 gray surface with the
+/// table name above and the chosen attribute below, over a dimmed shadow.
+pub(super) fn palette_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: Line<'a>,
+    footer: Line<'a>,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        58,
+        21,
+        title,
+        PANEL,
+        DialogFrame::CenteredTable(footer),
+    )
 }
 
 pub(super) fn nested_table_surface<'a>(

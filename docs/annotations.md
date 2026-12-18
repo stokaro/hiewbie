@@ -13,7 +13,7 @@ time. The directory must allow sidecar publication.
 | F12 in Hex or Decode | Open Names to browse names, comments, and color ranges. |
 | Shift+F12 in Hex or Alt+F12 in Hex or Decode | Add or edit a name at the current byte. |
 | `;` in Hex or Decode | Add or edit a comment at the current byte. |
-| Alt+M in Hex | Choose a color for the completed block or current byte. |
+| Alt+M in Hex | Open the color palette for the completed block or current byte. |
 | Alt+N in Hex | Follow the next resolved color range in file order, wrapping at EOF. |
 | Ctrl+F10 | Save staged annotations, opted-in bookmark slots, and configured session positions. |
 
@@ -38,6 +38,20 @@ Mapped entries require an unambiguous backed byte. Colors are physical
 ranges. A successful color choice releases the completed block so that
 the range is visible immediately. Canceling or refusing a choice preserves
 the selection. Select the same range and choose another color to change it.
+
+The Alt+M palette is HIEW's: sixteen rows of characters and the chosen
+console attribute, `Color: 70` at first, in the bottom frame. Up and Down
+change the background digit, Left and Right the foreground digit. Enter or
+Page Up applies it and Escape cancels. The next palette starts at the last
+applied attribute. A sidecar stores four colors, so the palette applies
+only their attributes: 1E yellow, 30 cyan, 1A green and 1D magenta. Any other
+attribute keeps the palette open with a notice.
+
+In Hex, the name and comment of the byte under the cursor appear over the
+byte rows, black on gray, from the column after the address: the name four
+rows below the cursor and the comment below it, or four rows above the
+cursor near the bottom. Text and Decode show them on the status line. The
+label of a temporary extension mark stays on the status line in every view.
 In native Hex, Text and Decode, saved cyan marks use black text on cyan.
 Yellow, green and magenta keep their existing foregrounds. Temporary
 extension marks keep their underline. Browser views distinguish all four

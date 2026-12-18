@@ -49,6 +49,11 @@ impl HexLayout {
         }
     }
 
+    /// The first cell after the row address and its colon and space.
+    pub(super) fn notes_column(&self) -> usize {
+        self.address_width + 4
+    }
+
     fn hex_column(&self, index: usize) -> usize {
         let digits = if self.words {
             // File words are little endian, so the high byte is printed first.

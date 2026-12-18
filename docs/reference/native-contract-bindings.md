@@ -102,7 +102,7 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | Hex / Decode view | F12 / Alt+F12 / ; | Code |  | ; | opens Names |
 | Hex view | Shift+F12 / Alt+M / Alt+N | Hex |  | Shift+F12 | opens Names |
 | Hex view | Shift+F12 / Alt+M / Alt+N | Hex |  | Alt+m | opens Names |
-| Hex view | Shift+F12 / Alt+M / Alt+N | Hex | Alt+m 1 Up | Alt+n | offset 1F0h → 200h |
+| Hex view | Shift+F12 / Alt+M / Alt+N | Hex | Alt+m Up Up Up Up Enter Up | Alt+n | offset 1F0h → 200h |
 | View | Ctrl+F10 | Hex |  | Ctrl+F10 | updates the screen |
 | View | Alt+= | Hex |  | Alt+= | opens Calculator |
 | View | Ctrl+. / Ctrl+- | Hex |  | Ctrl+. | updates the screen |

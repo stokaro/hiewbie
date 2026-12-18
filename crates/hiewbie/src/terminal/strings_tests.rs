@@ -52,6 +52,33 @@ fn strings_draws_the_scope_result_and_contextual_bar_and_restores_the_origin() {
 }
 
 #[test]
+fn h22_strings_list_takes_the_hiew_frame_and_bottom_status_and_keeps_the_summary() {
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let mut ui = ui(b"xx\0first-name\0noise\0second-name\0end");
+        open(&mut ui);
+        finish(&mut ui);
+        let frame = screen_cells(&mut ui, width, height);
+        let text = |y: u16, from: u16, to: u16| -> String {
+            (from..to).map(|x| frame[(x, y)].symbol()).collect()
+        };
+        // HIEW 8.63 insets the frame six columns from each side and three
+        // rows from the top, with the close box above its right corner.
+        let (right, bottom) = (width - 7, height - 4);
+        assert_eq!(frame[(6, 3)].symbol(), "╔");
+        assert_eq!(frame[(right, bottom)].symbol(), "╝");
+        assert_eq!(text(2, right, right + 3), "[x]");
+        assert_eq!(frame[(right + 3, 4)].bg, Color::Black);
+        // The bottom status is HIEW's; the top summary stays hiewbie's.
+        let status = " 3 [A01 minlen=4] ";
+        let x = 6 + (right - 6 + 1 - status.len() as u16) / 2;
+        assert_eq!(text(bottom, x, x + status.len() as u16), status);
+        assert!(text(4, 8, right).starts_with("A01  File  min 4  page 1  3 strings  end"));
+        assert!(text(5, 8, right).starts_with("00000003      10  ASCII  first-name"));
+        assert_eq!(frame[(7, 5)].symbol(), " ");
+    }
+}
+
+#[test]
 fn strings_f5_goto_keeps_the_list_for_return_and_rejects_bad_addresses() {
     let mut source = [0; 128];
     source[0x10..0x1a].copy_from_slice(b"first-name");

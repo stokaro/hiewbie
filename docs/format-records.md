@@ -599,6 +599,15 @@ below. Bytes between the prefix and the segment table are padding.
 | 1 through 4 | `34h` through `3Fh` | `34h` | Recorded shift, with zero meaning 512 bytes |
 | Other supported layouts | `40h` or later | `40h` | Recorded shift, with zero meaning 512 bytes |
 
+Microsoft's [Appendix K of The MS-DOS Encyclopedia](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
+lists the word at `32h` as "Alignment shift count (0 is equivalent to 9)" and
+shifts each segment's sector value left by it. Microsoft KB
+[Q65122](https://jeffpar.github.io/kbarchive/kb/065/Q65122/) for the Windows
+SDK 3.0 and 3.1 calls it the log2 of the segment sector size, "default 9".
+A shift of 9 is 512 bytes. Neither source describes a header that ends before
+`32h`. For those LINK 1 through 3 headers, applying the same default is a
+hiewbie decision ([H21-02](ux-deviations.md#h21-02)), not a documented rule.
+
 The panel displays `Not recorded` for the absent target OS and `--` for
 other absent fields. The numeric field inventory exposes only stored words.
 Each segment has an

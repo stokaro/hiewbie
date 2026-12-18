@@ -46,40 +46,72 @@ The [native](../crates/hiewbie/src/terminal/assembly_tests.rs) and
 
 ## H22 annotation controls
 
-Each entry is **Pending** under [#667](https://github.com/stokaro/hiewbie/issues/667).
+The owner decided each entry on 2026-12-18 in
+[#667](https://github.com/stokaro/hiewbie/issues/667).
 The [paired observations](evidence/annotation-interchange.md) use generated
 data. Saved bytes, sidecars and field geometry are separate from these decisions.
 
 ### H22-01
 
-**Pending.** Create a name and a comment at one address, open F12 and
-press Delete. The reference left both entries in the list. The candidate
-removes the selected entry immediately in memory. Keeping that shortcut
-allows precise removal alongside the reference's clear-field gesture.
+**Approved by the owner on 2026-12-18.** Create a name and a comment at
+one address, open F12 and press Delete. The reference left both entries in
+the list. Hiewbie removes the selected entry immediately in memory. Keeping
+that shortcut allows precise removal alongside the reference's clear-field
+gesture. The regression is
+[`h22_confirming_a_color_exposes_the_whole_mark_and_cancel_keeps_the_block`](../crates/hiewbie/src/terminal/annotation_view_tests.rs).
 
 ### H22-02
 
-**Pending.** At a named byte in Hex the measured reference printed the
-name and comment next to the bytes. The candidate uses the status area,
-leaving byte rows in place and showing the owner of extension entries.
+**Declined by the owner on 2026-12-18.** At a named byte in Hex the measured
+reference printed the name and comment over the byte rows. The proposal kept
+them in the status area. Hiewbie now follows the reference: black on gray
+(70h) from the cell after the row address and its colon, the name four rows
+below the cursor and the comment, with its semicolon, on the next row. When
+that second row would fall below the last Hex row, both start four rows above
+the cursor. The text stops two cells before the right edge and disappears when
+the cursor leaves the byte. A name or comment that an extension owns keeps its
+`[owner]` prefix, as in Names. The label of a temporary extension mark has no
+HIEW counterpart and stays on the status line, so it never covers byte rows.
+Text and Decode keep the status line. The regressions are
+[`h22_hex_prints_the_name_and_comment_over_the_rows_as_hiew_does`](../crates/hiewbie/src/terminal/annotation_view_tests.rs),
+[`h22_hex_notes_move_above_the_cursor_near_the_last_row_and_stop_before_the_edge`](../crates/hiewbie/src/terminal/annotation_view_tests.rs)
+and [`findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
 ### H22-03
 
-**Pending.** With no completed block, Alt+M had no visible effect in the
-measured reference. The candidate allows marking a single byte directly.
+**Approved by the owner on 2026-12-18.** With no completed block, Alt+M had
+no visible effect in the measured reference. Hiewbie opens the palette for
+the current byte, so a single byte can be marked directly. The regression is
+[`h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors`](../crates/hiewbie/src/terminal/annotation_view_tests.rs).
 
 ### H22-04
 
-**Pending.** With a completed block, Alt+M opened a palette in the
-reference. The candidate gives four named colors with numeric shortcuts.
-These cover the current sidecar palette and limit the available choices.
+**Declined by the owner on 2026-12-18.** With a completed block, Alt+M opened
+a palette in the reference. The proposal offered four named colors with digit
+shortcuts. Hiewbie now opens the measured palette: a centered 58×21 gray
+surface with a dimmed shadow, the Hex table name (`As Is`) at the top, a row of
+low digits and sixteen rows of characters, and `Color: XX` in the bottom frame,
+drawn in attribute XX. It starts at 70h, then at the last chosen attribute.
+Up and Down change the background, Left and Right the foreground, each wrapping
+within its four bits. Enter or Page Up applies, Esc cancels and keeps the block, and the
+function bar is blank. The digit shortcuts are gone.
+The sidecar stores four colors and older readers reject unknown fields, so a
+new field for any attribute would break them. Enter therefore keeps only the
+attributes that hiewbie already draws for those colors: 1Eh yellow, 30h cyan,
+1Ah green and 1Dh magenta. Any other attribute leaves the palette open with a
+notice naming the four, where HIEW would apply it. The regressions are
+[`h22_alt_m_opens_the_measured_hiew_palette`](../crates/hiewbie/src/terminal/annotation_view_tests.rs),
+[`h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors`](../crates/hiewbie/src/terminal/annotation_view_tests.rs)
+and the `revision_bound_annotations` scenario in the [PTY suite](../scripts/pty_smoke.py).
 
 ### H22-05
 
-**Pending.** After moving beyond a cyan range, Alt+N then Enter cleared
-the highlight in the reference probe. The candidate uses Alt+N to follow
-the next range and F12 Delete to remove it. The follow operation preserves
-the range and records the origin for Backspace.
+**Approved by the owner on 2026-12-18.** After moving beyond a cyan range,
+Alt+N then Enter cleared the highlight in the reference probe. Hiewbie uses
+Alt+N to follow the next range and F12 Delete to remove it. The follow
+operation preserves the range and records the origin for Backspace. The
+regression is
+[`h22_confirming_a_color_exposes_the_whole_mark_and_cancel_keeps_the_block`](../crates/hiewbie/src/terminal/annotation_view_tests.rs).
 
 ## H22 Strings
 
@@ -99,11 +131,18 @@ extra step.
 
 ### H22-07
 
-**Pending** in [#667](https://github.com/stokaro/hiewbie/issues/667).
-Open Alt+F6 at 80×25 or 100×35. HIEW insets the list six columns.
-Hiewbie uses three and adds a summary, length, offset and encoding to
-support multiple profiles and paged results. This moves the first text
-one row down and 22 cells to the right.
+**Approved by the owner on 2026-12-18** in [#667](https://github.com/stokaro/hiewbie/issues/667)
+as a hybrid that takes the best of both: the window position as in HIEW,
+HIEW's status line in the bottom frame, and hiewbie's status line kept at
+the top. Open Alt+F6 at 80×25 or 100×35. Both applications inset the frame six columns
+from each side, from row 3 to four rows above the bottom, with the close box
+above its right corner. The bottom frame shows the count, type and minimum
+length centered, as in ` 6 [A01 minlen=4] `. Hiewbie keeps its summary row
+with type, scope, minimum, page, count and paging state, the length and
+encoding columns for multiple profiles, and ` Strings ` as the top title,
+where HIEW shows the filter mask. The first string therefore starts one row
+lower and 25 cells further right than in HIEW. The regression is
+[`h22_strings_list_takes_the_hiew_frame_and_bottom_status_and_keeps_the_summary`](../crates/hiewbie/src/terminal/strings_tests.rs).
 
 ### H22-08
 
@@ -117,18 +156,20 @@ tests](../crates/hiewbie-core/src/strings_tests.rs).
 
 ### H22-09
 
-**Pending** in [#667](https://github.com/stokaro/hiewbie/issues/667).
+**Approved by the owner on 2026-12-18** in [#667](https://github.com/stokaro/hiewbie/issues/667).
 After Store, Page Down in the original referred to history without
 showing the completed path in the sampled result. Hiewbie lists successful
-paths for recall without submitting them.
+paths for recall without submitting them. The regression is
+[`strings_store_prefills_only_the_last_published_path`](../crates/hiewbie/src/terminal/strings_tests.rs).
 
 ### H22-10
 
-**Pending** in [#667](https://github.com/stokaro/hiewbie/issues/667).
+**Approved by the owner on 2026-12-18** in [#667](https://github.com/stokaro/hiewbie/issues/667).
 In Store, submit a path with a missing parent directory. Hiewbie keeps the
 failed submission editable under
 [#376](https://github.com/stokaro/hiewbie/issues/376). The original
-dismissed the sampled missing-parent draft.
+dismissed the sampled missing-parent draft. The regression is
+[`strings_store_requires_plain_press_and_keeps_failed_write_editable`](../crates/hiewbie/src/terminal/strings_tests.rs).
 
 ## H07 Search continuation
 
@@ -578,42 +619,54 @@ Visible caret impact needs a physical check.
 
 ## H21 header comparisons
 
-The following observations remain **Pending** under
-[#667](https://github.com/stokaro/hiewbie/issues/667).
-The [generated workflows](evidence/legacy-header-workflows.md)
+The owner decided each entry on 2026-12-18 in
+[#667](https://github.com/stokaro/hiewbie/issues/667) and kept hiewbie's
+behavior in all eight. Where HIEW guesses from doubtful data, hiewbie refuses
+to follow it. The [generated workflows](evidence/legacy-header-workflows.md)
 identify the reference probes and regressions. These entries preserve
-existing byte and navigation contracts while awaiting individual review.
+existing byte and navigation contracts.
 
 ### H21-01
 
-**Pending.** In Hex on a compact LINK 4 NE with a 34h or 36h segment
+**Approved by the owner on 2026-12-18.** In Hex on a compact LINK 4 NE with a 34h or 36h segment
 table, F8 in HIEW reads an OS byte of 20h from the descriptor. Keep the
 candidate's missing-field display so the adjacent segment bytes cannot
 be mistaken for OS metadata. See the [compact field cases](format-records.md#ne).
 
 ### H21-02
 
-**Pending.** In Hex, F8 then F5 on a short LINK 3 NE with no alignment
-word leads to 5h or 6h in HIEW. Keep the documented 512-byte default
-and 204h entry in the candidate. A different choice also moves the data
-segment. The regression is `early_ne_replay_keeps_flag_cells_and_loader_records_independent`.
+**Approved by the owner on 2026-12-18**, who noted that using the standard
+alignment is more sensible than jumping to an invalid address. In Hex, F8
+then F5 on a short LINK 3 NE with no alignment word leads to 5h or 6h in
+HIEW. Keep the documented 512-byte default and 204h entry in the candidate.
+A different choice also moves the data segment. The regression is
+`early_ne_replay_keeps_flag_cells_and_loader_records_independent`.
+The owner asked to confirm 512 against the old NE specification. Microsoft's
+[Appendix K of The MS-DOS Encyclopedia](https://msarchive.pcjs.org/mspl13/msdos/encyclopedia/appendix-k/)
+lists offset 32h as "Alignment shift count (0 is equivalent to 9)", and
+segment offsets are shifted left by that count. Microsoft KB
+[Q65122](https://jeffpar.github.io/kbarchive/kb/065/Q65122/) (Windows SDK 3.0
+and 3.1) gives the same word as the log2 of the segment sector size,
+"default 9". A shift of 9 is 512 bytes. Neither source describes a header
+that ends before 32h, so applying the default when the word is absent is
+hiewbie's choice, not a documented rule. See [NE](format-records.md#ne).
 
 ### H21-03
 
-**Pending.** On an allocation-only NE segment, F8, F6 and Enter in HIEW
+**Approved by the owner on 2026-12-18.** On an allocation-only NE segment, F8, F6 and Enter in HIEW
 select file offset zero. Keep the candidate's selection and explanation
 so an unbacked segment cannot appear to start at the DOS signature.
 See `ne_header_keys_browse_exact_segments_and_skip_unbacked_targets`.
 
 ### H21-04
 
-**Pending.** On the reordered LE image, follow Run from F8 Export.
+**Approved by the owner on 2026-12-18.** On the reordered LE image, follow Run from F8 Export.
 HIEW shows 90h from file offset 410h. Keep the mapped C3h at 1410h
 to inspect the actual export. See the [paired export replay](evidence/hiew-8.63-windows-linear-headers.json).
 
 ### H21-05
 
-**Pending.** From F8 on the [LE and LX page controls](format-records.md#linear-executables-le-and-lx),
+**Approved by the owner on 2026-12-18.** From F8 on the [LE and LX page controls](format-records.md#linear-executables-le-and-lx),
 Entry and object navigation in HIEW can land on nominal physical bytes or
 offset zero for unresolved pages. Keep raw descriptors accessible and
 require a checked mapping or a separate read-only logical view. Affected
@@ -622,7 +675,7 @@ See `linear_entry_refusal_keeps_mapped_origin_and_navigation_history_in_hex_and_
 
 ### H21-06
 
-**Pending.** From a mapped Hex position, follow an NE export or Mach-O
+**Approved by the owner on 2026-12-18.** From a mapped Hex position, follow an NE export or Mach-O
 header target and press Backspace. HIEW can remain at the destination.
 The candidate uses KEY-004 to recover the origin, including its mode.
 This also affects the next table selection. See the [H21 observations](reference/hiew-8.63.md)
@@ -630,14 +683,14 @@ and `macho_header_keys_reach_the_header_load_commands_and_segments`.
 
 ### H21-07
 
-**Pending.** In Hex, press F8 then F5 on the generated NLM with a packed
+**Approved by the owner on 2026-12-18.** In Hex, press F8 then F5 on the generated NLM with a packed
 marker or an unsupported version. HIEW displays EXE controls and selects
 EOF. Keep the candidate's raw diagnostic with no invented entry.
 See `truncated_and_unsupported_netware_headers_remain_raw`.
 
 ### H21-08
 
-**Pending.** Repeat F8 then F5 on a 129-byte v4 NLM prefix. HIEW displays
+**Approved by the owner on 2026-12-18.** Repeat F8 then F5 on a 129-byte v4 NLM prefix. HIEW displays
 the NetWare header and reaches EOF. Keep raw access without following a
 truncated header. See `h21_netware_entry_exit_autoload_and_shared_payloads`.
 

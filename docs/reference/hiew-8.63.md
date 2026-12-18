@@ -3117,8 +3117,10 @@ above. Hiewbie retains its filtered list on Backspace. The
 separates the earlier Goto from following a string, measures the two list
 layouts and gives exact Store rows around 10000h. [#672](https://github.com/stokaro/hiewbie/issues/672)
 records the owner decisions to retain the selected filtered row on return
-and keep Store payloads contiguous at 10000h. See the [separate decisions](../ux-deviations.md#h22-strings)
-for layout and prompt observations.
+and keep Store payloads contiguous at 10000h. In
+[#667](https://github.com/stokaro/hiewbie/issues/667) the owner kept the Store
+prompt behavior and approved a hybrid list layout; see the
+[separate decisions](../ux-deviations.md#h22-strings).
 
 [#362](https://github.com/stokaro/hiewbie/issues/362) owns the combined scan,
 minimum-length semantics, native F6 cycle, and Store. [#51](https://github.com/stokaro/hiewbie/issues/51)

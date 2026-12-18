@@ -22,11 +22,15 @@ with Multiply, F5, `70`, Enter, Multiply. That Goto adds a prior location.
 This separates the original's earlier Goto from a return to the collection.
 Hiewbie reopens the selected list and can still use the earlier history.
 At 80×25 the original frame extends from (6,3) through (73,21) and the
-candidate from (3,3) through (76,21). At 100×35 the frames extend from (6,3)
-through (93,31) and (3,3) through (96,31). With the filter active,
-`ALPHA123` starts at (8,4) and (30,5), respectively. The candidate shows
-an extra summary and per-row offset, byte length and encoding.
-[Decision register](../ux-deviations.md#h22-strings)
+earlier candidate from (3,3) through (76,21). At 100×35 the frames extend
+from (6,3) through (93,31) and (3,3) through (96,31). The original centers
+its count, type and minimum, ` 6 [A01 minlen=4] `, in the bottom frame from
+(31,21) at 80×25 and (41,31) at 100×35, and puts the filter mask in the top
+frame. Under the approved H22-07 hybrid hiewbie now uses the original frame
+and bottom status at both sizes and keeps its summary row, per-row offset,
+byte length and encoding, and the ` Strings ` title. With the filter active,
+`ALPHA123` starts at (8,4) in the original and at (33,5) in hiewbie.
+[Decision register](../ux-deviations.md#h22-07)
 
 ## Store at the 64 KiB boundary
 
