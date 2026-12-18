@@ -3970,8 +3970,11 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(F4, "Keep the findings as comments")
         on_screen(session, "Added 2 comments", "F4 did not keep the findings")
         session.send(DOWN + b"\r", "Jump to the second finding", expect_output=b"00000038")
-        on_screen(session, "; [int3-runs] int3 padding  [int3-runs] int3 padding",
-                  "The comment and the mark's label did not appear at the cursor")
+        on_screen(session, "; [int3-runs] int3 padding",
+                  "The comment did not appear at the cursor")
+        # H22-02: the label of a temporary mark shows on the status line.
+        on_screen(session, "▼[int3-runs] int3 padding",
+                  "The mark's label did not appear on the status line")
         session.send(b"\x1b[21;5~", "Save the comments in the sidecar")
         on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the comments")
         session.send(F11 + F2, "Reopen the manifest path", expect_output=b"Path:")
