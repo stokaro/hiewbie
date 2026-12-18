@@ -245,6 +245,15 @@ enum SearchQuery {
     },
 }
 
+/// Direction and area of a canceled Search. HIEW 8.63 keeps them in the
+/// title and in the next Search until a query is accepted (FK-42); the
+/// direction also applies to the repeat.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct SearchDraft {
+    pub(super) direction: SearchDirection,
+    pub(super) block_area: bool,
+}
+
 #[derive(Eq, PartialEq)]
 pub(super) struct SearchHistoryEntry {
     query: SearchQuery,
@@ -1047,6 +1056,10 @@ impl<S: ByteSource> Ui<S> {
                 .map(|block| block.range);
             dialog.prefill(entry, block, &mut self.editor);
         }
+        if let Some(draft) = self.search_draft {
+            dialog.direction = draft.direction;
+            dialog.block_area = draft.block_area;
+        }
         self.dialog = Some(Dialog::Search(dialog));
     }
 
@@ -1070,6 +1083,20 @@ impl<S: ByteSource> Ui<S> {
             }
         } else if is_control_char(key, 'c') || key.code == KeyCode::Esc && key.modifiers.is_empty()
         {
+            let draft = SearchDraft {
+                direction: dialog.direction,
+                block_area: dialog.block_area,
+            };
+            // HIEW 8.63 also repeats in the canceled direction (FK-42, which
+            // supersedes the repeat part of H07-01).
+            if draft.direction != self.editor.search_direction() {
+                self.editor.reverse_search_direction();
+            }
+            let accepted = SearchDraft {
+                direction: self.editor.search_direction(),
+                block_area: self.editor.search_uses_block(),
+            };
+            self.search_draft = (draft != accepted).then_some(draft);
             self.hint("Search dialog canceled");
             return;
         } else if let Some(action) = modal_keys::action(
@@ -1150,6 +1177,7 @@ impl<S: ByteSource> Ui<S> {
                     block.filter(|_| dialog.block_area).map(|block| block.range),
                 ) {
                     Ok((request, entry)) => {
+                        self.search_draft = None;
                         self.pending_search_history = Some(entry);
                         let cursor = self.editor.cursor();
                         // Ctrl+End displays the last Text page. A new
@@ -1367,6 +1395,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn reverse_search(&mut self) {
+        self.search_draft = None;
         let direction = match self.editor.reverse_search_direction() {
             SearchDirection::Forward => "Forward",
             SearchDirection::Backward => "Backward",

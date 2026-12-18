@@ -1752,7 +1752,9 @@ restores its direction and scope. A scoped query requires the same marked
 block. Explicit history recall
 of an XLT character query requires the same translation table and console page.
 F2 switches the draft's direction. While the dialog is open, the title shows
-the draft's direction and area, as in HIEW 8.63. Alt+F7 switches direction in
+the draft's direction and area, as in HIEW 8.63. After Esc the title keeps
+the canceled direction and area, and the next Search opens with them, until
+a query is accepted. Shift+F7 repeats in the canceled direction. Alt+F7 switches direction in
 view mode and updates the arrow in the title. The next prompt inherits that
 direction.
 With a saved pattern, repeat applies the new direction to the last hit. If

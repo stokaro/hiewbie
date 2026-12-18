@@ -4940,8 +4940,9 @@ fn h19_scoped_choice_survives_goto_mode_changes_resets_and_cancel() {
     assert!(matches!(&ui.dialog,Some(Dialog::Search(s)) if s.block_area && s.input()=="8A C1 "));
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::Esc);
+    // FK-42: as in HIEW 8.63, the repeat takes the canceled direction.
     ui.key(repeat);
-    check(&mut ui, 12, SearchDirection::Backward);
+    check(&mut ui, 44, SearchDirection::Forward);
     assert_unchanged(&mut ui, &source);
 }
 
@@ -16735,10 +16736,73 @@ fn open_search_shows_its_direction_and_area_in_the_title() {
     assert!(title(&mut ui).contains("\u{2191}B"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
-    // H07-01 keeps the accepted direction after Esc.
-    assert_eq!(ui.editor.search_direction(), SearchDirection::Forward);
-    assert!(title(&mut ui).contains("\u{2193}F"));
+    // FK-42: HIEW 8.63 keeps the canceled direction for the repeat and the
+    // canceled direction and area in the title.
+    assert_eq!(ui.editor.search_direction(), SearchDirection::Backward);
+    assert!(title(&mut ui).contains("\u{2191}B"));
     assert_unchanged(&mut ui, fixture);
+}
+
+#[test]
+fn canceled_search_keeps_its_direction_and_area_like_hiew() {
+    // Registered HIEW 8.63 (FK-42, #920): after F7, F2, F4 and Esc the title
+    // shows the canceled direction and area, in Hex and Text and also after
+    // an accepted query, Shift+F7 repeats in the canceled direction, and the
+    // next Search opens with them.
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        for mode in [ViewMode::Hex, ViewMode::Text] {
+            for accepted in [false, true] {
+                let mut app = ui(fixture);
+                app.dispatch(Command::SetMode(mode));
+                let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+                if accepted {
+                    key(&mut app, KeyCode::F(7));
+                    // Search opens in the Hex field in Hex and in ASCII in Text.
+                    if mode == ViewMode::Hex {
+                        key(&mut app, KeyCode::Tab);
+                    }
+                    type_text(&mut app, "ne 0");
+                    key(&mut app, KeyCode::Enter);
+                    app.advance_search();
+                    assert!(app.dialog.is_none());
+                    assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(2)));
+                    app.key(repeat);
+                    app.advance_search();
+                    assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(20)));
+                }
+                let title = |app: &mut Ui<MemorySource>| {
+                    screen(app, width, height)
+                        .lines()
+                        .next()
+                        .unwrap()
+                        .to_owned()
+                };
+                assert!(title(&mut app).contains("\u{2193}F"), "{}", title(&mut app));
+                key(&mut app, KeyCode::F(7));
+                key(&mut app, KeyCode::F(2));
+                key(&mut app, KeyCode::F(4));
+                key(&mut app, KeyCode::Esc);
+                assert!(app.dialog.is_none());
+                assert!(title(&mut app).contains("\u{2191}B"), "{}", title(&mut app));
+                if accepted {
+                    // Shift+F7 repeats in the canceled direction, as in HIEW.
+                    app.key(repeat);
+                    app.advance_search();
+                    assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(2)));
+                    assert!(title(&mut app).contains("\u{2191}B"), "{}", title(&mut app));
+                }
+                key(&mut app, KeyCode::F(7));
+                let reopened = screen(&mut app, width, height);
+                assert!(reopened.contains("[Backward•Block"), "{reopened}");
+                key(&mut app, KeyCode::F(2));
+                key(&mut app, KeyCode::F(4));
+                key(&mut app, KeyCode::Esc);
+                assert!(title(&mut app).contains("\u{2193}F"), "{}", title(&mut app));
+                assert_unchanged(&mut app, fixture);
+            }
+        }
+    }
 }
 
 #[test]
