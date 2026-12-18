@@ -1,5 +1,7 @@
 use hiewbie_core::annotations::sidecar::{Metadata, Sidecar, SourceRevision};
-use hiewbie_core::annotations::{AnnotationDialog, AnnotationDomain, AnnotationValue, MarkColor};
+use hiewbie_core::annotations::{
+    AnnotationDialog, AnnotationDomain, AnnotationValue, MarkColor, SavedColor,
+};
 use hiewbie_core::{ByteSource, Command, Error, FileOffset, MAX_READ_BYTES};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -59,10 +61,11 @@ impl<S: ByteSource> Session<S> {
         self.editor
             .annotation_color(offset)
             .map(|color| match color {
-                MarkColor::Yellow => Style::AnnotationYellow,
-                MarkColor::Cyan => Style::AnnotationCyan,
-                MarkColor::Green => Style::AnnotationGreen,
-                MarkColor::Magenta => Style::AnnotationMagenta,
+                SavedColor::Named(MarkColor::Yellow) => Style::AnnotationYellow,
+                SavedColor::Named(MarkColor::Cyan) => Style::AnnotationCyan,
+                SavedColor::Named(MarkColor::Green) => Style::AnnotationGreen,
+                SavedColor::Named(MarkColor::Magenta) => Style::AnnotationMagenta,
+                SavedColor::Attribute(attribute) => Style::AnnotationAttribute(attribute),
             })
             .or_else(|| {
                 let marked = self.editor.extension_mark(offset);
@@ -204,6 +207,46 @@ mod tests {
     }
 
     #[test]
+    fn browser_draws_and_exports_palette_attributes_as_version_4() {
+        let original = b"0123456789".to_vec();
+        let mut session = Session::new(MemorySource::new(original.clone()));
+        session
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(2)))
+            .unwrap();
+        session
+            .editor
+            .dispatch(Command::SetAnnotationColor(SavedColor::Attribute(0x4F)))
+            .unwrap();
+        let class = session
+            .annotation_style(FileOffset::new(2))
+            .map(|style| serde_json::to_value(style).unwrap());
+        assert_eq!(
+            class,
+            Some(serde_json::json!("annotation_attribute fg-f bg-4"))
+        );
+        let named = session.annotation_style(FileOffset::new(3));
+        assert!(named.is_none());
+
+        session.start_annotation_transfer(None).unwrap();
+        let exported = finish(&mut session).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&exported).unwrap();
+        assert_eq!(json["version"], 4);
+        assert!(json["source"].get("id").is_none());
+        assert_eq!(
+            json["metadata"]["annotations"][0]["value"],
+            serde_json::json!({"kind": "color", "value": 0x4F})
+        );
+        let mut imported = Session::new(MemorySource::new(original));
+        imported.start_annotation_transfer(Some(&exported)).unwrap();
+        assert!(finish(&mut imported).unwrap().is_empty());
+        assert_eq!(
+            imported.editor.annotation_color(FileOffset::new(2)),
+            Some(SavedColor::Attribute(0x4F))
+        );
+    }
+
+    #[test]
     fn browser_annotation_transfer_preserves_native_encoding_in_portable_exports() {
         let original = [0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2];
         let profile = TextProfile {
@@ -276,7 +319,7 @@ mod tests {
             .unwrap();
         source
             .editor
-            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan.into()))
             .unwrap();
         source.annotation_bookmarks(true).unwrap();
         source

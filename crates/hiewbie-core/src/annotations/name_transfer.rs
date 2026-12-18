@@ -874,7 +874,7 @@ mod tests {
 
         let mut target = editor();
         target
-            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan.into()))
             .unwrap();
         let review = target
             .preview_name_transfer(parse(&binary, NameFormat::BinaryNames).unwrap())
@@ -890,7 +890,7 @@ mod tests {
         assert_eq!(target.export_names(NameFormat::Namet).unwrap(), fixture);
         assert_eq!(
             target.annotation_color(FileOffset::new(0)),
-            Some(MarkColor::Cyan)
+            Some(MarkColor::Cyan.into())
         );
         assert!(
             target
@@ -1138,7 +1138,7 @@ mod tests {
     fn replace_preserves_colors_and_merge_preserves_distinct_anchors() {
         let mut editor = editor();
         editor
-            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan.into()))
             .unwrap();
         let first = editor
             .preview_name_transfer(parse(b"0001 existing\n", NameFormat::Namet).unwrap())
@@ -1168,7 +1168,7 @@ mod tests {
         assert_eq!(editor.annotations().entries().len(), 2);
         assert_eq!(
             editor.annotation_color(FileOffset::new(0)),
-            Some(MarkColor::Cyan)
+            Some(MarkColor::Cyan.into())
         );
         assert_eq!(
             editor.export_names(NameFormat::Namet).unwrap(),

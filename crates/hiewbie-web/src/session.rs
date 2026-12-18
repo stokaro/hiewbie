@@ -621,14 +621,15 @@ fn parse_file_set_number(input: &str, field: &'static str) -> Result<u64, hiewbi
     })
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug)]
 enum Style {
     Plain,
     AnnotationYellow,
     AnnotationCyan,
     AnnotationGreen,
     AnnotationMagenta,
+    /// A palette color: background in the high four bits, foreground in the low.
+    AnnotationAttribute(u8),
     /// A range an extension reported, until the document changes.
     ExtensionMark,
     ExtensionYellow,
@@ -641,6 +642,43 @@ enum Style {
     Marked,
     Caret,
     Search,
+}
+
+impl Style {
+    /// The class list a cell takes in the page.
+    fn class(self) -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed(match self {
+            Self::Plain => "plain",
+            Self::AnnotationYellow => "annotation_yellow",
+            Self::AnnotationCyan => "annotation_cyan",
+            Self::AnnotationGreen => "annotation_green",
+            Self::AnnotationMagenta => "annotation_magenta",
+            Self::AnnotationAttribute(attribute) => {
+                return std::borrow::Cow::Owned(format!(
+                    "annotation_attribute fg-{:x} bg-{:x}",
+                    attribute & 0xf,
+                    attribute >> 4
+                ));
+            }
+            Self::ExtensionMark => "extension_mark",
+            Self::ExtensionYellow => "extension_yellow",
+            Self::ExtensionCyan => "extension_cyan",
+            Self::ExtensionGreen => "extension_green",
+            Self::ExtensionMagenta => "extension_magenta",
+            Self::Edge => "edge",
+            Self::Selected => "selected",
+            Self::Changed => "changed",
+            Self::Marked => "marked",
+            Self::Caret => "caret",
+            Self::Search => "search",
+        })
+    }
+}
+
+impl Serialize for Style {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.class())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]

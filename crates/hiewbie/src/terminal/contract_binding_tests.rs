@@ -111,7 +111,15 @@ const SEARCH_AGAIN: &[Press] = &[
 ];
 const SLOT: &[Press] = &[ch('+')];
 const SLOT_MOVED: &[Press] = &[ch('+'), plain(KeyCode::Down)];
-const MARKED: &[Press] = &[alt(KeyCode::Char('m')), ch('1'), plain(KeyCode::Up)];
+const MARKED: &[Press] = &[
+    alt(KeyCode::Char('m')),
+    plain(KeyCode::Up),
+    plain(KeyCode::Up),
+    plain(KeyCode::Up),
+    plain(KeyCode::Up),
+    plain(KeyCode::Enter),
+    plain(KeyCode::Up),
+];
 
 use Base::*;
 

@@ -12,7 +12,8 @@ use crate::analysis::{
 };
 
 use crate::annotations::{
-    AnnotationDialog, AnnotationDomain, AnnotationText, Annotations, MarkColor, TextAnnotation,
+    AnnotationDialog, AnnotationDomain, AnnotationText, Annotations, MarkColor, SavedColor,
+    TextAnnotation,
 };
 use crate::assembly::{self, AssemblyError, CompiledInstruction};
 use crate::block::{
@@ -310,7 +311,7 @@ pub enum Command {
         text: AnnotationText,
         id: Option<u64>,
     },
-    SetAnnotationColor(MarkColor),
+    SetAnnotationColor(SavedColor),
     RemoveAnnotation(u64),
     RetargetAnnotation(u64),
     GotoAnnotation(u64),

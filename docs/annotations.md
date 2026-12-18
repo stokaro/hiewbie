@@ -13,7 +13,7 @@ time. The directory must allow sidecar publication.
 | F12 in Hex or Decode | Open Names to browse names, comments, and color ranges. |
 | Shift+F12 in Hex or Alt+F12 in Hex or Decode | Add or edit a name at the current byte. |
 | `;` in Hex or Decode | Add or edit a comment at the current byte. |
-| Alt+M in Hex | Choose a color for the completed block or current byte. |
+| Alt+M in Hex | Open the color palette for the completed block or current byte. |
 | Alt+N in Hex | Follow the next resolved color range in file order, wrapping at EOF. |
 | Ctrl+F10 | Save staged annotations, opted-in bookmark slots, and configured session positions. |
 
@@ -36,12 +36,29 @@ A new name or comment defaults to a file offset. F2 in its entry form cycles
 through file offset, virtual address, and selected-container slice offset.
 Mapped entries require an unambiguous backed byte. Colors are physical
 ranges. A successful color choice releases the completed block so that
-the range is visible immediately. Canceling or refusing a choice preserves
+the range is visible immediately. Canceling a choice preserves
 the selection. Select the same range and choose another color to change it.
+
+The Alt+M palette is HIEW's: sixteen rows of characters and the chosen
+console attribute, `Color: 70` at first, in the bottom frame. Up and Down
+change the background digit, Left and Right the foreground digit. Enter or
+Page Up applies it and Escape cancels. The next palette starts at the last
+applied attribute. All 256 attributes apply, as in HIEW. Four of them keep
+the color names that every sidecar version stores: 1E yellow, 30 cyan,
+1A green and 1D magenta. Any other attribute is saved as the attribute itself,
+which needs [sidecar version 4](#sidecar-contract).
+
+In Hex, the name and comment of the byte under the cursor appear over the
+byte rows, black on gray, from the column after the address: the name four
+rows below the cursor and the comment below it, or four rows above the
+cursor near the bottom. Text and Decode show them on the status line. The
+label of a temporary extension mark stays on the status line in every view.
 In native Hex, Text and Decode, saved cyan marks use black text on cyan.
-Yellow, green and magenta keep their existing foregrounds. Temporary
-extension marks keep their underline. Browser views distinguish all four
-saved colors from ordinary bytes. The
+Yellow, green and magenta keep their existing foregrounds. Any other
+attribute sets both the foreground and the background, as the palette shows
+it. Temporary extension marks keep their underline. Browser views distinguish
+the four named colors from ordinary bytes and draw an attribute in the same
+16-color palette. The
 latest added overlapping range takes precedence. Navigation excludes stale
 entries. The list labels file offsets `FO`, virtual addresses `VA`, and
 slice offsets `SL`. Mapped entries outside their recorded slice appear
@@ -83,6 +100,26 @@ ordinary History state file remains independently configurable.
   native encoding identity. Annotations always use UTF-8. Unknown versions, invalid JSON,
   conflicting paths, and sidecars over 8 MiB are reported while raw file
   access remains available. Invalid sidecar content is retained.
+- Version 3 is version 2 without the native file ID, for browser exports.
+- Version 4 adds console attributes to color marks. In every version the
+  value of a color entry is `{"kind": "color", "value": "cyan"}` with one of
+  the names `yellow`, `cyan`, `green` and `magenta`. From version 4 the value
+  may instead be an integer from 0 to 255, the attribute that Alt+M chose
+  (background in the high four bits, foreground in the low four), for example
+  `{"kind": "color", "value": 79}` for 4F. Version 4 keeps the native file ID
+  when the source has one and omits it in browser exports. An attribute that
+  a name draws (1E, 30, 1A or 1D) is read and written as that name.
+- A save writes the oldest version that holds the data: version 4 only while
+  at least one mark has an attribute without a name, otherwise version 2, or
+  version 3 for a browser export. A file with named colors therefore stays
+  readable by hiewbie versions before version 4. Those versions refuse a
+  version 4 file as an unknown version and keep it on disk unchanged; they
+  do not overwrite it. Recoloring the last attribute mark with a named color,
+  or removing it, makes the next save write version 2 or 3 again.
+- The reader checks `format` and `version` before the other fields. A version
+  newer than 4 is refused with `annotation sidecar version N is newer than
+  this hiewbie reads (up to 4)`, even when it carries fields this version does
+  not know. An attribute in a version 1, 2 or 3 file is refused as invalid.
 - Annotations have positive numeric IDs, a typed anchor with a physical
   offset and length, and text or a color. Virtual and slice addresses retain
   their distinct coordinate and selected member. The editor limits the
@@ -128,10 +165,11 @@ mode. Discard or download and close the byte transaction before transferring
 annotations. Imported metadata applies to the selected source File. Downloads
 of pending binary edits keep their separate filename and edit history.
 
-The browser imports versions 1, 2, and 3. It uses exact length and SHA-256 for
+The browser imports versions 1 to 4. It uses exact length and SHA-256 for
 a file the user explicitly selects. The File interface supplies neither an
-inode nor a native volume ID. Browser exports use version 3 and omit the
-native ID. Native hiewbie accepts a version 3 sidecar with an exact content
+inode nor a native volume ID. Browser exports use version 3, or version 4
+when a mark has a console attribute, and omit the native ID. **Mark color**
+offers the four names and all 256 console attributes. Native hiewbie accepts a version 3 sidecar with an exact content
 match when placed next to the file. The next native sidecar save binds the
 metadata to the native identity and emits version 2. Versions 1 and 2 retain
 both the native file ID and digest checks in the native editor. A native Text
@@ -383,10 +421,11 @@ of the integrated revision.
 | `annotation_rebase_uses_surviving_provenance_after_save_only` | Generated byte edits, discard, saved physical anchors, split ranges, and bookmark rebasing. |
 | `annotation_domains_distinguish_the_same_virtual_address_in_two_members` | Generated two-member Mach-O, raw/virtual/slice addresses, and member restoration. |
 | `bookmark_snapshot_round_trips_slots_and_viewport_for_each_view` | Three sets of eight numbered slots, holes, cursor and viewport restore. |
-| Native `file::annotations::tests` | V1 migration, rename, replacement, truncation, source checks, conflicts, malformed and oversized data, exact bytes and timestamp. V3 content matching and rebinding to native identity. |
-| Browser `session::annotations::tests` | Bounded content hashing, exact metadata and bookmark round trip, cancellation, mismatched source, and rejection during a pending edit. |
-| Packaged Chromium `scripts/web_smoke.mjs` | Browser forms, color presentation, navigation, download/import, revision mismatch, and exact source preservation. |
-| `revision_bound_annotations` in the Unix PTY suite | Generated binary, keyboard routes, names, comments, color marks, opt-in bookmark restore, explicit stale reconciliation, F9 rebase, and malformed-metadata raw opening. |
+| Core `annotations::sidecar::tests` | Versions 1 to 3 with each named color read unchanged and write back as version 2 or 3; version 4 attribute round trips with and without the file ID; named attributes back to the old version; attributes refused in old versions; version 5 refused by its number. |
+| Native `file::annotations::tests` | V1 migration, rename, replacement, truncation, source checks, conflicts, malformed and oversized data, exact bytes and timestamp. V3 content matching and rebinding to native identity. V4 save and load of an attribute, and the return to V2. |
+| Browser `session::annotations::tests` | Bounded content hashing, exact metadata and bookmark round trip, cancellation, mismatched source, and rejection during a pending edit. Attribute classes and a V4 export and import. |
+| Packaged Chromium `scripts/web_smoke.mjs` | Browser forms, the four named colors and attribute 4F, navigation, download/import, revision mismatch, and exact source preservation. |
+| `revision_bound_annotations` in the Unix PTY suite | Generated binary, keyboard routes, names, comments, named and attribute color marks, a version 4 save, opt-in bookmark restore, explicit stale reconciliation, F9 rebase, and malformed-metadata raw opening. |
 
 Run the workspace gate with `cargo xtask check`. The PTY scenario verifies
 the hiewbie terminal workflow. See the [paired observations and interchange

@@ -1377,8 +1377,9 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
     };
     assert!(underlined(row_of("00000030:")));
 
-    // The cursor shows the label of the mark under it, after the user's own
-    // name and comment, and nothing between marks.
+    // The cursor shows the label of the mark under it and nothing between
+    // marks. Hex prints the user's own name and comment over the rows, as
+    // HIEW 8.63 does, and keeps the mark's label on the status line.
     assert!(text.contains("[int3-runs] int3 padding"), "{text}");
     for (kind, value) in [
         (TextAnnotation::Name, "gap"),
@@ -1394,10 +1395,13 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
             .unwrap();
     }
     let both = screen(&mut ui, 80, 25);
-    assert!(
-        both.contains("gap  ; check this  [int3-runs] int3 padding"),
-        "{both}"
-    );
+    let lines: Vec<&str> = both.lines().collect();
+    assert!(lines[23].ends_with("[int3-runs] int3 padding"), "{both}");
+    assert!(!lines[23].contains("gap"), "{both}");
+    // The cursor is on the first row, so the notes start four rows below it.
+    let cells = |line: &str| line.chars().skip(12).collect::<String>();
+    assert_eq!(cells(lines[5]), "gap", "{both}");
+    assert_eq!(cells(lines[6]), "; check this", "{both}");
     assert_eq!(ui.editor.annotations().entries().len(), 2);
     ui.editor
         .dispatch(Command::Goto(FileOffset::new(0x20)))

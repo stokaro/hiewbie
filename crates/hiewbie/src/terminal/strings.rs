@@ -6,7 +6,7 @@ use hiewbie_core::strings::{
 use hiewbie_core::{ByteSource, Command, Effect, FileOffset, ViewMode};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyEventKind, MouseEvent};
-use ratatui::layout::{Margin, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
@@ -14,7 +14,7 @@ use ratatui::widgets::Paragraph;
 use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
-use super::render::{FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout, row};
+use super::render::{FOCUSED_ROW, HEADER, PANEL, centered_table, dialog_surface_layout, row};
 use super::{
     Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, escaped_text,
     is_control_char,
@@ -792,15 +792,26 @@ impl StringBrowser {
     }
 
     fn render_list(&mut self, frame: &mut Frame<'_>, area: Rect, scan: Option<&StringScan>) {
-        let surface = dialog_surface_layout(
+        // The frame and the bottom line are those of HIEW 8.63: six columns
+        // from each side, with the count, type and minimum length below.
+        let footer = scan.map_or_else(Line::default, |scan| {
+            Line::from(format!(
+                " {} [{} minlen={}] ",
+                scan.hits().len(),
+                scan.encoding(),
+                self.request.minimum
+            ))
+            .centered()
+        });
+        let surface = centered_table(
             frame,
             area,
-            area.width.saturating_sub(2),
-            area.height.saturating_sub(4),
+            area.width.saturating_sub(8).max(36),
+            area.height.saturating_sub(4).max(10),
             Line::from(" Strings ").centered(),
-            HEADER,
+            footer,
         );
-        let content = surface.content.inner(Margin::new(1, 0));
+        let content = surface.content;
         if content.height == 0 {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             self.pointer_page = None;

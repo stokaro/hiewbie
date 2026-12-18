@@ -1921,6 +1921,12 @@ reviewed snapshot even if the import source changes later.
 In Hex and Decode, F12 opens Names, Alt+F12 sets a name, and `;` sets a comment.
 Hex also provides Shift+F12 for naming, Alt+M for coloring the completed block
 or current byte, and Alt+N for following the next active color mark.
+Alt+M opens HIEW's attribute palette; the arrows choose a background and a
+foreground and Enter applies any of the 256 attributes. One other than the
+four [named colors](annotations.md#commands) saves as
+[sidecar version 4](annotations.md#sidecar-contract). The named command
+`annotations.set-color` takes a name or two hexadecimal digits, as in
+`{"color": "4F"}`.
 Accepting a color releases the completed block. Escape keeps the selection.
 Clear an existing name or comment and press Enter to remove only that entry.
 F2 in Names or Ctrl+F10 writes the

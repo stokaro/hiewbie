@@ -1977,6 +1977,8 @@ struct Ui<S: ByteSource> {
     profile_startup: Option<ViewMode>,
     state_enabled: bool,
     annotation_visit: annotations::Visit,
+    /// The console attribute the Alt+M palette starts at: the last one chosen.
+    mark_attribute: u8,
     aliases: Vec<crate::settings::Alias>,
     text: text_view::TextView,
     entry_column: EntryColumn,
@@ -2105,6 +2107,7 @@ impl<S: ByteSource> Ui<S> {
             profile_startup: None,
             state_enabled: false,
             annotation_visit: annotations::Visit::default(),
+            mark_attribute: 0x70,
             aliases: Vec::new(),
             text: text_view::TextView::default(),
             entry_column: EntryColumn::Hex,

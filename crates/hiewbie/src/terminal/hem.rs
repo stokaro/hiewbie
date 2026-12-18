@@ -3206,7 +3206,7 @@ mod tests {
         // A color of the user's own shows over the module's once it is kept.
         editor.dispatch(Command::GotoFileTarget(at(0x42))).unwrap();
         editor
-            .dispatch(Command::SetAnnotationColor(MarkColor::Green))
+            .dispatch(Command::SetAnnotationColor(MarkColor::Green.into()))
             .unwrap();
         assert!(keep_results(&mut review, &mut editor));
         assert!(review.kept);
@@ -3229,14 +3229,14 @@ mod tests {
             [
                 (0x40, 1, AnnotationValue::Name("fixture name".into())),
                 (0x41, 1, AnnotationValue::Comment("fixture comment".into())),
-                (0x40, 4, AnnotationValue::Color(MarkColor::Cyan)),
+                (0x40, 4, AnnotationValue::Color(MarkColor::Cyan.into())),
             ]
         );
         assert!(editor.annotations().validate());
         let colors: Vec<_> = (0x40..0x45)
             .map(|offset| editor.annotation_color(at(offset)))
             .collect();
-        let (cyan, green) = (Some(MarkColor::Cyan), Some(MarkColor::Green));
+        let (cyan, green) = (Some(MarkColor::Cyan.into()), Some(MarkColor::Green.into()));
         assert_eq!(colors, [cyan, cyan, green, cyan, None]);
 
         // F3 takes the marks away; what F4 kept stays until F4 again.

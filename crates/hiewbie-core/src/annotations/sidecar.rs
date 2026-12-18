@@ -4,12 +4,17 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
-use super::Annotations;
+use super::{AnnotationValue, Annotations, SavedColor};
 use crate::{Bookmarks, encoding::EncodingId};
 
 const FORMAT: &str = "hiewbie-annotations";
+/// Versions 1 and 2 bind the source's native file ID. Version 3 is the
+/// portable form without it. Version 4 adds console attributes for color marks
+/// and is written, with or without the file ID, only when a mark needs one.
 const NATIVE_VERSION: u32 = 2;
 const PORTABLE_VERSION: u32 = 3;
+const ATTRIBUTE_VERSION: u32 = 4;
+const LATEST_VERSION: u32 = ATTRIBUTE_VERSION;
 pub const MAX_SIDECAR_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -91,6 +96,14 @@ pub struct Metadata {
     pub text_profile: Option<TextProfile>,
 }
 
+/// The fields read before the rest, so that a newer file is refused by its
+/// version rather than by a field this version does not know.
+#[derive(Deserialize)]
+struct Header {
+    format: String,
+    version: u32,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Envelope<T> {
@@ -108,21 +121,34 @@ pub struct Sidecar {
 impl Sidecar {
     pub fn decode(bytes: &[u8]) -> io::Result<Self> {
         check_length(bytes)?;
-        let envelope: Envelope<Metadata> = serde_json::from_slice(bytes).map_err(invalid)?;
-        match (
-            envelope.format.as_str(),
-            envelope.version,
-            envelope.source.id,
-        ) {
-            (FORMAT, 1, Some(_)) => {
+        let header: Header = serde_json::from_slice(bytes).map_err(invalid)?;
+        if header.format != FORMAT {
+            return Err(invalid("not a hiewbie annotation sidecar"));
+        }
+        if header.version > LATEST_VERSION {
+            return Err(invalid(format!(
+                "annotation sidecar version {} is newer than this hiewbie reads (up to {LATEST_VERSION})",
+                header.version
+            )));
+        }
+        let mut envelope: Envelope<Metadata> = serde_json::from_slice(bytes).map_err(invalid)?;
+        match (envelope.version, envelope.source.id) {
+            (1, Some(_)) => {
                 if envelope.metadata.bookmarks.is_some() || envelope.metadata.text_profile.is_some()
                 {
                     return Err(invalid("version 1 sidecars support annotations only"));
                 }
             }
-            (FORMAT, NATIVE_VERSION, Some(_)) | (FORMAT, PORTABLE_VERSION, None) => {}
+            (NATIVE_VERSION, Some(_)) | (PORTABLE_VERSION, None) | (ATTRIBUTE_VERSION, _) => {}
             _ => return Err(invalid("unsupported annotation sidecar format or version")),
         }
+        if envelope.version < ATTRIBUTE_VERSION && uses_attributes(&envelope.metadata.annotations) {
+            return Err(invalid(format!(
+                "version {} sidecars store named colors only",
+                envelope.version
+            )));
+        }
+        envelope.metadata.annotations.canonicalize_colors();
         validate(&envelope.metadata, envelope.source.len)?;
         Ok(Self {
             source: envelope.source,
@@ -130,9 +156,13 @@ impl Sidecar {
         })
     }
 
+    /// Writes the oldest version that holds the metadata, so a file with only
+    /// named colors stays readable by versions before attribute colors.
     pub fn encode(source: SourceRevision, metadata: &Metadata) -> io::Result<Vec<u8>> {
         validate(metadata, source.len)?;
-        let version = if source.id.is_some() {
+        let version = if uses_attributes(&metadata.annotations) {
+            ATTRIBUTE_VERSION
+        } else if source.id.is_some() {
             NATIVE_VERSION
         } else {
             PORTABLE_VERSION
@@ -147,6 +177,15 @@ impl Sidecar {
         check_length(&bytes)?;
         Ok(bytes)
     }
+}
+
+fn uses_attributes(annotations: &Annotations) -> bool {
+    annotations.entries().iter().any(|entry| {
+        matches!(
+            entry.value,
+            AnnotationValue::Color(color) if matches!(color.canonical(), SavedColor::Attribute(_))
+        )
+    })
 }
 
 fn check_length(bytes: &[u8]) -> io::Result<()> {
@@ -178,6 +217,132 @@ fn invalid(error: impl std::fmt::Display) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::annotations::MarkColor;
+    use serde_json::{Value, json};
+
+    fn revision(id: bool) -> SourceRevision {
+        SourceRevision {
+            id: id.then_some(FileIdentity {
+                volume: 1,
+                index: 2,
+            }),
+            len: 16,
+            sha256: [7; 32],
+        }
+    }
+
+    /// A file with one color mark, written as the given version wrote it.
+    fn color_file(version: u32, id: bool, value: Value) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "format": "hiewbie-annotations", "version": version, "source": revision(id),
+            "metadata": {"annotations": [{
+                "id": 1,
+                "anchor": {"domain": "file", "address": 2, "offset": 2, "length": 4, "slice": null},
+                "value": {"kind": "color", "value": value}
+            }]}
+        }))
+        .unwrap()
+    }
+
+    fn refused(bytes: &[u8]) -> io::Error {
+        Sidecar::decode(bytes)
+            .err()
+            .expect("the sidecar is refused")
+    }
+
+    fn color(sidecar: &Sidecar) -> &AnnotationValue {
+        &sidecar.metadata.annotations.entries()[0].value
+    }
+
+    fn written(sidecar: &Sidecar) -> Value {
+        serde_json::from_slice(&Sidecar::encode(sidecar.source, &sidecar.metadata).unwrap())
+            .unwrap()
+    }
+
+    #[test]
+    fn old_versions_read_unchanged_and_named_colors_keep_the_old_version() {
+        for (version, id, again) in [(1, true, 2), (2, true, 2), (3, false, 3)] {
+            for name in MarkColor::ALL {
+                let sidecar =
+                    Sidecar::decode(&color_file(version, id, json!(name.name()))).unwrap();
+                assert_eq!(color(&sidecar), &AnnotationValue::Color(name.into()));
+                let file = written(&sidecar);
+                assert_eq!(file["version"], again, "{version} {name:?}");
+                assert_eq!(
+                    file["metadata"]["annotations"][0]["value"],
+                    json!({"kind": "color", "value": name.name()})
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn attribute_colors_take_version_4_and_round_trip() {
+        for id in [true, false] {
+            let sidecar = Sidecar::decode(&color_file(4, id, json!(0x4F))).unwrap();
+            assert_eq!(
+                color(&sidecar),
+                &AnnotationValue::Color(SavedColor::Attribute(0x4F))
+            );
+            let file = written(&sidecar);
+            assert_eq!(file["version"], 4);
+            assert_eq!(file["source"].get("id").is_some(), id);
+            assert_eq!(
+                file["metadata"]["annotations"][0]["value"],
+                json!({"kind": "color", "value": 0x4F})
+            );
+            let again = Sidecar::decode(&serde_json::to_vec(&file).unwrap()).unwrap();
+            assert_eq!(again.metadata.annotations, sidecar.metadata.annotations);
+        }
+        // An attribute that a named color draws is kept under the name, so
+        // the file goes back to the version that older hiewbie reads.
+        let named = Sidecar::decode(&color_file(4, true, json!(0x1E))).unwrap();
+        assert_eq!(
+            color(&named),
+            &AnnotationValue::Color(MarkColor::Yellow.into())
+        );
+        assert_eq!(written(&named)["version"], 2);
+        let named = Sidecar::decode(&color_file(4, false, json!("green"))).unwrap();
+        assert_eq!(written(&named)["version"], 3);
+        // Older versions hold names only, and an attribute is one byte.
+        for (version, id) in [(1, true), (2, true), (3, false)] {
+            let error = refused(&color_file(version, id, json!(0x4F)));
+            assert_eq!(
+                error.to_string(),
+                format!("version {version} sidecars store named colors only")
+            );
+        }
+        for value in [json!(256), json!(-1), json!("purple"), json!("4F")] {
+            assert!(
+                Sidecar::decode(&color_file(4, true, value.clone())).is_err(),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_newer_version_is_refused_by_its_number_before_its_fields() {
+        let mut file: Value = serde_json::from_slice(&color_file(4, true, json!(0x4F))).unwrap();
+        file["version"] = json!(5);
+        file["metadata"]["future"] = json!(true);
+        let error = refused(&serde_json::to_vec(&file).unwrap());
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(
+            error.to_string(),
+            "annotation sidecar version 5 is newer than this hiewbie reads (up to 4)"
+        );
+        file["format"] = json!("other-annotations");
+        let error = refused(&serde_json::to_vec(&file).unwrap());
+        assert_eq!(error.to_string(), "not a hiewbie annotation sidecar");
+        // Version 0 and a portable version 2 stay unsupported.
+        for (version, id) in [(0, true), (2, false), (3, true)] {
+            let error = refused(&color_file(version, id, json!("cyan")));
+            assert_eq!(
+                error.to_string(),
+                "unsupported annotation sidecar format or version"
+            );
+        }
+    }
 
     #[test]
     fn text_profiles_accept_old_sidecars_and_persist_only_canonical_native_names() {

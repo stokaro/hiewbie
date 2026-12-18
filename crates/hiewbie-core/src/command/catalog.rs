@@ -15,7 +15,7 @@ use super::{
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
 use crate::annotations::{
-    AnnotationDialog, AnnotationDomain, AnnotationText, MarkColor, TextAnnotation,
+    AnnotationDialog, AnnotationDomain, AnnotationText, MarkColor, SavedColor, TextAnnotation,
 };
 
 impl Argument for AnnotationText {
@@ -443,6 +443,31 @@ choices!(MarkColor, "mark-color", {
     "green" => MarkColor::Green, "magenta" => MarkColor::Magenta,
 });
 
+/// A named color, or a console attribute as two hexadecimal digits (`4F`).
+impl Argument for SavedColor {
+    const KIND: &'static str = "mark-color";
+    const CHOICES: &'static [&'static str] = <MarkColor as Argument>::CHOICES;
+
+    fn decode(value: &Value) -> Option<Self> {
+        if let Some(color) = MarkColor::decode(value) {
+            return Some(color.into());
+        }
+        let text = value.as_str()?;
+        let digits = text.strip_prefix("0x").unwrap_or(text);
+        (digits.len() == 2)
+            .then(|| u8::from_str_radix(digits, 16).ok())
+            .flatten()
+            .map(SavedColor::from_attribute)
+    }
+
+    fn encode(self) -> Value {
+        match self.canonical() {
+            SavedColor::Named(color) => color.encode(),
+            SavedColor::Attribute(attribute) => Value::String(format!("{attribute:02X}")),
+        }
+    }
+}
+
 choices!(ViewMode, "view-mode", {
     "text" => ViewMode::Text, "hex" => ViewMode::Hex, "code" => ViewMode::Code,
 });
@@ -658,7 +683,7 @@ command_catalog! {
     Command::SetAnnotationText { kind, domain, text, id } => "annotations.set-text", "Set an annotation at the cursor or edit one by ID", Editor,
         [kind: TextAnnotation => kind, domain: AnnotationDomain => domain, text: AnnotationText => text, id: Option<u64> => id] => Command::SetAnnotationText { kind, domain, text, id };
     Command::SetAnnotationColor(color) => "annotations.set-color", "Color the current byte or completed block", Editor,
-        [color: MarkColor => color] => Command::SetAnnotationColor(color);
+        [color: SavedColor => color] => Command::SetAnnotationColor(color);
     Command::RemoveAnnotation(id) => "annotations.remove", "Delete an annotation by ID", Editor,
         [id: u64 => id] => Command::RemoveAnnotation(id);
     Command::RetargetAnnotation(id) => "annotations.retarget", "Reattach an annotation to the cursor or completed block", Editor,
@@ -996,6 +1021,49 @@ mod tests {
             let encoded = serde_json::to_vec(&resolved.request().unwrap()).unwrap();
             let request: CommandRequest = serde_json::from_slice(&encoded).unwrap();
             assert_eq!(request.resolve().unwrap(), resolved, "{}", info.id);
+        }
+    }
+
+    #[test]
+    fn set_color_takes_a_name_or_a_palette_attribute() {
+        let request = |color: Value| {
+            resolve_command(
+                "annotations.set-color",
+                &Map::from_iter([("color".into(), color)]),
+            )
+        };
+        for (color, expected) in [
+            (json!("magenta"), SavedColor::Named(MarkColor::Magenta)),
+            (json!("4F"), SavedColor::Attribute(0x4F)),
+            (json!("0x4f"), SavedColor::Attribute(0x4F)),
+            // An attribute that a name draws resolves to the name.
+            (json!("1E"), SavedColor::Named(MarkColor::Yellow)),
+        ] {
+            let resolved = request(color.clone()).unwrap();
+            assert_eq!(resolved, Command::SetAnnotationColor(expected), "{color}");
+            let encoded = serde_json::to_value(resolved.request().unwrap()).unwrap();
+            let text = if let SavedColor::Named(name) = expected {
+                name.name().to_owned()
+            } else {
+                "4F".to_owned()
+            };
+            assert_eq!(encoded["arguments"]["color"], json!(text));
+        }
+        for color in [
+            json!("purple"),
+            json!("4"),
+            json!("100"),
+            json!(0x4F),
+            json!("G0"),
+        ] {
+            assert_eq!(
+                request(color.clone()).unwrap_err(),
+                CommandRequestError::InvalidArgument {
+                    name: "color",
+                    kind: "mark-color",
+                },
+                "{color}",
+            );
         }
     }
 

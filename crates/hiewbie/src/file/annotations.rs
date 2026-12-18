@@ -205,7 +205,9 @@ fn invalid(error: impl std::fmt::Display) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+    use hiewbie_core::annotations::{
+        AnnotationDomain, AnnotationText, MarkColor, SavedColor, TextAnnotation,
+    };
     use hiewbie_core::encoding::EncodingId;
     use hiewbie_core::{BookmarkCommand, BookmarkViewport, Command, Document, Editor, FileOffset};
 
@@ -403,6 +405,42 @@ mod tests {
             assert_eq!(fs::read(&sidecar).unwrap(), invalid);
             assert_eq!(fs::read(&path).unwrap(), b"XYZ");
         }
+    }
+
+    #[test]
+    fn attribute_colors_save_as_version_4_and_named_colors_return_to_version_2() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("colors.bin");
+        fs::write(&path, b"0123456789").unwrap();
+        let source = FileSource::open(&path).unwrap();
+        let sidecar = sidecar_path(&path);
+        let mut editor = Editor::new(Document::new(FileSource::open(&path).unwrap()), true);
+        editor.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+        editor
+            .dispatch(Command::SetAnnotationColor(SavedColor::Attribute(0x4F)))
+            .unwrap();
+        let mut data = Metadata {
+            annotations: editor.annotations().clone(),
+            ..Metadata::default()
+        };
+        let version = |bytes: &[u8]| {
+            serde_json::from_slice::<serde_json::Value>(bytes).unwrap()["version"].clone()
+        };
+
+        save(&source, &SidecarStamp::default(), revision(&source), &data).unwrap();
+        assert_eq!(version(&fs::read(&sidecar).unwrap()), 4);
+        let loaded = load(&source, &|| false).unwrap().unwrap();
+        assert!(!loaded.stale);
+        assert_eq!(loaded.metadata.annotations, data.annotations);
+
+        // Recoloring with a named color writes the version older hiewbie reads.
+        editor
+            .dispatch(Command::SetAnnotationColor(MarkColor::Green.into()))
+            .unwrap();
+        data.annotations = editor.annotations().clone();
+        save(&source, &loaded.stamp, revision(&source), &data).unwrap();
+        assert_eq!(version(&fs::read(&sidecar).unwrap()), 2);
+        assert_eq!(fs::read(&path).unwrap(), b"0123456789");
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use hiewbie::file::{FileSource, annotations as storage};
 use hiewbie_core::annotations::{
     Annotation, AnnotationDialog, AnnotationDomain, AnnotationText, AnnotationValue,
-    MAX_ANNOTATION_TEXT, MarkColor, TextAnnotation,
+    MAX_ANNOTATION_TEXT, MarkColor, SavedColor, TextAnnotation,
 };
 use hiewbie_core::{ByteSource, Command, Editor, FileOffset};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -18,8 +18,9 @@ use super::modal_keys::{self, Bar, Binding, HELP_KEYS};
 use super::name_transfer::{self, Direction};
 use super::render::{
     ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, centered_table, dialog_surface_layout,
-    render_edit_field, row,
+    dos_style, palette_surface, render_edit_field, row,
 };
+use super::text_encoding::HexTable;
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
 
 #[derive(Debug, Default)]
@@ -51,7 +52,12 @@ pub(super) enum Panel {
         error: String,
         help: Option<Help>,
     },
-    Color,
+    /// The HIEW 8.63 Alt+M palette: a console attribute, background in the
+    /// high four bits and foreground in the low four.
+    Color {
+        attribute: u8,
+        help: Option<Help>,
+    },
     Reconcile {
         selected: usize,
     },
@@ -96,7 +102,9 @@ impl Panel {
 
     pub(super) fn help(&mut self) -> Option<&mut Option<Help>> {
         match self {
-            Self::List { help, .. } | Self::Text { help, .. } => Some(help),
+            Self::List { help, .. } | Self::Text { help, .. } | Self::Color { help, .. } => {
+                Some(help)
+            }
             _ => None,
         }
     }
@@ -121,7 +129,10 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::Annotations(match dialog {
             AnnotationDialog::List => Panel::list(0, ""),
             AnnotationDialog::Text(kind) => self.annotation_text_panel(kind, None, None),
-            AnnotationDialog::Color => Panel::Color,
+            AnnotationDialog::Color => Panel::Color {
+                attribute: self.mark_attribute,
+                help: None,
+            },
         }));
     }
 
@@ -402,28 +413,36 @@ impl<S: ByteSource> Ui<S> {
                     _ => {}
                 }
             }
-            Panel::Color => {
+            Panel::Color { attribute, help } => {
                 if cancel {
                     return UiAction::Continue;
                 }
-                let color = match (key.code, key.modifiers) {
-                    (KeyCode::Char('1'), KeyModifiers::NONE) => Some(MarkColor::Yellow),
-                    (KeyCode::Char('2'), KeyModifiers::NONE) => Some(MarkColor::Cyan),
-                    (KeyCode::Char('3'), KeyModifiers::NONE) => Some(MarkColor::Green),
-                    (KeyCode::Char('4'), KeyModifiers::NONE) => Some(MarkColor::Magenta),
-                    _ => None,
-                };
-                if let Some(color) = color {
-                    match self.dispatch_checked(Command::SetAnnotationColor(color)) {
-                        Ok(_) => {
-                            self.hint("Color mark staged. Ctrl-F10 saves.");
-                            return UiAction::Continue;
-                        }
-                        Err(error) => {
-                            self.notice(error.to_string());
-                            return UiAction::Continue;
-                        }
+                let (high, low) = (*attribute & 0xF0, *attribute & 0x0F);
+                match (key.code, key.modifiers) {
+                    _ if modal_keys::action(HELP_KEYS, key).is_some() => {
+                        *help = Some(Help::new(HelpTopic::MarkColor));
                     }
+                    // Each arrow wraps within its four bits, as in HIEW.
+                    (KeyCode::Up, KeyModifiers::NONE) => *attribute = high.wrapping_sub(0x10) | low,
+                    (KeyCode::Down, KeyModifiers::NONE) => {
+                        *attribute = high.wrapping_add(0x10) | low;
+                    }
+                    (KeyCode::Left, KeyModifiers::NONE) => *attribute = high | ((low + 15) & 0x0F),
+                    (KeyCode::Right, KeyModifiers::NONE) => *attribute = high | ((low + 1) & 0x0F),
+                    // HIEW 8.63 also applies the palette on Page Up.
+                    (KeyCode::Enter | KeyCode::PageUp, KeyModifiers::NONE) => {
+                        let chosen = *attribute;
+                        let color = SavedColor::from_attribute(chosen);
+                        match self.dispatch_checked(Command::SetAnnotationColor(color)) {
+                            Ok(_) => {
+                                self.mark_attribute = chosen;
+                                self.hint("Color mark staged. Ctrl-F10 saves.");
+                            }
+                            Err(error) => self.notice(error.to_string()),
+                        }
+                        return UiAction::Continue;
+                    }
+                    _ => {}
                 }
             }
             Panel::Reconcile { selected } if cancel || plain => {
@@ -496,7 +515,12 @@ impl<S: ByteSource> Ui<S> {
                     Line::from(" Enter Apply   F1 Help   Esc Cancel ").centered(),
                 )
             }
-            Panel::Color => dialog_surface_layout(frame, area, 72, 6, "Color mark", PANEL),
+            Panel::Color { attribute, .. } => palette_surface(
+                frame,
+                area,
+                Line::from(self.mark_palette_title()).centered(),
+                Line::styled(format!("Color: {attribute:02X}"), dos_style(*attribute)).centered(),
+            ),
             Panel::Reconcile { .. } => {
                 dialog_surface_layout(frame, area, 72, 7, "Reconcile annotation revision", PANEL)
             }
@@ -553,7 +577,7 @@ impl<S: ByteSource> Ui<S> {
                             format!("{}{}", owner_prefix(entry), escaped_text(text)),
                         ),
                         AnnotationValue::Color(color) => {
-                            ("", format!("{color:?}  length {:X}", anchor.length))
+                            ("", format!("{}  length {:X}", color.label(), anchor.length))
                         }
                     };
                     let stale = if self.editor.annotation_range(entry.id).is_none() {
@@ -605,15 +629,21 @@ impl<S: ByteSource> Ui<S> {
                 }
                 line(frame, 1, &escaped_text(error), HEADER);
             }
-            Panel::Color => {
-                line(
-                    frame,
-                    0,
-                    "Color the current byte or completed block.",
-                    PANEL,
-                );
-                line(frame, 1, "1 Yellow   2 Cyan   3 Green   4 Magenta", PANEL);
-                line(frame, 2, "Esc Cancel", PANEL);
+            Panel::Color { .. } => {
+                let table = self.text.encoding.hex_table();
+                let columns: String = (0..16).map(|low| format!("{low:02X} ")).collect();
+                line(frame, 0, &format!("    {columns}"), PANEL);
+                for high in 0..16u8 {
+                    let glyphs: String = (0..16u8)
+                        .map(|low| format!("  {}", table.byte_glyph(high << 4 | low)))
+                        .collect();
+                    line(
+                        frame,
+                        u16::from(high) + 1,
+                        &format!(" {high:X}0{glyphs} "),
+                        PANEL,
+                    );
+                }
             }
             Panel::Reconcile { .. } => {
                 line(
@@ -656,13 +686,12 @@ impl<S: ByteSource> Ui<S> {
 
     /// The user's name and comment at the cursor, then the label of a visible
     /// extension mark. The extension's ID keeps its text apart from the user's.
-    pub(super) fn cursor_annotation(&self) -> Option<String> {
+    pub(super) fn cursor_notes(&self) -> CursorNotes {
+        let mut notes = CursorNotes::default();
         if self.editor.is_editing() {
-            return None;
+            return notes;
         }
         let offset = self.editor.cursor().get();
-        let mut name = None;
-        let mut comment = None;
         for entry in self.editor.annotations().entries().iter().rev() {
             if entry.anchor.offset == offset
                 && entry
@@ -670,30 +699,89 @@ impl<S: ByteSource> Ui<S> {
                     .resolve(self.editor.document().len(), self.editor.executable())
                     .is_some()
             {
+                let text = |text: &str| format!("{}{}", owner_prefix(entry), escaped_text(text));
                 match &entry.value {
-                    AnnotationValue::Name(text) if name.is_none() => {
-                        name = Some(format!("{}{}", owner_prefix(entry), escaped_text(text)));
+                    AnnotationValue::Name(name) if notes.name.is_none() => {
+                        notes.name = Some(text(name));
                     }
-                    AnnotationValue::Comment(text) if comment.is_none() => {
-                        comment = Some(format!("{}{}", owner_prefix(entry), escaped_text(text)));
+                    AnnotationValue::Comment(comment) if notes.comment.is_none() => {
+                        notes.comment = Some(format!("; {}", text(comment)));
                     }
                     _ => {}
                 }
             }
-            if name.is_some() && comment.is_some() {
+            if notes.name.is_some() && notes.comment.is_some() {
                 break;
             }
         }
-        let mark = self.editor.extension_label(self.editor.cursor());
-        let parts: Vec<_> = [
-            name,
-            comment.map(|comment| format!("; {comment}")),
-            mark.map(|(owner, label)| format!("[{owner}] {}", escaped_text(label))),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        (!parts.is_empty()).then(|| parts.join("  "))
+        notes.mark = self
+            .editor
+            .extension_label(self.editor.cursor())
+            .map(|(owner, label)| format!("[{owner}] {}", escaped_text(label)));
+        notes
+    }
+
+    /// HIEW 8.63 prints the name and comment of the byte under the cursor over
+    /// the Hex rows, black on gray, from the column after the row address. The
+    /// two rows start four rows below the cursor, or four rows above it when
+    /// they would pass the last row. The text stops two cells before the edge.
+    pub(super) fn render_hex_notes(
+        &self,
+        frame: &mut Frame<'_>,
+        body: Rect,
+        column: usize,
+        notes: &CursorNotes,
+    ) {
+        let lines: Vec<&str> = [notes.name.as_deref(), notes.comment.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        if lines.is_empty() {
+            return;
+        }
+        let Some(cursor) = self.editor.cursor().get().checked_sub(self.top) else {
+            return;
+        };
+        let cursor_row = cursor / self.bytes_per_row.max(1) as u64;
+        let height = u64::from(body.height);
+        if cursor_row >= height {
+            return;
+        }
+        let first = if cursor_row + 5 < height {
+            cursor_row + 4
+        } else if let Some(row) = cursor_row.checked_sub(4) {
+            row
+        } else {
+            return;
+        };
+        let end = body.width.saturating_sub(2);
+        let Some(room) = u16::try_from(column)
+            .ok()
+            .and_then(|column| end.checked_sub(column))
+            .filter(|room| *room > 0)
+        else {
+            return;
+        };
+        for (index, line) in lines.into_iter().enumerate() {
+            let y = first + index as u64;
+            if y >= height {
+                break;
+            }
+            let text: String = line.chars().take(usize::from(room)).collect();
+            let width = text.chars().count() as u16;
+            frame.render_widget(
+                Paragraph::new(text).style(PANEL),
+                Rect::new(body.x + (end - room), body.y + y as u16, width, 1),
+            );
+        }
+    }
+
+    /// The palette shows the characters of the Hex table and names it.
+    fn mark_palette_title(&self) -> String {
+        match self.text.encoding.hex_table() {
+            HexTable::Mapping(table) => table.name().to_owned(),
+            _ => "As Is".to_owned(),
+        }
     }
 
     pub(super) fn annotation_save_message(&mut self, message: String) {
@@ -705,6 +793,32 @@ impl<S: ByteSource> Ui<S> {
         } else {
             self.notice(escaped_text(&message));
         }
+    }
+}
+
+/// The name and comment of the byte under the cursor, and the label of a
+/// visible extension mark there.
+#[derive(Default)]
+pub(super) struct CursorNotes {
+    name: Option<String>,
+    comment: Option<String>,
+    mark: Option<String>,
+}
+
+impl CursorNotes {
+    /// The extension mark alone. Hex shows the name and comment over its rows.
+    pub(super) fn mark(&self) -> Option<String> {
+        self.mark.clone()
+    }
+
+    /// Everything on one status line, as Text and Decode show it.
+    pub(super) fn joined(&self) -> Option<String> {
+        let parts: Vec<&str> = [&self.name, &self.comment, &self.mark]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        (!parts.is_empty()).then(|| parts.join("  "))
     }
 }
 
@@ -725,8 +839,10 @@ pub(super) fn byte_mark_style<S: ByteSource>(
 ) -> Style {
     match editor.annotation_color(position) {
         // Light cyan is also the normal byte foreground in all three views.
-        Some(MarkColor::Cyan) => HEADER,
-        Some(color) => mark_style(style, color),
+        Some(SavedColor::Named(MarkColor::Cyan)) => HEADER,
+        Some(SavedColor::Named(color)) => mark_style(style, color),
+        // A palette attribute sets both colors, as HIEW draws it.
+        Some(SavedColor::Attribute(attribute)) => dos_style(attribute),
         None if editor.extension_mark(position) => {
             let color = editor.extension_color(position);
             color

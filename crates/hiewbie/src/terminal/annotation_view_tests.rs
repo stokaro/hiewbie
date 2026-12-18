@@ -1,5 +1,7 @@
 use super::*;
-use hiewbie_core::annotations::{AnnotationDialog, MarkColor, TextAnnotation};
+use hiewbie_core::annotations::{
+    AnnotationDialog, AnnotationValue, MarkColor, SavedColor, TextAnnotation,
+};
 
 #[test]
 fn h22_fields_and_list_keep_the_measured_columns_on_resize() {
@@ -89,8 +91,11 @@ fn all_kept_colors_distinguish_marked_bytes_in_every_native_view() {
         .enumerate()
         {
             app.dispatch(Command::Goto(FileOffset::new(index as u64 + 1)));
-            app.dispatch(Command::SetAnnotationColor(color));
+            app.dispatch(Command::SetAnnotationColor(color.into()));
         }
+        // A palette attribute sets both colors.
+        app.dispatch(Command::Goto(FileOffset::new(5)));
+        app.dispatch(Command::SetAnnotationColor(SavedColor::Attribute(0x4E)));
         app.dispatch(Command::Goto(FileOffset::new(0)));
         let marked = screen_cells(&mut app, 80, 25);
         for (fg, bg) in [
@@ -98,6 +103,7 @@ fn all_kept_colors_distinguish_marked_bytes_in_every_native_view() {
             (Color::Black, Color::Cyan),
             (Color::LightGreen, Color::Blue),
             (Color::LightMagenta, Color::Blue),
+            (Color::LightYellow, Color::Red),
         ] {
             let found = marked.content.iter().zip(&plain.content).any(|(m, p)| {
                 (p.fg, p.bg) == (Color::LightCyan, Color::Blue)
@@ -174,7 +180,10 @@ fn h22_confirming_a_color_exposes_the_whole_mark_and_cancel_keeps_the_block() {
     assert!(app.editor.annotations().entries().is_empty());
     assert!(!app.annotation_visit.dirty);
     alt(&mut app, KeyCode::Char('m'));
-    key(&mut app, KeyCode::Char('2'));
+    for _ in 0..4 {
+        key(&mut app, KeyCode::Up);
+    }
+    key(&mut app, KeyCode::Enter);
     assert!(app.editor.block_selection().is_none());
     assert!(app.annotation_visit.dirty);
     assert_eq!(app.editor.cursor().get(), 6);
@@ -194,4 +203,258 @@ fn h22_confirming_a_color_exposes_the_whole_mark_and_cancel_keeps_the_block() {
     assert!(app.editor.annotations().entries().is_empty());
     assert_eq!(app.editor.cursor().get(), 4);
     assert_unchanged(&mut app, &source);
+}
+
+/// The name and comment at a byte, as `h22_fields_and_list_keep_the_measured_columns_on_resize`
+/// stages them.
+fn named(source: &[u8], offset: u64, name: &str, comment: Option<&str>) -> Ui<MemorySource> {
+    let mut app = ui(source);
+    app.dispatch(Command::Goto(FileOffset::new(offset)));
+    let texts = [
+        (TextAnnotation::Name, Some(name)),
+        (TextAnnotation::Comment, comment),
+    ];
+    for (kind, text) in texts {
+        let Some(text) = text else { continue };
+        app.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(kind)));
+        type_text(&mut app, text);
+        key(&mut app, KeyCode::Enter);
+    }
+    app
+}
+
+fn row_text(frame: &Buffer, y: u16, from: u16, to: u16) -> String {
+    (from..to).map(|x| frame[(x, y)].symbol()).collect()
+}
+
+#[test]
+fn h22_hex_prints_the_name_and_comment_over_the_rows_as_hiew_does() {
+    let source = b"0123456789ABCDEF".repeat(64);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut app = named(&source, 4, "AlphaMix", Some("CommentOne"));
+        let frame = screen_cells(&mut app, width, height);
+        // The cursor is on the first row; the notes start four rows below
+        // it, after the address, colon and space, black on gray.
+        for (y, text) in [(5, "AlphaMix"), (6, "; CommentOne")] {
+            assert_eq!(row_text(&frame, y, 12, 12 + text.len() as u16), text);
+            for x in 12..12 + text.len() as u16 {
+                assert_eq!(
+                    (frame[(x, y)].fg, frame[(x, y)].bg),
+                    (Color::Black, Color::Gray)
+                );
+            }
+            assert_eq!(frame[(12 + text.len() as u16, y)].bg, Color::Blue);
+        }
+        assert_eq!(row_text(&frame, 5, 0, 12), "▓ 00000040: ");
+        assert!(!row_text(&frame, height - 2, 0, width).contains("AlphaMix"));
+        // Leaving the byte removes them; coming back shows them again.
+        key(&mut app, KeyCode::Right);
+        let away = screen(&mut app, width, height);
+        assert!(!away.contains("AlphaMix") && !away.contains("CommentOne"));
+        key(&mut app, KeyCode::Left);
+        assert_eq!(screen_cells(&mut app, width, height), frame);
+    }
+}
+
+#[test]
+fn h22_hex_notes_move_above_the_cursor_near_the_last_row_and_stop_before_the_edge() {
+    let source = b"0123456789ABCDEF".repeat(64);
+    // HIEW 8.63 at 80x25: a cursor on screen row 18 puts the notes on rows
+    // 22 and 23; from row 19 on they start four rows above the cursor.
+    for (cursor_row, first) in [(18u16, 22u16), (19, 15), (23, 19)] {
+        let offset = 16 * u64::from(cursor_row - 1);
+        let mut app = named(&source, offset, "Bottom", Some("Note"));
+        let frame = screen_cells(&mut app, 80, 25);
+        assert_eq!(
+            row_text(&frame, first, 12, 18),
+            "Bottom",
+            "row {cursor_row}"
+        );
+        assert_eq!(
+            row_text(&frame, first + 1, 12, 18),
+            "; Note",
+            "row {cursor_row}"
+        );
+    }
+    // A name alone uses the same rows.
+    let mut app = named(&source, 16 * 18, "Alone", None);
+    assert_eq!(
+        row_text(&screen_cells(&mut app, 80, 25), 15, 12, 17),
+        "Alone"
+    );
+    // The text stops two cells before the right edge.
+    let long = "N".repeat(100);
+    let mut app = named(&source, 4, &long, None);
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(row_text(&frame, 5, 12, 78), "N".repeat(66));
+    assert_ne!(frame[(78, 5)].symbol(), "N");
+    // Narrow and short terminals clip the notes.
+    for (width, height) in [(30, 8), (14, 6), (12, 4), (1, 1)] {
+        let _ = screen(&mut app, width, height);
+    }
+}
+
+#[test]
+fn h22_alt_m_opens_the_measured_hiew_palette() {
+    let source = b"0123456789ABCDEF".repeat(8);
+    for (width, height, left, top) in [(80, 25, 13, 3), (100, 35, 23, 8)] {
+        let mut app = ui(&source);
+        app.dispatch(Command::Goto(FileOffset::new(4)));
+        for code in [KeyCode::Char('*'), KeyCode::Right, KeyCode::Char('*')] {
+            key(&mut app, code);
+        }
+        alt(&mut app, KeyCode::Char('m'));
+        let frame = screen_cells(&mut app, width, height);
+        let (right, bottom) = (left + 53, top + 18);
+        assert_eq!(frame[(left, top)].symbol(), "╔");
+        assert_eq!(frame[(right, bottom)].symbol(), "╝");
+        assert_eq!(row_text(&frame, top - 1, right, right + 3), "[x]");
+        let title = row_text(&frame, top, left, right + 1);
+        assert_eq!(
+            title
+                .trim_matches('═')
+                .trim_matches(['╔', '╗'])
+                .trim_matches('═'),
+            "As Is"
+        );
+        let footer_x = left + 22;
+        assert_eq!(
+            row_text(&frame, bottom, footer_x, footer_x + 9),
+            "Color: 70"
+        );
+        for x in footer_x..footer_x + 9 {
+            assert_eq!(
+                (frame[(x, bottom)].fg, frame[(x, bottom)].bg),
+                (Color::Black, Color::Gray)
+            );
+        }
+        assert_eq!(
+            row_text(&frame, top + 1, left + 1, right),
+            "    00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F "
+        );
+        assert_eq!(
+            row_text(&frame, top + 6, left + 1, right),
+            " 40  @  A  B  C  D  E  F  G  H  I  J  K  L  M  N  O "
+        );
+        assert_eq!(row_text(&frame, top + 2, left + 1, left + 8), " 00    ");
+        assert_eq!(
+            (frame[(left + 1, top + 6)].fg, frame[(left + 1, top + 6)].bg),
+            (Color::Black, Color::Gray)
+        );
+        // HIEW leaves every slot of the bar blank under the palette.
+        let bar = row_text(&frame, height - 1, 0, width);
+        assert!(
+            bar.split_whitespace()
+                .all(|slot| slot.parse::<u8>().is_ok()),
+            "{bar}"
+        );
+        // The shadow falls two columns right of the surface.
+        assert_eq!(frame[(right + 3, top + 1)].bg, Color::Black);
+        // Smaller terminals clip the palette without losing its state.
+        for (width, height) in [(57, 20), (30, 8), (12, 4), (1, 1)] {
+            let _ = screen(&mut app, width, height);
+        }
+        assert!(screen(&mut app, 80, 25).contains("Color: 70"));
+    }
+}
+
+#[test]
+fn h22_palette_arrows_wrap_each_half_and_enter_keeps_any_of_the_256_attributes() {
+    let source = b"0123456789ABCDEF".repeat(8);
+    let mut app = ui(&source);
+    app.dispatch(Command::Goto(FileOffset::new(4)));
+    for code in [
+        KeyCode::Char('*'),
+        KeyCode::Right,
+        KeyCode::Right,
+        KeyCode::Char('*'),
+    ] {
+        key(&mut app, code);
+    }
+    assert!(app.editor.block_selection().is_some());
+    alt(&mut app, KeyCode::Char('m'));
+    let color = |app: &mut Ui<MemorySource>| {
+        let text = screen(app, 80, 25);
+        let at = text.find("Color: ").unwrap() + 7;
+        text[at..at + 2].to_owned()
+    };
+    for (code, expected) in [
+        (KeyCode::Up, "60"),
+        (KeyCode::Down, "70"),
+        (KeyCode::Right, "71"),
+        (KeyCode::Left, "70"),
+        (KeyCode::Left, "7F"),
+        (KeyCode::Right, "70"),
+        (KeyCode::Home, "70"),
+        (KeyCode::End, "70"),
+        (KeyCode::Char('1'), "70"),
+    ] {
+        key(&mut app, code);
+        assert_eq!(color(&mut app), expected, "{code:?}");
+    }
+    for _ in 0..7 {
+        key(&mut app, KeyCode::Up);
+    }
+    assert_eq!(color(&mut app), "00");
+    key(&mut app, KeyCode::Up);
+    assert_eq!(color(&mut app), "F0");
+    key(&mut app, KeyCode::Down);
+    assert_eq!(color(&mut app), "00");
+    // The palette's footer is drawn in the chosen attribute.
+    for _ in 0..3 {
+        key(&mut app, KeyCode::Down);
+    }
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(
+        (frame[(35, 21)].fg, frame[(35, 21)].bg),
+        (Color::Black, Color::Cyan)
+    );
+    // F1 explains the keys and Escape returns to the palette.
+    key(&mut app, KeyCode::F(1));
+    let help = screen(&mut app, 80, 25);
+    assert!(
+        help.contains("1E 30 1A 1D also open in old hiewbie"),
+        "{help}"
+    );
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(color(&mut app), "30");
+    // Any attribute applies, as in HIEW, and colors the block with it.
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    let entries = app.editor.annotations().entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        entries[0].value,
+        AnnotationValue::Color(SavedColor::Attribute(0x31))
+    );
+    assert_eq!(entries[0].anchor.offset, 4);
+    assert_eq!(entries[0].anchor.length, 3);
+    assert_eq!(app.editor.block_selection(), None);
+    assert!(app.annotation_visit.dirty);
+    // The named attributes keep their names. Page Up applies like Enter.
+    for (attribute, expected, apply) in [
+        (0x1E, SavedColor::Named(MarkColor::Yellow), KeyCode::Enter),
+        (0x30, SavedColor::Named(MarkColor::Cyan), KeyCode::Enter),
+        (0x1A, SavedColor::Named(MarkColor::Green), KeyCode::Enter),
+        (0x1D, SavedColor::Named(MarkColor::Magenta), KeyCode::PageUp),
+        (0x4F, SavedColor::Attribute(0x4F), KeyCode::PageUp),
+        (0x00, SavedColor::Attribute(0x00), KeyCode::Enter),
+    ] {
+        let mut app = ui(&source);
+        app.dispatch(Command::Goto(FileOffset::new(4)));
+        app.mark_attribute = attribute;
+        alt(&mut app, KeyCode::Char('m'));
+        assert_eq!(color(&mut app), format!("{attribute:02X}"));
+        key(&mut app, apply);
+        assert!(app.dialog.is_none());
+        let entries = app.editor.annotations().entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].value, AnnotationValue::Color(expected));
+        // The next palette starts at the last chosen color, as in HIEW.
+        alt(&mut app, KeyCode::Char('m'));
+        assert_eq!(color(&mut app), format!("{attribute:02X}"));
+        key(&mut app, KeyCode::Esc);
+        assert_unchanged(&mut app, &source);
+    }
 }

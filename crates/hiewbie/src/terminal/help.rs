@@ -75,6 +75,7 @@ pub(super) enum HelpTopic {
     DisplayBase,
     Names,
     NameText,
+    MarkColor,
     NamesTransferPath,
     NamesTransferReview,
     CodePage,
@@ -178,6 +179,7 @@ impl HelpTopic {
             Self::DisplayBase => "[Base]",
             Self::Names => "[Names]",
             Self::NameText => "[Annotation text]",
+            Self::MarkColor => "[Color mark]",
             Self::NamesTransferPath => "[Names path]",
             Self::NamesTransferReview => "[Names review]",
             Self::CommandFilter => "[Command filter]",
@@ -284,6 +286,7 @@ impl HelpTopic {
             Self::DisplayBase => [DISPLAY_BASE, FIELD_EDITING, &[]],
             Self::Names => [NAMES_LIST, &[], &[]],
             Self::NameText => [NAME_TEXT, FIELD_EDITING, &[]],
+            Self::MarkColor => [MARK_COLOR, &[], &[]],
             Self::NamesTransferPath => [NAMES_TRANSFER_PATH, FIELD_EDITING, &[]],
             Self::NamesTransferReview => [NAMES_TRANSFER_REVIEW, &[], &[]],
             Self::CodePage => [FIELD_KEYS, &[], FIELD_EDITING],
@@ -1515,6 +1518,17 @@ const NAMES_LIST: &[Entry] = &[
 const NAME_TEXT: &[Entry] = &[
     key("Enter", "Stage the name or comment"),
     key("Escape", "Cancel the draft"),
+];
+
+const MARK_COLOR: &[Entry] = &[
+    key("Up / Down", "Change the background color"),
+    key("Left / Right", "Change the foreground color"),
+    key(
+        "Enter / PgUp",
+        "Color the completed block or the current byte",
+    ),
+    key("", "1E 30 1A 1D also open in old hiewbie"),
+    key("Escape", "Close the palette and keep the block"),
 ];
 
 const NAMES_TRANSFER_PATH: &[Entry] = &[
