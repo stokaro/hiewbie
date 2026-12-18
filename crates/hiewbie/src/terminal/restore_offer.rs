@@ -280,14 +280,20 @@ mod tests {
 
     #[test]
     fn declining_names_the_reservation_beside_the_file() {
+        let directory = Path::new("work").join(".hiewbie-reserve-Ab12Cd");
         let reserved = ReservedPath {
-            path: PathBuf::from("/work/source.bin"),
-            reserved: PathBuf::from("/work/.hiewbie-reserve-Ab12Cd/original"),
+            path: Path::new("work").join("source.bin"),
+            reserved: directory.join("original"),
         };
+        // The reservation keeps the platform's separator.
+        let short = Path::new(".hiewbie-reserve-Ab12Cd").join("original");
         assert_eq!(
             reserved.kept(),
-            "source.bin is missing. The original file is still in \
-             .hiewbie-reserve-Ab12Cd/original. Run hiewbie --recovery FILE."
+            format!(
+                "source.bin is missing. The original file is still in {}. \
+                 Run hiewbie --recovery FILE.",
+                short.display()
+            )
         );
     }
 
