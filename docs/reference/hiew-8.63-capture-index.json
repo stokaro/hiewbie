@@ -959,7 +959,7 @@
         "crates/hiewbie/src/terminal/tests.rs::typed_integer_edit_rejects_bad_input_preserves_nibble_and_keeps_hex_context",
         "crates/hiewbie/src/terminal/tests.rs::text_byte_chart_matches_the_reference_grid_and_keeps_preview_state_separate",
         "crates/hiewbie/src/terminal/tests.rs::search_history_only_remembers_accepted_queries",
-        "crates/hiewbie/src/terminal/tests.rs::held_ctrl_alt_opens_the_license_without_disrupting_edits_or_dialogs",
+        "crates/hiewbie/src/terminal/license_tests.rs::held_ctrl_alt_panel_matches_hiew_cells_at_both_sizes",
         "crates/hiewbie/src/terminal/tests.rs::macro_management_preserves_pending_bytes_and_input",
         "crates/hiewbie/src/terminal/tests.rs::code_names_the_carry_branch_jc_in_32_bit_mode",
         "crates/hiewbie/src/terminal/file_history/tests.rs::history_and_arguments_have_their_own_reference_geometry",
