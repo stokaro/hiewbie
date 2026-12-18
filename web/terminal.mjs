@@ -6142,7 +6142,7 @@ function functionSlots(layer = "normal") {
         put(2, "GetBlk", viewing && binary && showBlockImport);
         put(4, "ReRead", viewing && reloadSession);
         put(5, "Base", viewing && binary && showDisplayBase);
-        put(6, text ? "Tab" : "NextRf", viewing && (text ? (() => send("text_options", {
+        put(6, text ? (frame.text.tabs ? "TabOff" : "TabOn") : "NextRf", viewing && (text ? (() => send("text_options", {
             encoding: frame.text.encoding, line_feed: frame.text.line_feed,
             wrap: frame.text.wrap, tabs: !frame.text.tabs,
         })) : (() => send("named", { id: "analysis.next-reference" }))));
@@ -6152,7 +6152,7 @@ function functionSlots(layer = "normal") {
         put(9, "FilArg", ready && showFileSessions);
     } else if (layer === "alt") {
         put(1, "Global", viewing && binary && (() => send("named", { id: "view.toggle-file-offsets" })));
-        put(2, editing && code ? "Nop" : "FilBlk", editing && code
+        put(2, editing && code ? "NOPs" : "FilBlk", editing && code
             ? (() => send("named", { id: "edit.nop-instruction" })) : viewing && block && showBlockFill);
         put(3, editing && !code ? "Dword" : "CryBlk", editing && !code
             ? (() => openInteger("dword-value")) : viewing && block && (() => showCrypt("block")));

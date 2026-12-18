@@ -2195,7 +2195,8 @@ fn a_row_without_a_place_runs_a_plain_command() {
             }
             "patch.review" => ui.dialog.is_some(),
             "search.open" => matches!(ui.dialog, Some(Dialog::Search(_))),
-            "search.repeat" => screen(&mut ui, 80, 25).to_lowercase().contains("search"),
+            // With no previous query, repeat opens Search as in HIEW 8.63.
+            "search.repeat" => matches!(ui.dialog, Some(Dialog::Search(_))),
             "tools.calculator" => matches!(ui.dialog, Some(Dialog::Calculator)),
             "tools.strings" => matches!(ui.dialog, Some(Dialog::Strings(_))),
             name => panic!("{name} has no expectation"),

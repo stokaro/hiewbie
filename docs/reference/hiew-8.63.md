@@ -2245,10 +2245,10 @@ links identify the work that owns each command or remaining gap.
 | Search direction and different byte | 249, 257 | — | H07, H08 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#213](https://github.com/stokaro/hiewbie/issues/213) | Direct reverses the search direction. Other searches for a byte differing from the cursor byte. |
 | Text and binary display tables | 250, 363 | 719 | H25 | [#169](https://github.com/stokaro/hiewbie/issues/169), [#213](https://github.com/stokaro/hiewbie/issues/213) | Native Text, Hex, and Decode route Table through the active functions. Binary edits offer single-byte mappings. [Binary table observations](#binary-table-observations) record the display and write differences. |
 | Block import and text export | 253, 320 | 807 | H13 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212) | GetBlk stages bytes from a reviewed file. PrtBlk exports a text dump through the native destination prompt. |
-| Reviewed replacement | 254 | 731 | H08, H10 | [#53](https://github.com/stokaro/hiewbie/issues/53), [#212](https://github.com/stokaro/hiewbie/issues/212) | Ctrl+F3 opens Replce. Its Help uses the active binding and the workflow reviews changes before writing. |
+| Reviewed replacement | 254 | 731 | H08, H10 | [#53](https://github.com/stokaro/hiewbie/issues/53), [#212](https://github.com/stokaro/hiewbie/issues/212) | Ctrl+F3 opens Replac. Its Help uses the active binding and the workflow reviews changes before writing. |
 | Session state | 259 | 736 | H24 | [#34](https://github.com/stokaro/hiewbie/issues/34), [#216](https://github.com/stokaro/hiewbie/issues/216) | SavSta stores staged annotations and configured session positions. Persistence follows the user's settings. |
 | Argument navigation | 263, 268 | 740, 745 | H15 | [#213](https://github.com/stokaro/hiewbie/issues/213) | Ctrl+F11 and Ctrl+F12 use command-line order. The same actions are available from the modifier menu and Help. |
-| Data and code references | 290, 417, 435, 445 | — | H18, H19 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210) | Refer inspects bounded references, Cmd/1b changes the scan stride, and NextRf continues the scan. Availability follows the file, mode, and scan state. |
+| Data and code references | 290, 417, 435, 445 | — | H18, H19 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210) | Refer inspects bounded references, Alt+F9 (1byte or Comand) changes the scan stride, and NextRf continues the scan. Availability follows the file, mode, and scan state. |
 | Crypt transforms | 299, 480, 486 | 786, 994, 1001 | H14 | [#57](https://github.com/stokaro/hiewbie/issues/57), [#212](https://github.com/stokaro/hiewbie/issues/212) | Crypt previews an operation over the applicable range. CrySet configures the program and parameters. The preview governs application to pending bytes. |
 | Saved and relative offsets | 328, 329, 330 | — | H18 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#384](https://github.com/stokaro/hiewbie/issues/384) | OffTbl browses pointers, GoCurs checks the destination under the cursor, and Jump recalls a relative offset. The paired pointer replay includes dismiss and return. |
 | Hex viewport | 335, 336, 339, 340 | — | H25 | [#213](https://github.com/stokaro/hiewbie/issues/213) | The Hex horizontal and row actions change the visible origin. Tests distinguish a row step from byte-cursor movement. |
@@ -2268,7 +2268,7 @@ links identify the work that owns each command or remaining gap.
 The [dialog inventory](native-dialog-functions.md) records current disabled
 bindings on the covered fixtures. In Hex and Decode Edit, F8 Xor opens the
 pattern prompt on first use and applies the accepted pattern on later
-presses. Ctrl+F8 XorStr reopens that prompt. Both actions are callable from
+presses. Ctrl+F8 XorSet reopens that prompt. Both actions are callable from
 Edit Help and share the corresponding function-key bindings and range
 checks. See [the H14 observation](#xor-a-pattern-in-hex-and-decode-edit),
 [#363](https://github.com/stokaro/hiewbie/issues/363) for the initial XOR workflow,

@@ -2224,6 +2224,53 @@ fn search_dims_the_document_under_its_shadow_and_grays_inactive_captions() {
 }
 
 #[test]
+fn dialog_shadows_keep_the_document_glyphs() {
+    use ratatui::style::Color;
+
+    // HIEW 8.63 at 80x25 clears two columns right of each frame and one row
+    // below it. The shadow beyond that keeps the document glyphs, dimmed.
+    let original = vec![0x90; 1800];
+    for event in [
+        KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::F(4), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::F(9), KeyModifiers::SHIFT),
+        KeyEvent::new(KeyCode::F(11), KeyModifiers::SHIFT),
+    ] {
+        let mut ui = ui(&original);
+        let view = screen_cells(&mut ui, 80, 25);
+        ui.key(event);
+        let dialog = screen_cells(&mut ui, 80, 25);
+        let symbol = |x: u16, y: u16| dialog[(x, y)].symbol().to_owned();
+        let (top, left) = (1..23)
+            .find_map(|y| (0..80).find(|&x| symbol(x, y) == "╔").map(|x| (y, x)))
+            .unwrap_or_else(|| panic!("{event:?} opened no frame"));
+        let right = (left..80).find(|&x| symbol(x, top) == "╗").unwrap();
+        let bottom = (top..23).find(|&y| symbol(left, y) == "╚").unwrap();
+        // The surface extends two columns and one row past the frame.
+        let (surface_right, surface_bottom) = (right + 3, bottom + 2);
+        let shadow = (surface_right..surface_right + 2)
+            .flat_map(|x| (top..=surface_bottom).map(move |y| (x, y)))
+            .chain((left..surface_right).map(|x| (x, surface_bottom)))
+            .filter(|&(x, y)| x < 80 && y < 24);
+        let mut checked = 0;
+        for (x, y) in shadow {
+            let (before, after) = (&view[(x, y)], &dialog[(x, y)]);
+            assert_eq!(after.symbol(), before.symbol(), "{event:?} ({x}, {y})");
+            assert_eq!(after.bg, Color::Black, "{event:?} ({x}, {y})");
+            let dimmed = match before.fg {
+                Color::LightCyan => Color::Cyan,
+                Color::White => Color::Gray,
+                color => color,
+            };
+            assert_eq!(after.fg, dimmed, "{event:?} ({x}, {y})");
+            checked += 1;
+        }
+        assert!(checked > 0, "{event:?}");
+        assert_unchanged(&mut ui, &original);
+    }
+}
+
+#[test]
 fn mode_and_search_dialogs_center_on_the_middle_row() {
     let mut ui = ui(b"0123456789");
     let sizes = [(80, 24), (80, 25), (81, 26), (100, 34), (160, 50)];
@@ -3596,10 +3643,10 @@ fn a_scan_worker_start_failure_leaves_the_editor_ready_for_input() {
 fn shift_f7_repeats_search_only_from_view_without_modifier_collisions() {
     let mut ui = ui(b"a--a--a");
     let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+    // HIEW 8.63 opens Search when there is no query to repeat.
     ui.key(repeat);
-    assert!(ui.message.contains("No previous search"));
-    assert!(ui.dialog.is_none());
-    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
+    assert!(!ui.message.contains("No previous search"));
     type_text(&mut ui, "61");
     ui.key(repeat);
     assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
@@ -9129,6 +9176,27 @@ fn decode_ini_colors_apply_to_memory_and_numeric_cells_independently() {
         assert_eq!(buffer[(56, row)].symbol(), "0");
         assert_eq!(buffer[(56, row)].fg, Color::LightMagenta);
         assert_eq!(buffer[(56, row)].bg, Color::Blue);
+    }
+}
+
+#[test]
+fn code_names_the_carry_branch_jc_in_32_bit_mode() {
+    // HIEW 8.63 shows `jc` for 72h in 32-bit and 64-bit Decode.
+    for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
+        let mut ui = ui(&[0x72, 0x73, 0x0f, 0x82, 0, 0, 0, 0]);
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 80, 25);
+        let rows: Vec<_> = output.lines().skip(1).take(2).collect();
+        for row in &rows {
+            let mnemonic = row.split_whitespace().nth(3).unwrap();
+            assert_eq!(mnemonic, "jc", "{mode:?}: {row}");
+        }
+        assert_unchanged(&mut ui, &[0x72, 0x73, 0x0f, 0x82, 0, 0, 0, 0]);
     }
 }
 
@@ -14822,7 +14890,7 @@ fn document_help_and_modifier_menu_use_the_active_function_bindings() {
     assert!(help.contains("F2       - PutBlk - Finish marking a block with * before exporting"));
     assert!(help.contains("Shift-F5 - CpyBlk - Finish marking a block first"));
     assert!(help.contains("Alt-F4   - ReLoad - Reopen the current path"));
-    assert!(help.contains("Ctrl-F3  - Replce"));
+    assert!(help.contains("Ctrl-F3  - Replac"));
     assert!(help.contains("Ctrl-F10 - SavSta - Select a state path with --state"));
     ui.state_enabled = true;
     for (slot, row, description, navigation) in [
@@ -15802,6 +15870,92 @@ fn held_modifier_transitions_display_contextual_bar_until_release() {
     assert!(!ui.editor.document().is_dirty());
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert_eq!(bytes(&mut ui), b"ABCD");
+}
+
+#[test]
+fn held_layers_use_the_hiew_863_labels_and_toggle_states() {
+    use KeyModifiers as Mod;
+
+    // Labels measured with registered HIEW 8.63 in a Windows console (#907).
+    fn held_row(ui: &mut Ui<MemorySource>, held: KeyModifiers) -> String {
+        ui.update_held_modifiers(held, true);
+        let frame = screen(ui, 80, 25);
+        ui.update_held_modifiers(Mod::NONE, false);
+        frame.lines().last().unwrap().to_owned()
+    }
+    let fixture = b"Line 00 abcdefgh\r\nLine 01 abcdefgh\r\n";
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let control = held_row(&mut ui, Mod::CONTROL);
+    assert!(
+        control.contains("3Replac") && control.contains("6TabOff"),
+        "{control}"
+    );
+    ui.key(KeyEvent::new(KeyCode::F(6), Mod::CONTROL));
+    assert!(held_row(&mut ui, Mod::CONTROL).contains("6TabOn"));
+    ui.key(KeyEvent::new(KeyCode::F(6), Mod::CONTROL));
+    assert!(held_row(&mut ui, Mod::CONTROL).contains("6TabOff"));
+
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    let alt = held_row(&mut ui, Mod::ALT);
+    assert!(alt.contains("5OrdLdr") && alt.contains("91byte"), "{alt}");
+    ui.key(KeyEvent::new(KeyCode::F(9), Mod::ALT));
+    assert!(ui.editor.reference_bytewise());
+    assert!(held_row(&mut ui, Mod::ALT).contains("9Comand"));
+    ui.key(KeyEvent::new(KeyCode::F(9), Mod::ALT));
+    assert!(!ui.editor.reference_bytewise());
+
+    key(&mut ui, KeyCode::F(3));
+    assert!(ui.editor.is_editing());
+    assert!(held_row(&mut ui, Mod::ALT).contains("2NOPs"));
+    assert!(held_row(&mut ui, Mod::CONTROL).contains("8XorSet"));
+    key(&mut ui, KeyCode::Esc);
+    assert_unchanged(&mut ui, fixture);
+}
+
+#[test]
+fn open_search_shows_its_direction_and_area_in_the_title() {
+    fn title(ui: &mut Ui<MemorySource>) -> String {
+        screen(ui, 80, 25).lines().next().unwrap().to_owned()
+    }
+    let fixture = b"ABCDEFGH";
+    let mut ui = ui(fixture);
+    assert!(title(&mut ui).contains("\u{2193}F"));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(2));
+    // HIEW 8.63 shows the reversed direction while Search is open.
+    assert!(title(&mut ui).contains("\u{2191}F"));
+    key(&mut ui, KeyCode::F(4));
+    assert!(title(&mut ui).contains("\u{2191}B"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    // H07-01 keeps the accepted direction after Esc.
+    assert_eq!(ui.editor.search_direction(), SearchDirection::Forward);
+    assert!(title(&mut ui).contains("\u{2193}F"));
+    assert_unchanged(&mut ui, fixture);
+}
+
+#[test]
+fn global_is_unavailable_without_virtual_addresses() {
+    let fixture = b"ABCD";
+    let mut raw = ui(fixture);
+    screen(&mut raw, 80, 25);
+    raw.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+    assert!(
+        raw.message
+            .contains("Available for images with virtual addresses")
+    );
+    assert!(!raw.editor.shows_file_offsets());
+    assert_unchanged(&mut raw, fixture);
+
+    let source = pe_fixture();
+    let mut image = ui(&source);
+    screen(&mut image, 80, 25);
+    let before = image.editor.shows_file_offsets();
+    image.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+    assert_ne!(image.editor.shows_file_offsets(), before);
+    assert!(!image.message.contains("virtual addresses"));
+    assert_unchanged(&mut image, &source);
 }
 
 #[test]

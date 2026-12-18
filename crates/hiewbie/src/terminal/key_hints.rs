@@ -453,13 +453,13 @@ impl<S: ByteSource> Ui<S> {
             }
             (Control, 1) if !editing => self.view_binding("OpSize", ViewControl::Bitness),
             (Control, 2) => Binding::command("GetBlk", Command::OpenBlockImport),
-            (Control, 3) if !editing => self.view_binding("Replce", ViewControl::ReplaceCurrent),
+            (Control, 3) if !editing => self.view_binding("Replac", ViewControl::ReplaceCurrent),
             (Control, 4) => {
                 Binding::command("ReRead", Command::FileNavigation(FileNavigation::Reread))
             }
             (Control, 5) => Binding::command("Base", Command::OpenDisplayBase),
             (Control, 6) if self.text_navigation() => {
-                self.view_binding("Tab", ViewControl::TextTabs)
+                self.view_binding(self.text_tabs_label(), ViewControl::TextTabs)
             }
             (Control, 6)
                 if self.code_navigation()
@@ -478,7 +478,7 @@ impl<S: ByteSource> Ui<S> {
                 self.view_binding("Encode", ViewControl::TextEncoding)
             }
             (Control, 8) if editing && non_text => Binding::new(
-                "XorStr",
+                "XorSet",
                 "Enter or replace the XOR pattern",
                 XorPattern { configure: true },
             ),
@@ -506,10 +506,15 @@ impl<S: ByteSource> Ui<S> {
                 Command::FileNavigation(FileNavigation::NextArgument),
             ),
             (Alt, 1) if !editing && non_text => {
-                Binding::command("Global", Command::ToggleFileOffsets)
+                let binding = Binding::command("Global", Command::ToggleFileOffsets);
+                if self.editor.lacks_address_mapping() {
+                    binding.disabled("Available for images with virtual addresses")
+                } else {
+                    binding
+                }
             }
             (Alt, 2) if editing && mode == ViewMode::Code => {
-                self.analysis_binding("Nop", Command::NopInstruction)
+                self.analysis_binding("NOPs", Command::NopInstruction)
             }
             (Alt, 2) if !editing && non_text => {
                 Binding::new("FilBlk", "Fill the marked block", FillBlock)
@@ -528,7 +533,7 @@ impl<S: ByteSource> Ui<S> {
             }
             (Alt, 4) => Binding::command("ReLoad", Command::FileNavigation(FileNavigation::Reload)),
             (Alt, 5) if self.code_navigation() => {
-                self.view_binding("Ord", ViewControl::ToggleNeOrdinalNames)
+                self.view_binding("OrdLdr", ViewControl::ToggleNeOrdinalNames)
             }
             (Alt, 6) if !editing => Binding::command("String", Command::OpenStrings),
             (Alt, 7) if !editing => self.view_binding("Direct", ViewControl::ReverseSearch),
@@ -538,9 +543,15 @@ impl<S: ByteSource> Ui<S> {
             (Alt, 8) if non_text => {
                 Binding::new("Table", "Choose a display translation table", BinaryTable)
             }
-            (Alt, 9) if self.code_navigation() => {
-                Binding::command("Cmd/1b", Command::ToggleReferenceAlignment)
-            }
+            // HIEW 8.63 names the scan step that Alt+F9 selects next.
+            (Alt, 9) if self.code_navigation() => Binding::command(
+                if self.editor.reference_bytewise() {
+                    "Comand"
+                } else {
+                    "1byte"
+                },
+                Command::ToggleReferenceAlignment,
+            ),
             (Alt, 10) => Binding::command("Leave", Command::FileNavigation(FileNavigation::Close)),
             (Alt, 11) if self.code_navigation() => {
                 self.view_binding("Naked", ViewControl::ToggleCodeImportNames)

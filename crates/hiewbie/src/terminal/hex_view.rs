@@ -10,7 +10,7 @@ use ratatui::widgets::Paragraph;
 
 use super::mouse::PercentBarAction;
 use super::text_encoding::{HexTable, utf8_hex_glyphs};
-use super::{EntryColumn, FileAccess, Ui, UiAction, render};
+use super::{Dialog, EntryColumn, FileAccess, Ui, UiAction, render};
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
 const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -464,11 +464,15 @@ impl<S: ByteSource> Ui<S> {
         context: &str,
     ) {
         let inserting_in_view = self.editor.is_inserting() && !self.editor.is_editing();
-        let scope = if self.editor.search_uses_block() {
-            'B'
-        } else {
-            'F'
+        // HIEW 8.63 shows F2 Direct and F4 Area in the title while Search is open.
+        let (search_direction, search_block) = match &self.dialog {
+            Some(Dialog::Search(search)) => (search.direction, search.block_area),
+            _ => (
+                self.editor.search_direction(),
+                self.editor.search_uses_block(),
+            ),
         };
+        let scope = if search_block { 'B' } else { 'F' };
         let access = match (self.file_access, inserting_in_view) {
             (FileAccess::Read, true) => "RI",
             (FileAccess::Write, true) => "WI",
@@ -560,7 +564,7 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 version
             };
-            let direction = match self.editor.search_direction() {
+            let direction = match search_direction {
                 hiewbie_core::SearchDirection::Forward => '↓',
                 hiewbie_core::SearchDirection::Backward => '↑',
             };

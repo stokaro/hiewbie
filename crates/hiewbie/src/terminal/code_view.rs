@@ -680,7 +680,7 @@ fn instruction_spans(
             .strip_prefix("far")
             .map_or(("retn", operands), |rest| ("retf", rest.trim_start())),
         "je" => ("jz", operands),
-        "jb" if long_mode => ("jc", operands),
+        "jb" => ("jc", operands),
         name if long_mode && string_io(name) => (name, ""),
         "vmrun" | "vmload" | "vmsave" | "skinit" | "invlpga" => (name, ""),
         "jne" => ("jnz", operands),

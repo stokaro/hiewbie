@@ -2158,18 +2158,6 @@ fn draw_dialog_at<'a>(
         surface.height,
     )
     .intersection(available);
-    if !matches!(
-        frame_style,
-        DialogFrame::TintedShadow
-            | DialogFrame::TextTable
-            | DialogFrame::TwoTitles(_)
-            | DialogFrame::FilePrompt
-            | DialogFrame::LowerCenterCyanShadow
-            | DialogFrame::LowerCenterDimShadow
-            | DialogFrame::CenteredTable(_)
-    ) {
-        frame.render_widget(Clear, shadow);
-    }
     let shadow_style = Style::new().bg(Color::Black);
     let shadow_style = if matches!(
         frame_style,
@@ -2180,9 +2168,14 @@ fn draw_dialog_at<'a>(
         shadow_style
     };
     frame.render_widget(Block::default().style(shadow_style), shadow);
-    if matches!(
+    // HIEW 8.63 keeps the glyphs under a shadow and dims them.
+    if !matches!(
         frame_style,
-        DialogFrame::LowerCenterDimShadow | DialogFrame::CenteredTable(_)
+        DialogFrame::TintedShadow
+            | DialogFrame::TextTable
+            | DialogFrame::TwoTitles(_)
+            | DialogFrame::FilePrompt
+            | DialogFrame::LowerCenterCyanShadow
     ) {
         let buffer = frame.buffer_mut();
         for y in shadow.y..shadow.bottom() {
