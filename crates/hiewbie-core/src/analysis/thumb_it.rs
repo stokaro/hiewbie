@@ -1,4 +1,4 @@
-use crate::formats::{AddressError, Endian, EntryMode, Executable, Machine, VirtualAddress};
+use crate::formats::{AddressError, Endian, Executable, VirtualAddress};
 use crate::instructions::{DecodeMode, DecodeStatus, ThumbItState, decode_thumb_with_it};
 use crate::{ByteSource, Document, Error, FileOffset, ReferenceHit};
 
@@ -7,6 +7,22 @@ use super::{Analysis, InstructionWindow, MAX_CODE_ROWS};
 // One 16-bit IT instruction and up to four 32-bit instructions in its block.
 const LOOK_BEHIND: u64 = 18;
 const RETAINED_BOUNDARIES: usize = 2 * MAX_CODE_ROWS;
+
+/// Sorted offsets where Thumb decoding starts outside an IT block.
+pub(crate) struct ItFreeStarts {
+    starts: Vec<FileOffset>,
+}
+
+impl ItFreeStarts {
+    pub(crate) fn contains(&self, offset: FileOffset) -> bool {
+        self.starts.binary_search(&offset).is_ok()
+    }
+
+    fn latest(&self, offset: FileOffset) -> Option<FileOffset> {
+        let end = self.starts.partition_point(|start| *start <= offset);
+        end.checked_sub(1).map(|index| self.starts[index])
+    }
+}
 
 impl Analysis {
     pub(crate) fn thumb_it_at<S: ByteSource>(
@@ -30,13 +46,21 @@ impl Analysis {
                 at.get().checked_add(offset.get() - start.get()) == Some(address.get())
             })
             .map(|(&start, &(_, state))| (start, state));
-        let anchor = cached.or_else(|| {
-            (mapping.mode == Some(DecodeMode::Thumb))
-                .then_some(mapping.start)
-                .or_else(|| self.thumb_entry(document.len()))
-                .filter(|start| *start >= floor && *start <= offset)
-                .map(|start| (start, ThumbItState::default()))
-        });
+        let known = (mapping.mode == Some(DecodeMode::Thumb))
+            .then_some(mapping.start)
+            .into_iter()
+            .chain(
+                self.it_free_starts(document.len(), floor, offset)
+                    .latest(offset),
+            )
+            .filter(|start| *start >= floor && *start <= offset)
+            .max()
+            .map(|start| (start, ThumbItState::default()));
+        // The closer anchor wins; a known start closes any earlier block.
+        let anchor = match (cached, known) {
+            (Some(cached), Some(known)) if cached.0 > known.0 => Some(cached),
+            (cached, known) => known.or(cached),
+        };
         let Some((start, mut state)) = anchor else {
             return Ok(None);
         };
@@ -80,17 +104,33 @@ impl Analysis {
         Ok(Some(state))
     }
 
-    fn thumb_entry(&self, len: u64) -> Option<FileOffset> {
-        let Some(image) = &self.executable else {
-            return Some(FileOffset::new(0));
-        };
-        let thumb_entry = image.machine == Machine::Thumb
-            || (image.machine == Machine::Arm
-                && match image.entry_mode {
-                    Some(mode) => mode == EntryMode::Thumb,
-                    None => image.entry.is_some_and(|entry| entry.get() & 1 != 0),
-                });
-        thumb_entry.then(|| self.entry_offset(len).ok()).flatten()
+    /// Offsets in `from..=to` where no IT block can be open: the start of
+    /// the file and of each region, which nothing precedes, and the entry
+    /// point, which execution reaches by a branch. The ARM Architecture
+    /// Reference Manual (DDI 0406C, IT) does not permit a branch into an IT
+    /// block.
+    pub(crate) fn it_free_starts(
+        &self,
+        len: u64,
+        from: FileOffset,
+        to: FileOffset,
+    ) -> ItFreeStarts {
+        let entry = self.entry_offset(len).ok();
+        let regions = self
+            .executable
+            .iter()
+            .flat_map(|image| &image.regions)
+            .filter(|region| region.file.len != 0)
+            .map(|region| region.file.offset);
+        let mut starts: Vec<FileOffset> = [Some(FileOffset::new(0)), entry]
+            .into_iter()
+            .flatten()
+            .chain(regions)
+            .filter(|start| (from..=to).contains(start))
+            .collect();
+        starts.sort_unstable();
+        starts.dedup();
+        ItFreeStarts { starts }
     }
 
     pub(crate) fn anchor_thumb_symbol(&mut self, offset: FileOffset) {

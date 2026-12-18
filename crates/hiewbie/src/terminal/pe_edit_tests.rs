@@ -165,7 +165,7 @@ fn shift_f1_toggles_x86_and_arm_in_decode_like_hiew() {
         ": 0000                           add          [rax],al",
     ];
     let thumb = [
-        ": 4D5A                           IT? ldrh        r5,[r1,r1]",
+        ": 4D5A                           ldrh        r5,[r1,r1]",
         ": 0000                           movs        r0,r0",
     ];
     let a64 = [
@@ -555,6 +555,29 @@ fn ctrl_f1_visits_each_width_and_returns_to_automatic_like_hiew() {
         .unwrap();
     ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::CONTROL));
     assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::Nes2a03));
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn thumb_row_at_a_section_start_has_no_it_marker() {
+    // The first .text row of an ARM image decoded as Thumb: nothing in the
+    // section precedes it, so no IT block can be open there.
+    let mut image = fixture::image(32, 0x01c0);
+    image[0x400..0x402].copy_from_slice(&[0x88, 0x00]);
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::Enter);
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Thumb)))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x400)))
+        .unwrap();
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_text(&cells, 1, 1, 10), ".00401000:");
+    assert_eq!(
+        cells_text(&cells, 39, 1, 24).trim_end(),
+        "    lsls        r0,r1,#2"
+    );
     assert_unchanged(&mut ui, &image);
 }
 
