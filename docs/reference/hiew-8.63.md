@@ -1662,7 +1662,7 @@ names the row color 1Bh.
 Hiewbie now prints its ARM and Thumb rows in that form in the native
 terminal (`arm_and_thumb_rows_take_hiew_spelling_and_colors`); 121 of the
 178 captured rows match HIEW character for character. The other rows differ
-in the decoder, not the layout, and are Pending as
+in the decoder, not the layout, and are recorded as
 [ARM-01](../ux-deviations.md#arm-01) to [ARM-06](../ux-deviations.md#arm-06).
 The assembler prompt and the browser keep hiewbie's UAL text. The same
 captures showed that HIEW starts the raw `arm-raw.bin` in ARM and

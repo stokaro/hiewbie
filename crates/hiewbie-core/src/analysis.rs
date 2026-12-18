@@ -2353,6 +2353,7 @@ impl Analysis {
         let mut thumb_state = None;
         let mut next_thumb_address = None;
         let mut reported_unknown_thumb_it = false;
+        let mut it_free = None;
         for _ in 0..limit {
             let mapping = self.instruction_window(offset);
             let mode = mapping.mode.unwrap_or(default_mode);
@@ -2466,6 +2467,17 @@ impl Analysis {
                 && cached_address == address
             {
                 thumb_state = Some(state);
+            }
+            if thumb_boundary
+                && it_free
+                    .get_or_insert_with(|| {
+                        let end = (limit as u64).saturating_mul(buffer.len() as u64);
+                        let end = FileOffset::new(start.get().saturating_add(end));
+                        self.it_free_starts(document.len(), start, end)
+                    })
+                    .contains(offset)
+            {
+                thumb_state = Some(ThumbItState::default());
             }
             let state_at_row = thumb_state;
             let mut instruction = if let Some(reason) = data_reason {
