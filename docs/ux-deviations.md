@@ -253,12 +253,12 @@ hiewbie in a Windows console at 80×25 and 100×35. The generated file has 32
 text lines. Window positions are zero-based row, column, width and height of
 the double frame at 80×25. [#913](https://github.com/stokaro/hiewbie/pull/913)
 fixed the footer labels, the Search title, Shift+F7 without a query, Global on
-a raw file, the cleared shadows and the `jc` mnemonic. Each entry below is
-**Pending** until the owner decides it; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the decisions.
+a raw file, the cleared shadows and the `jc` mnemonic. Each entry below was
+decided by the owner on 2026-12-18. Entries that follow HIEW are tracked in [#920](https://github.com/stokaro/hiewbie/issues/920) until each has its regression.
 
 ### FK-01
 
-**Pending.** In Text, Hex or Decode, in view or edit, press a chord that has no
+**Approved by the owner on 2026-12-18.** In Text, Hex or Decode, in view or edit, press a chord that has no
 binding or whose command does not apply, such as Ctrl+F1 in Text or Shift+F5
 without a block. HIEW changes nothing. Hiewbie writes the reason on the row
 above the footer, for example that a block must be marked first. The sweep
@@ -267,7 +267,7 @@ message the HIEW user does not expect.
 
 ### FK-02
 
-**Pending.** Hold Ctrl in Text or Hex, or Ctrl or Alt in edit. HIEW leaves a
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Hold Ctrl in Text or Hex, or Ctrl or Alt in edit. HIEW leaves a
 slot blank when its command does not apply there: OpSize, GetBlk and Base in
 Text, OpSize in Hex, ReRead and Base in edit, and ReLoad and Leave in Decode
 edit. Hiewbie draws these labels in the unavailable color, and Leave also in
@@ -276,48 +276,48 @@ in HIEW.
 
 ### FK-03
 
-**Pending.** In Text or Hex, hold Shift or press Shift+F1. HIEW leaves the slot
+**Approved by the owner on 2026-12-18.** Hex Shift+F1 is already blank as in HIEW since [#905](https://github.com/stokaro/hiewbie/pull/905); the approval keeps `Profil` in Text. In Text or Hex, hold Shift or press Shift+F1. HIEW leaves the slot
 blank and nothing happens. Hiewbie labels it `Profil` and opens the
 full-screen decoder and raw addressing panel (2,2 76×21). The profile choice
 is reachable from every view at the cost of a binding HIEW does not have.
 
 ### FK-04
 
-**Pending.** In Decode, press Shift+F1. HIEW labels it `DisAsm` and redraws
+**Declined by the owner on 2026-12-18** as [SHIFT-02](#shift-02): [#905](https://github.com/stokaro/hiewbie/pull/905) made Shift+F1 in Decode switch between x86 and ARM as HIEW does. The text below describes the state before that change. In Decode, press Shift+F1. HIEW labels it `DisAsm` and redraws
 Decode with the next disassembler at once. Hiewbie labels it `Profil` and opens
 the profile panel, where the user picks the decoder. The HIEW cycle takes one
 key; the panel shows every profile and its addressing.
 
 ### FK-05
 
-**Pending.** In Text, press Ctrl+F8. HIEW leaves the slot blank. Hiewbie labels
+**Approved by the owner on 2026-12-18.** In Text, press Ctrl+F8. HIEW leaves the slot blank. Hiewbie labels
 it `Encode` and opens the encoding chooser (10,29 22×6). This adds a direct
 route to the Text encoding.
 
 ### FK-06
 
-**Pending.** With one file on the command line, press Ctrl+F9 in a view. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. With one file on the command line, press Ctrl+F9 in a view. HIEW
 grays `FilArg` and nothing happens. Hiewbie draws it available and opens a
 one-entry argument list (3,32 16×19). The list can reopen the file with
 startup options; with one argument HIEW offers nothing.
 
 ### FK-07
 
-**Pending.** In a view without a configured state file, press Ctrl+F10. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In a view without a configured state file, press Ctrl+F10. HIEW
 opens a one-line prompt for the state file name (11,7 66×3) with F9 Files.
 Hiewbie grays `SavSta` and says to use `--state` or `remember_position`.
 Saving the state to a path chosen in the editor is not available in hiewbie.
 
 ### FK-08
 
-**Pending.** With one file open, hold Alt in a view. HIEW grays `Leave`, and
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. With one file open, hold Alt in a view. HIEW grays `Leave`, and
 at 100 columns also `PrvFil` and `NxtFil` on the Ctrl layer. Hiewbie draws
 them available, and Alt+F10, Ctrl+F11 and Ctrl+F12 do nothing because there is
 no other file. The availability does not match the result.
 
 ### FK-09
 
-**Pending.** In Hex or Decode view without a block, press Ctrl+F2. HIEW grays
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex or Decode view without a block, press Ctrl+F2. HIEW grays
 `GetBlk` and nothing happens. Hiewbie opens Read block (7,7 66×10) and reads a
 file at the cursor without a block. With a completed block both open Read
 block, HIEW at 9,7 66×7 and hiewbie at 7,7 66×10. In edit, HIEW leaves the
@@ -325,7 +325,7 @@ slot blank; hiewbie labels `GetBlk` as available and refuses with a notice.
 
 ### FK-10
 
-**Pending.** In a view, press Ctrl+F3. HIEW opens the Search window with a
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In a view, press Ctrl+F3. HIEW opens the Search window with a
 replacement part (8,5 70×9) and the Search footer. Hiewbie opens Replace in
 current file (6,4 72×13) with Source, Encode, Hidden, Recur, Direct and Case
 on the footer. Hiewbie reviews every replacement before writing; the window
@@ -333,14 +333,14 @@ and keys differ from HIEW.
 
 ### FK-11
 
-**Pending.** In Hex or Decode view, press Alt+F12. HIEW does nothing; at 100
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex or Decode view, press Alt+F12. HIEW does nothing; at 100
 columns it shows `AddNam` in the unavailable color. Hiewbie draws `AddNam`
 available and opens the name prompt (11,7 66×3). This adds a second route to
 the name prompt.
 
 ### FK-12
 
-**Pending.** In Decode view, press Shift+F12. HIEW opens the name prompt for
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode view, press Shift+F12. HIEW opens the name prompt for
 the current offset (11,7 66×3) and labels the slot `AddNam` at 100 columns.
 Hiewbie leaves the slot blank and reports that the binding is not
 implemented; Alt+F12 opens the prompt there. A HIEW user cannot name a Decode
@@ -348,115 +348,115 @@ row with the HIEW key.
 
 ### FK-13
 
-**Pending.** In Hex, press Shift+F12. Both open a one-line prompt at
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex, press Shift+F12. Both open a one-line prompt at
 11,7 66×3. HIEW titles it with the offset, shades the input field and leaves
 the footer blank. Hiewbie titles it with column names, lists Enter, F1 and Esc
 in the lower frame and offers F1 Help and F2 Domain on the footer.
 
 ### FK-14
 
-**Pending.** In Hex or Decode view, press Shift+F3. HIEW opens a one-line
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex or Decode view, press Shift+F3. HIEW opens a one-line
 untitled count prompt (11,17 46×3) with a blank footer. Hiewbie opens a titled
 Insert window (10,9 62×5) with F1 Help.
 
 ### FK-15
 
-**Pending.** In Hex or Decode edit, hold Shift or press Shift+F3. HIEW leaves
+**Approved by the owner on 2026-12-18.** This is the same decision as [SHIFT-01](#shift-01). In Hex or Decode edit, hold Shift or press Shift+F3. HIEW leaves
 the whole Shift layer blank and nothing happens. Hiewbie labels slot 3
 `Insert` and opens Insert. Hiewbie allows a structural insert while an
 overwrite edit is pending.
 
 ### FK-16
 
-**Pending.** In Hex at offset 0 of a file without references, press F6. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex at offset 0 of a file without references, press F6. HIEW
 switches to Decode, scans to the end and shows the last instructions. Hiewbie
 stays in Hex and shows that no target was found (11,18 44×3). The HIEW user
 loses the Hex position; the hiewbie user keeps it.
 
 ### FK-17
 
-**Pending.** In Decode before any reference search, press Ctrl+F6. HIEW keeps
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode before any reference search, press Ctrl+F6. HIEW keeps
 `NextRf` available and shows a message window (11,18 44×3). Hiewbie grays the
 label and writes a notice to use F6 first.
 
 ### FK-18
 
-**Pending.** In Decode on a file that is not NE, hold Alt. HIEW draws `OrdLdr`
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode on a file that is not NE, hold Alt. HIEW draws `OrdLdr`
 available, and Alt+F5 has no visible effect. Hiewbie grays it and explains
 that it needs a mapped NE image.
 
 ### FK-19
 
-**Pending.** On a file with no executable header, press F8 in any view. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. On a file with no executable header, press F8 in any view. HIEW
 opens its header window at 5,18 44×16 with GoOvr, Edit, Image, Entry, NewExe,
 NewHdr and GoHdr. Hiewbie opens a full-screen Executable headers window
 (2,2 76×21) whose footer is a line of key hints instead of function slots.
 
 ### FK-20
 
-**Pending.** In Decode, press F3. HIEW removes the branch arrows such as
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode, press F3. HIEW removes the branch arrows such as
 `--↓1` from the rows while editing and restores them after F9. Hiewbie keeps
 them in edit.
 
 ### FK-21
 
-**Pending.** In Decode edit, press F4, F5 or F6. HIEW opens the bit panel for
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Decode edit, press F4, F5 or F6. HIEW opens the bit panel for
 a byte, word or dword (11,15 50×3). Hiewbie grays the slots and says the
 integer editors are available in Hex edit.
 
 ### FK-22
 
-**Pending.** In Hex edit, press F4, F5 or F6. HIEW opens a one-line untitled
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex edit, press F4, F5 or F6. HIEW opens a one-line untitled
 bit panel (11,15 50×3). Hiewbie opens a titled panel (9,15 50×6), for example
 Byte bits. The footers match.
 
 ### FK-23
 
-**Pending.** In Hex edit, press Alt+F3 or Alt+F4. HIEW opens a one-line
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex edit, press Alt+F3 or Alt+F4. HIEW opens a one-line
 untitled value field (11,32 15×3 or 11,27 26×3) with a blank footer. Hiewbie
 opens a titled Dword or Qword value panel (9,15 50×6) with F1 Help and F9
 Update.
 
 ### FK-24
 
-**Pending.** In edit press F7 or Ctrl+F7, or with a block press Alt+F3. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In edit press F7 or Ctrl+F7, or with a block press Alt+F3. HIEW
 opens the Crypt window at 3,10 60×19, titled with the unit and direction, and
 labels F7 `Exit`. Hiewbie opens a window at 5,4 72×15 titled Crypt, CrySet or
 CryBlk and labels F7 `Prevw` or `Done`.
 
 ### FK-25
 
-**Pending.** In edit, press F8 the first time or Ctrl+F8. HIEW opens the XOR
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In edit, press F8 the first time or Ctrl+F8. HIEW opens the XOR
 string window at 10,5 70×5 with the caption centered. Hiewbie draws it at
 10,4 71×5 with the caption at the left.
 
 ### FK-26
 
-**Pending.** In edit, press F10. HIEW asks for confirmation in a one-line
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In edit, press F10. HIEW asks for confirmation in a one-line
 untitled window (11,18 44×3) with a blank footer. Hiewbie opens a titled Trunc
 window (10,16 48×4) with F1 Help.
 
 ### FK-27
 
-**Pending.** With a completed block, press Shift+F2. HIEW asks a Yes or No
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. With a completed block, press Shift+F2. HIEW asks a Yes or No
 question in a one-line untitled window (11,18 44×3). Hiewbie opens a titled
 DelBlk window (10,16 48×4) that stages the deletion on Enter.
 
 ### FK-28
 
-**Pending.** With a completed block, press Shift+F4. HIEW opens a one-line
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. With a completed block, press Shift+F4. HIEW opens a one-line
 file name prompt (11,7 66×3) with F9 Files. Hiewbie opens Print Hex block or
 Print Decode block (10,7 66×5) with F1 Help.
 
 ### FK-29
 
-**Pending.** Mark a block with the keypad `*`. HIEW shows no message. Hiewbie
+**Approved by the owner on 2026-12-18.** Mark a block with the keypad `*`. HIEW shows no message. Hiewbie
 writes marking hints on the row above the footer while marking and after the
 block is complete.
 
 ### FK-30
 
-**Pending.** In Files, hold Ctrl or Alt. HIEW shows the Ctrl layer (`Store`,
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Files, hold Ctrl or Alt. HIEW shows the Ctrl layer (`Store`,
 `recal0` to `recal3`, `StaOn`, `Home`) and the Alt layer (`Drive`, `Device`,
 `ReRead`, `SizeKb`). Hiewbie keeps the plain footer and lists its path slots
 and drive keys in Help. The slots act on the same keys; only the footer
@@ -464,68 +464,68 @@ differs.
 
 ### FK-31
 
-**Pending.** In Files, press Alt+F6. HIEW shows the sizes in kilobytes, such
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Files, press Alt+F6. HIEW shows the sizes in kilobytes, such
 as `1,468 K`. Hiewbie has no binding for the key and keeps bytes. HIEW also
 labels Ctrl+F9 `StaOn` and Ctrl+F10 `Home`; neither changed the window in the
 sweep, and hiewbie has no binding for them.
 
 ### FK-32
 
-**Pending.** In Files, press Alt+F3. HIEW lists devices in a small window
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Files, press Alt+F3. HIEW lists devices in a small window
 (11,31 18×3). Hiewbie opens Open Device (8,6 68×8) for a typed device path.
 
 ### FK-33
 
-**Pending.** Press F9 in a directory with a long name. Both Files windows are
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Press F9 in a directory with a long name. Both Files windows are
 at 3,13 53×19. HIEW fills the caption with the end of the directory name.
 Hiewbie shows only its last 26 characters.
 
 ### FK-34
 
-**Pending.** In Files with four files whose times show the same second, press
+**Approved by the owner on 2026-12-18.** In Files with four files whose times show the same second, press
 F5. HIEW lists them in an order that follows neither the names nor the order
 in which they were written. Hiewbie keeps them in name order. The cause of
 the HIEW order is not known.
 
 ### FK-35
 
-**Pending.** In History, hold Ctrl or Alt. HIEW shows `MrkAll` and `DelAll` on
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In History, hold Ctrl or Alt. HIEW shows `MrkAll` and `DelAll` on
 the Ctrl layer and `UnMark` on the Alt layer. Hiewbie keeps the plain footer
 and lists the same actions in Help.
 
 ### FK-36
 
-**Pending.** In History, press F4. HIEW leaves the slot blank. Hiewbie labels
+**Approved by the owner on 2026-12-18.** Ctrl+Enter still opens the alternate path as in HIEW. In History, press F4. HIEW leaves the slot blank. Hiewbie labels
 it `AltPth` and opens the alternate path prompt (11,7 66×3). HIEW reaches the
 same field with Ctrl+Enter.
 
 ### FK-37
 
-**Pending.** Hold Shift, Ctrl or Alt in Search or Goto. HIEW shows a footer
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Hold Shift, Ctrl or Alt in Search or Goto. HIEW shows a footer
 with every slot blank. Hiewbie keeps the plain footer. Modified function keys
 do nothing in either editor.
 
 ### FK-38
 
-**Pending.** Press F1 in Search, in Hex edit at 100×35 or in Files at
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Press F1 in Search, in Hex edit at 100×35 or in Files at
 100×35. HIEW opens Help at 4,6 68×17, 8,6 88×20 and 3,6 88×29. Hiewbie opens
 it at 3,6 68×19, 3,6 88×29 and 4,6 88×28. The sizes follow the number of Help
 rows in each editor.
 
 ### FK-39
 
-**Pending.** In a view, press F12. Both lists are at the same position. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In a view, press F12. Both lists are at the same position. HIEW
 offers Coment, Local, Global, Names, Shift, Clear, Filter and Load. Hiewbie
 titles the window Names and comments and offers Save, Bkmark, Recon and Edit.
 
 ### FK-40
 
-**Pending.** In Strings (Alt+F6), hiewbie labels F5 `Goto`. HIEW leaves the
+**Approved by the owner on 2026-12-18.** In Strings (Alt+F6), hiewbie labels F5 `Goto`. HIEW leaves the
 slot blank. See H22-07 for the window inset and caption.
 
 ### FK-41
 
-**Pending.** Open Goto (F5) in a 100×35 console. HIEW shows twelve blank
+**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Open Goto (F5) in a 100×35 console. HIEW shows twelve blank
 eight-cell slots and its shaded end cells. Hiewbie shows `Help` and nine
 blank slots spread over the width. [BAR-01](#bar-01) covers the spread; the
 number of slots differs only here.
@@ -1087,7 +1087,7 @@ keeps `ARMv6` or `ARMv6T2`. The regression is
 
 ### H21-17
 
-**Pending.** Change the machine word of `sections-32.exe` at 84h to 1C2h
+**Approved by the owner on 2026-12-18**, consistent with [H21-10](#h21-10). Change the machine word of `sections-32.exe` at 84h to 1C2h
 (THUMB) and press Enter. HIEW opens it without an alert and decodes ARM with
 `a32`: `4D5A0000 andeq r5,r0,sp,asr #20`. Hiewbie decodes Thumb with `THM`,
 `4D5A ldrh r5, [r1, r1]`, from the machine name, as it does for 1C4h in
