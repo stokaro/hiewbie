@@ -1015,6 +1015,15 @@ commit, an unrecognized VM or a failed replay blocks qualification.
 The verified candidate is the `hiewbie-release-candidate` artifact with the assets, the
 evidence and the report of the gate. The workflow does not create a GitHub release.
 
+[Run 50378645827](https://github.com/stokaro/hiewbie/actions/runs/50378645827) of
+commit `f47dfe24` is the first candidate that the gate accepted (attempt 2; attempt 1
+stopped when checkout got HTTP 503 from GitHub). It was dispatched on the
+`ci/release-candidate-98` branch of #925 after the seven producer workflows had passed
+there for the same commit. #925 was then squash-merged, so main holds the same changes
+under another commit. Earlier runs stopped at the RISC-V layout (48948985181), the
+reservation cleanup on build 17763 (50345424604) and the universal helper digest
+(50357389024). A candidate of a main commit is still required before a release.
+
 ## 11. Reuse and source references
 
 GridCraft declares `MIT OR Apache-2.0` and supplies an MIT license. Its own applicable
