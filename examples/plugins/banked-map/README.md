@@ -85,7 +85,7 @@ The fixed bank starts with `LDA #1; JSR $8000; JMP $F005; RTI` and pads with
 
 `.4000` says that the address is not in the map, and `.0100` that it has no
 file bytes. Shift+F8 is unbound when no extension map applies, as in HIEW
-8.63. Unloading the plugin from F11 with F8 removes the map; the file is a raw
+8.63. Unloading the plugin from F11 with F9 removes the map; the file is a raw
 file again. The commands `analysis.select-bank` and `analysis.set-address-map`
 do the same as the list and choose another map or none; see
 [the command guide](../../../docs/commands.md).

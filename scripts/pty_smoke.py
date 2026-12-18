@@ -4065,7 +4065,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
-    # The folded section outlives the editor, until F6 removes it.
+    # The folded section outlives the editor, until F8 in F6 Info removes it.
     kept = directory / "state/hiewbie/extensions/extension-mz-header.data"
     for action in ("Keep a folded section", "Restore it after a restart"):
         with PtySession(binary, pe_path, action, editor_environment=state) as session:
@@ -4082,10 +4082,17 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
                 on_screen(session, "+ DOS header", "The section did not start folded")
                 if kept.read_bytes() != b"\x01\x01":
                     raise AssertionError("The editor stored other private data than the module gave it")
-                session.send(ESC + F6, "Forget the private data")
-                on_screen(session, "Removed the private data", "F6 did not remove the private data")
+                session.send(ESC + F6, "Open Info for the view example")
+                on_screen(session, "F8 forgets the saved decisions and data", "Info did not offer F8")
+                session.send(F8, "Ask to forget the private data")
+                on_screen(session, "Y forgets the saved decisions and data", "F8 did not ask first")
+                if not kept.exists():
+                    raise AssertionError("F8 removed the private data before Y")
+                session.send(b"y", "Forget the private data")
+                on_screen(session, "Removed the private data", "Y did not remove the private data")
                 if kept.exists():
-                    raise AssertionError("F6 left the private data file")
+                    raise AssertionError("Y left the private data file")
+                session.send(ESC, "Close Info")
             session.send(ESC, "Close the catalog")
             session.expect_file(bytes(header), mtime_ns=mtime_ns)
             session.send(ESC, "Exit from view", expect_exit=True)
@@ -4192,7 +4199,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(F4 + F2, "Open Hex")
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "same-bytes.hxe").encode()) + b"\r",
-                     "Load and verify the following example", expect_output=b"Same bytes nearby")
+                     "Load and verify the following example")
+        # The renderer rewrites only changed cells, so read the screen.
+        on_screen(session, "•  Same bytes nearby", "The following example did not load")
         session.send(F3, "Follow the cursor")
         on_screen(session, "Same bytes nearby follows the cursor", "The catalog did not confirm following")
         # The screen model has no styles, so look for the underline itself.
@@ -4580,6 +4589,8 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "Extension directory discovery, unload, and rescan",
                     editor_environment={"XDG_CONFIG_HOME": str(directory / "config")}) as session:
         session.send(F11, "Open the catalog and load the extension directory")
+        on_screen(session, "1 hidden; F5 shows it", "The catalog did not count the failed manifest")
+        session.send(F5, "Show what is not loaded, as HIEW's Hidden")
         on_screen(session, "zz-broken.hxe (not loaded)", "The failed manifest was not listed")
         session.send(DOWN + DOWN, "Select the installed analysis")
         on_screen(session, "Analyze up to 64 KiB from the cursor · v1.0.0",
@@ -4587,9 +4598,12 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Run the installed analysis")
         on_screen(session, "2 int3 runs of 4 or more bytes", "The installed analysis did not run")
         session.send(ESC, "Return to the catalog")
-        session.send(F8, "Unload the installed analysis")
-        on_screen(session, "Unloaded Int3 padding runs", "The analysis did not unload")
-        session.send(F5, "Rescan the extension directory")
+        session.send(F9, "Unload the installed analysis")
+        on_screen(session, "Unloaded Int3 padding runs; F10 loads it again", "The analysis did not unload")
+        session.send(F10, "Load the same file again")
+        on_screen(session, "Loaded Int3 padding runs", "F10 did not load the analysis again")
+        session.send(F9, "Unload the installed analysis again")
+        session.send(F4, "Rescan the extension directory")
         on_screen(session, "Rescanned: 1 loaded, 1 not loaded", "The rescan did not reload the directory")
         session.send(ESC, "Close the catalog")
         session.expect_file(bytes(source), mtime_ns=mtime_ns)

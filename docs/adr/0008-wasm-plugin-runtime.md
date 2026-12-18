@@ -961,7 +961,9 @@ file.
 
 The native editor loads installed manifests from `extensions` beside the
 default settings file the first time the catalog opens, in file-name order.
-F5 rescans that directory and F8 unloads a local entry with its module. The
+F4 rescans that directory. F9 unloads a local entry with its module and keeps
+its row, and F10 loads it again, as HIEW's catalog does (F11-04 and F11-05 in
+the [UX register](../ux-deviations.md#f11-catalog-comparisons)). The
 [command reference](../commands.md#installed-extensions) gives the rules.
 
 ## What this interface leaves out

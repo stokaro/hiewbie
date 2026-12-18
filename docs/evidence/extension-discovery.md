@@ -51,7 +51,10 @@ keeps the existing differences pending.
 - In [the same suite](../../crates/hiewbie/src/terminal/extensions_tests.rs),
   `the_extension_catalog_footer_stays_outside_the_selectable_list`
   checks arrow and pointer boundaries. `the_extension_directory_loads_in_name_order_and_rescans`
-  checks a malformed file, the failure row, F8 unload and F5 rescan.
+  checks a malformed file, the hidden failure row, F9 unload, F10 load and F4
+  rescan. The [window cell tests](../../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
+  check HIEW's window, the Info box, F5 Hidden and the dimmed keys at 80×25
+  and 100×35.
   `empty_results_only_offer_cleanup_for_state_owned_by_the_same_extension`
   and its browser counterpart protect [#498](https://github.com/stokaro/hiewbie/issues/498).
 - The `extensions`, `wasm_analysis` and `extension_commands` scenarios in
@@ -62,8 +65,8 @@ keeps the existing differences pending.
   descriptions and availability via the menu, Advanced commands and F11.
   Escape keeps offset 7 and the marked block. Three malformed loads leave
   the editor ready for the next valid file, Undo, Redo and export.
-  The browser picks a local artifact. F5 directory rescan and F8 unload
-  belong to the native catalog.
+  The browser picks a local artifact. F4 directory rescan, F5 Hidden, F6
+  Info, F9 unload and F10 load belong to the native catalog.
 
 ## Separate qualification claims
 

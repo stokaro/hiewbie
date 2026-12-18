@@ -55,12 +55,21 @@ fn hem_dialog<S: ByteSource>(ui: &mut Ui<S>) -> Option<&mut HemDialog> {
     picker(ui).hem.as_deref_mut()
 }
 
-/// Opens F11 and selects the first module row.
+/// Opens F11 and selects the first module row. Modules that cannot run
+/// here show only with F5 Hidden, as HIEW lists modules that are not loaded.
 fn select_first_module<S: ByteSource>(ui: &mut Ui<S>) {
-    key(ui, KeyCode::F(11));
-    let first = ui.extensions.len() + ui.extension_discovery.failures.len();
+    if ui.dialog.is_none() {
+        key(ui, KeyCode::F(11));
+    }
+    if ui.first_module_row().is_none() {
+        key(ui, KeyCode::F(5));
+    }
+    let first = ui.first_module_row().expect("a module row");
     while picker(ui).selected_row() < first {
         key(ui, KeyCode::Down);
+    }
+    while picker(ui).selected_row() > first {
+        key(ui, KeyCode::Up);
     }
 }
 
@@ -68,8 +77,7 @@ fn select_first_module<S: ByteSource>(ui: &mut Ui<S>) {
 fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
     let (_directory, mut ui) = with_modules(b"data", &[("b.hem", b"two"), ("A.HEM", b"one")]);
     select_first_module(&mut ui);
-    let catalog = ui.extensions.len();
-    assert_eq!(ui.extension_rows(), catalog + 2);
+    assert_eq!(ui.hem.len(), 2);
     let names: Vec<_> = ui.hem.files.iter().map(|file| file.file.as_str()).collect();
     assert_eq!(names, ["A.HEM", "b.hem"]);
     let text = screen(&mut ui, 100, 30);
@@ -616,16 +624,7 @@ fn a_stopped_module_leaves_the_document_and_the_next_run_works() {
 /// Runs the fixture's Hem2Hem item from F11 and asks for `wanted`; the
 /// first module row is the fixture.
 fn call_from_f11<S: ByteSource>(ui: &mut Ui<S>, wanted: &str) {
-    if ui.dialog.is_none() {
-        key(ui, KeyCode::F(11));
-    }
-    let first = ui.extensions.len() + ui.extension_discovery.failures.len();
-    while picker(ui).selected_row() < first {
-        key(ui, KeyCode::Down);
-    }
-    while picker(ui).selected_row() > first {
-        key(ui, KeyCode::Up);
-    }
+    select_first_module(ui);
     key(ui, KeyCode::Enter);
     if matches!(hem_dialog(ui), Some(HemDialog::Consent { .. })) {
         alt(ui, KeyCode::F(5));

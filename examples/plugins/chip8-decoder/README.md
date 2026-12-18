@@ -99,7 +99,7 @@ command `analysis.set-architecture` refuses its name.
    `extension.chip8-decoder.listing`, and press **Enter**. Enter on a result
    row goes to its bytes.
 
-When you unload the plugin with **F8** in the F11 catalog, its architecture
+When you unload the plugin with **F9** in the F11 catalog, its architecture
 leaves the list. If Code was using it, Code shows the bytes as data rows with
 the reason `no loaded extension decodes chip8-decoder.chip8` until you choose
 another architecture or load the plugin again. If the plugin fails, for

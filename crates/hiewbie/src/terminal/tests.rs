@@ -12282,6 +12282,9 @@ mod extensions_tests;
 
 #[path = "hem_tests.rs"]
 mod hem_tests;
+
+#[path = "f11_catalog_tests.rs"]
+mod f11_catalog_tests;
 #[path = "pixel_view_tests.rs"]
 mod pixel_view_tests;
 

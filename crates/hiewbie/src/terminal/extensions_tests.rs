@@ -86,7 +86,7 @@ fn installed_single_file_command_runs_without_opening_f11_and_unload_removes_it(
     key(&mut ui, KeyCode::F(11));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Down);
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
     let unloaded = screen(&mut ui, 80, 25);
     assert!(
         unloaded.contains("Unloaded Checksum of the block"),
@@ -626,6 +626,22 @@ fn catalog_names(ui: &Ui<MemorySource>) -> Vec<String> {
         .collect()
 }
 
+/// F6 Info, F8 Forget and Y on the selected row. Returns the Info box after
+/// the answer and closes it.
+fn forget(ui: &mut Ui<MemorySource>) -> String {
+    key(ui, KeyCode::F(6));
+    key(ui, KeyCode::F(8));
+    let asked = screen(ui, 80, 25);
+    assert!(
+        asked.contains("Y forgets the saved decisions and data"),
+        "{asked}"
+    );
+    key(ui, KeyCode::Char('y'));
+    let shown = screen(ui, 80, 25);
+    key(ui, KeyCode::Esc);
+    shown
+}
+
 #[test]
 fn extension_discovery_routes_restore_the_selected_row_and_return_to_the_same_byte() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
@@ -709,27 +725,19 @@ fn the_extension_catalog_footer_stays_outside_the_selectable_list() {
     let mut ui = ui(&sample());
     key(&mut ui, KeyCode::F(11));
     let first = screen(&mut ui, 80, 25);
-    let (_, last_entry) = position(&first, "Invert block bits");
+    // The bottom three rows inside HIEW's frame, which ends on row 21.
     let (_, divider) = position(&first, "────────");
-    assert_eq!(divider, last_entry + 1);
+    assert_eq!(divider, 18, "{first}");
     assert_eq!(position(&first, FIRST_DETAIL).1, divider + 1);
     assert_eq!(position(&first, HEM_STATUS).1, divider + 2);
-    assert_eq!(position(&first, "Enter runs | F2 load").1, divider + 3);
 
-    for _ in 0..3 {
-        key(&mut ui, KeyCode::Down);
-    }
+    key(&mut ui, KeyCode::Down);
     let second = screen(&mut ui, 80, 25);
     assert_eq!(position(&second, SECOND_DETAIL).1, divider + 1);
     assert!(!second.contains(FIRST_DETAIL));
 
     let now = Instant::now();
-    for label in [
-        "────────",
-        SECOND_DETAIL,
-        HEM_STATUS,
-        "Enter runs | F2 load",
-    ] {
+    for label in ["────────", SECOND_DETAIL, HEM_STATUS] {
         let (column, row) = position(&second, label);
         for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
             ui.mouse_at(
@@ -781,8 +789,10 @@ fn the_extension_directory_loads_in_name_order_and_rescans() {
     );
     assert_eq!(ui.extension_discovery.failures.len(), 1);
     assert_eq!(ui.extension_discovery.failures[0].0, "c-broken.hxe");
+    // A file that did not load shows only with F5 Hidden, as in HIEW.
     let text = screen(&mut ui, 80, 25);
-    assert!(text.contains("c-broken.hxe (not loaded)"), "{text}");
+    assert!(!text.contains("c-broken.hxe"), "{text}");
+    assert!(text.contains(" 1 hidden; F5 shows it "), "{text}");
     for _ in 0..3 {
         key(&mut ui, KeyCode::Down);
     }
@@ -791,22 +801,51 @@ fn the_extension_directory_loads_in_name_order_and_rescans() {
         text.contains("Analyze up to 64 KiB from the cursor · v1.0.0"),
         "{text}"
     );
+    key(&mut ui, KeyCode::Down);
+    assert!(screen(&mut ui, 80, 25).contains("Analyze up to 64 KiB"));
+    key(&mut ui, KeyCode::F(5));
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("c-broken.hxe (not loaded)"), "{text}");
     // The failure row explains itself and cannot be unloaded.
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 80, 25).contains("c-broken.hxe:"));
-    key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 80, 25).contains("Fix the extension, then press F5 to rescan"));
+    key(&mut ui, KeyCode::F(9));
+    assert!(screen(&mut ui, 80, 25).contains("The selected entry is not loaded"));
+    // F10 tries the file again and says why it still fails.
+    key(&mut ui, KeyCode::F(10));
+    assert_eq!(ui.extension_discovery.failures.len(), 1);
+    assert_eq!(ui.extensions.len(), 4);
 
+    // F9 keeps the row without its bullet; F10 loads the same file again.
     key(&mut ui, KeyCode::Up);
-    key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding runs"));
+    key(&mut ui, KeyCode::F(9));
+    let text = screen(&mut ui, 80, 25);
+    assert!(
+        text.contains("Unloaded Int3 padding runs; F10 loads it again"),
+        "{text}"
+    );
+    assert!(text.contains("    Int3 padding runs"), "{text}");
+    assert!(!text.contains("•  Int3 padding runs"), "{text}");
     assert_eq!(ui.extensions.len(), 3);
     assert!(ui.extension_plugins.is_empty());
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Not loaded; F10 loads it"));
+    key(&mut ui, KeyCode::F(10));
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("Loaded Int3 padding runs"), "{text}");
+    assert!(text.contains("•  Int3 padding runs"), "{text}");
+    assert_eq!(ui.extensions.len(), 4);
+    assert_eq!(ui.extension_plugins.len(), 1);
+    key(&mut ui, KeyCode::F(10));
+    assert!(screen(&mut ui, 80, 25).contains("The selected entry is loaded"));
+    key(&mut ui, KeyCode::F(9));
+    assert_eq!(ui.extensions.len(), 3);
     key(&mut ui, KeyCode::Home);
     key(&mut ui, KeyCode::Up);
     key(&mut ui, KeyCode::Up);
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(9));
     assert!(screen(&mut ui, 80, 25).contains("Bundled extensions cannot be unloaded"));
 
     // Reopening the catalog does not scan again.
@@ -814,7 +853,8 @@ fn the_extension_directory_loads_in_name_order_and_rescans() {
     key(&mut ui, KeyCode::F(11));
     assert_eq!(ui.extensions.len(), 3);
 
-    // A manual load survives a rescan; F5 reloads the directory.
+    // A manual load survives a rescan; F4 reloads the directory, also what
+    // F9 unloaded.
     let elsewhere = tempfile::tempdir().unwrap();
     let manual = elsewhere.path().join("manual.hxe");
     std::fs::write(
@@ -834,7 +874,7 @@ fn the_extension_directory_loads_in_name_order_and_rescans() {
         .unwrap(),
     )
     .unwrap();
-    key(&mut ui, KeyCode::F(5));
+    key(&mut ui, KeyCode::F(4));
     assert_eq!(
         catalog_names(&ui),
         [
@@ -1218,7 +1258,7 @@ fn a_session_decision_applies_or_discards_later_proposals_until_unload() {
     key(&mut ui, KeyCode::F(11));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Down);
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
     assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding to NOP"));
     key(&mut ui, KeyCode::Esc);
     propose_again(&mut ui, &_directory);
@@ -1427,7 +1467,7 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
     key(&mut ui, KeyCode::F(3));
     assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
     key(&mut ui, KeyCode::Esc);
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
     assert!(screen(&mut ui, 80, 25).contains("Unloaded Int3 padding runs"));
     assert!(!ui.editor.extension_mark(FileOffset::new(0x10)));
 }
@@ -1703,33 +1743,56 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     key(&mut second, KeyCode::F(11));
     key(&mut second, KeyCode::Down);
     key(&mut second, KeyCode::Down);
-    key(&mut second, KeyCode::F(8));
+    key(&mut second, KeyCode::F(9));
     key(&mut second, KeyCode::Esc);
     run(&mut second, false, "edits always allowed");
     assert_eq!(bytes(&mut second), expected);
     control(&mut second, KeyCode::Char('z'));
     second.dispatch(Command::DiscardEdit);
 
-    // F6 forgets it in the catalog and in the file.
+    // F8 in F6 Info forgets it in the catalog and in the file, after Y.
     key(&mut second, KeyCode::F(11));
     key(&mut second, KeyCode::Down);
     key(&mut second, KeyCode::Down);
     key(&mut second, KeyCode::F(6));
-    let catalog = screen(&mut second, 80, 25);
+    key(&mut second, KeyCode::F(8));
+    key(&mut second, KeyCode::Esc);
+    let kept = screen(&mut second, 80, 25);
+    assert!(kept.contains("Nothing was forgotten"), "{kept}");
+    assert_eq!(
+        crate::settings::extension_grants::read(&grants)
+            .unwrap()
+            .len(),
+        1
+    );
+    key(&mut second, KeyCode::Esc);
+    let info = forget(&mut second);
     assert!(
-        catalog.contains("Int3 padding to NOP asks again before applying edits"),
-        "{catalog}"
+        info.contains("Int3 padding to NOP asks again before applying edits"),
+        "{info}"
     );
     assert!(
         crate::settings::extension_grants::read(&grants)
             .unwrap()
             .is_empty()
     );
-    key(&mut second, KeyCode::F(6));
-    assert!(screen(&mut second, 80, 25).contains("No decision for Int3 padding to NOP"));
+    let info = forget(&mut second);
+    assert!(
+        info.contains("No decision for Int3 padding to NOP"),
+        "{info}"
+    );
+    // A bundled command keeps nothing, so its Info offers no F8.
     key(&mut second, KeyCode::Up);
     key(&mut second, KeyCode::F(6));
-    assert!(screen(&mut second, 80, 25).contains("Nothing is kept for this command"));
+    let info = screen(&mut second, 80, 25);
+    assert!(info.contains("Bundled with hiewbie"), "{info}");
+    assert!(
+        !info.contains("8Forget") && !info.contains("F8 forgets"),
+        "{info}"
+    );
+    key(&mut second, KeyCode::F(8));
+    assert!(matches!(&second.dialog, Some(Dialog::Extensions(_))));
+    key(&mut second, KeyCode::Esc);
     key(&mut second, KeyCode::Down);
     key(&mut second, KeyCode::Enter);
     assert!(second.run_pending_extension());
@@ -1739,7 +1802,7 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
     alt(&mut second, KeyCode::F(8));
     let results = screen(&mut second, 80, 25);
     assert!(
-        results.contains("Changes discarded; edits denied; F6 in the list forgets"),
+        results.contains("Changes discarded; edits denied; F8 in F6 Info forgets"),
         "{results}"
     );
     assert_eq!(
@@ -1768,7 +1831,7 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
         catalog.contains("extension-grants.json (not loaded)"),
         "{catalog}"
     );
-    key(&mut fourth, KeyCode::F(5));
+    key(&mut fourth, KeyCode::F(4));
     let catalog = screen(&mut fourth, 80, 25);
     assert!(
         catalog.contains("extension-grants.json (not loaded)"),
@@ -2074,7 +2137,7 @@ fn a_key_map_changes_typed_text_until_it_is_turned_off_or_unloaded() {
 
     toggle(&mut ui);
     select(&mut ui);
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
     assert!(screen(&mut ui, 80, 25).contains("Unloaded Russian keyboard"));
     key(&mut ui, KeyCode::Esc);
     ui.editor
@@ -2556,7 +2619,7 @@ fn zip_header_discovery_unload_and_restart_preserve_raw_access() {
     key(&mut app, KeyCode::F(11));
     key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::Down);
-    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
     let catalog = screen(&mut app, 80, 25);
     assert!(catalog.contains("Unloaded ZIP entries"), "{catalog}");
     key(&mut app, KeyCode::Esc);
@@ -2958,7 +3021,7 @@ fn an_extension_follows_the_cursor_until_it_is_stopped_or_unloaded() {
     key(&mut ui, KeyCode::F(11));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Down);
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
     key(&mut ui, KeyCode::Esc);
     assert!(!marked(&ui, 0x30) && !ui.follow_pending());
     ui.dispatch(Command::Goto(FileOffset::new(0x30)));
@@ -3039,18 +3102,16 @@ fn private_data_returns_in_the_next_session_until_f6_removes_it() {
     assert!(catalog.contains("· keeps data · v1.0.0"), "{catalog}");
     key(&mut second, KeyCode::F(3));
     assert!(screen(&mut second, 80, 25).contains("keeps private data cannot follow"));
-    key(&mut second, KeyCode::F(8));
+    key(&mut second, KeyCode::F(9));
     key(&mut second, KeyCode::Esc);
     let _directory = run_mz_header(&mut second);
     assert!(screen(&mut second, 80, 25).contains("+ DOS header"));
 
-    // F6 removes it. A run that stores nothing leaves no file.
+    // F8 in F6 Info removes it. A run that stores nothing leaves no file.
     key(&mut second, KeyCode::Esc);
-    key(&mut second, KeyCode::F(6));
-    assert!(screen(&mut second, 80, 25).contains("Removed the private data of MZ and PE headers"));
+    assert!(forget(&mut second).contains("Removed the private data of MZ and PE headers"));
     assert!(!file.exists());
-    key(&mut second, KeyCode::F(6));
-    assert!(screen(&mut second, 80, 25).contains("No private data of MZ and PE headers"));
+    assert!(forget(&mut second).contains("No private data of MZ and PE headers"));
     key(&mut second, KeyCode::Enter);
     assert!(second.run_pending_extension());
     assert!(screen(&mut second, 80, 25).contains("- DOS header"));
@@ -3062,7 +3123,7 @@ fn private_data_returns_in_the_next_session_until_f6_removes_it() {
     key(&mut second, KeyCode::Enter);
     assert!(!second.run_pending_extension());
     assert!(screen(&mut second, 80, 25).contains("Private data: "));
-    key(&mut second, KeyCode::F(6));
+    forget(&mut second);
     second.extension_data_directory = None;
     key(&mut second, KeyCode::Enter);
     assert!(second.run_pending_extension());
@@ -3256,7 +3317,7 @@ fn an_extension_asks_for_its_values_and_remembers_them() {
         "{form}"
     );
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("Enter runs | F2 load"));
+    assert!(screen(&mut ui, 80, 25).contains("5Hidden"));
 }
 
 #[test]
@@ -3652,7 +3713,7 @@ fn an_extension_calls_the_service_of_another_one_while_it_is_loaded() {
     for _ in 0..8 {
         key(&mut ui, KeyCode::Down);
     }
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
     let catalog = screen(&mut ui, 80, 25);
     assert!(catalog.contains("Unloaded Base64 decoder"), "{catalog}");
     key(&mut ui, KeyCode::Esc);
@@ -3857,8 +3918,7 @@ fn a_program_waits_for_a_decision_of_the_user() {
     key(&mut ui, KeyCode::Esc);
     let catalog = screen(&mut ui, 80, 25);
     assert!(catalog.contains("a program is allowed"), "{catalog}");
-    key(&mut ui, KeyCode::F(6));
-    let forgotten = screen(&mut ui, 80, 25);
+    let forgotten = forget(&mut ui);
     assert!(
         forgotten.contains("Ask a program for the file type asks again before running"),
         "{forgotten}"
@@ -3967,8 +4027,7 @@ fn a_request_waits_for_a_decision_of_the_user() {
     assert!(failed.contains("http://127.0.0.1:"), "{failed}");
     assert!(!failed.contains("wants to send a request"), "{failed}");
     close(&mut ui);
-    key(&mut ui, KeyCode::F(6));
-    let forgotten = screen(&mut ui, 80, 25);
+    let forgotten = forget(&mut ui);
     assert!(
         forgotten.contains("Look up the file by its hash asks again before sending"),
         "{forgotten}"
@@ -4280,7 +4339,7 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     for _ in 0..index {
         key(&mut ui, KeyCode::Down);
     }
-    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(9));
     assert!(screen(&mut ui, 80, 25).contains("Unloaded CHIP-8 decoder"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.editor.contributed_architectures().is_empty());

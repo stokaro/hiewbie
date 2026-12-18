@@ -590,44 +590,83 @@ message.
 ## F11 catalog comparisons
 
 These [paired observations](evidence/extension-discovery.md#f11-comparison)
-start in Hex at byte 4 at 80×25 and 100×35. Each remains **Pending** under
-[#667](https://github.com/stokaro/hiewbie/issues/667).
+start in Hex at byte 4 at 80×25 and 100×35. The owner decided each entry on
+2026-12-18 in [#667](https://github.com/stokaro/hiewbie/issues/667) after
+seeing the paired views. The cell tests are in
+[`f11_catalog_tests.rs`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs).
 
 ### F11-01
 
-F11 opens a dedicated list of HEM modules in 8.63. The candidate combines
-bundled operations, HXE entries and HEM rows. The number of rows before a
-module and the initial selection can differ.
+**Approved by the owner as a hybrid on 2026-12-18.** F11 in HIEW opens a list
+of HEM modules only. Hiewbie keeps its combined list of bundled operations,
+HXE entries and HEM rows in HIEW's window. The window is 70 cells wide and four
+rows shorter than the terminal, two rows from the top, centered. It is cyan
+(30h) with its frame inset by two columns and one row, and `[x]` (38h) at the
+top right. A shadow (03h) falls two columns right and one row down. At 80×25
+the frame covers columns 7 to 72 and rows 3 to 21; at 100×35 columns 17 to 82
+and rows 3 to 31. A loaded entry has a bullet in the first column of its row
+and its name three columns later. The bottom frame shows the extension
+directory, or the HEM folder without one. The title stays ` Extensions `,
+because the list holds more than HEM modules. The regression is
+[`f11_01_the_catalog_uses_the_hiew_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs).
 
 ### F11-02
 
-F11 then Down changes two highlighted rows in 8.63. The candidate also
-updates an inline description below a divider. It uses a different window
-size and leaves different portions of the file visible.
+**Approved by the owner as a hybrid on 2026-12-18.** Down moves the selected
+row (0Fh) and leaves the others 31h, as in HIEW. Hiewbie keeps its one-line
+description of the selection in the bottom three rows of the same frame: a
+divider, the description or the last message, and the HEM loader line. The
+divider says how many entries F5 would show. The regressions are
+[`f11_01_the_catalog_uses_the_hiew_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
+and [`the_extension_catalog_footer_stays_outside_the_selectable_list`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
 ### F11-03
 
-F6 shows Info in the original catalog. The candidate uses F6 for Forget
-on applicable extensions. Help is on F1. Reading a description and managing
-stored choices require different keys.
+**Declined by the owner on 2026-12-18.** The proposal kept F6 Forget, which
+removes saved decisions and private data with one key. Hiewbie now follows
+HIEW: F6 opens a read-only Info box for the selected entry, 66 cells wide,
+centered, gray (70h), four rows taller than its lines, with the entry name as
+its title. It shows the file, name, version and ID, the description, the input
+and traits, the decisions, the SHA-256 and the last result; for a HEM module the
+loader status, budgets, resident state and last result. Forget moved into the
+box as F8 and asks first: only Y forgets. The regressions are
+[`f11_03_info_is_a_read_only_box_over_the_list_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs),
+[`f11_03_forget_needs_info_f8_and_y`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
+and [`a_saved_decision_survives_restart_and_unload_until_f6_forgets_it`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
 ### F11-04
 
-The original catalog shows F9 Unload. The candidate uses F8 to unload a
-local extension. A user following the original key sequence cannot unload
-the same way.
+**Declined by the owner on 2026-12-18.** The proposal kept F8 Unload, which
+removed the row. Hiewbie now follows HIEW: F9 unloads the selected local
+extension or HEM module and its row stays without the bullet. F9 is dimmed on a
+bundled row and on a row that is not loaded, and says why when pressed. The
+regressions are
+[`f11_04_and_f11_05_hidden_unload_and_load_keep_the_row`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
+and [`f11_03_the_bar_dims_unload_and_load_where_they_do_nothing`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs).
 
 ### F11-05
 
-The original catalog shows F10 Load. The candidate uses F2 for a local
-HXE file and F5 to rescan its directory. Loading and rescanning have
-different targets.
+**Declined by the owner on 2026-12-18.** The proposal kept F2 for a path and F5
+Rescan in place of HIEW's F10 Load and F5 Hidden. Hiewbie now follows HIEW: F10
+loads the selected entry that is not loaded from its file, and F5 shows or hides
+the entries that are not loaded, keeping the selection on its entry. Files that
+did not load and HEM modules that cannot run here count as not loaded. The
+regressions are
+[`f11_04_and_f11_05_hidden_unload_and_load_keep_the_row`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
+and [`the_extension_directory_loads_in_name_order_and_rescans`](../crates/hiewbie/src/terminal/extensions_tests.rs).
+
+**Accepted by the owner on 2026-12-18 as additive keys:** F2 Path loads a
+binary `.hxe` from a path, and F4 Rescan reloads the extension directory and
+reads the HEM folder again. HIEW leaves both slots empty in this window. F3
+Follow keeps its slot.
 
 ### F11-06
 
-F11 then Esc restores the editor grid. The last reported console position
-at 80 columns differs by one column from the candidate's opening position.
-Visible caret impact needs a physical check.
+**Resolved.** F11 then Esc restores the editor grid in both programs. The
+earlier record showed the reported console position one column apart at 80
+columns. At 8b35b903 hiewbie reported (79,24) before F11 and after Esc, and both
+programs restored all 2,000 cells; the shift did not reproduce. See the
+[measurement](evidence/extension-discovery.md#f11-comparison).
 
 ## H21 header comparisons
 

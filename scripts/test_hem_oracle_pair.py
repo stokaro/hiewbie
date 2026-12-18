@@ -219,15 +219,21 @@ class PairedOracleTests(unittest.TestCase):
         legacy = pair.semantic_tokens(
             "Hiew external modules 6Info 9Unload 10Load"
         )
-        candidate = pair.semantic_tokens(
+        earlier = pair.semantic_tokens(
             "Extensions F2 Load F5 rescan F8 unload"
+        )
+        candidate = pair.semantic_tokens(
+            "Extensions 2Path 4Rescan 5Hidden 6Info 9Unload10Load"
         )
         self.assertIn("legacy-hem-info-control", legacy)
         self.assertIn("legacy-hem-unload-control", legacy)
         self.assertIn("legacy-hem-load-control", legacy)
-        self.assertIn("hiewbie-hem-load-control", candidate)
-        self.assertIn("hiewbie-hem-rescan-control", candidate)
-        self.assertIn("hiewbie-hem-unload-control", candidate)
+        for tokens in (earlier, candidate):
+            self.assertIn("hiewbie-hem-load-control", tokens)
+            self.assertIn("hiewbie-hem-rescan-control", tokens)
+            self.assertIn("hiewbie-hem-unload-control", tokens)
+        self.assertIn("hiewbie-hem-info-control", candidate)
+        self.assertNotIn("hiewbie-hem-info-control", earlier)
 
     def test_public_result_lines_are_matched_after_path_normalization(self) -> None:
         exchanges = [
