@@ -3,8 +3,9 @@
 `build/linux/run_restart.py` and `build/freebsd/run_restart.py` boot a
 disposable guest three times for each case. The first boot pauses a save at a
 boundary and loses power. The second verifies the source and the record,
-writes a recovery copy, clears the record, and loses power. The third checks
-that the copy and the clear were durable. The guest's
+moves a reserved original back to an empty path, writes a recovery copy,
+clears the record, and loses power. The third checks that the restore, the
+copy and the clear were durable. The guest's
 `file::recovery::tests::restart_durability_case` decides what each boundary
 may leave behind; the host only records what the guest reports.
 """
@@ -59,9 +60,9 @@ DEVICE = re.compile(rb"HIEWBIE_RESTART_DEVICE (\S+)\r?\n")
 
 FAULT_MODEL = (
     "QEMU is killed with SIGKILL once the guest reports the boundary, and again after recovery "
-    "has copied and cleared the record. The guest page cache and any I/O not yet submitted are "
-    "lost. Writes that QEMU already passed to the host persist, because the host does not "
-    "crash, so loss of a volatile device cache is not modeled."
+    "has restored a reserved original, copied and cleared the record. The guest page cache and "
+    "any I/O not yet submitted are lost. Writes that QEMU already passed to the host persist, "
+    "because the host does not crash, so loss of a volatile device cache is not modeled."
 )
 
 

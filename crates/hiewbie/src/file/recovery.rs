@@ -24,6 +24,12 @@ use std::{
 };
 
 pub(super) mod checkpoint;
+mod reservation;
+
+pub use reservation::{OriginalPlace, ReservedOriginal};
+pub(super) use reservation::{
+    RESERVE_PREFIX, RESERVE_RANDOM_BYTES, RESERVED_ORIGINAL, RESERVED_STAGE,
+};
 
 pub(super) const STAGE_PREFIX: &str = ".hiewbie-save-";
 /// Unpublished early checkpoints. Only a published record is recoverable.
@@ -575,11 +581,32 @@ impl Recovery {
         }
     }
 
-    /// Clear a checked record at the user's explicit request.
+    /// Clear a checked record at the user's explicit request. For a
+    /// committed record this also removes what an interrupted fallback
+    /// publication left beside the saved file. A reserved original whose path
+    /// is empty must be restored first.
     pub fn clear(self) -> Result<RecoveryState, SaveError> {
         match self.0 {
             RecoveryRecord::Complete(record) => record.clear(),
             RecoveryRecord::Checkpoint(record) => record.clear(),
+        }
+    }
+
+    /// The original file that an interrupted fallback publication set aside,
+    /// if its reservation is still there and matches the record.
+    pub fn reserved_original(&self) -> Result<Option<ReservedOriginal>, SaveError> {
+        match &self.0 {
+            RecoveryRecord::Complete(record) => record.reserved_original(),
+            RecoveryRecord::Checkpoint(_) => Ok(None),
+        }
+    }
+
+    /// Move the reserved original back to its empty path and remove the
+    /// reservation. The record and the stage stay for copy or Clear.
+    pub fn restore_original(&self) -> Result<(), SaveError> {
+        match &self.0 {
+            RecoveryRecord::Complete(record) => record.restore_original(),
+            RecoveryRecord::Checkpoint(_) => Err(reservation::no_reserved_original().into()),
         }
     }
 
@@ -705,18 +732,89 @@ impl CompleteRecovery {
         })
     }
 
+    fn reservation(&self) -> Result<Option<reservation::Reservation>, SaveError> {
+        check_entry(&self.journal, &self.record_file.0)?;
+        save_io(
+            "checking the reservation of the interrupted save",
+            reservation::find(&self.original, &self.record),
+        )
+    }
+
+    fn reserved_original(&self) -> Result<Option<ReservedOriginal>, SaveError> {
+        let Some(reservation) = self.reservation()? else {
+            return Ok(None);
+        };
+        Ok(reservation.original(&self.original)?)
+    }
+
+    fn restore_original(&self) -> Result<(), SaveError> {
+        let reservation = self
+            .reservation()?
+            .ok_or_else(reservation::no_reserved_original)?;
+        Ok(reservation.restore(&self.original)?)
+    }
+
     /// Clear a checked record at the user's explicit request.
     pub fn clear(self) -> Result<RecoveryState, SaveError> {
         let (staged, mut payload) = self.payload()?;
         self.verify_payload(&mut payload, |_, _| Ok(()))?;
         let state = self.reconciled_state(staged, &payload)?;
-        check_entry(&self.journal, &self.record_file.0)?;
+        let reservation = self.reservation()?;
+        let saved = payload.regular()?.handle.as_file();
+        let stage = self.journal.with_file_name(&self.record.staged_name);
         if staged {
-            let stage = self.journal.with_file_name(&self.record.staged_name);
-            check_entry(&stage, payload.regular()?.handle.as_file())?;
+            check_entry(&stage, saved)?;
+            if let Some(reservation) = &reservation
+                && reservation.holds_only_original()
+                && let Some(original) = reservation.original(&self.original)?
+                && original.place == OriginalPlace::Reserved
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    format!(
+                        "the original file is still in {} and its path is empty. Move it back with --restore-original before clearing",
+                        original.path.display()
+                    ),
+                )
+                .into());
+            }
+            // The stage link in the reservation goes with the stage. An
+            // original that another file displaced stays for inspection.
+            if let Some(reservation) = reservation {
+                let keep_original = reservation.holds_only_original();
+                reservation.remove(keep_original)?;
+            }
+            // Remove the record first: a record without its stage could
+            // neither be verified nor cleared.
             fs::remove_file(&self.journal)?;
             fs::remove_file(stage)?;
         } else {
+            // The save was published. Finish its cleanup as a completed save
+            // would, and keep the record until nothing else remains. The
+            // fallback keeps the stage name as a second link to the saved
+            // file until it removes its reservation. An exchange can leave
+            // the previous file under that name, which stays for inspection.
+            match fs::symlink_metadata(&stage) {
+                Ok(_) => match check_entry(&stage, saved) {
+                    Ok(()) => fs::remove_file(&stage)?,
+                    Err(error) if reservation.is_some() => {
+                        return Err(io::Error::new(
+                            error.kind(),
+                            format!(
+                                "{} is not the saved file ({error}). Inspect it before clearing",
+                                stage.display()
+                            ),
+                        )
+                        .into());
+                    }
+                    Err(_) => {}
+                },
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+            if let Some(reservation) = reservation {
+                reservation.remove(false)?;
+            }
             fs::remove_file(&self.journal)?;
         }
         sync_directory(&self.journal)?;

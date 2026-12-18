@@ -93,8 +93,9 @@ case "$phase" in
         echo HIEWBIE_RESTART_READY
         ;;
     verify | check)
-        # Verify copies and clears the record. The host cuts power again
-        # after this, so neither result may depend on a later sync.
+        # Verify moves a reserved original back, copies and clears the
+        # record. The host cuts power again after this, so no result may
+        # depend on a later sync.
         run
         status=$?
         report_time cut

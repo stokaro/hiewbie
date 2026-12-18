@@ -12,6 +12,14 @@ use std::{
 const SOURCE: &[u8] = b"original";
 const STAGED: &[u8] = b"or!!iginal";
 
+#[cfg(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "freebsd",
+    windows
+))]
+mod reservation;
+
 #[cfg(unix)]
 #[test]
 fn pending_replacement_releases_the_record_lock_with_a_duplicate_descriptor_alive() {
@@ -93,6 +101,13 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
             windows
         ))]
         "before-link" => Fault::BeforeLink,
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "freebsd",
+            windows
+        ))]
+        "after-link" => Fault::AfterLink,
         "before-replaced-sync" => Fault::ReplacedSync,
         "before-reopen" => Fault::Reopen,
         "after-save" | "after-copy" => {
@@ -123,9 +138,9 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
         target_os = "freebsd",
         windows
     ))]
-    if boundary == "before-link" {
+    if matches!(boundary, "before-link" | "after-link") {
         crate::file::save_faults::without_exchange(|| save_document(&mut document)).unwrap();
-        panic!("save fixture did not pause before linking");
+        panic!("save fixture did not pause around the link");
     }
     save_document(&mut document).unwrap();
     panic!("save fixture did not pause");
@@ -194,7 +209,7 @@ fn restart_durability_case() {
             });
         }
         "verify" => verify_restart(&directory, &boundary, fallback, &original, &staged),
-        "check" => check_restart(&directory, &boundary, fallback, &original, &staged),
+        "check" => check_restart(&directory, &boundary, &original, &staged),
         other => panic!("unknown restart phase {other}"),
     }
 }
@@ -234,7 +249,7 @@ fn reservations(directory: &Path) -> Vec<PathBuf> {
             path.file_name()
                 .unwrap()
                 .to_string_lossy()
-                .starts_with(".hiewbie-reserve-")
+                .starts_with(RESERVE_PREFIX)
         })
         .collect()
 }
@@ -307,12 +322,23 @@ fn verify_restart(
         let output = recovered_path(directory);
         assert_eq!(recovery.copy(&output).unwrap(), state.unwrap());
         assert_eq!(fs::read(&output).unwrap(), staged, "{boundary}");
+        let reserved_original = recovery.reserved_original().unwrap();
+        if side == "reserved" {
+            // The terminal and --recovery offer this before Clear, which
+            // refuses while the original is only in the reservation.
+            assert_eq!(
+                reserved_original.map(|original| original.place),
+                Some(OriginalPlace::Reserved),
+                "{boundary}"
+            );
+            recovery.restore_original().unwrap();
+        }
         assert_eq!(recovery.clear().unwrap(), state.unwrap());
     }
     assert!(!recovery_pending(&source).unwrap());
     assert_eq!(
         restart_source(directory, boundary, original, staged),
-        after_recovery(fallback, side, &record).source,
+        after_recovery(side).source,
         "{boundary}"
     );
     println!(
@@ -324,8 +350,8 @@ fn verify_restart(
     );
 }
 
-/// What Copy and Clear recovery leave behind, given the source and the record
-/// that the power cut left. Every expected leftover is decided here, so that a
+/// What recovery leaves behind, given what the source path held after the
+/// power cut. Every expected leftover is decided here, so that a
 /// change to recovery changes only this function. The host drivers only count
 /// what remains.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -340,26 +366,26 @@ struct AfterRecovery<'a> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-fn after_recovery<'a>(fallback: bool, side: &'a str, record: &str) -> AfterRecovery<'a> {
+fn after_recovery(side: &str) -> AfterRecovery<'_> {
     AfterRecovery {
-        // Recovery does not restore the path.
-        source: side,
-        // Clear of a Committed record removes only the record. If the cut
-        // lost the fallback's unlink, the stage name remains as a second link
-        // to the published file.
-        linked_stage: fallback && record == "Committed",
-        // Recovery does not touch a reservation.
-        reservations: fallback,
+        // Before the fallback link the path is empty and the original is in
+        // the reservation. Recovery moves it back before the copy.
+        source: if side == "reserved" { "original" } else { side },
+        // Clear removes the stage. After the fallback link it also removes
+        // the stage name that the cut kept, as a completed save would.
+        linked_stage: false,
+        // Restore removes the reservation, and so does Clear after the link.
+        reservations: false,
     }
 }
 
 /// After a second power cut, the recovery copy and the cleared record from
 /// the verify phase must both be durable.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-fn check_restart(directory: &Path, boundary: &str, fallback: bool, original: &[u8], staged: &[u8]) {
+fn check_restart(directory: &Path, boundary: &str, original: &[u8], staged: &[u8]) {
     let note = fs::read_to_string(directory.join("verified")).unwrap();
     let (side, record) = note.split_once(' ').unwrap();
-    let expected = after_recovery(fallback, side, record);
+    let expected = after_recovery(side);
     let source = directory.join("source.bin");
     assert_eq!(
         restart_source(directory, boundary, original, staged),
@@ -656,49 +682,6 @@ fn a_delta_record_refuses_an_in_place_source_write_with_restored_mtime() {
     );
     assert_eq!(fs::read(&source).unwrap(), b"ORIGINAL");
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), modified);
-}
-
-#[cfg(any(
-    target_os = "linux",
-    target_os = "macos",
-    target_os = "freebsd",
-    windows
-))]
-#[test]
-fn interrupting_the_fallback_gap_keeps_the_original_and_a_verified_edit() {
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path();
-    interrupt(root, "before-link");
-    let source = root.join("source.bin");
-    assert!(!source.try_exists().unwrap());
-    let reserve = fs::read_dir(root)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| {
-            path.file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with(".hiewbie-reserve-")
-        })
-        .unwrap();
-    let original = reserve.join("original");
-    assert_eq!(fs::read(&original).unwrap(), SOURCE);
-    let recovery = Recovery::open(&source).unwrap();
-    assert_eq!(recovery.state().unwrap(), RecoveryState::SourceChanged);
-    let output = root.join("verified.bin");
-    assert_eq!(
-        recovery.copy(&output).unwrap(),
-        RecoveryState::SourceChanged
-    );
-    assert!(recovery.copy(&output).is_err());
-    assert_eq!(recovery.clear().unwrap(), RecoveryState::SourceChanged);
-    assert!(!recovery_pending(&source).unwrap());
-    assert!(!source.try_exists().unwrap());
-    assert_eq!(fs::read(output).unwrap(), STAGED);
-    assert_eq!(fs::read(reserve.join("ready")).unwrap(), STAGED);
-    fs::hard_link(&original, &source).unwrap();
-    assert_eq!(fs::read(source).unwrap(), SOURCE);
-    assert_eq!(fs::read_dir(root).unwrap().count(), 4);
 }
 
 #[test]

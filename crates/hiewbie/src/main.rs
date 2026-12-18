@@ -15,6 +15,7 @@ mod hiew_ini;
 mod hiew_xlt;
 mod logical_output;
 mod nes_output;
+mod recovery_output;
 mod search_output;
 mod settings;
 mod startup;
@@ -29,7 +30,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use hiewbie::file::{DeviceOpenMode, FileSource, Recovery, RecoveryState};
+use hiewbie::file::{DeviceOpenMode, FileSource};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::instructions::{AddressOperand, ArmRevision, CPU_CATALOG_VERSION, CpuProfile};
@@ -66,6 +67,7 @@ Options:
       --pe-checksum   Print a PE checksum preview without writing
       --recovery      Verify an interrupted F9 save and report its state
       --recover-copy OUTPUT  Publish the verified bytes to a new path
+      --restore-original     Move back an original that an interrupted save set aside
       --clear-recovery       Discard a verified interrupted-save record
       --structure-page N  Select a zero-based page of 64 records (decimal)
       --header-page N Select a zero-based page of 64 fields, regions and slices
@@ -248,6 +250,7 @@ struct Options {
 enum RecoveryAction {
     Inspect,
     Copy(PathBuf),
+    Restore,
     Clear,
 }
 
@@ -779,6 +782,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         RecoveryAction::Copy(path.into()),
                         "recovery action",
                     )?;
+                    continue;
+                }
+                Some("--restore-original") => {
+                    set_once(&mut recovery, RecoveryAction::Restore, "recovery action")?;
                     continue;
                 }
                 Some("--clear-recovery") => {
@@ -1540,72 +1547,6 @@ fn set_once<T>(slot: &mut Option<T>, value: T, flag: &str) -> Result<(), String>
     Ok(())
 }
 
-fn run_recovery(action: RecoveryAction, source: &std::path::Path) -> Result<(), String> {
-    let run = || -> Result<(), hiewbie::file::SaveError> {
-        let recovery = Recovery::open(source)?;
-        let (original, staged) = recovery.lengths();
-        let state = match action {
-            RecoveryAction::Inspect => recovery.state()?,
-            RecoveryAction::Copy(ref destination) => recovery.copy(destination)?,
-            RecoveryAction::Clear => recovery.clear()?,
-        };
-        let mut output = io::stdout().lock();
-        match state {
-            RecoveryState::Prepared => writeln!(
-                output,
-                "Original revision verified. Replacement had not reached the source path."
-            )?,
-            RecoveryState::Committed => writeln!(
-                output,
-                "Replacement verified at the source path. Written range [0, {staged})."
-            )?,
-            RecoveryState::SourceChanged => writeln!(
-                output,
-                "Source path changed or became unavailable. Its replacement state is uncertain."
-            )?,
-            RecoveryState::CheckpointReady => writeln!(
-                output,
-                "The saved edit checkpoint can reconstruct the intended file. Replacement had not started."
-            )?,
-            RecoveryState::CheckpointSourceChanged => writeln!(
-                output,
-                "The source revision changed. The checkpoint holds verified edit bytes, but a complete recovery copy requires the original revision."
-            )?,
-        }
-        if state == RecoveryState::CheckpointSourceChanged {
-            writeln!(
-                output,
-                "Original length {original}. Planned target length {staged}."
-            )?;
-        } else {
-            writeln!(
-                output,
-                "Original length {original}. Verified recovery bytes [0, {staged})."
-            )?;
-        }
-        match action {
-            RecoveryAction::Inspect if state == RecoveryState::CheckpointSourceChanged => {
-                writeln!(output, "Use --clear-recovery to discard the record.")?;
-            }
-            RecoveryAction::Inspect => {
-                writeln!(
-                    output,
-                    "Use --recover-copy OUTPUT to save the bytes or --clear-recovery to discard the record."
-                )?;
-            }
-            RecoveryAction::Copy(_) => writeln!(output, "Recovery copy published.")?,
-            RecoveryAction::Clear => writeln!(output, "Recovery record cleared.")?,
-        }
-        Ok(())
-    };
-    run().map_err(|error| {
-        format!(
-            "recovery unavailable: {}",
-            terminal::escaped_text(&error.to_string())
-        )
-    })
-}
-
 fn run(options: Options) -> Result<(), String> {
     if options.device_access == Some(DeviceOpenMode::Write)
         && (!io::stdin().is_terminal() || !io::stdout().is_terminal())
@@ -1622,16 +1563,45 @@ fn run(options: Options) -> Result<(), String> {
             .prepare()
             .map_err(|error| format!("startup macro: {error}"))?;
     }
-    let source = match options.device_access {
+    let opened = match options.device_access {
         Some(access) => FileSource::open_device(&options.path, access),
         None => FileSource::open(&options.path),
-    }
-    .map_err(|error| {
-        format!(
-            "cannot open {}: {error}",
-            terminal::escaped_text(&options.path.to_string_lossy())
-        )
-    })?;
+    };
+    let source = match opened {
+        Ok(source) => source,
+        Err(error) => {
+            let shown = terminal::escaped_text(&options.path.to_string_lossy());
+            // An interrupted save can leave the path empty with the original
+            // in its reservation. Offer it back instead of only failing.
+            let reserved = (options.device_access.is_none()
+                && error.kind() == io::ErrorKind::NotFound)
+                .then(|| recovery_output::restorable_original(&options.path))
+                .flatten();
+            let Some(reserved) = reserved else {
+                return Err(format!("cannot open {shown}: {error}"));
+            };
+            if options.output == OutputMode::Interactive
+                && io::stdin().is_terminal()
+                && io::stdout().is_terminal()
+            {
+                return run_terminal(
+                    Some(terminal::Start::Restore(Box::new(terminal::RestoreOffer {
+                        path: &options.path,
+                        reserved: reserved.path,
+                        startup: options.startup,
+                    }))),
+                    options.read_only,
+                    options.additional_paths,
+                    options.preferences,
+                    startup_macro,
+                );
+            }
+            return Err(format!(
+                "cannot open {shown}: {error}. An interrupted save left the original file in {}. Run hiewbie --recovery FILE",
+                terminal::escaped_text(&reserved.path.to_string_lossy())
+            ));
+        }
+    };
     let (mut editor, recovery_pending) = if options.output == OutputMode::Interactive {
         terminal::open_document(source, options.read_only)
     } else {
@@ -1733,12 +1703,14 @@ fn run(options: Options) -> Result<(), String> {
         };
     }
     run_terminal(
-        Some(terminal::OpenedArgument {
-            editor,
-            path: &options.path,
-            recovery_pending,
-            startup: options.startup,
-        }),
+        Some(terminal::Start::Opened(Box::new(
+            terminal::OpenedArgument {
+                editor,
+                path: &options.path,
+                recovery_pending,
+                startup: options.startup,
+            },
+        ))),
         options.read_only,
         options.additional_paths,
         options.preferences,
@@ -1747,14 +1719,14 @@ fn run(options: Options) -> Result<(), String> {
 }
 
 fn run_terminal(
-    mut start: Option<terminal::OpenedArgument<'_>>,
+    mut start: Option<terminal::Start<'_>>,
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     preferences: settings::Options,
     startup_macro: Option<hiewbie_core::CommandScript>,
 ) -> Result<(), String> {
     let settings = settings::Settings::resolve(&preferences);
-    if let Some(start) = &mut start {
+    if let Some(terminal::Start::Opened(start)) = &mut start {
         start.startup.apply_profile(&settings.profile);
         start.startup.apply_interactive(&mut start.editor)?;
     }
@@ -1770,7 +1742,15 @@ fn run_terminal(
         text_tables,
         startup_macro,
     )
-    .map_err(|error| format!("terminal error: {error}"))
+    .map_err(|error| {
+        match error
+            .get_ref()
+            .and_then(|cause| cause.downcast_ref::<terminal::StartupRefusal>())
+        {
+            Some(refusal) => refusal.to_string(),
+            None => format!("terminal error: {error}"),
+        }
+    })
 }
 
 fn write_headers<S: ByteSource>(
@@ -2330,7 +2310,7 @@ fn main() -> ExitCode {
             }
         }),
         Ok(Invocation::Run(options)) => run(*options),
-        Ok(Invocation::Recovery { action, source }) => run_recovery(action, &source),
+        Ok(Invocation::Recovery { action, source }) => recovery_output::run(action, &source),
         Err(error) => Err(error),
     };
     match result {

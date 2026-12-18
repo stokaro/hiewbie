@@ -25,7 +25,7 @@ pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousBlockSource};
 pub use patch_export::PatchExport;
 pub use publication::{Publication, PublicationPhase};
-pub use recovery::{Recovery, RecoveryState, recovery_pending};
+pub use recovery::{OriginalPlace, Recovery, RecoveryState, ReservedOriginal, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination, TextExportDestination};
 
@@ -107,6 +107,35 @@ impl Fingerprint {
                 metadata.ctime_nsec(),
             ),
         })
+    }
+
+    /// Whether `actual` is this revision after its entry was moved and, with
+    /// `extra_links`, linked again. A rename or link advances the change time
+    /// and a link adds a name, so neither field can match. Every other field
+    /// must, including the identity on Unix.
+    fn matches_relinked(&self, actual: &Self, extra_links: u64) -> bool {
+        let same = self.len == actual.len
+            && self.modified == actual.modified
+            && self.created == actual.created
+            && self.read_only == actual.read_only;
+        #[cfg(unix)]
+        let same =
+            same && (
+                self.unix.0,
+                self.unix.1,
+                self.unix.3,
+                self.unix.4,
+                self.unix.5,
+            ) == (
+                actual.unix.0,
+                actual.unix.1,
+                actual.unix.3,
+                actual.unix.4,
+                actual.unix.5,
+            ) && self.unix.2.checked_add(extra_links) == Some(actual.unix.2);
+        #[cfg(not(unix))]
+        let _ = extra_links;
+        same
     }
 
     fn changed_field(&self, actual: &Self) -> Option<&'static str> {

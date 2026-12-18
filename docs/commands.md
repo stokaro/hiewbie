@@ -479,8 +479,10 @@ See [H05-02](ux-deviations.md#h05-02) for the scope of this safeguard.
 
 When atomic exchange is unavailable, the editor temporarily sets the
 original aside and refuses to overwrite a competing file. The path can
-briefly be missing. If interrupted, inspect the reserved original before
-retrying. See [H05-01](ux-deviations.md#h05-01) and the
+briefly be missing. If F9 stops while the path is missing, opening the path
+shows a Recovery window that names `.hiewbie-reserve-*/original`. Y moves
+the original back and opens it; Esc, N or Ctrl+C leaves it and exits. See
+[H05-01](ux-deviations.md#h05-01) and the
 [recovery steps](adr/0001-document-storage.md#initial-policy-and-limits).
 
 A path conflict can be recovered when the open source object still matches its
@@ -503,6 +505,17 @@ staging is recorded, the copy is independent of the original source. Use
 `hiewbie --recover-copy OUTPUT FILE` to publish an exact copy to a new path.
 Use `hiewbie --clear-recovery FILE` to explicitly discard the verified record
 and any still-staged data. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).
+
+If the save stopped after setting the original aside and before linking the
+edit, `--recovery` reports that the path is empty and where the original is.
+On a terminal it asks `Move it back to FILE? (Y/N)`. Without one, use
+`hiewbie --restore-original FILE`. Opening the path from the command line
+shows the same offer in a Recovery window ([H05-03](ux-deviations.md#h05-03));
+Files and History do not show it yet
+([#916](https://github.com/stokaro/hiewbie/issues/916)). Restore never replaces a file that has
+taken the path, and Clear refuses while the path is empty. If the save stopped
+after the link, Clear also removes the staging name and the reservation that
+the completed save would have removed.
 
 ### Pending patch review and export
 
