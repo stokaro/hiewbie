@@ -40,15 +40,23 @@ the module folder in the reference.
 
 The bar differs in three places. hiewbie adds F1 Help, F2 Path, F3 Follow
 and F4 Rescan, which HIEW leaves empty. F9 Unload is dimmed on a bundled
-row. At 100 columns hiewbie's wide bar keeps its own slot widths, while
-HIEW keeps six-cell slots and adds `11Hem`.
+row. At 100 columns HIEW shows twelve eight-cell slots: `11Hem` and an
+empty `12` in the list, and all twelve empty while Info is open. At
+`571fa60b` hiewbie showed ten slots there. It now shows twelve, spread as
+[BAR-01](../ux-deviations.md#bar-01) approves, with `11Hem` in the list.
+F11 in HIEW's list runs the selected module, as Enter does, and does
+nothing on a module that is not loaded; hiewbie's F11 runs the selected
+entry as Enter does.
 
 Both Info boxes are centered, as tall as their lines plus four, with the
 frame inset by two columns and one row. The reference showed a module with
 11 lines (15 rows, y5–19 at 80×25); the candidate showed a bundled
 operation with 6 lines (10 rows, y7–16). Both shadows cover two columns to
 the right and one row below. The reference keeps the characters there at
-00h; the candidate clears them to 07h. Both show black.
+00h, so the list frame stays under the bottom shadow row. The candidate at
+`571fa60b` cleared them to 07h. From
+[#913](https://github.com/stokaro/hiewbie/pull/913) it also keeps them at
+00h; see [HEM module Info](#hem-module-info) for the later measurement.
 
 F9 kept the row and removed its bullet in both programs, and F10 restored
 the bullet. F5 showed the reference's two modules that did not load; the
@@ -63,6 +71,53 @@ here or at `8b35b903`. All 28 input files remained byte-identical. Visible
 caret appearance remains open in [#889](https://github.com/stokaro/hiewbie/issues/889).
 The [decision register](../ux-deviations.md#f11-catalog-comparisons)
 records the owner's decisions.
+
+### HEM module Info
+
+Same input, Windows Server 2022 x64 and registered HIEW 8.63 at 80×25 and
+100×35, on 2026-12-18. The module folder held four public modules: Hashes
+2.00 (SDK 0.53), PeEntryPointHere 1.05 (SDK 0.46), XorBlock 1.00 (SDK 0.35)
+and the SDK's Sample2 1.01 (SDK 0.46). Without F5 the list showed only
+Hashes, with a bullet. F5 added the other three without bullets. F6 opened
+Info on all four rows.
+
+The Info title is the short name from the registration. The rows, with
+labels padded to 13 columns:
+
+| Row | Content |
+| --- | --- |
+| 1 | the module path |
+| 2–4 | the three about strings of the registration, an empty row for an empty string |
+| 5 | `Hem Version: ` major `.` two-digit minor, three spaces, `SDK Version: ` the same form |
+| 6 | `Mode(s):` Text, Hex and Code for flags 1h, 2h and 4h, joined by two spaces, then `(Block Only)` for 80000000h |
+| 7 | `Type(s):` Disk, File, NE, LE, LX, PE, PE+, NLM, ELF, E64, MCH and M64 for flags 8h, 10h, 40h, 80h, 100h, 200h, 1000h, 400h, 800h, 2000h, 4000h and 8000h, in that order, joined by one space |
+| 8 | `Hem2HemGate: ` `none`, or `Present` when the registration has a gate |
+| 9 | `Hem address: ` eight hexadecimal digits |
+| 10 | `Memory stat: balance +0, reallocs 0` |
+| 11 | `Last result: OK` |
+
+Sample2 has no entry point. Its Info kept rows 1 to 8 and ended with
+`Load error:  No entrypoint`. Copies of PeEntryPointHere with other flags
+fixed the bit mapping: 10006h and 20006h (the TE bits) left `Type(s):`
+empty, 0 left both rows empty, and 201h showed `Text` and `PE`. Hashes
+registers 3FFDFh. Its `Type(s):` row filled the box and ran through the
+right frame; the next label spilled over the left frame of the row below.
+The addresses differed between modules and runs. Every module showed
+`Last result: OK` before it ran, because HIEW loads its modules at startup.
+
+The Info box geometry follows the rule above: 11 lines, 15 rows, frame
+x9–70 and y6–18 at 80×25. The shadow is 00h and keeps the characters below
+it in both programs. hiewbie's
+[`f11_03_info_is_a_read_only_box_over_the_list_at_80x25_and_100x35`](../../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
+checks the attribute and the glyphs at both sizes.
+
+hiewbie loads a module only when it runs. After a load it keeps the
+registration for the session and shows rows 2 to 8 in HIEW's words and
+order, with the short name as the title. A failed load shows `Load error:`
+with the loader's reason. The portable XorBlock run in
+`xorblock_from_f11_xors_the_block_with_the_entered_mask` checks the kept
+registration; it matches HIEW's rows for the same file. The rows hiewbie
+cannot show are [F11-07 to F11-11](../ux-deviations.md#f11-07).
 
 ## Repeatable candidate checks
 

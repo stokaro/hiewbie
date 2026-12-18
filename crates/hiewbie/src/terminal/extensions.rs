@@ -70,6 +70,8 @@ pub(super) enum ExtensionAction {
     Unload,
     /// F10: the selected entry that is not loaded.
     LoadSelected,
+    /// F11 in the catalog: the selected entry, as Enter.
+    Run,
     Hidden,
     Info,
     Allow,
@@ -1118,7 +1120,9 @@ impl ExtensionPicker {
             self.named_keys()
         };
         let functions = self.functions();
-        let bar = if self.hem.is_some() {
+        // HIEW's module list and its Info show twelve slots on a wide
+        // console, with F11 Hem in the list.
+        let bar = if self.hem.is_some() || (self.help.is_none() && self.lists_catalog()) {
             modal_keys::Bar::TwelveSlots
         } else if self.results.as_ref().is_some_and(|r| r.image_index) {
             modal_keys::Bar::Wide
@@ -1761,6 +1765,10 @@ impl<S: ByteSource> Ui<S> {
                         self.select_catalog_row(&mut picker, row);
                     }
                     picker.error = Some(self.discovery_summary());
+                }
+                ExtensionAction::Run => {
+                    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+                    return self.extension_key(picker, enter);
                 }
                 ExtensionAction::Hidden => {
                     self.toggle_hidden_entries(&mut picker);

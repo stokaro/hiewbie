@@ -196,7 +196,7 @@ The labels remain visible in those measured states.
 | Decoder profile chooser | H21 | `F1` / `Ctrl+G` Help |
 | Raw base entry | H10, H17 | `F1` / `Ctrl+G` Help |
 | Raw base history | H10, H17 | Empty binding table |
-| Extensions catalog | H24 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F3` Follow<br>`F4` Rescan<br>`F5` Hidden<br>`F6` Info<br>`F9` Unload **Unavailable** (Bundled extensions cannot be unloaded)<br>`F10` Load **Unavailable** (The selected entry is loaded) |
+| Extensions catalog | H24 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F3` Follow<br>`F4` Rescan<br>`F5` Hidden<br>`F6` Info<br>`F9` Unload **Unavailable** (Bundled extensions cannot be unloaded)<br>`F10` Load **Unavailable** (The selected entry is loaded)<br>`F11` Hem |
 | Extension Info | H24 | `F1` / `Ctrl+G` Help |
 | Extension file entry | H10, H24 | `F1` / `Ctrl+G` Help |
 | Extension file history | H10, H24 | Empty binding table |

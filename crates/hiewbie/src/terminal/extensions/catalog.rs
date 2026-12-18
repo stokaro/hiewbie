@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use hiewbie_core::ByteSource;
 use hiewbie_core::extensions::{BUNDLED, Decision, Entry, Permission};
+use hiewbie_hem::abi::flag;
+use hiewbie_hem::wire;
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
@@ -176,8 +178,9 @@ pub(super) fn row_state(entries: &Entries<'_>, row: Option<Row>) -> RowState {
     }
 }
 
-/// HIEW's F5 Hidden, F6 Info, F9 Unload and F10 Load, with hiewbie's F2
-/// path, F3 Follow and F4 Rescan where HIEW leaves the slots empty.
+/// HIEW's F5 Hidden, F6 Info, F9 Unload, F10 Load and F11 Hem, with
+/// hiewbie's F2 path, F3 Follow and F4 Rescan where HIEW leaves the slots
+/// empty.
 pub(super) fn list_keys(state: &RowState) -> Vec<Binding<ExtensionAction>> {
     vec![
         Binding::help_key(ExtensionAction::Help),
@@ -199,6 +202,8 @@ pub(super) fn list_keys(state: &RowState) -> Vec<Binding<ExtensionAction>> {
         Binding::new(10, "Load", ExtensionAction::LoadSelected)
             .documented("Load the selected entry that is not loaded")
             .disabled_if(state.load.is_some(), reason(state.load)),
+        Binding::new(11, "Hem", ExtensionAction::Run)
+            .documented("Run the selected entry, as Enter does"),
     ]
 }
 
@@ -540,6 +545,62 @@ fn labeled(label: &str, value: impl std::fmt::Display) -> String {
     format!("{label:<LABEL$}{value}")
 }
 
+/// The registration rows of HIEW 8.63's Info, in its order and words: the
+/// three about lines, the versions, the modes, the file kinds and the gate.
+/// HIEW names no kind for the TE bits, and a module that registered no mode
+/// or kind leaves the row empty.
+fn registration_lines(module: &wire::Module) -> Vec<String> {
+    const MODES: [(u32, &str); 3] = [
+        (flag::TEXT, "Text"),
+        (flag::HEX, "Hex"),
+        (flag::CODE, "Code"),
+    ];
+    const KINDS: [(u32, &str); 12] = [
+        (flag::DISK, "Disk"),
+        (flag::FILE, "File"),
+        (flag::NE, "NE"),
+        (flag::LE, "LE"),
+        (flag::LX, "LX"),
+        (flag::PE, "PE"),
+        (flag::PE64, "PE+"),
+        (flag::NLM, "NLM"),
+        (flag::ELF, "ELF"),
+        (flag::ELF64, "E64"),
+        (flag::MACHO, "MCH"),
+        (flag::MACHO64, "M64"),
+    ];
+    let named = |names: &[(u32, &'static str)]| {
+        names
+            .iter()
+            .filter(|(bit, _)| module.flags & bit != 0)
+            .map(|(_, name)| *name)
+            .collect::<Vec<_>>()
+    };
+    let mut modes = named(&MODES);
+    if module.flags & flag::MARKED_BLOCK != 0 {
+        modes.push("(Block Only)");
+    }
+    let mut lines: Vec<String> = module.about.iter().map(|line| escaped_text(line)).collect();
+    lines.push(labeled(
+        "Hem Version:",
+        format_args!(
+            "{}.{:02}   SDK Version: {}.{:02}",
+            module.version.0, module.version.1, module.sdk.0, module.sdk.1
+        ),
+    ));
+    lines.push(labeled("Mode(s):", modes.join("  ")).trim_end().to_owned());
+    lines.push(
+        labeled("Type(s):", named(&KINDS).join(" "))
+            .trim_end()
+            .to_owned(),
+    );
+    lines.push(labeled(
+        "Hem2HemGate:",
+        if module.hem2hem { "Present" } else { "none" },
+    ));
+    lines
+}
+
 fn shown_path(path: Option<&Path>) -> String {
     path.map_or_else(
         || "No file is recorded for it".into(),
@@ -877,16 +938,19 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     "cannot run here"
                 };
-                let mut lines = vec![
-                    escaped_text(&module.path.display().to_string()),
-                    format!(
-                        "{} · HEM · {}",
-                        module.file,
-                        module.availability.row_label()
-                    ),
-                ];
+                let registration = self.hem.registration(&module.path);
+                let mut lines = vec![escaped_text(&module.path.display().to_string())];
+                lines.extend(registration.map(registration_lines).unwrap_or_default());
+                lines.push(format!(
+                    "{} · HEM · {}",
+                    module.file,
+                    module.availability.row_label()
+                ));
                 lines.extend(self.hem.detail(index));
-                lines.push(String::new());
+                // The registration rows already fill most of the box.
+                if registration.is_none() {
+                    lines.push(String::new());
+                }
                 lines.push(labeled("State:", state));
                 lines.push(labeled(
                     "Resident:",
@@ -896,13 +960,21 @@ impl<S: ByteSource> Ui<S> {
                         "no"
                     },
                 ));
-                lines.push(labeled(
-                    "Last result:",
-                    self.hem
-                        .result(&module.path)
-                        .unwrap_or("Not run in this session"),
-                ));
-                (module.file.clone(), lines)
+                lines.push(match self.hem.load_error(&module.path) {
+                    Some(error) => labeled("Load error:", escaped_text(error)),
+                    None => labeled(
+                        "Last result:",
+                        self.hem
+                            .result(&module.path)
+                            .unwrap_or("Not run in this session"),
+                    ),
+                });
+                // HIEW titles the box with the module's short name.
+                let title = registration
+                    .map(|registration| registration.short_name.clone())
+                    .filter(|short_name| !short_name.trim().is_empty())
+                    .unwrap_or_else(|| module.file.clone());
+                (title, lines)
             }
         };
         Info {

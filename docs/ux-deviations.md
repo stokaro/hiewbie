@@ -956,6 +956,53 @@ hiewbie reported (79,24) before F11 and after Esc, and both programs
 restored all 2,000 cells; the shift did not reproduce. See the
 [measurement](evidence/extension-discovery.md#f11-comparison).
 
+### F11-07
+
+**Pending.** Press F6 on a HEM module that has not run in this session.
+HIEW 8.63 loads every module in its folder at startup. Its Info box has the
+module's short name as the title and shows the registration at once: three
+about lines, the module and SDK versions, `Mode(s):`, `Type(s):`,
+`Hem2HemGate:`, the load address, the memory counters and `Last result: OK`.
+Hiewbie loads a module only when the user runs it, so before that its Info
+has the file name as the title and only the loader facts, ending in
+`Last result: Not run in this session`. After a load in the same session
+hiewbie shows the registration rows in HIEW's words and order, with the short
+name as the title. Loading every module at startup would run module code
+that the user did not choose. The regression is
+[`info_shows_the_registration_of_a_module_that_loaded_in_hiews_rows`](../crates/hiewbie/src/terminal/hem_tests.rs);
+see the [measurement](evidence/extension-discovery.md#hem-module-info).
+
+### F11-08
+
+**Pending.** HIEW's Info for a loaded module shows `Hem address:` with eight
+hexadecimal digits, the address where the module was loaded. Hiewbie leaves
+the row out: neither the Windows helper nor the portable runtime reports a
+load address to the editor.
+
+### F11-09
+
+**Pending.** HIEW's Info for a loaded module shows `Memory stat:` with an
+allocation balance and a count of reallocations. Hiewbie does not count a
+module's allocations and leaves the row out.
+
+### F11-10
+
+**Pending.** For a module that registers no entry point, such as the SDK
+sample whose short name is `Sample TWO`, HIEW keeps the registration rows and
+ends with `Load error:  No entrypoint`, without the address, memory and
+result rows. Hiewbie shows `Load error:` with its loader's reason in place of
+the last result, for example
+`invalid HEM registration: the module has no entry point (-6)` from the
+portable runtime. It shows no registration rows, because a failed load does
+not return them.
+
+### F11-11
+
+**Pending.** A module that registers every file kind fills the `Type(s):`
+row. HIEW writes that row through the right frame and the next label spills
+over the left frame of the row below. Hiewbie ends the row at `M64` inside
+the frame. HIEW names no kind for the two TE bits, and neither does hiewbie.
+
 ## H21 header comparisons
 
 The owner decided each entry on 2026-12-18 in

@@ -1281,7 +1281,10 @@ impl std::fmt::Display for Error {
             ),
             Self::MissingExport(name) => write!(formatter, "HEM module has no {name} export"),
             Self::ModuleStatus(code) => write!(formatter, "HEM module returned status {code}"),
-            Self::Registration(code) => write!(formatter, "invalid HEM registration: {code}"),
+            Self::Registration(code) => match status::describe(*code) {
+                Some(reason) => write!(formatter, "invalid HEM registration: {reason} ({code})"),
+                None => write!(formatter, "invalid HEM registration: {code}"),
+            },
             Self::GuestMemory(message) => write!(formatter, "invalid guest memory: {message}"),
             Self::GuestPointer { purpose, address } => write!(
                 formatter,

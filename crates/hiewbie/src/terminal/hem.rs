@@ -160,6 +160,11 @@ pub(super) struct HemModules {
     unloaded: Vec<PathBuf>,
     /// How the last run of each module ended, for F6 Info.
     results: Vec<(PathBuf, String)>,
+    /// The registration of each module that loaded in this session, for
+    /// F6 Info. HIEW loads every module at startup and shows it at once.
+    registrations: Vec<(PathBuf, wire::Module)>,
+    /// Why the last load of a module failed, for F6 Info.
+    load_errors: Vec<(PathBuf, String)>,
 }
 
 /// A module that stays loaded after its run, because the editor calls a
@@ -291,6 +296,32 @@ impl HemModules {
     fn record_result(&mut self, path: &Path, result: String) {
         self.results.retain(|(known, _)| known != path);
         self.results.push((path.to_path_buf(), result));
+    }
+
+    /// The registration of a module that loaded in this session.
+    pub(super) fn registration(&self, path: &Path) -> Option<&wire::Module> {
+        self.registrations
+            .iter()
+            .find_map(|(known, module)| (known == path).then_some(module))
+    }
+
+    pub(super) fn record_registration(&mut self, path: &Path, module: wire::Module) {
+        self.registrations.retain(|(known, _)| known != path);
+        self.load_errors.retain(|(known, _)| known != path);
+        self.registrations.push((path.to_path_buf(), module));
+    }
+
+    /// Why the last load of a module failed, if it did.
+    pub(super) fn load_error(&self, path: &Path) -> Option<&str> {
+        self.load_errors
+            .iter()
+            .find_map(|(known, error)| (known == path).then_some(error.as_str()))
+    }
+
+    pub(super) fn record_load_error(&mut self, path: &Path, error: String) {
+        self.registrations.retain(|(known, _)| known != path);
+        self.load_errors.retain(|(known, _)| known != path);
+        self.load_errors.push((path.to_path_buf(), error));
     }
 
     /// Takes the resident module of a file, to run it again in its helper.
@@ -1461,26 +1492,32 @@ impl<S: ByteSource> Ui<S> {
                     .expect("the loading session was checked")
                     .poll(STEP);
                 match advanced {
-                    Ok(Some(session)) => match HemRun::start_loaded(
-                        &file,
-                        &mut self.editor,
-                        &document,
-                        &path,
-                        session,
-                        0,
-                        stamp.take(),
-                    ) {
-                        Ok(run) => picker.hem = Some(Box::new(HemDialog::Running(Box::new(run)))),
-                        Err((error, resident)) => {
-                            self.hem.resident.extend(resident.map(|resident| *resident));
-                            picker.hem = None;
-                            picker.error = Some(format!(
-                                "{}: {}; the document is unchanged",
-                                file.file,
-                                escaped_text(&error)
-                            ));
+                    Ok(Some(session)) => {
+                        self.hem
+                            .record_registration(&file.path, session.module.clone());
+                        match HemRun::start_loaded(
+                            &file,
+                            &mut self.editor,
+                            &document,
+                            &path,
+                            session,
+                            0,
+                            stamp.take(),
+                        ) {
+                            Ok(run) => {
+                                picker.hem = Some(Box::new(HemDialog::Running(Box::new(run))))
+                            }
+                            Err((error, resident)) => {
+                                self.hem.resident.extend(resident.map(|resident| *resident));
+                                picker.hem = None;
+                                picker.error = Some(format!(
+                                    "{}: {}; the document is unchanged",
+                                    file.file,
+                                    escaped_text(&error)
+                                ));
+                            }
                         }
-                    },
+                    }
                     Ok(None) => {
                         let next_stage = loading
                             .as_ref()
@@ -1499,6 +1536,7 @@ impl<S: ByteSource> Ui<S> {
                             file.file,
                             escaped_text(&error)
                         ));
+                        self.hem.record_load_error(&file.path, error);
                     }
                 }
                 true

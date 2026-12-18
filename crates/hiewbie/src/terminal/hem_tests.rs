@@ -7,6 +7,7 @@ use super::*;
 use crate::terminal::extensions::ExtensionPicker;
 use crate::terminal::hem::HemDialog;
 use hiewbie_core::formats::FileRange;
+use hiewbie_hem::wire;
 use sha2::Digest;
 
 #[cfg(target_os = "macos")]
@@ -104,6 +105,139 @@ fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
             .error
             .as_deref()
             .is_some_and(|error| error.contains(crate::hem_run::HELPER_NAME)),
+    );
+}
+
+/// The title and body rows of the F6 Info box, which is 66 cells wide and
+/// centered, with its frame two columns inside.
+fn info_box<S: ByteSource>(ui: &mut Ui<S>, width: u16, height: u16) -> (String, Vec<String>) {
+    let text = screen(ui, width, height);
+    let rows: Vec<Vec<char>> = text.lines().map(|row| row.chars().collect()).collect();
+    let frame = usize::from((width - 66) / 2 + 2);
+    let top = rows
+        .iter()
+        .position(|row| row.get(frame) == Some(&'╔'))
+        .unwrap_or_else(|| panic!("no Info box\n{text}"));
+    let bottom = (top..rows.len())
+        .find(|&y| rows[y].get(frame) == Some(&'╚'))
+        .unwrap_or_else(|| panic!("no Info frame\n{text}"));
+    let inner = |y: usize, from: usize, to: usize| rows[y][from..to].iter().collect::<String>();
+    let title = inner(top, frame + 1, frame + 61)
+        .trim_matches('═')
+        .to_owned();
+    let body = (top + 1..bottom)
+        .map(|y| {
+            assert_eq!(rows[y][frame + 61], '║', "frame at row {y}\n{text}");
+            inner(y, frame + 2, frame + 61).trim_end().to_owned()
+        })
+        .collect();
+    (title, body)
+}
+
+/// F6 Info shows the registration of a module that loaded in this session
+/// in HIEW 8.63's rows, words and order, with the short name as its title.
+/// HIEW names no kind for the TE bits. A failed load names its error where
+/// the last result was. Before any load only the loader facts are known.
+#[test]
+fn info_shows_the_registration_of_a_module_that_loaded_in_hiews_rows() {
+    let (_directory, mut ui) =
+        with_modules(b"data", &[("a.hem", &dll(b"a")), ("b.hem", &dll(b"b"))]);
+    select_first_module(&mut ui);
+    let first = ui.hem.files[0].path.clone();
+    let second = ui.hem.files[1].path.clone();
+    key(&mut ui, KeyCode::F(6));
+    let (title, body) = info_box(&mut ui, 80, 25);
+    assert_eq!(title, "a.hem");
+    assert!(
+        !body.iter().any(|row| row.starts_with("Hem Version:")),
+        "{body:#?}"
+    );
+    assert_eq!(body.last().unwrap(), "Last result: Not run in this session");
+    key(&mut ui, KeyCode::Esc);
+
+    ui.hem.record_registration(
+        &first,
+        wire::Module {
+            flags: 0x8000_1206,
+            sdk: (0, 46),
+            version: (1, 5),
+            short_name: "A short".into(),
+            name: "A module".into(),
+            about: [String::new(), "About a".into(), String::new()],
+            unload: false,
+            hem2hem: false,
+        },
+    );
+    ui.hem.record_registration(
+        &second,
+        wire::Module {
+            flags: 0x0003_FFDF,
+            sdk: (0, 53),
+            version: (2, 0),
+            short_name: "B short".into(),
+            name: "B module".into(),
+            about: ["One".into(), "Two".into(), "Three".into()],
+            unload: true,
+            hem2hem: true,
+        },
+    );
+    for (width, height) in [(80_u16, 25_u16), (100, 35)] {
+        key(&mut ui, KeyCode::F(6));
+        let (title, body) = info_box(&mut ui, width, height);
+        assert_eq!(title, "A short");
+        let at = body
+            .iter()
+            .position(|row| row.starts_with("Hem Version:"))
+            .unwrap();
+        assert_eq!(
+            body[at - 3..at + 4],
+            [
+                "",
+                "About a",
+                "",
+                "Hem Version: 1.05   SDK Version: 0.46",
+                "Mode(s):     Hex  Code  (Block Only)",
+                "Type(s):     PE PE+",
+                "Hem2HemGate: none",
+            ]
+        );
+        assert!(body[at + 4].starts_with("a.hem · HEM · "), "{body:#?}");
+        key(&mut ui, KeyCode::Esc);
+    }
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(6));
+    let (title, body) = info_box(&mut ui, 80, 25);
+    assert_eq!(title, "B short");
+    let at = body
+        .iter()
+        .position(|row| row.starts_with("Hem Version:"))
+        .unwrap();
+    assert_eq!(
+        body[at - 3..at + 4],
+        [
+            "One",
+            "Two",
+            "Three",
+            "Hem Version: 2.00   SDK Version: 0.53",
+            "Mode(s):     Text  Hex  Code",
+            "Type(s):     Disk File NE LE LX PE PE+ NLM ELF E64 MCH M64",
+            "Hem2HemGate: Present",
+        ]
+    );
+    key(&mut ui, KeyCode::Esc);
+
+    ui.hem
+        .record_load_error(&second, "the module has no entry point".into());
+    key(&mut ui, KeyCode::F(6));
+    let (title, body) = info_box(&mut ui, 80, 25);
+    assert_eq!(title, "b.hem");
+    assert!(
+        !body.iter().any(|row| row.starts_with("Hem Version:")),
+        "{body:#?}"
+    );
+    assert_eq!(
+        body.last().unwrap(),
+        "Load error:  the module has no entry point"
     );
 }
 
@@ -1098,6 +1232,17 @@ fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
         *byte ^= 0xFF;
     }
     check_reviewed_edit(&mut ui, &original, &expected);
+    // F6 Info keeps the registration the module gave when it loaded. HIEW
+    // 8.63 shows 1.00, SDK 0.35, Hex  Code  (Block Only) and the kinds
+    // Disk to ELF for the same file.
+    let path = ui.hem.files[0].path.clone();
+    let registration = ui.hem.registration(&path).expect("the registration");
+    assert_eq!(registration.short_name, "Xor block");
+    assert_eq!(registration.version, (1, 0));
+    assert_eq!(registration.sdk, (0, 35));
+    assert_eq!(registration.flags, 0x8000_1FDE);
+    assert!(!registration.hem2hem);
+    assert_eq!(ui.hem.result(&path), Some("OK"));
 }
 
 fn check_reviewed_edit(ui: &mut Ui<MemorySource>, original: &[u8], expected: &[u8]) {
