@@ -701,6 +701,131 @@ pub(super) fn render_macho_header(frame: &mut Frame<'_>, area: Rect, image: &Exe
     }
 }
 
+/// HIEW 8.63's ELF header window is 54 columns inside a 58-column panel.
+const ELF_HEADER_WIDTH: u16 = 58;
+/// Values start 37 columns into the body. A 64-bit address or offset starts
+/// nine columns earlier, so that its low half lines up with the 32-bit values.
+const ELF_VALUE_COLUMN: usize = 36;
+const ELF_WIDE_VALUE_COLUMN: usize = 27;
+
+fn elf_field(image: &Executable, name: &str) -> Option<u64> {
+    image
+        .fields
+        .iter()
+        .find(|field| field.name == name)
+        .map(|field| field.value)
+}
+
+/// `e_type` names as HIEW 8.63 prints them; other values in decimal.
+fn elf_type(kind: u64) -> String {
+    match kind {
+        0 => "None".to_owned(),
+        1 => "Relocatable".to_owned(),
+        2 => "Executable".to_owned(),
+        3 => "Shared object".to_owned(),
+        4 => "Core".to_owned(),
+        other => format!("({other})"),
+    }
+}
+
+/// `e_machine` names. HIEW 8.63 opens only the first three; the others
+/// follow UX register ELF-01.
+fn elf_machine(machine: u64) -> String {
+    let name = match machine {
+        3 => "Intel 386",
+        62 => "x86-64",
+        40 => "ARM",
+        2 => "SPARC",
+        8 => "MIPS",
+        20 => "PowerPC",
+        21 => "PowerPC64",
+        22 => "S/390",
+        43 => "SPARC V9",
+        50 => "IA-64",
+        183 => "AArch64",
+        243 => "RISC-V",
+        258 => "LoongArch",
+        other => return format!("({other})"),
+    };
+    name.to_owned()
+}
+
+/// A label, its value, and the body column where the value starts.
+type ElfRow = (&'static str, String, usize);
+
+fn elf_header_rows(image: &Executable) -> Vec<ElfRow> {
+    let wide = image.format == BinaryFormat::Elf64;
+    let field = |name| elf_field(image, name);
+    let shown = |name, show: fn(u64) -> String| field(name).map_or_else(String::new, show);
+    let row = |label, value| (label, value, ELF_VALUE_COLUMN);
+    let decimal = |label, name| row(label, shown(name, |value| value.to_string()));
+    let word = |label, name| row(label, shown(name, |value| format!("{value:08X}")));
+    // The entry point and table offsets use the class's address width.
+    let address = |label, name| match field(name) {
+        Some(value) if wide => (
+            label,
+            format!("{:08X}`{:08X}", value >> 32, value & 0xFFFF_FFFF),
+            ELF_WIDE_VALUE_COLUMN,
+        ),
+        Some(value) => row(label, format!("{value:08X}")),
+        None => row(label, String::new()),
+    };
+    vec![
+        row(
+            "File class",
+            shown("ELF.Class", |class| match class {
+                1 => "32-bit".to_owned(),
+                2 => "64-bit".to_owned(),
+                other => format!("({other})"),
+            }),
+        ),
+        row(
+            "Data encoding",
+            shown("ELF.Data", |data| match data {
+                1 => "Little endian".to_owned(),
+                2 => "Big endian".to_owned(),
+                other => format!("({other})"),
+            }),
+        ),
+        row(
+            "File version",
+            shown("ELF.IdentificationVersion", |version| {
+                format!("{version:02X}")
+            }),
+        ),
+        row("Type", shown("ELF.Type", elf_type)),
+        row("Machine", shown("ELF.Machine", elf_machine)),
+        word("Module version", "ELF.HeaderVersion"),
+        address("Entry point", "ELF.Entry"),
+        word("Flags", "ELF.Flags"),
+        address("Program header table", "ELF.ProgramHeaderOffset"),
+        decimal("        entry size", "ELF.ProgramHeaderEntrySize"),
+        decimal("        entry count", "ELF.ProgramHeaderCount"),
+        address("Section header table", "ELF.SectionHeaderOffset"),
+        decimal("        entry size", "ELF.SectionHeaderEntrySize"),
+        decimal("        entry count", "ELF.SectionHeaderCount"),
+        decimal("Size of header", "ELF.HeaderSize"),
+        decimal("String table index", "ELF.SectionNameIndex"),
+    ]
+}
+
+/// HIEW 8.63's ELF header window, in the same dimmed-shadow surface as the
+/// PE summary.
+pub(super) fn render_elf_header(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
+    let rows = elf_header_rows(image);
+    let height = u16::try_from(rows.len())
+        .unwrap_or(u16::MAX)
+        .saturating_add(4);
+    let body = dialog_surface_with_dimmed_shadow(frame, area, ELF_HEADER_WIDTH, height, "", PANEL);
+    for ((label, value, column), y) in rows.into_iter().zip(body.y..body.bottom()) {
+        let line = format!(" {label:<column$}{value}");
+        frame.render_widget(
+            Paragraph::new(line).style(PANEL),
+            Rect::new(body.x, y, body.width, 1),
+        );
+    }
+}
+
 /// HIEW 8.63's LdCmd name: the `LC_` constant without its prefix, ignoring the
 /// `LC_REQ_DYLD` bit, or the remaining value in hex.
 fn load_command_name(kind: u32) -> String {

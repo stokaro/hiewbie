@@ -3281,6 +3281,22 @@ stays visible above and below them. Since #957 hiewbie draws the same windows. I
 also opens Mach-O files for other CPUs and names them
 ([MACHO-01](../ux-deviations.md#macho-01)).
 
+HIEW drew the ELF header window for the corpus and for variants with the
+machine, type, identification version, header version or flags changed, and
+for both classes in big-endian byte order
+([measurements](../evidence/hiew-8.63-windows-elf-header.json)). The window
+is sixteen rows in a 54-column frame with no title, values from frame column
+38; a 64-bit address or offset starts at column 29, so its low half lines up.
+Types 0 to 4 have names and other types appear in decimal in parentheses.
+HIEW opens only machines 3, 3Eh and 28h; any other machine is refused before
+the first screen with `Machine %04X is not support`, and F8 then opens
+nothing. A big-endian file opens as an MZ file. PrgTbl, SecTbl, Librar and
+SymTbl open over the header. Since #957 hiewbie draws the same header window;
+it also opens the other machines ([ELF-01](../ux-deviations.md#elf-01)) and
+big-endian files ([ELF-02](../ux-deviations.md#elf-02)). HIEW opens files
+with an identification or header version other than 1, which the hiewbie
+parser refuses.
+
 ### H22 Mixed string lists
 
 The bundled H22 documentation identifies Alt+F6 and distinguishes following

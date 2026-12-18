@@ -25,6 +25,8 @@ mod address_presentation;
 mod annotation_views;
 #[path = "decode_navigation_tests.rs"]
 mod decode_navigation;
+#[path = "elf_header_tests.rs"]
+mod elf_header;
 #[path = "header_reference_tests.rs"]
 mod header_reference;
 #[path = "logical_section_tests.rs"]

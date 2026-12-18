@@ -2083,6 +2083,16 @@ offset, as HIEW does, even when the row stores no bytes. A table opens on the
 row that contains the cursor; `Offset out` in its bottom border means that no
 row does.
 
+The ELF header window is HIEW's: sixteen rows from the file class to the
+section name string table index, with the values in one column. A 64-bit
+entry point or table offset starts nine columns earlier, so that its low half
+lines up with the other values. HIEW names types 0 to 4 and shows other types
+in decimal in parentheses. HIEW 8.63 opens only Intel 386, x86-64 and ARM
+files with little-endian data; hiewbie also names other machines
+([ELF-01](ux-deviations.md#elf-01)) and reads big-endian files
+([ELF-02](ux-deviations.md#elf-02)). PrgTbl, SecTbl, Librar and SymTbl open
+over the header. F1 Help lists the image's coverage notes.
+
 The Mach-O header window is HIEW's: one column with the magic, CPU, CPU
 subtype (Machine), file type, load command count and size, flags and, in a
 64-bit header, the reserved word. HIEW names only the x86 `ALL` subtype and

@@ -1355,6 +1355,35 @@ subtype in hex, because HIEW's only subtype names, `I386_ALL` and
 header reads like an x86 one. See
 `macho_header_names_cpus_that_hiew_does_not_open`.
 
+## ELF header window
+
+Captured on 2026-12-18 for [#957](https://github.com/stokaro/hiewbie/issues/957)
+with generated ELF files at 80×25 and 100×35. Hiewbie draws HIEW's header
+window and opens its tables over it
+([evidence](evidence/hiew-8.63-windows-elf-header.json)). The entries below
+cover files that HIEW does not open as ELF.
+
+### ELF-01
+
+**Approved by the owner on 2026-12-18.** Open an ELF file whose machine is
+not Intel 386, x86-64 or ARM, such as AArch64, and press F8. HIEW 8.63
+refuses the file with `Machine 00B7 is not support`; the file keeps ELF
+addressing and F8 opens nothing. Hiewbie parses the file and draws the same
+header window. The Machine row names the machine in the style of HIEW's
+names: `SPARC`, `MIPS`, `PowerPC`, `PowerPC64`, `S/390`, `SPARC V9`,
+`IA-64`, `AArch64`, `RISC-V` and `LoongArch`. Other values appear in decimal
+in parentheses, as HIEW shows an unknown type. Hiewbie keeps the window and
+these names. See
+`elf_header_opens_machines_and_byte_orders_that_hiew_does_not`.
+
+### ELF-02
+
+**Approved by the owner on 2026-12-18.** Open a big-endian ELF file of
+either class and press F8. HIEW 8.63 reads the file as MZ and shows the DOS
+header fields. Hiewbie parses it as ELF. Decision: the ELF header window
+with `Big endian` in Data encoding and the values read in the file's byte
+order. See `elf_header_opens_machines_and_byte_orders_that_hiew_does_not`.
+
 ## Header windows that HIEW lacks
 
 These decisions for [#957](https://github.com/stokaro/hiewbie/issues/957)
