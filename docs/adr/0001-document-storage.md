@@ -650,7 +650,12 @@ To make the renumbering repeatable, `--renumber` makes the FreeBSD driver
 mount the UFS disk through its `ufsid` label on every boot after the first
 cut. The label is another devfs node for the same disk, so the guest finds
 the same inode numbers under another device number. The workflow runs this
-as a third job, and the driver fails a case whose number did not change.
+as a third job, and the driver fails a case whose number did not change. In
+the [6d10e9d0 run](https://github.com/stokaro/hiewbie/actions/runs/50292115867) every case found device 66 at the cut and 67
+afterward, and all ten boundaries gave the results of the table. A local run
+of the code before #908 with the same option failed at the first two cases
+tried: the checkpoint reported a changed source, and recovery after the
+reopen boundary could not find the stage.
 
 Not yet measured: loss of a volatile device write cache (a host crash or
 real power loss), other Linux filesystems and mount options, UFS without

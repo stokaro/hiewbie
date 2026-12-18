@@ -181,6 +181,20 @@ driver's `--renumber` option mounts the UFS disk through its `ufsid` label
 on every boot after the first cut, which gives the same inodes another
 device number on every run, and fails a case whose number stayed the same.
 
+The [FreeBSD workflow run](https://github.com/stokaro/hiewbie/actions/runs/50292115867) for revision `6d10e9d0` of
+[#912](https://github.com/stokaro/hiewbie/pull/912) ran this as a third job
+with KVM. In all ten cases the disk was 66 at the cut and 67 on the next two
+boots, and each case gave the same source, record, recovery copy and
+leftovers as the UFS job without renumbering in the same run. A local run
+under TCG on the same Docker host, with this option and the code of #903
+before #908, failed both cases it tried. At `after-checkpoint` the verify
+boot reported `CheckpointSourceChanged` for the unchanged original. At the
+fallback `before-reopen` boundary, opening the record failed with "opening
+the staged recovery data" and `NotFound`: the saved file at the original
+path is the stage's inode, but it no longer matched the recorded device
+number, and the stage name was gone. With #908 the same two local cases
+passed.
+
 The fallback results above, on Linux and on FreeBSD, describe Clear as it
 was at `8b502cb1`, `d6e00e66` and `1e96dee9`. Since then, recovery moves the
 reserved original back before the copy, and Clear of a `Committed` record
