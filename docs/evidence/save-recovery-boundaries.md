@@ -112,17 +112,21 @@ found the replacement and a Committed record. Clear removed the record, and
 the reservation and the stage name, a second link to the saved file,
 remained after the second power cut.
 
-The [FreeBSD workflow run](https://github.com/stokaro/hiewbie/actions/runs/50264884768)
-on revision [`d6e00e66`](https://github.com/stokaro/hiewbie/commit/d6e00e660e94e04367271bf4f01cb15ea2499c46)
-cut power to the FreeBSD 14.5 amd64 guest on UFS (soft updates with their
-journal) and on ZFS. Both jobs passed all ten cases: the five boundaries
+The FreeBSD workflow runs on revisions
+[`d6e00e66`](https://github.com/stokaro/hiewbie/actions/runs/50264884768) and
+[`1e96dee9`](https://github.com/stokaro/hiewbie/actions/runs/50274451491) cut
+power to the FreeBSD 14.5 amd64 guest on UFS (soft updates with their
+journal) and on ZFS. Every job passed all ten cases: the five boundaries
 before publication, the four fallback boundaries and Save Copy As. FreeBSD
 has no exchange, so every save that reached publication entered the
-reservation without a test fault. The runner offered KVM. A case took 38 to
-43 seconds; the cross build and the ten cases together took 8 to 9 minutes.
-The [Linux run](https://github.com/stokaro/hiewbie/actions/runs/50264884786) of
-the same revision passed the 13 cases on ext4, XFS and Btrfs with the shared
-driver.
+reservation without a test fault. The runners offered KVM. A case took 38 to
+43 seconds; the cross build and the ten cases together took 8 to 11 minutes.
+The `1e96dee9` run recorded the device number of the test filesystem on all
+60 boots, and it did not change within a case. The Linux runs of the same
+revisions ([`d6e00e66`](https://github.com/stokaro/hiewbie/actions/runs/50264884786),
+[`1e96dee9`](https://github.com/stokaro/hiewbie/actions/runs/50274451500))
+passed the 13 cases on ext4, XFS and Btrfs with the shared driver, and the
+second kept each device number as well.
 
 The UFS and ZFS results agree with the
 [measured table](../adr/0001-document-storage.md#restart-qualification). The
@@ -130,8 +134,9 @@ cut before checkpoint publication kept the partial stage and the checkpoint
 scratch file, as on ext4 and XFS. The fallback cuts left what they leave on
 Linux: before the link, the original in the reservation with a SourceChanged
 record; before the replaced file's sync, the replacement with a Committed
-record, and after Clear the reservation and the stage name. Every cut came 0.1 seconds or less
-after mounting, well inside the 27 second UFS and 60 second ZFS windows.
+record, and after Clear the reservation and the stage name. Every cut came
+0.2 seconds or less after mounting, well inside the 27 second UFS and 60
+second ZFS windows.
 `fsck_ffs -p` replayed the UFS journal after all 20 cuts.
 
 Local runs on an x86_64 Docker host under TCG found a recovery failure that
@@ -139,17 +144,18 @@ does not depend on what the cut kept. A recovery record stores the device and
 inode numbers of the original and the stage. FreeBSD gives a UFS file the
 devfs number of its disk, and that number follows the order in which devices
 appear at boot. Four guests started together on one host; two of them gave
-the test disk 54 instead of 65 on the first boot. After the cut, the
-CheckpointReady case found the unchanged original reported as SourceChanged.
-An earlier full UFS run failed at the cut before the reopen: the original
-path held the saved file, the stage name was gone, and Copy failed with
-"opening the staged recovery data". That file's inode matched the record, so
-only the device number can have differed. Clear fails the same way, and F9
-refuses to save while the record exists, so the record has to be removed by
-hand. In 34 UFS boots, 2 had the other number. The drivers now print the
-device number on every boot, keep it in `restart.json`, and stop a case
-whose number changed with a message that names it. ZFS reports a number
-derived from the dataset, which did not change.
+the test disk 54 on the first boot and 65 after the cut. Recovery on that
+boot reported the unchanged original of the CheckpointReady case as
+SourceChanged. In the 34 boots of those four runs, these 2 had the other
+number. An earlier full UFS run, before the guests printed the number,
+failed at the cut before the reopen: the original path held the saved file,
+the stage name was gone, and Copy failed with "opening the staged recovery
+data". The saved file is the stage's inode, so only the device number can
+have differed. Clear fails the same way, and F9 refuses to save while the
+record exists, so the record has to be removed by hand. The drivers now
+print the device number on every boot, keep it in `restart.json`, and stop a
+case whose number changed with a message that names it. ZFS reports a number
+derived from the dataset, which did not change in 18 local boots.
 
 These VM results apply to the stated configurations. They come from a QEMU
 kill, which loses the guest's memory but not writes already passed to the

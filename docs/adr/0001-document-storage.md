@@ -572,7 +572,7 @@ publication reported the reservation.
 The host fails a UFS case if a cut comes 27 seconds or more after the mount,
 and a ZFS case at 60 seconds; the syncer advances once a second, so 27
 seconds is below its shortest delay. The longest interval in the workflow
-runs was 0.1 seconds. Every boot has the same SMBIOS UUID and therefore the
+runs was 0.2 seconds. Every boot has the same SMBIOS UUID and therefore the
 same host ID, so the pool imports without `-f`. The guest runs under QEMU
 8.2.2 with KVM when the host offers it, and TCG otherwise; the fault model is
 the same.
@@ -593,7 +593,8 @@ when the stage name was already gone; Clear fails the same way, and F9
 refuses to save while the record exists
 ([evidence](../evidence/save-recovery-boundaries.md#restart-evidence)). The
 drivers print the device number on every boot and stop a case whose number
-changed. ZFS derives the number from the dataset. A record identity that
+changed; it did not change in the workflow runs. ZFS derives the number from
+the dataset. A record identity that
 survives renumbering is not implemented.
 
 Not yet measured: loss of a volatile device write cache (a host crash or
