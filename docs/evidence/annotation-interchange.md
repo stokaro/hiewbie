@@ -26,9 +26,9 @@ not establish physical-key timing or acceptance of every screen cell.
 | Follow and remove the range. | At 9, Alt+N then Enter cleared the three highlighted bytes in the measured run. | Alt+N moves to 4. In Names, Delete removes the selected range. | Follow lands at 4. Removing the range preserves that cursor and the file. |
 
 [Native cell tests](../../crates/hiewbie/src/terminal/annotation_view_tests.rs)
-exercise both sizes, four narrow resizes, and all four colors in Hex, Text
-and Decode. The [Chromium replay](../../scripts/web_smoke.mjs) compares
-five distinct computed palettes (ordinary plus four saved colors) on
+exercise both sizes, four narrow resizes, the four named colors and
+attribute 4Eh in Hex, Text and Decode. The [Chromium replay](../../scripts/web_smoke.mjs) compares
+six distinct computed palettes (ordinary, four named colors and attribute 4Fh) on
 single-byte instructions, then compares the bytes and modification time
 of the original file. The earlier browser Text view lost all four styles.
 Selection and search retain priority. See the [H22 decisions](../ux-deviations.md#h22-annotation-controls)
@@ -45,12 +45,14 @@ unchanged. Rows and columns are screen cells from zero.
 | Name AlphaMix and comment CommentOne at 4, cursor on screen row 1. | AlphaMix on row 5 and `; CommentOne` on row 6 from column 12, black on gray (70h), over the byte rows. Both disappear when the cursor leaves the byte and return with it. The same rows at 100×35. A comment alone takes the first row. | `h22_hex_prints_the_name_and_comment_over_the_rows_as_hiew_does` |
 | Repeat with the cursor on rows 7, 8 and 18 to 23 at 80×25. | From the cursor on row 18 the text starts four rows below it (22). From row 19 on it starts four rows above it (15 to 19), with or without a comment. Long text stops at column 77 at 80 columns. | `h22_hex_notes_move_above_the_cursor_near_the_last_row_and_stop_before_the_edge` |
 | Multiply, Right twice, Multiply, Alt+M. | A gray 58×21 surface from (11,2) with a dimmed shadow, frame from (13,3) to (66,21), `As Is` at the top and `Color: 70` at the bottom in attribute 70h. One header row of low digits and sixteen rows of CP437 characters. The function bar is blank. At 100×35 the frame is at (23,8) to (76,26). | `h22_alt_m_opens_the_measured_hiew_palette` |
-| Up, Down, Left, Right, Home, End, Space, Tab; Page Up. | Up and Down change the high digit, Left and Right the low digit, each wrapping (70h, 60h … 00h, F0h; 70h, 7Fh). Home, End, Space and Tab have no effect. Enter and Page Up apply and close. Reopening on the same block starts at the last attribute. | `h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors` |
+| Up, Down, Left, Right, Home, End, Space, Tab; Page Up. | Up and Down change the high digit, Left and Right the low digit, each wrapping (70h, 60h … 00h, F0h; 70h, 7Fh). Home, End, Space and Tab have no effect. Enter and Page Up apply and close. Reopening on the same block starts at the last attribute. | `h22_palette_arrows_wrap_each_half_and_enter_keeps_any_of_the_256_attributes` |
 
-HIEW applies all 256 attributes. A hiewbie sidecar stores four colors, and
-older readers reject unknown fields, so hiewbie applies only 1Eh, 30h, 1Ah
-and 1Dh, the attributes it draws for its yellow, cyan, green and magenta
-marks. Another attribute keeps the palette open with a notice.
+HIEW applies all 256 attributes, and so does hiewbie. A mark with an
+attribute other than 1Eh, 30h, 1Ah and 1Dh, the attributes hiewbie draws for
+its yellow, cyan, green and magenta marks, is saved in [sidecar version
+4](../annotations.md#sidecar-contract), which older hiewbie versions refuse
+without changing it. The PTY scenario saves attribute 4Fh and checks the
+version.
 
 ## Persistence and transfer
 

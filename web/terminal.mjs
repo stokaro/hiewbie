@@ -3694,7 +3694,7 @@ function showAnnotationList(data) {
         const labels = { file: "FO", virtual: "VA", slice: "SL" };
         rows.replaceChildren(...data.rows.map((row) => new Option(
             labels[row.domain] + " " + row.address + " · " + row.value.kind + " · "
-            + (row.owner ? "[" + row.owner + "] " : "") + row.value.value
+            + (row.owner ? "[" + row.owner + "] " : "") + annotationValueText(row.value)
             + (row.value.kind === "color" ? " · " + row.length + " bytes" : "")
             + (row.resolved ? "" : " · Unresolved"), row.id,
         )));
@@ -3745,12 +3745,27 @@ function showAnnotationList(data) {
     rows.focus();
 }
 
+function annotationValueText(value) {
+    return value.kind === "color" && typeof value.value === "number"
+        ? "color " + value.value.toString(16).toUpperCase().padStart(2, "0")
+        : value.value;
+}
+
 function showAnnotationEditor(kind, row, refresh = () => {}) {
     const color = kind === "color";
     const field = document.createElement(color ? "select" : "input");
     field.setAttribute("aria-label", color ? "Color" : kind === "name" ? "Name" : "Comment");
     if (color) {
-        field.replaceChildren(...["Yellow", "Cyan", "Green", "Magenta"].map((name) => new Option(name, name.toLowerCase())));
+        // Any console attribute, as HIEW's Alt+M palette offers; one of these
+        // needs sidecar version 4.
+        const attributes = document.createElement("optgroup");
+        attributes.label = "Console attribute";
+        attributes.replaceChildren(...Array.from({ length: 256 }, (_, value) => {
+            const hex = value.toString(16).toUpperCase().padStart(2, "0");
+            return new Option(hex, hex);
+        }));
+        field.replaceChildren(...["Yellow", "Cyan", "Green", "Magenta"].map((name) => new Option(name, name.toLowerCase())),
+            attributes);
     } else {
         field.type = "text";
         field.maxLength = 160;

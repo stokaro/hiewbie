@@ -3811,7 +3811,10 @@ try {
     const markTime = (await stat(markFixture)).mtimeMs;
     await selectFile("#file", markFixture);
     await mode("Hex");
-    const colors = ["yellow", "cyan", "green", "magenta"];
+    // The four named colors and a console attribute from the full palette.
+    const colors = ["yellow", "cyan", "green", "magenta", "4F"];
+    const colorClass = (name) => name === "plain" ? "plain"
+        : name === "4F" ? "annotation_attribute.fg-f.bg-4" : "annotation_" + name;
     for (const [index, color] of colors.entries()) {
         await goto(String(index + 1));
         await openNames();
@@ -3832,16 +3835,18 @@ try {
                 const {color, backgroundColor} = getComputedStyle(element);
                 return [color, backgroundColor];
             };
+            const colorClass = ${colorClass.toString()};
             return ["plain", ...${JSON.stringify(colors)}].map(name =>
-                style([...document.querySelectorAll("#viewport ." + (name === "plain" ? name : "annotation_" + name))]
+                style([...document.querySelectorAll("#viewport ." + colorClass(name))]
                     .find(element => element.textContent.trim())));
         })()`);
         assert(palette.every(pair => pair && pair[0] !== pair[1]), view + " " + JSON.stringify(palette));
-        assert.equal(new Set(palette.map(pair => pair.join("/"))).size, 5, view);
+        assert.equal(new Set(palette.map(pair => pair.join("/"))).size, 6, view);
+        assert.deepEqual(palette.at(-1), ["rgb(255, 255, 255)", "rgb(170, 0, 0)"], view);
     }
     assert.deepEqual(await readFile(markFixture), markInput);
     assert.equal((await stat(markFixture)).mtimeMs, markTime);
-    console.log("PASS: All four saved colors stay distinct from ordinary bytes in Hex, Decode and Text.");
+    console.log("PASS: The four named colors and a palette attribute stay distinct from ordinary bytes in Hex, Decode and Text.");
     const cryptInput = Buffer.from([0x00, 0x55, 0xAA, 0x15]);
     const cryptFixture = join(directory, "crypt.bin");
     await writeFile(cryptFixture, cryptInput);

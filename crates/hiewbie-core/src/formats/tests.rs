@@ -1645,7 +1645,7 @@ fn an_extension_gets_names_with_offsets_in_its_input_and_addresses() {
             .unwrap();
     }
     editor
-        .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+        .dispatch(Command::SetAnnotationColor(MarkColor::Cyan.into()))
         .unwrap();
     assert_eq!(
         editor.annotation_lines(whole(len)),

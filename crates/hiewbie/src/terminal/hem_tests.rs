@@ -540,7 +540,7 @@ fn names_and_colors_of_the_fixture_show_at_once_and_f4_keeps_them() {
     let colors: Vec<_> = (0x41..0x45)
         .map(|offset| ui.editor.annotation_color(at(offset)))
         .collect();
-    let cyan = Some(hiewbie_core::annotations::MarkColor::Cyan);
+    let cyan = Some(hiewbie_core::annotations::MarkColor::Cyan.into());
     assert_eq!(colors, [cyan, cyan, cyan, None]);
     let kept = (Color::Black, false);
     assert_eq!(cells(&mut ui), [kept, kept, kept, plain]);
@@ -1032,7 +1032,7 @@ fn kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views() {
     assert!(text.contains("(kept)"), "{text}");
     close_review(&mut ui);
     ui.editor.dispatch(Command::GotoFileTarget(at(0))).unwrap();
-    assert_eq!(ui.editor.annotation_color(at(0x3C)), yellow);
+    assert_eq!(ui.editor.annotation_color(at(0x3C)), yellow.map(Into::into));
     assert_eq!(hex_cell(&mut ui, row, 0x0B), (Color::Black, false));
     assert_eq!(hex_cell(&mut ui, row, 0x0C), (Color::LightYellow, false));
     assert!(ui.annotation_visit.dirty);

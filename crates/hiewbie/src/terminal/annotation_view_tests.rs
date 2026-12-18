@@ -1,5 +1,7 @@
 use super::*;
-use hiewbie_core::annotations::{AnnotationDialog, AnnotationValue, MarkColor, TextAnnotation};
+use hiewbie_core::annotations::{
+    AnnotationDialog, AnnotationValue, MarkColor, SavedColor, TextAnnotation,
+};
 
 #[test]
 fn h22_fields_and_list_keep_the_measured_columns_on_resize() {
@@ -89,8 +91,11 @@ fn all_kept_colors_distinguish_marked_bytes_in_every_native_view() {
         .enumerate()
         {
             app.dispatch(Command::Goto(FileOffset::new(index as u64 + 1)));
-            app.dispatch(Command::SetAnnotationColor(color));
+            app.dispatch(Command::SetAnnotationColor(color.into()));
         }
+        // A palette attribute sets both colors.
+        app.dispatch(Command::Goto(FileOffset::new(5)));
+        app.dispatch(Command::SetAnnotationColor(SavedColor::Attribute(0x4E)));
         app.dispatch(Command::Goto(FileOffset::new(0)));
         let marked = screen_cells(&mut app, 80, 25);
         for (fg, bg) in [
@@ -98,6 +103,7 @@ fn all_kept_colors_distinguish_marked_bytes_in_every_native_view() {
             (Color::Black, Color::Cyan),
             (Color::LightGreen, Color::Blue),
             (Color::LightMagenta, Color::Blue),
+            (Color::LightYellow, Color::Red),
         ] {
             let found = marked.content.iter().zip(&plain.content).any(|(m, p)| {
                 (p.fg, p.bg) == (Color::LightCyan, Color::Blue)
@@ -353,7 +359,7 @@ fn h22_alt_m_opens_the_measured_hiew_palette() {
 }
 
 #[test]
-fn h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors() {
+fn h22_palette_arrows_wrap_each_half_and_enter_keeps_any_of_the_256_attributes() {
     let source = b"0123456789ABCDEF".repeat(8);
     let mut app = ui(&source);
     app.dispatch(Command::Goto(FileOffset::new(4)));
@@ -365,7 +371,7 @@ fn h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors() {
     ] {
         key(&mut app, code);
     }
-    let block = app.editor.block_selection().unwrap();
+    assert!(app.editor.block_selection().is_some());
     alt(&mut app, KeyCode::Char('m'));
     let color = |app: &mut Ui<MemorySource>| {
         let text = screen(app, 80, 25);
@@ -406,30 +412,34 @@ fn h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors() {
     // F1 explains the keys and Escape returns to the palette.
     key(&mut app, KeyCode::F(1));
     let help = screen(&mut app, 80, 25);
-    assert!(help.contains("Sidecars keep 1E, 30, 1A and 1D"), "{help}");
+    assert!(
+        help.contains("1E 30 1A 1D also open in old hiewbie"),
+        "{help}"
+    );
     key(&mut app, KeyCode::Esc);
     assert_eq!(color(&mut app), "30");
-    // A color the sidecar cannot keep is refused and the palette stays.
+    // Any attribute applies, as in HIEW, and colors the block with it.
     key(&mut app, KeyCode::Right);
     key(&mut app, KeyCode::Enter);
-    let refused = screen(&mut app, 80, 25);
-    assert!(
-        refused.contains("Color 31 cannot be saved. Choose 1E, 30, 1A or 1D."),
-        "{refused}"
+    assert!(app.dialog.is_none());
+    let entries = app.editor.annotations().entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        entries[0].value,
+        AnnotationValue::Color(SavedColor::Attribute(0x31))
     );
-    assert!(matches!(
-        app.dialog,
-        Some(Dialog::Annotations(annotations::Panel::Color { .. }))
-    ));
-    assert!(app.editor.annotations().entries().is_empty());
-    assert_eq!(app.editor.block_selection(), Some(block));
-    assert!(!app.annotation_visit.dirty);
-    // Each storable attribute keeps its color. Page Up applies like Enter.
+    assert_eq!(entries[0].anchor.offset, 4);
+    assert_eq!(entries[0].anchor.length, 3);
+    assert_eq!(app.editor.block_selection(), None);
+    assert!(app.annotation_visit.dirty);
+    // The named attributes keep their names. Page Up applies like Enter.
     for (attribute, expected, apply) in [
-        (0x1E, MarkColor::Yellow, KeyCode::Enter),
-        (0x30, MarkColor::Cyan, KeyCode::Enter),
-        (0x1A, MarkColor::Green, KeyCode::Enter),
-        (0x1D, MarkColor::Magenta, KeyCode::PageUp),
+        (0x1E, SavedColor::Named(MarkColor::Yellow), KeyCode::Enter),
+        (0x30, SavedColor::Named(MarkColor::Cyan), KeyCode::Enter),
+        (0x1A, SavedColor::Named(MarkColor::Green), KeyCode::Enter),
+        (0x1D, SavedColor::Named(MarkColor::Magenta), KeyCode::PageUp),
+        (0x4F, SavedColor::Attribute(0x4F), KeyCode::PageUp),
+        (0x00, SavedColor::Attribute(0x00), KeyCode::Enter),
     ] {
         let mut app = ui(&source);
         app.dispatch(Command::Goto(FileOffset::new(4)));
@@ -440,7 +450,7 @@ fn h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors() {
         assert!(app.dialog.is_none());
         let entries = app.editor.annotations().entries();
         assert_eq!(entries.len(), 1);
-        assert!(matches!(entries[0].value, AnnotationValue::Color(color) if color == expected));
+        assert_eq!(entries[0].value, AnnotationValue::Color(expected));
         // The next palette starts at the last chosen color, as in HIEW.
         alt(&mut app, KeyCode::Char('m'));
         assert_eq!(color(&mut app), format!("{attribute:02X}"));

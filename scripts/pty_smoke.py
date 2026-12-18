@@ -1617,9 +1617,14 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.send(b"\x1bm", "Open the color palette", expect_output=b"Color: 70")
         session.send(LEFT * 6 + UP * 6, "Choose attribute 1A", expect_output=b"Color: 1A")
         session.send(b"\r", "Color the current byte green")
+        session.send(F5 + b"230\r", "Locate a byte for a palette attribute")
+        session.send(b"\x1bm", "Reopen the palette at the last color", expect_output=b"Color: 1A")
+        session.send(DOWN * 3 + RIGHT * 5, "Choose attribute 4F", expect_output=b"Color: 4F")
+        session.send(b"\r", "Color the byte white on red")
         session.send(f12, "Review names, comments, and ranges", expect_output=b"EntryAlpha")
         expect(session, "AuditNote", "Comment is missing from Names")
         expect(session, "Green", "Color mark is missing from Names")
+        expect(session, "Color 4F", "Attribute mark is missing from Names")
         session.send(F1, "Open Names Help", expect_output=b"[Names]")
         session.send(DOWN + b" ", "Opt into bookmark persistence through Help", expect_output=b"saved")
         session.send(ESC, "Close Names")
@@ -1628,6 +1633,11 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(ESC, "Exit the read-only editor", expect_exit=True)
         session.finish()
+        saved = json.loads(sidecar.read_text(encoding="utf-8"))
+        if saved["version"] != 4 or {"kind": "color", "value": 0x4F} not in [
+            entry["value"] for entry in saved["metadata"]["annotations"]
+        ]:
+            session.fail("The attribute mark did not save as sidecar version 4")
 
     with PtySession(binary, path, "restore a matching annotation revision") as session:
         session.settle(require_output=False, output_marker=(0, b"Quit"))

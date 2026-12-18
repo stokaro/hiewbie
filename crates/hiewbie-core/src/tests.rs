@@ -917,7 +917,7 @@ fn every_command() -> Vec<Command> {
             text: crate::annotations::AnnotationText::new("entry").unwrap(),
             id: None,
         },
-        Command::SetAnnotationColor(crate::annotations::MarkColor::Yellow),
+        Command::SetAnnotationColor(crate::annotations::MarkColor::Yellow.into()),
         Command::RemoveAnnotation(1),
         Command::RetargetAnnotation(1),
         Command::GotoAnnotation(1),
@@ -4454,9 +4454,12 @@ fn extension_marks_show_until_the_document_changes_and_leave_annotations_alone()
         .dispatch(Command::OpenAnnotations(AnnotationDialog::Color))
         .unwrap();
     editor
-        .dispatch(Command::SetAnnotationColor(MarkColor::Green))
+        .dispatch(Command::SetAnnotationColor(MarkColor::Green.into()))
         .unwrap();
-    assert_eq!(editor.annotation_color(offset(2)), Some(MarkColor::Green));
+    assert_eq!(
+        editor.annotation_color(offset(2)),
+        Some(MarkColor::Green.into())
+    );
     assert!(editor.extension_mark(offset(2)));
     assert_eq!(editor.annotations().entries().len(), 1);
 

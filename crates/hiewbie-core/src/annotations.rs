@@ -51,6 +51,70 @@ impl MarkColor {
     }
 }
 
+/// The color of a saved mark. Every sidecar version stores the four named
+/// colors. A console attribute, as HIEW's Alt+M palette chooses it (background
+/// in the high four bits, foreground in the low four), needs sidecar version 4.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum SavedColor {
+    Named(MarkColor),
+    Attribute(u8),
+}
+
+impl SavedColor {
+    /// The attributes that the views draw for the named colors on the Hex
+    /// background. These stay named, so older versions can still read them.
+    const NAMED: [(u8, MarkColor); 4] = [
+        (0x1E, MarkColor::Yellow),
+        (0x30, MarkColor::Cyan),
+        (0x1A, MarkColor::Green),
+        (0x1D, MarkColor::Magenta),
+    ];
+
+    /// A palette choice, kept as a named color where one draws the same.
+    #[must_use]
+    pub fn from_attribute(attribute: u8) -> Self {
+        Self::NAMED
+            .iter()
+            .find_map(|&(named, color)| (named == attribute).then_some(Self::Named(color)))
+            .unwrap_or(Self::Attribute(attribute))
+    }
+
+    /// The console attribute the palette shows for this color.
+    #[must_use]
+    pub fn attribute(self) -> u8 {
+        match self {
+            Self::Named(color) => Self::NAMED
+                .iter()
+                .find_map(|&(attribute, named)| (named == color).then_some(attribute))
+                .expect("every named color has an attribute"),
+            Self::Attribute(attribute) => attribute,
+        }
+    }
+
+    /// The same color in its stored form: an attribute that a named color
+    /// draws becomes that name.
+    #[must_use]
+    pub fn canonical(self) -> Self {
+        Self::from_attribute(self.attribute())
+    }
+
+    /// A short label for lists, such as `Cyan` or `Color 4F`.
+    #[must_use]
+    pub fn label(self) -> String {
+        match self {
+            Self::Named(color) => format!("{color:?}"),
+            Self::Attribute(attribute) => format!("Color {attribute:02X}"),
+        }
+    }
+}
+
+impl From<MarkColor> for SavedColor {
+    fn from(color: MarkColor) -> Self {
+        Self::Named(color)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TextAnnotation {
@@ -95,7 +159,7 @@ pub enum AnnotationDialog {
 pub enum AnnotationValue {
     Name(String),
     Comment(String),
-    Color(MarkColor),
+    Color(SavedColor),
 }
 
 impl AnnotationValue {
@@ -333,7 +397,7 @@ impl Annotations {
     }
 
     /// The color marks, the latest first.
-    pub(crate) fn colors(&self) -> impl Iterator<Item = (&AnnotationAnchor, MarkColor)> {
+    pub(crate) fn colors(&self) -> impl Iterator<Item = (&AnnotationAnchor, SavedColor)> {
         self.colors.iter().rev().filter_map(|&index| {
             let Annotation { anchor, value, .. } = &self.entries[index];
             match value {
@@ -341,6 +405,15 @@ impl Annotations {
                 AnnotationValue::Name(_) | AnnotationValue::Comment(_) => None,
             }
         })
+    }
+
+    /// Stores an attribute that a named color draws under that name.
+    pub(crate) fn canonicalize_colors(&mut self) {
+        for entry in &mut self.entries {
+            if let AnnotationValue::Color(color) = &mut entry.value {
+                *color = color.canonical();
+            }
+        }
     }
 
     pub fn validate(&self) -> bool {
@@ -918,7 +991,7 @@ mod tests {
         assert!(!outcome.changed());
         // A color can have an owner too, and a HEM module owns by its short name.
         let mut entries = Vec::from(annotations);
-        entries[0].value = AnnotationValue::Color(MarkColor::Cyan);
+        entries[0].value = AnnotationValue::Color(MarkColor::Cyan.into());
         assert!(Annotations::from(entries.clone()).validate());
         entries[0].owner = Some("map".into());
         assert!(Annotations::from(entries.clone()).validate());
@@ -957,13 +1030,13 @@ mod tests {
         };
         let mut annotations = Annotations::default();
         annotations.put(None, at(0, 1), text("a")).unwrap();
-        let cyan = AnnotationValue::Color(MarkColor::Cyan);
+        let cyan = AnnotationValue::Color(MarkColor::Cyan.into());
         annotations.put(None, at(4, 8), cyan).unwrap();
         annotations.put(None, at(9, 1), text("b")).unwrap();
-        let green = AnnotationValue::Color(MarkColor::Green);
+        let green = AnnotationValue::Color(MarkColor::Green.into());
         annotations.put(None, at(6, 2), green.clone()).unwrap();
         // The latest mark comes first, and another color replaces the same one.
-        let both = [(6, MarkColor::Green), (4, MarkColor::Cyan)];
+        let both = [(6, MarkColor::Green.into()), (4, MarkColor::Cyan.into())];
         assert_eq!(colors(&annotations), both);
         annotations.remove(1).unwrap();
         assert_eq!(colors(&annotations), both);
@@ -984,7 +1057,12 @@ mod tests {
         assert_eq!(colors(&annotations).len(), 2);
 
         // More marks than a view can look at are refused.
-        let mark = |offset| (at(offset, 1), AnnotationValue::Color(MarkColor::Cyan));
+        let mark = |offset| {
+            (
+                at(offset, 1),
+                AnnotationValue::Color(MarkColor::Cyan.into()),
+            )
+        };
         let mut full = Annotations::default();
         let marks = (0..MAX_COLOR_MARKS as u64).map(mark);
         full.put_all(marks).unwrap();

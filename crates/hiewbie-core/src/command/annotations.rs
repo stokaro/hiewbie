@@ -1,6 +1,6 @@
 use crate::annotations::{
     Annotation, AnnotationAnchor, AnnotationDomain, AnnotationValue, Annotations, KeptFindings,
-    MarkColor, TextAnnotation,
+    SavedColor, TextAnnotation,
 };
 use crate::document::DocumentRevision;
 use crate::formats::FileRange;
@@ -23,7 +23,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// The latest matching range takes precedence; block and cursor styling stay with the adapter.
-    pub fn annotation_color(&self, offset: FileOffset) -> Option<MarkColor> {
+    pub fn annotation_color(&self, offset: FileOffset) -> Option<SavedColor> {
         if self.is_editing() {
             return None;
         }
@@ -108,7 +108,7 @@ impl<S: ByteSource> Editor<S> {
                      color,
                  }| {
                     let value = match (label.is_empty(), color) {
-                        (true, Some(color)) => AnnotationValue::Color(color),
+                        (true, Some(color)) => AnnotationValue::Color(color.into()),
                         (true, None) => return None,
                         (false, _) if is_name => AnnotationValue::Name(label),
                         (false, _) => AnnotationValue::Comment(label),
@@ -209,10 +209,10 @@ impl<S: ByteSource> Editor<S> {
         self.annotations.put(id, anchor, value)
     }
 
-    pub(super) fn set_annotation_color(&mut self, color: MarkColor) -> Result<(), Error> {
+    pub(super) fn set_annotation_color(&mut self, color: SavedColor) -> Result<(), Error> {
         let anchor = self.annotation_anchor(AnnotationDomain::File, true)?;
         self.annotations
-            .put(None, anchor, AnnotationValue::Color(color))?;
+            .put(None, anchor, AnnotationValue::Color(color.canonical()))?;
         // Release only the completed selection that supplied the range.
         if self
             .block_selection()
@@ -259,7 +259,7 @@ impl<S: ByteSource> Editor<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::annotations::AnnotationText;
+    use crate::annotations::{AnnotationText, MarkColor};
     use crate::{
         BookmarkCommand, BookmarkMark, BookmarkViewport, Document, MemorySource, ViewMode,
     };
@@ -290,7 +290,7 @@ mod tests {
                 .dispatch(Command::Goto(FileOffset::new(offset)))
                 .unwrap();
             editor
-                .dispatch(Command::SetAnnotationColor(MarkColor::Green))
+                .dispatch(Command::SetAnnotationColor(MarkColor::Green.into()))
                 .unwrap();
         }
         let before = editor.annotations().clone();
@@ -304,7 +304,7 @@ mod tests {
         let cursor = editor.cursor();
         assert!(
             editor
-                .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+                .dispatch(Command::SetAnnotationColor(MarkColor::Cyan.into()))
                 .is_err()
         );
         assert_eq!(editor.block_selection(), Some(selection));
@@ -327,7 +327,7 @@ mod tests {
             }))
             .unwrap();
         editor
-            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan))
+            .dispatch(Command::SetAnnotationColor(MarkColor::Cyan.into()))
             .unwrap();
         editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
         editor.set_bookmark_persistence(true);
@@ -354,7 +354,7 @@ mod tests {
         assert!(editor.annotation_range(2).is_some());
         assert_eq!(
             editor.annotation_color(FileOffset::new(2)),
-            Some(MarkColor::Cyan)
+            Some(MarkColor::Cyan.into())
         );
         assert_eq!(editor.bookmark_marks()[0], BookmarkMark::Current);
 

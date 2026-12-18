@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use hiewbie::file::{FileSource, annotations as storage};
 use hiewbie_core::annotations::{
     Annotation, AnnotationDialog, AnnotationDomain, AnnotationText, AnnotationValue,
-    MAX_ANNOTATION_TEXT, MarkColor, TextAnnotation,
+    MAX_ANNOTATION_TEXT, MarkColor, SavedColor, TextAnnotation,
 };
 use hiewbie_core::{ByteSource, Command, Editor, FileOffset};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -431,14 +431,8 @@ impl<S: ByteSource> Ui<S> {
                     (KeyCode::Right, KeyModifiers::NONE) => *attribute = high | ((low + 1) & 0x0F),
                     // HIEW 8.63 also applies the palette on Page Up.
                     (KeyCode::Enter | KeyCode::PageUp, KeyModifiers::NONE) => {
-                        let Some(color) = stored_color(*attribute) else {
-                            self.notice(format!(
-                                "Color {attribute:02X} cannot be saved. Choose 1E, 30, 1A or 1D."
-                            ));
-                            self.dialog = Some(Dialog::Annotations(panel));
-                            return UiAction::Continue;
-                        };
                         let chosen = *attribute;
+                        let color = SavedColor::from_attribute(chosen);
                         match self.dispatch_checked(Command::SetAnnotationColor(color)) {
                             Ok(_) => {
                                 self.mark_attribute = chosen;
@@ -583,7 +577,7 @@ impl<S: ByteSource> Ui<S> {
                             format!("{}{}", owner_prefix(entry), escaped_text(text)),
                         ),
                         AnnotationValue::Color(color) => {
-                            ("", format!("{color:?}  length {:X}", anchor.length))
+                            ("", format!("{}  length {:X}", color.label(), anchor.length))
                         }
                     };
                     let stale = if self.editor.annotation_range(entry.id).is_none() {
@@ -802,21 +796,6 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
-/// The console attributes of the four colors that a sidecar keeps, as the
-/// views draw them on the Hex background. HIEW 8.63 offers all 256.
-const STORED_ATTRIBUTES: [(u8, MarkColor); 4] = [
-    (0x1E, MarkColor::Yellow),
-    (0x30, MarkColor::Cyan),
-    (0x1A, MarkColor::Green),
-    (0x1D, MarkColor::Magenta),
-];
-
-fn stored_color(attribute: u8) -> Option<MarkColor> {
-    STORED_ATTRIBUTES
-        .iter()
-        .find_map(|&(stored, color)| (stored == attribute).then_some(color))
-}
-
 /// The name and comment of the byte under the cursor, and the label of a
 /// visible extension mark there.
 #[derive(Default)]
@@ -860,8 +839,10 @@ pub(super) fn byte_mark_style<S: ByteSource>(
 ) -> Style {
     match editor.annotation_color(position) {
         // Light cyan is also the normal byte foreground in all three views.
-        Some(MarkColor::Cyan) => HEADER,
-        Some(color) => mark_style(style, color),
+        Some(SavedColor::Named(MarkColor::Cyan)) => HEADER,
+        Some(SavedColor::Named(color)) => mark_style(style, color),
+        // A palette attribute sets both colors, as HIEW draws it.
+        Some(SavedColor::Attribute(attribute)) => dos_style(attribute),
         None if editor.extension_mark(position) => {
             let color = editor.extension_color(position);
             color

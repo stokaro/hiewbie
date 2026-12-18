@@ -1527,7 +1527,7 @@ const MARK_COLOR: &[Entry] = &[
         "Enter / PgUp",
         "Color the completed block or the current byte",
     ),
-    key("", "Sidecars keep 1E, 30, 1A and 1D"),
+    key("", "1E 30 1A 1D also open in old hiewbie"),
     key("Escape", "Close the palette and keep the block"),
 ];
 

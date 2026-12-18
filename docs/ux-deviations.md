@@ -72,7 +72,12 @@ the cursor. The text stops two cells before the right edge and disappears when
 the cursor leaves the byte. A name or comment that an extension owns keeps its
 `[owner]` prefix, as in Names. The label of a temporary extension mark has no
 HIEW counterpart and stays on the status line, so it never covers byte rows.
-Text and Decode keep the status line. The regressions are
+Text and Decode keep the status line. **Accepted by the owner on
+2026-12-18:** the `[owner]` prefix before an extension's name or comment in
+the Hex overlay, and the temporary mark label on the status line in every
+view. Both apply only to entries and marks that come from an extension; the
+user's own names and comments print exactly as HIEW prints them. The
+regressions are
 [`h22_hex_prints_the_name_and_comment_over_the_rows_as_hiew_does`](../crates/hiewbie/src/terminal/annotation_view_tests.rs),
 [`h22_hex_notes_move_above_the_cursor_near_the_last_row_and_stop_before_the_edge`](../crates/hiewbie/src/terminal/annotation_view_tests.rs)
 and [`findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded`](../crates/hiewbie/src/terminal/extensions_tests.rs).
@@ -82,7 +87,7 @@ and [`findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded`](../cra
 **Approved by the owner on 2026-12-18.** With no completed block, Alt+M had
 no visible effect in the measured reference. Hiewbie opens the palette for
 the current byte, so a single byte can be marked directly. The regression is
-[`h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors`](../crates/hiewbie/src/terminal/annotation_view_tests.rs).
+[`h22_palette_arrows_wrap_each_half_and_enter_keeps_any_of_the_256_attributes`](../crates/hiewbie/src/terminal/annotation_view_tests.rs).
 
 ### H22-04
 
@@ -95,13 +100,16 @@ drawn in attribute XX. It starts at 70h, then at the last chosen attribute.
 Up and Down change the background, Left and Right the foreground, each wrapping
 within its four bits. Enter or Page Up applies, Esc cancels and keeps the block, and the
 function bar is blank. The digit shortcuts are gone.
-The sidecar stores four colors and older readers reject unknown fields, so a
-new field for any attribute would break them. Enter therefore keeps only the
-attributes that hiewbie already draws for those colors: 1Eh yellow, 30h cyan,
-1Ah green and 1Dh magenta. Any other attribute leaves the palette open with a
-notice naming the four, where HIEW would apply it. The regressions are
+Enter applies any of the 256 attributes, as HIEW does. The owner decided on
+2026-12-18 to store them all and accepted that hiewbie versions before
+[sidecar version 4](annotations.md#sidecar-contract) do not read a file with
+such a mark. Attributes 1Eh, 30h, 1Ah and 1Dh keep the yellow, cyan, green
+and magenta names, so a file with only those colors is still written in the
+older version. The regressions are
 [`h22_alt_m_opens_the_measured_hiew_palette`](../crates/hiewbie/src/terminal/annotation_view_tests.rs),
-[`h22_palette_arrows_wrap_each_half_and_enter_keeps_only_storable_colors`](../crates/hiewbie/src/terminal/annotation_view_tests.rs)
+[`h22_palette_arrows_wrap_each_half_and_enter_keeps_any_of_the_256_attributes`](../crates/hiewbie/src/terminal/annotation_view_tests.rs)
+the sidecar version tests in
+[`sidecar.rs`](../crates/hiewbie-core/src/annotations/sidecar.rs)
 and the `revision_bound_annotations` scenario in the [PTY suite](../scripts/pty_smoke.py).
 
 ### H22-05
@@ -141,7 +149,11 @@ length centered, as in ` 6 [A01 minlen=4] `. Hiewbie keeps its summary row
 with type, scope, minimum, page, count and paging state, the length and
 encoding columns for multiple profiles, and ` Strings ` as the top title,
 where HIEW shows the filter mask. The first string therefore starts one row
-lower and 25 cells further right than in HIEW. The regression is
+lower and 25 cells further right than in HIEW. **Accepted by the owner on
+2026-12-18:** the ` Strings ` top title in place of the filter mask, and the
+first string on the row after the summary. This covers the Alt+F6 list at
+every terminal size; the frame, the bottom status and the other rows follow
+HIEW as described above. The regression is
 [`h22_strings_list_takes_the_hiew_frame_and_bottom_status_and_keeps_the_summary`](../crates/hiewbie/src/terminal/strings_tests.rs).
 
 ### H22-08
