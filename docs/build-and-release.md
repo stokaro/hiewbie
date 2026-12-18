@@ -960,7 +960,8 @@ notices, license and lockfile.
   input must be the executable of the matching native package, and each fat
   slice must match the slice digest recorded at signing.
   `universal-apple-darwin/<triple>.json` must be the `runtime.json` of a passing
-  universal replay on the selected minimum macOS for this archive.
+  universal replay on the selected minimum macOS for this archive, and its
+  `helper_sha256` must be the digest of the archive's portable HEM helper.
 - The browser archive must be a `release-candidate` build of the commit whose
   notice inventory is satisfied. `browser-current.json` and
   `browser-minimum.json` must be passing qualification reports for these exact

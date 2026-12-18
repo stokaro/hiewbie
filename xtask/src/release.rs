@@ -492,6 +492,7 @@ struct UniversalRuntime {
     class: String,
     macos_version: String,
     sha256: String,
+    helper_sha256: String,
     archive_sha256: String,
     help_version_capabilities_pty: String,
     minimum_runtime_tested: bool,
@@ -588,6 +589,17 @@ fn verify_universal(
             )
             .into());
         }
+        let helper = target
+            .build
+            .helpers
+            .first()
+            .ok_or_else(|| format!("universal input {triple} names no HEM helper"))?;
+        let helper_digest = sha256(
+            &files
+                .get(&helper.file)
+                .ok_or_else(|| format!("package {name} lacks {}", helper.file))?
+                .bytes,
+        );
         let path = request
             .evidence
             .join(UNIVERSAL)
@@ -612,6 +624,11 @@ fn verify_universal(
         {
             return Err(
                 format!("universal evidence for {triple} describes another archive").into(),
+            );
+        }
+        if runtime.helper_sha256 != helper_digest {
+            return Err(
+                format!("universal evidence for {triple} replayed another HEM helper").into(),
             );
         }
         let floor = target
