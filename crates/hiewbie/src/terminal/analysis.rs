@@ -2,8 +2,8 @@
 
 use hiewbie_core::FileLayoutSnapshot;
 use hiewbie_core::formats::{
-    BinaryFormat, DosHeader, Endian, Executable, FileRange, NeHeader, NeSelfLoader, NetWareHeader,
-    StructureKind, StructureRecord, StructureRef,
+    BinaryFormat, DosHeader, DosStub, Endian, Executable, FileRange, NeHeader, NeSelfLoader,
+    NetWareHeader, StructureKind, StructureRecord, StructureRef,
 };
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::instructions::{ArmRevision, CpuProfile};
@@ -567,7 +567,7 @@ fn pe_summary_bindings(image: &Executable, read_only: bool) -> [Binding<Analysis
                 "The image declares no imports",
             ),
         Binding::new(8, "OldHdr", Page(DosStubHeader))
-            .documented("Inspect the checked DOS stub header")
+            .documented("Inspect the DOS stub header")
             .disabled_if(
                 image.dos_stub.is_none(),
                 "No valid DOS stub header is available",
@@ -925,8 +925,41 @@ fn netware_bindings(module: &NetWareHeader, read_only: bool) -> [Binding<Analysi
     ]
 }
 
+/// The file bytes that the DOS panel's jumps reach.
+#[derive(Clone, Copy)]
+struct DosTargets {
+    overlay: Option<FileOffset>,
+    load: Option<FileOffset>,
+    entry: Option<FileOffset>,
+    newer_header: Option<FileOffset>,
+}
+
+impl DosTargets {
+    fn checked(dos: DosHeader) -> Self {
+        Self {
+            overlay: dos.overlay.map(|range| range.offset),
+            load: (dos.load.len != 0).then_some(dos.load.offset),
+            entry: dos.entry_file_offset(),
+            newer_header: dos.newer_header,
+        }
+    }
+
+    /// HIEW 8.63 derives a stub's targets from its stored words; hiewbie
+    /// offers each one that lies within the image's bytes.
+    fn stub(image: &Executable, stub: DosStub) -> Self {
+        let len = image.slice.len;
+        Self {
+            overlay: stub.file_offset(stub.image_size(), len),
+            load: stub.file_offset(stub.load_offset(), len),
+            entry: stub.file_offset(stub.entry_offset(), len),
+            newer_header: super::dos_header::offers_new_exe(image, stub)
+                .then_some(stub.newer_header),
+        }
+    }
+}
+
 fn dos_bindings(
-    dos: DosHeader,
+    dos: DosTargets,
     image: FileOffset,
     stub: bool,
     selected: usize,
@@ -938,8 +971,7 @@ fn dos_bindings(
         header_jump(
             2,
             "GoOvr",
-            dos.overlay
-                .map(|range| Command::GotoFileTarget(range.offset)),
+            dos.overlay.map(Command::GotoFileTarget),
             "Go to the overlay",
             "Moved to DOS overlay bytes",
             "No file-backed DOS overlay",
@@ -952,7 +984,7 @@ fn dos_bindings(
         header_jump(
             4,
             "Image",
-            (dos.load.len != 0).then_some(Command::GotoFileTarget(dos.load.offset)),
+            dos.load.map(Command::GotoFileTarget),
             "Go to the load module",
             "Moved to DOS load module bytes",
             "No file-backed DOS load module",
@@ -961,7 +993,7 @@ fn dos_bindings(
             header_jump(
                 5,
                 "Entry",
-                dos.entry_file_offset().map(Command::GotoFileTarget),
+                dos.entry.map(Command::GotoFileTarget),
                 "Follow the DOS entry point",
                 "Moved to the file-backed DOS entry",
                 "No file-backed DOS entry",
@@ -1736,10 +1768,10 @@ impl<S: ByteSource> Ui<S> {
             ));
         }
         if page == AnalysisPage::DosStubHeader {
-            return image.dos_stub.map(|dos| {
+            return image.dos_stub.map(|stub| {
                 use_bindings(
                     &dos_bindings(
-                        dos,
+                        DosTargets::stub(image, stub),
                         image.slice.offset,
                         true,
                         0,
@@ -1933,7 +1965,7 @@ impl<S: ByteSource> Ui<S> {
             };
             use_bindings(
                 &dos_bindings(
-                    dos,
+                    DosTargets::checked(dos),
                     offset,
                     false,
                     selected,
@@ -3543,18 +3575,19 @@ impl<S: ByteSource> Ui<S> {
                     return;
                 }
                 AnalysisPage::Regions => {
-                    let edit = dialog
-                        .pe_edit
-                        .as_ref()
-                        .and_then(pe_edit::PeEdit::sections)
-                        .filter(|edit| edit.table.is_changed());
+                    let sections = dialog.pe_edit.as_ref().and_then(pe_edit::PeEdit::sections);
+                    // HIEW 8.63 drops the label once F8 deletes a row, until ObjTbl closes.
+                    let offset_out = pe_header::current_section(image, self.editor.cursor())
+                        .is_none()
+                        && !sections.is_some_and(pe_edit::SectionEdit::deleted);
+                    let edit = sections.filter(|edit| edit.table.is_changed());
                     let text = |index| edit.and_then(|edit| edit.row_text(index));
                     pe_header::render_sections(
                         frame,
                         area,
                         image,
                         dialog.selected,
-                        self.editor.cursor(),
+                        offset_out,
                         edit.map(|edit| {
                             (edit.table.len(), &text as &dyn Fn(usize) -> Option<String>)
                         }),
@@ -3654,11 +3687,15 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(image) = self.editor.executable() {
-            let dos = match dialog.page {
-                AnalysisPage::Overview => image.dos,
-                AnalysisPage::DosStubHeader => image.dos_stub,
-                _ => None,
-            };
+            if dialog.page == AnalysisPage::DosStubHeader
+                && let Some(stub) = image.dos_stub
+            {
+                super::dos_header::render_stub(frame, area, image, stub);
+                return;
+            }
+            let dos = (dialog.page == AnalysisPage::Overview)
+                .then_some(image.dos)
+                .flatten();
             if let Some(dos) = dos {
                 let overlay = (dialog.page == AnalysisPage::Overview)
                     .then(|| dialog.selected.checked_sub(1))

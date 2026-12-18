@@ -641,8 +641,9 @@ stored bytes and closes both panels. R follows the exact record. Escape
 returns to the summary. F2 expands the program, application, and additional
 flags. F7 lists checked imported module names and returns to the header on
 Enter or Escape. F8 OldHdr opens a checked DOS stub when present. Its load,
-overlay, entry, and new-header jumps use the DOS stub's file ranges while
-Hex and Decode retain the NE interpretation. F9 lists named entries with
+overlay, entry, and new-header jumps follow the offsets that the stored DOS
+words name, when those lie in the file, while Hex and Decode retain the NE
+interpretation. F9 lists named entries with
 resident or nonresident origin. Hex shows file offsets and Decode shows
 packed NE addresses. Sorts and case-insensitive masks keep the selected
 record when it remains visible. Enter follows a checked file-backed entry in

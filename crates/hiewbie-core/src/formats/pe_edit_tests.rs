@@ -2,7 +2,7 @@ use super::pe_edit::{PeFieldKind, SectionTableError, header_fields};
 use crate::{Command, Document, Editor, Error, FileOffset, MemorySource};
 
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]
-mod fixture;
+pub(super) mod fixture;
 
 fn editor(bytes: Vec<u8>, read_only: bool) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), read_only);

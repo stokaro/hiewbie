@@ -12,7 +12,7 @@ use std::{
 use crate::{ByteSource, Document, Error, FileOffset};
 
 pub(crate) use dos::com_image;
-pub use dos::{DosAddress, DosHeader, DosOverlay};
+pub use dos::{DosAddress, DosHeader, DosOverlay, DosStub};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};
 pub use netware::{NetWareHeader, NetWareVersion};
 pub(crate) use pe::Directory as PeDirectory;
@@ -511,7 +511,7 @@ pub struct Executable {
     /// NES container and qualified bank mapping, without a flat VA region map.
     pub nes: Option<nes::Cartridge>,
     pub dos: Option<DosHeader>,
-    pub dos_stub: Option<DosHeader>,
+    pub dos_stub: Option<DosStub>,
     dos_overlays: Vec<DosOverlay>,
     dos_relocation_targets: Vec<FileOffset>,
     pub ne: Option<NeHeader>,

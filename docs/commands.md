@@ -2005,10 +2005,14 @@ name uses the file offset domain.
 F8/Ctrl+O opens executable metadata. In the PE summary, F4 GoHdr follows the
 PE signature, F5 Entry follows the entry point, and F6 ObjTbl opens the section
 table on the section containing the cursor. When no checked section contains
-the byte, the first row is selected and the footer reads `Offset out`.
+the byte, the first row is selected and the footer reads `Offset out`; F8
+Delete removes that label until ObjTbl closes, as in HIEW.
 Enter follows the selected section's file bytes. In Hex, these jumps put
 the target on the first row. F8 OldHdr replaces the summary with the DOS stub
-header when DOS could load the stub; F8 NewHdr returns, and Escape closes it.
+header, also when DOS could not load the stub. The panel lists the stored
+words and computes the overlay length and entry offset from them in 32 bits;
+GoOvr, Image and Entry stay gray when that offset lies past the end of the
+file. F8 NewHdr returns, and Escape closes it.
 Escape returns one level at a time. F1 opens contextual Help, H opens numeric
 header fields and Alt+F9 toggles the timestamp between local time and UTC when
 the host supplies a local offset. The summary labels the explicit UTC mode
@@ -2258,8 +2262,9 @@ from the table returns to the summary. Ctrl+F2 follows the on-disk segment
 table directly. F7 ModRef lists imported modules in reference-table order.
 Enter or Escape returns to the NE header. F8 OldHdr opens the checked DOS
 stub header. F8 NewHdr returns to NE, while Escape closes the header view.
-F2 GoOvr, F4 Image, F5 Entry, F6 NewExe, and F10 GoHdr jump to checked file
-positions from the DOS view. F9 Export lists named entries. F2 sorts by
+F2 GoOvr, F4 Image, F5 Entry, F6 NewExe, and F10 GoHdr jump to the file
+positions that the stored DOS words name, when those lie in the file. F9
+Export lists named entries. F2 sorts by
 ordinal, F3 by file offset, and F4 by name. Sorting preserves the selected
 record. F9 in the list edits the case-insensitive `*` and `?` mask. Escape
 cancels the filter or returns from the list to the NE header. Enter follows

@@ -1,6 +1,7 @@
 //! Native DOS summary over the checked executable metadata.
 
-use hiewbie_core::formats::{DosHeader, Executable};
+use hiewbie_core::FileOffset;
+use hiewbie_core::formats::{DosHeader, DosStub, Executable};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -10,7 +11,46 @@ use super::escaped_text;
 use super::render::{PANEL, dialog_surface_with_dimmed_shadow};
 
 const WIDTH: u16 = 48;
-const HEIGHT: u16 = 18;
+/// The rows that the surface adds around its content.
+const CHROME: u16 = 4;
+
+/// HIEW 8.63's DOS panel for the stub before a newer header, read from the
+/// stored words whether or not DOS could load the stub.
+pub(super) fn render_stub(frame: &mut Frame<'_>, area: Rect, image: &Executable, stub: DosStub) {
+    let word = |index: usize| format!("{:04X}", stub.words[index]);
+    let rows = [
+        ("Signature", word(0)),
+        ("Bytes on last page", word(1)),
+        ("Pages in file", word(2)),
+        ("Relocations count", word(3)),
+        ("Paragraphs in header", word(4)),
+        ("Minimum memory", word(5)),
+        ("Maximum memory", word(6)),
+        ("SS:SP setting", stub.stack().to_string()),
+        ("Checksum", word(9)),
+        ("CS:IP setting", stub.entry().to_string()),
+        ("Relocations table address", word(12)),
+        ("Overlay number", word(13)),
+        (
+            "Overlay length",
+            format!("{:08X}", stub.overlay_length(image.slice.len)),
+        ),
+    ];
+    // HIEW 8.63 lists the newer header's offset under NE and PE images, not under LE or LX.
+    let new_exe = (offers_new_exe(image, stub)
+        && (image.ne.is_some() || super::pe_header::is_pe(image)))
+    .then(|| ("NewExe offset", format!("{:08X}", stub.newer_header.get())));
+    let entry = ("Entry point", format!("{:08X}", stub.entry_offset()));
+    let rows: Vec<_> = rows.into_iter().chain(new_exe).chain([entry]).collect();
+    render_panel(frame, area, image, stub.start, rows, 0);
+}
+
+/// Whether the stub panel offers the newer header. HIEW 8.63 drops the
+/// NewExe row and F6 for a PE stub whose relocation table address lies inside
+/// the 40h-byte header; NE, LE and LX stubs keep them, as before.
+pub(super) fn offers_new_exe(image: &Executable, stub: DosStub) -> bool {
+    !super::pe_header::is_pe(image) || stub.declares_newer_header()
+}
 
 pub(super) fn render_summary(
     frame: &mut Frame<'_>,
@@ -64,31 +104,35 @@ pub(super) fn render_summary(
             format!("{:08X}", dos.overlay.map_or(0, |range| range.len)),
         ),
     ];
-    let stub = image.dos_stub.is_some();
-    // HIEW 8.63 lists the newer header's offset under NE and PE images, not under LE or LX.
-    let show_new_exe_offset = stub && (image.ne.is_some() || super::pe_header::is_pe(image));
-    let diagnostics = if stub || overlay.is_some() || image.notes.is_empty() {
+    let diagnostics = if overlay.is_some() || image.notes.is_empty() {
         0
     } else {
         4
     };
+    let rows = fields.into_iter().chain([("Entry point", entry)]).collect();
+    render_panel(frame, area, image, start, rows, diagnostics);
+}
+
+/// Draw the labeled rows, then up to `diagnostics` rows of the image notes.
+fn render_panel(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    start: FileOffset,
+    rows: Vec<(&str, String)>,
+    diagnostics: u16,
+) {
     let title = Line::from(format!(" at {:08X} ", start.get())).centered();
     let content = dialog_surface_with_dimmed_shadow(
         frame,
         area,
         WIDTH,
-        HEIGHT + diagnostics + u16::from(show_new_exe_offset),
+        rows.len() as u16 + CHROME + diagnostics,
         title,
         PANEL,
     );
-    let new_header = dos
-        .newer_header
-        .filter(|_| show_new_exe_offset)
-        .map(|offset| ("NewExe offset", format!("{:08X}", offset.get())));
-    let lines: Vec<_> = fields
+    let lines: Vec<_> = rows
         .into_iter()
-        .chain(new_header)
-        .chain([("Entry point", entry)])
         .map(|(label, value)| Line::raw(format!(" {label:<28}{value:>12} ")))
         .collect();
     let field_rows = lines.len() as u16;

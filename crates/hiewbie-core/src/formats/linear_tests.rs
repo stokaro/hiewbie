@@ -46,8 +46,8 @@ fn linear_decode_switches_width_at_the_checked_new_header() {
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         editor.refresh_analysis();
         let stub = editor.executable().unwrap().dos_stub.unwrap();
-        assert_eq!(stub.load.end().unwrap(), offset(0x100));
-        assert_eq!(stub.newer_header, Some(offset(fixture::HEADER)));
+        assert_eq!(stub.image_size(), 0x100);
+        assert_eq!(stub.newer_header, offset(fixture::HEADER));
 
         for at in [0, 0x40, 0x100, 0x110, fixture::HEADER - 1] {
             editor.dispatch(Command::Goto(offset(at))).unwrap();
@@ -425,10 +425,10 @@ fn mz_chains_to_le_and_lx_and_loads_only_the_checked_pages() {
         assert_eq!(image.format, format);
         assert!(image.dos.is_none());
         let stub = image.dos_stub.unwrap();
-        assert_eq!(stub.load.offset, offset(0x40));
-        assert_eq!(stub.load.len, fixture::HEADER as u64 - 0x40);
-        assert_eq!(stub.entry_file_offset(), Some(offset(0x40)));
-        assert_eq!(stub.newer_header, Some(offset(fixture::HEADER)));
+        assert_eq!(stub.load_offset(), 0x40);
+        assert_eq!(stub.image_size() as usize, fixture::HEADER);
+        assert_eq!(stub.entry_offset(), 0x40);
+        assert_eq!(stub.newer_header, offset(fixture::HEADER));
         assert!(image.fields.iter().any(|field| {
             field.name == "DOS.e_ip" && field.range.offset == offset(0x14) && field.range.len == 2
         }));

@@ -10,6 +10,8 @@ use fixtures::{
     BRANCH, COM_SAMPLE, ENTRY, LOAD, OVERLAY, WORD, far_jump_mz, far_slot_mz, mz, put16, put32,
 };
 
+use super::pe_edit_tests::fixture as pe_images;
+
 fn offset(n: usize) -> FileOffset {
     FileOffset::new(n as u64)
 }
@@ -1061,4 +1063,69 @@ fn rejected_pe_chain_leaves_budget_for_the_dos_relocation_records() {
             .any(|note| { note.contains("PE header rejected") && note.contains("read bytes") })
     );
     assert_eq!(reader.read_bytes, MAX_FORMAT_READ_BYTES - 18);
+}
+
+#[test]
+fn pe_stubs_keep_their_stored_words_whether_or_not_dos_could_load_them() {
+    // HIEW 8.63 follows e_lfanew to the PE signature for each of these
+    // headers and reads OldHdr from the stored words in 32 bits.
+    for (words, loadable, size, overlay, entry) in [
+        (&[][..], false, 0, 0xa00, 0),
+        (&[(2, 0x90), (8, 4)][..], false, 0xffff_fe90, 0xb70, 0x40),
+        (&[(2, 0x90), (4, 1), (8, 1)][..], false, 0x90, 0x970, 0x10),
+        (&[(2, 0x90), (4, 1), (8, 2)][..], true, 0x90, 0x970, 0x20),
+        (
+            &[(2, 0x90), (4, 1), (8, 0x40)][..],
+            false,
+            0x90,
+            0x970,
+            0x400,
+        ),
+        (
+            &[(2, 0x90), (4, 1), (8, 4), (6, 1), (24, 0x3c)][..],
+            true,
+            0x90,
+            0x970,
+            0x40,
+        ),
+        (
+            &[
+                (2, 0xffff),
+                (4, 0xffff),
+                (8, 0xffff),
+                (20, 0xffff),
+                (22, 0xffff),
+            ][..],
+            false,
+            0x200_fbff,
+            0xfdff_0e01,
+            0x20_ffdf,
+        ),
+    ] {
+        let mut bytes = pe_images::image(32, 0x14c);
+        for &(at, value) in words {
+            put16(&mut bytes, at, value);
+        }
+        let image = inspect_bytes(bytes).unwrap();
+        assert_eq!(image.format, BinaryFormat::Pe32, "{words:?}");
+        let stub = image.dos_stub.unwrap();
+        assert_eq!(stub.start, offset(0));
+        assert_eq!(stub.newer_header, offset(pe_images::PE));
+        assert_eq!(
+            stub.words[2],
+            words.iter().find(|(at, _)| *at == 4).map_or(0, |w| w.1)
+        );
+        assert_eq!(stub.image_size(), size, "{words:?}");
+        assert_eq!(stub.overlay_length(image.slice.len), overlay, "{words:?}");
+        assert_eq!(stub.entry_offset(), entry, "{words:?}");
+        assert_eq!(stub.declares_newer_header(), !words.contains(&(24, 0x3c)));
+        let in_file = |relative| stub.file_offset(relative, image.slice.len);
+        assert_eq!(
+            in_file(entry),
+            (entry < 0xa00).then(|| offset(entry as usize))
+        );
+        // Only a stub that DOS could load lists its words as header fields.
+        let fields = image.fields.iter().any(|field| field.name == "DOS.e_ip");
+        assert_eq!(fields, loadable, "{words:?}");
+    }
 }

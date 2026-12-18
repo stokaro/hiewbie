@@ -407,12 +407,14 @@ pub(super) fn current_section(image: &Executable, cursor: FileOffset) -> Option<
 /// The row count and row text of a changed ObjTbl working copy.
 pub(super) type WorkingRows<'a> = (usize, &'a dyn Fn(usize) -> Option<String>);
 
+/// Draw ObjTbl. `offset_out` names the bottom frame when the cursor lies in
+/// no section; HIEW 8.63 drops that label after F8 Delete.
 pub(super) fn render_sections(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
     selected: usize,
-    cursor: FileOffset,
+    offset_out: bool,
     working: Option<WorkingRows<'_>>,
 ) {
     use ratatui::layout::Margin;
@@ -435,10 +437,10 @@ pub(super) fn render_sections(
         area,
         popup(below_title, 67, 16),
         Line::from("═Number  Name   VirtSize   RVA    PhysSize  Offset    Flag"),
-        if current_section(image, cursor).is_some() {
-            Line::default()
-        } else {
+        if offset_out {
             Line::from("═ Offset out ")
+        } else {
+            Line::default()
         },
     )
     .inner(Margin::new(1, 0));

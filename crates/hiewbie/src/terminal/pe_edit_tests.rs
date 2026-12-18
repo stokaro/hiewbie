@@ -904,6 +904,50 @@ fn section_table_update_stages_and_returns_to_the_summary() {
 }
 
 #[test]
+fn objtbl_drops_offset_out_after_delete_like_hiew() {
+    // HIEW 8.63 names ObjTbl's bottom frame `Offset out` when the cursor
+    // lies in no section. F8 Delete removes the label until the table
+    // closes; Add, Clear, moves and the cursor keys keep it.
+    let labeled = format!("╚═ Offset out {}╝", "═".repeat(48));
+    let plain = format!("╚{}╝", "═".repeat(61));
+    for (width, height, x, y) in [(80, 25, 8, 19), (100, 35, 18, 24)] {
+        let bottom = |ui: &mut Ui<MemorySource>| {
+            let cells = screen_cells(ui, width, height);
+            assert_eq!(cells_attributes(&cells, x, y, 63), [0x30; 63]);
+            cells_text(&cells, x, y, 63)
+        };
+        let image = fixture::image(32, 0x14c);
+        let mut ui = ui(&image);
+        press(&mut ui, &[KeyCode::F(8), KeyCode::F(6)]);
+        assert_eq!(bottom(&mut ui), labeled, "{width}");
+        press(&mut ui, &[KeyCode::Down, KeyCode::F(7), KeyCode::F(4)]);
+        press(&mut ui, &[KeyCode::F(11), KeyCode::F(12)]);
+        assert_eq!(bottom(&mut ui), labeled, "{width}");
+        press(&mut ui, &[KeyCode::Home, KeyCode::Down, KeyCode::F(8)]);
+        assert_eq!(bottom(&mut ui), plain, "{width}");
+        press(&mut ui, &[KeyCode::Up, KeyCode::Down, KeyCode::F(4)]);
+        assert_eq!(bottom(&mut ui), plain, "{width}");
+        // Leaving without the changes and opening ObjTbl again shows it.
+        key(&mut ui, KeyCode::Esc);
+        type_text(&mut ui, "n");
+        key(&mut ui, KeyCode::F(6));
+        assert_eq!(bottom(&mut ui), labeled, "{width}");
+        assert_eq!(bytes(&mut ui), image);
+
+        // With the cursor in .data no label shows, before or after Delete.
+        let mut ui = super::ui(&image);
+        ui.editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(0x600)))
+            .unwrap();
+        press(&mut ui, &[KeyCode::F(8), KeyCode::F(6)]);
+        assert_eq!(bottom(&mut ui), plain, "{width}");
+        key(&mut ui, KeyCode::F(8));
+        assert_eq!(bottom(&mut ui), plain, "{width}");
+        assert_eq!(bytes(&mut ui), image);
+    }
+}
+
+#[test]
 fn escape_asks_before_leaving_a_changed_table() {
     for (answer, staged) in [('y', true), ('n', false)] {
         let image = fixture::image(32, 0x14c);
@@ -1101,5 +1145,179 @@ fn finish_checksum(ui: &mut Ui<MemorySource>) {
     if ui.checksum_scanning() {
         let result = pe_checksum::calculate(&mut ui.editor, |_| Ok(None), |_, _| Ok(())).unwrap();
         ui.complete_checksum(result);
+    }
+}
+
+#[test]
+fn old_header_reads_any_pe_stub_like_hiew() {
+    // HIEW 8.63 F8 F8 on stubs that DOS could load or not: the panel shows
+    // the stored words, the overlay length and entry offset in 32 bits, and
+    // the NewExe row only for a relocation table address of 0 or from 40h.
+    // Hiewbie offers each jump whose target lies in the file; HIEW moves to
+    // the end of the file instead (H21-18).
+    let (on, off) = (true, false);
+    for (name, words, overlay, entry, new_exe, jumps) in [
+        (
+            "zero",
+            &[][..],
+            "00000A00",
+            "00000000",
+            on,
+            [on, on, on, on],
+        ),
+        (
+            "p0h4",
+            &[(2, 0x90), (8, 4)][..],
+            "00000B70",
+            "00000040",
+            on,
+            [off, on, on, on],
+        ),
+        (
+            "tail",
+            &[(2, 0x200), (4, 1), (8, 4)],
+            "00000800",
+            "00000040",
+            on,
+            [on; 4],
+        ),
+        (
+            "hdr",
+            &[(2, 0x90), (4, 1), (8, 0x40)],
+            "00000970",
+            "00000400",
+            on,
+            [on; 4],
+        ),
+        (
+            "cs",
+            &[(2, 0x90), (4, 1), (8, 4), (20, 0x10), (22, 0xfff0)],
+            "00000970",
+            "000FFF50",
+            on,
+            [on, on, off, on],
+        ),
+        (
+            "cpmax",
+            &[(2, 0xffff), (4, 0xffff), (8, 4)],
+            "FDFF0E01",
+            "00000040",
+            on,
+            [off, on, on, on],
+        ),
+        (
+            "rel3c",
+            &[(2, 0x90), (4, 1), (6, 1), (8, 4), (24, 0x3c)],
+            "00000970",
+            "00000040",
+            off,
+            [on, on, on, off],
+        ),
+        (
+            "wrap",
+            &[(2, 0x90), (4, 1), (8, 0xffff), (20, 0xffff), (22, 0xffff)],
+            "00000970",
+            "0020FFDF",
+            on,
+            [on, off, off, on],
+        ),
+    ] {
+        let mut image = fixture::image(32, 0x14c);
+        for &(offset, value) in words {
+            image[offset..offset + 2].copy_from_slice(&u16::to_le_bytes(value));
+        }
+        let mut ui = ui(&image);
+        key(&mut ui, KeyCode::F(8));
+        assert_eq!(
+            footer(&mut ui, 80, 25)[7],
+            ("OldHdr".to_owned(), on),
+            "{name}"
+        );
+        key(&mut ui, KeyCode::F(8));
+        assert_eq!(
+            analysis_page(&ui),
+            Some(AnalysisPage::DosStubHeader),
+            "{name}"
+        );
+        for (width, height, x, top) in [(80, 25, 18, 4), (100, 35, 28, 9)] {
+            let top = top + u16::from(!new_exe);
+            let cells = screen_cells(&mut ui, width, height);
+            let row = |y| cells_text(&cells, x, y, 44);
+            let pages = u16::from_le_bytes([image[4], image[5]]);
+            let entry_row = top + 14 + u16::from(new_exe);
+            let expected = [
+                (top, format!("╔{:═^42}╗", " at 00000000 ")),
+                (
+                    top + 3,
+                    format!("║ Pages in file{:>27} ║", format!("{pages:04X}")),
+                ),
+                (
+                    top + 13,
+                    format!("║ Overlay length                  {overlay} ║"),
+                ),
+                (
+                    entry_row,
+                    format!("║ Entry point                     {entry} ║"),
+                ),
+                (entry_row + 1, format!("╚{}╝", "═".repeat(42))),
+            ];
+            for (y, text) in expected {
+                assert_eq!(row(y), text, "{name} {width}x{height}");
+            }
+            let new_exe_row = "║ NewExe offset                   00000080 ║";
+            assert_eq!(row(top + 14) == new_exe_row, new_exe, "{name}");
+            for y in top..=entry_row + 1 {
+                assert_eq!(
+                    cells_attributes(&cells, x, y, 44),
+                    [0x70; 44],
+                    "{name} row {y}"
+                );
+            }
+        }
+        let [overlay_jump, image_jump, entry_jump, new_exe_jump] = jumps;
+        assert_eq!(
+            footer(&mut ui, 80, 25),
+            slots(&[
+                ("Help", on),
+                ("GoOvr", overlay_jump),
+                ("Edit", off),
+                ("Image", image_jump),
+                ("Entry", entry_jump),
+                ("NewExe", new_exe_jump),
+                ("", off),
+                ("NewHdr", on),
+                ("", off),
+                ("GoHdr", on),
+            ]),
+            "{name}"
+        );
+        assert_unchanged(&mut ui, &image);
+    }
+}
+
+#[test]
+fn old_header_jumps_follow_the_stored_words() {
+    // HIEW 8.63 moves to the overlay, load module, entry and PE header that
+    // the stored words name, whether or not DOS could load the stub.
+    for (words, slot, target) in [
+        (&[][..], 2, 0),
+        (&[][..], 6, 0x80),
+        (&[(2, 0x200), (4, 1), (8, 4)][..], 2, 0x200),
+        (&[(2, 0x90), (8, 4)][..], 5, 0x40),
+        (&[(2, 0x90), (4, 1), (8, 0x40)][..], 4, 0x400),
+        (&[(2, 0x90), (4, 1), (8, 4), (20, 0x100)][..], 5, 0x140),
+    ] {
+        let mut image = fixture::image(32, 0x14c);
+        for &(offset, value) in words {
+            image[offset..offset + 2].copy_from_slice(&u16::to_le_bytes(value));
+        }
+        let mut ui = ui(&image);
+        ui.editor
+            .dispatch(Command::GotoFileTarget(FileOffset::new(0x300)))
+            .unwrap();
+        press(&mut ui, &[KeyCode::F(8), KeyCode::F(8), KeyCode::F(slot)]);
+        assert!(ui.dialog.is_none(), "{words:?} F{slot}");
+        assert_eq!(ui.editor.cursor().get(), target, "{words:?} F{slot}");
+        assert_eq!(bytes(&mut ui), image);
     }
 }
