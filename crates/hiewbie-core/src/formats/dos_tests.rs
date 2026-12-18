@@ -10,8 +10,7 @@ use fixtures::{
     BRANCH, COM_SAMPLE, ENTRY, LOAD, OVERLAY, WORD, far_jump_mz, far_slot_mz, mz, put16, put32,
 };
 
-#[path = "../../../../tests/fixtures/pe_header_edits.rs"]
-mod pe_images;
+use super::pe_edit_tests::fixture as pe_images;
 
 fn offset(n: usize) -> FileOffset {
     FileOffset::new(n as u64)
