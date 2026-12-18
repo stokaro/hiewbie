@@ -321,8 +321,7 @@
       "Import and Export caption state"
     ],
     "remaining": [
-      "HIEW enables summary F2 Flags and F3 Edit and ObjTbl F2 to F8 editing actions; hiewbie shows them inactive because it does not implement them.",
-      "HIEW enables F8 OldHdr for these stubs; hiewbie shows it only for a stub that DOS could load."
+      "HIEW enables summary F2 Flags and F3 Edit and ObjTbl F2 to F8 editing actions; hiewbie shows them inactive because it does not implement them."
     ],
     "not_measured": [
       "Import with only bound, address-table or delay-load directories"
@@ -588,8 +587,7 @@
       "matched_after_fix": "Summary and ObjTbl cells at 80x25 and 100x35, except the footer slots listed below",
       "remaining": [
         "The startup alert (H21-09) and the decoders (H21-10, H21-11)",
-        "Summary F2 Flags, F3 Edit and ObjTbl F2 to F8 were inactive in hiewbie; see pe_edit",
-        "Summary F8 OldHdr is inactive in hiewbie for these stubs"
+        "Summary F2 Flags, F3 Edit and ObjTbl F2 to F8 were inactive in hiewbie; see pe_edit"
       ]
     },
     "decode_edit_footer": "Outside the held layer, HIEW enables F4 Byte, F5 Word and F6 Dword in Decode edit; hiewbie offers its integer editors only in Hex edit and shows them inactive.",
@@ -794,6 +792,42 @@
           "question": "Expand the header",
           "y": "Writes the file grown by 200h at once: SizeOfHeaders 600h, raw offsets of the three sections +200h, 17 rows",
           "n": "Closes the question; the table keeps 16 rows"
+        },
+        "offset_out": {
+          "verified_on": "2026-12-18",
+          "sizes": [
+            "80x25",
+            "100x35"
+          ],
+          "bottom_border_xy": {
+            "80x25": [
+              8,
+              19
+            ],
+            "100x35": [
+              18,
+              24
+            ]
+          },
+          "bottom_border_cells": 63,
+          "attribute": "30",
+          "with_label": "╚═ Offset out ═…═╝",
+          "without_label": "╚═…═╝",
+          "shown_when": "ObjTbl opens with the cursor in no section's stored bytes, such as offset 0",
+          "not_shown_when": "The cursor lies in a section's stored bytes; 600h selects .data and 410h selects .text",
+          "after_f8_delete": "The label disappears on the first, a middle or the last row and stays away until ObjTbl closes: after Up, Down, F4 Add, a second Delete, and in the Save changes to disk ? question after Escape",
+          "kept_by": [
+            "F4 Add",
+            "F7 Clear",
+            "F11 and F12 moves",
+            "F5 RVA and F6 Offset shifts",
+            "F2 Flags",
+            "F3 Edit after its field editor closes"
+          ],
+          "reopened_after_escape_n": "F6 shows the label again",
+          "cursor_in_a_section": "No label before or after Delete, whichever row is deleted",
+          "selection_after_delete": "The same row number, or the new last row",
+          "candidate_after_fix": "Same cells; objtbl_drops_offset_out_after_delete_like_hiew"
         }
       },
       "candidate_differences": [
@@ -803,10 +837,252 @@
         "H21-15"
       ],
       "remaining": [
-        "After F8 Delete, HIEW drops the Offset out label of the ObjTbl frame; hiewbie keeps it",
         "Add on a full table whose header area cannot grow was not measured",
         "Whether expansion moves certificate or debug data offsets was not measured",
         "Help in the header list and ObjTbl lists the function keys first in hiewbie"
+      ]
+    },
+    "pe_dos_stub": {
+      "verified_on": "2026-12-18",
+      "reference_probe": "scripts/hiew_reference_probe.ps1 through scripts/run_conpty.ps1 with KbdFlush Off, one fresh copy of the fixture per run",
+      "fixtures": "sections-32.exe from tests/fixtures/pe_header_edits.rs, 0A00h bytes, with the listed DOS header words (hex byte offset: hex value) replaced",
+      "stub_words": {
+        "zero": {},
+        "p0h4": {
+          "2": "90",
+          "8": "4"
+        },
+        "p1h4": {
+          "2": "90",
+          "4": "1",
+          "8": "4",
+          "16": "B8",
+          "24": "40"
+        },
+        "p3h4": {
+          "2": "90",
+          "4": "3",
+          "8": "4",
+          "16": "B8",
+          "24": "40"
+        },
+        "tail": {
+          "2": "200",
+          "4": "1",
+          "8": "4"
+        },
+        "hdr": {
+          "2": "90",
+          "4": "1",
+          "8": "40"
+        },
+        "p1h0": {
+          "2": "90",
+          "4": "1"
+        },
+        "big": {
+          "2": "90",
+          "4": "10",
+          "8": "4"
+        },
+        "ip": {
+          "2": "90",
+          "4": "1",
+          "8": "4",
+          "20": "100"
+        },
+        "cs": {
+          "2": "90",
+          "4": "1",
+          "8": "4",
+          "20": "10",
+          "22": "FFF0"
+        },
+        "para": {
+          "2": "90",
+          "4": "1",
+          "8": "FFFF"
+        },
+        "crlc": {
+          "2": "90",
+          "4": "1",
+          "6": "30",
+          "8": "4",
+          "24": "40"
+        },
+        "all": {
+          "2": "123",
+          "4": "2",
+          "6": "1",
+          "8": "4",
+          "10": "10",
+          "12": "FFFF",
+          "14": "12",
+          "16": "34",
+          "18": "BEEF",
+          "20": "56",
+          "22": "78",
+          "24": "40",
+          "26": "7"
+        },
+        "h1": {
+          "2": "90",
+          "4": "1",
+          "8": "1"
+        },
+        "h2": {
+          "2": "90",
+          "4": "1",
+          "8": "2"
+        },
+        "h3": {
+          "2": "90",
+          "4": "1",
+          "8": "3"
+        },
+        "rel3c": {
+          "2": "90",
+          "4": "1",
+          "6": "1",
+          "8": "4",
+          "24": "3C"
+        },
+        "wrap": {
+          "2": "90",
+          "4": "1",
+          "8": "FFFF",
+          "20": "FFFF",
+          "22": "FFFF"
+        },
+        "cpmax": {
+          "2": "FFFF",
+          "4": "FFFF",
+          "8": "4"
+        },
+        "lfarlc_3C": {
+          "2": "90",
+          "4": "1",
+          "8": "4",
+          "24": "3C"
+        },
+        "lfarlc_1C": {
+          "2": "90",
+          "4": "1",
+          "8": "4",
+          "24": "1C"
+        },
+        "lfarlc_1C_one_relocation": {
+          "2": "90",
+          "4": "1",
+          "6": "1",
+          "8": "4",
+          "24": "1C"
+        },
+        "lfarlc_1": {
+          "2": "90",
+          "4": "1",
+          "8": "4",
+          "24": "1"
+        },
+        "lfarlc_FFFF": {
+          "2": "90",
+          "4": "1",
+          "8": "4",
+          "24": "FFFF"
+        },
+        "lfarlc_3F": {
+          "2": "90",
+          "4": "1",
+          "8": "4",
+          "24": "3F"
+        }
+      },
+      "actions": "F8,F8 at 80x25 on every variant; zero and p0h4 also at 100x35; F2, F3, F4, F5, F6 and F10 in the panel on zero and p0h4; F2 on big; F5 on cs",
+      "format": "HIEW opens every variant as PE, including a header of 1, 2, 3, 40h or FFFFh paragraphs and a relocation table at 3Ch",
+      "summary_f8_oldhdr": "Active (30) on every variant",
+      "panel": {
+        "frame_xy_with_new_exe_row": {
+          "80x25": [
+            18,
+            4
+          ],
+          "100x35": [
+            28,
+            9
+          ]
+        },
+        "frame_xy_without_new_exe_row": {
+          "80x25": [
+            18,
+            5
+          ]
+        },
+        "frame_cells": 44,
+        "rows_with_new_exe_row": 15,
+        "attribute": "70",
+        "words": "Stored values in hex; SS:SP and CS:IP as segment:offset",
+        "overlay_length": "File length minus the declared image size, in 32 bits. The image size is e_cp × 200h when e_cblp is 0, otherwise (e_cp − 1) × 200h + e_cblp, also in 32 bits; e_cblp of 200h or more is used as stored",
+        "overlay_length_measured": {
+          "zero": "00000A00",
+          "p0h4": "00000B70",
+          "tail": "00000800",
+          "big": "FFFFEB70",
+          "cpmax": "FDFF0E01",
+          "all": "000006DD",
+          "p1h4": "00000970",
+          "p3h4": "00000570"
+        },
+        "entry_point": "e_cparhdr × 10h + CS × 10h + IP, without a 20-bit wrap",
+        "entry_point_measured": {
+          "zero": "00000000",
+          "p0h4": "00000040",
+          "hdr": "00000400",
+          "ip": "00000140",
+          "cs": "000FFF50",
+          "para": "000FFFF0",
+          "wrap": "0020FFDF",
+          "all": "00000816"
+        },
+        "new_exe_row": "Shown, and F6 NewExe active, when e_lfarlc is 0 or at least 40h; for 1, 1Ch, 3Ch and 3Fh the row is absent, the frame is one row shorter and lower, and F6 is inactive (37), with or without relocations"
+      },
+      "footer_80x25": {
+        "captions": [
+          "Help",
+          "GoOvr",
+          "Edit",
+          "Image",
+          "Entry",
+          "NewExe",
+          "",
+          "NewHdr",
+          "",
+          "GoHdr"
+        ],
+        "inactive": "Slots 7 and 9 (37), and F6 under the NewExe rule; every other slot is active (30) on every variant"
+      },
+      "keys": {
+        "F2 GoOvr": "Moves to the declared image end; zero moves to 0, and p0h4 and big, whose end lies past the file, move to the end of the file at 00000A00",
+        "F4 Image": "Moves to e_cparhdr × 10h: 0 on zero, 40h on p0h4",
+        "F5 Entry": "Moves to the entry offset: 40h on p0h4; on cs, 000FFF50 lies past the file and HIEW moves to the end of the file",
+        "F6 NewExe": "Moves to the PE signature at 80h",
+        "F10 GoHdr": "Moves to 0",
+        "F3 Edit": "Opens a 70-cell list of 15 fields from 00000000 Signature to 0000003C NewExe offset in write mode"
+      },
+      "candidate_comparison": "Native TestBackend cells and attributes for Hex, the summary and OldHdr on all 25 variants at 80x25, rows 1 to 24 (row 0 names the program): 143,802 of 144,000 cells match. The 198 others are OldHdr footer captions: F3 Edit on every variant, and GoOvr, Image or Entry where the target lies past the end of the file",
+      "candidate_differences": [
+        "H21-18"
+      ],
+      "regressions": [
+        "old_header_reads_any_pe_stub_like_hiew",
+        "old_header_jumps_follow_the_stored_words",
+        "pe_stubs_keep_their_stored_words_whether_or_not_dos_could_load_them"
+      ],
+      "remaining": [
+        "F3 Edit in the stub panel opens HIEW's DOS field editor; hiewbie keeps it inactive"
+      ],
+      "not_measured": [
+        "NE, LE and LX stubs that DOS could not load",
+        "The NewExe rule under NE, LE and LX"
       ]
     }
   }

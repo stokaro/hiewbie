@@ -1294,6 +1294,29 @@ question. HIEW ends with exit code 1 and leaves the file unchanged. The
 candidate closes the question and returns to the changed table, so no work
 is lost.
 
+## PE DOS stub jumps
+
+[#889](https://github.com/stokaro/hiewbie/issues/889) compared F8 F8 on 25
+DOS stubs written into `sections-32.exe` from
+[`pe_header_edits.rs`](../tests/fixtures/pe_header_edits.rs) at 80×25, with
+the panel also at 100×35. The panels, the summary and the Hex view match; the
+[paired measurements](evidence/hiew-8.63-windows-screen-differences.json)
+and `old_header_reads_any_pe_stub_like_hiew` in the
+[cell tests](../crates/hiewbie/src/terminal/pe_edit_tests.rs) keep them.
+
+### H21-18
+
+**Pending.** Set `e_cblp` to 90h, `e_cp` to 0 and `e_cparhdr` to 4 in
+`sections-32.exe`, a 0A00h-byte file, press F8 F8 and then F2 GoOvr. Both
+programs show `Overlay length 00000B70`, because the declared image size
+wraps below zero in 32 bits. HIEW keeps GoOvr active and moves to the end of
+the file: the first Hex row reads `00000A00:` with no bytes. It does the same
+for F4 Image and F5 Entry when the load module or the entry lies past the end,
+for example CS:IP `FFF0:0010` with entry `000FFF50`. Hiewbie grays these keys
+in that case and keeps the panel open with `No file-backed DOS overlay`, `load
+module` or `entry`, because its cursor always stays on a stored byte. A jump
+whose target lies in the file behaves the same in both programs.
+
 ## H05 native file replacement
 
 The [Hex edit replay](reference/hiew-8.63.md#incomplete-hex-bytes) on

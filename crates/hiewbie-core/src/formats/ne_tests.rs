@@ -607,9 +607,9 @@ fn header_and_segment_records_link_exact_backing_bytes() {
     let header = image.ne.unwrap();
     assert!(image.dos.is_none());
     let stub = image.dos_stub.unwrap();
-    assert_eq!(stub.load, range(0x40, 0x40));
-    assert_eq!(stub.entry_file_offset(), Some(offset(0x40)));
-    assert_eq!(stub.newer_header, Some(offset(HEADER)));
+    assert_eq!((stub.load_offset(), stub.image_size()), (0x40, 0x80));
+    assert_eq!(stub.entry_offset(), 0x40);
+    assert_eq!(stub.newer_header, offset(HEADER));
     assert_eq!(
         image
             .fields

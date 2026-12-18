@@ -8834,16 +8834,16 @@ fn pe_old_header_replaces_the_summary_with_the_dos_stub() {
     assert!(!view.editor.document().is_dirty());
     assert_eq!(bytes(&mut view), fixture);
 
-    // A stub that DOS could not load leaves OldHdr unavailable.
-    let mut plain = ui(&pe_fixture());
-    key(&mut plain, KeyCode::F(8));
-    key(&mut plain, KeyCode::F(8));
-    let output = screen(&mut plain, 80, 25);
-    assert!(output.contains("Count of sections"), "{output}");
-    assert!(
-        output.contains("No valid DOS stub header is available"),
-        "{output}"
-    );
+    // HIEW 8.63 also opens a stub that DOS could not load.
+    let plain = pe_fixture();
+    let mut view = ui(&plain);
+    key(&mut view, KeyCode::F(8));
+    key(&mut view, KeyCode::F(8));
+    let output = screen(&mut view, 80, 25);
+    assert!(!output.contains("Count of sections"), "{output}");
+    let length = format!(" Overlay length                  {:08X} ", plain.len());
+    assert!(output.contains(&length), "{output}");
+    assert_eq!(bytes(&mut view), plain);
 }
 
 #[test]

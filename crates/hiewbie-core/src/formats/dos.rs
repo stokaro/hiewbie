@@ -111,6 +111,94 @@ impl DosHeader {
     }
 }
 
+/// A DOS stub before a newer executable header, as stored. HIEW 8.63 opens
+/// OldHdr from these words for a PE image even when DOS could not load the
+/// stub, and derives the overlay length and entry offset from them in 32 bits.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DosStub {
+    /// The 14 words from `e_magic` to `e_ovno`.
+    pub words: [u16; 14],
+    /// The stub's first byte in the file.
+    pub start: FileOffset,
+    pub newer_header: FileOffset,
+}
+
+impl DosStub {
+    fn new(bytes: &[u8; 28], start: FileOffset, newer_header: FileOffset) -> Self {
+        Self {
+            words: std::array::from_fn(|index| u16_at(bytes, index * 2, Endian::Little)),
+            start,
+            newer_header,
+        }
+    }
+
+    #[must_use]
+    pub const fn entry(self) -> DosAddress {
+        DosAddress {
+            segment: self.words[11],
+            offset: self.words[10],
+        }
+    }
+
+    #[must_use]
+    pub const fn stack(self) -> DosAddress {
+        DosAddress {
+            segment: self.words[7],
+            offset: self.words[8],
+        }
+    }
+
+    /// Whether the relocation table address is zero or past the 40h-byte
+    /// header. HIEW 8.63 lists and follows a PE header from the stub only then.
+    #[must_use]
+    pub const fn declares_newer_header(self) -> bool {
+        let table = self.words[12] as u64;
+        table == 0 || table >= EXTENDED_HEADER_SIZE
+    }
+
+    /// The image size that the page counts declare: whole pages, or the
+    /// last page's bytes after the others. HIEW keeps the low 32 bits, so a
+    /// zero page count with a nonzero last page wraps below zero.
+    #[must_use]
+    pub const fn image_size(self) -> u32 {
+        let pages = (self.words[2] as u32) * 512;
+        match self.words[1] {
+            0 => pages,
+            last => pages.wrapping_sub(512).wrapping_add(last as u32),
+        }
+    }
+
+    /// The load module's offset from the stub, after the header paragraphs.
+    #[must_use]
+    pub const fn load_offset(self) -> u32 {
+        (self.words[4] as u32) * 16
+    }
+
+    /// The entry's offset from the stub: the load module plus CS:IP.
+    #[must_use]
+    pub const fn entry_offset(self) -> u32 {
+        // At most 0FFFF0h + 0FFFF0h + 0FFFFh, so the sum stays below 2^32.
+        self.load_offset() + (self.words[11] as u32) * 16 + self.words[10] as u32
+    }
+
+    /// The bytes from the declared image end to the end of `len` stub-relative
+    /// bytes, in HIEW's 32 bits: a declared image past the end wraps.
+    #[must_use]
+    pub const fn overlay_length(self, len: u64) -> u32 {
+        (len as u32).wrapping_sub(self.image_size())
+    }
+
+    /// The file byte `relative` bytes after the stub's start, if `len` holds it.
+    #[must_use]
+    pub fn file_offset(self, relative: u32, len: u64) -> Option<FileOffset> {
+        let relative = u64::from(relative);
+        (relative < len)
+            .then(|| self.start.get().checked_add(relative))
+            .flatten()
+            .map(FileOffset::new)
+    }
+}
+
 /// A contiguous, separately validated DOS header in the root image's overlay.
 /// Its load range supports file navigation without changing the root mapping.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -120,6 +208,7 @@ pub struct DosOverlay {
     pub(super) fields: std::ops::Range<usize>,
 }
 
+#[derive(Clone, Copy)]
 enum NewHeader {
     None,
     Invalid(u64),
@@ -139,7 +228,13 @@ pub(super) fn parse<S: ByteSource>(
     let relocations = usize::from(word(6));
     let table = u64::from(word(24));
     let header_bytes = paragraphs * 16;
-    let new_header = find_new_header(reader, header_bytes, table, relocations)?;
+    let strict = find_new_header(reader, header_bytes, table, relocations)?;
+    let new_header = match strict {
+        NewHeader::None | NewHeader::Invalid(_) => {
+            loose_pe_header(reader)?.map_or(strict, NewHeader::Pe)
+        }
+        _ => strict,
+    };
     let layout = dos_file_ranges(reader, 0, &bytes);
     // Keep room for the checked DOS relocation table if the newer parser
     // consumes the remaining read budget and then rejects the chain.
@@ -170,6 +265,11 @@ pub(super) fn parse<S: ByteSource>(
         _ => None,
     };
     reader.read_bytes -= reserve;
+    // A PE header that only the loose rule found must parse; otherwise the
+    // DOS words keep their own reading below.
+    let loose = matches!(strict, NewHeader::None | NewHeader::Invalid(_));
+    let interpreted = interpreted
+        .filter(|(_, _, parsed)| !loose || matches!(parsed, Ok(_) | Err(FormatError::Document(_))));
     if let Some((offset, width, parsed)) = interpreted {
         return match parsed {
             Ok(mut result) => {
@@ -178,22 +278,27 @@ pub(super) fn parse<S: ByteSource>(
                     new_header,
                     NewHeader::Pe(_) | NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_)
                 ) {
+                    let pe = matches!(new_header, NewHeader::Pe(_));
+                    let stub = |reader: &Reader<'_, S>| {
+                        let newer = reader.range(offset, width)?.offset;
+                        Ok::<_, FormatError>(DosStub::new(&bytes, reader.slice.offset, newer))
+                    };
                     if let Ok(layout) = layout {
                         // Older DOS tools can round the stub's size past the active header.
                         let stub_end =
                             layout.load.offset.get() - reader.slice.offset.get() + layout.load.len;
                         // PE headers already map the stub as load-backed bytes.
-                        if !matches!(new_header, NewHeader::Pe(_)) {
+                        if !pe {
                             result
                                 .file_inventory
                                 .claim_independent(reader.range(0, stub_end.min(offset)));
                         }
-                        result.dos_stub = Some(DosHeader {
-                            newer_header: Some(reader.range(offset, width)?.offset),
-                            ..header(&bytes, &layout)
-                        });
+                        result.dos_stub = Some(stub(reader)?);
                         read_fields(reader, &mut result, &bytes)?;
-                    } else if !matches!(new_header, NewHeader::Pe(_)) {
+                    } else if pe {
+                        // HIEW 8.63 opens OldHdr on a PE stub that DOS could not load.
+                        result.dos_stub = Some(stub(reader)?);
+                    } else {
                         result.file_inventory.incomplete = true;
                     }
                 }
@@ -234,7 +339,7 @@ pub(super) fn parse<S: ByteSource>(
     }
 
     let mut result = parse_dos(reader, generation, &bytes, layout?, table, relocations)?;
-    match new_header {
+    match strict {
         NewHeader::None => {}
         NewHeader::Invalid(offset) => {
             reader.field(&mut result, "DOS.e_lfanew", offset, NEW_POINTER, 4)?;
@@ -279,6 +384,25 @@ fn find_new_header<S: ByteSource>(
         b"LX" => NewHeader::Lx(offset),
         _ => NewHeader::Invalid(offset),
     })
+}
+
+/// HIEW 8.63 follows the pointer at 3Ch to a PE signature whatever the DOS
+/// words declare: a short header, a relocation table over the pointer, or
+/// header paragraphs past it.
+fn loose_pe_header<S: ByteSource>(reader: &mut Reader<'_, S>) -> Result<Option<u64>, FormatError> {
+    if reader.slice.len < EXTENDED_HEADER_SIZE {
+        return Ok(None);
+    }
+    let pointer = reader.read::<4>(NEW_POINTER)?;
+    let offset = u64::from(u32_at(&pointer, 0, Endian::Little));
+    let signed = offset >= EXTENDED_HEADER_SIZE
+        && reader
+            .slice
+            .len
+            .checked_sub(offset)
+            .is_some_and(|rest| rest >= 4)
+        && reader.read::<4>(offset)? == *b"PE\0\0";
+    Ok(signed.then_some(offset))
 }
 
 struct DosFileRanges {

@@ -954,6 +954,8 @@ pub(super) struct SectionEdit {
     sub: Option<SectionDialog>,
     /// An action changed the table, even if later actions restored it.
     touched: bool,
+    /// F8 removed a row; HIEW 8.63 then shows no `Offset out` label.
+    deleted: bool,
 }
 
 pub(super) struct ShiftInput {
@@ -982,6 +984,11 @@ impl SectionEdit {
     /// action has changed the table.
     pub(super) fn is_touched(&self) -> bool {
         self.touched || self.table.is_changed()
+    }
+
+    /// Whether F8 has removed a row since ObjTbl opened.
+    pub(super) const fn deleted(&self) -> bool {
+        self.deleted
     }
 
     pub(super) fn row(&self, index: usize) -> Option<SectionRow> {
@@ -1306,6 +1313,7 @@ impl<S: ByteSource> Ui<S> {
                         table,
                         sub: None,
                         touched: false,
+                        deleted: false,
                     })));
                 }
                 Err(error) => {
@@ -1364,6 +1372,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Action::Clear => edit.table.clear(selected),
             Action::Delete => edit.table.delete(selected).map(|()| {
+                edit.deleted = true;
                 dialog.selected = selected.min(edit.table.len().saturating_sub(1));
             }),
             Action::Up => edit

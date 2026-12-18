@@ -1746,8 +1746,7 @@ AArch64, and shows raw bytes for 200h
 put the target on the first Hex row. F8 OldHdr replaces the summary with the
 44-cell DOS panel titled with the stub's offset, including the NewExe offset
 row; F8 NewHdr restores the summary and Escape closes to Hex. Hiewbie matches
-these cells. It shows OldHdr only for a DOS stub that DOS could load, while
-HIEW also opens a stub with a zero page count. The Gb unit was not measured;
+these cells. The DOS stub cases are described [below](#pe-dos-stub). The Gb unit was not measured;
 hiewbie uses it from 1 GiB. [PE panel observations](../evidence/hiew-8.63-windows-pe-panels.json)
 
 A separate 160x50 replay on Windows x64, macOS ARM64, and Linux x64 matched
@@ -1814,12 +1813,38 @@ keeps the inserted header bytes with the table
 ([H21-13](../ux-deviations.md#h21-13)), words the question as `Keep the
 changed section table ?` ([H21-14](../ux-deviations.md#h21-14)) and closes
 the Enter question on Escape ([H21-15](../ux-deviations.md#h21-15)). After
-F8 Delete, HIEW drops the `Offset out` label from the ObjTbl frame, while
-hiewbie keeps it. F4 on a full table whose header area cannot grow, and
+F8 Delete, HIEW drops the `Offset out` label from the ObjTbl frame until the
+table closes. Add, Clear, moves, shifts and the cursor keys keep it, Escape
+then N and F6 show it again, and with the cursor in a section it never shows.
+Hiewbie follows the same rule at 80×25 and 100×35. F4 on a full table whose header area cannot grow, and
 expansion with certificate or debug data, were not measured; hiewbie
 reports `No room for another section header` and moves only the section
 raw offsets. The cell tests are in
 [`pe_edit_tests.rs`](../../crates/hiewbie/src/terminal/pe_edit_tests.rs).
+
+### PE DOS stub
+
+In #889, 25 DOS stubs were written into `sections-32.exe`, a 0A00h-byte file,
+and opened with F8 F8 at 80×25; two were also opened at 100×35. HIEW opened
+every variant as PE, also with a header of 1, 2, 3, 40h or FFFFh paragraphs
+or a relocation table at 3Ch, and kept F8 OldHdr active in the summary. The
+panel lists the stored words. Overlay length is the file length minus the
+declared image size in 32 bits: with `e_cblp` 90h and `e_cp` 0 it reads
+`00000B70`, and with both FFFFh `FDFF0E01`. Entry point is
+`e_cparhdr`×10h + CS×10h + IP without a 20-bit wrap, up to `0020FFDF`. The
+NewExe offset row and F6 NewExe appear only when `e_lfarlc` is 0 or at least
+40h; for 1, 1Ch, 3Ch and 3Fh the frame is one row shorter and starts one row
+lower. F2 GoOvr, F4 Image and F5 Entry move to those offsets, or to the end
+of the file when they lie past it. F3 Edit opens a 15-field DOS editor.
+
+Hiewbie opens the same stubs as PE and matches the Hex view, the summary and
+the panel cells of all 25 variants. It grays a jump whose target lies past
+the end of the file ([H21-18](../ux-deviations.md#h21-18), Pending) and
+keeps F3 Edit gray in the stub panel. NE, LE and LX stubs that DOS could not
+load were not measured and still leave OldHdr gray; their panels use the
+same stored-word rows, and the NewExe rule applies only to PE. The
+[measurements](../evidence/hiew-8.63-windows-screen-differences.json) are
+under `issue_889.pe_dos_stub`.
 
 ### x86 reference search
 

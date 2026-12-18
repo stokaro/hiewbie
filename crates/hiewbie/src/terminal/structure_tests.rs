@@ -2854,14 +2854,26 @@ fn ne_old_header_has_its_own_checked_dos_entry_and_return_keys() {
     );
     assert_eq!(bytes(&mut app), original);
 
-    let mut bad = original;
-    ne::put16(&mut bad, 20, 0x100); // DOS IP beyond the DOS load module.
-    let mut app = ui(&bad);
+    // HIEW 8.63 adds CS:IP to the load module without checking that the
+    // module holds the entry, and the panel follows any entry within the file.
+    let mut far = original.clone();
+    ne::put16(&mut far, 20, 0x100);
+    let mut app = ui(&far);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    assert!(screen(&mut app, 80, 25).contains("Entry point                     00000140"));
+    key(&mut app, KeyCode::F(5));
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor().get(), 0x140);
+    // An entry past the end of the file leaves F5 unavailable.
+    ne::put16(&mut far, 22, 0xf000);
+    let mut app = ui(&far);
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::F(5));
     assert!(app.dialog.is_some());
     assert_eq!(app.editor.cursor().get(), 0);
+    assert_eq!(bytes(&mut app), far);
 }
 
 #[test]

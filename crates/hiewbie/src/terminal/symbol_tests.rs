@@ -450,7 +450,10 @@ fn symbol_dialog_refreshes_saved_names_and_escapes_untrusted_text() {
         let output = screen(&mut ui, width, height);
         assert!(!output.contains('\x1b'));
     }
+    // Escape returns to the summary, and a second Escape closes it.
     key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
     original[0x460] = b'E';
     ui.editor.complete_save(MemorySource::new(original));
     key(&mut ui, KeyCode::F(8));
