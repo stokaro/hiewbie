@@ -29,6 +29,8 @@ mod decode_navigation;
 mod header_reference;
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
+#[path = "macho_header_tests.rs"]
+mod macho_header;
 #[path = "pe_edit_tests.rs"]
 mod pe_edit_ui;
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]
@@ -10635,11 +10637,10 @@ fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
     assert!(screen(&mut ui, 80, 25).contains("Universal Mach-O slices"));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
+    // The header window now shows the selected AArch64 member.
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Selected slice 1"));
-    assert!(output.contains("machine AArch64"));
-    assert!(output.contains("mapped image"));
-    assert!(!output.contains("base 0"));
+    assert!(output.contains("CPU:                 ARM64"), "{output}");
+    assert!(!output.contains("X86_64"), "{output}");
     assert_eq!(ui.editor.cursor().get(), 512);
     assert_eq!(ui.editor.executable().unwrap().selected_slice, Some(1));
 }

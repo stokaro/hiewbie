@@ -1333,6 +1333,28 @@ instruction are never decoded. Hiewbie decodes the same Thumb instructions
 and advances by their length, two or four bytes, so no byte is skipped.
 See `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`.
 
+## Mach-O header window
+
+Captured on 2026-12-18 for [#957](https://github.com/stokaro/hiewbie/issues/957)
+with generated Mach-O files at 80×25 and 100×35. Hiewbie draws HIEW's
+header window, Flags view and LdCmd list
+([evidence](evidence/hiew-8.63-windows-macho-header.json)). The entry below
+covers files that HIEW does not open.
+
+### MACHO-01
+
+**Pending.** Open a thin Mach-O whose CPU type is not x86 or x86-64, such
+as ARM64, and press F8. HIEW 8.63 refuses the file with
+`Macho cputype 0100000C is not support` and shows raw bytes. Hiewbie parses
+the file and draws the same header window. The CPU row names the
+`CPU_TYPE_` constant of `<mach/machine.h>` without its prefix (`ARM`,
+`ARM64`, `ARM64_32`, `POWERPC`, `POWERPC64`, `MC680x0`, `MC98000`, `HPPA`,
+`MC88000`, `SPARC`, `I860`), or the value in hex. The Machine row shows the
+subtype in hex, because HIEW's only subtype names, `I386_ALL` and
+`LIB64|I386_ALL`, belong to x86. Proposal: keep these names, so that an
+ARM64 header reads like an x86 one. See
+`macho_header_names_cpus_that_hiew_does_not_open`.
+
 ## ARM Decode syntax
 
 Captured on 2026-12-18 for [#889](https://github.com/stokaro/hiewbie/issues/889)

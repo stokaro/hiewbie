@@ -3262,6 +3262,23 @@ runs. In the other six, HIEW does nothing in the Mach-O table, and in the ELF
 objects HIEW goes to `0x208`, the symbol value added to the `.text` offset.
 The symbol is defined in `.data`, section 2, so hiewbie goes to `0x288`.
 
+For [#957](https://github.com/stokaro/hiewbie/issues/957) HIEW drew the
+Mach-O header window, F2 Flags and F10 LdCmd for the corpus and for
+variants with one header word or the load command types changed
+([measurements](../evidence/hiew-8.63-windows-macho-header.json)). The header
+is one column of eight labels (seven in a 32-bit header) in a 42-column frame
+with no title, values from frame column 23. HIEW names only cputypes 7 and
+01000007h, the x86 `ALL` subtype with or without `LIB64`, and file types 1 to
+0Bh; other subtypes and file types appear in hex, and any other cputype is
+refused before the first screen. F2 lists the set flag bits over the header,
+the upper half of the word on the left and the lower half on the right, each
+from the highest bit; bits 25 to 31 have no name. F10 lists the command names
+over the header in a frame six rows shorter than the screen and as wide as the
+longest name plus four, at least 20; types without a name appear in hex after
+`LC_REQ_DYLD` is cleared. Since #957 hiewbie draws the same three windows. It
+also opens Mach-O files for other CPUs and names them
+([MACHO-01](../ux-deviations.md#macho-01)).
+
 ### H22 Mixed string lists
 
 The bundled H22 documentation identifies Alt+F6 and distinguishes following

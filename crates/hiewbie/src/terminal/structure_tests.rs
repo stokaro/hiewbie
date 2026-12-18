@@ -25,15 +25,23 @@ mod netware;
 
 #[test]
 fn portable_image_headers_open_contextual_help() {
-    for (name, image) in [
-        ("ELF", elf::file_tail_sample(64, false)),
-        ("Mach-O", macho_images::fat_objects(true, true)),
-        ("TE", te::te64()),
+    for (name, image, title) in [
+        (
+            "ELF",
+            elf::file_tail_sample(64, false),
+            "Executable headers",
+        ),
+        (
+            "Mach-O",
+            macho_images::fat_objects(true, true),
+            "Load commands count:",
+        ),
+        ("TE", te::te64(), "Executable headers"),
     ] {
         let mut app = ui(&image);
         key(&mut app, KeyCode::F(8));
         let header = screen(&mut app, 100, 30);
-        assert!(header.contains("Executable headers"), "{name}: {header}");
+        assert!(header.contains(title), "{name}: {header}");
         key(&mut app, KeyCode::F(1));
         assert!(app.active_help().is_some(), "{name} F1 must open Help");
         key(&mut app, KeyCode::Esc);
@@ -267,7 +275,10 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
 
     let mut macho = ui(&macho_images::fat_objects(true, true));
     key(&mut macho, KeyCode::F(8));
-    assert!(observe(output, &mut macho, "Mach-O object overview", "H21", 1).contains("Mach-O64"));
+    assert!(
+        observe(output, &mut macho, "Mach-O object overview", "H21", 1)
+            .contains("Filetype:            OBJECT")
+    );
     control(&mut macho, KeyCode::Char('g'));
     record_modified_help(
         output,
@@ -280,11 +291,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         (KeyCode::F(6), "Mach-O sections", "Section name"),
         (KeyCode::F(11), "Mach-O segments", "Segment name"),
         (KeyCode::F(7), "Mach-O symbol table", "#### Tp Sec Desc"),
-        (
-            KeyCode::F(10),
-            "Mach-O load commands",
-            "Format structure records",
-        ),
+        (KeyCode::F(10), "Mach-O load commands", "Load Commands"),
     ] {
         key(&mut macho, open);
         let frame = observe(output, &mut macho, name, "H21", 1);

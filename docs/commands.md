@@ -2070,6 +2070,18 @@ offset, as HIEW does, even when the row stores no bytes. A table opens on the
 row that contains the cursor; `Offset out` in its bottom border means that no
 row does.
 
+The Mach-O header window is HIEW's: one column with the magic, CPU, CPU
+subtype (Machine), file type, load command count and size, flags and, in a
+64-bit header, the reserved word. HIEW names only the x86 `ALL` subtype and
+file types 1 to 0Bh; other values appear in hex. HIEW 8.63 opens only x86 and
+x86-64 Mach-O files; hiewbie also names other CPU types, such as ARM64
+([MACHO-01](ux-deviations.md#macho-01)). F2 Flags lists the set flags over
+the header, from the highest bit, the upper half of the word on the left.
+F10 LdCmd lists the command names over the header, as wide as the longest
+name; an unknown type appears in hex without the `LC_REQ_DYLD` bit. Enter
+follows the selected command to its own bytes. F1 Help lists the image's
+coverage notes and the S, G, N and T keys, which the window does not show.
+
 SymTbl shows every stored entry, including the reserved null entry, unnamed
 entries, and entries that the parsed symbol list leaves out, as HIEW does.
 ELF32 rows show the symbol table section, number, name, value, size, binding,
