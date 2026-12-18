@@ -2074,8 +2074,8 @@ struct Ui<S: ByteSource> {
     code_viewport: code_view::CodeViewport,
     code_opcode_bytes: usize,
     code_import_names: bool,
-    /// The decoder that Shift+F1 replaced, so that the next press restores it.
-    decoder_toggle: Option<analysis::DecoderToggle>,
+    /// The Shift+F1 and Ctrl+F1 state while its decoder is selected.
+    decoder_cycle: Option<analysis::DecoderCycle>,
     ne_ordinals: ordinal_names::OrdinalView,
     code_colors: crate::hiew_ini::CodeColors,
     theme: crate::settings::Theme,
@@ -2208,7 +2208,7 @@ impl<S: ByteSource> Ui<S> {
             code_viewport: code_view::CodeViewport::default(),
             code_opcode_bytes: hiewbie_core::instructions::MAX_INSTRUCTION_BYTES,
             code_import_names: true,
-            decoder_toggle: None,
+            decoder_cycle: None,
             ne_ordinals: ordinal_names::OrdinalView::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),
             theme: Default::default(),

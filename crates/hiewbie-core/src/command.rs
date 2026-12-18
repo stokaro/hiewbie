@@ -1183,6 +1183,12 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.interpretation.endian
     }
 
+    /// The decoder Code uses when none is chosen. Call `refresh_analysis` first.
+    #[must_use]
+    pub fn automatic_decode_mode(&self) -> Option<crate::instructions::DecodeMode> {
+        self.analysis.inferred_mode()
+    }
+
     /// Call `refresh_analysis` first when asking for inferred metadata directly.
     #[must_use]
     pub fn decode_context(&self) -> DecodeContext {
@@ -1325,8 +1331,16 @@ impl<S: ByteSource> Editor<S> {
                 Some("Available for mapped NE images")
             }
             Bitness if self.mode != ViewMode::Code => Some("Available in Code view"),
-            Bitness if !self.decode_context().mode.is_some_and(DecodeMode::is_x86) => {
-                Some("Available for x86")
+            Bitness
+                if !self.decode_context().mode.is_some_and(|mode| {
+                    mode.is_x86()
+                        || matches!(
+                            mode,
+                            DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Aarch64
+                        )
+                }) =>
+            {
+                Some("Available for x86 and ARM")
             }
             ToggleDisassembler if self.mode != ViewMode::Code => Some("Available in Decode view"),
             ToggleDisassembler

@@ -185,7 +185,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Calculator | Ctrl+E | Evaluate with checked signed 64-bit arithmetic |
 | View | Ctrl+A | Decoder profile, byte order and explicit raw base |
 | Code | Shift+F1 | Switch between x86 and ARM at the same width |
-| Code | Ctrl+F1 / Ctrl+B | Cycle x86 16/32/64 bitness |
+| Code | Ctrl+F1 / Ctrl+B | Cycle the width (x86 16/32/64, ARM 16/32), then automatic |
 | Hex / Decode view | F6 / Ctrl+D | Find the first x86 reference to the current address |
 | Decode, viewing | Ctrl+F6 / Ctrl+T | Find the next x86 reference |
 | Decode, viewing | Alt+F9 | Toggle instruction-aligned and byte-by-byte reference scanning |
@@ -269,8 +269,8 @@ PTY test, not a comparison recording of proprietary HIEW.
 
 The inspected architecture is independent of the host: the same ARM64 Mac build
 can decode an x86 PE and an ARM64 Mach-O. Automatic selection uses image metadata
-and starts ordinary unrecognized raw files in x86-32. Ctrl+F1 cycles x86 modes
-in Decode. Profiles are `x86-16`, `x86-32`, `x86-64`,
+and starts ordinary unrecognized raw files in x86-32. In Decode, Shift+F1
+switches between x86 and ARM and Ctrl+F1 cycles the width. Profiles are `x86-16`, `x86-32`, `x86-64`,
 `arm`, `thumb` and `aarch64`. The profile dialog offers automatic selection,
 little/big/automatic instruction byte order, raw addressing and an explicit base.
 The title and Decode rows distinguish mapped VAs, raw-based addresses and unmapped

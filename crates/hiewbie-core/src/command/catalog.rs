@@ -924,7 +924,7 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Header);
     Command::ViewControl(ViewControl::Profiles) => "analysis.choose-profile", "Choose a decoder profile", Frontend,
         [] => Command::ViewControl(ViewControl::Profiles);
-    Command::ViewControl(ViewControl::Bitness) => "analysis.cycle-x86-width", "Cycle x86 decoding width", Frontend,
+    Command::ViewControl(ViewControl::Bitness) => "analysis.cycle-x86-width", "Cycle the x86 or ARM decoding width", Frontend,
         [] => Command::ViewControl(ViewControl::Bitness);
     Command::ViewControl(ViewControl::ToggleDisassembler) => "analysis.toggle-x86-arm", "Switch Decode between x86 and ARM", Frontend,
         [] => Command::ViewControl(ViewControl::ToggleDisassembler);

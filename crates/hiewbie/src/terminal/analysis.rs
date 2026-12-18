@@ -16,38 +16,145 @@ use ratatui::widgets::Paragraph;
 
 use super::field::{Field, History, TextField};
 
-/// The decoder that Shift+F1 selected and what it replaced.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct DecoderToggle {
-    /// The explicit decoder before the press, or automatic inference.
-    restore: Option<DecodeMode>,
-    applied: DecodeMode,
-    /// The x86 width that the title keeps, as HIEW 8.63 shows it.
-    label: &'static str,
+/// HIEW 8.63's Decode state behind Shift+F1 and Ctrl+F1: an instruction set,
+/// x86 or ARM, and a width that is automatic or chosen. Shift+F1 switches
+/// the set and keeps the width; Ctrl+F1 visits each width of the set once
+/// and then returns to the automatic width.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct DecoderCycle {
+    /// The explicit decoder this state selected. Another selection, such as
+    /// one from Ctrl+A, ends the state.
+    applied: Option<DecodeMode>,
+    arm: bool,
+    /// The chosen width in bits; `None` keeps the automatic width.
+    width: Option<u8>,
+    /// Ctrl+F1 presses since the width was automatic or Shift+F1 switched.
+    steps: u8,
+    /// The title label while the state applies, such as `a32` or `16`.
+    label: Option<&'static str>,
 }
 
-impl DecoderToggle {
-    /// The decoder of the other instruction set and the x86 width that
-    /// pairs them.
-    fn counterpart(mode: DecodeMode) -> Option<(DecodeMode, DecodeMode)> {
-        Some(match mode {
-            DecodeMode::X86_16 => (DecodeMode::Thumb, DecodeMode::X86_16),
-            DecodeMode::X86_32 => (DecodeMode::Arm, DecodeMode::X86_32),
-            DecodeMode::X86_64 => (DecodeMode::Thumb, DecodeMode::X86_64),
-            DecodeMode::Arm | DecodeMode::Thumb => (DecodeMode::X86_32, DecodeMode::X86_32),
-            DecodeMode::Aarch64 => (DecodeMode::X86_64, DecodeMode::X86_64),
+/// The widths in the order Ctrl+F1 visits them.
+const WIDTHS: [u8; 3] = [16, 32, 64];
+
+impl DecoderCycle {
+    /// The instruction set and chosen width of a decoder that no Shift+F1 or
+    /// Ctrl+F1 selected.
+    fn from_mode(mode: DecodeMode, explicit: bool) -> Option<Self> {
+        let (arm, width) = match mode {
+            DecodeMode::X86_16 => (false, 16),
+            DecodeMode::X86_32 => (false, 32),
+            DecodeMode::X86_64 => (false, 64),
+            DecodeMode::Thumb => (true, 16),
+            DecodeMode::Arm => (true, 32),
+            DecodeMode::Aarch64 => (true, 64),
             DecodeMode::Nes2a03 | DecodeMode::Contributed(_) => return None,
+        };
+        Some(Self {
+            applied: None,
+            arm,
+            width: explicit.then_some(width),
+            steps: 0,
+            label: None,
         })
     }
 
-    fn width_label(width: DecodeMode, automatic: bool) -> &'static str {
-        match (width, automatic) {
-            (DecodeMode::X86_16, true) => "a16",
-            (DecodeMode::X86_16, false) => "16",
-            (DecodeMode::X86_64, true) => "a64",
-            (DecodeMode::X86_64, false) => "64",
-            (_, true) => "a32",
-            (_, false) => "32",
+    /// The width that the automatic decoder implies: 32 for 32-bit ARM and
+    /// Thumb images, 64 for AArch64.
+    fn automatic_width(mode: Option<DecodeMode>) -> u8 {
+        match mode {
+            Some(DecodeMode::X86_16) => 16,
+            Some(DecodeMode::X86_64 | DecodeMode::Aarch64) => 64,
+            _ => 32,
+        }
+    }
+
+    fn supported(arm: bool, width: u8) -> bool {
+        !arm || width != 64
+    }
+
+    /// The next Ctrl+F1 state.
+    fn step(self, automatic: u8) -> Self {
+        let count = WIDTHS
+            .iter()
+            .filter(|&&width| Self::supported(self.arm, width))
+            .count();
+        if usize::from(self.steps) >= count {
+            return Self {
+                width: None,
+                steps: 0,
+                ..self
+            };
+        }
+        let current = self.width.unwrap_or(automatic);
+        let at = WIDTHS
+            .iter()
+            .position(|&width| width == current)
+            .unwrap_or(1);
+        let next = (1..=WIDTHS.len())
+            .map(|offset| WIDTHS[(at + offset) % WIDTHS.len()])
+            .find(|&width| Self::supported(self.arm, width))
+            .unwrap_or(current);
+        Self {
+            width: Some(next),
+            steps: self.steps.saturating_add(1),
+            ..self
+        }
+    }
+
+    /// The Shift+F1 state: the other set at the same width. ARM has no
+    /// chosen 64-bit width, so HIEW shows a chosen 64 as ARM at 32.
+    fn switch(self) -> Self {
+        let arm = !self.arm;
+        Self {
+            arm,
+            width: match self.width {
+                Some(64) if arm => Some(32),
+                width => width,
+            },
+            steps: 0,
+            ..self
+        }
+    }
+
+    /// The explicit decoder and the title label of this state, or `None`
+    /// for automatic inference.
+    fn decoder(
+        self,
+        automatic: Option<DecodeMode>,
+        width: u8,
+    ) -> (Option<DecodeMode>, Option<&'static str>) {
+        let automatic_arm = matches!(
+            automatic,
+            Some(DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Aarch64)
+        );
+        let automatic_x86 = automatic.is_some_and(DecodeMode::is_x86);
+        let mode = |bits: u8| match (self.arm, bits) {
+            (false, 16) => DecodeMode::X86_16,
+            (false, 64) => DecodeMode::X86_64,
+            (false, _) => DecodeMode::X86_32,
+            (true, 32) => DecodeMode::Arm,
+            // HIEW has no 64-bit ARM decoder and shows Thumb.
+            (true, _) => DecodeMode::Thumb,
+        };
+        match self.width {
+            None if (self.arm && automatic_arm) || (!self.arm && automatic_x86) => (None, None),
+            None => (
+                Some(mode(width)),
+                Some(match width {
+                    16 => "a16",
+                    64 => "a64",
+                    _ => "a32",
+                }),
+            ),
+            Some(bits) => (
+                Some(mode(bits)),
+                Some(match bits {
+                    16 => "16",
+                    64 => "64",
+                    _ => "32",
+                }),
+            ),
         }
     }
 }
@@ -1406,63 +1513,70 @@ impl<S: ByteSource> Ui<S> {
         }));
     }
 
-    /// Shift+F1 in Decode. HIEW 8.63 keeps one width and switches its
-    /// instruction set: 16 bits decode Thumb, 32 bits ARM, and 64 bits Thumb
-    /// again, because it has no 64-bit ARM decoder. The title keeps the x86
-    /// width. A second press restores the decoder that the first replaced.
-    pub(super) fn toggle_disassembler(&mut self) -> UiAction {
-        self.editor.refresh_analysis();
+    /// The current Shift+F1 and Ctrl+F1 state, or `None` for decoders that
+    /// neither key changes.
+    fn decoder_cycle(&self) -> Option<DecoderCycle> {
         let current = self.editor.decode_mode_override();
-        if let Some(toggle) = self.decoder_toggle.take()
-            && current == Some(toggle.applied)
-        {
-            return self.dispatch(Command::SetDecodeMode(toggle.restore));
+        if let Some(cycle) = self.decoder_cycle.filter(|cycle| cycle.applied == current) {
+            return Some(cycle);
         }
-        let Some((target, width)) = self
-            .editor
-            .decode_context()
-            .mode
-            .and_then(DecoderToggle::counterpart)
-        else {
-            self.notice("Shift+F1 switches between x86 and ARM; Ctrl+A selects other decoders");
-            return UiAction::Continue;
-        };
-        let label = DecoderToggle::width_label(width, current.is_none());
-        let action = self.dispatch(Command::SetDecodeMode(Some(target)));
-        if self.editor.decode_mode_override() == Some(target) {
-            self.decoder_toggle = Some(DecoderToggle {
-                restore: current,
-                applied: target,
-                label,
-            });
-        }
+        DecoderCycle::from_mode(self.editor.decode_context().mode?, current.is_some())
+    }
+
+    /// Select the decoder of `cycle` and keep the state while it applies.
+    fn apply_decoder_cycle(&mut self, cycle: DecoderCycle) -> UiAction {
+        let automatic = self.editor.automatic_decode_mode();
+        let width = DecoderCycle::automatic_width(automatic);
+        let (mode, label) = cycle.decoder(automatic, width);
+        let action = self.dispatch(Command::SetDecodeMode(mode));
+        self.decoder_cycle = (self.editor.decode_mode_override() == mode).then_some(DecoderCycle {
+            applied: mode,
+            label,
+            ..cycle
+        });
         action
     }
 
-    /// The title label while a Shift+F1 decoder is still selected.
-    pub(super) fn toggled_decoder_label(&self) -> Option<&'static str> {
-        self.decoder_toggle
-            .filter(|toggle| self.editor.decode_mode_override() == Some(toggle.applied))
-            .map(|toggle| toggle.label)
+    /// Shift+F1 in Decode. HIEW 8.63 keeps the width and switches the
+    /// instruction set: 16 bits decode Thumb, 32 bits ARM, and an automatic
+    /// 64 Thumb, because it has no 64-bit ARM decoder. The title keeps the
+    /// width.
+    pub(super) fn toggle_disassembler(&mut self) -> UiAction {
+        self.editor.refresh_analysis();
+        let Some(cycle) = self.decoder_cycle() else {
+            self.notice("Shift+F1 switches between x86 and ARM; Ctrl+A selects other decoders");
+            return UiAction::Continue;
+        };
+        self.apply_decoder_cycle(cycle.switch())
     }
 
+    /// The title label while a Shift+F1 or Ctrl+F1 decoder is still selected.
+    pub(super) fn toggled_decoder_label(&self) -> Option<&'static str> {
+        self.decoder_cycle
+            .filter(|cycle| cycle.applied == self.editor.decode_mode_override())
+            .and_then(|cycle| cycle.label)
+    }
+
+    /// Ctrl+F1 in Decode. As in HIEW 8.63, each press selects the next width
+    /// of the instruction set, x86 16, 32 and 64 or ARM 16 and 32, and after
+    /// visiting each once the automatic width returns.
     pub(super) fn cycle_bitness(&mut self) -> UiAction {
         if self.editor.mode() != ViewMode::Code {
             self.notice("Bitness selection applies in Code; Ctrl+A selects a decoder");
             return UiAction::Continue;
         }
         self.editor.refresh_analysis();
-        let mode = match self.editor.decode_context().mode {
-            Some(DecodeMode::X86_16) => DecodeMode::X86_32,
-            Some(DecodeMode::X86_32) => DecodeMode::X86_64,
-            Some(DecodeMode::X86_64) => DecodeMode::X86_16,
-            _ => {
-                self.notice("Bitness cycling is x86 16/32/64; use Ctrl+A for other decoders");
-                return UiAction::Continue;
-            }
+        let Some(cycle) = self.decoder_cycle() else {
+            self.notice("Bitness cycling is x86 and ARM; use Ctrl+A for other decoders");
+            return UiAction::Continue;
         };
-        self.hint(format!("Explicit decoder: {mode}"));
-        self.dispatch(Command::SetDecodeMode(Some(mode)))
+        let automatic = DecoderCycle::automatic_width(self.editor.automatic_decode_mode());
+        let next = cycle.step(automatic);
+        let action = self.apply_decoder_cycle(next);
+        if let Some(mode) = self.editor.decode_mode_override() {
+            self.hint(format!("Explicit decoder: {mode}"));
+        }
+        action
     }
 
     fn analysis_count(&self, dialog: &AnalysisDialog) -> usize {

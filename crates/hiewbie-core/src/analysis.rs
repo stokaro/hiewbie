@@ -1111,32 +1111,38 @@ impl Analysis {
             && self.executable.is_none()
     }
 
+    /// The decoder that metadata, symbols or raw defaults select when no
+    /// decoder is chosen explicitly.
+    pub fn inferred_mode(&self) -> Option<DecodeMode> {
+        let inferred = self
+            .executable
+            .as_ref()
+            .and_then(|image| match image.machine {
+                Machine::X86 if image.bitness == 16 => Some(DecodeMode::X86_16),
+                Machine::X86 => Some(DecodeMode::X86_32),
+                Machine::X86_64 => Some(DecodeMode::X86_64),
+                Machine::Arm => Some(match image.entry_mode {
+                    Some(EntryMode::Thumb) => DecodeMode::Thumb,
+                    Some(EntryMode::Arm) => DecodeMode::Arm,
+                    None if image.entry.is_some_and(|entry| entry.get() & 1 != 0) => {
+                        DecodeMode::Thumb
+                    }
+                    None => DecodeMode::Arm,
+                }),
+                Machine::Aarch64 => Some(DecodeMode::Aarch64),
+                Machine::Thumb => Some(DecodeMode::Thumb),
+                Machine::Nes6502 => Some(DecodeMode::Nes2a03),
+                Machine::Other(_) => None,
+            });
+        self.symbol_mode.or(inferred).or_else(|| {
+            self.automatic_raw()
+                .then(|| self.raw_decode_default.unwrap_or(DecodeMode::X86_32))
+        })
+    }
+
     pub fn context(&self) -> DecodeContext {
         let parsed = self.executable.as_ref();
-        let inferred = parsed.and_then(|image| match image.machine {
-            Machine::X86 if image.bitness == 16 => Some(DecodeMode::X86_16),
-            Machine::X86 => Some(DecodeMode::X86_32),
-            Machine::X86_64 => Some(DecodeMode::X86_64),
-            Machine::Arm => Some(match image.entry_mode {
-                Some(EntryMode::Thumb) => DecodeMode::Thumb,
-                Some(EntryMode::Arm) => DecodeMode::Arm,
-                None if image.entry.is_some_and(|entry| entry.get() & 1 != 0) => DecodeMode::Thumb,
-                None => DecodeMode::Arm,
-            }),
-            Machine::Aarch64 => Some(DecodeMode::Aarch64),
-            Machine::Thumb => Some(DecodeMode::Thumb),
-            Machine::Nes6502 => Some(DecodeMode::Nes2a03),
-            Machine::Other(_) => None,
-        });
-        let mode = self
-            .interpretation
-            .mode
-            .or(self.symbol_mode)
-            .or(inferred)
-            .or_else(|| {
-                self.automatic_raw()
-                    .then(|| self.raw_decode_default.unwrap_or(DecodeMode::X86_32))
-            });
+        let mode = self.interpretation.mode.or_else(|| self.inferred_mode());
         let endian = self.interpretation.endian.unwrap_or_else(|| match mode {
             Some(DecodeMode::Aarch64) => {
                 // A64 fetches are always little-endian, including in BE ELF.

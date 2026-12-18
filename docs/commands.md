@@ -2533,7 +2533,9 @@ unrecognized raw input. L/B/E select little/big/inferred endian, R toggles raw
 interpretation, and V opens the raw base field. Enter applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
-can require an explicit decoder. Ctrl+F1/Ctrl+B cycles x86 bitness in Code.
+can require an explicit decoder. In Code, Ctrl+F1/Ctrl+B selects the next
+width: x86 16, 32 and 64, or ARM 16 (Thumb) and 32. After each width once
+the automatic width returns, and Shift+F1 starts the count again.
 C immediately cycles the [CPU profile](cpu-encodings.md) for the highlighted
 architecture, or for the code at the cursor on Auto. For x86 the stops are
 Intel x87 compatibility, Intel signature 90672, the AMD opcode map, AMD

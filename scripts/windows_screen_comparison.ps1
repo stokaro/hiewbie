@@ -146,6 +146,14 @@ $plan = @(
     @{ name = 'shift-f1-64'; fixture = 'sections-64.exe'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
     @{ name = 'shift-f1-raw'; fixture = 'nop-1800.bin'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
     @{ name = 'shift-f1-1c0'; fixture = 'machine-1c0.exe'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Shift+F1' }
+    # Ctrl+F1 in Decode visits each width of the instruction set once and
+    # then returns to the automatic width; Shift+F1 restarts the count.
+    @{ name = 'ctrl-f1-1c0'; fixture = 'machine-1c0.exe'; start = '/Oh=0'; actions = 'Enter,Ctrl+F1,Ctrl+F1,Ctrl+F1,Shift+F1,Ctrl+F1' }
+    @{ name = 'ctrl-f1-32'; fixture = 'sections-32.exe'; start = '/Oh=0'; actions = 'Enter,Ctrl+F1,Ctrl+F1,Ctrl+F1,Ctrl+F1,Ctrl+F1' }
+    @{ name = 'ctrl-f1-switch'; fixture = 'machine-1c0.exe'; start = '/Oh=0'; actions = 'Enter,Ctrl+F1,Shift+F1,Ctrl+F1,Ctrl+F1,Ctrl+F1,Ctrl+F1' }
+    @{ name = 'ctrl-f1-64-arm'; fixture = 'sections-32.exe'; start = '/Oh=0'; actions = 'Enter,Ctrl+F1,Shift+F1,Ctrl+F1,Ctrl+F1,Ctrl+F1,Shift+F1' }
+    @{ name = 'ctrl-f1-a64'; fixture = 'sections-64.exe'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Ctrl+F1,Ctrl+F1,Ctrl+F1,Shift+F1' }
+    @{ name = 'ctrl-f1-raw'; fixture = 'nop-1800.bin'; start = '/Oh=0'; actions = 'Enter,Shift+F1,Ctrl+F1,Ctrl+F1,Ctrl+F1,Shift+F1' }
 )
 # HIEW opens these machines with an alert that Escape dismisses. The
 # candidate shows none, so it presses Home at the file start instead and
