@@ -588,7 +588,7 @@
       "matched_after_fix": "Summary and ObjTbl cells at 80x25 and 100x35, except the footer slots listed below",
       "remaining": [
         "The startup alert (H21-09) and the decoders (H21-10, H21-11)",
-        "Summary F2 Flags, F3 Edit and ObjTbl F2 to F8 are inactive in hiewbie",
+        "Summary F2 Flags, F3 Edit and ObjTbl F2 to F8 were inactive in hiewbie; see pe_edit",
         "Summary F8 OldHdr is inactive in hiewbie for these stubs"
       ]
     },
@@ -629,6 +629,185 @@
       "changed_after_capture": "The owner declined H21-16, so automatic ARM is now titled a32 as in HIEW; h21_16_automatic_arm_keeps_the_width_in_the_title checks it at 80x25 and 100x35. The Windows replay was not rerun for that change",
       "not_compared": "HIEW keeps the Shift bar after a scripted Shift+F1 chord until the next key record; the footer of those frames is not compared",
       "exploratory_reference": "Ctrl+F1 on the ARM side of sections-32.exe and sections-64.exe cycles the title through 16, 32 and the automatic width, with Thumb at 16 and ARM at 32. Hiewbie refuses Ctrl+F1 outside x86. sections-32.exe with machine 1C2h opens without an alert and decodes ARM with a32 at 80x25; hiewbie decodes Thumb (H21-17)"
+    },
+    "pe_edit": {
+      "verified_on": "2026-12-18",
+      "reference_probe": "scripts/hiew_reference_probe.ps1 through scripts/run_conpty.ps1 with KbdFlush Off, one fresh copy of the fixture per run",
+      "fixtures": "sections-32.exe and sections-64.exe from tests/fixtures/pe_header_edits.rs",
+      "candidate_comparison": "Native TestBackend cells, attributes and caret for the same key sequences, compared frame by frame with the reference; no Windows candidate capture",
+      "summary_flags": {
+        "keys": "F8,F2",
+        "panel_xywh": {
+          "80x25": [
+            7,
+            8,
+            65,
+            10
+          ],
+          "100x35": [
+            17,
+            13,
+            65,
+            10
+          ]
+        },
+        "inner_box": "61 cells, Characteristics bits on the left, DllCharacteristics bits and the loader flags on the right",
+        "attributes": {
+          "panel": "70",
+          "close_mark": "78",
+          "shadow": "00"
+        },
+        "footer": "Blank",
+        "close": "Enter or Escape returns to the summary"
+      },
+      "section_flags": {
+        "keys": "F8,F6,Down,F2",
+        "contents": "Set Characteristics bits of the selected row, two columns"
+      },
+      "header_list": {
+        "keys": "F8,F3",
+        "box_xywh": {
+          "80x25": [
+            4,
+            3,
+            72,
+            19
+          ],
+          "100x35": [
+            14,
+            3,
+            72,
+            29
+          ]
+        },
+        "rows_shown": {
+          "80x25": 17,
+          "100x35": 27
+        },
+        "attributes": {
+          "frame": "50",
+          "row": "5F",
+          "selected": "0F",
+          "changed": "5E",
+          "selected_changed": "0E"
+        },
+        "captions": [
+          "Help",
+          "",
+          "Edit",
+          "Undo",
+          "Gl/Loc",
+          "",
+          "",
+          "",
+          "Update",
+          ""
+        ],
+        "paging": "PgDn moves a page and selects the last visible row; PgUp moves a page and selects the first",
+        "f5": "Offsets from the PE signature instead of file offsets"
+      },
+      "value_editor": {
+        "keys": "F3 or a typed character on a row",
+        "box": "72x3 at row 11 for the first row at 80x25",
+        "field": "11 cells at (53,12) in 3F",
+        "saturation": "123456789ABC on a 32-bit row stores FFFFFFFF",
+        "too_great": "1FF on a one-byte row shows Number too great; the next key restores the field with 000001FF"
+      },
+      "bits_editor": {
+        "keys": "F3 on Characteristics",
+        "row": "00000001 00000011 then a half block and 0103",
+        "changed_bits_attribute": "7F",
+        "captions": [
+          "Help",
+          "Not",
+          "Undo"
+        ],
+        "letter": "A typed letter blanks the function bar; digits other than 0 and 1 leave it"
+      },
+      "machine_picker": {
+        "keys": "F3 on Machine",
+        "box_xywh_80x25": [
+          30,
+          3,
+          20,
+          21
+        ],
+        "attributes": {
+          "frame": "50",
+          "row": "5F",
+          "selected": "0F"
+        },
+        "opens_at": "The first name"
+      },
+      "checksum_row": {
+        "keys": "F3 on Checksum",
+        "result": "00007B57 for sections-32.exe, shown as a changed row"
+      },
+      "section_table": {
+        "captions_80x25": [
+          "Help",
+          "Flags",
+          "Edit",
+          "Add",
+          "RVA",
+          "Offset",
+          "Clear",
+          "Delete",
+          "Update",
+          ""
+        ],
+        "captions_100x35_slots_11_12": [
+          "Up",
+          "Down"
+        ],
+        "update_inactive_until": "Any action changes the table, including a move that is undone by the opposite move",
+        "shift_dialog": {
+          "box_xywh_80x25": [
+            30,
+            11,
+            19,
+            3
+          ],
+          "field": "15 cells at (32,12) in 3F, starting with +0",
+          "invalid": "12G shows Invalid number; the next character replaces the text"
+        },
+        "question": {
+          "box_xywh_80x25": [
+            18,
+            11,
+            44,
+            3
+          ],
+          "attribute": "4E",
+          "text": "Save changes to disk ?",
+          "bottom_border": " (Y)es or (N)o ? ",
+          "other_keys": "Keep the question"
+        },
+        "clear_second_row_and_update": "Zeros at 1A0h to 1A4h, 1A8h, 1ADh, 1B1h, 1B5h, 1C4h and 1C7h",
+        "enter_after_change": {
+          "question": "Same as Escape",
+          "y": "Writes the table and moves Hex to the selected row of the working copy",
+          "n": "Moves Hex to the selected row of the working copy without writing",
+          "escape": "The process ends with exit code 1 and the file unchanged, in two runs"
+        },
+        "add_on_full_table": {
+          "question": "Expand the header",
+          "y": "Writes the file grown by 200h at once: SizeOfHeaders 600h, raw offsets of the three sections +200h, 17 rows",
+          "n": "Closes the question; the table keeps 16 rows"
+        }
+      },
+      "candidate_differences": [
+        "H21-12",
+        "H21-13",
+        "H21-14",
+        "H21-15"
+      ],
+      "remaining": [
+        "After F8 Delete, HIEW drops the Offset out label of the ObjTbl frame; hiewbie keeps it",
+        "Add on a full table whose header area cannot grow was not measured",
+        "Whether expansion moves certificate or debug data offsets was not measured",
+        "Help in the header list and ObjTbl lists the function keys first in hiewbie"
+      ]
     }
   }
 }

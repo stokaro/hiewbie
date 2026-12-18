@@ -8220,7 +8220,8 @@ fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
     assert!(sections.contains("00000020 00001000 00000200 00000200 60000020"));
     assert!(!sections.contains("headers FO"));
     key(&mut ui, KeyCode::F(5));
-    assert!(ui.message.contains("unavailable"));
+    assert!(screen(&mut ui, 80, 25).contains(" Shift RVA "));
+    key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("[PE Object]"));
@@ -8258,17 +8259,24 @@ fn pe_help_executes_header_actions_and_keeps_unavailable_rows_inert() {
     let help = screen(&mut ui, 80, 25);
     assert!(help.contains("Toggle UTC timestamp display"));
     assert!(help.contains("No stored TLS callback is available"));
-    assert!(help.contains("PE header flag editing is unavailable"));
+    assert!(help.contains("Show the set bits of the header flags"));
 
+    // The first row runs F2 Flags.
     key(&mut ui, KeyCode::Char(' '));
-    assert!(screen(&mut ui, 80, 25).contains("[HeaderPE]"));
-    for _ in 0..4 {
+    assert!(screen(&mut ui, 80, 25).contains("=Characteristics"));
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(1));
+    // F7 Import is unavailable and keeps the help open.
+    for _ in 0..5 {
         key(&mut ui, KeyCode::Down);
     }
     key(&mut ui, KeyCode::Char(' '));
+    assert!(screen(&mut ui, 80, 25).contains("[HeaderPE]"));
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Char(' '));
     assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("Changing the section RVA is unavailable"));
+    assert!(screen(&mut ui, 80, 25).contains("Shift this and later section RVAs"));
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("VirtSize"));
     key(&mut ui, KeyCode::Esc);

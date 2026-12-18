@@ -32,6 +32,9 @@ mod netware;
 mod pe;
 #[cfg(test)]
 mod pe_directory_tests;
+pub mod pe_edit;
+#[cfg(test)]
+mod pe_edit_tests;
 mod te;
 
 pub use image_layout::{FileLayout, FileRangeKind, ImageRange};

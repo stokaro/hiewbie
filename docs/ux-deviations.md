@@ -1129,6 +1129,49 @@ instruction are never decoded. Hiewbie decodes the same Thumb instructions
 and advances by their length, two or four bytes, so no byte is skipped.
 See `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`.
 
+## PE header and section editing
+
+The owner decided each entry on 2026-12-18 in
+[#889](https://github.com/stokaro/hiewbie/issues/889) after seeing the
+paired views, and kept hiewbie's behavior in all four.
+The [paired captures](evidence/hiew-8.63-windows-screen-differences.json)
+use `sections-32.exe` from [`pe_header_edits.rs`](../tests/fixtures/pe_header_edits.rs)
+at 80×25. The lists, editors, dialogs and written bytes otherwise match; the
+[cell tests](../crates/hiewbie/src/terminal/pe_edit_tests.rs) keep them.
+
+### H21-12
+
+**Approved by the owner on 2026-12-18.** In F8 F3 change TimeStamp and press F9. HIEW writes the bytes
+to the file at once and returns to Hex. The same happens after F9 in F8 F6
+and after Y in its Escape or Enter question. The candidate stages the change
+as one edit transaction and opens Hex edit with
+`PE header staged | F9 saves | Esc discards`. From ObjTbl it returns to the
+summary, or after Enter to the selected row, with the table staged. F9 in
+the view saves, and Escape or Undo discards. The file changes only through
+the save path that byte edits use.
+
+### H21-13
+
+**Approved by the owner on 2026-12-18.** In F8 F6 on a table with 16 rows press F4. HIEW asks `Expand the
+header`, and Y writes the file grown by one FileAlignment unit at once, before
+the table is saved or discarded. The candidate keeps the inserted bytes in the
+working copy and stages them with the table, so N at the next question leaves
+the file unchanged.
+
+### H21-14
+
+**Approved by the owner on 2026-12-18.** Change a row in F8 F6 and press Escape or Enter. HIEW asks
+`Save changes to disk ?` in a 48×5 box. The candidate asks `Keep the changed
+section table ?` in the same box, because Y stages the table instead of
+writing it.
+
+### H21-15
+
+**Approved by the owner on 2026-12-18.** Change a row in F8 F6, press Enter and then Escape at the
+question. HIEW ends with exit code 1 and leaves the file unchanged. The
+candidate closes the question and returns to the changed table, so no work
+is lost.
+
 ## H05 native file replacement
 
 The [Hex edit replay](reference/hiew-8.63.md#incomplete-hex-bytes) on
