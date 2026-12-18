@@ -29,6 +29,7 @@ pub mod instructions;
 mod jump_table;
 mod navigation;
 mod offset;
+pub mod pixels;
 mod reference_list;
 mod references;
 pub mod screen;

@@ -580,6 +580,8 @@ pub enum ContributionPoint {
     AddressMap,
     /// F8 pages with editable fields: `contributes=format-view@1`.
     FormatView,
+    /// Resident views that draw a grid of cells: `contributes=pixels@1`.
+    Pixels,
 }
 
 impl ContributionPoint {
@@ -589,6 +591,7 @@ impl ContributionPoint {
             Self::Decoder => "decoder",
             Self::AddressMap => "address-map",
             Self::FormatView => "format-view",
+            Self::Pixels => "pixels",
         }
     }
 
@@ -596,14 +599,10 @@ impl ContributionPoint {
     #[must_use]
     pub const fn versions(self) -> &'static [u16] {
         match self {
-            Self::Decoder | Self::AddressMap | Self::FormatView => &[1],
+            Self::Decoder | Self::AddressMap | Self::FormatView | Self::Pixels => &[1],
         }
     }
 }
-
-/// Points that ADR 0015 proposes and that a later version of the host
-/// implements. A manifest that names one fails to load with its own message.
-const PROPOSED_POINTS: [&str; 1] = ["pixels"];
 
 /// One `contributes=<point>@<version>` line.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -806,6 +805,21 @@ pub enum ResidentViewKind {
     List,
     Structure,
     Map,
+    /// A grid of palette indices of `contributes=pixels@1`.
+    Pixels,
+}
+
+impl ResidentViewKind {
+    /// The name in a `view=` line.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::List => "list",
+            Self::Structure => "structure",
+            Self::Map => "map",
+            Self::Pixels => "pixels",
+        }
+    }
 }
 
 /// Context changes a resident view asks to receive. Document closure and the
@@ -1001,6 +1015,7 @@ fn parse_view_declaration(line: &str, commands: &[ExtensionCommand]) -> Option<R
         "list" => ResidentViewKind::List,
         "structure" => ResidentViewKind::Structure,
         "map" => ResidentViewKind::Map,
+        "pixels" => ResidentViewKind::Pixels,
         _ => return None,
     };
     Some(ResidentView {
@@ -1262,6 +1277,29 @@ impl AnalysisManifest {
         })
     }
 
+    /// The resident views of the kind `pixels`, named `<plugin>.<view>`,
+    /// with the plugin's `format=` signatures.
+    #[must_use]
+    pub fn pixel_views(&self) -> Vec<crate::pixels::ContributedPixelView> {
+        if !self.contributions.declares(ContributionPoint::Pixels) {
+            return Vec::new();
+        }
+        let views = self
+            .integration
+            .iter()
+            .flat_map(|integration| &integration.views);
+        views
+            .filter(|view| view.kind == ResidentViewKind::Pixels)
+            .filter_map(|view| {
+                Some(crate::pixels::ContributedPixelView {
+                    name: ContributedName::architecture(&self.id, &view.id)?,
+                    title: view.name.clone(),
+                    signatures: self.formats.clone(),
+                })
+            })
+            .collect()
+    }
+
     /// What a run does besides analyzing, for the catalog: ` · ` and a list,
     /// or nothing.
     #[must_use]
@@ -1271,7 +1309,13 @@ impl AnalysisManifest {
             (self.contributions.address_space.is_some(), "maps addresses"),
             (self.format_view().is_some(), "shows F8 pages"),
             (
-                !self.formats.is_empty() && self.format_view().is_none(),
+                self.contributions.declares(ContributionPoint::Pixels),
+                "draws pixels",
+            ),
+            (
+                !self.formats.is_empty()
+                    && self.format_view().is_none()
+                    && !self.contributions.declares(ContributionPoint::Pixels),
                 "opens with F8",
             ),
             (self.names, "reads names"),
@@ -1769,6 +1813,12 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             "contributes=format-view@1 needs input=document: the pages read the document",
         ));
     }
+    let pixels = contributions.declares(ContributionPoint::Pixels);
+    if pixels && input != Input::Document {
+        return Err(manifest_error(
+            "contributes=pixels@1 needs input=document: the view reads the document",
+        ));
+    }
     let mut reads = |kind| {
         let present = line.and_then(|line| line.strip_prefix("reads=")) == Some(kind);
         if present {
@@ -1996,6 +2046,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         let mut views = Vec::<ResidentView>::new();
         while let Some(view) = line.and_then(|line| line.strip_prefix("view=")) {
+            let named = quoted(line.unwrap_or_default());
             line = lines.next();
             let view = parse_view_declaration(view, &commands)
                 .filter(|view| {
@@ -2003,10 +2054,23 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
                         && commands.iter().all(|command| command.id != view.id)
                 })
                 .ok_or_else(|| {
-                    manifest_error("expected view=id:command:name:list|structure|map")
+                    manifest_error("expected view=id:command:name:list|structure|map|pixels")
                 })?;
             if views.len() == MAX_RESIDENT_VIEWS {
                 return Err(manifest_error("a module can contribute 4 resident views"));
+            }
+            if view.kind == ResidentViewKind::Pixels {
+                if !pixels {
+                    return Err(manifest_error(&format!(
+                        "{named}: a pixels view needs contributes=pixels@1"
+                    )));
+                }
+                // The view is `<plugin>.<view>` in analysis.set-pixel-view.
+                if !valid_local_id(&view.id) {
+                    return Err(manifest_error(&format!(
+                        "{named}: a pixels view id has 1 to {MAX_LOCAL_ID_BYTES} lowercase letters, digits or hyphens"
+                    )));
+                }
             }
             views.push(view);
         }
@@ -2043,6 +2107,18 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         }
         None
     };
+    let pixel_views = integration.as_ref().map_or(0, |integration| {
+        integration
+            .views
+            .iter()
+            .filter(|view| view.kind == ResidentViewKind::Pixels)
+            .count()
+    });
+    if pixels && pixel_views == 0 {
+        return Err(manifest_error(
+            "contributes=pixels@1 needs a view= line of the kind pixels",
+        ));
+    }
     let modified_time = match line {
         Some("writes=modified-time") => {
             line = lines.next();
@@ -2058,16 +2134,22 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     let asks = !origins.is_empty() || !programs.is_empty();
     let edits = match line {
         None => None,
-        // The fields of a format view propose their edits in an event of
-        // their own, not through a copy of the input.
-        Some("capability=edit") if input == Input::Document && !format_view => {
+        // The fields of a format view and the cells of a pixels view
+        // propose their edits in a call of their own, not through a copy of
+        // the input.
+        Some("capability=edit") if input == Input::Document && !format_view && !pixels => {
             return Err(manifest_error(
-                "capability=edit needs input=block or input=window, or contributes=format-view@1",
+                "capability=edit needs input=block or input=window, or contributes=format-view@1 or pixels@1",
             ));
         }
         Some("capability=resize") if format_view => {
             return Err(manifest_error(
                 "a format view proposes same-length edits: use capability=edit",
+            ));
+        }
+        Some("capability=resize") if pixels => {
+            return Err(manifest_error(
+                "a pixels view proposes same-length edits: use capability=edit",
             ));
         }
         Some("capability=edit" | "capability=resize") if output.is_some() => {
@@ -2095,8 +2177,9 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         ));
     }
     // The header command only shows a file, at once and without a question.
-    // A format view asks only when the user edits one of its fields.
-    let opening_edits = edits.is_some() && !format_view;
+    // A format view asks only when the user edits one of its fields, and a
+    // pixels view when a key on a cell proposes bytes.
+    let opening_edits = edits.is_some() && !format_view && !pixels;
     if (!formats.is_empty() || format_view) && (opening_edits || !arguments.is_empty() || asks) {
         return Err(manifest_error(
             "a module that opens a format cannot ask for values or do what the user decides about",
@@ -2174,14 +2257,10 @@ fn parse_contributions<'a>(
             "decoder" => ContributionPoint::Decoder,
             "address-map" => ContributionPoint::AddressMap,
             "format-view" => ContributionPoint::FormatView,
-            point if PROPOSED_POINTS.contains(&point) => {
-                return Err(manifest_error(&format!(
-                    "{named}: this version of hiewbie does not implement the {point} point yet"
-                )));
-            }
+            "pixels" => ContributionPoint::Pixels,
             _ => {
                 return Err(manifest_error(&format!(
-                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, address-map@1 and format-view@1"
+                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, address-map@1, format-view@1 and pixels@1"
                 )));
             }
         };
@@ -2982,13 +3061,15 @@ impl Catalog {
 
     /// The first module whose manifest has a signature that matches. A
     /// module with a format view is not one: F8 opens its pages by the rules
-    /// of [`crate::format_view::ViewChoice`].
+    /// of [`crate::format_view::ViewChoice`]. Nor is a module with pixel
+    /// views, whose signatures choose its views.
     pub fn format_reader<S: ByteSource>(&self, document: &mut Document<S>) -> Option<usize> {
         self.local
             .iter()
             .position(|entry| match entry {
                 Descriptor::Analysis(manifest) => {
                     manifest.format_view().is_none()
+                        && !manifest.contributions.declares(ContributionPoint::Pixels)
                         && manifest
                             .formats
                             .iter()
@@ -3514,6 +3595,102 @@ mod tests {
         );
     }
 
+    /// A command and a pixels view of a document module, after `lines`.
+    fn pixel_plugin(lines: &str, view: &str, more: &str) -> Result<AnalysisManifest, String> {
+        document_plugin(&format!(
+            "{lines}command=show:-:Tiles:Show the tiles\n\
+             placement=show:index\n\
+             applies=show:document\n\
+             {view}\
+             subscribe=tiles:revision\n\
+             {more}"
+        ))
+    }
+
+    #[test]
+    fn a_pixels_view_reads_the_document_and_may_edit_its_cells() {
+        let manifest = pixel_plugin(
+            "format=0:50585431\ncontributes=pixels@1\n",
+            "view=tiles:show:CHR tiles:pixels\n",
+            "capability=edit\n",
+        )
+        .unwrap();
+        assert_eq!(manifest.edits, Some(EditCapability::Overwrite));
+        let view = &manifest.integration.as_ref().unwrap().views[0];
+        assert_eq!(view.kind, ResidentViewKind::Pixels);
+        assert_eq!(view.kind.name(), "pixels");
+        let views = manifest.pixel_views();
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].name.as_str(), "int3-runs.tiles");
+        assert_eq!(views[0].title, "CHR tiles");
+        assert_eq!(views[0].signatures, manifest.formats);
+        assert!(manifest.traits().contains("draws pixels"));
+        assert!(!manifest.traits().contains("opens with F8"));
+        // Other resident views may sit beside it; they are not pixel views.
+        let mixed = pixel_plugin(
+            "contributes=pixels@1\n",
+            "view=tiles:show:CHR tiles:pixels\nview=list:show:Tile list:list\n",
+            "subscribe=list:cursor\n",
+        )
+        .unwrap();
+        assert_eq!(mixed.pixel_views().len(), 1);
+        assert!(parsed("").unwrap().pixel_views().is_empty());
+        for (lines, view, more, expected) in [
+            (
+                "",
+                "view=tiles:show:CHR tiles:pixels\n",
+                "",
+                "view=tiles:show:CHR tiles:pixels: a pixels view needs contributes=pixels@1",
+            ),
+            (
+                "contributes=pixels@1\n",
+                "view=tiles:show:CHR tiles:list\n",
+                "",
+                "contributes=pixels@1 needs a view= line of the kind pixels",
+            ),
+            (
+                "contributes=pixels@1\n",
+                "view=sixteen-letters-x:show:CHR tiles:pixels\n",
+                "",
+                "view=sixteen-letters-x:show:CHR tiles:pixels: a pixels view id has 1 to 15",
+            ),
+            (
+                "contributes=pixels@1\n",
+                "view=tiles:show:CHR tiles:pixels\n",
+                "capability=resize\n",
+                "a pixels view proposes same-length edits: use capability=edit",
+            ),
+            (
+                "format=0:50585431\ncontributes=pixels@1\nargument=a:text:A:\n",
+                "view=tiles:show:CHR tiles:pixels\n",
+                "",
+                "a module that opens a format cannot ask for values",
+            ),
+        ] {
+            let error = pixel_plugin(lines, view, more).unwrap_err();
+            assert!(error.contains(expected), "{lines:?} {view:?}: {error}");
+        }
+        let error = document_plugin("contributes=pixels@1\n").unwrap_err();
+        assert!(
+            error.contains("contributes=pixels@1 needs a view= line of the kind pixels"),
+            "{error}"
+        );
+        let error = parsed("contributes=pixels@1\n").unwrap_err();
+        assert!(
+            error.contains("contributes=pixels@1 needs input=document"),
+            "{error}"
+        );
+        // Without a signature the view opens only when the user names it.
+        let named = pixel_plugin(
+            "contributes=pixels@1\n",
+            "view=tiles:show:CHR tiles:pixels\n",
+            "",
+        )
+        .unwrap();
+        assert!(named.pixel_views()[0].signatures.is_empty());
+        assert_eq!(named.edits, None);
+    }
+
     #[test]
     fn contribution_lines_are_checked_and_errors_name_the_line() {
         let decoder = "decoder=chip8:CHIP-8:2:2:12\n";
@@ -3532,8 +3709,8 @@ mod tests {
                 "contributes=decoder@2: this version of hiewbie implements decoder@1",
             ),
             (
-                "contributes=pixels@1\n",
-                "contributes=pixels@1: this version of hiewbie does not implement the pixels point yet",
+                "contributes=pixels@2\n",
+                "contributes=pixels@2: this version of hiewbie implements pixels@1",
             ),
             (
                 "contributes=format-view@2\n",

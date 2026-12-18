@@ -67,6 +67,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672`, `amd-x87`, an AMD signature such as `amd-800f12`, or `x86-strict` for x86 Decode, or an Arm core revision such as `cortex-a9-r2p0` for ARM and Thumb or `cortex-a53-r0p4` and `cortex-a710-r2p1` for AArch64. For an extension's decoder, use `<plugin>.<decoder>.<profile>` from its `cpu=` lines. Use `null` to restore the backend default. |
 | `analysis.set-address-map` | `auto`, `none` or `<plugin>.<space>` | Choose the address map of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, applies a map only to a file that no built-in format claims and that matches the plugin's `format=` signature; `<plugin>.<space>` applies it to any file; `none` turns maps off |
 | `analysis.set-format-view` | `auto`, `none` or `<plugin>` | Choose the F8 pages of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, opens a plugin's pages only for a file that no built-in format claims and that matches the plugin's `format=` signature; a plugin id opens its pages for any file; `none` keeps F8 on the editor's own views. A plugin id that is not loaded makes F8 say so |
+| `analysis.set-pixel-view` | `auto`, `none` or `<plugin>.<view>` | Choose when the pixel view of a loaded extension opens ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, opens a plugin's pixel view only for a file that no built-in format claims and that matches the plugin's `format=` signature; `<plugin>.<view>` opens it for any file; `none` keeps pixel views closed. A view whose plugin failed stays closed for the document |
 | `analysis.select-bank` | `slot`, `bank` | Show a bank in a switchable slot of the extension's address map; refused when no map applies or the slot has no such bank |
 | `analysis.open-address-map` | None | List the slots, banks and vectors of the extension's address map (Shift+F8 in Hex and Code while a map applies) |
 | `analysis.set-endian` | Optional `Endian` | Override or restore inferred instruction endianness |
@@ -2476,6 +2477,17 @@ proposes the bytes, which go through the usual review and become one undo
 step. Without such a plugin F8 is unchanged. The
 [`header-fields` example](../examples/plugins/header-fields/README.md) shows
 the workflow.
+
+A loaded extension with `contributes=pixels@1` draws a grid of colored cells
+in a resident view, by the same rule; `analysis.set-pixel-view` names the view
+for other files. Each character shows two cells, one above the other. The
+arrows, PgUp, PgDn, Home and End move the cell cursor, Enter goes to the bytes
+of the cell, and other printable keys go to the plugin. A plugin with
+`capability=edit` answers a key with the bytes to change and the grid as it
+would be; the review is the usual one, Esc discards the proposal and the grid
+returns, and an applied proposal is one undo step. The
+[`tile-pixels` example](../examples/plugins/tile-pixels/README.md) shows the
+workflow.
 An explicit big-endian override is supported for ARM and Thumb. For x86 and
 AArch64 it returns `Unsupported` with the stored bytes. Automatic AArch64 uses
 little-endian instruction bytes with either executable data order.

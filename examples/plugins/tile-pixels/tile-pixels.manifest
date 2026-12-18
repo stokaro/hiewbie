@@ -1,0 +1,27 @@
+hiewbie-extension 4
+kind=plugin
+id=tile-pixels
+name=PXT1 tiles
+version=1.0.0
+input=document
+format=0:50585431
+contributes=pixels@1
+command=tiles:-:PXT1 tiles:Draw the 1-bit and 2-bit tiles of a PXT1 file
+placement=tiles:index,main,context
+applies=tiles:document,idle
+view=grid:tiles:PXT1 tiles:pixels
+subscribe=grid:revision
+capability=edit
+help=Draws the tiles of a PXT1 file, a toy format made up for this
+help=example: 1-bit tiles of 8 bytes, then 2-bit tiles of 16 bytes
+help=with a low and a high plane, as in NES CHR.
+help=
+help=The arrow keys or a click select a pixel. Enter or a double
+help=click goes to the bytes of its tile. A digit sets the pixel:
+help=0 or 1 in a 1-bit tile, 0 to 3 in a 2-bit tile. The view
+help=shows the tile as it would be, and you review the changed
+help=bytes as one edit: Enter applies them once, F5 allows the
+help=module's edits until it unloads, Esc discards them.
+help=
+help=Without the view, as with --run-extension, the module lists
+help=the tiles.

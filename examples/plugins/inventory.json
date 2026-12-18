@@ -302,6 +302,17 @@
       "recordings": ["examples/plugins/section-entropy/native-demo.cast", "examples/plugins/section-entropy/native-demo.gif", "examples/plugins/section-entropy/native-demo.json"]
     },
     {
+      "id": "tile-pixels",
+      "role": "resident",
+      "commands": ["extension.tile-pixels.tiles"],
+      "views": ["extension-view.tile-pixels.grid"],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::tile_pixels",
+      "readme": "examples/plugins/tile-pixels/README.md",
+      "recordings": ["examples/plugins/tile-pixels/native-demo.cast", "examples/plugins/tile-pixels/native-demo.gif", "examples/plugins/tile-pixels/native-demo.json"]
+    },
+    {
       "id": "zip-entries",
       "role": "command",
       "commands": ["extension.zip-entries.browse"],

@@ -6487,6 +6487,192 @@ mod tests {
         assert!(session.frame().format_view);
     }
 
+    /// The PXT1 file of the tile-pixels README: three 1-bit and four 2-bit
+    /// tiles.
+    fn pxt1() -> Vec<u8> {
+        let mut bytes = b"PXT1\x03\x04\x00\x00".to_vec();
+        bytes.extend([0x3c, 0x42, 0xa5, 0x81, 0xa5, 0x99, 0x42, 0x3c]);
+        bytes.extend([0x00, 0x66, 0xff, 0xff, 0x7e, 0x3c, 0x18, 0x00]);
+        bytes.extend([0x18, 0x3c, 0x7e, 0xff, 0x18, 0x18, 0x18, 0x00]);
+        bytes.extend([0x33; 8]);
+        bytes.extend([0x0f; 8]);
+        bytes.extend([0x3c, 0x42, 0xb1, 0xa1, 0x81, 0x83, 0x46, 0x3c]);
+        bytes.extend([0x00, 0x3c, 0x7e, 0x7e, 0x7e, 0x7c, 0x38, 0x00]);
+        bytes.extend([0xff, 0x10, 0x10, 0xff, 0xff, 0x01, 0x01, 0xff]);
+        bytes.extend([0xef, 0xef, 0xef, 0x00, 0xfe, 0xfe, 0xfe, 0x00]);
+        for _ in 0..8 {
+            bytes.extend([0x55, 0xaa]);
+        }
+        bytes
+    }
+
+    #[test]
+    fn browser_pixels_view_draws_cells_and_reviews_pixel_edits() {
+        const TILES: &[u8] =
+            include_bytes!("../../../examples/plugins/tile-pixels/tile-pixels.hxe");
+        let sample = pxt1();
+        let mut session = Session::new(MemorySource::new(sample.clone()));
+        session.register_extension(TILES);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        // A pixels module does not take F8 from the editor.
+        assert!(!frame.format_view);
+
+        session.request(Request::RunExtensionCommand {
+            id: "extension.tile-pixels.tiles".into(),
+            arguments: Vec::new(),
+        });
+        finish_browser_run(&mut session);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let view = frame.extension_resident.unwrap();
+        assert_eq!(view.kind, "pixels");
+        let grid = view.pixels.unwrap();
+        assert_eq!((grid.width, grid.height), (32, 18));
+        assert_eq!(grid.palette[0], "#0f380f");
+        assert_eq!(grid.palette[4], "#5a5a5a");
+        assert_eq!(grid.rows[0], "00333300000000000003300044444444");
+        assert_eq!(grid.cell, "Cell 0,0 = 0  FO 00000008");
+
+        // Selecting a cell moves the cursor; opening it goes to its bytes.
+        session.request(Request::ExtensionResidentSelect { row: 0, column: 2 });
+        finish_browser_run(&mut session);
+        let grid = session.frame().extension_resident.unwrap().pixels.unwrap();
+        assert_eq!((grid.x, grid.y), (2, 0));
+        assert_eq!(grid.cell, "Cell 2,0 = 3  FO 00000008");
+
+        // A digit proposes the byte; the view shows the cell as it would be
+        // while the results panel reviews it.
+        session.request(Request::ExtensionResidentAction {
+            row: 0,
+            column: 2,
+            key: "0".into(),
+        });
+        finish_browser_run(&mut session);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let grid = frame
+            .extension_resident
+            .as_ref()
+            .unwrap()
+            .pixels
+            .as_ref()
+            .unwrap();
+        assert_eq!(grid.cell, "Cell 2,0 = 0  FO 00000008");
+        let results = frame.extension_results.as_ref().unwrap();
+        let proposal = results.proposal.as_ref().unwrap();
+        assert_eq!(proposal.preview, "00000008: 3C → 1C");
+        assert_eq!(current_bytes(&mut session), sample);
+
+        // Another key waits for the decision.
+        session.request(Request::ExtensionResidentAction {
+            row: 0,
+            column: 3,
+            key: "0".into(),
+        });
+        assert!(session.frame().request_failed);
+
+        // Discarding restores the cells and keeps the bytes.
+        let ticket = results.ticket;
+        session.request(Request::ExtensionDiscard {
+            ticket,
+            session: false,
+            save: false,
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(frame.extension_results.is_none());
+        let grid = frame
+            .extension_resident
+            .as_ref()
+            .unwrap()
+            .pixels
+            .as_ref()
+            .unwrap();
+        assert_eq!(grid.cell, "Cell 2,0 = 3  FO 00000008");
+        assert_eq!(current_bytes(&mut session), sample);
+
+        // Applying stages one undoable change and keeps the view open.
+        session.request(Request::ExtensionResidentAction {
+            row: 0,
+            column: 2,
+            key: "0".into(),
+        });
+        finish_browser_run(&mut session);
+        let ticket = session.frame().extension_results.unwrap().ticket;
+        session.request(Request::ExtensionApply {
+            ticket,
+            session: false,
+            save: false,
+        });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(frame.status.contains("F9 saves"), "{}", frame.status);
+        assert!(frame.extension_results.is_none());
+        let mut expected = sample.clone();
+        expected[8] = 0x1c;
+        assert_eq!(current_bytes(&mut session), expected);
+        // The view redraws from the bytes, and the status still says what to
+        // do with them.
+        finish_browser_run(&mut session);
+        let frame = session.frame();
+        assert!(frame.status.contains("F9 saves"), "{}", frame.status);
+        let grid = frame.extension_resident.unwrap().pixels.unwrap();
+        assert_eq!(grid.cell, "Cell 2,0 = 0  FO 00000008");
+        session.request(Request::Undo);
+        assert_eq!(current_bytes(&mut session), sample);
+
+        session.request(Request::ExtensionResidentOpen { row: 10, column: 0 });
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(session.editor.cursor().get(), 0x20);
+
+        // Turned off, the view does not open; another file needs its name.
+        let mut plain = Session::new(MemorySource::new(sample));
+        plain.register_extension(TILES);
+        request(
+            &mut plain,
+            r#"{"action":"named","id":"analysis.set-pixel-view","arguments":{"view":"none"}}"#,
+        );
+        assert!(!plain.frame().request_failed);
+        plain.request(Request::RunExtensionCommand {
+            id: "extension.tile-pixels.tiles".into(),
+            arguments: Vec::new(),
+        });
+        let frame = plain.frame();
+        assert!(frame.request_failed);
+        assert!(
+            frame.status.contains("Pixel views of extensions are off"),
+            "{}",
+            frame.status
+        );
+        let mut other = Session::new(MemorySource::new(vec![0; 64]));
+        other.register_extension(TILES);
+        other.request(Request::RunExtensionCommand {
+            id: "extension.tile-pixels.tiles".into(),
+            arguments: Vec::new(),
+        });
+        let frame = other.frame();
+        assert!(frame.request_failed);
+        assert!(
+            frame.status.contains("does not apply to this file"),
+            "{}",
+            frame.status
+        );
+        request(
+            &mut other,
+            r#"{"action":"named","id":"analysis.set-pixel-view","arguments":{"view":"tile-pixels.grid"}}"#,
+        );
+        other.request(Request::RunExtensionCommand {
+            id: "extension.tile-pixels.tiles".into(),
+            arguments: Vec::new(),
+        });
+        finish_browser_run(&mut other);
+        let frame = other.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(frame.extension_resident.unwrap().pixels.is_some());
+    }
+
     #[test]
     fn browser_data_only_artifact_uses_the_built_in_operation_without_a_guest() {
         let artifact = hiewbie_core::extensions::pack(

@@ -5903,6 +5903,61 @@ try {
     assert.deepEqual(await readFile(fieldsFixture), fieldsFile);
     console.log("PASS: Chromium opened the F8 pages of a Wasm module and staged a reviewed field edit.");
 
+    // The pixels view of a module draws its grid beside the editor, and a
+    // digit proposes the bytes of one pixel, which wait for review.
+    const tilesExample = fileURLToPath(new URL("../examples/plugins/tile-pixels/", import.meta.url));
+    await writeFile(join(pluginDirectory, "tile-pixels.hxe"),
+        await readFile(join(tilesExample, "tile-pixels.hxe")));
+    const tilesFixture = join(directory, "demo.pxt");
+    const tilesFile = Buffer.from(
+        "50585431030400003c42a581a599423c0066ffff7e3c1800183c7eff1818180033333333333333330f0f0f0f0f0f0f0f"
+        + "3c42b1a18183463c003c7e7e7e7c3800ff1010ffff0101ffefefef00fefefe0055aa55aa55aa55aa55aa55aa55aa55aa",
+        "hex");
+    await writeFile(tilesFixture, tilesFile);
+    await selectFile("#file", tilesFixture);
+    await loadPlugin("tile-pixels.hxe");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    assert.equal(await runNamed("extension.tile-pixels.tiles"), "completed");
+    const pixelState = () => evaluate(`(() => {
+        const canvas = document.querySelector("#extension-resident-view > canvas");
+        if (document.querySelector("#extension-resident").hidden || !canvas) return null;
+        const scale = Number(canvas.dataset.scale);
+        // The color in the middle of cell 2,0.
+        const [r, g, b] = canvas.getContext("2d").getImageData(Math.floor(2.5 * scale), Math.floor(scale / 2), 1, 1).data;
+        return {
+            title: document.querySelector("#extension-resident-title").textContent,
+            cell: document.querySelector("#extension-resident-view > .resident-pixel-cell").textContent,
+            size: [canvas.width / scale, canvas.height / scale],
+            focused: document.activeElement === canvas,
+            color: [r, g, b].map((value) => value.toString(16).padStart(2, "0")).join(""),
+        };
+    })()`);
+    const tiles = await poll("the pixels view", async () => {
+        const state = await pixelState();
+        return state?.title === "PXT1 tiles" && state.focused && state.cell.startsWith("Cell 0,0") && state;
+    });
+    assert.deepEqual(tiles.size, [32, 18]);
+    assert.equal(tiles.color, "9bbc0f");
+    for (const name of ["ArrowRight", "ArrowRight"]) await key(name);
+    await poll("the selected pixel", async () => (await pixelState())?.cell === "Cell 2,0 = 3  FO 00000008");
+    await key("0");
+    await poll("the pixel proposal", async () => (await text("#dialog-form")).includes("PXT1 tiles proposes changes"));
+    assert((await text("#dialog-form")).includes("1-bit tile 0, pixel 2,0: 1 to 0"));
+    const proposed = await pixelState();
+    assert.equal(proposed.cell, "Cell 2,0 = 0  FO 00000008");
+    assert.equal(proposed.color, "0f380f");
+    assert.deepEqual(await readFile(tilesFixture), tilesFile);
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Apply").click()`);
+    await poll("the staged pixel", async () => (await text("#status")).includes("F9 saves")
+        && (await pixelState())?.cell === "Cell 2,0 = 0  FO 00000008");
+    await click("#extension-resident-close");
+    await poll("the closed pixels view", () => evaluate('document.querySelector("#extension-resident").hidden'));
+    await discardEdits();
+    assert.deepEqual(await readFile(tilesFixture), tilesFile);
+    console.log("PASS: Chromium drew the pixels view of a Wasm module and staged a reviewed pixel edit.");
+
     // The browser ran every checked-in module, byte for byte the same file that
     // `build/extension-check.sh` runs in the native editor.
     const examples = fileURLToPath(new URL("../examples/plugins/", import.meta.url));

@@ -10,8 +10,8 @@ use std::time::Duration;
 use hiewbie_core::extensions::{
     Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, Artifact, ArtifactIdentity,
     CommandPlacement, ContextEvent, Descriptor, EditCapability, Edited, Input, KeyMap, MAX_ACTIONS,
-    MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES, MAX_SIGNATURES, OutputKind,
-    ResidentViewKind, Service, Signature, is_printable, pack,
+    MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service,
+    Signature, is_printable, pack,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES, ViewMode};
 use hiewbie_plugin::{
@@ -422,11 +422,7 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
                 .map(|shortcut| format!("shortcut={}:{}", command.id, shortcut))
         }));
         lines.extend(integration.views.iter().map(|view| {
-            let kind = match view.kind {
-                ResidentViewKind::List => "list",
-                ResidentViewKind::Structure => "structure",
-                ResidentViewKind::Map => "map",
-            };
+            let kind = view.kind.name();
             format!(
                 "view={}:{}:{}:{kind}",
                 view.id, integration.commands[view.command].id, view.name

@@ -284,7 +284,7 @@ impl PageParser {
 }
 
 /// A decimal number without a sign or leading zeros.
-fn canonical(text: &str) -> Option<u64> {
+pub(crate) fn canonical(text: &str) -> Option<u64> {
     (text == "0" || !text.starts_with('0'))
         .then(|| decimal(text))
         .flatten()
@@ -335,7 +335,7 @@ pub(crate) fn parse_field_reply(reply: &[u8], document_len: u64) -> Result<Repor
     let text =
         std::str::from_utf8(reply).map_err(|_| Rejection::Output("the reply is not UTF-8"))?;
     let mut report = Report::default();
-    let mut patches: Vec<(FileOffset, Vec<u8>)> = Vec::new();
+    let mut patches = Patches::new("a field proposes at most 16 ranges");
     for line in text.lines() {
         if let Some(message) = line.strip_prefix("M ") {
             if report.message.is_some() {
@@ -343,50 +343,80 @@ pub(crate) fn parse_field_reply(reply: &[u8], document_len: u64) -> Result<Repor
             }
             report.message = Some(label(message, MAX_MESSAGE_CHARS)?);
         } else if let Some(fields) = line.strip_prefix("E ") {
-            const FORM: &str = "expected E <offset> <hexadecimal bytes>";
-            if patches.len() == MAX_FIELD_PATCHES {
-                return Err(Rejection::Output("a field proposes at most 16 ranges"));
-            }
-            let (offset, digits) = fields.split_once(' ').ok_or(Rejection::Output(FORM))?;
-            let offset = canonical(offset).ok_or(Rejection::Output(FORM))?;
-            if digits.is_empty()
-                || digits.len() % 2 != 0
-                || digits.len() > 2 * MAX_PATCH_BYTES
-                || !digits.bytes().all(|digit| digit.is_ascii_hexdigit())
-            {
-                return Err(Rejection::Output(
-                    "a proposed range has 1 to 256 bytes in hexadecimal pairs",
-                ));
-            }
-            let bytes: Vec<u8> = (0..digits.len())
-                .step_by(2)
-                .filter_map(|at| u8::from_str_radix(&digits[at..at + 2], 16).ok())
-                .collect();
-            let end = offset
-                .checked_add(bytes.len() as u64)
-                .filter(|end| *end <= document_len)
-                .ok_or(Rejection::Output(
-                    "a proposed range lies outside the document",
-                ))?;
-            if let Some((last, last_bytes)) = patches.last()
-                && offset < last.get() + last_bytes.len() as u64
-            {
-                return Err(Rejection::Output(
-                    "proposed ranges must be in order and not overlap",
-                ));
-            }
-            if let Some((first, _)) = patches.first()
-                && end - first.get() > hiewbie_core::MAX_EDIT_BYTES as u64
-            {
-                return Err(Rejection::Output("proposed ranges span more than 64 KiB"));
-            }
-            patches.push((FileOffset::new(offset), bytes));
+            patches.record(fields, document_len)?;
         } else if !line.is_empty() {
             return Err(Rejection::Output(
                 "the reply to a field has only E records and one M record",
             ));
         }
     }
-    report.edited = (!patches.is_empty()).then_some(Edited::Fields(patches));
+    report.edited = patches.finish();
     Ok(report)
+}
+
+/// The `E <offset> <hex bytes>` records of a proposal: at most
+/// [`MAX_FIELD_PATCHES`] ranges of 1 to [`MAX_PATCH_BYTES`] bytes, in order
+/// and apart inside the document, within 64 KiB of the first.
+pub(crate) struct Patches {
+    patches: Vec<(FileOffset, Vec<u8>)>,
+    /// The refusal of one range too many.
+    too_many: &'static str,
+}
+
+impl Patches {
+    pub(crate) const fn new(too_many: &'static str) -> Self {
+        Self {
+            patches: Vec::new(),
+            too_many,
+        }
+    }
+
+    /// Read the fields of one `E` record.
+    pub(crate) fn record(&mut self, fields: &str, document_len: u64) -> Result<(), Rejection> {
+        const FORM: &str = "expected E <offset> <hexadecimal bytes>";
+        let patches = &mut self.patches;
+        if patches.len() == MAX_FIELD_PATCHES {
+            return Err(Rejection::Output(self.too_many));
+        }
+        let (offset, digits) = fields.split_once(' ').ok_or(Rejection::Output(FORM))?;
+        let offset = canonical(offset).ok_or(Rejection::Output(FORM))?;
+        if digits.is_empty()
+            || digits.len() % 2 != 0
+            || digits.len() > 2 * MAX_PATCH_BYTES
+            || !digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+        {
+            return Err(Rejection::Output(
+                "a proposed range has 1 to 256 bytes in hexadecimal pairs",
+            ));
+        }
+        let bytes: Vec<u8> = (0..digits.len())
+            .step_by(2)
+            .filter_map(|at| u8::from_str_radix(&digits[at..at + 2], 16).ok())
+            .collect();
+        let end = offset
+            .checked_add(bytes.len() as u64)
+            .filter(|end| *end <= document_len)
+            .ok_or(Rejection::Output(
+                "a proposed range lies outside the document",
+            ))?;
+        if let Some((last, last_bytes)) = patches.last()
+            && offset < last.get() + last_bytes.len() as u64
+        {
+            return Err(Rejection::Output(
+                "proposed ranges must be in order and not overlap",
+            ));
+        }
+        if let Some((first, _)) = patches.first()
+            && end - first.get() > hiewbie_core::MAX_EDIT_BYTES as u64
+        {
+            return Err(Rejection::Output("proposed ranges span more than 64 KiB"));
+        }
+        patches.push((FileOffset::new(offset), bytes));
+        Ok(())
+    }
+
+    /// The proposal, or `None` without `E` records.
+    pub(crate) fn finish(self) -> Option<Edited> {
+        (!self.patches.is_empty()).then_some(Edited::Fields(self.patches))
+    }
 }

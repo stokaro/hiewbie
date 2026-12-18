@@ -1339,3 +1339,65 @@ fn the_header_fields_command_runs_headless_and_changes_nothing() {
     ));
     assert_eq!(json["message"], "Not an HDF1 file", "{json}");
 }
+
+/// The PXT1 file of the tile-pixels README: three 1-bit and four 2-bit tiles.
+fn pxt1_file() -> Vec<u8> {
+    let mut bytes = b"PXT1\x03\x04\x00\x00".to_vec();
+    bytes.extend([0x3c, 0x42, 0xa5, 0x81, 0xa5, 0x99, 0x42, 0x3c]);
+    bytes.extend([0x00, 0x66, 0xff, 0xff, 0x7e, 0x3c, 0x18, 0x00]);
+    bytes.extend([0x18, 0x3c, 0x7e, 0xff, 0x18, 0x18, 0x18, 0x00]);
+    bytes.extend([0x33; 8]);
+    bytes.extend([0x0f; 8]);
+    bytes.extend([0x3c, 0x42, 0xb1, 0xa1, 0x81, 0x83, 0x46, 0x3c]);
+    bytes.extend([0x00, 0x3c, 0x7e, 0x7e, 0x7e, 0x7c, 0x38, 0x00]);
+    bytes.extend([0xff, 0x10, 0x10, 0xff, 0xff, 0x01, 0x01, 0xff]);
+    bytes.extend([0xef, 0xef, 0xef, 0x00, 0xfe, 0xfe, 0xfe, 0x00]);
+    for _ in 0..8 {
+        bytes.extend([0x55, 0xaa]);
+    }
+    bytes
+}
+
+#[test]
+fn the_tiles_command_runs_headless_and_changes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let file = pxt1_file();
+    fs::write(root.join("demo.pxt"), &file).unwrap();
+    let plugin = example("tile-pixels");
+    let plugin = plugin.to_str().unwrap();
+    let json = report(&invoke(
+        root,
+        &["--run-extension", plugin, "--json", "demo.pxt"],
+    ));
+    assert_eq!(json["message"], "PXT1: 3 1-bit and 4 2-bit tiles", "{json}");
+    let rows: Vec<&str> = json["view"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "1-bit tile 0",
+            "1-bit tile 1",
+            "1-bit tile 2",
+            "2-bit tile 0",
+            "2-bit tile 1",
+            "2-bit tile 2",
+            "2-bit tile 3",
+        ],
+        "{json}"
+    );
+    assert_eq!(json["view"][3]["target"]["offset"], "32");
+    // The command reads the document; the grid and its edits need the view.
+    assert_eq!(fs::read(root.join("demo.pxt")).unwrap(), file);
+
+    fs::write(root.join("other.bin"), b"plain bytes").unwrap();
+    let json = report(&invoke(
+        root,
+        &["--run-extension", plugin, "--json", "other.bin"],
+    ));
+    assert_eq!(json["message"], "Not a PXT1 file", "{json}");
+}

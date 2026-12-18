@@ -104,6 +104,7 @@ mod decoder;
 mod format_view;
 mod host;
 mod network;
+mod pixels;
 mod probe;
 
 use network::Asked;
@@ -532,6 +533,11 @@ struct Rights {
     /// A page may declare editable fields: `capability=edit` with
     /// `contributes=format-view@1`.
     fields: bool,
+    /// The module declares `contributes=pixels@1`.
+    pixels: bool,
+    /// The reply to a key on a cell may propose bytes: `capability=edit`
+    /// with `contributes=pixels@1`.
+    cells: bool,
 }
 
 /// One row of the view a plugin builds, optionally tied to a range of its
@@ -678,6 +684,9 @@ pub struct Report {
     /// The child pages and the fields of a page of a format view. `None` for
     /// any other report, including the reply to an edited field.
     pub page: Option<hiewbie_core::format_view::FormatPage>,
+    /// The grid of a pixels view, checked against the limits of
+    /// [`hiewbie_core::pixels`]. `None` for any other report.
+    pub pixels: Option<hiewbie_core::pixels::PixelGrid>,
 }
 
 impl Report {
@@ -931,6 +940,10 @@ pub struct Analysis {
     /// The module reads the document itself; `hiewbie_input` then only takes
     /// the bytes of an edited field.
     reads_document: bool,
+    /// The calls draw a pixels view, whose replies are grids.
+    pixels: bool,
+    /// The current update passes a key, so a pixels view may propose bytes.
+    acting: bool,
 }
 
 /// The last request or program of a call and its answer.
@@ -1492,6 +1505,10 @@ impl Plugin {
         let space = manifest.address_spaces().into_iter().next();
         let view = manifest.format_view();
         let fields = view.is_some() && manifest.edits == Some(EditCapability::Overwrite);
+        let pixels = manifest
+            .contributions
+            .declares(hiewbie_core::extensions::ContributionPoint::Pixels);
+        let cells = pixels && manifest.edits == Some(EditCapability::Overwrite);
         check_exports(
             &module,
             manifest.input,
@@ -1521,6 +1538,8 @@ impl Plugin {
                 links: manifest.links.clone(),
                 modified_time: manifest.modified_time,
                 fields,
+                pixels,
+                cells,
             },
             fuel: if manifest.long {
                 MAX_LONG_FUEL
@@ -1733,6 +1752,8 @@ impl Plugin {
             paged: false,
             field: None,
             reads_document: self.input == Input::Document && !decoding,
+            pixels: false,
+            acting: false,
         })
     }
 }
@@ -1809,7 +1830,8 @@ impl Analysis {
     /// Start a resident-view update after a successful report.
     ///
     /// The bitset uses the `EVENT_*` constants in [`abi2`]. An update is a
-    /// complete report replacement and cannot propose an edit.
+    /// complete report replacement. Only the reply of a pixels view to
+    /// [`abi2::EVENT_ACTION`] may propose an edit.
     pub fn update(&mut self, events: u32) -> bool {
         if self.abi != INTEGRATED_ABI
             || events == 0
@@ -1827,6 +1849,7 @@ impl Analysis {
             self.budget = MAX_FUEL;
             self.run_time = MAX_RUN_TIME;
         }
+        self.acting = events & abi2::EVENT_ACTION != 0;
         self.phase = Phase::Update(events);
         true
     }
@@ -2744,6 +2767,21 @@ impl Analysis {
                 }
                 if self.field.take().is_some() {
                     let report = format_view::parse_field_reply(&report, self.extent)?;
+                    self.phase = Phase::Finished;
+                    return Ok(Some(report));
+                }
+                if self.pixels {
+                    let proposals = match (self.rights.cells, std::mem::take(&mut self.acting)) {
+                        (false, _) => pixels::Proposals::Refused,
+                        (true, false) => pixels::Proposals::NotAKey,
+                        (true, true) => pixels::Proposals::Allowed,
+                    };
+                    let mut report = pixels::parse_pixel_reply(&report, self.extent, proposals)?;
+                    report.problem = self.network.problem.take();
+                    if self.state != self.saved_state {
+                        self.saved_state.clone_from(&self.state);
+                        report.stored = Some(self.state.clone());
+                    }
                     self.phase = Phase::Finished;
                     return Ok(Some(report));
                 }

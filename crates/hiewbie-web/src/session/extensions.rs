@@ -9,10 +9,11 @@ use std::time::Duration;
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
     ActionKey, AnalysisManifest, Artifact, CommandPlacement, Decision, Descriptor, Entry, Input,
-    Permission, ProposedEdit, ResidentView, RowCommand, SavedDecision,
+    Permission, ProposedEdit, ResidentView, ResidentViewKind, RowCommand, SavedDecision,
 };
 use hiewbie_core::format_view::{FormatPage, MAX_PAGE_DEPTH};
 use hiewbie_core::formats::FileRange;
+use hiewbie_core::instructions::ContributedName;
 use hiewbie_core::{
     ByteSource, Command, DocumentRevision, Error, ExtensionFindingActions, FileOffset,
 };
@@ -26,6 +27,9 @@ use serde::Serialize;
 use super::Session;
 use super::extension_requests::{ExtensionRequestFrame, Requests};
 use crate::command_catalog::{Support, support};
+
+mod pixels;
+pub(super) use pixels::PixelFrame;
 
 /// The clock of a decoder batch's deadline: the worker's in the browser.
 #[cfg(target_arch = "wasm32")]
@@ -85,6 +89,8 @@ pub(super) struct ResidentExtension {
     column: usize,
     focused: bool,
     stopped: Option<String>,
+    /// The cell cursor and the proposal state of a pixels view.
+    pixels: Option<pixels::PixelState>,
 }
 
 pub(super) struct ExtensionResults {
@@ -113,6 +119,8 @@ pub(super) struct ExtensionResults {
     problem: Option<String>,
     /// The pages of a format view, when the results are one of them.
     pages: Option<Pages>,
+    /// The reply to a key of a pixels view proposed the bytes under review.
+    cells: bool,
 }
 
 /// The pages of a format view (ADR 0015), as in the native editor.
@@ -398,6 +406,8 @@ pub(super) struct ResidentExtensionFrame {
     pub(super) column: usize,
     pub(super) focused: bool,
     pub(super) stopped: Option<String>,
+    /// The grid of a pixels view, which the page draws instead of rows.
+    pub(super) pixels: Option<PixelFrame>,
 }
 
 #[derive(Serialize, Debug)]
@@ -678,6 +688,17 @@ impl<S: ByteSource> Session<S> {
                 .find(|view| integration.commands.get(view.command) == Some(&command))
                 .cloned()
         });
+        // A pixels view opens by the rules of address maps, or by name.
+        if let Some(view) = resident
+            .as_ref()
+            .filter(|view| view.kind == ResidentViewKind::Pixels)
+        {
+            let name = ContributedName::architecture(&manifest.id, &view.id)
+                .ok_or(Error::Unavailable("The pixels view has no valid name"))?;
+            self.editor
+                .pixel_view_applies(name)
+                .map_err(Error::Analysis)?;
+        }
         let invocation = resident
             .as_ref()
             .map_or_else(|| id.to_owned(), |view| view.full_id(&manifest.id));
@@ -790,6 +811,14 @@ impl<S: ByteSource> Session<S> {
             .filter_map(|loaded| loaded.plugin.format_view().cloned())
             .collect();
         self.editor.set_format_views(views);
+        let pixels = (0..self.extensions.len())
+            .filter_map(|index| match self.extensions.entry(index) {
+                Some(Entry::Analysis(manifest)) => Some(manifest.pixel_views()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        self.editor.set_pixel_views(pixels);
     }
 
     /// Keep the bytes of a file the user chose for an argument, until the next
@@ -1000,6 +1029,7 @@ impl<S: ByteSource> Session<S> {
                     earlier,
                     problem: None,
                     pages: None,
+                    cells: false,
                 });
             }
             self.check_extension_request();
@@ -1128,6 +1158,7 @@ impl<S: ByteSource> Session<S> {
                     earlier: 0,
                     problem: report.problem,
                     pages: None,
+                    cells: false,
                 });
                 return staged;
             }
@@ -1166,6 +1197,7 @@ impl<S: ByteSource> Session<S> {
             earlier: 0,
             problem: report.problem,
             pages,
+            cells: false,
         });
         self.read_field_values();
         Ok(())
@@ -1425,9 +1457,22 @@ impl<S: ByteSource> Session<S> {
         analysis: Analysis,
         result: Result<Report, hiewbie_plugin::Rejection>,
     ) -> Result<(), Error> {
-        let report = match result {
+        let pixel_view = (target.view.kind == ResidentViewKind::Pixels)
+            .then(|| ContributedName::architecture(&manifest.id, &target.view.id))
+            .flatten();
+        let mut report = match result {
             Ok(report) => report,
-            Err(error) if !target.opening => {
+            Err(error) => {
+                // A pixels view whose plugin failed does not open again for
+                // this document.
+                if let Some(name) = pixel_view
+                    && error != hiewbie_plugin::Rejection::Canceled
+                {
+                    self.editor.stop_pixel_view(name, error.to_string());
+                }
+                if target.opening {
+                    return Err(Error::Analysis(format!("Extension: {error}")));
+                }
                 if let Some(resident) = &mut self.extension_resident {
                     resident.guest = None;
                     resident.stopped = Some(format!("Extension: {error}"));
@@ -1435,9 +1480,10 @@ impl<S: ByteSource> Session<S> {
                 self.status = format!("{} stopped: {error}", manifest.name);
                 return Ok(());
             }
-            Err(error) => return Err(Error::Analysis(format!("Extension: {error}"))),
         };
-        if report.edited.is_some() || report.derived.is_some() {
+        // Only the reply of a pixels view to a key proposes bytes.
+        let edited = report.edited.take();
+        if (edited.is_some() && pixel_view.is_none()) || report.derived.is_some() {
             return Err(Error::Analysis(
                 "A resident view cannot propose an edit or derived file".into(),
             ));
@@ -1459,19 +1505,41 @@ impl<S: ByteSource> Session<S> {
                 column: 0,
                 focused: true,
                 stopped: None,
+                pixels: pixel_view.map(|_| pixels::PixelState::new()),
             });
         } else if let Some(resident) = &mut self.extension_resident
             && resident.view.id == target.view.id
         {
             resident.ticket = ticket;
-            resident.revision = revision;
+            resident.revision = revision.clone();
             resident.context = target.context;
             resident.selected = resident.selected.min(report.view.len().saturating_sub(1));
-            resident.report = report;
+            let message = report.message.clone();
+            let shown = std::mem::replace(&mut resident.report, report);
+            if let Some(state) = &mut resident.pixels {
+                if edited.is_some() {
+                    // The view shows the cells as they would be until the
+                    // user decides.
+                    if let Some(grid) = shown.pixels {
+                        state.before.get_or_insert((grid, shown.message));
+                    }
+                }
+                if let Some(grid) = &resident.report.pixels {
+                    state.cursor = state.cursor.fit(grid);
+                }
+            }
             resident.guest = Some(analysis);
             resident.stopped = None;
+            if let Some(edited) = edited {
+                self.status.clear();
+                return self.review_cells(ticket, edited, revision, message);
+            }
         }
-        self.status.clear();
+        // A pixels view redraws after its own staged edit; the status keeps
+        // what the decision said, but not the progress of this run.
+        if target.opening || pixel_view.is_none() || self.status.ends_with("· Esc cancels") {
+            self.status.clear();
+        }
         Ok(())
     }
 
@@ -1518,11 +1586,15 @@ impl<S: ByteSource> Session<S> {
         let manifest = self.pending_proposal_manifest(ticket)?;
         self.record_decision(&manifest, Permission::Edits, Decision::Allow, scope)?;
         let (proposal, _) = self.take_proposal(ticket)?;
+        let cells = self
+            .extension_results
+            .as_ref()
+            .is_some_and(|results| results.cells);
         let paged = self
             .extension_results
             .as_ref()
             .is_some_and(|results| results.pages.is_some());
-        if !paged {
+        if !paged && !cells {
             self.stage_extension_edit(&proposal)?;
         }
         let staged = proposal.staged();
@@ -1542,6 +1614,9 @@ impl<S: ByteSource> Session<S> {
             // The view stays, and shows its page again with the change.
             return self.stage_field_edit(&proposal, status);
         }
+        if cells {
+            return self.stage_cells(&proposal, status);
+        }
         self.status = status;
         Ok(())
     }
@@ -1556,12 +1631,14 @@ impl<S: ByteSource> Session<S> {
         let manifest = self.pending_proposal_manifest(ticket)?;
         self.record_decision(&manifest, Permission::Edits, Decision::Deny, scope)?;
         self.take_proposal(ticket)?;
-        self.status = match scope {
+        let status = match scope {
             DecisionScope::Once => "Changes discarded; the document is unchanged",
             DecisionScope::Session => "Changes discarded; edits denied this session",
             DecisionScope::Saved => "Changes discarded; edits never allowed until forgotten",
-        }
-        .into();
+        };
+        // A review of cells closes to the pixels view, which shows the
+        // grid from before the proposal.
+        self.discard_cells(status.into());
         Ok(())
     }
 
@@ -2082,6 +2159,15 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(super) fn close_extension_results(&mut self) {
+        if self
+            .extension_results
+            .as_ref()
+            .is_some_and(|results| results.cells)
+        {
+            // Closing the review of cells discards the proposal.
+            self.discard_cells("Changes discarded; the document is unchanged".into());
+            return;
+        }
         self.extension_results = None;
     }
 
@@ -2190,13 +2276,20 @@ impl<S: ByteSource> Session<S> {
         let Some(resident) = &mut self.extension_resident else {
             return Err(Error::Unavailable("No resident extension view is open"));
         };
-        let listed = resident
-            .report
-            .view
-            .get(row)
-            .ok_or(Error::Unavailable("The resident row is no longer listed"))?;
-        resident.selected = row;
-        resident.column = column.min(listed.text.chars().count().saturating_sub(1));
+        if resident.pixels.is_some() {
+            // A pixels view selects a cell: the row is y, the column is x.
+            resident
+                .select_cell(row, column)
+                .ok_or(Error::Unavailable("The pixels view has no cells"))?;
+        } else {
+            let listed = resident
+                .report
+                .view
+                .get(row)
+                .ok_or(Error::Unavailable("The resident row is no longer listed"))?;
+            resident.selected = row;
+            resident.column = column.min(listed.text.chars().count().saturating_sub(1));
+        }
         let focus_changed = !resident.focused;
         resident.focused = true;
         if focus_changed {
@@ -2214,22 +2307,44 @@ impl<S: ByteSource> Session<S> {
         if self.extension_run.is_some() {
             return Err(Error::Unavailable("The resident view is updating"));
         }
+        if self
+            .extension_results
+            .as_ref()
+            .is_some_and(|results| results.cells)
+        {
+            return Err(Error::Unavailable(
+                "Decide about the proposed changes first",
+            ));
+        }
         let Some(resident) = &mut self.extension_resident else {
             return Err(Error::Unavailable("No resident extension view is open"));
         };
-        if row >= resident.report.view.len() || !key.is_ascii_graphic() {
+        if !key.is_ascii_graphic() {
             return Err(Error::Unavailable(
                 "The resident action is no longer available",
             ));
         }
-        resident.selected = row;
-        resident.column = column.min(
-            resident.report.view[row]
-                .text
-                .chars()
-                .count()
-                .saturating_sub(1),
-        );
+        if resident.pixels.is_some() {
+            let cursor = resident
+                .select_cell(row, column)
+                .ok_or(Error::Unavailable("The pixels view has no cells"))?;
+            resident.selected = usize::from(cursor.y);
+            resident.column = usize::from(cursor.x);
+        } else {
+            if row >= resident.report.view.len() {
+                return Err(Error::Unavailable(
+                    "The resident action is no longer available",
+                ));
+            }
+            resident.selected = row;
+            resident.column = column.min(
+                resident.report.view[row]
+                    .text
+                    .chars()
+                    .count()
+                    .saturating_sub(1),
+            );
+        }
         resident.focused = true;
         let mut context = plugin_context(
             &self.editor,
@@ -2252,6 +2367,9 @@ impl<S: ByteSource> Session<S> {
         let Some(resident) = &mut self.extension_resident else {
             return Err(Error::Unavailable("No resident extension view is open"));
         };
+        if resident.pixels.is_some() {
+            return self.open_cell(row, column);
+        }
         let listed = resident
             .report
             .view
@@ -2394,11 +2512,7 @@ impl<S: ByteSource> Session<S> {
 
     pub(super) fn resident_extension_frame(&self) -> Option<ResidentExtensionFrame> {
         self.extension_resident.as_ref().map(|resident| {
-            let kind = match resident.view.kind {
-                hiewbie_core::extensions::ResidentViewKind::List => "list",
-                hiewbie_core::extensions::ResidentViewKind::Structure => "structure",
-                hiewbie_core::extensions::ResidentViewKind::Map => "map",
-            };
+            let kind = resident.view.kind.name();
             ResidentExtensionFrame {
                 id: resident.view.full_id(&resident.manifest.id),
                 name: resident.view.name.clone(),
@@ -2413,6 +2527,13 @@ impl<S: ByteSource> Session<S> {
                 column: resident.column,
                 focused: resident.focused,
                 stopped: resident.stopped.clone(),
+                pixels: resident.pixels.as_ref().and_then(|state| {
+                    resident
+                        .report
+                        .pixels
+                        .as_ref()
+                        .map(|grid| PixelFrame::new(grid, state.cursor))
+                }),
             }
         })
     }

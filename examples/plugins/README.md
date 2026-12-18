@@ -9,7 +9,9 @@ ABI 2 for the `decoder` contribution point of
 instruction set to Code view. `banked-map` uses the `address-map` point of the
 same ADR: it gives the editor the CPU addresses of a cartridge.
 `header-fields` uses its `format-view` point: F8 shows its pages of a header,
-and F3 changes a field through a reviewed edit. The
+and F3 changes a field through a reviewed edit. `tile-pixels` uses its
+`pixels` point: a resident view draws tiles, and a digit changes a pixel
+through a reviewed edit. The
 `base64-decoder` service
 has no standalone user action; its consumer contributes the command. The
 integrated contract is specified by
@@ -23,7 +25,7 @@ do and what it still cannot.
 step-by-step native and browser instructions, and command-line examples.** The
 modules are already built; you do not need Rust to try them. The browser's
 initial Extensions list does not include these examples: load the ones you want.
-Each of the 28 guides also includes a native terminal GIF and its original
+Each of the 29 guides also includes a native terminal GIF and its original
 asciicast recording. [Recording instructions](../../docs/plugin-demos.md)
 describe the generated inputs, checks, and how to regenerate the complete set.
 
@@ -56,6 +58,7 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | [png-chunks](png-chunks) | The whole file | The chunks of a PNG image with their size, and whether the CRC is correct. Each row goes to its chunk, and F3 shows the length, the type and the CRC of each in a color of its own; it uses `K` records. Its manifest has a `format=` line, so F8 opens it |
 | [same-bytes](same-bytes) | The whole file | The `extension.same-bytes.open` command keeps a resident list of copies of the four bytes at the cursor within 32 KiB on either side, updating after cursor moves and document edits |
 | [section-entropy](section-entropy) | The whole file | The sections of an executable with their address, size and entropy; each row goes to its section, and high-entropy sections also appear as findings. High entropy alone does not establish compression or encryption. The editor gives it the sections, because its manifest declares `reads=image` |
+| [tile-pixels](tile-pixels) | The tiles of the whole file | The `extension.tile-pixels.tiles` command opens a resident view that draws the 1-bit and 2-bit tiles of PXT1, a toy format whose 2-bit tiles have the layout of NES CHR tiles. The arrows or a click select a pixel and Enter goes to its tile; a digit sets the pixel, and the module proposes the changed bytes, which you review as one edit. Its manifest has `contributes=pixels@1` and `capability=edit` |
 | [zip-entries](zip-entries) | The whole file | The entries of a ZIP or ZIP64 archive with their size and method; each row goes to the local header, and `n` and `p` show the next and previous page. It reads archive metadata without decompressing or extracting entries. Its manifest has two `format=` lines, so F8 opens it for an archive |
 
 ## Get the plugin files
@@ -162,7 +165,7 @@ these and other plugin-specific limits.
 
 ![MZ and PE headers in native Hiewbie](mz-header/native-demo.gif)
 
-This example is one of the 28 native Linux x86_64 PTY recordings. The
+This example is one of the 29 native Linux x86_64 PTY recordings. The
 application was built from
 [`1baa472`](https://github.com/stokaro/hiewbie/commit/1baa472866b492997113ecf93710fcbff73cbece).
 It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
@@ -239,6 +242,11 @@ To change a field of a header through its plugin, open an HDF1 file, load
 page and Esc returns. F3 on *Load address* asks for the new value; the module
 proposes the field and its checksum, and Enter stages them as one undo step.
 
+To draw and change the tiles of a file through its plugin, open a PXT1 file,
+load `tile-pixels/tile-pixels.hxe` and run `extension.tile-pixels.tiles` from
+the command index. The arrows select a pixel; a digit proposes its bytes, and
+Enter stages them as one undo step.
+
 To find a packed section of a program, load `section-entropy/section-entropy.hxe` and run
 **Entropy of sections**.
 
@@ -290,6 +298,7 @@ hiewbie --run-extension file-type/file-type.hxe --extension-allow file program.e
 hiewbie --run-extension chip8-decoder/chip8-decoder.hxe --extension-block 0:11 demo.ch8
 hiewbie --run-extension banked-map/banked-map.hxe demo.bnk
 hiewbie --run-extension header-fields/header-fields.hxe demo.hdf
+hiewbie --run-extension tile-pixels/tile-pixels.hxe demo.pxt
 ```
 
 ## Build

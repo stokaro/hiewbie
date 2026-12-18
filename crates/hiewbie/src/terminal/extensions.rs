@@ -14,7 +14,7 @@ use hiewbie::file::{self, FileSource};
 use hiewbie_core::extensions::{
     Action, ActionKey, AnalysisManifest, ArgumentKind, Artifact, Catalog, DOCUMENT_WORD, Decision,
     Descriptor, Entry, Grants, KeyLayer, Operation, OutputKind, Permission, ProposedEdit,
-    ResidentView, RowCommand,
+    ResidentView, ResidentViewKind, RowCommand,
 };
 use hiewbie_core::format_view::{
     ContributedFormatView, FieldKind, FormatField, FormatPage, MAX_PAGE_DEPTH, ViewChoice,
@@ -42,6 +42,9 @@ use crate::extension_run::{
     read_argument_file, read_artifact,
 };
 use crate::settings::extension_data;
+
+mod pixels;
+use pixels::PixelView;
 
 use super::analysis::AnalysisPage;
 use super::annotations::mark_style;
@@ -186,6 +189,9 @@ pub(super) struct ExtensionPicker {
     /// An original HEM module that asks for its grant, runs or waits for
     /// review.
     pub(super) hem: Option<Box<super::hem::HemDialog>>,
+    /// The reply to a key of a pixels view proposed the bytes under review,
+    /// so the decision closes to that view.
+    cells: bool,
 }
 
 /// What the catalog lists, and the state it shows for each entry.
@@ -217,12 +223,18 @@ pub(super) struct ResidentExtension {
     pending: Option<Box<PendingRun>>,
     stopped: Option<String>,
     pointer: ListPointer,
+    /// The grid of a pixels view, which it shows instead of rows.
+    pixels: Option<Box<PixelView>>,
 }
 
 #[cfg(test)]
 impl ResidentExtension {
     pub(super) fn selected_row(&self) -> usize {
         self.results.view_selected
+    }
+
+    pub(super) fn pixel_view(&self) -> Option<&PixelView> {
+        self.pixels.as_deref()
     }
 }
 
@@ -704,6 +716,43 @@ fn resident_view_size(area: Rect, focused: bool) -> ViewSize {
 const PREVIEW_BYTES: usize = 8;
 
 impl Results {
+    /// The review of bytes that the reply to a key of a pixels view
+    /// proposes, with what the module said about them.
+    fn review(
+        manifest: AnalysisManifest,
+        revision: DocumentRevision,
+        proposal: ProposedEdit,
+        message: Option<String>,
+    ) -> Self {
+        Self {
+            manifest,
+            message,
+            base: FileOffset::new(0),
+            revision,
+            findings: Vec::new(),
+            selected: 0,
+            view: Vec::new(),
+            viewing: false,
+            view_selected: 0,
+            image_index: false,
+            column: 0,
+            view_column: 0,
+            size: ViewSize::default(),
+            proposal: Some(proposal),
+            effect: None,
+            derived: None,
+            guest: None,
+            unavailable: Vec::new(),
+            finding_actions: ExtensionFindingActions {
+                marked: false,
+                kept: false,
+                can_mark: false,
+                can_keep: false,
+            },
+            pages: None,
+        }
+    }
+
     fn target(&self, finding: &Finding) -> FileOffset {
         // Findings lie inside the analyzed input, which lies inside the file.
         FileOffset::new(self.base.get() + finding.offset)
@@ -1620,6 +1669,33 @@ impl<S: ByteSource> Ui<S> {
         }
         let summary = row(body, body.height.saturating_sub(2));
         let footer = row(body, body.height - 1);
+        let hint = resident.stopped.as_deref().unwrap_or(if resident.focused {
+            "Esc editor | Enter open | printable keys act"
+        } else {
+            "Tab focuses this view"
+        });
+        if let Some(pixels) = &mut resident.pixels {
+            // The cell and its bytes, then the module's message.
+            let cells = Rect {
+                height: body.height.saturating_sub(3),
+                ..body
+            };
+            pixels.render(frame, cells);
+            let (first, count) = pixels.lines();
+            resident.pointer.frame(cells, first, count, Rect::default());
+            let cell = row(body, body.height.saturating_sub(3));
+            if body.height >= 3 {
+                frame.render_widget(Paragraph::new(pixels.cell_line()).style(PANEL), cell);
+            }
+            let said = match (&pixels.notice, &resident.results.message) {
+                (Some(notice), _) => notice.clone(),
+                (None, Some(message)) => escaped_text(message),
+                (None, None) => pixels.size_line(),
+            };
+            frame.render_widget(Paragraph::new(said).style(PANEL), summary);
+            frame.render_widget(Paragraph::new(hint).style(PANEL), footer);
+            return;
+        }
         let rows = Rect {
             height: body.height.saturating_sub(2),
             ..body
@@ -1668,11 +1744,6 @@ impl<S: ByteSource> Ui<S> {
             escaped_text,
         );
         frame.render_widget(Paragraph::new(said).style(PANEL), summary);
-        let hint = resident.stopped.as_deref().unwrap_or(if resident.focused {
-            "Esc editor | Enter open | printable keys act"
-        } else {
-            "Tab focuses this view"
-        });
         frame.render_widget(Paragraph::new(hint).style(PANEL), footer);
     }
 
@@ -1784,6 +1855,24 @@ impl<S: ByteSource> Ui<S> {
                             Err(error) => {
                                 results.proposal = Some(proposal);
                                 picker.error = Some(error);
+                            }
+                            Ok((_, scope)) if picker.cells && decision == Decision::Deny => {
+                                self.discard_cells(format!(
+                                    "Changes discarded; edits denied{scope}"
+                                ));
+                                return UiAction::Continue;
+                            }
+                            Ok((always, _)) if picker.cells => {
+                                let scope = if always.is_empty() {
+                                    " allowed until unload"
+                                } else {
+                                    " always allowed"
+                                };
+                                self.apply_cells(
+                                    &proposal,
+                                    &format!("; {} edits{scope}", manifest.name),
+                                );
+                                return UiAction::Continue;
                             }
                             Ok((_, scope)) if decision == Decision::Deny => {
                                 picker.error =
@@ -2114,6 +2203,19 @@ impl<S: ByteSource> Ui<S> {
                 .as_ref()
                 .is_some_and(|results| results.pages.is_some());
             match (key.code, key.modifiers) {
+                // A review of cells closes to the pixels view.
+                (KeyCode::Enter, KeyModifiers::NONE) if picker.cells => {
+                    self.apply_cells(&proposal, "");
+                    return UiAction::Continue;
+                }
+                (KeyCode::Esc, _) if picker.cells => {
+                    self.discard_cells("Changes discarded; the document is unchanged".into());
+                    return UiAction::Continue;
+                }
+                _ if picker.cells && is_control_char(key, 'c') => {
+                    self.discard_cells("Changes discarded; the document is unchanged".into());
+                    return UiAction::Continue;
+                }
                 (KeyCode::Enter, KeyModifiers::NONE) if paged => {
                     let message = self.apply_field_proposal(&mut picker, &proposal, "");
                     picker.error = Some(message);
@@ -2934,6 +3036,14 @@ impl<S: ByteSource> Ui<S> {
             .filter_map(|loaded| loaded.plugin.format_view().cloned())
             .collect();
         self.editor.set_format_views(views);
+        let pixels = (0..self.extensions.len())
+            .filter_map(|index| match self.extensions.entry(index) {
+                Some(Entry::Analysis(manifest)) => Some(manifest.pixel_views()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        self.editor.set_pixel_views(pixels);
     }
 
     /// Invoke a contributed command through the same analysis runner as F11.
@@ -2970,6 +3080,16 @@ impl<S: ByteSource> Ui<S> {
                 .find(|view| integration.commands.get(view.command) == Some(&command))
                 .cloned()
         });
+        // A pixels view opens by the rules of address maps, or by name.
+        if let Some(view) = resident
+            .as_ref()
+            .filter(|view| view.kind == ResidentViewKind::Pixels)
+        {
+            let name =
+                hiewbie_core::instructions::ContributedName::architecture(&manifest.id, &view.id)
+                    .ok_or_else(|| "The pixels view has no valid name".to_owned())?;
+            self.editor.pixel_view_applies(name)?;
+        }
         let invocation = resident
             .as_ref()
             .map_or_else(|| id.to_owned(), |view| view.full_id(&manifest.id));
@@ -3222,14 +3342,38 @@ impl<S: ByteSource> Ui<S> {
             }
             (_, result) => result,
         };
-        let report = match result {
+        let pixel_view = (target.view.kind == ResidentViewKind::Pixels)
+            .then(|| {
+                let plugin = source.as_ref().map_or_else(
+                    || {
+                        self.extension_resident
+                            .as_ref()
+                            .map(|resident| resident.results.manifest.id.clone())
+                    },
+                    |source| Some(source.manifest.id.clone()),
+                )?;
+                hiewbie_core::instructions::ContributedName::architecture(&plugin, &target.view.id)
+            })
+            .flatten();
+        let mut report = match result {
             Some(Ok(report)) => report,
             failure => {
                 let message = match failure {
                     None | Some(Err(RunError::Plugin(Rejection::Canceled))) => {
                         "Resident extension canceled".to_owned()
                     }
-                    Some(Err(error)) => error.to_string(),
+                    Some(Err(error)) => {
+                        // A pixels view whose plugin failed does not open
+                        // again for this document.
+                        if let Some(name) = pixel_view {
+                            let reason = match &error {
+                                RunError::Plugin(rejection) => rejection.to_string(),
+                                RunError::Io(_) => error.to_string(),
+                            };
+                            self.editor.stop_pixel_view(name, reason);
+                        }
+                        error.to_string()
+                    }
                     Some(Ok(_)) => unreachable!(),
                 };
                 if target.opening {
@@ -3242,7 +3386,9 @@ impl<S: ByteSource> Ui<S> {
                 return;
             }
         };
-        if report.edited.is_some() || report.derived.is_some() {
+        // Only the reply of a pixels view to a key proposes bytes.
+        let edited = report.edited.take();
+        if (edited.is_some() && pixel_view.is_none()) || report.derived.is_some() {
             let message = "A resident view cannot propose an edit or derived file".to_owned();
             if target.opening {
                 self.dialog = None;
@@ -3291,12 +3437,23 @@ impl<S: ByteSource> Ui<S> {
                 pending: None,
                 stopped: report.problem.map(|problem| escaped_text(&problem)),
                 pointer: ListPointer::default(),
+                pixels: pixel_view
+                    .map(|_| Box::new(PixelView::new(report.pixels.unwrap_or_default()))),
             }));
             self.dialog = None;
         } else if let Some(resident) = &mut self.extension_resident
             && resident.view.id == target.view.id
         {
             resident.context = target.context;
+            if let Some(pixels) = &mut resident.pixels {
+                let grid = report.pixels.take().unwrap_or_default();
+                if edited.is_some() {
+                    pixels.preview(grid, resident.results.message.clone());
+                } else {
+                    pixels.replace(grid);
+                }
+            }
+            let proposed = edited.map(|edited| (edited, revision.clone()));
             resident.results.revision = revision;
             resident.results.finding_actions = resident
                 .results
@@ -3314,8 +3471,11 @@ impl<S: ByteSource> Ui<S> {
                 .min(resident.results.view.len().saturating_sub(1));
             resident.stopped = report.problem.map(|problem| escaped_text(&problem));
             resident.pending = None;
-            if matches!(self.dialog, Some(Dialog::Extensions(_))) {
+            if matches!(&self.dialog, Some(Dialog::Extensions(picker)) if !picker.cells) {
                 self.dialog = None;
+            }
+            if let Some((edited, revision)) = proposed {
+                self.review_cells(edited, revision);
             }
         }
     }
@@ -3676,8 +3836,17 @@ impl<S: ByteSource> Ui<S> {
             abi2::FOCUS_RESIDENT_VIEW,
             self.extension_view,
         );
-        context.view_row = resident.results.view_selected as u32;
-        context.view_column = resident.results.selected_column() as u32;
+        match &resident.pixels {
+            // A grid has at most 256 by 256 cells.
+            Some(pixels) => {
+                context.view_row = u32::from(pixels.cursor.y);
+                context.view_column = u32::from(pixels.cursor.x);
+            }
+            None => {
+                context.view_row = resident.results.view_selected as u32;
+                context.view_column = resident.results.selected_column() as u32;
+            }
+        }
         context.action = i64::from(u32::from(character));
         analysis.set_context(context);
         if !analysis.update(abi2::EVENT_ACTION) {
@@ -3732,6 +3901,9 @@ impl<S: ByteSource> Ui<S> {
             return None;
         }
         let mut resident = self.extension_resident.take()?;
+        if resident.pixels.is_some() {
+            return Some(self.pixel_key(resident, key));
+        }
         let last = resident.results.view.len().saturating_sub(1);
         match (key.code, key.modifiers) {
             (KeyCode::Esc | KeyCode::Tab, KeyModifiers::NONE) => {
@@ -3834,6 +4006,16 @@ impl<S: ByteSource> Ui<S> {
             let column = resident.pointer.column(event);
             (resident.pointer.gesture(event, now), column, inside)
         };
+        if self
+            .extension_resident
+            .as_ref()
+            .is_some_and(|resident| resident.pixels.is_some())
+        {
+            return match gesture {
+                Some(gesture) => self.pixel_gesture(gesture, column),
+                None => inside.then_some(UiAction::Continue),
+            };
+        }
         let select = |resident: &mut ResidentExtension, index| {
             resident.focused = true;
             resident.results.view_selected = index;

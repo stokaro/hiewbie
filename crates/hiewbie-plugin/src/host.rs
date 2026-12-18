@@ -3,7 +3,9 @@
 use std::fmt;
 use std::time::Duration;
 
-use hiewbie_core::extensions::{AnalysisManifest, EditCapability, Input, Service};
+use hiewbie_core::extensions::{
+    AnalysisManifest, EditCapability, Input, ResidentViewKind, Service,
+};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{
     ByteSource, DocumentRevision, Editor, Error, ExtensionMark, FileOffset, ViewMode,
@@ -178,6 +180,13 @@ pub fn start<S: ByteSource>(
     let context = given
         .context
         .unwrap_or_else(|| context(editor, 0, abi2::FOCUS_EDITOR, given.view));
+    let draws_pixels = manifest
+        .integration
+        .iter()
+        .flat_map(|integration| &integration.views)
+        .any(|view| {
+            view.kind == ResidentViewKind::Pixels && view.full_id(&manifest.id) == given.invocation
+        });
     let mut analysis = analysis
         .with_state(given.state)
         .with_arguments(given.arguments)
@@ -191,6 +200,11 @@ pub fn start<S: ByteSource>(
     {
         return Err(StartError::Plugin(Rejection::Manifest(
             "the module has no format view",
+        )));
+    }
+    if draws_pixels && !analysis.with_pixels() {
+        return Err(StartError::Plugin(Rejection::Manifest(
+            "a pixels view needs contributes=pixels@1",
         )));
     }
     Ok(Started {
