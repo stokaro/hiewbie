@@ -510,13 +510,20 @@ disk another device number. See [interrupted replacement](adr/0001-document-stor
 If the save stopped after setting the original aside and before linking the
 edit, `--recovery` reports that the path is empty and where the original is.
 On a terminal it asks `Move it back to FILE? (Y/N)`. Without one, use
-`hiewbie --restore-original FILE`. Opening the path from the command line
-shows the same offer in a Recovery window ([H05-03](ux-deviations.md#h05-03));
-Files and History do not show it yet
-([#916](https://github.com/stokaro/hiewbie/issues/916)). Restore never replaces a file that has
-taken the path, and Clear refuses while the path is empty. If the save stopped
-after the link, Clear also removes the staging name and the reservation that
-the completed save would have removed.
+`hiewbie --restore-original FILE`. Opening the path from the command line,
+from Files or from History (a row or the F4 path) shows the same offer in a
+Recovery window ([H05-03](ux-deviations.md#h05-03)). Y moves the original back
+and opens it. Esc, N or Ctrl+C leaves the files as they are. From the command
+line the session then ends with a message that names the reservation. From
+Files and History the list stays open with that message, and the current
+document stays as it was. Files can list the path only while its listing
+predates the interrupted save. The argument list, Tab, Ctrl+F11, Ctrl+F12 and
+Alt+F10 report the same message without the window. A reservation that
+recovery refuses gives the ordinary open error everywhere, as for any missing
+file. Restore never replaces a file that has taken the path, and Clear refuses
+while the path is empty. If the save stopped after the link, Clear also
+removes the staging name and the reservation that the completed save would
+have removed.
 
 ### Pending patch review and export
 

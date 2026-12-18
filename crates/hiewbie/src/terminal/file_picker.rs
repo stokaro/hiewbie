@@ -28,6 +28,7 @@ use super::input::InputEvent;
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
+use super::restore_offer::ReservedPath;
 use super::wildcard_filter as filter;
 use super::{TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char};
 use filter::FilterInput;
@@ -73,7 +74,12 @@ pub(super) fn browse(
             Action::Continue => {}
             Action::Close => return Ok(BrowseOutcome::Close),
             Action::History => return Ok(BrowseOutcome::History),
-            Action::UseDevice(source) => return Ok(BrowseOutcome::Open(Box::new(source))),
+            Action::UseDevice(source) => {
+                return Ok(BrowseOutcome::Open {
+                    source: Box::new(source),
+                    restored: false,
+                });
+            }
             Action::Open(path) => {
                 if editor
                     .as_ref()
@@ -81,9 +87,14 @@ pub(super) fn browse(
                 {
                     return Ok(BrowseOutcome::Close);
                 }
-                match FileSource::open(&path) {
-                    Ok(source) => return Ok(BrowseOutcome::Open(Box::new(source))),
-                    Err(error) => picker.report_error(&path, &error),
+                let outcome =
+                    picker.open(editor.as_deref_mut(), &path, |picker, editor, reserved| {
+                        reserved.ask(terminal, guard, |frame| {
+                            picker.render_over(frame, editor.as_deref_mut());
+                        })
+                    })?;
+                if let Some(outcome) = outcome {
+                    return Ok(outcome);
                 }
             }
         }
@@ -93,7 +104,11 @@ pub(super) fn browse(
 pub(super) enum BrowseOutcome {
     Close,
     History,
-    Open(Box<FileSource>),
+    Open {
+        source: Box<FileSource>,
+        /// The original that an interrupted save reserved was moved back.
+        restored: bool,
+    },
 }
 
 pub(super) fn browse_output(
@@ -288,6 +303,63 @@ impl FilePicker {
         }
     }
 
+    /// Open `path` chosen in the list. When the path is empty because an
+    /// interrupted save reserved its original, `ask` shows the Recovery offer
+    /// over the list. `None` keeps the list open, with any error in it.
+    fn open(
+        &mut self,
+        mut editor: Option<&mut Ui<FileSource>>,
+        path: &Path,
+        ask: impl FnOnce(&mut Self, &mut Option<&mut Ui<FileSource>>, &ReservedPath) -> io::Result<bool>,
+    ) -> io::Result<Option<BrowseOutcome>> {
+        let error = match FileSource::open(path) {
+            Ok(source) => {
+                return Ok(Some(BrowseOutcome::Open {
+                    source: Box::new(source),
+                    restored: false,
+                }));
+            }
+            Err(error) => error,
+        };
+        let Some(reserved) = ReservedPath::after_open_error(path, &error) else {
+            self.report_error(path, &error);
+            return Ok(None);
+        };
+        // Y would leave the current document, so refuse before moving
+        // anything, as opening an existing file would.
+        if let Some(refusal) = editor
+            .as_deref()
+            .and_then(super::file_history::switch_refusal)
+        {
+            self.error = Some(refusal.into());
+            return Ok(None);
+        }
+        if !ask(self, &mut editor, &reserved)? {
+            self.error = Some(reserved.kept());
+            return Ok(None);
+        }
+        match reserved.restore() {
+            Ok(source) => Ok(Some(BrowseOutcome::Open {
+                source: Box::new(source),
+                restored: true,
+            })),
+            Err(message) => {
+                self.error = Some(message);
+                Ok(None)
+            }
+        }
+    }
+
+    /// The list over the current document, or over an empty screen.
+    fn render_over(&mut self, frame: &mut Frame<'_>, editor: Option<&mut Ui<FileSource>>) {
+        if let Some(ui) = editor {
+            ui.render(frame);
+        } else {
+            frame.render_widget(Block::default().style(BASE), frame.area());
+        }
+        self.render(frame);
+    }
+
     fn read_action(
         &mut self,
         terminal: &mut Terminal<EditorBackend<impl Write>>,
@@ -302,14 +374,7 @@ impl FilePicker {
                     .is_some_and(FilterInput::has_caret)
                     && self.help.is_none(),
         )?;
-        terminal.draw(|frame| {
-            if let Some(ui) = editor {
-                ui.render(frame);
-            } else {
-                frame.render_widget(Block::default().style(BASE), frame.area());
-            }
-            self.render(frame);
-        })?;
+        terminal.draw(|frame| self.render_over(frame, editor))?;
         let action = loop {
             match guard.wait_for_input()? {
                 InputEvent::Terminal(Event::Key(key)) => break self.key(key),
@@ -965,6 +1030,10 @@ fn render_entry(
 #[cfg(test)]
 #[path = "file_picker/tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "file_picker/restore_tests.rs"]
+mod restore_tests;
 
 #[cfg(test)]
 pub(super) use tests::record_inventory;

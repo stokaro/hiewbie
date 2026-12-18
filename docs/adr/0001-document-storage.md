@@ -271,14 +271,17 @@ The regression still checks both readers' byte sequences.
   source checks can refuse F9. Use Alt+S (Save Copy As) with a new path.
 - A process stop during the gap can leave the path missing, with the
   displaced file in `.hiewbie-reserve-*/original` and `ready` still linked
-  to the edit. Opening the path, or `hiewbie --recovery FILE` on a terminal,
-  reports this and asks before moving the original back. Without a terminal,
-  `hiewbie --restore-original FILE` does it. Recovery finds the reservation
-  beside the path by its name and its contents: it belongs to the record
-  only if `original` is the recorded source revision or `ready` is the
-  recorded stage, it holds nothing else, and each entry still has its
-  recorded identity and metadata. Anything else refuses restore and Clear
-  and names the reservation for inspection. Restore links `original` back
+  to the edit. Opening the path from the command line, Files or History, or
+  `hiewbie --recovery FILE` on a terminal, reports this and asks before moving
+  the original back. Declining in Files or History keeps the current document
+  and returns to the list. Other file navigation in the editor only names the
+  reservation. Without a terminal, `hiewbie --restore-original FILE` does it.
+  Recovery finds the reservation beside the path by its name and its
+  contents: it belongs to the record only if `original` is the recorded
+  source revision or `ready` is the recorded stage, it holds nothing else,
+  and each entry still has its recorded identity and metadata. Anything else
+  refuses restore and Clear and names the reservation for inspection. Opening
+  the path then gives the ordinary open error. Restore links `original` back
   without replacement, so a file that has taken the path stays and the
   original stays in the reservation. The reservation is removed only after
   the original is back at the path and the directory is synced. Clear
@@ -485,8 +488,9 @@ compares it on the sidecar's current volume.
 private temporary file and publishes only to a new path. Open that copy
 explicitly to adopt its bytes. `hiewbie --clear-recovery FILE` explicitly
 discards a verified record and any still-staged file. Only
-`hiewbie --restore-original FILE`, or the confirmed prompt, writes to the
-source path, and only to an empty one: it links the reserved original back.
+`hiewbie --restore-original FILE`, or a confirmed prompt or Recovery window,
+writes to the source path, and only to an empty one: it links the reserved
+original back.
 A corrupt record or payload is refused. The lock prevents
 a second hiewbie process from copying or clearing while a save is committing.
 

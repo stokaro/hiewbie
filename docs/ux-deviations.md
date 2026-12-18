@@ -1226,12 +1226,24 @@ original back, removes the reservation and opens the file with
 Esc, N or Ctrl+C changes nothing and exits with a message that names the
 reservation. `hiewbie --recovery FILE` asks `Move it back to FILE? (Y/N)` on
 a terminal, and `hiewbie --restore-original FILE` moves it back without a
-prompt. Approval covers these three entry points and their messages. Files
-and History still report an open error that names the reservation; the same
-offer there is [#916](https://github.com/stokaro/hiewbie/issues/916). See the
+prompt. Approval covers these three entry points and their messages.
+
+On 2026-12-18 the owner asked for the same window when the path is opened
+from Files or History ([#916](https://github.com/stokaro/hiewbie/issues/916)).
+The window, its text, keys and blank function bar are the same; the list
+and the document stay visible around it, as around other list alerts. Y
+moves the original back and opens it with the same notice. Esc, N or Ctrl+C
+changes nothing and returns to the list, whose message box shows
+`FILE is missing. The original file is still in .hiewbie-reserve-*/original. Run hiewbie --recovery FILE.`
+The current document stays open and unchanged. History covers a chosen row
+and the F4 path. The argument list, Tab, Ctrl+F11, Ctrl+F12 and Alt+F10 show
+that message without the window. See the
 [offer](../crates/hiewbie/src/terminal/restore_offer.rs), the
-[reservation tests](../crates/hiewbie/src/file/recovery/tests/reservation.rs)
-and the [CLI tests](../crates/hiewbie/tests/recovery_cli.rs).
+[reservation tests](../crates/hiewbie/src/file/recovery/tests/reservation.rs),
+the [CLI tests](../crates/hiewbie/tests/recovery_cli.rs), the
+[History tests](../crates/hiewbie/src/terminal/file_history/restore_tests.rs),
+the [Files tests](../crates/hiewbie/src/terminal/file_picker/restore_tests.rs)
+and the [lifecycle fault replay](../scripts/pty_lifecycle_faults.py).
 
 ## HEM-01
 
