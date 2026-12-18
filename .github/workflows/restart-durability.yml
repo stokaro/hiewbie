@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/restart-durability.yml'
       - 'build/linux/**'
+      - 'build/power_cut.py'
+      - 'build/test_power_cut.py'
       - 'crates/hiewbie/src/file.rs'
       - 'crates/hiewbie/src/file/**'
       - 'crates/hiewbie-unix-publish/**'
@@ -38,6 +40,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Test the shared power-cut driver
+        run: python3 -m unittest discover -s build -p 'test_power_cut.py' -v
       - name: Build the pinned Jammy builder image
         run: docker build --platform linux/amd64 --tag hiewbie-linux-builder --file build/linux/Dockerfile build/linux
       - name: Run each save boundary across two power cuts

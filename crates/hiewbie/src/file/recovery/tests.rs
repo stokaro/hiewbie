@@ -131,36 +131,11 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
     panic!("save fixture did not pause");
 }
 
-/// Boundaries for the restart qualification in `build/linux/restart.sh`.
-/// Each case runs in a disposable VM that is killed at the boundary and then
-/// booted again from the same disk.
-#[cfg(target_os = "linux")]
-const RESTART_BOUNDARIES: &[&str] = &[
-    "before-checkpoint-sync",
-    "before-checkpoint-publish",
-    "after-checkpoint",
-    "during-staging",
-    "before-replace",
-    "before-replaced-sync",
-    "before-reopen",
-    "after-save",
-    "after-copy",
-];
-
-/// Boundaries run again with the exchange disabled, so that publication takes
-/// the fallback reservation. At `before-link` the original path is vacant.
-#[cfg(target_os = "linux")]
-const FALLBACK_RESTART_BOUNDARIES: &[&str] = &[
-    "before-link",
-    "before-replaced-sync",
-    "before-reopen",
-    "after-save",
-];
-
 /// Prepare, verify, or check one restart case. Without the guest's
 /// environment this test does nothing. The VM loses power after the prepare
-/// and verify phases.
-#[cfg(target_os = "linux")]
+/// and verify phases. `build/power_cut.py` lists the boundaries that the
+/// Linux and FreeBSD drivers run; `verify_restart` rejects any other.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 #[test]
 fn restart_durability_case() {
     let Some(directory) = std::env::var_os("HIEWBIE_TEST_RESTART_DIRECTORY") else {
@@ -175,12 +150,11 @@ fn restart_durability_case() {
         "fallback" => true,
         other => panic!("unknown restart publication {other}"),
     };
-    let boundaries = if fallback {
-        FALLBACK_RESTART_BOUNDARIES
-    } else {
-        RESTART_BOUNDARIES
-    };
-    assert!(boundaries.contains(&boundary.as_str()), "{boundary}");
+    // Every FreeBSD save takes the fallback, so an exchange case would be mislabeled.
+    assert!(
+        fallback || cfg!(not(target_os = "freebsd")),
+        "FreeBSD has no exchange"
+    );
     let source = directory.join("source.bin");
     let original = if boundary == "during-staging" {
         SOURCE.repeat(MAX_READ_BYTES / SOURCE.len() + 1)
@@ -205,7 +179,8 @@ fn restart_durability_case() {
             sync_directory(&directory).unwrap();
             sync_directory(&directory.join("copies").join("entry")).unwrap();
             // Report the fallback reservation, so that the host can record
-            // which publication path reached the boundary.
+            // which publication path reached the boundary. FreeBSD has no
+            // exchange, so its saves always take the reservation.
             let reserved = || println!("HIEWBIE_RESTART_PUBLICATION fallback");
             crate::file::save_faults::with_action(Fault::BeforeCapture, reserved, || {
                 // `pause_save` disables the exchange itself before linking.
@@ -226,7 +201,7 @@ fn restart_durability_case() {
 
 /// Which version the source path holds. While the fallback reservation holds
 /// the original, the path is vacant.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn restart_source(
     directory: &Path,
     boundary: &str,
@@ -250,7 +225,7 @@ fn restart_source(
 }
 
 /// Fallback reservation directories in the case directory.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn reservations(directory: &Path) -> Vec<PathBuf> {
     fs::read_dir(directory)
         .unwrap()
@@ -264,12 +239,12 @@ fn reservations(directory: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn recovered_path(directory: &Path) -> PathBuf {
     directory.with_file_name("recovered").join("recovered.bin")
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn verify_restart(
     directory: &Path,
     boundary: &str,
@@ -289,13 +264,14 @@ fn verify_restart(
         Err(error) => panic!("{boundary}: the record cannot be opened: {error}"),
     };
     let state = recovery.as_ref().map(|recovery| recovery.state().unwrap());
-    // What each boundary has made durable before the power cut.
+    // What each boundary has made durable before the power cut. Boundaries
+    // before publication and Save Copy As do not depend on its path.
     let allowed: &[(&str, Option<RecoveryState>)] = match (fallback, boundary) {
-        (false, "before-checkpoint-sync" | "before-checkpoint-publish") => &[("original", None)],
-        (false, "after-checkpoint" | "during-staging") => {
+        (_, "before-checkpoint-sync" | "before-checkpoint-publish") => &[("original", None)],
+        (_, "after-checkpoint" | "during-staging") => {
             &[("original", Some(RecoveryState::CheckpointReady))]
         }
-        (false, "before-replace") => &[("original", Some(RecoveryState::Prepared))],
+        (_, "before-replace") => &[("original", Some(RecoveryState::Prepared))],
         // The exchange is not durable until the next sync.
         (false, "before-replaced-sync") => &[
             ("original", Some(RecoveryState::Prepared)),
@@ -309,7 +285,7 @@ fn verify_restart(
         }
         // A completed save has removed its record durably.
         (_, "after-save") => &[("replacement", None)],
-        (false, "after-copy") => &[("original", None)],
+        (_, "after-copy") => &[("original", None)],
         (_, other) => panic!("unknown restart boundary {other}"),
     };
     assert!(
@@ -334,7 +310,11 @@ fn verify_restart(
         assert_eq!(recovery.clear().unwrap(), state.unwrap());
     }
     assert!(!recovery_pending(&source).unwrap());
-    assert_eq!(restart_source(directory, boundary, original, staged), side);
+    assert_eq!(
+        restart_source(directory, boundary, original, staged),
+        after_recovery(fallback, side, &record).source,
+        "{boundary}"
+    );
     println!(
         "HIEWBIE_RESTART_RESULT boundary={boundary} source={side} record={record} \
          stages={} checkpoints={} reservations={}",
@@ -344,16 +324,46 @@ fn verify_restart(
     );
 }
 
+/// What Copy and Clear recovery leave behind, given the source and the record
+/// that the power cut left. Every expected leftover is decided here, so that a
+/// change to recovery changes only this function. The host drivers only count
+/// what remains.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+struct AfterRecovery<'a> {
+    /// What the source path holds once recovery has finished.
+    source: &'a str,
+    /// A stage name may remain if it is a second link to the source.
+    linked_stage: bool,
+    /// Reservation directories may remain. Each may hold only the original
+    /// and a link to the staged bytes.
+    reservations: bool,
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn after_recovery<'a>(fallback: bool, side: &'a str, record: &str) -> AfterRecovery<'a> {
+    AfterRecovery {
+        // Recovery does not restore the path.
+        source: side,
+        // Clear of a Committed record removes only the record. If the cut
+        // lost the fallback's unlink, the stage name remains as a second link
+        // to the published file.
+        linked_stage: fallback && record == "Committed",
+        // Recovery does not touch a reservation.
+        reservations: fallback,
+    }
+}
+
 /// After a second power cut, the recovery copy and the cleared record from
 /// the verify phase must both be durable.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn check_restart(directory: &Path, boundary: &str, fallback: bool, original: &[u8], staged: &[u8]) {
     let note = fs::read_to_string(directory.join("verified")).unwrap();
     let (side, record) = note.split_once(' ').unwrap();
+    let expected = after_recovery(fallback, side, record);
     let source = directory.join("source.bin");
     assert_eq!(
         restart_source(directory, boundary, original, staged),
-        side,
+        expected.source,
         "{boundary}"
     );
     assert!(
@@ -371,22 +381,20 @@ fn check_restart(directory: &Path, boundary: &str, fallback: bool, original: &[u
             staged,
             "{boundary}: the recovery copy was lost"
         );
-        // Clear of a Committed record removes only the record. If the cut
-        // lost the fallback's unlink, the stage name remains as a second link
-        // to the published file; no other stage may survive.
+        // A record names its stage, so no other stage may survive Clear.
         let source_id = Handle::from_path(&source).ok();
         for stage in &stages {
-            let linked = fallback
-                && record == "Committed"
+            let linked = expected.linked_stage
                 && source_id.is_some()
                 && Handle::from_path(directory.join(stage)).ok() == source_id;
             assert!(linked, "{boundary}: the cleared stage {stage} returned");
         }
     }
-    // Recovery does not touch a reservation. It may only hold the original
-    // and a link to the staged bytes.
     let reserved = reservations(directory);
-    assert!(fallback || reserved.is_empty(), "{boundary}: {reserved:?}");
+    assert!(
+        expected.reservations || reserved.is_empty(),
+        "{boundary}: {reserved:?}"
+    );
     for reservation in &reserved {
         for entry in fs::read_dir(reservation).unwrap() {
             let entry = entry.unwrap();
