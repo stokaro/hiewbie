@@ -477,7 +477,9 @@ is unchanged, so version 1 and 2 records are read the same way. ZFS kept
 its dataset's number across the FreeBSD restart runs, and NTFS stores its
 serial number in the volume; the same rule covers either if it changes.
 ReFS has 128-bit file IDs, and Windows does not guarantee that their 64-bit
-index is unique there. That limit predates this rule.
+index is unique there. That limit predates this rule. Annotation sidecars
+record the same identity; [ADR 0016](0016-annotation-sidecar-identity.md)
+compares it on the sidecar's current volume.
 
 `hiewbie --recover-copy OUTPUT FILE` checks the digest while streaming to a
 private temporary file and publishes only to a new path. Open that copy

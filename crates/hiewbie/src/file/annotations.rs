@@ -7,7 +7,9 @@ use std::{
 };
 
 use hiewbie_core::ByteSource;
-use hiewbie_core::annotations::sidecar::{MAX_SIDECAR_BYTES, Sidecar, SourceRevision};
+use hiewbie_core::annotations::sidecar::{
+    FileIdentity, MAX_SIDECAR_BYTES, Sidecar, SourceRevision,
+};
 pub use hiewbie_core::annotations::sidecar::{Metadata, TextProfile};
 use sha2::{Digest, Sha256};
 
@@ -60,13 +62,13 @@ pub struct LoadedSidecar {
 
 pub fn load(source: &FileSource, canceled: &dyn Fn() -> bool) -> io::Result<Option<LoadedSidecar>> {
     let path = sidecar_path(source.path());
-    let Some(bytes) = read_sidecar(&path, source)? else {
+    let Some(Stored { bytes, volume }) = read_sidecar(&path, source)? else {
         return Ok(None);
     };
     let sidecar = Sidecar::decode(&bytes)?;
     let stale = !sidecar
         .source
-        .matches_native(Revision::capture(source, canceled)?.0);
+        .matches_native(Revision::capture(source, canceled)?.0, volume);
     Ok(Some(LoadedSidecar {
         metadata: sidecar.metadata,
         stamp: SidecarStamp(Some(Sha256::digest(&bytes).into())),
@@ -116,7 +118,9 @@ fn publish(
 
     source.check_unchanged()?;
     let existing = read_sidecar(path, source)?;
-    let actual = existing.as_ref().map(|bytes| Sha256::digest(bytes).into());
+    let actual = existing
+        .as_ref()
+        .map(|stored| Sha256::digest(&stored.bytes).into());
     if actual != expected.0 {
         return Err(io::Error::other(
             "Annotation sidecar changed in another session; reopen before saving",
@@ -151,12 +155,20 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-fn read_sidecar(path: &Path, source: &FileSource) -> io::Result<Option<Vec<u8>>> {
+/// A sidecar's bytes and the volume that holds it now.
+struct Stored {
+    bytes: Vec<u8>,
+    /// The source is compared on this volume, since the sidecar is beside it.
+    volume: u64,
+}
+
+fn read_sidecar(path: &Path, source: &FileSource) -> io::Result<Option<Stored>> {
     if !regular_entry_exists(path)? {
         return Ok(None);
     }
     let file = open_regular(path)?;
-    if FileId::read(&file)? == FileId::read(source.regular()?.handle.as_file())? {
+    let id = FileId::read(&file)?;
+    if id == FileId::read(source.regular()?.handle.as_file())? {
         return Err(invalid("the annotation sidecar aliases the source file"));
     }
     let mut bytes = Vec::new();
@@ -165,7 +177,10 @@ fn read_sidecar(path: &Path, source: &FileSource) -> io::Result<Option<Vec<u8>>>
     if bytes.len() > MAX_SIDECAR_BYTES {
         return Err(invalid("annotation sidecar exceeds 8 MiB"));
     }
-    Ok(Some(bytes))
+    Ok(Some(Stored {
+        bytes,
+        volume: FileIdentity::from(id).volume,
+    }))
 }
 
 fn open_lock(path: &Path) -> io::Result<File> {
@@ -210,6 +225,8 @@ mod tests {
     };
     use hiewbie_core::encoding::EncodingId;
     use hiewbie_core::{BookmarkCommand, BookmarkViewport, Command, Document, Editor, FileOffset};
+
+    mod volume;
 
     fn revision(source: &FileSource) -> Revision {
         Revision::capture(source, &|| false).unwrap()
