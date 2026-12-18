@@ -8851,14 +8851,16 @@ def strings_mouse(binary: Path, directory: Path, *, record: bool = False) -> lis
         type_options = b"\x1b[17;2~"
         session.send(type_options, "Open the Strings Type chooser", expect_output=b" Type ")
         session.send(mouse_click(30, 13), "Stage CP866 with a single click")
-        session.send(mouse_click(65, 4), "Cancel the staged type using its close control")
         # The list shares cells with the Type window, so the renderer skips
-        # some of them; read the screen.
-        session.wait_until(lambda rows, _: any("A01  File" in row for row in rows),
-                           "Canceling Type did not return to the Strings list")
+        # the cells that did not change; read the screen.
+        def header(text: str, failure: str) -> None:
+            session.wait_until(lambda rows, _: any(text in row for row in rows), failure)
+
+        session.send(mouse_click(65, 4), "Cancel the staged type using its close control")
+        header("A01  File", "Canceling Type did not return to the Strings list")
         session.send(type_options, "Reopen Type", expect_output=b" Type ")
-        session.send(mouse_click(30, 12) * 2, "Apply CP437 with two complete clicks",
-                     expect_output=b"CP437  File")
+        session.send(mouse_click(30, 12) * 2, "Apply CP437 with two complete clicks")
+        header("CP437  File", "Applying CP437 did not reach the Strings list")
 
         session.send(F9 + b"needle-*\r", "Apply a filter before testing nested modal input",
                      expect_output=b"needle-target")
@@ -8874,13 +8876,14 @@ def strings_mouse(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.send(mouse_click(74, 9), "Cancel the draft using its close control",
                      expect_output=b"needle-target")
 
-        session.send(b"\x1b[<0;78;3M", "Press the list close control before resizing",
+        # H22-07 put the list in HIEW's frame; its close control is at x73-75.
+        session.send(b"\x1b[<0;75;3M", "Press the list close control before resizing",
                      require_output=False)
         session.resize(40, 10)
-        session.send(b"\x1b[<0;78;3m", "Ignore the release at stale pre-resize coordinates",
+        session.send(b"\x1b[<0;75;3m", "Ignore the release at stale pre-resize coordinates",
                      require_output=False)
         session.resize(WIDTH, HEIGHT)
-        session.send(mouse_click(77, 2), "Close Strings using the resized frame",
+        session.send(mouse_click(74, 2), "Close Strings using the resized frame",
                      expect_output=b"PutBlk")
         session.expect_file(original, mtime_ns=mtime_ns)
 
