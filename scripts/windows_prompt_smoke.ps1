@@ -1590,7 +1590,8 @@ try {
         Send-Key Enter 13
         Expect-Screen 'CommandSelect: Off'
         Send-Key Escape 27
-        Expect-Screen 'RECORD' 'B801020304'
+        # The title marks recording with R before the direction arrow (FK-49).
+        Expect-Screen ('R' + [char]0x2193) 'B801020304'
         Send-Key F1; Send-Key OemPeriod 46
         Expect-Screen 'Recorded 2 commands'
         Send-Key F1; Send-Key OemMinus 45
