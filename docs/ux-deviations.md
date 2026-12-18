@@ -1456,6 +1456,13 @@ window. Decision: open HIEW's member table over the selected member's
 header, with that member selected. Enter switches members and returns to the
 header; Esc returns without a change. CPU names follow MACHO-01.
 
+The table takes HIEW's frame, 51 columns, the title, the row format and
+colors: the selected row's text in 0Fh with one 30h cell on each side, the
+other rows in 31h. An alignment above 99999 shows as a power of two, such as
+`2^20`. S in a file without members reports that and keeps the header. The
+[table tests](../crates/hiewbie/src/terminal/header_table_tests.rs) keep the
+cells at 80×25 and 100×35, Enter and Esc.
+
 ### TE-01
 
 **Approved by the owner on 2026-12-18.** Open a TE image for x86-64, ARM or

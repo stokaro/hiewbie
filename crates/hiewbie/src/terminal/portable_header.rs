@@ -6,8 +6,8 @@
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{
-    BinaryFormat, ElfProgram, ElfSection, Executable, FileLayout, ImageRange, MachOSection,
-    MachOSegment, StructureKind,
+    BinaryFormat, ElfProgram, ElfSection, Executable, FatSlice, FileLayout, ImageRange,
+    MachOSection, MachOSegment, StructureKind,
 };
 use hiewbie_core::symbols::{ElfSymbolRow, MachOSymbolRow, SymbolTable};
 use ratatui::Frame;
@@ -1028,6 +1028,73 @@ fn load_command_kinds(image: &Executable) -> Vec<u32> {
 }
 
 /// HIEW 8.63's LdCmd list over the header, sized to the longest name.
+/// HIEW 8.63's universal member table, which it shows before the first
+/// screen. Hiewbie opens it over the header with S (UX register MACHO-02).
+const MEMBER_TITLE: &str = "═ Offset    Size   Align  Cputype   CpuSubtype  ═";
+const MEMBER_WIDTH: u16 = 51;
+
+/// One member as HIEW lists it: offset, size, alignment in bytes, CPU type
+/// and subtype. The CPU type has the Mach-O header window's names.
+pub(super) fn universal_member_row(slice: &FatSlice) -> String {
+    // HIEW's column holds five digits; a larger alignment shows its power.
+    let alignment = if slice.alignment <= 99_999 {
+        slice.alignment.to_string()
+    } else {
+        format!("2^{}", slice.alignment.trailing_zeros())
+    };
+    let cpu = format!("{:>8}", macho_cpu(slice.cpu_type));
+    let gap = 15_usize.saturating_sub(cpu.chars().count()).max(1);
+    format!(
+        "{:08X} {:08X} {alignment:>5} {cpu}{:gap$}{:08X}",
+        slice.file.offset.get(),
+        slice.file.len,
+        "",
+        slice.cpu_subtype,
+    )
+}
+
+pub(super) fn render_universal_members(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+) {
+    let height = fitted_height(area, image.slices.len());
+    // Centered below the title row, as render_table places its frame.
+    let surface_width = MEMBER_WIDTH.saturating_add(4).min(area.width);
+    let surface_height = height.saturating_add(2);
+    let outer = Rect::new(
+        area.x + (area.width - surface_width) / 2,
+        area.y + 1 + area.height.saturating_sub(1 + surface_height) / 2,
+        surface_width,
+        surface_height,
+    );
+    let body = nested_table_surface(
+        frame,
+        area,
+        outer,
+        Line::from(MEMBER_TITLE),
+        Line::default(),
+    );
+    let visible = usize::from(body.height);
+    let start = selected.saturating_sub(visible.saturating_sub(1));
+    // HIEW highlights the row text and keeps one frame-colored cell on each
+    // side.
+    let row_area = |y| Rect::new(body.x.saturating_add(1), y, body.width.saturating_sub(2), 1);
+    for (row, slice) in image.slices.iter().enumerate().skip(start).take(visible) {
+        let style = if row == selected {
+            FOCUSED_ROW
+        } else {
+            HEADER.fg(Color::Blue)
+        };
+        let y = body.y + (row - start) as u16;
+        frame.render_widget(
+            Paragraph::new(universal_member_row(slice)).style(style),
+            row_area(y),
+        );
+    }
+}
+
 pub(super) fn render_macho_load_commands(
     frame: &mut Frame<'_>,
     area: Rect,

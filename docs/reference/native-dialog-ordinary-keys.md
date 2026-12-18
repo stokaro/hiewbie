@@ -104,7 +104,6 @@ working directory. Each dialog's regressions cover its Enter action.
 | PE numeric header fields | changes the panel | no effect |
 | PE file ranges | changes the panel | no effect |
 | PE structure records | changes the panel | no effect |
-| Empty slice page on PE | changes the panel | no effect |
 | PE symbol list | changes the panel | no effect |
 | PE COFF auxiliary records | returns to PE symbol list | no effect |
 | PE header with TLS callback | closes | no effect |
@@ -160,7 +159,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Mach-O segments | returns to Mach-O object overview | no effect |
 | Mach-O symbol table | returns to Mach-O object overview | no effect |
 | Mach-O load commands | returns to Mach-O object overview | no effect |
-| Universal Mach-O slices | returns to Mach-O object overview | no effect |
+| Universal Mach-O members | returns to Mach-O object overview | no effect |
 | TE64 executable overview | closes | no effect |
 | TE64 structure records | returns to TE64 executable overview | no effect |
 | Document Help | closes | no effect |

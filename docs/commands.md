@@ -2184,6 +2184,14 @@ follows the selected command to its own bytes. SecTbl, SegTbl and their flag
 views also open over the header. F1 Help lists the image's
 coverage notes and the S, G, N and T keys, which the window does not show.
 
+In a universal Mach-O, S lists the members over the header in the table HIEW
+8.63 shows only before its first screen: offset, size, alignment, CPU type
+and subtype, with the CPU names of the header window
+([MACHO-02](ux-deviations.md#macho-02)). The table opens on the member in
+view. Enter switches to the selected member and returns to its header; Esc
+returns without a change. In any other file S reports that the file is not a
+universal Mach-O.
+
 SymTbl shows every stored entry, including the reserved null entry, unnamed
 entries, and entries that the parsed symbol list leaves out, as HIEW does.
 ELF32 rows show the symbol table section, number, name, value, size, binding,

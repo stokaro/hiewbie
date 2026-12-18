@@ -62,7 +62,6 @@ fn pe_metadata_help_runs_the_same_actions_as_the_footer() {
         ('g', 2, "Block"),
         ('t', 7, "Import"),
         ('n', 8, "Header"),
-        ('s', 9, "Export"),
         ('n', 4, "Fields"),
     ] {
         let open_page = || {
@@ -697,7 +696,6 @@ pub(super) fn record_pe_inventory(output: &mut String) {
         ('h', AnalysisPage::Fields, "PE numeric header fields"),
         ('g', AnalysisPage::FileLayout, "PE file ranges"),
         ('t', AnalysisPage::Structures, "PE structure records"),
-        ('s', AnalysisPage::Slices, "Empty slice page on PE"),
         ('n', AnalysisPage::Symbols, "PE symbol list"),
     ] {
         let mut viewer = ui(&image);

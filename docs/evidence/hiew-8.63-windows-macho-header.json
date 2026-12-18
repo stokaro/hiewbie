@@ -60,9 +60,18 @@
   },
   "tables_over_header": "F6 SecTbl and F11 SegTbl open over the header window, which stays visible above and below them: frames [5, 11, 70, 4] for macho64-relocatable and [5, 11, 70, 3] for macho64-main at 80x25.",
   "universal": {
-    "chooser": "Before the first screen HIEW lists the members in a 51x4 frame at (14,11) at 80x25 with the columns Offset, Size, Align, Cputype and CpuSubtype; Enter opens the selected member and F8 shows its header as above."
+    "chooser": "Before the first screen HIEW lists the members in a 51x4 frame at (14,11) at 80x25 with the columns Offset, Size, Align, Cputype and CpuSubtype; Enter opens the selected member and F8 shows its header as above.",
+    "frame": {
+      "80x25": [14, 11, 51, 4],
+      "100x35": [24, 16, 51, 4]
+    },
+    "title": "═ Offset    Size   Align  Cputype   CpuSubtype  ═ in the top border",
+    "row": "' %08X %08X %5u %8s       %08X ': file offset, size, alignment in bytes, CPU type and subtype. X86_64 is named; CPU type 0100000Ch prints as 0100000C.",
+    "attributes": "Panel and frame 30h with [x] in 38h at the panel's top right. The selected row's text is 0Fh, with the leading and trailing blank cell in 30h; other rows are 31h. The footer has no labels.",
+    "rescan": "HIEW offers no way to choose another member after the first screen; hiewbie opens the table over the header with S (UX register MACHO-02)."
   },
   "regressions": [
-    "crates/hiewbie/src/terminal/macho_header_tests.rs"
+    "crates/hiewbie/src/terminal/macho_header_tests.rs",
+    "crates/hiewbie/src/terminal/header_table_tests.rs"
   ]
 }

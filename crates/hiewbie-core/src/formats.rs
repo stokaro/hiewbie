@@ -478,6 +478,8 @@ pub struct FatSlice {
     pub cpu_type: u32,
     pub cpu_subtype: u32,
     pub file: FileRange,
+    /// The member alignment in bytes, from the power of two in its record.
+    pub alignment: u64,
 }
 
 /// On-disk signature declarations. These ranges do not establish validity.

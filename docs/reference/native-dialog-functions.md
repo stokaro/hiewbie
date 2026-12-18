@@ -122,7 +122,6 @@ The labels remain visible in those measured states.
 | PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | PE file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F2` Block |
 | PE structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| Empty slice page on PE | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE symbol list | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE COFF auxiliary records | H21 | `F1` / `Ctrl+G` Help |
 | PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import **Unavailable** (The image declares no imports)<br>`F8` OldHdr<br>`F9` Export **Unavailable** (The image declares no exports)<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
@@ -182,7 +181,7 @@ The labels remain visible in those measured states.
 | Mach-O segments | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The selected segment sets no flags)<br>`F6` SecTbl |
 | Mach-O symbol table | H21 | `F1` / `Ctrl+G` Help |
 | Mach-O load commands | H21 | `F1` / `Ctrl+G` Help |
-| Universal Mach-O slices | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` SecTbl<br>`F7` SymTbl<br>`F8` Header<br>`F9` Export<br>`F10` LdCmd<br>`F11` SegTbl |
+| Universal Mach-O members | H21 | `F1` / `Ctrl+G` Help |
 | TE64 executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry<br>`F6` ObjTbl<br>`F9` Export |
 | TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | Document Help | H01 | No shared binding table |

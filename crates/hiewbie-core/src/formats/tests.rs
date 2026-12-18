@@ -936,6 +936,8 @@ fn fat_selection_is_explicit_host_independent_and_uses_global_offsets() {
             assert_eq!(second.selected_slice, Some(1));
             assert_eq!(second.machine, Machine::Aarch64);
             assert_eq!(second.slices.len(), 2);
+            // The record stores the alignment as a power of two.
+            assert!(second.slices.iter().all(|slice| slice.alignment == 0x200));
             assert_eq!(second.slice.offset, FileOffset::new(0x400));
             for (name, value, offset) in [
                 (

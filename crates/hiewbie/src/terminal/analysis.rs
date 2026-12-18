@@ -2119,7 +2119,8 @@ impl<S: ByteSource> Ui<S> {
         }
         if portable_header::is_elf(image) || portable_header::is_macho(image) {
             let topic = HelpTopic::ExecutableMetadata(page);
-            if page == AnalysisPage::Regions {
+            // The region and universal member tables bind only Help.
+            if matches!(page, AnalysisPage::Regions | AnalysisPage::Slices) {
                 return Some(use_bindings(&[ANALYSIS_HELP], Bar::TwelveSlots, topic));
             }
             if page == AnalysisPage::Fields && dialog.field_edit {
@@ -3471,7 +3472,18 @@ impl<S: ByteSource> Ui<S> {
                 dialog.show_page(AnalysisPage::Fields, self.editor.executable());
             }
             KeyCode::Char('s' | 'S') if dialog.page != AnalysisPage::Profiles => {
-                dialog.show_page(AnalysisPage::Slices, self.editor.executable());
+                match self.editor.executable() {
+                    // Only a universal Mach-O has members to choose.
+                    Some(image) if image.slices.is_empty() => {
+                        self.notice("This file is not a universal Mach-O");
+                    }
+                    image => {
+                        let current = image.and_then(|image| image.selected_slice);
+                        dialog.show_page(AnalysisPage::Slices, image);
+                        // The table opens on the member in view.
+                        dialog.selected = current.unwrap_or(0);
+                    }
+                }
             }
             KeyCode::F(7) if dialog.page != AnalysisPage::Profiles => {
                 self.run_analysis_binding(&mut dialog, AnalysisAction::Page(AnalysisPage::Imports));
@@ -4006,6 +4018,7 @@ impl<S: ByteSource> Ui<S> {
                 | AnalysisPage::MachOSegments
                 | AnalysisPage::MachOSectionFlags
                 | AnalysisPage::MachOSegmentFlags
+                | AnalysisPage::Slices
         ) && let Some(image) = self
             .editor
             .executable()
@@ -4034,6 +4047,9 @@ impl<S: ByteSource> Ui<S> {
                 }
                 AnalysisPage::Regions => {
                     portable_header::render_regions(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::Slices => {
+                    portable_header::render_universal_members(frame, area, image, selected);
                 }
                 _ => {}
             }

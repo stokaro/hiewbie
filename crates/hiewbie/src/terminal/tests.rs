@@ -10674,7 +10674,7 @@ fn universal_slice_picker_updates_the_actual_image_and_file_cursor() {
     let mut ui = ui(&mapped_universal_macho());
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('s'));
-    assert!(screen(&mut ui, 80, 25).contains("Universal Mach-O slices"));
+    assert!(screen(&mut ui, 80, 25).contains("Offset    Size   Align  Cputype"));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     // The header window now shows the selected AArch64 member.

@@ -408,3 +408,109 @@ fn decoder_help_lists_the_engines_and_the_letter_keys() {
         assert!(output.contains(line), "{line}: {output}");
     }
 }
+
+const MEMBER_TITLE: &str = "╔═ Offset    Size   Align  Cputype   CpuSubtype  ═╗";
+
+#[test]
+fn s_lists_universal_members_in_hiews_member_table_over_the_header() {
+    // HIEW 8.63 shows this table before the first screen: frame 14,11 at
+    // 80×25 and 24,16 at 100×35, the selected row text 0Fh with one 30h cell
+    // on each side, the other rows 31h.
+    for (width, height, left, top) in [(80, 25, 14, 11), (100, 35, 24, 16)] {
+        let mut app = header(&fixture("macho-universal"));
+        key(&mut app, KeyCode::Char('s'));
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(text(&frame, left, top, 51), MEMBER_TITLE, "{width}");
+        assert_eq!(
+            text(&frame, left, top + 1, 51),
+            "║ 00001000 00000800  4096   X86_64       00000000 ║"
+        );
+        // MACHO-01 names the member that HIEW shows as 0100000C.
+        assert_eq!(
+            text(&frame, left, top + 2, 51),
+            "║ 00002000 00000800  4096    ARM64       00000000 ║"
+        );
+        assert_eq!(text(&frame, left + 50, top - 1, 3), "[x]");
+        let cell = |x: u16, y: u16| (frame[(x, y)].fg, frame[(x, y)].bg);
+        assert_eq!(cell(left + 1, top + 1), (Color::Black, Color::Cyan));
+        assert_eq!(cell(left + 2, top + 1), (Color::White, Color::Black));
+        assert_eq!(cell(left + 48, top + 1), (Color::White, Color::Black));
+        assert_eq!(cell(left + 49, top + 1), (Color::Black, Color::Cyan));
+        assert_eq!(cell(left + 2, top + 2), (Color::Blue, Color::Cyan));
+        // The selected member's header stays visible above the table.
+        assert!(
+            screen(&mut app, width, height).contains("X86_64"),
+            "{width}"
+        );
+    }
+    let mut app = header(&fixture("macho-universal"));
+    key(&mut app, KeyCode::Char('s'));
+    assert_eq!(
+        footer(&mut app),
+        " 1Help   2       3       4       5       6       7       8       9      10"
+    );
+}
+
+#[test]
+fn enter_switches_members_and_escape_keeps_the_current_one() {
+    let original = fixture("macho-universal");
+    let mut app = header(&original);
+    key(&mut app, KeyCode::Char('s'));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+    assert_eq!(app.editor.executable().unwrap().selected_slice, Some(0));
+
+    key(&mut app, KeyCode::Char('s'));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+    assert_eq!(app.editor.executable().unwrap().selected_slice, Some(1));
+    // The table opens again on the member in view.
+    key(&mut app, KeyCode::Char('s'));
+    assert_eq!(page(&app), Some((AnalysisPage::Slices, 1)));
+    let frame = screen_cells(&mut app, 80, 25);
+    let cell = &frame[(16, 13)];
+    assert_eq!((cell.fg, cell.bg), (Color::White, Color::Black));
+    assert_eq!(bytes(&mut app), original);
+}
+
+#[test]
+fn s_on_a_single_image_reports_that_it_has_no_members() {
+    let pe = super::pe_header_edits::image(32, 0x14c);
+    for (name, bytes) in [
+        ("macho64-main", fixture("macho64-main")),
+        ("elf64-linked", fixture("elf64-linked")),
+        ("pe32", pe),
+    ] {
+        let mut app = header(&bytes);
+        key(&mut app, KeyCode::Char('s'));
+        assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)), "{name}");
+        assert!(app.message.contains("not a universal Mach-O"), "{name}");
+    }
+}
+
+#[test]
+fn a_member_row_keeps_its_columns_for_wide_values() {
+    use hiewbie_core::formats::{FatSlice, FileRange, Machine};
+
+    let slice = |cpu_type, alignment| FatSlice {
+        index: 0,
+        machine: Machine::Other(0),
+        cpu_type,
+        cpu_subtype: 0x8000_0002,
+        file: FileRange {
+            offset: FileOffset::new(0x4000),
+            len: 0x1234,
+        },
+        alignment,
+    };
+    assert_eq!(
+        portable_header::universal_member_row(&slice(0x0100_0012, 1 << 20)),
+        "00004000 00001234  2^20 POWERPC64      80000002"
+    );
+    assert_eq!(
+        portable_header::universal_member_row(&slice(0x77, 16)),
+        "00004000 00001234    16 00000077       80000002"
+    );
+}

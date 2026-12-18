@@ -306,8 +306,8 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     }
     key(&mut macho, KeyCode::Char('s'));
     assert!(
-        observe(output, &mut macho, "Universal Mach-O slices", "H21", 1)
-            .contains("Universal Mach-O slices")
+        observe(output, &mut macho, "Universal Mach-O members", "H21", 1)
+            .contains("Offset    Size   Align  Cputype")
     );
 
     let mut te = ui(&te::te64());
@@ -371,7 +371,7 @@ fn selecting_a_macho_member_reanchors_decode_at_its_first_byte() {
 
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('s'));
-    assert!(screen(&mut ui, 100, 35).contains("Universal Mach-O slices"));
+    assert!(screen(&mut ui, 100, 35).contains("Offset    Size   Align  Cputype"));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::Esc);
