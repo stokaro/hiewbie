@@ -286,8 +286,8 @@ agree with the console reports in the
 After F10 the conhost prompt showed the console's default caret. In Windows
 Terminal the prompt also received the win32-input-mode record of the F10
 release, which [#899](https://github.com/stokaro/hiewbie/issues/899) tracks.
-[Terminal.app and iTerm2](#caret-in-terminalapp-and-iterm2) are recorded below;
-a Linux terminal is not recorded.
+[Terminal.app and iTerm2](#caret-in-terminalapp-and-iterm2) and
+[xterm in an emulated desktop](#caret-in-xterm-under-xvfb) are recorded below.
 
 ## Caret in Terminal.app and iTerm2
 
@@ -309,6 +309,34 @@ was taken.
 
 The report does not cover blinking, Help over these states, or the font and
 cursor settings of the two profiles.
+
+## Caret in xterm under Xvfb
+
+This is emulated-desktop evidence, not a native Linux desktop. On December
+18, 2026 a release build of
+[`f0105bdc`](https://github.com/stokaro/hiewbie/commit/f0105bdc2edf9930e31b1aa608c4ca515e29ba2f)
+for x86_64 Linux ran `--mode=hex` on a generated 4,096-byte file of 90h bytes
+in XTerm(398) on Xvfb 21.1.16 in a Debian 13 container. The xterm window had
+80×25 cells of the 9×15 `fixed` font, a distinct cursor color, and no
+cursor resources other than `cursorUnderLine: false`, so its own cursor is
+a block. `xdotool` 3.20160805 sent the keys through XTEST. ImageMagick took
+a screenshot 1.5 s after each key, and the cursor-colored pixels were
+counted. The screenshots are not kept.
+
+| State | Cursor-colored pixels | Cell |
+| --- | --- | --- |
+| Hex or Decode view | None | |
+| Hex edit (F3) | 8×2, bottom rows of the cell | (13,1) |
+| Decode edit (Enter, then F3) | 8×2, bottom rows of the cell | (12,1) |
+| Search (F7) | 8×2, bottom rows of the cell | (13,13) |
+| Goto (F5) | 8×2, bottom rows of the cell | (1,1) |
+| Help (F1) over any of these | None | |
+| Escape from Help | 8×2 again | the same cell |
+| Shell prompt after F10 | 9×15, the whole cell | the prompt |
+
+The underline cells are the cells of the Windows console reports. A second
+Hex edit sample about 2 s after the first showed the same pixels; blinking
+was not measured further. Only 80×25 was recorded.
 
 ## Not covered
 
