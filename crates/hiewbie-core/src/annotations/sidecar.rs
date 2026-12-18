@@ -24,6 +24,22 @@ pub struct FileIdentity {
     pub index: u64,
 }
 
+impl FileIdentity {
+    /// Whether `current` is the file that a sidecar recorded as `self`, when
+    /// the sidecar sits beside the file and is now on `sidecar_volume`.
+    ///
+    /// A device number need not survive a restart (ADR 0016). The sidecar is
+    /// in the file's directory, so a file on the sidecar's volume is compared
+    /// by its index: the recorded number is taken as that volume's earlier one.
+    /// A file on any other volume must match exactly, so a file on another
+    /// volume or Btrfs subvolume never matches by its index alone.
+    #[must_use]
+    pub const fn matches_beside(self, current: Self, sidecar_volume: u64) -> bool {
+        self.index == current.index
+            && (self.volume == current.volume || current.volume == sidecar_volume)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourceRevision {
@@ -38,10 +54,17 @@ impl SourceRevision {
         self.len == other.len && self.sha256 == other.sha256
     }
 
-    /// Native sidecars retain their file-ID check. Browser exports identify the
-    /// exact content only, because a selected File exposes no native identity.
-    pub fn matches_native(self, current: Self) -> bool {
-        self.matches_content(current) && self.id.is_none_or(|id| Some(id) == current.id)
+    /// Native sidecars retain their file-ID check, compared on the volume that
+    /// holds the sidecar now (see [`FileIdentity::matches_beside`]). Browser
+    /// exports identify the exact content only, because a selected File
+    /// exposes no native identity.
+    pub fn matches_native(self, current: Self, sidecar_volume: u64) -> bool {
+        self.matches_content(current)
+            && self.id.is_none_or(|id| {
+                current
+                    .id
+                    .is_some_and(|now| id.matches_beside(now, sidecar_volume))
+            })
     }
 }
 
@@ -318,6 +341,45 @@ mod tests {
                 "{value}"
             );
         }
+    }
+
+    /// A restart can give the sidecar's volume another device number. These
+    /// numbers stand for the one recorded, the volume's number now, and an
+    /// unrelated volume.
+    #[test]
+    fn a_file_on_its_sidecars_volume_matches_by_index_and_others_match_exactly() {
+        const RECORDED: u64 = 7;
+        const CURRENT: u64 = 9;
+        const OTHER: u64 = 11;
+        let id = |volume, index| FileIdentity { volume, index };
+        let recorded = id(RECORDED, 5);
+
+        // Nothing renumbered: the file and the sidecar keep the number.
+        assert!(recorded.matches_beside(id(RECORDED, 5), RECORDED));
+        // The sidecar's volume was renumbered and the file is on it.
+        assert!(recorded.matches_beside(id(CURRENT, 5), CURRENT));
+        // A file reached through a link to another volume that kept its number.
+        assert!(recorded.matches_beside(id(RECORDED, 5), CURRENT));
+        // Another file on the sidecar's volume.
+        assert!(!recorded.matches_beside(id(CURRENT, 6), CURRENT));
+        assert!(!recorded.matches_beside(id(RECORDED, 6), RECORDED));
+        // A file on another volume than the sidecar, with the same index.
+        assert!(!recorded.matches_beside(id(CURRENT, 5), OTHER));
+        assert!(!recorded.matches_beside(id(OTHER, 5), CURRENT));
+        assert!(!recorded.matches_beside(id(OTHER, 5), RECORDED));
+
+        let source = |id: Option<FileIdentity>, sha256| SourceRevision {
+            id,
+            len: 16,
+            sha256: [sha256; 32],
+        };
+        let saved = source(Some(recorded), 7);
+        assert!(saved.matches_native(source(Some(id(CURRENT, 5)), 7), CURRENT));
+        assert!(!saved.matches_native(source(Some(id(CURRENT, 5)), 8), CURRENT));
+        assert!(!saved.matches_native(source(Some(id(CURRENT, 5)), 7), OTHER));
+        assert!(!saved.matches_native(source(None, 7), CURRENT));
+        // A portable sidecar holds no identity and matches by content.
+        assert!(source(None, 7).matches_native(source(Some(id(OTHER, 5)), 7), CURRENT));
     }
 
     #[test]
