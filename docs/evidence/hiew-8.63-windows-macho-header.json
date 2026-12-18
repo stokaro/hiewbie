@@ -58,6 +58,7 @@
     "keys": "Down and End move the selection; Enter closes the window on the selected command's first byte.",
     "footer": "blank"
   },
+  "tables_over_header": "F6 SecTbl and F11 SegTbl open over the header window, which stays visible above and below them: frames [5, 11, 70, 4] for macho64-relocatable and [5, 11, 70, 3] for macho64-main at 80x25.",
   "universal": {
     "chooser": "Before the first screen HIEW lists the members in a 51x4 frame at (14,11) at 80x25 with the columns Offset, Size, Align, Cputype and CpuSubtype; Enter opens the selected member and F8 shows its header as above."
   },

@@ -380,3 +380,34 @@ fn ldcmd_widens_for_long_names_and_shows_other_types_in_hex() {
     }
     assert_eq!(text(&frame, 40, 31, 20), format!("╚{}╝", "═".repeat(18)));
 }
+
+#[test]
+fn section_and_segment_tables_open_over_the_header() {
+    let original = super::structures::corpus::corpus()
+        .into_iter()
+        .find_map(|(name, bytes)| (name == "macho64-relocatable").then_some(bytes))
+        .expect("corpus image");
+    let mut app = header(&original);
+    key(&mut app, KeyCode::F(6));
+    assert_eq!(page(&app), Some((AnalysisPage::MachOSections, 0)));
+    let frame = screen_cells(&mut app, 80, 25);
+    // HIEW leaves the header rows above and below the table in place.
+    assert_eq!(text(&frame, 19, 8, 3), "╔══");
+    assert_eq!(text(&frame, 19, 9, 13), "║ Magic:     ");
+    assert_eq!(text(&frame, 5, 11, 4), "╔═  ");
+    assert_eq!(text(&frame, 5, 14, 13), "╚═ Offset out");
+    assert_eq!(text(&frame, 19, 16, 12), "║ Reserved: ");
+    assert_eq!(text(&frame, 19, 17, 3), "╚══");
+
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(11));
+    assert_eq!(
+        page(&app).map(|(page, _)| page),
+        Some(AnalysisPage::MachOSegments)
+    );
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(text(&frame, 19, 9, 13), "║ Magic:     ");
+    assert_eq!(text(&frame, 5, 13, 2), "╚═");
+    assert_eq!(text(&frame, 19, 15, 9), "║ Flags: ");
+    assert_unchanged(&mut app, &original);
+}

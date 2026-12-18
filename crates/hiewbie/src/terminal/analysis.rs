@@ -3630,20 +3630,41 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(Paragraph::new(STALE_IMAGE_ROWS).style(PANEL), content);
             return;
         }
-        // Flags and LdCmd open over the Mach-O header, as in HIEW 8.63.
+        // The Mach-O lists and tables open over the header, as in HIEW 8.63.
         if matches!(
             dialog.page,
-            AnalysisPage::Overview | AnalysisPage::MachOFlags | AnalysisPage::LoadCommands
+            AnalysisPage::Overview
+                | AnalysisPage::MachOFlags
+                | AnalysisPage::LoadCommands
+                | AnalysisPage::MachOSections
+                | AnalysisPage::MachOSegments
+                | AnalysisPage::MachOSectionFlags
+                | AnalysisPage::MachOSegmentFlags
         ) && let Some(image) = self
             .editor
             .executable()
             .filter(|image| portable_header::is_macho(image))
         {
+            let (cursor, selected) = (self.editor.cursor(), dialog.selected);
             portable_header::render_macho_header(frame, area, image);
             match dialog.page {
                 AnalysisPage::MachOFlags => portable_header::render_macho_flags(frame, area, image),
                 AnalysisPage::LoadCommands => {
-                    portable_header::render_macho_load_commands(frame, area, image, dialog.selected)
+                    portable_header::render_macho_load_commands(frame, area, image, selected)
+                }
+                AnalysisPage::MachOSections => {
+                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::MachOSegments => {
+                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
+                }
+                AnalysisPage::MachOSectionFlags => {
+                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
+                    portable_header::render_section_flags(frame, area, image, selected);
+                }
+                AnalysisPage::MachOSegmentFlags => {
+                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
+                    portable_header::render_segment_flags(frame, area, image, selected);
                 }
                 _ => {}
             }
@@ -3680,20 +3701,6 @@ impl<S: ByteSource> Ui<S> {
                         .map(|dependency| dependency.name.as_str()),
                     selected,
                 ),
-                AnalysisPage::MachOSections => {
-                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
-                }
-                AnalysisPage::MachOSegments => {
-                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
-                }
-                AnalysisPage::MachOSectionFlags => {
-                    portable_header::render_macho_sections(frame, area, image, selected, cursor);
-                    portable_header::render_section_flags(frame, area, image, selected);
-                }
-                AnalysisPage::MachOSegmentFlags => {
-                    portable_header::render_macho_segments(frame, area, image, selected, cursor);
-                    portable_header::render_segment_flags(frame, area, image, selected);
-                }
                 _ => {}
             }
             return;

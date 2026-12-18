@@ -3275,7 +3275,8 @@ the upper half of the word on the left and the lower half on the right, each
 from the highest bit; bits 25 to 31 have no name. F10 lists the command names
 over the header in a frame six rows shorter than the screen and as wide as the
 longest name plus four, at least 20; types without a name appear in hex after
-`LC_REQ_DYLD` is cleared. Since #957 hiewbie draws the same three windows. It
+`LC_REQ_DYLD` is cleared. SecTbl and SegTbl also open over the header, which
+stays visible above and below them. Since #957 hiewbie draws the same windows. It
 also opens Mach-O files for other CPUs and names them
 ([MACHO-01](../ux-deviations.md#macho-01)).
 

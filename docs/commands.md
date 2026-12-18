@@ -2079,7 +2079,8 @@ x86-64 Mach-O files; hiewbie also names other CPU types, such as ARM64
 the header, from the highest bit, the upper half of the word on the left.
 F10 LdCmd lists the command names over the header, as wide as the longest
 name; an unknown type appears in hex without the `LC_REQ_DYLD` bit. Enter
-follows the selected command to its own bytes. F1 Help lists the image's
+follows the selected command to its own bytes. SecTbl, SegTbl and their flag
+views also open over the header. F1 Help lists the image's
 coverage notes and the S, G, N and T keys, which the window does not show.
 
 SymTbl shows every stored entry, including the reserved null entry, unnamed

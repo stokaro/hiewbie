@@ -750,7 +750,8 @@
         "crates/hiewbie/src/terminal/macho_header_tests.rs::macho_header_names_cpu_subtype_and_file_type_as_hiew",
         "crates/hiewbie/src/terminal/macho_header_tests.rs::macho_flags_list_the_upper_and_lower_half_from_the_highest_bit",
         "crates/hiewbie/src/terminal/macho_header_tests.rs::ldcmd_lists_hiew_command_names_over_the_header",
-        "crates/hiewbie/src/terminal/macho_header_tests.rs::ldcmd_widens_for_long_names_and_shows_other_types_in_hex"
+        "crates/hiewbie/src/terminal/macho_header_tests.rs::ldcmd_widens_for_long_names_and_shows_other_types_in_hex",
+        "crates/hiewbie/src/terminal/macho_header_tests.rs::section_and_segment_tables_open_over_the_header"
       ]
     },
     "hiew-8.63-windows-malformed-text-edit.json": {
