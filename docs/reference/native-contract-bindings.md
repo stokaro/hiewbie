@@ -106,7 +106,7 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | View | Ctrl+F10 | Hex |  | Ctrl+F10 | updates the screen |
 | View | Alt+= | Hex |  | Alt+= | opens Calculator |
 | View | Ctrl+. / Ctrl+- | Hex |  | Ctrl+. | updates the screen |
-| View | Ctrl+. / Ctrl+- | Hex |  | Ctrl+- | opens macro manager |
+| View | Ctrl+. / Ctrl+- | Hex |  | Ctrl+- | opens macro list |
 | View | F11 | Hex |  | F11 | opens Extensions |
 | View | F9 / Tab | Hex |  | F9 | runs BrowseFiles |
 | View | F9 / Tab | Hex |  | Tab | runs NavigateFile |

@@ -628,25 +628,34 @@ same in Search and Goto.
 
 ### FK-47
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Hold Ctrl and Alt in any state of the sweep, including edit,
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`held_ctrl_alt_panel_matches_hiew_cells_at_both_sizes`](../crates/hiewbie/src/terminal/license_tests.rs)). Hold Ctrl and Alt in any state of the sweep, including edit,
 block, Search, Goto, the table chooser, the byte chart and the bit editor.
 HIEW shows a license panel (8,9 62×10) only while both keys are held and
 blanks the footer; F2 does nothing, I hides the panel until the next key and
-releasing Alt hides it. Hiewbie opens a License dialog (9,21 38×7) in view
-and edit but not over another window, and it stays after the keys are
-released. There I opens File information (8,6 68×8) and Esc closes the
+releasing Alt hides it. Hiewbie opened a License dialog (9,21 38×7) in view
+and edit but not over another window, and it stayed after the keys were
+released. There I opened File information (8,6 68×8) and Esc closed the
 dialog.
+The panel text is hiewbie's own: name, version, file, MIT license, project
+URL and host. A terminal that reports no key releases cannot hold the panel
+open, so there F1 then I opens the same panel and the next key closes it;
+F2 or I in that panel opens File information, where Enter or Esc returns to
+Help. File information keeps its existing keys.
 
 ### FK-48
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Press Ctrl+Minus. HIEW opens a list of the nine macro slots 0
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`macro_list_matches_hiew_cells_at_both_sizes`](../crates/hiewbie/src/terminal/macros_tests.rs)). Press Ctrl+Minus. HIEW opens a list of the nine macro slots 0
 to 8 (7,10 59×11) with a column header and a row per slot, and a footer:
 `Help`, `From 0`, `Delay`, `Rename`, `Unload`, `Store` and `Load`, with
 `Loop` and `FailSr` on the Alt layer. Delay, Rename and Load open one-line
 prompts (11,23 34×3, 11,22 36×3 and 11,7 66×3), and Alt+F1 and Alt+F2 change
-the list. Hiewbie opens a Macros panel (6,7 66×13) driven by letter keys
-with a blank footer. F1 opens Help in both (6,6 68×13 in HIEW, 7,6 68×11 in
-hiewbie); the other function keys do nothing in hiewbie.
+the list. Hiewbie opened a Macros panel (6,7 66×13) driven by letter keys
+with a blank footer. F1 opened Help in both (6,6 68×13 in HIEW, 7,6 68×11 in
+hiewbie); the other function keys did nothing in hiewbie.
+Each slot keeps a portable recording with its name, delay, Loop and FailSr,
+and Store and Load use the existing JSON files with an optional `playback`
+object; files written before it load with no delay, Loop or FailSr. The
+differences inside the list are [MAC-01](#mac-01) to [MAC-04](#mac-04).
 
 ### FK-49
 
@@ -1667,3 +1676,53 @@ for reading, and the wrapped outcome, note and error rows of the result
 dialog. See `checksum_adjust` in the
 [catalog tests](../crates/hiewbie/src/terminal/hem_catalog_tests.rs) and
 [ADR 0011](adr/0011-portable-hem-runtime.md).
+
+## H24 macro slots
+
+These entries compare the Ctrl+Minus list of nine slots, which follows HIEW
+8.63 for FK-48, with the reference at 80×25 in the #920 captures. The owner
+decided each entry on 2026-12-18 after seeing the paired views. The cell and
+state tests are in
+[`macros_tests.rs`](../crates/hiewbie/src/terminal/macros_tests.rs).
+
+### MAC-01
+
+**Approved by the owner on 2026-12-18.** Record Right, Right into slot 0,
+open the list and press I. HIEW ignores the key. Hiewbie opens the commands
+of the selected slot with their arguments, where U, D and X or Delete reorder
+and remove steps, as the former Macros panel did; the slot then counts as
+changed. Without this view a wrong step can only be fixed by recording again.
+The regression is
+[`macro_list_keeps_hiewbies_steps_names_and_command_counts`](../crates/hiewbie/src/terminal/macros_tests.rs).
+
+### MAC-02
+
+**Approved by the owner on 2026-12-18.** In the list, select the empty slot
+1, press F5, type `xy` and press Enter. HIEW marks slot 1 with `*` and shows
+`xy` in the Name column of every empty slot. Hiewbie marks slot 1 and shows
+`xy` only there. The other empty slots have no name of their own in HIEW
+either, so their rows show a name that belongs to slot 1. The regression is
+[`macro_list_keeps_hiewbies_steps_names_and_command_counts`](../crates/hiewbie/src/terminal/macros_tests.rs).
+
+### MAC-03
+
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW where the
+keys differ. Copy a recording into slot 7 with F2 and press Ctrl+7 in the
+editor: HIEW plays slot 7. Hiewbie plays it in the Windows console with
+win32-input-mode and with the kitty keyboard protocol, which report Ctrl+7
+apart from Ctrl+/. Legacy terminals send both as the same control byte, so
+there that byte stays the Help alias and Enter on slot 7 in the list plays
+the slot. The regressions are
+[`ctrl_7_plays_slot_7_only_where_the_terminal_tells_it_from_ctrl_slash`](../crates/hiewbie/src/terminal/macros_tests.rs)
+and
+[`only_the_kitty_protocol_tells_ctrl_7_from_ctrl_slash`](../crates/hiewbie/src/terminal/lifecycle/tests.rs).
+
+### MAC-04
+
+**Approved by the owner on 2026-12-18.** Record F5, `2`, Enter and open the
+list. HIEW counts three keys in the Keys column. Hiewbie counts one command,
+the accepted Goto, because a recording keeps accepted commands and their
+arguments rather than keys (KEY-008 in the
+[compatibility contract](compatibility.md#2-compatibility-contract)). The
+regression is
+[`macro_list_keeps_hiewbies_steps_names_and_command_counts`](../crates/hiewbie/src/terminal/macros_tests.rs).

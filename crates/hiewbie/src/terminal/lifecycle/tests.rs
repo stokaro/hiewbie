@@ -165,6 +165,19 @@ fn legacy_terminal_does_not_release_modes_it_never_requested() {
     assert_actions(acquired_then_released(&MODES[..4]));
 }
 
+#[cfg(unix)]
+#[test]
+fn only_the_kitty_protocol_tells_ctrl_7_from_ctrl_slash() {
+    // Legacy VT sends both as 0x1f, so Ctrl+7 stays Help there.
+    let legacy = TerminalGuard::enter_with(false, record, || false).unwrap();
+    assert!(!legacy.distinguishes_control_digits());
+    drop(legacy);
+    let kitty = TerminalGuard::enter_with(false, record, || true).unwrap();
+    assert!(kitty.distinguishes_control_digits());
+    drop(kitty);
+    ACTIONS.with_borrow_mut(Vec::clear);
+}
+
 #[test]
 fn failed_caret_change_still_restores_the_shape_and_modes() {
     let mut guard = TerminalGuard::enter_with(false, record, || false).unwrap();

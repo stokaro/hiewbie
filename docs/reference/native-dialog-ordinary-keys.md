@@ -210,12 +210,14 @@ working directory. Each dialog's regressions cover its Enter action.
 | Names import path | returns to Names with a selected name | no effect |
 | Names import review | returns to Names with a selected name | no effect |
 | Names export path | returns to Names with a selected name | no effect |
-| Macro manager with no recording | closes | no effect |
-| Macro load path | returns to Macro manager with no recording | no effect |
-| Macro manager with a recording | closes | no effect |
-| Macro step list | returns to Macro manager with a recording | no effect |
+| Macro list with empty slots | closes | no effect |
+| Macro load path | returns to Macro list with empty slots | no effect |
+| Macro delay | returns to Macro list with empty slots | edits the field |
+| Macro list with a recording | closes | no effect |
+| Macro step list | returns to Macro list with a recording | no effect |
 | Macro rename | changes the panel | no effect |
-| Macro save path | changes the panel | no effect |
+| Macro store path | changes the panel | no effect |
+| Macro unload question | changes the panel | no effect |
 | Screen export in HIEW format | closes | no effect |
 | Screen export in UTF-8 | closes | no effect |
 | Screen export path history | returns to Screen export in UTF-8 | no effect |

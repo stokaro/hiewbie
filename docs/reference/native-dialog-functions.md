@@ -16,9 +16,9 @@ availability. Rows marked as Help shortcuts list the modified actions
 exposed by Help while the footer shows its ordinary layer. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
-the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
-show their ordinary commands in the body. The inventory includes their executable
-Help rows with the current availability. For Text, Hex, and Decode outside a dialog,
+the [command guide](../commands.md). The [macro step list](../commands.md#semantic-macros)
+shows its ordinary commands in the body. The inventory includes the executable
+Help rows of the macro list and the step list with the current availability. For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md). Escape and
 Backspace in the same states are in the [ordinary key inventory](native-dialog-ordinary-keys.md).
 
@@ -232,16 +232,18 @@ The labels remain visible in those measured states.
 | Names import path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Names import review | H22 | `F1` / `Ctrl+G` Help<br>`F2` Merge<br>`F3` Replac |
 | Names export path | H10, H22 | `F1` / `Ctrl+G` Help |
-| Macro manager with no recording | H24 | No shared binding table |
-| Macro manager Help with no recording | H24 | `R` Record / stop<br>`P` Play **Unavailable** (No macro is loaded)<br>`I` Inspect **Unavailable** (No macro is loaded)<br>`N` Rename **Unavailable** (No macro is loaded)<br>`S` Save new file **Unavailable** (No macro is loaded)<br>`L` Load file<br>`D` Clear loaded macro **Unavailable** (No macro is loaded) |
+| Macro list with empty slots | H24 | `F1` / `Ctrl+G` Help<br>`F2` From 0 **Unavailable** (Slot 0 is the source)<br>`F4` Delay<br>`F5` Rename<br>`F8` Unload **Unavailable** (The slot is empty)<br>`F9` Store **Unavailable** (The slot is empty)<br>`F10` Load<br>`F11` Up **Unavailable** (Slot 0 does not move)<br>`F12` Down **Unavailable** (Slot 0 and slot 8 do not move down) |
+| Macro list Help with empty slots | H24 | `F1` Help<br>`F2` From 0 **Unavailable** (Slot 0 is the source)<br>`F4` Delay<br>`F5` Rename<br>`F8` Unload **Unavailable** (The slot is empty)<br>`F9` Store **Unavailable** (The slot is empty)<br>`F10` Load<br>`F11` Up **Unavailable** (Slot 0 does not move)<br>`F12` Down **Unavailable** (Slot 0 and slot 8 do not move down)<br>`Alt-F1` Loop **Unavailable** (The slot is empty)<br>`Alt-F2` FailSr **Unavailable** (The slot is empty) |
 | Macro load path | H10, H24 | No shared binding table |
-| Macro manager with a recording | H24 | No shared binding table |
-| Macro manager Help with a recording | H24 | `R` Record / stop<br>`P` Play<br>`I` Inspect<br>`N` Rename<br>`S` Save new file<br>`L` Load file<br>`D` Clear loaded macro |
+| Macro delay | H24 | No shared binding table |
+| Macro list with a recording | H24 | `F1` / `Ctrl+G` Help<br>`F2` From 0 **Unavailable** (Slot 0 is the source)<br>`F4` Delay<br>`F5` Rename<br>`F8` Unload<br>`F9` Store<br>`F10` Load<br>`F11` Up **Unavailable** (Slot 0 does not move)<br>`F12` Down **Unavailable** (Slot 0 and slot 8 do not move down) |
+| Macro list Help with a recording | H24 | `F1` Help<br>`F2` From 0 **Unavailable** (Slot 0 is the source)<br>`F4` Delay<br>`F5` Rename<br>`F8` Unload<br>`F9` Store<br>`F10` Load<br>`F11` Up **Unavailable** (Slot 0 does not move)<br>`F12` Down **Unavailable** (Slot 0 and slot 8 do not move down)<br>`Alt-F1` Loop<br>`Alt-F2` FailSr |
 | Macro step list | H24 | No shared binding table |
 | Macro step Help at the first step | H24 | `U` Up **Unavailable** (This is the first step)<br>`D` Down<br>`X` Delete step |
 | Macro step Help with one step left | H24 | `U` Up **Unavailable** (This is the first step)<br>`D` Down **Unavailable** (This is the last step)<br>`X` Delete step **Unavailable** (Keep at least one step) |
 | Macro rename | H10, H24 | No shared binding table |
-| Macro save path | H10, H24 | No shared binding table |
+| Macro store path | H10, H24 | No shared binding table |
+| Macro unload question | H24 | No shared binding table |
 | Screen export in HIEW format | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
 | Screen export in UTF-8 | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
 | Screen export path history | H10, H24 | Empty binding table |

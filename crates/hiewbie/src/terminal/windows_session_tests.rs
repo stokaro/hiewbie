@@ -243,6 +243,8 @@ fn exit_with_typeahead(console: &ConsoleInput, guard: &mut TerminalGuard) {
         guard.keyboard_transport(),
         "Windows console input with VT and win32-input-mode"
     );
+    // win32-input-mode reports Ctrl+7 apart from Ctrl+/, so it plays slot 7.
+    assert!(guard.distinguishes_control_digits());
     let f10 = |pressed| keyboard(0x79, 0x44, 0, pressed);
     let x = |pressed| keyboard(0x58, 0x2d, u16::from(b'x'), pressed);
     console

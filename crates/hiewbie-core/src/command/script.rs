@@ -14,7 +14,7 @@ const MAX_INSPECT_BYTES: usize = 4096;
 const SAMPLE_BYTES: usize = 64;
 
 /// Shared on-disk representation for a saved recording and headless replay.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CommandScript {
     pub schema_version: u32,
@@ -27,13 +27,32 @@ pub struct CommandScript {
     pub commands: Vec<CommandRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inspect: Option<ScriptInspection>,
+    /// How the native macro list plays the recording. Files written before
+    /// the list have none and play once without a delay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback: Option<PlaybackOptions>,
 }
 
 fn is_false(value: &bool) -> bool {
     !*value
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+/// The delay, Loop and FailSr columns of a macro slot.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackOptions {
+    /// Milliseconds between two commands.
+    #[serde(default)]
+    pub delay_ms: u32,
+    /// Start again after the last command until canceled or stopped.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub repeat: bool,
+    /// Stop when a search in the recording finds nothing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stop_on_search_miss: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScriptInspection {
     pub offset: u64,
@@ -41,7 +60,7 @@ pub struct ScriptInspection {
 }
 
 /// The recorded cursor, view and a bounded fingerprint of the source.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InitialState {
     length: String,
@@ -299,6 +318,7 @@ pub struct ScriptPlayback {
     active: Option<Command>,
     executed: usize,
     remaining_background: usize,
+    search_missed: bool,
 }
 
 pub enum ScriptStep {
@@ -315,7 +335,14 @@ impl ScriptPlayback {
             active: None,
             executed: 0,
             remaining_background: 256,
+            search_missed: false,
         }
+    }
+
+    /// Whether a search started by the script has finished without a match
+    /// since the last call.
+    pub fn take_search_miss(&mut self) -> bool {
+        std::mem::take(&mut self.search_missed)
     }
 
     #[must_use]
@@ -339,7 +366,17 @@ impl ScriptPlayback {
                 .checked_sub(1)
                 .ok_or_else(|| self.error("command script background limit exceeded"))?;
             let result = if editor.is_searching() {
-                editor.step_search(64 * 1024).map(|_| ())
+                editor.step_search(64 * 1024).map(|progress| {
+                    if matches!(
+                        progress,
+                        Some(
+                            crate::SearchProgress::NotFound
+                                | crate::SearchProgress::DifferentByteMiss { .. }
+                        )
+                    ) {
+                        self.search_missed = true;
+                    }
+                })
             } else if collecting_references {
                 editor.step_reference_list(4096).map(|_| ())
             } else if editor.block_fill_position().is_some() {
@@ -440,6 +477,7 @@ impl<S: ByteSource> Editor<S> {
                 initial: Some(InitialState::capture(self)?),
                 commands: Vec::new(),
                 inspect: None,
+                playback: None,
             },
             interrupted: None,
         });

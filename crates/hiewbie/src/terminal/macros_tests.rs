@@ -1,0 +1,719 @@
+//! HIEW 8.63's Ctrl+Minus list of nine macro slots (FK-48). The cells follow
+//! the paired captures of #920; messages are hiewbie's own.
+use std::time::Duration;
+
+use hiewbie_core::{CommandScript, PlaybackOptions};
+
+use super::*;
+
+fn text(cells: &ratatui::buffer::Buffer, x: u16, y: u16, width: u16) -> String {
+    (x..x + width).map(|x| cells[(x, y)].symbol()).collect()
+}
+
+fn script(steps: serde_json::Value) -> CommandScript {
+    CommandScript::decode(
+        serde_json::json!({"schema_version": 1, "commands": steps})
+            .to_string()
+            .as_bytes(),
+    )
+    .unwrap()
+}
+
+fn moves(count: usize) -> CommandScript {
+    script(serde_json::Value::Array(vec![
+        serde_json::json!({"id": "navigate.move", "arguments": {"delta": 1}});
+        count
+    ]))
+}
+
+fn open_list(ui: &mut Ui<MemorySource>) {
+    control(ui, KeyCode::Char('-'));
+    assert!(matches!(ui.dialog, Some(Dialog::Macro(_))));
+}
+
+/// Record one move into slot 0 with Ctrl+. as HIEW does.
+fn record_move(ui: &mut Ui<MemorySource>) {
+    control(ui, KeyCode::Char('.'));
+    assert!(ui.editor.is_recording());
+    key(ui, KeyCode::Right);
+    control(ui, KeyCode::Char('.'));
+    assert!(!ui.editor.is_recording());
+}
+
+fn finish(ui: &mut Ui<MemorySource>) {
+    for _ in 0..1000 {
+        if ui.macro_replay.is_none() {
+            return;
+        }
+        ui.advance_macro_at(Instant::now() + Duration::from_secs(3600));
+    }
+    panic!("the macro did not finish");
+}
+
+/// Where the drawn frame leaves the caret, if the input shows one.
+fn caret(ui: &mut Ui<MemorySource>) -> Option<(u16, u16)> {
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let position = terminal.backend_mut().get_cursor_position().unwrap();
+    ui.has_input_caret().then_some((position.x, position.y))
+}
+
+fn footer(cells: &ratatui::buffer::Buffer, width: u16, height: u16) -> String {
+    text(cells, 0, height - 1, width)
+}
+
+#[test]
+fn macro_list_matches_hiew_cells_at_both_sizes() {
+    // The frame is 7,10 59×11 at 80×25 and 12,20 59×11 at 100×35.
+    for (width, height, top, left) in [(80, 25, 7, 10), (100, 35, 12, 20)] {
+        let mut ui = ui(&[0x41; 0x400]);
+        let plain = screen_cells(&mut ui, width, height);
+        open_list(&mut ui);
+        let cells = screen_cells(&mut ui, width, height);
+        assert_eq!(
+            text(&cells, left, top, 59),
+            format!("╔═ # LS Keys  Delay(ms) Name {}╗", "═".repeat(29))
+        );
+        assert_eq!(
+            text(&cells, left, top + 10, 59),
+            format!("╚{}╝", "═".repeat(57))
+        );
+        // Fresh slots: slot 0 has HIEW's 400 ms and FailSr; the rest are blank.
+        assert_eq!(
+            text(&cells, left + 2, top + 1, 22),
+            " 0 .S    0        400 "
+        );
+        for slot in 1..9u16 {
+            assert_eq!(
+                text(&cells, left + 2, top + 1 + slot, 22),
+                format!(" {slot} ..    0          0 ")
+            );
+        }
+        for y in top + 1..=top + 9 {
+            assert_eq!(text(&cells, left, y, 1), "║");
+            assert_eq!(text(&cells, left + 58, y, 1), "║");
+            // One cyan cell stays beside each border; the stripe is 55 cells.
+            for x in [left + 1, left + 57] {
+                assert_eq!(
+                    (cells[(x, y)].fg, cells[(x, y)].bg),
+                    (Color::Black, Color::Cyan)
+                );
+            }
+            let (fg, bg) = if y == top + 1 {
+                (Color::White, Color::Black)
+            } else {
+                (Color::Blue, Color::Cyan)
+            };
+            for x in left + 2..left + 57 {
+                assert_eq!((cells[(x, y)].fg, cells[(x, y)].bg), (fg, bg), "{x},{y}");
+            }
+        }
+        // A 63×13 surface with [x] in its top row and a dimmed shadow.
+        assert_eq!(text(&cells, left + 58, top - 1, 3), "[x]");
+        assert_eq!(cells[(left - 2, top - 1)].bg, Color::Cyan);
+        for (x, y) in [(left + 61, top), (left + 62, top + 11), (left, top + 12)] {
+            assert_eq!(cells[(x, y)].bg, Color::Black, "{x},{y}");
+            assert_eq!(cells[(x, y)].symbol(), plain[(x, y)].symbol());
+        }
+        let row = footer(&cells, width, height);
+        for label in [
+            "1Help", "2From 0", "4Delay", "5Rename", "8Unload", "9Store", "10Load",
+        ] {
+            assert!(row.contains(label), "{label} in {row:?}");
+        }
+        assert_eq!(row.contains("11Up") && row.contains("12Down"), width > 80);
+        // The caret stays hidden in the list.
+        assert!(!ui.has_input_caret());
+    }
+}
+
+#[test]
+fn macro_list_footer_layers_and_availability_match_hiew() {
+    let mut ui = ui(&[0x41; 0x400]);
+    open_list(&mut ui);
+    let cells = screen_cells(&mut ui, 80, 25);
+    let row = footer(&cells, 80, 25);
+    let at = |label: &str| row.find(label).unwrap() as u16 + 1;
+    let help = cells[(at("Help"), 24)].fg;
+    // An empty slot 0 offers Help, Delay, Rename and Load.
+    for label in ["Delay", "Rename", "Load"] {
+        assert_eq!(cells[(at(label), 24)].fg, help, "{label}");
+    }
+    for label in ["From 0", "Unload", "Store"] {
+        assert_ne!(cells[(at(label), 24)].fg, help, "{label}");
+    }
+    // Ctrl and Shift clear the footer; Alt shows Loop and FailSr.
+    for (held, labels) in [
+        (KeyModifiers::CONTROL, &[][..]),
+        (KeyModifiers::SHIFT, &[][..]),
+        (KeyModifiers::ALT, &["1Loop", "2FailSr"][..]),
+    ] {
+        ui.update_held_modifiers(held, true);
+        let row = footer(&screen_cells(&mut ui, 80, 25), 80, 25);
+        ui.update_held_modifiers(KeyModifiers::NONE, false);
+        let words: Vec<_> = row
+            .split_whitespace()
+            .filter(|word| word.chars().any(char::is_alphabetic))
+            .collect();
+        let expected: Vec<_> = labels
+            .iter()
+            .flat_map(|label| label.split_whitespace())
+            .collect();
+        assert_eq!(words, expected, "{held:?}");
+    }
+    // A recording in slot 0 offers From 0 on slot 1; F12 needs a recording
+    // in slot 1 or 2, and slot 1 never trades with slot 0.
+    key(&mut ui, KeyCode::Esc);
+    record_move(&mut ui);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::Down);
+    let available = |ui: &mut Ui<MemorySource>| {
+        let cells = screen_cells(ui, 100, 35);
+        let row = footer(&cells, 100, 35);
+        let help = cells[(row.find("Help").unwrap() as u16, 34)].fg;
+        ["From 0", "Delay", "Unload", "Store", "Up", "Down"]
+            .map(|label| cells[(row.find(label).unwrap() as u16, 34)].fg == help)
+    };
+    assert_eq!(
+        available(&mut ui),
+        [true, false, false, false, false, false]
+    );
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(available(&mut ui), [true, true, true, true, false, true]);
+}
+
+#[test]
+fn macro_prompts_match_hiew_cells() {
+    let mut ui = ui(&[0x41; 0x400]);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::F(4));
+    let cells = screen_cells(&mut ui, 80, 25);
+    // Delay: 38×5 at 21,10, frame 11,23 34×3, an 11-cell field at column 31.
+    assert_eq!(text(&cells, 56, 10, 3), "[x]");
+    assert_eq!(text(&cells, 23, 11, 34), format!("╔{}╗", "═".repeat(32)));
+    assert_eq!(
+        text(&cells, 23, 12, 34),
+        "║ Delay 400░░░░░░░░ milliseconds ║"
+    );
+    for x in 31..42 {
+        assert_eq!(
+            (cells[(x, 12)].fg, cells[(x, 12)].bg),
+            (Color::White, Color::Cyan)
+        );
+    }
+    assert_eq!(cells[(30, 12)].bg, Color::Gray);
+    assert_eq!(caret(&mut ui), Some((34, 12)));
+    assert!(footer(&cells, 80, 25).chars().all(|ch| !ch.is_alphabetic()));
+    // The first digit replaces the delay.
+    type_text(&mut ui, "100");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.macros.get(0).options.delay_ms, 100);
+
+    key(&mut ui, KeyCode::F(5));
+    let cells = screen_cells(&mut ui, 80, 25);
+    // Rename: 40×5 at 20,10, frame 11,22 36×3 with a 32-cell field.
+    assert_eq!(text(&cells, 57, 10, 3), "[x]");
+    assert_eq!(
+        text(&cells, 22, 11, 36),
+        format!("╔{} Macro name {}╗", "═".repeat(11), "═".repeat(11))
+    );
+    assert_eq!(text(&cells, 22, 12, 36), format!("║ {} ║", "░".repeat(32)));
+    assert_eq!(caret(&mut ui), Some((24, 12)));
+    key(&mut ui, KeyCode::Esc);
+
+    for (slot, title, left) in [
+        (KeyCode::F(10), " Load macro from file: ", 20),
+        (KeyCode::F(9), " Store macro to file: ", 21),
+    ] {
+        if slot == KeyCode::F(9) {
+            key(&mut ui, KeyCode::Esc);
+            record_move(&mut ui);
+            open_list(&mut ui);
+        }
+        key(&mut ui, slot);
+        let cells = screen_cells(&mut ui, 80, 25);
+        // Store and Load: 70×5 at 5,10, frame 11,7 66×3 with a 62-cell field.
+        assert_eq!(text(&cells, 72, 10, 3), "[x]");
+        let right = 64 - left - title.chars().count();
+        assert_eq!(
+            text(&cells, 7, 11, 66),
+            format!("╔{}{title}{}╗", "═".repeat(left), "═".repeat(right))
+        );
+        assert_eq!(text(&cells, 7, 12, 66), format!("║ {} ║", "░".repeat(62)));
+        assert_eq!(caret(&mut ui), Some((9, 12)));
+        // The bottom border names the current folder.
+        let folder = std::env::current_dir().unwrap().display().to_string();
+        let bottom = text(&cells, 8, 13, 64);
+        assert!(bottom.contains(&folder[folder.len().saturating_sub(40)..]));
+        let words: Vec<_> = footer(&cells, 80, 25)
+            .split_whitespace()
+            .filter(|word| word.chars().any(char::is_alphabetic))
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(words, ["9Files"]);
+        key(&mut ui, KeyCode::Esc);
+    }
+}
+
+#[test]
+fn macro_questions_and_errors_use_hiews_red_windows() {
+    let mut ui = ui(&[0x41; 0x400]);
+    record_move(&mut ui);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::F(8));
+    let cells = screen_cells(&mut ui, 80, 25);
+    // 48×5 at 16,10 with the answer keys in the bottom border.
+    assert_eq!(text(&cells, 61, 10, 3), "[x]");
+    assert_eq!(
+        text(&cells, 18, 13, 44),
+        format!("╚{} (Y)es or (N)o ? {}╝", "═".repeat(12), "═".repeat(13))
+    );
+    assert!(text(&cells, 19, 12, 42).contains("Store the changes to macro 0?"));
+    for x in 16..64 {
+        assert_eq!(
+            (cells[(x, 12)].fg, cells[(x, 12)].bg),
+            (Color::LightYellow, Color::Red)
+        );
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.macros.get(0).is_loaded());
+
+    // Enter on an empty slot closes the list behind HIEW's error window.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert!(text(&cells, 19, 12, 42).contains("Macro 1 is empty"));
+    assert_eq!(cells[(16, 10)].bg, Color::Red);
+    assert_ne!(text(&cells, 10, 7, 1), "╔");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert!(ui.macro_replay.is_none());
+
+    // A Load error shows the same window; any key returns to the draft.
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::F(10));
+    type_text(&mut ui, "missing-macro.json");
+    key(&mut ui, KeyCode::Enter);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells[(16, 12)].bg, Color::Red);
+    assert!(!ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert!(text(&cells, 9, 12, 62).starts_with("missing-macro.json░"));
+    assert!(ui.has_input_caret());
+}
+
+#[test]
+fn macro_slots_keep_hiew_columns_through_list_commands() {
+    let mut ui = ui(&[0x41; 0x400]);
+    record_move(&mut ui);
+    open_list(&mut ui);
+    let row = |ui: &mut Ui<MemorySource>, slot: u16| {
+        text(&screen_cells(ui, 80, 25), 12, 8 + slot, 55)
+            .trim_end()
+            .to_owned()
+    };
+    assert_eq!(row(&mut ui, 0), "*0 .S    1        400");
+    // From 0 copies the recording and its columns, not the name.
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "first");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(2));
+    assert_eq!(row(&mut ui, 1), "*1 .S    1        400");
+    assert_eq!(row(&mut ui, 0), "*0 .S    1        400 first");
+    // Alt+F1 and Alt+F2 switch Loop and FailSr.
+    alt(&mut ui, KeyCode::F(1));
+    alt(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "25");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(row(&mut ui, 1), "*1 L.    1         25");
+    // F12 and F11 move the whole slot and the selection follows.
+    key(&mut ui, KeyCode::F(12));
+    assert_eq!(row(&mut ui, 1), " 1 ..    0          0");
+    assert_eq!(row(&mut ui, 2), "*2 L.    1         25");
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(row(&mut ui, 1), "*1 L.    1         25");
+    key(&mut ui, KeyCode::F(11));
+    assert_eq!(
+        row(&mut ui, 0),
+        "*0 .S    1        400 first",
+        "slot 0 stays"
+    );
+    // Navigation: End and Page Down select slot 8, Home and Page Up slot 0.
+    for (code, slot) in [
+        (KeyCode::End, 8),
+        (KeyCode::Home, 0),
+        (KeyCode::PageDown, 8),
+        (KeyCode::PageUp, 0),
+    ] {
+        key(&mut ui, code);
+        let cells = screen_cells(&mut ui, 80, 25);
+        assert_eq!(cells[(12, 8 + slot)].bg, Color::Black, "{code:?}");
+    }
+    // F8 on a changed slot asks first; N unloads to the defaults.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(8));
+    type_text(&mut ui, "n");
+    assert_eq!(row(&mut ui, 1), " 1 ..    0          0");
+    key(&mut ui, KeyCode::Home);
+    key(&mut ui, KeyCode::F(8));
+    type_text(&mut ui, "n");
+    assert_eq!(row(&mut ui, 0), " 0 .S    0        400");
+}
+
+#[test]
+fn macro_store_and_load_round_trip_the_slot_columns() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("slot.json");
+    let mut ui = ui(&[0x41; 0x400]);
+    record_move(&mut ui);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "Fixture move");
+    key(&mut ui, KeyCode::Enter);
+    alt(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "7");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(9));
+    type_text(&mut ui, path.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    // Store clears the change mark and names the slot after the file.
+    let slot = ui.macros.get(0);
+    assert!(!slot.changed);
+    assert_eq!(slot.name, "slot.json");
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["name"], "Fixture move");
+    assert_eq!(
+        saved["playback"],
+        serde_json::json!({"delay_ms": 7, "repeat": true, "stop_on_search_miss": true})
+    );
+    // Store never replaces a file.
+    key(&mut ui, KeyCode::F(9));
+    type_text(&mut ui, path.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    assert!(matches!(&ui.dialog, Some(Dialog::Macro(_))));
+    assert!(!ui.has_input_caret(), "the error window is open");
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::F(10));
+    type_text(&mut ui, path.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    let loaded = ui.macros.get(8);
+    assert_eq!(loaded.name, "slot.json");
+    assert!(!loaded.changed);
+    assert_eq!(
+        loaded.options,
+        PlaybackOptions {
+            delay_ms: 7,
+            repeat: true,
+            stop_on_search_miss: true,
+        }
+    );
+    assert_eq!(loaded.script.as_ref().unwrap().name(), Some("Fixture move"));
+
+    // A file saved before the list loads and plays once without a delay.
+    let legacy = directory.path().join("legacy.json");
+    std::fs::write(
+        &legacy,
+        br#"{"schema_version":1,"name":"Old","commands":[{"id":"navigate.move","arguments":{"delta":2}}]}"#,
+    )
+    .unwrap();
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::F(10));
+    type_text(&mut ui, legacy.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.macros.get(7).options, PlaybackOptions::default());
+    let before = ui.editor.cursor();
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    finish(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), before.get() + 2);
+}
+
+#[test]
+fn macro_slots_play_with_their_delay_and_ctrl_digits() {
+    let mut ui = ui(&[0x41; 0x400]);
+    ui.macros.load(3, moves(2), "two.json".into());
+    ui.macros.set_delay(3, 400);
+    let start = Instant::now();
+    // Ctrl+3 plays slot 3 from the editor; Ctrl+4 does nothing on an empty slot.
+    control(&mut ui, KeyCode::Char('4'));
+    assert!(ui.macro_replay.is_none());
+    control(&mut ui, KeyCode::Char('3'));
+    assert!(ui.macro_replay.is_some());
+    ui.advance_macro_at(start);
+    assert_eq!(ui.editor.cursor().get(), 1);
+    assert_eq!(
+        ui.macro_wait(start + Duration::from_millis(100)),
+        Some(Duration::from_millis(300))
+    );
+    ui.advance_macro_at(start + Duration::from_millis(399));
+    assert_eq!(
+        ui.editor.cursor().get(),
+        1,
+        "the delay holds the next command"
+    );
+    ui.advance_macro_at(start + Duration::from_millis(400));
+    assert_eq!(ui.editor.cursor().get(), 2);
+    finish(&mut ui);
+    assert!(ui.message.contains("Replayed 2 commands"));
+}
+
+#[test]
+fn ctrl_7_plays_slot_7_only_where_the_terminal_tells_it_from_ctrl_slash() {
+    // Legacy VT sends Ctrl+/ and Ctrl+7 as 0x1f, which stays the Help alias.
+    let mut legacy = ui(&[0x41; 0x400]);
+    legacy.macros.load(7, moves(1), "seven.json".into());
+    control(&mut legacy, KeyCode::Char('7'));
+    assert!(legacy.active_help().is_some());
+    assert!(legacy.macro_replay.is_none());
+    assert_eq!(legacy.editor.cursor().get(), 0);
+
+    // The Windows console and the kitty keyboard protocol report the keys
+    // apart, so Ctrl+7 plays slot 7 there as in HIEW 8.63 and Ctrl+/ is Help.
+    let mut distinct = ui(&[0x41; 0x400]);
+    distinct.control_digits_differ = true;
+    distinct.macros.load(7, moves(1), "seven.json".into());
+    control(&mut distinct, KeyCode::Char('7'));
+    assert!(distinct.active_help().is_none());
+    assert!(distinct.macro_replay.is_some());
+    finish(&mut distinct);
+    assert_eq!(distinct.editor.cursor().get(), 1);
+    control(&mut distinct, KeyCode::Char('/'));
+    assert!(distinct.active_help().is_some());
+
+    // An empty slot 7 does nothing, as an empty slot does in HIEW.
+    let mut empty = ui(&[0x41; 0x400]);
+    empty.control_digits_differ = true;
+    control(&mut empty, KeyCode::Char('7'));
+    assert!(empty.active_help().is_none());
+    assert!(empty.dialog.is_none());
+}
+
+#[test]
+fn macro_list_keeps_hiewbies_steps_names_and_command_counts() {
+    let mut ui = ui(&[0x41; 0x400]);
+    let row = |ui: &mut Ui<MemorySource>, slot: u16| {
+        text(&screen_cells(ui, 80, 25), 12, 8 + slot, 55)
+            .trim_end()
+            .to_owned()
+    };
+    // MAC-04: F5, 2, Enter is three keys in HIEW and one accepted Goto here.
+    control(&mut ui, KeyCode::Char('.'));
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "2");
+    key(&mut ui, KeyCode::Enter);
+    control(&mut ui, KeyCode::Char('.'));
+    open_list(&mut ui);
+    assert_eq!(row(&mut ui, 0), "*0 .S    1        400");
+
+    // MAC-01: I shows the commands of the slot; HIEW ignores the key.
+    key(&mut ui, KeyCode::Char('i'));
+    let steps = screen(&mut ui, 80, 25);
+    assert!(steps.contains(" Macro 0 commands "));
+    assert!(steps.contains("navigate.file-target"));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(row(&mut ui, 0), "*0 .S    1        400");
+
+    // MAC-02: a name given to an empty slot shows on that slot only. HIEW
+    // shows it on every empty slot.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "xy");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(row(&mut ui, 1), "*1 ..    0          0 xy");
+    for slot in 2..9 {
+        assert_eq!(row(&mut ui, slot), format!(" {slot} ..    0          0"));
+    }
+}
+
+#[test]
+fn macro_loop_repeats_until_escape() {
+    let mut ui = ui(&[0x41; 0x400]);
+    ui.macros.load(0, moves(1), String::new());
+    ui.macros.toggle(0, true);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    for _ in 0..10 {
+        ui.advance_macro_at(Instant::now());
+    }
+    assert!(ui.macro_replay.is_some());
+    assert!(ui.editor.cursor().get() >= 4);
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.macro_replay.is_none());
+    assert!(ui.message.contains("Macro canceled"));
+}
+
+#[test]
+fn macro_fail_on_search_stops_only_when_switched_on() {
+    // Decode reference scans are the searches a recording can hold.
+    let steps = serde_json::json!([
+        {"id": "analysis.find-references"},
+        {"id": "navigate.move", "arguments": {"delta": 3}}
+    ]);
+    for stop in [true, false] {
+        let mut ui = ui(&[0x90; 0x400]);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.macros.load(0, script(steps.clone()), String::new());
+        if stop {
+            ui.macros.toggle(0, false);
+        }
+        control(&mut ui, KeyCode::Char('0'));
+        finish(&mut ui);
+        let moved = ui.editor.cursor().get() == 3;
+        assert_eq!(moved, !stop, "stop on miss: {stop}");
+        if stop {
+            assert!(
+                ui.message.contains("a search found nothing"),
+                "{}",
+                ui.message
+            );
+        } else {
+            assert!(ui.message.contains("Replayed 2 commands"), "{}", ui.message);
+        }
+    }
+}
+
+#[test]
+fn recording_over_a_changed_slot_zero_asks_first() {
+    let mut ui = ui(&[0x41; 0x400]);
+    record_move(&mut ui);
+    control(&mut ui, KeyCode::Char('.'));
+    assert!(!ui.editor.is_recording());
+    assert!(screen(&mut ui, 80, 25).contains("(Y)es or (N)o"));
+    type_text(&mut ui, "n");
+    assert!(ui.dialog.is_none());
+    assert!(!ui.editor.is_recording());
+    control(&mut ui, KeyCode::Char('.'));
+    type_text(&mut ui, "y");
+    assert!(ui.editor.is_recording());
+    // Ctrl+. in the list stops the recording and keeps the list open.
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Right);
+    open_list(&mut ui);
+    control(&mut ui, KeyCode::Char('.'));
+    assert!(!ui.editor.is_recording());
+    assert!(matches!(ui.dialog, Some(Dialog::Macro(_))));
+    assert_eq!(ui.macros.get(0).commands(), 2);
+}
+
+#[test]
+fn leaving_asks_to_store_each_changed_slot() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("kept.json");
+    let mut ui = ui(&[0x41; 0x400]);
+    record_move(&mut ui);
+    ui.macros.copy_first(2);
+    assert_eq!(key(&mut ui, KeyCode::F(10)), UiAction::Continue);
+    assert!(screen(&mut ui, 80, 25).contains("Store the changes to macro 0?"));
+    // Esc keeps the session open.
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    key(&mut ui, KeyCode::F(10));
+    type_text(&mut ui, "y");
+    type_text(&mut ui, path.to_str().unwrap());
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert!(path.exists());
+    assert!(screen(&mut ui, 80, 25).contains("Store the changes to macro 2?"));
+    assert_eq!(
+        ui.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE)),
+        UiAction::ExitKeepTimestamp
+    );
+}
+
+#[test]
+fn macro_playback_stops_at_the_interactive_error_and_cancel_boundary() {
+    let steps = serde_json::json!([
+        {"id": "edit.begin"},
+        {"id": "edit.write-byte", "arguments": {"byte": 254}},
+        {"id": "edit.delete-bytes", "arguments": {"length": 99}},
+        {"id": "edit.write-byte", "arguments": {"byte": 255}}
+    ]);
+    for cancel in [true, false] {
+        let mut ui = ui(b"ABCD");
+        ui.macros.load(0, script(steps.clone()), String::new());
+        key(&mut ui, KeyCode::F(1));
+        key(&mut ui, KeyCode::Char('-'));
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.macro_replay.is_some());
+        ui.advance_macro();
+        ui.advance_macro();
+        if cancel {
+            key(&mut ui, KeyCode::Esc);
+            assert!(ui.message.contains("Macro canceled"));
+        } else {
+            ui.advance_macro();
+            assert!(ui.message.contains("command 3 (edit.delete-bytes)"));
+        }
+        assert!(ui.macro_replay.is_none());
+        assert!(ui.editor.is_editing());
+        assert_eq!(bytes(&mut ui), b"\xfeBCD");
+        assert_eq!(ui.editor.document().source().as_slice(), b"ABCD");
+        control(&mut ui, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut ui), b"ABCD");
+    }
+}
+
+#[test]
+fn macro_list_help_runs_the_same_commands_as_its_footer() {
+    use dialog_inventory::{help_binding_index, select_help_binding};
+
+    fn choose(app: &mut Ui<MemorySource>, input: KeyEvent, available: bool) {
+        let help = app.active_help().expect("macro Help is open");
+        let index = help_binding_index(help, input);
+        let (_, binding) = help.binding_rows().find(|(row, _)| *row == index).unwrap();
+        assert_eq!(binding.available, available, "{input:?}");
+        select_help_binding(index, |code| {
+            key(app, code);
+        });
+    }
+
+    let mut via_help = ui(b"ABCD");
+    let mut direct = ui(b"ABCD");
+    for app in [&mut via_help, &mut direct] {
+        record_move(app);
+        open_list(app);
+        key(app, KeyCode::Down);
+    }
+    control(&mut via_help, KeyCode::Char('g'));
+    choose(
+        &mut via_help,
+        KeyEvent::new(KeyCode::F(8), KeyModifiers::NONE),
+        false,
+    );
+    assert!(via_help.active_help().is_some());
+    choose(
+        &mut via_help,
+        KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE),
+        true,
+    );
+    key(&mut direct, KeyCode::F(2));
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+    key(&mut via_help, KeyCode::F(1));
+    choose(
+        &mut via_help,
+        KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT),
+        true,
+    );
+    alt(&mut direct, KeyCode::F(1));
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+    assert!(via_help.macros.get(1).options.repeat);
+
+    // I shows the commands of the slot; their Help keeps the step keys.
+    for app in [&mut via_help, &mut direct] {
+        key(app, KeyCode::Char('i'));
+    }
+    assert!(screen(&mut direct, 80, 25).contains("navigate.move"));
+    key(&mut via_help, KeyCode::F(1));
+    assert!(screen(&mut via_help, 80, 25).contains("[Macro steps]"));
+    key(&mut via_help, KeyCode::Esc);
+    assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
+    key(&mut direct, KeyCode::Esc);
+    assert!(screen(&mut direct, 80, 25).contains("Delay(ms)"));
+}

@@ -25,9 +25,9 @@ availability. Rows marked as Help shortcuts list the modified actions
 exposed by Help while the footer shows its ordinary layer. In the top-level DOS
 header, macOS displays C-n for F11 Prev. Non-function controls and custom
 footer text are covered in
-the [command guide](../commands.md). The [macro panels](../commands.md#semantic-macros)
-show their ordinary commands in the body. The inventory includes their executable
-Help rows with the current availability. For Text, Hex, and Decode outside a dialog,
+the [command guide](../commands.md). The [macro step list](../commands.md#semantic-macros)
+shows its ordinary commands in the body. The inventory includes the executable
+Help rows of the macro list and the step list with the current availability. For Text, Hex, and Decode outside a dialog,
 see the [document function keys](native-document-functions.md). Escape and
 Backspace in the same states are in the [ordinary key inventory](native-dialog-ordinary-keys.md).
 

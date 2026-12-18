@@ -522,7 +522,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::Help(_) => "Help",
         Dialog::KeyHints(_) => "function-key menu",
         Dialog::CommandIndex(_) => "command catalog",
-        Dialog::Macro(_) => "macro manager",
+        Dialog::Macro(_) => "macro list",
         Dialog::License(_) => "License",
         Dialog::FileInformation(_) => "file information",
         Dialog::Mode(_) => "mode chooser",
