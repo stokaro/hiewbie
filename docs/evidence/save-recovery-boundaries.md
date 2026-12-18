@@ -54,6 +54,13 @@ original, another file as `ready` or as the stage name, or an extra entry in
 the reservation refuses both commands and changes nothing. The
 [CLI tests](../../crates/hiewbie/tests/recovery_cli.rs) cover the same
 layout through `--recovery`, `--restore-original` and `--clear-recovery`.
+The [volume tests](../../crates/hiewbie/src/file/recovery/tests/volume.rs)
+rewrite the volume number of a real interrupted record, as a restart that
+renumbers the disk presents it. `CheckpointReady`, `Prepared`, `Committed`
+and both fallback cases keep their state, copy and Clear, and the next F9
+saves the file. Another file under the stage name is still refused, with
+both volume numbers in the message, and a source recorded on a third volume
+stays uncertain.
 The two [PTY cases](../../scripts/pty_smoke.py), `recover_interrupted_save`
 and `recovery_copy`, cover CLI diagnostics, corrupt data refusal, separate
 copy and reopen.
@@ -162,9 +169,31 @@ the stage name was gone, and Copy failed with "opening the staged recovery
 data". The saved file is the stage's inode, so only the device number can
 have differed. Clear fails the same way, and F9 refuses to save while the
 record exists, so the record has to be removed by hand. The drivers now
-print the device number on every boot, keep it in `restart.json`, and stop a
-case whose number changed with a message that names it. ZFS reports a number
-derived from the dataset, which did not change in 18 local boots.
+print the device number on every boot and keep it in `restart.json`. ZFS
+reports a number derived from the dataset, which did not change in 18 local
+boots.
+
+Those failures predate [#908](https://github.com/stokaro/hiewbie/issues/908).
+Recovery now compares a record's identities on the record's current volume,
+and a case whose device number changed is marked `renumbered` in
+`restart.json` and runs to its result instead of stopping. The FreeBSD
+driver's `--renumber` option mounts the UFS disk through its `ufsid` label
+on every boot after the first cut, which gives the same inodes another
+device number on every run, and fails a case whose number stayed the same.
+
+The [FreeBSD workflow run](https://github.com/stokaro/hiewbie/actions/runs/50292115867) for revision `6d10e9d0` of
+[#912](https://github.com/stokaro/hiewbie/pull/912) ran this as a third job
+with KVM. In all ten cases the disk was 66 at the cut and 67 on the next two
+boots, and each case gave the same source, record, recovery copy and
+leftovers as the UFS job without renumbering in the same run. A local run
+under TCG on the same Docker host, with this option and the code of #903
+before #908, failed both cases it tried. At `after-checkpoint` the verify
+boot reported `CheckpointSourceChanged` for the unchanged original. At the
+fallback `before-reopen` boundary, opening the record failed with "opening
+the staged recovery data" and `NotFound`: the saved file at the original
+path is the stage's inode, but it no longer matched the recorded device
+number, and the stage name was gone. With #908 the same two local cases
+passed.
 
 The fallback results above, on Linux and on FreeBSD, describe Clear as it
 was at `8b502cb1`, `d6e00e66` and `1e96dee9`. Since then, recovery moves the

@@ -76,6 +76,67 @@ impl FileId {
     }
 }
 
+/// The volume on which a record's identities are compared.
+///
+/// A device number need not survive a restart. FreeBSD numbers a UFS disk in
+/// the order devfs finds it, Linux assigns device-mapper minors and Btrfs
+/// subvolume numbers when they are activated, and macOS numbers APFS volumes
+/// as their disks attach. A save creates its stage beside its record, so the
+/// stage's recorded volume is the record's. When the record is now on another
+/// number, an identity recorded on the old one is compared as the same index
+/// on the record's current volume. Every other volume keeps its number, so a
+/// file on another volume or Btrfs subvolume never matches a recorded one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Volume {
+    recorded: u64,
+    current: u64,
+}
+
+impl Volume {
+    /// `stage` is the recorded identity of the stage made beside `record`.
+    fn of(record: &File, stage: FileId) -> io::Result<Self> {
+        Ok(Self {
+            recorded: stage.volume,
+            current: FileId::read(record)?.volume,
+        })
+    }
+
+    const fn renumbered(self) -> bool {
+        self.recorded != self.current
+    }
+
+    const fn file(self, id: FileId) -> FileId {
+        if id.volume == self.recorded {
+            FileId {
+                volume: self.current,
+                index: id.index,
+            }
+        } else {
+            id
+        }
+    }
+
+    fn revision(self, revision: &mut Revision) {
+        revision.id = self.file(revision.id);
+        revision
+            .fingerprint
+            .move_device(self.recorded, self.current);
+    }
+
+    /// `what` is not the recorded file. Name the volumes if they differ.
+    fn mismatch(self, what: &str) -> io::Error {
+        let message = if self.renumbered() {
+            format!(
+                "{what} has a different file identity. The record was written on volume {}, and its directory is now on volume {}; only files on that volume can match",
+                self.recorded, self.current
+            )
+        } else {
+            format!("{what} has a different file identity")
+        };
+        io::Error::new(io::ErrorKind::InvalidData, message)
+    }
+}
+
 impl From<FileId> for hiewbie_core::annotations::sidecar::FileIdentity {
     fn from(id: FileId) -> Self {
         Self {
@@ -145,6 +206,11 @@ struct Record {
 }
 
 impl Record {
+    fn relocate(&mut self, volume: Volume) {
+        self.staged_id = volume.file(self.staged_id);
+        volume.revision(&mut self.source);
+    }
+
     fn validate(&self, journal: &Path) -> io::Result<()> {
         let name_valid = self
             .staged_name
@@ -527,7 +593,9 @@ struct CompleteRecovery {
     original: PathBuf,
     journal: PathBuf,
     record_file: RecordLock,
+    /// Identities already moved to `volume.current`.
     record: Record,
+    volume: Volume,
 }
 
 impl Recovery {
@@ -632,13 +700,16 @@ impl CompleteRecovery {
         if data.len() as u64 > MAX_RECORD_BYTES {
             return Err(invalid("recovery record exceeds its size limit").into());
         }
-        let record: Record = serde_json::from_slice(&data).map_err(io::Error::other)?;
+        let mut record: Record = serde_json::from_slice(&data).map_err(io::Error::other)?;
         record.validate(&journal)?;
+        let volume = Volume::of(&record_file.0, record.staged_id)?;
+        record.relocate(volume);
         Ok(Self {
             original,
             journal,
             record_file,
             record,
+            volume,
         })
     }
 
@@ -665,7 +736,7 @@ impl CompleteRecovery {
         let file = source.regular()?.handle.as_file();
         check_entry(&stage, file)?;
         if FileId::read(file)? != self.record.staged_id {
-            return Err(invalid("the staged recovery data has a different file identity").into());
+            return Err(self.volume.mismatch("the staged recovery data").into());
         }
         Ok((true, source))
     }

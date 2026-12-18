@@ -504,7 +504,8 @@ ranges are still available from the verified original revision. Once complete
 staging is recorded, the copy is independent of the original source. Use
 `hiewbie --recover-copy OUTPUT FILE` to publish an exact copy to a new path.
 Use `hiewbie --clear-recovery FILE` to explicitly discard the verified record
-and any still-staged data. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).
+and any still-staged data. The record stays usable when a restart gives the
+disk another device number. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).
 
 If the save stopped after setting the original aside and before linking the
 edit, `--recovery` reports that the path is empty and where the original is.
