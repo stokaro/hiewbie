@@ -54,6 +54,13 @@ original, another file as `ready` or as the stage name, or an extra entry in
 the reservation refuses both commands and changes nothing. The
 [CLI tests](../../crates/hiewbie/tests/recovery_cli.rs) cover the same
 layout through `--recovery`, `--restore-original` and `--clear-recovery`.
+The [volume tests](../../crates/hiewbie/src/file/recovery/tests/volume.rs)
+rewrite the volume number of a real interrupted record, as a restart that
+renumbers the disk presents it. `CheckpointReady`, `Prepared`, `Committed`
+and both fallback cases keep their state, copy and Clear, and the next F9
+saves the file. Another file under the stage name is still refused, with
+both volume numbers in the message, and a source recorded on a third volume
+stays uncertain.
 The two [PTY cases](../../scripts/pty_smoke.py), `recover_interrupted_save`
 and `recovery_copy`, cover CLI diagnostics, corrupt data refusal, separate
 copy and reopen.

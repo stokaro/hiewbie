@@ -2,7 +2,7 @@
 
 use super::{
     CHECKPOINT_PREFIX, FileId, RecordLock, RecoveryState, Revision, STAGE_PREFIX,
-    STAGE_RANDOM_BYTES, check_entry, invalid, journal_path, sync_directory,
+    STAGE_RANDOM_BYTES, Volume, check_entry, invalid, journal_path, sync_directory,
 };
 use crate::file::{
     FileSource, SaveError, check_temporary_identity, open_regular, save,
@@ -287,7 +287,9 @@ pub(super) struct Checkpoint {
     journal: PathBuf,
     original: PathBuf,
     lock: RecordLock,
+    /// Identities already moved to `volume.current`.
     header: Header,
+    volume: Volume,
     payload_start: u64,
     needs_original: bool,
     digest: Sha256,
@@ -317,8 +319,12 @@ impl Checkpoint {
         }
         let mut encoded = vec![0; length];
         lock.0.read_exact(&mut encoded)?;
-        let header: Header = serde_json::from_slice(&encoded).map_err(io::Error::other)?;
+        let mut header: Header = serde_json::from_slice(&encoded).map_err(io::Error::other)?;
         let stored_bytes = header.verify(&journal)?;
+        // The digest covers the stored header, not these moved identities.
+        let volume = Volume::of(&lock.0, header.stage_id)?;
+        header.stage_id = volume.file(header.stage_id);
+        volume.revision(&mut header.source);
         let payload_start = (MAGIC.len() + length_bytes.len() + length) as u64;
         let expected_len = payload_start
             .checked_add(stored_bytes)
@@ -336,6 +342,7 @@ impl Checkpoint {
             original,
             lock,
             header,
+            volume,
             payload_start,
             needs_original,
             digest,
@@ -486,9 +493,7 @@ impl Checkpoint {
             Ok(file) => {
                 check_entry(&stage, &file)?;
                 if FileId::read(&file)? != self.header.stage_id {
-                    return Err(
-                        invalid("the interrupted staging file has a different identity").into(),
-                    );
+                    return Err(self.volume.mismatch("the interrupted staging file").into());
                 }
                 fs::remove_file(stage)?;
             }

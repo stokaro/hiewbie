@@ -138,6 +138,17 @@ impl Fingerprint {
         same
     }
 
+    /// Read a revision recorded on device `recorded` as one on `current`.
+    /// Only Unix fingerprints hold a device; see `recovery::Volume`.
+    fn move_device(&mut self, recorded: u64, current: u64) {
+        #[cfg(unix)]
+        if self.unix.0 == recorded {
+            self.unix.0 = current;
+        }
+        #[cfg(not(unix))]
+        let _ = (recorded, current);
+    }
+
     fn changed_field(&self, actual: &Self) -> Option<&'static str> {
         if self == actual {
             return None;

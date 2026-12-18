@@ -457,6 +457,28 @@ revision if change time differs. On Windows, version 1 records and filesystems
 without change time can verify the staged bytes and retain uncertain source
 status.
 
+An identity is a volume number and a file index: `st_dev` and `st_ino` on
+Unix, and on Windows the volume serial number and the 64-bit file index of
+`GetFileInformationByHandle`. A Unix device number need not survive a
+restart. FreeBSD numbers a UFS disk in the order devfs finds it (#908),
+Linux assigns device-mapper minors and Btrfs subvolume numbers when they are
+activated, and macOS numbers APFS volumes as their disks attach. `statfs`
+does not help everywhere: Linux XFS and macOS derive `f_fsid` from the device
+number. The record is therefore read relative to its own volume. The stage
+is always created beside the record, so its recorded volume is the record's.
+When the open record now reports another volume number, every identity
+recorded on the old number is compared as the same index on the record's
+current volume. Identities on any other volume keep their number, so a file
+on another volume or Btrfs subvolume never matches a recorded one. A source
+that was recorded on another volume than its record cannot be followed this
+way and leaves the source status uncertain. When the stage does not match
+after such a move, the refusal names both volume numbers. The record format
+is unchanged, so version 1 and 2 records are read the same way. ZFS kept
+its dataset's number across the restarts observed for #881, and NTFS stores
+its serial number in the volume; the same rule covers either if it changes.
+ReFS has 128-bit file IDs, and Windows does not guarantee that their 64-bit
+index is unique there. That limit predates this rule.
+
 `hiewbie --recover-copy OUTPUT FILE` checks the digest while streaming to a
 private temporary file and publishes only to a new path. Open that copy
 explicitly to adopt its bytes. `hiewbie --clear-recovery FILE` explicitly

@@ -19,6 +19,7 @@ const STAGED: &[u8] = b"or!!iginal";
     windows
 ))]
 mod reservation;
+mod volume;
 
 #[cfg(unix)]
 #[test]
