@@ -194,7 +194,9 @@ These decisions apply only to canceling F7.
 
 ### H07-01
 
-**Accepted by the owner on 2026-12-16** in [#671](https://github.com/stokaro/hiewbie/issues/671).
+**Superseded by [FK-42](#fk-42) on 2026-12-18 by the owner's decision.** Hiewbie
+will repeat in the canceled direction, as HIEW does. It was
+**accepted by the owner on 2026-12-16** in [#671](https://github.com/stokaro/hiewbie/issues/671).
 At a backward hit at 1Ch in the [marked MOV case](evidence/search-cross-mode.md),
 press F7, F2, Esc, Shift+F7. The original applies the canceled direction
 change and advances to 2Ch. Hiewbie retains the accepted backward direction
@@ -576,9 +578,10 @@ and the repeated sweep, at 80×25 like the entries above.
 
 **Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. Open Search, press F2 and F4, then Esc. HIEW keeps the canceled
 direction and area in the title, `↑` and `B`, in Hex and Text and also after
-an accepted query. Hiewbie shows the accepted `↓` and `F` again. [H07-01](#h07-01)
-already accepts that Esc discards the direction; this entry adds the area
-and the title.
+an accepted query, and the next Search opens with them. Shift+F7 then
+repeats in the canceled direction. Hiewbie shows the accepted `↓` and `F`
+again and repeats in the accepted direction. The owner chose HIEW's
+behavior for all three, which supersedes [H07-01](#h07-01).
 
 ### FK-43
 
