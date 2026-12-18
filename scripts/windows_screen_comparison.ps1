@@ -187,6 +187,29 @@ $plan += @(
     @{ name = 'macros-recorded'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Press=Ctrl,Period,Release=Ctrl,Right,Down,Press=Ctrl,Period,Release=Ctrl,Press=Ctrl,Minus,Release=Ctrl,Down' }
     @{ name = 'history-tab'; fixture = 'bytes-256.bin'; before = @('lines-32.txt'); start = '/Oh=0'; actions = 'Ctrl+F12,Ctrl+Backspace/127,Tab,Tab,Escape' }
     @{ name = 'jc16'; fixture = 'jc16.bin'; start = '/Oh=0'; actions = 'Enter,Down,Down' }
+    # Owner review: the Search title reopened after Esc, held Ctrl in the
+    # chooser, chart and bit editor, and the macro list Alt layer and Delay.
+    @{ name = 'search-esc-reopen'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,F2,F4,Escape,F7' }
+    @{ name = 'held-chooser'; fixture = 'lines-32.txt'; start = '/Ot=0'; xlt = $true; actions = 'F8,Press=Ctrl,Release=Ctrl' }
+    @{ name = 'held-chart'; fixture = 'lines-32.txt'; start = '/Ot=0'; xlt = $true; actions = 'F8,F9,Press=Ctrl,Release=Ctrl' }
+    @{ name = 'held-bits'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F3,F4,Press=Ctrl,Release=Ctrl' }
+    @{ name = 'macros-alt'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'Ctrl+Minus,Down,Up,Press=Alt,Release=Alt,F4' }
+    # FK-43: characters typed into the Search Hex field, one frame each.
+    @{ name = 'hexfield-abc'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,a,b,c,A,F' }
+    @{ name = 'hexfield-first-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,h,1' }
+    @{ name = 'hexfield-first-upper'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,G,Text=H' }
+    @{ name = 'hexfield-nibble-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,g,h' }
+    @{ name = 'hexfield-byte-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,g' }
+    @{ name = 'hexfield-space-g'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,Space,g' }
+    @{ name = 'hexfield-4z-q'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,1,Space,4,Z,q' }
+    @{ name = 'hexfield-nibble-z'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,4,z,1' }
+    @{ name = 'hexfield-back'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,g,Backspace,Backspace,1' }
+    @{ name = 'hexfield-back2'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,1,2,g,Backspace,Backspace,Backspace' }
+    @{ name = 'hexfield-punct'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Period,Minus' }
+    @{ name = 'hexfield-after-ascii'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,Tab,Text=ab,Tab,g' }
+    @{ name = 'hexfield-enter'; fixture = 'lines-32.txt'; start = '/Oh=0'; actions = 'F7,i,n,e,Space,0,5,Enter' }
+    @{ name = 'hexfield-text'; fixture = 'lines-32.txt'; start = '/Ot=0'; actions = 'F7,Tab,g,h' }
+    @{ name = 'hexfield-decode'; fixture = 'lines-32.txt'; start = '/Oc=0'; actions = 'F7,g,h' }
 )
 
 # The distribution settings with keyboard flushing off for injected input.

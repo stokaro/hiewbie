@@ -190,9 +190,10 @@ function Start-Editor([string]$directory) {
         Stable-Screen | Out-Null
         Modifier 17 $true 8; Tap 189 0 8; Modifier 17 $false 0
     } elseif ($State -eq 'searchhistory') {
-        # One accepted query, then Page Down in a new Search opens its history.
+        # One accepted query, typed in the ASCII field, then Page Down in a
+        # new Search opens its history.
         Stable-Screen | Out-Null
-        Tap 118; Stable-Screen | Out-Null
+        Tap 118; Stable-Screen | Out-Null; Tap 9 9; Stable-Screen | Out-Null
         Type-Text 'Line 05'; Tap 13 13
         Stable-Screen | Out-Null
         Tap 118; Stable-Screen | Out-Null; Tap 34
