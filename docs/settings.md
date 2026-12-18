@@ -43,10 +43,11 @@ hiewbie --config ./settings.json input.bin
    a different saved or built-in profile. A saved profile with the same name as
    a built-in takes precedence. An explicit profile selection over an INI uses
    the named profile.
-4. `--theme`, `--kbd-flush`, `--mode`, and the documented legacy startup
-   options apply to the current launch. An explicit mode or position takes
-   precedence over a previously saved document position. Without an explicit
-   mode or position, a valid saved visit restores both. A configured startup
+4. `--theme`, `--kbd-flush`, `--naked-operands`, `--mode`, and the
+   documented legacy startup options apply to the current launch. An
+   explicit mode or position takes precedence over a previously saved
+   document position. Without an explicit mode or position, a valid saved
+   visit restores both. A configured startup
    mode applies to new visits. Classic preserves the existing Hex fallback
    when a command-line interpretation or position is supplied without a mode.
 5. The profile's `raw_decoder` supplies the fallback for unrecognized files in
@@ -168,6 +169,10 @@ retains the warning, and headless HEM output includes it in `notes`.
 - `jump_table` holds 1 to 36 distinct ASCII alphanumeric keys. The first
   returns from a Decode branch. Subsequent keys label the visible targets.
 - `kbd_flush` and `remember_position` default to false.
+- `naked_operands` is a boolean and defaults to false. True starts Decode in
+  the Alt+F11 Naked state: ARM and Thumb PC-relative operands keep their
+  encoded offsets and PE import slots stay numeric. `--naked-operands on` or
+  `off` overrides it for one launch, and Alt+F11 still switches the state.
 
 Aliasing uses the extra **Alt+Shift+F1–F12** chords in any of the six
 `text-view`, `hex-view`, `code-view`, `text-edit`, `hex-edit`, and

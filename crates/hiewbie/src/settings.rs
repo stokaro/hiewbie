@@ -32,6 +32,7 @@ pub(crate) struct Options {
     pub(crate) profile: Option<String>,
     pub(crate) theme: Option<Theme>,
     pub(crate) flush: Option<bool>,
+    pub(crate) naked: Option<bool>,
     pub(crate) write: Option<PathBuf>,
 }
 
@@ -302,6 +303,9 @@ pub(crate) struct Profile {
     pub(crate) mouse: bool,
     pub(crate) autoload_ordinals: bool,
     pub(crate) restore_mtime: bool,
+    /// The initial Alt+F11 Naked state: Decode shows encoded ARM PC-relative
+    /// operands and no PE import names.
+    pub(crate) naked_operands: bool,
     pub(crate) code_colors: CodeColors,
     pub(crate) hem_directory: Option<PathBuf>,
     jump_table: String,
@@ -320,6 +324,7 @@ impl Default for Profile {
             mouse: true,
             autoload_ordinals: false,
             restore_mtime: true,
+            naked_operands: false,
             code_colors: CodeColors::default(),
             hem_directory: None,
             jump_table: "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".into(),
@@ -671,6 +676,9 @@ fn resolve(
     }
     if let Some(flush) = options.flush {
         settings.profile.kbd_flush = flush;
+    }
+    if let Some(naked) = options.naked {
+        settings.profile.naked_operands = naked;
     }
     match settings.profile.keys() {
         Ok((table, aliases)) => {

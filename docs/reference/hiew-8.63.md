@@ -1725,6 +1725,45 @@ The assembler prompt and the browser keep hiewbie's UAL text. The same
 captures showed that HIEW starts the raw `arm-raw.bin` in ARM and
 `thumb-raw.bin` in x86-16, where hiewbie starts both in x86-32.
 
+A generated PE image with machine 1C0h holds one A32 instance of each
+PC-relative form at `.00401000` and the Thumb forms at `.00401080`; the
+[Decode cell tests](../../crates/hiewbie/src/terminal/pe_edit_tests.rs)
+build the same instructions. At 80×25 and 100×35, HIEW showed the address of every
+PC-relative operand that has one, as `0` and eight digits without the `.`
+prefix, and gave it a label key. A load from a file-backed address adds
+` ;=` and the value it reads, little-endian, at the width of the load:
+`ldr r2,[000401018] ;=E58F2010`, `ldrb r2,[000401020] ;=04`,
+`ldrh r2,[000401024] ;=2010`, `ldrsb r2,[000401028] ;=04` and
+`ldrd r2,[00040102C] ;=E59F2FFCE51FF004`. A negative offset, `ldreq`,
+`ldr pc,[000401030] ;=E59F2FFC` and a target in `.data` behave the same.
+`str`, `pld` and `ldc` show only the address. ADD and SUB with PC are
+`adr r2,00040103C` and `adr r2,00040102C`, with the address in
+ColorCodeNumber; a bracketed address is ColorCodeMemory and ` ;=` and the
+value use the row color. `ldr r2,[pc,r3]` is unchanged. Thumb `4A04` is
+`ldr r2,[000401094] ;=F2AF2010` and `A201` is `adr r2,000401088`; a target
+past the stored bytes, such as `ldr r5,[00040120C]` or `adr r0,000401364`,
+has neither value nor label. HIEW showed the 32-bit Thumb literal forms as
+`#UD`. At 80 columns the opcode column kept its width and the row was cut
+at the right edge, label key first. Two operands with the same address
+shared the first one's label key: the `adr` to `.0040102C` reused the key of
+the `ldrd`, and `ldr pc` reused the key of the `str` for its slot.
+
+Alt+F11 Naked showed the encoded operands without label keys:
+`ldr r2,[pc,#010]`, `ldr r2,[pc,#-4]`, `ldr r2,[pc,#0FFC]`,
+`add r2,pc,#000000010` and `sub r2,pc,#4` in A32, and
+`ldr r2,[pc,#0010]`, `ldr r0,[pc]` and `add r2,pc,#4` in Thumb. Decode
+edit kept the resolved form at file offsets without keys,
+`ldr r2,[000000418] ;=E58F2010`. For the load at file offset 430h into
+`.data`, edit added the PC offset to the file offset and showed
+`[000001434]` past the file with no value.
+
+Hiewbie follows these rows in view, Naked and edit
+([ARM-03](../ux-deviations.md#arm-03)). Its Naked rows keep their keys
+([ARM-07](../ux-deviations.md#arm-07)), edit maps a cross-section address
+to its own file offset ([ARM-08](../ux-deviations.md#arm-08)), and each
+operand row still takes its own key
+([#976](https://github.com/stokaro/hiewbie/issues/976)).
+
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to
 15 or 35 cells in full and leaves two blank cells before the status. A

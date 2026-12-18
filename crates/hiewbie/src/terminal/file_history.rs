@@ -530,7 +530,7 @@ impl FileSession {
         next.state_enabled = ui.state_enabled;
         next.aliases = std::mem::take(&mut ui.aliases);
         next.code_opcode_bytes = ui.code_opcode_bytes;
-        next.code_import_names = ui.code_import_names;
+        next.symbolic_operands = ui.symbolic_operands;
         next.ne_ordinals = std::mem::take(&mut ui.ne_ordinals);
         next.text.encoding.copy_tables_from(&ui.text.encoding);
         next.text.set_profile(next.profile_text);

@@ -163,6 +163,55 @@ pub(crate) fn thumb_encoded_width(first: u16, revision: Option<ArmRevision>) -> 
     if wide { 4 } else { 2 }
 }
 
+/// Bytes that a literal load reads in Arm DDI 0406C.d: LDR, LDRB, LDRH,
+/// LDRSB, LDRSH and LDRD with PC as the base. Stores, preloads and
+/// coprocessor transfers read none.
+pub(crate) fn literal_load_width(bytes: &[u8], mode: DecodeMode, endian: Endian) -> Option<u8> {
+    let half = |at: usize| -> Option<u16> {
+        let pair: [u8; 2] = bytes.get(at..at + 2)?.try_into().ok()?;
+        Some(match endian {
+            Endian::Little => u16::from_le_bytes(pair),
+            Endian::Big => u16::from_be_bytes(pair),
+        })
+    };
+    match mode {
+        DecodeMode::Arm => {
+            let quad: [u8; 4] = bytes.get(..4)?.try_into().ok()?;
+            let word = match endian {
+                Endian::Little => u32::from_le_bytes(quad),
+                Endian::Big => u32::from_be_bytes(quad),
+            };
+            if word >> 28 == 15 {
+                return None;
+            }
+            // The U bit (23) only selects the direction of the offset.
+            match (word & 0x0f7f_0000, word & 0x0f7f_00f0) {
+                (0x051f_0000, _) => Some(4),
+                (0x055f_0000, _) | (_, 0x015f_00d0) => Some(1),
+                (_, 0x015f_00b0 | 0x015f_00f0) => Some(2),
+                (_, 0x014f_00d0) => Some(8),
+                _ => None,
+            }
+        }
+        DecodeMode::Thumb => {
+            let first = half(0)?;
+            if bytes.len() == 2 {
+                return (first & 0xf800 == 0x4800).then_some(4);
+            }
+            // Rt = 15 turns the byte and halfword forms into hints.
+            let hint = half(2)? >> 12 == 15;
+            match first & 0xff7f {
+                0xf85f => Some(4),
+                0xf81f | 0xf91f if !hint => Some(1),
+                0xf83f | 0xf93f if !hint => Some(2),
+                0xe95f => Some(8),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn arm32_span_fits(start: VirtualAddress, width: usize) -> bool {
     width
         .checked_sub(1)

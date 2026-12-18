@@ -357,8 +357,7 @@ fn run_session(
     };
     ui.editor.set_jump_table(settings.jump_table);
     ui.control_digits_differ = guard.distinguishes_control_digits();
-    ui.code_colors = settings.profile.code_colors;
-    ui.ne_ordinals.autoload = settings.profile.autoload_ordinals;
+    ui.apply_decode_profile(&settings.profile);
     ui.theme = settings.profile.theme;
     ui.profile_text = settings.profile.text;
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
@@ -2096,7 +2095,9 @@ struct Ui<S: ByteSource> {
     viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
     code_opcode_bytes: usize,
-    code_import_names: bool,
+    /// Decode shows PE import names and resolved ARM PC-relative operands;
+    /// Alt+F11 Naked switches to numeric operands.
+    symbolic_operands: bool,
     /// The Shift+F1 and Ctrl+F1 state while its decoder is selected.
     decoder_cycle: Option<analysis::DecoderCycle>,
     ne_ordinals: ordinal_names::OrdinalView,
@@ -2202,6 +2203,15 @@ enum FileAccess {
 }
 
 impl<S: ByteSource> Ui<S> {
+    /// Decode colors, names and operand forms from the active profile.
+    fn apply_decode_profile(&mut self, profile: &crate::settings::Profile) {
+        self.code_colors = profile.code_colors;
+        self.symbolic_operands = !profile.naked_operands;
+        self.ne_ordinals.autoload = profile.autoload_ordinals;
+    }
+}
+
+impl<S: ByteSource> Ui<S> {
     #[cfg(test)]
     fn new(editor: Editor<S>, label: OsString) -> Self {
         Self::new_inner(editor, label, true)
@@ -2233,7 +2243,7 @@ impl<S: ByteSource> Ui<S> {
             viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
             code_opcode_bytes: hiewbie_core::instructions::MAX_INSTRUCTION_BYTES,
-            code_import_names: true,
+            symbolic_operands: true,
             decoder_cycle: None,
             ne_ordinals: ordinal_names::OrdinalView::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),

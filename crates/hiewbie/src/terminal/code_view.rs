@@ -31,6 +31,9 @@ struct InstructionLayout {
     max_labeled_width: Option<usize>,
     /// HIEW 8.63 removes the branch arrows such as `--↓1` while editing.
     branch_indicators: bool,
+    /// HIEW 8.63 shows the address and the loaded value of an ARM
+    /// PC-relative operand; Alt+F11 Naked keeps the encoded offset.
+    resolve_pc_relative: bool,
 }
 
 #[derive(Default)]
@@ -153,7 +156,7 @@ impl<S: ByteSource> Ui<S> {
         {
             self.notice_view_error(error);
         }
-        let import_names = self.code_import_names && mapped_names;
+        let import_names = self.symbolic_operands && mapped_names;
         if import_names {
             self.editor.prepare_code_imports(&rows);
         }
@@ -166,12 +169,16 @@ impl<S: ByteSource> Ui<S> {
         };
         let image = self.editor.executable();
         let pe64 = image.is_some_and(|image| image.format == BinaryFormat::Pe64);
-        let edit_image =
-            if editing && pe64 && !context.raw && context.mode == Some(DecodeMode::X86_64) {
-                image
-            } else {
-                None
-            };
+        // HIEW 8.63 shows x86-64 and ARM destinations at file offsets in
+        // Decode edit, like the address column.
+        let edit_image = if editing
+            && !context.raw
+            && ((pe64 && context.mode == Some(DecodeMode::X86_64)) || is_arm(context.mode))
+        {
+            image
+        } else {
+            None
+        };
         let offsets = if based && context.raw {
             CodeOffsets::Raw(context.base)
         } else if file_offsets || based {
@@ -202,6 +209,7 @@ impl<S: ByteSource> Ui<S> {
             // Reserve at least the selected byte unless the user hid all bytes.
             max_labeled_width: (!editing).then_some(space.saturating_sub(2 * opcode_bytes.min(1))),
             branch_indicators: !editing,
+            resolve_pc_relative: self.symbolic_operands,
         };
         // Format operands once, including resolved names, before placing bytes.
         // Share one column across the viewport without changing the user's setting.
@@ -247,7 +255,9 @@ impl<S: ByteSource> Ui<S> {
                 instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
             }
             let width = instruction.iter().map(Span::width).sum::<usize>();
-            if !editing && row.branch_label.is_some() {
+            // HIEW 8.63 keeps the ARM and Thumb columns and cuts a long row at
+            // the right edge, arrow included.
+            if !editing && row.branch_label.is_some() && !is_arm(row.mode) {
                 opcode_bytes = opcode_bytes.min(space.saturating_sub(width) / 2);
             }
             instructions.push((row, mapped, instruction, width));
@@ -519,13 +529,14 @@ fn instruction_spans(
         if row.thumb_it_unknown {
             spans.push(Span::styled("IT? ", MODIFIED_BYTE));
         }
-        if matches!(mode, Some(DecodeMode::Arm | DecodeMode::Thumb)) {
+        if is_arm(mode) {
             spans.extend(arm_spans(row, mapped, layout, base, colors, offsets));
         } else {
             spans.push(Span::raw(escaped_text(&instruction.text)));
         }
         if layout.branch_indicators {
-            append_branch_indicator(&mut spans, row, layout.max_labeled_width);
+            let width = layout.max_labeled_width.filter(|_| !is_arm(mode));
+            append_branch_indicator(&mut spans, row, width);
         }
         return spans;
     }
@@ -889,6 +900,10 @@ fn import_label(symbol: &Symbol) -> String {
 
 /// An A32 or Thumb row in HIEW's spelling. A direct branch target shows a
 /// zero and eight digits, after `.` when mapped, whatever its value.
+fn is_arm(mode: Option<DecodeMode>) -> bool {
+    matches!(mode, Some(DecodeMode::Arm | DecodeMode::Thumb))
+}
+
 fn arm_spans(
     row: &CodeRow,
     mapped: bool,
@@ -897,34 +912,61 @@ fn arm_spans(
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
 ) -> Vec<Span<'static>> {
-    use super::arm_listing::{MNEMONIC_WIDTH, Part, listing};
+    use super::arm_listing::{
+        MNEMONIC_WIDTH, Part, encoded_pc_relative, listing, resolve_pc_relative,
+    };
 
     let instruction = &row.instruction;
-    let target = instruction.direct_branch.as_ref().map(|target| {
-        let file_target = offsets.branch_offset(row, target.address);
+    // A branch target on a mapped row has HIEW's `.` prefix; a PC-relative
+    // operand has none in virtual addresses.
+    let shown_address = |address: VirtualAddress, branch: bool| {
+        let file_target = offsets.branch_offset(row, address);
         let value = file_target.map_or_else(
-            || i128::from(target.address.get()),
+            || i128::from(address.get()),
             |offset| base.apply(offset.get()),
         );
-        let marker = if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none())
-        {
+        let offset_view = if branch {
+            matches!(offsets, CodeOffsets::File(_))
+        } else {
+            matches!(offsets, CodeOffsets::File(_) | CodeOffsets::Edit(_))
+        };
+        let marker = if (branch && mapped) || (offset_view && file_target.is_none()) {
             "."
         } else {
             ""
         };
-        let shown = u32::try_from(value).map_or_else(
+        u32::try_from(value).map_or_else(
             |_| display_address(value, '.', true),
             |value| format!("{marker}0{value:08X}"),
-        );
-        (target.address.get(), shown)
-    });
-    let row_listing = listing(
+        )
+    };
+    let target = instruction
+        .direct_branch
+        .as_ref()
+        .map(|target| (target.address.get(), shown_address(target.address, true)));
+    let mut row_listing = listing(
         &instruction.text,
         row.mode == Some(DecodeMode::Thumb),
         target
             .as_ref()
             .map(|(address, shown)| (*address, shown.as_str())),
     );
+    match instruction.address_operand {
+        Some(operand) if layout.resolve_pc_relative => {
+            let shown = shown_address(operand.address(), false);
+            resolve_pc_relative(&mut row_listing, operand, &shown, row.loaded_value);
+        }
+        operand => encoded_pc_relative(
+            &mut row_listing,
+            row.mode == Some(DecodeMode::Thumb),
+            instruction.length,
+            instruction.address.get(),
+            match operand {
+                Some(AddressOperand::Literal(address)) => Some(address.get()),
+                _ => None,
+            },
+        ),
+    }
     let mnemonic = escaped_text(&row_listing.mnemonic);
     let mut spans = vec![Span::raw(if row_listing.parts.is_empty() {
         mnemonic

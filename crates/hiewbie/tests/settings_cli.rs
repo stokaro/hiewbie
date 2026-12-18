@@ -48,6 +48,7 @@ fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
     assert_eq!(imported["startup"], "code");
     assert_eq!(imported["raw_decoder"], "x86-16");
     assert_eq!(imported["kbd_flush"], true);
+    assert_eq!(imported["naked_operands"], false);
     assert_eq!(imported["text"]["newline"], "lf");
     assert_eq!(imported["text"]["wrap"], true);
     assert_eq!(imported["text"]["tabs"], false);
@@ -61,6 +62,8 @@ fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
             "--config=settings.json",
             "--theme=monochrome",
             "--kbd-flush=off",
+            "--naked-operands",
+            "on",
             "--write-config=override.json",
         ],
     );
@@ -73,6 +76,10 @@ fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
         serde_json::from_slice(&std::fs::read(root.join("override.json")).unwrap()).unwrap();
     assert_eq!(override_json["profiles"]["imported"]["theme"], "monochrome");
     assert_eq!(override_json["profiles"]["imported"]["kbd_flush"], false);
+    assert_eq!(
+        override_json["profiles"]["imported"]["naked_operands"],
+        true
+    );
     assert_eq!(
         override_json["profiles"]["imported"]["raw_decoder"],
         "x86-16"

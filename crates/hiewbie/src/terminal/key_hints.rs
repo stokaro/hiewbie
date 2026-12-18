@@ -758,7 +758,7 @@ impl<S: ByteSource> Ui<S> {
             ToggleDisassembler => return self.toggle_disassembler(),
             NarrowOpcodeColumn => self.step_opcode_column(false),
             WidenOpcodeColumn => self.step_opcode_column(true),
-            ToggleCodeImportNames => self.code_import_names = !self.code_import_names,
+            ToggleCodeImportNames => self.symbolic_operands = !self.symbolic_operands,
             ToggleNeOrdinalNames => {
                 if let Err(error) = self.ne_ordinals.toggle() {
                     self.notice(error);

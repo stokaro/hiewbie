@@ -1187,7 +1187,11 @@ const CODE: &[Entry] = &[
     TABLE,
     function("Alt-F9", "1byte", "Toggle instruction and byte scanning"),
     LEAVE,
-    function("Alt-F11", "Naked", "Show or hide PE import names"),
+    function(
+        "Alt-F11",
+        "Naked",
+        "Show or hide import names and ARM targets",
+    ),
     ADD_NAME,
     BITNESS,
     IMPORT,
