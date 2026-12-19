@@ -20,7 +20,10 @@ use ratatui::{
 use super::{
     Dialog, Field, FileAccess, Help, HelpTopic, Ui, UiAction, is_control_char,
     modal_keys::{self, Bar, Binding},
-    render::{ACTIVE_SEARCH_FIELD, FOCUSED_ROW, PANEL, dialog_surface, render_edit_field},
+    render::{
+        ACTIVE_SEARCH_FIELD, FOCUSED_ROW, PANEL, dialog_surface, render_compact_alert,
+        render_edit_field,
+    },
     unsafe_terminal_character,
 };
 
@@ -72,6 +75,7 @@ enum Shortcut {
     Exit,
     Store,
     Load,
+    Trace,
     Export,
 }
 
@@ -87,14 +91,26 @@ const EXIT: Binding<Shortcut> =
     Binding::new(7, "Exit", Shortcut::Exit).documented("Keep the program and return to the editor");
 const EXIT_TO_PREVIEW: Binding<Shortcut> = Binding::new(7, "Exit", Shortcut::Exit)
     .documented("Keep the program and preview the output for the block");
-const BLOCK_BINDINGS: [[Binding<Shortcut>; 9]; 2] = [
-    draft_bindings(EXIT_TO_PREVIEW, false),
-    draft_bindings(EXIT_TO_PREVIEW, true),
+/// The program list bindings, indexed by whether the draft has an
+/// instruction error (1) and whether it has an instruction (2).
+const BLOCK_BINDINGS: [[Binding<Shortcut>; 10]; 4] = [
+    draft_bindings(EXIT_TO_PREVIEW, false, false),
+    draft_bindings(EXIT_TO_PREVIEW, true, false),
+    draft_bindings(EXIT_TO_PREVIEW, false, true),
+    draft_bindings(EXIT_TO_PREVIEW, true, true),
 ];
-const EDIT_BINDINGS: [[Binding<Shortcut>; 9]; 2] =
-    [draft_bindings(EXIT, false), draft_bindings(EXIT, true)];
+const EDIT_BINDINGS: [[Binding<Shortcut>; 10]; 4] = [
+    draft_bindings(EXIT, false, false),
+    draft_bindings(EXIT, true, false),
+    draft_bindings(EXIT, false, true),
+    draft_bindings(EXIT, true, true),
+];
 
-const fn draft_bindings(exit: Binding<Shortcut>, has_error: bool) -> [Binding<Shortcut>; 9] {
+const fn draft_bindings(
+    exit: Binding<Shortcut>,
+    has_error: bool,
+    has_program: bool,
+) -> [Binding<Shortcut>; 10] {
     [
         HELP,
         Binding::new(2, "Size", Shortcut::Size).documented("Cycle the input unit size"),
@@ -108,6 +124,10 @@ const fn draft_bindings(exit: Binding<Shortcut>, has_error: bool) -> [Binding<Sh
         exit,
         Binding::new(9, "Store", Shortcut::Store).documented("Choose a new file for the program"),
         Binding::new(10, "Load", Shortcut::Load).documented("Choose a Crypt program to load"),
+        // HIEW 8.63 labels F11 only at 100 columns but traces at 80 too.
+        Binding::new(11, "Trace", Shortcut::Trace)
+            .documented("Run the instruction at the start line on the registers")
+            .disabled_if(!has_program, "Enter a Crypt instruction first"),
     ]
 }
 
@@ -167,6 +187,9 @@ pub(super) struct Panel {
     page: Page,
     error: Option<String>,
     diagnostic: Option<ProgramDiagnostic>,
+    /// HIEW's red alert over the window, such as `Division by 0` from Trace.
+    /// The next key closes it and does nothing else.
+    alert: Option<&'static str>,
     pub(super) help: Option<Help>,
 }
 
@@ -183,12 +206,20 @@ impl Panel {
             page: Page::Draft,
             error: None,
             diagnostic: None,
+            alert: None,
             help: None,
         }
     }
 
     pub(super) fn source(&self) -> String {
         self.lines.join("\n")
+    }
+
+    /// Whether a line holds an instruction rather than a comment.
+    fn has_instruction(&self) -> bool {
+        self.lines
+            .iter()
+            .any(|line| hiewbie_core::transform::instruction_count(line) != 0)
     }
 
     fn set_source(&mut self, source: &str) {
@@ -214,9 +245,13 @@ impl Panel {
     }
 
     fn bindings(&self) -> &'static [Binding<Shortcut>] {
+        if self.alert.is_some() {
+            return &[];
+        }
         match self.page {
             Page::Draft => {
-                let available = usize::from(self.current_diagnostic().is_some());
+                let available = usize::from(self.current_diagnostic().is_some())
+                    + 2 * usize::from(self.has_instruction());
                 if self.action == TransformAction::Block {
                     &BLOCK_BINDINGS[available]
                 } else {
@@ -254,11 +289,11 @@ impl Panel {
 
     /// Only the instruction field shows the terminal caret.
     pub(super) fn has_caret(&self) -> bool {
-        self.help.is_none() && matches!(self.page, Page::Instruction { .. })
+        self.help.is_none() && self.alert.is_none() && matches!(self.page, Page::Instruction { .. })
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
-        if self.help.is_some() {
+        if self.help.is_some() || self.alert.is_some() {
             return None;
         }
         match self.page {
@@ -409,8 +444,6 @@ impl Panel {
                     self.discard_stale_diagnostic();
                 }
             }
-            // HIEW moves the run start with Plus and Minus; neither starts an instruction.
-            (KeyCode::Char('+' | '-'), _) => {}
             (KeyCode::Char(ch), KeyModifiers::NONE | KeyModifiers::SHIFT)
                 if !unsafe_terminal_character(ch) =>
             {
@@ -478,6 +511,9 @@ impl Panel {
                 self.render_list(frame, body, state);
                 if let Page::Instruction { field, .. } = &self.page {
                     render_instruction_field(frame, area, field, self.help.is_none());
+                }
+                if let Some(alert) = self.alert {
+                    render_compact_alert(frame, area, alert);
                 }
                 return;
             }
@@ -700,6 +736,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn transform_key(&mut self, mut panel: Box<Panel>, key: KeyEvent) -> UiAction {
+        // As in HIEW 8.63 any key closes the alert and does nothing else.
+        if panel.alert.take().is_some() {
+            self.dialog = Some(Dialog::Crypt(panel));
+            return UiAction::Continue;
+        }
         if panel.help.is_some() && modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
             panel.help = None;
             self.dialog = Some(Dialog::Crypt(panel));
@@ -729,7 +770,18 @@ impl<S: ByteSource> Ui<S> {
                     return action;
                 }
                 panel.error = None;
-                panel.list_key(key);
+                let typed = matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
+                match key.code {
+                    // HIEW 8.63 moves the start line with Plus and Minus, on
+                    // the keypad or typed; neither opens the field.
+                    KeyCode::Char('+') if typed => {
+                        self.editor.next_transform_start(&panel.source());
+                    }
+                    KeyCode::Char('-') if typed => {
+                        self.editor.previous_transform_start(&panel.source());
+                    }
+                    _ => panel.list_key(key),
+                }
             }
             Page::Instruction { .. } => {
                 panel.error = None;
@@ -835,12 +887,41 @@ impl<S: ByteSource> Ui<S> {
                 Err(error) => panel.program_failed(error),
             },
             Shortcut::Load => panel.file(FileOperation::Load),
+            Shortcut::Trace => match TransformProgram::parse(&panel.source()) {
+                Ok(program) => match self.editor.trace_transform(&program) {
+                    Ok(()) => {}
+                    // HIEW 8.63 reports the failing instruction in an alert and
+                    // keeps the start on it; GoErr stays unavailable.
+                    Err(Error::Transform(error)) => panel.alert = Some(error.reason()),
+                    Err(error) => panel.file_failed(error),
+                },
+                Err(error) => panel.program_failed(error),
+            },
             Shortcut::Export => panel.file(FileOperation::Export),
             Shortcut::Help => {
                 panel.help = Some(Help::new(panel.help_topic()).with_bindings(panel.bindings()));
             }
         }
         false
+    }
+
+    pub(super) fn report_transform_load(&mut self, result: Result<TransformSource, SaveError>) {
+        let Some(Dialog::Crypt(panel)) = &mut self.dialog else {
+            return;
+        };
+        match result {
+            Ok(settings) => {
+                // HIEW 8.63 clears the registers and starts at line 1.
+                self.editor.reset_transform();
+                panel.diagnostic = None;
+                panel.set_source(&settings.source);
+                panel.settings = settings;
+                panel.draft();
+                panel.error = None;
+                self.crypt = panel.retain_settings();
+            }
+            Err(error) => panel.file_failed(error),
+        }
     }
 
     pub(super) fn report_transform_progress(&mut self, result: Result<bool, SaveError>) {
@@ -866,23 +947,6 @@ impl<S: ByteSource> Ui<S> {
 impl Ui<FileSource> {
     pub(super) fn load_transform_file(path: &Path) -> Result<TransformSource, SaveError> {
         file::read_transform_program(path)
-    }
-
-    pub(super) fn report_transform_load(&mut self, result: Result<TransformSource, SaveError>) {
-        let Some(Dialog::Crypt(panel)) = &mut self.dialog else {
-            return;
-        };
-        match result {
-            Ok(settings) => {
-                panel.diagnostic = None;
-                panel.set_source(&settings.source);
-                panel.settings = settings;
-                panel.draft();
-                panel.error = None;
-                self.crypt = panel.retain_settings();
-            }
-            Err(error) => panel.file_failed(error),
-        }
     }
 
     pub(super) fn write_transform_file(&mut self, operation: FileOperation, path: &Path) {

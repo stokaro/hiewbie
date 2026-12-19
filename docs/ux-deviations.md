@@ -496,9 +496,10 @@ CryBlk and labeled F7 `Prevw` or `Done`. It now draws the HIEW window with the
 numbered program, the register column and the instruction field. The offset
 and length fields are gone; mark a block for another range. F7 `Exit` keeps the
 program; in CryBlk it opens the preview, and Enter there stages the bytes that
-HIEW writes at once. HIEW's F11 `Trace` and the Plus and Minus keys that move
-the start line are missing; [#937](https://github.com/stokaro/hiewbie/issues/937)
-tracks them.
+HIEW writes at once. F11 `Trace` and the Plus and Minus keys that move the
+start line follow HIEW
+([`crypt_trace_tests`](../crates/hiewbie/src/terminal/crypt_trace_tests.rs),
+[#937](https://github.com/stokaro/hiewbie/issues/937)).
 
 ### FK-25
 

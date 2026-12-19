@@ -1527,6 +1527,7 @@ const CRYPT_PROGRAM: &[Entry] = &[
     key("Insert", "Insert an instruction after the selected one"),
     key("Delete", "Delete the selected instruction"),
     key("Up / Down", "Select an instruction"),
+    key("Plus / Minus", "Move the start line down or up"),
     key("Escape", "Keep the program and close the window"),
 ];
 const CRYPT_RANGE: &[Entry] = &[

@@ -4692,7 +4692,7 @@ fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
         (
             "; café\r\nMOV BL,0\r\n\r\nDIV BL",
             true,
-            "Division by zero",
+            "Division by 0",
             "DIV BL",
         ),
     ] {
@@ -13560,6 +13560,8 @@ mod extensions_tests;
 #[path = "hem_tests.rs"]
 mod hem_tests;
 
+#[path = "crypt_trace_tests.rs"]
+mod crypt_trace_tests;
 #[path = "f11_catalog_tests.rs"]
 mod f11_catalog_tests;
 #[path = "fk_help_tests.rs"]

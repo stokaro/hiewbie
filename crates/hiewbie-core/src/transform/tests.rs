@@ -161,7 +161,7 @@ fn resource_and_program_errors_never_expose_partial_output() {
     )
     .unwrap();
     let failure = bytes(&mut divides).unwrap_err().to_string();
-    assert!(failure.contains("Line 2: Input +0x1: Division by zero"));
+    assert!(failure.contains("Line 2: Input +0x1: Division by 0"));
     assert!(divides.output().is_none());
     assert!(divides.advance().is_err());
 
@@ -395,17 +395,199 @@ fn applied_crypt_reports_its_registers_and_the_next_start_line() {
     registers[0] = 1;
     registers[3] = 1;
     assert_eq!(editor.transform_registers(), registers);
+    assert_eq!(editor.transform_start(), 1);
     assert_eq!(editor.transform_start_line(source), 3);
-    // Comments do not change the program, another instruction does.
+    // As in HIEW 8.63 the start is a position in the program, so another
+    // program keeps it. Comments hold no instruction and move with it.
     assert_eq!(
         editor.transform_start_line("ADD BL,1\nMOV AL,BL\nLOOP 2"),
         1
     );
     assert_eq!(
-        editor.transform_start_line("ADD BL,2\nMOV AL,BL\nLOOP 2"),
-        0
+        editor.transform_start_line("ADD BL,2\n; two\nMOV AL,BL\nLOOP 2"),
+        2
     );
     editor.reset_transform();
     assert_eq!(editor.transform_registers(), [0; 16]);
+    assert_eq!(editor.transform_start(), 0);
     assert_eq!(editor.transform_start_line(source), 1);
+}
+
+/// Trace `source` once and return the registers that the window shows:
+/// RAX, RBX, and the start line.
+fn trace(editor: &mut Editor<MemorySource>, source: &str) -> (u64, u64, usize) {
+    editor
+        .trace_transform(&TransformProgram::parse(source).unwrap())
+        .unwrap();
+    let registers = editor.transform_registers();
+    (
+        registers[0],
+        registers[3],
+        editor.transform_start_line(source),
+    )
+}
+
+/// HIEW 8.63 F11 runs one instruction on the registers. It neither loads the
+/// unit at the cursor into AL nor stores AL, and LOOP only moves the start.
+/// The 80x25 replay of `ADD BL,1`, `XOR AL,55`, `LOOP 2` at offset 1 showed
+/// these registers and arrows, and the file and cursor stayed as they were.
+#[test]
+fn trace_runs_one_instruction_on_the_registers_without_the_file() {
+    let source = "ADD BL,1\nXOR AL,55\nLOOP 2";
+    let mut editor = Editor::new(Document::new(MemorySource::new(vec![0, 1, 2, 3])), false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(1))).unwrap();
+    let steps: Vec<_> = (0..6).map(|_| trace(&mut editor, source)).collect();
+    assert_eq!(
+        steps,
+        [
+            (0, 1, 1),
+            (0x55, 1, 2),
+            (0x55, 1, 1),
+            (0, 1, 2),
+            (0, 1, 1),
+            (0x55, 1, 2),
+        ]
+    );
+    assert_eq!(contents(&mut editor), [0, 1, 2, 3]);
+    assert!(!editor.document().is_dirty());
+    assert_eq!(editor.cursor(), FileOffset::new(1));
+
+    // F7 then continues from the traced start with the traced registers:
+    // it loads the unit, runs LOOP 2 and stores it unchanged.
+    let width = TransformWidth::Byte;
+    let range = editor
+        .transform_range(TransformAction::Value, width)
+        .unwrap()
+        .unwrap();
+    let program = TransformProgram::parse(source).unwrap();
+    editor
+        .start_transform(
+            TransformAction::Value,
+            range,
+            program,
+            width,
+            TransformDirection::Forward,
+        )
+        .unwrap();
+    assert!(editor.advance_transform().unwrap());
+    editor.apply_transform().unwrap();
+    assert_eq!(contents(&mut editor), [0, 1, 2, 3]);
+    assert_eq!(editor.cursor(), FileOffset::new(2));
+    let registers = editor.transform_registers();
+    assert_eq!((registers[0], registers[3]), (1, 1));
+    assert_eq!(editor.transform_start_line(source), 1);
+}
+
+/// After the last instruction without a LOOP the start stays there; a
+/// division by zero leaves the registers and the start; and past the
+/// program, after a deletion, Trace does nothing.
+#[test]
+fn trace_stops_at_the_last_instruction_and_on_an_error() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(vec![0; 4])), false);
+    let source = "ADD BL,1\nXOR AL,55";
+    assert_eq!(trace(&mut editor, source), (0, 1, 1));
+    assert_eq!(trace(&mut editor, source), (0x55, 1, 1));
+    assert_eq!(trace(&mut editor, source), (0, 1, 1));
+
+    editor.reset_transform();
+    let source = "MOV AL,7\nMOV BL,0\nDIV BL\nLOOP 1";
+    let divide = TransformProgram::parse(source).unwrap();
+    assert_eq!(trace(&mut editor, source), (7, 0, 1));
+    assert_eq!(trace(&mut editor, source), (7, 0, 2));
+    for _ in 0..2 {
+        let error = editor.trace_transform(&divide).unwrap_err();
+        let Error::Transform(error) = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(error.reason(), "Division by 0");
+        assert_eq!(error.to_string(), "Line 3: Division by 0");
+        assert_eq!(error.source_line(source), Some(2));
+        assert_eq!(editor.transform_registers()[0], 7);
+        assert_eq!(editor.transform_start(), 2);
+    }
+
+    // Delete the last line while the start is on it.
+    let source = "ADD BL,1\nXOR AL,55\nLOOP 2";
+    editor.reset_transform();
+    editor.next_transform_start(source);
+    editor.next_transform_start(source);
+    let shorter = "ADD BL,1\nXOR AL,55";
+    assert_eq!(editor.transform_start_line(shorter), 2);
+    assert_eq!(trace(&mut editor, shorter), (0, 0, 2));
+    // A run from there stores the unit unchanged and starts over.
+    let width = TransformWidth::Byte;
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let range = editor
+        .transform_range(TransformAction::Value, width)
+        .unwrap()
+        .unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0), &[9])
+        .unwrap();
+    editor
+        .start_transform(
+            TransformAction::Value,
+            range,
+            TransformProgram::parse(shorter).unwrap(),
+            width,
+            TransformDirection::Forward,
+        )
+        .unwrap();
+    assert!(editor.advance_transform().unwrap());
+    assert_eq!(editor.transform_output(), Some(&[9][..]));
+    editor.apply_transform().unwrap();
+    assert_eq!(editor.transform_registers()[0], 9);
+    assert_eq!(editor.transform_start(), 0);
+}
+
+/// Plus and Minus move the start one instruction and stop at the first and
+/// the last; Minus from past the end returns to the last. Blank and comment
+/// lines hold no instruction, so the arrow skips them, and LOOP n counts
+/// instructions.
+#[test]
+fn moving_the_start_skips_comments_and_stops_at_the_ends() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(vec![0; 4])), false);
+    let source = "; counter\nADD BL,1\n\nXOR AL,55 ; mask\nLOOP 2";
+    let mut lines = vec![editor.transform_start_line(source)];
+    for _ in 0..3 {
+        editor.next_transform_start(source);
+        lines.push(editor.transform_start_line(source));
+    }
+    for _ in 0..3 {
+        editor.previous_transform_start(source);
+        lines.push(editor.transform_start_line(source));
+    }
+    assert_eq!(lines, [1, 3, 4, 4, 3, 1, 1]);
+
+    // LOOP 2 goes to the second instruction, not to the comment on line 2.
+    editor.next_transform_start(source);
+    editor.next_transform_start(source);
+    assert_eq!(trace(&mut editor, source), (0, 0, 3));
+    assert_eq!(trace(&mut editor, source), (0x55, 0, 4));
+
+    // An empty program keeps the arrow on its first line.
+    editor.reset_transform();
+    editor.next_transform_start("; only a comment");
+    assert_eq!(editor.transform_start(), 0);
+    editor.previous_transform_start("");
+    assert_eq!(editor.transform_start_line(""), 0);
+
+    // Past the end Plus stays and Minus returns to the last instruction.
+    for _ in 0..3 {
+        editor.next_transform_start("NEG AL\nNEG AL\nNEG AL\nNEG AL");
+    }
+    let shorter = "ADD BL,1\nXOR AL,55";
+    assert_eq!(editor.transform_start_line(shorter), 3);
+    editor.next_transform_start(shorter);
+    assert_eq!(editor.transform_start(), 3);
+    editor.previous_transform_start(shorter);
+    assert_eq!(editor.transform_start(), 1);
+
+    // Clearing the registers keeps the start; Clear returns it to line 1.
+    editor.clear_transform_registers();
+    assert_eq!(editor.transform_start(), 1);
+    editor.reset_transform();
+    assert_eq!(editor.transform_start(), 0);
 }
