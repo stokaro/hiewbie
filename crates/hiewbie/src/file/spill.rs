@@ -104,12 +104,14 @@ fn create(directory: &Path) -> io::Result<File> {
     if let Some(parent) = directory.parent() {
         fs::create_dir_all(parent)?;
     }
+    #[cfg(unix)]
     let builder = {
         let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         builder
     };
+    #[cfg(not(unix))]
+    let builder = fs::DirBuilder::new();
     match builder.create(directory) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -134,7 +136,8 @@ fn create(directory: &Path) -> io::Result<File> {
     {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
         // The new file belongs to this process's user; so must the directory.
-        if file.metadata()?.uid() != entry.uid() {
+        let metadata = file.metadata()?;
+        if metadata.uid() != entry.uid() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "the spill directory belongs to another user",
@@ -142,6 +145,10 @@ fn create(directory: &Path) -> io::Result<File> {
         }
         if entry.mode() & 0o077 != 0 {
             fs::set_permissions(directory, fs::Permissions::from_mode(0o700))?;
+        }
+        // A Linux O_TMPFILE takes its mode from the umask.
+        if metadata.mode() & 0o077 != 0 {
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
         }
     }
     super::save_metadata::clear_inherited_acl(&file)

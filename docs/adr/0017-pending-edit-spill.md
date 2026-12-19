@@ -77,7 +77,7 @@ directory the editor attaches no store, and the 1 MiB bound applies as before.
   group or other access is set to 0700. A path that is a symbolic link or not
   a directory, or a directory of another user, refuses the store.
 - On Linux the file is an `O_TMPFILE`; on other Unix systems it is created
-  with mode 0600 and unlinked at once. On Windows it has a random name and is
+  and unlinked at once. On Unix its mode is set to 0600. On Windows it has a random name and is
   opened without sharing and with delete-on-close. On every host the step
   that makes save stages private (Windows DACL, macOS and FreeBSD inherited
   ACLs) runs before any data is written.
