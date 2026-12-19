@@ -1747,6 +1747,60 @@ fn linear_summary_bindings(image: &Executable, read_only: bool) -> [Binding<Anal
     ]
 }
 
+/// HIEW's LE/LX keys over the tolerant reading of an LE or LX header
+/// (HDR-05). A key is gray when the structure it needs is not stored or not
+/// valid, or when it needs the checked image.
+fn linear_inspection_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] {
+    use AnalysisAction::Page;
+    use AnalysisPage::{DosStubHeader, LinearExports, LinearFlags, LinearImports, LinearObjects};
+    let inspection = image.inspection.as_deref();
+    let checked = Some(UNCHECKED_HEADER);
+    let flags = format!("{}.Flags", image.format);
+    // The first object row's first byte, when the file stores it.
+    let table = inspection
+        .and_then(|inspection| inspection.field("Object[0].VirtualSize"))
+        .is_some_and(|field| field.bytes.first().is_some_and(Option::is_some));
+    [
+        ANALYSIS_HELP,
+        gray(
+            Binding::new(2, "Flags", Page(LinearFlags)).documented("Inspect linear module flags"),
+            inspection
+                .and_then(|inspection| inspection.valid(&flags))
+                .is_none()
+                .then_some("The module flags are not stored or not valid"),
+        ),
+        gray(edit_header_binding(false), checked),
+        header_jump(
+            4,
+            "GoHdr",
+            linear_header::signature_offset(image).map(Command::GotoFileTarget),
+            "Go to the LE or LX signature",
+            "Moved to the linear header bytes",
+            "No file-backed linear header",
+        ),
+        gray(
+            ENTRY,
+            inspection.and_then(|inspection| inspection.entry_problem),
+        ),
+        gray(
+            Binding::new(6, "ObjTbl", Page(LinearObjects)).documented("Inspect checked objects"),
+            (!table).then_some("The object table is not stored"),
+        ),
+        gray(
+            Binding::new(7, "Import", Page(LinearImports)).documented("List imported modules"),
+            checked,
+        ),
+        Binding::new(8, "OldHdr", Page(DosStubHeader))
+            .documented("Inspect the original DOS header and its load ranges"),
+        gray(
+            Binding::new(9, "Export", Page(LinearExports))
+                .documented("Inspect names and entry records"),
+            checked,
+        ),
+        Binding::new(10, "EntDDB", AnalysisAction::NoOp).documented("Keep the linear summary open"),
+    ]
+}
+
 const LINEAR_OBJECT_BINDINGS: &[Binding<AnalysisAction>] = &[
     ANALYSIS_HELP,
     unavailable(3, "Edit", "Structured object editing is unavailable"),
@@ -2058,7 +2112,9 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::MachOSectionFlags
             | AnalysisPage::MachOSegmentFlags
             | AnalysisPage::NeSegments
-            | AnalysisPage::NeFlags => self.editor.header_inspection(),
+            | AnalysisPage::NeFlags
+            | AnalysisPage::LinearObjects
+            | AnalysisPage::LinearFlags => self.editor.header_inspection(),
             _ => None,
         };
         match self.editor.executable() {
@@ -2265,6 +2321,9 @@ impl<S: ByteSource> Ui<S> {
             }
             AnalysisPage::NeSegments if executable.inspection.is_some() => {
                 portable_header::inspected_count(executable, "Segment")
+            }
+            AnalysisPage::LinearObjects if executable.inspection.is_some() => {
+                portable_header::inspected_count(executable, "Object")
             }
             AnalysisPage::ElfPrograms => executable.elf_programs().len(),
             AnalysisPage::ElfSections => executable.elf_sections().len(),
@@ -2787,6 +2846,28 @@ impl<S: ByteSource> Ui<S> {
                     &metadata_bindings(image.entry.is_some()),
                     Bar::TwelveSlots,
                     HelpTopic::PeMetadata(page),
+                )),
+                _ => None,
+            };
+        }
+        // A tolerant LE/LX reading (HDR-05) keeps HIEW's keys; those that
+        // need the checked image are gray.
+        if linear_header::is_linear(image) && image.inspection.is_some() {
+            return match page {
+                AnalysisPage::Overview => Some(use_bindings(
+                    &linear_inspection_bindings(image),
+                    Bar::TwelveSlots,
+                    HelpTopic::LinearHeader,
+                )),
+                AnalysisPage::LinearObjects => Some(use_bindings(
+                    LINEAR_OBJECT_BINDINGS,
+                    Bar::TwelveSlots,
+                    HelpTopic::LinearObjects,
+                )),
+                AnalysisPage::LinearFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyFlags,
                 )),
                 _ => None,
             };
@@ -3577,6 +3658,9 @@ impl<S: ByteSource> Ui<S> {
             .editor
             .executable()
             .is_some_and(linear_header::is_linear);
+        let linear_window = self
+            .page_image(AnalysisPage::Overview)
+            .is_some_and(linear_header::is_linear);
         // HIEW 8.63 returns from an ELF, Mach-O, or TE table to the header.
         let is_portable = is_te
             || (inspected
@@ -3625,7 +3709,7 @@ impl<S: ByteSource> Ui<S> {
                         | AnalysisPage::NetwareFlags
                         | AnalysisPage::NetwareLibraries
                 )
-                || (is_linear
+                || (linear_window
                     && matches!(
                         dialog.page,
                         AnalysisPage::LinearFlags
@@ -4818,8 +4902,7 @@ impl<S: ByteSource> Ui<S> {
                 | AnalysisPage::LinearImports
                 | AnalysisPage::LinearExports
         ) && let Some(image) = self
-            .editor
-            .executable()
+            .page_image(dialog.page)
             .filter(|image| linear_header::is_linear(image))
         {
             let selected = (dialog.page == AnalysisPage::LinearObjects).then_some(dialog.selected);
@@ -4844,6 +4927,13 @@ impl<S: ByteSource> Ui<S> {
                     dialog.selected,
                 ),
                 _ => {}
+            }
+            // A tolerant reading (HDR-05) gives the parser's message on the
+            // status row unless a key's own message takes it.
+            if let Some(inspection) = &image.inspection
+                && !(self.show_hex_message && !self.message.is_empty())
+            {
+                render_inspection_problem(frame, area, inspection);
             }
             return;
         }

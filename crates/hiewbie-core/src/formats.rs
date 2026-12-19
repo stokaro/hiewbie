@@ -1222,13 +1222,13 @@ pub fn inspect_header<S: ByteSource>(
     if !(magic.starts_with(b"MZ") || magic.starts_with(b"ZM")) {
         return Ok(None);
     }
-    // An LE or LX header that fails its checks keeps the generic window
-    // until #1037 reads that format.
     match dos::segmented_header(&mut reader)? {
-        Some((offset, signature)) if signature == *b"NE" => {
-            ne::inspect(&mut reader, generation, offset, problem).map(Some)
+        Some((offset, signature)) => match &signature {
+            b"NE" => ne::inspect(&mut reader, generation, offset, problem),
+            b"LE" => linear::inspect(&mut reader, generation, offset, linear::Layout::Le, problem),
+            _ => linear::inspect(&mut reader, generation, offset, linear::Layout::Lx, problem),
         }
-        Some(_) => Ok(None),
+        .map(Some),
         None => dos::inspect(&mut reader, generation, problem).map(Some),
     }
 }
