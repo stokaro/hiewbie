@@ -42,23 +42,27 @@ F7 = b"\x1b[18~"
 F10 = b"\x1b[21~"
 ENTER = b"\r"
 
-# (state, keys that lead to it, what the Windows console shows in HIEW 8.63)
+# (state, keys that lead to it, what the Windows console shows in HIEW 8.63).
+# Each key is written separately: Esc followed at once by another key would
+# arrive as Alt plus that key.
 STATES = [
-    ("Hex view", b"", "no caret"),
-    ("Hex edit (F3)", F3, "caret at column 13, row 1"),
-    ("Help over Hex edit (F1)", F1, "no caret"),
-    ("Hex edit after Help (Esc)", ESC, "caret back at column 13, row 1"),
-    ("Decode edit (Esc, Enter, F3)", ESC + ENTER + F3, "caret at column 12, row 1"),
-    ("Help over Decode edit (F1)", F1, "no caret"),
-    ("Decode edit after Help (Esc)", ESC, "caret back at column 12, row 1"),
-    ("Search (Esc, F7)", ESC + F7, "caret at column 13, row 13"),
-    ("Help over Search (F1)", F1, "no caret"),
-    ("Search after Help (Esc)", ESC, "caret back at column 13, row 13"),
-    ("Goto (Esc, F5)", ESC + F5, "caret at column 1, row 1"),
-    ("Help over Goto (F1)", F1, "ignores F1 in Goto"),
-    ("Goto after Help (Esc)", ESC, "caret back at column 1, row 1"),
+    ("Hex view", (), "no caret"),
+    ("Hex edit (F3)", (F3,), "caret at column 13, row 1"),
+    ("Help over Hex edit (F1)", (F1,), "no caret"),
+    ("Hex edit after Help (Esc)", (ESC,), "caret back at column 13, row 1"),
+    ("Decode edit (Esc, Enter, F3)", (ESC, ENTER, F3), "caret at column 12, row 1"),
+    ("Help over Decode edit (F1)", (F1,), "no caret"),
+    ("Decode edit after Help (Esc)", (ESC,), "caret back at column 12, row 1"),
+    ("Search (Esc, F7)", (ESC, F7), "caret at column 13, row 13"),
+    ("Help over Search (F1)", (F1,), "no caret"),
+    ("Search after Help (Esc)", (ESC,), "caret back at column 13, row 13"),
+    ("Goto (Esc, F5)", (ESC, F5), "caret at column 1, row 1"),
+    ("Help over Goto (F1)", (F1,), "ignores F1 in Goto"),
+    ("Goto after Help (Esc)", (ESC,), "caret back at column 1, row 1"),
 ]
+KEY_GAP = 0.3  # seconds between keys, longer than any Esc-prefix timeout
 SETTLE = 1.0  # seconds of quiet output before a state counts as drawn
+RESIZE_WAIT = 3.0  # seconds to wait for the window to take the 80x25 size
 
 
 def title(text: str) -> None:
@@ -119,8 +123,12 @@ def main() -> int:
 
     # Ask the window for 80x25, then check.
     os.write(sys.stdout.fileno(), b"\x1b[8;%d;%dt" % (HEIGHT, WIDTH))
-    time.sleep(0.5)
+    # Terminal.app animates the resize and reports the new size only after it.
+    deadline = time.monotonic() + RESIZE_WAIT
     size = os.get_terminal_size()
+    while (size.columns, size.lines) != (WIDTH, HEIGHT) and time.monotonic() < deadline:
+        time.sleep(0.1)
+        size = os.get_terminal_size()
     if (size.columns, size.lines) != (WIDTH, HEIGHT):
         print(f"The window is {size.columns}x{size.lines}. Resize it to {WIDTH}x{HEIGHT} "
               "and run the script again.")
@@ -145,9 +153,12 @@ def main() -> int:
             fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", HEIGHT, WIDTH, 0, 0))
             stopped = False
             for index, (state, keys, reference) in enumerate(STATES, 1):
-                if keys:
-                    os.write(master, keys)
-                if not relay(master, time.monotonic() + 0.5):
+                for key in keys:
+                    os.write(master, key)
+                    if not relay(master, time.monotonic() + KEY_GAP):
+                        stopped = True
+                        break
+                if stopped or not relay(master, time.monotonic() + 0.5):
                     stopped = True
                     break
                 title(f"{index}/{len(STATES)} {state} (HIEW: {reference}). "
@@ -156,12 +167,12 @@ def main() -> int:
                     stopped = True
                     break
             # Close any dialog and leave through F10, then show the shell cursor.
-            for keys in (ESC, ESC, F10):
+            for key in (ESC, ESC, F10):
                 try:
-                    os.write(master, keys)
+                    os.write(master, key)
                 except OSError:
                     break
-                relay(master, time.monotonic() + 0.3)
+                relay(master, time.monotonic() + KEY_GAP)
             try:
                 os.waitpid(pid, 0)
             except ChildProcessError:
