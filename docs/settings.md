@@ -253,9 +253,11 @@ translation-table discovery remains separate. Hiewbie does not read or rewrite
 proprietary state or macro files, and the repository does not retain the
 owner's configuration text, values, path, file identity, or license material.
 
-`ArmCodeDetection` is imported as `On` or `Off`. An INI without it leaves
-`arm_code_detection` off, as other absent keys keep hiewbie's defaults; HIEW's
-own default, On, is what the `hiew-8.63` profile uses. The other nine formerly
+`ArmCodeDetection` is imported as `On` or `Off` into the `imported` profile's
+`arm_code_detection`, so an explicit `On` in the user's hiew8.ini turns the
+detection on there. An INI without the key leaves it off, as other absent keys
+keep hiewbie's defaults. HIEW's own default, On, is what the `hiew-8.63`
+profile uses. The other nine formerly
 unsupported names have these explicit outcomes:
 
 | Original setting | Disposition | Decision |
