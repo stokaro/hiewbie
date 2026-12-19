@@ -830,6 +830,42 @@ keeps quitting at that Esc, as everywhere else in the view
 `fk53_escape_after_an_aborted_run_quits` in
 [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)).
 
+### FK-54
+
+**Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
+([`canceled_search_area_applies_to_the_repeat_like_hiew`](../crates/hiewbie/src/terminal/tests.rs),
+[`a_new_search_scope_applies_to_the_repeat`](../crates/hiewbie-core/src/tests.rs)).
+In Hex, accept a File Search for `ne 0`, mark a block that ends before the
+next match, then press F7, F4 and Esc, and Shift+F7. HIEW 8.63 repeats in the
+canceled area: it searches only the block and reports `Target not found`.
+With a Block query, F7, F4 to File and Esc, Shift+F7 finds the next match
+outside the block. Hiewbie repeated in the area of the accepted query in both
+cases. [FK-42](#fk-42) had left the area of the repeat unmeasured.
+
+### FK-55
+
+**Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
+([`search_history_keeps_the_newest_32_patterns_like_hiew`](../crates/hiewbie/src/terminal/tests.rs)).
+Accept more than 32 queries and press F7, then Page Down. Both editors keep
+the newest 32 patterns. HIEW 8.63 shows up to the screen height minus 8 rows,
+17 at 80×25 and 27 at 100×35, in a frame from row 3. Page Down shows the next
+page and selects its last row, Page Up the previous page and its first row,
+and the arrows scroll the page only when the selection leaves it. Hiewbie
+showed 7 rows and paged by 7 rows. The other histories keep 7 rows.
+
+### FK-56
+
+**Approved by the owner on 2026-12-19:** hiewbie now follows HIEW's rows and
+frame with its own text
+([`fk_56_a_marked_block_adds_its_range_and_length_like_hiew`](../crates/hiewbie/src/terminal/license_tests.rs)).
+In Hex, mark a block over offsets 0 to 2 with keypad *, then hold Ctrl and
+Alt. HIEW 8.63 adds two rows to the panel after `FileLen`: `Block` with the
+first and last offset and `BlkLen` with the length in hex, decimal and Kb,
+and the frame grows from 8,9 62×10 to 7,9 62×12 at 80×25 (12,19 at 100×35).
+Hiewbie kept its own panel text ([FK-47](#fk-47)) in the 62×10 frame and
+showed nothing about the block. It now adds `Block` with the first and last
+offset and `Length` in its own words after `Size`, in HIEW's 62×12 frame.
+
 ### REF-01
 
 **Approved by the owner on 2026-12-18:** hiewbie keeps the Hex rows behind

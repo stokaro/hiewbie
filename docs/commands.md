@@ -1376,7 +1376,11 @@ save that high digit with the original low digit.
 | Macro load, store, and rename | Separate histories record successful loads, stores, and names. F1 opens field Help. Paths accept up to 4,096 UTF-8 bytes, and names accept up to 128. Recalling a path fills the field. Store still requires a new destination, and loading still requires a second Enter. | [H24 macro files](reference/hiew-8.63.md#h24-macro-files) establishes the original file workflow. The field editing and history described here are candidate behavior. |
 
 The native editor keeps at most 32 distinct accepted values per history in the
-current session. Histories follow file switches and are not persisted.
+current session. HIEW 8.63 also lists the newest 32 Search patterns, whatever
+their length. The Search history shows up to the screen height minus 8 rows,
+17 at 80×25, as in HIEW 8.63: Page Down shows the next page and selects its
+last row, and Page Up the previous page and its first row. Other histories
+show 7 rows. Histories follow file switches and are not persisted.
 On Windows, Ctrl+V and Shift+Insert request Unicode clipboard text from
 the active field. If the terminal intercepts those keys, use Alt+V.
 On Unix and Windows consoles with VT input, the terminal's Paste command can
@@ -1829,7 +1833,9 @@ of an XLT character query requires the same translation table and console page.
 F2 switches the draft's direction. While the dialog is open, the title shows
 the draft's direction and area, as in HIEW 8.63. After Esc the title keeps
 the canceled direction and area, and the next Search opens with them, until
-a query is accepted. Shift+F7 repeats in the canceled direction. Alt+F7 switches direction in
+a query is accepted. Shift+F7 repeats in the canceled direction and area:
+a canceled Block area limits a File query to the marked block, and a
+canceled File area widens a Block query to the file. Alt+F7 switches direction in
 view mode and updates the arrow in the title. The next prompt inherits that
 direction.
 With a saved pattern, repeat applies the new direction to the last hit. If

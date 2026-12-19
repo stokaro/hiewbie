@@ -1,6 +1,8 @@
 //! Bounded prompt edits and in-session history. These keys never edit file bytes.
 
-use std::{borrow::Cow, collections::VecDeque};
+use std::borrow::Cow;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -542,7 +544,12 @@ impl<T: PartialEq> History<T> {
         list: HistoryList,
         format: impl Fn(&T) -> String,
     ) {
-        let rows = self.0.len().min(HISTORY_VISIBLE);
+        let cap = match &menu.pages {
+            // HIEW 8.63 (FK-55) lists up to the screen height minus 8 rows.
+            Some(_) => usize::from(area.height.saturating_sub(8)).max(1),
+            None => HISTORY_VISIBLE,
+        };
+        let rows = self.0.len().min(cap);
         let surface = if list.anchored {
             list_menu_surface
         } else {
@@ -556,7 +563,11 @@ impl<T: PartialEq> History<T> {
             Line::raw(" History ").centered(),
             HEADER,
         );
-        let first = (menu.index + 1).saturating_sub(usize::from(body.height));
+        let visible = usize::from(body.height);
+        let first = match &menu.pages {
+            Some(pages) => pages.show(menu.index, visible, self.0.len()),
+            None => (menu.index + 1).saturating_sub(visible),
+        };
         for (position, value) in self
             .0
             .iter()
@@ -598,6 +609,47 @@ impl HistoryList {
 #[derive(Default)]
 pub(super) struct HistoryMenu {
     index: usize,
+    pages: Option<Pages>,
+}
+
+/// The window of a paged history list: its first row and the rows the last
+/// frame showed, which Page Up and Page Down turn.
+/// The frame records them, so they are atomics: the editor state is `Sync`.
+#[derive(Default)]
+struct Pages {
+    top: AtomicUsize,
+    rows: AtomicUsize,
+}
+
+impl Pages {
+    /// Scroll only as far as the selection needs, and return the first row.
+    fn show(&self, index: usize, rows: usize, len: usize) -> usize {
+        let mut top = self.top.load(Relaxed).min(index);
+        if index >= top + rows {
+            top = index + 1 - rows;
+        }
+        let top = top.min(len.saturating_sub(rows));
+        self.top.store(top, Relaxed);
+        self.rows.store(rows, Relaxed);
+        top
+    }
+
+    /// HIEW 8.63 (FK-55): Page Down shows the next page and selects its last
+    /// row; Page Up shows the previous page and selects its first row.
+    fn turn(&self, index: &mut usize, down: bool, len: usize) {
+        let rows = self.rows.load(Relaxed).max(1);
+        let top = if down {
+            (self.top.load(Relaxed) + rows).min(len.saturating_sub(rows))
+        } else {
+            self.top.load(Relaxed).saturating_sub(rows)
+        };
+        self.top.store(top, Relaxed);
+        *index = if down {
+            (top + rows - 1).min(len.saturating_sub(1))
+        } else {
+            top
+        };
+    }
 }
 
 enum HistoryAction {
@@ -607,6 +659,14 @@ enum HistoryAction {
 }
 
 impl HistoryMenu {
+    /// The Search pattern history, which pages as HIEW 8.63 does.
+    pub(super) fn paged() -> Self {
+        Self {
+            index: 0,
+            pages: Some(Pages::default()),
+        }
+    }
+
     fn apply(&mut self, key: KeyEvent, len: usize) -> HistoryAction {
         if is_control_char(key, 'c') {
             return HistoryAction::Cancel;
@@ -620,8 +680,14 @@ impl HistoryMenu {
                 KeyCode::Down => self.index = (self.index + 1).min(last),
                 KeyCode::Home => self.index = 0,
                 KeyCode::End => self.index = last,
-                KeyCode::PageUp => self.index = self.index.saturating_sub(HISTORY_VISIBLE),
-                KeyCode::PageDown => self.index = (self.index + HISTORY_VISIBLE).min(last),
+                KeyCode::PageUp | KeyCode::PageDown => {
+                    let down = key.code == KeyCode::PageDown;
+                    match &self.pages {
+                        Some(pages) => pages.turn(&mut self.index, down, len),
+                        None if down => self.index = (self.index + HISTORY_VISIBLE).min(last),
+                        None => self.index = self.index.saturating_sub(HISTORY_VISIBLE),
+                    }
+                }
                 _ => {}
             }
         }

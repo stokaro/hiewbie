@@ -3801,7 +3801,14 @@ hiewbie explained a refusal on the row above the footer. The
 [results](../evidence/hiew-8.63-windows-function-key-sweep.json) now come
 from a rerun on `e46a1ad0`, after #913, with eighteen states and the held
 pairs: 608 of 864 chords had the same effect at 80×25 and 606 at 100×35, and
-in 160 at each size hiewbie wrote a notice where HIEW changed nothing. In
+in 160 at each size hiewbie wrote a notice where HIEW changed nothing. The
+candidate side was repeated on `5bf9f907` after the FK follow-up changes,
+against the same reference results: 653 chords had the same effect at 80×25
+and 652 at 100×35, and hiewbie wrote a notice where HIEW changed nothing in
+196 at each size, now also for Ctrl+F11, Ctrl+F12 and Alt+F10 with one file
+([FK-01](../ux-deviations.md#fk-01)). With a marked block, HIEW's held Ctrl+Alt
+panel adds `Block` and `BlkLen` rows and grows to 7,9 62×12; hiewbie
+follows ([FK-56](../ux-deviations.md#fk-56)). In
 every state HIEW treats held Ctrl+Shift as Ctrl and Alt+Shift as Alt, and
 held Ctrl+Alt shows its license panel. HIEW names toggles by the state they select: Text
 Ctrl+F6 reads `TabOff`, then `TabOn`, and Decode Alt+F9 reads `1byte`, then
@@ -3840,6 +3847,21 @@ flags, a key count, a delay and a name; its function keys copy slot 0, set
 the delay, rename, unload, and store or load a slot through a file prompt.
 These and the other differences are FK-42 to FK-51 in the
 [register](../ux-deviations.md#fk-42).
+
+Two Search behaviors the sweep left open were measured on 2026-12-19 in the
+same ConPTY at 80×25, and History also at 100×35, against hiewbie built from
+`5bf9f907`. After an accepted File query for `ne 0` at offset 2 and a block
+over 2..5, F7, F4 and Esc keep `B` in the title and Shift+F7 reports
+`Target not found`, as F7, F4 and Enter do; without F4, Shift+F7 finds the
+match at 31h. After a Block query over 0..10h, F7, F4 and Esc keep `F` and
+Shift+F7 finds 31h. HIEW therefore repeats in the canceled direction and area
+([FK-54](../ux-deviations.md#fk-54)). After 93 accepted queries of five and six
+characters, Search history listed the newest 32, newest first; after 39
+queries of 20 characters, again 32. It shows up to the screen height minus 8
+rows, 17 at 80×25 and 27 at 100×35, in a frame from row 3. Page Down from
+the first of 32 patterns showed the last page and selected the last pattern,
+Page Up from inside it showed the first page and selected the first pattern,
+and Down past the page scrolled one row ([FK-55](../ux-deviations.md#fk-55)).
 
 For Windows Files timestamps, use a Windows guest with the desired host time
 zone. Run the independent comparison in UTC, Central Europe Standard Time,
