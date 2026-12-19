@@ -46,6 +46,16 @@ pub(super) struct SearchDialog {
     // Characters typed into the Hex field since it was empty. HIEW 8.63
     // moves them to the Text field on the third one that is not a hex digit.
     hex_typed: Option<String>,
+    /// Ctrl+F3 adds HIEW's replacement fields below the search fields.
+    pub(super) replacement: Option<Box<ReplacementPart>>,
+}
+
+/// The lower half of HIEW's Ctrl+F3 window. It reuses the search field
+/// editing, and the outer dialog keeps the search direction, area and case.
+pub(super) struct ReplacementPart {
+    pub(super) fields: SearchDialog,
+    /// HIEW moves here after Enter in the search part and never back.
+    pub(super) active: bool,
 }
 
 /// Characters other than hex digits that HIEW 8.63 accepts in the Hex field
@@ -213,6 +223,7 @@ const UNENCODABLE: &str = "Character is unavailable in the selected Text encodin
 const UNSUPPORTED_NATIVE_SEARCH: &str =
     "Text search is unavailable for this native encoding; use Hex";
 const UTF16_MASK: &str = "Single-byte wildcards require the Hex field for UTF-16";
+const REPLACEMENT_MASK: &str = "Replacement bytes cannot contain ?? masks";
 
 fn legacy_case_map(encoding: TextByteEncoding, decode: fn(u8) -> char) -> Arc<[u8; 256]> {
     Arc::new(std::array::from_fn(|index| {
@@ -310,7 +321,8 @@ impl SearchDialog {
     ) -> Vec<Binding<SearchFunction>> {
         use SearchFunction::*;
 
-        if let Some(input) = &self.assembly {
+        let active = self.active_fields();
+        if let Some(input) = &active.assembly {
             return input.functions();
         }
         let mut bindings = vec![
@@ -333,9 +345,12 @@ impl SearchDialog {
                         "The current decode profile has no assembler"
                     },
                 ),
-            Binding::new(10, "Files", Files).documented("Open file-set search"),
         ];
-        let unicode_text = self.field == SearchField::Text && self.text_profile.has_alignment();
+        // HIEW's replace window shows the Search footer without file sets.
+        if self.replacement.is_none() {
+            bindings.push(Binding::new(10, "Files", Files).documented("Open file-set search"));
+        }
+        let unicode_text = active.field == SearchField::Text && self.text_profile.has_alignment();
         let alignment = if unicode_text && !self.text_profile.odd {
             "Odd"
         } else {
@@ -349,7 +364,12 @@ impl SearchDialog {
                     "Select a UTF-16 Text encoding to change alignment",
                 ),
         );
-        if self.field == SearchField::Text && !self.legacy_unicode && self.translated.is_none() {
+        // HIEW's replace window leaves slot 3 blank; H01-01 covers F7 Search.
+        if active.field == SearchField::Text
+            && self.replacement.is_none()
+            && !self.legacy_unicode
+            && self.translated.is_none()
+        {
             bindings.push(
                 Binding::new(3, "Case", Case)
                     .documented("Toggle character case comparison")
@@ -364,6 +384,87 @@ impl SearchDialog {
 
     pub(super) fn is_legacy_unicode(&self) -> bool {
         self.legacy_unicode
+    }
+
+    /// The fields that receive typing: the replacement part once Enter moved
+    /// there, otherwise the search fields.
+    pub(super) fn active_fields(&self) -> &SearchDialog {
+        self.replacement
+            .as_deref()
+            .filter(|part| part.active)
+            .map_or(self, |part| &part.fields)
+    }
+
+    fn with_active(&mut self, edit: impl FnOnce(&mut SearchDialog)) {
+        match self.active_replacement_mut() {
+            Some(part) => edit(part),
+            None => edit(self),
+        }
+    }
+
+    fn active_replacement_mut(&mut self) -> Option<&mut SearchDialog> {
+        self.replacement
+            .as_deref_mut()
+            .filter(|part| part.active)
+            .map(|part| &mut part.fields)
+    }
+
+    /// True after Enter moved the caret into the replacement part.
+    pub(super) fn replacing(&self) -> bool {
+        self.replacement.as_ref().is_some_and(|part| part.active)
+    }
+
+    fn replacement_fields(&self) -> Self {
+        Self {
+            field: self.field,
+            direction: self.direction,
+            block_area: false,
+            input: Field::default(),
+            text_profile: self.text_profile,
+            legacy_unicode: false,
+            translated: self.translated.as_ref().map(|input| {
+                Box::new(TranslatedSearch {
+                    table: Arc::clone(&input.table),
+                    bytes: Field::default(),
+                })
+            }),
+            error: None,
+            help: None,
+            history: None,
+            assembly: None,
+            instruction_parts: Vec::new(),
+            instruction_mode: None,
+            instruction_step: InstructionSearchStep::Command,
+            hex_typed: None,
+            replacement: None,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match (self.field, &self.translated) {
+            (SearchField::Text, Some(input)) => input.bytes.values().is_empty(),
+            _ => self.input.values().is_empty(),
+        }
+    }
+
+    /// Concrete bytes from the replacement part. HIEW overwrites each match
+    /// with these bytes, so masks have no meaning here.
+    fn replacement_bytes(&self) -> Result<Vec<u8>, String> {
+        let units = match (self.field, &self.translated) {
+            (SearchField::Text, Some(input)) => input.bytes.values().to_vec(),
+            (SearchField::Text, None) if self.text_profile.stateful_id().is_some() => {
+                return Err("Enter replacement bytes for this encoding in Hex".into());
+            }
+            (SearchField::Text, None) => self.text_profile.encode(self.input.values())?,
+            (SearchField::Hex, _) => HexSearchPattern::parse(&self.hex_input())
+                .map_err(|error| error.to_string())?
+                .whole_bytes()
+                .ok_or(REPLACEMENT_MASK)?,
+        };
+        units
+            .into_iter()
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| REPLACEMENT_MASK.into())
     }
 
     fn exact_native_case(&self) -> bool {
@@ -383,7 +484,7 @@ impl SearchDialog {
     }
 
     pub(super) fn case_label(&self) -> &'static str {
-        match (self.field, self.text_profile.case) {
+        match (self.active_fields().field, self.text_profile.case) {
             (SearchField::Text, SearchCase::AsciiInsensitive)
                 if matches!(self.text_profile.encoding, TextByteEncoding::Native(_)) =>
             {
@@ -395,7 +496,11 @@ impl SearchDialog {
     }
 
     pub(super) fn alignment_label(&self) -> &'static str {
-        match (self.field, self.text_profile.odd, self.legacy_unicode) {
+        match (
+            self.active_fields().field,
+            self.text_profile.odd,
+            self.legacy_unicode,
+        ) {
             (SearchField::Text, true, true) => "Odd ",
             (SearchField::Text, true, false) => "Odd",
             _ => "Even",
@@ -498,12 +603,13 @@ impl SearchDialog {
     }
 
     pub(super) fn has_caret(&self) -> bool {
+        let active = self.active_fields();
         self.help.is_none()
             && self.history.is_none()
-            && self
+            && active
                 .assembly
                 .as_ref()
-                .is_none_or(|input| self.error.is_none() && input.has_caret())
+                .is_none_or(|input| active.error.is_none() && input.has_caret())
     }
 
     pub(super) fn alternate_input(&self) -> Result<String, String> {
@@ -912,6 +1018,9 @@ impl SearchDialog {
     }
 
     pub(super) fn paste_limit(&self) -> usize {
+        if self.replacing() {
+            return self.active_fields().paste_limit();
+        }
         if self.assembly.is_some() {
             return MAX_SOURCE_BYTES;
         }
@@ -961,6 +1070,14 @@ impl SearchDialog {
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+        if let Some(part) = self.active_replacement_mut() {
+            if part.field == SearchField::Hex && data.is_ok_and(|text| text.contains('?')) {
+                part.error = Some(REPLACEMENT_MASK.into());
+                return;
+            }
+            part.paste(data);
+            return;
+        }
         if let Some(input) = &mut self.assembly {
             if input.has_caret() {
                 self.error = input.source.paste(data).err().map(str::to_owned);
@@ -1079,6 +1196,7 @@ impl<S: ByteSource> Ui<S> {
             instruction_mode: None,
             instruction_step: InstructionSearchStep::Command,
             hex_typed: None,
+            replacement: None,
         };
         if let Some(entry) = self.search_history.latest() {
             let block = self
@@ -1095,7 +1213,25 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::Search(dialog));
     }
 
-    pub(super) fn search_key(&mut self, mut dialog: SearchDialog, key: KeyEvent) {
+    /// Ctrl+F3: HIEW's Search window with a replacement part below the
+    /// search fields. The search part starts like F7 Search.
+    pub(super) fn open_replace_prompt(&mut self) {
+        self.open_search_prompt();
+        if let Some(Dialog::Search(dialog)) = &mut self.dialog {
+            // HIEW keeps an ASCII and a Hex field in both parts.
+            dialog.legacy_unicode = false;
+            dialog.replacement = Some(Box::new(ReplacementPart {
+                fields: dialog.replacement_fields(),
+                active: false,
+            }));
+        }
+    }
+
+    pub(super) fn search_key(
+        &mut self,
+        mut dialog: SearchDialog,
+        key: KeyEvent,
+    ) -> super::UiAction {
         let block = self
             .editor
             .block_selection()
@@ -1103,9 +1239,19 @@ impl<S: ByteSource> Ui<S> {
         let last_hit = self.editor.last_search_hit();
         let Some(key) = super::Help::route_key(&mut dialog.help, key) else {
             self.dialog = Some(Dialog::Search(dialog));
-            return;
+            return super::UiAction::Continue;
         };
-        if dialog.assembly.is_some() {
+        if let Some(part) = dialog
+            .active_replacement_mut()
+            .filter(|part| part.assembly.is_some())
+        {
+            self.search_assembly_key(part, key);
+            // The window shows one Help layer, owned by the outer dialog.
+            let help = part.help.take();
+            if help.is_some() {
+                dialog.help = help;
+            }
+        } else if dialog.assembly.is_some() {
             self.search_assembly_key(&mut dialog, key);
         } else if dialog.history.is_some() {
             if let Some(entry) = self.search_history.pick(&mut dialog.history, key) {
@@ -1129,15 +1275,21 @@ impl<S: ByteSource> Ui<S> {
                 block_area: self.editor.search_uses_block(),
             };
             self.search_draft = (draft != accepted).then_some(draft);
-            self.hint("Search dialog canceled");
-            return;
+            self.hint(if dialog.replacement.is_some() {
+                "Replace canceled"
+            } else {
+                "Search dialog canceled"
+            });
+            return super::UiAction::Continue;
         } else if let Some(action) = modal_keys::action(
             &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
             key,
         ) {
             match action {
                 Ok(SearchFunction::Help) => {
-                    let topic = if dialog.legacy_unicode {
+                    let topic = if dialog.replacement.is_some() {
+                        super::HelpTopic::Replace
+                    } else if dialog.legacy_unicode {
                         super::HelpTopic::UnicodeSearch
                     } else {
                         super::HelpTopic::Search
@@ -1161,7 +1313,7 @@ impl<S: ByteSource> Ui<S> {
                         }
                         self.notice(format!("Last match at {:016X}", offset.get()));
                     }
-                    return;
+                    return super::UiAction::Continue;
                 }
                 Ok(SearchFunction::Case) => dialog.toggle_case(),
                 Ok(SearchFunction::Alignment) => {
@@ -1169,22 +1321,26 @@ impl<S: ByteSource> Ui<S> {
                     dialog.error = None;
                 }
                 Ok(SearchFunction::Assembly) => {
-                    dialog.assembly =
-                        self.editor
-                            .decode_context()
-                            .mode
-                            .map(|mode| SearchAssembly {
-                                source: AssemblyField::new(""),
-                                mode: dialog.instruction_mode.unwrap_or(mode),
-                                select: false,
-                                choices: None,
-                                step: dialog.instruction_step,
-                            });
-                    dialog.error = None;
+                    let mode = self.editor.decode_context().mode;
+                    // HIEW appends the instruction to the part with the caret.
+                    let open = |fields: &mut SearchDialog| {
+                        fields.assembly = mode.map(|mode| SearchAssembly {
+                            source: AssemblyField::new(""),
+                            mode: fields.instruction_mode.unwrap_or(mode),
+                            select: false,
+                            choices: None,
+                            step: fields.instruction_step,
+                        });
+                        fields.error = None;
+                    };
+                    match dialog.active_replacement_mut() {
+                        Some(part) => open(part),
+                        None => open(&mut dialog),
+                    }
                 }
                 Ok(SearchFunction::Files) => {
                     self.dispatch(Command::ViewControl(hiewbie_core::ViewControl::SearchFiles));
-                    return;
+                    return super::UiAction::Continue;
                 }
                 Ok(
                     SearchFunction::OperandSize
@@ -1200,9 +1356,16 @@ impl<S: ByteSource> Ui<S> {
             }
         } else {
             match (key.code, key.modifiers) {
+                (KeyCode::Enter, KeyModifiers::NONE) if dialog.replacement.is_some() => {
+                    if let Some(action) =
+                        self.replace_enter(&mut dialog, block.map(|block| block.range))
+                    {
+                        return action;
+                    }
+                }
                 (KeyCode::Enter, KeyModifiers::NONE) if dialog.block_area && block.is_none() => {
                     self.dialog = Some(Dialog::SearchNotice("Block not marked"));
-                    return;
+                    return super::UiAction::Continue;
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => match dialog.request(
                     &mut self.editor,
@@ -1225,7 +1388,7 @@ impl<S: ByteSource> Ui<S> {
                         self.editor.start_search_at(request, origin);
                         self.scan_position = None;
                         self.hint("Searching; Esc cancels");
-                        return;
+                        return super::UiAction::Continue;
                     }
                     Err(error) => dialog.error = Some(escaped_text(&error)),
                 },
@@ -1234,28 +1397,103 @@ impl<S: ByteSource> Ui<S> {
                     if dialog.legacy_unicode {
                         dialog.toggle_case();
                     } else {
-                        dialog.error = dialog.switch_field().err();
+                        dialog.with_active(|fields| fields.error = fields.switch_field().err());
                     }
                 }
-                (KeyCode::PageDown, KeyModifiers::NONE) => {
-                    // HIEW 8.63 opens the window with no patterns as well.
+                // HIEW 8.63 opens the window with no patterns as well. It
+                // recalls search patterns only, so not in the replacement part.
+                (KeyCode::PageDown, KeyModifiers::NONE) if !dialog.replacing() => {
                     dialog.history = Some(HistoryMenu::default());
                 }
                 (KeyCode::Char('?'), modifiers)
                     if modifiers - KeyModifiers::SHIFT == KeyModifiers::ALT =>
                 {
-                    dialog.error = dialog.put_wildcard().err().map(str::to_owned);
+                    let replacing = dialog.replacing();
+                    dialog.with_active(|fields| {
+                        fields.error = if replacing {
+                            Some(REPLACEMENT_MASK.into())
+                        } else {
+                            fields.put_wildcard().err().map(str::to_owned)
+                        };
+                    });
                 }
                 (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
                     if !unsafe_terminal_character(character) =>
                 {
-                    dialog.error = dialog.type_char(character).err().map(str::to_owned);
+                    dialog.with_active(|fields| {
+                        fields.error = fields.type_char(character).err().map(str::to_owned);
+                    });
                 }
-                _ if dialog.edits(key) => dialog.error = None,
-                _ => {}
+                _ => dialog.with_active(|fields| {
+                    if fields.edits(key) {
+                        fields.error = None;
+                    }
+                }),
             }
         }
         self.dialog = Some(Dialog::Search(dialog));
+        super::UiAction::Continue
+    }
+
+    /// Enter in HIEW's replace window. The first Enter checks the search
+    /// pattern and moves to the replacement part. The second starts hiewbie's
+    /// reviewed replacement in the current file. `Some` closes the window.
+    fn replace_enter(
+        &mut self,
+        dialog: &mut SearchDialog,
+        block: Option<FileRange>,
+    ) -> Option<super::UiAction> {
+        let scope = block.filter(|_| dialog.block_area);
+        if !dialog.replacing() {
+            // HIEW closes the window when Enter finds no search pattern.
+            if dialog.is_empty() {
+                self.hint("Replace canceled");
+                return Some(super::UiAction::Continue);
+            }
+            match dialog.request(&mut self.editor, scope) {
+                Ok(_) => {
+                    let field = dialog.field;
+                    dialog.error = None;
+                    if let Some(part) = dialog.replacement.as_deref_mut() {
+                        part.fields.field = field;
+                        part.active = true;
+                    }
+                }
+                Err(error) => dialog.error = Some(escaped_text(&error)),
+            }
+            return None;
+        }
+        let part = dialog.active_fields();
+        // HIEW ignores Enter while the replacement is empty.
+        if part.is_empty() {
+            return None;
+        }
+        let replacement = part.replacement_bytes();
+        let request = replacement.and_then(|bytes| {
+            dialog
+                .request(&mut self.editor, scope)
+                .map(|(request, entry)| (request, entry, bytes))
+        });
+        match request {
+            Ok(_) if dialog.block_area && block.is_none() => {
+                self.dialog = Some(Dialog::SearchNotice("Block not marked"));
+                Some(super::UiAction::Continue)
+            }
+            Ok((request, entry, bytes)) => {
+                self.search_history.remember(entry);
+                self.dialog = Some(Dialog::MultiSearch(Box::new(
+                    super::multi_search::Panel::replace_current(
+                        hiewbie::file::multi_search::FileSetQuery::Bytes(request),
+                        bytes,
+                    ),
+                )));
+                Some(super::UiAction::ReviewMultiFiles)
+            }
+            Err(error) => {
+                dialog.with_active(|fields| fields.error = Some(escaped_text(&error)));
+                None
+            }
+        }
     }
 
     pub(super) fn search_assembly_available(&self) -> bool {

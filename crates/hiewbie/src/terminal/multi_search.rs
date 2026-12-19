@@ -114,9 +114,22 @@ const HELP: Binding<Shortcut> = Binding::help_key(Shortcut::Help);
 const DIAGNOSTICS: Binding<Shortcut> =
     Binding::new(8, "Diag", Shortcut::Diagnostics).documented("Toggle the file-set diagnostics");
 
+/// The search and replacement from HIEW's Ctrl+F3 window. The panel scans
+/// the current file with it and opens the replacement review.
+struct CurrentReplacement {
+    query: FileSetQuery,
+    replacement: Vec<u8>,
+}
+
+/// What the Ctrl+F3 scan found once it completed.
+pub(super) enum CurrentScan {
+    Review(Vec<u8>),
+    NotFound,
+}
+
 pub(super) struct Panel {
     scope: Scope,
-    auto_replace: bool,
+    current: Option<Box<CurrentReplacement>>,
     encoding: Encoding,
     pattern: Field<char>,
     directory: Field<char>,
@@ -140,7 +153,7 @@ impl Panel {
     pub(super) fn new() -> Self {
         Self {
             scope: Scope::default(),
-            auto_replace: false,
+            current: None,
             encoding: Encoding::default(),
             pattern: Field::inserting(Vec::new()),
             directory: Field::inserting(vec!['.']),
@@ -161,26 +174,28 @@ impl Panel {
         }
     }
 
-    pub(super) fn replace_current() -> Self {
+    pub(super) fn replace_current(query: FileSetQuery, replacement: Vec<u8>) -> Self {
         Self {
             scope: Scope::Current,
-            auto_replace: true,
+            current: Some(Box::new(CurrentReplacement { query, replacement })),
             ..Self::new()
         }
     }
 
-    pub(super) fn start_current_replacement(&mut self) -> bool {
-        if self.auto_replace && self.ready_for_replacement() {
-            self.auto_replace = false;
-            true
+    /// Hands the Ctrl+F3 replacement to the review once the scan of the
+    /// current file completed. A partial or canceled scan keeps its results
+    /// and diagnostics on screen instead.
+    pub(super) fn start_current_replacement(&mut self) -> Option<CurrentScan> {
+        let found = self
+            .scan()
+            .filter(|scan| scan.state() == ScanState::Complete)
+            .map(|scan| !scan.hits().is_empty())?;
+        let current = self.current.take()?;
+        Some(if found {
+            CurrentScan::Review(current.replacement)
         } else {
-            false
-        }
-    }
-
-    fn ready_for_replacement(&self) -> bool {
-        self.scan()
-            .is_some_and(|scan| scan.state() == ScanState::Complete && !scan.hits().is_empty())
+            CurrentScan::NotFound
+        })
     }
 
     pub(super) fn scope(&self) -> Scope {
@@ -197,13 +212,20 @@ impl Panel {
     }
 
     pub(super) fn has_input(&self) -> bool {
-        matches!(self.stage, Stage::Setup) && self.help.is_none()
+        matches!(self.stage, Stage::Setup) && self.current.is_none() && self.help.is_none()
+    }
+
+    fn ready_for_replacement(&self) -> bool {
+        self.scan()
+            .is_some_and(|scan| scan.state() == ScanState::Complete && !scan.hits().is_empty())
     }
 
     fn bindings(&self) -> Vec<Binding<Shortcut>> {
         use Shortcut::*;
 
         match &self.stage {
+            // Ctrl+F3 already chose the file and the query.
+            Stage::Setup if self.current.is_some() => Vec::new(),
             Stage::Setup => {
                 let instructions = matches!(self.encoding, Encoding::Instructions);
                 vec![
@@ -283,6 +305,9 @@ impl Panel {
     }
 
     pub(super) fn query(&self) -> Result<FileSetQuery, hiewbie_core::Error> {
+        if let Some(current) = &self.current {
+            return Ok(current.query.clone());
+        }
         let pattern = self.pattern.text();
         let mut query = match self.encoding {
             Encoding::Instructions => {
@@ -319,6 +344,11 @@ impl Panel {
 
     pub(super) fn reviewed(&mut self, result: Result<(FileSet, FileSetQuery), String>) {
         match result {
+            // The Ctrl+F3 window already named the file and the query.
+            Ok((set, query)) if self.current.is_some() => {
+                self.stage = Stage::Results(Box::new(FileSetScan::new(set, query)));
+                self.error.clear();
+            }
             Ok((set, query)) => {
                 self.stage = Stage::Review(set, Box::new(query));
                 self.selected = 0;
@@ -446,6 +476,11 @@ impl Panel {
         }
         let plain = key.modifiers.is_empty();
         match &mut self.stage {
+            Stage::Setup if self.current.is_some() => {
+                if key.code == KeyCode::Enter && plain {
+                    return Some(UiAction::ReviewMultiFiles);
+                }
+            }
             Stage::Setup => match key.code {
                 KeyCode::Enter if plain => return Some(UiAction::ReviewMultiFiles),
                 KeyCode::Tab if plain && matches!(self.scope, Scope::Directory) => {
@@ -513,6 +548,9 @@ impl Panel {
         let body = dialog_surface(frame, area, 76, 15, title, PANEL);
         let mut lines = Vec::new();
         match &self.stage {
+            Stage::Setup if self.current.is_some() => {
+                lines.push(Line::raw("Preparing the current file · Esc cancels"));
+            }
             Stage::Setup => {
                 lines.push(Line::raw(format!(
                     "Source: {}    Pattern: {}    {:?}",
@@ -758,7 +796,10 @@ mod tests {
     #[test]
     fn setup_shortcuts_and_help_agree_on_instruction_and_scope_availability() {
         let mut ordinary = Panel::new();
-        let current = Panel::replace_current();
+        let current = Panel {
+            scope: Scope::Current,
+            ..Panel::new()
+        };
         let cases = [
             (&ordinary, 2, true),
             (&current, 2, false),

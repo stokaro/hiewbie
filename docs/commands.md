@@ -1821,6 +1821,28 @@ logical bytes and cannot restore hidden entries. To save a separate copy,
 edit the file individually and use Alt+S. Esc in Help preserves the draft
 or selection.
 
+Ctrl+F3 in a view opens the Search window with a replacement part, as in
+HIEW 8.63. The search fields start as in F7 Search, with the last query. Enter
+checks the pattern and moves the caret to the same field below the `Replace`
+separator. Enter without a pattern closes the window. Tab, Up and Down switch
+between ASCII and Hex in the part that has the caret. F2, F4 and F5 work as in
+Search, and F7 Asm appends an instruction to the part with the caret. The
+replacement takes whole bytes, so `??` masks are refused, and Enter does
+nothing while it is empty. The second Enter scans the current file and opens
+the replacement review: Space excludes a match, F9 and Enter write the
+included matches with a recovery copy. A whole match is replaced, so the file
+length can change. Without a match the scan ends in `Target not found`.
+HIEW instead asks Y, N or A at each match and overwrites in place. The
+owner chose that for Ctrl+F3, with this review moving to its own key
+([FK-52](ux-deviations.md#fk-52), [#1001](https://github.com/stokaro/hiewbie/issues/1001)).
+
+**Moving from earlier hiewbie versions.** Ctrl+F3 no longer opens Replace
+in current file. Its Source, Hidden and Recur keys belong to file sets: use F7,
+F10 Files and F9 in the results to replace in several files. The ASCII and Hex
+fields replace F3 Encode, and F7 Asm builds instruction patterns. F2 sets the
+direction. The ASCII search folds case as in HIEW; use the Hex field for an
+exact match. An empty replacement no longer deletes the matches.
+
 Ctrl+F7 (Other) searches the file for the first byte different from the byte
 under the cursor, following the current direction. The saved pattern keeps
 its own block scope, repeat position, and GoLast hit. A forward miss from a

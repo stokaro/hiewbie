@@ -906,7 +906,7 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::Search);
     Command::ViewControl(ViewControl::SearchFiles) => "search.files", "Review and search an explicit set of files", Frontend,
         [] => Command::ViewControl(ViewControl::SearchFiles);
-    Command::ViewControl(ViewControl::ReplaceCurrent) => "search.replace", "Review replacements in the current file", Frontend,
+    Command::ViewControl(ViewControl::ReplaceCurrent) => "search.replace", "Search and replace in the current file", Frontend,
         [] => Command::ViewControl(ViewControl::ReplaceCurrent);
     Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Block)) => "crypt.block", "Open Crypt for the marked block", Frontend,
         [] => Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Block));

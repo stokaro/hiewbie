@@ -327,11 +327,16 @@ slot blank; hiewbie labels `GetBlk` as available and refuses with a notice.
 
 ### FK-10
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In a view, press Ctrl+F3. HIEW opens the Search window with a
-replacement part (8,5 70×9) and the Search footer. Hiewbie opens Replace in
-current file (6,4 72×13) with Source, Encode, Hidden, Recur, Direct and Case
-on the footer. Hiewbie reviews every replacement before writing; the window
-and keys differ from HIEW.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW: Ctrl+F3
+in a view opens the Search window with a replacement part (8,5 70×9 at 80×25,
+13,15 70×9 at 100×35). It has the Search title and footer, ASCII and Hex search
+fields, a `Replace` separator and ASCII and Hex replacement fields. Enter
+moves from the search fields to the replacement fields. The second Enter
+starts hiewbie's replacement review, which remains a difference as
+[FK-52](#fk-52). Replacement in several files stays in Search: F7, F10 Files
+and F9 in the results. The regressions are
+[`fk_10_ctrl_f3_opens_the_hiew_replace_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/replace_window_tests.rs)
+and [`fk_10_accepted_replacement_writes_the_reviewed_bytes_and_saves_the_document`](../crates/hiewbie/src/terminal/replace_window_tests.rs).
 
 ### FK-11
 
@@ -694,6 +699,24 @@ field. HIEW previews every byte in the ASCII field as a console glyph:
 from Hex view converted the field as UTF-8 text without control characters.
 The bytes and the search
 result are the same; only the preview differs.
+
+### FK-52
+
+Approved by the owner on 2026-12-19 as a hybrid, implemented in
+[#1001](https://github.com/stokaro/hiewbie/issues/1001). In Hex, press Ctrl+F3,
+type `4C` and Enter, then a replacement and Enter. HIEW closes the window,
+marks the first byte of the first match and asks in a `Replace` window
+(11,17 44×3) for Y, N or A. Y replaces that match and moves to the next one,
+N skips it, A replaces the rest, and Esc stops with `Aborted by hacker`; a
+finished run reports `Total replaces: N`. HIEW overwrites only as many bytes
+as the replacement has, so the file length does not change. The captures do
+not show whether HIEW writes at each Y or when the file is left. Until #1001
+lands, hiewbie scans the current file and opens Review replacements (76×15)
+with every match; Space excludes a match, and F9 then Enter writes the
+included matches with a recovery copy, replacing each whole match, so a
+shorter or longer replacement changes the file length. The decision: Ctrl+F3
+follows HIEW's questions and in-place overwrite, and Review replacements moves
+to its own key, which the owner sees in a side-by-side before it merges.
 
 ## NES-01
 

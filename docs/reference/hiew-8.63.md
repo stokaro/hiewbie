@@ -519,6 +519,39 @@ HIEW's byte query stopped at `F0h`. Hiewbie's instruction search selected
 use the stored bytes. Native macOS PTY verified the same instruction search
 and preserved the source bytes and modification time.
 
+#### Replace window
+
+A registered HIEW 8.63 capture for [#920](https://github.com/stokaro/hiewbie/issues/920)
+used the generated 32-line text file in Hex, Decode and Text at 80×25 and
+100×35. Ctrl+F3 opened the Search window with a replacement part: a 74×11
+surface whose double frame is at row 8, column 5 (70×9) at 80×25 and row 13,
+column 15 at 100×35. The title is the Search title. Rows hold the ASCII field
+(20 cells), the Hex field (60 cells, up to the right frame), a `Replace`
+separator, and the same two fields again. Only the field with the caret is
+3Fh; the rest of the surface is 70h, the close glyph 78h and the shadow 03h.
+The footer is the Search footer. The first frame after the injected Ctrl+F3
+showed the held-Ctrl layer, and the plain footer followed with the next key
+record. The caret starts in the Hex field in Hex and Decode and in the ASCII
+field with `noCase` in Text, after the last query.
+
+Tab, Up and Down switched between ASCII and Hex in the active part only.
+Enter with a pattern moved the caret to the same field of the replacement
+part, and the search part could not be reached again. Enter with an empty
+search part closed the window, and Enter with an empty replacement did
+nothing. Esc closed the window from either part. F1 opened the `[FindEdit]`
+Help of Search. F7 opened the assembler at the same place for both parts
+(surface row 14 at 80×25, 19 at 100×35) and appended `90` for `nop` to the
+part with the caret.
+
+The second Enter closed the window, highlighted the first match and opened a
+`Replace` question (11,17 44×3) for Y, N or A. Y wrote the match to the file
+at once and moved to the next match, N skipped it and A replaced the rest
+without asking; Esc showed `Aborted by hacker`. A final window reported the
+number of replacements. A replacement overwrote only its own length:
+replacing `4C 69` with `41` changed one byte and the file length stayed the
+same. Hiewbie keeps its review for this step; see
+[FK-52](../ux-deviations.md#fk-52).
+
 ### Search progress, mode chooser, and cursor
 
 On an 80×25 Windows console, a forward search for hex `FF` in a generated
@@ -2455,7 +2488,7 @@ links identify the work that owns each command or remaining gap.
 | Search direction and different byte | 249, 257 | — | H07, H08 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#213](https://github.com/stokaro/hiewbie/issues/213) | Direct reverses the search direction. Other searches for a byte differing from the cursor byte. |
 | Text and binary display tables | 250, 363 | 719 | H25 | [#169](https://github.com/stokaro/hiewbie/issues/169), [#213](https://github.com/stokaro/hiewbie/issues/213) | Native Text, Hex, and Decode route Table through the active functions. Binary edits offer single-byte mappings. [Binary table observations](#binary-table-observations) record the display and write differences. |
 | Block import and text export | 253, 320 | 807 | H13 | [#43](https://github.com/stokaro/hiewbie/issues/43), [#212](https://github.com/stokaro/hiewbie/issues/212) | GetBlk stages bytes from a reviewed file. PrtBlk exports a text dump through the native destination prompt. |
-| Reviewed replacement | 254 | 731 | H08, H10 | [#53](https://github.com/stokaro/hiewbie/issues/53), [#212](https://github.com/stokaro/hiewbie/issues/212) | Ctrl+F3 opens Replac. Its Help uses the active binding and the workflow reviews changes before writing. |
+| Reviewed replacement | 254 | 731 | H08, H10 | [#53](https://github.com/stokaro/hiewbie/issues/53), [#212](https://github.com/stokaro/hiewbie/issues/212), [#920](https://github.com/stokaro/hiewbie/issues/920) | Ctrl+F3 opens the Search window with a replacement part, as [observed](#replace-window). The workflow after the second Enter reviews changes before writing ([FK-52](../ux-deviations.md#fk-52)). |
 | Session state | 259 | 736 | H24 | [#34](https://github.com/stokaro/hiewbie/issues/34), [#216](https://github.com/stokaro/hiewbie/issues/216) | SavSta stores staged annotations and configured session positions. Persistence follows the user's settings. |
 | Argument navigation | 263, 268 | 740, 745 | H15 | [#213](https://github.com/stokaro/hiewbie/issues/213) | Ctrl+F11 and Ctrl+F12 use command-line order. The same actions are available from the modifier menu and Help. |
 | Data and code references | 290, 417, 435, 445 | — | H18, H19 | [#75](https://github.com/stokaro/hiewbie/issues/75), [#210](https://github.com/stokaro/hiewbie/issues/210) | Refer inspects bounded references, Alt+F9 (1byte or Comand) changes the scan stride, and NextRf continues the scan. Availability follows the file, mode, and scan state. |
