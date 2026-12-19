@@ -8,6 +8,7 @@ use ratatui::widgets::Paragraph;
 use time::OffsetDateTime;
 
 use super::escaped_text;
+use super::header_cells::{Cell, INVALID, cell};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_with_dimmed_shadow};
 
 // HIEW 8.63 draws the summary as a 70-cell frame in a 74-cell panel with a dimmed shadow.
@@ -23,11 +24,19 @@ pub(super) fn is_pe(image: &Executable) -> bool {
 }
 
 pub(super) fn header_address(image: &Executable) -> Option<u64> {
-    image
-        .fields
-        .iter()
-        .find(|field| field.name == "DOS.e_lfanew")
-        .map(|field| field.value)
+    cell(image, "DOS.e_lfanew")?.value()
+}
+
+/// Whether the COFF and optional header flags that F2 lists are all stored
+/// and valid.
+pub(super) fn has_header_flags(image: &Executable) -> bool {
+    [
+        "COFF.Characteristics",
+        "Optional.DllCharacteristics",
+        "Optional.LoaderFlags",
+    ]
+    .into_iter()
+    .all(|name| cell(image, name).is_some_and(|value| value.value().is_some()))
 }
 
 /// The COFF machine names of HIEW 8.63 in the order of its machine list.
@@ -99,69 +108,91 @@ fn known_name(names: &[(u16, &str)], value: u64) -> String {
         .map_or_else(|| format!("({value})"), |(_, name)| (*name).to_owned())
 }
 
-fn summary_rows(image: &Executable, utc: bool) -> Vec<[(&'static str, String); 2]> {
-    let fields = image
-        .fields
-        .iter()
-        .take_while(|field| !field.name.starts_with("Section["));
-    let value = |name| {
-        fields
-            .clone()
-            .find(|field| field.name == name)
-            .map_or(0, |field| field.value)
-    };
-    let hex = |name, width| format!("{:0width$X}", value(name));
-    let decimal = |name| value(name).to_string();
-    let version = |major, minor| format!("{}.{:02}", value(major), value(minor));
-    let pointer = |name| {
+/// One half of a summary row: label, value and whether the value fails its
+/// check (UX register HDR-05).
+type SummaryCell = (&'static str, String, bool);
+
+fn summary_rows(image: &Executable, utc: bool) -> Vec<[SummaryCell; 2]> {
+    // A checked image lacks no summary field; a tolerant reading shows `??`
+    // for the bytes that the file does not store.
+    let value = |name| cell(image, name).unwrap_or_default();
+    let show = |name, text: &dyn Fn(u64) -> String, width| {
         let value = value(name);
-        if image.format == BinaryFormat::Pe64 {
-            format!("{:08X}`{:08X}", value >> 32, value as u32)
-        } else {
-            format!("{value:08X}")
+        let invalid = value.is_invalid();
+        let text = match &value {
+            Cell::Value(raw) | Cell::Invalid(raw) => text(*raw),
+            Cell::Missing(_) => value.hex(width),
+        };
+        (text, invalid)
+    };
+    let hex = |name, width| show(name, &|raw| format!("{raw:0width$X}"), width);
+    let decimal = |name| show(name, &|raw| raw.to_string(), 2);
+    let version = |major, minor| {
+        let (major, bad_major) = show(major, &|raw| raw.to_string(), 2);
+        let (minor, bad_minor) = show(minor, &|raw| format!("{raw:02}"), 2);
+        (format!("{major}.{minor}"), bad_major || bad_minor)
+    };
+    let wide = image.format == BinaryFormat::Pe64;
+    let pointer = |name| {
+        let (mut text, invalid) = show(
+            name,
+            &|raw| {
+                if wide {
+                    format!("{:08X}`{:08X}", raw >> 32, raw as u32)
+                } else {
+                    format!("{raw:08X}")
+                }
+            },
+            if wide { 16 } else { 8 },
+        );
+        if wide && text.len() == 16 {
+            text.insert(8, '`');
         }
+        (text, invalid)
     };
-    let machine = machine_name(value("COFF.Machine"));
-    let subsystem = subsystem_name(value("Optional.Subsystem"));
+    let cell_of = |label, (text, invalid): (String, bool)| (label, text, invalid);
+    let named = |name, names: fn(u64) -> String| show(name, &names, 4);
+    let both = |(left, bad_left): (String, bool), (right, bad_right): (String, bool), close| {
+        (format!("{left}{close}{right}"), bad_left || bad_right)
+    };
     // PE32 shows each reserve and commit pair on one row; PE32+ splits them.
-    let reserve_commit = |reserve, commit| format!("{}/{}", hex(reserve, 8), hex(commit, 8));
+    let reserve_commit = |reserve, commit| both(hex(reserve, 8), hex(commit, 8), "/");
     let base_of_data = if image.format == BinaryFormat::Pe32 {
-        ("Base of data", hex("Optional.BaseOfData", 8))
+        cell_of("Base of data", hex("Optional.BaseOfData", 8))
     } else {
-        ("", String::new())
+        ("", String::new(), false)
     };
+    let symbols = {
+        let (text, invalid) = both(
+            hex("COFF.PointerToSymbolTable", 8),
+            hex("COFF.NumberOfSymbols", 8),
+            "[",
+        );
+        (format!("{text}]"), invalid)
+    };
+    let stamp = show("COFF.TimeDateStamp", &|raw| timestamp(raw, utc), 8);
     let mut rows = vec![
         [
-            ("Count of sections", decimal("COFF.NumberOfSections")),
-            ("Machine", machine),
+            cell_of("Count of sections", decimal("COFF.NumberOfSections")),
+            cell_of("Machine", named("COFF.Machine", machine_name)),
         ],
         [
-            (
-                "Symbol table",
-                format!(
-                    "{}[{}]",
-                    hex("COFF.PointerToSymbolTable", 8),
-                    hex("COFF.NumberOfSymbols", 8)
-                ),
-            ),
-            (
-                if utc { "UTC" } else { "" },
-                timestamp(value("COFF.TimeDateStamp"), utc),
-            ),
+            cell_of("Symbol table", symbols),
+            cell_of(if utc { "UTC" } else { "" }, stamp),
         ],
         [
-            (
+            cell_of(
                 "Size of optional header",
                 hex("COFF.SizeOfOptionalHeader", 4),
             ),
-            ("Magic optional header", hex("Optional.Magic", 4)),
+            cell_of("Magic optional header", hex("Optional.Magic", 4)),
         ],
         [
-            (
+            cell_of(
                 "Linker version",
                 version("Optional.MajorLinkerVersion", "Optional.MinorLinkerVersion"),
             ),
-            (
+            cell_of(
                 "OS version",
                 version(
                     "Optional.MajorOperatingSystemVersion",
@@ -170,11 +201,11 @@ fn summary_rows(image: &Executable, utc: bool) -> Vec<[(&'static str, String); 2
             ),
         ],
         [
-            (
+            cell_of(
                 "Image version",
                 version("Optional.MajorImageVersion", "Optional.MinorImageVersion"),
             ),
-            (
+            cell_of(
                 "Subsystem version",
                 version(
                     "Optional.MajorSubsystemVersion",
@@ -183,62 +214,62 @@ fn summary_rows(image: &Executable, utc: bool) -> Vec<[(&'static str, String); 2
             ),
         ],
         [
-            ("Entry point", hex("Optional.AddressOfEntryPoint", 8)),
-            ("Size of code", hex("Optional.SizeOfCode", 8)),
+            cell_of("Entry point", hex("Optional.AddressOfEntryPoint", 8)),
+            cell_of("Size of code", hex("Optional.SizeOfCode", 8)),
         ],
         [
-            (
+            cell_of(
                 "Size of init data",
                 hex("Optional.SizeOfInitializedData", 8),
             ),
-            (
+            cell_of(
                 "Size of uninit data",
                 hex("Optional.SizeOfUninitializedData", 8),
             ),
         ],
         [
-            ("Size of image", hex("Optional.SizeOfImage", 8)),
-            ("Size of header", hex("Optional.SizeOfHeaders", 8)),
+            cell_of("Size of image", hex("Optional.SizeOfImage", 8)),
+            cell_of("Size of header", hex("Optional.SizeOfHeaders", 8)),
         ],
         [
-            ("Base of code", hex("Optional.BaseOfCode", 8)),
+            cell_of("Base of code", hex("Optional.BaseOfCode", 8)),
             base_of_data,
         ],
         [
-            ("Image base", pointer("Optional.ImageBase")),
-            ("Subsystem", subsystem),
+            cell_of("Image base", pointer("Optional.ImageBase")),
+            cell_of("Subsystem", named("Optional.Subsystem", subsystem_name)),
         ],
         [
-            ("Section alignment", hex("Optional.SectionAlignment", 8)),
-            ("File alignment", hex("Optional.FileAlignment", 8)),
+            cell_of("Section alignment", hex("Optional.SectionAlignment", 8)),
+            cell_of("File alignment", hex("Optional.FileAlignment", 8)),
         ],
     ];
-    if image.format == BinaryFormat::Pe64 {
+    if wide {
         rows.extend([
             [
-                ("Stack", pointer("Optional.SizeOfStackReserve")),
-                ("Heap", pointer("Optional.SizeOfHeapReserve")),
+                cell_of("Stack", pointer("Optional.SizeOfStackReserve")),
+                cell_of("Heap", pointer("Optional.SizeOfHeapReserve")),
             ],
             [
-                ("Stack commit", pointer("Optional.SizeOfStackCommit")),
-                ("Heap commit", pointer("Optional.SizeOfHeapCommit")),
+                cell_of("Stack commit", pointer("Optional.SizeOfStackCommit")),
+                cell_of("Heap commit", pointer("Optional.SizeOfHeapCommit")),
             ],
         ]);
     } else {
         rows.push([
-            (
+            cell_of(
                 "Stack",
                 reserve_commit("Optional.SizeOfStackReserve", "Optional.SizeOfStackCommit"),
             ),
-            (
+            cell_of(
                 "Heap",
                 reserve_commit("Optional.SizeOfHeapReserve", "Optional.SizeOfHeapCommit"),
             ),
         ]);
     }
     rows.push([
-        ("Checksum", hex("Optional.CheckSum", 8)),
-        ("Number of dirs", decimal("Optional.NumberOfRvaAndSizes")),
+        cell_of("Checksum", hex("Optional.CheckSum", 8)),
+        cell_of("Number of dirs", decimal("Optional.NumberOfRvaAndSizes")),
     ]);
     rows
 }
@@ -256,11 +287,24 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
         PANEL,
     );
     if body.width >= 1 + LEFT_WIDTH + 3 + RIGHT_WIDTH {
-        for (index, [(left, left_value), (right, right_value)]) in
-            rows.into_iter().take(usize::from(body.height)).enumerate()
+        for (
+            index,
+            [
+                (left, left_value, left_bad),
+                (right, right_value, right_bad),
+            ],
+        ) in rows.into_iter().take(usize::from(body.height)).enumerate()
         {
             let y = body.y + index as u16;
-            summary_column(frame, body.x + 1, y, LEFT_WIDTH, left, &left_value);
+            summary_column(
+                frame,
+                body.x + 1,
+                y,
+                LEFT_WIDTH,
+                left,
+                &left_value,
+                left_bad,
+            );
             frame.render_widget(
                 Paragraph::new("│").style(PANEL),
                 Rect::new(body.x + LEFT_WIDTH + 2, y, 1, 1),
@@ -272,6 +316,7 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
                 RIGHT_WIDTH,
                 right,
                 &right_value,
+                right_bad,
             );
         }
         if let Some(overlay) = overlay
@@ -286,12 +331,14 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
         let rows = rows
             .into_iter()
             .flatten()
-            .filter(|(label, value)| !label.is_empty() || !value.is_empty());
+            .filter(|(label, value, _)| !label.is_empty() || !value.is_empty());
         let lines: Vec<_> = rows
-            .map(|(label, value)| (label.to_owned(), value))
-            .chain(overlay.map(|row| (String::new(), row)))
+            .map(|(label, value, invalid)| (label.to_owned(), value, invalid))
+            .chain(overlay.map(|row| (String::new(), row, false)))
             .collect();
-        for (index, (label, value)) in lines.iter().take(usize::from(body.height)).enumerate() {
+        for (index, (label, value, invalid)) in
+            lines.iter().take(usize::from(body.height)).enumerate()
+        {
             summary_column(
                 frame,
                 body.x,
@@ -299,6 +346,7 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
                 body.width,
                 label,
                 value,
+                *invalid,
             );
         }
     }
@@ -351,15 +399,24 @@ fn overlay_size(len: u64) -> String {
     format!("{},{thousandths:03} {unit}", len / scale)
 }
 
-fn summary_column(frame: &mut Frame<'_>, x: u16, y: u16, width: u16, label: &str, value: &str) {
-    let value_width = (value.len() as u16).min(width);
+fn summary_column(
+    frame: &mut Frame<'_>,
+    x: u16,
+    y: u16,
+    width: u16,
+    label: &str,
+    value: &str,
+    invalid: bool,
+) {
+    let value_style = if invalid { PANEL.fg(INVALID) } else { PANEL };
+    let value_width = (value.chars().count() as u16).min(width);
     let label_width = width.saturating_sub(value_width + 1);
     frame.render_widget(
         Paragraph::new(label).style(PANEL),
         Rect::new(x, y, label_width, 1),
     );
     frame.render_widget(
-        Paragraph::new(value).right_aligned().style(PANEL),
+        Paragraph::new(value).right_aligned().style(value_style),
         Rect::new(x + width - value_width, y, value_width, 1),
     );
 }
@@ -472,6 +529,45 @@ pub(super) fn render_sections(
         for (row, index) in (start..count).take(visible).enumerate() {
             frame.render_widget(
                 Paragraph::new(text(index).unwrap_or_default()).style(style(index)),
+                Rect::new(body.x, body.y + row as u16, body.width, 1),
+            );
+        }
+        return;
+    }
+    // A tolerant reading lists the stored headers with `??` and failing
+    // values in their color, and maps none of them (HDR-05).
+    if image.inspection.is_some() {
+        let rows = super::te_header::sections(image);
+        for (row, (index, section)) in rows
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(visible)
+            .enumerate()
+        {
+            let style = style(index);
+            let name = escaped_text(&section.name);
+            let mut spans = vec![ratatui::text::Span::raw(format!(
+                "{:>5} {name:<8.8}",
+                index + 1
+            ))];
+            for value in [
+                &section.virtual_size,
+                &section.rva,
+                &section.raw_size,
+                &section.pointer,
+                &section.flags,
+            ] {
+                spans.push(ratatui::text::Span::raw(" "));
+                let text = value.hex(8);
+                spans.push(if value.is_invalid() {
+                    ratatui::text::Span::styled(text, style.fg(INVALID))
+                } else {
+                    ratatui::text::Span::raw(text)
+                });
+            }
+            frame.render_widget(
+                Paragraph::new(ratatui::text::Line::from(spans)).style(style),
                 Rect::new(body.x, body.y + row as u16, body.width, 1),
             );
         }

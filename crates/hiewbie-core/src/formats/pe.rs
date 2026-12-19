@@ -1,7 +1,8 @@
 use super::{
-    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, ImageSignature,
-    MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Machine, Reader, Region, Rva, StructureKind,
-    StructureRecord, StructureStatus, VirtualAddress, image, name, u16_at, u32_at, u64_at,
+    AddressError, BinaryFormat, Endian, Executable, FileRange, FormatError, HeaderInspection,
+    ImageSignature, InspectedField, MAX_FORMAT_ENTRIES, MAX_FORMAT_RECORDS, Machine, Reader,
+    Region, Rva, StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name,
+    u16_at, u32_at, u64_at,
 };
 use crate::{ByteSource, FileOffset};
 
@@ -827,4 +828,267 @@ pub(super) fn local_offset(
         return Err(AddressError::Ambiguous);
     }
     Ok(Some(target))
+}
+
+/// The PE signature and COFF file header: name, offset from the signature
+/// and length.
+const COFF_FIELDS: [(&str, u64, usize); 8] = [
+    ("PE.Signature", 0, 4),
+    ("COFF.Machine", 4, 2),
+    ("COFF.NumberOfSections", 6, 2),
+    ("COFF.TimeDateStamp", 8, 4),
+    ("COFF.PointerToSymbolTable", 12, 4),
+    ("COFF.NumberOfSymbols", 16, 4),
+    ("COFF.SizeOfOptionalHeader", 20, 2),
+    ("COFF.Characteristics", 22, 2),
+];
+
+/// The optional header fields that the PE window shows, for PE32 or PE32+.
+fn optional_fields(wide: bool) -> Vec<(&'static str, u64, usize)> {
+    let width = if wide { 8 } else { 4 };
+    let mut fields = vec![
+        ("Magic", 0, 2),
+        ("MajorLinkerVersion", 2, 1),
+        ("MinorLinkerVersion", 3, 1),
+        ("SizeOfCode", 4, 4),
+        ("SizeOfInitializedData", 8, 4),
+        ("SizeOfUninitializedData", 12, 4),
+        ("AddressOfEntryPoint", 16, 4),
+        ("BaseOfCode", 20, 4),
+    ];
+    if wide {
+        fields.push(("ImageBase", 24, 8));
+    } else {
+        fields.extend([("BaseOfData", 24, 4), ("ImageBase", 28, 4)]);
+    }
+    fields.extend([
+        ("SectionAlignment", 32, 4),
+        ("FileAlignment", 36, 4),
+        ("MajorOperatingSystemVersion", 40, 2),
+        ("MinorOperatingSystemVersion", 42, 2),
+        ("MajorImageVersion", 44, 2),
+        ("MinorImageVersion", 46, 2),
+        ("MajorSubsystemVersion", 48, 2),
+        ("MinorSubsystemVersion", 50, 2),
+        ("Win32VersionValue", 52, 4),
+        ("SizeOfImage", 56, 4),
+        ("SizeOfHeaders", 60, 4),
+        ("CheckSum", 64, 4),
+        ("Subsystem", 68, 2),
+        ("DllCharacteristics", 70, 2),
+    ]);
+    for (index, name) in [
+        "SizeOfStackReserve",
+        "SizeOfStackCommit",
+        "SizeOfHeapReserve",
+        "SizeOfHeapCommit",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        fields.push((name, 72 + index as u64 * width, width as usize));
+    }
+    fields.extend([
+        ("LoaderFlags", 72 + 4 * width, 4),
+        ("NumberOfRvaAndSizes", 76 + 4 * width, 4),
+    ]);
+    fields
+}
+
+/// The PE signature offset that `e_lfanew` names, when the file stores the
+/// whole signature there (UX register HDR-05).
+pub(super) fn signature_offset<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+) -> Result<Option<u64>, FormatError> {
+    if reader.slice.len < 64 {
+        return Ok(None);
+    }
+    let offset = u64::from(u32_at(&reader.read::<4>(60)?, 0, Endian::Little));
+    let stored = reader
+        .slice
+        .len
+        .checked_sub(offset)
+        .is_some_and(|rest| rest >= 4);
+    Ok((stored && reader.read::<4>(offset)? == *b"PE\0\0").then_some(offset))
+}
+
+/// Read the PE headers and section table that the file stores, after strict
+/// parsing refused the image with `problem` (UX register HDR-05). Each stored
+/// value is checked on its own; bytes past the end of the file stay unknown.
+pub(super) fn inspect<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+    pe: u64,
+    problem: &str,
+) -> Result<Executable, FormatError> {
+    const LIMIT: u64 = 1 << 32;
+    let stored = reader.slice.len;
+    let mut inspection = HeaderInspection::new(problem);
+    let lfanew = reader.stored(60, 4)?;
+    inspection.add("DOS.", 60, &lfanew, &[("e_lfanew", 0, 4)]);
+    let coff = reader.stored(pe, 24)?;
+    inspection.add("", pe, &coff, &COFF_FIELDS);
+    let optional = pe + 24;
+    let magic = reader.stored(optional, 2)?;
+    let magic = match (magic[0], magic[1]) {
+        (Some(low), Some(high)) => Some(u16::from_le_bytes([low, high])),
+        _ => None,
+    };
+    let wide = magic == Some(0x20b);
+    let layout = optional_fields(wide);
+    let minimum = if wide { 112 } else { 96 };
+    let bytes = reader.stored(optional, minimum)?;
+    inspection.add("Optional.", optional, &bytes, &layout);
+
+    if magic.is_some_and(|magic| !matches!(magic, 0x10b | 0x20b)) {
+        inspection.reject("Optional.Magic", "is neither PE32 nor PE32+");
+    }
+    let raw_machine = inspection.valid("COFF.Machine");
+    let machine_wide = match raw_machine {
+        Some(0x8664 | 0xaa64) => Some(true),
+        Some(0x14c | 0x1c0 | 0x1c2 | 0x1c4) => Some(false),
+        _ => None,
+    };
+    if magic.is_some_and(|magic| matches!(magic, 0x10b | 0x20b))
+        && machine_wide.is_some_and(|machine_wide| machine_wide != wide)
+    {
+        inspection.reject("Optional.Magic", "disagrees with the machine");
+    }
+    let declared = inspection
+        .field("COFF.SizeOfOptionalHeader")
+        .and_then(InspectedField::value);
+    if let Some(declared) = declared {
+        if declared < minimum as u64 {
+            inspection.reject(
+                "COFF.SizeOfOptionalHeader",
+                "is smaller than the optional header",
+            );
+        }
+        for &(label, offset, len) in &layout {
+            if offset + len as u64 > declared {
+                inspection.reject(
+                    &format!("Optional.{label}"),
+                    "is outside the declared optional header",
+                );
+            }
+        }
+    }
+    let count = inspection.valid("COFF.NumberOfSections").unwrap_or(0);
+    let limit = MAX_FORMAT_ENTRIES as u64 - 1;
+    if count > limit {
+        inspection.reject("COFF.NumberOfSections", "exceeds the section limit");
+    }
+    let table = declared.map(|declared| optional + declared);
+    let image_size = inspection.valid("Optional.SizeOfImage");
+    let headers = inspection.valid("Optional.SizeOfHeaders");
+    if let (Some(headers), Some(table)) = (headers, table)
+        && (headers < table + count.min(limit) * SECTION_HEADER_SIZE
+            || image_size.is_some_and(|size| headers > size))
+    {
+        inspection.reject(
+            "Optional.SizeOfHeaders",
+            "does not contain the headers or exceeds the image size",
+        );
+    }
+    if let (Some(base), Some(size)) = (inspection.valid("Optional.ImageBase"), image_size)
+        && base
+            .checked_add(size)
+            .is_none_or(|end| !wide && end > LIMIT)
+    {
+        // The strict parser names the image base for this range.
+        inspection.reject(
+            "Optional.ImageBase",
+            "the image range exceeds the address space",
+        );
+    }
+    let entry = inspection.valid("Optional.AddressOfEntryPoint");
+    if let (Some(entry), Some(size)) = (entry, image_size)
+        && entry != 0
+        && entry >= size
+    {
+        inspection.reject("Optional.AddressOfEntryPoint", "exceeds the image");
+    }
+
+    let mut mapped = Vec::new();
+    if let Some(table) = table {
+        for index in 0..count.min(limit) {
+            let at = table + index * SECTION_HEADER_SIZE;
+            let bytes = reader.stored(at, SECTION_HEADER_SIZE as usize)?;
+            let prefix = format!("Section[{index}].");
+            inspection.add(&prefix, at, &bytes, &super::inspection::SECTION_FIELDS);
+            let name = |label: &str| format!("{prefix}{label}");
+            let value = |inspection: &HeaderInspection, label: &str| inspection.valid(&name(label));
+            if let (Some(rva), Some(size)) = (
+                value(&inspection, "VirtualAddress"),
+                value(&inspection, "VirtualSize"),
+            ) && (rva.saturating_add(size) > LIMIT
+                || image_size.is_some_and(|image| rva.saturating_add(size) > image))
+            {
+                inspection.reject(&name("VirtualSize"), "exceeds the declared image size");
+            }
+            let (Some(raw), Some(pointer)) = (
+                value(&inspection, "SizeOfRawData"),
+                value(&inspection, "PointerToRawData"),
+            ) else {
+                continue;
+            };
+            if raw == 0 {
+                continue;
+            }
+            if pointer.saturating_add(raw) > LIMIT {
+                inspection.reject(&name("SizeOfRawData"), "the extent exceeds 32 bits");
+            } else if pointer >= stored {
+                inspection.reject(&name("PointerToRawData"), "is past the end of the file");
+            } else if pointer + raw > stored {
+                inspection.reject(&name("SizeOfRawData"), "ends past the end of the file");
+            } else if let (Some(rva), Some(size)) = (
+                value(&inspection, "VirtualAddress"),
+                value(&inspection, "VirtualSize"),
+            ) {
+                mapped.push((rva, raw.min(if size == 0 { raw } else { size }), pointer));
+            }
+        }
+    }
+    inspection.entry_problem = match entry {
+        Some(0) => Some("The image declares no entry point"),
+        None => Some("The entry point is not stored or not valid"),
+        Some(entry) => {
+            let in_headers = headers
+                .filter(|headers| entry < *headers && entry < stored)
+                .map(|_| entry);
+            let in_section = mapped.iter().find_map(|&(rva, len, pointer)| {
+                entry
+                    .checked_sub(rva)
+                    .filter(|delta| *delta < len)
+                    .map(|delta| pointer + delta)
+            });
+            match in_headers.or(in_section) {
+                Some(offset) => {
+                    inspection.entry = Some(FileOffset::new(offset));
+                    None
+                }
+                None => Some("The entry point is in no section that the file stores"),
+            }
+        }
+    };
+    let machine = match raw_machine {
+        Some(0x14c) => Machine::X86,
+        Some(0x8664) => Machine::X86_64,
+        Some(0x1c0) => Machine::Arm,
+        Some(0x1c2 | 0x1c4) => Machine::Thumb,
+        Some(0xaa64) => Machine::Aarch64,
+        value => Machine::Other(value.map_or(0, |value| value as u32)),
+    };
+    let (format, bitness) = if wide {
+        (BinaryFormat::Pe64, 64)
+    } else {
+        (BinaryFormat::Pe32, 32)
+    };
+    let mut result = image(reader, generation, format, machine, Endian::Little, bitness);
+    // OldHdr reads the DOS stub, which `signature_offset` found stored.
+    let stub = reader.read::<28>(0)?;
+    let newer = reader.range(pe, 4)?.offset;
+    result.dos_stub = Some(super::DosStub::new(&stub, reader.slice.offset, newer));
+    result.inspection = Some(Box::new(inspection));
+    Ok(result)
 }
