@@ -281,6 +281,10 @@ works normally. Escape, Ctrl+C, key releases, mouse, focus, resize, and
 bracketed paste remain available. No global keyboard state is polled.
 `KbdFlush=Off` preserves typeahead and is recommended for keyboard replay.
 This provides buffered-key behavior with the terminal's own event granularity.
+Keys and bracketed paste typed while the editor finishes a save or prepares
+analysis, annotations, a file set or an extension run are replayed in arrival
+order when that work ends. That queue keeps 32 entries and 32 KiB of pasted
+text; a longer paste reaches its field as a rejection.
 
 ## Per-document state
 

@@ -12,6 +12,8 @@ use hiewbie::file::{
 use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ViewMode};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
+use super::field::COMMAND_ARGUMENT_LIMIT;
+use super::input::InputEvent;
 use super::modal_keys::{self, Binding, HELP_KEYS};
 use super::{
     FileAccess, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char,
@@ -502,9 +504,9 @@ impl Ui<FileSource> {
 /// failure, so no worker can outlive its session or adopt a different file.
 pub(super) fn commit_with_events<T: Send>(
     commit: impl FnOnce(&Publication) -> Result<T, SaveError> + Send,
-    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
     mut redraw: impl FnMut(PublicationPhase) -> io::Result<()>,
-    deferred_keys: &mut VecDeque<KeyEvent>,
+    deferred: &mut DeferredInputs,
     show_at: Option<Instant>,
 ) -> io::Result<Result<T, SaveError>> {
     let publication = Publication::default();
@@ -513,17 +515,15 @@ pub(super) fn commit_with_events<T: Send>(
         || commit(&publication),
         next_event,
         |event, active| {
-            let resized = matches!(event, Some(Event::Resize(_, _)));
-            if let Some(Event::Key(key)) = event
-                && key.kind != KeyEventKind::Release
-            {
-                if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+            let resized = matches!(event, Some(InputEvent::Terminal(Event::Resize(_, _))));
+            match event {
+                Some(InputEvent::Terminal(Event::Key(key))) if cancels_worker(key) => {
                     if active {
                         publication.cancel();
                     }
-                } else if deferred_keys.len() < FINISHING_INPUT_LIMIT {
-                    deferred_keys.push_back(key);
                 }
+                Some(event) => deferred.defer(event),
+                None => {}
             }
             let current = publication.phase();
             let ready = show_at.is_none_or(|deadline| active && Instant::now() >= deadline);
@@ -535,7 +535,7 @@ pub(super) fn commit_with_events<T: Send>(
         },
     );
     if !matches!(result, Ok(Ok(_))) {
-        deferred_keys.clear();
+        deferred.clear();
     }
     result
 }
@@ -576,11 +576,11 @@ pub(super) fn prepare_with_events<T: Send>(
 /// result, so callers can publish only a complete uncanceled value.
 pub(super) fn prepare_cancellable_with_events<T: Send, E: From<io::Error> + Send>(
     prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
-    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
     redraw: impl FnMut(bool) -> io::Result<()>,
-    deferred_keys: &mut VecDeque<KeyEvent>,
+    deferred: &mut DeferredInputs,
 ) -> io::Result<Option<Result<T, E>>> {
-    Ok(prepare_cancellable_with_cancel_event(prepare, next_event, redraw, deferred_keys)?.0)
+    Ok(prepare_cancellable_with_cancel_event(prepare, next_event, redraw, deferred)?.0)
 }
 
 type CancellablePreparation<T, E> = (Option<Result<T, E>>, Option<KeyEvent>);
@@ -589,9 +589,9 @@ type CancellablePreparation<T, E> = (Option<Result<T, E>>, Option<KeyEvent>);
 /// requested cancellation so the caller can honor its surrounding UI action.
 pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> + Send>(
     prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
-    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
+    next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
     mut redraw: impl FnMut(bool) -> io::Result<()>,
-    deferred_keys: &mut VecDeque<KeyEvent>,
+    deferred: &mut DeferredInputs,
 ) -> io::Result<CancellablePreparation<T, E>> {
     const FINISHING_CANCEL_GRACE: Duration = Duration::from_millis(40);
     let canceled = AtomicBool::new(false);
@@ -600,23 +600,15 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
         || prepare(&canceled),
         next_event,
         |event, _| {
-            let resized = matches!(event, Some(Event::Resize(_, _)));
-            let cancel = match &event {
-                Some(Event::Key(key))
-                    if key.kind != KeyEventKind::Release
-                        && (key.code == KeyCode::Esc || is_control_char(*key, 'c')) =>
-                {
-                    Some(*key)
+            let resized = matches!(event, Some(InputEvent::Terminal(Event::Resize(_, _))));
+            let cancel = match event {
+                Some(InputEvent::Terminal(Event::Key(key))) if cancels_worker(key) => Some(key),
+                Some(event) => {
+                    deferred.defer(event);
+                    None
                 }
-                _ => None,
+                None => None,
             };
-            if let Some(Event::Key(key)) = event
-                && key.kind != KeyEventKind::Release
-                && cancel.is_none()
-                && deferred_keys.len() < FINISHING_INPUT_LIMIT
-            {
-                deferred_keys.push_back(key);
-            }
             if let Some(key) = cancel {
                 canceled_by.get_or_insert(key);
                 canceled.store(true, Ordering::Release);
@@ -634,20 +626,111 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
     ))
 }
 
+/// Escape and Ctrl+C cancel a worker; deferred input never replays them.
+fn cancels_worker(key: KeyEvent) -> bool {
+    key.kind != KeyEventKind::Release && (key.code == KeyCode::Esc || is_control_char(key, 'c'))
+}
+
+/// The entries that deferred input keeps, and the events read after a worker
+/// ends before control returns to the editor.
 pub(super) const FINISHING_INPUT_LIMIT: usize = 32;
 
-pub(super) fn file_write_with_events<T: Send, E: From<io::Error> + Send>(
+/// The bytes of paste text that deferred input keeps. No field accepts a
+/// longer paste.
+pub(super) const DEFERRED_PASTE_LIMIT: usize = COMMAND_ARGUMENT_LIMIT;
+
+/// Input read while a worker owns the terminal.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum DeferredInput {
+    Key(KeyEvent),
+    Paste(String),
+    /// A paste refused before replay. The reason reaches the field that the
+    /// preceding keys open, as it would for a paste read at once.
+    PasteRejected(&'static str),
+}
+
+impl DeferredInput {
+    /// The event to replay, or the reason the paste was refused.
+    pub(super) fn into_event(self) -> Result<Event, &'static str> {
+        match self {
+            Self::Key(key) => Ok(Event::Key(key)),
+            Self::Paste(text) => Ok(Event::Paste(text)),
+            Self::PasteRejected(reason) => Err(reason),
+        }
+    }
+}
+
+/// Keys and pastes read while a worker owns the terminal, replayed in the
+/// order they arrived once the editor reads input again. The queue keeps at
+/// most [`FINISHING_INPUT_LIMIT`] entries and [`DEFERRED_PASTE_LIMIT`] bytes
+/// of paste text.
+#[derive(Debug, Default)]
+pub(super) struct DeferredInputs {
+    entries: VecDeque<DeferredInput>,
+    paste_bytes: usize,
+}
+
+impl DeferredInputs {
+    pub(super) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.entries.clear();
+        self.paste_bytes = 0;
+    }
+
+    pub(super) fn pop_front(&mut self) -> Option<DeferredInput> {
+        let input = self.entries.pop_front()?;
+        if let DeferredInput::Paste(text) = &input {
+            self.paste_bytes = self.paste_bytes.saturating_sub(text.len());
+        }
+        Some(input)
+    }
+
+    /// Keep a key press or a paste. Input past the entry limit is dropped. A
+    /// paste past the byte limit keeps only a rejection, so the editor still
+    /// reports it.
+    pub(super) fn defer(&mut self, event: InputEvent) {
+        if self.entries.len() >= FINISHING_INPUT_LIMIT {
+            return;
+        }
+        let input = match event {
+            InputEvent::Terminal(Event::Key(key)) if key.kind != KeyEventKind::Release => {
+                DeferredInput::Key(key)
+            }
+            InputEvent::Terminal(Event::Paste(text)) => {
+                match self.paste_bytes.checked_add(text.len()) {
+                    Some(total) if total <= DEFERRED_PASTE_LIMIT => {
+                        self.paste_bytes = total;
+                        DeferredInput::Paste(text)
+                    }
+                    _ if text.len() > DEFERRED_PASTE_LIMIT => {
+                        DeferredInput::PasteRejected("Paste exceeds the field limit")
+                    }
+                    _ => DeferredInput::PasteRejected("Paste exceeds the typeahead limit"),
+                }
+            }
+            #[cfg(windows)]
+            InputEvent::PasteRejected(reason) => DeferredInput::PasteRejected(reason),
+            _ => return,
+        };
+        self.entries.push_back(input);
+    }
+}
+
+pub(super) fn file_write_with_events<T: Send, E: From<io::Error> + Send, V>(
     write: impl FnOnce() -> Result<T, E> + Send,
-    next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    update: impl FnMut(Option<Event>, bool) -> io::Result<()>,
+    next_event: impl FnMut(Duration) -> io::Result<Option<V>>,
+    update: impl FnMut(Option<V>, bool) -> io::Result<()>,
 ) -> io::Result<Result<T, E>> {
     file_write_with_events_inner(write, next_event, update, Duration::ZERO)
 }
 
-fn file_write_with_events_inner<T: Send, E: From<io::Error> + Send>(
+fn file_write_with_events_inner<T: Send, E: From<io::Error> + Send, V>(
     write: impl FnOnce() -> Result<T, E> + Send,
-    mut next_event: impl FnMut(Duration) -> io::Result<Option<Event>>,
-    mut update: impl FnMut(Option<Event>, bool) -> io::Result<()>,
+    mut next_event: impl FnMut(Duration) -> io::Result<Option<V>>,
+    mut update: impl FnMut(Option<V>, bool) -> io::Result<()>,
     finishing_grace: Duration,
 ) -> io::Result<Result<T, E>> {
     const CHECK_INTERVAL: Duration = Duration::from_millis(16);
@@ -689,4 +772,193 @@ fn file_write_with_events_inner<T: Send, E: From<io::Error> + Send>(
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    fn key(ch: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)
+    }
+
+    fn entries(deferred: &mut DeferredInputs) -> Vec<DeferredInput> {
+        std::iter::from_fn(|| deferred.pop_front()).collect()
+    }
+
+    /// A paste typed ahead of a worker keeps its place among the keys (#1031).
+    #[test]
+    fn preparation_defers_a_paste_in_order_with_keys() {
+        let (release, blocked) = mpsc::channel();
+        let mut release = Some(release);
+        let mut events = [
+            Event::Key(key('a')),
+            Event::Paste("pasted".into()),
+            Event::Key(KeyEvent::new_with_kind(
+                KeyCode::Char('a'),
+                KeyModifiers::NONE,
+                KeyEventKind::Release,
+            )),
+            Event::Key(key('b')),
+        ]
+        .into_iter();
+        let mut deferred = DeferredInputs::default();
+        let result = prepare_cancellable_with_events(
+            move |_| -> io::Result<u8> {
+                blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+                Ok(7)
+            },
+            |timeout| {
+                if let Some(event) = events.next() {
+                    return Ok(Some(InputEvent::Terminal(event)));
+                }
+                if let Some(release) = release.take() {
+                    release.send(()).unwrap();
+                }
+                thread::sleep(timeout);
+                Ok(None)
+            },
+            |_| Ok(()),
+            &mut deferred,
+        )
+        .unwrap();
+        assert!(matches!(result, Some(Ok(7))));
+        assert_eq!(
+            entries(&mut deferred),
+            [
+                DeferredInput::Key(key('a')),
+                DeferredInput::Paste("pasted".into()),
+                DeferredInput::Key(key('b')),
+            ]
+        );
+    }
+
+    #[test]
+    fn commit_defers_a_paste_in_order_with_keys() {
+        let (release, blocked) = mpsc::channel();
+        let mut release = Some(release);
+        let mut events = [
+            Event::Key(key('a')),
+            Event::Paste("pasted".into()),
+            Event::Key(key('b')),
+        ]
+        .into_iter();
+        let mut deferred = DeferredInputs::default();
+        let result = commit_with_events(
+            move |_| {
+                blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+                Ok(())
+            },
+            |timeout| {
+                if let Some(event) = events.next() {
+                    return Ok(Some(InputEvent::Terminal(event)));
+                }
+                if let Some(release) = release.take() {
+                    release.send(()).unwrap();
+                }
+                thread::sleep(timeout);
+                Ok(None)
+            },
+            |_| Ok(()),
+            &mut deferred,
+            None,
+        )
+        .unwrap();
+        assert!(result.is_ok());
+        assert_eq!(
+            entries(&mut deferred),
+            [
+                DeferredInput::Key(key('a')),
+                DeferredInput::Paste("pasted".into()),
+                DeferredInput::Key(key('b')),
+            ]
+        );
+    }
+
+    #[test]
+    fn deferred_paste_text_is_bounded_and_refusals_keep_their_place() {
+        let mut deferred = DeferredInputs::default();
+        let half = DEFERRED_PASTE_LIMIT / 2;
+        deferred.defer(InputEvent::Terminal(Event::Paste("a".repeat(half))));
+        deferred.defer(InputEvent::Terminal(Event::Paste(
+            "b".repeat(DEFERRED_PASTE_LIMIT - half),
+        )));
+        deferred.defer(InputEvent::Terminal(Event::Paste("c".into())));
+        deferred.defer(InputEvent::Terminal(Event::Key(key('k'))));
+        deferred.defer(InputEvent::Terminal(Event::Paste(
+            "d".repeat(DEFERRED_PASTE_LIMIT + 1),
+        )));
+        assert_eq!(
+            entries(&mut deferred),
+            [
+                DeferredInput::Paste("a".repeat(half)),
+                DeferredInput::Paste("b".repeat(DEFERRED_PASTE_LIMIT - half)),
+                DeferredInput::PasteRejected("Paste exceeds the typeahead limit"),
+                DeferredInput::Key(key('k')),
+                DeferredInput::PasteRejected("Paste exceeds the field limit"),
+            ]
+        );
+        // Replayed text no longer counts against the limit.
+        deferred.defer(InputEvent::Terminal(Event::Paste(
+            "e".repeat(DEFERRED_PASTE_LIMIT),
+        )));
+        assert_eq!(
+            entries(&mut deferred),
+            [DeferredInput::Paste("e".repeat(DEFERRED_PASTE_LIMIT))]
+        );
+    }
+
+    #[test]
+    fn deferred_input_keeps_at_most_the_entry_limit() {
+        let mut deferred = DeferredInputs::default();
+        for _ in 0..FINISHING_INPUT_LIMIT {
+            deferred.defer(InputEvent::Terminal(Event::Key(key('k'))));
+        }
+        deferred.defer(InputEvent::Terminal(Event::Paste("late".into())));
+        deferred.defer(InputEvent::Terminal(Event::FocusLost));
+        let kept = entries(&mut deferred);
+        assert_eq!(kept.len(), FINISHING_INPUT_LIMIT);
+        assert!(
+            kept.iter()
+                .all(|entry| *entry == DeferredInput::Key(key('k')))
+        );
+        deferred.defer(InputEvent::Terminal(Event::Paste("later".into())));
+        assert_eq!(
+            entries(&mut deferred),
+            [DeferredInput::Paste("later".into())]
+        );
+    }
+
+    #[test]
+    fn clearing_deferred_input_releases_its_paste_budget() {
+        let mut deferred = DeferredInputs::default();
+        deferred.defer(InputEvent::Terminal(Event::Paste(
+            "a".repeat(DEFERRED_PASTE_LIMIT),
+        )));
+        deferred.clear();
+        assert!(deferred.is_empty());
+        deferred.defer(InputEvent::Terminal(Event::Paste("b".into())));
+        assert_eq!(entries(&mut deferred), [DeferredInput::Paste("b".into())]);
+    }
+
+    /// Windows refuses an oversized or malformed paste before the editor sees
+    /// its text. The refusal keeps its place among deferred keys.
+    #[cfg(windows)]
+    #[test]
+    fn deferred_input_keeps_a_windows_paste_refusal_in_order() {
+        let mut deferred = DeferredInputs::default();
+        deferred.defer(InputEvent::Terminal(Event::Key(key('a'))));
+        deferred.defer(InputEvent::PasteRejected("Paste contains invalid UTF-16"));
+        deferred.defer(InputEvent::Terminal(Event::Key(key('b'))));
+        assert_eq!(
+            entries(&mut deferred),
+            [
+                DeferredInput::Key(key('a')),
+                DeferredInput::PasteRejected("Paste contains invalid UTF-16"),
+                DeferredInput::Key(key('b')),
+            ]
+        );
+    }
 }

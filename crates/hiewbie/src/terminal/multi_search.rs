@@ -760,7 +760,7 @@ pub(super) fn review(
     ui: &mut super::Ui<hiewbie::file::FileSource>,
     terminal: &mut ratatui::Terminal<super::EditorBackend<impl io::Write>>,
     guard: &mut super::TerminalGuard,
-    deferred: &mut std::collections::VecDeque<KeyEvent>,
+    deferred: &mut super::save::DeferredInputs,
     paths: Vec<PathBuf>,
     selection: Option<DirectorySelection>,
     query: FileSetQuery,
@@ -770,7 +770,7 @@ pub(super) fn review(
     terminal.draw(|frame| ui.render(frame))?;
     let result = super::save::prepare_cancellable_with_events(
         |cancel| FileSet::prepare(paths, selection.as_ref(), || cancel.load(Ordering::Acquire)),
-        |timeout| guard.poll_worker_event(timeout, &resumed),
+        |timeout| guard.poll_worker_input(timeout, &resumed),
         |_| {
             super::redraw_after_worker_resume(terminal, &resumed)?;
             terminal.draw(|frame| ui.render(frame))?;
