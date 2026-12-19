@@ -2124,6 +2124,8 @@ fn fk_19_raw_mz_edit_opens_hiews_dos_list_at_80x25_and_100x35() {
         "║ 0000003C: NewExe offset                        69686766/1768449894   ║",
     ];
     for (width, height, x, top) in [(80, 25, 4, 4), (100, 35, 14, 9)] {
+        // HIEW hides the console caret in the list.
+        assert!(!caret_visible(&mut ui, width, height), "{width}x{height}");
         let cells = screen_cells(&mut ui, width, height);
         assert_eq!(cells_text(&cells, x + 71, top - 1, 3), "[x]");
         assert_eq!(cells_attributes(&cells, x + 71, top - 1, 3), [0x58; 3]);

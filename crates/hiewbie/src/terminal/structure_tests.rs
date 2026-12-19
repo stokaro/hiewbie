@@ -4637,6 +4637,8 @@ fn fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35() {
     let mut ui = raw_header(&text);
     assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
     for (width, height, left, top) in [(80, 25, 18, 5), (100, 35, 28, 10)] {
+        // HIEW hides the console caret in the window.
+        assert!(!caret_visible(&mut ui, width, height), "{width}x{height}");
         let cells = screen_cells(&mut ui, width, height);
         let row = |y: u16| {
             (left..left + 44)
@@ -4696,6 +4698,7 @@ fn fk_19_raw_mz_keys_jump_inside_the_file_and_keep_the_window_past_it() {
     ui.dispatch(Command::SetMode(ViewMode::Hex));
     ui.dispatch(Command::Goto(FileOffset::new(0x20)));
     key(&mut ui, KeyCode::F(8));
+    let generation = ui.editor.document().generation();
     for (function, notice) in [
         (2, "No file-backed DOS overlay"),
         (4, "No file-backed DOS load module"),
@@ -4708,6 +4711,9 @@ fn fk_19_raw_mz_keys_jump_inside_the_file_and_keep_the_window_past_it() {
         assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
         let output = screen(&mut ui, 80, 25);
         assert!(output.contains(notice), "F{function}\n{output}");
+        assert_eq!(ui.editor.document().generation(), generation);
+        assert!(!ui.editor.document().is_dirty());
+        assert_eq!(bytes(&mut ui), text);
     }
     // Keys that the window does not bind change nothing, as in HIEW.
     key(&mut ui, KeyCode::Char('s'));
