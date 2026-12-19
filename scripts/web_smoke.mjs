@@ -6581,8 +6581,24 @@ try {
     await poll("the semantic search fixture", async () => (await text("#filename")) === "semantic-search.bin");
     await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
     await mode("Hex");
+    // HIEW 8.63 opens Search when there is no query to repeat.
     await runMenuAction("Navigate", "search.repeat");
-    await waitStatus("No previous search");
+    await poll("Search from a repeat without a query", async () => (await text("#dialog-title")) === "Search");
+    await key("Escape");
+    await poll("closed Search", () => evaluate('document.querySelector("#popup").hidden'));
+    // HIEW 8.63 names the scan step that Alt+F9 selects next in Decode.
+    await mode("Decode");
+    const holdAlt = (type) => evaluate(`document.dispatchEvent(new KeyboardEvent(${JSON.stringify(type)},
+        { key: "Alt", code: "AltLeft", altKey: ${type === "keydown"}, bubbles: true }))`);
+    const altF9 = (label) => `#keys [aria-label="Alt+F9 ${label}"]`;
+    await holdAlt("keydown");
+    await poll("Alt+F9 1byte", () => evaluate(`Boolean(document.querySelector(${JSON.stringify(altF9("1byte"))}))`));
+    await click(altF9("1byte"));
+    await poll("Alt+F9 Comand", () => evaluate(`Boolean(document.querySelector(${JSON.stringify(altF9("Comand"))}))`));
+    await click(altF9("Comand"));
+    await poll("Alt+F9 1byte again", () => evaluate(`Boolean(document.querySelector(${JSON.stringify(altF9("1byte"))}))`));
+    await holdAlt("keyup");
+    await mode("Hex");
     const openInstructionSearch = async () => {
         await clickLabel("F7 Search");
         await evaluate(`(() => {
