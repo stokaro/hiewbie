@@ -51,6 +51,37 @@ pub(super) fn is_fat(magic: [u8; 4]) -> bool {
     )
 }
 
+/// The major versions of a Java class file: 45 (JDK 1.0) to 70 (Java 26)
+/// so far, with room for later releases.
+const JAVA_MAJOR: std::ops::RangeInclusive<u16> = 45..=255;
+
+/// The constant pool tags of a Java class file.
+const JAVA_TAGS: [u8; 17] = [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19, 20];
+
+/// Whether a file that starts with `CAFEBABE` is a Java class file rather
+/// than a universal Mach-O; both use the magic. A class file stores its
+/// major version where a universal file's member count ends, and its
+/// constant pool count and first tag where the first member's CPU type is.
+/// A CPU type stores zero at the tag's place and no tag is zero, so a stored
+/// member row never reads as a class file, whatever the member count (UX
+/// register MACHO-03). HIEW 8.63 instead takes a member count of nine or
+/// more whose first member ends past the end of the file for a class file.
+pub(super) fn is_java_class<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+) -> Result<bool, FormatError> {
+    let bytes = reader.stored(0, 11)?;
+    if bytes[..4] != [Some(0xca), Some(0xfe), Some(0xba), Some(0xbe)] {
+        return Ok(false);
+    }
+    let word = |at: usize| Some(u16::from_be_bytes([bytes[at]?, bytes[at + 1]?]));
+    let Some(major) = word(6) else {
+        return Ok(false);
+    };
+    Ok(JAVA_MAJOR.contains(&major)
+        && word(8) != Some(0)
+        && bytes[10].is_none_or(|tag| JAVA_TAGS.contains(&tag)))
+}
+
 fn machine(cpu: u32) -> Machine {
     match cpu {
         7 => Machine::X86,
@@ -72,7 +103,7 @@ mod relocations;
 mod threads;
 
 pub(super) use commands::parse;
-pub(super) use inspect::inspect;
+pub(super) use inspect::{inspect, inspect_fat};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct FatContainer {

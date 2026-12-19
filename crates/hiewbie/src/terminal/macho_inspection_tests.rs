@@ -330,3 +330,224 @@ fn a_macho_section_table_at_the_limit_draws_in_bounded_time() {
     );
     assert_unchanged(&mut app, &table);
 }
+
+/// Where `needle` starts on the screen.
+fn find(frame: &Buffer, needle: &str) -> (u16, u16) {
+    let area = frame.area;
+    for y in 0..area.height {
+        let row = text(frame, 0, y, area.width);
+        if let Some(at) = row.find(needle) {
+            return (row[..at].chars().count() as u16, y);
+        }
+    }
+    panic!("{needle} is not on the screen");
+}
+
+/// A big-endian universal file whose x86-64 and AArch64 members both have
+/// load commands that end past the end of the member.
+fn universal_with_failing_members() -> Vec<u8> {
+    let mut bytes = images::fat_objects(false, true);
+    for member in [0x1000, 0x2000] {
+        images::put32(&mut bytes, member + 20, 0x1000, false);
+    }
+    bytes
+}
+
+const MEMBERS: [&str; 2] = [
+    "║ 00001000 00000800  4096   X86_64       00000000 ║",
+    "║ 00002000 00000800  4096    ARM64       00000000 ║",
+];
+
+#[test]
+fn a_universal_file_whose_members_fail_keeps_the_macho_window_and_member_table() {
+    let bytes = universal_with_failing_members();
+    let mut app = header(&bytes);
+    assert!(app.editor.executable().is_none());
+    assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+    for (width, height, left, top) in SIZES {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(
+            row(&frame, (left, top), 1),
+            "  ║ CPU:                 X86_64            ║  "
+        );
+        assert_eq!(
+            row(&frame, (left, top), 5),
+            "  ║ Load commands size:  00001000/4096     ║  "
+        );
+        assert_eq!(frame[(left + 25, top + 7)].fg, Color::Red);
+        assert_eq!(
+            status(&frame, height, width),
+            "truncated or out-of-range structure at file offset 0x1020"
+        );
+        assert!(active(&frame, height, width, "LdCmd"));
+    }
+    // LdCmd follows a command of the member to its bytes in the file.
+    key(&mut app, KeyCode::F(10));
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x1020));
+    key(&mut app, KeyCode::F(8));
+    // S lists the stored directory over the header, on the member in view.
+    key(&mut app, KeyCode::Char('s'));
+    assert_eq!(page(&app), Some((AnalysisPage::Slices, 0)));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        let (left, top) = find(&frame, MEMBERS[0]);
+        assert_eq!(text(&frame, left, top + 1, 51), MEMBERS[1]);
+        assert_ne!(frame[(left + 2, top)].fg, Color::Red);
+    }
+    // Enter reads the chosen member and moves to its first byte.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x2000));
+    for (width, height, left, top) in SIZES {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(
+            row(&frame, (left, top), 1),
+            "  ║ CPU:                 ARM64             ║  "
+        );
+        assert_eq!(
+            status(&frame, height, width),
+            "truncated or out-of-range structure at file offset 0x2020"
+        );
+    }
+    key(&mut app, KeyCode::Char('s'));
+    assert_eq!(page(&app), Some((AnalysisPage::Slices, 1)));
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+    assert_unchanged(&mut app, &bytes);
+}
+
+#[test]
+fn a_universal_directory_that_fails_its_checks_marks_its_rows() {
+    let mut bytes = images::fat_objects(false, true);
+    // The second member starts where the first one does.
+    images::put32(&mut bytes, 36, 0x1000, true);
+    let mut app = header(&bytes);
+    key(&mut app, KeyCode::Char('s'));
+    assert_eq!(page(&app), Some((AnalysisPage::Slices, 0)));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        let (left, top) = find(&frame, MEMBERS[0]);
+        let second = "║ 00001000 00000800  4096    ARM64       00000000 ║";
+        assert_eq!(text(&frame, left, top + 1, 51), second);
+        // The offset of the second row is red; its size is not.
+        assert_eq!(frame[(left + 2, top + 1)].fg, Color::Red);
+        assert_ne!(frame[(left + 11, top + 1)].fg, Color::Red);
+        assert_eq!(
+            status(&frame, height, width),
+            "fat Mach-O slices overlap at file offset 0x1C"
+        );
+    }
+    // A member whose row fails its checks is not read.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(page(&app), Some((AnalysisPage::Slices, 1)));
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(
+        status(&frame, 25, 80),
+        "universal member 1 has no thin Mach-O header to read"
+    );
+    assert_eq!(app.editor.cursor(), FileOffset::new(0));
+    assert_unchanged(&mut app, &bytes);
+
+    // A thin Mach-O has no members, as in its checked window.
+    let mut thin = images::main_entry(X86_64, false);
+    images::put32(&mut thin, 20, 0x1000, false);
+    let mut app = header(&thin);
+    key(&mut app, KeyCode::Char('s'));
+    assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(
+        status(&frame, 25, 80),
+        "This file is not a universal Mach-O"
+    );
+}
+
+/// A universal file whose members both end past the end of the file. F8
+/// opens the member table alone, with the sizes in red (MACHO-03).
+#[test]
+fn a_universal_file_with_no_member_to_read_opens_its_member_table() {
+    let mut bytes = images::fat_objects(false, true);
+    for size in [20, 40] {
+        images::put32(&mut bytes, size, 0x10_0000, true);
+    }
+    let mut app = header(&bytes);
+    assert!(app.editor.executable().is_none());
+    assert_eq!(page(&app), Some((AnalysisPage::Slices, 0)));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        let (left, top) = find(&frame, "║ 00001000 00100000");
+        assert_eq!(
+            text(&frame, left, top, 51),
+            "║ 00001000 00100000  4096   X86_64       00000000 ║"
+        );
+        assert_eq!(
+            text(&frame, left, top + 1, 51),
+            "║ 00002000 00100000  4096    ARM64       00000000 ║"
+        );
+        for row in [top, top + 1] {
+            assert_eq!(frame[(left + 11, row)].fg, Color::Red);
+            assert_ne!(frame[(left + 2, row)].fg, Color::Red);
+        }
+        // No member header lies under the table.
+        assert!((0..height).all(|y| !text(&frame, 0, y, width).contains("CPU:")));
+        assert_eq!(
+            status(&frame, height, width),
+            "truncated or out-of-range structure at file offset 0x1000"
+        );
+    }
+    // Enter reads no member, and Esc closes the table to the view.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(page(&app), Some((AnalysisPage::Slices, 1)));
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(
+        status(&frame, 25, 80),
+        "universal member 1 has no thin Mach-O header to read"
+    );
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    assert_unchanged(&mut app, &bytes);
+
+    // A member count of zero keeps the empty table and the parser's message.
+    let mut none = images::fat_objects(false, true);
+    images::put32(&mut none, 4, 0, true);
+    let mut app = header(&none);
+    assert_eq!(page(&app), Some((AnalysisPage::Slices, 0)));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        find(
+            &frame,
+            "╔═ Offset    Size   Align  Cputype   CpuSubtype  ═╗",
+        );
+        assert_eq!(
+            status(&frame, height, width),
+            "universal Mach-O contains no slices at file offset 0x4"
+        );
+    }
+}
+
+/// A Java class file shares the universal magic. It has no executable
+/// header, so F8 opens HIEW's raw MZ window (FK-19, MACHO-03).
+#[test]
+fn a_java_class_file_opens_the_raw_mz_window() {
+    let mut java = vec![
+        0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 52, 0, 3, 7, 0, 2, 1, 0, 1, b'A',
+    ];
+    java.extend_from_slice(&[0; 16]);
+    let mut app = header(&java);
+    assert!(app.editor.raw_dos_header().is_some());
+    assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        let (left, top) = find(&frame, "║ Signature                           FECA ║");
+        assert_eq!(
+            text(&frame, left, top - 1, 44),
+            "╔══════════════ at 00000000 ═══════════════╗"
+        );
+        assert_eq!(status(&frame, height, width), "");
+    }
+    assert_unchanged(&mut app, &java);
+}

@@ -1191,6 +1191,16 @@ pub fn inspect_header<S: ByteSource>(
     document: &mut Document<S>,
     problem: &str,
 ) -> Result<Option<Executable>, FormatError> {
+    inspect_header_member(document, problem, None)
+}
+
+/// [`inspect_header`] that reads member `slice` of a universal Mach-O
+/// file. Other files have no members, and `Some` gives `None`.
+pub fn inspect_header_member<S: ByteSource>(
+    document: &mut Document<S>,
+    problem: &str,
+    slice: Option<usize>,
+) -> Result<Option<Executable>, FormatError> {
     let generation = document.generation();
     let len = document.len();
     let mut reader = Reader {
@@ -1203,6 +1213,12 @@ pub fn inspect_header<S: ByteSource>(
         canceled: None,
     };
     let magic = reader.magic()?;
+    if macho::is_fat(magic) && !macho::is_java_class(&mut reader)? {
+        return macho::inspect_fat(&mut reader, generation, slice, problem);
+    }
+    if slice.is_some() {
+        return Ok(None);
+    }
     if magic.starts_with(b"VZ") {
         return te::inspect(&mut reader, generation, problem).map(Some);
     }
@@ -1212,8 +1228,6 @@ pub fn inspect_header<S: ByteSource>(
     if magic == *b"NetW" && netware::has_signature(&mut reader)? {
         return netware::inspect(&mut reader, generation, problem).map(Some);
     }
-    // A universal file keeps the generic window until #1037 reads its
-    // directory.
     if macho::is_thin(magic) {
         return macho::inspect(&mut reader, generation, magic, problem).map(Some);
     }
@@ -1284,7 +1298,7 @@ fn inspect_with_cancel<S: ByteSource>(
         canceled,
     };
     let magic = reader.magic()?;
-    if macho::is_fat(magic) {
+    if macho::is_fat(magic) && !macho::is_java_class(&mut reader)? {
         return macho::parse_fat(&mut reader, slice, generation).map(Some);
     }
     if let Some(requested) = slice {

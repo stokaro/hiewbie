@@ -2207,7 +2207,8 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeFlags
             | AnalysisPage::LinearObjects
             | AnalysisPage::LinearFlags
-            | AnalysisPage::NetwareFlags => self.editor.header_inspection(),
+            | AnalysisPage::NetwareFlags
+            | AnalysisPage::Slices => self.editor.header_inspection(),
             _ => None,
         };
         match self.editor.executable() {
@@ -2256,6 +2257,16 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn complete_analysis_preparation(&mut self, page: AnalysisPage) {
         self.editor.refresh_raw_dos_header();
         self.editor.refresh_header_inspection();
+        // A universal file with no member to read has only its member table.
+        let page = if page == AnalysisPage::Overview
+            && self
+                .page_image(page)
+                .is_some_and(portable_header::is_universal_directory)
+        {
+            AnalysisPage::Slices
+        } else {
+            page
+        };
         if let Some(Dialog::Analysis(mut dialog)) = self.dialog.take() {
             self.show_prepared_analysis_page(&mut dialog, page);
             self.dialog = Some(Dialog::Analysis(dialog));
@@ -2468,7 +2479,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeSegments
             | AnalysisPage::LoadCommands
             | AnalysisPage::LinearObjects => dialog.structure_rows(executable).count(),
-            AnalysisPage::Slices => executable.slices.len(),
+            AnalysisPage::Slices => portable_header::member_count(executable),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
         })
     }
@@ -3797,6 +3808,14 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let raw = self.editor.executable().is_none() && self.editor.raw_dos_header().is_some();
+        // A universal file with no member to read has no header to return to.
+        let directory = self
+            .page_image(dialog.page)
+            .is_some_and(portable_header::is_universal_directory);
+        if (key.code == KeyCode::Esc || is_control_char(key, 'c')) && directory {
+            self.hint("Dialog canceled");
+            return;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             // HIEW 8.63 closes the PE OldHdr panel to the view, as it does for LE and LX.
             if ((is_pe
@@ -3999,8 +4018,19 @@ impl<S: ByteSource> Ui<S> {
                 key.code,
                 KeyCode::Char('h' | 'H' | 'n' | 'N' | 't' | 'T' | 'g' | 'G')
             );
+        // A Mach-O reading keeps S and Enter in its universal member table.
+        let member_key = self
+            .page_image(dialog.page)
+            .is_some_and(portable_header::is_macho)
+            && key.modifiers.difference(KeyModifiers::SHIFT).is_empty()
+            && match dialog.page {
+                AnalysisPage::Overview => matches!(key.code, KeyCode::Char('s' | 'S')),
+                AnalysisPage::Slices => key.code == KeyCode::Enter,
+                _ => false,
+            };
         if (raw || inspected)
             && !program_page
+            && !member_key
             && self
                 .page_image(dialog.page)
                 .is_some_and(|image| image.inspection.is_some() || image.is_raw_dos_header())
@@ -4229,9 +4259,12 @@ impl<S: ByteSource> Ui<S> {
                 dialog.show_page(AnalysisPage::Fields, self.editor.executable());
             }
             KeyCode::Char('s' | 'S') if dialog.page != AnalysisPage::Profiles => {
-                match self.editor.executable() {
+                match self.page_image(AnalysisPage::Slices) {
                     // Only a universal Mach-O has members to choose.
-                    Some(image) if image.slices.is_empty() => {
+                    Some(image)
+                        if portable_header::member_count(image) == 0
+                            && !portable_header::is_universal_directory(image) =>
+                    {
                         self.notice("This file is not a universal Mach-O");
                     }
                     image => {
@@ -4475,6 +4508,18 @@ impl<S: ByteSource> Ui<S> {
                             Command::GotoFileTarget(offset),
                             "Moved to the header field's exact backing bytes",
                         );
+                    }
+                }
+                // A tolerant reading (HDR-05) reads the chosen member's
+                // stored header; the parser's message stays on the status
+                // row.
+                AnalysisPage::Slices if count > 0 && self.editor.executable().is_none() => {
+                    match self.editor.select_inspected_member(dialog.selected) {
+                        Ok(()) => {
+                            dialog.page = AnalysisPage::Overview;
+                            dialog.selected = 0;
+                        }
+                        Err(error) => self.notice(error.to_string()),
                     }
                 }
                 AnalysisPage::Slices if count > 0 => {
@@ -4800,7 +4845,10 @@ impl<S: ByteSource> Ui<S> {
             .filter(|image| portable_header::is_macho(image))
         {
             let (cursor, selected) = (self.editor.cursor(), dialog.selected);
-            portable_header::render_macho_header(frame, area, image);
+            // A universal file with no member to read shows its table alone.
+            if !portable_header::is_universal_directory(image) {
+                portable_header::render_macho_header(frame, area, image);
+            }
             match dialog.page {
                 AnalysisPage::MachOFlags => portable_header::render_macho_flags(frame, area, image),
                 AnalysisPage::LoadCommands => {

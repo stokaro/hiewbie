@@ -199,6 +199,8 @@ working directory. Each dialog's regressions cover its Enter action.
 | Mach-O LdCmd of a header that fails its checks | returns to Mach-O header that fails its checks | no effect |
 | Mach-O SecTbl of a header that fails its checks | returns to Mach-O header that fails its checks | no effect |
 | Mach-O SegTbl of a header that fails its checks | returns to Mach-O header that fails its checks | no effect |
+| Mach-O members of a universal file that fails its checks | changes the panel | no effect |
+| Mach-O members of a universal file with no member to read | closes | no effect |
 | Document Help | closes | no effect |
 | Function-key menu on Plain | returns to Document Help | no effect |
 | Function-key menu on Shift | returns to Document Help | no effect |

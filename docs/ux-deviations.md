@@ -1894,6 +1894,45 @@ other rows in 31h. An alignment above 99999 shows as a power of two, such as
 [table tests](../crates/hiewbie/src/terminal/header_table_tests.rs) keep the
 cells at 80×25 and 100×35, Enter and Esc.
 
+### MACHO-03
+
+**Approved by the owner on 2026-12-19.** Open a file that starts with
+`CAFEBABE`, the magic of a universal Mach-O and of a Java class file, and
+press F8. HIEW 8.63 reads it as a class file, with its raw view and its MZ
+window, when the member count is zero, or when the count is nine or more
+and the first member ends past the end of the file
+([measurements](reference/hiew-8.63.md#universal-mach-o-and-java-class-files)).
+Otherwise it lists the members and checks one only when it is chosen.
+Owner's decision, verbatim: "Distinguish Universal Mach-O from Java class
+files using structural validation rather than blindly copying HIEW's
+member-count heuristic. For recognized Universal Mach-O files, display the
+member table even when no member is usable. Mark missing values with `??`,
+invalid values in red, and retain parser diagnostics. Do not silently
+reinterpret damaged Universal Mach-O files as raw data. Document
+intentional differences from HIEW and add regression tests for ambiguous
+CAFEBABE signatures."
+
+Hiewbie reads the file as a Java class when the word at offset 6, the
+class file's major version, is 45 to 255, the constant pool count at 8 is
+not zero, and the first constant pool tag at 10 is a valid tag. In a
+universal file these bytes are the low half of the member count and the
+first member's CPU type, whose third byte is zero for every Mach-O CPU
+type, and no tag is zero. So a file whose first member row holds a CPU type
+is universal whatever its count, and a count below 45 is never a class
+file. A missing byte does not count against the class file.
+
+Differences from HIEW: a universal file with a member count of zero, or
+with nine or more members of which the first ends past the end of the
+file, keeps the universal reading. When no member has a header to read,
+F8 opens the [MACHO-02](#macho-02) table alone, with `??` for missing bytes,
+failing values in red and the parser's message on the status row; Enter
+says why a member is not read, and Esc closes the table to the view. A
+class file follows [FK-19](#fk-19). See
+`a_universal_file_with_no_member_to_read_opens_its_member_table`,
+`a_java_class_file_opens_the_raw_mz_window` and the core tests
+`java_class_files_are_not_universal_mach_o` and
+`ambiguous_cafebabe_files_read_as_universal_when_a_member_row_is_stored`.
+
 ### TE-01
 
 **Approved by the owner on 2026-12-18.** Open a TE image for x86-64, ARM or
@@ -2025,8 +2064,21 @@ count over the limit and load commands that end past the end of the file
 in red. SegTbl and SecTbl show a segment that ends past the end of the
 file, more sections than the command holds and a section other than zero
 fill that ends past the end of the file in red, as ObjTbl does; LdCmd stops
-at a command whose size is too small, misaligned or past the commands. A
-universal file keeps the generic window until #1037 reads its member table.
+at a command whose size is too small, misaligned or past the commands.
+
+A universal file whose directory or every member fails its checks opens
+the same window over one member's stored header, at that member's file
+offsets: the first member whose directory row passes the strict checks and
+whose bytes start with a thin Mach-O magic. S opens the
+[MACHO-02](#macho-02) member table over the stored directory. A member
+count of zero or over the limit, and a row that overlaps the table, is not
+aligned, has no size, ends past the end of the file, overlaps an earlier
+member or has an alignment too large to shift are red; so is a member
+header whose CPU type or subtype differs from its row. Enter reads the
+chosen member when its row passes its checks; otherwise the status row says
+why and the table stays. A universal file with no such member opens the
+member table alone, and a Java class file, which shares the magic, opens
+HIEW's MZ window ([MACHO-03](#macho-03)).
 
 An MZ file whose DOS header fails its checks (no pages, a header smaller
 than 28 bytes or past the declared image, a relocation table outside the
@@ -2103,8 +2155,9 @@ rule covers a format that hiewbie recognizes, and the general F8 rule of
 
 Strict parsing still decides addresses, Decode and every edit; the tolerant
 reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ,
-thin Mach-O, NE, LE, LX and NetWare are done; universal Mach-O follows
-under #1037. The
+thin and universal Mach-O, NE, LE, LX and NetWare are done; a universal
+file with no readable member opens its member table ([MACHO-03](#macho-03)).
+The
 [TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs), the
 [PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
 the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs),

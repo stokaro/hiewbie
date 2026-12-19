@@ -48,6 +48,15 @@ pub(super) fn is_macho(image: &Executable) -> bool {
     matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
 }
 
+/// A tolerant reading of a universal file with no member to read: only its
+/// member table, which F8 opens (UX register MACHO-03).
+pub(super) fn is_universal_directory(image: &Executable) -> bool {
+    is_macho(image)
+        && image.inspection.as_deref().is_some_and(|inspection| {
+            inspection.field("Fat.Magic").is_some() && inspection.field("MachO.Magic").is_none()
+        })
+}
+
 /// The image-relative file range a program header stores, as document offsets.
 fn stored_range(image: &Executable, offset: u64, size: u64) -> Option<(u64, u64)> {
     let start = image.slice.offset.get().checked_add(offset)?;
@@ -1530,13 +1539,60 @@ pub(super) fn universal_member_row(slice: &FatSlice) -> String {
     )
 }
 
+/// The members of a universal file: the checked ones, or the directory
+/// rows that a tolerant reading stores (UX register HDR-05).
+pub(super) fn member_count(image: &Executable) -> usize {
+    if image.inspection.is_none() {
+        return image.slices.len();
+    }
+    (0..)
+        .take_while(|index| cell(image, &format!("Fat[{index}].CpuType")).is_some())
+        .count()
+}
+
+/// A member row of a tolerant reading: `??` for a byte past the end of
+/// the file and a value that fails its check in red.
+fn inspected_member_row(image: &Executable, index: usize) -> MarkedRow {
+    let name = |label: &str| format!("Fat[{index}].{label}");
+    let alignment = match listed(image, &name("Alignment"), 1).0 {
+        Some(power) if power < 17 => (1_u64 << power).to_string(),
+        Some(power) => format!("2^{power}"),
+        None => "??".to_owned(),
+    };
+    let cpu = listed(image, &name("CpuType"), 8);
+    let cpu = format!("{:>8}", cpu.0.map_or(cpu.1, |cpu| macho_cpu(cpu as u32)));
+    let gap = 15_usize.saturating_sub(cpu.chars().count()).max(1);
+    Marker::new(image, name(""))
+        .value("Offset", &listed(image, &name("Offset"), 8).1)
+        .text(" ")
+        .value("Size", &listed(image, &name("Size"), 8).1)
+        .text(" ")
+        .value("Alignment", &format!("{alignment:>5}"))
+        .text(" ")
+        .value("CpuType", &cpu)
+        .text(&" ".repeat(gap))
+        .value("CpuSubtype", &listed(image, &name("CpuSubtype"), 8).1)
+        .done()
+}
+
 pub(super) fn render_universal_members(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
     selected: usize,
 ) {
-    let height = fitted_height(area, image.slices.len());
+    let rows: Vec<MarkedRow> = if image.inspection.is_some() {
+        (0..member_count(image))
+            .map(|index| inspected_member_row(image, index))
+            .collect()
+    } else {
+        image
+            .slices
+            .iter()
+            .map(|slice| MarkedRow::from(universal_member_row(slice)))
+            .collect()
+    };
+    let height = fitted_height(area, rows.len());
     // Centered below the title row, as render_table places its frame.
     let surface_width = MEMBER_WIDTH.saturating_add(4).min(area.width);
     let surface_height = height.saturating_add(2);
@@ -1558,7 +1614,7 @@ pub(super) fn render_universal_members(
     // HIEW highlights the row text and keeps one frame-colored cell on each
     // side.
     let row_area = |y| Rect::new(body.x.saturating_add(1), y, body.width.saturating_sub(2), 1);
-    for (row, slice) in image.slices.iter().enumerate().skip(start).take(visible) {
+    for (row, member) in rows.iter().enumerate().skip(start).take(visible) {
         let style = if row == selected {
             FOCUSED_ROW
         } else {
@@ -1566,7 +1622,7 @@ pub(super) fn render_universal_members(
         };
         let y = body.y + (row - start) as u16;
         frame.render_widget(
-            Paragraph::new(universal_member_row(slice)).style(style),
+            Paragraph::new(marked_line(&member.text, &member.invalid)).style(style),
             row_area(y),
         );
     }
