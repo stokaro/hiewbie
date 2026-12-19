@@ -1769,6 +1769,43 @@ fn thumb_rows_start_outside_an_it_block_at_known_starts() {
 }
 
 #[test]
+fn thumb_rows_after_an_unknown_start_do_not_take_a_state_from_another_boundary() {
+    // Halfwords F000 up to 23h, IT EQ at 24h and ADDS r0,#1 at 26h. Decoded
+    // from 24h, the ADDS is in the IT block. Decoded from 2, the run pairs into
+    // BL rows and 22h becomes B.W over 24h, so no IT precedes 26h on screen.
+    let mut bytes = [0x00, 0xbf].repeat(0x80);
+    for at in (0..0x24).step_by(2) {
+        bytes[at..at + 2].copy_from_slice(&[0x00, 0xf0]);
+    }
+    bytes[0x24..0x28].copy_from_slice(&[0x08, 0xbf, 0x01, 0x30]);
+    let mut editor = editor(bytes);
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Thumb)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let rows = editor.code_viewport(FileOffset::new(0x24), 2).unwrap();
+    assert!(rows[1].instruction.text.starts_with("addeq"), "{rows:?}");
+
+    let rows = editor.code_viewport(FileOffset::new(2), 10).unwrap();
+    assert!(rows[0].thumb_it_unknown);
+    let b_w = rows
+        .iter()
+        .find(|row| row.offset == FileOffset::new(0x22))
+        .unwrap();
+    assert_eq!(b_w.instruction.length, 4);
+    let adds = rows
+        .iter()
+        .find(|row| row.offset == FileOffset::new(0x26))
+        .unwrap();
+    assert!(
+        adds.instruction.text.starts_with("adds "),
+        "{}",
+        adds.instruction.text
+    );
+    assert!(!adds.thumb_it_unknown);
+}
+
+#[test]
 fn thumb_it_keeps_a_known_boundary_between_pages_and_discards_it_on_resync_or_edit() {
     let mut bytes = vec![0; 0x400];
     bytes.extend_from_slice(THUMB_IT);

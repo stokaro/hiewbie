@@ -2488,6 +2488,7 @@ impl Analysis {
         let mut thumb_state = None;
         let mut next_thumb_address = None;
         let mut reported_unknown_thumb_it = false;
+        let mut rows_without_it = 0_u8;
         let mut it_free = None;
         for _ in 0..limit {
             let mapping = self.instruction_window(offset);
@@ -2656,6 +2657,20 @@ impl Analysis {
                 && thumb_state.is_none()
                 && instruction.status == DecodeStatus::Decoded;
             if thumb {
+                // An IT block covers at most four instructions, so four decoded
+                // rows without an IT end any block that began before them. The
+                // next row then follows these rows instead of a cached state
+                // from another instruction boundary.
+                rows_without_it = match thumb_state {
+                    None if instruction.status == DecodeStatus::Decoded => {
+                        rows_without_it.saturating_add(1)
+                    }
+                    _ => 0,
+                };
+                if rows_without_it >= 4 {
+                    thumb_state = Some(ThumbItState::default());
+                    rows_without_it = 0;
+                }
                 reported_unknown_thumb_it =
                     thumb_state.is_none() && (reported_unknown_thumb_it || thumb_it_unknown);
                 next_thumb_address = address.get().checked_add(instruction.length as u64);

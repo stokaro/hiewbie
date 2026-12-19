@@ -436,12 +436,13 @@ impl<S: ByteSource> Ui<S> {
             Some(BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk) => {
                 format!("{context:>4}{:>4}{address:>18}", "NLM")
             }
+            // HIEW 8.63 writes `a16     00000074`; the owner kept hiewbie's tag and
+            // load-module address (DOS-02).
             Some(BinaryFormat::Mz) => format!("{context:>4}{:>4}{address:>18}", "MZ"),
             Some(BinaryFormat::Com) => format!("{context:>4}{:>4}{address:>18}", "COM"),
-            Some(BinaryFormat::Ne) => format!("{context:>4}{:>4}{address:>18}", "NE"),
-            Some(format @ (BinaryFormat::Le | BinaryFormat::Lx)) => {
-                let position = format!("{format}{address}");
-                format!("{context:>4}{position:>22}")
+            // HIEW 8.63 writes `a16  NE.00010004` and `a32  LX.00010010`.
+            Some(format @ (BinaryFormat::Ne | BinaryFormat::Le | BinaryFormat::Lx)) => {
+                split_title_detail(context, &format!("{format}{address}"))
             }
             Some(BinaryFormat::Pe32) => pe32_title_detail(context, &address),
             Some(BinaryFormat::Pe64) => format!("{context:>4}{:>4}{address:>18}", "PE+"),
@@ -916,6 +917,16 @@ const fn wide_title_format(format: BinaryFormat) -> bool {
         format,
         BinaryFormat::Pe64 | BinaryFormat::Elf64 | BinaryFormat::MachO64 | BinaryFormat::Te64
     )
+}
+
+/// HIEW 8.63 right-aligns the decoder and the position in two 13-cell halves.
+fn split_title_detail(context: &str, position: &str) -> String {
+    if context.len() <= 13 && position.len() <= 13 {
+        format!("{context:>13}{position:>13}")
+    } else {
+        let detail = format!("{context} {position}");
+        format!("{:>26}", detail.trim_start())
+    }
 }
 
 fn pe32_title_detail(context: &str, address: &str) -> String {

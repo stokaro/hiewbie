@@ -2974,6 +2974,8 @@ Thumb Decode carries the conditions from an IT instruction through its block,
 including mixed 16- and 32-bit instructions. After a jump, it can recover the
 context from a known instruction start up to 18 contiguous bytes earlier. If
 the context cannot be recovered, the first decoded row is marked `IT?`.
+An IT block covers at most four instructions, so four decoded rows without
+an IT end that uncertainty, and later rows follow the rows above them.
 The headless report spells out `Thumb IT context unknown`.
 Invalid IT conditions and masks are reported with both stored bytes, including
 after a manual resynchronization without known block context.

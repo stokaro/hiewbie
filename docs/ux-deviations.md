@@ -2033,6 +2033,86 @@ the [CLI tests](../crates/hiewbie/tests/recovery_cli.rs), the
 the [Files tests](../crates/hiewbie/src/terminal/file_picker/restore_tests.rs)
 and the [lifecycle fault replay](../scripts/pty_lifecycle_faults.py).
 
+## Decode differences in #1014
+
+Captured on 2026-12-19 for [#1014](https://github.com/stokaro/hiewbie/issues/1014)
+with generated fixtures at 80×25, registered HIEW 8.63 and a Windows build of
+hiewbie in the same Windows console. The owner decided each entry on
+2026-12-19 after seeing the paired views. The Decode titles of NE, LE and LX
+images and the bottom row after F5 Entry now match HIEW
+([reference](reference/hiew-8.63.md#x86-reference-search)).
+
+### ARM-10
+
+**Approved by the owner on 2026-12-19** as an improvement over HIEW. A raw
+file of Thumb NOPs, `00BF`, holds IT EQ, `08BF`, at 3Ch and ADDS r0,#1,
+`0130`, at 3Eh. In Thumb Decode, Goto 3C. HIEW has no IT: it shows `#UD` for
+`00BF` and `08BF` and `add r0,#1` without the condition. Hiewbie shows `nop`,
+`it eq` and `addeq r0,#1`. In the ARM ARM (DDI 0406C, IT) the instruction
+after IT EQ executes only if EQ holds, and the unified form names the
+condition, for the same reason as [ARM-01](#arm-01).
+
+### ARM-11
+
+**Approved by the owner on 2026-12-19** as an improvement over HIEW.
+Halfwords `00F0` fill 0 to 23h, IT EQ is at 24h and ADDS r0,#1 at 26h. In
+Thumb Decode, Goto 26. Whether 24h starts an instruction depends on where
+the `00F0` run starts, and the file start is more than 18 bytes back.
+Hiewbie marks the first row `IT?` because its IT state cannot be proven;
+HIEW has no IT state and no marker. Four decoded rows without an IT end the
+uncertainty, so a later row follows the rows above it: after `b.w` at 22h,
+26h is `adds r0,#1`
+(`thumb_rows_after_an_unknown_start_do_not_take_a_state_from_another_boundary`).
+
+### NE-01
+
+**Approved by the owner on 2026-12-19** as an improvement over HIEW. The
+generated NE image `with_indirect_near_slots` has `call w,cs:[00016]` at
+the entry and `jmp d,cs:[0001A]` at 0010h. The CALL slot holds 000Ch, and
+the JMP slot has an offset32 fixup to 000Eh. HIEW gives neither row a label
+key. Hiewbie gives them `--↓1` and `--↑2` and marks the destinations; the
+key follows the checked destination and `navigate.open-branch-slot` opens
+the slot. HIEW gives the same keys to memory operands in PE.
+
+### NE-02
+
+**Approved by the owner on 2026-12-19:** follow HIEW without its stray byte.
+On the entry row of the same image HIEW writes the resident name in the
+address column as `First☺:`. The `☺` is 01h, the low byte of the ordinal
+that follows the name in the table. Hiewbie wrote `.00010004:` and now
+writes `First:`, the first resident name of an entry that starts on the
+row, as it does for LE and LX export names
+(`dos_ne_le_and_lx_titles_and_entry_match_hiew`).
+
+### DOS-01
+
+**Approved by the owner on 2026-12-19** as an improvement over HIEW. The
+generated DOS MZ image `near_slot_mz` has `call w,cs:[00020]` at the entry.
+The slot is backed by the load module and untouched by relocations. HIEW
+gives the row no label key; hiewbie gives it `--↓1`, as in
+[NE-01](#ne-01).
+
+### DOS-02
+
+**Approved by the owner on 2026-12-19** for Decode: keep hiewbie as it is.
+In DOS MZ Decode HIEW numbers rows by physical file offset, `00000074`, and
+its title shows no format tag: `a16     00000074`. Hiewbie numbers Decode rows
+by load-module address, `.00000034`, the file offset minus the header, and
+writes `a16  MZ         .00000034`. CS-relative operands and F5 Entry use
+load-module addresses. Hex rows show physical offsets in both. HIEW's Hex
+title is `00000074`, and hiewbie's is `MZ          00000074`. The owner left
+the Hex title to the project on 2026-12-19; it keeps `MZ` to stay consistent
+with Decode.
+
+### LX-01
+
+**Approved by the owner on 2026-12-19** as an improvement over HIEW. A
+generated LX image has `mov eax,[000010040]` and `call d,[000010040]`, whose
+slot holds the entry address. The branch rows, keys and targets match. HIEW
+gives the two memory rows no key; hiewbie gives them `--↓4` and `--↓5`. An LE
+image gives the same rows. HIEW gives the same keys to memory operands in
+PE.
+
 ## HEM-01
 
 **Approved by the owner on 2026-12-17.** Open a generated PE32 with a wrong checksum using `--read-only`
