@@ -142,6 +142,8 @@ pub(crate) struct LoadingSession {
     hello: bool,
     loaded: bool,
     deadline: Instant,
+    /// DEP as the helper reported it with the module or with its failure.
+    dep: wire::Dep,
 }
 
 impl LoadingSession {
@@ -247,6 +249,7 @@ impl LoadingSession {
             hello: false,
             loaded: false,
             deadline: Instant::now() + LOAD_TIME,
+            dep: wire::Dep::Unknown,
         })
     }
 
@@ -305,12 +308,14 @@ impl LoadingSession {
                     self.hello = true;
                 }
                 Event::Message(FromHelper::Loaded(module)) if self.hello && !self.loaded => {
+                    self.dep = module.dep;
                     session.module = module;
                     self.loaded = true;
                 }
                 // The helper loads no peers for a module that only serves
                 // Hem2Hem calls.
                 Event::Message(FromHelper::PeerOnly(module)) if self.hello && !self.loaded => {
+                    self.dep = module.dep;
                     session.module = module;
                     session.peer_only = true;
                     self.loaded = true;
@@ -321,7 +326,10 @@ impl LoadingSession {
                 }
                 // The notes, such as the one about data execution prevention,
                 // stay apart in `notes`.
-                Event::Message(FromHelper::LoadFailed { detail, .. }) => return Err(detail),
+                Event::Message(FromHelper::LoadFailed { detail, dep, .. }) => {
+                    self.dep = dep;
+                    return Err(detail);
+                }
                 Event::Message(FromHelper::Request(_)) if self.hello => {
                     session
                         .reply(Reply::Status(status::ERROR))
@@ -345,6 +353,11 @@ impl LoadingSession {
     }
 
     /// What the helper noted while it loaded the module.
+    /// DEP as the helper reported it; [`wire::Dep::Unknown`] until it did.
+    pub(crate) fn dep(&self) -> wire::Dep {
+        self.dep
+    }
+
     pub(crate) fn notes(&self) -> &[String] {
         self.session
             .as_ref()

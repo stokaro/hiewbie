@@ -738,6 +738,7 @@ mod tests {
             unload: false,
             hem2hem: false,
             load_address: None,
+            dep: hiewbie_hem::wire::Dep::NotApplicable,
         })
         .encode();
         assert!(matches!(

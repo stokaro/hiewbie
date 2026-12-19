@@ -25,7 +25,7 @@ use hiewbie_hem::gateway::{
     self, GatewayHost, GuestMemory, MemoryEvent, MemoryLedgers, TextEncoding,
 };
 use hiewbie_hem::imports;
-use hiewbie_hem::wire::{self, FromHelper, MemoryStats, Module, Reply, Request, ToHelper};
+use hiewbie_hem::wire::{self, Dep, FromHelper, MemoryStats, Module, Reply, Request, ToHelper};
 use windows_sys::Win32::Foundation::{
     CloseHandle, FreeLibrary, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, HMODULE,
     INVALID_HANDLE_VALUE,
@@ -56,8 +56,9 @@ use windows_sys::Win32::System::Memory::{
     GetProcessHeap, HEAP_ZERO_MEMORY, HeapAlloc, HeapFree, HeapReAlloc,
 };
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcessId, GetCurrentThreadId, OpenThread, PROCESS_DEP_ENABLE, PROCESS_DEP_NONE,
-    SetProcessDEPPolicy, THREAD_SYNCHRONIZE, WaitForMultipleObjects,
+    GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, GetProcessDEPPolicy, OpenThread,
+    PROCESS_DEP_ENABLE, PROCESS_DEP_NONE, SetProcessDEPPolicy, THREAD_SYNCHRONIZE,
+    WaitForMultipleObjects,
 };
 
 use crate::{console_hooks, memory, program};
@@ -182,6 +183,29 @@ impl Drop for Held {
 /// This run turned data execution prevention on, which Windows does not let
 /// a process turn off again.
 static DEP_ON: AtomicBool = AtomicBool::new(false);
+
+/// This run turned data execution prevention off for a module or peer
+/// without the compatible mark.
+static DEP_OFF: AtomicBool = AtomicBool::new(false);
+
+/// DEP as Windows reports it for this process, read back after
+/// [`data_execution`] decided it.
+fn dep_state() -> Dep {
+    let mut flags = 0u32;
+    let mut permanent = 0;
+    // SAFETY: both pointers are to locals, and the pseudo handle of the
+    // current process needs no close.
+    if unsafe { GetProcessDEPPolicy(GetCurrentProcess(), &mut flags, &mut permanent) } == 0 {
+        return Dep::Unknown;
+    }
+    if flags & PROCESS_DEP_ENABLE != 0 {
+        Dep::Enabled
+    } else if DEP_OFF.load(Ordering::Relaxed) {
+        Dep::DisabledForCompatibility
+    } else {
+        Dep::DisabledBySystem
+    }
+}
 
 fn with_state<T>(work: impl FnOnce(&mut State) -> io::Result<T>) -> io::Result<T> {
     let _turn = TURN.take();
@@ -610,6 +634,7 @@ fn data_execution(images: &[&OsStr]) -> Option<String> {
     );
     // SAFETY: as above.
     if unsafe { SetProcessDEPPolicy(PROCESS_DEP_NONE) } != 0 {
+        DEP_OFF.store(true, Ordering::Relaxed);
         return Some(format!(
             "Data execution prevention is off for this run: {name} is not marked compatible with it"
         ));
@@ -1037,6 +1062,7 @@ fn module(registration: &Registration, address: u32) -> Module {
         unload: registration.unload != 0,
         hem2hem: registration.hem2hem != 0,
         load_address: Some(address),
+        dep: dep_state(),
     }
 }
 
@@ -1244,7 +1270,11 @@ pub fn main() -> ExitCode {
     let loaded = match load(&path, MODULE_HANDLE) {
         Ok(loaded) => loaded,
         Err((status, detail)) => {
-            let _ = send(&FromHelper::LoadFailed { status, detail });
+            let _ = send(&FromHelper::LoadFailed {
+                status,
+                detail,
+                dep: dep_state(),
+            });
             return ExitCode::from(1);
         }
     };
@@ -1282,7 +1312,11 @@ pub fn main() -> ExitCode {
                     .file_name()
                     .map_or_else(|| peer.to_string_lossy(), |name| name.to_string_lossy());
                 let detail = format!("Peer {name}: {detail}");
-                let _ = send(&FromHelper::LoadFailed { status, detail });
+                let _ = send(&FromHelper::LoadFailed {
+                    status,
+                    detail,
+                    dep: dep_state(),
+                });
                 unload_all(&loaded, &hosted_peers);
                 return ExitCode::from(1);
             }

@@ -52,11 +52,13 @@ fn host_rejects_a_malformed_best_effort_module_without_echoing_its_fingerprint()
     let FromHelper::LoadFailed {
         status: code,
         detail,
+        dep,
     } = receive(&mut output)
     else {
         panic!("the helper did not report a load failure");
     };
     assert_eq!(code, status::LOAD_DLL);
+    assert_eq!(dep, wire::Dep::NotApplicable);
     assert!(
         !detail.contains("qualified portable HEM profile"),
         "{detail}"

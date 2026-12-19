@@ -1306,17 +1306,30 @@ session loads it for its registration: the same grant as a run (F5 once or
 Alt+F5 always, which grants this file for later runs and loads and never
 loads it at startup), the same helper and sandbox, and the same Load dialog
 with its stages and Esc. Loading runs the module's load and registration
-code; nothing calls its entry point. The consent says so and its bar reads
-`F5 load once | Alt+F5 always run this file | F8 or Esc cancel`. Info then
-shows HIEW's rows with the short name as the title. Hiewbie keeps the
-registration for the session, separately from how the last run ended, and
-shows it again at once while the file's SHA-256 is the same; a changed file
-loads again. F8 or Esc in the consent, or Esc while it loads, still opens
-Info with what is known without loading and says why the registration is
-missing. The native Windows helper and the portable runtime behave the same.
+code; nothing calls its entry point. The consent says so. Its title is
+`Load HEM module X to retrieve metadata?` and its bar reads
+`F5 load once | Alt+F5 always allow this file | F8 or Esc cancel`, so that
+Alt+F5 does not read as a promise to run the module. Info then shows HIEW's
+rows with the short name as the title. Hiewbie keeps the registration for
+the session, separately from how the last run ended, and shows it again at
+once while the file's SHA-256 is the same; a changed file loads again. F8 or
+Esc in the consent, or Esc while it loads, still opens Info with what is
+known without loading.
+
+On 2026-12-19 the owner also asked to keep four facts apart and never to call
+a module loaded after a declined load or after its helper ended. The first
+version had one `State:` row that read `loaded` for a module offered in F11,
+even next to a note that it was not loaded. Info now has a row for each:
+`Discovery:` (`offered`, `withdrawn with F9; F10 offers it again`, or
+`cannot run here`), `Metadata:` (`registered; cached until the file
+changes`, or `not retrieved:` and why: the load failed, loading was declined,
+loading was canceled, the helper did not start), `Resident:` (whether a
+helper holds the module now), and `Last result:` or `Load error:`. The native
+Windows helper and the portable runtime behave the same.
 The regressions are
 [`info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run`](../crates/hiewbie/src/terminal/hem_tests.rs),
-[`info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics`](../crates/hiewbie/src/terminal/hem_tests.rs)
+[`info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics`](../crates/hiewbie/src/terminal/hem_tests.rs),
+[`info_names_discovery_metadata_residency_and_result_apart`](../crates/hiewbie/src/terminal/hem_tests.rs)
 and, with the generated fixture through both helpers in Windows CI,
 [`info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run`](../crates/hiewbie/src/terminal/hem_tests.rs);
 see the [measurement](evidence/extension-discovery.md#hem-module-info).
@@ -1328,13 +1341,21 @@ Info shows `Hem address:` with eight hexadecimal digits, where it loaded the
 module in its own process. Hiewbie shows two rows in its place.
 `Preferred base:` is `ImageBase` from the module's PE header, read without
 loading it, so it shows before the first run. `Last load address:` is where
-the helper mapped the image at the last load, for a run or for Info: Windows
-in the native helper, the retrowin32 guest in the portable runtime. Because
-the helper ends after each run, the value says `(its helper has ended)`,
-or `(its resident helper keeps it loaded)` for a module that stays loaded
-for a console hook; it is never shown as a current address. Either row is
-`N/A` when hiewbie does not know it. The helper protocol (version 11) reports
-the address with the registration. The regressions are
+the native Windows helper mapped the image at the last load, for a run or
+for Info. Because the helper ends after each run, the value says
+`(historical)`, or `(its resident helper keeps it loaded)` for a module that
+stays loaded for a console hook; it is never shown as a current address.
+Either row is `N/A` when hiewbie does not know it. The helper protocol
+(version 11) reports the address with the registration.
+
+The portable runtime labels the row `Emulator load address:`, as the owner
+chose on 2026-12-19 (option A): retrowin32 maps every external DLL at the
+first free guest range, so all four measured modules show `00A16000`, an
+address inside the x86 interpreter and not where Windows or HIEW would put
+them (`26000000` for XorBlock). Mapping at the preferred base, with
+demand-zero guest memory, is #1041; the label stays after it. The
+regressions are
+[`diagnostics_name_the_address_runtime_and_dep_state`](../crates/hiewbie/src/terminal/extensions/catalog.rs),
 [`info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics`](../crates/hiewbie/src/terminal/hem_tests.rs),
 [`info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run`](../crates/hiewbie/src/terminal/hem_tests.rs)
 and `generated_fixture_registers_through_the_portable_runtime` in
@@ -1371,12 +1392,27 @@ not a failure: both helpers register it, report it as peer-only with its
 registration (`PeerOnly` in protocol version 11), and unload it. Info shows
 the short name, about lines, versions, modes, kinds and
 `Hem2HemGate: Present`, then
-`Direct run:  not supported: it has no entry point; other HEM modules call it through Hem2Hem`,
-and keeps `Last result:`. Enter loads it and says the same in the list
-without running anything; `--run-hem` says so and points to `--hem-peer`.
-`Load error:` is kept for a load or registration that failed. The native
-helper's data execution prevention note has its own `DEP:` row instead of
-being appended to the error. The regressions are
+`Direct execution: unavailable (Hem2Hem-only module)`,
+and keeps `Last result:`. Enter loads it and says in the list that other
+HEM modules call it through Hem2Hem, without running anything; `--run-hem`
+says so and points to `--hem-peer`. `Load error:` is kept for a load or
+registration that failed.
+
+DEP has a row of its own for every module, which the owner chose on
+2026-12-19 as a diagnostic improvement over HIEW, which shows none. It
+reports the policy that the helper process had, not a guess from the PE
+mark: the native helper asks Windows (`GetProcessDEPPolicy`) after the load,
+including a load that failed, and reports `Enabled`, `Disabled (legacy
+compatibility)` when it turned DEP off for a module without the
+NX-compatible mark, `Disabled (system policy)`, or `Unknown` when Windows
+does not say. Before a load the row reads `Unknown`. The portable runtime
+interprets x86 and has no DEP, so its row reads `N/A (emulated x86
+execution)`; the consent says `no DEP-equivalent protection` and does not
+claim that DEP is off or on. The native consent says what the helper will
+do for this load. Protocol version 11 carries the state with the
+registration and with a failed load. The regressions are
+[`diagnostics_name_the_address_runtime_and_dep_state`](../crates/hiewbie/src/terminal/extensions/catalog.rs),
+[`an_undefined_dep_state_is_malformed`](../crates/hiewbie-hem/src/wire.rs),
 [`info_shows_a_peer_only_module_with_its_registration_and_no_load_error`](../crates/hiewbie/src/terminal/hem_tests.rs),
 [`a_hem2hem_only_fixture_registers_as_a_peer_and_runs_nothing`](../crates/hiewbie/src/terminal/hem_tests.rs)
 through both helpers in Windows CI,
@@ -1397,7 +1433,7 @@ its value, such as `0x00000020`. The SDK defines no Hem2Hem kind bit: the
 gate is a registration field and has its own row. A labeled row too long for
 the box continues on the next rows under its value, broken between tokens.
 The box grows with its rows up to the screen; a taller box keeps its last
-row for its position, such as `Rows 2-20 of 21; Up and Down scroll`, and scrolls with Up, Down,
+row for its position, such as `Rows 2-20 of 21; ↑/↓ scroll`, and scrolls with Up, Down,
 PgUp, PgDn, Home and End. Both helpers report the same flags, so both show
 the same rows. The regressions are
 [`info_wraps_type_rows_inside_the_frame_and_scrolls_a_tall_box`](../crates/hiewbie/src/terminal/hem_tests.rs) at

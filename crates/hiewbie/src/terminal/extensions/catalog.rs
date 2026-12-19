@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use hiewbie_core::ByteSource;
 use hiewbie_core::extensions::{BUNDLED, Decision, Entry, Permission};
 use hiewbie_hem::abi::flag;
-use hiewbie_hem::wire;
+use hiewbie_hem::wire::{self, Dep};
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
@@ -553,7 +553,7 @@ impl Info {
             let last = (scroll + page).min(lines.len());
             let mut shown: Vec<String> = lines[scroll..last].to_vec();
             shown.push(format!(
-                "Rows {}-{last} of {}; Up and Down scroll",
+                "Rows {}-{last} of {}; ↑/↓ scroll",
                 scroll + 1,
                 lines.len()
             ));
@@ -740,17 +740,32 @@ fn kinds(flags: u32) -> Vec<String> {
     tokens
 }
 
-/// The Direct run row of a module that registered only a Hem2Hem gate.
-const PEER_ONLY_RUN: &str =
-    "not supported: it has no entry point; other HEM modules call it through Hem2Hem";
+/// The Direct execution row of a module that registered only a Hem2Hem gate.
+const PEER_ONLY_RUN: &str = "unavailable (Hem2Hem-only module)";
+
+/// DEP before any load has reported it: the native helper has not said, and
+/// the portable runtime interprets x86, where DEP does not apply.
+const DEP_BEFORE_LOAD: Dep = if cfg!(windows) {
+    Dep::Unknown
+} else {
+    Dep::NotApplicable
+};
 
 /// The rows after the registration: where the module prefers to load and
 /// where it last loaded (F11-08), the SDK memory counters of its last run
-/// (F11-09) and the data execution prevention note of its last load. A value
-/// the session does not know shows as N/A, never as zero.
+/// (F11-09) and data execution prevention as the helper reported it
+/// (F11-10). A value the session does not know shows as N/A, never as zero.
 fn diagnostic_lines(facts: Option<&ModuleFacts>, resident: bool) -> Vec<String> {
     const NA: &str = "N/A";
     let preferred = facts.and_then(|facts| facts.preferred_base);
+    let dep = facts.and_then(|facts| facts.dep).unwrap_or(DEP_BEFORE_LOAD);
+    // The portable runtime reports an address inside its x86 interpreter,
+    // and says so with its DEP state; the row names it (F11-08).
+    let address_label = if dep == Dep::NotApplicable {
+        "Emulator load address:"
+    } else {
+        "Last load address:"
+    };
     let loaded = facts
         .and_then(|facts| facts.registration.as_ref())
         .and_then(|module| module.load_address);
@@ -761,7 +776,7 @@ fn diagnostic_lines(facts: Option<&ModuleFacts>, resident: bool) -> Vec<String> 
         ),
         // The helper that mapped it may have ended: say so with the address.
         labeled(
-            "Last load address:",
+            address_label,
             loaded.map_or_else(
                 || NA.to_owned(),
                 |address| {
@@ -770,7 +785,7 @@ fn diagnostic_lines(facts: Option<&ModuleFacts>, resident: bool) -> Vec<String> 
                         if resident {
                             "its resident helper keeps it loaded"
                         } else {
-                            "its helper has ended"
+                            "historical"
                         }
                     )
                 },
@@ -805,9 +820,7 @@ fn diagnostic_lines(facts: Option<&ModuleFacts>, resident: bool) -> Vec<String> 
             lines.push(labeled("SDK memory:", NA));
         }
     }
-    if let Some(dep) = facts.and_then(|facts| facts.dep.as_deref()) {
-        lines.push(labeled("DEP:", escaped_text(dep)));
-    }
+    lines.push(labeled("DEP:", dep.label()));
     lines
 }
 
@@ -1144,10 +1157,13 @@ impl<S: ByteSource> Ui<S> {
             }
             Row::Hem(index) => {
                 let module = &self.hem.files[index];
-                let state = if self.hem.loaded(index) {
-                    "loaded"
+                // Discovery, the registration, residency and the last
+                // result are separate facts: none of them says "loaded" for
+                // a module whose helper ended or whose load was declined.
+                let discovery = if self.hem.loaded(index) {
+                    "offered"
                 } else if self.hem.offered(index) {
-                    "unloaded with F9; F10 loads it again"
+                    "withdrawn with F9; F10 offers it again"
                 } else {
                     "cannot run here"
                 };
@@ -1156,7 +1172,7 @@ impl<S: ByteSource> Ui<S> {
                 let mut lines = vec![escaped_text(&module.path.display().to_string())];
                 lines.extend(registration.map(registration_lines).unwrap_or_default());
                 if registration.is_some() && facts.is_some_and(|facts| facts.peer_only) {
-                    lines.push(labeled("Direct run:", PEER_ONLY_RUN));
+                    lines.push(labeled("Direct execution:", PEER_ONLY_RUN));
                 }
                 lines.extend(diagnostic_lines(facts, self.hem.is_resident(&module.path)));
                 lines.push(format!(
@@ -1169,7 +1185,26 @@ impl<S: ByteSource> Ui<S> {
                 if registration.is_none() {
                     lines.push(String::new());
                 }
-                lines.push(labeled("State:", state));
+                lines.push(labeled("Discovery:", discovery));
+                lines.push(labeled(
+                    "Metadata:",
+                    match (registration, facts) {
+                        (Some(_), _) => "registered; cached until the file changes".into(),
+                        // A decline or cancel after a failed load is newer:
+                        // a load error clears the reason.
+                        (
+                            None,
+                            Some(ModuleFacts {
+                                withheld: Some(reason),
+                                ..
+                            }),
+                        ) => format!("not retrieved: {reason}"),
+                        (None, Some(facts)) if facts.load_error.is_some() => {
+                            "not retrieved: the load failed".to_owned()
+                        }
+                        (None, _) => "not retrieved".to_owned(),
+                    },
+                ));
                 lines.push(labeled(
                     "Resident:",
                     if self.hem.is_resident(&module.path) {
@@ -1224,8 +1259,75 @@ impl<S: ByteSource> Ui<S> {
 
 #[cfg(test)]
 mod tests {
-    use super::{kinds, modes, wrap, wrap_value};
+    use super::{diagnostic_lines, kinds, modes, wrap, wrap_value};
+    use crate::terminal::hem::ModuleFacts;
     use hiewbie_hem::abi::flag;
+    use hiewbie_hem::wire::{Dep, Module};
+
+    fn loaded_at(address: u32, dep: Dep) -> ModuleFacts {
+        let mut facts = ModuleFacts::default();
+        facts.registration = Some(Module {
+            flags: 0,
+            sdk: (0, 52),
+            version: (1, 0),
+            short_name: "m".into(),
+            name: "m".into(),
+            about: [String::new(), String::new(), String::new()],
+            unload: false,
+            hem2hem: false,
+            load_address: Some(address),
+            dep,
+        });
+        facts.dep = Some(dep);
+        facts
+    }
+
+    /// The load address is historical once its helper ended, and the
+    /// portable runtime's address is the emulator's (F11-08). DEP always has
+    /// a row with the state the helper reported (F11-10).
+    #[test]
+    fn diagnostics_name_the_address_runtime_and_dep_state() {
+        let rows = |facts: &ModuleFacts, resident: bool| {
+            let lines = diagnostic_lines(Some(facts), resident);
+            (lines[1].clone(), lines.last().unwrap().clone())
+        };
+        let native = loaded_at(0x2600_0000, Dep::DisabledForCompatibility);
+        assert_eq!(
+            rows(&native, false),
+            (
+                "Last load address: 26000000 (historical)".to_owned(),
+                "DEP:         Disabled (legacy compatibility)".to_owned()
+            )
+        );
+        assert_eq!(
+            rows(&native, true).0,
+            "Last load address: 26000000 (its resident helper keeps it loaded)"
+        );
+        assert_eq!(
+            rows(&loaded_at(0x7535_0000, Dep::Enabled), false).1,
+            "DEP:         Enabled"
+        );
+        assert_eq!(
+            rows(&loaded_at(0x7535_0000, Dep::DisabledBySystem), false).1,
+            "DEP:         Disabled (system policy)"
+        );
+        assert_eq!(
+            rows(&loaded_at(0x00A1_6000, Dep::NotApplicable), false),
+            (
+                "Emulator load address: 00A16000 (historical)".to_owned(),
+                "DEP:         N/A (emulated x86 execution)".to_owned()
+            )
+        );
+        let mut failed = ModuleFacts::default();
+        failed.dep = Some(Dep::Unknown);
+        assert_eq!(
+            rows(&failed, false),
+            (
+                "Last load address: N/A".to_owned(),
+                "DEP:         Unknown".to_owned()
+            )
+        );
+    }
 
     /// Each file kind the SDK defines has one name; the TE kinds take the
     /// SDK's. The modes and the block flag are not kinds.

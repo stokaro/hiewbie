@@ -3416,21 +3416,24 @@ module it shows the loader status, the resource budgets, whether it stays
 resident and the last result. HIEW loads every module at startup; hiewbie
 does not run module code at startup. F6 on a HEM module that has not
 registered in this session loads it for its registration, after the same
-consent as a run (F5 once, Alt+F5 always) and through the same helper; its
-load code runs, its entry point does not. Esc in the consent or while it
-loads still opens Info, without the registration. Info then shows HIEW's
+consent as a run (F5 once, Alt+F5 always allows the file) and through the
+same helper; its load code runs, its entry point does not. Esc in the
+consent or while it loads still opens Info, without the registration. Info
+then shows HIEW's
 rows with the short name as the title: the three about lines, the module and
 SDK versions, the modes, the file kinds and whether it offers a Hem2Hem gate.
 The file kinds include the TE kinds and show any bit the SDK does not define
 as its value. Then come the preferred base from the PE header, the last load
-address with a note that its helper has ended, HIEW's `Memory stat:` and an
-`SDK memory:` row with the HEM SDK memory calls of the last run (not process
-memory), and `N/A` where hiewbie does not know a value. A module with a
-Hem2Hem gate and no entry point is a peer: Info says that it cannot run on
-its own, and Enter loads it and runs nothing. A failed load shows
-`Load error:` with the reason in place of the last result; the Windows
-helper's data execution prevention note has its own `DEP:` row. A box
-taller than the screen scrolls with Up, Down, PgUp, PgDn, Home and End.
+address marked `(historical)` once its helper ended (`Emulator load
+address:` in the portable runtime), HIEW's `Memory stat:`, an `SDK memory:`
+row with the HEM SDK memory calls of the last run (not process memory), the
+`DEP:` state of the helper that loaded it, and `N/A` where hiewbie does not
+know a value. Separate rows say whether F11 offers the module, whether its
+registration was retrieved and why not, and whether a helper holds it now.
+A module with a Hem2Hem gate and no entry point is a peer: Info says that
+direct execution is unavailable, and Enter loads it and runs nothing. A
+failed load shows `Load error:` with the reason in place of the last result.
+A box taller than the screen scrolls with Up, Down, PgUp, PgDn, Home and End.
 Info keeps the registration while the file's SHA-256 stays the same. For an extension that keeps decisions or private
 data, **F8 Forget** in Info asks first; Y removes them and any other key keeps
 them. Escape closes Info, the load form or the catalog. The browser opens the same catalog with the Hem button or F11 when
