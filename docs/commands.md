@@ -364,8 +364,11 @@ are not stored, Ctrl+Period asks before it records over them.
 
 Up and Down select a slot; Home and Page Up select slot 0, End and Page Down
 slot 8. Enter plays the selected slot and closes the list; an empty slot shows
-an error. In the editor, Ctrl+0 to Ctrl+8 play a slot and do nothing for an
-empty one. Ctrl+7 plays slot 7 in the Windows console and with the kitty
+`Macro N: not loaded`. In the editor, Ctrl+0 to Ctrl+8 play a slot; for an
+empty one they show the same message, which the next key closes. As in HIEW
+8.63, a slot plays at the cursor in the current mode and context: the
+recorded starting mode, offset and file sample are not applied or checked
+([MAC-05](ux-deviations.md#mac-05)). Ctrl+7 plays slot 7 in the Windows console and with the kitty
 keyboard protocol. Legacy terminals send Ctrl+7 and Ctrl+/ as the same control
 byte, so there Ctrl+7 opens Help and Enter in the list plays slot 7. Ctrl+2,
 Ctrl+3 and Ctrl+8 also arrive only from terminals that report modified digits. Ctrl+Period in the list starts or stops recording and keeps
@@ -388,8 +391,9 @@ Loop plays the slot again from the current position until Esc or an error.
 FailSr stops playback when a search in the recording finds nothing; without
 it playback goes on with the next command. Reference scans are the only
 searches a recording can hold today, because a byte search interrupts the
-recording. Leaving hiewbie with slots that have changes asks about each one;
-Y opens Store, N leaves the slot, and Esc keeps the session.
+recording. Leaving hiewbie with slots that have changes asks
+`Save macro #N "NAME" changes` about each one; Y opens Store, N leaves the
+slot, and Esc keeps the session.
 
 I shows the commands of the selected slot with their arguments; HIEW has no
 such view. Use the arrow keys to select a step, U or D to move it, and X or
@@ -436,7 +440,15 @@ The editor reads only the supplied script, plays it once without a delay and
 then keeps it in slot 0. It opens the file, applies the
 command-line interpretation and starting address, and loads the selected
 configuration before playback. When present, the recording's initial mode and
-offset take precedence over the startup mode and position. On a playback error
+offset take precedence over the startup mode and position. To reuse a
+recording elsewhere, `--replay-offset OFFSET` (a file offset, hex or decimal
+with suffix `t`) and `--replay-mode text|hex|decode` replace the recorded
+offset and mode. They apply to `--macro` and to
+`hiewbie --replay-commands SCRIPT FILE [--replay-offset OFFSET] [--replay-mode MODE]`.
+The recorded file length and samples are still checked, and the recorded
+interpretation setup still applies. The recording itself is the same for
+every start. Both options are hiewbie additions
+([MAC-05](ux-deviations.md#mac-05)). On a playback error
 the terminal is restored and the process exits with an error without saving
 any staged edits. Escape cancels playback and lets you inspect or discard the
 completed steps in the editor.

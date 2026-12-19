@@ -1041,6 +1041,9 @@ impl<S: ByteSource> Ui<S> {
             ),
             Some(Dialog::Crypt(panel)) => panel.render(frame, area, &self.crypt_state(panel)),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
+            Some(Dialog::MacroNotLoaded(slot)) => {
+                super::macros::render_not_loaded(frame, area, *slot);
+            }
             Some(Dialog::StateFile(prompt)) => {
                 let close = prompt.render(frame, area);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
@@ -1600,7 +1603,9 @@ impl<S: ByteSource> Ui<S> {
             Some([""; 10])
         } else {
             match self.dialog.as_ref() {
-                Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss) => Some([""; 10]),
+                Some(
+                    Dialog::SearchNotice(_) | Dialog::ReferenceMiss | Dialog::MacroNotLoaded(_),
+                ) => Some([""; 10]),
                 Some(Dialog::StateFile(prompt)) => {
                     modal_keys::render(frame, area, prompt.functions(), Bar::TwelveSlots);
                     return;
@@ -2736,7 +2741,7 @@ pub(super) fn render_message(frame: &mut Frame<'_>, area: Rect, message: &str) -
 }
 
 /// HIEW 8.63 leaves the odd spare cell on the right.
-fn centered_cells(area: Rect, body: Rect, text: &str, y: u16) -> Rect {
+pub(super) fn centered_cells(area: Rect, body: Rect, text: &str, y: u16) -> Rect {
     let width = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
     let x = body.x + body.width.saturating_sub(width) / 2;
     Rect::new(x, y, width.min(body.width), 1).intersection(area)

@@ -6,8 +6,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use hiewbie_core::{
-    ByteSource, Command, CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, ScriptPlayback,
-    ScriptStep, ViewMode,
+    ByteSource, Command, CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, PlaybackStart,
+    ScriptPlayback, ScriptStep, ViewMode,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -20,9 +20,9 @@ use super::field::TextField;
 use super::macro_slots::SLOTS;
 use super::modal_keys::{self, Bar, Binding, HELP_KEYS, HelpBinding};
 use super::render::{
-    ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout,
-    dialog_surface_with_bottom_title, dimmed_dialog_layout, render_edit_field,
-    render_full_function_bar, row,
+    ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, centered_cells,
+    dialog_surface_layout, dialog_surface_with_bottom_title, dimmed_dialog_layout,
+    render_edit_field, render_full_function_bar, row,
 };
 use super::{
     Dialog, EntryColumn, FileAccess, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char,
@@ -765,22 +765,24 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn start_macro_replay(
         &mut self,
         startup: Option<CommandScript>,
+        start: PlaybackStart,
     ) -> Result<(), String> {
         let Some(script) = startup else {
             return self.play_slot(0);
         };
-        self.begin_replay(&script, PlaybackOptions::default(), true, 0)?;
+        self.begin_replay(&script, PlaybackOptions::default(), true, 0, start)?;
         let name = script.name().unwrap_or_default().to_owned();
         self.macros.load(0, script, name);
         Ok(())
     }
 
-    /// Enter in the list and Ctrl+digit in the editor.
+    /// Enter in the list and Ctrl+digit in the editor. HIEW 8.63 plays a
+    /// slot at the cursor in the current mode (MAC-05).
     pub(super) fn play_slot(&mut self, index: usize) -> Result<(), String> {
         let slot = self.macros.get(index);
         let (script, options) = (slot.script.clone(), slot.options);
         let script = self.check_macro_play(script.as_ref())?;
-        self.begin_replay(script, options, false, index)
+        self.begin_replay(script, options, false, index, PlaybackStart::Current)
     }
 
     fn begin_replay(
@@ -789,14 +791,13 @@ impl<S: ByteSource> Ui<S> {
         options: PlaybackOptions,
         startup: bool,
         slot: usize,
+        start: PlaybackStart,
     ) -> Result<(), String> {
         self.check_macro_play(Some(script))?;
         let commands = script.prepare()?;
-        if let Some(initial) = &script.initial {
-            for command in initial.validate(&mut self.editor)? {
-                self.dispatch_checked(command)
-                    .map_err(|error| error.to_string())?;
-            }
+        for command in script.start_commands(&mut self.editor, start)? {
+            self.dispatch_checked(command)
+                .map_err(|error| error.to_string())?;
         }
         self.dialog = None;
         self.macro_replay = Some(Replay {
@@ -949,9 +950,15 @@ impl<S: ByteSource> Ui<S> {
             Stage::Question(question) => {
                 render_full_function_bar(frame, footer, &[""; 12], &[]);
                 let message = match question {
-                    Question::Unload | Question::Leave(_) => {
+                    Question::Unload => {
                         format!("Store the changes to macro {}?", panel.selected)
                     }
+                    // HIEW 8.63 quotes the slot name (MAC-08).
+                    Question::Leave(_) => format!(
+                        "Save macro #{} \"{}\" changes",
+                        panel.selected,
+                        escaped_text(&self.macros.get(panel.selected).name)
+                    ),
                     Question::Record => "Macro 0 is not stored. Record over it?".to_owned(),
                 };
                 let body = dialog_surface_with_bottom_title(
@@ -962,15 +969,16 @@ impl<S: ByteSource> Ui<S> {
                     Line::from(" (Y)es or (N)o ? ").centered(),
                     ERROR_PANEL,
                 );
+                let y = body.y + body.height.saturating_sub(1) / 2;
                 frame.render_widget(
-                    Paragraph::new(message).centered().style(ERROR_PANEL),
-                    row(body, body.height.saturating_sub(1) / 2),
+                    Paragraph::new(message.as_str()).style(ERROR_PANEL),
+                    centered_cells(area, body, &message, y),
                 );
                 close = Rect::default();
             }
             Stage::Empty => {
                 render_full_function_bar(frame, footer, &[""; 12], &[]);
-                close = render_alert(frame, area, &format!("Macro {} is empty", panel.selected));
+                close = render_alert(frame, area, &not_loaded(panel.selected));
             }
             Stage::Steps(selected) => {
                 render_full_function_bar(frame, footer, &[""; 12], &[]);
@@ -1156,6 +1164,17 @@ fn tail(text: &str, width: usize) -> &str {
         .map_or("", |(at, _)| &text[at..])
 }
 
+/// HIEW 8.63 names an empty slot this way in the list and after Ctrl+N
+/// (MAC-06, MAC-07).
+fn not_loaded(slot: usize) -> String {
+    format!("Macro {slot}: not loaded")
+}
+
+/// The window Ctrl+N opens over the view for an empty slot (MAC-06).
+pub(super) fn render_not_loaded(frame: &mut Frame<'_>, area: Rect, slot: usize) {
+    render_alert(frame, area, &not_loaded(slot));
+}
+
 /// HIEW's 48 by 5 error window, widened for a long message.
 fn render_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
     let message = escaped_text(message);
@@ -1163,9 +1182,15 @@ fn render_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
     let width = wanted.clamp(48, area.width.max(48));
     let surface = dimmed_dialog_layout(frame, area, width, 5, Line::default(), ERROR_PANEL);
     let body = surface.content;
+    // HIEW 8.63 leaves the odd spare cell on the right (MAC-06, MAC-07).
     frame.render_widget(
-        Paragraph::new(message).centered().style(ERROR_PANEL),
-        row(body, body.height.saturating_sub(1) / 2),
+        Paragraph::new(&*message).style(ERROR_PANEL),
+        centered_cells(
+            area,
+            body,
+            &message,
+            body.y + body.height.saturating_sub(1) / 2,
+        ),
     );
     surface.close
 }
