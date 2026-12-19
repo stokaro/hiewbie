@@ -955,14 +955,13 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// The tolerant reading of a recognized header that strict parsing
-    /// refused (UX register HDR-05). It is never an executable for Hex,
-    /// Decode or addressing. [`Self::refresh_header_inspection`] reads it;
-    /// until then it is absent.
+    /// refused (UX register HDR-05): the whole file, or the newer header
+    /// that `e_lfanew` names behind a DOS program that strict parsing kept
+    /// instead. It is never an executable for Hex, Decode or addressing.
+    /// [`Self::refresh_header_inspection`] reads it; until then it is absent.
     #[must_use]
     pub fn header_inspection(&self) -> Option<&Executable> {
-        if self.executable().is_some() || self.analysis_problem().is_none() {
-            return None;
-        }
+        self.inspection_problem()?;
         self.analysis.inspected.as_ref().filter(|image| {
             self.analysis.is_current(&self.document)
                 && image.generation == self.document.generation()
@@ -972,18 +971,28 @@ impl<S: ByteSource> Editor<S> {
     /// Read the stored header when strict parsing refused a recognized
     /// format. Only F8 needs the reading, so other views never read it.
     pub fn refresh_header_inspection(&mut self) {
-        if self.executable().is_some()
-            || !self.analysis.is_current(&self.document)
-            || self.header_inspection().is_some()
-        {
+        if !self.analysis.is_current(&self.document) || self.header_inspection().is_some() {
             return;
         }
-        let Some(problem) = self.analysis_problem().map(str::to_owned) else {
+        let Some(problem) = self.inspection_problem().map(str::to_owned) else {
             return;
         };
+        // Behind a DOS program, only a reading of the rejected newer header
+        // takes the place of the program's MZ window.
+        let program = self.executable().is_some();
         self.analysis.inspected = crate::formats::inspect_header(&mut self.document, &problem)
             .ok()
-            .flatten();
+            .flatten()
+            .filter(|image| !(program && image.is_raw_dos_header()));
+    }
+
+    /// Why strict parsing refused the header that F8 reads tolerantly: the
+    /// whole image, or the newer header behind a checked DOS program.
+    fn inspection_problem(&self) -> Option<&str> {
+        match self.executable() {
+            Some(image) => image.rejected_header.as_deref(),
+            None => self.analysis_problem(),
+        }
     }
 
     #[must_use]

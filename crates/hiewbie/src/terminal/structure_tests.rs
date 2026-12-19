@@ -395,11 +395,39 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         )
         .contains("2 .data    00000100 00002000 00000200 ????????")
     );
+    // Behind a valid DOS stub, strict parsing keeps the file a DOS program;
+    // F8 still opens the PE window.
+    let mut stub = truncated.clone();
+    for (at, value) in [(2, 0x80_u16), (4, 1), (8, 4)] {
+        stub[at..at + 2].copy_from_slice(&value.to_le_bytes());
+    }
+    let mut pe = ui(&stub);
+    key(&mut pe, KeyCode::F(8));
+    assert!(
+        observe(
+            output,
+            &mut pe,
+            "PE header behind a valid DOS stub that fails its checks",
+            "H21",
+            1
+        )
+        .contains("Size of image           ????3000")
+    );
+    key(&mut pe, KeyCode::F(8));
+    assert!(
+        observe(
+            output,
+            &mut pe,
+            "DOS stub behind a PE header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("NewExe offset")
+    );
 
-    // And an NE, behind a DOS header that fails its checks too.
+    // And an NE.
     let mut segment = ne::ne();
     ne::put16(&mut segment, ne::SEGMENTS + 8 + 2, 0x110);
-    ne::put16(&mut segment, 4, 0);
     let mut image = ui(&segment);
     key(&mut image, KeyCode::F(8));
     assert!(
@@ -1816,64 +1844,93 @@ fn dos_padded_overlay_still_exposes_raw_bytes_and_keeps_the_root_header() {
 
 #[test]
 fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
-    let mut original = dos::mz();
-    dos::put32(&mut original, 0x3c, dos::OVERLAY as u32);
-    original[dos::OVERLAY..dos::OVERLAY + 2].copy_from_slice(b"NE");
-    let mut ui = ui(&original);
-    key(&mut ui, KeyCode::F(8));
-    let output = screen(&mut ui, 100, 28);
-    for expected in [
-        "at 00000000",
-        "SS:SP setting                  0040:1234",
-        "CS:IP setting                  0003:0004",
-        "Overlay length                  00000010",
-        "NE signature",
-        "2GoOvr",
-        "4Image",
-        "6NewExe",
-        "10GoHdr",
-    ] {
-        assert!(output.contains(expected), "{expected}\n{output}");
-    }
-    assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
-    for (function, expected) in [
-        (2, dos::OVERLAY),
-        (4, dos::LOAD),
-        (5, dos::ENTRY),
-        (6, dos::OVERLAY),
-        (10, 0),
-    ] {
-        if ui.dialog.is_none() {
-            key(&mut ui, KeyCode::F(8));
+    // A DOS program whose `e_lfanew` names a cut NE header opens the NE
+    // window over its stored bytes (HDR-05), and OldHdr there opens the DOS
+    // stub panel, as HIEW does, with the NE parser's message (HDR-06). With
+    // no newer header, F8 opens the program's own MZ window. Both reach the
+    // same places.
+    for signature in [b"XY", b"NE"] {
+        let mut original = dos::mz();
+        dos::put32(&mut original, 0x3c, dos::OVERLAY as u32);
+        original[dos::OVERLAY..dos::OVERLAY + 2].copy_from_slice(signature);
+        let ne = signature == b"NE";
+        let open = |ui: &mut Ui<MemorySource>| {
+            key(ui, KeyCode::F(8));
+            if ne {
+                assert!(screen(ui, 100, 28).contains("Count of file segments      ????"));
+                key(ui, KeyCode::F(8));
+            }
+        };
+        let mut ui = ui(&original);
+        open(&mut ui);
+        let output = screen(&mut ui, 100, 28);
+        let mut expected = vec![
+            "at 00000000",
+            "SS:SP setting                  0040:1234",
+            "CS:IP setting                  0003:0004",
+            "Overlay length                  00000010",
+            "2GoOvr",
+            "4Image",
+            "6NewExe",
+            "10GoHdr",
+        ];
+        if ne {
+            expected.extend(["8NewHdr", "truncated or out-of-range"]);
         }
-        key(&mut ui, KeyCode::F(function));
-        assert!(ui.dialog.is_none());
-        assert_eq!(ui.editor.cursor().get(), expected as u64);
+        for expected in expected {
+            assert!(output.contains(expected), "{expected}\n{output}");
+        }
+        assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
+        for (function, expected) in [
+            (2, dos::OVERLAY),
+            (4, dos::LOAD),
+            (5, dos::ENTRY),
+            (6, dos::OVERLAY),
+            (10, 0),
+        ] {
+            if ui.dialog.is_none() {
+                open(&mut ui);
+            }
+            key(&mut ui, KeyCode::F(function));
+            if !ne && function == 6 {
+                // NewExe needs a recognized newer header.
+                assert!(
+                    screen(&mut ui, 100, 28).contains("No file-backed newer executable header")
+                );
+                key(&mut ui, KeyCode::Esc);
+                continue;
+            }
+            assert!(ui.dialog.is_none(), "F{function}");
+            assert_eq!(ui.editor.cursor().get(), expected as u64);
+        }
+        if !ne {
+            continue;
+        }
+        for expected in [dos::OVERLAY, dos::ENTRY, dos::LOAD, 0, dos::OVERLAY] {
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), expected as u64);
+        }
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::Char('h'));
+        let fields = screen(&mut ui, 100, 28);
+        let magic = fields
+            .lines()
+            .find(|line| line.contains("00000000: DOS.e_magic"))
+            .unwrap_or_else(|| panic!("{fields}"));
+        assert!(magic.contains("5A4D/23117"), "{magic}");
+        key(&mut ui, KeyCode::Char('t'));
+        let output = screen(&mut ui, 100, 28);
+        assert!(output.contains("Record FO 1C+4"));
+        assert!(output.contains("Target FO 7C+2"));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), dos::WORD as u64);
+        key(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, "0003:0004");
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), dos::ENTRY as u64);
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
     }
-    for expected in [dos::OVERLAY, dos::ENTRY, dos::LOAD, 0, dos::OVERLAY] {
-        key(&mut ui, KeyCode::Backspace);
-        assert_eq!(ui.editor.cursor().get(), expected as u64);
-    }
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::Char('h'));
-    let fields = screen(&mut ui, 100, 28);
-    let magic = fields
-        .lines()
-        .find(|line| line.contains("00000000: DOS.e_magic"))
-        .unwrap_or_else(|| panic!("{fields}"));
-    assert!(magic.contains("5A4D/23117"), "{magic}");
-    key(&mut ui, KeyCode::Char('t'));
-    let output = screen(&mut ui, 100, 28);
-    assert!(output.contains("Record FO 1C+4"));
-    assert!(output.contains("Target FO 7C+2"));
-    key(&mut ui, KeyCode::Enter);
-    assert_eq!(ui.editor.cursor().get(), dos::WORD as u64);
-    key(&mut ui, KeyCode::F(5));
-    type_text(&mut ui, "0003:0004");
-    key(&mut ui, KeyCode::Enter);
-    assert_eq!(ui.editor.cursor().get(), dos::ENTRY as u64);
-    assert_eq!(bytes(&mut ui), original);
-    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]

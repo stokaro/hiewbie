@@ -1526,8 +1526,15 @@ impl<S: ByteSource> Ui<S> {
                 .page_image(AnalysisPage::Overview)
                 .is_some_and(Executable::is_raw_dos_header);
         // A DOS program's MZ window lists the header of the selected image
-        // or overlay.
-        let program = (dialog.page == AnalysisPage::Overview)
+        // or overlay. A tolerant reading of its rejected newer header
+        // (HDR-05) takes the window's place, and OldHdr opens it.
+        let inspected = self.editor.header_inspection().is_some();
+        let program = match dialog.page {
+            AnalysisPage::Overview => !inspected,
+            AnalysisPage::DosStubHeader => inspected,
+            _ => false,
+        };
+        let program = program
             .then(|| self.editor.executable())
             .flatten()
             .filter(|image| image.format == BinaryFormat::Mz && image.dos.is_some())
@@ -1568,10 +1575,10 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
-        let listed = self
-            .editor
-            .executable()
-            .is_some_and(|image| !matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64));
+        let listed = !inspected
+            && self.editor.executable().is_some_and(|image| {
+                !matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+            });
         if dialog.page == AnalysisPage::Overview && listed {
             // The ELF, Mach-O, NE, LE, LX and NetWare windows open their
             // header list.

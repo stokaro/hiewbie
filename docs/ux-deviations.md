@@ -1978,14 +1978,19 @@ In the PE window, F2 Flags needs valid Characteristics, DllCharacteristics
 and LoaderFlags, F4 GoHdr a stored `e_lfanew`, F5 Entry an entry point in
 the stored headers or in a section whose data the file stores, and F6 ObjTbl
 a stored section header; F2 in ObjTbl needs the selected section's valid
-characteristics. F8 OldHdr opens the stored DOS header. F3 Edit and the
+characteristics. F8 OldHdr opens the stored DOS header in HIEW's stub panel,
+with the PE parser's message on the status row ([HDR-06](#hdr-06)), and the
+window ends with HIEW's Overlay row ([HDR-07](#hdr-07)). F3 Edit and the
 directory pages (F7 Import, F9 Export, F10 Dir, F11 Tls, F12 Resour,
 Alt+F6 StrRes) need the checked image and stay gray. A PE is recognized by a
 stored `PE\0\0` at `e_lfanew`; an `e_lfanew` past the end of the file names
 no PE header, so the file stays a DOS program and its MZ window explains the
-pointer. The PE window appears only when the DOS header also fails its
-checks. A PE behind a valid DOS stub still opens the MZ window; it
-follows in #1037.
+pointer. Behind a valid DOS stub, strict parsing keeps a file whose PE
+header fails its checks as a DOS program, as before; F8 still opens the PE
+window over the tolerant reading of the PE header, with the PE parser's
+message on the status row. The DOS program keeps addresses, Decode and
+edits. H, T, N and G in the PE window open the DOS program's own field,
+structure, symbol and file range pages.
 
 In the ELF window, F4 PrgTbl and F6 SecTbl list every header that a stored
 table declares, with section names from a stored name table, and map none.
@@ -2036,9 +2041,10 @@ stays in the window's colors. F2 Flags needs valid flags, F4 GoHdr goes to
 the signature, F5 Entry needs CS:IP inside the stored data of a plain
 segment, and F6 SegTbl and Ctrl+F2 SegRaw need a stored descriptor. F3
 Edit, F7 ModRef, F9 Export and F10 SelfLd need the checked image and stay
-gray. SegTbl rows map nothing, so Enter stays, and F8 OldHdr opens the
-stored DOS header. As for PE, the NE window appears only when the DOS header
-also fails its checks; an NE behind a valid DOS stub follows in #1037.
+gray. SegTbl rows map nothing, so Enter stays, and F8 OldHdr opens the stored
+DOS header as in the PE window ([HDR-06](#hdr-06)). Behind a valid DOS stub,
+as for PE, the file stays a DOS program for addresses, Decode and edits, and
+H, T, N and G open its own pages.
 
 Strict parsing still decides addresses, Decode and every edit; the tolerant
 reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ,
@@ -2056,6 +2062,61 @@ pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tes
 the PE, ELF, MZ and Mach-O cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
 and the NE cases in [`formats/ne_tests.rs`](../crates/hiewbie-core/src/formats/ne_tests.rs)
 check each field state and offset rule.
+
+### HDR-06
+
+**Approved by the owner on 2026-12-19**, option C. Open a PE or NE whose
+newer header fails its checks behind a valid DOS stub, press F8, then F8
+OldHdr. The paired capture used `pe32` from the PE window tests with a valid
+DOS header (one page, four paragraphs, `e_lfanew` 80h), cut after 58 bytes
+of the optional header, and the same file with an image base of FFFFF000.
+HIEW 8.63 reads both as PE. F8 opens its PE window, and OldHdr opens the DOS
+stub panel that it shows for a valid PE (`at 00000000`, with a
+`NewExe offset` row); NewHdr returns. Hiewbie kept such a file as a DOS
+program and showed nothing for it before #1037.
+
+Decision: OldHdr opens HIEW's stub panel over the stored DOS header, and the
+newer header's parse message stays on the status row while the panel is
+open. The same holds when the DOS header fails its checks too. The panel's
+keys reach the same offsets as in HIEW: GoOvr and NewExe the end of the DOS
+image and `e_lfanew`, Image and Entry the load module and CS:IP, GoHdr 0.
+H, T, N and G in the PE or NE window still open the pages of the DOS program
+that strict parsing keeps. The options were the DOS program's MZ window (A)
+and the stub panel without the message (B). The regressions are
+[`a_pe_behind_a_valid_dos_stub_opens_hiews_stub_panel_on_oldhdr`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
+`an_ne_segment_past_the_end_keeps_the_ne_window` and
+[`dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions`](../crates/hiewbie/src/terminal/structure_tests.rs).
+
+### HDR-07
+
+**Approved by the owner on 2026-12-19**, option A. Open the files of
+[HDR-06](#hdr-06) and press F8. HIEW's PE window adds an `Overlay` row
+computed from the section table: `00000600[00000020/32/0,031 Kb]` for the
+FFFFF000 file, whose section table is stored, and
+`00000000[000000D2/210/0,205 Kb]` for the cut file, whose section table lies
+past the end and reads as zero. Hiewbie's window over a tolerant reading had
+no Overlay row. Decision: HIEW's row when every section header it needs is
+stored; `????????[????????]` when one is missing, never HIEW's zeros; red
+digits when a value it needs fails its check, as the derived MZ rows of
+[HDR-05](#hdr-05) do. The window grows by that row, as HIEW's does. The
+option was to keep the window without the row. The
+[PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs)
+keep the row at 80×25 and 100×35 for a stored table, a missing table and a
+table that is partly stored and partly fails its checks.
+
+### HDR-08
+
+**Approved by the owner on 2026-12-19**, option B; not implemented yet.
+Open the cut file of [HDR-06](#hdr-06). Before the first screen HIEW 8.63
+shows a 44×3 alert, `Sections count strange`, which Esc closes; the FFFFF000
+file and a valid PE open without it. Hiewbie opens the file without an
+alert and shows the parse message only on the status row of the F8 window.
+Decision: HIEW's alert and text under HIEW's condition, plus the parse
+message on the status row after it closes. The options were the alert alone
+(A) and no alert (C). Only this one case is measured; the condition follows
+from further captures of section counts, truncation and other headers,
+recorded here as measured facts, before
+[#1037](https://github.com/stokaro/hiewbie/issues/1037) implements it.
 
 ## x86 Decode against the Intel SDM
 
