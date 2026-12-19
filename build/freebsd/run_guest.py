@@ -122,7 +122,10 @@ def exercise_geom_device(machine):
         machine.expect_screen("regular.bin")
         machine.send(F9)
         machine.expect_screen("Files")
+        # Alt+F3 lists the devices as HIEW does; F3 there types a path.
         machine.send(b"\x1b[1;3R")
+        machine.expect_screen(" Devices ")
+        machine.send(F3)
         machine.expect_screen("F3 checks write access")
         machine.send(node + F3)
         machine.expect_screen("advisory lock")

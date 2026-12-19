@@ -171,7 +171,11 @@ function Exercise-WindowsDevices {
             Exercise 'vol-busy.bin' ([byte[]](3, 5, 7)) {
                 Select-FixtureDevice $target
                 Expect-Screen 'denied' 'write enabled'
+                # Open Device, the Devices list and Files each close on Esc.
                 Send-Key Escape
+                Expect-Screen ' Devices ' 'Open Device'
+                Send-Key Escape
+                Expect-Screen 'FilHis' ' Devices '
                 Send-Key Escape
             }
         } finally { $busy.Dispose() }
