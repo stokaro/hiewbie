@@ -131,7 +131,7 @@ use lifecycle::TerminalGuard;
 use patches::PatchExportRequest;
 use render::FilePreparation;
 pub(crate) use restore_offer::RestoreOffer;
-use save::{CompletedWrite, FileWrite, SaveDestination, SaveDisplay};
+use save::{CompletedWrite, DeferredInputs, FileWrite, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
 
@@ -421,7 +421,7 @@ fn run_session(
     let mut strings_destination: Option<(TextExportDestination, bool)> = None;
     let mut save: Option<SaveJob> = None;
     let mut save_feedback: Option<SaveFeedback> = None;
-    let mut deferred_keys = VecDeque::new();
+    let mut deferred_input = DeferredInputs::default();
     let mut scan_events = VecDeque::new();
     let mut file_search_return: Option<Ui<FileSource>> = None;
     let mut scan_background = None;
@@ -436,7 +436,7 @@ fn run_session(
         }
         ui.file_choices = files.choices(&ui);
         if !ui.annotation_visit.checked {
-            annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_keys)?;
+            annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
         }
         let generation = ui.editor.document().generation();
         if ui.cooperative_analysis
@@ -453,14 +453,14 @@ fn run_session(
                 &mut terminal,
                 &mut guard,
                 preparation,
-                &mut deferred_keys,
+                &mut deferred_input,
             )?;
             continue 'draw;
         }
         ui.fit_extension_view(terminal.size()?.into());
         ui.schedule_resident_extension();
         if let Some(run) = ui.take_extension_run() {
-            extensions::run(&mut ui, &mut terminal, &mut guard, run, &mut deferred_keys)?;
+            extensions::run(&mut ui, &mut terminal, &mut guard, run, &mut deferred_input)?;
             continue 'draw;
         }
         if ui.checksum_scanning() {
@@ -555,7 +555,7 @@ fn run_session(
                             .map(CompletedWrite::Strings)
                     }
                 },
-                |timeout| guard.poll_worker_event(timeout, &redraw_after_resume),
+                |timeout| guard.poll_worker_input(timeout, &redraw_after_resume),
                 |phase| {
                     if redraw_after_resume.replace(false) {
                         redraw_terminal(&mut terminal)?;
@@ -565,7 +565,7 @@ fn run_session(
                     })?;
                     Ok(())
                 },
-                &mut deferred_keys,
+                &mut deferred_input,
                 save_feedback.as_ref().map(|feedback| feedback.show_at),
             )?;
             if redraw_after_resume.replace(false) {
@@ -667,7 +667,7 @@ fn run_session(
             replacement::advance(&mut ui, &mut terminal, &mut guard)?;
             continue 'draw;
         }
-        if let Some(scan) = ready_to_scan(&ui, &deferred_keys, &scan_events) {
+        if let Some(scan) = ready_to_scan(&ui, &deferred_input, &scan_events) {
             scan.advance(
                 &mut ui,
                 &mut terminal,
@@ -727,15 +727,23 @@ fn run_session(
             };
             #[cfg(unix)]
             let resumed =
-                (!deferred_keys.is_empty() || !scan_events.is_empty()) && guard.check_signals()?;
+                (!deferred_input.is_empty() || !scan_events.is_empty()) && guard.check_signals()?;
             #[cfg(unix)]
             let resume_event = resumed.then_some(InputEvent::Resumed);
             #[cfg(windows)]
             let resume_event = None;
             let next = if let Some(event) = resume_event {
                 Some(event)
-            } else if let Some(key) = deferred_keys.pop_front() {
-                Some(InputEvent::Terminal(Event::Key(key)))
+            } else if let Some(input) = deferred_input.pop_front() {
+                match input.into_event() {
+                    Ok(event) => Some(InputEvent::Terminal(event)),
+                    Err(reason) => {
+                        #[cfg(windows)]
+                        ui.clear_held_modifiers();
+                        ui.paste_data(Err(reason));
+                        continue 'draw;
+                    }
+                }
             } else if let Some(event) = scan_events.pop_front() {
                 Some(InputEvent::Terminal(event))
             } else if let Some(key) = ui.take_hem_console_key() {
@@ -806,7 +814,7 @@ fn run_session(
                         if let Some(action) = action {
                             action
                         } else {
-                            if ready_to_scan(&ui, &deferred_keys, &scan_events).is_some() {
+                            if ready_to_scan(&ui, &deferred_input, &scan_events).is_some() {
                                 continue 'draw;
                             }
                             continue;
@@ -857,7 +865,7 @@ fn run_session(
                 }
                 break action;
             }
-            if ready_to_scan(&ui, &deferred_keys, &scan_events).is_some() {
+            if ready_to_scan(&ui, &deferred_input, &scan_events).is_some() {
                 continue 'draw;
             }
             if ui.macro_replay.is_some() && ui.screen_export.is_none() {
@@ -877,7 +885,7 @@ fn run_session(
         };
         let (action, allow_leave) = match action {
             UiAction::SaveAnnotationsAndLeave(next) => {
-                match annotations::save(&mut ui, &mut terminal, &mut guard, &mut deferred_keys)? {
+                match annotations::save(&mut ui, &mut terminal, &mut guard, &mut deferred_input)? {
                     Ok(()) => (*next, true),
                     Err(error) => {
                         ui.annotation_save_message(error);
@@ -966,7 +974,7 @@ fn run_session(
                         &mut ui,
                         &mut terminal,
                         &mut guard,
-                        &mut deferred_keys,
+                        &mut deferred_input,
                         paths,
                         selection,
                         query,
@@ -1030,7 +1038,7 @@ fn run_session(
                     &mut ui,
                     &mut terminal,
                     &mut guard,
-                    &mut deferred_keys,
+                    &mut deferred_input,
                 )? {
                     Ok(()) => ui.clear_names(),
                     Err(error) => Err(error),
@@ -1053,7 +1061,7 @@ fn run_session(
                             &mut ui,
                             &mut terminal,
                             &mut guard,
-                            &mut deferred_keys,
+                            &mut deferred_input,
                         )? {
                             Ok(()) => "Annotation sidecar saved".into(),
                             Err(error) => error,
@@ -1555,7 +1563,7 @@ fn prepare_native_analysis(
     terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     preparation: AnalysisPreparation,
-    deferred_keys: &mut VecDeque<KeyEvent>,
+    deferred_input: &mut DeferredInputs,
 ) -> io::Result<()> {
     let show_progress = !matches!(preparation, AnalysisPreparation::Refresh);
     let include_symbols = matches!(
@@ -1574,7 +1582,7 @@ fn prepare_native_analysis(
     let resumed = Cell::new(false);
     let result = save::prepare_cancellable_with_events(
         |canceled| ui.editor.prepare_analysis(include_symbols, canceled),
-        |timeout| guard.poll_worker_event(timeout, &resumed),
+        |timeout| guard.poll_worker_input(timeout, &resumed),
         |canceled| {
             redraw_after_worker_resume(terminal, &resumed)?;
             if show_progress {
@@ -1584,7 +1592,7 @@ fn prepare_native_analysis(
             }
             Ok(())
         },
-        deferred_keys,
+        deferred_input,
     )?;
     redraw_after_worker_resume(terminal, &resumed)?;
     match result {
@@ -1710,10 +1718,10 @@ fn portable_console_key(key: hiewbie_hem::wire::KeyRecord) -> Option<KeyEvent> {
 
 fn ready_to_scan(
     ui: &Ui<FileSource>,
-    deferred_keys: &VecDeque<KeyEvent>,
+    deferred_input: &DeferredInputs,
     scan_events: &VecDeque<Event>,
 ) -> Option<scan_io::Scan> {
-    if ui.screen_export.is_some() || !deferred_keys.is_empty() || !scan_events.is_empty() {
+    if ui.screen_export.is_some() || !deferred_input.is_empty() || !scan_events.is_empty() {
         return None;
     }
     scan_io::Scan::active(ui)

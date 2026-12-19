@@ -1246,7 +1246,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     ]
     .into_iter();
     let mut displayed = Vec::new();
-    let mut deferred = VecDeque::new();
+    let mut deferred = save::DeferredInputs::default();
     let result = save::commit_with_events(
         move |publication| {
             stalled.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -1260,14 +1260,14 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
             if let Some(event) = events.next() {
                 assert!(!timeout.is_zero());
                 assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
-                return Ok(Some(event));
+                return Ok(Some(InputEvent::Terminal(event)));
             }
             if let Some(release) = release.take() {
                 release.send(()).unwrap();
             }
             if published_frame.get() {
                 if let Some(key) = late_keys.next() {
-                    return Ok(Some(Event::Key(key)));
+                    return Ok(Some(InputEvent::Terminal(Event::Key(key))));
                 }
                 if let Some(verify) = verify.take() {
                     verify.send(()).unwrap();
@@ -1328,8 +1328,11 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
     assert!(ui.save_display.is_none());
     assert!(!ui.editor.document().is_dirty());
     assert!(!ui.editor.is_editing());
-    assert_eq!(deferred, [goto]);
-    ui.key(deferred.pop_front().unwrap());
+    assert_eq!(
+        deferred_entries(&mut deferred),
+        [save::DeferredInput::Key(goto)]
+    );
+    ui.key(goto);
     assert!(matches!(ui.dialog, Some(Dialog::Input(_))));
 }
 
@@ -1355,7 +1358,7 @@ fn escape_during_final_checks_aborts_publication_and_preserves_the_edit() {
     let (release, paused) = std::sync::mpsc::channel();
     let mut release = Some(release);
     let mut events = [Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))].into_iter();
-    let mut deferred = VecDeque::new();
+    let mut deferred = save::DeferredInputs::default();
     let mut displayed = Vec::new();
     let document = ui.editor.document();
     let result = save::commit_with_events(
@@ -1365,7 +1368,7 @@ fn escape_during_final_checks_aborts_publication_and_preserves_the_edit() {
         },
         |timeout| {
             if let Some(event) = events.next() {
-                return Ok(Some(event));
+                return Ok(Some(InputEvent::Terminal(event)));
             }
             if let Some(release) = release.take() {
                 release.send(()).unwrap();
@@ -1511,7 +1514,7 @@ fn analysis_preparation_defers_keys_and_suppresses_a_canceled_result() {
         KeyCode::Esc,
         KeyModifiers::NONE,
     ))));
-    let mut deferred = VecDeque::new();
+    let mut deferred = save::DeferredInputs::default();
     let mut canceled_frames = Vec::new();
     let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
         move |canceled| -> Result<u8, hiewbie_core::Error> {
@@ -1521,7 +1524,7 @@ fn analysis_preparation_defers_keys_and_suppresses_a_canceled_result() {
         },
         |timeout| {
             if let Some(event) = events.next() {
-                return Ok(Some(event));
+                return Ok(Some(InputEvent::Terminal(event)));
             }
             if let Some(resume) = resume.take() {
                 resume.send(()).unwrap();
@@ -1539,8 +1542,10 @@ fn analysis_preparation_defers_keys_and_suppresses_a_canceled_result() {
     assert!(result.is_none(), "a late canceled result must not publish");
     assert_eq!(canceled_by.unwrap().code, KeyCode::Esc);
     assert_eq!(canceled_frames, [true]);
-    assert_eq!(deferred.pop_front().unwrap().code, KeyCode::Char('x'));
-    assert_eq!(deferred.len(), save::FINISHING_INPUT_LIMIT - 1);
+    let x = save::DeferredInput::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+    let entries = deferred_entries(&mut deferred);
+    assert_eq!(entries.len(), save::FINISHING_INPUT_LIMIT);
+    assert!(entries.iter().all(|entry| *entry == x));
 }
 
 #[test]
@@ -1555,7 +1560,7 @@ fn analysis_final_drain_catches_delayed_escape_after_buffered_input() {
         None,
         Some(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))),
     ]);
-    let mut deferred = VecDeque::new();
+    let mut deferred = save::DeferredInputs::default();
     let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
         move |_| -> Result<u8, hiewbie_core::Error> {
             ready_tx.send(()).unwrap();
@@ -1569,7 +1574,7 @@ fn analysis_final_drain_catches_delayed_escape_after_buffered_input() {
                 return Ok(None);
             }
             std::thread::sleep(timeout);
-            Ok(finishing.pop_front().flatten())
+            Ok(finishing.pop_front().flatten().map(InputEvent::Terminal))
         },
         |_| Ok(()),
         &mut deferred,
@@ -1580,8 +1585,112 @@ fn analysis_final_drain_catches_delayed_escape_after_buffered_input() {
         "a delayed Escape must suppress publication"
     );
     assert_eq!(canceled_by.unwrap().code, KeyCode::Esc);
-    assert_eq!(deferred.len(), 1);
-    assert_eq!(deferred[0].code, KeyCode::Char('x'));
+    assert_eq!(
+        deferred_entries(&mut deferred),
+        [save::DeferredInput::Key(KeyEvent::new(
+            KeyCode::Char('x'),
+            KeyModifiers::NONE
+        ))]
+    );
+}
+
+fn deferred_entries(deferred: &mut save::DeferredInputs) -> Vec<save::DeferredInput> {
+    std::iter::from_fn(|| deferred.pop_front()).collect()
+}
+
+/// Replay deferred input as the main loop does once a worker ends.
+fn replay_deferred<S: ByteSource>(ui: &mut Ui<S>, deferred: &mut save::DeferredInputs) {
+    while let Some(input) = deferred.pop_front() {
+        match input.into_event() {
+            Ok(Event::Key(key)) => {
+                ui.key(key);
+            }
+            Ok(Event::Paste(text)) => ui.paste(&text),
+            Ok(event) => panic!("unexpected deferred event {event:?}"),
+            Err(reason) => ui.paste_data(Err(reason)),
+        }
+    }
+}
+
+/// Keys and a paste sent in one write while an analysis refresh runs reach
+/// the prompt the keys open, in order (#1031).
+#[test]
+fn paste_typed_ahead_of_a_preparation_reaches_the_prompt_its_keys_open() {
+    for (paste, refusal) in [
+        (
+            "recording.json\x13",
+            Some("Paste contains control characters"),
+        ),
+        ("recording.json", None),
+    ] {
+        let mut ui = ui(b"ABCD");
+        let (release, blocked) = std::sync::mpsc::channel();
+        let mut release = Some(release);
+        let mut events = [
+            Event::Key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::CONTROL)),
+            Event::Key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE)),
+            Event::Key(KeyEvent::new(KeyCode::F(10), KeyModifiers::NONE)),
+            Event::Paste(paste.into()),
+        ]
+        .into_iter();
+        let mut deferred = save::DeferredInputs::default();
+        let result = save::prepare_cancellable_with_events(
+            move |_| -> io::Result<()> {
+                blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+                Ok(())
+            },
+            |timeout| {
+                if let Some(event) = events.next() {
+                    return Ok(Some(InputEvent::Terminal(event)));
+                }
+                if let Some(release) = release.take() {
+                    release.send(()).unwrap();
+                }
+                std::thread::sleep(timeout);
+                Ok(None)
+            },
+            |_| Ok(()),
+            &mut deferred,
+        )
+        .unwrap();
+        assert!(matches!(result, Some(Ok(()))));
+        assert!(
+            ui.dialog.is_none(),
+            "deferred keys must wait for the worker"
+        );
+
+        replay_deferred(&mut ui, &mut deferred);
+        let text = screen(&mut ui, 80, 25);
+        if let Some(refusal) = refusal {
+            assert!(text.contains(refusal), "{text}");
+            key(&mut ui, KeyCode::Esc);
+        }
+        let text = screen(&mut ui, 80, 25);
+        assert!(text.contains("Load macro from file"), "{text}");
+        assert_eq!(text.contains("recording.json"), refusal.is_none(), "{text}");
+    }
+}
+
+/// A paste past the deferral byte limit still reaches its field as a
+/// refusal instead of vanishing.
+#[test]
+fn oversized_typeahead_paste_is_reported_in_the_prompt_its_keys_open() {
+    let mut ui = ui(b"ABCD");
+    let mut deferred = save::DeferredInputs::default();
+    for event in [
+        Event::Key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::CONTROL)),
+        Event::Key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE)),
+        Event::Key(KeyEvent::new(KeyCode::F(10), KeyModifiers::NONE)),
+        Event::Paste("x".repeat(save::DEFERRED_PASTE_LIMIT + 1)),
+    ] {
+        deferred.defer(InputEvent::Terminal(event));
+    }
+    replay_deferred(&mut ui, &mut deferred);
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("Paste exceeds the field limit"), "{text}");
+    key(&mut ui, KeyCode::Esc);
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("Load macro from file"), "{text}");
 }
 
 #[test]
@@ -2023,7 +2132,11 @@ fn terminal_io_failure_joins_the_finishing_save() {
     let (release, stalled) = std::sync::mpsc::channel();
     let finished = std::sync::atomic::AtomicBool::new(false);
     let finished_on_worker = &finished;
-    let mut deferred = VecDeque::from([KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)]);
+    let mut deferred = save::DeferredInputs::default();
+    deferred.defer(InputEvent::Terminal(Event::Key(KeyEvent::new(
+        KeyCode::Char('g'),
+        KeyModifiers::CONTROL,
+    ))));
     let error = save::commit_with_events(
         move |_| {
             stalled.recv_timeout(Duration::from_secs(5)).unwrap();

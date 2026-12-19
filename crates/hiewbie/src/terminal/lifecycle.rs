@@ -454,22 +454,38 @@ impl TerminalGuard {
         timeout: Duration,
         redraw_after_resume: &Cell<bool>,
     ) -> io::Result<Option<Event>> {
+        match self.poll_worker_input(timeout, redraw_after_resume)? {
+            Some(InputEvent::Terminal(event)) => Ok(Some(event)),
+            _ => Ok(None),
+        }
+    }
+
+    /// Like [`Self::poll_worker_event`], and also return a paste that the
+    /// Windows input layer refused, so a worker that defers input keeps the
+    /// refusal in order with the keys around it.
+    pub(super) fn poll_worker_input(
+        &mut self,
+        timeout: Duration,
+        redraw_after_resume: &Cell<bool>,
+    ) -> io::Result<Option<InputEvent>> {
         #[cfg(windows)]
         let _ = redraw_after_resume;
         match self.poll_input(timeout)? {
-            Some(InputEvent::Terminal(event)) => Ok(Some(event)),
+            Some(event @ InputEvent::Terminal(_)) => Ok(Some(event)),
             #[cfg(unix)]
             Some(InputEvent::Resumed) => {
                 redraw_after_resume.set(true);
                 let (width, height) = ratatui::crossterm::terminal::size()?;
-                Ok(Some(Event::Resize(width, height)))
+                Ok(Some(InputEvent::Terminal(Event::Resize(width, height))))
             }
             #[cfg(windows)]
-            Some(InputEvent::Modifier { .. } | InputEvent::PasteRejected(_)) => Ok(None),
+            Some(event @ InputEvent::PasteRejected(_)) => Ok(Some(event)),
+            #[cfg(windows)]
+            Some(InputEvent::Modifier { .. }) => Ok(None),
             // Only the main loop passes records through HEM modules.
             #[cfg(windows)]
             Some(InputEvent::Record(key)) => match self.input.decode_record(key) {
-                Some(InputEvent::Terminal(event)) => Ok(Some(event)),
+                Some(event @ InputEvent::Terminal(_)) => Ok(Some(event)),
                 _ => Ok(None),
             },
             None => Ok(None),

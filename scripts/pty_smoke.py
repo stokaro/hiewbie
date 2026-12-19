@@ -6155,9 +6155,13 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the macro list")
         session.send(ESC, "Discard the original staged edit")
         session.expect_file(original)
+        # One write on purpose: the keys and the paste can arrive while the
+        # analysis refresh after the discard still runs, and the editor must
+        # replay the paste after the keys that open the prompt (#1031).
         session.send(F1 + b"-" + END + F10 + bracketed_paste(b"recording.json\x13"),
-                     "Reject control input in the load path")
-        session.expect_current_frame(b"Paste contains control characters", "macro load accepted a pasted control")
+                     "Reject control input in the load path", expect_output=b"Load macro from file")
+        session.expect_current_frame(b"Paste contains control characters",
+                                     "the load prompt lost or accepted the typed-ahead paste")
         session.send(ESC, "Close the error window")
         session.send(bracketed_paste(b"recording.json"), "Draft the load path without loading",
                      expect_output=b"recording.json")

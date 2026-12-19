@@ -1,6 +1,5 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::VecDeque,
     io::{self, Write},
     path::{Path, PathBuf},
     sync::{
@@ -4243,7 +4242,7 @@ pub(super) fn run(
     terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     mut run: PendingRun,
-    deferred_keys: &mut VecDeque<KeyEvent>,
+    deferred_input: &mut save::DeferredInputs,
 ) -> io::Result<()> {
     let started = Instant::now();
     let close_unfocused_resident = run.resident.as_ref().is_some_and(|target| {
@@ -4295,13 +4294,13 @@ pub(super) fn run(
             if due || news {
                 show(false)?;
             }
-            guard.borrow_mut().poll_worker_event(timeout, &resumed)
+            guard.borrow_mut().poll_worker_input(timeout, &resumed)
         },
         |canceled| {
             redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
             show(canceled)
         },
-        deferred_keys,
+        deferred_input,
     )?;
     redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
     let latest = latest.into_inner().unwrap_or_else(PoisonError::into_inner);

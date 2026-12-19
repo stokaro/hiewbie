@@ -1382,7 +1382,7 @@ pub(super) fn load(
     ui: &mut Ui<FileSource>,
     terminal: &mut ratatui::Terminal<super::EditorBackend<impl Write>>,
     guard: &mut super::TerminalGuard,
-    deferred: &mut std::collections::VecDeque<KeyEvent>,
+    deferred: &mut super::save::DeferredInputs,
 ) -> io::Result<()> {
     ui.annotation_visit.checked = true;
     let source = ui.editor.document().source();
@@ -1431,7 +1431,7 @@ pub(super) fn save(
     ui: &mut Ui<FileSource>,
     terminal: &mut ratatui::Terminal<super::EditorBackend<impl Write>>,
     guard: &mut super::TerminalGuard,
-    deferred: &mut std::collections::VecDeque<KeyEvent>,
+    deferred: &mut super::save::DeferredInputs,
 ) -> io::Result<Result<(), String>> {
     if ui.annotation_visit.stale {
         return Ok(Err(
@@ -1475,7 +1475,7 @@ pub(super) fn save(
 fn revision_work<T: Send>(
     terminal: &mut ratatui::Terminal<super::EditorBackend<impl Write>>,
     guard: &mut super::TerminalGuard,
-    deferred: &mut std::collections::VecDeque<KeyEvent>,
+    deferred: &mut super::save::DeferredInputs,
     operation: impl FnOnce(&dyn Fn() -> bool) -> io::Result<T> + Send,
 ) -> io::Result<Option<io::Result<T>>> {
     use super::render::{FilePreparation, render_file_preparation};
@@ -1485,7 +1485,7 @@ fn revision_work<T: Send>(
         .draw(|frame| render_file_preparation(frame, None, FilePreparation::Annotations, false))?;
     let result = super::save::prepare_cancellable_with_events(
         |canceled| operation(&|| canceled.load(std::sync::atomic::Ordering::Acquire)),
-        |timeout| guard.poll_worker_event(timeout, &resumed),
+        |timeout| guard.poll_worker_input(timeout, &resumed),
         |canceled| {
             super::redraw_after_worker_resume(terminal, &resumed)?;
             terminal.draw(|frame| {
