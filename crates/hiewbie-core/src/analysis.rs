@@ -11,8 +11,8 @@ use crate::formats::{
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
     DecodedInstruction, InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch,
-    arm32_span_fits, decode_in_profile, decode_thumb_with_it, mapped_data, thumb_encoded_width,
-    x86_flat_span_fits,
+    arm32_span_fits, decode_in_profile, decode_thumb_with_it, literal_load_width, mapped_data,
+    thumb_encoded_width, x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMapping, ArmMappingKind, SymbolTable};
@@ -72,12 +72,23 @@ pub struct CodeRow {
     pub indirect_target: Option<VirtualAddress>,
     /// Marks the first valid row in a span whose Thumb IT context is unknown.
     pub thumb_it_unknown: bool,
+    /// The value that an ARM or Thumb literal load reads at `operand`.
+    pub loaded_value: Option<LoadedValue>,
     /// A direct near branch in a raw file whose destination has no file
     /// offset. HIEW 8.63 gives it no jump-table key and marks it `X`.
     pub branch_outside_file: bool,
     pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
+}
+
+/// The bytes that a PC-relative ARM or Thumb load reads, when the file backs
+/// all of them at consecutive addresses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LoadedValue {
+    /// 1, 2, 4 or 8 bytes.
+    pub width: u8,
+    pub value: u64,
 }
 
 impl CodeRow {
@@ -1391,6 +1402,41 @@ impl Analysis {
         Ok(offset)
     }
 
+    /// `width` bytes at `address` in the data byte order, when each one has
+    /// a checked file offset directly after the previous one.
+    fn loaded_value<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        address: VirtualAddress,
+        width: u8,
+        endian: Endian,
+    ) -> Option<LoadedValue> {
+        let count = usize::from(width).min(8);
+        let len = document.len();
+        let first = self.operand_offset(address, len).ok()?;
+        for index in 1..count as u64 {
+            let next = VirtualAddress::new(address.get().checked_add(index)?);
+            if self.operand_offset(next, len).ok()?.get() != first.get().checked_add(index)? {
+                return None;
+            }
+        }
+        let mut bytes = [0; 8];
+        if document.read_at(first, &mut bytes[..count]).ok()? != count {
+            return None;
+        }
+        let bytes = &bytes[..count];
+        let value = match endian {
+            Endian::Little => bytes
+                .iter()
+                .rev()
+                .fold(0, |value, &byte| value << 8 | u64::from(byte)),
+            Endian::Big => bytes
+                .iter()
+                .fold(0, |value, &byte| value << 8 | u64::from(byte)),
+        };
+        Some(LoadedValue { width, value })
+    }
+
     pub fn has_macho_loader_pointers(&self) -> bool {
         self.executable
             .as_ref()
@@ -2231,6 +2277,7 @@ impl Analysis {
                     operand: None,
                     indirect_target: None,
                     thumb_it_unknown: false,
+                    loaded_value: None,
                     branch_outside_file: false,
                     dos_target: None,
                     indirect_branch_target: None,
@@ -2282,6 +2329,7 @@ impl Analysis {
                 operand: None,
                 indirect_target: None,
                 thumb_it_unknown: false,
+                loaded_value: None,
                 branch_outside_file: false,
                 dos_target: None,
                 indirect_branch_target: None,
@@ -2804,6 +2852,14 @@ impl Analysis {
                     self.remember_thumb_it(next_offset, next_address, state);
                 }
             }
+            let loaded_value = match operand {
+                Some(
+                    AddressOperand::Memory(address)
+                    | AddressOperand::Indirect { slot: address, .. },
+                ) if !data => literal_load_width(instruction.bytes(), mode, context.endian)
+                    .and_then(|width| self.loaded_value(document, address, width, context.endian)),
+                _ => None,
+            };
             rows.push(CodeRow {
                 offset,
                 instruction,
@@ -2814,6 +2870,7 @@ impl Analysis {
                 operand,
                 indirect_target: resolved_indirect.map(|target| target.address),
                 thumb_it_unknown,
+                loaded_value,
                 branch_outside_file,
                 dos_target,
                 indirect_branch_target,

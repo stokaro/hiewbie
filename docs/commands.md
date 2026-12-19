@@ -2864,6 +2864,8 @@ branch targets stay in place. The command catalog also provides both controls.
 
 In view mode the requested byte count is an upper limit. Decode can narrow
 the column for the whole viewport to keep a numbered destination visible.
+ARM and Thumb rows keep the column, as HIEW does, and a long row is cut at
+the right edge.
 For example, at 80 columns a 64-bit Mach-O `lea` can show all seven bytes,
 the full operand address and `--↓1` with an eight-byte column. A wider window
 restores the requested width when the rows fit. If you hid the opcode bytes,
@@ -2894,6 +2896,40 @@ Editing, file-offset display, and raw interpretation use numeric operands.
 A matching import name identifies a checked file-backed slot. Following the
 slot still cannot establish the loaded code destination. Duplicate claims,
 malformed import metadata, and unresolved slots retain numeric operands.
+
+### Resolve ARM PC-relative operands in Decode
+
+As in HIEW 8.63, ARM and Thumb view rows show the address of a PC-relative
+operand instead of its offset from PC. A load also shows the value it reads,
+at the width of the load: `ldr r2,[000401018] ;=E58F2010`,
+`ldrb r2,[000401020] ;=04`, `ldrh r2,[000401024] ;=2010` and
+`ldrd r2,r3,[00040102C] ;=E59F2FFCE51FF004`. A store, a preload and a
+coprocessor transfer show only the address, and so does a load whose bytes
+the file does not store. ADR and ADD or SUB with PC show `adr r2,00040103C`.
+The address follows the address column: with file offsets shown it is the
+file offset. A register offset such as `ldr r2,[pc,r3]` has no single
+address and stays as encoded.
+
+Decode edit keeps the resolved operands, at file offsets like its address
+column and without label keys: `ldr r2,[000000418] ;=E58F2010`. A long row
+keeps the opcode column and is cut at the right edge, as in HIEW.
+
+Alt+F11 Naked switches these rows to the encoded operands, as HIEW's Naked
+does: `ldr r2,[pc,#010]` and `add r2,pc,#000000010` in A32, and
+`ldr r2,[pc,#0010]` and `add r2,pc,#4` in Thumb. The same key controls the
+PE import names above. Unlike HIEW, the rows keep their label keys. The
+`naked_operands` profile field and `--naked-operands on` start Decode in
+that state (see [Settings and session state](settings.md)).
+
+hiewbie has no A32 or Thumb assembler (see the
+[ARM profile acceptance report](evidence/arm-profile-acceptance.md)), so no
+operand form can be entered in Decode edit. The resolved text is for display.
+`--disassemble`, instruction search, the browser and the headless frontend
+keep the decoder's UAL text, such as `ldr r2, [pc, 0x10]`. To write a
+resolved row back as an encodable operand, subtract the PC value from the
+address: the instruction address plus 8 in A32, or plus 4 rounded down to a
+multiple of 4 in Thumb. For `ldr r2,[000401018]` at `.00401000` in A32 that
+is `[pc, #0x10]`.
 
 ### Configure Decode keys
 

@@ -3,6 +3,9 @@
 //! number style, and one color for each kind of operand. The decoder text
 //! and the assembler input keep hiewbie's own spelling.
 
+use hiewbie_core::LoadedValue;
+use hiewbie_core::instructions::AddressOperand;
+
 /// The color slot of one piece of a row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Part {
@@ -354,6 +357,117 @@ pub(super) fn listing(text: &str, thumb: bool, target: Option<(u64, &str)>) -> L
     }
 }
 
+/// HIEW 8.63 names the address of a PC-relative operand: `[0XXXXXXXX]`
+/// for a memory operand, followed by ` ;=` and the value that a load reads,
+/// and `adr Rd,0XXXXXXXX` for an address that ADR, or ADD or SUB with PC,
+/// computes. A register offset from PC has no address and stays encoded.
+/// `shown` is the operand address as the row's address column shows it.
+pub(super) fn resolve_pc_relative(
+    listing: &mut Listing,
+    operand: AddressOperand,
+    shown: &str,
+    loaded: Option<LoadedValue>,
+) {
+    match operand {
+        AddressOperand::Literal(_) => {
+            let Some(comma) = listing.parts.iter().position(|(text, _)| text == ",") else {
+                return;
+            };
+            let Some(suffix) = ["adr", "add", "sub"]
+                .iter()
+                .find_map(|base| listing.mnemonic.strip_prefix(base))
+                .filter(|suffix| is_condition(suffix))
+            else {
+                return;
+            };
+            listing.mnemonic = format!("adr{suffix}");
+            listing.parts.truncate(comma + 1);
+            listing.parts.push((shown.to_owned(), Part::Number));
+            listing.hangs = false;
+        }
+        AddressOperand::Memory(_) | AddressOperand::Indirect { .. } => {
+            let Some(part) = listing
+                .parts
+                .iter_mut()
+                .find(|(text, part)| *part == Part::Memory && text.starts_with("[pc"))
+            else {
+                return;
+            };
+            if part.0 != "[pc]" && !part.0.starts_with("[pc,#") {
+                return;
+            }
+            part.0 = format!("[{shown}]");
+            if let Some(loaded) = loaded {
+                let digits = usize::from(loaded.width) * 2;
+                listing
+                    .parts
+                    .push((format!(" ;={:0digits$X}", loaded.value), Part::Plain));
+            }
+        }
+    }
+}
+
+/// HIEW 8.63 Naked spells ADR as the ADD or SUB with PC that it encodes,
+/// `add r2,pc,#000000010` in A32 and `add r2,pc,#4` in Thumb, and gives a
+/// 16-bit Thumb literal offset three digits, `ldr r2,[pc,#0010]`.
+pub(super) fn encoded_pc_relative(
+    listing: &mut Listing,
+    thumb: bool,
+    width: usize,
+    address: u64,
+    target: Option<u64>,
+) {
+    if thumb
+        && width == 2
+        && let Some((text, Part::Memory)) = listing.parts.get_mut(2)
+        && let Some(digits) = text
+            .strip_prefix("[pc,#0")
+            .and_then(|rest| rest.strip_suffix(']'))
+        && digits.len() == 2
+    {
+        *text = format!("[pc,#00{digits}]");
+    }
+    let Some(condition) = listing
+        .mnemonic
+        .strip_prefix("adr")
+        .filter(|suffix| is_condition(suffix))
+    else {
+        return;
+    };
+    let (Some((destination, _)), Some(target)) = (listing.parts.first(), target) else {
+        return;
+    };
+    // PC reads as the instruction address plus 8 in A32, and plus 4 rounded
+    // down to a word in Thumb.
+    let Some(pc) = address
+        .checked_add(if thumb { 4 } else { 8 })
+        .map(|pc| if thumb { pc & !3 } else { pc })
+    else {
+        return;
+    };
+    let (mnemonic, immediate) = if target >= pc {
+        ("add", target - pc)
+    } else {
+        ("sub", pc - target)
+    };
+    *listing = self::listing(
+        &format!("{mnemonic}{condition} {destination}, pc, 0x{immediate:x}"),
+        thumb,
+        None,
+    );
+}
+
+/// An empty suffix, a condition code or the Thumb `.w` width.
+fn is_condition(suffix: &str) -> bool {
+    let suffix = suffix.strip_suffix(".w").unwrap_or(suffix);
+    suffix.is_empty()
+        || [
+            "eq", "ne", "cs", "hs", "cc", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt",
+            "gt", "le", "al",
+        ]
+        .contains(&suffix)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Listing, Part, hiew_number, listing};
@@ -421,5 +535,98 @@ mod tests {
         assert_eq!(hiew_number(9, true), "9");
         assert_eq!(hiew_number(0x10, false), "010");
         assert_eq!(hiew_number(0xff, true), "0000000FF");
+    }
+
+    #[test]
+    fn pc_relative_operands_take_the_shown_address() {
+        use hiewbie_core::LoadedValue;
+        use hiewbie_core::formats::VirtualAddress;
+        use hiewbie_core::instructions::AddressOperand;
+
+        use super::{encoded_pc_relative, resolve_pc_relative};
+
+        let at = |address: u64| VirtualAddress::new(address);
+        let resolved = |decoded: &str, thumb, operand, loaded| {
+            let mut row = listing(decoded, thumb, None);
+            resolve_pc_relative(&mut row, operand, "000401018", loaded);
+            text(&row)
+        };
+        let word = Some(LoadedValue {
+            width: 4,
+            value: 0x0000_00ab,
+        });
+        let memory = AddressOperand::Memory(at(0x0040_1018));
+        let literal = AddressOperand::Literal(at(0x0040_1018));
+        // The value keeps the width of the load: eight digits for a word.
+        assert_eq!(
+            resolved("ldr r0, [pc]", true, memory, word),
+            "ldr r0,[000401018] ;=000000AB"
+        );
+        assert_eq!(
+            resolved("ldrne r0, [pc, -0x4]", false, memory, None),
+            "ldrne r0,[000401018]"
+        );
+        // A register offset or a base other than PC has no single address.
+        assert_eq!(
+            resolved("ldr r2, [pc, r3]", false, memory, word),
+            "ldr r2,[pc,r3]"
+        );
+        assert_eq!(
+            resolved("ldr r2, [r1, 0x10]", false, memory, word),
+            "ldr r2,[r1,#010]"
+        );
+        assert_eq!(
+            resolved("addeq r2, pc, 0x4", true, literal, None),
+            "adreq r2,000401018"
+        );
+        assert_eq!(
+            resolved("sub.w r2, pc, 0x4", true, literal, None),
+            "adr.w r2,000401018"
+        );
+        // ADDS writes the flags, so ADR cannot name it.
+        assert_eq!(
+            resolved("adds r2, pc, 0x4", false, literal, None),
+            "adds r2,pc,#4"
+        );
+
+        let encoded = |decoded: &str, thumb, width, target| {
+            let mut row = listing(decoded, thumb, None);
+            encoded_pc_relative(&mut row, thumb, width, 0x0040_1002, target);
+            text(&row)
+        };
+        assert_eq!(
+            encoded("adrhi r2, 0x40101a", false, 4, Some(0x0040_101A)),
+            "addhi r2,pc,#000000010"
+        );
+        assert_eq!(
+            encoded("adr r2, 0x401006", false, 4, Some(0x0040_1006)),
+            "sub r2,pc,#4"
+        );
+        assert_eq!(
+            encoded("adr r2, 0x40100a", false, 4, Some(0x0040_100A)),
+            "add r2,pc,#0"
+        );
+        // Thumb PC is .00401004 here, the word below .00401006.
+        assert_eq!(
+            encoded("adr r2, 0x4", true, 2, Some(0x0040_1008)),
+            "add r2,pc,#4"
+        );
+        assert_eq!(
+            encoded("adr r0, 0x2c0", true, 2, Some(0x0040_12C4)),
+            "add r0,pc,#02C0"
+        );
+        assert_eq!(
+            encoded("ldr r2, [pc, 0x10]", true, 2, None),
+            "ldr r2,[pc,#0010]"
+        );
+        assert_eq!(encoded("ldr r0, [pc]", true, 2, None), "ldr r0,[pc]");
+        assert_eq!(
+            encoded("ldr.w r2, [pc, 0x10]", true, 4, None),
+            "ldr.w r2,[pc,#010]"
+        );
+        assert_eq!(
+            encoded("ldr r2, [pc, 0x10]", false, 4, None),
+            "ldr r2,[pc,#010]"
+        );
     }
 }

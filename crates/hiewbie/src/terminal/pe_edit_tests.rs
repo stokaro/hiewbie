@@ -582,6 +582,276 @@ fn thumb_row_at_a_section_start_has_no_it_marker() {
     assert_unchanged(&mut ui, &image);
 }
 
+/// An ARM image with PC-relative A32 loads and ADR at .00401000 and Thumb
+/// forms at .00401080, as in the HIEW 8.63 captures for ARM-03.
+fn pc_relative_image() -> Vec<u8> {
+    let mut image = fixture::image(32, 0x01c0);
+    let a32: [u32; 16] = [
+        0xE59F_2010, // ldr r2,[pc,#0x10]
+        0xE51F_2004, // ldr r2,[pc,#-4]
+        0xE5DF_2010, // ldrb
+        0xE1DF_21B0, // ldrh
+        0xE1DF_21D0, // ldrsb
+        0xE1CF_21D0, // ldrd r2,r3
+        0xE58F_2010, // str
+        0xF5DF_F010, // pld
+        0xED9F_2504, // ldc p5,c2
+        0xE28F_2010, // add r2,pc,#0x10 (adr)
+        0xE24F_2004, // sub r2,pc,#4 (adr)
+        0xE51F_F004, // ldr pc,[pc,#-4]
+        0xE59F_2FFC, // ldr r2,[pc,#0xffc], into .data
+        0x059F_2010, // ldreq
+        0xE79F_2003, // ldr r2,[pc,r3]
+        0xE15F_20B4, // ldrh r2,[pc,#-4]
+    ];
+    for (index, word) in a32.iter().enumerate() {
+        let at = 0x400 + 4 * index;
+        image[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    for index in 0..16_u32 {
+        let at = 0x440 + 4 * index as usize;
+        image[at..at + 4].copy_from_slice(&0x1111_1111_u32.wrapping_mul(index + 1).to_le_bytes());
+    }
+    let thumb: [u16; 16] = [
+        0x4A04, 0xA201, 0xF8DF, 0x2010, 0xF85F, 0x2010, 0xF20F, 0x0204, 0x4800, 0xF81F, 0x2010,
+        0xF2AF, 0x0204, 0x4900, 0xBF00, 0xBF00,
+    ];
+    for (index, half) in thumb.iter().enumerate() {
+        let at = 0x480 + 2 * index;
+        image[at..at + 2].copy_from_slice(&half.to_le_bytes());
+    }
+    for index in 0..8_u32 {
+        let at = 0x4a0 + 4 * index as usize;
+        image[at..at + 4].copy_from_slice(&(0xA0B0_C0D0 + index).to_le_bytes());
+    }
+    image[0x634..0x638].fill(0x90);
+    image
+}
+
+#[test]
+fn arm_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() {
+    // HIEW 8.63 at 100×35 from the label column. A load adds the value it
+    // reads at its own width; a store, a preload, a coprocessor transfer and
+    // a register offset do not. ADD and SUB with PC print as ADR.
+    let rows = [
+        " ldr         r2,[000401018] ;=E58F2010 --↓1",
+        " ldr         r2,[000401008] ;=E5DF2010 --↓2",
+        "2ldrb        r2,[000401020] ;=04 --↓3",
+        " ldrh        r2,[000401024] ;=2010 --↓4",
+        " ldrsb       r2,[000401028] ;=04 --↓5",
+        " ldrd        r2,r3,[00040102C] ;=E59F2FFCE51FF004 --↓6",
+        "1str         r2,[000401030] --↓7",
+        " pld         [000401034] --↓8",
+        "3ldc         p5,c2,[000401038] --↓9",
+        "4adr         r2,00040103C --↓A",
+        "5adr         r2,00040102C --↓6",
+        "6ldr         pc,[000401030] ;=E59F2FFC --↓7",
+        "7ldr         r2,[000402034] ;=90909090 --↓B",
+        "8ldreq       r2,[00040104C] ;=44444444 --↓C",
+        "9ldr         r2,[pc,r3]",
+        "Aldrh        r2,[000401040] ;=1111 --↓D",
+    ];
+    let image = pc_relative_image();
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::Enter);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x400)))
+        .unwrap();
+    let cells = screen_cells(&mut ui, 100, 35);
+    for (index, row) in rows.iter().enumerate() {
+        let y = index as u16 + 1;
+        assert_eq!(
+            cells_text(&cells, 1, y, 10),
+            format!(".{:08X}:", 0x0040_1000 + 4 * index)
+        );
+        let shown = cells_text(&cells, 42, y, 56);
+        // HIEW gives a repeated operand target its first label: the second
+        // row for .0040102C and .00401030 reuses 6 and 7. hiewbie numbers
+        // each operand row, so the labels agree only up to that row.
+        if index < 10 {
+            assert_eq!(shown.trim_end(), *row, "row {y}");
+        } else {
+            let text = |row: &str| row[1..].split(" --").next().unwrap().trim_end().to_owned();
+            assert_eq!(text(&shown), text(row), "row {y}");
+        }
+    }
+    // The address is one ColorCodeMemory piece, the value plain row color,
+    // and an ADR address ColorCodeNumber.
+    let colors = ui.code_colors;
+    assert_eq!(cells_attributes(&cells, 58, 1, 11), vec![colors.memory; 11]);
+    assert_eq!(cells_attributes(&cells, 69, 1, 11), vec![0x1b; 11]);
+    assert_eq!(cells_attributes(&cells, 58, 10, 9), vec![colors.number; 9]);
+
+    // Alt+F11 Naked shows the encoded operands as in HIEW, which also
+    // drops the label keys of these rows; hiewbie keeps them. HIEW's LDRD
+    // names one register (ARM-01). A second press returns.
+    let naked = [
+        "ldr         r2,[pc,#010]",
+        "ldr         r2,[pc,#-4]",
+        "ldrb        r2,[pc,#010]",
+        "ldrh        r2,[pc,#010]",
+        "ldrsb       r2,[pc,#010]",
+        "ldrd        r2,r3,[pc,#010]",
+        "str         r2,[pc,#010]",
+        "pld         [pc,#010]",
+        "ldc         p5,c2,[pc,#010]",
+        "add         r2,pc,#000000010",
+        "sub         r2,pc,#4",
+        "ldr         pc,[pc,#-4]",
+        "ldr         r2,[pc,#0FFC]",
+        "ldreq       r2,[pc,#010]",
+        "ldr         r2,[pc,r3]",
+        "ldrh        r2,[pc,#-4]",
+    ];
+    alt(&mut ui, KeyCode::F(11));
+    let cells = screen_cells(&mut ui, 100, 35);
+    for (index, row) in naked.iter().enumerate() {
+        let y = index as u16 + 1;
+        let shown = cells_text(&cells, 43, y, 55);
+        assert_eq!(
+            shown.split(" --").next().unwrap().trim_end(),
+            *row,
+            "row {y}"
+        );
+    }
+    alt(&mut ui, KeyCode::F(11));
+    let cells = screen_cells(&mut ui, 100, 35);
+    assert_eq!(cells_text(&cells, 42, 1, 56).trim_end(), rows[0]);
+
+    // Decode edit keeps the resolved operands at file offsets, without
+    // labels. HIEW adds the PC offset to the file offset of .00401030 and
+    // shows [000001434] past the file; hiewbie maps the .data address to
+    // its file offset and reads the value there.
+    let edit = [
+        "ldr         r2,[000000418] ;=E58F2010",
+        "ldr         r2,[000000408] ;=E5DF2010",
+        "ldrb        r2,[000000420] ;=04",
+        "ldrh        r2,[000000424] ;=2010",
+        "ldrsb       r2,[000000428] ;=04",
+        "ldrd        r2,r3,[00000042C] ;=E59F2FFCE51FF004",
+        "str         r2,[000000430]",
+        "pld         [000000434]",
+        "ldc         p5,c2,[000000438]",
+        "adr         r2,00000043C",
+        "adr         r2,00000042C",
+        "ldr         pc,[000000430] ;=E59F2FFC",
+        "ldr         r2,[000000634] ;=90909090",
+        "ldreq       r2,[00000044C] ;=44444444",
+        "ldr         r2,[pc,r3]",
+        "ldrh        r2,[000000440] ;=1111",
+    ];
+    key(&mut ui, KeyCode::F(3));
+    let cells = screen_cells(&mut ui, 100, 35);
+    for (index, row) in edit.iter().enumerate() {
+        let y = (1..34)
+            .find(|&y| cells_text(&cells, 1, y, 10) == format!(" {:08X}:", 0x400 + 4 * index))
+            .unwrap();
+        assert_eq!(cells_text(&cells, 42, y, 56).trim_end(), format!(" {row}"));
+    }
+    key(&mut ui, KeyCode::Esc);
+
+    // The profile and --naked-operands choose the state at startup.
+    let mut profile = crate::settings::Profile::default();
+    profile.naked_operands = true;
+    ui.apply_decode_profile(&profile);
+    let cells = screen_cells(&mut ui, 100, 35);
+    assert_eq!(
+        cells_text(&cells, 42, 1, 40).trim_end(),
+        " ldr         r2,[pc,#010] --↓1"
+    );
+    ui.apply_decode_profile(&crate::settings::Profile::default());
+
+    // At 80 columns HIEW keeps the opcode column and cuts the row at the
+    // right edge, here the label key after the value.
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 42, 1, 38),
+        " ldr         r2,[000401018] ;=E58F2010"
+    );
+    assert_eq!(
+        cells_text(&cells, 42, 16, 38),
+        "Aldrh        r2,[000401040] ;=1111 --↓"
+    );
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn thumb_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() {
+    // HIEW 8.63 at 80×25 for the 16-bit forms, without the label keys,
+    // which depend on earlier screens. A target past the stored bytes keeps
+    // its address without a value or a label.
+    let rows = [
+        (0x0040_1080, "ldr         r2,[000401094] ;=F2AF2010 --↓"),
+        (0x0040_1082, "adr         r2,000401088 --↓"),
+        (0x0040_1090, "ldr         r0,[000401094] ;=F2AF2010 --↓"),
+        (0x0040_109A, "ldr         r1,[00040109C] ;=BF00BF00 --↓"),
+        (0x0040_10A2, "adr         r0,000401364"),
+        (0x0040_10BC, "ldr         r5,[0004014BC]"),
+    ];
+    let mut image = pc_relative_image();
+    // Past the .text virtual size, so the file stores no value.
+    image[0x4bc..0x4be].copy_from_slice(&0x4DFF_u16.to_le_bytes());
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::Enter);
+    ui.editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Thumb)))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x480)))
+        .unwrap();
+    let cells = screen_cells(&mut ui, 100, 35);
+    for (address, row) in rows {
+        let y = (1..34)
+            .find(|&y| cells_text(&cells, 1, y, 10) == format!(".{address:08X}:"))
+            .unwrap();
+        let shown = cells_text(&cells, 43, y, 56);
+        // The first row has no known IT state in this view.
+        let shown = shown.strip_prefix("IT? ").unwrap_or(&shown);
+        assert!(shown.starts_with(row), "{address:08X}: {shown}");
+        assert_eq!(
+            shown.trim_end().len() - row.len(),
+            usize::from(row.ends_with('↓'))
+        );
+    }
+
+    // HIEW Naked spells ADR as ADD with PC and gives a 16-bit literal
+    // offset three digits.
+    alt(&mut ui, KeyCode::F(11));
+    let cells = screen_cells(&mut ui, 100, 35);
+    for (address, row) in [
+        (0x0040_1080, "ldr         r2,[pc,#0010]"),
+        (0x0040_1082, "add         r2,pc,#4"),
+        (0x0040_1090, "ldr         r0,[pc]"),
+        (0x0040_109A, "ldr         r1,[pc]"),
+        (0x0040_10A2, "add         r0,pc,#02C0"),
+        (0x0040_10BC, "ldr         r5,[pc,#03FC]"),
+    ] {
+        let y = (1..34)
+            .find(|&y| cells_text(&cells, 1, y, 10) == format!(".{address:08X}:"))
+            .unwrap();
+        let shown = cells_text(&cells, 43, y, 56);
+        let shown = shown.strip_prefix("IT? ").unwrap_or(&shown);
+        assert_eq!(
+            shown.split(" --").next().unwrap().trim_end(),
+            row,
+            "{address:08X}"
+        );
+    }
+    alt(&mut ui, KeyCode::F(11));
+
+    // Decode edit resolves to file offsets.
+    key(&mut ui, KeyCode::F(3));
+    let cells = screen_cells(&mut ui, 100, 35);
+    let y = (1..34)
+        .find(|&y| cells_text(&cells, 1, y, 10) == " 00000480:")
+        .unwrap();
+    let shown = cells_text(&cells, 43, y, 56);
+    let shown = shown.strip_prefix("IT? ").unwrap_or(&shown);
+    assert_eq!(shown.trim_end(), "ldr         r2,[000000494] ;=F2AF2010");
+    key(&mut ui, KeyCode::Esc);
+    assert_unchanged(&mut ui, &image);
+}
+
 /// The console attribute byte of a cell: background in the high nibble.
 fn attribute(cell: &ratatui::buffer::Cell) -> u8 {
     let nibble = |color: Color, default: u8| match color {

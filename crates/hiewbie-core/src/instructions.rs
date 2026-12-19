@@ -15,7 +15,7 @@ mod contributed;
 mod cpu;
 pub(crate) use arm::{
     ThumbItState, arm32_span_fits, decode_reference_candidate, decode_thumb_with_it,
-    thumb_encoded_width,
+    literal_load_width, thumb_encoded_width,
 };
 pub(crate) use contributed::decoded as contributed_decoded;
 pub use contributed::{

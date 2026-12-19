@@ -143,6 +143,7 @@ Options:
       --profile NAME  Select a saved or built-in profile
       --theme NAME    classic, high-contrast, or monochrome
       --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
+      --naked-operands MODE  on starts Decode with Alt+F11 Naked operands
       --state PATH    Read and save isolated document positions (/SAV=PATH also accepted)
       --write-config PATH  Write the effective preferences atomically and exit
   -h, --help           Print this help
@@ -805,7 +806,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some(
                     flag @ ("--config" | "--ini" | "--state" | "--write-config" | "--profile"
-                    | "--theme" | "--kbd-flush"),
+                    | "--theme" | "--kbd-flush" | "--naked-operands"),
                 ) => {
                     let value = args
                         .next()
@@ -881,6 +882,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--profile"
                         | "--theme"
                         | "--kbd-flush"
+                        | "--naked-operands"
                 ) && let Some(value) = inline
                 {
                     if value.is_empty() {
@@ -1536,6 +1538,15 @@ fn set_preference(
                 "on" => true,
                 "off" => false,
                 _ => return Err("--kbd-flush requires on or off".into()),
+            },
+            flag,
+        ),
+        "--naked-operands" => set_once(
+            &mut options.naked,
+            match utf8()? {
+                "on" => true,
+                "off" => false,
+                _ => return Err("--naked-operands requires on or off".into()),
             },
             flag,
         ),

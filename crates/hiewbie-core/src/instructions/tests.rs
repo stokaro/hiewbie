@@ -712,6 +712,54 @@ fn arm_and_thumb_have_distinct_lengths() {
 }
 
 #[test]
+fn literal_loads_report_the_bytes_they_read() {
+    let arm = |word: u32| {
+        let bytes = word.to_le_bytes();
+        let decoded = decode(&bytes, DecodeMode::Arm, 0x1000);
+        literal_load_width(decoded.bytes(), DecodeMode::Arm, Endian::Little)
+    };
+    assert_eq!(arm(0xE59F_2010), Some(4)); // ldr r2,[pc,#0x10]
+    assert_eq!(arm(0xE51F_2004), Some(4)); // ldr r2,[pc,#-4]
+    assert_eq!(arm(0xE51F_F004), Some(4)); // ldr pc,[pc,#-4]
+    assert_eq!(arm(0x059F_2010), Some(4)); // ldreq
+    assert_eq!(arm(0xE5DF_2010), Some(1)); // ldrb
+    assert_eq!(arm(0xE1DF_21B0), Some(2)); // ldrh
+    assert_eq!(arm(0xE15F_20B4), Some(2)); // ldrh r2,[pc,#-4]
+    assert_eq!(arm(0xE1DF_21D0), Some(1)); // ldrsb
+    assert_eq!(arm(0xE1DF_21F0), Some(2)); // ldrsh
+    assert_eq!(arm(0xE1CF_21D0), Some(8)); // ldrd r2,r3
+    assert_eq!(arm(0xE58F_2010), None); // str
+    assert_eq!(arm(0xF5DF_F010), None); // pld
+    assert_eq!(arm(0xED9F_2504), None); // ldc
+    assert_eq!(arm(0xE28F_2010), None); // adr
+    assert_eq!(arm(0xE79F_2003), None); // ldr r2,[pc,r3]
+    assert_eq!(arm(0xE591_2010), None); // ldr r2,[r1,#0x10]
+    assert_eq!(
+        literal_load_width(&0xE59F_2010_u32.to_be_bytes(), DecodeMode::Arm, Endian::Big),
+        Some(4)
+    );
+
+    let thumb = |halves: &[u16]| {
+        let bytes: Vec<u8> = halves.iter().flat_map(|half| half.to_le_bytes()).collect();
+        let decoded = decode(&bytes, DecodeMode::Thumb, 0x1000);
+        literal_load_width(decoded.bytes(), DecodeMode::Thumb, Endian::Little)
+    };
+    assert_eq!(thumb(&[0x4A04]), Some(4)); // ldr r2,[pc,#0x10]
+    assert_eq!(thumb(&[0xA201]), None); // adr
+    assert_eq!(thumb(&[0xF8DF, 0x2010]), Some(4)); // ldr.w
+    assert_eq!(thumb(&[0xF85F, 0x2010]), Some(4)); // ldr.w, subtracted
+    assert_eq!(thumb(&[0xF85F, 0xF010]), Some(4)); // ldr.w pc
+    assert_eq!(thumb(&[0xF81F, 0x2010]), Some(1)); // ldrb.w
+    assert_eq!(thumb(&[0xF89F, 0xF010]), None); // pld
+    assert_eq!(thumb(&[0xF83F, 0x2010]), Some(2)); // ldrh.w
+    assert_eq!(thumb(&[0xF91F, 0x2010]), Some(1)); // ldrsb.w
+    assert_eq!(thumb(&[0xF9BF, 0x2010]), Some(2)); // ldrsh.w
+    assert_eq!(thumb(&[0xE9DF, 0x2304]), Some(8)); // ldrd r2,r3
+    assert_eq!(thumb(&[0xF20F, 0x0204]), None); // addw r2,pc
+    assert_eq!(thumb(&[0x4800]), Some(4));
+}
+
+#[test]
 fn arm_branches_include_pc_bias_and_mode_exchange() {
     branch(
         &[0, 0, 0, 0xea],

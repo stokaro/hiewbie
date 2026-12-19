@@ -1547,14 +1547,21 @@ the unified spelling for the same reason as ARM-01.
 
 ### ARM-03
 
-**Decided by the owner on 2026-12-18: follow HIEW, with a switch back to
-the encoded form.** Decode A32 `10209FE5` at `.004010A8` and Thumb `044A`
-and `01A2`. HIEW resolves a PC-relative load to its address and the loaded
+**Decided by the owner on 2026-12-18: follow HIEW, with a switch back to the
+encoded form.** Decode A32 `10209FE5` at `.004010A8` and Thumb `044A` and
+`01A2`. HIEW resolves a PC-relative load to its address and the loaded
 word, `ldr r2,[0004010C0] ;=E1D120B2`, and ADR to its address,
-`adr r2,000401068`, with a branch label. Hiewbie prints the encoded
-offset: `ldr r2,[pc,#010]` and `adr r2,#4`. A separate change resolves the
-operands and adds the switch in the settings, on the command line and in
-the editor.
+`adr r2,000401068`, with a label key. Hiewbie printed the encoded offset,
+`ldr r2,[pc,#010]` and `adr r2,#4`. It now resolves the operands as HIEW
+does, by the rules measured in the
+[reference](reference/hiew-8.63.md#x86-decode-viewport), including the load
+width, Decode edit at file offsets and the 80-column cut. Alt+F11 Naked
+switches to the encoded operands as in HIEW. The `naked_operands` profile
+field and `--naked-operands` choose that state at startup; HIEW has no such
+setting. The A32 and Thumb literal forms that HIEW shows as `#UD` are
+resolved the same way ([ARM-06](#arm-06)). The owner approved the two
+remaining differences, [ARM-07](#arm-07) and [ARM-08](#arm-08); repeated
+keys are [#976](https://github.com/stokaro/hiewbie/issues/976).
 
 ### ARM-04
 
@@ -1587,6 +1594,24 @@ specifications, not HIEW, and each intentional difference from HIEW is
 recorded as an improvement. Switchable ARMv5, ARMv6, ARMv7 and Armv8-A
 AArch32 profiles are tracked in
 [#946](https://github.com/stokaro/hiewbie/issues/946).
+
+### ARM-07
+
+**Approved by the owner on 2026-12-18** as an improvement over HIEW.
+Alt+F11 Naked in ARM and Thumb Decode. HIEW drops the label keys of the
+PC-relative rows, `ldr r2,[pc,#010]`, because the row no longer shows the
+address. Hiewbie keeps `--↓1` and the key, so Naked changes only the operand
+text and the keys still jump to the targets.
+
+### ARM-08
+
+**Approved by the owner on 2026-12-18** as an improvement over HIEW.
+Decode edit of an A32 load at file offset 430h whose literal is in `.data`
+at `.00402034`. HIEW adds the PC offset to the file offset and shows
+`ldr r2,[000001434]`, past the end of the file, with no value. Hiewbie maps
+the address to its file offset and shows `ldr r2,[000000634] ;=90909090`,
+the bytes the instruction reads. A target in the same section is the same
+in both.
 
 ## PE header and section editing
 
