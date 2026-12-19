@@ -986,9 +986,18 @@ impl<S: ByteSource> Editor<S> {
             .filter(|image| !(program && image.is_raw_dos_header()));
     }
 
+    /// The alert that HIEW 8.63 shows when it opens this file (UX register
+    /// HDR-08). It reads a few header bytes and does not need the analysis.
+    pub fn open_alert(&mut self) -> Option<&'static str> {
+        crate::formats::open_alert(&mut self.document)
+            .ok()
+            .flatten()
+    }
+
     /// Why strict parsing refused the header that F8 reads tolerantly: the
     /// whole image, or the newer header behind a checked DOS program.
-    fn inspection_problem(&self) -> Option<&str> {
+    #[must_use]
+    pub fn inspection_problem(&self) -> Option<&str> {
         match self.executable() {
             Some(image) => image.rejected_header.as_deref(),
             None => self.analysis_problem(),

@@ -17,7 +17,6 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::settings::{same_location, state};
 use crate::startup::FileStartup;
 
-use super::EditorBackend;
 use super::help::{Help, HelpTopic};
 use super::input::{HeldModifiers, InputEvent};
 use super::modal_keys::{self, Bar, Binding};
@@ -29,6 +28,7 @@ use super::render::{
 use super::restore_offer::{RESTORED_NOTICE, ReservedPath};
 use super::text_encoding::EncodingSelection;
 use super::text_view::TextViewport;
+use super::{Dialog, EditorBackend};
 use super::{
     TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char, ui_for_picked_file,
 };
@@ -404,6 +404,16 @@ impl FileSession {
             .and_then(|next| self.switch(ui, next, false, None, false));
         if let Err(error) = result {
             ui.notice(error);
+            return;
+        }
+        // HIEW 8.63 shows its open alert again after ReLoad, over the view it
+        // has cleared, and not after ReRead (HDR-08).
+        if let Some(Dialog::OpenAlert { reload, .. }) = &mut ui.dialog {
+            if reread {
+                ui.dialog = None;
+            } else {
+                *reload = true;
+            }
         }
     }
 

@@ -450,3 +450,142 @@ fn a_pe_behind_a_valid_dos_stub_opens_hiews_stub_panel_on_oldhdr() {
     key(&mut app, KeyCode::Esc);
     assert_unchanged(&mut app, &valid);
 }
+
+/// Open `bytes` as the command line does, as `hiewbie cut.exe` in the
+/// file's directory: the title shows the name as given, whatever the
+/// temporary path is.
+fn opened(bytes: &[u8]) -> (Ui<FileSource>, tempfile::TempDir) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("cut.exe");
+    std::fs::write(&path, bytes).unwrap();
+    let (editor, pending) = open_document(FileSource::open(&path).unwrap(), true);
+    let mut app = Ui::new_deferred(editor, "cut.exe".into());
+    app.report_open_file_constraints(pending);
+    (app, directory)
+}
+
+#[test]
+fn opening_a_pe_whose_section_table_ends_past_size_of_headers_shows_hiews_alert() {
+    // pe32() ends its section table at 148h. Cut inside the optional header,
+    // SizeOfHeaders reads as zero for HIEW, which alerts before its first
+    // screen (HDR-08); the DOS header plays no part.
+    let mut fixture = pe32();
+    fixture.truncate(OPTIONAL + 58);
+    for cut in with_both_stubs(fixture) {
+        let (mut app, _directory) = opened(&cut);
+        assert!(matches!(
+            app.dialog,
+            Some(Dialog::OpenAlert {
+                message: "Sections count strange",
+                reload: false
+            })
+        ));
+        for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
+            let frame = screen_cells(&mut app, width, height);
+            // The title row holds only the file name, from column 5.
+            assert_eq!(
+                text(&frame, 0, 0, width),
+                format!("     cut.exe{}", " ".repeat(usize::from(width) - 12))
+            );
+            for x in [0, 5, width - 1] {
+                assert_eq!(frame[(x, 0)].fg, Color::Black);
+                assert_eq!(frame[(x, 0)].bg, Color::Gray);
+            }
+            assert_eq!(text(&frame, left + 43, top - 1, 3), "[x]");
+            assert_eq!(text(&frame, left, top, 44), format!("╔{}╗", "═".repeat(42)));
+            assert_eq!(
+                text(&frame, left, top + 1, 44),
+                "║          Sections count strange          ║"
+            );
+            assert_eq!(
+                text(&frame, left, top + 2, 44),
+                format!("╚{}╝", "═".repeat(42))
+            );
+            assert_eq!(frame[(left + 11, top + 1)].fg, Color::LightYellow);
+            assert_eq!(frame[(left + 11, top + 1)].bg, Color::Red);
+            // HIEW has not drawn the file yet: blank rows and a key bar
+            // without labels.
+            assert_eq!(text(&frame, 0, 3, width).trim(), "");
+            assert_eq!(frame[(5, 3)].bg, Color::Black);
+            assert_eq!(status(&frame, height, width), "");
+            assert!(!text(&frame, 0, height - 1, width).contains("Help"));
+        }
+        // Any key closes the alert and does nothing else; the parser's
+        // message stays on the status row.
+        key(&mut app, KeyCode::F(8));
+        assert!(app.dialog.is_none());
+        let frame = screen_cells(&mut app, 80, 25);
+        assert_eq!(
+            status(&frame, 25, 80),
+            "truncated or out-of-range structure at file offset 0x98"
+        );
+        key(&mut app, KeyCode::F(8));
+        assert!(screen(&mut app, 80, 25).contains("Count of sections"));
+        assert_eq!(app.editor.document().source().len(), cut.len() as u64);
+    }
+    // A table inside SizeOfHeaders opens without it.
+    let (app, _directory) = opened(&pe32());
+    assert!(app.dialog.is_none());
+}
+
+#[test]
+fn reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not() {
+    use crate::startup::FileStartup;
+
+    let mut fixture = pe32();
+    fixture.truncate(OPTIONAL + 58);
+    let (mut app, directory) = opened(&fixture);
+    let path = directory.path().join("cut.exe");
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    let mut files =
+        file_history::FileSession::new(&app, Some(&path), Vec::new(), true, FileStartup::default());
+    // Ctrl+F4 ReRead shows no alert. The title it draws names the file as
+    // the session opens it, whatever the temporary path is.
+    files.refresh(&mut app, true);
+    assert!(app.dialog.is_none());
+    let titles = [(80, 25), (100, 35)]
+        .map(|(width, height)| text(&screen_cells(&mut app, width, height), 0, 0, width));
+    // Alt+F4 ReLoad shows it over the view, which keeps its title row and
+    // scroll column and is cleared in its colors.
+    files.refresh(&mut app, false);
+    assert!(matches!(
+        app.dialog,
+        Some(Dialog::OpenAlert {
+            message: "Sections count strange",
+            reload: true
+        })
+    ));
+    for ((width, height, left, top), title) in [(80, 25, 18, 11), (100, 35, 28, 16)]
+        .into_iter()
+        .zip(titles)
+    {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(text(&frame, 0, 0, width), title);
+        assert!(title.starts_with('▲') && title.contains("FRO"), "{title}");
+        assert_eq!(text(&frame, 0, 1, 1), "↑");
+        assert_eq!(text(&frame, 0, height - 2, 1), "▼");
+        assert_eq!(frame[(0, 3)].fg, Color::Green);
+        assert_eq!(frame[(0, 3)].bg, Color::Black);
+        assert_eq!(text(&frame, 1, 3, width - 1).trim(), "");
+        assert_eq!(status(&frame, height, width), "");
+        assert_eq!(frame[(5, 3)].fg, Color::LightCyan);
+        assert_eq!(frame[(5, 3)].bg, Color::Blue);
+        assert_eq!(
+            text(&frame, left, top + 1, 44),
+            "║          Sections count strange          ║"
+        );
+        assert_eq!(text(&frame, left + 43, top - 1, 3), "[x]");
+        assert!(!text(&frame, 0, height - 1, width).contains("Help"));
+    }
+    // Any key closes it; the parser's message is on the status row.
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(
+        status(&frame, 25, 80),
+        "truncated or out-of-range structure at file offset 0x98"
+    );
+    assert!(text(&frame, 0, 24, 80).contains("Help"));
+    assert_eq!(app.editor.document().source().len(), fixture.len() as u64);
+}
