@@ -116,9 +116,21 @@ impl<S: ByteSource> Editor<S> {
     /// The selected range and value are validated separately.
     pub fn check_integer_edit(&self) -> Result<(), Error> {
         self.require_editing()?;
-        if self.mode != ViewMode::Hex {
+        if self.mode == ViewMode::Text {
             return Err(Error::InvalidInteger(
-                "integer editors are available in Hex edit",
+                "integer editors are available in Hex and Decode edit",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Check whether `kind` opens here. HIEW 8.63 opens the bit editors in
+    /// Hex and Decode edit and the value editors in Hex edit only.
+    pub fn check_integer_editor(&self, kind: IntegerEditor) -> Result<(), Error> {
+        self.check_integer_edit()?;
+        if !kind.is_bits() && self.mode != ViewMode::Hex {
+            return Err(Error::InvalidInteger(
+                "value editors are available in Hex edit",
             ));
         }
         Ok(())

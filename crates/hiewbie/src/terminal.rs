@@ -63,6 +63,7 @@ mod scan_io;
 mod screen_export;
 mod search;
 mod staging;
+mod state_prompt;
 mod strings;
 mod structures;
 mod symbols;
@@ -397,7 +398,7 @@ fn run_session(
             }
         }
     }
-    ui.state_enabled = state_path.is_some();
+    ui.use_state_file(state_path.as_deref());
     let startup_notices = settings
         .warnings
         .iter()
@@ -432,6 +433,7 @@ fn run_session(
         if let Some(error) = ui.startup_macro_error.take() {
             return Err(io::Error::other(format!("startup macro: {error}")));
         }
+        ui.file_choices = files.choices(&ui);
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_keys)?;
         }
@@ -1033,7 +1035,11 @@ fn run_session(
                     ui.annotation_save_message(error);
                 }
             }
-            UiAction::NavigateFile(FileNavigation::SaveState) => {
+            UiAction::NavigateFile(FileNavigation::SaveState) | UiAction::SaveStateAs(_) => {
+                let chosen = match &action {
+                    UiAction::SaveStateAs(path) => Some(path.as_path()),
+                    _ => None,
+                };
                 let save_annotations =
                     ui.annotation_visit.dirty || ui.editor.persistent_bookmarks().is_some();
                 let mut messages = Vec::new();
@@ -1050,18 +1056,19 @@ fn run_session(
                         },
                     );
                 }
-                if let Some(path) = state_path.as_deref() {
-                    messages.push(match files.save_state(&ui, path) {
-                        Ok(()) => "Session positions saved".into(),
-                        Err(error) => error,
-                    });
+                if let Some(path) = chosen.or(state_path.as_deref()) {
+                    match files.save_state(&ui, path) {
+                        // HIEW 8.63 writes the state file without a message.
+                        Ok(()) if chosen.is_some() => {}
+                        Ok(()) => messages.push("Session positions saved".into()),
+                        // A name typed in the prompt is offered again with the reason.
+                        Err(error) if chosen.is_some() => ui.open_state_prompt(Some(error)),
+                        Err(error) => messages.push(error),
+                    }
                 }
-                if messages.is_empty() {
-                    messages.push(
-                        "Select a state path with --state or enable remember_position".into(),
-                    );
+                if !messages.is_empty() {
+                    ui.annotation_save_message(messages.join(" | "));
                 }
-                ui.annotation_save_message(messages.join(" | "));
             }
             UiAction::SaveAnnotationsAndLeave(_) | UiAction::DiscardAnnotations(_) => {
                 unreachable!()
@@ -1160,6 +1167,17 @@ fn run_session(
                     )?;
                     if let Some(Dialog::Macro(panel)) = &mut ui.dialog {
                         panel.finish_path_choice(chosen.as_deref());
+                    }
+                }
+            }
+            UiAction::BrowseStateFile => {
+                if let Some(Dialog::StateFile(prompt)) = &ui.dialog {
+                    let draft = PathBuf::from(prompt.name());
+                    ui.clear_held_modifiers();
+                    let chosen =
+                        file_picker::browse_output(&mut terminal, &mut guard, &mut ui, &draft)?;
+                    if let Some(Dialog::StateFile(prompt)) = &mut ui.dialog {
+                        prompt.finish_browsing(chosen.as_deref());
                     }
                 }
             }
@@ -1857,6 +1875,8 @@ enum UiAction {
     ApplyNames(hiewbie_core::annotations::name_transfer::ImportChoice),
     /// F8 in Names: save the names, then clear them.
     SaveAndClearNames,
+    /// Ctrl+F10 named a state file in the prompt.
+    SaveStateAs(PathBuf),
     SaveAnnotationsAndLeave(Box<UiAction>),
     DiscardAnnotations(Box<UiAction>),
     Save,
@@ -1868,6 +1888,7 @@ enum UiAction {
     SaveDense(SaveDestination),
     CancelSave,
     BrowseBlockOutput,
+    BrowseStateFile,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
     ReviewBlockImport(ImportRequest),
@@ -2026,6 +2047,7 @@ enum Dialog {
     Patches(Box<patches::PatchBrowser>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
+    StateFile(Box<state_prompt::StatePrompt>),
     SearchMiss(Option<FileOffset>),
     OtherMiss(Option<FileOffset>),
     ReferenceMiss,
@@ -2091,6 +2113,10 @@ struct Ui<S: ByteSource> {
     profile_text: crate::settings::Text,
     profile_startup: Option<ViewMode>,
     state_enabled: bool,
+    /// The last name accepted in the Ctrl+F10 state prompt.
+    state_file_name: Option<String>,
+    /// What the file session offers the held-layer file commands.
+    file_choices: file_history::FileChoices,
     annotation_visit: annotations::Visit,
     names_view: annotations::NamesView,
     /// The console attribute the Alt+M palette starts at: the last one chosen.
@@ -2237,6 +2263,8 @@ impl<S: ByteSource> Ui<S> {
             profile_text: Default::default(),
             profile_startup: None,
             state_enabled: false,
+            state_file_name: None,
+            file_choices: file_history::FileChoices::default(),
             annotation_visit: annotations::Visit::default(),
             names_view: annotations::NamesView::default(),
             mark_attribute: 0x70,
@@ -2353,6 +2381,16 @@ impl<S: ByteSource> Ui<S> {
                         CursorOffsetTarget::Absolute { .. } => "Offset is out of file",
                         CursorOffsetTarget::Relative { .. } => "Jump out of file",
                     }));
+                } else if command == Command::NextReference
+                    && matches!(
+                        error,
+                        hiewbie_core::Error::Unavailable(reason)
+                            if reason == hiewbie_core::NO_REFERENCE_SEARCH
+                    )
+                {
+                    // HIEW 8.63 answers Ctrl+F6 before any F6 search with a
+                    // message window (FK-17).
+                    self.dialog = Some(Dialog::SearchNotice("No target"));
                 } else {
                     self.notice(error.to_string());
                 }
@@ -2551,6 +2589,11 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::BrowseFiles => UiAction::BrowseFiles,
+            // HIEW 8.63 always asks for the state file name.
+            Effect::FileNavigation(FileNavigation::SaveState) => {
+                self.open_state_prompt(None);
+                UiAction::Continue
+            }
             Effect::FileNavigation(navigation) => UiAction::NavigateFile(navigation),
             Effect::Save => UiAction::Save,
             Effect::SaveCopy => {
@@ -2841,6 +2884,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
+                Some(Dialog::StateFile(prompt)) => prompt.paste_limit(),
                 _ => None,
             }
         };
@@ -2915,6 +2959,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Crypt(panel)) => panel.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
+            Some(Dialog::StateFile(prompt)) => prompt.paste(data),
             Some(Dialog::BytePattern(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
@@ -3419,6 +3464,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::NameTransfer(panel)) => panel.has_caret(),
             Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Crypt(panel)) => panel.has_caret(),
+            Some(Dialog::StateFile(prompt)) => prompt.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
             Some(Dialog::TextPatch(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Base(base)) => base.has_caret(),
@@ -3960,6 +4006,28 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// Opens the Ctrl+F10 state file prompt, with `error` from a failed save.
+    /// Saves the state at exit and proposes the file in the Ctrl+F10 prompt,
+    /// as HIEW 8.63 does with `/SAV`.
+    fn use_state_file(&mut self, path: Option<&Path>) {
+        self.state_enabled = path.is_some();
+        self.state_file_name = path.and_then(Path::to_str).map(str::to_owned);
+    }
+
+    fn open_state_prompt(&mut self, error: Option<String>) {
+        let folder = std::env::current_dir().ok();
+        let name = self.state_file_name.as_deref();
+        let prompt = match error {
+            Some(error) => state_prompt::StatePrompt::with_error(
+                name.unwrap_or(state_prompt::DEFAULT_STATE_FILE),
+                folder,
+                error,
+            ),
+            None => state_prompt::StatePrompt::new(name, folder),
+        };
+        self.dialog = Some(Dialog::StateFile(Box::new(prompt)));
+    }
+
     fn open_prompt(&mut self, kind: PromptKind) {
         self.open_prompt_from_analysis(kind, None);
     }
@@ -4096,6 +4164,24 @@ impl<S: ByteSource> Ui<S> {
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
             Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
+            Dialog::StateFile(mut prompt) => match prompt.key(key) {
+                state_prompt::Action::Continue => {
+                    self.dialog = Some(Dialog::StateFile(prompt));
+                    UiAction::Continue
+                }
+                state_prompt::Action::Cancel => {
+                    self.hint("Dialog canceled");
+                    UiAction::Continue
+                }
+                state_prompt::Action::Save(path) => {
+                    self.state_file_name = Some(prompt.name());
+                    UiAction::SaveStateAs(path)
+                }
+                state_prompt::Action::Browse => {
+                    self.dialog = Some(Dialog::StateFile(prompt));
+                    UiAction::BrowseStateFile
+                }
+            },
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
                 if matches!(dialog, Dialog::Mode(_)) {
                     self.mode_viewports.reference_cursor = None;

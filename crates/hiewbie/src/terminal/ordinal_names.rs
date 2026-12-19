@@ -33,6 +33,22 @@ impl OrdinalView {
         Ok(())
     }
 
+    /// Load an empty table and leave it hidden, as after a second Alt+F5.
+    #[cfg(test)]
+    pub(super) fn table_for_test(&mut self) {
+        self.table = Some(OrdinalNames(BTreeMap::new()));
+        self.visible = false;
+    }
+
+    /// The Alt+F5 caption: HIEW 8.63 names the next step, on any file.
+    pub(super) fn label(&self) -> &'static str {
+        match (&self.table, self.visible) {
+            (None, _) => "OrdLdr",
+            (Some(_), true) => "OrdOff",
+            (Some(_), false) => "OrdOn",
+        }
+    }
+
     pub(super) fn name(&self, module: &str, ordinal: u16) -> Option<&str> {
         if !self.visible {
             return None;

@@ -155,6 +155,16 @@ impl Argument {
     }
 }
 
+/// Which file commands would reach another file. HIEW 8.63 grays FilArg,
+/// PrvFil, NxtFil and Leave when they have nowhere to go (FK-06, FK-08).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct FileChoices {
+    /// A command-line file other than the current one exists.
+    pub(super) other_argument: bool,
+    /// Leave has an earlier visit to return to.
+    pub(super) other_visit: bool,
+}
+
 pub(super) struct FileSession {
     recent: Vec<Visit>,
     arguments: Vec<Argument>,
@@ -315,6 +325,17 @@ impl FileSession {
             return Err("Choose a state file distinct from the inspected documents".into());
         }
         Ok(())
+    }
+
+    pub(super) fn choices(&self, ui: &Ui<FileSource>) -> FileChoices {
+        let current = active_path(ui);
+        FileChoices {
+            other_argument: self
+                .arguments
+                .iter()
+                .any(|argument| argument.path != current),
+            other_visit: self.recent.iter().any(|visit| visit.path != current),
+        }
     }
 
     fn visit_index(&self, path: &Path) -> Option<usize> {
@@ -528,6 +549,7 @@ impl FileSession {
         next.profile_text = ui.profile_text;
         next.profile_startup = ui.profile_startup;
         next.state_enabled = ui.state_enabled;
+        next.state_file_name = ui.state_file_name.take();
         next.aliases = std::mem::take(&mut ui.aliases);
         next.code_opcode_bytes = ui.code_opcode_bytes;
         next.symbolic_operands = ui.symbolic_operands;

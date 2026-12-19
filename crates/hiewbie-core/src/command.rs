@@ -474,6 +474,10 @@ pub enum Effect {
     ViewControl(ViewControl),
 }
 
+/// The refusal of Ctrl+F6 NextRf before an F6 reference search. Native
+/// Decode reports it as HIEW 8.63's "No target" window.
+pub const NO_REFERENCE_SEARCH: &str = "No current reference search; use F6 first";
+
 /// Shared view, cursor, and edit-state semantics around a document.
 #[derive(Debug)]
 pub struct Editor<S: ByteSource> {
@@ -1321,14 +1325,6 @@ impl<S: ByteSource> Editor<S> {
                 if self.mode != ViewMode::Code || self.is_editing() =>
             {
                 Some("Available in Decode view")
-            }
-            ToggleNeOrdinalNames
-                if self
-                    .executable()
-                    .is_none_or(|image| image.format != BinaryFormat::Ne)
-                    || self.decode_context().raw =>
-            {
-                Some("Available for mapped NE images")
             }
             Bitness if self.mode != ViewMode::Code => Some("Available in Code view"),
             Bitness
@@ -2985,6 +2981,7 @@ impl<S: ByteSource> Editor<S> {
                 }
             }
             Command::OpenIntegerEdit(kind) => {
+                self.check_integer_editor(kind)?;
                 let target = IntegerTarget {
                     offset: self.cursor,
                     width: kind.width(),
@@ -4631,9 +4628,7 @@ impl<S: ByteSource> Editor<S> {
                 .as_ref()
                 .filter(|scan| scan.is_current(&self.analysis, &self.document))
                 .cloned()
-                .ok_or(Error::Unavailable(
-                    "No current reference search; use F6 first",
-                ))
+                .ok_or(Error::Unavailable(NO_REFERENCE_SEARCH))
         } else {
             ReferenceScan::new(
                 &self.analysis,

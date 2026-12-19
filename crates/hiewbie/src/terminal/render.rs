@@ -1040,6 +1040,10 @@ impl<S: ByteSource> Ui<S> {
             ),
             Some(Dialog::Crypt(panel)) => panel.render(frame, area, &self.crypt_state(panel)),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
+            Some(Dialog::StateFile(prompt)) => {
+                let close = prompt.render(frame, area);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            }
             Some(Dialog::SearchMiss(_)) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::OtherMiss(_)) => render_search_notice(frame, area, "None"),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
@@ -1579,6 +1583,10 @@ impl<S: ByteSource> Ui<S> {
         } else {
             match self.dialog.as_ref() {
                 Some(Dialog::SearchNotice(_) | Dialog::ReferenceMiss) => Some([""; 10]),
+                Some(Dialog::StateFile(prompt)) => {
+                    modal_keys::render(frame, area, prompt.functions(), Bar::TwelveSlots);
+                    return;
+                }
                 _ => None,
             }
         };
@@ -1994,6 +2002,26 @@ pub(super) fn file_prompt_surface(
     )
 }
 
+/// A file prompt with a title above the field and the folder or an error
+/// below it.
+pub(super) fn titled_file_prompt_surface(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    title: Line<'_>,
+    footer: Line<'_>,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        5,
+        title,
+        PANEL,
+        DialogFrame::TitledFilePrompt(footer),
+    )
+}
+
 pub(super) fn render_header_columns<const N: usize>(
     frame: &mut Frame<'_>,
     body: Rect,
@@ -2211,6 +2239,7 @@ enum DialogFrame<'a> {
     Narrow,
     BottomTitle,
     FilePrompt,
+    TitledFilePrompt(Line<'a>),
     WithoutClose,
     TintedShadow,
     /// The History list: the inset of `TintedShadow` with a dimmed shadow.
@@ -2321,7 +2350,10 @@ fn draw_dialog_at<'a>(
     let shadow_style = Style::new().bg(Color::Black);
     let shadow_style = if matches!(
         frame_style,
-        DialogFrame::TextTable | DialogFrame::LowerCenterCyanShadow | DialogFrame::FilePrompt
+        DialogFrame::TextTable
+            | DialogFrame::LowerCenterCyanShadow
+            | DialogFrame::FilePrompt
+            | DialogFrame::TitledFilePrompt(_)
     ) {
         shadow_style.fg(Color::Cyan)
     } else {
@@ -2335,6 +2367,7 @@ fn draw_dialog_at<'a>(
             | DialogFrame::TextTable
             | DialogFrame::TwoTitles(_)
             | DialogFrame::FilePrompt
+            | DialogFrame::TitledFilePrompt(_)
             | DialogFrame::LowerCenterCyanShadow
     ) {
         let buffer = frame.buffer_mut();
@@ -2406,7 +2439,8 @@ fn draw_dialog_at<'a>(
         DialogFrame::BottomTitle | DialogFrame::FilePrompt => border.title_bottom(title),
         DialogFrame::TwoTitles(bottom)
         | DialogFrame::ByteChart(bottom)
-        | DialogFrame::CenteredTable(bottom) => border.title(title).title_bottom(bottom),
+        | DialogFrame::CenteredTable(bottom)
+        | DialogFrame::TitledFilePrompt(bottom) => border.title(title).title_bottom(bottom),
         _ => border.title(title),
     };
     let content = border.inner(inset);

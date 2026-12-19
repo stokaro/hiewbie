@@ -911,7 +911,9 @@ try {
         Exercise "settings-$flush.bin" ([byte[]](0..31)) {
             [PromptConsole]::KeyBurst([uint16][ConsoleKey]::RightArrow, 0, 256, 4)
             Expect-Screen $marker
-            Send-KeyUntil 'Session positions saved' F10 $control
+            Send-KeyUntil 'Save state file name' F10 $control
+            Send-Key Enter 13
+            Expect-Screen 'PutBlk' 'Save state file name'
         } -HexOptions "/INI=settings.ini /SAV=$state --theme monochrome $override"
         $stored = Get-Content -LiteralPath (Join-Path $root $state) -Raw | ConvertFrom-Json
         if ($stored.version -ne 1 -or $stored.visits[0].offset -ne $offset -or
@@ -1383,7 +1385,7 @@ try {
         Send-Key Insert 0 (0x100 -bor $shift)
         Expect-Screen 'incoming.bin'
         Send-Key Enter 13; Send-Key Enter 13; Send-Key Enter 13
-        Expect-Screen 'Enter stages the import'
+        Expect-Screen 'File size:'
         Assert-Unchanged
         Send-Key Enter 13
         Expect-Screen '2 imported bytes'

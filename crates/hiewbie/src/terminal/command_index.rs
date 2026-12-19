@@ -308,9 +308,12 @@ impl<S: ByteSource> Ui<S> {
                 | Command::NextReference
                 | Command::OpenAssembly
                 | Command::NopInstruction => {
+                    // NextRf before an F6 search runs and shows HIEW's "No
+                    // target" window, as its key does (FK-17).
                     return self
                         .editor
                         .analysis_command_unavailable(command)
+                        .filter(|reason| *reason != hiewbie_core::NO_REFERENCE_SEARCH)
                         .map(str::to_owned);
                 }
                 _ => {}
@@ -323,7 +326,10 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .is_some_and(|block| !block.is_marking);
         match id {
-            "edit.open-integer" | "edit.write-integer" => self.integer_edit_unavailable(),
+            // The editor argument is checked when the command runs.
+            "edit.open-integer" | "edit.write-integer" => {
+                self.integer_edit_unavailable(hiewbie_core::IntegerEditor::ByteBits)
+            }
             "edit.begin" if self.recovery_on_open => Some(super::RECOVERY_EDIT_NOTICE),
             "edit.begin" if editing => Some("An edit transaction is already active"),
             "edit.write-character" if current_view != ViewMode::Text => {
@@ -522,9 +528,16 @@ impl<S: ByteSource> Ui<S> {
                 }));
                 UiAction::Continue
             }
-            _ => self
-                .dispatch_checked(command)
-                .map_err(|error| error.to_string())?,
+            _ => match self.dispatch_checked(command) {
+                Err(hiewbie_core::Error::Unavailable(reason))
+                    if command == Command::NextReference
+                        && reason == hiewbie_core::NO_REFERENCE_SEARCH =>
+                {
+                    self.dialog = Some(Dialog::SearchNotice("No target"));
+                    UiAction::Continue
+                }
+                result => result.map_err(|error| error.to_string())?,
+            },
         };
         Ok(if action == UiAction::CaptureScreen {
             UiAction::CaptureEditorScreen

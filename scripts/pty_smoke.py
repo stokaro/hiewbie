@@ -123,6 +123,15 @@ def bracketed_paste(data: bytes) -> bytes:
     return b"\x1b[200~" + data + b"\x1b[201~"
 
 
+CTRL_F10 = b"\x1b[21;5~"
+
+
+def save_state(session: "PtySession", label: str, **options) -> None:
+    """Ctrl+F10 asks for the state file name, as in HIEW."""
+    session.send(CTRL_F10, f"{label}: name the state file", expect_output=b"Save state file name")
+    session.send(b"\r", label, **options)
+
+
 class SmokeFailure(RuntimeError):
     """A failed observable editor or terminal invariant."""
 
@@ -1127,7 +1136,14 @@ def settings_profiles(binary: Path, directory: Path) -> None:
         session.send(alias_goto, "Run the configured key from Hex view", expect_output=b"\x1b[?25h")
         session.send(ESC, "Cancel the dialog")
         session.send(RIGHT * 4, "Keep all four queued keys with the CLI override")
-        session.send(ctrl_f10, "Write state with Ctrl+F10", commit_path=state)
+        session.send(ctrl_f10, "Propose the /SAV file with Ctrl+F10", expect_output=b"Save state file name")
+        session.send(F1, "Show F9 Files after the first key", expect_output=b"Files")
+        session.send(F9, "List the state folder", expect_output=b"FilHis")
+        session.send(ESC, "Return to the state prompt", expect_output=b"Save state file name")
+        before = len(session.output)
+        session.send(b"\r", "Write the proposed /SAV file", commit_path=state)
+        if b"Session positions saved" in session.output[before:]:
+            session.fail("HIEW writes the state file without a message")
         entry = json.loads(state.read_bytes())["visits"][0]
         if (entry["offset"], entry["mode"]) != (4, "hex"):
             session.fail(f"unexpected saved offset or mode {entry}")
@@ -1585,7 +1601,6 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
     sidecar = path.with_name(path.name + ".hiewbie-meta.json")
     f12 = b"\x1b[24~"
     shift_f12 = b"\x1b[24;2~"
-    save_state = b"\x1b[21;5~"
     ctrl_f3 = b"\x1b[1;5R"
     ctrl_f4 = b"\x1b[1;5S"
     ctrl_f5 = b"\x1b[15;5~"
@@ -1633,8 +1648,8 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.send(DOWN * 11 + b" ", "Opt into bookmark persistence through Help")
         expect(session, "Bookmarks are saved", "Help did not keep the bookmarks with the names")
         session.send(ESC, "Close Names")
-        session.send(save_state, "Checkpoint the sidecar", commit_path=sidecar,
-                     expect_output=b"Annotation sidecar saved")
+        save_state(session, "Checkpoint the sidecar", commit_path=sidecar,
+                   expect_output=b"Annotation sidecar saved")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(ESC, "Exit the read-only editor", expect_exit=True)
         session.finish()
@@ -1661,8 +1676,8 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.send(b"\x1b[3~", "Remove the saved comment")
         expect(session, "AuditNote", "Removed comment remained in Names", present=False)
         session.send(ESC, "Close Names before publishing")
-        session.send(save_state, "Publish the renamed entry and deleted comment", commit_path=sidecar,
-                     expect_output=b"Annotation sidecar saved")
+        save_state(session, "Publish the renamed entry and deleted comment", commit_path=sidecar,
+                   expect_output=b"Annotation sidecar saved")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
@@ -1680,7 +1695,7 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.send(ctrl_f3, "Change the bookmark policy of the stale sidecar")
         expect(session, "Bookmarks are saved", "Ctrl+F3 did not change the bookmark policy")
         session.send(ctrl_f3 + ESC, "Restore the policy and close Names")
-        session.send(save_state, "Try to save without reconciling")
+        save_state(session, "Try to save without reconciling")
         expect(session, "Use F12 then Ctrl-F4", "A stale revision allowed a sidecar save")
         if sidecar.read_bytes() != old_sidecar:
             session.fail("The stale sidecar changed before reconciliation")
@@ -1690,8 +1705,8 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the reconciliation note")
         session.send(b"E" + ctrl_f5, "Reattach the name to the current byte")
         session.send(ESC, "Close Names")
-        session.send(save_state, "Save the explicitly reconciled metadata", commit_path=sidecar,
-                     expect_output=b"Annotation sidecar saved")
+        save_state(session, "Save the explicitly reconciled metadata", commit_path=sidecar,
+                   expect_output=b"Annotation sidecar saved")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES[:-1], mtime_ns=replacement_mtime)
@@ -1704,8 +1719,8 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         with_insert = b"X" + FIXTURE_BYTES[:-1]
         session.expect_file(with_insert)
         after_edit_mtime = path.stat().st_mtime_ns
-        session.send(save_state, "Publish annotation rebasing", commit_path=sidecar,
-                     expect_output=b"Annotation sidecar saved")
+        save_state(session, "Publish annotation rebasing", commit_path=sidecar,
+                   expect_output=b"Annotation sidecar saved")
         session.expect_file(with_insert, mtime_ns=after_edit_mtime)
         session.send(F10, "Keep the new source timestamp and exit", expect_exit=True)
         session.finish()
@@ -1803,15 +1818,9 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "reference search through the command catalog", read_only=True) as session:
         session.send(b"\r", "Open Decode before starting a reference search")
         session.send(F1 + b"/analysis.next-reference", "Select reference continuation")
-        session.send(b"\r", "Reject continuation with no current scan")
-        # A fresh frame gives the complete error row even if the preceding
-        # differential redraw updated its words in separate cursor writes.
-        after_rejection = len(session.output)
-        session.set_size(WIDTH, HEIGHT + 1)
-        session.settle(require_output=True, output_marker=(after_rejection, b"No current reference search"))
-        session.set_size(WIDTH, HEIGHT)
-        session.settle(require_output=True)
-        session.send(ESC + ESC, "Close the catalog and Help")
+        # As in HIEW, continuing before any F6 search shows No target.
+        session.send(b"\r", "Continue with no current scan", expect_output=b"No target")
+        session.send(ESC, "Close the message")
         session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
         session.send(
             F1 + b"/analysis.find-references\r", "Find the first reference from the catalog",
@@ -3085,8 +3094,8 @@ def names_transfer(binary: Path, directory: Path) -> None:
         if sidecar.exists():
             session.fail("a rejected or canceled binary Names import wrote a sidecar")
         session.send(ESC, "Close Names")
-        session.send(b"\x1b[21;5~", "Save the normal revision-bound sidecar", commit_path=sidecar,
-                     expect_output=b"Annotation sidecar saved")
+        save_state(session, "Save the normal revision-bound sidecar", commit_path=sidecar,
+                   expect_output=b"Annotation sidecar saved")
         session.expect_file(initial)
         session.send(ESC, "Exit the read-only editor", expect_exit=True)
         session.finish()
@@ -3998,7 +4007,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         # H22-02: the label of a temporary mark shows on the status line.
         on_screen(session, "▼[int3-runs] int3 padding",
                   "The mark's label did not appear on the status line")
-        session.send(b"\x1b[21;5~", "Save the comments in the sidecar")
+        save_state(session, "Save the comments in the sidecar")
         on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the comments")
         session.send(F11 + F2, "Reopen the manifest path", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "spin.hxe").encode()) + b"\r",
@@ -4520,7 +4529,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(b"\x1b[24;2~", "Open the name field")
         session.send(b"lookup table\r", "Name the byte")
         on_screen(session, "lookup table", "The name did not appear")
-        session.send(b"\x1b[21;5~", "Save the name in the sidecar")
+        save_state(session, "Save the name in the sidecar")
         on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the name")
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "names-to-header.hxe").encode()) + b"\r",
@@ -4590,7 +4599,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(DOWN + b"\r", "Go to the second name")
         on_screen(session, "00000A04│", "The row did not go to the named byte")
         on_screen(session, "[nm-names] lookup", "The name did not appear at the cursor")
-        session.send(b"\x1b[21;5~", "Save the names in the sidecar")
+        save_state(session, "Save the names in the sidecar")
         on_screen(session, "Annotation sidecar saved", "Ctrl+F10 did not save the names")
         session.expect_file(program_bytes, mtime_ns=program_mtime)
         session.send(ESC, "Exit from view", expect_exit=True)
@@ -5253,6 +5262,8 @@ def block_import(binary: Path, directory: Path) -> None:
         session.send(F9, "Save the reviewed overwrite", commit_path=destination)
         session.expect_file(b"aXYd")
 
+        # As in HIEW, GetBlk needs a marked block; insertion still starts at the cursor.
+        session.send(b"**", "Mark a one-byte block at the cursor")
         session.send(get_block, "Open GetBlk for insertion", expect_output=b"Read block")
         session.send(b"\x02", "Select insertion placement without Insert", expect_output=b"Insert")
         for label in ("path", "offset", "length"):

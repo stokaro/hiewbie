@@ -620,7 +620,7 @@ fn document_help_runs_the_same_action_as_each_function_key() {
         }
     }
     // Global is unavailable on the raw fixture.
-    assert_eq!((compared, named), (477, 441));
+    assert_eq!((compared, named), (440, 404));
 }
 
 /// Each available document function that runs an editor command reaches the
@@ -734,9 +734,16 @@ fn document_editor_commands_match_headless_replay() {
                                 "{context}: expected {reason}, got {:?}",
                                 playback.startup_macro_error
                             );
+                            // NextRf before an F6 search shows HIEW's "No
+                            // target" window instead of the reason (FK-17).
+                            let shown = if reason == hiewbie_core::NO_REFERENCE_SEARCH {
+                                "No target"
+                            } else {
+                                reason
+                            };
                             assert!(
-                                screen.contains(reason),
-                                "{context}: the key did not report {reason:?}"
+                                screen.contains(shown),
+                                "{context}: the key did not report {shown:?}"
                             );
                             assert_eq!(
                                 bytes, before,
@@ -781,7 +788,7 @@ fn document_editor_commands_match_headless_replay() {
         }
     }
     // Global is unavailable on the raw fixture.
-    assert_eq!(compared, 20);
+    assert_eq!(compared, 26);
 }
 
 #[test]
