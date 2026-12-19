@@ -451,13 +451,15 @@ fn a_pe_behind_a_valid_dos_stub_opens_hiews_stub_panel_on_oldhdr() {
     assert_unchanged(&mut app, &valid);
 }
 
-/// Open `bytes` as the command line does.
+/// Open `bytes` as the command line does, as `hiewbie cut.exe` in the
+/// file's directory: the title shows the name as given, whatever the
+/// temporary path is.
 fn opened(bytes: &[u8]) -> (Ui<FileSource>, tempfile::TempDir) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("cut.exe");
     std::fs::write(&path, bytes).unwrap();
     let (editor, pending) = open_document(FileSource::open(&path).unwrap(), true);
-    let mut app = Ui::new_deferred(editor, path.into_os_string());
+    let mut app = Ui::new_deferred(editor, "cut.exe".into());
     app.report_open_file_constraints(pending);
     (app, directory)
 }
@@ -538,9 +540,12 @@ fn reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not
     assert!(app.dialog.is_none());
     let mut files =
         file_history::FileSession::new(&app, Some(&path), Vec::new(), true, FileStartup::default());
-    // Ctrl+F4 ReRead shows no alert.
+    // Ctrl+F4 ReRead shows no alert. The title it draws names the file as
+    // the session opens it, whatever the temporary path is.
     files.refresh(&mut app, true);
     assert!(app.dialog.is_none());
+    let titles = [(80, 25), (100, 35)]
+        .map(|(width, height)| text(&screen_cells(&mut app, width, height), 0, 0, width));
     // Alt+F4 ReLoad shows it over the view, which keeps its title row and
     // scroll column and is cleared in its colors.
     files.refresh(&mut app, false);
@@ -551,11 +556,13 @@ fn reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not
             reload: true
         })
     ));
-    for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
+    for ((width, height, left, top), title) in [(80, 25, 18, 11), (100, 35, 28, 16)]
+        .into_iter()
+        .zip(titles)
+    {
         let frame = screen_cells(&mut app, width, height);
-        let title = text(&frame, 0, 0, width);
-        assert!(title.starts_with("▲    cut.exe"), "{title}");
-        assert!(title.contains("FRO"), "{title}");
+        assert_eq!(text(&frame, 0, 0, width), title);
+        assert!(title.starts_with('▲') && title.contains("FRO"), "{title}");
         assert_eq!(text(&frame, 0, 1, 1), "↑");
         assert_eq!(text(&frame, 0, height - 2, 1), "▼");
         assert_eq!(frame[(0, 3)].fg, Color::Green);
