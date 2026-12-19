@@ -13203,6 +13203,8 @@ mod fk_integer_tests;
 mod fk_prompt_tests;
 #[path = "pixel_view_tests.rs"]
 mod pixel_view_tests;
+#[path = "replace_run_tests.rs"]
+mod replace_run_tests;
 #[path = "replace_window_tests.rs"]
 mod replace_window_tests;
 

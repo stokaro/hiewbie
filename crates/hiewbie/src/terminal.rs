@@ -56,6 +56,7 @@ mod pe_resources;
 mod portable_header;
 mod references;
 mod render;
+mod replace_run;
 mod replacement;
 mod restore_offer;
 mod save;
@@ -709,6 +710,9 @@ fn run_session(
             }
         }
         let action = loop {
+            if let Some(action) = ui.take_replace_save() {
+                break action;
+            }
             let macro_wait = ui
                 .macro_wait(Instant::now())
                 .filter(|_| ui.screen_export.is_none());
@@ -2048,6 +2052,8 @@ enum Dialog {
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
     StateFile(Box<state_prompt::StatePrompt>),
+    /// A window of the Ctrl+F3 run (FK-52).
+    ReplaceRun(replace_run::Prompt),
     SearchMiss(Option<FileOffset>),
     OtherMiss(Option<FileOffset>),
     ReferenceMiss,
@@ -2150,6 +2156,9 @@ struct Ui<S: ByteSource> {
     search_assembly_history: History<String>,
     pending_search_history: Option<search::SearchHistoryEntry>,
     search_draft: Option<search::SearchDraft>,
+    replace_run: Option<Box<replace_run::Run>>,
+    /// The Ctrl+F3 run ended with replacements that are not written yet.
+    replace_save: bool,
     screen_history: History<String>,
     save_copy_history: History<String>,
     pending_copy_prompt: Option<Box<save::CopyPrompt>>,
@@ -2295,6 +2304,8 @@ impl<S: ByteSource> Ui<S> {
             search_assembly_history: History::default(),
             pending_search_history: None,
             search_draft: None,
+            replace_run: None,
+            replace_save: false,
             screen_history: History::default(),
             save_copy_history: History::default(),
             pending_copy_prompt: None,
@@ -3078,6 +3089,13 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 UiAction::Continue
             };
+        }
+        // The Ctrl+F3 run takes only Esc while it scans (FK-52).
+        if self.replacing_matches() && !matches!(self.dialog, Some(Dialog::ReplaceRun(_))) {
+            if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                self.abort_replace_run();
+            }
+            return UiAction::Continue;
         }
         if self.macro_replay.is_some() {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {
@@ -4163,6 +4181,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
             Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
+            Dialog::ReplaceRun(prompt) => self.replace_run_key(prompt, key),
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
             Dialog::StateFile(mut prompt) => match prompt.key(key) {
                 state_prompt::Action::Continue => {

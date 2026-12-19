@@ -23,7 +23,7 @@ const PALETTE: [Color; 16] = [
 ];
 
 /// The console attribute of a cell, as HIEW's screen buffer stores it.
-fn attribute(frame: &Buffer, x: u16, y: u16) -> u8 {
+pub(super) fn attribute(frame: &Buffer, x: u16, y: u16) -> u8 {
     let cell = &frame[(x, y)];
     let index = |color: Color| {
         PALETTE
@@ -34,11 +34,11 @@ fn attribute(frame: &Buffer, x: u16, y: u16) -> u8 {
     index(cell.bg) << 4 | index(cell.fg)
 }
 
-fn text(frame: &Buffer, y: u16, from: u16, to: u16) -> String {
+pub(super) fn text(frame: &Buffer, y: u16, from: u16, to: u16) -> String {
     (from..to).map(|x| frame[(x, y)].symbol()).collect()
 }
 
-fn lines() -> Vec<u8> {
+pub(super) fn lines() -> Vec<u8> {
     (0..32)
         .flat_map(|line| {
             format!("Line {line:02} abcdefghijklmnopqrstuvwxyz 0123456789\r\n").into_bytes()
@@ -59,7 +59,11 @@ fn text_view() -> Ui<MemorySource> {
 }
 
 /// Renders the frame and returns the cells and the input caret.
-fn draw(app: &mut Ui<MemorySource>, width: u16, height: u16) -> (Buffer, Option<(u16, u16)>) {
+pub(super) fn draw(
+    app: &mut Ui<MemorySource>,
+    width: u16,
+    height: u16,
+) -> (Buffer, Option<(u16, u16)>) {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| app.render(frame)).unwrap();
     let caret = app.has_input_caret().then(|| {
@@ -269,7 +273,7 @@ fn fk_10_enter_without_a_pattern_or_replacement_and_masks_follow_hiew() {
 fn fk_10_footer_and_help_follow_the_search_window() {
     let mut app = hex_view();
     control(&mut app, KeyCode::F(3));
-    for step in ["", "\t", "L\r", "\t"] {
+    for (index, step) in ["", "\t", "L\r", "\t"].into_iter().enumerate() {
         for character in step.chars() {
             match character {
                 '\t' => key(&mut app, KeyCode::Tab),
@@ -280,7 +284,13 @@ fn fk_10_footer_and_help_follow_the_search_window() {
         let footer = screen(&mut app, 80, 25);
         let footer = footer.lines().last().unwrap();
         assert_eq!(&footer[17..25], "3       ", "{footer}");
-        assert!(footer.trim_end().ends_with("9      10"), "{footer}");
+        // F9 Review appears in the replacement part (FK-52).
+        let slot = if index < 2 {
+            " 9      10"
+        } else {
+            " 9Review10"
+        };
+        assert!(footer.trim_end().ends_with(slot), "{footer}");
         key(&mut app, KeyCode::F(3));
         key(&mut app, KeyCode::F(10));
         assert!(matches!(app.dialog, Some(Dialog::Search(_))));
@@ -333,7 +343,7 @@ fn fk_10_assembler_appends_to_the_part_with_the_caret() {
 /// replacement review. F9 and Enter write the reviewed bytes, keep a
 /// recovery copy, and leave the active document saved.
 #[test]
-fn fk_10_accepted_replacement_writes_the_reviewed_bytes_and_saves_the_document() {
+fn fk52_f9_review_writes_the_reviewed_bytes_and_saves_the_document() {
     use hiewbie::file::multi_search::{FileSet, ScanState};
     use std::sync::atomic::AtomicBool;
 
@@ -349,12 +359,12 @@ fn fk_10_accepted_replacement_writes_the_reviewed_bytes_and_saves_the_document()
     type_text(&mut app, "616263");
     assert_eq!(key(&mut app, KeyCode::Enter), UiAction::Continue);
     type_text(&mut app, "58595A");
-    assert_eq!(key(&mut app, KeyCode::Enter), UiAction::ReviewMultiFiles);
+    assert_eq!(key(&mut app, KeyCode::F(9)), UiAction::ReviewMultiFiles);
 
     // The session prepares the current file and scans it.
     app.notice("Reviewing file set · Esc cancels");
     let Some(Dialog::MultiSearch(panel)) = &mut app.dialog else {
-        panic!("Enter in the replacement part must start the review");
+        panic!("F9 in the replacement part must start the review");
     };
     let query = panel.query().unwrap();
     let set = FileSet::prepare(vec![path.clone()], None, || false).unwrap();
@@ -411,7 +421,7 @@ fn fk_10_accepted_replacement_writes_the_reviewed_bytes_and_saves_the_document()
 /// Without a match the scan ends in HIEW's "Target not found" notice and
 /// leaves the file alone.
 #[test]
-fn fk_10_replacement_without_a_match_reports_target_not_found() {
+fn fk52_f9_review_without_a_match_reports_target_not_found() {
     use hiewbie::file::multi_search::{FileSet, ScanState};
     use std::sync::atomic::AtomicBool;
 
@@ -426,9 +436,9 @@ fn fk_10_replacement_without_a_match_reports_target_not_found() {
     type_text(&mut app, "zzz");
     key(&mut app, KeyCode::Enter);
     type_text(&mut app, "y");
-    assert_eq!(key(&mut app, KeyCode::Enter), UiAction::ReviewMultiFiles);
+    assert_eq!(key(&mut app, KeyCode::F(9)), UiAction::ReviewMultiFiles);
     let Some(Dialog::MultiSearch(panel)) = &mut app.dialog else {
-        panic!("Enter in the replacement part must start the review");
+        panic!("F9 in the replacement part must start the review");
     };
     let query = panel.query().unwrap();
     panel.reviewed(Ok((

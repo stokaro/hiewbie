@@ -43,8 +43,9 @@ The labels remain visible in those measured states.
 | Hex Search with hit and marked block | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
 | Search history | H10 | No shared binding table |
 | Replace search part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm |
-| Replace replacement part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm |
+| Replace replacement part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F9` Review |
 | Replace assembler | H19 | `F1` / `Ctrl+G` Help<br>`F2` OpSize<br>`F4` Select<br>`F6` ByCmd |
+| Replace question | H08 | No shared binding table |
 | Text Search | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F3` Case<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
 | Search Files | H08 | `F1` / `Ctrl+G` Help<br>`F2` Source<br>`F3` Encode<br>`F4` Hidden<br>`F5` Recur<br>`F6` Direct<br>`F7` Case<br>`F9` **Unlabeled** **Unavailable** (Choose Instructions as the query representation first)<br>`F10` **Unlabeled** **Unavailable** (Choose Instructions as the query representation first) |
 | Search Files with Shift held | H08 | Empty binding table |

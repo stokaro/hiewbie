@@ -754,7 +754,7 @@ impl<S: ByteSource> Ui<S> {
         let mut spans = vec![Span::raw(format!(" {address}:  "))];
         let mut characters = Vec::with_capacity(bytes.len());
         let block = self.editor.block_selection().map(|block| block.range);
-        let search_match = self.editor.highlighted_search_match();
+        let search_match = self.view_search_match();
         let table = self.text.encoding.hex_table();
         let cell = |index: usize| {
             let position = offset.checked_add(index as u64).map(FileOffset::new);

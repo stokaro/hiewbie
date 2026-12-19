@@ -760,6 +760,17 @@ fn search(output: &mut String) {
     key(&mut app, KeyCode::F(7));
     assert!(observe(output, &mut app, "Replace assembler", "H19", 1).contains("CommandSelect"));
 
+    let mut app = ui(b"-A-A");
+    control(&mut app, KeyCode::F(3));
+    type_text(&mut app, "41");
+    key(&mut app, KeyCode::Enter);
+    type_text(&mut app, "42");
+    key(&mut app, KeyCode::Enter);
+    while app.editor.is_searching() {
+        app.advance_search();
+    }
+    assert!(observe(output, &mut app, "Replace question", "H08", 0).contains("(Y)es"));
+
     let mut app = ui(b"ABC\nDEF\n");
     app.dispatch(Command::SetMode(ViewMode::Text));
     key(&mut app, KeyCode::F(7));

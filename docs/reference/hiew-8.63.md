@@ -543,14 +543,28 @@ Help of Search. F7 opened the assembler at the same place for both parts
 (surface row 14 at 80×25, 19 at 100×35) and appended `90` for `nop` to the
 part with the caret.
 
-The second Enter closed the window, highlighted the first match and opened a
-`Replace` question (11,17 44×3) for Y, N or A. Y wrote the match to the file
-at once and moved to the next match, N skipped it and A replaced the rest
-without asking; Esc showed `Aborted by hacker`. A final window reported the
-number of replacements. A replacement overwrote only its own length:
-replacing `4C 69` with `41` changed one byte and the file length stayed the
-same. Hiewbie keeps its review for this step; see
-[FK-52](../ux-deviations.md#fk-52).
+The second Enter closed the window, moved the cursor to the first match and
+opened a `Replace` question (frame 11,18 44×3 at 80×25, 16,28 at 100×35) for
+Y, N or A. Hex and Decode marked only the cursor byte with 71h; Text marked
+the whole match. The question started at least two rows below the match row
+and ended three rows above it when that would move it more than three rows
+below its centered place. A forward run started at the first byte in the view
+and a backward run at the last one, not at the cursor. Y replaced the match
+and moved to the next one, N skipped it and A replaced the rest without
+asking; after Y or N the next match started after the whole match. Esc showed
+`Aborted by hacker`, Enter closed the question without a window, and
+`Total replaces: N` followed when something was replaced. A run that reached
+the end without a replacement showed `Target not found` and then returned to
+the view before the run. A replacement overwrote only its own length and
+never past the end of the file: replacing `4C 69` with `41` changed one byte,
+and a six-byte replacement of a four-byte match also overwrote the next two
+bytes. The file length stayed the same. Polling the file from a second
+process showed that HIEW wrote the replacements once, when the run ended; F3
+Undo in Hex edit did not restore them. After a run that showed
+`Aborted by hacker`, the next Esc in the view asked
+`Really quit (Y)es or (N)o ?`, even without a replacement. A second Ctrl+F3
+showed the last replacement in the replacement part. Hiewbie follows the run
+and keeps its review on F9; see [FK-52](../ux-deviations.md#fk-52).
 
 ### Search progress, mode chooser, and cursor
 
