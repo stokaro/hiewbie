@@ -1440,6 +1440,9 @@ pub(crate) struct Frame {
     /// present once.
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_link: Option<String>,
+    /// Repeat found no query: the page opens Search, present once.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    search_prompt: bool,
     /// Every saved decision, present only after a change, for the page to
     /// store.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1508,6 +1511,8 @@ pub(crate) struct Session<S: ByteSource> {
     extension_resident: Option<ResidentExtension>,
     extension_action: Option<&'static str>,
     extension_link: Option<String>,
+    /// Repeat found no query, so the page opens Search as HIEW 8.63 does.
+    search_prompt: bool,
     extension_ticket: u32,
     /// How much of a view the page shows, for the next run as well.
     extension_view: ViewSize,
@@ -1580,6 +1585,7 @@ impl<S: ByteSource> Session<S> {
             extension_resident: None,
             extension_action: None,
             extension_link: None,
+            search_prompt: false,
             extension_ticket: 0,
             extension_view: ViewSize::default(),
             hem: None,
@@ -1885,6 +1891,7 @@ impl<S: ByteSource> Session<S> {
         self.request_failed = false;
         self.extension_action = None;
         self.extension_link = None;
+        self.search_prompt = false;
         self.assembly_seed = None;
         if self.text_index.is_some()
             && !matches!(
@@ -3465,12 +3472,14 @@ impl<S: ByteSource> Session<S> {
             }
             Request::SearchRepeat => {
                 if !self.editor.is_editing() && !self.editor.is_searching() {
-                    self.status = match self.editor.repeat_search() {
-                        SearchRepeat::Started => "Searching · Esc cancels",
-                        SearchRepeat::NoQuery => "No previous search",
-                        SearchRepeat::Exhausted => "No further match; search does not wrap",
+                    match self.editor.repeat_search() {
+                        SearchRepeat::Started => self.status = "Searching · Esc cancels".into(),
+                        // HIEW 8.63 opens Search when there is no query to repeat.
+                        SearchRepeat::NoQuery => self.search_prompt = true,
+                        SearchRepeat::Exhausted => {
+                            self.status = "No further match; search does not wrap".into();
+                        }
                     }
-                    .into();
                 }
                 return Ok(());
             }
@@ -5697,6 +5706,7 @@ impl<S: ByteSource> Session<S> {
             extension_resident: self.resident_extension_frame(),
             extension_action: self.extension_action,
             extension_link: self.extension_link.clone(),
+            search_prompt: self.search_prompt,
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
             extension_data: self.changed_extension_data(),
@@ -6138,6 +6148,34 @@ mod tests {
     use hiewbie_core::formats::VirtualAddress;
     use hiewbie_core::instructions::DecodeMode;
     use hiewbie_core::{DisplayBaseRequest, MemorySource};
+
+    /// HIEW 8.63 opens Search when Shift+F7 has no query to repeat; the
+    /// browser frame asks the page to do so once, without a status.
+    #[test]
+    fn search_repeat_without_a_query_asks_the_page_for_search() {
+        let mut session = Session::new(MemorySource::new(b"a--a--a".to_vec()));
+        request(&mut session, r#"{"action":"search_repeat"}"#);
+        let frame = session.frame();
+        assert!(frame.search_prompt);
+        assert!(
+            !frame.status.contains("No previous search"),
+            "{}",
+            frame.status
+        );
+        assert!(!session.editor.is_searching());
+        request(&mut session, r#"{"action":"goto","input":"1"}"#);
+        assert!(!session.frame().search_prompt);
+        request(
+            &mut session,
+            r#"{"action":"search","input":"61","hex":true,"backward":false,"insensitive":false,"block":false}"#,
+        );
+        while session.editor.is_searching() {
+            session.request(Request::SearchStep);
+        }
+        request(&mut session, r#"{"action":"search_repeat"}"#);
+        assert!(!session.frame().search_prompt);
+        assert!(session.editor.is_searching());
+    }
 
     fn request<S: ByteSource>(session: &mut Session<S>, json: &str) {
         session.request(serde_json::from_str(json).unwrap());

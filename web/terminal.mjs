@@ -2406,8 +2406,11 @@ function returnFileSetOrigin() {
     status.textContent = "Returned to the original file-set session and pending edit state";
 }
 
-function repeatSearch() {
-    if (frame && !frame.editing && !frame.searching) send("search_repeat");
+async function repeatSearch() {
+    if (!frame || frame.editing || frame.searching) return;
+    const next = await send("search_repeat");
+    // HIEW 8.63 opens Search when there is no query to repeat.
+    if (next?.search_prompt) search();
 }
 
 function canEditInteger() {
@@ -6160,7 +6163,9 @@ function functionSlots(layer = "normal") {
             ? (() => openInteger("qword-value")) : viewing && reloadSession);
         put(6, "String", viewing && showStrings);
         put(7, "Direct", viewing && reverseSearch);
-        put(9, "Cmd/1b", viewing && code && (() => send("named", { id: "analysis.toggle-reference-alignment" })));
+        // HIEW 8.63 names the scan step that Alt+F9 selects next.
+        put(9, frame.reference_query?.bytewise ? "Comand" : "1byte",
+            viewing && code && (() => send("named", { id: "analysis.toggle-reference-alignment" })));
         put(10, "Leave", viewing && closeSession);
         if (!text) put(12, "AddNam", viewing && (() => showAnnotations("name")));
     }
