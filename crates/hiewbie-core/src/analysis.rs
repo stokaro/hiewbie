@@ -317,6 +317,9 @@ pub(crate) struct Analysis {
     /// HIEW's MZ reading of a file without an executable (UX register
     /// FK-19), read when F8 needs it.
     pub raw_dos: Option<Executable>,
+    /// The tolerant reading of a recognized header that strict parsing
+    /// refused (UX register HDR-05), read when F8 needs it.
+    pub inspected: Option<Executable>,
     pub problem: Option<String>,
     pub symbols: Option<SymbolTable>,
     pub symbol_problem: Option<String>,
@@ -457,6 +460,7 @@ impl Analysis {
         self.revision = None;
         self.executable = None;
         self.raw_dos = None;
+        self.inspected = None;
         self.nes_context = BankContext::default();
         self.nes_profile = None;
         self.nes_upper_window = false;
@@ -705,11 +709,13 @@ impl Analysis {
                     // The symbols were read without the opened format; read them again.
                     self.executable = opened;
                     self.raw_dos = None;
+                    self.inspected = None;
                     self.problem = None;
                     self.clear_symbols();
                 } else {
                     self.executable = *executable;
                     self.raw_dos = None;
+                    self.inspected = None;
                     self.problem = problem;
                     self.symbols = symbols;
                     self.symbol_problem = symbol_problem;

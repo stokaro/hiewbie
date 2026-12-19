@@ -678,3 +678,183 @@ fn raw_patch_reopen_preserves_adjustment_fields_and_every_unrelated_byte() {
         assert_eq!(reopened.entry, before.entry);
     }
 }
+
+/// The tolerant reading of a TE that strict parsing refuses (HDR-05).
+fn inspected(bytes: Vec<u8>) -> HeaderInspection {
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = inspect(&mut document, None).unwrap_err().to_string();
+    let image = inspect_header(&mut document, &problem).unwrap().unwrap();
+    // It maps nothing and offers no field for the editors.
+    assert!(image.fields.is_empty() && image.regions.is_empty());
+    assert_eq!((image.entry, image.image_base), (None, None));
+    let inspection = *image.inspection.unwrap();
+    assert_eq!(inspection.problem, problem);
+    inspection
+}
+
+fn state<'a>(inspection: &'a HeaderInspection, name: &str) -> &'a FieldState {
+    &inspection.field(name).unwrap().state
+}
+
+#[test]
+fn a_truncated_te_header_marks_missing_bytes_instead_of_reading_zero() {
+    let mut bytes = te32();
+    bytes.truncate(39);
+    let inspection = inspected(bytes);
+    assert!(
+        inspection.problem.contains("truncated"),
+        "{}",
+        inspection.problem
+    );
+    assert_eq!(inspection.valid("TE.Machine"), Some(0x14c));
+    assert_eq!(inspection.valid("TE.NumberOfSections"), Some(2));
+    // Debug.Size keeps three of its bytes; the fourth is unknown, not zero.
+    let size = inspection.field("TE.Debug.Size").unwrap();
+    assert_eq!(size.state, FieldState::Incomplete);
+    assert_eq!(size.hex(), "??000038");
+    assert_eq!(size.value(), None);
+    assert_eq!(
+        size.range,
+        FileRange {
+            offset: FileOffset::new(36),
+            len: 4
+        }
+    );
+    // Both declared section headers are past the end of the file.
+    for index in 0..2 {
+        for label in ["Name", "VirtualSize", "Characteristics"] {
+            let field = inspection
+                .field(&format!("Section[{index}].{label}"))
+                .unwrap();
+            assert_eq!(field.state, FieldState::Unavailable);
+            assert!(field.hex().chars().all(|c| c == '?'), "{}", field.hex());
+        }
+    }
+    // The entry is stored, but its file offset is not.
+    assert_eq!(
+        *state(&inspection, "TE.AddressOfEntryPoint"),
+        FieldState::Invalid("is past the end of the file")
+    );
+    assert_eq!(inspection.entry, None);
+    assert_eq!(
+        inspection.entry_problem,
+        Some("The entry point is past the end of the file")
+    );
+}
+
+#[test]
+fn a_te_section_extent_that_overflows_is_invalid_and_keeps_the_entry() {
+    let mut bytes = te32();
+    put32(&mut bytes, 56, u32::MAX);
+    let inspection = inspected(bytes);
+    assert_eq!(
+        *state(&inspection, "Section[0].SizeOfRawData"),
+        FieldState::Invalid("the extent exceeds 32 bits")
+    );
+    assert_eq!(
+        inspection.first_invalid(),
+        Some(("Section[0].SizeOfRawData", "the extent exceeds 32 bits"))
+    );
+    // Every other value is stored and valid, and the entry still maps.
+    assert_eq!(
+        inspection
+            .fields
+            .iter()
+            .filter(|field| field.state != FieldState::Available)
+            .count(),
+        1
+    );
+    assert_eq!(inspection.entry, Some(FileOffset::new(ENTRY as u64)));
+    assert_eq!(inspection.entry_problem, None);
+    assert_eq!(
+        inspection.field("Section[0].Name").unwrap().hex(),
+        "2E74657874000000"
+    );
+}
+
+#[test]
+fn te_values_out_of_range_are_invalid_one_by_one() {
+    let invalid = |change: fn(&mut Vec<u8>), name: &str, reason: &'static str| {
+        let mut bytes = te32();
+        change(&mut bytes);
+        let inspection = inspected(bytes);
+        assert_eq!(
+            *state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}"
+        );
+        inspection
+    };
+    let stripped = invalid(
+        |bytes| put16(bytes, 6, 0x20),
+        "TE.StrippedSize",
+        "smaller than the TE header",
+    );
+    // Without a valid stripped size no file offset can be checked.
+    assert_eq!(stripped.entry, None);
+    assert_eq!(
+        stripped.entry_problem,
+        Some("The stripped size is not stored or not valid")
+    );
+    invalid(
+        |bytes| put32(bytes, 60, 0x10_0000),
+        "Section[0].PointerToRawData",
+        "is past the end of the file",
+    );
+    invalid(
+        |bytes| put32(bytes, 60, 0x10),
+        "Section[0].PointerToRawData",
+        "precedes the stripped prefix",
+    );
+    invalid(
+        |bytes| put32(bytes, 96, 0x1_0000),
+        "Section[1].SizeOfRawData",
+        "ends past the end of the file",
+    );
+    invalid(
+        |bytes| put32(bytes, 12, 0x100),
+        "TE.BaseOfCode",
+        "does not contain the retained headers",
+    );
+    invalid(
+        |bytes| put32(bytes, 32, 0),
+        "TE.Debug.RVA",
+        "has a size but no RVA",
+    );
+    invalid(
+        |bytes| put32(bytes, 48, u32::MAX),
+        "Section[0].VirtualSize",
+        "the range exceeds 32 bits",
+    );
+    invalid(
+        |bytes| put32(bytes, 8, 0x10),
+        "TE.AddressOfEntryPoint",
+        "precedes the retained image",
+    );
+    let empty = invalid(
+        |bytes| bytes[4] = 0,
+        "TE.NumberOfSections",
+        "the image has no sections",
+    );
+    assert!(empty.field("Section[0].Name").is_none());
+}
+
+#[test]
+fn only_a_recognized_te_gets_a_tolerant_reading() {
+    let mut document = Document::new(MemorySource::new(b"plain bytes".to_vec()));
+    assert_eq!(inspect_header(&mut document, "no format").unwrap(), None);
+    // The editor reads it only after strict parsing refused the file.
+    let mut valid = crate::Editor::new(Document::new(MemorySource::new(te32())), true);
+    valid.refresh_analysis();
+    valid.refresh_header_inspection();
+    assert!(valid.executable().is_some() && valid.header_inspection().is_none());
+    let mut bytes = te32();
+    bytes.truncate(39);
+    let mut broken = crate::Editor::new(Document::new(MemorySource::new(bytes)), true);
+    broken.refresh_analysis();
+    assert!(broken.header_inspection().is_none());
+    broken.refresh_header_inspection();
+    let image = broken.header_inspection().unwrap();
+    assert_eq!(image.format, BinaryFormat::Te32);
+    assert!(broken.executable().is_none() && broken.raw_dos_header().is_none());
+}

@@ -71,7 +71,14 @@ fn check_round_trip(
     raw.dispatch(Command::Goto(FileOffset::new(3)));
     let order = raw.editor.navigation_order();
     key(&mut raw, KeyCode::F(8));
-    assert!(screen(&mut raw, 100, 35).contains("executable metadata is unavailable"));
+    let window = screen(&mut raw, 100, 35);
+    if matches!(format, BinaryFormat::Te32 | BinaryFormat::Te64) {
+        // A recognized TE keeps its window over the stored bytes (HDR-05).
+        assert!(window.contains("Stripped size"), "{window}");
+        assert!(window.contains("truncated or out-of-range"), "{window}");
+    } else {
+        assert!(window.contains("executable metadata is unavailable"));
+    }
     key(&mut raw, KeyCode::F(5));
     assert!(raw.dialog.is_some(), "{format:?} short F5");
     assert_eq!(raw.editor.navigation_order(), order);

@@ -23,6 +23,7 @@ pub mod compressed;
 mod dos;
 pub(crate) mod elf;
 mod image_layout;
+mod inspection;
 mod linear;
 pub(crate) mod macho;
 mod mapping_conflicts;
@@ -497,6 +498,7 @@ pub enum ImageSignature {
     },
 }
 
+pub use inspection::{FieldState, HeaderInspection, InspectedField};
 pub use linear::{LinearExport, LinearForwarder, LinearImportModule, LinearObject};
 
 /// Owned metadata for one document generation and one selected image.
@@ -563,6 +565,9 @@ pub struct Executable {
     compressed_sections: Vec<compressed::CompressedSection>,
     logical_records: std::collections::BTreeMap<usize, compressed::LogicalLocation>,
     logical_targets: std::collections::BTreeMap<usize, compressed::LogicalLocation>,
+    /// Tolerant reading of a header that strict parsing refused (UX register
+    /// HDR-05). Such an image has no fields, regions or entry of its own.
+    pub inspection: Option<Box<HeaderInspection>>,
 }
 
 /// One kept ELF program header, in table order, for the HIEW PrgTbl view.
@@ -775,6 +780,7 @@ impl Executable {
             compressed_sections: Vec::new(),
             logical_records: std::collections::BTreeMap::new(),
             logical_targets: std::collections::BTreeMap::new(),
+            inspection: None,
         }
     }
 
@@ -1172,6 +1178,32 @@ pub fn raw_dos_header<S: ByteSource>(
     dos::raw_header(&mut reader, generation)
 }
 
+/// Read the stored header of a recognized format that strict parsing
+/// refused with `problem`, for F8 (UX register HDR-05). `None` when the file
+/// has no format with a tolerant reading. The result is never the document's
+/// executable: it has no regions, fields or entry address.
+pub fn inspect_header<S: ByteSource>(
+    document: &mut Document<S>,
+    problem: &str,
+) -> Result<Option<Executable>, FormatError> {
+    let generation = document.generation();
+    let len = document.len();
+    let mut reader = Reader {
+        document,
+        slice: FileRange {
+            offset: FileOffset::new(0),
+            len,
+        },
+        read_bytes: 0,
+        canceled: None,
+    };
+    let magic = reader.magic()?;
+    if magic.starts_with(b"VZ") {
+        return te::inspect(&mut reader, generation, problem).map(Some);
+    }
+    Ok(None)
+}
+
 pub(crate) fn inspect_cancellable<S: ByteSource>(
     document: &mut Document<S>,
     slice: Option<usize>,
@@ -1332,6 +1364,20 @@ impl<S: ByteSource> Reader<'_, S> {
             offset: FileOffset::new(absolute),
             len,
         })
+    }
+
+    /// The `len` bytes at `offset` that the slice stores, in order; `None`
+    /// for each byte past its end. Only stored bytes are read.
+    fn stored(&mut self, offset: u64, len: usize) -> Result<Vec<Option<u8>>, FormatError> {
+        let available = self.slice.len.saturating_sub(offset);
+        let count = usize::try_from(available).map_or(len, |available| available.min(len));
+        let mut bytes = vec![0; count];
+        if count > 0 {
+            self.read_into(offset, &mut bytes)?;
+        }
+        let mut out: Vec<Option<u8>> = bytes.into_iter().map(Some).collect();
+        out.resize(len, None);
+        Ok(out)
     }
 
     fn read<const N: usize>(&mut self, offset: u64) -> Result<[u8; N], FormatError> {
