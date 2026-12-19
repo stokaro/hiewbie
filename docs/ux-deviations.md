@@ -1940,6 +1940,50 @@ class file follows [FK-19](#fk-19). See
 `java_class_files_are_not_universal_mach_o` and
 `ambiguous_cafebabe_files_read_as_universal_when_a_member_row_is_stored`.
 
+### MACHO-04
+
+**Approved by the owner on 2026-12-19** ("Yes, same rule"). Open a
+universal Mach-O, press F8 or S for its member table, and Enter on a member
+whose offset plus 80h reaches the end of the file. HIEW 8.63 shows the
+alert `Offset out file` over the table, which stays
+([measurements](reference/hiew-8.63.md#further-alerts-on-opening-a-damaged-file)).
+Hiewbie showed only its parser's message. Decision: HIEW's alert in HIEW's
+cells over the table under HIEW's condition; any key closes it, and hiewbie
+then reads the member as before, with its parser's message on the status
+row. Difference from HIEW: a file that HIEW reads as raw data and hiewbie as
+universal ([MACHO-03](#macho-03)) shows the alert on Enter too. See
+`enter_on_a_damaged_universal_member_shows_hiews_alert_over_the_table` and
+the core test `enter_on_a_universal_member_alerts_only_on_damage`.
+
+### MACHO-05
+
+**Approved by the owner on 2026-12-19** ("Only real damage"). Enter on a
+universal member whose first four bytes, as a little-endian double word,
+are not FEEDFACEh or FEEDFACFh. HIEW 8.63 shows `Macho magic %08X is not
+support` and then its raw view. Decision: the alert, as in
+[MACHO-04](#macho-04), for a member that has no Mach-O magic at all; the
+table stays and the status row gives hiewbie's message. Difference from
+HIEW: a big-endian member (HIEW shows `Macho magic CFFAEDFE is not
+support`) shows no alert, because hiewbie reads both byte orders.
+
+### MACHO-06
+
+**Approved by the owner on 2026-12-19** ("Only real damage"). Enter on a
+universal member for any CPU but x86 and x86-64. HIEW 8.63 shows `Macho
+cputype %08X is not support`, with the CPU type of the member's header:
+0100000Ch for ARM64, 0000000Ch, 0200000Ch and 00000012h for the others it
+was given. Difference from HIEW: no alert. Hiewbie reads these members and
+decodes ARM, AArch64 and the others it supports; the alert reports a limit
+of HIEW and no damage.
+
+### MACHO-07
+
+**Approved by the owner on 2026-12-19** ("Only real damage"). Open a
+universal Mach-O with more members than the screen has rows minus 8 (17 at
+80×25). HIEW 8.63 shows `nfat_arch out rows`. Difference from HIEW: no
+alert for a count that hiewbie accepts; its table scrolls up to 64 members.
+A larger count stays red with the parser's message, as before.
+
 ### TE-01
 
 **Approved by the owner on 2026-12-18.** Open a TE image for x86-64, ARM or
@@ -2264,7 +2308,113 @@ open; HIEW was not measured there. The regressions are
 and
 [`reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs).
 The other alerts that HIEW shows on opening a damaged header follow the
-same decision in [#1059](https://github.com/stokaro/hiewbie/issues/1059).
+same decision ([HDR-09](#hdr-09) to [HDR-20](#hdr-20)).
+
+### Open alerts after HDR-08
+
+The owner applied the [HDR-08](#hdr-08) rule to the other alerts that HIEW
+8.63 shows on opening a damaged file: "Same as HDR-08" on 2026-12-19 for
+HDR-09, HDR-11, HDR-14, HDR-17 and HDR-18, and "Yes, same rule" the same day
+for the rest. Each alert shows under HIEW's measured condition
+([measurements](reference/hiew-8.63.md#further-alerts-on-opening-a-damaged-file)),
+in HIEW's cells, order and colors over the blank screen of HDR-08, and any
+key closes one and shows the next. The import and resource alerts stand
+under HIEW's green progress window. Alt+F4 ReLoad shows them all again and
+Ctrl+F4 ReRead none. After the last one the status row gives the strict
+parser's message, else hiewbie's message about the first table an alert
+names, else nothing.
+
+Differences common to these entries: the status row message, which HIEW
+does not show; the window after the alerts, which is hiewbie's reading of
+the file ([HDR-05](#hdr-05)) where HIEW falls back to MZ or raw data; and a
+bound of 4096 table entries (sections, descriptors, resource entries, load
+commands) and 16384 import thunks per check, past which a walk stops
+without an alert. A big-endian ELF or Mach-O was not measured and shows
+none. The regressions are the core tests in
+[`formats/open_alert_tests.rs`](../crates/hiewbie-core/src/formats/open_alert_tests.rs)
+and the cell tests in
+[`open_alert_tests.rs`](../crates/hiewbie/src/terminal/open_alert_tests.rs)
+at 80×25 and 100×35.
+
+### HDR-09
+
+**Approved by the owner on 2026-12-19.** `Unknow header magic: %04X`, alone,
+for a PE whose optional header magic is neither 10Bh nor 20Bh; a missing
+byte reads as zero, so a file cut before the magic shows `0000`. HIEW then
+reads the file as MZ; hiewbie keeps its PE window over the stored bytes.
+
+### HDR-10
+
+**Approved by the owner on 2026-12-19.** `Import: Invalid data` under
+`Preparing import...`, for an import RVA, a thunk list or a hint and name
+RVA that maps to no stored byte, or a descriptor without thunk lists. The
+status row then names the import directory when hiewbie cannot map it
+either; hiewbie lists unmapped names in its Imports view without a message.
+
+### HDR-11
+
+**Approved by the owner on 2026-12-19.** `Read error` under
+`Preparing resource...`, for a resource root that maps to no stored byte
+or the first directory, name or data entry that starts past the end of the
+file.
+
+### HDR-12
+
+**Approved by the owner on 2026-12-19.** `Read errors: %d` under
+`Preparing resource...` after [HDR-11](#hdr-11) when the walk finds two or
+more errors. Hiewbie leaves it out when the walk stops at its bound, where
+the count would be short.
+
+### HDR-13
+
+**Approved by the owner on 2026-12-19.** `Tls: Read error`, for a TLS
+directory with a size whose RVA maps to no stored byte.
+
+### HDR-14
+
+**Approved by the owner on 2026-12-19.** `Symbol section %d load failed`,
+for a little-endian ELF whose relocation section names a symbol or string
+table that is out of range, empty, or starts past the end of the file. The
+status row then gives the symbol parser's message.
+
+### HDR-15
+
+**Approved by the owner on 2026-12-19.** `SymTbl: not enough memory` before
+[HDR-14](#hdr-14), for a symbol table whose size plus 2 exceeds 16 MiB in
+32 bits.
+
+### HDR-16
+
+**Approved by the owner on 2026-12-19.** `StrTbl: not enough memory` before
+[HDR-14](#hdr-14), for the string table of that symbol table, under the
+same condition as [HDR-15](#hdr-15).
+
+### HDR-17
+
+**Approved by the owner on 2026-12-19.** `Segment table: Read error`, for an
+NE header whose last segment row starts past the end of the file. HIEW then
+reads the file as MZ; hiewbie keeps its NE window.
+
+### HDR-18
+
+**Approved by the owner on 2026-12-19.** `LoadCommands not enough memory`,
+for a little-endian thin Mach-O whose `sizeofcmds` plus 2 exceeds 16 MiB in
+32 bits, and for such a member on Enter in a universal table
+([MACHO-04](#macho-04)).
+
+### HDR-19
+
+**Approved by the owner on 2026-12-19.** `LC index %d out sizeofcmds`, for
+the first load command that ends past `sizeofcmds`, also for a member on
+Enter. HIEW shows its raw view after index 0; hiewbie keeps its Mach-O
+window.
+
+### HDR-20
+
+**Approved by the owner on 2026-12-19.** `FatArch: not enough memory`, for a
+universal Mach-O whose member count times 20 plus 2 exceeds 16 MiB in 32
+bits. A Java class file ([MACHO-03](#macho-03)) shows no alert, whatever
+its version words.
 
 ## x86 Decode against the Intel SDM
 

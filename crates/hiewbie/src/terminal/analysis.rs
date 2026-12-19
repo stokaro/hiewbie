@@ -1950,9 +1950,29 @@ pub(super) struct AnalysisDialog {
     field_rows: Option<Vec<usize>>,
     field_edit: bool,
     pe_edit: Option<pe_edit::PeEdit>,
+    /// HIEW's alert after Enter in a universal member table (MACHO-04).
+    member_alert: Option<MemberAlert>,
+}
+
+/// HIEW's alert over a universal member table, before hiewbie reads the
+/// member that Enter picked (UX register MACHO-04).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum MemberAlert {
+    /// The alert shows; any key closes it.
+    Showing(String),
+    /// The alert closed, so Enter goes on to read the member.
+    Closed,
 }
 
 impl AnalysisDialog {
+    /// The text of HIEW's member alert while it shows (MACHO-04).
+    pub(super) fn member_alert_message(&self) -> Option<&str> {
+        match &self.member_alert {
+            Some(MemberAlert::Showing(message)) => Some(message),
+            _ => None,
+        }
+    }
+
     /// The header window under a table that opens over it, such as G.
     fn header_under(&self) -> Self {
         Self {
@@ -1978,6 +1998,7 @@ impl AnalysisDialog {
             field_rows: None,
             field_edit: false,
             pe_edit: None,
+            member_alert: None,
         }
     }
 
@@ -2312,6 +2333,7 @@ impl<S: ByteSource> Ui<S> {
             field_rows: None,
             field_edit: false,
             pe_edit: None,
+            member_alert: None,
         }));
     }
 
@@ -3654,6 +3676,12 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         };
+        // Any key closes HIEW's member alert; Enter then reads the member.
+        if matches!(dialog.member_alert, Some(MemberAlert::Showing(_))) {
+            dialog.member_alert = Some(MemberAlert::Closed);
+            self.analysis_key(dialog, KeyEvent::from(KeyCode::Enter));
+            return;
+        }
         match self.pe_edit_key(&mut dialog, key) {
             pe_edit::Flow::Pass => {}
             pe_edit::Flow::Keep => {
@@ -4509,6 +4537,15 @@ impl<S: ByteSource> Ui<S> {
                             "Moved to the header field's exact backing bytes",
                         );
                     }
+                }
+                // HIEW's alert shows first, over the table (MACHO-04).
+                AnalysisPage::Slices
+                    if count > 0
+                        && dialog.member_alert.take().is_none()
+                        && let Some(message) =
+                            self.editor.universal_member_alert(dialog.selected) =>
+                {
+                    dialog.member_alert = Some(MemberAlert::Showing(message));
                 }
                 // A tolerant reading (HDR-05) reads the chosen member's
                 // stored header; the parser's message stays on the status

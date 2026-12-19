@@ -1046,8 +1046,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::MacroNotLoaded(slot)) => {
                 super::macros::render_not_loaded(frame, area, *slot);
             }
-            Some(Dialog::OpenAlert { message, reload }) => {
-                let message = *message;
+            Some(Dialog::OpenAlert { alerts, reload }) => {
                 if *reload {
                     // After ReLoad HIEW keeps the title row and the scroll
                     // column and clears the view in its colors (HDR-08).
@@ -1084,7 +1083,9 @@ impl<S: ByteSource> Ui<S> {
                         ),
                     );
                 }
-                render_compact_alert(frame, area, message);
+                if let Some(alert) = alerts.first() {
+                    render_open_alert(frame, area, alert);
+                }
             }
             Some(Dialog::StateFile(prompt)) => {
                 let close = prompt.render(frame, area);
@@ -1104,9 +1105,14 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
-            Some(Dialog::Analysis(dialog)) => self
-                .render_analysis_dialog(frame, area, dialog)
-                .bind(&mut self.shortcut_pointer),
+            Some(Dialog::Analysis(dialog)) => {
+                let close = self.render_analysis_dialog(frame, area, dialog);
+                if let Some(message) = dialog.member_alert_message() {
+                    render_compact_alert(frame, area, message);
+                } else {
+                    close.bind(&mut self.shortcut_pointer);
+                }
+            }
             Some(Dialog::Nes(panel)) => panel
                 .render(
                     frame,
@@ -2392,9 +2398,8 @@ fn draw_dialog<'a>(
     frame_style: DialogFrame<'a>,
 ) -> DialogSurface {
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
-    let mut surface = popup(area, width, height.min(available.height));
     // The mode and Search frames use the middle screen row as their anchor.
-    if matches!(
+    let surface = if matches!(
         frame_style,
         DialogFrame::LowerCenter
             | DialogFrame::LowerCenterWithoutClose
@@ -2402,12 +2407,23 @@ fn draw_dialog<'a>(
             | DialogFrame::LowerCenterDimShadow
             | DialogFrame::CenteredTable(_)
             | DialogFrame::ListMenu
-    ) && !(area.height - surface.height).is_multiple_of(2)
-        && surface.bottom() < available.bottom()
-    {
+    ) {
+        lower_center_surface(area, width, height)
+    } else {
+        popup(area, width, height.min(available.height))
+    };
+    draw_dialog_at(frame, available, surface, title, style, frame_style)
+}
+
+/// Where a lower-centered window of `width` by `height` cells goes: centered,
+/// one row lower when the spare rows are odd and the key bar stays free.
+fn lower_center_surface(area: Rect, width: u16, height: u16) -> Rect {
+    let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+    let mut surface = popup(area, width, height.min(available.height));
+    if !(area.height - surface.height).is_multiple_of(2) && surface.bottom() < available.bottom() {
         surface.y += 1;
     }
-    draw_dialog_at(frame, available, surface, title, style, frame_style)
+    surface
 }
 
 fn draw_dialog_at<'a>(
@@ -2841,6 +2857,44 @@ pub(super) fn render_replace_question(frame: &mut Frame<'_>, area: Rect, match_r
         row(content, offset),
     );
 }
+
+/// One of HIEW's alerts on opening a file, below the progress window that
+/// HIEW leaves on the screen while it reads the table the alert is about.
+/// The progress window is green, as wide as its text plus 16 cells, centered,
+/// and three rows above the alert, which covers its bottom rows.
+fn render_open_alert(frame: &mut Frame<'_>, area: Rect, alert: &hiewbie_core::formats::OpenAlert) {
+    if let Some(progress) = alert.progress {
+        let alert = lower_center_surface(area, 48, 5);
+        let width = u16::try_from(progress.chars().count())
+            .unwrap_or(u16::MAX)
+            .saturating_add(16)
+            .min(area.width);
+        let surface = Rect::new(
+            area.x + (area.width - width) / 2,
+            alert.y.saturating_sub(3).max(area.y),
+            width,
+            5.min(area.height),
+        );
+        let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+        let content = draw_dialog_at(
+            frame,
+            available,
+            surface,
+            Line::default(),
+            PROGRESS_PANEL,
+            DialogFrame::LowerCenterDimShadow,
+        )
+        .content;
+        frame.render_widget(
+            Paragraph::new(Line::from(progress).centered()).style(PROGRESS_PANEL),
+            Rect::new(content.x, content.y, content.width, 1.min(content.height)),
+        );
+    }
+    render_compact_alert(frame, area, &alert.message);
+}
+
+/// The yellow on green of HIEW's progress windows.
+const PROGRESS_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Color::Green);
 
 pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
     let surface = draw_dialog(
