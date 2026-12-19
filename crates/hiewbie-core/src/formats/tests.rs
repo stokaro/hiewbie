@@ -2369,15 +2369,19 @@ fn a_truncated_mz_header_marks_missing_words() {
 }
 
 #[test]
-fn an_mz_that_names_an_le_header_has_no_tolerant_reading_yet() {
-    for signature in [b"LE", b"LX"] {
+fn an_mz_that_names_an_le_or_lx_header_gets_its_tolerant_reading() {
+    for (signature, format) in [(b"LE", BinaryFormat::Le), (b"LX", BinaryFormat::Lx)] {
         let mut bytes = mz_fixture();
         bytes[4] = 0;
         put32(&mut bytes, 0x3c, 0x100, Endian::Little);
         bytes[0x100..0x102].copy_from_slice(signature);
         let mut document = Document::new(MemorySource::new(bytes));
         let problem = inspect(&mut document, None).unwrap_err().to_string();
-        assert!(inspect_header(&mut document, &problem).unwrap().is_none());
+        let image = inspect_header(&mut document, &problem).unwrap().unwrap();
+        assert_eq!(image.format, format);
+        let inspection = image.inspection.unwrap();
+        assert_eq!(inspection.problem, problem);
+        assert_eq!(inspection.valid("DOS.e_lfanew"), Some(0x100));
     }
 }
 

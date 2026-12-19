@@ -12,12 +12,69 @@ use super::{
 use crate::ByteSource;
 use crate::formats::compressed::{CompressedSection, Compression, LogicalLocation, LogicalOffset};
 
+mod inspect;
 pub(super) mod packed;
 pub(super) mod range;
 mod tables;
 
+pub(super) use inspect::inspect;
+
 const HEADER_SIZE: usize = 0xb0;
 const OBJECT_SIZE: u64 = 24;
+
+/// The name that [`Layout::field_name`] gives the field at 2Ch.
+const EXTENT: &str = "Extent";
+
+/// The header fields as the lists show them: offset, name and size.
+const HEADER_FIELDS: [(usize, &str, usize); 47] = [
+    (0, "Signature", 2),
+    (2, "ByteOrder", 1),
+    (3, "WordOrder", 1),
+    (8, "CPU", 2),
+    (10, "TargetOS", 2),
+    (0x04, "Level", 4),
+    (0x0c, "Version", 4),
+    (0x10, "Flags", 4),
+    (0x14, "PhysicalPageCount", 4),
+    (0x18, "EntryObject", 4),
+    (0x1c, "EntryOffset", 4),
+    (0x20, "StackObject", 4),
+    (0x24, "StackOffset", 4),
+    (0x28, "PageSize", 4),
+    (0x2c, EXTENT, 4),
+    (0x30, "FixupSize", 4),
+    (0x34, "FixupChecksum", 4),
+    (0x38, "LoaderSize", 4),
+    (0x3c, "LoaderChecksum", 4),
+    (0x40, "ObjectTable", 4),
+    (0x44, "ObjectCount", 4),
+    (0x48, "PageMap", 4),
+    (0x4c, "IteratedPages", 4),
+    (0x50, "ResourceTable", 4),
+    (0x54, "ResourceCount", 4),
+    (0x58, "ResidentNames", 4),
+    (0x5c, "EntryTable", 4),
+    (0x60, "ModuleDirectives", 4),
+    (0x64, "ModuleDirectiveCount", 4),
+    (0x68, "FixupPageTable", 4),
+    (0x6c, "FixupRecordTable", 4),
+    (0x70, "ImportModules", 4),
+    (0x74, "ImportModuleCount", 4),
+    (0x78, "ImportProcedures", 4),
+    (0x7c, "PageChecksums", 4),
+    (0x80, "DataPages", 4),
+    (0x84, "PreloadCount", 4),
+    (0x88, "NonresidentNames", 4),
+    (0x8c, "NonresidentNameSize", 4),
+    (0x90, "NonresidentNameChecksum", 4),
+    (0x94, "AutoDataObject", 4),
+    (0x98, "DebugOffset", 4),
+    (0x9c, "DebugSize", 4),
+    (0xa0, "InstancePreload", 4),
+    (0xa4, "InstanceDemand", 4),
+    (0xa8, "HeapSize", 4),
+    (0xac, "StackSize", 4),
+];
 const ZEROED: u16 = 3;
 const INVALID: u16 = 2;
 
@@ -122,6 +179,16 @@ impl Layout {
         match self {
             Self::Le => BinaryFormat::Le,
             Self::Lx => BinaryFormat::Lx,
+        }
+    }
+
+    /// The field at 2Ch: the size of the last page in LE, the shift of
+    /// page offsets in LX.
+    fn field_name(self, name: &'static str) -> &'static str {
+        match (name, self) {
+            (EXTENT, Self::Le) => "LastPageSize",
+            (EXTENT, Self::Lx) => "PageOffsetShift",
+            _ => name,
         }
     }
 
@@ -311,82 +378,18 @@ fn record_fields<S: ByteSource>(
         reader.field(image, "DOS.e_lfanew", at, 0x3c, 4)?;
     }
     let format = image.format;
-    for (offset, name, size) in [
-        (0, "Signature", 2),
-        (2, "ByteOrder", 1),
-        (3, "WordOrder", 1),
-        (8, "CPU", 2),
-        (10, "TargetOS", 2),
-    ] {
-        let value = if size == 1 {
-            u64::from(header.bytes[offset])
-        } else {
-            u64::from(word(&header.bytes, offset))
+    for (offset, name, size) in HEADER_FIELDS {
+        let value = match size {
+            1 => u64::from(header.bytes[offset]),
+            2 => u64::from(word(&header.bytes, offset)),
+            _ => header.get(offset),
         };
         reader.field(
             image,
-            format!("{format}.{name}"),
+            format!("{format}.{}", header.layout.field_name(name)),
             value,
             at + offset as u64,
-            size,
-        )?;
-    }
-    for (offset, name) in [
-        (0x04, "Level"),
-        (0x0c, "Version"),
-        (0x10, "Flags"),
-        (0x14, "PhysicalPageCount"),
-        (0x18, "EntryObject"),
-        (0x1c, "EntryOffset"),
-        (0x20, "StackObject"),
-        (0x24, "StackOffset"),
-        (0x28, "PageSize"),
-        (
-            0x2c,
-            match header.layout {
-                Layout::Le => "LastPageSize",
-                Layout::Lx => "PageOffsetShift",
-            },
-        ),
-        (0x30, "FixupSize"),
-        (0x34, "FixupChecksum"),
-        (0x38, "LoaderSize"),
-        (0x3c, "LoaderChecksum"),
-        (0x40, "ObjectTable"),
-        (0x44, "ObjectCount"),
-        (0x48, "PageMap"),
-        (0x4c, "IteratedPages"),
-        (0x50, "ResourceTable"),
-        (0x54, "ResourceCount"),
-        (0x58, "ResidentNames"),
-        (0x5c, "EntryTable"),
-        (0x60, "ModuleDirectives"),
-        (0x64, "ModuleDirectiveCount"),
-        (0x68, "FixupPageTable"),
-        (0x6c, "FixupRecordTable"),
-        (0x70, "ImportModules"),
-        (0x74, "ImportModuleCount"),
-        (0x78, "ImportProcedures"),
-        (0x7c, "PageChecksums"),
-        (0x80, "DataPages"),
-        (0x84, "PreloadCount"),
-        (0x88, "NonresidentNames"),
-        (0x8c, "NonresidentNameSize"),
-        (0x90, "NonresidentNameChecksum"),
-        (0x94, "AutoDataObject"),
-        (0x98, "DebugOffset"),
-        (0x9c, "DebugSize"),
-        (0xa0, "InstancePreload"),
-        (0xa4, "InstanceDemand"),
-        (0xa8, "HeapSize"),
-        (0xac, "StackSize"),
-    ] {
-        reader.field(
-            image,
-            format!("{format}.{name}"),
-            header.get(offset),
-            at + offset as u64,
-            4,
+            size as u64,
         )?;
     }
     Ok(())

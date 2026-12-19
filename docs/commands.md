@@ -2314,8 +2314,16 @@ stays. F2 Flags explains valid flags, F4 GoHdr goes to the signature,
 Ctrl+F2 SegRaw to the stored segment table, F5 follows CS:IP inside the
 stored data of a plain segment in the current mode, and F8 OldHdr opens the
 stub panel with the NE parser's message, as for PE. F3 Edit, F7 ModRef, F9 Export and F10 SelfLd need the checked image and
-stay gray. An LE or LX header that fails its checks keeps the
-generic window.
+stay gray.
+
+An MZ file whose `e_lfanew` names a stored `LE` or `LX` header that fails its
+checks keeps the LE or LX window in the same way. F6 ObjTbl lists every
+stored object row with `??` for missing bytes and failing values in red; its
+rows map nothing, so Enter stays. F2 Flags explains valid flags, F4 GoHdr
+goes to the signature, F5 follows the entry inside the stored data of a code
+object's legal page in the current mode, and F8 OldHdr opens the stub panel
+with the parser's message. F3 Edit, F7 Import and F9 Export need the checked
+image and stay gray.
 
 ELF and Mach-O headers use the HIEW 8.63 keys. F3 Edit opens the header list
 described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar

@@ -1754,3 +1754,290 @@ fn lx_page_decoder_checks_all_token_shapes_and_resource_limits() {
         assert!(iterated(stream, 4096, 2048).is_err());
     }
 }
+
+/// The tolerant reading of an LE or LX image that strict parsing refuses
+/// (HDR-05). The fixture's DOS stub is valid, so strict parsing keeps the
+/// file a DOS program and records why it refused the newer header; with a
+/// DOS header that fails too, strict parsing fails with the same message.
+/// Both readings must agree.
+fn inspected(bytes: Vec<u8>, lx: bool) -> HeaderInspection {
+    let format = if lx {
+        BinaryFormat::Lx
+    } else {
+        BinaryFormat::Le
+    };
+    let read = |bytes: Vec<u8>, program: bool| {
+        let mut document = Document::new(MemorySource::new(bytes));
+        let problem = match inspect(&mut document, None) {
+            Ok(Some(image)) if program => {
+                assert_eq!(image.format, BinaryFormat::Mz);
+                image.rejected_header.unwrap()
+            }
+            Err(error) if !program => error.to_string(),
+            other => panic!("{:?}", other.map(|image| image.map(|image| image.format))),
+        };
+        let mut image = inspect_header(&mut document, &problem).unwrap().unwrap();
+        assert_eq!(image.format, format);
+        assert!(image.fields.is_empty() && image.regions.is_empty() && image.entry.is_none());
+        assert!(image.linear_objects().is_empty() && image.dos_stub.is_some());
+        let inspection = *image.inspection.take().unwrap();
+        assert_eq!(inspection.problem, problem);
+        inspection
+    };
+    let mut broken = bytes.clone();
+    fixture::word(&mut broken, 4, 0);
+    let program = read(bytes, true);
+    let failed = read(broken, false);
+    assert_eq!(program.fields().len(), failed.fields().len());
+    for (left, right) in program.fields().iter().zip(failed.fields()) {
+        assert_eq!(
+            (&left.name, &left.bytes, &left.state),
+            (&right.name, &right.bytes, &right.state)
+        );
+    }
+    assert_eq!(
+        (program.entry, program.entry_problem),
+        (failed.entry, failed.entry_problem)
+    );
+    program
+}
+
+fn linear_state<'a>(inspection: &'a HeaderInspection, name: &str) -> &'a FieldState {
+    &inspection.field(name).unwrap().state
+}
+
+#[test]
+fn a_linear_object_with_too_many_pages_keeps_the_header_objects_and_entry() {
+    use fixture::{ENTRY, HEADER, OBJECTS, dword};
+    for lx in [false, true] {
+        let mut bytes = fixture::sample(lx);
+        // The second object's 1100h bytes fill two pages, not three.
+        dword(&mut bytes, OBJECTS + 24 + 16, 3);
+        let inspection = inspected(bytes, lx);
+        let format = if lx { "LX" } else { "LE" };
+        assert!(
+            inspection.problem.contains("object extent"),
+            "{}",
+            inspection.problem
+        );
+        assert_eq!(
+            *linear_state(&inspection, "Object[1].PageCount"),
+            FieldState::Invalid("exceeds the pages of the object's size")
+        );
+        assert_eq!(inspection.valid("DOS.e_lfanew"), Some(HEADER as u64));
+        assert_eq!(inspection.valid(&format!("{format}.ObjectCount")), Some(2));
+        assert_eq!(
+            inspection.valid(&format!("{format}.PageSize")),
+            Some(0x1000)
+        );
+        let extent = if lx {
+            "PageOffsetShift"
+        } else {
+            "LastPageSize"
+        };
+        assert_eq!(
+            inspection.valid(&format!("{format}.{extent}")),
+            Some(if lx { 4 } else { 0x60 })
+        );
+        assert_eq!(inspection.valid("Object[0].RelocationBase"), Some(0x10000));
+        assert_eq!(inspection.valid("Object[1].Flags"), Some(0x2003));
+        assert_eq!(
+            inspection
+                .field("Object[1].VirtualSize")
+                .unwrap()
+                .range
+                .offset,
+            offset(OBJECTS + 24)
+        );
+        assert_eq!(
+            inspection
+                .field(&format!("{format}.Signature"))
+                .unwrap()
+                .range
+                .offset,
+            offset(HEADER)
+        );
+        assert_eq!(inspection.entry, Some(offset(ENTRY)));
+        assert_eq!(inspection.entry_problem, None);
+    }
+}
+
+#[test]
+fn linear_values_that_fail_their_checks_are_invalid() {
+    use fixture::{HEADER, OBJECTS, dword};
+    let invalid = |lx: bool, change: &dyn Fn(&mut Vec<u8>), name: &str, reason: &'static str| {
+        let mut bytes = fixture::sample(lx);
+        change(&mut bytes);
+        let inspection = inspected(bytes, lx);
+        assert_eq!(
+            *linear_state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}: {}",
+            inspection.problem
+        );
+        inspection
+    };
+    for lx in [false, true] {
+        let format = if lx { "LX" } else { "LE" };
+        let name = |field: &str| format!("{format}.{field}");
+        invalid(
+            lx,
+            &|bytes| bytes[HEADER + 2] = 1,
+            &name("ByteOrder"),
+            "is not little-endian",
+        );
+        invalid(
+            lx,
+            &|bytes| dword(bytes, HEADER + 4, 1),
+            &name("Level"),
+            "is not format level 0",
+        );
+        let page = invalid(
+            lx,
+            &|bytes| dword(bytes, HEADER + 0x28, 0x1800),
+            &name("PageSize"),
+            "is not a power of two up to 64 KiB",
+        );
+        // Without a page size the entry has no page.
+        assert_eq!(
+            page.entry_problem,
+            Some("The page size, page map or data pages are not stored or not valid")
+        );
+        invalid(
+            lx,
+            &|bytes| dword(bytes, HEADER + 0x40, 0x10),
+            &name("ObjectTable"),
+            "starts inside the header",
+        );
+        invalid(
+            lx,
+            &|bytes| dword(bytes, HEADER + 0x44, 9),
+            &name("ObjectCount"),
+            "exceeds the loader section",
+        );
+        invalid(
+            lx,
+            &|bytes| dword(bytes, HEADER + 0x38, 0x10_0000),
+            &name("LoaderSize"),
+            "ends past the end of the file",
+        );
+        invalid(
+            lx,
+            &|bytes| dword(bytes, HEADER + 0x80, 0x280),
+            &name("DataPages"),
+            "starts inside the loader section",
+        );
+        invalid(
+            lx,
+            &|bytes| dword(bytes, HEADER + 0x48, 0xb0),
+            &name("PageMap"),
+            "lies outside the loader section",
+        );
+        invalid(
+            lx,
+            &|bytes| dword(bytes, OBJECTS + 4, 0xffff_f000),
+            "Object[0].VirtualSize",
+            "the object ends past 4 GiB",
+        );
+        let overlap = invalid(
+            lx,
+            &|bytes| dword(bytes, OBJECTS + 24 + 12, 3),
+            "Object[1].PageIndex",
+            "overlaps the pages of an earlier object",
+        );
+        // The first object keeps its pages and the entry.
+        assert_eq!(overlap.entry_problem, None);
+        invalid(
+            lx,
+            &|bytes| dword(bytes, OBJECTS + 12, 0),
+            "Object[0].PageIndex",
+            "exceeds the page table limit",
+        );
+    }
+    invalid(
+        false,
+        &|bytes| dword(bytes, HEADER + 0x2c, 0x1001),
+        "LE.LastPageSize",
+        "exceeds the page size",
+    );
+    invalid(
+        true,
+        &|bytes| dword(bytes, HEADER + 0x2c, 32),
+        "LX.PageOffsetShift",
+        "exceeds 31",
+    );
+}
+
+#[test]
+fn a_linear_entry_without_stored_code_names_its_problem() {
+    use fixture::{HEADER, OBJECTS, dword};
+    // Each image also fails strict parsing: the second object claims a
+    // third page.
+    let problem = |lx: bool, change: &dyn Fn(&mut Vec<u8>)| {
+        let mut bytes = fixture::sample(lx);
+        dword(&mut bytes, OBJECTS + 24 + 16, 3);
+        change(&mut bytes);
+        inspected(bytes, lx).entry_problem
+    };
+    for lx in [false, true] {
+        assert_eq!(
+            problem(lx, &|bytes| dword(bytes, HEADER + 0x18, 0)),
+            Some("The image declares no entry point")
+        );
+        assert_eq!(
+            problem(lx, &|bytes| dword(bytes, HEADER + 0x18, 3)),
+            Some("The entry object is not in the stored object table")
+        );
+        assert_eq!(
+            problem(lx, &|bytes| dword(bytes, OBJECTS + 8, 0x2003)),
+            Some("The object that holds the entry is not code")
+        );
+        assert_eq!(
+            problem(lx, &|bytes| dword(bytes, HEADER + 0x1c, 0x3000)),
+            Some("The entry is past the end of its object")
+        );
+        // The first logical page is a zero-filled one.
+        assert_eq!(
+            problem(lx, &|bytes| dword(bytes, HEADER + 0x1c, 0x1010)),
+            Some("The page that holds the entry has no file data")
+        );
+        // Cut inside the entry's page.
+        let mut short = fixture::sample(lx);
+        dword(&mut short, OBJECTS + 24 + 16, 3);
+        short.truncate(fixture::ENTRY);
+        assert_eq!(
+            inspected(short, lx).entry_problem,
+            Some("The entry is past the stored bytes of its page")
+        );
+    }
+}
+
+#[test]
+fn a_truncated_linear_header_marks_missing_bytes() {
+    use fixture::HEADER;
+    for lx in [false, true] {
+        let format = if lx { "LX" } else { "LE" };
+        let mut bytes = fixture::sample(lx);
+        bytes.truncate(HEADER + 0x45);
+        let inspection = inspected(bytes, lx);
+        let count = inspection.field(&format!("{format}.ObjectCount")).unwrap();
+        assert_eq!(
+            (count.state.clone(), count.hex()),
+            (FieldState::Incomplete, "??????02".to_owned())
+        );
+        assert_eq!(
+            *linear_state(&inspection, &format!("{format}.PageMap")),
+            FieldState::Unavailable
+        );
+        assert_eq!(
+            *linear_state(&inspection, &format!("{format}.StackSize")),
+            FieldState::Unavailable
+        );
+        assert_eq!(inspection.valid(&format!("{format}.EntryObject")), Some(1));
+        assert!(inspection.field("Object[0].VirtualSize").is_none());
+        assert_eq!(
+            inspection.entry_problem,
+            Some("The entry object is not in the stored object table")
+        );
+    }
+}

@@ -178,11 +178,11 @@ fn wide_hex(value: u64) -> String {
 }
 
 /// The rows of a tolerant reading's table (HDR-05): each row has a type, a
-/// name or, in an NE segment table, a sector.
+/// name, a sector in an NE segment table, or a size in an LE/LX object table.
 pub(super) fn inspected_count(image: &Executable, table: &str) -> usize {
     (0..)
         .take_while(|index| {
-            ["Type", "Name", "Sector"]
+            ["Type", "Name", "Sector", "VirtualSize"]
                 .into_iter()
                 .any(|field| cell(image, &format!("{table}[{index}].{field}")).is_some())
         })

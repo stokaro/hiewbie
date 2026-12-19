@@ -2025,8 +2025,7 @@ missing and red when one fails its check. F2 GoOvr needs valid page words,
 F4 Image a valid header size and F5 Entry an entry that those words place in
 the file. F3 Edit opens HIEW's DOS header list as in
 [FK-19](#fk-19) when the file stores the whole 28-byte header; a fix saved
-there is checked again. An MZ whose `e_lfanew` names a stored LE or LX
-header keeps the generic window until #1037 reads those formats.
+there is checked again.
 
 In the NE window, the summary keeps HIEW's rows over the stored header;
 a word past the end of the file is `??`, and a sector shift that overflows a
@@ -2046,21 +2045,43 @@ DOS header as in the PE window ([HDR-06](#hdr-06)). Behind a valid DOS stub,
 as for PE, the file stays a DOS program for addresses, Decode and edits, and
 H, T, N and G open its own pages.
 
+In the LE and LX windows, the summary keeps HIEW's rows over the stored
+header; a double word past the end of the file is `??`. A byte or word order
+other than little-endian, a format level other than 0, a page size that is
+not a power of two up to 64 KiB, a last page larger than a page (LE) or a
+page offset shift over 31 (LX), a page count over the limit, an object
+table inside the header, an object count that the loader section or the
+file cannot hold, a loader section past the end of the file, data pages
+inside the loader section and a page map outside it are red, as in strict
+parsing. F6 ObjTbl lists every stored
+object row; an object that ends past 4 GiB, more pages than its size needs
+and a first page that is 0, past the page limit or claimed by an earlier
+object are red. F2 Flags needs valid flags, F4 GoHdr goes to the signature,
+F5 Entry needs EntryObject and EntryOffset inside a code object whose page
+map row is stored and legal and whose page data is stored, and F6 ObjTbl
+needs a stored object row. F3 Edit, F7 Import and F9 Export need the checked
+image and stay gray. ObjTbl rows map nothing, so Enter stays, and F8 OldHdr
+opens HIEW's stub panel with the parser's message, as for PE and NE. Behind
+a valid DOS stub, the file stays a DOS program for addresses, Decode and
+edits, as for PE and NE.
+
 Strict parsing still decides addresses, Decode and every edit; the tolerant
 reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ,
-thin Mach-O and NE are done; universal Mach-O, LE/LX and NetWare follow
+thin Mach-O, NE, LE and LX are done; universal Mach-O and NetWare follow
 under #1037. The
 [TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs), the
 [PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
 the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs),
 the [Mach-O window tests](../crates/hiewbie/src/terminal/macho_inspection_tests.rs),
-the [MZ window tests](../crates/hiewbie/src/terminal/mz_inspection_tests.rs)
-and the [NE window tests](../crates/hiewbie/src/terminal/ne_inspection_tests.rs)
+the [MZ window tests](../crates/hiewbie/src/terminal/mz_inspection_tests.rs),
+the [NE window tests](../crates/hiewbie/src/terminal/ne_inspection_tests.rs)
+and the [LE/LX window tests](../crates/hiewbie/src/terminal/linear_inspection_tests.rs)
 keep the cells, colors, status row and gray keys at 80×25 and 100×35 for a
 truncated header, a section table past the end, a value out of range and a
 pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tests.rs),
 the PE, ELF, MZ and Mach-O cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
-and the NE cases in [`formats/ne_tests.rs`](../crates/hiewbie-core/src/formats/ne_tests.rs)
+the NE cases in [`formats/ne_tests.rs`](../crates/hiewbie-core/src/formats/ne_tests.rs)
+and the LE/LX cases in [`formats/linear_tests.rs`](../crates/hiewbie-core/src/formats/linear_tests.rs)
 check each field state and offset rule.
 
 ### HDR-06

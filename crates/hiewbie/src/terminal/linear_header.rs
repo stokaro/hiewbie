@@ -1,4 +1,6 @@
-//! LE/LX summary and nested object table over checked executable metadata.
+//! LE/LX summary and nested object table over checked executable metadata,
+//! or over the tolerant reading of a header that strict parsing refused (UX
+//! register HDR-05).
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{BinaryFormat, Executable};
@@ -8,9 +10,11 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::header_cells::{Cell, cell};
+use super::portable_header::{MarkedRow, Marker, inspected_count, marked_line};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
-    render_header_columns, render_header_columns_with_widths,
+    render_marked_header_columns,
 };
 
 const WIDTH: u16 = 76;
@@ -20,17 +24,24 @@ pub(super) fn is_linear(image: &Executable) -> bool {
     matches!(image.format, BinaryFormat::Le | BinaryFormat::Lx)
 }
 
+/// The name of the header field `name`: `LE.name` or `LX.name`.
+fn header_name(image: &Executable, name: &str) -> String {
+    format!("{}.{name}", image.format)
+}
+
 pub(super) fn signature_offset(image: &Executable) -> Option<FileOffset> {
-    let name = match image.format {
-        BinaryFormat::Le => "LE.Signature",
-        BinaryFormat::Lx => "LX.Signature",
-        _ => return None,
-    };
-    image
-        .fields
-        .iter()
-        .find(|field| field.name == name)
-        .map(|field| field.range.offset)
+    if !is_linear(image) {
+        return None;
+    }
+    let name = header_name(image, "Signature");
+    match &image.inspection {
+        Some(inspection) => inspection.field(&name).map(|field| field.range.offset),
+        None => image
+            .fields
+            .iter()
+            .find(|field| field.name == name)
+            .map(|field| field.range.offset),
+    }
 }
 
 pub(super) fn current_object(image: &Executable, cursor: FileOffset) -> Option<usize> {
@@ -41,6 +52,49 @@ pub(super) fn current_object(image: &Executable, cursor: FileOffset) -> Option<u
         .position(|object| address >= object.address && address - object.address < object.size)
 }
 
+/// One value of the LE/LX windows: its text, and whether a stored value that
+/// it shows fails its check.
+type Value = (String, bool);
+
+/// The text of the header field `name`: `text` of a stored value, or its hex
+/// digits with `??` for missing bytes.
+fn value(image: &Executable, name: &str, width: usize, text: impl Fn(u64) -> String) -> Value {
+    match cell(image, &header_name(image, name)) {
+        Some(Cell::Value(value)) => (text(value), false),
+        Some(Cell::Invalid(value)) => (text(value), true),
+        Some(missing @ Cell::Missing(_)) => (missing.hex(width), false),
+        None => ("?".repeat(width), false),
+    }
+}
+
+fn hex(image: &Executable, name: &str) -> Value {
+    value(image, name, 8, |value| format!("{value:08X}"))
+}
+
+fn decimal(image: &Executable, name: &str) -> Value {
+    value(image, name, 8, |value| value.to_string())
+}
+
+fn joined((left, left_bad): Value, separator: char, (right, right_bad): Value) -> Value {
+    (format!("{left}{separator}{right}"), left_bad || right_bad)
+}
+
+/// A table offset relative to the header, and the file offset it names.
+fn table(image: &Executable, name: &str) -> Value {
+    let relative = hex(image, name);
+    let absolute = match cell(image, &header_name(image, name)) {
+        Some(Cell::Value(0) | Cell::Invalid(0)) => "00000000".to_owned(),
+        Some(Cell::Value(relative) | Cell::Invalid(relative)) => signature_offset(image)
+            .and_then(|header| header.get().checked_add(relative))
+            .map_or_else(
+                || "????????".to_owned(),
+                |absolute| format!("{absolute:08X}"),
+            ),
+        _ => "????????".to_owned(),
+    };
+    joined(relative, '/', (absolute, false))
+}
+
 pub(super) fn render(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -49,12 +103,10 @@ pub(super) fn render(
     cursor: FileOffset,
 ) {
     let body = dialog_surface_with_dimmed_shadow(frame, area, WIDTH, HEIGHT, "", PANEL);
-    let fields = |name| field(image, name);
-    let hex = |name| format!("{:08X}", fields(name));
-    let decimal = |name| fields(name).to_string();
-    let pair =
-        |left, right, separator| format!("{:08X}{separator}{:08X}", fields(left), fields(right));
-    let table = |name| table_offset(image, name);
+    let hex = |name| hex(image, name);
+    let decimal = |name| decimal(image, name);
+    let pair = |left, right, separator| joined(hex(left), separator, hex(right));
+    let table = |name| table(image, name);
     let extent = if image.format == BinaryFormat::Le {
         ("Bytes on last page", hex("LastPageSize"))
     } else {
@@ -126,58 +178,51 @@ pub(super) fn render(
             ("Debug length", hex("DebugSize")),
         ],
     ];
-    render_header_columns(frame, body, rows);
+    let rows = rows.map(|row| row.map(|(label, (value, invalid))| (label, value, invalid)));
+    render_marked_header_columns(frame, body, rows, 32, 33);
     if let Some(selected) = selected {
         render_objects(frame, area, body, image, selected, cursor);
     }
 }
 
-fn field(image: &Executable, name: &str) -> u64 {
-    let prefix = match image.format {
-        BinaryFormat::Le => "LE.",
-        _ => "LX.",
-    };
-    image
-        .fields
-        .iter()
-        .find(|field| field.name.strip_prefix(prefix) == Some(name))
-        .map_or(0, |field| field.value)
-}
-
-fn table_offset(image: &Executable, name: &str) -> String {
-    let relative = field(image, name);
-    let header = signature_offset(image).map_or(0, FileOffset::get);
-    let absolute = if relative == 0 { 0 } else { header + relative };
-    format!("{relative:08X}/{absolute:08X}")
-}
-
 pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
     let body = dialog_surface_with_dimmed_shadow(frame, area, 68, 18, "", PANEL);
-    let cpu = field(image, "CPU");
-    let os = field(image, "TargetOS");
-    let cpu_label = format!("CPU type({cpu:04X})");
-    let os_label = format!("OS type({os:04X})");
-    let cpu_name = match cpu {
-        1 => "80286".into(),
-        2 => "80386".into(),
-        3 => "80486".into(),
-        _ => format!("({cpu})"),
+    let cpu = cell(image, &header_name(image, "CPU"));
+    let os = cell(image, &header_name(image, "TargetOS"));
+    let code = |cell: &Option<Cell>| {
+        cell.as_ref()
+            .map_or_else(|| "????".to_owned(), |cell| cell.hex(4))
     };
-    let os_name = match os {
-        1 => "OS/2".into(),
-        2 => "Windows".into(),
-        3 => "MS-DOS 4.x".into(),
-        4 => "Windows386".into(),
-        _ => format!("({os})"),
+    let cpu_label = format!("CPU type({})", code(&cpu));
+    let os_label = format!("OS type({})", code(&os));
+    let cpu_name = match cpu.and_then(|cpu| cpu.value()) {
+        Some(1) => "80286".into(),
+        Some(2) => "80386".into(),
+        Some(3) => "80486".into(),
+        Some(cpu) => format!("({cpu})"),
+        None => String::new(),
     };
-    let ordering = |name| match field(image, name) {
-        0 => "Little endian".into(),
-        1 => "Big endian".into(),
-        value => format!("({value})"),
+    let os_name = match os.and_then(|os| os.value()) {
+        Some(1) => "OS/2".into(),
+        Some(2) => "Windows".into(),
+        Some(3) => "MS-DOS 4.x".into(),
+        Some(4) => "Windows386".into(),
+        Some(os) => format!("({os})"),
+        None => String::new(),
     };
-    let hex = |name| format!("{:08X}", field(image, name));
+    let ordering = |name| {
+        value(image, name, 2, |value| match value {
+            0 => "Little endian".into(),
+            1 => "Big endian".into(),
+            value => format!("({value})"),
+        })
+    };
+    let hex = |name| hex(image, name);
     let columns = [
-        [(&*cpu_label, cpu_name), (&*os_label, os_name)],
+        [
+            (&*cpu_label, (cpu_name, false)),
+            (&*os_label, (os_name, false)),
+        ],
         [
             ("Byte ordering", ordering("ByteOrder")),
             ("Format level", hex("Level")),
@@ -187,20 +232,25 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
             ("Module version", hex("Version")),
         ],
         [
-            ("PerPageSum", table_offset(image, "PageChecksums")),
+            ("PerPageSum", table(image, "PageChecksums")),
             ("NonRes checksum", hex("NonresidentNameChecksum")),
         ],
         [
             ("Fixup checksum", hex("FixupChecksum")),
             ("Loader checksum", hex("LoaderChecksum")),
         ],
-        [("Module flags", hex("Flags")), ("", String::new())],
+        [("Module flags", hex("Flags")), ("", (String::new(), false))],
     ];
+    let columns = columns.map(|row| row.map(|(label, (value, invalid))| (label, value, invalid)));
     let column_rows = if body.width >= 62 { 6 } else { 12 };
     let column_area = Rect::new(body.x, body.y, body.width, body.height.min(column_rows));
-    render_header_columns_with_widths(frame, column_area, columns, 30, 27);
+    render_marked_header_columns(frame, column_area, columns, 30, 27);
 
-    let flags = field(image, "Flags");
+    // F2 opens this page over a tolerant reading only when the flags are
+    // stored and valid (HDR-05).
+    let flags = cell(image, &header_name(image, "Flags"))
+        .and_then(|flags| flags.value())
+        .unwrap_or(0);
     let bit = |index: u8| (flags >> index) & 1 == 1;
     let yes_no = |value| if value { "Yes" } else { "No" };
     let application = (flags >> 8) & 3;
@@ -284,42 +334,26 @@ fn render_objects(
     );
     let visible = usize::from(body.height);
     let start = selected.saturating_sub(visible.saturating_sub(1));
-    let rows = image
-        .linear_objects()
-        .iter()
-        .enumerate()
-        .skip(start)
-        .take(visible);
-    for (index, object) in rows {
-        let flags: String = (0..16)
-            .rev()
-            .map(|bit| {
-                if object.flags & (1 << bit) != 0 {
-                    'x'
-                } else {
-                    '.'
-                }
-            })
-            .collect();
-        let text = format!(
-            "{:>first_width$}{:>10}{:>10} {:08X} {:08X} {flags}",
-            index + 1,
-            object.page_index,
-            object.pages,
-            object.size,
-            object.address
-        );
+    let rows = object_rows(image, first_width);
+    for (index, row) in rows.iter().enumerate().skip(start).take(visible) {
         let y = body.y + (index - start) as u16;
         if index == selected {
             frame.render_widget(
-                Paragraph::new(text).style(FOCUSED_ROW),
+                Paragraph::new(marked_line(&row.text, &row.invalid)).style(FOCUSED_ROW),
                 Rect::new(body.x.saturating_add(1), y, body.width.saturating_sub(2), 1),
             );
         } else {
-            let visible = text.trim_start();
-            let prefix = (text.len() - visible.len() + 1) as u16;
+            // The leading spaces keep the surface's color.
+            let trimmed = row.text.len() - row.text.trim_start().len();
+            let marks: Vec<_> = row
+                .invalid
+                .iter()
+                .map(|mark| mark.start.saturating_sub(trimmed)..mark.end.saturating_sub(trimmed))
+                .collect();
+            let prefix = (trimmed + 1) as u16;
             frame.render_widget(
-                Paragraph::new(visible).style(HEADER.fg(Color::Blue)),
+                Paragraph::new(marked_line(&row.text[trimmed..], &marks))
+                    .style(HEADER.fg(Color::Blue)),
                 Rect::new(
                     body.x.saturating_add(prefix),
                     y,
@@ -329,4 +363,69 @@ fn render_objects(
             );
         }
     }
+}
+
+fn flag_bits(flags: Option<u64>) -> String {
+    flags.map_or_else(
+        || "?".repeat(16),
+        |flags| {
+            (0..16)
+                .rev()
+                .map(|bit| if flags & (1 << bit) != 0 { 'x' } else { '.' })
+                .collect()
+        },
+    )
+}
+
+/// The rows of the object table and the columns of values that fail their
+/// checks.
+fn object_rows(image: &Executable, first_width: usize) -> Vec<MarkedRow> {
+    if image.inspection.is_none() {
+        return image
+            .linear_objects()
+            .iter()
+            .enumerate()
+            .map(|(index, object)| {
+                MarkedRow::from(format!(
+                    "{:>first_width$}{:>10}{:>10} {:08X} {:08X} {}",
+                    index + 1,
+                    object.page_index,
+                    object.pages,
+                    object.size,
+                    object.address,
+                    flag_bits(Some(object.flags)),
+                ))
+            })
+            .collect();
+    }
+    (0..inspected_count(image, "Object"))
+        .map(|index| inspected_object_row(image, index, first_width))
+        .collect()
+}
+
+/// An object row of a tolerant reading (UX register HDR-05): missing bytes
+/// show as `?` and values that fail their checks in red.
+fn inspected_object_row(image: &Executable, index: usize, first_width: usize) -> MarkedRow {
+    let name = |label: &str| format!("Object[{index}].{label}");
+    let text = |label: &str, decimal: bool| match cell(image, &name(label)) {
+        Some(Cell::Value(value) | Cell::Invalid(value)) if decimal => value.to_string(),
+        Some(cell) => cell.hex(8),
+        None => "?".repeat(8),
+    };
+    let pad = |label: &str| " ".repeat(10usize.saturating_sub(text(label, true).chars().count()));
+    Marker::new(image, name(""))
+        .text(&format!("{:>first_width$}", index + 1))
+        .text(&pad("PageIndex"))
+        .value("PageIndex", &text("PageIndex", true))
+        .text(&pad("PageCount"))
+        .value("PageCount", &text("PageCount", true))
+        .text(" ")
+        .value("VirtualSize", &text("VirtualSize", false))
+        .text(" ")
+        .value("RelocationBase", &text("RelocationBase", false))
+        .text(" ")
+        .text(&flag_bits(
+            cell(image, &name("Flags")).and_then(|flags| flags.value()),
+        ))
+        .done()
 }

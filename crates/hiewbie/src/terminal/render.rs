@@ -2090,14 +2090,6 @@ pub(super) fn titled_file_prompt_surface(
     )
 }
 
-pub(super) fn render_header_columns<const N: usize>(
-    frame: &mut Frame<'_>,
-    body: Rect,
-    rows: [[(&str, String); 2]; N],
-) {
-    render_header_columns_with_widths(frame, body, rows, 32, 33);
-}
-
 pub(super) fn render_header_columns_with_widths<const N: usize>(
     frame: &mut Frame<'_>,
     body: Rect,

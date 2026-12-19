@@ -464,6 +464,46 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         .contains("Program flags: 00")
     );
 
+    // And an LE, behind a DOS header that fails its checks too.
+    let mut objects = linear::sample(false);
+    linear::dword(&mut objects, linear::OBJECTS + 24 + 16, 3);
+    linear::word(&mut objects, 4, 0);
+    let mut image = ui(&objects);
+    key(&mut image, KeyCode::F(8));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "LE header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("Object table   000000C4/00000204")
+    );
+    key(&mut image, KeyCode::F(6));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "LE ObjTbl of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("2         4         3 00001100 00030000")
+    );
+    key(&mut image, KeyCode::Esc);
+    key(&mut image, KeyCode::F(2));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "LE flags of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("CPU type(0002)")
+    );
+
     // And an ELF.
     let mut version = elf::elf(64, false, 2);
     elf::put32(&mut version, 20, 2, false);
