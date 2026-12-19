@@ -873,14 +873,18 @@ records the earlier research for #154. The current [extension roadmap](compatibi
 tracks HEM source compatibility and original DLL backends separately.
 
 For native portable HEM execution, one versioned resource policy now covers
-each raw module, aggregate raw input, primary-plus-peer count, and guest
-backing. Version 1 settings can raise or lower the default 16 MiB/file,
-64 MiB/aggregate, nine-module, and 64 MiB guest values within documented
-implementation ranges, with exact SHA-256 overrides. F11, `--run-hem`, the
+each raw module, aggregate raw input, primary-plus-peer count, guest
+allocation budget, and guest address space. Version 1 settings can raise or
+lower the default 16 MiB/file, 64 MiB/aggregate, nine-module, 64 MiB budget,
+and 1 GiB address-space values within documented implementation ranges, with
+exact SHA-256 overrides. Guest memory is zero-filled on demand and grows past
+the budget only to hold modules at their preferred bases. F11, `--run-hem`, the
 child's bounded reader, and runtime construction use the same snapshot and
 report actionable failures. A dedicated redistributable fixture crosses both
 former input ceilings, while the [sizing record](evidence/hem/portable-resource-sizing-macos-arm64.json)
-keeps raw, mapped, guest, process-RSS, and document size distinct. The browser
+keeps raw, mapped, configured, actual guest, process-RSS, and document size
+distinct, and the qualification job checks the peak RSS of grown and 1 GiB
+guests. The browser
 does not claim enforcement until #517 supplies that path.
 
 | Requirement | Status | Evidence and remaining difference |

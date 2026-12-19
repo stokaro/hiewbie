@@ -16,7 +16,7 @@ interpreter at upstream revision
 abandonment commit. Production development now uses the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork, initially
 pinned at `b791f836e0f637bbf401734b933e5cd16c28c170` and currently pinned at
-`c21a6300c478eca269e6143c2cbf7bfffc8d71d5`. Maintaining the narrow fork
+`5e63ef66ca64e60d4c8d13ddc3f8801f1319d050`. Maintaining the narrow fork
 was selected over copying interpreter files into the MIT workspace: it preserves
 the Apache-2.0 boundary and history while the required subset and its notices are
 still being established. Reconsider extraction only if the maintained surface
@@ -180,16 +180,50 @@ audio, and other host authority through the engine host. The child parses one
 versioned resource-policy argument before it opens an image, checks the path
 count and reads through absolute bounded readers, then repeats the selected
 limits inside the runtime before PE mapping. Defaults remain 16 MiB for each
-raw module, 64 MiB for aggregate raw input, nine modules, and 64 MiB of guest
-memory. Native settings can explicitly select 1 byte–256 MiB per module,
-1 byte–512 MiB aggregate input, one through 64 modules, and 2 MiB–1 GiB of
-4096-byte-aligned guest memory. A complete module SHA-256 can override fields;
+raw module, 64 MiB for aggregate raw input, nine modules, and a 64 MiB guest
+allocation budget; the guest address space defaults to 1 GiB. Native settings
+can explicitly select 1 byte–256 MiB per module, 1 byte–512 MiB aggregate
+input, one through 64 modules, and 2 MiB–1 GiB of 4096-byte-aligned guest
+budget and address space. A complete module SHA-256 can override fields;
 its per-module value applies as primary or peer, while one primary artifact
-owns the shared aggregate, count, and guest-memory values. F11, `--run-hem`,
+owns the shared aggregate, count, budget, and address-space values. F11, `--run-hem`,
 the child reader, and the runtime use the same immutable snapshot. The policy
 does not widen the generic HEM/Win32 admission set or the instruction and
 host-call ceilings. Native Windows DLL execution does not use this interpreter
 policy, and the browser remains under #517.
+
+Guest memory is one flat buffer, which the fork zero-fills on demand: the host
+commits a page only when the guest touches it, and an allocation that the host
+refuses is an error rather than an abort. Before it maps any image, the runtime
+lays out the guest from the PE headers of the module and its peers. An image
+whose base is 64 KiB aligned and at or above the budget, and whose page-rounded
+end fits the address space, keeps its preferred range. The guest ends at the
+highest such end, or at the budget when there is none, and the runtime reserves
+everything else above the budget through the fork's `reserve_guest_range`.
+The fork's allocator never hands out a reserved range, so stacks, process and
+gateway heaps, `VirtualAlloc`, file views, and relocated images stay below the
+budget, which still bounds what the guest allocates. The loader takes the
+preferred base of an image below the budget when that range is free and
+relocates the image otherwise; an image without relocations that cannot load
+at its base fails, as on Windows. Under the built-in policy every one of the
+37 qualified artifacts loads at its preferred base, from `10000000` to
+`2B000000`, where HIEW maps them, and the largest guest is ElTorito's
+`2B003000` bytes (688 MiB). An address space at or below the budget keeps the
+previous layout, with every image relocated into the budget.
+
+A reservation stops allocation, not access. Guest code can read and write any
+address of its flat guest, as it already could below the budget, and the
+bulk-memory counter bounds only `REP` string instructions, so ordinary stores
+within the instruction budget can touch every page. The worst-case guest
+memory of one portable session is therefore the larger of the budget and the
+address space: 1 GiB under the built-in policy, reached only by a module whose
+preferred image ends near 1 GiB and that touches every page. That is also the
+largest guest that settings could select before this layout. The owner chose
+this separate ceiling on 2026-12-19 (#1041): the budget stays 64 MiB and the
+address space defaults to 1 GiB. The alternatives were to keep the guest at
+its budget, with a 64 MiB worst case and every qualified artifact relocated
+away from the address HIEW uses, or to raise the budget itself to 1 GiB. The
+default address space is one constant, `portable::DEFAULT_ADDRESS_SPACE_BYTES`.
 
 Other current default ceilings include a separate 8 MiB gateway heap,
 256 MiB of cumulative requested document reads and writes, 10,000,000 guest
@@ -218,27 +252,42 @@ and coalesces released space. Guest memory access and callback invocation use
 checked safe interfaces, and the crate forbids unsafe code.
 
 The [resource sizing record](../evidence/hem/portable-resource-sizing-macos-arm64.json)
-separates raw file bytes, PE `SizeOfImage`, configured guest backing, process
-RSS, and logical document size. The checked public inventory still gives no
-reason to raise defaults: its 29 files total 5,541,376 bytes and its largest
-file is Kiewtai at 4,453,888 bytes. Raising guest memory would zero-fill and
-retain the larger backing even for a small module. A redistributable generated
-fixture therefore qualifies the higher supported ranges without changing the
-ordinary allocation cost: one 17 MiB overlay crosses the old file ceiling,
+separates raw file bytes, PE `SizeOfImage`, the configured budget and address
+space, the actual guest size and load address, process RSS, and logical
+document size. The checked public inventory still gives no reason to raise the
+input defaults: its 29 files total 5,541,376 bytes and its largest file is
+Kiewtai at 4,453,888 bytes. A redistributable generated fixture qualifies the
+higher supported ranges: one 17 MiB overlay crosses the old file ceiling,
 four such modules cross the old 64 MiB aggregate ceiling, and the same run
 delegates a Find operation over an 8 GiB logical document. The overlay changes
 bounded raw input without changing the fixture's mapped image. The dedicated
 Windows CI acceptance builds the fixture and runs this workflow; ordinary unit
 tests use small below/at/above budgets. The measured macOS arm64 record reports
-first and repeated initialization, retained invocation, and process RSS. The
-four-module case initialized first in 63.214 ms, repeated at p50 60.539 ms, and
-served a retained invocation at p50 62 us. Its one loaded runtime used 427,294,720
-bytes of RSS from a 77,742,080-byte process holding the raw inputs; the ordinary
-small case used 94,306,304 bytes from 24,182,784 bytes. The much larger RSS after
-repeated create/destroy loops is recorded as allocator-retention stress evidence,
-not as the production child path, which creates one runtime and exits. retrowin32 does not
-expose committed guest pages, so it records the configured backing rather than
-inventing a peak guest-use measurement.
+first and repeated initialization, retained invocation, and process RSS. With
+demand-zero guest memory, the fixture loads at its preferred `10000000` in a
+268,697,600-byte guest under the built-in policy. Its one loaded runtime raised
+process RSS from 24,199,168 to 36,061,184 bytes, where the zero-filled 64 MiB
+guest of the previous record reached 94,306,304 bytes; a guest held at its
+64 MiB budget measured 36,028,416 bytes with the image relocated to
+`00A16000`. The
+four-module case initialized first in 56.231 ms, repeated at p50 57.963 ms,
+served a retained invocation at p50 71 us, and its loaded runtime used
+302,710,784 bytes of RSS from a 77,758,464-byte process holding the raw inputs,
+down from 427,294,720 bytes. Repeated initialization of the small case slowed
+from p50 0.996 ms to 2.717 ms in the grown guest and 1.131 ms at the budget; the
+production child initializes once, and its first initialization took 3.495 ms
+against 5.404 ms before. The much larger RSS after repeated create/destroy
+loops is recorded as allocator-retention stress evidence, not as the
+production child path, which creates one runtime and exits. retrowin32 does not
+expose committed guest pages, so the record keeps the configured and actual
+guest sizes apart from RSS rather than inventing a peak guest-use measurement.
+Headless replays of all 70 qualification scenarios on macOS 26.6 arm64 in a VM
+had the same peak RSS (median 19.0 MiB, Kiewtai 39.5 MiB, the larger of hiewbie
+and its helper) with the guest held at a 64 MiB budget, grown to the preferred
+bases, and at a 1 GiB budget. `scripts/check_hem_peak_rss.py` keeps this in CI:
+XorBlock in a 64 MiB guest, in a guest grown to `2600C000`, and in a 1 GiB
+guest must stay within 64 MiB of the first and under 256 MiB. A probe host
+that touched every guest page failed it at 618.8 and 1,034.8 MiB.
 
 The first production checkpoint used the same checked packet translator and
 owned `Request`/`Reply` values as the native Windows helper. The generated
@@ -311,8 +360,10 @@ same framed protocol used by the editor.
 Kiewtai's current CRT discovers the fork's implemented fiber-local storage and
 SList operations through `GetProcAddress`; the generic safe shim set includes
 those late-bound calls and `FreeLibrary` through clean process detach. The macOS
-CI jobs download every digest-pinned artifact, run all sixty-nine scenarios
-covering the thirty-seven artifacts, and compare their HEM/Win32 traces. BL_FILE
+CI jobs download every digest-pinned artifact, run all seventy scenarios
+covering the thirty-seven artifacts, and compare their HEM/Win32 traces. At
+the `5e63ef66` pin, which maps modules at their preferred bases, every trace
+matched the previous record; only the engine revision changed. BL_FILE
 replays the marked block and checks that its sibling output bytes match the
 licensed HIEW 8.63 and native-helper record. A declined file prompt produces
 no output; the successful call then starts a clean child. PE_TAIL identifies
@@ -701,8 +752,9 @@ counter is shared by every guest thread and charges each byte read or written
 by `REP` string instructions before the next iteration. This closes the gap demonstrated by a
 2 MiB `REP STOSB`, which one instruction counter could not bound.
 The browser artifact is 2,075,504 bytes and used about 258 MiB of Wasm linear
-memory in the six original-module cases. The production path uses a smaller
-64 MiB guest address space, rejects malformed loader inputs, bounds callback
+memory in the six original-module cases. The production path uses a 64 MiB
+guest allocation budget within an address space that grows only to the modules'
+preferred bases, rejects malformed loader inputs, bounds callback
 depth, recovers from teardown failures, runs both the HEM unload callback and
 Windows process detach, and packages same-target helpers on the supported Unix
 targets. #517 owns the remaining native/browser UI bridge, browser prompts,
