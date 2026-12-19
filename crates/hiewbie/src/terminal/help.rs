@@ -2037,6 +2037,10 @@ const METADATA_NOTES: &[Entry] = &[
     Entry::Text("Import, export and symbol tables are read on request, within fixed limits."),
     Entry::Text("Byte edits do not rebuild headers, checksums, or signatures."),
     Entry::Text("--structures prints every structure record and coverage note."),
+    Entry::Text(""),
+    Entry::Text("When a header fails its checks, the window shows the stored bytes:"),
+    Entry::Text("?? marks a byte past the end of the file, red marks a value that"),
+    Entry::Text("fails its check, and the status row gives the parser's message."),
 ];
 
 const PE_METADATA_NAVIGATION: &[Entry] = &[

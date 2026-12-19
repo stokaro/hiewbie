@@ -952,6 +952,38 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.raw_dos = crate::formats::raw_dos_header(&mut self.document).ok();
     }
 
+    /// The tolerant reading of a recognized header that strict parsing
+    /// refused (UX register HDR-05). It is never an executable for Hex,
+    /// Decode or addressing. [`Self::refresh_header_inspection`] reads it;
+    /// until then it is absent.
+    #[must_use]
+    pub fn header_inspection(&self) -> Option<&Executable> {
+        if self.executable().is_some() || self.analysis_problem().is_none() {
+            return None;
+        }
+        self.analysis.inspected.as_ref().filter(|image| {
+            self.analysis.is_current(&self.document)
+                && image.generation == self.document.generation()
+        })
+    }
+
+    /// Read the stored header when strict parsing refused a recognized
+    /// format. Only F8 needs the reading, so other views never read it.
+    pub fn refresh_header_inspection(&mut self) {
+        if self.executable().is_some()
+            || !self.analysis.is_current(&self.document)
+            || self.header_inspection().is_some()
+        {
+            return;
+        }
+        let Some(problem) = self.analysis_problem().map(str::to_owned) else {
+            return;
+        };
+        self.analysis.inspected = crate::formats::inspect_header(&mut self.document, &problem)
+            .ok()
+            .flatten();
+    }
+
     #[must_use]
     pub fn analysis_problem(&self) -> Option<&str> {
         self.analysis

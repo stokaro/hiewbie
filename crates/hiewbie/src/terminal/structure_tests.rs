@@ -332,6 +332,32 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     assert!(
         observe(output, &mut te, "TE64 structure records", "H21", 1).contains("Record FO 28+28")
     );
+
+    // A TE whose header fails its checks keeps its window over the stored
+    // bytes (HDR-05).
+    let mut truncated = te::te32();
+    truncated.truncate(39);
+    let mut te = ui(&truncated);
+    key(&mut te, KeyCode::F(8));
+    assert!(
+        observe(output, &mut te, "TE header that fails its checks", "H21", 1)
+            .contains("00002040[??000038]")
+    );
+    let mut extent = te::te32();
+    te::put32(&mut extent, 56, u32::MAX);
+    let mut te = ui(&extent);
+    key(&mut te, KeyCode::F(8));
+    key(&mut te, KeyCode::F(6));
+    assert!(
+        observe(
+            output,
+            &mut te,
+            "TE ObjTbl of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("FFFFFFFF")
+    );
 }
 
 #[test]
@@ -1203,11 +1229,20 @@ fn malformed_te_explains_raw_fallback_and_saved_fields_refresh_in_dialog() {
     key(&mut ui, KeyCode::Esc);
     te::put16(&mut original, 6, 39);
     ui.editor.complete_save(MemorySource::new(original.clone()));
+    // The TE window stays over the stored header (UX register HDR-05): the
+    // stripped size fails its check, and the parser says why on the
+    // status row. Structures need the checked image, so T does nothing.
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('t'));
     let output = screen(&mut ui, 100, 28);
-    assert!(output.contains("structures unavailable"));
-    assert!(output.contains("stripped size"));
+    assert!(
+        output.contains("Stripped size                       00000027"),
+        "{output}"
+    );
+    assert!(
+        output.contains("TE stripped size is smaller than its header at file offset 0x6"),
+        "{output}"
+    );
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), original);
 }
