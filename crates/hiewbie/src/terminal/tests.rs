@@ -13140,6 +13140,8 @@ mod hem_tests;
 
 #[path = "f11_catalog_tests.rs"]
 mod f11_catalog_tests;
+#[path = "fk_help_tests.rs"]
+pub(super) mod fk_help_tests;
 #[path = "fk_integer_tests.rs"]
 mod fk_integer_tests;
 #[path = "fk_prompt_tests.rs"]

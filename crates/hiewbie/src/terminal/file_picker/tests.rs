@@ -1226,3 +1226,27 @@ fn fk_33_a_long_directory_caption_shows_its_end_at_80x25_and_100x35() {
         );
     }
 }
+
+/// HIEW 8.63: F1 in Files opens Help at 3,6 68×19 at 80x25 and fills the
+/// screen at 3,6 88×29 at 100x35 (FK-38).
+#[test]
+fn fk38_files_help_uses_hiews_frame_at_80x25_and_100x35() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("sample.bin");
+    fs::write(&file, b"abc").unwrap();
+    for ((width, height), frame) in [((80, 25), (3, 6, 68, 19)), ((100, 35), (3, 6, 88, 29))] {
+        let mut picker = FilePicker::new(root.path().into(), Some(&file));
+        picker.reload();
+        press(&mut picker, KeyCode::F(1));
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        crate::terminal::tests::fk_help_tests::assert_help_frame(
+            terminal.backend().buffer(),
+            frame,
+            "[FileList]",
+        );
+        press(&mut picker, KeyCode::Esc);
+        assert!(picker.help.is_none());
+        assert_eq!(picker.selected_name(), file.file_name());
+    }
+}

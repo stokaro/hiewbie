@@ -619,10 +619,14 @@ impl Help {
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect) {
         let len = self.len();
+        // HIEW 8.63 sizes these frames by its own Help text: 15 rows in
+        // CodeEdit and FindEdit, 18 in HexEdit and at least 27 in FileList.
+        // Additional commands scroll within that frame.
         let preferred_height = match self.topic {
-            // The observed CodeEdit panel shows 15 commands within 19 rows.
-            // Additional commands scroll within that frame.
-            HelpTopic::Edit(ViewMode::Code) => 19,
+            // FK-38: Search and Unicode Search use the CodeEdit frame.
+            HelpTopic::Edit(ViewMode::Code) | HelpTopic::Search | HelpTopic::UnicodeSearch => 19,
+            HelpTopic::Edit(ViewMode::Hex) => 22,
+            HelpTopic::Files { .. } => 31,
             // HIEW 8.63 lists the four table chooser keys in a 68x6 frame
             // (FK-45). Native and Detect follow them and scroll into view.
             HelpTopic::TextTable => 8,
