@@ -701,6 +701,9 @@ const VIEW_SCROLL: usize = 8;
 
 /// Columns of the address before a view row.
 const ADDRESS_COLUMNS: u16 = 9;
+/// The offset column of a format view page in HIEW's header list, as
+/// `00000000: ` (UX register EXT-01).
+const LIST_ADDRESS_COLUMNS: u16 = 10;
 
 /// How much of a view with many rows fits into the dialog.
 pub(super) fn view_size(area: Rect) -> ViewSize {
@@ -1083,11 +1086,94 @@ impl ExtensionPicker {
         }
     }
 
+    /// Whether the pages of a format view are on screen, which take HIEW's
+    /// header list (UX register EXT-01). Forms, questions and reviews over
+    /// them keep the Extensions window.
+    fn lists_format_pages(&self) -> bool {
+        self.hem.is_none()
+            && self.path.is_none()
+            && self.form.is_none()
+            && self.field_form.is_none()
+            && self.question.is_none()
+            && self.info.is_none()
+            && self.results.as_ref().is_some_and(|results| {
+                results.viewing
+                    && results.pages.is_some()
+                    && results.proposal.is_none()
+                    && results.effect.is_none()
+                    && !results.image_index
+            })
+    }
+
+    /// Draw the pages of a format view in HIEW's header list, with the
+    /// summary or the error on the status row.
+    fn render_format_pages(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let Some(results) = self.results.as_mut() else {
+            return;
+        };
+        // The text after the offset column of the list's rows.
+        let columns = usize::from(
+            super::analysis::field_list_columns(area).saturating_sub(LIST_ADDRESS_COLUMNS),
+        );
+        results.show_part(columns);
+        let Some(pages) = &results.pages else {
+            return;
+        };
+        let rows: Vec<Line<'static>> = results
+            .view
+            .iter()
+            .enumerate()
+            .map(|(index, view_row)| {
+                let selected = index == results.view_selected;
+                let line = view_line_in(
+                    results.base,
+                    view_row,
+                    results.column,
+                    selected.then_some(results.view_column),
+                    LIST_ADDRESS_COLUMNS,
+                    list_row_style,
+                );
+                fit_list_line(
+                    line,
+                    columns,
+                    results.column > 0 && !view_row.text.is_empty(),
+                    pages.page.link(index).is_some(),
+                )
+            })
+            .collect();
+        let status = match &self.error {
+            Some(error) => error.clone(),
+            None => match &results.message {
+                Some(message) => escaped_text(message),
+                None => pages.summary(&results.manifest.name),
+            },
+        };
+        let selected = results.view_selected;
+        let layout = super::analysis::render_field_list(frame, area, rows.len(), selected, |row| {
+            rows.get(row).cloned()
+        });
+        self.pointer
+            .frame(layout.rows, layout.first, rows.len(), layout.close);
+        if area.height >= 2 && area.width >= 2 {
+            let status_row = Rect::new(area.x + 1, area.y + area.height - 2, area.width - 1, 1);
+            frame.render_widget(ratatui::widgets::Clear, status_row);
+            frame.render_widget(
+                Paragraph::new(status).style(render::BASE.fg(Color::Yellow)),
+                status_row,
+            );
+        }
+    }
+
     /// Select what the pointer is on in a view row. `column` counts from the
     /// left edge of the list.
     fn select_column(&mut self, column: u16) {
+        let address = if self.lists_format_pages() {
+            LIST_ADDRESS_COLUMNS
+        } else {
+            ADDRESS_COLUMNS
+        };
         if let Some(results) = self.results.as_mut().filter(|results| results.viewing) {
-            let shown = usize::from(column.saturating_sub(ADDRESS_COLUMNS));
+            let shown = usize::from(column.saturating_sub(address));
             results.view_column = results.column + shown;
         }
     }
@@ -1273,6 +1359,10 @@ impl ExtensionPicker {
             .as_ref()
             .filter(|results| results.viewing && !reviewing)
             .map(|results| results.view.len());
+        if self.lists_format_pages() {
+            self.render_format_pages(frame, area);
+            return;
+        }
         let question = self.question.as_ref().and_then(|run| run.question());
         let (width, height) = match view_rows {
             _ if let Some(question) = question => (66, question_lines(question).len() as u16 + 5),
@@ -4404,16 +4494,33 @@ fn request_lines(request: &Request) -> Vec<String> {
 fn view_line(
     base: FileOffset,
     row: &ViewRow,
+    hidden: usize,
+    selected: Option<usize>,
+) -> Line<'static> {
+    view_line_in(base, row, hidden, selected, ADDRESS_COLUMNS, row_style)
+}
+
+/// A view row after an offset column of `address` cells: `00000000 ` in the
+/// Extensions window, `00000000: ` in HIEW's header list.
+fn view_line_in(
+    base: FileOffset,
+    row: &ViewRow,
     mut hidden: usize,
     selected: Option<usize>,
+    address: u16,
+    style_of: fn(RowStyle) -> Style,
 ) -> Line<'static> {
     let part = selected
         .and_then(|column| row.part_at(column))
         .map(|part| &row.parts[part]);
     let link = part.map(|part| part.link).or(row.link);
     let mut line = Line::raw(link.map_or_else(
-        || " ".repeat(ADDRESS_COLUMNS.into()),
-        |(offset, _)| format!("{:08X} ", base.get() + offset),
+        || " ".repeat(address.into()),
+        |(offset, _)| {
+            let offset = format!("{:08X}", base.get().saturating_add(offset));
+            let separator = if address > ADDRESS_COLUMNS { ": " } else { " " };
+            format!("{offset}{separator}")
+        },
     ));
     let mut add = |text: &str, style| {
         let shown: String = text.chars().skip(hidden).collect();
@@ -4436,7 +4543,7 @@ fn view_line(
         None => {
             for (text, role) in row.segments() {
                 let role = role.filter(|_| selected.is_none());
-                add(text, role.map_or_else(Style::new, row_style));
+                add(text, role.map_or_else(Style::new, style_of));
             }
         }
     }
@@ -4522,6 +4629,62 @@ fn row_style(style: RowStyle) -> Style {
         RowStyle::Warning => Color::Magenta,
         RowStyle::Error => Color::Red,
     })
+}
+
+/// Colors that are readable on HIEW's magenta header list and on its
+/// selected row.
+fn list_row_style(style: RowStyle) -> Style {
+    Style::new().fg(match style {
+        RowStyle::Heading => Color::LightCyan,
+        RowStyle::Dim => Color::Gray,
+        RowStyle::Good => Color::LightGreen,
+        RowStyle::Warning => Color::LightYellow,
+        RowStyle::Error => Color::LightRed,
+    })
+}
+
+/// Fit the text after the offset column into `columns` cells. Text cut on
+/// either side is marked with an arrow, so that no row data disappears
+/// unseen; Left and Right scroll it. A row that opens a page ends in `►`.
+pub(super) fn fit_list_line(
+    line: Line<'static>,
+    columns: usize,
+    cut_left: bool,
+    page: bool,
+) -> Line<'static> {
+    let mut spans = line.spans.into_iter();
+    let prefix = spans.next();
+    let mut cells: Vec<(char, Style)> = spans
+        .flat_map(|span| {
+            let style = span.style;
+            span.content
+                .chars()
+                .map(move |c| (c, style))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if page {
+        cells.extend([(' ', Style::new()), ('\u{25ba}', Style::new())]);
+    }
+    if cut_left {
+        match cells.first_mut() {
+            Some(cell) => cell.0 = '\u{2190}',
+            None => cells.push(('\u{2190}', Style::new())),
+        }
+    }
+    if cells.len() > columns && columns > 0 {
+        let style = cells[columns - 1].1;
+        cells.truncate(columns - 1);
+        cells.push(('\u{2192}', style));
+    }
+    let mut text: Vec<Span<'static>> = Vec::new();
+    for (c, style) in cells {
+        match text.last_mut().filter(|span| span.style == style) {
+            Some(span) => span.content.to_mut().push(c),
+            None => text.push(Span::styled(c.to_string(), style)),
+        }
+    }
+    Line::from(prefix.into_iter().chain(text).collect::<Vec<_>>())
 }
 
 /// The `.hxe` files of a directory, sorted by name.
