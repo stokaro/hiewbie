@@ -1866,6 +1866,40 @@ decoder ([DEC-01](#dec-01)) shows its id with the extension's name on the
 right. The [table tests](../crates/hiewbie/src/terminal/header_table_tests.rs)
 keep the cells at 80×25 and 100×35, the colors, the keys and the Help rows.
 
+### HDR-05
+
+**Approved by the owner on 2026-12-19** for item 6 of
+[#957](https://github.com/stokaro/hiewbie/issues/957), implemented in
+[#1037](https://github.com/stokaro/hiewbie/issues/1037). Open a file whose
+signature names a format but whose header fails to parse, such as a TE cut to
+39 bytes, and press F8. HIEW 8.63 draws its window for the format from the
+stored bytes and reads the missing bytes as zero; F5 and F6 still work.
+Hiewbie showed its generic window with the parser's message. Decision: the
+format's own HIEW window over a tolerant reading, with three deliberate
+differences from HIEW:
+
+- A byte past the end of the file shows as `??`, never as zero. A value with
+  some bytes stored is incomplete (`00002040[??000038]`); one with none is
+  all `??`.
+- A stored value that fails its own check (an extent that overflows 32 bits,
+  a pointer past the end of the file, a stripped size smaller than the
+  header) keeps its digits in red.
+- The parser's message is on the status row while the window is open. A key
+  is gray only when its target cannot be checked, and it says why when
+  pressed: F5 Entry needs a stored entry inside the file and a valid
+  stripped size, F6 ObjTbl a stored section header, and the pages that need
+  the checked image (Alt+F4 Fields, Alt+F7 Import, F9 Export) stay gray.
+  ObjTbl lists every declared section header and maps none, so Enter stays.
+
+Strict parsing still decides addresses, Decode and every edit; the tolerant
+reading only feeds F8 and offers no field to an editor. TE is done; PE,
+ELF, Mach-O, NE, LE/LX and NetWare follow under #1037. The
+[TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs) keep
+the cells, colors, status row and gray keys at 80×25 and 100×35 for a
+truncated header, an overflowing extent and a pointer past the end; the
+[core tests](../crates/hiewbie-core/src/formats/te_tests.rs) check each
+field state and offset rule.
+
 ## x86 Decode against the Intel SDM
 
 The [raw-row comparison](evidence/hiew-8.63-windows-x86-raw-rows.json) of

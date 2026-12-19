@@ -2218,6 +2218,17 @@ file. F2 explains the selected section's characteristics and Enter goes to
 its first byte. Fields and Import are on Alt+F4 and Alt+F7, and F9 lists
 exports.
 
+A file that starts with `VZ` but whose TE header fails its checks keeps the TE
+window ([HDR-05](ux-deviations.md#hdr-05)). The window shows what the file
+stores: `??` marks each byte past the end of the file, a value that fails its
+own check stays in red, and the status row gives the parser's message. F5
+goes to the entry when the entry and the stripped size are valid and the
+entry falls inside the file. F6 lists every declared section header, with
+`??` for headers past the end, but maps none, so Enter does nothing there.
+Alt+F4, Alt+F7 and F9 need the checked image and stay gray. Each gray key says
+why on the status row. Hex, Decode, addresses and edits still treat the file
+as raw bytes.
+
 ELF and Mach-O headers use the HIEW 8.63 keys. F3 Edit opens the header list
 described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
 the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table

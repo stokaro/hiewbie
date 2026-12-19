@@ -608,24 +608,57 @@ fn uses_field_list(image: &Executable) -> bool {
         || image.netware.is_some()
 }
 
+/// Why a page that needs the checked image is gray over a tolerant reading
+/// (UX register HDR-05).
+const UNCHECKED_HEADER: &str = "The header failed its checks; the status row says why";
+
 /// HIEW 8.63 TE header keys. Hiewbie's own pages move to Alt and the free F9.
-fn te_header_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 6] {
+/// Over a tolerant reading (HDR-05) only the keys whose structures are stored
+/// and valid stay active.
+fn te_header_bindings(image: &Executable) -> [Binding<AnalysisAction>; 6] {
     use AnalysisAction::{Entry, Page};
     use AnalysisPage::{Exports, Fields, Imports, Regions};
+    let inspection = image.inspection.as_deref();
+    let entry = match inspection {
+        Some(inspection) => inspection.entry_problem,
+        None => image
+            .entry
+            .is_none()
+            .then_some("This image declares no supported entry point"),
+    };
+    let checked = inspection.map(|_| UNCHECKED_HEADER);
+    let table = (!te_header::has_section_table(image)).then_some("The section table is not stored");
+    let gray = |binding: Binding<AnalysisAction>, reason: Option<&'static str>| {
+        binding.disabled_if(reason.is_some(), reason.unwrap_or_default())
+    };
     [
         ANALYSIS_HELP,
-        Binding::new(5, "Entry", Entry)
-            .documented("Follow the checked file-backed entry point")
-            .disabled_if(!has_entry, "This image declares no supported entry point"),
-        Binding::new(6, "ObjTbl", Page(Regions)).documented("List the section headers"),
-        Binding::new(9, "Export", Page(Exports))
-            .documented("Browse parsed exports and coverage notes"),
-        Binding::new(4, "Fields", Page(Fields))
-            .modified(KeyModifiers::ALT)
-            .documented("Browse header fields and their backing bytes"),
-        Binding::new(7, "Import", Page(Imports))
-            .modified(KeyModifiers::ALT)
-            .documented("Browse parsed imports and coverage notes"),
+        gray(
+            Binding::new(5, "Entry", Entry)
+                .documented("Follow the checked file-backed entry point"),
+            entry,
+        ),
+        gray(
+            Binding::new(6, "ObjTbl", Page(Regions)).documented("List the section headers"),
+            table,
+        ),
+        gray(
+            Binding::new(9, "Export", Page(Exports))
+                .documented("Browse parsed exports and coverage notes"),
+            checked,
+        ),
+        gray(
+            Binding::new(4, "Fields", Page(Fields))
+                .modified(KeyModifiers::ALT)
+                .documented("Browse header fields and their backing bytes"),
+            checked,
+        ),
+        gray(
+            Binding::new(7, "Import", Page(Imports))
+                .modified(KeyModifiers::ALT)
+                .documented("Browse parsed imports and coverage notes"),
+            checked,
+        ),
     ]
 }
 
@@ -1743,12 +1776,16 @@ impl<S: ByteSource> Ui<S> {
 
     /// The image that a header page reads: the executable, or on a file
     /// without one, HIEW's MZ reading for the header window (UX register
-    /// FK-19).
+    /// FK-19), or the tolerant reading of a recognized header that strict
+    /// parsing refused (HDR-05).
     pub(super) fn page_image(&self, page: AnalysisPage) -> Option<&Executable> {
-        self.editor.executable().or_else(|| {
-            (page == AnalysisPage::Overview)
-                .then(|| self.editor.raw_dos_header())
-                .flatten()
+        self.editor.executable().or_else(|| match page {
+            AnalysisPage::Overview => self
+                .editor
+                .raw_dos_header()
+                .or_else(|| self.editor.header_inspection()),
+            AnalysisPage::Regions | AnalysisPage::TeSectionFlags => self.editor.header_inspection(),
+            _ => None,
         })
     }
 
@@ -1788,6 +1825,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn complete_analysis_preparation(&mut self, page: AnalysisPage) {
         self.editor.refresh_raw_dos_header();
+        self.editor.refresh_header_inspection();
         if let Some(Dialog::Analysis(mut dialog)) = self.dialog.take() {
             self.show_prepared_analysis_page(&mut dialog, page);
             self.dialog = Some(Dialog::Analysis(dialog));
@@ -2082,6 +2120,22 @@ impl<S: ByteSource> Ui<S> {
 
     /// HIEW 8.63 shows a Mach-O entry point in Decode; ELF and TE stay in Hex.
     fn goto_executable_entry(&mut self) -> bool {
+        // A tolerant reading has no addresses; its entry is a checked file
+        // offset (UX register HDR-05).
+        if self.editor.executable().is_none()
+            && let Some(offset) = self
+                .editor
+                .header_inspection()
+                .and_then(|image| image.inspection.as_ref())
+                .and_then(|inspection| inspection.entry)
+        {
+            let moved = self.analysis_dispatch(
+                Command::GotoFileTarget(offset),
+                "Moved to the stored entry point",
+            );
+            self.show_hex_message = false;
+            return moved;
+        }
         let moved =
             self.analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
         if moved {
@@ -2227,13 +2281,25 @@ impl<S: ByteSource> Ui<S> {
         if te_header::is_te(image) {
             let topic = HelpTopic::ExecutableMetadata(page);
             return Some(match page {
-                AnalysisPage::Overview => use_bindings(
-                    &te_header_bindings(image.entry.is_some()),
-                    Bar::TwelveSlots,
-                    topic,
-                ),
+                AnalysisPage::Overview => {
+                    use_bindings(&te_header_bindings(image), Bar::TwelveSlots, topic)
+                }
                 AnalysisPage::Regions => {
-                    use_bindings(&TE_OBJECT_TABLE_BINDINGS, Bar::TwelveSlots, topic)
+                    let flags = te_header::sections(image)
+                        .get(dialog.selected)
+                        .is_some_and(|section| section.flags.value().is_some());
+                    let [help, flags_key] = TE_OBJECT_TABLE_BINDINGS;
+                    use_bindings(
+                        &[
+                            help,
+                            flags_key.disabled_if(
+                                !flags,
+                                "The characteristics of this section are not stored or not valid",
+                            ),
+                        ],
+                        Bar::TwelveSlots,
+                        topic,
+                    )
                 }
                 AnalysisPage::TeSectionFlags => {
                     use_bindings(&[ANALYSIS_HELP], Bar::TwelveSlots, topic)
@@ -2565,7 +2631,7 @@ impl<S: ByteSource> Ui<S> {
             };
             dialog.legacy_exports = Some(Box::new(list));
         }
-        let empty_name_list = self.editor.executable().is_none_or(|image| match page {
+        let empty_name_list = self.page_image(page).is_none_or(|image| match page {
             AnalysisPage::NeModules => image.ne_modules().is_empty(),
             AnalysisPage::LinearImports => image.linear_import_modules().is_empty(),
             AnalysisPage::NetwareLibraries => image
@@ -2981,6 +3047,7 @@ impl<S: ByteSource> Ui<S> {
         }
         self.editor.refresh_analysis();
         self.editor.refresh_raw_dos_header();
+        self.editor.refresh_header_inspection();
         let Some(key) = Help::route_key(&mut dialog.help, key) else {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
@@ -3095,24 +3162,32 @@ impl<S: ByteSource> Ui<S> {
             key
         };
         let is_pe = self.editor.executable().is_some_and(pe_header::is_pe);
-        let is_te = self.editor.executable().is_some_and(te_header::is_te);
+        let inspected =
+            self.editor.executable().is_none() && self.editor.header_inspection().is_some();
+        let is_te = self.editor.executable().is_some_and(te_header::is_te)
+            || (inspected
+                && self
+                    .editor
+                    .header_inspection()
+                    .is_some_and(te_header::is_te));
         let is_linear = self
             .editor
             .executable()
             .is_some_and(linear_header::is_linear);
         // HIEW 8.63 returns from an ELF, Mach-O, or TE table to the header.
-        let is_portable = self.editor.executable().is_some_and(|image| {
-            matches!(
-                image.format,
-                BinaryFormat::Elf32
-                    | BinaryFormat::Elf64
-                    | BinaryFormat::MachO32
-                    | BinaryFormat::MachO64
-                    | BinaryFormat::Te32
-                    | BinaryFormat::Te64
-                    | BinaryFormat::TeUnknown
-            )
-        });
+        let is_portable = is_te
+            || self.editor.executable().is_some_and(|image| {
+                matches!(
+                    image.format,
+                    BinaryFormat::Elf32
+                        | BinaryFormat::Elf64
+                        | BinaryFormat::MachO32
+                        | BinaryFormat::MachO64
+                        | BinaryFormat::Te32
+                        | BinaryFormat::Te64
+                        | BinaryFormat::TeUnknown
+                )
+            });
         if (key.code == KeyCode::Esc || is_control_char(key, 'c'))
             && let Some(table) = dialog.page.flag_table()
         {
@@ -3309,8 +3384,21 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         // HIEW's MZ window on a file without an executable header has only
-        // its function keys and Esc (FK-19).
-        if raw && dialog.page == AnalysisPage::Overview {
+        // its function keys and Esc (FK-19). So has the window over a
+        // tolerant reading (HDR-05); its ObjTbl moves with the arrows.
+        if (raw || inspected)
+            && (dialog.page == AnalysisPage::Overview
+                || (inspected
+                    && !matches!(
+                        key.code,
+                        KeyCode::Up
+                            | KeyCode::Down
+                            | KeyCode::Home
+                            | KeyCode::End
+                            | KeyCode::PageUp
+                            | KeyCode::PageDown
+                    )))
+        {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
@@ -4120,8 +4208,7 @@ impl<S: ByteSource> Ui<S> {
             dialog.page,
             AnalysisPage::Overview | AnalysisPage::Regions | AnalysisPage::TeSectionFlags
         ) && let Some(image) = self
-            .editor
-            .executable()
+            .page_image(dialog.page)
             .filter(|image| te_header::is_te(image))
         {
             te_header::render_header(frame, area, image);
@@ -4130,9 +4217,17 @@ impl<S: ByteSource> Ui<S> {
                 te_header::render_sections(frame, area, image, dialog.selected, cursor);
             }
             if dialog.page == AnalysisPage::TeSectionFlags
-                && let Some(section) = te_header::sections(image).get(dialog.selected)
+                && let Some(flags) = te_header::sections(image)
+                    .get(dialog.selected)
+                    .and_then(|section| section.flags.value())
             {
-                pe_edit::render_section_flags(frame, area, section.flags);
+                pe_edit::render_section_flags(frame, area, flags as u32);
+            }
+            // A key's own message, such as why it is gray, takes the row.
+            if let Some(inspection) = &image.inspection
+                && !(self.show_hex_message && !self.message.is_empty())
+            {
+                render_inspection_problem(frame, area, inspection);
             }
             return;
         }
@@ -4582,6 +4677,26 @@ impl<S: ByteSource> Ui<S> {
             .map(FileLayoutSnapshot::layout);
         portable_header::render_file_ranges(frame, area, current, dialog.selected);
     }
+}
+
+/// The status row under a tolerant reading (UX register HDR-05): why strict
+/// parsing refused the header. The window marks each value that fails its
+/// own check.
+fn render_inspection_problem(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    inspection: &hiewbie_core::formats::HeaderInspection,
+) {
+    if area.height < 2 || area.width < 2 {
+        return;
+    }
+    let text = &inspection.problem;
+    let row = Rect::new(area.x + 1, area.y + area.height - 2, area.width - 1, 1);
+    frame.render_widget(ratatui::widgets::Clear, row);
+    frame.render_widget(
+        Paragraph::new(escaped_text(text)).style(super::render::BASE.fg(Color::Yellow)),
+        row,
+    );
 }
 
 fn selected_line(text: String, selected: bool) -> Line<'static> {

@@ -6,11 +6,11 @@
 
 use super::base_relocation::{pointer_relocation, relocation_type};
 use super::{
-    BinaryFormat, Endian, Executable, FileRange, FormatError, Machine, Reader, Region,
-    StructureKind, StructureRecord, StructureStatus, VirtualAddress, image, name, u16_at, u32_at,
-    u64_at,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, HeaderInspection, InspectedField,
+    Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress,
+    image, name, u16_at, u32_at, u64_at,
 };
-use crate::ByteSource;
+use crate::{ByteSource, FileOffset};
 
 const HEADER_SIZE: u64 = 40;
 const SECTION_SIZE: u64 = 40;
@@ -735,4 +735,222 @@ fn debug_type(kind: u32) -> &'static str {
         20 => "EX_DLLCHARACTERISTICS",
         _ => "unknown debug type",
     }
+}
+
+/// The fixed TE header fields: name, offset and length.
+const HEADER_FIELDS: [(&str, u64, usize); 12] = [
+    ("Signature", 0, 2),
+    ("Machine", 2, 2),
+    ("NumberOfSections", 4, 1),
+    ("Subsystem", 5, 1),
+    ("StrippedSize", 6, 2),
+    ("AddressOfEntryPoint", 8, 4),
+    ("BaseOfCode", 12, 4),
+    ("ImageBase", 16, 8),
+    ("BaseRelocation.RVA", 24, 4),
+    ("BaseRelocation.Size", 28, 4),
+    ("Debug.RVA", 32, 4),
+    ("Debug.Size", 36, 4),
+];
+
+/// The fields of a section header: name, offset in the header and length.
+const SECTION_FIELDS: [(&str, u64, usize); 10] = [
+    ("Name", 0, 8),
+    ("VirtualSize", 8, 4),
+    ("VirtualAddress", 12, 4),
+    ("SizeOfRawData", 16, 4),
+    ("PointerToRawData", 20, 4),
+    ("PointerToRelocations", 24, 4),
+    ("PointerToLinenumbers", 28, 4),
+    ("NumberOfRelocations", 32, 2),
+    ("NumberOfLinenumbers", 34, 2),
+    ("Characteristics", 36, 4),
+];
+
+/// Read the TE header and section table that the file stores, after strict
+/// parsing refused it with `problem` (UX register HDR-05). Each stored value
+/// is checked on its own; bytes past the end of the file stay unknown.
+pub(super) fn inspect<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+    problem: &str,
+) -> Result<Executable, FormatError> {
+    let stored = reader.slice.len;
+    let header = reader.stored(0, HEADER_SIZE as usize)?;
+    let mut inspection = HeaderInspection {
+        problem: problem.to_owned(),
+        ..HeaderInspection::default()
+    };
+    for (label, offset, len) in HEADER_FIELDS {
+        let at = offset as usize;
+        inspection.fields.push(InspectedField::new(
+            format!("TE.{label}"),
+            offset,
+            header[at..at + len].to_vec(),
+            Endian::Little,
+        ));
+    }
+    let count = inspection.valid("TE.NumberOfSections").unwrap_or(0);
+    for index in 0..count {
+        let at = HEADER_SIZE + index * SECTION_SIZE;
+        let bytes = reader.stored(at, SECTION_SIZE as usize)?;
+        for (label, offset, len) in SECTION_FIELDS {
+            let start = offset as usize;
+            inspection.fields.push(InspectedField::new(
+                format!("Section[{index}].{label}"),
+                at + offset,
+                bytes[start..start + len].to_vec(),
+                if label == "Name" {
+                    Endian::Big
+                } else {
+                    Endian::Little
+                },
+            ));
+        }
+    }
+    check_header(&mut inspection, stored, count);
+    let raw_machine = inspection.valid("TE.Machine");
+    let (format, machine, bitness) = match raw_machine {
+        Some(0x14c) => (BinaryFormat::Te32, Machine::X86, 32),
+        Some(0x8664) => (BinaryFormat::Te64, Machine::X86_64, 64),
+        Some(0x1c0 | 0x1c2) => (BinaryFormat::Te32, Machine::Arm, 32),
+        Some(0x1c4) => (BinaryFormat::Te32, Machine::Thumb, 32),
+        Some(0xaa64) => (BinaryFormat::Te64, Machine::Aarch64, 64),
+        Some(value) => (BinaryFormat::TeUnknown, Machine::Other(value as u32), 0),
+        None => (BinaryFormat::TeUnknown, Machine::Other(0), 0),
+    };
+    let mut result = image(reader, generation, format, machine, Endian::Little, bitness);
+    result.inspection = Some(Box::new(inspection));
+    Ok(result)
+}
+
+/// Check each stored TE value against the rules of [`parse`] that it can be
+/// checked against alone, and find the entry offset.
+fn check_header(inspection: &mut HeaderInspection, stored: u64, count: u64) {
+    const LIMIT: u64 = 1 << 32;
+    let reject = |inspection: &mut HeaderInspection, name: &str, reason| {
+        if let Some(field) = inspection.field_mut(name) {
+            field.reject(reason);
+        }
+    };
+    if inspection.valid("TE.NumberOfSections") == Some(0) {
+        reject(
+            inspection,
+            "TE.NumberOfSections",
+            "the image has no sections",
+        );
+    }
+    if inspection
+        .valid("TE.StrippedSize")
+        .is_some_and(|size| size < HEADER_SIZE)
+    {
+        reject(inspection, "TE.StrippedSize", "smaller than the TE header");
+    }
+    let bias = inspection
+        .valid("TE.StrippedSize")
+        .map(|size| size - HEADER_SIZE);
+    let table_end = HEADER_SIZE + count * SECTION_SIZE;
+    if let (Some(bias), Some(code)) = (bias, inspection.valid("TE.BaseOfCode"))
+        && code.checked_sub(bias).is_none_or(|len| len < table_end)
+    {
+        reject(
+            inspection,
+            "TE.BaseOfCode",
+            "does not contain the retained headers",
+        );
+    }
+    let wide = matches!(inspection.valid("TE.Machine"), Some(0x8664 | 0xaa64));
+    if !wide
+        && inspection
+            .valid("TE.ImageBase")
+            .is_some_and(|base| base >= LIMIT)
+    {
+        reject(inspection, "TE.ImageBase", "exceeds 32 bits");
+    }
+    for label in ["BaseRelocation", "Debug"] {
+        let rva_name = format!("TE.{label}.RVA");
+        let size_name = format!("TE.{label}.Size");
+        match (inspection.valid(&rva_name), inspection.valid(&size_name)) {
+            (Some(0), Some(size)) if size != 0 => {
+                reject(inspection, &rva_name, "has a size but no RVA");
+            }
+            (Some(rva), Some(size)) if rva.saturating_add(size) > LIMIT => {
+                reject(inspection, &size_name, "the range exceeds 32 bits");
+            }
+            _ => {}
+        }
+    }
+    for index in 0..count {
+        let name = |label: &str| format!("Section[{index}].{label}");
+        if let (Some(rva), Some(size)) = (
+            inspection.valid(&name("VirtualAddress")),
+            inspection.valid(&name("VirtualSize")),
+        ) && rva.saturating_add(size) > LIMIT
+        {
+            reject(
+                inspection,
+                &name("VirtualSize"),
+                "the range exceeds 32 bits",
+            );
+        }
+        let raw_size = inspection.valid(&name("SizeOfRawData"));
+        let pointer = inspection.valid(&name("PointerToRawData"));
+        let (Some(raw_size), Some(pointer), Some(bias)) = (raw_size, pointer, bias) else {
+            continue;
+        };
+        if raw_size == 0 {
+            continue;
+        }
+        if pointer.saturating_add(raw_size) > LIMIT {
+            reject(
+                inspection,
+                &name("SizeOfRawData"),
+                "the extent exceeds 32 bits",
+            );
+        } else if pointer < bias {
+            reject(
+                inspection,
+                &name("PointerToRawData"),
+                "precedes the stripped prefix",
+            );
+        } else if pointer - bias >= stored {
+            reject(
+                inspection,
+                &name("PointerToRawData"),
+                "is past the end of the file",
+            );
+        } else if pointer - bias + raw_size > stored {
+            reject(
+                inspection,
+                &name("SizeOfRawData"),
+                "ends past the end of the file",
+            );
+        }
+    }
+    let entry = inspection.valid("TE.AddressOfEntryPoint");
+    inspection.entry_problem = match (entry, bias) {
+        (Some(0), _) => Some("The image declares no entry point"),
+        (Some(entry), Some(bias)) if entry < bias => {
+            reject(
+                inspection,
+                "TE.AddressOfEntryPoint",
+                "precedes the retained image",
+            );
+            Some("The entry point precedes the retained image")
+        }
+        (Some(entry), Some(bias)) if entry - bias >= stored => {
+            reject(
+                inspection,
+                "TE.AddressOfEntryPoint",
+                "is past the end of the file",
+            );
+            Some("The entry point is past the end of the file")
+        }
+        (Some(entry), Some(bias)) => {
+            inspection.entry = Some(FileOffset::new(entry - bias));
+            None
+        }
+        (None, _) => Some("The entry point is not stored or not valid"),
+        (_, None) => Some("The stripped size is not stored or not valid"),
+    };
 }

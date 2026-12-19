@@ -200,6 +200,8 @@ The labels remain visible in those measured states.
 | Universal Mach-O members | H21 | `F1` / `Ctrl+G` Help |
 | TE64 executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry<br>`F6` ObjTbl<br>`F9` Export |
 | TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| TE header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry **Unavailable** (The entry point is past the end of the file)<br>`F6` ObjTbl **Unavailable** (The section table is not stored)<br>`F9` Export **Unavailable** (The header failed its checks; the status row says why) |
+| TE ObjTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags |
 | Document Help | H01 | No shared binding table |
 | Function-key menu on Plain | H01 | No shared binding table |
 | Function-key menu on Shift | H01 | No shared binding table |
