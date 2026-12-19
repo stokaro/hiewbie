@@ -1906,8 +1906,8 @@ place. The regressions are `dos_stub_list_matches_hiew_cells_at_80x25_and_100x35
 ## RAW-01
 
 **Decided by the owner on 2026-12-19: follow HIEW in the `hiew-8.63` profile.**
-The comparison is still incomplete, so this is an open gap, not an approved
-difference.
+Hiewbie now matches every measured HIEW case, so this entry records a
+decision, not a difference.
 
 HIEW 8.63 has `ArmCodeDetection` in hiew8.ini, On by default since 8.00. With
 it On, HIEW opened a generated raw file of A32 instructions in ARM (`a32`); with
@@ -1922,21 +1922,23 @@ it Off, the same file opened in x86-16 (`a16`), as hiewbie did. The owner chose:
 - An explicit choice always wins over detection: `--arch`, Shift+F1, or a
   decoder chosen in Ctrl+A. Recognized executables keep their metadata.
 
-HIEW's rule was measured from outside, on 61 generated raw files at 80×25. HIEW
-opened a file in ARM when at least half of the first sixteen words carried the
-AL condition and the file held at least 96 bytes: a 64-byte file stayed x86,
-and sizes between 64 and 96 bytes are not measured. Words after the first
-sixteen did not count. Hiewbie implements that rule
-(`hiew_arm_detection_matches_the_measured_probes_except_the_listed_gaps`,
-`hiew_profile_starts_arm_looking_raw_files_in_a32_below_explicit_choices`).
+HIEW's rule was measured from outside, on 643 generated raw files at 80×25,
+two of them also at 100×35. HIEW opened a file in ARM when all three held:
 
-**Open gap.** HIEW also rejected twelve files made of one AL word repeated,
-which the rule accepts. Examples are `pop {r4,lr}`, `push {r4,lr}`, `bx lr`,
-`b .` and `bl .`. It accepted similar words such as `pop {lr}`, `pop {r4}`,
-`b` to the next word and `mrc p0`. It also accepted `mov r0,r0` followed by
-three `pop {r4,lr}`, repeated. A sweep of single-byte changes to
-`pop {r4,lr}` is measuring the missing condition; the table test lists the
-twelve cases until the rule matches them. The hiew32.exe code is not read.
+- The file held more than 64 bytes. A 64-byte file stayed x86, a 65-byte one
+  did not.
+- At least eight of the first sixteen little-endian words carried the AL
+  condition. Words after the first sixteen did not count.
+- At least one of the first 1024 bytes was below 8, in any position. A file
+  of `pop {r4,lr}` (`E8BD4010`) stayed x86; changing any of its three low
+  bytes to 00h to 07h, or one byte anywhere before offset 400h to 00h, made it
+  ARM.
+
+Hiewbie implements that rule (`hiew_arm_detection_matches_every_measured_probe`,
+`hiew_arm_detection_matches_the_single_byte_sweeps`,
+`hiew_arm_detection_reads_the_first_1024_bytes`,
+`hiew_profile_starts_arm_looking_raw_files_in_a32_below_explicit_choices`).
+The hiew32.exe code was not read.
 
 ## H05 native file replacement
 

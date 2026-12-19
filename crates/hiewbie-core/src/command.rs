@@ -1216,7 +1216,7 @@ impl<S: ByteSource> Editor<S> {
     /// file opens. Image metadata and explicit decoder choices keep precedence.
     pub fn set_raw_arm_detection(&mut self, enabled: bool) -> Result<(), Error> {
         let detected = if enabled {
-            let mut prefix = [0; crate::raw_detection::HIEW_ARM_WINDOW];
+            let mut prefix = [0; crate::raw_detection::HIEW_ARM_PREFIX];
             let read = self.document.read_at(FileOffset::new(0), &mut prefix)?;
             crate::raw_detection::hiew_arm_code(&prefix[..read], self.document.len())
         } else {

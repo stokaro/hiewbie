@@ -1,7 +1,8 @@
-use super::{HIEW_ARM_WINDOW, hiew_arm_code};
+use super::{HIEW_ARM_PREFIX, hiew_arm_code};
 
 const MOV: u32 = 0xE1A0_0000; // mov r0,r0
 const NOPS: u32 = 0x9090_9090; // four x86 NOPs; condition LS in A32
+const POP: u32 = 0xE8BD_4010; // pop {r4,lr}: AL, and no byte below 8
 
 fn runs(runs: &[(u32, usize)]) -> Vec<u8> {
     runs.iter()
@@ -173,52 +174,138 @@ fn hiew_probes() -> Vec<(&'static str, Vec<u8>, bool)> {
             cycle(&[MOV, 0xE8BD_4010], 64),
             true,
         ),
+        // Seven or eight AL words among the first sixteen.
+        ("7 movs, 9 nops", runs(&[(MOV, 7), (NOPS, 57)]), false),
+        (
+            "8 pops, 8 nops, movs",
+            runs(&[(POP, 8), (NOPS, 8), (MOV, 48)]),
+            true,
+        ),
+        (
+            "7 pops, 9 nops, movs",
+            runs(&[(POP, 7), (NOPS, 9), (MOV, 48)]),
+            false,
+        ),
+        (
+            "mov, 15 pops",
+            runs(&[(MOV, 1), (POP, 15), (NOPS, 48)]),
+            true,
+        ),
+        (
+            "15 pops, mov",
+            runs(&[(POP, 15), (MOV, 1), (NOPS, 48)]),
+            true,
+        ),
+        ("16 pops, movs", runs(&[(POP, 16), (MOV, 48)]), true),
+        (
+            "mov, nop, 14 pops",
+            runs(&[(MOV, 1), (NOPS, 1), (POP, 14), (NOPS, 48)]),
+            true,
+        ),
+        (
+            "mov, 2 nops, 13 pops",
+            runs(&[(MOV, 1), (NOPS, 2), (POP, 13), (NOPS, 48)]),
+            true,
+        ),
+        (
+            "4 movs, 4 nops, 8 pops",
+            runs(&[(MOV, 4), (NOPS, 4), (POP, 8), (NOPS, 48)]),
+            true,
+        ),
+        (
+            "4 movs, 5 nops, 7 pops",
+            runs(&[(MOV, 4), (NOPS, 5), (POP, 7), (NOPS, 48)]),
+            true,
+        ),
+        // The byte below 8 may come after the first sixteen words, in any
+        // word, within the first 1024 bytes.
+        ("24 pops, movs", runs(&[(POP, 24), (MOV, 40)]), true),
+        ("32 pops, movs", runs(&[(POP, 32), (MOV, 32)]), true),
+        ("48 pops, movs", runs(&[(POP, 48), (MOV, 16)]), true),
+        ("63 pops, mov", runs(&[(POP, 63), (MOV, 1)]), true),
+        ("64 pops, movs", runs(&[(POP, 64), (MOV, 64)]), true),
+        ("127 pops, movs", runs(&[(POP, 127), (MOV, 129)]), true),
+        ("255 pops, movs", runs(&[(POP, 255), (MOV, 257)]), true),
+        (
+            "16 pops, moveq",
+            runs(&[(POP, 16), (0x01A0_0000, 48)]),
+            true,
+        ),
+        (
+            "pops with 07h in a condition byte",
+            runs(&[(POP, 40), (0x07BD_4010, 1), (POP, 23)]),
+            true,
+        ),
+        ("1023 pops, movs", runs(&[(POP, 1023), (MOV, 64)]), false),
+        ("1024 pops, movs", runs(&[(POP, 1024), (MOV, 64)]), false),
+        ("2048 pops, movs", runs(&[(POP, 2048), (MOV, 64)]), false),
+        ("4096 pops, movs", runs(&[(POP, 4096), (MOV, 64)]), false),
+        ("16384 pops, movs", runs(&[(POP, 16384), (MOV, 64)]), false),
+        ("pops only, 64 KiB", runs(&[(POP, 16448)]), false),
+        ("65 bytes of mov", runs(&[(MOV, 17)])[..65].to_vec(), true),
+        ("66 bytes of mov", runs(&[(MOV, 17)])[..66].to_vec(), true),
+        ("67 bytes of mov", runs(&[(MOV, 17)])[..67].to_vec(), true),
+        ("68 bytes of mov", runs(&[(MOV, 17)]), true),
+        ("72 bytes of mov", runs(&[(MOV, 18)]), true),
+        ("76 bytes of mov", runs(&[(MOV, 19)]), true),
+        ("80 bytes of mov", runs(&[(MOV, 20)]), true),
+        ("84 bytes of mov", runs(&[(MOV, 21)]), true),
+        ("88 bytes of mov", runs(&[(MOV, 22)]), true),
+        ("92 bytes of mov", runs(&[(MOV, 23)]), true),
     ]
 }
 
-/// Probes where the approximation still differs from HIEW 8.63. Each is a
-/// file of one AL word that HIEW rejects; RAW-01 keeps them as an open gap.
-const KNOWN_MISMATCHES: &[&str] = &[
-    "stmia with x86 bytes x64",
-    "bl . x64",
-    "bx lr x64",
-    "pop {r4,lr} x64",
-    "push {r4,lr} x64",
-    "b . x64",
-    "mrc p15 x64",
-    "bx with clear SBO bits x64",
-    "bx r0 x64",
-    "mov register-shifted x64",
-    "mov pc,pc x64",
-    "pop {r4,pc} x64",
-];
-
-#[test]
-fn hiew_arm_detection_matches_the_measured_probes_except_the_listed_gaps() {
-    let probes = hiew_probes();
-    let mut mismatches = Vec::new();
-    for (name, bytes, hiew_a32) in &probes {
-        let window = &bytes[..bytes.len().min(HIEW_ARM_WINDOW)];
-        let detected = hiew_arm_code(window, bytes.len() as u64);
-        if detected != *hiew_a32 {
-            assert!(
-                KNOWN_MISMATCHES.contains(name),
-                "{name}: HIEW chose A32 {hiew_a32}, the rule {detected}"
-            );
-            mismatches.push(*name);
-        }
-    }
-    assert_eq!(
-        mismatches, KNOWN_MISMATCHES,
-        "a listed gap now matches HIEW"
-    );
-    assert_eq!(probes.len(), 61);
+fn detected(bytes: &[u8]) -> bool {
+    hiew_arm_code(
+        &bytes[..bytes.len().min(HIEW_ARM_PREFIX)],
+        bytes.len() as u64,
+    )
 }
 
 #[test]
-fn hiew_arm_detection_needs_the_whole_window() {
+fn hiew_arm_detection_matches_every_measured_probe() {
+    let probes = hiew_probes();
+    for (name, bytes, hiew_a32) in &probes {
+        assert_eq!(detected(bytes), *hiew_a32, "{name}");
+    }
+    assert_eq!(probes.len(), 96);
+}
+
+/// 534 more HIEW 8.63 captures change one low byte of `pop {r4,lr}`
+/// (`E8BD4010`), repeated through a 256-byte file. HIEW chose A32 exactly
+/// when the changed byte was below 8.
+#[test]
+fn hiew_arm_detection_matches_the_single_byte_sweeps() {
+    for byte in 0..=0xFF_u32 {
+        let low = repeated(0xE8BD_4000 | byte);
+        let middle = repeated(0xE8BD_0010 | byte << 8);
+        assert_eq!(detected(&low), byte < 8, "E8BD40{byte:02X}");
+        assert_eq!(detected(&middle), byte < 8, "E8BD{byte:02X}10");
+    }
+    for byte in (0..=0x10).chain([0x20, 0x40, 0x80, 0xBD, 0xFF]) {
+        let high = repeated(0xE800_4010 | byte << 16);
+        assert_eq!(detected(&high), byte < 8, "E8{byte:02X}4010");
+    }
+}
+
+/// HIEW 8.63 at 80×25 and 100×35: a 4096-byte file of `pop {r4,lr}` with
+/// one zero byte started in A32 only when that byte was in the first 1024.
+#[test]
+fn hiew_arm_detection_reads_the_first_1024_bytes() {
+    let pops = runs(&[(POP, 1024)]);
+    for at in [
+        1023, 1024, 1279, 1280, 1535, 1536, 1839, 1840, 2047, 2048, 3071,
+    ] {
+        let mut bytes = pops.clone();
+        bytes[at] = 0;
+        assert_eq!(detected(&bytes), at < HIEW_ARM_PREFIX, "zero at {at}");
+    }
+}
+
+#[test]
+fn hiew_arm_detection_needs_sixteen_words() {
     let bytes = repeated(MOV);
-    assert!(hiew_arm_code(&bytes[..HIEW_ARM_WINDOW], 256));
-    assert!(!hiew_arm_code(&bytes[..HIEW_ARM_WINDOW - 1], 256));
+    assert!(hiew_arm_code(&bytes[..64], 256));
+    assert!(!hiew_arm_code(&bytes[..63], 256));
     assert!(!hiew_arm_code(&[], 0));
 }
