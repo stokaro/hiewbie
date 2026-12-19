@@ -1632,8 +1632,12 @@ and `macho_header_keys_reach_the_header_load_commands_and_segments`.
 
 **Approved by the owner on 2026-12-18.** In Hex, press F8 then F5 on the generated NLM with a packed
 marker or an unsupported version. HIEW displays EXE controls and selects
-EOF. Keep the candidate's raw diagnostic with no invented entry.
-See `truncated_and_unsupported_netware_headers_remain_raw`.
+EOF. The candidate invents no entry. It first kept its raw diagnostic
+there; since [HDR-05](#hdr-05) it opens the NetWare window with the
+version in red. F5 Entry, F4 Unload and F6 Exit, whose procedures lie in
+the code image, stay gray and the status row says why; the payload keys,
+which reach file offsets, work when their stored range checks. See
+`truncated_and_unsupported_netware_headers_keep_the_netware_window`.
 
 ### H21-08
 
@@ -2073,23 +2077,49 @@ opens HIEW's stub panel with the parser's message, as for PE and NE. Behind
 a valid DOS stub, the file stays a DOS program for addresses, Decode and
 edits, as for PE and NE.
 
+In the NetWare window, the summary keeps HIEW's rows over the stored fixed
+header, the description, screen and thread names and the stack size; a
+double word past the end of the file shows its stored digits and `??`, and
+a text whose length is not stored is `??`. A version other than 4, a packed
+module, a module type other than generic, LAN or disk, a module name length
+outside 1 to 12 or without its zero, a text longer than its field or
+without its zero, and a code, data or custom payload that starts inside the
+header, ends past the end of the file or overlaps another payload are red,
+as in strict parsing. The fields after a text that is longer than its field
+have no known place and are `??`. F2 Flags needs stored flags. F4 Unload,
+F6 Exit and F5 Entry reach a procedure in the code image, so they need a
+version 4 header, which is not packed, and their code-relative offset
+inside valid stored code; otherwise they stay gray and the status row says
+why, so no target is invented ([H21-07](#h21-07)). Ctrl+F2 Custom, Ctrl+F9
+Code and Ctrl+F10 Data reach file offsets and need a valid payload. F3 Edit
+and F7 Librar need the checked image and stay gray.
+
+Difference from HIEW for other NetWare versions: registered HIEW 8.63 shows
+its raw view, with no NetWare window, for NetWare versions 0, 2, 3 and 5
+([format records](format-records.md#netwarex86-nlm-lan-and-dsk)). Hiewbie
+opens the NetWare window for those versions, with the version in red. This
+rule covers a format that hiewbie recognizes, and the general F8 rule of
+[NES-02](#nes-02) has hiewbie show its own window where HIEW has none.
+
 Strict parsing still decides addresses, Decode and every edit; the tolerant
 reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ,
-thin Mach-O, NE, LE and LX are done; universal Mach-O and NetWare follow
+thin Mach-O, NE, LE, LX and NetWare are done; universal Mach-O follows
 under #1037. The
 [TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs), the
 [PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
 the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs),
 the [Mach-O window tests](../crates/hiewbie/src/terminal/macho_inspection_tests.rs),
 the [MZ window tests](../crates/hiewbie/src/terminal/mz_inspection_tests.rs),
-the [NE window tests](../crates/hiewbie/src/terminal/ne_inspection_tests.rs)
-and the [LE/LX window tests](../crates/hiewbie/src/terminal/linear_inspection_tests.rs)
+the [NE window tests](../crates/hiewbie/src/terminal/ne_inspection_tests.rs),
+the [LE/LX window tests](../crates/hiewbie/src/terminal/linear_inspection_tests.rs)
+and the [NetWare window tests](../crates/hiewbie/src/terminal/netware_inspection_tests.rs)
 keep the cells, colors, status row and gray keys at 80×25 and 100×35 for a
 truncated header, a section table past the end, a value out of range and a
 pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tests.rs),
 the PE, ELF, MZ and Mach-O cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
-the NE cases in [`formats/ne_tests.rs`](../crates/hiewbie-core/src/formats/ne_tests.rs)
-and the LE/LX cases in [`formats/linear_tests.rs`](../crates/hiewbie-core/src/formats/linear_tests.rs)
+the NE cases in [`formats/ne_tests.rs`](../crates/hiewbie-core/src/formats/ne_tests.rs),
+the LE/LX cases in [`formats/linear_tests.rs`](../crates/hiewbie-core/src/formats/linear_tests.rs)
+and the NetWare cases in [`formats/netware_tests.rs`](../crates/hiewbie-core/src/formats/netware_tests.rs)
 check each field state and offset rule.
 
 ### HDR-06

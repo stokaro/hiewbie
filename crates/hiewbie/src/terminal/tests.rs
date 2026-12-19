@@ -49,6 +49,8 @@ mod mz_inspection;
 mod names_list;
 #[path = "ne_inspection_tests.rs"]
 mod ne_inspection;
+#[path = "netware_inspection_tests.rs"]
+mod netware_inspection;
 #[path = "pe_edit_tests.rs"]
 mod pe_edit_ui;
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]

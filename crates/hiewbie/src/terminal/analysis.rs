@@ -1565,6 +1565,98 @@ fn netware_bindings(module: &NetWareHeader, read_only: bool) -> [Binding<Analysi
     ]
 }
 
+/// HIEW 8.63 NetWare keys over a tolerant reading (UX register HDR-05):
+/// the jumps whose targets are stored and valid stay active.
+fn netware_inspection_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] {
+    use AnalysisAction::Page;
+    use AnalysisPage::{NetwareFlags, NetwareLibraries};
+    let inspection = image.inspection.as_deref();
+    let checked = Some(UNCHECKED_HEADER);
+    let [unload, exit, custom, code, data] = netware_header::inspected_targets(image);
+    // The procedures lie in the code image of an unpacked version 4 module;
+    // the code, data and custom ranges are file offsets (H21-07).
+    let (unload_missing, exit_missing) = match netware_header::procedure_problem(image) {
+        None => (
+            "No file-backed NetWare check-unload procedure",
+            "No file-backed NetWare exit procedure",
+        ),
+        Some(netware_header::ProcedureProblem::Packed) => (
+            "The check-unload procedure of a packed module is not stored",
+            "The exit procedure of a packed module is not stored",
+        ),
+        Some(netware_header::ProcedureProblem::OtherVersion) => (
+            "Only a version 4 header has a checked check-unload procedure",
+            "Only a version 4 header has a checked exit procedure",
+        ),
+        Some(netware_header::ProcedureProblem::VersionNotStored) => (
+            "The header version is not stored",
+            "The header version is not stored",
+        ),
+    };
+    [
+        ANALYSIS_HELP,
+        gray(
+            Binding::new(2, "Flags", Page(NetwareFlags)).documented("Show module flags"),
+            inspection
+                .and_then(|inspection| inspection.valid("NetWare.Flags"))
+                .is_none()
+                .then_some("The module flags are not stored or not valid"),
+        ),
+        gray(edit_header_binding(false), checked),
+        header_jump(
+            4,
+            "Unload",
+            unload.map(Command::GotoFileTarget),
+            "Go to the check-unload procedure",
+            "Moved to NetWare check-unload procedure",
+            unload_missing,
+        ),
+        gray(
+            ENTRY,
+            inspection.and_then(|inspection| inspection.entry_problem),
+        ),
+        header_jump(
+            6,
+            "Exit",
+            exit.map(Command::GotoFileTarget),
+            "Go to the exit procedure",
+            "Moved to NetWare exit procedure",
+            exit_missing,
+        ),
+        gray(
+            Binding::new(7, "Librar", Page(NetwareLibraries)).documented("Show autoload libraries"),
+            checked,
+        ),
+        header_jump(
+            2,
+            "Custom",
+            custom.map(Command::GotoFileTarget),
+            "Go to the custom data",
+            "Moved to NetWare custom data",
+            "No file-backed NetWare custom data",
+        )
+        .modified(KeyModifiers::CONTROL),
+        header_jump(
+            9,
+            "Code",
+            code.map(Command::GotoFileTarget),
+            "Go to the code start",
+            "Moved to NetWare code",
+            "No file-backed NetWare code",
+        )
+        .modified(KeyModifiers::CONTROL),
+        header_jump(
+            10,
+            "Data",
+            data.map(Command::GotoFileTarget),
+            "Go to the initialized data",
+            "Moved to NetWare initialized data",
+            "No file-backed NetWare initialized data",
+        )
+        .modified(KeyModifiers::CONTROL),
+    ]
+}
+
 /// The file bytes that the DOS panel's jumps reach.
 #[derive(Clone, Copy)]
 struct DosTargets {
@@ -2114,7 +2206,8 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeSegments
             | AnalysisPage::NeFlags
             | AnalysisPage::LinearObjects
-            | AnalysisPage::LinearFlags => self.editor.header_inspection(),
+            | AnalysisPage::LinearFlags
+            | AnalysisPage::NetwareFlags => self.editor.header_inspection(),
             _ => None,
         };
         match self.editor.executable() {
@@ -2958,6 +3051,23 @@ impl<S: ByteSource> Ui<S> {
                         HelpTopic::NeSelfLoader,
                     )
                 }),
+                _ => None,
+            };
+        }
+        // A tolerant NetWare reading (HDR-05) keeps HIEW's keys; those that
+        // need the checked image are gray.
+        if netware_header::is_netware(image) && image.inspection.is_some() {
+            return match page {
+                AnalysisPage::Overview => Some(use_bindings(
+                    &netware_inspection_bindings(image),
+                    Bar::TwelveSlots,
+                    HelpTopic::NetwareHeader,
+                )),
+                AnalysisPage::NetwareFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyFlags,
+                )),
                 _ => None,
             };
         }
@@ -3840,7 +3950,7 @@ impl<S: ByteSource> Ui<S> {
                         image.is_raw_dos_header()
                             || image.dos.is_some()
                             || image.format == BinaryFormat::Ne
-                            || image.netware.is_some()
+                            || netware_header::is_netware(image)
                             || linear_header::is_linear(image)
                             || pe_header::is_pe(image)
                     })
@@ -5047,9 +5157,11 @@ impl<S: ByteSource> Ui<S> {
         if matches!(
             dialog.page,
             AnalysisPage::Overview | AnalysisPage::NetwareFlags | AnalysisPage::NetwareLibraries
-        ) && let Some(image) = self.editor.executable()
-            && let Some(module) = &image.netware
+        ) && let Some(image) = self
+            .page_image(dialog.page)
+            .filter(|image| netware_header::is_netware(image))
         {
+            let module = image.netware.as_ref();
             netware_header::render(frame, area, image, module, self.editor.cursor());
             match dialog.page {
                 AnalysisPage::NetwareFlags => netware_header::render_flags(frame, area, image),
@@ -5057,10 +5169,19 @@ impl<S: ByteSource> Ui<S> {
                     frame,
                     area,
                     " Autoload library ",
-                    module.libraries.iter().map(String::as_str),
+                    module
+                        .into_iter()
+                        .flat_map(|module| module.libraries.iter().map(String::as_str)),
                     dialog.selected,
                 ),
                 _ => {}
+            }
+            // A tolerant reading (HDR-05) gives the parser's message on the
+            // status row unless a key's own message takes it.
+            if let Some(inspection) = &image.inspection
+                && !(self.show_hex_message && !self.message.is_empty())
+            {
+                render_inspection_problem(frame, area, inspection);
             }
             return;
         }

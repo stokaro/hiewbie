@@ -78,7 +78,7 @@
     "terminal::tests::structures::dos_header_field_edits_recompute_image_entry_and_overlay_targets",
     "terminal::tests::structures::lan_and_dsk_header_edits_use_the_same_checked_dword_workflow",
     "terminal::tests::structures::absent_and_clipped_netware_optional_fields_are_not_editable",
-    "terminal::tests::structures::truncated_and_unsupported_netware_headers_remain_raw",
+    "terminal::tests::structures::truncated_and_unsupported_netware_headers_keep_the_netware_window",
     "terminal::tests::structures::dos_and_netware_header_edit_controls_render_at_reference_sizes"
   ],
   "scope": "The historical Windows observation covers generated DOS MZ/ZM and NetWare version 4 NLM/LAN/DSK controls. The candidate revalidation exercises the same generated families on macOS and retains separate evidence for the confirmation workflow. Strings, opaque packed NetWare containers, unsupported versions, loader mutation, and executable rebuilding remain outside this edit command."

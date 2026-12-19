@@ -190,6 +190,8 @@ working directory. Each dialog's regressions cover its Enter action.
 | LE header that fails its checks | closes | no effect |
 | LE ObjTbl of a header that fails its checks | returns to LE header that fails its checks | no effect |
 | LE flags of a header that fails its checks | returns to LE header that fails its checks | no effect |
+| NetWare header that fails its checks | closes | no effect |
+| NetWare flags of a header that fails its checks | returns to NetWare header that fails its checks | no effect |
 | ELF header that fails its checks | closes | no effect |
 | ELF PrgTbl of a header that fails its checks | returns to ELF header that fails its checks | no effect |
 | ELF SecTbl of a header that fails its checks | returns to ELF header that fails its checks | no effect |

@@ -9,8 +9,11 @@ use super::{
 use crate::{ByteSource, FileOffset};
 
 mod auxiliary;
+mod inspect;
 mod shared;
 mod tables;
+
+pub(super) use inspect::inspect;
 
 const SIGNATURE: [u8; 24] = *b"NetWare Loadable Module\x1a";
 const HEADER_SIZE: usize = 130;
