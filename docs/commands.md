@@ -186,10 +186,12 @@ As in HIEW 8.63, a slot stays blank where its command never applies, such as
 OpSize outside Decode or ReRead in edit, and a gray label marks a command that
 needs something first, such as a block. Search and Goto show an empty bar while
 a modifier is held, and so do the table chooser, its byte chart and the integer
-editors. Releasing the key restores the regular bar. As in HIEW, holding Ctrl
+editors. In Search, HIEW 8.63 draws slot 1 of the Ctrl layer, also with Shift
+held, in the available color without a label; hiewbie does the same, and the
+key does nothing. Releasing the key restores the regular bar. As in HIEW, holding Ctrl
 and Alt together shows hiewbie's license panel (8,9 62×10 at 80×25) over any
-state, including edit, a marked block, Search, Goto, Help and other windows,
-and blanks the footer. While both keys are held, keys go to the panel: F2 does
+state, including edit, a marked block, Search, Goto, Help, Files, History and
+other windows, and blanks the footer. While both keys are held, keys go to the panel: F2 does
 nothing, I hides the panel until the next key, and the state below does not
 change. Releasing either key hides the panel. The kitty keyboard protocol
 reports the same transitions on Unix. A terminal that reports no key releases
@@ -376,7 +378,12 @@ slot; for a slot with changes it first asks whether to store them, and Y opens
 Store. F9 Store writes the slot to a new file and F10 Load reads a file into
 the slot; in both prompts F9 opens the file browser. After Store or Load the
 Name column shows the file name. F11 and F12 trade the slot with its neighbor;
-slot 0 never moves. With Alt held, F1 switches Loop and F2 switches FailSr.
+slot 0 never moves. With Alt held, or Alt and Shift, F1 switches Loop and F2
+switches FailSr. As in HIEW, they work on a slot with a recording and on slot 0
+also while it is empty, like F4 Delay; an empty slot 0 has nothing to store, so
+leaving does not ask. The blank F3 slot is drawn available wherever Delay is,
+as in HIEW, and does nothing. F1 opens Help in HIEW's 13-row frame, and Up and
+Down scroll the further rows.
 Loop plays the slot again from the current position until Esc or an error.
 FailSr stops playback when a search in the recording finds nothing; without
 it playback goes on with the next command. Reference scans are the only
@@ -1073,7 +1080,9 @@ A field's History owns its keys while open.
 `--read-only` applies to every file opened by the session.
 
 Hold Ctrl or Alt in Files to show that layer on the bar, as HIEW does. Shift
-shows an empty bar.
+shows an empty bar. Held Ctrl+Shift shows the Ctrl layer and Alt+Shift the Alt
+layer, and a function key pressed then runs that layer's command: Alt+Shift+F6
+switches `SizeKb` as Alt+F6 does. History follows the same rule.
 
 Alt+F1 or Alt+F2 `Drive` opens the drive chooser. Windows lists the host's assigned
 drive letters, including mapped drives, and shows the selected drive's native

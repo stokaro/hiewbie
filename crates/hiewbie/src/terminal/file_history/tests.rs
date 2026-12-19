@@ -1744,6 +1744,48 @@ fn fk_35_held_ctrl_and_alt_show_hiew_history_layers_at_80x25_and_100x35() {
     );
 }
 
+/// #920: in History HIEW 8.63 shows the Ctrl layer while Ctrl+Shift is
+/// held and the Alt layer for Alt+Shift, and its Ctrl+Alt panel at 8,9 62x10
+/// on 80x25 and 13,19 on 100x35. Hiewbie draws its own information panel.
+#[test]
+fn held_pairs_and_the_panel_follow_hiew_in_history() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"first");
+    let mut ui = open(&first, true);
+    let files = FileSession::new(&ui, Some(&first), Vec::new(), true, FileStartup::default());
+    let ctrl = " 1       2       3       4       5MrkAll 6       7       8DelAll 9      10      ";
+    let alt = " 1       2       3       4       5UnMark 6       7       8       9      10      ";
+    let mut list = List::new(ListKind::Recent, 0);
+    list.held.hold(KeyModifiers::CONTROL | KeyModifiers::SHIFT);
+    assert_eq!(history_bar(&mut list, &files, &first, 80, 25).0, ctrl);
+    list.held.hold(KeyModifiers::ALT | KeyModifiers::SHIFT);
+    assert_eq!(history_bar(&mut list, &files, &first, 80, 25).0, alt);
+
+    let title = concat!(" hiewbie ", env!("CARGO_PKG_VERSION"), " ");
+    for (width, height, top, left) in [(80, 25, 8, 9), (100, 35, 13, 19)] {
+        for (held, shown) in [
+            (KeyModifiers::CONTROL | KeyModifiers::ALT, true),
+            (KeyModifiers::ALT, false),
+        ] {
+            list.held.hold(held);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal
+                .draw(|frame| list.render_over(frame, &mut ui, &files, &first))
+                .unwrap();
+            let cells = terminal.backend().buffer();
+            let row =
+                |y: u16| -> String { (left..left + 62).map(|x| cells[(x, y)].symbol()).collect() };
+            let top_row = row(top);
+            assert_eq!(top_row.contains(title), shown, "{top_row}");
+            if shown {
+                assert!(top_row.starts_with('╔') && top_row.ends_with('╗'));
+                let bottom = row(top + 9);
+                assert!(bottom.starts_with('╚') && bottom.ends_with('╝'), "{bottom}");
+            }
+        }
+    }
+}
+
 /// FK-35: Ctrl+F5 marks every file and Alt+F5 removes the marks. Ctrl+F8
 /// asks nothing and deletes every entry but the current file, which keeps
 /// its mark, as in HIEW. The saved History and the files follow.

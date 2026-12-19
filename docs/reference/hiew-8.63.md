@@ -3820,6 +3820,19 @@ window shadow HIEW dims the document glyphs instead of clearing them. In
 after [#913](https://github.com/stokaro/hiewbie/pull/913); the other
 differences are [FK entries](../ux-deviations.md#fk-function-key-sweep).
 
+Paired captures for #920 on 2026-12-19 followed up five differences of the
+`5bf9f907` rerun at 80×25. In Files, HIEW switched `SizeKb` on Alt+Shift+F6
+with both keys held, as on Alt+F6. In the macro list on an empty slot 0, the
+blank F3 slot and Delay used the available color, and Alt+F1 and Alt+F2
+switched the `L` and `S` columns; Esc then closed the list without a question.
+On an empty slot 1, F3, Delay, `Loop` and `FailSr` were unavailable and
+Alt+F1 changed nothing. Hiewbie follows these
+([FK-30](../ux-deviations.md#fk-30), [FK-48](../ux-deviations.md#fk-48)), and
+also draws its panel over Files and History, slot 1 of the held Ctrl layer in
+Search, and the macro list Help in HIEW's frame
+([FK-35](../ux-deviations.md#fk-35), [FK-37](../ux-deviations.md#fk-37),
+[FK-47](../ux-deviations.md#fk-47)).
+
 For #920 the screen comparison adds paired scenarios for the panels the sweep
 only located: Search typing, pattern history and cancellation, the bit editor
 and value fields, the table chooser and byte chart, held Ctrl+Alt, the macro

@@ -4,6 +4,7 @@ use hiewbie_core::{
     ByteSource, FileOffset, MAX_CODE_ROWS, MAX_READ_BYTES, SearchDirection, ViewMode,
 };
 use ratatui::Frame;
+use ratatui::crossterm::event::KeyModifiers;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
@@ -1557,12 +1558,21 @@ impl<S: ByteSource> Ui<S> {
                         Bar::TwelveSlots
                     };
                     // A held modifier blanks every slot, as in HIEW 8.63 (FK-37).
-                    modal_keys::render_layer(
+                    // HIEW shows the Ctrl layer for Ctrl+Shift too, and draws its
+                    // slot 1 in the available color; the key does nothing.
+                    let mut layer = self.held_function_layer();
+                    if layer == KeyModifiers::CONTROL | KeyModifiers::SHIFT {
+                        layer = KeyModifiers::CONTROL;
+                    }
+                    let blank = (layer == KeyModifiers::CONTROL)
+                        .then(|| modal_keys::NamedKey::available_blank(1, KeyModifiers::CONTROL));
+                    modal_keys::render_named(
                         frame,
                         area,
                         &bindings,
+                        blank.as_slice(),
                         style,
-                        self.held_function_layer(),
+                        layer,
                     );
                 } else {
                     render_function_slots(frame, area, &[""; 12], &[]);

@@ -1094,6 +1094,113 @@ fn fk_30_held_ctrl_and_alt_show_hiew_files_layers_at_80x25_and_100x35() {
     );
 }
 
+/// #920: HIEW 8.63 shows the Ctrl layer of the Files bar while Ctrl+Shift
+/// is held and the Alt layer for Alt+Shift, at 80x25 and 100x35. A function
+/// key runs that layer's command: Alt+Shift+F6 switches SizeKb as Alt+F6.
+#[test]
+fn held_pairs_show_and_run_the_ctrl_and_alt_files_layers_like_hiew() {
+    let root = tempfile::tempdir().unwrap();
+    let mut picker = FilePicker::new(root.path().into(), None);
+    picker.reload();
+    let ctrl_80 =
+        " 1Store  2recal0 3Store  4recal1 5Store  6recal2 7Store  8recal3 9StaOn 10Home  ";
+    let alt_80 = " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7       8       9      10      ";
+    let ctrl_runs = "0-1:07 2-7:30 8-9:07 10-15:37 16-17:07 18-23:30 24-25:07 26-31:37 \
+        32-33:07 34-39:30 40-41:07 42-47:37 48-49:07 50-55:30 56-57:07 58-63:37 64-65:07 \
+        66-71:30 72-73:07 74-79:30";
+    let alt_runs = "0-1:07 2-7:30 8-9:07 10-15:30 16-17:07 18-23:30 24-25:07 26-31:30 32-33:07 \
+        34-39:37 40-41:07 42-47:30 48-49:07 50-55:37 56-57:07 58-63:37 64-65:07 66-71:37 \
+        72-73:07 74-79:37";
+    let wide = |text: &str, runs: &str| {
+        let mut slots = bar_slots(text, runs);
+        slots.extend([("".into(), "37".into()), ("".into(), "37".into())]);
+        slots
+    };
+    for (held, text, runs) in [
+        (
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+            ctrl_80,
+            ctrl_runs,
+        ),
+        (KeyModifiers::ALT | KeyModifiers::SHIFT, alt_80, alt_runs),
+    ] {
+        picker.held.hold(held);
+        assert_eq!(render_bar(&mut picker, 80, 25), (text.into(), runs.into()));
+        let (wide_text, wide_runs) = render_bar(&mut picker, 100, 35);
+        assert_eq!(bar_slots(&wide_text, &wide_runs), wide(text, runs));
+    }
+
+    assert!(!picker.size_in_units);
+    let key = picker.held.key(KeyEvent::new(
+        KeyCode::F(6),
+        KeyModifiers::ALT | KeyModifiers::SHIFT,
+    ));
+    picker.key(key);
+    assert!(picker.size_in_units);
+    // Without the held pair the chord keeps its own modifiers.
+    picker.held.hold(KeyModifiers::NONE);
+    let key = picker.held.key(KeyEvent::new(
+        KeyCode::F(6),
+        KeyModifiers::ALT | KeyModifiers::SHIFT,
+    ));
+    assert_eq!(key.modifiers, KeyModifiers::ALT | KeyModifiers::SHIFT);
+}
+
+/// #920: HIEW 8.63 draws its Ctrl+Alt panel over Files too, at 8,9 62x10 on
+/// 80x25 and 13,19 on 100x35, with a blank bar. Hiewbie draws its own
+/// information panel there (FK-47).
+#[test]
+fn held_ctrl_and_alt_show_the_information_panel_over_files_like_hiew() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("fixture.bin");
+    fs::write(&file, [0x41; 0x400]).unwrap();
+    let mut editor = crate::terminal::ui_for_picked_file(FileSource::open(&file).unwrap(), true);
+    let mut picker = FilePicker::new(root.path().into(), None);
+    picker.reload();
+    let title = concat!(" hiewbie ", env!("CARGO_PKG_VERSION"), " ");
+    for (width, height, top, left) in [(80, 25, 8, 9), (100, 35, 13, 19)] {
+        let row = |cells: &ratatui::buffer::Buffer, y: u16| -> String {
+            (left..left + 62).map(|x| cells[(x, y)].symbol()).collect()
+        };
+        for (held, shown) in [
+            (KeyModifiers::CONTROL | KeyModifiers::ALT, true),
+            (KeyModifiers::CONTROL, false),
+        ] {
+            picker.held.hold(held);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal
+                .draw(|frame| picker.render_over(frame, Some(&mut editor)))
+                .unwrap();
+            let cells = terminal.backend().buffer();
+            let top_row = row(cells, top);
+            assert_eq!(top_row.contains(title), shown, "{top_row}");
+            if !shown {
+                continue;
+            }
+            assert!(
+                top_row.starts_with('╔') && top_row.ends_with('╗'),
+                "{top_row}"
+            );
+            let bottom = row(cells, top + 9);
+            assert!(bottom.starts_with('╚') && bottom.ends_with('╝'), "{bottom}");
+            let rows: Vec<_> = (top + 1..top + 9).map(|y| row(cells, y)).collect();
+            assert!(
+                rows.iter().any(|row| row
+                    .trim_start_matches('║')
+                    .trim_start()
+                    .starts_with("File: ")),
+                "{rows:#?}"
+            );
+            let (bar, runs) = bar_row(cells, height - 1, width);
+            assert!(
+                bar.chars().all(|ch| ch.is_ascii_digit() || ch == ' '),
+                "{bar}"
+            );
+            assert!(!runs.contains(":30"), "{runs}");
+        }
+    }
+}
+
 /// FK-30: Store keeps the directory, a recall and Home open the directory
 /// at its first row as HIEW does, and nothing on disk changes.
 #[test]

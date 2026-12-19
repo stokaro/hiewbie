@@ -545,6 +545,10 @@ the offset and with the top row of the file it replaces, or at offset 0 in
 that mode when the offset is past its end. History keeps each file's own
 place. Unix and macOS have no drive letters, so `Drive` lists `/` and the
 mounted filesystems from the mount table without opening a device.
+The 5bf9f907 rerun of the sweep found that HIEW also shows the Ctrl layer
+while Ctrl+Shift is held and the Alt layer for Alt+Shift, and runs that
+layer's keys: Alt+Shift+F6 switches `SizeKb`. Hiewbie now does the same
+([`held_pairs_show_and_run_the_ctrl_and_alt_files_layers_like_hiew`](../crates/hiewbie/src/terminal/file_picker/tests.rs)).
 
 ### FK-31
 
@@ -614,6 +618,9 @@ held. `DelAll` is gray with one entry. Ctrl+F5 marks every entry, the current
 one included. Ctrl+F8 asks nothing, deletes every entry except the current
 file and keeps its mark. The proposal kept the plain footer and unmarked the
 current file.
+The 5bf9f907 rerun of the sweep found that HIEW also shows the Ctrl layer
+while Ctrl+Shift is held and the Alt layer for Alt+Shift. Hiewbie now does
+the same ([`held_pairs_and_the_panel_follow_hiew_in_history`](../crates/hiewbie/src/terminal/file_history/tests.rs)).
 
 ### FK-36
 
@@ -626,6 +633,10 @@ same field with Ctrl+Enter.
 **Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_37_held_modifiers_blank_the_search_and_goto_footers`](../crates/hiewbie/src/terminal/function_key_footer_tests.rs)). Hold Shift, Ctrl or Alt in Search or Goto. HIEW shows a footer
 with every slot blank. Hiewbie keeps the plain footer. Modified function keys
 do nothing in either editor.
+The 5bf9f907 rerun of the sweep found that HIEW draws slot 1 of the Ctrl
+layer in Search, also with Shift held, in the available color. Hiewbie now
+does the same
+([`search_draws_slot_1_of_the_held_ctrl_layer_available_like_hiew`](../crates/hiewbie/src/terminal/function_key_footer_tests.rs)).
 
 ### FK-38
 
@@ -732,6 +743,10 @@ URL and host. A terminal that reports no key releases cannot hold the panel
 open, so there F1 then I opens the same panel and the next key closes it;
 F2 or I in that panel opens File information, where Enter or Esc returns to
 Help. File information keeps its existing keys.
+The 5bf9f907 rerun of the sweep found the panel missing over Files and History,
+where HIEW draws it at the same place. Hiewbie now draws it there too
+([`held_ctrl_and_alt_show_the_information_panel_over_files_like_hiew`](../crates/hiewbie/src/terminal/file_picker/tests.rs),
+[`held_pairs_and_the_panel_follow_hiew_in_history`](../crates/hiewbie/src/terminal/file_history/tests.rs)).
 
 ### FK-48
 
@@ -747,6 +762,14 @@ Each slot keeps a portable recording with its name, delay, Loop and FailSr,
 and Store and Load use the existing JSON files with an optional `playback`
 object; files written before it load with no delay, Loop or FailSr. The
 differences inside the list are [MAC-01](#mac-01) to [MAC-04](#mac-04).
+The 5bf9f907 rerun of the sweep found three more details, and hiewbie now
+follows HIEW in each
+([`an_empty_slot_0_offers_f3_loop_and_failsr_like_hiew`](../crates/hiewbie/src/terminal/macros_tests.rs),
+[`macro_list_help_uses_hiews_frame`](../crates/hiewbie/src/terminal/macros_tests.rs)). The blank F3 slot is drawn
+available where Delay is. On slot 0, also while it is empty, the Alt layer
+offers `Loop` and `FailSr`, also with Alt+Shift held, and Alt+F1 and Alt+F2
+switch them. Help opens in a 68×13 frame (6,6 at 80×25, 11,6 88×13 at
+100×35) and scrolls the further rows.
 
 ### FK-49
 

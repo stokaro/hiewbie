@@ -207,6 +207,47 @@ fn fk_37_held_modifiers_blank_the_search_and_goto_footers() {
     }
 }
 
+/// #920: in Search HIEW 8.63 draws slot 1 of the held Ctrl layer, also
+/// with Shift held, in the available color, and every other slot of the
+/// held layers unavailable. The slot stays blank and its key does nothing.
+#[test]
+fn search_draws_slot_1_of_the_held_ctrl_layer_available_like_hiew() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let count = if width > 80 { 12 } else { 10 };
+        let slots = FunctionSlots::new(width, count);
+        for (modifiers, first) in [
+            (KeyModifiers::CONTROL, true),
+            (KeyModifiers::CONTROL | KeyModifiers::SHIFT, true),
+            (KeyModifiers::ALT, false),
+            (KeyModifiers::SHIFT, false),
+        ] {
+            let mut ui = view(ViewMode::Hex, false);
+            key(&mut ui, KeyCode::F(7));
+            ui.update_held_modifiers(modifiers, true);
+            let cells = screen_cells(&mut ui, width, height);
+            let active: Vec<bool> = (0..count)
+                .map(|index| {
+                    let x = (0..width)
+                        .filter(|x| slots.at(*x) == Some(index))
+                        .nth(2)
+                        .unwrap();
+                    cells[(x, height - 1)].fg == Color::Black
+                })
+                .collect();
+            assert_eq!(active[0], first, "{modifiers:?} at {width}x{height}");
+            assert!(
+                active[1..].iter().all(|active| !active),
+                "{modifiers:?} at {width}x{height}: {active:?}"
+            );
+            let bytes = ui.editor.document().len();
+            let action = ui.key(KeyEvent::new(KeyCode::F(1), modifiers));
+            assert_eq!(action, UiAction::Continue);
+            assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
+            assert_eq!(ui.editor.document().len(), bytes);
+        }
+    }
+}
+
 #[test]
 fn fk_41_goto_draws_twelve_slots_above_80_columns() {
     let mut ui = view(ViewMode::Hex, false);

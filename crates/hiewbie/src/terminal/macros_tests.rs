@@ -182,6 +182,127 @@ fn macro_list_footer_layers_and_availability_match_hiew() {
     assert_eq!(available(&mut ui), [true, true, true, true, false, true]);
 }
 
+/// Whether each slot of the bottom row is drawn in the available color.
+fn active_slots(
+    ui: &mut Ui<MemorySource>,
+    held: KeyModifiers,
+    width: u16,
+    height: u16,
+) -> Vec<bool> {
+    let count = if width > 80 { 12 } else { 10 };
+    let slots = crate::terminal::render::FunctionSlots::new(width, count);
+    ui.update_held_modifiers(held, true);
+    let cells = screen_cells(ui, width, height);
+    ui.update_held_modifiers(KeyModifiers::NONE, false);
+    (0..count)
+        .map(|index| {
+            let x = (0..width)
+                .filter(|x| slots.at(*x) == Some(index))
+                .nth(2)
+                .unwrap();
+            cells[(x, height - 1)].fg == Color::Black
+        })
+        .collect()
+}
+
+/// #920: on an empty slot 0 HIEW 8.63 draws the blank F3 slot available,
+/// and Loop and FailSr on the Alt layer, also while Alt+Shift is held.
+/// Alt+F1 and Alt+F2 switch the flags and leaving does not ask, because the
+/// slot has nothing to store. An empty slot 1 offers none of them.
+#[test]
+fn an_empty_slot_0_offers_f3_loop_and_failsr_like_hiew() {
+    let ui_with = ui;
+    let alt = KeyModifiers::ALT;
+    let alt_shift = KeyModifiers::ALT | KeyModifiers::SHIFT;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = ui(&[0x41; 0x400]);
+        open_list(&mut ui);
+        let plain = active_slots(&mut ui, KeyModifiers::NONE, width, height);
+        assert_eq!(
+            plain[..10],
+            [
+                true, false, true, true, true, false, false, false, false, true
+            ]
+        );
+        for held in [alt, alt_shift] {
+            let layer = active_slots(&mut ui, held, width, height);
+            assert_eq!(layer[..3], [true, true, false], "{held:?}");
+            assert!(layer[2..].iter().all(|active| !active), "{held:?}");
+        }
+        let row = |ui: &mut Ui<MemorySource>| {
+            let cells = screen_cells(ui, width, height);
+            text(&cells, 0, if width > 80 { 13 } else { 8 }, width)
+        };
+        assert!(
+            row(&mut ui).contains("  0 .S    0        400"),
+            "{}",
+            row(&mut ui)
+        );
+        ui.key(KeyEvent::new(KeyCode::F(1), alt));
+        assert!(
+            row(&mut ui).contains("  0 LS    0        400"),
+            "{}",
+            row(&mut ui)
+        );
+        ui.update_held_modifiers(alt_shift, true);
+        ui.key(KeyEvent::new(KeyCode::F(2), alt_shift));
+        ui.update_held_modifiers(KeyModifiers::NONE, false);
+        assert!(
+            row(&mut ui).contains("  0 L.    0        400"),
+            "{}",
+            row(&mut ui)
+        );
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.dialog.is_none());
+
+        let mut ui = ui_with(&[0x41; 0x400]);
+        open_list(&mut ui);
+        key(&mut ui, KeyCode::Down);
+        assert_eq!(
+            active_slots(&mut ui, KeyModifiers::NONE, width, height)[..10],
+            [
+                true, false, false, false, true, false, false, false, false, true
+            ]
+        );
+        assert!(
+            active_slots(&mut ui, alt, width, height)
+                .iter()
+                .all(|active| !active)
+        );
+        ui.key(KeyEvent::new(KeyCode::F(1), alt));
+        assert!(!ui.macros.get(1).options.repeat);
+    }
+}
+
+/// #920: F1 in the macro list opens Help in HIEW 8.63's 68x13 frame at 6,6
+/// on 80x25 and 88x13 at 11,6 on 100x35. The further rows scroll.
+#[test]
+fn macro_list_help_uses_hiews_frame() {
+    for (width, height, top) in [(80u16, 25u16, 6u16), (100, 35, 11)] {
+        let mut ui = ui(&[0x41; 0x400]);
+        open_list(&mut ui);
+        key(&mut ui, KeyCode::F(1));
+        let cells = screen_cells(&mut ui, width, height);
+        let frame_width = width - 12;
+        let top_row = text(&cells, 6, top, frame_width);
+        assert!(
+            top_row.starts_with('╔') && top_row.ends_with('╗'),
+            "{top_row}"
+        );
+        assert!(top_row.contains("[Macro list]"), "{top_row}");
+        let bottom = text(&cells, 6, top + 12, frame_width);
+        assert!(bottom.starts_with('╚') && bottom.ends_with('╝'), "{bottom}");
+        assert!(!text(&cells, 6, top - 1, frame_width).contains('═'));
+        // Down past the last row in the frame scrolls the list.
+        let first = text(&cells, 6, top + 1, frame_width);
+        for _ in 0..11 {
+            key(&mut ui, KeyCode::Down);
+        }
+        let cells = screen_cells(&mut ui, width, height);
+        assert_ne!(text(&cells, 6, top + 1, frame_width), first);
+    }
+}
+
 #[test]
 fn macro_prompts_match_hiew_cells() {
     let mut ui = ui(&[0x41; 0x400]);

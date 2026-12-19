@@ -384,6 +384,21 @@ impl HeldModifiers {
         self.held
     }
 
+    /// The layer that the bar shows and the function keys use. HIEW 8.63
+    /// treats held Ctrl+Shift as Ctrl and Alt+Shift as Alt, in these lists
+    /// as in the view.
+    pub(super) fn layer(&self) -> ratatui::crossterm::event::KeyModifiers {
+        use ratatui::crossterm::event::KeyModifiers as Modifiers;
+        let held = self.held & (Modifiers::SHIFT | Modifiers::CONTROL | Modifiers::ALT);
+        if held == Modifiers::CONTROL | Modifiers::SHIFT {
+            Modifiers::CONTROL
+        } else if held == Modifiers::ALT | Modifiers::SHIFT {
+            Modifiers::ALT
+        } else {
+            held
+        }
+    }
+
     #[cfg(unix)]
     pub(super) fn keys(&self) -> ModifierKeys {
         self.keys
@@ -432,6 +447,14 @@ impl HeldModifiers {
         mut key: ratatui::crossterm::event::KeyEvent,
     ) -> ratatui::crossterm::event::KeyEvent {
         use ratatui::crossterm::event::{KeyCode as Code, KeyModifiers as Modifiers};
+        // A function key pressed while a held pair shows its layer runs that
+        // layer's command, as in HIEW 8.63.
+        if matches!(key.code, Code::F(1..=12))
+            && key.modifiers == self.held
+            && self.layer() != self.held
+        {
+            key.modifiers = self.layer();
+        }
         let explicit_shift = key.modifiers == Modifiers::SHIFT;
         let held_shift = key.modifiers.is_empty() && self.held == Modifiers::SHIFT;
         if let Code::F(slot @ 1..=24) = key.code
