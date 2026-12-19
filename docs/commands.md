@@ -3040,7 +3040,7 @@ loaded address of another load in Decode. In an ELF image with dynamic
 relocations or a Mach-O image with pointer fixups, `LDR PC` keeps the second
 key even when the stored word is not an address, because the loader record
 supplies the destination; HIEW reads no loader records and shows only the
-slot key there ([ARM-09](ux-deviations.md#arm-09), pending). Without a
+slot key there ([ARM-09](ux-deviations.md#arm-09), approved). Without a
 proven destination the second key reports why.
 
 Alt+F11 Naked switches these rows to the encoded operands, as HIEW's Naked

@@ -1806,7 +1806,7 @@ in both.
 
 ### ARM-09
 
-**Pending.** An ARM ELF shared object has `ldr pc,[pc]` at `.00400200`. Its
+**Approved by the owner on 2026-12-19** as an improvement over HIEW. An ARM ELF shared object has `ldr pc,[pc]` at `.00400200`. Its
 literal slot at `.00400208` holds 0, and an `R_ARM_RELATIVE` RELA record
 supplies `.00400211`. HIEW reads no loader records: the row shows
 `ldr pc,[000400208] ;=00000000 --↓1`, key 1 opens the slot in Hex and key 2
@@ -1814,9 +1814,9 @@ does nothing. Hiewbie shows `--↓1 --↓2`: key 1 opens the slot and key 2
 follows the checked destination, Thumb at `.00400210`, whose row shows `2`.
 The same applies to a Mach-O image with pointer fixups; HIEW 8.63 exits
 without opening that file. Before [#976](https://github.com/stokaro/hiewbie/issues/976)
-the only key of these rows followed the destination. Proposed: keep the
-second key, so a loader-checked destination stays one key away. The
-alternative is HIEW's slot key only.
+the only key of these rows followed the destination. Hiewbie keeps the
+second key, so a loader-checked destination stays one key away; HIEW's slot
+key only was the declined alternative.
 
 ## PE header and section editing
 
