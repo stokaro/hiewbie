@@ -286,8 +286,10 @@ touched spans to the two retained images before issuing any new writes.
 An unexpected byte, including one outside the patch but inside a touched
 transfer unit, prevents the retry.
 
-On Linux, use the Devices prompt from Files or pass one explicit block-device
-path with `--device`. The prompt shows geometry and access before adoption.
+On Linux, open a device from the Devices list in Files (Alt+F3), type its
+path in Open Device (F3 in the list), or pass one explicit block-device path
+with `--device`. The list opens read-only. The prompt shows geometry and
+access before adoption.
 `--device-write` or the prompt's F3 requests exclusive editing. The same
 open device handle is used for preview, edits, verification, and
 reconciliation. F9 and Y confirm an in-place write. If a partial write occurs,

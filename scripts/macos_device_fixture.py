@@ -8,10 +8,38 @@ import re
 import subprocess
 import tempfile
 
-from pty_smoke import ESC, F2, F3, F4, F9, F10, PtySession
+from pty_smoke import DOWN, ESC, F2, F3, F4, F9, F10, HEIGHT, WIDTH, PtySession
+from terminal_screen import TerminalScreen
 
 
 ALT_F3 = b"\x1b[1;3R"
+
+
+def listed_index(disk):
+    """The row of `disk` in the Devices list: /dev/diskN and diskNsM with
+    digit runs compared by value."""
+    names = sorted(
+        (name for name in Path("/dev").iterdir() if re.fullmatch(r"disk[0-9]+(s[0-9]+)?", name.name)),
+        key=lambda path: [int(part) if part.isdigit() else part
+                          for part in re.split(r"([0-9]+)", path.name)],
+    )
+    return [path.name for path in names].index(Path(disk).name)
+
+
+def open_from_list(editor, regular, disk):
+    """Enter in the Devices list opens the selected disk read-only."""
+    options = ("--kbd-flush", "off", "--state", str(regular.with_suffix(".state")))
+    with PtySession(editor, regular, "macOS Devices list", editor_options=options) as session:
+        session.send(F9, "Open Files")
+        session.send(ALT_F3, "Open the Devices list", expect_output=b" Devices ")
+        session.send(DOWN * listed_index(disk) + b"\r", "Open the disk from the list",
+                     expect_output=b"Device RO")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if Path(disk).name not in screen.lines()[0]:
+            session.fail("the Devices list opened another device")
+        session.send(F10, "Close the listed disk", expect_exit=True)
+        session.finish()
 
 
 def dump(editor, node, offset):
@@ -48,7 +76,8 @@ def edit_device(editor, regular, image, original, disk):
     options = ("--kbd-flush", "off", "--state", str(regular.with_suffix(".state")))
     with PtySession(editor, regular, "macOS native device picker", editor_options=options) as session:
         session.send(F9, "Open Files")
-        session.send(ALT_F3, "Open the native device prompt", expect_output=b"F3 checks write access")
+        session.send(ALT_F3, "Open the Devices list", expect_output=b" Devices ")
+        session.send(F3, "Type a device path", expect_output=b"F3 checks write access")
         session.send(raw.encode(), "Enter the generated raw disk path")
         session.send(F3, "Request exclusive write access", expect_output=b"write enabled")
         session.expect_current_frame(b"Sector  logical 512", "missing macOS sector geometry")
@@ -101,6 +130,7 @@ def main():
                 check_bytes(editor, node, original, 0x1F8)
                 check_module(editor, node, len(original))
             expected = edit_device(editor, regular, image, original, disk)
+            open_from_list(editor, regular, disk)
         finally:
             for disk in devices:
                 subprocess.run(["diskutil", "eject", disk], check=True, timeout=30)
@@ -108,6 +138,7 @@ def main():
             raise RuntimeError("the device write did not preserve the unedited bytes and regular file")
     print("PASS: macOS block and raw reads, native exclusive selection, canceled write, exact patch, and reopen")
     print("PASS: an extension read the block and the raw device")
+    print("PASS: the Devices list opened the generated disk read-only")
 
 
 if __name__ == "__main__":

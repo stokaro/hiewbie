@@ -421,7 +421,12 @@ fn device_picker_help_keeps_the_draft_and_runs_the_active_write_check() {
     let help = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
 
+    // Alt+F3 lists the devices; F3 there opens the typed path.
     picker.key(open);
+    assert!(picker.devices.is_some());
+    picker.error = None;
+    picker.devices = Some(devices::List::new(Vec::new()));
+    press(&mut picker, KeyCode::F(3));
     picker.device.as_mut().unwrap().paste(Ok("draft-device"));
     press(&mut picker, KeyCode::Left);
     terminal.draw(|frame| picker.render(frame)).unwrap();
@@ -444,16 +449,20 @@ fn device_picker_help_keeps_the_draft_and_runs_the_active_write_check() {
         assert_eq!(terminal.get_cursor_position().unwrap(), caret);
     }
     press(&mut picker, KeyCode::Esc);
+    assert!(picker.device.is_none() && picker.devices.is_some());
+    press(&mut picker, KeyCode::Esc);
+    assert!(picker.devices.is_none());
     assert_eq!(picker.selected_name(), file.file_name());
 
     for read_only in [false, true] {
         picker.read_only = read_only;
-        picker.key(open);
+        picker.devices = Some(devices::List::new(Vec::new()));
+        press(&mut picker, KeyCode::F(3));
         press(&mut picker, KeyCode::F(3));
         terminal.draw(|frame| picker.render(frame)).unwrap();
         let direct = terminal.backend().buffer().clone();
         press(&mut picker, KeyCode::Esc);
-        picker.key(open);
+        press(&mut picker, KeyCode::F(3));
         picker.key(help);
         assert!(!picker.device.as_ref().unwrap().has_caret());
         assert!(matches!(
@@ -469,6 +478,8 @@ fn device_picker_help_keeps_the_draft_and_runs_the_active_write_check() {
             assert_eq!(terminal.backend().buffer(), &direct);
         }
         press(&mut picker, KeyCode::Esc);
+        press(&mut picker, KeyCode::Esc);
+        assert!(picker.devices.is_none());
         assert_eq!(picker.selected_name(), file.file_name());
     }
     assert_eq!(fs::read(file).unwrap(), b"unchanged bytes");
@@ -881,7 +892,22 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     });
     assert!(information.contains("File size     7 bytes"));
 
+    // The host list varies; the inventory records a generated one.
+    let device_list = || {
+        Some(devices::List::new(vec![devices::Device {
+            label: "disk0".into(),
+            path: PathBuf::from("/dev/disk0"),
+        }]))
+    };
     picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+    assert!(picker.devices.is_some());
+    picker.error = None;
+    picker.devices = device_list();
+    let list = observe_frame(output, "Devices", "H15", 1, |frame| {
+        picker.render(frame);
+    });
+    assert!(list.contains(" Devices ") && list.contains("disk0"));
+    press(&mut picker, KeyCode::F(3));
     let device = observe_frame(output, "Device path entry", "H10, H15", 1, |frame| {
         picker.render(frame);
     });
@@ -894,8 +920,11 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     assert!(device_help.contains("Check write access before review"));
     press(&mut picker, KeyCode::Esc);
     press(&mut picker, KeyCode::Esc);
+    press(&mut picker, KeyCode::Esc);
+    assert!(picker.devices.is_none());
     picker.read_only = true;
-    picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+    picker.devices = device_list();
+    press(&mut picker, KeyCode::F(3));
     let device = observe_frame(
         output,
         "Read-only device path entry",
@@ -906,6 +935,7 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         },
     );
     assert!(device.contains("Enter checks read access") && !device.contains("F3 checks"));
+    press(&mut picker, KeyCode::Esc);
     press(&mut picker, KeyCode::Esc);
 
     press(&mut picker, KeyCode::F(10));
@@ -1249,4 +1279,217 @@ fn fk38_files_help_uses_hiews_frame_at_80x25_and_100x35() {
         assert!(picker.help.is_none());
         assert_eq!(picker.selected_name(), file.file_name());
     }
+}
+
+/// The console attribute of a cell in HIEW's legacy palette.
+fn console_attribute(buffer: &ratatui::buffer::Buffer, x: u16, y: u16) -> u8 {
+    const PALETTE: [Color; 16] = [
+        Color::Black,
+        Color::Blue,
+        Color::Green,
+        Color::Cyan,
+        Color::Red,
+        Color::Magenta,
+        Color::Yellow,
+        Color::Gray,
+        Color::DarkGray,
+        Color::LightBlue,
+        Color::LightGreen,
+        Color::LightCyan,
+        Color::LightRed,
+        Color::LightMagenta,
+        Color::LightYellow,
+        Color::White,
+    ];
+    let cell = &buffer[(x, y)];
+    let index = |color: Color| {
+        PALETTE
+            .iter()
+            .position(|known| *known == color)
+            .unwrap_or_else(|| panic!("{color:?} at {x},{y}")) as u8
+    };
+    index(cell.bg) << 4 | index(cell.fg)
+}
+
+/// FK-32: Alt+F3 opens HIEW 8.63's Devices list over Files: an 18 by 3 frame
+/// centered at 11,31 (80x25) and 16,41 (100x35) on a gray surface, one row
+/// per device with a 14-cell 0Fh highlight, no caret, and a bar that is
+/// blank except for the F3 Path addition. Enter opens the selected device
+/// read-only, F3 opens the typed Open Device dialog, Esc returns to Files.
+#[test]
+fn fk_32_alt_f3_lists_devices_in_hiew_window_at_80x25_and_100x35() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("lines-32.txt");
+    fs::write(&file, b"Line 00").unwrap();
+    let mut picker = FilePicker::new(root.path().into(), Some(&file));
+    picker.reload();
+    let missing = root.path().join("no-such-device");
+    let one = || {
+        vec![devices::Device {
+            label: "C:".into(),
+            path: root.path().join("no-such-device"),
+        }]
+    };
+    for (width, height, left, top) in [(80, 25, 31, 11), (100, 35, 41, 16)] {
+        picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::ALT));
+        assert!(picker.devices.is_some());
+        picker.error = None;
+        picker.devices = Some(devices::List::new(one()));
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let text = |y: u16, from: u16, to: u16| -> String {
+            (from..to).map(|x| buffer[(x, y)].symbol()).collect()
+        };
+        assert_eq!(text(top, left, left + 18), "╔═══ Devices ════╗");
+        assert_eq!(text(top + 1, left, left + 18), "║ C:             ║");
+        assert_eq!(text(top + 2, left, left + 18), "╚════════════════╝");
+        assert_eq!(text(top - 1, left + 17, left + 20), "[x]");
+        // The gray surface two cells around the frame, then a black shadow.
+        for y in top - 1..top + 4 {
+            for x in left - 2..left + 20 {
+                let expected = match (x, y) {
+                    (x, y) if y == top - 1 && x >= left + 17 => 0x78,
+                    (x, y) if y == top + 1 && (left + 2..left + 16).contains(&x) => 0x0F,
+                    _ => 0x70,
+                };
+                assert_eq!(console_attribute(&buffer, x, y), expected, "{x},{y}");
+            }
+        }
+        for y in top..top + 4 {
+            for x in left + 20..left + 22 {
+                assert_eq!(console_attribute(&buffer, x, y) >> 4, 0, "shadow {x},{y}");
+            }
+        }
+        for x in left..left + 22 {
+            assert_eq!(console_attribute(&buffer, x, top + 4) >> 4, 0, "shadow {x}");
+        }
+        let (bar, runs) = bar_row(&buffer, height - 1, width);
+        for (slot, (label, attribute)) in bar_slots(&bar, &runs).iter().enumerate() {
+            if slot == 2 {
+                assert_eq!(
+                    (label.as_str(), attribute.as_str()),
+                    ("Path", "30"),
+                    "{bar}"
+                );
+            } else {
+                assert!(label.is_empty(), "{bar}");
+            }
+        }
+
+        // Letters, F1 and other function keys do nothing, as in HIEW.
+        for code in [
+            KeyCode::Char('c'),
+            KeyCode::F(1),
+            KeyCode::F(2),
+            KeyCode::F(10),
+        ] {
+            assert!(matches!(press(&mut picker, code), Action::Continue));
+            assert!(picker.devices.is_some() && picker.device.is_none());
+        }
+        // A device that cannot be opened reports it over the list.
+        assert!(matches!(
+            press(&mut picker, KeyCode::Enter),
+            Action::Continue
+        ));
+        assert!(
+            picker
+                .error
+                .as_deref()
+                .is_some_and(|error| error.starts_with("Cannot open C:."))
+        );
+        press(&mut picker, KeyCode::Esc);
+        assert!(picker.error.is_none() && picker.devices.is_some());
+        // F3 opens the typed path; Esc there returns to the list.
+        press(&mut picker, KeyCode::F(3));
+        assert!(
+            picker
+                .device
+                .as_ref()
+                .is_some_and(device::Prompt::has_caret)
+        );
+        press(&mut picker, KeyCode::Esc);
+        assert!(picker.device.is_none() && picker.devices.is_some());
+        press(&mut picker, KeyCode::Esc);
+        assert!(picker.devices.is_none());
+        assert_eq!(picker.selected_name(), file.file_name());
+    }
+    assert!(!missing.exists());
+    assert_eq!(fs::read(&file).unwrap(), b"Line 00");
+}
+
+/// FK-32: the highlight follows Up, Down, Home and End, the window grows one
+/// row per device, and a held modifier blanks the bar as in HIEW.
+#[test]
+fn fk_32_the_devices_list_moves_its_highlight_and_blanks_held_layers() {
+    let root = tempfile::tempdir().unwrap();
+    let mut picker = FilePicker::new(root.path().into(), None);
+    picker.reload();
+    let devices = ["disk0", "disk3", "disk3s1"]
+        .iter()
+        .map(|name| devices::Device {
+            label: (*name).into(),
+            path: PathBuf::from("/dev").join(name),
+        })
+        .collect();
+    picker.devices = Some(devices::List::new(devices));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    let highlighted = |terminal: &mut Terminal<TestBackend>, picker: &mut FilePicker| {
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        (11..14)
+            .find(|&y| console_attribute(buffer, 33, y) == 0x0F)
+            .map(|y| {
+                (33..47)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned()
+            })
+    };
+    // Three rows: the frame is 18 by 5 at 10,31 with rows 11 to 13.
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    let top: String = (31..49)
+        .map(|x| terminal.backend().buffer()[(x, 10)].symbol())
+        .collect();
+    assert_eq!(top, "╔═══ Devices ════╗");
+    assert_eq!(
+        highlighted(&mut terminal, &mut picker).as_deref(),
+        Some("disk0")
+    );
+    press(&mut picker, KeyCode::Down);
+    assert_eq!(
+        highlighted(&mut terminal, &mut picker).as_deref(),
+        Some("disk3")
+    );
+    press(&mut picker, KeyCode::End);
+    assert_eq!(
+        highlighted(&mut terminal, &mut picker).as_deref(),
+        Some("disk3s1")
+    );
+    press(&mut picker, KeyCode::Down);
+    assert_eq!(
+        highlighted(&mut terminal, &mut picker).as_deref(),
+        Some("disk3s1")
+    );
+    press(&mut picker, KeyCode::Home);
+    assert_eq!(
+        highlighted(&mut terminal, &mut picker).as_deref(),
+        Some("disk0")
+    );
+
+    for modifier in [
+        KeyModifiers::CONTROL,
+        KeyModifiers::ALT,
+        KeyModifiers::SHIFT,
+    ] {
+        picker.held.hold(modifier);
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        let (bar, _) = bar_row(terminal.backend().buffer(), 24, 80);
+        assert!(!bar.contains("Path"), "{modifier:?}: {bar}");
+        picker.held.hold(KeyModifiers::NONE);
+    }
+    // A modified F3 does not open the typed path.
+    picker.key(KeyEvent::new(KeyCode::F(3), KeyModifiers::CONTROL));
+    assert!(picker.device.is_none() && picker.devices.is_some());
 }
