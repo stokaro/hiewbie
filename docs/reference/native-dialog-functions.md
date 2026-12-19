@@ -202,6 +202,8 @@ The labels remain visible in those measured states.
 | TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | TE header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry **Unavailable** (The entry point is past the end of the file)<br>`F6` ObjTbl **Unavailable** (The section table is not stored)<br>`F9` Export **Unavailable** (The header failed its checks; the status row says why) |
 | TE ObjTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags |
+| PE header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The header flags are not stored or not valid)<br>`F3` Edit **Unavailable** (The header failed its checks; the status row says why)<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (The entry point is in no section that the file stores)<br>`F6` ObjTbl **Unavailable** (The section table is not stored)<br>`F7` Import **Unavailable** (The header failed its checks; the status row says why)<br>`F8` OldHdr<br>`F9` Export **Unavailable** (The header failed its checks; the status row says why)<br>`F10` Dir **Unavailable** (The header failed its checks; the status row says why)<br>`F11` Tls **Unavailable** (The header failed its checks; the status row says why)<br>`F12` Resour **Unavailable** (The header failed its checks; the status row says why) |
+| PE ObjTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags |
 | Document Help | H01 | No shared binding table |
 | Function-key menu on Plain | H01 | No shared binding table |
 | Function-key menu on Shift | H01 | No shared binding table |

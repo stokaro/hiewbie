@@ -358,6 +358,32 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         )
         .contains("FFFFFFFF")
     );
+
+    // So does a PE (HDR-05, #1037).
+    let mut truncated = super::pe_navigation::pe32();
+    truncated.truncate(super::pe_navigation::OPTIONAL + 58);
+    let mut pe = ui(&truncated);
+    key(&mut pe, KeyCode::F(8));
+    assert!(
+        observe(output, &mut pe, "PE header that fails its checks", "H21", 1)
+            .contains("Size of image           ????3000")
+    );
+    let mut table = super::pe_navigation::pe32();
+    table[0x86] = 3;
+    table.truncate(super::pe_navigation::TEXT_HEADER + 60);
+    let mut pe = ui(&table);
+    key(&mut pe, KeyCode::F(8));
+    key(&mut pe, KeyCode::F(6));
+    assert!(
+        observe(
+            output,
+            &mut pe,
+            "PE ObjTbl of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("2 .data    00000100 00002000 00000200 ????????")
+    );
 }
 
 #[test]
