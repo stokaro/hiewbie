@@ -1,6 +1,8 @@
 //! Hiewbie's own information panel. HIEW 8.63 shows its license panel at
 //! 8,9 62×10 only while Ctrl and Alt are held, in every state, and blanks the
-//! footer. The rows here describe hiewbie; none repeat HIEW's text.
+//! footer. With a marked block it adds the block's range and length, and the
+//! frame grows to 7,9 62×12 (FK-56). The rows here describe hiewbie; none
+//! repeat HIEW's text.
 
 use hiewbie_core::ByteSource;
 use ratatui::Frame;
@@ -15,9 +17,10 @@ use super::render::{PANEL, information_surface, render_full_function_bar, row};
 /// The held chord that shows the panel.
 pub(super) const CHORD: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::ALT);
 
-/// The panel's surface; its double frame is 62×10.
+/// The panel's surface; its double frame is 62×10, or 62×12 with a block.
 const WIDTH: u16 = 66;
 const HEIGHT: u16 = 12;
+const BLOCK_ROWS: u16 = 2;
 const LABEL: usize = 8;
 
 impl<S: ByteSource> Ui<S> {
@@ -51,14 +54,33 @@ impl<S: ByteSource> Ui<S> {
         }
         render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
         let title = Line::from(concat!(" hiewbie ", env!("CARGO_PKG_VERSION"), " ")).centered();
-        let content = information_surface(frame, area, WIDTH, HEIGHT, title);
+        let block = self
+            .editor
+            .block_selection()
+            .map(|block| block.range)
+            .filter(|range| range.len > 0);
+        let height = if block.is_some() {
+            HEIGHT + BLOCK_ROWS
+        } else {
+            HEIGHT
+        };
+        let content = information_surface(frame, area, WIDTH, height, title);
         if content.width < 2 || content.height == 0 {
             return;
         }
         let size = self.editor.document().len();
-        let rows = [
+        let mut rows = vec![
             ("File", self.label.clone()),
             ("Size", format!("{size} bytes ({size:X}h)")),
+        ];
+        // HIEW 8.63 names the first and last offset and the length (FK-56).
+        if let Some(range) = block {
+            let last = range.offset.get().saturating_add(range.len - 1);
+            let length = range.len;
+            rows.push(("Block", format!("{:08X}-{last:08X}", range.offset.get())));
+            rows.push(("Length", format!("{length} bytes ({length:X}h)")));
+        }
+        rows.extend([
             ("Version", env!("CARGO_PKG_VERSION").to_owned()),
             (
                 "License",
@@ -69,7 +91,7 @@ impl<S: ByteSource> Ui<S> {
                 "System",
                 format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
             ),
-        ];
+        ]);
         let text = Rect::new(content.x + 1, content.y, content.width - 1, content.height);
         let room = usize::from(text.width).saturating_sub(LABEL + 2);
         for (index, (label, value)) in rows.into_iter().enumerate().take(usize::from(text.height)) {

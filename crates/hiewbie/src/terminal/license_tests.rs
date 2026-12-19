@@ -36,6 +36,53 @@ fn footer_is_blank(cells: &ratatui::buffer::Buffer, width: u16, height: u16) -> 
 }
 
 #[test]
+fn fk_56_a_marked_block_adds_its_range_and_length_like_hiew() {
+    // Registered HIEW 8.63 (#920): with a block over 0..2 the held panel adds
+    // Block and BlkLen after FileLen, and the frame grows to 7,9 62×12 at
+    // 80×25 and 12,19 62×12 at 100×35. The rows are hiewbie's own text.
+    let title = concat!(" hiewbie ", env!("CARGO_PKG_VERSION"), " ");
+    for (width, height, top, left) in [(80, 25, 7, 9), (100, 35, 12, 19)] {
+        let mut ui = ui(&[0x41; 0x400]);
+        key(&mut ui, KeyCode::Char('*'));
+        key(&mut ui, KeyCode::Right);
+        key(&mut ui, KeyCode::Right);
+        key(&mut ui, KeyCode::Char('*'));
+        hold(&mut ui);
+        let cells = screen_cells(&mut ui, width, height);
+        assert_eq!(text(&cells, left, top, 62), border('╔', title, '╗'));
+        assert_eq!(
+            text(&cells, left, top + 11, 62),
+            border('╚', " Copyright (c) 2026 Stokaro ", '╝')
+        );
+        for (row, line) in [
+            "   File: fixture.bin",
+            "   Size: 1024 bytes (400h)",
+            "  Block: 00000000-00000002",
+            " Length: 3 bytes (3h)",
+            concat!("Version: ", env!("CARGO_PKG_VERSION")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let row = top + 1 + row as u16;
+            assert_eq!(text(&cells, left, row, 2), "║ ");
+            assert_eq!(text(&cells, left + 2, row, line.len() as u16), line);
+            assert_eq!(text(&cells, left + 61, row, 1), "║");
+        }
+        assert!(footer_is_blank(&cells, width, height));
+        // Without the block the panel takes its 62×10 frame again.
+        ui.update_held_modifiers(KeyModifiers::NONE, false);
+        key(&mut ui, KeyCode::Char('*'));
+        assert!(ui.editor.block_selection().is_none());
+        hold(&mut ui);
+        let cells = screen_cells(&mut ui, width, height);
+        assert_eq!(text(&cells, left, top + 1, 62), border('╔', title, '╗'));
+        assert_eq!(text(&cells, left + 2, top + 3, 5), "   Si");
+        assert_eq!(text(&cells, left + 2, top + 4, 7), "Version");
+    }
+}
+
+#[test]
 fn held_ctrl_alt_panel_matches_hiew_cells_at_both_sizes() {
     let title = concat!(" hiewbie ", env!("CARGO_PKG_VERSION"), " ");
     // The double frame is 8,9 62×10 at 80×25 and 13,19 62×10 at 100×35.
