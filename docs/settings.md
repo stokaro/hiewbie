@@ -11,7 +11,7 @@ offline. hiewbie leaves terminal and operating system settings alone.
 | `classic` | Existing blue and cyan palette, Text on ordinary startup, automatic executable detection, x86-32 for unrecognized bytes, automatic Text display settings, and typeahead preserved. |
 | `high-contrast` | Classic startup and key behavior, with an explicit high-contrast RGB palette. |
 | `monochrome` | Classic startup and key behavior, with a black and white palette. |
-| `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, automatic Text layout, Decode numeric and memory colors, and keyboard flushing. |
+| `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, HIEW's ARM detection for unrecognized bytes, automatic Text layout, Decode numeric and memory colors, and keyboard flushing. |
 
 The accessibility profiles use the existing cell geometry, dialogs, bindings,
 and editing commands. They add bold or underlined roles for focus, selection,
@@ -55,6 +55,10 @@ hiewbie --config ./settings.json input.bin
    architecture. An explicit `--arch` overrides the preference, including
    `--arch auto` to use the standard automatic policy for that launch.
    Explicit raw interpretation retains its existing `--raw` and `--arch` rules.
+   With the profile's `arm_code_detection`, an unrecognized file whose first
+   words look like A32 code starts in ARM instead, as HIEW 8.63 does with
+   `ArmCodeDetection` ([RAW-01](ux-deviations.md#raw-01)). Any `--arch`,
+   Shift+F1 or a decoder chosen in Ctrl+A takes precedence over it.
 
 Invalid JSON, unknown fields or versions, and invalid settings produce a
 diagnostic and leave the editor usable with built-in preferences. CLI
@@ -152,6 +156,11 @@ retains the warning, and headless HEM output includes it in `notes`.
   accepts `text`, `hex`, `code`, or `null` for standard startup behavior.
 - `raw_decoder` accepts `auto`, `x86-16`, `x86-32`, `x86-64`, `arm`,
   `thumb`, or `aarch64`.
+- `arm_code_detection` is a boolean, on in `hiew-8.63` and off elsewhere. It
+  reproduces HIEW 8.63's `ArmCodeDetection` for unrecognized files: at least
+  half of the first sixteen 32-bit words carry the AL condition, and the file
+  holds at least 96 bytes. This rule is fitted to measured HIEW captures;
+  [RAW-01](ux-deviations.md#raw-01) lists the cases where HIEW still differs.
 - Text `encoding` accepts every canonical ID and explicit alias from the
   [native catalog](encoding-support.md), including UTF-32 and all documented
   legacy families. The existing values `auto`, `cp437`, `cp866`, `utf-8`,
@@ -244,11 +253,15 @@ translation-table discovery remains separate. Hiewbie does not read or rewrite
 proprietary state or macro files, and the repository does not retain the
 owner's configuration text, values, path, file identity, or license material.
 
-The ten formerly unsupported names have these explicit outcomes:
+`ArmCodeDetection` is imported as `On` or `Off` into the `imported` profile's
+`arm_code_detection`, so an explicit `On` in the user's hiew8.ini turns the
+detection on there. An INI without the key leaves it off, as other absent keys
+keep hiewbie's defaults. HIEW's own default, On, is what the `hiew-8.63`
+profile uses. The other nine formerly
+unsupported names have these explicit outcomes:
 
 | Original setting | Disposition | Decision |
 | --- | --- | --- |
-| `ArmCodeDetection` | Intentional difference | Checked executable metadata and explicit `--arch` selection remain authoritative. The raw-architecture CLI replay (`ordinary_raw_disassembles_and_explicit_architecture_obeys_base_and_byte_order`) covers the explicit choice; an unmeasured legacy heuristic cannot override it. |
 | `DllNameInComment` | Intentional difference | Checked PE import names are Decode labels rather than user comments. The PE loader replay (`decode_names_pe_import_operands_and_preserves_checked_slots`) covers those labels; user comments remain separate annotations. |
 | `MacroStopIfSearchFail` | Intentional difference | Each macro slot has its own FailSr column, switched with Alt+F2 in the Ctrl+Minus list, and slot 0 starts with it on as in HIEW (`macro_fail_on_search_stops_only_when_switched_on`). The value is not imported as the default of slot 0. Playback still stops at an interactive command error or cancellation (`macro_playback_stops_at_the_interactive_error_and_cancel_boundary`); a legacy switch cannot relax that boundary. |
 | `AutoCodeSize` | Intentional difference | Recognized executables use their checked machine metadata. Raw input uses the profile decoder or explicit `--arch`; a legacy automatic-width switch cannot override those sources. |

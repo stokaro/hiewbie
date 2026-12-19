@@ -1490,6 +1490,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             architecture: architecture.flatten(),
             architecture_requested: architecture.is_some(),
             raw_decode_default: None,
+            raw_arm_detection: false,
             restore_from_state: false,
             repeat_defaults: false,
             cpu,

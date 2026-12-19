@@ -1211,6 +1211,28 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    /// Turn HIEW 8.63's `ArmCodeDetection` on or off for unrecognized bytes
+    /// (UX register RAW-01). As in HIEW, the file start is read once, when the
+    /// file opens. Image metadata and explicit decoder choices keep precedence.
+    pub fn set_raw_arm_detection(&mut self, enabled: bool) -> Result<(), Error> {
+        let detected = if enabled {
+            let mut prefix = [0; crate::raw_detection::HIEW_ARM_WINDOW];
+            let read = self.document.read_at(FileOffset::new(0), &mut prefix)?;
+            crate::raw_detection::hiew_arm_code(&prefix[..read], self.document.len())
+        } else {
+            false
+        };
+        if self.analysis.raw_arm_detected != detected {
+            self.analysis.raw_arm_detected = detected;
+            self.analysis.reset_code_window();
+            self.references.cancel();
+            self.references.resume = None;
+            self.reference_list = None;
+            self.clear_navigation_history();
+        }
+        Ok(())
+    }
+
     /// Explicit instruction byte order. An absent value uses format metadata.
     #[must_use]
     pub const fn endian_override(&self) -> Option<Endian> {
