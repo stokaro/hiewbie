@@ -2273,3 +2273,200 @@ fn an_mz_that_names_an_ne_header_has_no_tolerant_dos_reading_yet() {
     let problem = inspect(&mut document, None).unwrap_err().to_string();
     assert!(inspect_header(&mut document, &problem).unwrap().is_none());
 }
+
+/// A 64-bit Mach-O whose `__TEXT` segment holds one `__text` section at
+/// 100h and whose `LC_MAIN` entry is at 100h.
+fn macho_with_section() -> Vec<u8> {
+    let mut bytes = vec![0; 0x200];
+    let endian = Endian::Little;
+    put32(&mut bytes, 0, 0xfeed_facf, endian);
+    put32(&mut bytes, 4, 0x0100_0007, endian);
+    put32(&mut bytes, 12, 2, endian);
+    put32(&mut bytes, 16, 2, endian);
+    put32(&mut bytes, 20, 152 + 24, endian);
+    put32(&mut bytes, 32, 0x19, endian);
+    put32(&mut bytes, 36, 152, endian);
+    bytes[40..46].copy_from_slice(b"__TEXT");
+    put64(&mut bytes, 56, 0x1_0000_0000, endian);
+    put64(&mut bytes, 64, 0x1000, endian);
+    put64(&mut bytes, 80, 0x200, endian);
+    put32(&mut bytes, 88, 5, endian);
+    put32(&mut bytes, 92, 5, endian);
+    put32(&mut bytes, 96, 1, endian);
+    // The section header after the 72-byte segment command.
+    bytes[104..111].copy_from_slice(b"__text\0");
+    bytes[120..126].copy_from_slice(b"__TEXT");
+    put64(&mut bytes, 136, 0x1_0000_0100, endian);
+    put64(&mut bytes, 144, 0x40, endian);
+    put32(&mut bytes, 152, 0x100, endian);
+    put32(&mut bytes, 156, 4, endian);
+    put32(&mut bytes, 168, 0x8000_0400, endian);
+    put32(&mut bytes, 184, 0x8000_0028, endian);
+    put32(&mut bytes, 188, 24, endian);
+    put64(&mut bytes, 192, 0x100, endian);
+    bytes
+}
+
+/// The tolerant reading of a Mach-O that strict parsing refuses (HDR-05).
+fn inspected_macho(bytes: Vec<u8>) -> HeaderInspection {
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = inspect(&mut document, None).unwrap_err().to_string();
+    let mut image = inspect_header(&mut document, &problem).unwrap().unwrap();
+    assert!(matches!(
+        image.format,
+        BinaryFormat::MachO32 | BinaryFormat::MachO64
+    ));
+    assert!(image.fields.is_empty() && image.regions.is_empty() && image.entry.is_none());
+    assert!(image.macho_segments().is_empty() && image.macho_sections().is_empty());
+    *image.inspection.take().unwrap()
+}
+
+#[test]
+fn macho_load_commands_past_the_end_keep_segments_sections_and_entry() {
+    let mut document = Document::new(MemorySource::new(macho_with_section()));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    assert_eq!(image.macho_sections().len(), 1);
+    let mut bytes = macho_with_section();
+    put32(&mut bytes, 20, 0x1000, Endian::Little);
+    let inspection = inspected_macho(bytes);
+    assert_eq!(
+        *pe_state(&inspection, "MachO.CommandBytes"),
+        FieldState::Invalid("the load commands end past the end of the file")
+    );
+    assert_eq!(inspection.valid("Command[0].Type"), Some(0x19));
+    assert_eq!(
+        inspection.field("Segment[0].Name").unwrap().hex(),
+        "5F5F5445585400000000000000000000"
+    );
+    assert_eq!(inspection.valid("Segment[0].FileSize"), Some(0x200));
+    assert_eq!(inspection.valid("Section[0].Offset"), Some(0x100));
+    assert_eq!(inspection.valid("Section[0].Flags"), Some(0x8000_0400));
+    assert_eq!(inspection.valid("Main.EntryOffset"), Some(0x100));
+    assert_eq!(inspection.entry, Some(FileOffset::new(0x100)));
+    assert_eq!(inspection.entry_problem, None);
+}
+
+#[test]
+fn macho_values_that_fail_their_checks_are_invalid() {
+    let invalid = |change: fn(&mut Vec<u8>), name: &str, reason: &'static str| {
+        let mut bytes = macho_with_section();
+        change(&mut bytes);
+        let inspection = inspected_macho(bytes);
+        assert_eq!(
+            *pe_state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}"
+        );
+        inspection
+    };
+    // A 64-bit header with an x86 CPU; the commands still read.
+    let width = invalid(
+        |bytes| put32(bytes, 4, 7, Endian::Little),
+        "MachO.CpuType",
+        "disagrees with the header width",
+    );
+    assert_eq!(width.entry, Some(FileOffset::new(0x100)));
+    // A command size of zero gives no next command, so LC_MAIN is not read.
+    let size = invalid(
+        |bytes| put32(bytes, 36, 0, Endian::Little),
+        "Command[0].Size",
+        "is smaller than 8, misaligned or past the load commands",
+    );
+    assert!(size.field("Segment[0].Name").is_none());
+    assert_eq!(
+        size.entry_problem,
+        Some("The load commands that locate the entry are not stored or not valid")
+    );
+    invalid(
+        |bytes| put32(bytes, 16, 5000, Endian::Little),
+        "MachO.CommandCount",
+        "exceeds the load command limit",
+    );
+    let count = invalid(
+        |bytes| {
+            put32(bytes, 16, 3, Endian::Little);
+            put32(bytes, 4, 7, Endian::Little);
+        },
+        "MachO.CommandCount",
+        "declares more commands than the load command bytes hold",
+    );
+    assert_eq!(count.entry, Some(FileOffset::new(0x100)));
+    invalid(
+        |bytes| {
+            put32(bytes, 4, 7, Endian::Little);
+            put64(bytes, 80, 0x1000, Endian::Little);
+        },
+        "Segment[0].FileSize",
+        "the segment ends past the end of the file",
+    );
+    invalid(
+        |bytes| {
+            put32(bytes, 4, 7, Endian::Little);
+            put32(bytes, 96, 2, Endian::Little);
+        },
+        "Segment[0].SectionCount",
+        "the sections do not fit in the command",
+    );
+    invalid(
+        |bytes| {
+            put32(bytes, 4, 7, Endian::Little);
+            put64(bytes, 144, 0x1000, Endian::Little);
+        },
+        "Section[0].Size",
+        "the section ends past the end of the file",
+    );
+    // An LC_MAIN of another size locates no entry.
+    let main = invalid(
+        |bytes| {
+            put32(bytes, 4, 7, Endian::Little);
+            put32(bytes, 20, 152 + 32, Endian::Little);
+            put32(bytes, 188, 32, Endian::Little);
+        },
+        "Command[1].Size",
+        "is not the 24 bytes of LC_MAIN",
+    );
+    assert_eq!(
+        main.entry_problem,
+        Some("The LC_MAIN entry is not stored or not valid")
+    );
+    // A __TEXT past the end of the file still places a stored entry.
+    let mut bytes = macho_with_section();
+    put32(&mut bytes, 4, 7, Endian::Little);
+    put64(&mut bytes, 80, 0x1000, Endian::Little);
+    assert_eq!(inspected_macho(bytes).entry, Some(FileOffset::new(0x100)));
+    // An entry past the stored __TEXT bytes.
+    let mut bytes = macho_with_section();
+    put32(&mut bytes, 4, 7, Endian::Little);
+    put64(&mut bytes, 192, 0x300, Endian::Little);
+    assert_eq!(
+        inspected_macho(bytes).entry_problem,
+        Some("The entry point is in no stored __TEXT bytes")
+    );
+}
+
+#[test]
+fn a_truncated_macho_header_marks_missing_bytes() {
+    let mut bytes = macho_with_section();
+    bytes.truncate(22);
+    let inspection = inspected_macho(bytes);
+    assert!(
+        inspection.problem.contains("truncated"),
+        "{}",
+        inspection.problem
+    );
+    assert_eq!(inspection.valid("MachO.CommandCount"), Some(2));
+    let size = inspection.field("MachO.CommandBytes").unwrap();
+    assert_eq!(
+        (size.state.clone(), size.hex()),
+        (FieldState::Incomplete, "????00B0".to_owned())
+    );
+    assert_eq!(
+        *pe_state(&inspection, "MachO.Flags"),
+        FieldState::Unavailable
+    );
+    assert!(inspection.field("Command[0].Type").is_none());
+    assert_eq!(
+        inspection.entry_problem,
+        Some("The load commands that locate the entry are not stored or not valid")
+    );
+}

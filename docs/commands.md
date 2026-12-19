@@ -2275,6 +2275,15 @@ point inside a stored `PT_LOAD` segment. F3 Edit, F7 Librar, F8 SymTbl, F9
 Export and the Alt pages need the checked image and stay gray, as do F3,
 GoLink and GoInfo in the tables.
 
+A thin Mach-O file whose header fails its checks keeps the Mach-O window in
+the same way. F10 LdCmd lists the stored load commands and Enter goes to the
+selected command's bytes. F6 SecTbl and F11 SegTbl list the section and
+segment headers that those commands store, with `??` for missing bytes and
+failing values in red, and map none; F2 there explains a stored flags value. F5 follows an `LC_MAIN`
+entry inside the stored bytes of the only `__TEXT` segment, in the current
+mode. F3 Edit, F7 SymTbl, F9 Export and the Alt pages need the checked image
+and stay gray. A universal file keeps the generic window.
+
 An MZ file whose DOS header fails its checks opens HIEW's MZ window over the
 stored words, with `??` for missing bytes, failing words in red and the
 parser's message on the status row. GoOvr, Image and Entry are gray when a

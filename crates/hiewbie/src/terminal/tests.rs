@@ -39,6 +39,8 @@ mod header_table;
 mod logical_sections;
 #[path = "macho_header_tests.rs"]
 mod macho_header;
+#[path = "macho_inspection_tests.rs"]
+mod macho_inspection;
 #[path = "mz_inspection_tests.rs"]
 mod mz_inspection;
 #[path = "names_list_tests.rs"]

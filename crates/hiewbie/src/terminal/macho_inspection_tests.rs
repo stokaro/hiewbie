@@ -1,0 +1,332 @@
+//! The Mach-O window over the tolerant reading of a Mach-O header that
+//! strict parsing refused (UX register HDR-05, #1037).
+//!
+//! The window and its lists keep HIEW 8.63's frames and keys. Missing bytes
+//! show as `??`, a stored value that fails its check is red, and the
+//! parser's message is on the status row.
+
+use ratatui::buffer::Buffer;
+
+use super::analysis::AnalysisPage;
+use super::structures::corpus::macho as images;
+use super::*;
+
+const UNCHECKED: &str = "The header failed its checks; the status row says why";
+const X86_64: u32 = 0x0100_0007;
+
+fn text(frame: &Buffer, x: u16, y: u16, width: u16) -> String {
+    (x..x + width).map(|x| frame[(x, y)].symbol()).collect()
+}
+
+fn header(bytes: &[u8]) -> Ui<MemorySource> {
+    let mut app = ui(bytes);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    app
+}
+
+fn page(app: &Ui<MemorySource>) -> Option<(AnalysisPage, usize)> {
+    match &app.dialog {
+        Some(Dialog::Analysis(dialog)) => Some((dialog.page, dialog.selected)),
+        _ => None,
+    }
+}
+
+fn status(frame: &Buffer, height: u16, width: u16) -> String {
+    text(frame, 1, height - 2, width - 1).trim_end().to_owned()
+}
+
+/// Whether the function-key label is in the color of an active key.
+fn active(frame: &Buffer, height: u16, width: u16, label: &str) -> bool {
+    let bar = text(frame, 0, height - 1, width);
+    let color = |label: &str| frame[(bar.find(label).unwrap() as u16, height - 1)].fg;
+    color(label) == color("Help")
+}
+
+/// Press each key and check that it only explains why it is gray.
+fn gray_keys(app: &mut Ui<MemorySource>, keys: &[(KeyCode, &str)]) {
+    for (code, reason) in keys {
+        let before = page(app);
+        key(app, *code);
+        assert_eq!(page(app), before, "{code:?}");
+        let frame = screen_cells(app, 80, 25);
+        assert_eq!(status(&frame, 25, 80), *reason, "{code:?}");
+        assert_eq!(app.editor.cursor(), FileOffset::new(0));
+    }
+}
+
+/// The header window at 80×25 and 100×35, where the Mach-O header tests
+/// measured HIEW's frame.
+const SIZES: [(u16, u16, u16, u16); 2] = [(80, 25, 17, 7), (100, 35, 27, 12)];
+
+/// One row of the header window.
+fn row(frame: &Buffer, (left, top): (u16, u16), index: u16) -> String {
+    text(frame, left, top + 2 + index, 46)
+}
+
+#[test]
+fn macho_load_commands_past_the_end_keep_the_lists_and_entry() {
+    for (cpu, big, size, segment) in [
+        (
+            X86_64,
+            false,
+            "  ║ Load commands size:  00001000/4096     ║  ",
+            "║ __TEXT           00000000`00001000 00000000`00001000     0 rwx rwx ║",
+        ),
+        (
+            7,
+            true,
+            "  ║ Load commands size:  00001000/4096     ║  ",
+            "║ __TEXT           00001000 00001000 00000000 00000800     0 rwx rwx ║",
+        ),
+    ] {
+        let mut bytes = images::main_entry(cpu, big);
+        images::put32(&mut bytes, 20, 0x1000, big);
+        let mut app = header(&bytes);
+        assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+        for (width, height, left, top) in SIZES {
+            let frame = screen_cells(&mut app, width, height);
+            assert_eq!(row(&frame, (left, top), 5), size, "{cpu:X}");
+            assert_eq!(frame[(left + 25, top + 7)].fg, Color::Red);
+            assert_eq!(frame[(left + 25, top + 7)].bg, Color::Gray);
+            assert_eq!(frame[(left + 25, top + 6)].fg, Color::Black);
+            assert_eq!(frame[(left + 4, top + 7)].fg, Color::Black);
+            assert!(
+                status(&frame, height, width).starts_with("truncated or out-of-range structure"),
+                "{}",
+                status(&frame, height, width)
+            );
+            assert_eq!(frame[(1, height - 2)].fg, Color::Yellow);
+            for label in ["Entry", "LdCmd"] {
+                assert!(active(&frame, height, width, label), "{label}");
+            }
+            for label in ["Edit", "SecTbl", "SymTbl", "Export"] {
+                assert!(!active(&frame, height, width, label), "{label}");
+            }
+        }
+        gray_keys(
+            &mut app,
+            &[
+                (KeyCode::F(3), UNCHECKED),
+                (KeyCode::F(6), "This image declares no sections"),
+                (KeyCode::F(7), UNCHECKED),
+                (KeyCode::F(9), UNCHECKED),
+            ],
+        );
+        // LdCmd lists the stored commands and follows one to its bytes.
+        key(&mut app, KeyCode::F(10));
+        assert_eq!(page(&app), Some((AnalysisPage::LoadCommands, 0)));
+        let first = if cpu == 7 { "SEGMENT" } else { "SEGMENT_64" };
+        for (width, height) in [(80, 25), (100, 35)] {
+            let body = screen(&mut app, width, height);
+            assert!(body.contains(&format!("║ {first:<16} ║")), "{body}");
+            assert!(body.contains("║ MAIN             ║"), "{body}");
+        }
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Enter);
+        assert!(app.dialog.is_none());
+        let main = images::header_size(cpu) + images::segment_size(cpu);
+        assert_eq!(app.editor.cursor(), FileOffset::new(main as u64));
+        // SegTbl lists the stored segment over the header.
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(11));
+        assert_eq!(page(&app), Some((AnalysisPage::MachOSegments, 0)));
+        for (width, height) in [(80, 25), (100, 35)] {
+            assert!(
+                screen(&mut app, width, height).contains(segment),
+                "{width}x{height}"
+            );
+        }
+        gray_keys(
+            &mut app,
+            &[
+                (KeyCode::F(2), "The selected segment sets no flags"),
+                (KeyCode::F(6), "This image declares no sections"),
+            ],
+        );
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+        // The entry counts from the start of __TEXT, in the current mode.
+        key(&mut app, KeyCode::F(5));
+        assert!(app.dialog.is_none());
+        assert_eq!(app.editor.cursor(), FileOffset::new(images::ENTRY as u64));
+        assert_eq!(app.editor.mode(), ViewMode::Hex);
+        assert_unchanged(&mut app, &bytes);
+    }
+}
+
+#[test]
+fn a_truncated_macho_header_marks_missing_bytes() {
+    let mut truncated = images::main_entry(X86_64, false);
+    truncated.truncate(22);
+    let mut app = header(&truncated);
+    for (width, height, left, top) in SIZES {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(
+            row(&frame, (left, top), 4),
+            "  ║ Load commands count: 2                 ║  "
+        );
+        assert_eq!(
+            row(&frame, (left, top), 5),
+            "  ║ Load commands size:  ????0060          ║  "
+        );
+        assert_eq!(
+            row(&frame, (left, top), 6),
+            "  ║ Flags:               ????????          ║  "
+        );
+        assert_eq!(
+            row(&frame, (left, top), 7),
+            "  ║ Reserved:            ????????          ║  "
+        );
+        assert_eq!(frame[(left + 25, top + 7)].fg, Color::Black);
+        assert_eq!(
+            status(&frame, height, width),
+            "truncated or out-of-range structure at file offset 0x0"
+        );
+        for label in ["Flags", "Entry", "SecTbl", "LdCmd"] {
+            assert!(!active(&frame, height, width, label), "{label}");
+        }
+        assert!(active(&frame, height, width, "GoHdr"));
+    }
+    gray_keys(
+        &mut app,
+        &[
+            (KeyCode::F(2), "The header flags are not stored"),
+            (
+                KeyCode::F(5),
+                "The load commands that locate the entry are not stored or not valid",
+            ),
+            (
+                KeyCode::F(6),
+                "The commands that hold the sections are not stored or not valid",
+            ),
+            (
+                KeyCode::F(10),
+                "The load commands are not stored or not valid",
+            ),
+            (
+                KeyCode::F(11),
+                "The load commands are not stored or not valid",
+            ),
+        ],
+    );
+    key(&mut app, KeyCode::F(4));
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0));
+    assert_unchanged(&mut app, &truncated);
+}
+
+#[test]
+fn a_macho_cpu_of_the_other_width_is_red_and_its_sections_list() {
+    // A 64-bit header naming the 32-bit x86 CPU, with __data past the end.
+    let mut object = images::object(X86_64, false, &[]);
+    images::put32(&mut object, 4, 7, false);
+    images::put64(
+        &mut object,
+        images::section_at(X86_64, 1) + 40,
+        0x1000,
+        false,
+    );
+    let mut app = header(&object);
+    for (width, height, left, top) in SIZES {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(
+            row(&frame, (left, top), 1),
+            "  ║ CPU:                 X86               ║  "
+        );
+        assert_eq!(frame[(left + 25, top + 3)].fg, Color::Red);
+        assert_eq!(
+            status(&frame, height, width),
+            "Mach-O CPU and header width disagree at file offset 0x4"
+        );
+        for label in ["SecTbl", "LdCmd"] {
+            assert!(active(&frame, height, width, label), "{label}");
+        }
+        assert!(!active(&frame, height, width, "Entry"));
+    }
+    gray_keys(
+        &mut app,
+        &[(KeyCode::F(5), "The image declares no LC_MAIN entry")],
+    );
+    key(&mut app, KeyCode::F(6));
+    assert_eq!(page(&app), Some((AnalysisPage::MachOSections, 0)));
+    let text_row = "║ __text           00000000`00001000 00000080 00000400    4 80000400 ║";
+    let data_row = "║ __data           00000000`00001100 00001000 00000500    4 00000000 ║";
+    for (width, height) in [(80, 25), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        let lines: Vec<String> = (0..height).map(|y| text(&frame, 0, y, width)).collect();
+        assert!(
+            lines.iter().any(|line| line.contains(text_row)),
+            "{lines:#?}"
+        );
+        // The size past the end of the file is red; its neighbors are not.
+        let y = lines
+            .iter()
+            .position(|line| line.contains(data_row))
+            .unwrap();
+        let left = lines[y].chars().position(|c| c == '║').unwrap() as u16;
+        assert_eq!(frame[(left + 37, y as u16)].fg, Color::Red);
+        assert_eq!(frame[(left + 44, y as u16)].fg, Color::Red);
+        assert_ne!(frame[(left + 35, y as u16)].fg, Color::Red);
+        assert_ne!(frame[(left + 46, y as u16)].fg, Color::Red);
+    }
+    // F2 explains the selected section's stored flags.
+    key(&mut app, KeyCode::F(2));
+    assert_eq!(page(&app), Some((AnalysisPage::MachOSectionFlags, 0)));
+    let body = screen(&mut app, 80, 25);
+    assert!(
+        body.contains("║ 80000000:PURE_INSTRUCTIONS      │ 00000400:SOME_INSTRUCTIONS      ║"),
+        "{body}"
+    );
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(page(&app), Some((AnalysisPage::MachOSections, 0)));
+    // Enter maps no section of a tolerant reading.
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(page(&app), Some((AnalysisPage::MachOSections, 0)));
+    key(&mut app, KeyCode::F(11));
+    assert_eq!(page(&app), Some((AnalysisPage::MachOSegments, 0)));
+    assert!(
+        screen(&mut app, 80, 25)
+            .contains("║                  00000000`00001000 00000000`00000300     2 rwx rwx ║")
+    );
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    assert_unchanged(&mut app, &object);
+}
+
+#[test]
+fn a_macho_section_table_at_the_limit_draws_in_bounded_time() {
+    // One segment command declares 4096 sections, and the file stores the
+    // first one: every frame of SecTbl reads about 25,000 fields by name.
+    let mut table = images::object(X86_64, false, &[]);
+    let size = images::segment_size(X86_64) + 4096 * images::section_size(X86_64);
+    images::put32(&mut table, 16, 1, false);
+    images::put32(&mut table, 20, size as u32, false);
+    images::put32(
+        &mut table,
+        images::header_size(X86_64) + 4,
+        size as u32,
+        false,
+    );
+    images::put32(&mut table, images::header_size(X86_64) + 64, 4096, false);
+    table.truncate(images::section_at(X86_64, 1));
+    let mut app = header(&table);
+    let started = std::time::Instant::now();
+    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::End);
+    assert_eq!(page(&app), Some((AnalysisPage::MachOSections, 4095)));
+    let frame = screen(&mut app, 80, 25);
+    assert!(
+        frame.contains("║ ???????????????? ????????`???????? ???????? ????????    ? ???????? ║"),
+        "{frame}"
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_unchanged(&mut app, &table);
+}

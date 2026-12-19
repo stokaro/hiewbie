@@ -208,6 +208,10 @@ The labels remain visible in those measured states.
 | ELF header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (The header failed its checks; the status row says why)<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar **Unavailable** (The header failed its checks; the status row says why)<br>`F8` SymTbl **Unavailable** (The header failed its checks; the status row says why)<br>`F9` Export **Unavailable** (The header failed its checks; the status row says why) |
 | ELF PrgTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (The header failed its checks; the status row says why) |
 | ELF SecTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (The header failed its checks; the status row says why)<br>`F6` GoLink **Unavailable** (The header failed its checks; the status row says why)<br>`F7` GoInfo **Unavailable** (The header failed its checks; the status row says why) |
+| Mach-O header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit **Unavailable** (The header failed its checks; the status row says why)<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (The image declares no LC_MAIN entry)<br>`F6` SecTbl<br>`F7` SymTbl **Unavailable** (The header failed its checks; the status row says why)<br>`F8` Header<br>`F9` Export **Unavailable** (The header failed its checks; the status row says why)<br>`F10` LdCmd<br>`F11` SegTbl |
+| Mach-O LdCmd of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help |
+| Mach-O SecTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F11` SegTbl |
+| Mach-O SegTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The selected segment sets no flags)<br>`F6` SecTbl |
 | Document Help | H01 | No shared binding table |
 | Function-key menu on Plain | H01 | No shared binding table |
 | Function-key menu on Shift | H01 | No shared binding table |

@@ -1204,6 +1204,11 @@ pub fn inspect_header<S: ByteSource>(
     if magic.starts_with(b"\x7fELF") {
         return elf::inspect(&mut reader, generation, problem).map(Some);
     }
+    // A universal file keeps the generic window until #1037 reads its
+    // directory.
+    if macho::is_thin(magic) {
+        return macho::inspect(&mut reader, generation, magic, problem).map(Some);
+    }
     if (magic.starts_with(b"MZ") || magic.starts_with(b"ZM"))
         && let Some(pe) = pe::signature_offset(&mut reader)?
     {
