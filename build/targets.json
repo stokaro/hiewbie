@@ -365,7 +365,7 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Inspect release ABI requirements before claiming a minimum glibc or kernel.",
       "release_blockers": [
-        "Minimum Ubuntu 22.04 evidence comes from the QEMU guest replay in linux-release.yml.",
+        "Minimum Ubuntu 22.04 evidence comes from the KVM guest replay in linux-release.yml.",
         "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
@@ -448,7 +448,7 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Inspect release ABI requirements before claiming a minimum glibc or kernel.",
       "release_blockers": [
-        "Minimum Ubuntu 22.04 evidence comes from the QEMU guest replay in linux-release.yml.",
+        "Minimum Ubuntu 22.04 evidence comes from the TCG guest replay in linux-release.yml, and the same archive is replayed on an ubuntu-22.04-arm runner.",
         "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
@@ -536,7 +536,7 @@
         "runner": "ubuntu-24.04",
         "host": "x86_64-unknown-linux-gnu"
       },
-      "runtime_plan": "Run the extracted GNU ELF64 LP64D release executable in full-system QEMU TCG with the pinned Ubuntu 24.04 RISC-V guest, Linux 6.8.0-31 and glibc 2.39. Retain the exact tarball, ABI and runtime evidence per source commit.",
+      "runtime_plan": "Run the extracted GNU ELF64 LP64D release executable in full-system QEMU TCG with the pinned Ubuntu 24.04 RISC-V guest, Linux 6.8.0-31 and glibc 2.39. Retain the exact tarball, ABI and runtime evidence per source commit. The owner accepted emulation for this target on 2026-12-19 until hardware exists.",
       "release_blockers": [
         "The release-wide feature, artifact, signing, and publication gates remain under #94 and #98."
       ],
@@ -620,7 +620,7 @@
         "runner": "ubuntu-24.04",
         "host": "x86_64-unknown-linux-gnu"
       },
-      "runtime_plan": "Inspect the FreeBSD ELF64 and exact loader, then boot the official FreeBSD 14.5-RELEASE amd64 BASIC-CI guest with networking disabled. Exercise the extracted archive, portable fixtures, Unix file identity/mode/sparse behavior, and real guest PTYs as an unprivileged user.",
+      "runtime_plan": "Inspect the FreeBSD ELF64 and exact loader, then boot the official FreeBSD 14.5-RELEASE amd64 BASIC-CI guest under KVM with networking disabled. Exercise the extracted archive, portable fixtures, Unix file identity/mode/sparse behavior, and real guest PTYs as an unprivileged user.",
       "release_blockers": [
         "The release-wide feature, artifact, signing, and publication gates remain under #94 and #98."
       ],
@@ -703,7 +703,7 @@
         "runner": "ubuntu-24.04",
         "host": "x86_64-unknown-linux-gnu"
       },
-      "runtime_plan": "Inspect FreeBSD AArch64 ELF64 and its exact loader. Boot the official FreeBSD 14.5-RELEASE ARM64 BASIC-CI guest under QEMU TCG with pinned ARM64 UEFI and networking disabled. Exercise the exact archive, fixture suites and guest PTYs.",
+      "runtime_plan": "Inspect FreeBSD AArch64 ELF64 and its exact loader. Boot the official FreeBSD 14.5-RELEASE ARM64 BASIC-CI guest under QEMU TCG with pinned ARM64 UEFI and networking disabled. Exercise the exact archive, fixture suites and guest PTYs. The owner accepted emulation for this target on 2026-12-19 until hardware exists.",
       "release_blockers": [
         "The release-wide feature, artifact, signing, and publication gates remain under #94 and #98."
       ],

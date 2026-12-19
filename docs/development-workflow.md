@@ -148,14 +148,17 @@ context. Copy the tracked source for the requested commit into the builder.
 From that source directory run both targets into a fresh output directory.
 
 ```sh
-bash build/linux/qualify.sh "$commit" "$output_dir" x86_64-unknown-linux-gnu
+HIEWBIE_QEMU_ACCEL=kvm bash build/linux/qualify.sh "$commit" "$output_dir" x86_64-unknown-linux-gnu
 bash build/linux/qualify.sh "$commit" "$output_dir" aarch64-unknown-linux-gnu
 ```
 
 The builder uses a Jammy GNU sysroot for each target, including the GNU ARM64
 cross linker. Each replay boots the corresponding Linux 5.15.0-203 kernel
-with an Ubuntu Base 22.04.5 root and glibc 2.35. QEMU uses full-system TCG
-with networking disabled. Before the replay, `xtask inspect` checks the
+with an Ubuntu Base 22.04.5 root and glibc 2.35, with networking disabled.
+The x64 guest needs KVM: start the builder with `--device /dev/kvm` on an x64
+host. The x64 minimum accepts only a virtual machine or a native run, so a TCG
+result fails `xtask validate-evidence`. GitHub's ARM64 runners have no KVM, so
+the ARM64 guest uses full-system TCG. Before the replay, `xtask inspect` checks the
 executable and `xtask package` records it in the archive. The guest checks
 the extracted executable's SHA-256, exercises startup and native PTY edit,
 save, reopen, cancel, and cleanup, then reports its exact runtime versions.
@@ -165,7 +168,15 @@ against the executable and archive.
 Copy the entire output directory to artifact storage before removing the
 builder. It contains the signed APT release index hashes, installed builder
 package versions, guest input hashes, executable inspection, runtime log,
-and archive verification. The report identifies TCG as the runtime class.
+and archive verification. `accel.txt` names the accelerator, and the report
+records KVM as the virtual-machine class and TCG as the emulated class.
+
+The workflow then runs the qualified ARM64 archive on an `ubuntu-22.04-arm`
+runner with `python3 build/linux/hardware_replay.py DIST OUT --runner
+ubuntu-22.04-arm`. The same guest checks run on the runner's CPU, with its
+Ubuntu 22.04 and glibc 2.35 and a newer kernel. `systemd-detect-virt` decides
+the class: the hosted runner is a virtual machine, and a container or a QEMU
+guest without KVM is refused.
 Use the separate terminal application and transport replays for physical
 keyboard evidence.
 
