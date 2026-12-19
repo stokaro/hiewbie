@@ -122,6 +122,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | DOS header list of the first overlay | changes the panel | no effect |
 | DOS header field list | closes | no effect |
 | DOS header field input | returns to DOS header field list | edits the field |
+| DOS COM program | closes | no effect |
 | NE header without a self-loader | closes | no effect |
 | NE header flags | returns to NE header without a self-loader | no effect |
 | NE segment list | returns to NE header without a self-loader | no effect |

@@ -852,7 +852,11 @@ current architecture when applying Base.
 Use the hiewbie extension `--dos-com` or the named command
 `analysis.set-dos-com` with `{"enabled":true}` for a checked program mapping.
 In this interpretation Decode defaults to x86-16 and Entry opens
-0000:0100. Goto `0000:0104` or `.104` selects file byte 4 when present.
+0000:0100. F8 opens the COM window in the frame of the MZ window
+([COM-01](ux-deviations.md#com-01)). It shows the program size, the bytes
+mapped up to the end of the segment and those past it, the first and last
+address and CS:IP relative to the program segment prefix, and the entry file
+offset. F5 Entry goes to file offset 0. Goto `0000:0104` or `.104` selects file byte 4 when present.
 The PSP, other segments and addresses beyond the stored program are
 unavailable. Plain physical Goto remains available for the entire file.
 Use `{"enabled":false}` with the same command to restore format detection.

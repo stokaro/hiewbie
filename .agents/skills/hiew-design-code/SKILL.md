@@ -16,7 +16,10 @@ moves, and which original screen supplies the visual comparison.
    pending changes, and key sequence. Choose the closest **operation** in
    [Measured screens](references/screens.md). A new format can reuse the PE
    summary, object list, field editor and resource list. It acquires no PE
-   addresses or writable fields by doing so.
+   addresses or writable fields by doing so. When HIEW lacks the format,
+   F8 still shows information specific to it in such a window, never HIEW's
+   MZ reading of the file only to match HIEW (the general rule of the
+   [decision register](../../../docs/ux-deviations.md)).
 2. Follow [Cell and color rules](references/cells.md). Lay out the default
    80×25 screen first. Check 100×35, narrow terminals and resizing using
    the same selection. Use the existing editor, dialog, help and key

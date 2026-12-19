@@ -3,6 +3,8 @@ use super::*;
 use crate::terminal::linear_fixture as linear;
 use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
+#[path = "com_window_tests.rs"]
+mod com_window;
 #[path = "header_list_tests.rs"]
 mod header_lists;
 #[path = "legacy_dialog_inventory.rs"]

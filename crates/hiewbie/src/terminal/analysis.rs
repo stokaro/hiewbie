@@ -2452,6 +2452,21 @@ impl<S: ByteSource> Ui<S> {
                 _ => None,
             };
         }
+        // Hiewbie's window for the explicit DOS COM interpretation (COM-01).
+        if image.format == BinaryFormat::Com {
+            return (page == AnalysisPage::Overview).then(|| {
+                use_bindings(
+                    &[
+                        ANALYSIS_HELP,
+                        Binding::new(5, "Entry", AnalysisAction::Entry)
+                            .documented("Go to the program at PSP:0100, file offset 0")
+                            .disabled_if(image.entry.is_none(), "The program has no stored bytes"),
+                    ],
+                    Bar::TwelveSlots,
+                    HelpTopic::DosCom,
+                )
+            });
+        }
         if page != AnalysisPage::Overview {
             return None;
         }
@@ -4318,6 +4333,13 @@ impl<S: ByteSource> Ui<S> {
                 super::dos_header::render_summary(frame, area, image, dos, overlay);
                 return;
             }
+        }
+        if dialog.page == AnalysisPage::Overview
+            && let Some(image) = self.editor.executable()
+            && image.format == BinaryFormat::Com
+        {
+            super::dos_header::render_com(frame, area, image);
+            return;
         }
         if matches!(
             dialog.page,

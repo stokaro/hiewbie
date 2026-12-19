@@ -571,6 +571,9 @@ The explicit COM interpretation maps file offset zero at offset 0100h
 relative to the program segment prefix. The synthetic segment number is
 0000. Only its stored program bytes map to addresses, up to 0FFFFh. The
 PSP, stack, and bytes beyond the segment have no mapped file backing.
+The F8 COM window ([COM-01](ux-deviations.md#com-01)) shows these limits:
+mapped bytes, bytes past the segment and PSP-relative addresses, with
+`none` for an empty program.
 The load region can be followed, and a nonempty file has entry 0000:0100.
 There are no stored header or relocation records. In x86-16, absolute
 CS-relative CALL and JMP open a complete backed pointer in Hex. A near

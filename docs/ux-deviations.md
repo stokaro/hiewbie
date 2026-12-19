@@ -13,6 +13,12 @@ Use **Pending** until the owner explicitly decides. An accepted difference
 applies only to its stated scope. For a declined proposal, keep the baseline
 and link a regression. A visual bug has no implicit approval.
 
+One general rule applies to formats that hiewbie reads and HIEW 8.63 does
+not. The owner set it on 2026-12-19 with [NES-02](#nes-02). F8 shows
+information specific to the format, drawn with HIEW's windows, colors and
+keys. Hiewbie does not show HIEW's MZ reading of such a file only to match
+HIEW. Each such window still needs its own entry.
+
 ## H20 x86 assembly
 
 The [paired source and selection tables](evidence/x86-8.63-family-matrix.md)
@@ -1668,8 +1674,47 @@ These decisions for [#957](https://github.com/stokaro/hiewbie/issues/957)
 cover windows that HIEW 8.63 does not have. Each one uses the layout of the
 nearest HIEW window, measured at 80×25. The
 [Mach-O evidence](evidence/hiew-8.63-windows-macho-header.json) records the
-Mach-O windows, and the ELF and TE evidence files record the others. All of
-these windows have landed.
+Mach-O windows, and the ELF and TE evidence files record the others.
+COM-01 and NES-02 follow the general rule at the top of this register.
+
+### COM-01
+
+**Approved by the owner on 2026-12-19** for item 5 of
+[#957](https://github.com/stokaro/hiewbie/issues/957). Open a file with
+`--dos-com` (or `analysis.set-dos-com`) and press F8. HIEW 8.63 has no COM
+interpretation. It reads a `.com` file as raw bytes, and F8 shows its MZ
+window over the first 40h bytes, which hold program code
+([FK-19](#fk-19)). Hiewbie showed its generic window with key hints as
+prose. Decision: a COM window with the frame, place, colors and key bar of
+HIEW's MZ window. Its rows describe how DOS loads the program:
+
+- Program size: the file length.
+- Mapped bytes: the bytes up to the end of the segment, at most FF00h.
+- Bytes past the segment: the bytes that the segment cannot hold.
+- First address, Last address and CS:IP, relative to the program segment
+  prefix (`PSP:0100`), because DOS chooses the segment at run time.
+- Entry file offset: the file offset of PSP:0100.
+
+F5 Entry goes to file offset 0. An empty program shows `none` for its
+addresses and entry, and F5 stays gray. A program longer than FF00h ends at
+PSP:FFFF, with the rest counted as bytes past the segment; nothing wraps.
+The [COM window tests](../crates/hiewbie/src/terminal/com_window_tests.rs)
+keep the cells, colors and keys at 80×25 and 100×35, and the empty, 1-byte,
+FF00h, FF10h and 20000h programs.
+
+### NES-02
+
+**Approved by the owner on 2026-12-19** for item 8 of
+[#957](https://github.com/stokaro/hiewbie/issues/957). Open an iNES or NES
+2.0 cartridge and press F8. HIEW 8.63 has no NES format and shows its MZ
+window over the first 40h bytes. Hiewbie draws the cartridge header in the
+frame, colors and place of HIEW's PE window (70×16 with a divider), with
+2Flags, 3Edit, 4GoHdr, 5Entry, 6Banks, 7Tiles, 9Assets and 10Dir. Decision:
+keep that window as it is. Later NES changes belong to
+[#263](https://github.com/stokaro/hiewbie/issues/263) and
+[#875](https://github.com/stokaro/hiewbie/issues/875). The general rule at
+the top of this register comes from this decision. The regression is
+[`nes_dialogs_match_the_863_pe_cell_roles_at_both_widths`](../crates/hiewbie/src/terminal/nes_tests.rs).
 
 ### MACHO-02
 
