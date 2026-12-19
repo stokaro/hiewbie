@@ -508,6 +508,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::PeChecksum(_) => "PE checksum",
         Dialog::SearchNotice(_) => "search notice",
         Dialog::StateFile(_) => "state file prompt",
+        Dialog::ReplaceRun(_) => "replace question",
         Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => "not-found notice",
         Dialog::ReferenceMiss => "reference notice",
         Dialog::BlockWrite(_) => "Write block",

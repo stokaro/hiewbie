@@ -358,11 +358,10 @@ in a view opens the Search window with a replacement part (8,5 70×9 at 80×25,
 13,15 70×9 at 100×35). It has the Search title and footer, ASCII and Hex search
 fields, a `Replace` separator and ASCII and Hex replacement fields. Enter
 moves from the search fields to the replacement fields. The second Enter
-starts hiewbie's replacement review, which remains a difference as
-[FK-52](#fk-52). Replacement in several files stays in Search: F7, F10 Files
-and F9 in the results. The regressions are
-[`fk_10_ctrl_f3_opens_the_hiew_replace_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/replace_window_tests.rs)
-and [`fk_10_accepted_replacement_writes_the_reviewed_bytes_and_saves_the_document`](../crates/hiewbie/src/terminal/replace_window_tests.rs).
+starts the run that asks at each match ([FK-52](#fk-52)). Replacement in
+several files stays in Search: F7, F10 Files and F9 in the results. The
+regression is
+[`fk_10_ctrl_f3_opens_the_hiew_replace_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/replace_window_tests.rs).
 
 ### FK-11
 
@@ -779,21 +778,31 @@ result are the same; only the preview differs.
 
 ### FK-52
 
-Approved by the owner on 2026-12-19 as a hybrid, implemented in
-[#1001](https://github.com/stokaro/hiewbie/issues/1001). In Hex, press Ctrl+F3,
-type `4C` and Enter, then a replacement and Enter. HIEW closes the window,
-marks the first byte of the first match and asks in a `Replace` window
-(11,17 44×3) for Y, N or A. Y replaces that match and moves to the next one,
-N skips it, A replaces the rest, and Esc stops with `Aborted by hacker`; a
-finished run reports `Total replaces: N`. HIEW overwrites only as many bytes
-as the replacement has, so the file length does not change. The captures do
-not show whether HIEW writes at each Y or when the file is left. Until #1001
-lands, hiewbie scans the current file and opens Review replacements (76×15)
-with every match; Space excludes a match, and F9 then Enter writes the
-included matches with a recovery copy, replacing each whole match, so a
-shorter or longer replacement changes the file length. The decision: Ctrl+F3
-follows HIEW's questions and in-place overwrite, and Review replacements moves
-to its own key, which the owner sees in a side-by-side before it merges.
+**Approved by the owner on 2026-12-19** as a hybrid; hiewbie now follows HIEW
+for the run and keeps its review on F9
+([#1001](https://github.com/stokaro/hiewbie/issues/1001)). In Hex, press
+Ctrl+F3, type a pattern and Enter, then a replacement and Enter. Both close
+the window and ask at each match in a `Replace` window
+(11,18 44×3 at 80×25, 16,28 at 100×35) with `(Y)es, (N)o, (A)ll ?`; the window
+starts at least two rows below the match, or ends three rows above it when it
+would move more than three rows down. Hex and Decode mark only the first byte
+of the match. Y replaces the match, N skips it, A replaces the rest, Esc
+stops with `Aborted by hacker` and Enter stops quietly; `Total replaces: N`
+follows when something was replaced, and `Target not found` ends a run
+without a replacement and returns to the view before it. A forward run starts
+at the first byte in the view, a backward run at the last one, and the next
+search starts after the whole match. A replacement overwrites only its own
+length, never past the end of the file, so the file length stays the same.
+HIEW 8.63 keeps the replacements in memory and writes them when the run ends;
+hiewbie writes them then through its save path, with staging and a recovery
+record, outside the edit undo. F9 Review, an empty slot in HIEW's window,
+opens hiewbie's review of every match, which replaces whole matches with a
+recovery copy. Two limits remain: a run replaces at most 1 MiB of bytes,
+hiewbie's limit for pending edits, and hiewbie does not change the file time
+back after the write. The regressions are in
+[`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)
+and
+[`fk52_f9_review_writes_the_reviewed_bytes_and_saves_the_document`](../crates/hiewbie/src/terminal/replace_window_tests.rs).
 
 ### REF-01
 

@@ -206,7 +206,7 @@ pub(super) struct TextView {
     horizontal: usize,
     placed: Option<(u64, u64)>,
     pub(super) end_search_anchor: Option<FileOffset>,
-    rendered: std::ops::Range<u64>,
+    pub(super) rendered: std::ops::Range<u64>,
     native: RefCell<NativeViewDecoder>,
     index: Option<TextIndex>,
 }

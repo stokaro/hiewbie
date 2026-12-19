@@ -1907,7 +1907,11 @@ const REPLACE_FIND: &[Entry] = &[
     ),
     key(
         "Enter",
-        "Move to the replacement, then review the matches before writing",
+        "Move to the replacement, then answer Y, N or A at each match",
+    ),
+    key(
+        "Esc at a match",
+        "Stop; the replacements so far are written",
     ),
 ];
 

@@ -1852,15 +1852,40 @@ separator. Enter without a pattern closes the window. Tab, Up and Down switch
 between ASCII and Hex in the part that has the caret. F2, F4 and F5 work as in
 Search, and F7 Asm appends an instruction to the part with the caret. The
 replacement takes whole bytes, so `??` masks are refused, and Enter does
-nothing while it is empty. The second Enter scans the current file and opens
-the replacement review: Space excludes a match, F9 and Enter write the
-included matches with a recovery copy. A whole match is replaced, so the file
-length can change. Without a match the scan ends in `Target not found`.
-HIEW instead asks Y, N or A at each match and overwrites in place. The
-owner chose that for Ctrl+F3, with this review moving to its own key
-([FK-52](ux-deviations.md#fk-52), [#1001](https://github.com/stokaro/hiewbie/issues/1001)).
+nothing while it is empty.
 
-**Moving from earlier hiewbie versions.** Ctrl+F3 no longer opens Replace
+The second Enter closes the window and starts the run, as in HIEW 8.63
+([FK-52](ux-deviations.md#fk-52)). A forward run starts at the first byte in
+the view and a backward run at the last one. At each match the cursor moves to
+the match and a `Replace` window asks `(Y)es, (N)o, (A)ll ?`; the window keeps
+off the row of the match. Y replaces the match, N skips it, A replaces it and
+every later match without asking. The next search starts after the whole
+match, or before it for a backward search. A replacement overwrites only as
+many bytes as it has, and never past the end of the file, so the file length
+stays the same: replacing `Line 0` with `X` leaves `Xine 00`, and a longer
+replacement also overwrites the bytes after the match. Esc stops the run with
+`Aborted by hacker`, then shows `Total replaces: N` if something was
+replaced; Enter stops it without the first window. At the end of the file the
+run reports the total, or `Target not found` when nothing was replaced, and
+closing that window returns to the view before the run.
+
+The run writes the file once, when it ends, through the same save path as F9
+Update, with its staging and recovery record. Until then the file on disk is
+unchanged; the title shows `W` after the first Y and `U` after the write. The
+replacements are outside the edit undo. If the write fails, they stay pending
+in edit mode, where F9 retries and Esc discards them. A read-only file or a
+file opened with a pending recovery keeps the window open with the reason. A
+run replaces at most 1 MiB of bytes, the limit for pending edits; at the limit
+it stops as Esc does and writes what it replaced.
+
+F9 Review in the replacement part opens hiewbie's review of every match
+instead: Space excludes a match, F9 and Enter write the included matches with
+a recovery copy. The review replaces each whole match, so the file length can
+change. Without a match it ends in `Target not found`.
+
+**Moving from earlier hiewbie versions.** The second Enter in Ctrl+F3 now
+asks at each match and overwrites in place; the review of every match moved
+to F9 Review. Ctrl+F3 no longer opens Replace
 in current file. Its Source, Hidden and Recur keys belong to file sets: use F7,
 F10 Files and F9 in the results to replace in several files. The ASCII and Hex
 fields replace F3 Encode, and F7 Asm builds instruction patterns. F2 sets the

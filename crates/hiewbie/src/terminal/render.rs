@@ -1044,6 +1044,9 @@ impl<S: ByteSource> Ui<S> {
                 let close = prompt.render(frame, area);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
+            Some(Dialog::ReplaceRun(prompt)) => {
+                super::replace_run::render_prompt(frame, area, *prompt)
+            }
             Some(Dialog::SearchMiss(_)) => render_search_notice(frame, area, "Target not found"),
             Some(Dialog::OtherMiss(_)) => render_search_notice(frame, area, "None"),
             Some(Dialog::ReferenceMiss) => render_search_notice(frame, area, "Target not found"),
@@ -1567,6 +1570,11 @@ impl<S: ByteSource> Ui<S> {
                 return;
             }
             _ => {}
+        }
+        if matches!(self.dialog, Some(Dialog::ReplaceRun(_))) {
+            // HIEW 8.63 leaves every slot empty during the run (FK-52).
+            render_function_slots(frame, area, &[""; 12], &[]);
+            return;
         }
         if matches!(
             self.dialog,
@@ -2722,6 +2730,46 @@ fn centered_cells(area: Rect, body: Rect, text: &str, y: u16) -> Rect {
     let width = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
     let x = body.x + body.width.saturating_sub(width) / 2;
     Rect::new(x, y, width.min(body.width), 1).intersection(area)
+}
+
+/// HIEW 8.63's `Replace` question at each match of a Ctrl+F3 run (FK-52).
+/// It uses the alert window with a caption. The frame starts at least two
+/// rows below the match; when that would move it more than three rows below
+/// its centered place, it goes above the match, ending three rows above it.
+pub(super) fn render_replace_question(frame: &mut Frame<'_>, area: Rect, match_row: Option<u16>) {
+    const WIDTH: u16 = 48;
+    const HEIGHT: u16 = 5;
+    let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+    let mut surface = popup(area, WIDTH, HEIGHT.min(available.height));
+    if !(area.height - surface.height).is_multiple_of(2) && surface.bottom() < available.bottom() {
+        surface.y += 1;
+    }
+    if let Some(row) = match_row {
+        let centered = surface.y + 1;
+        let top = if row + 2 > centered + 3 {
+            row.saturating_sub(5)
+        } else {
+            centered.max(row + 2)
+        };
+        let lowest = available.bottom().saturating_sub(surface.height);
+        surface.y = top.saturating_sub(1).clamp(area.y, lowest.max(area.y));
+    }
+    let content = draw_dialog_at(
+        frame,
+        available,
+        surface,
+        Line::from(" Replace ").centered(),
+        ERROR_PANEL,
+        DialogFrame::LowerCenterDimShadow,
+    )
+    .content;
+    let offset = content.height.saturating_sub(1) / 2;
+    frame.render_widget(
+        Paragraph::new("(Y)es, (N)o, (A)ll ?")
+            .centered()
+            .style(ERROR_PANEL),
+        row(content, offset),
+    );
 }
 
 pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {

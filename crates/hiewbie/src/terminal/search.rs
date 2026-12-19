@@ -311,6 +311,7 @@ pub(super) enum SearchFunction {
     OperandSize,
     SelectEncoding,
     InstructionStep,
+    Review,
 }
 
 impl SearchDialog {
@@ -349,6 +350,14 @@ impl SearchDialog {
         // HIEW's replace window shows the Search footer without file sets.
         if self.replacement.is_none() {
             bindings.push(Binding::new(10, "Files", Files).documented("Open file-set search"));
+        }
+        // F9 is empty in HIEW's window; the owner chose it for the review
+        // of every match (FK-52).
+        if self.replacing() {
+            bindings.push(
+                Binding::new(9, "Review", Review)
+                    .documented("Review every match before writing, as an alternative to Y/N/A"),
+            );
         }
         let unicode_text = active.field == SearchField::Text && self.text_profile.has_alignment();
         let alignment = if unicode_text && !self.text_profile.odd {
@@ -1342,6 +1351,13 @@ impl<S: ByteSource> Ui<S> {
                     self.dispatch(Command::ViewControl(hiewbie_core::ViewControl::SearchFiles));
                     return super::UiAction::Continue;
                 }
+                Ok(SearchFunction::Review) => {
+                    if let Some(action) =
+                        self.replace_matches(&mut dialog, block.map(|block| block.range), true)
+                    {
+                        return action;
+                    }
+                }
                 Ok(
                     SearchFunction::OperandSize
                     | SearchFunction::SelectEncoding
@@ -1436,8 +1452,8 @@ impl<S: ByteSource> Ui<S> {
     }
 
     /// Enter in HIEW's replace window. The first Enter checks the search
-    /// pattern and moves to the replacement part. The second starts hiewbie's
-    /// reviewed replacement in the current file. `Some` closes the window.
+    /// pattern and moves to the replacement part. The second starts the run
+    /// that asks at each match (FK-52). `Some` closes the window.
     fn replace_enter(
         &mut self,
         dialog: &mut SearchDialog,
@@ -1463,6 +1479,18 @@ impl<S: ByteSource> Ui<S> {
             }
             return None;
         }
+        self.replace_matches(dialog, block, false)
+    }
+
+    /// Check both parts, then start the run or, for F9 Review, hiewbie's
+    /// review of every match in the current file. `Some` closes the window.
+    fn replace_matches(
+        &mut self,
+        dialog: &mut SearchDialog,
+        block: Option<FileRange>,
+        review: bool,
+    ) -> Option<super::UiAction> {
+        let scope = block.filter(|_| dialog.block_area);
         let part = dialog.active_fields();
         // HIEW ignores Enter while the replacement is empty.
         if part.is_empty() {
@@ -1477,6 +1505,28 @@ impl<S: ByteSource> Ui<S> {
         match request {
             Ok(_) if dialog.block_area && block.is_none() => {
                 self.dialog = Some(Dialog::SearchNotice("Block not marked"));
+                Some(super::UiAction::Continue)
+            }
+            Ok(_)
+                if !review
+                    && (self.editor.is_read_only()
+                        || self.recovery_on_open
+                        || self.editor.document().is_dirty()) =>
+            {
+                let error = if self.editor.is_read_only() {
+                    hiewbie_core::Error::ReadOnly.to_string()
+                } else if self.recovery_on_open {
+                    super::RECOVERY_EDIT_NOTICE.into()
+                } else {
+                    "Save or discard the pending edits first".into()
+                };
+                dialog.with_active(|fields| fields.error = Some(error));
+                None
+            }
+            Ok((request, entry, bytes)) if !review => {
+                self.search_history.remember(entry);
+                self.search_draft = None;
+                self.start_replace_run(request, bytes);
                 Some(super::UiAction::Continue)
             }
             Ok((request, entry, bytes)) => {
@@ -1703,6 +1753,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn cancel_active_search(&mut self, references: bool) {
+        if self.replacing_matches() {
+            self.pending_search_history = None;
+            self.abort_replace_run();
+            return;
+        }
         self.editor.cancel_search();
         self.pending_search_history = None;
         self.scan_position = None;
@@ -1834,6 +1889,10 @@ impl<S: ByteSource> Ui<S> {
                 } else if previous_mode == ViewMode::Code {
                     self.place_code_context(self.visible_rows / 2);
                 }
+                if self.replacing_matches() {
+                    self.replace_run_found();
+                    return;
+                }
                 self.hint(format!(
                     "Found at {:016X}; Shift+F7/Ctrl+R repeats",
                     offset.get()
@@ -1849,6 +1908,9 @@ impl<S: ByteSource> Ui<S> {
                     self.place_code_context(self.visible_rows / 2);
                 }
             }
+            Ok(Some(SearchProgress::NotFound)) if self.replacing_matches() => {
+                self.replace_run_exhausted();
+            }
             Ok(Some(SearchProgress::NotFound)) => {
                 self.hint("No match; search does not wrap");
                 self.dialog = Some(if references {
@@ -1860,6 +1922,9 @@ impl<S: ByteSource> Ui<S> {
             }
             Ok(None) => {}
             Err(error) => {
+                if self.replacing_matches() {
+                    self.abort_replace_run();
+                }
                 self.editor.cancel_search();
                 self.notice(format!("Search stopped: {error}"));
             }

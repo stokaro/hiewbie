@@ -2891,9 +2891,11 @@ def native_replacement(binary: Path, directory: Path) -> None:
     directory.mkdir()
     first = directory / "first.bin"
     second = directory / "second.bin"
+    third = directory / "third.bin"
     original = b"ababa-aba"
     first.write_bytes(original)
     second.write_bytes(original)
+    third.write_bytes(original)
     ctrl_f3 = b"\x1b[1;5R"
 
     def expect_frame(session: PtySession, marker: str) -> None:
@@ -2913,7 +2915,7 @@ def native_replacement(binary: Path, directory: Path) -> None:
         session.send(F2, "Use backward search to find the overlap")
         expect_frame(session, "[Backward")
         session.send(b"61 62 61\r", "Move to the replacement part")
-        session.send(b"58\r", "Scan the current file and preview one byte for three")
+        session.send(b"58" + F9, "F9 Review scans the file and previews one byte for three")
         expect_frame(session, "Review replacements")
         expect_frame(session, "overlaps earlier hit")
         session.send(F9, "Request confirmation")
@@ -2938,7 +2940,7 @@ def native_replacement(binary: Path, directory: Path) -> None:
     with PtySession(binary, second, "Ctrl-F3 read-only preview", read_only=True) as session:
         session.send(ctrl_f3, "Open the same Replace window read-only")
         session.send(b"61 62 61\r", "Move to the replacement part")
-        session.send(b"58\r", "Run the same search and preview the blocked write")
+        session.send(b"58" + F9, "Run the same search and preview the blocked write")
         expect_frame(session, "editor was opened read-only")
         session.send(F1, "Explain unavailable replacement actions", expect_output=b"Replacement review")
         session.send(DOWN + b" ", "The unavailable Apply row stays in Help")
@@ -2950,6 +2952,21 @@ def native_replacement(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return to the read-only search results")
         session.send(ESC, "Return to the read-only file")
         session.send(ESC, "Exit the read-only editor", expect_exit=True)
+        session.finish()
+
+    with PtySession(binary, third, "Ctrl-F3 run with Y, N and A") as session:
+        session.send(ctrl_f3, "Open the Search window for the run")
+        session.send(b"61 62 61\r", "Move to the replacement part")
+        session.send(b"58\r", "Start the run at the first byte in the view")
+        expect_frame(session, "(Y)es, (N)o, (A)ll ?")
+        session.send(b"n", "Skip the first match")
+        expect_frame(session, "(Y)es, (N)o, (A)ll ?")
+        session.expect_file(original)
+        session.send(b"a", "Replace the rest and write once", commit_path=third)
+        expect_frame(session, "Total replaces: 1")
+        session.expect_file(b"ababa-Xba")
+        session.send(ESC, "Close the total")
+        session.send(ESC, "Exit Hex view", expect_exit=True)
         session.finish()
 
 

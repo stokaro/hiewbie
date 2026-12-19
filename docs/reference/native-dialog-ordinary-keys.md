@@ -44,6 +44,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Replace search part | closes | no effect |
 | Replace replacement part | closes | no effect |
 | Replace assembler | returns to Replace replacement part | no effect |
+| Replace question | changes the panel | no effect |
 | Text Search | closes | no effect |
 | Search Files | closes | no effect |
 | Search Files with Shift held | no effect, after release closes | no effect |
