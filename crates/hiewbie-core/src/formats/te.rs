@@ -764,13 +764,10 @@ pub(super) fn inspect<S: ByteSource>(
 ) -> Result<Executable, FormatError> {
     let stored = reader.slice.len;
     let header = reader.stored(0, HEADER_SIZE as usize)?;
-    let mut inspection = HeaderInspection {
-        problem: problem.to_owned(),
-        ..HeaderInspection::default()
-    };
+    let mut inspection = HeaderInspection::new(problem);
     for (label, offset, len) in HEADER_FIELDS {
         let at = offset as usize;
-        inspection.fields.push(InspectedField::new(
+        inspection.push(InspectedField::new(
             format!("TE.{label}"),
             offset,
             header[at..at + len].to_vec(),

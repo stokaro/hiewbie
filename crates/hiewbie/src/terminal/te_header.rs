@@ -57,7 +57,7 @@ pub(super) fn sections(image: &Executable) -> Vec<TeSection> {
         // The tolerant reading holds the headers that its checked count
         // declares, for PE as for TE.
         let count = inspection
-            .fields
+            .fields()
             .iter()
             .filter(|field| field.name.starts_with("Section[") && field.name.ends_with("].Name"))
             .count();
@@ -140,7 +140,7 @@ pub(super) fn sections(image: &Executable) -> Vec<TeSection> {
 pub(super) fn has_section_table(image: &Executable) -> bool {
     match &image.inspection {
         None => !sections(image).is_empty(),
-        Some(inspection) => inspection.fields.iter().any(|field| {
+        Some(inspection) => inspection.fields().iter().any(|field| {
             field.name.starts_with("Section[") && field.state != FieldState::Unavailable
         }),
     }
