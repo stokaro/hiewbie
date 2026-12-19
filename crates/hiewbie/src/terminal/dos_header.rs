@@ -4,10 +4,11 @@ use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{DosHeader, DosStub, Executable};
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
 use super::escaped_text;
+use super::header_cells::{Cell, INVALID, cell};
 use super::render::{PANEL, dialog_surface_with_dimmed_shadow};
 
 const WIDTH: u16 = 48;
@@ -33,6 +34,11 @@ pub(super) fn render_stub(frame: &mut Frame<'_>, area: Rect, image: &Executable,
 /// HIEW 8.63's MZ window on a file without an executable header (UX register
 /// FK-19): the stub panel over the first 40h bytes, without the NewExe row.
 pub(super) fn render_raw(frame: &mut Frame<'_>, area: Rect, image: &Executable, stub: DosStub) {
+    if image.inspection.is_some() {
+        let rows = inspected_rows(image, stub);
+        render_marked_panel(frame, area, image, stub.start, rows, 0);
+        return;
+    }
     render_panel(
         frame,
         area,
@@ -41,6 +47,68 @@ pub(super) fn render_raw(frame: &mut Frame<'_>, area: Rect, image: &Executable, 
         stub_rows(image, stub, false),
         0,
     );
+}
+
+/// The MZ window's rows over the tolerant reading of a DOS header that
+/// strict parsing refused (UX register HDR-05): `??` for missing bytes and
+/// a word that fails its check in red. A derived value is unknown when a
+/// word it needs is missing, and red when one of them fails its check.
+fn inspected_rows(image: &Executable, stub: DosStub) -> Vec<(&'static str, String, bool)> {
+    let word = |name: &str| match word_cell(image, name) {
+        Some(Cell::Value(word)) => (format!("{word:04X}"), false),
+        Some(Cell::Invalid(word)) => (format!("{word:04X}"), true),
+        Some(missing) => (missing.hex(4), false),
+        None => ("????".to_owned(), false),
+    };
+    let pair = |segment: &str, offset: &str| {
+        let ((segment, bad_segment), (offset, bad_offset)) = (word(segment), word(offset));
+        (format!("{segment}:{offset}"), bad_segment || bad_offset)
+    };
+    // A value derived from `names`, or `??` when one of them is missing.
+    let derived = |names: &[&str], value: u32| {
+        let cells: Vec<_> = names.iter().map(|name| word_cell(image, name)).collect();
+        if cells
+            .iter()
+            .any(|cell| matches!(cell, None | Some(Cell::Missing(_))))
+        {
+            ("????????".to_owned(), false)
+        } else {
+            (
+                format!("{value:08X}"),
+                cells.iter().flatten().any(Cell::is_invalid),
+            )
+        }
+    };
+    let rows = [
+        ("Signature", word("e_magic")),
+        ("Bytes on last page", word("e_cblp")),
+        ("Pages in file", word("e_cp")),
+        ("Relocations count", word("e_crlc")),
+        ("Paragraphs in header", word("e_cparhdr")),
+        ("Minimum memory", word("e_minalloc")),
+        ("Maximum memory", word("e_maxalloc")),
+        ("SS:SP setting", pair("e_ss", "e_sp")),
+        ("Checksum", word("e_csum")),
+        ("CS:IP setting", pair("e_cs", "e_ip")),
+        ("Relocations table address", word("e_lfarlc")),
+        ("Overlay number", word("e_ovno")),
+        (
+            "Overlay length",
+            derived(&["e_cp", "e_cblp"], stub.overlay_length(image.slice.len)),
+        ),
+        (
+            "Entry point",
+            derived(&["e_cparhdr", "e_cs", "e_ip"], stub.entry_offset()),
+        ),
+    ];
+    rows.into_iter()
+        .map(|(label, (value, invalid))| (label, value, invalid))
+        .collect()
+}
+
+/// The cell of the DOS header word `name`, such as `e_cp`.
+fn word_cell(image: &Executable, name: &str) -> Option<Cell> {
+    cell(image, &format!("DOS.{name}"))
 }
 
 /// Hiewbie's window for the explicit DOS COM interpretation (UX register
@@ -181,6 +249,22 @@ fn render_panel(
     rows: Vec<(&str, String)>,
     diagnostics: u16,
 ) {
+    let rows = rows
+        .into_iter()
+        .map(|(label, value)| (label, value, false))
+        .collect();
+    render_marked_panel(frame, area, image, start, rows, diagnostics);
+}
+
+/// [`render_panel`] with each value marked when it fails its check.
+fn render_marked_panel(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    start: FileOffset,
+    rows: Vec<(&str, String, bool)>,
+    diagnostics: u16,
+) {
     let title = Line::from(format!(" at {:08X} ", start.get())).centered();
     let content = dialog_surface_with_dimmed_shadow(
         frame,
@@ -192,7 +276,18 @@ fn render_panel(
     );
     let lines: Vec<_> = rows
         .into_iter()
-        .map(|(label, value)| Line::raw(format!(" {label:<28}{value:>12} ")))
+        .map(|(label, value, invalid)| {
+            let value = format!("{value:>12}");
+            Line::from(vec![
+                Span::raw(format!(" {label:<28}")),
+                if invalid {
+                    Span::styled(value, PANEL.fg(INVALID))
+                } else {
+                    Span::raw(value)
+                },
+                Span::raw(" "),
+            ])
+        })
         .collect();
     let field_rows = lines.len() as u16;
     frame.render_widget(

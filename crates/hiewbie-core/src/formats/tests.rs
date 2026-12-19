@@ -1975,7 +1975,7 @@ fn pe_values_out_of_range_are_invalid_and_the_entry_still_maps() {
 #[test]
 fn a_pe_pointer_past_the_end_of_the_file_stays_an_mz_image() {
     // Without a stored signature nothing names PE: strict parsing reads the
-    // MZ header, and there is no tolerant reading.
+    // MZ header, and the tolerant reading is the DOS one.
     let mut bytes = pe_fixture(32);
     put32(&mut bytes, 0x3c, 0x10_0000, Endian::Little);
     // A valid MZ header: three pages, four paragraphs of header.
@@ -1992,7 +1992,9 @@ fn a_pe_pointer_past_the_end_of_the_file_stays_an_mz_image() {
         "{:?}",
         image.notes
     );
-    assert_eq!(inspect_header(&mut document, "none").unwrap(), None);
+    let reading = inspect_header(&mut document, "none").unwrap().unwrap();
+    assert!(reading.is_raw_dos_header());
+    assert_eq!(reading.inspection.unwrap().first_invalid(), None);
 }
 
 /// The tolerant reading of an ELF that strict parsing refuses (HDR-05).
@@ -2153,4 +2155,121 @@ fn a_tolerant_elf_reads_section_names_from_the_stored_string_table() {
     assert_eq!(name(1).as_deref(), Some(&b".text"[..]));
     assert_eq!(name(2).as_deref(), Some(&b".names"[..]));
     assert_eq!(inspection.valid("Section[1].Type"), Some(1));
+}
+
+/// A DOS program of 200h bytes: one page, two header paragraphs, CS:IP 0:10.
+fn mz_fixture() -> Vec<u8> {
+    let mut bytes = vec![0; 0x200];
+    bytes[..2].copy_from_slice(b"MZ");
+    put16(&mut bytes, 4, 1, Endian::Little);
+    put16(&mut bytes, 8, 2, Endian::Little);
+    put16(&mut bytes, 20, 0x10, Endian::Little);
+    bytes
+}
+
+/// The tolerant reading of an MZ file that strict parsing refuses (HDR-05).
+fn inspected_mz(bytes: Vec<u8>) -> HeaderInspection {
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = inspect(&mut document, None).unwrap_err().to_string();
+    let mut image = inspect_header(&mut document, &problem).unwrap().unwrap();
+    assert!(image.is_raw_dos_header() && image.dos_stub.is_some());
+    assert!(image.fields.is_empty() && image.regions.is_empty() && image.entry.is_none());
+    *image.inspection.take().unwrap()
+}
+
+#[test]
+fn mz_words_that_fail_their_checks_are_invalid_and_the_entry_still_maps() {
+    let mut document = Document::new(MemorySource::new(mz_fixture()));
+    assert_eq!(
+        inspect(&mut document, None).unwrap().unwrap().format,
+        BinaryFormat::Mz
+    );
+    let invalid = |change: fn(&mut Vec<u8>), name: &str, reason: &'static str| {
+        let mut bytes = mz_fixture();
+        change(&mut bytes);
+        let inspection = inspected_mz(bytes);
+        assert_eq!(
+            *pe_state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}"
+        );
+        inspection
+    };
+    let pages = invalid(|bytes| bytes[4] = 0, "DOS.e_cp", "is zero");
+    assert_eq!(pages.entry, Some(FileOffset::new(0x30)));
+    assert_eq!(pages.entry_problem, None);
+    invalid(
+        |bytes| bytes[4] = 3,
+        "DOS.e_cp",
+        "declares more bytes than the file stores",
+    );
+    invalid(
+        |bytes| put16(bytes, 2, 600, Endian::Little),
+        "DOS.e_cblp",
+        "is not below 512",
+    );
+    let header = invalid(
+        |bytes| bytes[8] = 1,
+        "DOS.e_cparhdr",
+        "is outside the declared image",
+    );
+    assert_eq!(header.entry, None);
+    assert_eq!(
+        header.entry_problem,
+        Some("The words that locate the entry are not stored or not valid")
+    );
+    invalid(
+        |bytes| {
+            bytes[6] = 10;
+            bytes[24] = 0x1c;
+        },
+        "DOS.e_lfarlc",
+        "the relocation table is outside the header",
+    );
+    let far = invalid(
+        |bytes| {
+            bytes[4] = 0;
+            put16(bytes, 20, 0xffff, Endian::Little);
+        },
+        "DOS.e_cp",
+        "is zero",
+    );
+    assert_eq!(
+        far.entry_problem,
+        Some("The entry point is past the end of the file")
+    );
+}
+
+#[test]
+fn a_truncated_mz_header_marks_missing_words() {
+    let mut bytes = mz_fixture();
+    bytes.truncate(11);
+    let inspection = inspected_mz(bytes);
+    assert!(
+        inspection.problem.contains("truncated"),
+        "{}",
+        inspection.problem
+    );
+    assert_eq!(inspection.valid("DOS.e_cparhdr"), Some(2));
+    let minimum = inspection.field("DOS.e_minalloc").unwrap();
+    assert_eq!(
+        (minimum.state.clone(), minimum.hex()),
+        (FieldState::Incomplete, "??00".to_owned())
+    );
+    assert_eq!(*pe_state(&inspection, "DOS.e_ip"), FieldState::Unavailable);
+    assert_eq!(
+        inspection.entry_problem,
+        Some("The words that locate the entry are not stored or not valid")
+    );
+}
+
+#[test]
+fn an_mz_that_names_an_ne_header_has_no_tolerant_dos_reading_yet() {
+    let mut bytes = mz_fixture();
+    bytes[4] = 0;
+    put32(&mut bytes, 0x3c, 0x100, Endian::Little);
+    bytes[0x100..0x102].copy_from_slice(b"NE");
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = inspect(&mut document, None).unwrap_err().to_string();
+    assert!(inspect_header(&mut document, &problem).unwrap().is_none());
 }

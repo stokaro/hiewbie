@@ -1910,16 +1910,29 @@ stay gray, as do F3, GoLink and GoInfo in the tables. An unknown class
 reads as ELF32 and an unknown byte order as little endian; both values stay
 red.
 
+An MZ file whose DOS header fails its checks (no pages, a header smaller
+than 28 bytes or past the declared image, a relocation table outside the
+header, a file shorter than the declared image) opens HIEW's MZ window over
+the stored words, as HIEW does, with the same three differences. A derived
+row (Overlay length, Entry point) is `????????` when a word it needs is
+missing and red when one fails its check. F2 GoOvr needs valid page words,
+F4 Image a valid header size and F5 Entry an entry that those words place in
+the file. F3 Edit opens HIEW's DOS header list as in
+[FK-19](#fk-19) when the file stores the whole 28-byte header; a fix saved
+there is checked again. An MZ whose `e_lfanew` names a stored NE, LE or LX
+header keeps the generic window until #1037 reads those formats.
+
 Strict parsing still decides addresses, Decode and every edit; the tolerant
-reading only feeds F8 and offers no field to an editor. TE, PE and ELF are
-done; MZ, Mach-O, NE, LE/LX and NetWare follow under #1037. The
+reading only feeds F8 and offers no field to an editor. TE, PE, ELF and MZ
+are done; Mach-O, NE, LE/LX and NetWare follow under #1037. The
 [TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs), the
-[PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs) and
+[PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
 the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs)
+and the [MZ window tests](../crates/hiewbie/src/terminal/mz_inspection_tests.rs)
 keep the cells, colors, status row and gray keys at 80×25 and 100×35 for a
 truncated header, a section table past the end, a value out of range and a
 pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tests.rs)
-and the PE and ELF cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
+and the PE, ELF and MZ cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
 check each field state and offset rule.
 
 ## x86 Decode against the Intel SDM

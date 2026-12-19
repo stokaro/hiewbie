@@ -1472,6 +1472,14 @@ const RAW_MZ_NOTES: [&str; 3] = [
     "Edit opens HIEW's DOS header list over the same bytes. Fields past the end of the file read as zero and cannot be changed.",
 ];
 
+/// Help notes for HIEW's MZ window over a DOS header that fails its checks
+/// (UX register HDR-05).
+const FAILED_MZ_NOTES: [&str; 3] = [
+    "The DOS header fails its checks, so the window shows the words that the file stores: ?? marks a byte past the end of the file and red a word that fails its check.",
+    "GoOvr, Image and Entry are gray when a word that locates their target is not stored or not valid.",
+    "Edit opens HIEW's DOS header list over the same bytes when the file stores the whole header.",
+];
+
 /// HIEW 8.63 grays NewExe and NewHdr in its MZ window on a file without an
 /// executable header, even when 3Ch points into the file.
 const NO_NEWER_HEADER: &str = "No newer executable header is recognized";
@@ -2322,15 +2330,46 @@ impl<S: ByteSource> Ui<S> {
         // `page_image` gives the raw reading to the Overview page only.
         if image.is_raw_dos_header() {
             return image.dos_stub.map(|stub| {
+                let mut bindings = dos_bindings(
+                    DosTargets::stub(image, stub),
+                    image.slice.offset,
+                    DosPanel::Raw,
+                    0,
+                    0,
+                    read_only,
+                );
+                // Over an MZ header that fails its checks (HDR-05), a jump is
+                // gray when a word that locates its target is not valid.
+                if let Some(inspection) = image.inspection.as_deref() {
+                    let valid = |names: &[&str]| {
+                        names
+                            .iter()
+                            .all(|name| inspection.valid(&format!("DOS.{name}")).is_some())
+                    };
+                    let [_, overlay, edit, load, entry, ..] = &mut bindings;
+                    if !valid(&["e_cp", "e_cblp"]) {
+                        *overlay = gray(
+                            *overlay,
+                            Some("The words that locate the overlay are not stored or not valid"),
+                        );
+                    }
+                    if !valid(&["e_cparhdr"]) {
+                        *load = gray(*load, Some("The header size is not stored or not valid"));
+                    }
+                    *entry = gray(*entry, inspection.entry_problem);
+                    if inspection
+                        .fields()
+                        .iter()
+                        .any(|field| field.bytes.contains(&None))
+                    {
+                        *edit = gray(
+                            *edit,
+                            Some("Bytes of the DOS header are past the end of the file"),
+                        );
+                    }
+                }
                 use_bindings(
-                    &dos_bindings(
-                        DosTargets::stub(image, stub),
-                        image.slice.offset,
-                        DosPanel::Raw,
-                        0,
-                        0,
-                        read_only,
-                    ),
+                    &bindings,
                     if cfg!(target_os = "macos") {
                         Bar::TwelveSlotsWithKey(11, "C-n")
                     } else {
@@ -2862,11 +2901,19 @@ impl<S: ByteSource> Ui<S> {
                 let raw = self.editor.executable().is_none()
                     && self.editor.raw_dos_header().is_some()
                     && dialog.page == AnalysisPage::Overview;
+                let failed_mz = self.editor.executable().is_none()
+                    && self
+                        .editor
+                        .header_inspection()
+                        .is_some_and(Executable::is_raw_dos_header)
+                    && dialog.page == AnalysisPage::Overview;
                 // The decoder chooser lists each decoder's engine in Help.
                 let (heading, notes) = if dialog.page == AnalysisPage::Profiles {
                     ("Decoder engines", self.decoder_engines())
                 } else if raw {
                     ("Raw MZ reading", RAW_MZ_NOTES.map(str::to_owned).to_vec())
+                } else if failed_mz {
+                    ("Header checks", FAILED_MZ_NOTES.map(str::to_owned).to_vec())
                 } else {
                     ("Coverage notes", notes)
                 };
@@ -4623,10 +4670,18 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if dialog.page == AnalysisPage::Overview
-            && let Some(image) = self.editor.raw_dos_header()
+            && let Some(image) = self
+                .page_image(dialog.page)
+                .filter(|image| image.is_raw_dos_header())
             && let Some(stub) = image.dos_stub
         {
             super::dos_header::render_raw(frame, area, image, stub);
+            // An MZ header that fails its checks (HDR-05).
+            if let Some(inspection) = &image.inspection
+                && !(self.show_hex_message && !self.message.is_empty())
+            {
+                render_inspection_problem(frame, area, inspection);
+            }
             return;
         }
         if dialog.page == AnalysisPage::DosStubHeader

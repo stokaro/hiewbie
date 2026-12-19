@@ -1209,6 +1209,13 @@ pub fn inspect_header<S: ByteSource>(
     {
         return pe::inspect(&mut reader, generation, pe, problem).map(Some);
     }
+    // An NE, LE or LX header that fails its checks keeps the generic window
+    // until #1037 reads those formats.
+    if (magic.starts_with(b"MZ") || magic.starts_with(b"ZM"))
+        && !dos::names_segmented_header(&mut reader)?
+    {
+        return dos::inspect(&mut reader, generation, problem).map(Some);
+    }
     Ok(None)
 }
 
