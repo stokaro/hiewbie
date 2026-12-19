@@ -249,7 +249,8 @@ fn helper_rows_distinguish_the_windows_host_and_same_target_interpreter() {
 fn every_target_selects_its_runtime_class_and_only_emulation_takes_a_replay() {
     let manifest = fixture();
     let class = |triple: &str| manifest.target(triple).unwrap().runtime.minimum_class;
-    assert_eq!(class("aarch64-apple-darwin"), RuntimeClass::Native);
+    assert_eq!(class("aarch64-apple-darwin"), RuntimeClass::VirtualMachine);
+    assert_eq!(class("x86_64-apple-darwin"), RuntimeClass::VirtualMachine);
     assert_eq!(
         class("x86_64-unknown-linux-gnu"),
         RuntimeClass::VirtualMachine

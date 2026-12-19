@@ -64,22 +64,51 @@ def require_native(target):
         raise ValueError("An Intel macOS test must run without Rosetta translation")
 
 
-def under_rosetta():
+def sysctlbyname():
     # Query the verifier itself. An external sysctl process can use a different architecture.
-    sysctlbyname = ctypes.CDLL(None, use_errno=True).sysctlbyname
-    sysctlbyname.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
-                            ctypes.c_void_p, ctypes.c_size_t]
-    sysctlbyname.restype = ctypes.c_int
+    function = ctypes.CDLL(None, use_errno=True).sysctlbyname
+    function.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
+                         ctypes.c_void_p, ctypes.c_size_t]
+    function.restype = ctypes.c_int
+    return function
+
+
+def sysctl_flag(name, meaning):
+    """A 0 or 1 sysctl; None when the kernel does not define it."""
     value = ctypes.c_int()
     size = ctypes.c_size_t(ctypes.sizeof(value))
-    if sysctlbyname(b"sysctl.proc_translated", ctypes.byref(value), ctypes.byref(size), None, 0) != 0:
+    if sysctlbyname()(name, ctypes.byref(value), ctypes.byref(size), None, 0) != 0:
         error = ctypes.get_errno()
         if error == errno.ENOENT:
-            return False
-        raise OSError(error, "Could not determine whether the verifier is translated")
+            return None
+        raise OSError(error, f"Could not determine {meaning}")
     if size.value != ctypes.sizeof(value) or value.value not in (0, 1):
-        raise ValueError("Unexpected Rosetta status")
+        raise ValueError(f"Unexpected {meaning} status")
     return value.value == 1
+
+
+def under_rosetta():
+    return sysctl_flag(b"sysctl.proc_translated", "whether the verifier is translated") is True
+
+
+def cpu_name():
+    value = ctypes.create_string_buffer(256)
+    size = ctypes.c_size_t(len(value))
+    if sysctlbyname()(b"machdep.cpu.brand_string", value, ctypes.byref(size), None, 0) != 0:
+        raise OSError(ctypes.get_errno(), "Could not read the CPU name")
+    return value.value.decode("utf-8", "replace").strip()
+
+
+def host():
+    """The runtime class of this Mac and its CPU name.
+
+    GitHub's hosted macOS runners are virtual machines. The kernel reports a
+    hypervisor in kern.hv_vmm_present, which macOS 11 and later define.
+    """
+    hypervisor = sysctl_flag(b"kern.hv_vmm_present", "whether a hypervisor runs this Mac")
+    if hypervisor is None:
+        raise ValueError("This macOS does not report whether it runs under a hypervisor")
+    return ("virtual-machine" if hypervisor else "native"), cpu_name()
 
 
 def minimum_macos_version(target, actual):
@@ -415,6 +444,8 @@ def verify(target, out, *, minimum_runtime=False):
     variant = "-minimum" if minimum_runtime else ""
     reports = out / f"runtime-{target}{variant}"
     reports.mkdir(exist_ok=True)
+    runtime_class, cpu = host()
+    (reports / "host.txt").write_text(f"class: {runtime_class}\ncpu: {cpu}\nmacos: {macos_version}\n")
     with tempfile.TemporaryDirectory(prefix="hiewbie-candidate-") as temporary:
         binary = Path(temporary) / "hiewbie"
         binary.write_bytes(executable)
@@ -456,7 +487,7 @@ def verify(target, out, *, minimum_runtime=False):
     if digest(archive) != archive_digest:
         raise ValueError("Candidate archive changed during the runtime replay")
     write_json(reports / "runtime.json", {
-        "source_commit": revision, "target": target, "class": "native",
+        "source_commit": revision, "target": target, "class": runtime_class,
         "macos_version": macos_version, "sha256": signing["sha256"],
         "helper_sha256": helper_signing["sha256"],
         "archive_sha256": archive_digest, "help_version_capabilities_pty": "passed",
@@ -470,9 +501,11 @@ def verify(target, out, *, minimum_runtime=False):
             "identity": identity,
             "baseline_id": baseline["id"],
             "environment": {
-                "class": "native", "system": "macos", "machine": baseline["machine"],
+                "class": runtime_class, "system": "macos", "machine": baseline["machine"],
                 "versions": {"os": macos_version}, "features": [],
-                "description": f"Native macOS {macos_version} at the selected {minimum_version} baseline",
+                "description": (f"macOS {macos_version} on {cpu}, "
+                                f"{'a virtual machine' if runtime_class == 'virtual-machine' else 'bare metal'}, "
+                                f"at the selected {minimum_version} baseline"),
             },
             "checks": baseline["runtime_checks"], "verified_capabilities": [],
             "minimum_runtime_tested": True, "log_ref": "pty.log", "passed": True,

@@ -42,7 +42,7 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Retain CI logs per commit; minimum OS and complete terminal scenarios remain to be validated.",
       "release_blockers": [
-        "Minimum macOS 15 runtime evidence comes from signed candidates verified by macos-release.yml on the named native runner.",
+        "Minimum macOS 15 runtime evidence comes from signed candidates verified by macos-release.yml on the named hosted runner, a virtual machine. The owner accepted on 2026-12-19 that macOS has no bare-metal evidence.",
         "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
@@ -70,7 +70,7 @@
           "terminal-cleanup",
           "portable-hem-helper"
         ],
-        "minimum_class": "native",
+        "minimum_class": "virtual-machine",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/apple-darwin.md"
@@ -122,7 +122,7 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Do not substitute Apple Silicon cross-compilation or lipo inspection for Intel execution.",
       "release_blockers": [
-        "Minimum macOS 15 runtime evidence comes from signed candidates verified by macos-release.yml on the named native runner.",
+        "Minimum macOS 15 runtime evidence comes from signed candidates verified by macos-release.yml on the named hosted runner, a virtual machine. The owner accepted on 2026-12-19 that macOS has no bare-metal evidence.",
         "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {
@@ -150,7 +150,7 @@
           "terminal-cleanup",
           "portable-hem-helper"
         ],
-        "minimum_class": "native",
+        "minimum_class": "virtual-machine",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/apple-darwin.md"
@@ -448,7 +448,7 @@
       },
       "runtime_plan": "Run workspace tests, help/version, and Unix PTY editing/cleanup smoke on the named native runner. Inspect release ABI requirements before claiming a minimum glibc or kernel.",
       "release_blockers": [
-        "Minimum Ubuntu 22.04 evidence comes from the TCG guest replay in linux-release.yml, and the same archive is replayed on an ubuntu-22.04-arm runner.",
+        "Minimum Ubuntu 22.04 evidence comes from the TCG guest replay in linux-release.yml, and the same archive is replayed on an ubuntu-22.04-arm runner. The owner accepted on 2026-12-19 that the 5.15 kernel floor runs only under emulation.",
         "Full-matrix publication needs a complete candidate that passes cargo xtask verify-release."
       ],
       "runtime": {

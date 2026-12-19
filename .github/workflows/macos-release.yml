@@ -118,8 +118,9 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: python3 build/macos/sign.py sign "$RUNNER_TEMP/macos-candidate/hiewbie-hem-portable-host" "$RUNNER_TEMP/macos-candidate/helper-signing"
-      # The native runners are the selected macOS floor, so this replay is the
-      # minimum-runtime evidence of the package.
+      # The hosted runners have the selected macOS floor, so this replay is the
+      # minimum-runtime evidence of the package. They are virtual machines, and
+      # the evidence records that class from kern.hv_vmm_present.
       - name: Package signed bytes and exercise the extracted command at the macOS floor
         run: python3 build/macos/candidate.py package --minimum-runtime --target "$BUILD_TARGET" --out "$RUNNER_TEMP/macos-candidate"
       - name: Remove temporary signing credentials
