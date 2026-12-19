@@ -840,10 +840,13 @@ record, outside the edit undo. F9 Review, an empty slot in HIEW's window,
 opens hiewbie's review of every match, which replaces whole matches with a
 recovery copy. The next Ctrl+F3 shows the replacement of the last run in the
 field it was typed in, as in HIEW
-([#1010](https://github.com/stokaro/hiewbie/issues/1010)). Two limits remain: a run replaces at most 1 MiB of bytes,
-hiewbie's limit for pending edits, and hiewbie does not change the file time
-back after the write. The regressions are in
-[`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)
+([#1010](https://github.com/stokaro/hiewbie/issues/1010)). A run that
+replaces more than 1 MiB of bytes, hiewbie's limit for pending edits in
+memory, keeps the rest in a private file until the write
+([ADR 0017](adr/0017-pending-edit-spill.md)). One limit remains: hiewbie does
+not change the file time back after the write. The regressions are in
+[`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs),
+[`replace_spill_tests.rs`](../crates/hiewbie/src/terminal/replace_spill_tests.rs)
 and
 [`fk52_f9_review_writes_the_reviewed_bytes_and_saves_the_document`](../crates/hiewbie/src/terminal/replace_window_tests.rs).
 

@@ -608,7 +608,7 @@ fn evaluation_preserves_transaction_history_cursor_and_search_continuation() {
         Some(SearchProgress::Found(FileOffset::new(0)))
     );
     editor.dispatch(Command::Move(1)).unwrap();
-    let patches = editor.document().patches();
+    let patches = editor.document().patches().unwrap();
     let generation = editor.document().generation();
     let mode = editor.mode();
 
@@ -631,7 +631,7 @@ fn evaluation_preserves_transaction_history_cursor_and_search_continuation() {
     assert!(editor.document().is_dirty());
     assert_eq!(editor.document().source().as_slice(), original);
     assert_eq!(editor.document().generation(), generation);
-    assert_eq!(editor.document().patches(), patches);
+    assert_eq!(editor.document().patches().unwrap(), patches);
     assert_eq!(editor.last_search_hit(), Some(FileOffset::new(0)));
 
     assert_eq!(editor.repeat_search(), SearchRepeat::Started);

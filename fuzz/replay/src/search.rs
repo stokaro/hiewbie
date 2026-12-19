@@ -65,7 +65,7 @@ pub(crate) fn check(data: &[u8]) {
             .unwrap();
     }
     let original_generation = document.generation();
-    let original_patches = document.patches();
+    let original_patches = document.patches().unwrap();
     let mut scan = Search::from_request(&request, FileOffset::new(start), original_generation);
     if start > bytes.len() as u64 || (request.scope.is_some() && (first > end || end > bytes.len()))
     {
@@ -130,7 +130,7 @@ pub(crate) fn check(data: &[u8]) {
         assert_eq!(read.get(), 0);
     }
     assert_eq!(document.generation(), original_generation);
-    assert_eq!(document.patches(), original_patches);
+    assert_eq!(document.patches().unwrap(), original_patches);
     if !logical.is_empty() {
         read.set(0);
         limit.set(MAX_READ_BYTES);

@@ -99,6 +99,7 @@ impl<S: ByteSource> Document<S> {
         placement: BlockPlacement,
     ) -> Result<Option<BlockTransferJob>, Error> {
         self.check_range(source.offset, source.len)?;
+        self.refuse_structural_while_spilled()?;
         let overwriting = placement == BlockPlacement::Overwrite;
         self.check_range(destination, if overwriting { source.len } else { 0 })?;
 
@@ -142,6 +143,7 @@ impl<S: ByteSource> Document<S> {
         transfer: BlockTransfer,
         placement: BlockPlacement,
     ) -> Result<FileOffset, Error> {
+        self.refuse_structural_while_spilled()?;
         let start = source.offset.get();
         let end = start + source.len;
         let at = destination.get();
@@ -160,7 +162,7 @@ impl<S: ByteSource> Document<S> {
                 copying,
             )?);
             let placed_patches = source_patches.len();
-            let mut retained = self.overlay.len() - replaced.len() + placed_patches;
+            let mut retained = self.overlay.memory_len() - replaced.len() + placed_patches;
             let placement = Splice {
                 offset: at,
                 removed_len: source.len,
@@ -188,7 +190,7 @@ impl<S: ByteSource> Document<S> {
             }
         } else if copying {
             let after = snapshot.splice_snapshot(at, 0, snapshot, start..end, true)?;
-            let patch_count = self.overlay.len() + source_patches.len();
+            let patch_count = self.overlay.memory_len() + source_patches.len();
             (
                 Edit::Splice(Splice {
                     offset: at,
@@ -221,7 +223,7 @@ impl<S: ByteSource> Document<S> {
             };
             (
                 Edit::Move(Box::new([removal, placement])),
-                self.overlay.len(),
+                self.overlay.memory_len(),
             )
         };
         if patch_count > MAX_PENDING_BYTES {
@@ -237,7 +239,7 @@ impl<S: ByteSource> Document<S> {
     pub(super) fn patches_in(&self, range: Range<u64>) -> Result<Vec<(u64, u8)>, Error> {
         let mut patches = Vec::new();
         let maximum = MAX_HISTORY_BYTES / size_of::<(u64, u8)>();
-        for (&offset, &byte) in self.overlay.range(range) {
+        for (&offset, &byte) in self.overlay.memory().range(range) {
             if patches.len() == maximum {
                 return Err(Error::LimitExceeded {
                     resource: "undo/redo payload bytes",

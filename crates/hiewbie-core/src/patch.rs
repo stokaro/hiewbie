@@ -58,14 +58,20 @@ impl PatchPlan {
                 continue;
             }
             let mut current = piece.start + skipped;
-            for (&modified, _) in document.overlay.range(current..piece.end) {
-                builder.anchor(
-                    source + (current - piece.start),
-                    current,
-                    modified - current,
-                )?;
-                current = modified + 1;
-            }
+            let mut anchored = Ok(());
+            document
+                .overlay
+                .for_each(current..piece.end, |modified, _| {
+                    if anchored.is_ok() {
+                        anchored = builder.anchor(
+                            source + (current - piece.start),
+                            current,
+                            modified - current,
+                        );
+                        current = modified + 1;
+                    }
+                })?;
+            anchored?;
             builder.anchor(
                 source + (current - piece.start),
                 current,
@@ -133,7 +139,10 @@ fn source_anchors<S: ByteSource>(document: &Document<S>) -> Result<Vec<bool>, Er
     for (index, piece) in document.layout.pieces.iter().enumerate() {
         if let Origin::Source(start) = piece.origin {
             let length = piece.end - piece.start;
-            let modified = document.overlay.range(piece.start..piece.end).count() as u64;
+            let mut modified = 0_u64;
+            document
+                .overlay
+                .for_each(piece.start..piece.end, |_, _| modified += 1)?;
             let weight = length - modified;
             if weight != 0 {
                 anchors.push(Anchor {

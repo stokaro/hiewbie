@@ -142,7 +142,7 @@ impl Model {
         assert_eq!(editor.mode(), self.mode);
         let mut patched = self.original.clone();
         let mut previous_end = 0;
-        for patch in editor.document().patches() {
+        for patch in editor.document().patches().unwrap() {
             let start = patch.offset.get() as usize;
             assert!(start >= previous_end);
             previous_end = start + patch.bytes.len();

@@ -1150,14 +1150,14 @@ fn opening_a_file_after_source_replacement_cannot_drop_pending_edits() {
     assert!(ui.editor.is_editing());
     assert!(ui.editor.document().is_dirty());
 
-    let patches = ui.editor.document().patches();
+    let patches = ui.editor.document().patches().unwrap();
     assert_eq!(patches.len(), 1);
     assert_eq!(patches[0].offset, FileOffset::new(0));
     assert_eq!(patches[0].bytes, [0xab]);
     ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert!(!ui.editor.is_editing());
     assert_eq!(ui.pending_nibble, None);
-    assert!(ui.editor.document().patches().is_empty());
+    assert!(ui.editor.document().patches().unwrap().is_empty());
     assert_eq!(fs::read(&original).unwrap(), [0x11, 0x22]);
     assert_eq!(
         fs::metadata(original).unwrap().modified().unwrap(),

@@ -738,6 +738,11 @@ fn state_path() -> Option<PathBuf> {
     state_directory().map(|directory| directory.join("session.json"))
 }
 
+/// Pending edits that a large operation keeps on disk (ADR 0017).
+pub(crate) fn spill_directory() -> Option<PathBuf> {
+    state_directory().map(|directory| directory.join("spill"))
+}
+
 /// Private data of extensions, one file each.
 pub(crate) fn extension_data_directory() -> Option<PathBuf> {
     state_directory().map(|directory| directory.join("extensions"))

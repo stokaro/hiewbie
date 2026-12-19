@@ -13572,6 +13572,8 @@ mod fk_prompt_tests;
 mod pixel_view_tests;
 #[path = "replace_run_tests.rs"]
 mod replace_run_tests;
+#[path = "replace_spill_tests.rs"]
+mod replace_spill_tests;
 #[path = "replace_window_tests.rs"]
 mod replace_window_tests;
 

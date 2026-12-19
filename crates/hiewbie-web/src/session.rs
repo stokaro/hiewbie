@@ -1662,7 +1662,7 @@ impl<S: ByteSource> Session<S> {
                 "Use the structural patched-copy stream".into(),
             ));
         }
-        let patches = self.editor.document().patches();
+        let patches = self.editor.document().patches()?;
         let mut bytes = Vec::new();
         for patch in patches {
             bytes.extend_from_slice(&patch.offset.get().to_le_bytes());
@@ -10494,7 +10494,7 @@ mod tests {
         let stale = session.frame().checksum_review.unwrap();
         assert_eq!(stale.state, "error");
         assert!(stale.error.unwrap().contains("stale"));
-        assert_eq!(session.editor.document().patches().len(), 1);
+        assert_eq!(session.editor.document().patches().unwrap().len(), 1);
 
         let mut malformed = pe_checksum_fixture::sample(0x14c);
         pe_checksum_fixture::word(&mut malformed, 0x94, 64);
@@ -10531,7 +10531,10 @@ mod tests {
         assert!(session.low_nibble);
         assert!(!session.dirty());
         request(&mut session, r#"{"action":"key","input":"A"}"#);
-        assert_eq!(session.editor.document().patches()[0].bytes, [0x4A]);
+        assert_eq!(
+            session.editor.document().patches().unwrap()[0].bytes,
+            [0x4A]
+        );
         assert!(!session.low_nibble);
         request(&mut session, r#"{"action":"key","input":"B"}"#);
         assert!(session.low_nibble);
@@ -10964,8 +10967,8 @@ mod tests {
         );
         assert!(browser.dirty());
         assert_eq!(
-            browser.editor.document().patches(),
-            native.document().patches()
+            browser.editor.document().patches().unwrap(),
+            native.document().patches().unwrap()
         );
         assert_eq!(browser.editor.document().source().as_slice(), source);
     }
@@ -11004,7 +11007,10 @@ mod tests {
         assert!(!session.frame().replaying);
         assert!(session.editor.is_editing());
         assert_eq!(session.editor.cursor(), FileOffset::new(2));
-        assert_eq!(session.editor.document().patches()[0].bytes, &[254]);
+        assert_eq!(
+            session.editor.document().patches().unwrap()[0].bytes,
+            &[254]
+        );
         assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
     }
 

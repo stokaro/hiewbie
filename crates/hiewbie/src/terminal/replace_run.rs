@@ -22,15 +22,8 @@ pub(super) struct Run {
     replaced: u64,
     /// A answers Yes for this and every later match.
     all: bool,
-    /// Overwrites since the edit history was last folded into one entry.
-    unfolded: usize,
     start: StartView,
 }
-
-/// The run keeps its replacements as document edits outside edit mode, so the
-/// search sees the bytes it already replaced. It folds them into one history
-/// entry this often to stay within the document's history limits.
-const FOLD_EVERY: usize = 1024;
 
 /// The view before the run. HIEW returns to it when the run reaches the end
 /// without a replacement.
@@ -81,7 +74,6 @@ impl<S: ByteSource> Ui<S> {
             replacement,
             replaced: 0,
             all: false,
-            unfolded: 0,
             start,
         }));
         self.search_replace_from(origin);
@@ -201,24 +193,24 @@ impl<S: ByteSource> Ui<S> {
             available.min(run.replacement.len())
         });
         let bytes = run.replacement[..length].to_vec();
-        let fold = run.unfolded + 1 >= FOLD_EVERY;
-        let document = self.editor.document_mut();
-        let result = document.overwrite(range.offset, &bytes).and_then(|()| {
-            if fold {
-                fold_edits(document)?;
-            }
-            Ok(())
-        });
-        match result {
+        // The run keeps its replacements as document edits outside edit
+        // mode, so the search sees the bytes it already replaced. Past the
+        // memory bound they move to a private file (ADR 0017); the original
+        // file changes only at the save when the run ends.
+        match self
+            .editor
+            .document_mut()
+            .overwrite_bulk(range.offset, &bytes)
+        {
             Ok(()) => {
                 if let Some(run) = &mut self.replace_run {
                     run.replaced += 1;
-                    run.unfolded = if fold { 0 } else { run.unfolded + 1 };
                 }
                 self.file_access = FileAccess::Write;
                 self.skip_match(range);
             }
-            // The pending edit limit stops the run as Esc does.
+            // A failed or full store stops the run as Esc does and writes
+            // the earlier replacements.
             Err(error) => {
                 self.end_replace_run(Ending::Abort);
                 self.notice(format!("Replacement stopped: {error}"));
@@ -270,9 +262,13 @@ impl<S: ByteSource> Ui<S> {
 
     /// Move the replacements into an edit transaction for the save. A failed
     /// save then leaves them pending in edit mode, where F9 retries and Esc
-    /// discards them.
+    /// discards them. Replacements within the memory bound become one undo
+    /// entry; replacements partly on disk stay where they are, without one.
     fn stage_replacements(&mut self) -> Result<(), hiewbie_core::Error> {
-        let replacements = literal_patches(self.editor.document());
+        if self.editor.document().has_spilled_edits() {
+            return self.editor.begin_edit_with_pending();
+        }
+        let replacements = literal_patches(self.editor.document())?;
         self.editor.dispatch(Command::BeginEdit)?;
         if let Err(error) = self.editor.replace_many_literal(&replacements) {
             let _ = self.editor.dispatch(Command::DiscardEdit);
@@ -311,9 +307,11 @@ impl<S: ByteSource> Ui<S> {
 }
 
 /// The pending bytes as same-length replacements within the edit size limit.
-fn literal_patches<S: ByteSource>(document: &Document<S>) -> Vec<LiteralReplacement> {
-    document
-        .patches()
+fn literal_patches<S: ByteSource>(
+    document: &Document<S>,
+) -> Result<Vec<LiteralReplacement>, hiewbie_core::Error> {
+    Ok(document
+        .patches()?
         .into_iter()
         .flat_map(|patch| {
             let mut offset = patch.offset;
@@ -331,14 +329,7 @@ fn literal_patches<S: ByteSource>(document: &Document<S>) -> Vec<LiteralReplacem
                 })
                 .collect::<Vec<_>>()
         })
-        .collect()
-}
-
-/// Replace the run's history with one entry that holds the same bytes.
-fn fold_edits<S: ByteSource>(document: &mut Document<S>) -> Result<(), hiewbie_core::Error> {
-    let replacements = literal_patches(document);
-    document.discard();
-    document.replace_many_literal(&replacements).map(|_| ())
+        .collect())
 }
 
 pub(super) fn render_prompt(frame: &mut Frame<'_>, area: Rect, prompt: Prompt) {

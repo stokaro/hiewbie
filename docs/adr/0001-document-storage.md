@@ -45,7 +45,7 @@ updates.
 | --- | ---: |
 | One read, overwrite, or literal insertion | 64 KiB |
 | Runs in one logical layout | 4,096 |
-| Distinct pending byte offsets | 1 MiB |
+| Distinct pending byte offsets in memory; bulk overwrites move the rest to a private store ([ADR 0017](0017-pending-edit-spill.md)) | 1 MiB |
 | Combined undo and redo payload, including retained layouts | 8 MiB |
 | Combined history records | 4,096 |
 | Search literal | 4,096 bytes |

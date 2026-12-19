@@ -161,7 +161,7 @@ fn overlay_reads_patches_and_original_bytes_are_exact() {
     assert_eq!(document.source().as_slice(), b"0123456789");
     assert!(document.is_dirty());
     assert_eq!(
-        document.patches(),
+        document.patches().unwrap(),
         vec![
             Patch {
                 offset: offset(2),
@@ -205,7 +205,7 @@ fn restoring_source_values_removes_dirty_bytes_and_remains_undoable() {
     document.overwrite(offset(1), b"X").unwrap();
     document.overwrite(offset(1), b"b").unwrap();
     assert!(!document.is_dirty());
-    assert!(document.patches().is_empty());
+    assert!(document.patches().unwrap().is_empty());
     assert_eq!(logical(&mut document), b"abc");
     document.undo().unwrap();
     assert_eq!(logical(&mut document), b"aXc");
@@ -406,7 +406,7 @@ fn source_failure_after_short_read_does_not_change_overlay_or_redo() {
     ));
     assert_eq!(document.generation(), generation);
     assert!(!document.is_dirty());
-    assert!(document.patches().is_empty());
+    assert!(document.patches().unwrap().is_empty());
     successful_reads_left.set(None);
     assert_eq!(logical(&mut document), b"abcdef");
     assert!(document.redo().unwrap());
@@ -551,6 +551,7 @@ fn pending_byte_limit_rejects_atomically() {
     assert_eq!(
         document
             .patches()
+            .unwrap()
             .iter()
             .map(|patch| patch.bytes.len())
             .sum::<usize>(),
@@ -686,7 +687,7 @@ fn huge_offsets_use_only_requested_bytes_and_undo_does_not_read_source() {
     assert_eq!(document.source().bytes_read, 9);
     assert_eq!(document.source().largest_read, 4);
     assert_eq!(
-        document.patches(),
+        document.patches().unwrap(),
         vec![Patch {
             offset: offset(position + 1),
             bytes: vec![0x12]
