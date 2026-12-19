@@ -30,6 +30,6 @@ if __name__ == "__main__":
     if phase not in {"inspected", "runtime-verified"}:
         raise SystemExit(f"unknown evidence phase: {phase}")
     evidence = inspected(out) if phase == "inspected" else runtime_evidence(
-        out, "freebsd", "full-system TCG, FreeBSD 14.5-RELEASE official BASIC-CI"
+        out, "freebsd", "FreeBSD 14.5-RELEASE official BASIC-CI"
     )
     write_evidence(out, phase, evidence)

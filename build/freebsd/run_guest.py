@@ -211,18 +211,28 @@ def qualify(machine, shutdown_timeout):
     machine.wait_for_poweroff(shutdown_timeout)
 
 
+def guest_command(guest, iso, accel):
+    """The QEMU machine for a guest. KVM runs the x64 guest on the host CPU."""
+    if accel not in {"tcg", "kvm"}:
+        raise SystemExit(f"HIEWBIE_QEMU_ACCEL must be tcg or kvm, not {accel!r}")
+    if guest == "amd64":
+        cpu = "host" if accel == "kvm" else "qemu64"
+        return ["qemu-system-x86_64", "-machine", f"q35,accel={accel}", "-cpu", cpu,
+                "-cdrom", iso, "-boot", "c"]
+    if guest == "arm64":
+        # GitHub's ARM64 runners have no KVM, so this guest stays emulated.
+        if accel != "tcg":
+            raise SystemExit("the ARM64 FreeBSD guest runs only under TCG")
+        return ["qemu-system-aarch64", "-machine", "virt,accel=tcg", "-cpu", "cortex-a72",
+                "-bios", "/usr/share/qemu-efi-aarch64/QEMU_EFI.fd",
+                "-device", "virtio-scsi-device", "-drive", f"file={iso},if=none,media=cdrom,id=media",
+                "-device", "scsi-cd,drive=media"]
+    raise SystemExit(f"unknown FreeBSD guest machine {guest!r}")
+
+
 def main():
     guest, disk, iso, log = sys.argv[1:]
-    if guest == "amd64":
-        command = ["qemu-system-x86_64", "-machine", "q35,accel=tcg", "-cpu", "qemu64",
-                   "-cdrom", iso, "-boot", "c"]
-    elif guest == "arm64":
-        command = ["qemu-system-aarch64", "-machine", "virt,accel=tcg", "-cpu", "cortex-a72",
-                   "-bios", "/usr/share/qemu-efi-aarch64/QEMU_EFI.fd",
-                   "-device", "virtio-scsi-device", "-drive", f"file={iso},if=none,media=cdrom,id=media",
-                   "-device", "scsi-cd,drive=media"]
-    else:
-        raise SystemExit(f"unknown FreeBSD guest machine {guest!r}")
+    command = guest_command(guest, iso, os.environ.get("HIEWBIE_QEMU_ACCEL", "tcg"))
     with open(log, "wb") as evidence:
         process = subprocess.Popen(
             [

@@ -30,6 +30,15 @@ fn hosted_versions(target: &Target) -> BTreeMap<String, String> {
     versions
 }
 
+/// A hosted runner of the selected release runs a newer kernel.
+fn runner_versions(target: &Target) -> BTreeMap<String, String> {
+    let mut versions = target.runtime.minimum_versions.clone();
+    if let Some(kernel) = versions.get_mut("kernel") {
+        *kernel = "6.8.0".into();
+    }
+    versions
+}
+
 fn hosted_macos(target: &Target) -> String {
     let floor = &target.runtime.minimum_versions["os"];
     format!("{}.8.3", floor.split('.').next().unwrap())
@@ -223,7 +232,8 @@ impl Fixture {
                     "identity": identity,
                     "baseline_id": target.runtime.id,
                     "environment": {
-                        "class": "native",
+                        // The weakest class the target accepts.
+                        "class": target.runtime.minimum_class,
                         "system": target.runtime.system,
                         "machine": target.runtime.machine,
                         "versions": hosted_versions(target),
@@ -236,6 +246,32 @@ impl Fixture {
                     "log_ref": "generated",
                     "passed": true,
                 },
+            }),
+        );
+        self.write_hardware_replay(target, executable);
+    }
+
+    fn write_hardware_replay(&self, target: &Target, executable: &[u8]) {
+        let Some(replay) = &target.runtime.hardware_replay else {
+            return;
+        };
+        let archive = fs::read(self.assets.join(asset_name(&target.artifact_template))).unwrap();
+        write_json(
+            &self
+                .evidence
+                .join(HARDWARE_REPLAY)
+                .join(format!("{}.json", target.triple)),
+            &json!({
+                "source_commit": COMMIT,
+                "target": target.triple,
+                "runner": replay.runner,
+                "class": replay.minimum_class,
+                "versions": runner_versions(target),
+                "sha256": sha256(executable),
+                "archive_sha256": sha256(&archive),
+                "checks": target.runtime.runtime_checks,
+                "description": "generated fixture",
+                "passed": true,
             }),
         );
     }
@@ -948,4 +984,152 @@ fn archive_readers_refuse_unsafe_or_ambiguous_content() {
     let mut overlapping = slices.clone();
     overlapping[16..20].copy_from_slice(&4_u32.to_be_bytes());
     assert!(archive::fat_slices(&overlapping).is_err());
+}
+
+#[test]
+fn each_minimum_runtime_record_needs_its_selected_class() {
+    // The fixture records the weakest accepted class, so RISC-V and FreeBSD
+    // ARM64 pass as emulated, Linux and FreeBSD x64 as virtual machines.
+    let fixture = Fixture::new();
+    let (summary, _) = fixture.verify().unwrap();
+    let class = |triple: &str| {
+        summary["assets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|asset| asset["verified"]["target"] == triple)
+            .map(|asset| asset["verified"]["runtime"]["class"].clone())
+            .unwrap()
+    };
+    assert_eq!(class("riscv64gc-unknown-linux-gnu"), "emulated");
+    assert_eq!(class("aarch64-unknown-freebsd"), "emulated");
+    assert_eq!(class("x86_64-unknown-linux-gnu"), "virtual-machine");
+    assert_eq!(class("x86_64-unknown-freebsd"), "virtual-machine");
+
+    for (triple, weaker, selected) in [
+        ("x86_64-unknown-linux-gnu", "emulated", "virtual-machine"),
+        ("x86_64-unknown-freebsd", "emulated", "virtual-machine"),
+        ("x86_64-pc-windows-msvc", "emulated", "virtual-machine"),
+        ("aarch64-apple-darwin", "virtual-machine", "native"),
+        ("aarch64-unknown-linux-gnu", "browser", "emulated"),
+    ] {
+        let fixture = Fixture::new();
+        fixture.edit_json(&fixture.evidence.join(format!("{triple}.json")), |report| {
+            report["runtime"]["environment"]["class"] = json!(weaker);
+        });
+        let error = fixture.error();
+        assert!(
+            error.contains(&format!(
+                "evidence for {triple} ran {weaker}, weaker than the selected {selected} class"
+            )),
+            "{error}"
+        );
+    }
+
+    // A stronger run than the selected class is accepted.
+    let fixture = Fixture::new();
+    fixture.edit_json(
+        &fixture.evidence.join("riscv64gc-unknown-linux-gnu.json"),
+        |report| report["runtime"]["environment"]["class"] = json!("native"),
+    );
+    fixture.verify().unwrap();
+}
+
+#[test]
+fn an_emulated_linux_arm64_minimum_needs_a_hardware_replay_of_its_archive() {
+    let triple = "aarch64-unknown-linux-gnu";
+    let fixture = Fixture::new();
+    let (summary, _) = fixture.verify().unwrap();
+    let asset = summary["assets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|asset| asset["verified"]["target"] == triple)
+        .unwrap();
+    assert_eq!(asset["verified"]["runtime"]["class"], "emulated");
+    assert_eq!(
+        asset["verified"]["hardware_replay"],
+        json!({
+            "runner": "ubuntu-22.04-arm",
+            "class": "virtual-machine",
+            "versions": {"os": "22.04", "kernel": "6.8.0", "glibc": "2.35"},
+        })
+    );
+    // No other target needs one.
+    assert_eq!(
+        summary["assets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|asset| asset["verified"].get("hardware_replay").is_some())
+            .count(),
+        1
+    );
+
+    let replay = |fixture: &Fixture| {
+        fixture
+            .evidence
+            .join(HARDWARE_REPLAY)
+            .join(format!("{triple}.json"))
+    };
+    type Edit = fn(&mut Value);
+    let cases: [(Edit, &str); 9] = [
+        (
+            |record| record["class"] = json!("emulated"),
+            "has no passing run on ubuntu-22.04-arm as virtual-machine or stronger",
+        ),
+        (
+            |record| record["passed"] = json!(false),
+            "has no passing run",
+        ),
+        (
+            |record| record["runner"] = json!("ubuntu-24.04-arm"),
+            "has no passing run",
+        ),
+        (
+            |record| record["versions"]["glibc"] = json!("2.39"),
+            "ran glibc \"2.39\", not the selected 2.35",
+        ),
+        (
+            |record| record["versions"]["os"] = json!("24.04"),
+            "ran os \"24.04\", not the selected 22.04",
+        ),
+        (
+            |record| record["archive_sha256"] = json!("e".repeat(64)),
+            "describes another archive",
+        ),
+        (
+            |record| record["sha256"] = json!("e".repeat(64)),
+            "describes another archive",
+        ),
+        (
+            |record| record["source_commit"] = json!(OTHER_COMMIT),
+            "is stale",
+        ),
+        (
+            |record| record["checks"] = json!(["startup"]),
+            "omits the version check",
+        ),
+    ];
+    for (edit, expected) in cases {
+        let fixture = Fixture::new();
+        fixture.edit_json(&replay(&fixture), edit);
+        let error = fixture
+            .verify()
+            .err()
+            .unwrap_or_else(|| panic!("the gate accepted a replay that should fail: {expected}"))
+            .to_string();
+        assert!(
+            error.contains(&format!("hardware replay of {triple} {expected}")),
+            "{error}"
+        );
+    }
+
+    let fixture = Fixture::new();
+    fs::remove_file(replay(&fixture)).unwrap();
+    assert!(
+        fixture
+            .error()
+            .contains("release evidence lacks hardware-replay/aarch64-unknown-linux-gnu.json")
+    );
 }

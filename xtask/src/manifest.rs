@@ -125,6 +125,53 @@ pub enum BinaryFormat {
     Wasm,
 }
 
+/// How a runtime record ran the program. Native is strongest, then a hardware
+/// virtual machine, then CPU emulation. Browser records stand apart.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum RuntimeClass {
+    Native,
+    VirtualMachine,
+    Emulated,
+    Browser,
+}
+
+impl RuntimeClass {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Native => "native",
+            Self::VirtualMachine => "virtual-machine",
+            Self::Emulated => "emulated",
+            Self::Browser => "browser",
+        }
+    }
+
+    /// Whether a record of this class is at least as strong as `minimum`.
+    pub fn satisfies(self, minimum: Self) -> bool {
+        let rank = |class| match class {
+            Self::Native => Some(0),
+            Self::VirtualMachine => Some(1),
+            Self::Emulated => Some(2),
+            Self::Browser => None,
+        };
+        match (rank(self), rank(minimum)) {
+            (Some(actual), Some(minimum)) => actual <= minimum,
+            _ => self == minimum,
+        }
+    }
+}
+
+/// A second run of the packaged archive on real CPU hardware, for a target
+/// whose minimum-runtime record has to be emulated.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HardwareReplay {
+    pub runner: String,
+    pub minimum_class: RuntimeClass,
+    /// Components of `minimum_versions` that the replay must run.
+    pub versions: Vec<String>,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeBaseline {
@@ -137,6 +184,9 @@ pub struct RuntimeBaseline {
     pub required_features: Vec<String>,
     pub required_evidence: Vec<String>,
     pub runtime_checks: Vec<String>,
+    /// The weakest class a minimum-runtime record may have.
+    pub minimum_class: RuntimeClass,
+    pub hardware_replay: Option<HardwareReplay>,
     pub selection_note: String,
     pub sources: Vec<String>,
 }
@@ -429,6 +479,35 @@ impl Target {
         }
         if runtime.system != System::Browser && !runtime.minimum_versions.contains_key("os") {
             return Err("native targets need a selected minimum OS".into());
+        }
+        if (runtime.system == System::Browser) != (runtime.minimum_class == RuntimeClass::Browser) {
+            return Err(format!(
+                "{} must select the browser class exactly when it is a browser target",
+                self.triple
+            )
+            .into());
+        }
+        if let Some(replay) = &runtime.hardware_replay {
+            let versions: HashSet<_> = replay.versions.iter().collect();
+            if runtime.minimum_class != RuntimeClass::Emulated
+                || !matches!(
+                    replay.minimum_class,
+                    RuntimeClass::Native | RuntimeClass::VirtualMachine
+                )
+                || replay.runner.trim().is_empty()
+                || replay.versions.is_empty()
+                || versions.len() != replay.versions.len()
+                || replay
+                    .versions
+                    .iter()
+                    .any(|component| !runtime.minimum_versions.contains_key(component))
+            {
+                return Err(format!(
+                    "{} needs a hardware replay on a named runner of selected versions, and only beside an emulated minimum",
+                    self.triple
+                )
+                .into());
+            }
         }
         if runtime.system == System::Browser {
             if build.scope != BuildScope::PortableCore

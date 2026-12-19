@@ -18,6 +18,24 @@ class ShutdownTimeoutTests(unittest.TestCase):
         self.assertEqual(run_guest.SHUTDOWN_TIMEOUT_SECONDS["amd64"], 30)
 
 
+class GuestCommandTests(unittest.TestCase):
+    def test_tcg_emulates_both_guests(self):
+        amd64 = run_guest.guest_command("amd64", "media.iso", "tcg")
+        self.assertEqual(amd64[:5], ["qemu-system-x86_64", "-machine", "q35,accel=tcg", "-cpu", "qemu64"])
+        arm64 = run_guest.guest_command("arm64", "media.iso", "tcg")
+        self.assertEqual(arm64[:5], ["qemu-system-aarch64", "-machine", "virt,accel=tcg", "-cpu", "cortex-a72"])
+
+    def test_kvm_runs_the_x64_guest_on_the_host_cpu(self):
+        command = run_guest.guest_command("amd64", "media.iso", "kvm")
+        self.assertEqual(command[:5], ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host"])
+
+    def test_kvm_is_refused_for_the_arm64_guest_and_unknown_accelerators(self):
+        with self.assertRaisesRegex(SystemExit, "only under TCG"):
+            run_guest.guest_command("arm64", "media.iso", "kvm")
+        with self.assertRaisesRegex(SystemExit, "tcg or kvm"):
+            run_guest.guest_command("amd64", "media.iso", "hvf")
+
+
 class PoweroffTests(unittest.TestCase):
     """A child process stands in for QEMU and its serial console."""
 

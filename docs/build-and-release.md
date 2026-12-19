@@ -178,6 +178,32 @@ Each target must separately record compilation and runtime-validation results.
 | Cross-built only | Inspect executable format/architecture; mark runtime unverified |
 | Browser | Exercise the shipped WASM application in a real browser test harness |
 
+Each target in [build/targets.json](../build/targets.json) selects
+`runtime.minimum_class`, the weakest class its minimum-runtime record may have.
+`validate-evidence`, `package` and `verify-release` reject a weaker record.
+
+| Targets | Selected class | How the minimum runs |
+| --- | --- | --- |
+| Both macOS architectures | native | Signed packages on GitHub's macOS 15 runners |
+| Both Windows architectures | virtual-machine | Hyper-V isolated build 17763 for x64; the hosted ARM64 runner, a VM, for build 26200 |
+| Linux x64, FreeBSD x64 | virtual-machine | QEMU with KVM on the CPU of GitHub's x64 runner |
+| Linux ARM64 | emulated, plus a hardware replay | QEMU TCG for the 5.15 kernel floor; the same archive also runs on an `ubuntu-22.04-arm` runner |
+| Linux RISC-V, FreeBSD ARM64 | emulated | QEMU TCG |
+| Browser | browser | Chrome |
+
+The owner decided on 2026-12-19 that the release runs natively wherever
+possible. GitHub's x64 Linux runners expose `/dev/kvm`; its ARM64 runners do
+not. A probe on 2026-12-19 found no `/dev/kvm` and "kvm: HYP mode not
+available" on both `ubuntu-22.04-arm` and `ubuntu-24.04-arm`. A guest of an
+ARM64 floor therefore cannot run on hardware there, and no hosted runner exists
+for RISC-V or FreeBSD ARM64. The owner accepted QEMU emulation for RISC-V and
+FreeBSD ARM64 on 2026-12-19 as the plan until hardware exists. Linux ARM64 has
+a hosted runner of its selected release but not of its kernel floor:
+`runtime.hardware_replay` requires a second run of the exact archive on
+`ubuntu-22.04-arm`, at least as a virtual machine, with Ubuntu 22.04 and glibc
+2.35. That runner's kernel is newer than 5.15, which only the emulated guest
+covers.
+
 Native desktop coverage must include startup, version/help, terminal setup and cleanup,
 opening a fixture, navigation, editing a copy, saving and reopening the saved result.
 Automate terminal interactions using PTYs on Unix and appropriate Windows console
@@ -282,9 +308,11 @@ and records its installed tools. [x64 base manifest](https://download.freebsd.or
 [ARM64 base manifest](https://download.freebsd.org/releases/arm64/aarch64/14.5-RELEASE/MANIFEST),
 [official FreeBSD CI guest images](https://www.freebsd.org/releases/14.5R/announce/).
 
-Both qualifiers boot the official BASIC-CI guests in full-system QEMU TCG
-with networking disabled. The ARM64 guest uses the pinned QEMU UEFI
-firmware. A read-only ISO carries each exact tarball and its cross-built test
+Both qualifiers boot the official BASIC-CI guests in QEMU with networking
+disabled. The x64 guest runs under KVM on the runner's CPU
+(`HIEWBIE_QEMU_ACCEL=kvm` with `/dev/kvm` passed into the builder container)
+and records the virtual-machine class. The ARM64 guest runs under full-system
+TCG and uses the pinned QEMU UEFI firmware. A read-only ISO carries each exact tarball and its cross-built test
 programs. The guest checks its kernel and userspace, the
 executable digest, and version/help. It runs the portable core and native
 persistence suites, the publication watch tests, and the editor's `file::`
@@ -365,9 +393,9 @@ remaining exact-artifact/minimum-runtime proof.
 | Both macOS architectures | macOS **15** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=15.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
 | Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. Both Windows targets link the C runtime statically (`.cargo/config.toml`), so the ZIP needs no Visual C++ redistributable; inspection rejects `vcruntime`, `msvcp` and related DLL imports. Qualify the inspected artifact with the 44-scenario `Windows1809Minimum` raw-ConPTY profile; current Windows runners separately exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
 | Windows ARM64 MSVC | Windows **11 25H2 / build 26200**; runtime evidence records its reported NT kernel version as **10.0** | Native ARM64 MSVC toolchain, matching SDK, full ConPTY replay, Windows Terminal smoke, imports, and minimum-runtime evidence. |
-| Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot. The [Jammy guest replay](evidence/linux-gnu-minimum.md) records package qualification for both architectures at one source revision. |
+| Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot. The [Jammy guest replay](evidence/linux-gnu-minimum.md) records package qualification for both architectures at one source revision. The release candidate boots the x64 guest under KVM and the ARM64 guest under TCG, and replays the ARM64 archive on an `ubuntu-22.04-arm` runner. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
-| Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5. Rust 1.100.1 for both CPUs. |
+| Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5: KVM for x64, TCG for ARM64. Rust 1.100.1 for both CPUs. |
 | Browser/WASM | **Google Chrome 120.0.6099.109 on Linux x64**; Rust 1.100.1 default Wasm feature set plus DOM keyboard and local File/Blob import/download | The same clean-checkout release-candidate ZIP is exercised in current Chrome and pinned Chrome for Testing 120. Other browser families and host environments are not release-qualified. Full release aggregation remains #98. |
 
 hiewbie supports only hosts that their vendor still supports. The dates below come
@@ -952,7 +980,12 @@ notices, license and lockfile.
   with their sizes, digests and modes, and must record this version, commit,
   target and runtime baseline. The evidence directory must hold
   `<triple>.json`, runtime-verified with a passing minimum-runtime result for
-  the same executable. The packager then regenerates the archive from the
+  the same executable whose class is at least the target's `minimum_class`.
+  A target with `hardware_replay` also needs `hardware-replay/<triple>.json`
+  from [`build/linux/hardware_replay.py`](../build/linux/hardware_replay.py):
+  a passing run of this archive and executable at this commit on the named
+  runner, at least as the named class, with the named floor versions and every
+  required check. The packager then regenerates the archive from the
   extracted executable, any helper its manifest row names, and that evidence
   and requires identical bytes, so every `verify-package` check applies,
   including notices and the binary header.
@@ -985,7 +1018,8 @@ green runs of the commit ──┬─ Rust ──> Windows executables ──> r
                            ├─ Web, RISC-V, FreeBSD: tested archives ──────────────────┤
                            └─ Fuzz, large files, restart durability: only required    ├─> verify-release
 sign and notarize macOS ──────> replay on macOS 15 ───────────────────────────────────┤
-build Linux x64 and ARM64 ────> replay in Ubuntu 22.04 guests ────────────────────────┘
+build Linux x64 and ARM64 ────> Ubuntu 22.04 guests: x64 KVM, ARM64 TCG ──────────────┤
+                                └─> ARM64 archive on an ubuntu-22.04-arm runner ──────┘
 ```
 
 [`build/release_candidate.py`](../build/release_candidate.py) selects the runs. It takes
@@ -993,6 +1027,10 @@ only completed `push` and `workflow_dispatch` runs of this repository at the exa
 commit. A job that was skipped, canceled or failed makes the run unusable; the one
 exception is the optional signing job of the Rust workflow. The existing archives are
 used as they are, so the candidate holds the bytes that were tested.
+The FreeBSD run boots its x64 guest under KVM. The Linux job boots its x64
+guest under KVM and its ARM64 guest under TCG, then replays the ARM64 archive
+on an `ubuntu-22.04-arm` runner and uploads `hardware-replay-<triple>`, which
+the assembler places in `evidence/hardware-replay/`.
 The workflow downloads the exact browser and RISC-V artifacts by name into
 their own directories. The assembler reads the qualified archives and evidence
 from those directories, including when a producer run has only one artifact.

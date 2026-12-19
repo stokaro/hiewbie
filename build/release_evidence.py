@@ -32,8 +32,26 @@ def build_evidence(out: Path, inputs: dict, capabilities: list[str]) -> dict:
     }
 
 
+# QEMU accelerator -> runtime class and description. KVM runs the guest on the
+# host CPU, so it is a virtual machine like the Hyper-V replay of Windows.
+ACCELERATORS = {
+    "tcg": ("emulated", "full-system TCG"),
+    "kvm": ("virtual-machine", "KVM on the host CPU"),
+}
+
+
+def accelerator(out: Path) -> tuple[str, str]:
+    """The runtime class and label of the accelerator the qualifier recorded."""
+    path = out / "accel.txt"
+    name = path.read_text().strip() if path.exists() else "tcg"
+    if name not in ACCELERATORS:
+        raise SystemExit(f"unknown QEMU accelerator {name!r}")
+    return ACCELERATORS[name]
+
+
 def runtime_evidence(out: Path, system: str, description: str) -> dict:
     evidence = json.loads((out / "inspected.json").read_text())
+    runtime_class, label = accelerator(out)
     logs = (out / "runtime.log").read_text(errors="replace")
     markers = re.findall(r"^HIEWBIE_RUNTIME_JSON=(.+)$", logs, flags=re.M)
     if len(markers) != 1:
@@ -47,12 +65,12 @@ def runtime_evidence(out: Path, system: str, description: str) -> dict:
         "identity": evidence["identity"],
         "baseline_id": evidence["inspection"]["baseline_id"],
         "environment": {
-            "class": "emulated",
+            "class": runtime_class,
             "system": system,
             "machine": result["machine"],
             "versions": result["versions"],
             "features": result["features"],
-            "description": f"{qemu}, {description}",
+            "description": f"{qemu}, {label}, {description}",
         },
         "checks": result["checks"],
         "verified_capabilities": result["verified_capabilities"],

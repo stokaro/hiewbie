@@ -42,9 +42,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [x86_64-unknown-freebsd, aarch64-unknown-freebsd]
+        include:
+          # The x64 runner exposes KVM, so the x64 guest runs on its CPU.
+          - target: x86_64-unknown-freebsd
+            accel: kvm
+          # GitHub's ARM64 runners have no KVM; the owner accepted emulation
+          # for this guest on 2026-12-19 until hardware exists.
+          - target: aarch64-unknown-freebsd
+            accel: tcg
     env:
       FREEBSD_TARGET: ${{ matrix.target }}
+      QEMU_ACCEL: ${{ matrix.accel }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,7 +79,12 @@ jobs:
           commit=$(git rev-parse HEAD)
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           set -o pipefail
-          container=$(docker create -i --platform linux/amd64 hiewbie-freebsd-builder \
+          devices=()
+          if [ "$QEMU_ACCEL" = kvm ]; then
+            devices=(--device /dev/kvm)
+          fi
+          container=$(docker create -i --platform linux/amd64 "${devices[@]}" \
+            --env "HIEWBIE_QEMU_ACCEL=$QEMU_ACCEL" hiewbie-freebsd-builder \
             bash -euo pipefail -c '
               mkdir /src
               tar -xf - -C /src

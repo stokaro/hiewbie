@@ -11,6 +11,7 @@ use crate::Result;
 use crate::inspection::{
     ArtifactIdentity, BaselineVerdict, InspectionReport, InspectionStatus, assess,
 };
+pub use crate::manifest::RuntimeClass;
 use crate::manifest::{HelperKind, Manifest, System, Target, version, version_exceeds};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -43,15 +44,6 @@ pub struct BuildEvidence {
     pub compiled_capabilities: Vec<String>,
     pub log_ref: String,
     pub passed: bool,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum RuntimeClass {
-    Native,
-    VirtualMachine,
-    Emulated,
-    Browser,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -210,6 +202,14 @@ pub fn validate(
             );
         }
         if runtime.minimum_runtime_tested {
+            if !environment.class.satisfies(target.runtime.minimum_class) {
+                return Err(format!(
+                    "minimum-runtime evidence ran {}, weaker than the selected {} class",
+                    environment.class.name(),
+                    target.runtime.minimum_class.name()
+                )
+                .into());
+            }
             for (component, selected) in &target.runtime.minimum_versions {
                 let actual = environment
                     .versions

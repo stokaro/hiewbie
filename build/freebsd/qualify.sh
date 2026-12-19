@@ -24,6 +24,13 @@ rustc --version --verbose > "$out/rustc.txt"
 clang-18 --version > "$out/linker.txt"
 ld.lld-18 --version > "$out/lld.txt"
 "$emulator" --version > "$out/qemu.txt"
+# KVM runs the x64 guest on the host CPU. run_guest.py refuses it for ARM64.
+accel=${HIEWBIE_QEMU_ACCEL:-tcg}
+if [[ $accel == kvm && ( $(uname -m) != x86_64 || ! -w /dev/kvm ) ]]; then
+    echo "KVM needs an x86_64 host with a writable /dev/kvm." >&2
+    exit 2
+fi
+printf '%s\n' "$accel" > "$out/accel.txt"
 
 mkdir "$work/guest"
 freebsd_inputs "$out" "$work"
