@@ -59,8 +59,8 @@ fn text_view() -> Ui<MemorySource> {
 }
 
 /// Renders the frame and returns the cells and the input caret.
-pub(super) fn draw(
-    app: &mut Ui<MemorySource>,
+pub(super) fn draw<S: ByteSource>(
+    app: &mut Ui<S>,
     width: u16,
     height: u16,
 ) -> (Buffer, Option<(u16, u16)>) {

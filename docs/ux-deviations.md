@@ -860,6 +860,10 @@ keeps quitting at that Esc, as everywhere else in the view
 ([#1010](https://github.com/stokaro/hiewbie/issues/1010),
 `fk53_escape_after_an_aborted_run_quits` in
 [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)).
+The difference is limited to the run: after an F7 Search or Shift+F7 repeat
+stopped with `Aborted by hacker`, HIEW 8.63 quits at the next Esc in the view
+without a question, as hiewbie does
+(`fk53_escape_after_an_aborted_search_quits_like_hiew`).
 
 ### FK-54
 
