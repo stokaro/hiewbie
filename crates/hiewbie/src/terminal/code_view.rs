@@ -742,15 +742,21 @@ fn instruction_spans(
             },
             |offset| base.apply(offset.get()),
         );
-        let address = display_address(
-            value,
-            if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {
-                '.'
-            } else {
-                '0'
-            },
-            (layout.wide_address && file_target.is_none()) || wide_display_address(value),
-        );
+        let wide = (layout.wide_address && file_target.is_none()) || wide_display_address(value);
+        let address = match u32::try_from(value) {
+            // HIEW 8.63 writes a mapped 32-bit target with nine digits after
+            // the dot, `.000401030`, like the nine digits of a raw target.
+            Ok(address) if mapped && !wide => format!(".{address:09X}"),
+            _ => display_address(
+                value,
+                if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {
+                    '.'
+                } else {
+                    '0'
+                },
+                wide,
+            ),
+        };
         spans.push(Span::styled(address, dos_style(colors.number)));
     } else if let Some((symbol, before, after)) = import.and_then(|symbol| {
         let open = operands.find('[')?;

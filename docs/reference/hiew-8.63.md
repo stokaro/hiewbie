@@ -1484,6 +1484,13 @@ x86 profiles. Page Down advanced by the visible rows, including grouped NOPs.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-decode.json)
 
+A generated PE32 image at 100×35 showed mapped branch targets with a dot and
+nine digits, the same nine digits as a raw target: `jmps .000401030` and
+`call .000401034`, with the mnemonic padded to 12 cells. A PE32+ target keeps
+its two eight-digit halves, `.00000001`40000031`. Hiewbie printed eight
+digits after the dot until
+`pe32_decode_writes_mapped_branch_targets_with_nine_digits_like_hiew`.
+
 In registered HIEW 8.63 on Windows x64, generated raw x86-32 rows at 80×25
 and 100×35 showed a default 15-byte opcode column. Ctrl+Left removed one
 byte of space and Ctrl+Right added one. The width wrapped between zero and

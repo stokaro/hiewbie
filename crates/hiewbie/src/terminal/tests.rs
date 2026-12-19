@@ -9793,6 +9793,54 @@ fn decode_opcode_column_wraps_and_restores_after_editing() {
 }
 
 #[test]
+fn pe32_decode_writes_mapped_branch_targets_with_nine_digits_like_hiew() {
+    // HIEW 8.63 writes `jmps .000401030` and `call .000401034` in a PE32
+    // image at 100×35: a dot and nine digits, like a raw target.
+    let mut image = vec![0; 0x400];
+    image[..2].copy_from_slice(b"MZ");
+    image[0x3c..0x40].copy_from_slice(&0x80_u32.to_le_bytes());
+    image[0x80..0x84].copy_from_slice(b"PE\0\0");
+    image[0x84..0x86].copy_from_slice(&0x14c_u16.to_le_bytes());
+    image[0x86..0x88].copy_from_slice(&1_u16.to_le_bytes());
+    image[0x94..0x96].copy_from_slice(&0xe0_u16.to_le_bytes());
+    let optional = 0x98;
+    image[optional..optional + 2].copy_from_slice(&0x10b_u16.to_le_bytes());
+    image[optional + 16..optional + 20].copy_from_slice(&0x1000_u32.to_le_bytes());
+    image[optional + 28..optional + 32].copy_from_slice(&0x40_0000_u32.to_le_bytes());
+    image[optional + 32..optional + 36].copy_from_slice(&0x1000_u32.to_le_bytes());
+    image[optional + 36..optional + 40].copy_from_slice(&0x200_u32.to_le_bytes());
+    image[optional + 56..optional + 60].copy_from_slice(&0x2000_u32.to_le_bytes());
+    image[optional + 60..optional + 64].copy_from_slice(&0x200_u32.to_le_bytes());
+    let section = optional + 0xe0;
+    image[section..section + 5].copy_from_slice(b".text");
+    image[section + 8..section + 12].copy_from_slice(&0x20_u32.to_le_bytes());
+    image[section + 12..section + 16].copy_from_slice(&0x1000_u32.to_le_bytes());
+    image[section + 16..section + 20].copy_from_slice(&0x200_u32.to_le_bytes());
+    image[section + 20..section + 24].copy_from_slice(&0x200_u32.to_le_bytes());
+    image[section + 36..section + 40].copy_from_slice(&0x6000_0020_u32.to_le_bytes());
+    // jmps .00401006; call .00401008; nop; nop; retn
+    image[0x200..0x209].copy_from_slice(&[0xeb, 0x04, 0xe8, 0x01, 0, 0, 0, 0x90, 0x90]);
+    image[0x208] = 0xc3;
+    let mut ui = ui(&image);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::Goto(FileOffset::new(0x200)));
+    ui.top = 0x200;
+    let output = screen(&mut ui, 100, 35);
+    let rows: Vec<&str> = output.lines().skip(1).take(2).collect();
+    assert!(rows[0].contains(".00401000: EB04"), "{}", rows[0]);
+    assert!(
+        rows[0].contains("jmps        .000401006 --↓1"),
+        "{}",
+        rows[0]
+    );
+    assert!(
+        rows[1].contains("call        .000401008 --↓2"),
+        "{}",
+        rows[1]
+    );
+}
+
+#[test]
 fn pe64_decode_matches_compact_and_wide_windows_instruction_cells() {
     let mut image = pe_fixture();
     let instructions = [
