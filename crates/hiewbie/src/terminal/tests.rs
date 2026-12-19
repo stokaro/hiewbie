@@ -9210,6 +9210,44 @@ fn decode_group_rows_match_observed_instruction_text() {
 }
 
 #[test]
+fn decode_follows_the_intel_sdm_where_hiew_8_63_differs() {
+    // X86-SDM-1 and X86-SDM-2: the owner kept the SDM decoding on 2026-12-19.
+    // HIEW shows `C5F890 #UD` for the first two and `[r8d]` for the third.
+    for (bits, input, expected) in [
+        (
+            "32",
+            &[0xc5, 0xf8, 0x90][..],
+            "00000000: C5F8909090909090               kmovw        k2,[eax][-06F6F6F70]",
+        ),
+        (
+            "64",
+            &[0xc5, 0xf8, 0x90],
+            "00000000: C5F8909090909090               kmovw        k2,[rax][-06F6F6F70]",
+        ),
+        (
+            "32",
+            &[0xc4, 0xc1, 0x7d, 0x58],
+            "00000000: C4C17D589090909090             vaddpd       ymm2,ymm0,[eax][-06F6F6F",
+        ),
+    ] {
+        let mut bytes = input.to_vec();
+        bytes.extend([0x90; 8]);
+        let mut ui = ui(&bytes);
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        ui.editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .unwrap();
+        ui.editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let output = screen(&mut ui, 80, 25);
+        let row: String = output.lines().nth(1).unwrap().chars().skip(2).collect();
+        assert_eq!(row.trim_end(), expected, "x86-{bits} {input:02X?}");
+        assert_unchanged(&mut ui, &bytes);
+    }
+}
+
+#[test]
 fn decode_raw_rows_match_windows_reference_screens() {
     let mut differences = Vec::new();
     for record in include_str!("../../../../tests/fixtures/x86-raw-rows-hiew-8.63.tsv").lines() {
