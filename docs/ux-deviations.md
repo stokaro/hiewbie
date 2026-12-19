@@ -853,6 +853,16 @@ page and selects its last row, Page Up the previous page and its first row,
 and the arrows scroll the page only when the selection leaves it. Hiewbie
 showed 7 rows and paged by 7 rows. The other histories keep 7 rows.
 
+### FK-56
+
+**Pending.** In Hex, mark a block over offsets 0 to 2 with keypad *, then
+hold Ctrl and Alt. HIEW 8.63 adds two rows to the panel after `FileLen`:
+`Block` with the first and last offset and `BlkLen` with the length in hex,
+decimal and Kb, and the frame grows from 8,9 62×10 to 7,9 62×12 at 80×25.
+Hiewbie keeps its own panel text ([FK-47](#fk-47)) and its 62×10 frame and
+shows nothing about the block. The proposal is to add a block row and a
+length row while a block is marked, so the frame takes HIEW's size.
+
 ### REF-01
 
 **Approved by the owner on 2026-12-18:** hiewbie keeps the Hex rows behind

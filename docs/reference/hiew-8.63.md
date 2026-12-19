@@ -3801,7 +3801,14 @@ hiewbie explained a refusal on the row above the footer. The
 [results](../evidence/hiew-8.63-windows-function-key-sweep.json) now come
 from a rerun on `e46a1ad0`, after #913, with eighteen states and the held
 pairs: 608 of 864 chords had the same effect at 80×25 and 606 at 100×35, and
-in 160 at each size hiewbie wrote a notice where HIEW changed nothing. In
+in 160 at each size hiewbie wrote a notice where HIEW changed nothing. The
+candidate side was repeated on `5bf9f907` after the FK follow-up changes,
+against the same reference results: 653 chords had the same effect at 80×25
+and 652 at 100×35, and hiewbie wrote a notice where HIEW changed nothing in
+196 at each size, now also for Ctrl+F11, Ctrl+F12 and Alt+F10 with one file
+([FK-01](../ux-deviations.md#fk-01)). With a marked block, HIEW's held Ctrl+Alt
+panel adds `Block` and `BlkLen` rows and grows to 7,9 62×12
+([FK-56](../ux-deviations.md#fk-56)). In
 every state HIEW treats held Ctrl+Shift as Ctrl and Alt+Shift as Alt, and
 held Ctrl+Alt shows its license panel. HIEW names toggles by the state they select: Text
 Ctrl+F6 reads `TabOff`, then `TabOn`, and Decode Alt+F9 reads `1byte`, then
