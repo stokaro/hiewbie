@@ -246,6 +246,13 @@ opens for any file, an executable included, until the user chooses `auto` or
 `none`. A named plugin that is not loaded makes F8 say so and open the built-in
 view. Without a plugin view F8 does what it does in HIEW 8.63.
 
+The native editor draws the pages as it draws built-in header lists, which
+is the convention for every format view ([EXT-01](../ux-deviations.md#ext-01)).
+A row is its offset and the plugin's text in HIEW's header list. The plugin
+keeps its columns and colors, a row that opens a page ends in `►`, and cut
+text is marked with arrows and scrolls. The summary is on the status row and
+the keys are on the key bar.
+
 The export is `hiewbie_page(length: i64, page: i32) -> i32`; the result is the
 length of the reply, read with `hiewbie_output`. Page 0 is the header. The
 instance stays while the pages are open, so that pages and field edits share

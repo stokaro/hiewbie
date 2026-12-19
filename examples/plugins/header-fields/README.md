@@ -62,9 +62,10 @@ region Europe and a 32-byte payload:
 
 1. Open `demo.hdf`, press F11, then F2, enter the path of `header-fields.hxe`
    and press Enter. The catalog row says *shows F8 pages*. Press Esc.
-2. Press F8. The header page lists the fields with their offsets, then the
-   rows *Flag bits* and *Checksum*. The keys line of a field row says
-   *Enter goes to the address*.
+2. Press F8. The header page opens in HIEW's magenta header list. It lists
+   the fields as `00000004: Version         1`, then the rows *Flag bits ►*
+   and *Checksum ►*, which open pages. The status row shows the summary,
+   *HDF1 header, version 1*. Enter on a field row goes to its bytes.
 3. Move to *Flag bits* and press Enter. The child page lists each bit. Esc
    returns to the header page, on the same row.
 4. Move to *Load address* and press F3. The form shows the field, its offset

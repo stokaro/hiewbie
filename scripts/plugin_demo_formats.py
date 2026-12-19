@@ -117,7 +117,7 @@ def header_fields(demo: Any) -> None:
     demo.press(F8, "F8: the plugin shows the header page of the file",
                visible="Load address    8000")
     demo.press(DOWN * 8, "Down: the Flag bits row opens a child page",
-               visible="Enter opens the page")
+               visible="Flag bits \u25ba")
     demo.press(ENTER, "Enter: the page of the flag bits", visible="Payload checksum")
     demo.press(ESC, "Esc: return to the header page", visible="Load address    8000")
     demo.press(UP * 5 + F3, "F3 on Load address: enter a new value",

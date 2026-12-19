@@ -905,6 +905,36 @@ covers the picker rows, the short Code title and the profile names in the CPU
 field. Since [HDR-04](#hdr-04) the row reads `<plugin>.<decoder>` with the
 extension's name on the right, and Help names the engine as an extension.
 
+## EXT-01
+
+**Approved by the owner on 2026-12-19** for item 7 of
+[#957](https://github.com/stokaro/hiewbie/issues/957). Load an HXE plugin
+with `contributes=format-view@1`, such as
+[`header-fields`](../examples/plugins/header-fields/README.md), and press F8
+on a file it claims. HIEW 8.63 has no format views from extensions. Hiewbie
+drew the pages in its 74-column Extensions window, with the summary and a
+line of key hints as prose in the last two rows. Decision: extension format
+views look and behave like the built-in ones. This is the standard for every
+format-view extension:
+
+- The pages take HIEW's header list, the component of the F3 lists and of
+  [HDR-01](#hdr-01): magenta, 72 columns, no title, screen rows minus 8,
+  lower-centered, the selected row white on black.
+- A row is its offset as `00000000: ` and the plugin's own text, with the
+  plugin's columns and colors (in colors readable on magenta). A row without
+  an offset is indented by the same ten cells. A row that opens a child page
+  ends in `►`.
+- No row is cut without a sign. Text past the right edge ends in `→`, text
+  scrolled past the left edge starts with `←`, and Left and Right scroll.
+- The summary, the plugin's message or an error is on the status row; F3
+  Edit and F8 are on the key bar, and no row explains the keys.
+- Up, Down, PgUp, PgDn, Home, End, Enter, Esc, the mouse, F3 forms and
+  reviews, and resizing work as before.
+
+The [extension tests](../crates/hiewbie/src/terminal/extensions_tests.rs)
+keep the cells and colors at 80×25 and 100×35, the status row, a click, the
+child page, the F3 review and the cut marks.
+
 ## MAP-01
 
 **Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=address-map@1`, such as

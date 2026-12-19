@@ -4550,9 +4550,10 @@ fn a_format_view_opens_its_pages_and_reviews_field_edits() {
     }
     assert!(!header.contains("3Mark"), "{header}");
 
-    // Enter on a child page row opens it; Escape returns to the row.
+    // Enter on a child page row, marked with an arrow, opens it; Escape
+    // returns to the row.
     select_row(&mut ui, "Flag bits");
-    assert!(screen(&mut ui, 80, 25).contains("Enter opens the page"));
+    assert!(screen(&mut ui, 80, 25).contains("Flag bits \u{25ba}"));
     key(&mut ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
     let flags = screen(&mut ui, 80, 25);
@@ -4739,4 +4740,114 @@ fn a_format_view_applies_by_the_rules_of_address_maps() {
     absent.dispatch(Command::SetMode(ViewMode::Hex));
     key(&mut absent, KeyCode::F(8));
     assert!(own_page(&absent) && !absent.run_pending_extension());
+}
+
+/// The text of `width` cells from (x, y).
+fn cells_text(cells: &ratatui::buffer::Buffer, x: u16, y: u16, width: u16) -> String {
+    (x..x + width).map(|x| cells[(x, y)].symbol()).collect()
+}
+
+#[test]
+fn format_view_pages_take_hiews_header_list_at_80x25_and_100x35() {
+    let mut ui = with_header_fields(&hdf1());
+    key(&mut ui, KeyCode::F(8));
+    assert!(ui.run_pending_extension());
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let x = 4 + (width - 80) / 2;
+        // Ten rows: a 14-row surface, lower-centered as HIEW's F3 list.
+        let top = (height - 14).div_ceil(2) + 1;
+        let cells = screen_cells(&mut ui, width, height);
+        let row = |text: &str| format!("\u{2551} {text:<68} \u{2551}");
+        assert_eq!(
+            cells_text(&cells, x, top, 72),
+            format!("\u{2554}{}\u{2557}", "\u{2550}".repeat(70)),
+            "{width}x{height}"
+        );
+        for (index, text) in [
+            (0, "00000000: Magic           HDF1"),
+            (1, "00000004: Version         1"),
+            (7, "0000001E: Checksum        02D1 correct"),
+            (8, "          Flag bits \u{25ba}"),
+        ] {
+            assert_eq!(cells_text(&cells, x, top + 1 + index, 72), row(text));
+        }
+        assert_eq!(cells_text(&cells, x, top + 11, 2), "\u{255a}\u{2550}");
+        // The frame and rows take the colors of HIEW's list; the first row
+        // is selected.
+        let colors = |cx: u16, cy: u16| (cells[(cx, cy)].fg, cells[(cx, cy)].bg);
+        assert_eq!(colors(x, top), (Color::Black, Color::Magenta));
+        assert_eq!(colors(x + 2, top + 1), (Color::White, Color::Black));
+        assert_eq!(colors(x + 2, top + 2), (Color::White, Color::Magenta));
+        // The summary is on the status row, the keys on the bar, and no row
+        // explains the keys.
+        assert_eq!(
+            cells_text(&cells, 1, height - 2, 22),
+            "HDF1 header, version 1"
+        );
+        assert_eq!(colors(1, height - 2), (Color::Yellow, Color::Blue));
+        let text = screen(&mut ui, width, height);
+        let bar = text.lines().last().unwrap();
+        assert!(bar.contains("3Edit") && bar.contains("8Header"), "{bar}");
+        for hint in ["Enter goes", "Esc returns", "F3 Edit", "Extensions"] {
+            assert!(!text.contains(hint), "{hint}: {text}");
+        }
+    }
+
+    // A click selects the row under the pointer, as in the other lists.
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+    let top = (25u16 - 14).div_ceil(2) + 1;
+    screen(&mut ui, 80, 25);
+    for kind in [Down(Left), Up(Left)] {
+        ui.mouse_at(
+            MouseEvent {
+                kind,
+                column: 20,
+                row: top + 1 + 5,
+                modifiers: KeyModifiers::NONE,
+            },
+            std::time::Instant::now(),
+        );
+    }
+    assert_eq!(screen_row(&ui), "Region          Europe");
+    // Errors and results of edits replace the summary on the status row.
+    select_row(&mut ui, "Version");
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "100");
+    key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("Version takes at most FF in 1 byte"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn format_view_rows_mark_cut_text_instead_of_hiding_it() {
+    use ratatui::text::{Line, Span};
+    let text = |line: &Line<'_>| -> String {
+        line.spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect()
+    };
+    let long = format!("{}{}", "a".repeat(40), "b".repeat(30));
+    let line = Line::from(vec![Span::raw("00000000: "), Span::raw(long.clone())]);
+    // Cut on the right: the last cell is an arrow.
+    let fitted = super::super::extensions::fit_list_line(line.clone(), 58, false, false);
+    assert_eq!(
+        text(&fitted),
+        format!("00000000: {}{}\u{2192}", "a".repeat(40), "b".repeat(17))
+    );
+    // Scrolled: the first cell is an arrow too.
+    let fitted = super::super::extensions::fit_list_line(line, 58, true, false);
+    assert!(text(&fitted).starts_with("00000000: \u{2190}a"));
+    // A short row keeps its text and gains the page arrow.
+    let short = Line::from(vec![Span::raw("          "), Span::raw("Flag bits")]);
+    let fitted = super::super::extensions::fit_list_line(short, 58, false, true);
+    assert_eq!(text(&fitted), "          Flag bits \u{25ba}");
+    // An empty row scrolled past its text still shows that it was cut.
+    let empty = Line::from(vec![Span::raw("          ")]);
+    let fitted = super::super::extensions::fit_list_line(empty, 58, true, false);
+    assert_eq!(text(&fitted), "          \u{2190}");
 }

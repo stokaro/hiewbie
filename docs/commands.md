@@ -2838,7 +2838,11 @@ workflow.
 A loaded extension with `contributes=format-view@1` gives F8 its own pages by
 the same rule: for a file that no built-in format claims and that matches the
 plugin's signature, or for any file after `analysis.set-format-view` names the
-plugin. Enter on a row that opens a page shows the child page, and Esc returns
+plugin. The pages take HIEW's header list, as the F3 lists do
+([EXT-01](ux-deviations.md#ext-01)): each row is its offset and the plugin's
+text, a row that opens a page ends in `►`, and text cut at either edge ends
+in an arrow; Left and Right scroll it. The summary or an error is on the
+status row. Enter on a row that opens a page shows the child page, and Esc returns
 to the page before it. F3 on a field row asks for a new value; the plugin
 proposes the bytes, which go through the usual review and become one undo
 step. Without such a plugin F8 is unchanged. The

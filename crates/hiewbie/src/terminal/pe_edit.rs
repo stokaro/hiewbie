@@ -1400,36 +1400,61 @@ pub(super) fn field_row(field: &HeaderFieldView<'_>) -> String {
 
 const FIELD_VALUE_CELLS: usize = 21;
 
+/// Where [`render_field_list`] drew its rows: the cells after the frame's
+/// left margin, the first row shown, and the close button.
+pub(in crate::terminal) struct FieldListLayout {
+    pub(in crate::terminal) rows: Rect,
+    pub(in crate::terminal) first: usize,
+    pub(in crate::terminal) close: Rect,
+}
+
+/// The cells of a row of [`render_field_list`] in `area`: 68 when the list
+/// fits, fewer on a narrower screen.
+pub(in crate::terminal) fn field_list_columns(area: Rect) -> u16 {
+    LIST_WIDTH.min(area.width).saturating_sub(8)
+}
+
 /// HIEW's magenta field list, as the PE and ELF F3 editors draw it, for
-/// hiewbie's Fields page (UX register HDR-01). `row` returns the text of a
-/// row by its index.
-pub(super) fn render_field_list(
+/// hiewbie's Fields page (UX register HDR-01) and the pages of extension
+/// format views (EXT-01). `row` returns a row by its index.
+pub(in crate::terminal) fn render_field_list(
     frame: &mut Frame<'_>,
     area: Rect,
     count: usize,
     selected: usize,
-    row: impl Fn(usize) -> Option<String>,
-) {
+    row: impl Fn(usize) -> Option<Line<'static>>,
+) -> FieldListLayout {
     let height = u16::try_from(count)
         .unwrap_or(u16::MAX)
         .saturating_add(4)
         .min(area.height.saturating_sub(4));
-    let body = dimmed_dialog_layout(frame, area, LIST_WIDTH, height, "", LIST).content;
+    let surface = dimmed_dialog_layout(frame, area, LIST_WIDTH, height, "", LIST);
+    let body = surface.content;
     let visible = usize::from(body.height);
-    if visible == 0 || body.width < 3 {
-        return;
+    let top = selected.saturating_sub(visible.saturating_sub(1));
+    let rows = Rect::new(
+        body.x.saturating_add(1),
+        body.y,
+        body.width.saturating_sub(2),
+        body.height,
+    );
+    if visible > 0 && rows.width > 0 {
+        for (line, index) in (top..count).take(visible).enumerate() {
+            let style = if index == selected {
+                FOCUSED_ROW
+            } else {
+                LIST_ROW
+            };
+            frame.render_widget(
+                Paragraph::new(row(index).unwrap_or_default()).style(style),
+                Rect::new(rows.x, rows.y + line as u16, rows.width, 1),
+            );
+        }
     }
-    let top = selected.saturating_sub(visible - 1);
-    for (line, index) in (top..count).take(visible).enumerate() {
-        let style = if index == selected {
-            FOCUSED_ROW
-        } else {
-            LIST_ROW
-        };
-        frame.render_widget(
-            Paragraph::new(row(index).unwrap_or_default()).style(style),
-            Rect::new(body.x + 1, body.y + line as u16, body.width - 2, 1),
-        );
+    FieldListLayout {
+        rows,
+        first: top,
+        close: surface.close,
     }
 }
 

@@ -176,6 +176,7 @@ use super::{
 
 #[path = "pe_edit.rs"]
 mod pe_edit;
+pub(super) use pe_edit::{field_list_columns, render_field_list};
 
 const PROFILES: [Option<DecodeMode>; 8] = [
     None,
@@ -4055,7 +4056,7 @@ impl<S: ByteSource> Ui<S> {
         {
             let row = |row| {
                 let field = image.header_field(dialog.field_index(row)?)?;
-                Some(pe_edit::field_row(&field))
+                Some(Line::raw(pe_edit::field_row(&field)))
             };
             pe_edit::render_field_list(
                 frame,
