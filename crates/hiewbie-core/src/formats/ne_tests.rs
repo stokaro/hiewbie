@@ -1566,3 +1566,188 @@ fn ne_chain_work_budget_applies_before_retaining_any_partial_sources() {
     );
     assert!(image.va_to_file(address(1, 0)).is_ok());
 }
+
+/// The tolerant reading of an NE that strict parsing refuses (HDR-05). The
+/// fixture's DOS header is made to fail its checks too (no pages), so strict
+/// parsing fails with the NE parser's message.
+fn inspected(mut bytes: Vec<u8>) -> HeaderInspection {
+    put16(&mut bytes, 4, 0);
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = match inspect(&mut document, None) {
+        Err(error) => error.to_string(),
+        other => panic!("{:?}", other.map(|image| image.map(|image| image.format))),
+    };
+    let mut image = inspect_header(&mut document, &problem).unwrap().unwrap();
+    assert_eq!(image.format, BinaryFormat::Ne);
+    assert!(image.fields.is_empty() && image.regions.is_empty() && image.entry.is_none());
+    assert!(image.ne.is_none() && image.dos_stub.is_some());
+    let inspection = *image.inspection.take().unwrap();
+    assert_eq!(inspection.problem, problem);
+    inspection
+}
+
+fn state<'a>(inspection: &'a HeaderInspection, name: &str) -> &'a FieldState {
+    &inspection.field(name).unwrap().state
+}
+
+#[test]
+fn an_ne_segment_past_the_end_keeps_the_header_table_and_entry() {
+    let mut bytes = ne();
+    // The data segment's 10h bytes at 300h now run 10h past the file.
+    put16(&mut bytes, SEGMENTS + 8 + 2, 0x110);
+    let inspection = inspected(bytes);
+    assert!(
+        inspection.problem.contains("truncated or out-of-range"),
+        "{}",
+        inspection.problem
+    );
+    assert_eq!(
+        *state(&inspection, "Segment[1].Length"),
+        FieldState::Invalid("the segment ends past the end of the file")
+    );
+    assert_eq!(inspection.valid("DOS.e_lfanew"), Some(HEADER as u64));
+    assert_eq!(inspection.valid("NE.SegmentCount"), Some(4));
+    assert_eq!(inspection.valid("NE.TargetOS"), Some(2));
+    assert_eq!(inspection.valid("NE.SectorShift"), Some(4));
+    assert_eq!(inspection.valid("Segment[0].Sector"), Some(0x20));
+    assert_eq!(inspection.valid("Segment[3].Flags"), Some(9));
+    assert_eq!(
+        inspection.field("Segment[0].Sector").unwrap().range.offset,
+        offset(SEGMENTS)
+    );
+    assert_eq!(inspection.entry, Some(offset(ENTRY)));
+    assert_eq!(inspection.entry_problem, None);
+}
+
+#[test]
+fn ne_values_that_fail_their_checks_are_invalid() {
+    let invalid = |change: &dyn Fn(&mut Vec<u8>), name: &str, reason: &'static str| {
+        let mut bytes = ne();
+        change(&mut bytes);
+        let inspection = inspected(bytes);
+        assert_eq!(
+            *state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}"
+        );
+        inspection
+    };
+    let shift = invalid(
+        &|bytes| put16(bytes, HEADER + 0x32, 49),
+        "NE.SectorShift",
+        "overflows a file offset",
+    );
+    assert_eq!(
+        shift.entry_problem,
+        Some("The segment that holds the entry is not stored or not valid")
+    );
+    let table = invalid(
+        &|bytes| put16(bytes, HEADER + 0x22, 0x20),
+        "NE.SegmentTableOffset",
+        "starts inside the header",
+    );
+    assert!(table.field("Segment[0].Sector").is_none());
+    let count = invalid(
+        &|bytes| put16(bytes, HEADER + 0x1c, 0x70),
+        "NE.SegmentCount",
+        "the segment table ends past the end of the file",
+    );
+    // Descriptor 112 starts at 43Ch, past the end of the file.
+    assert_eq!(
+        *state(&count, "Segment[111].Sector"),
+        FieldState::Unavailable
+    );
+    // The declared table now covers the code segment's data.
+    assert_eq!(
+        *state(&count, "Segment[0].Sector"),
+        FieldState::Invalid("the segment starts inside the header or segment table")
+    );
+    assert_eq!(count.entry, None);
+    let inside = invalid(
+        &|bytes| put16(bytes, SEGMENTS, 0x0c),
+        "Segment[0].Sector",
+        "the segment starts inside the header or segment table",
+    );
+    assert_eq!(
+        inside.entry_problem,
+        Some("The segment that holds the entry is not stored or not valid")
+    );
+    let overlap = invalid(
+        &|bytes| put16(bytes, SEGMENTS + 8, 0x21),
+        "Segment[1].Sector",
+        "the segment overlaps the one before it in the file",
+    );
+    assert_eq!(overlap.entry, Some(offset(ENTRY)));
+    // The code segment now runs to the end of the file and holds both
+    // later segments, the last one past the end of its neighbor.
+    let nested = invalid(
+        &|bytes| put16(bytes, SEGMENTS + 2, 0x200),
+        "Segment[3].Sector",
+        "the segment overlaps the one before it in the file",
+    );
+    assert_eq!(
+        *state(&nested, "Segment[1].Sector"),
+        FieldState::Invalid("the segment overlaps the one before it in the file")
+    );
+    assert_eq!(nested.entry, Some(offset(ENTRY)));
+    // An iterated stream past the end is unsupported data, not a failure.
+    let iterated = invalid(
+        &|bytes| {
+            put16(bytes, SEGMENTS + 24 + 2, 0x200);
+            put16(bytes, SEGMENTS + 8 + 2, 0x110);
+        },
+        "Segment[1].Length",
+        "the segment ends past the end of the file",
+    );
+    assert_eq!(iterated.valid("Segment[3].Length"), Some(0x200));
+}
+
+#[test]
+fn an_ne_entry_without_stored_code_names_its_problem() {
+    // The overlap keeps strict parsing refusing the image.
+    for (cs, ip, problem) in [
+        (1, 0x20, "The entry is past the stored bytes of its segment"),
+        (9, 0, "CS names no segment that the table stores"),
+        (3, 0, "The segment that holds the entry has no file data"),
+        (
+            4,
+            0,
+            "An entry in an iterated segment needs the checked image",
+        ),
+        (0, 0, "The image declares no entry point"),
+    ] {
+        let mut bytes = ne();
+        put16(&mut bytes, SEGMENTS + 8, 0x21);
+        put16(&mut bytes, HEADER + 0x16, cs);
+        put16(&mut bytes, HEADER + 0x14, ip);
+        let inspection = inspected(bytes);
+        assert_eq!(inspection.entry_problem, Some(problem), "{cs}:{ip}");
+        assert_eq!(inspection.entry, None);
+    }
+}
+
+#[test]
+fn a_truncated_ne_header_marks_missing_bytes() {
+    let mut bytes = ne();
+    bytes.truncate(HEADER + 0x1d);
+    let inspection = inspected(bytes);
+    let count = inspection.field("NE.SegmentCount").unwrap();
+    assert_eq!(
+        (count.state.clone(), count.hex()),
+        (FieldState::Incomplete, "??04".to_owned())
+    );
+    assert_eq!(
+        *state(&inspection, "NE.SegmentTableOffset"),
+        FieldState::Unavailable
+    );
+    assert_eq!(
+        *state(&inspection, "NE.ExpectedVersion"),
+        FieldState::Unavailable
+    );
+    assert_eq!(inspection.valid("NE.InitialCS"), Some(1));
+    assert!(inspection.field("Segment[0].Sector").is_none());
+    assert_eq!(
+        inspection.entry_problem,
+        Some("CS names no segment that the table stores")
+    );
+}

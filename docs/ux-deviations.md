@@ -2020,22 +2020,41 @@ missing and red when one fails its check. F2 GoOvr needs valid page words,
 F4 Image a valid header size and F5 Entry an entry that those words place in
 the file. F3 Edit opens HIEW's DOS header list as in
 [FK-19](#fk-19) when the file stores the whole 28-byte header; a fix saved
-there is checked again. An MZ whose `e_lfanew` names a stored NE, LE or LX
+there is checked again. An MZ whose `e_lfanew` names a stored LE or LX
 header keeps the generic window until #1037 reads those formats.
 
+In the NE window, the summary keeps HIEW's rows over the stored header;
+a word past the end of the file is `??`, and a sector shift that overflows a
+file offset, a segment table inside the header or past the end of the file
+and a segment count over the limit are red. F6 SegTbl lists every stored
+descriptor with its area in the file, which is `?` when a word it needs is
+missing and red dashes when the shift or a word fails its check. A sector
+inside the header or segment table, a segment that overlaps an earlier one
+and a plain segment that ends past the end of the file are red, as in strict
+parsing; an iterated stream past the end is unsupported data there, so it
+stays in the window's colors. F2 Flags needs valid flags, F4 GoHdr goes to
+the signature, F5 Entry needs CS:IP inside the stored data of a plain
+segment, and F6 SegTbl and Ctrl+F2 SegRaw need a stored descriptor. F3
+Edit, F7 ModRef, F9 Export and F10 SelfLd need the checked image and stay
+gray. SegTbl rows map nothing, so Enter stays, and F8 OldHdr opens the
+stored DOS header. As for PE, the NE window appears only when the DOS header
+also fails its checks; an NE behind a valid DOS stub follows in #1037.
+
 Strict parsing still decides addresses, Decode and every edit; the tolerant
-reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ and
-thin Mach-O are done; universal Mach-O, NE, LE/LX and NetWare follow under
-#1037. The
+reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ,
+thin Mach-O and NE are done; universal Mach-O, LE/LX and NetWare follow
+under #1037. The
 [TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs), the
 [PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
 the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs),
-the [Mach-O window tests](../crates/hiewbie/src/terminal/macho_inspection_tests.rs)
-and the [MZ window tests](../crates/hiewbie/src/terminal/mz_inspection_tests.rs)
+the [Mach-O window tests](../crates/hiewbie/src/terminal/macho_inspection_tests.rs),
+the [MZ window tests](../crates/hiewbie/src/terminal/mz_inspection_tests.rs)
+and the [NE window tests](../crates/hiewbie/src/terminal/ne_inspection_tests.rs)
 keep the cells, colors, status row and gray keys at 80×25 and 100×35 for a
 truncated header, a section table past the end, a value out of range and a
-pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tests.rs)
-and the PE, ELF, MZ and Mach-O cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
+pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tests.rs),
+the PE, ELF, MZ and Mach-O cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
+and the NE cases in [`formats/ne_tests.rs`](../crates/hiewbie-core/src/formats/ne_tests.rs)
 check each field state and offset rule.
 
 ## x86 Decode against the Intel SDM

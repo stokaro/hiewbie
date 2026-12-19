@@ -2060,12 +2060,23 @@ pub(super) fn render_header_columns_with_widths<const N: usize>(
     left_width: u16,
     right_width: u16,
 ) {
+    let rows = rows.map(|row| row.map(|(label, value)| (label, value, false)));
+    render_marked_header_columns(frame, body, rows, left_width, right_width);
+}
+
+/// Header columns whose marked values fail their checks and show in red
+/// (UX register HDR-05).
+pub(super) fn render_marked_header_columns<const N: usize>(
+    frame: &mut Frame<'_>,
+    body: Rect,
+    rows: [[(&str, String, bool); 2]; N],
+    left_width: u16,
+    right_width: u16,
+) {
     if body.width >= left_width + right_width + 5 {
-        for (row, [(left, lhs), (right, rhs)]) in
-            rows.into_iter().take(usize::from(body.height)).enumerate()
-        {
+        for (row, [left, right]) in rows.into_iter().take(usize::from(body.height)).enumerate() {
             let y = body.y + row as u16;
-            render_header_column(frame, Rect::new(body.x + 1, y, left_width, 1), left, &lhs);
+            render_header_column(frame, Rect::new(body.x + 1, y, left_width, 1), left);
             frame.render_widget(
                 Paragraph::new("│").style(PANEL),
                 Rect::new(body.x + left_width + 2, y, 1, 1),
@@ -2074,11 +2085,10 @@ pub(super) fn render_header_columns_with_widths<const N: usize>(
                 frame,
                 Rect::new(body.x + left_width + 4, y, right_width, 1),
                 right,
-                &rhs,
             );
         }
     } else {
-        for (row, (label, value)) in rows
+        for (row, column) in rows
             .into_iter()
             .flatten()
             .take(usize::from(body.height))
@@ -2087,22 +2097,30 @@ pub(super) fn render_header_columns_with_widths<const N: usize>(
             render_header_column(
                 frame,
                 Rect::new(body.x, body.y + row as u16, body.width, 1),
-                label,
-                &value,
+                column,
             );
         }
     }
 }
 
-fn render_header_column(frame: &mut Frame<'_>, area: Rect, label: &str, value: &str) {
+fn render_header_column(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    (label, value, invalid): (&str, String, bool),
+) {
     let value_width = (value.len() as u16).min(area.width);
     let label_width = area.width.saturating_sub(value_width + 1);
     frame.render_widget(
         Paragraph::new(label).style(PANEL),
         Rect::new(area.x, area.y, label_width, 1),
     );
+    let style = if invalid {
+        PANEL.fg(super::header_cells::INVALID)
+    } else {
+        PANEL
+    };
     frame.render_widget(
-        Paragraph::new(value).right_aligned().style(PANEL),
+        Paragraph::new(value).right_aligned().style(style),
         Rect::new(area.right() - value_width, area.y, value_width, 1),
     );
 }
