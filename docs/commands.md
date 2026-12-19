@@ -2285,25 +2285,26 @@ not.
 
 HIEW's other alerts on opening a damaged file follow the same rule, in
 HIEW's order, under HIEW's measured conditions
-([HDR-09](ux-deviations.md#hdr-09) to [HDR-22](ux-deviations.md#hdr-22)):
+([HDR-09](ux-deviations.md#hdr-09) to [HDR-23](ux-deviations.md#hdr-23)):
 `Unknow header magic` for a PE optional header magic other than 10Bh and
 20Bh; `Import: Invalid data` under the progress window `Preparing
-import...`, `Read error` and `Read errors: N` under `Preparing
-resource...`, and `Tls: Read error`, for a PE table that maps to no stored
-byte; `??? Extra level`, also under `Preparing resource...`, for a resource
-tree deeper than three levels; `Invalid shentsize` for an ELF section header
-entry size other than 0 and the class's; `Symbol section N load failed`,
-after `SymTbl: not enough memory` or `StrTbl: not enough memory`, for an ELF
-symbol or string table that cannot load; `Segment table: Read error` for an NE segment table past the end of
-the file; `LoadCommands not enough memory` and `LC index N out sizeofcmds`
-for a thin Mach-O; and `FatArch: not enough memory` for a universal file
-whose member table is too large. Each key closes one alert. After the last
-one the status row gives the strict parser's message, else the parser's
-message about the first table an alert names. Enter on a member of a
-universal table shows `Offset out file` when the member starts less than
-80h bytes before the end of the file, `Macho magic X is not support` when
-it has no Mach-O magic, and the load command alerts; a key closes the alert
-and the member is read as before ([MACHO-04](ux-deviations.md#macho-04) to
+import...`, `Read error` and `Read errors: N` under `Preparing resource...`,
+and `Tls: Read error`, for a PE table that maps to no stored byte; `???
+Extra level`, also under `Preparing resource...`, for a resource tree deeper
+than three levels; `Invalid phentsize` and `Invalid shentsize` for an ELF
+program or section header entry size other than 0 and the class's; `Symbol
+section N load failed`, after `SymTbl: not enough memory` or `StrTbl: not
+enough memory`, for an ELF symbol or string table that cannot load; `Segment
+table: Read error` for an NE segment table past the end of the file;
+`LoadCommands not enough memory` and `LC index N out sizeofcmds` for a thin
+Mach-O; and `FatArch: not enough memory` for a universal file whose member
+table is too large. Each key closes one alert. After the last one the status
+row gives the strict parser's message, else the parser's message about the
+first table an alert names. Enter on a member of a universal table shows
+`Offset out file` when the member starts less than 80h bytes before the end
+of the file, `Macho magic X is not support` when it has no Mach-O magic, and
+the load command alerts; a key closes the alert and the member is read as
+before ([MACHO-04](ux-deviations.md#macho-04) to
 [MACHO-07](ux-deviations.md#macho-07)).
 
 A file that starts with `\x7FELF` but whose ELF header fails its checks keeps
