@@ -10942,20 +10942,25 @@ def netware_navigation(binary: Path, directory: Path, *, record: bool) -> list[l
 def legacy_header_edits(binary: Path, directory: Path, fixtures: Path) -> None:
     from terminal_screen import TerminalScreen
 
+    # F3 opens HIEW's header list (#957); the rows are those of HIEW 8.63.
     cases = (
-        ("root.exe", "DOS.e_ip", 10, 0x14, 2, 4, 8),
-        ("overlay.exe", "DOS.Overlay[1].e_ip", 10, 0x154, 2, 0, 4),
-        ("module.nlm", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
-        ("module.lan", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
-        ("module.dsk", "NetWare.EntryCodeOffset", 19, 0x6E, 4, 4, 8),
+        ("root.exe", "IP", 10, 0x14, 2, 4, 8),
+        ("overlay.exe", "IP", 10, 0x154, 2, 0, 4),
+        ("module.nlm", "Start", 18, 0x6E, 4, 4, 8),
+        ("module.lan", "Start", 18, 0x6E, 4, 4, 8),
+        ("module.dsk", "Start", 18, 0x6E, 4, 4, 8),
     )
 
     def hex_body(lines: tuple[str, ...]) -> tuple[str, ...]:
         # Edit mode switches mapped NetWare rows to physical address labels.
-        return tuple(re.sub(r"^.[ .][0-9A-F]{8}:", "", line) for line in lines[1:-1])
+        # The status row above the function bar carries the staging message.
+        return tuple(re.sub(r"^.[ .][0-9A-F]{8}:", "", line) for line in lines[1:-2])
+
+    def list_row(offset: int, label: str, size: int, value: int) -> str:
+        return f"{offset:08X}: {label:<37}{value:0{size * 2}X}/{value}"
 
     for width, height in ((80, 25), (100, 35)):
-        for name, field, row, offset, size, before, after in cases:
+        for name, label, row, offset, size, before, after in cases:
             path = directory / f"{width}x{height}" / name
             path.parent.mkdir(parents=True, exist_ok=True)
             original = (fixtures / name).read_bytes()
@@ -10986,54 +10991,44 @@ def legacy_header_edits(binary: Path, directory: Path, fixtures: Path) -> None:
                 session.send(F8, "Open the legacy executable summary")
                 if name == "overlay.exe":
                     session.send(b"\x1b[24~", "Select the second DOS header")
-                session.send(F3, "Open the numeric field list")
-                session.send(DOWN * row, "Select the independently known numeric field")
+                session.send(F3, "Open the header list")
+                session.send(DOWN * row, "Select the independently known field")
                 initial_fields = frame()
-                if f"{field} = {before:X}" not in "\n".join(initial_fields):
+                if list_row(offset, label, size, before) not in "\n".join(initial_fields):
                     session.fail("the selected field has an unexpected initial value")
 
-                digits = f"{after:0{size * 2}X}".encode()
-                preview = f"Review {before:X} -> {after:X}"
-                for cancel in (True, False):
-                    session.send(b"\r", "Open the selected field")
-                    if "Header field edit" not in "\n".join(frame()):
-                        session.fail("the selected field has no edit prompt")
-                    session.send(digits + b"\r", "Review the proposed value")
-                    if preview not in "\n".join(frame()):
-                        session.fail("the review has unexpected before or after values")
-                    session.expect_file(original, mtime_ns=mtime)
-                    if cancel:
-                        session.send(ESC, "Cancel before staging")
-                        if frame() != initial_fields:
-                            session.fail("canceling the preview changed the field list")
-                    else:
-                        session.send(b"\r", "Stage the reviewed field")
-
-                staged_fields = frame()
-                if (
-                    f"{field} = {after:X}" not in "\n".join(staged_fields)
-                    or "EDITMODE" not in staged_fields[0]
-                ):
-                    session.fail("confirming the preview did not start a pending transaction")
+                digits = f"{after:X}".encode()
+                session.send(digits, "Open the value editor with a digit")
+                if label not in "\n".join(frame()):
+                    session.fail("the selected field has no value editor")
+                session.send(ESC, "Cancel the value")
+                if frame() != initial_fields:
+                    session.fail("canceling the value changed the list")
+                session.send(digits + b"\r", "Enter the new value in the list")
+                if list_row(offset, label, size, after) not in "\n".join(frame()):
+                    session.fail("the list does not show the entered value")
                 session.expect_file(original, mtime_ns=mtime)
-                session.send(ESC, "Return to the edited Hex document")
+                session.send(F9, "Stage the list as one edit")
                 edited_frame = frame()
                 if "EDITMODE" not in edited_frame[0] or "00000002│" not in edited_frame[0]:
-                    session.fail("leaving the field list lost the edit transaction or selected byte")
+                    session.fail("Update did not start a pending transaction on the selected byte")
+                if "header staged | F9 saves | Esc discards" not in edited_frame[-2]:
+                    session.fail("Update did not report the staged header")
                 if name.startswith("module.") and (
                     not any(re.match(r"^.\.00000000:", line) for line in original_frame[1:-1])
                     or not any(re.match(r"^. 00000100:", line) for line in edited_frame[1:-1])
                 ):
                     session.fail("the NetWare view did not switch from mapped to physical addresses in edit")
+                session.expect_file(original, mtime_ns=mtime)
                 session.send(b"\x1a", "Undo the one staged edit")
                 undone_frame = frame()
                 if hex_body(undone_frame) != hex_body(original_frame):
                     session.fail("undo did not restore the original Hex viewport bytes")
                 session.send(b"\x19", "Redo the one staged edit")
-                if frame()[1:-1] != edited_frame[1:-1]:
+                if frame()[1:-2] != edited_frame[1:-2]:
                     session.fail("redo did not restore the edited Hex viewport")
                 session.expect_file(original, mtime_ns=mtime)
-                session.send(F9, "Persist the single reviewed field", commit_path=path)
+                session.send(F9, "Persist the single staged field", commit_path=path)
                 session.expect_file(changed)
                 clean_frame = frame()
                 if "EDITMODE" in clean_frame[0] or "00000002│" not in clean_frame[0]:
@@ -11043,7 +11038,7 @@ def legacy_header_edits(binary: Path, directory: Path, fixtures: Path) -> None:
                 session.send(F10, "Exit the saved document", expect_exit=True)
                 session.finish()
                 session.expect_file(changed)
-            print(f"PASS: {name} at {width}x{height} preview/cancel, undo/redo, and exact saved field")
+            print(f"PASS: {name} at {width}x{height} list cancel, undo/redo, and exact saved field")
 
 
 def legacy_header_help(binary: Path, directory: Path, fixtures: Path) -> None:

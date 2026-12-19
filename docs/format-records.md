@@ -552,15 +552,18 @@ records expose exact source spans. The root image retains the segmented
 address and relocation mapping. The [paired nested-overlay replay](evidence/hiew-8.63-windows-dos-mz.json)
 matched the DOS dialog cells in 30 Windows frames at 80×25 and 100×35.
 The native macOS replay verified the same navigation and C-n Prev.
-F3 Edit now opens only the selected root or overlay header's numeric fields.
-Each target retains its exact two-byte span, expected value, byte order, and
+F3 Edit opens HIEW's DOS header list for the selected root or overlay
+header, and F9 Update stages its words. F3 in the H field list opens the
+reviewed prompt of one numeric field. Each target retains its exact two-byte span, expected value, byte order, and
 document generation. The first Enter previews a fixed-width hexadecimal value;
 the second stages one ordinary overwrite. Escape, invalid values, read-only
 mode, stale rows, and forged targets preserve every byte and the navigation
 history. Successful edits refresh Image, Entry, and GoOvr targets. An edit that
 invalidates the signature retains raw access, and Undo restores structured
 inspection. The [licensed HIEW comparison](evidence/hiew-8.63-windows-header-editing.json)
-records the root and overlay F3/F9 workflow at 80×25 and 100×35.
+records the root and overlay F3/F9 workflow at 80×25 and 100×35, and the
+[header list evidence](evidence/hiew-8.63-windows-header-lists.json) the
+list cells.
 
 ### Headerless DOS COM
 
@@ -1035,8 +1038,10 @@ The [generated fixtures](../tests/fixtures/netware_images.rs) and
 these tables, mutations and navigation. The [native replay](evidence/native-netware.cast)
 covers the basic navigation and byte save.
 
-F3 Edit filters the field list to checked NetWare numeric fields. Fixed-header
-and present optional-version fields use their exact one-, two-, four-, or
+F3 Edit opens HIEW's NetWare header list of the 23 fixed fields, and F9
+Update stages it. F3 in the H field list opens the reviewed prompt of one
+checked NetWare numeric field. Fixed-header and present optional-version
+fields use their exact one-, two-, four-, or
 eight-byte backing and little-endian order. Preview and confirmation stage one
 ordinary overwrite, refresh the summary and procedure targets, and remain
 reversible with Undo and Redo. Absent or clipped optional metadata is not

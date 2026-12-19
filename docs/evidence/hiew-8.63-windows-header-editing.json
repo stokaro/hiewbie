@@ -44,7 +44,8 @@
     "transaction": "The target binds field index, exact file span, width, byte order, expected value, and document generation. Width, read-only state, current parser row, current bytes, and generation are validated before mutation. Undo and Redo operate on the single overwrite; save and reopen preserve all unrelated bytes.",
     "refresh": "A valid edit refreshes the parsed image and the selected field list. DOS image, entry, overlay, and root/overlay selection and NetWare entry and optional-version summary are recomputed. An edit that invalidates the format leaves raw bytes available, and Undo restores structured inspection.",
     "sizes": "Terminal cell regressions verify enabled F3 controls, selected field text, prompt visibility, and cancellation at 80x25 and 100x35 for DOS and NetWare.",
-    "differences": "Hiewbie adds an explicit preview and refuses stale, forged, out-of-width, and read-only writes. It does not repair checksums, apply loader fixups, or rebuild the executable."
+    "differences": "Hiewbie adds an explicit preview and refuses stale, forged, out-of-width, and read-only writes. It does not repair checksums, apply loader fixups, or rebuild the executable.",
+    "since_957": "Since #957, F3 in the DOS and NetWare windows opens HIEW's header list (hiew-8.63-windows-header-lists.json), and F9 Update stages it as one edit. The reviewed prompt above is F3 in the H field list, for every parsed numeric field, optional NetWare fields included."
   },
   "candidate_revalidation": {
     "date": "2026-12-08",

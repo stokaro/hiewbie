@@ -6,7 +6,7 @@
 //! undoable overwrite, so F9 in the view saves it and Escape there discards it.
 
 use hiewbie_core::formats::pe_edit::{
-    self as core_edit, FieldValues, PeField, PeFieldKind, PeReview, SectionTable,
+    self as core_edit, Choice, FieldValues, PeField, PeFieldKind, PeReview, SectionTable,
 };
 use hiewbie_core::formats::{BinaryFormat, Executable, HeaderFieldValue, HeaderFieldView};
 use hiewbie_core::{ByteSource, Error};
@@ -385,7 +385,9 @@ impl FieldList {
                     quiet: false,
                 }
             }
-            PeFieldKind::Machine | PeFieldKind::Subsystem => Editor::Picker { field, selected: 0 },
+            PeFieldKind::Machine | PeFieldKind::Subsystem | PeFieldKind::Choice(_) => {
+                Editor::Picker { field, selected: 0 }
+            }
             PeFieldKind::Name => {
                 let mut input = Field::new(name_chars(self.values.bytes(field).unwrap_or(&[])));
                 input.replace_on_next_input();
@@ -637,6 +639,14 @@ impl FieldList {
             ),
             PeFieldKind::Machine => format!("{value:04X}/{}", known_name(&MACHINES, value)),
             PeFieldKind::Subsystem => format!("{value:04X}/{}", known_name(&SUBSYSTEMS, value)),
+            PeFieldKind::Choice(_) => {
+                let name = known_name(picker_names(field.kind), value);
+                if field.width == 1 {
+                    format!("{value:02X}/{name}")
+                } else {
+                    format!("{value:04X}/{name}")
+                }
+            }
             _ => match field.width {
                 1 => format!("{value:02X}/{value}"),
                 2 => format!("{value:04X}/{value}"),
@@ -675,8 +685,15 @@ impl FieldList {
             if index == self.selected {
                 selected_y = y;
             }
+            // HIEW 8.63 keeps the last cell of the row blank, so a long
+            // name stops a cell early.
+            let text: String = self
+                .row_text(*field)
+                .chars()
+                .take(usize::from(body.width.saturating_sub(3)))
+                .collect();
             frame.render_widget(
-                Paragraph::new(self.row_text(*field)).style(style),
+                Paragraph::new(text).style(style),
                 Rect::new(body.x + 1, y, body.width - 2, 1),
             );
         }
@@ -711,15 +728,25 @@ impl FieldList {
     }
 }
 
-/// The Machine and Subsystem list: the legacy name list frame with a dimmed
-/// shadow and rows of one width.
+/// A name list of a header list row: the legacy name list frame with a
+/// dimmed shadow and rows of one width. HIEW 8.63 draws the frame 20 cells
+/// wide, or four cells wider than the longest name.
 fn render_picker(
     frame: &mut Frame<'_>,
     area: Rect,
     names: &[(u16, &'static str)],
     selected: usize,
 ) {
-    let surface = popup(area, 24, area.height.saturating_sub(4));
+    let longest = names
+        .iter()
+        .map(|(_, name)| name.chars().count())
+        .max()
+        .unwrap_or(0);
+    let width = u16::try_from(longest.saturating_add(4))
+        .unwrap_or(u16::MAX)
+        .max(20);
+    // The surface keeps two cells on each side for the inset frame.
+    let surface = popup(area, width.saturating_add(4), area.height.saturating_sub(4));
     let body = dimmed_dialog_at(frame, area, surface, "", HEADER).content;
     let visible = usize::from(body.height);
     let first = selected.saturating_sub(visible.saturating_sub(1));
@@ -815,12 +842,63 @@ fn known_name(names: &[(u16, &str)], value: u64) -> String {
 }
 
 fn picker_names(kind: PeFieldKind) -> &'static [(u16, &'static str)] {
-    if kind == PeFieldKind::Subsystem {
-        &SUBSYSTEMS
-    } else {
-        &MACHINES
+    match kind {
+        PeFieldKind::Subsystem => &SUBSYSTEMS,
+        PeFieldKind::Choice(choice) => match choice {
+            Choice::ElfClass => &ELF_CLASSES,
+            Choice::ElfData => &ELF_ENCODINGS,
+            Choice::ElfType => &ELF_TYPES,
+            Choice::ElfMachine => &ELF_MACHINES,
+            Choice::LinearCpu => &LINEAR_CPUS,
+            Choice::LinearOs | Choice::NeOs => &OS_TYPES,
+            Choice::NetwareType => &NETWARE_TYPES,
+        },
+        _ => &MACHINES,
     }
 }
+
+// The name lists of the ELF, NE, LE, LX and NetWare header lists of HIEW
+// 8.63, in its order.
+const ELF_CLASSES: [(u16, &str); 3] = [(0, "Invalid"), (1, "32-bit"), (2, "64-bit")];
+const ELF_ENCODINGS: [(u16, &str); 3] = [(0, "Invalid"), (1, "Little endian"), (2, "Big endian")];
+const ELF_TYPES: [(u16, &str); 5] = [
+    (0, "None"),
+    (1, "Relocatable"),
+    (2, "Executable"),
+    (3, "Shared object"),
+    (4, "Core"),
+];
+const ELF_MACHINES: [(u16, &str); 4] = [(0, "None"), (3, "Intel 386"), (40, "ARM"), (62, "x86-64")];
+const LINEAR_CPUS: [(u16, &str); 9] = [
+    (0x01, "80286"),
+    (0x02, "80386"),
+    (0x03, "80486"),
+    (0x04, "Pentium"),
+    (0x20, "i860"),
+    (0x21, "i860xp"),
+    (0x40, "MIPS-I"),
+    (0x41, "MIPS-II"),
+    (0x42, "MIPS-III"),
+];
+const OS_TYPES: [(u16, &str); 4] = [
+    (1, "OS/2"),
+    (2, "Windows"),
+    (3, "MS-DOS 4.x"),
+    (4, "Windows386"),
+];
+const NETWARE_TYPES: [(u16, &str); 11] = [
+    (0, "Generic NLM"),
+    (1, "LAN driver"),
+    (2, "Disk driver"),
+    (3, "Name space support"),
+    (4, "Utility"),
+    (5, "Mirrored server link"),
+    (6, "OS NLM"),
+    (7, "Page high OS NLM"),
+    (8, "Host adapter module"),
+    (9, "Custom device module"),
+    (10, "OS reserved"),
+];
 
 /// Apply a bits editor key; false for a key that the editor ignores.
 fn bits_key(
@@ -1374,6 +1452,19 @@ pub(super) fn render_overlay(
     }
 }
 
+/// The header that a header list stages, for the status line.
+fn header_name(format: BinaryFormat) -> &'static str {
+    match format {
+        BinaryFormat::Elf32 | BinaryFormat::Elf64 => "ELF header",
+        BinaryFormat::MachO32 | BinaryFormat::MachO64 => "Mach-O header",
+        BinaryFormat::Ne => "NE header",
+        BinaryFormat::Le => "LE header",
+        BinaryFormat::Lx => "LX header",
+        BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk => "NetWare header",
+        _ => "PE header",
+    }
+}
+
 /// How the analysis key handler continues after a PE editor saw a key.
 pub(super) enum Flow {
     /// The page handles the key.
@@ -1409,12 +1500,28 @@ impl<S: ByteSource> Ui<S> {
         let raw = dialog.page == AnalysisPage::Overview
             && self.editor.executable().is_none()
             && self.editor.raw_dos_header().is_some();
-        if dialog.page == AnalysisPage::DosStubHeader || raw {
+        // A DOS program's MZ window lists the header of the selected image
+        // or overlay.
+        let program = (dialog.page == AnalysisPage::Overview)
+            .then(|| self.editor.executable())
+            .flatten()
+            .filter(|image| image.format == BinaryFormat::Mz && image.dos.is_some())
+            .map(|image| {
+                let overlays = image.dos_overlays();
+                dialog
+                    .selected
+                    .checked_sub(1)
+                    .and_then(|index| overlays.get(index))
+                    .map_or(image.slice.offset, |overlay| overlay.range.offset)
+            });
+        if dialog.page == AnalysisPage::DosStubHeader || raw || program.is_some() {
             if action != Action::Edit {
                 return;
             }
             let start = if raw {
                 Some(FileOffset::new(0))
+            } else if program.is_some() {
+                program
             } else {
                 self.editor
                     .executable()
@@ -1434,6 +1541,27 @@ impl<S: ByteSource> Ui<S> {
                     self.file_access = FileAccess::Write;
                 }
                 Err(error) => self.notice(error.to_string()),
+            }
+            return;
+        }
+        let listed = self
+            .editor
+            .executable()
+            .is_some_and(|image| !matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64));
+        if dialog.page == AnalysisPage::Overview && listed {
+            // The ELF, Mach-O, NE, LE, LX and NetWare windows open their
+            // header list.
+            if action == Action::Edit {
+                match self.editor.format_header_values() {
+                    Ok((fields, values)) => {
+                        let base = fields.first().map_or(0, |field| field.offset.get());
+                        dialog.pe_edit = Some(PeEdit::Header(Box::new(FieldList::new(
+                            fields, values, base,
+                        ))));
+                        self.file_access = FileAccess::Write;
+                    }
+                    Err(error) => self.notice(error.to_string()),
+                }
             }
             return;
         }
@@ -1558,7 +1686,9 @@ impl<S: ByteSource> Ui<S> {
         let what = if matches!(dialog.pe_edit, Some(PeEdit::Dos(_))) {
             "DOS header"
         } else {
-            "PE header"
+            self.editor
+                .executable()
+                .map_or("PE header", |image| header_name(image.format))
         };
         match dialog.pe_edit.as_mut() {
             None => Flow::Pass,

@@ -48,7 +48,9 @@ in missing memory.
   those positions distinct. F2 reaches the overlay at 140. F6 and F10 follow
   the new signature and selected header. F11/F12 browse contiguous headers
   without moving the document. [F3 editing](hiew-8.63-windows-header-editing.json)
-  covers the root and overlay, cancel, one revision, Undo/Redo and exact save.
+  covers the root and overlay, cancel, one revision, Undo/Redo and exact save;
+  since #957 F3 opens [HIEW's list](hiew-8.63-windows-header-lists.json) and
+  the reviewed prompt is F3 in the H field list.
   Runtime segments and applying relocations are outside data inspection.
 - **[NE](hiew-8.63-windows-ne-headers.json).** The summary, F2 flags,
   F6 segments, F7 module references, F8 DOS stub and F9 sorted and filtered
@@ -61,7 +63,8 @@ in missing memory.
   their source records without inventing runtime addresses. F10 SelfLd opens
   for ASCII A0. Reload, Start and Exit follow checked callbacks. Numeric A0,
   unsupported versions, unresolved slots and ambiguous chains gain no callback.
-  Structured NE header and segment editing remain unavailable.
+  F3 opens HIEW's NE header list ([#957](hiew-8.63-windows-header-lists.json));
+  structured segment editing remains unavailable.
 - **[LE and LX](hiew-8.63-windows-linear-headers.json).** The summary,
   flags, object list, imports, OldHdr/NewHdr and export list have paired
   evidence. R follows the record even when Enter cannot follow the target.

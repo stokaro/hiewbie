@@ -1561,9 +1561,12 @@ cover files that HIEW does not open as ELF.
 
 **Approved by the owner on 2026-12-18.** Open an ELF file whose machine is
 not Intel 386, x86-64 or ARM, such as AArch64, and press F8. HIEW 8.63
-refuses the file with `Machine 00B7 is not support`; the file keeps ELF
-addressing and F8 opens nothing. Hiewbie parses the file and draws the same
-header window. The Machine row names the machine in the style of HIEW's
+shows `Machine 00B7 is not support` before the first screen. After a key
+dismisses it, the file keeps ELF addressing, F8 opens the ELF window with
+Machine `(183)` and F3 lists Machine as `00B7/(183)`
+([list evidence](evidence/hiew-8.63-windows-header-lists.json); the first
+capture pressed F8 while the message was open and recorded no window).
+Hiewbie shows no message and draws the same header window. The Machine row names the machine in the style of HIEW's
 names: `SPARC`, `MIPS`, `PowerPC`, `PowerPC64`, `S/390`, `SPARC V9`,
 `IA-64`, `AArch64`, `RISC-V` and `LoongArch`. Other values appear in decimal
 in parentheses, as HIEW shows an unknown type. Hiewbie keeps the window and
@@ -1577,6 +1580,23 @@ either class and press F8. HIEW 8.63 reads the file as MZ and shows the DOS
 header fields. Hiewbie parses it as ELF. Decision: the ELF header window
 with `Big endian` in Data encoding and the values read in the file's byte
 order. See `elf_header_opens_machines_and_byte_orders_that_hiew_does_not`.
+
+## Header lists
+
+Captured on 2026-12-19 for [#957](https://github.com/stokaro/hiewbie/issues/957)
+at 80×25 and 100×35. F3 in the ELF, Mach-O, NE, LE, LX, NetWare and DOS
+windows opens HIEW's header list, the engine of the PE list, with HIEW's
+rows, name lists and editors
+([evidence](evidence/hiew-8.63-windows-header-lists.json)). The differences
+follow decisions recorded elsewhere: F9 Update stages the list as one edit
+([H21-12](#h21-12), [H21-20](#h21-20)), and a read-only document keeps F3
+gray, where HIEW also wrote a file with the Windows ReadOnly attribute. A
+big-endian ELF or Mach-O header, which HIEW does not open ([ELF-02](#elf-02)),
+lists the same rows with the values in the file's byte order. Hiewbie's
+reviewed field prompt moved from F3 in the window to F3 in the H field list
+([HDR-01](#hdr-01)), which also lists the optional NetWare fields that HIEW's
+list leaves out. The list tests keep the cells:
+[header_list_tests.rs](../crates/hiewbie/src/terminal/header_list_tests.rs).
 
 ## Header windows that HIEW lacks
 

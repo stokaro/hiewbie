@@ -551,7 +551,6 @@ enum AnalysisAction {
     StorePeResource,
     SortLegacyExports(legacy_exports::Sort),
     FilterLegacyExports,
-    EditHeader,
     EditField,
     /// Edit the fields of the selected ELF program or section header.
     EditTableRow,
@@ -573,11 +572,6 @@ enum AnalysisAction {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FieldScope {
-    DosRoot,
-    DosOverlay(usize),
-    Netware,
-    ElfHeader,
-    MachOHeader,
     ElfProgram(usize),
     ElfSection(usize),
 }
@@ -607,6 +601,10 @@ fn uses_field_list(image: &Executable) -> bool {
         || te_header::is_te(image)
         || portable_header::is_elf(image)
         || portable_header::is_macho(image)
+        || image.dos.is_some()
+        || image.ne.is_some()
+        || linear_header::is_linear(image)
+        || image.netware.is_some()
 }
 
 /// HIEW 8.63 TE header keys. Hiewbie's own pages move to Alt and the free F9.
@@ -875,9 +873,10 @@ fn field_bindings(read_only: bool) -> [Binding<AnalysisAction>; 2] {
     ]
 }
 
+/// F3 opens HIEW 8.63's header list of the window's format.
 fn edit_header_binding(read_only: bool) -> Binding<AnalysisAction> {
-    Binding::new(3, "Edit", AnalysisAction::EditHeader)
-        .documented("Select a checked header field to edit")
+    Binding::new(3, "Edit", AnalysisAction::PeEdit(pe_edit::Action::Edit))
+        .documented("Edit the header fields in a list")
         .disabled_if(read_only, "The document is open read-only")
 }
 
@@ -1100,12 +1099,12 @@ fn header_jump(
     }
 }
 
-fn ne_bindings(ne: NeHeader) -> [Binding<AnalysisAction>; 11] {
+fn ne_bindings(ne: NeHeader, read_only: bool) -> [Binding<AnalysisAction>; 11] {
     [
         ANALYSIS_HELP,
         Binding::new(2, "Flags", AnalysisAction::Page(AnalysisPage::NeFlags))
             .documented("Inspect the recorded NE flags"),
-        unavailable(3, "Edit", "Structured NE header editing is unavailable"),
+        edit_header_binding(read_only),
         header_jump(
             4,
             "GoHdr",
@@ -1333,22 +1332,13 @@ const RAW_MZ_NOTES: [&str; 3] = [
 const NO_NEWER_HEADER: &str = "No newer executable header is recognized";
 
 /// What F3 Edit does in a DOS header window.
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum DosEdit {
-    /// The checked field page of a DOS program.
-    Fields,
-    /// HIEW 8.63's DOS header list, for the stub of a PE image and the MZ
-    /// window on a file without an executable header.
-    List,
-    /// The stub of an NE, LE or LX image, whose HIEW editor was not measured.
-    Unavailable,
-}
-
+/// The MZ window keys. F3 opens HIEW 8.63's DOS header list in every MZ
+/// window: a DOS program and its overlays, an OldHdr stub and a file without
+/// an executable header.
 fn dos_bindings(
     dos: DosTargets,
     image: FileOffset,
     panel: DosPanel,
-    edit: DosEdit,
     selected: usize,
     overlay_count: usize,
     read_only: bool,
@@ -1363,15 +1353,9 @@ fn dos_bindings(
             "Moved to DOS overlay bytes",
             "No file-backed DOS overlay",
         ),
-        match edit {
-            DosEdit::Fields => edit_header_binding(read_only),
-            DosEdit::List => Binding::new(3, "Edit", AnalysisAction::PeEdit(pe_edit::Action::Edit))
-                .documented("Edit the DOS header words")
-                .disabled_if(read_only, "The document is open read-only"),
-            DosEdit::Unavailable => {
-                unavailable(3, "Edit", "Nested DOS stub editing is unavailable")
-            }
-        },
+        Binding::new(3, "Edit", AnalysisAction::PeEdit(pe_edit::Action::Edit))
+            .documented("Edit the DOS header words")
+            .disabled_if(read_only, "The document is open read-only"),
         header_jump(
             4,
             "Image",
@@ -1436,13 +1420,13 @@ fn dos_bindings(
     ]
 }
 
-fn linear_summary_bindings(image: &Executable) -> [Binding<AnalysisAction>; 10] {
+fn linear_summary_bindings(image: &Executable, read_only: bool) -> [Binding<AnalysisAction>; 10] {
     use AnalysisAction::Page;
     use AnalysisPage::{DosStubHeader, LinearExports, LinearFlags, LinearImports, LinearObjects};
     [
         ANALYSIS_HELP,
         Binding::new(2, "Flags", Page(LinearFlags)).documented("Inspect linear module flags"),
-        unavailable(3, "Edit", "Structured linear header editing is unavailable"),
+        edit_header_binding(read_only),
         header_jump(
             4,
             "GoHdr",
@@ -1735,13 +1719,6 @@ impl AnalysisDialog {
 impl FieldScope {
     fn matches(self, name: &str) -> bool {
         match self {
-            Self::DosRoot => name
-                .strip_prefix("DOS.")
-                .is_some_and(|suffix| !suffix.starts_with("Overlay[")),
-            Self::DosOverlay(index) => name.starts_with(&format!("DOS.Overlay[{}].", index + 1)),
-            Self::Netware => name.starts_with("NetWare."),
-            Self::ElfHeader => name.starts_with("ELF."),
-            Self::MachOHeader => name.starts_with("MachO."),
             Self::ElfProgram(index) => name.starts_with(&format!("Program[{index}].")),
             Self::ElfSection(index) => name.starts_with(&format!("Section[{index}].")),
         }
@@ -2152,22 +2129,21 @@ impl<S: ByteSource> Ui<S> {
         }
         let image = self.page_image(page)?;
         let read_only = self.editor.is_read_only();
+        // A header list or the PE section editor over a header window.
+        if let Some(edit) = &dialog.pe_edit
+            && let Some(bindings) = edit.overlay_bindings()
+        {
+            return Some(use_bindings(bindings, Bar::TwelveSlots, edit.help_topic()));
+        }
         // HIEW's MZ window on a file without an executable header (FK-19).
         // `page_image` gives the raw reading to the Overview page only.
         if image.is_raw_dos_header() {
-            // F3 draws HIEW's DOS header list over the window.
-            if let Some(edit) = &dialog.pe_edit
-                && let Some(bindings) = edit.overlay_bindings()
-            {
-                return Some(use_bindings(bindings, Bar::TwelveSlots, edit.help_topic()));
-            }
             return image.dos_stub.map(|stub| {
                 use_bindings(
                     &dos_bindings(
                         DosTargets::stub(image, stub),
                         image.slice.offset,
                         DosPanel::Raw,
-                        DosEdit::List,
                         0,
                         0,
                         read_only,
@@ -2296,23 +2272,12 @@ impl<S: ByteSource> Ui<S> {
             ));
         }
         if page == AnalysisPage::DosStubHeader {
-            if let Some(edit) = &dialog.pe_edit
-                && let Some(bindings) = edit.overlay_bindings()
-            {
-                return Some(use_bindings(bindings, Bar::TwelveSlots, edit.help_topic()));
-            }
-            let edit = if pe_header::is_pe(image) {
-                DosEdit::List
-            } else {
-                DosEdit::Unavailable
-            };
             return image.dos_stub.map(|stub| {
                 use_bindings(
                     &dos_bindings(
                         DosTargets::stub(image, stub),
                         image.slice.offset,
                         DosPanel::Stub,
-                        edit,
                         0,
                         0,
                         self.editor.is_read_only(),
@@ -2323,11 +2288,6 @@ impl<S: ByteSource> Ui<S> {
             });
         }
         if pe_header::is_pe(image) {
-            if let Some(edit) = &dialog.pe_edit
-                && let Some(bindings) = edit.overlay_bindings()
-            {
-                return Some(use_bindings(bindings, Bar::TwelveSlots, edit.help_topic()));
-            }
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
                     &pe_summary_bindings(image, read_only),
@@ -2404,7 +2364,7 @@ impl<S: ByteSource> Ui<S> {
         if linear_header::is_linear(image) {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
-                    &linear_summary_bindings(image),
+                    &linear_summary_bindings(image, read_only),
                     Bar::TwelveSlots,
                     HelpTopic::LinearHeader,
                 )),
@@ -2434,7 +2394,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(ne) = image.ne {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
-                    &ne_bindings(ne),
+                    &ne_bindings(ne, read_only),
                     Bar::TwelveSlots,
                     HelpTopic::NeHeader,
                 )),
@@ -2507,7 +2467,6 @@ impl<S: ByteSource> Ui<S> {
                     DosTargets::checked(dos),
                     offset,
                     DosPanel::Root,
-                    DosEdit::Fields,
                     selected,
                     overlays.len(),
                     self.editor.is_read_only(),
@@ -2776,37 +2735,6 @@ impl<S: ByteSource> Ui<S> {
             }
             AnalysisAction::DosOverlay(index) => {
                 dialog.selected = index;
-            }
-            AnalysisAction::EditHeader => {
-                let scope = self.editor.executable().and_then(|image| {
-                    if image.netware.is_some() {
-                        Some(FieldScope::Netware)
-                    } else if image.dos.is_some() {
-                        Some(if dialog.selected == 0 {
-                            FieldScope::DosRoot
-                        } else {
-                            FieldScope::DosOverlay(dialog.selected - 1)
-                        })
-                    } else {
-                        None
-                    }
-                });
-                let scope = scope.or_else(|| {
-                    let image = self.editor.executable()?;
-                    if portable_header::is_elf(image) {
-                        Some(FieldScope::ElfHeader)
-                    } else if portable_header::is_macho(image) {
-                        Some(FieldScope::MachOHeader)
-                    } else {
-                        None
-                    }
-                });
-                if let Some(scope) = scope {
-                    dialog.show_field_page(Some(scope), true, self.editor.executable());
-                    if self.analysis_count(dialog) == 0 {
-                        self.notice("No editable numeric fields are available in this header");
-                    }
-                }
             }
             AnalysisAction::Page(page) => {
                 if self.cooperative_analysis
@@ -3560,16 +3488,7 @@ impl<S: ByteSource> Ui<S> {
                 dialog.show_page(AnalysisPage::Fields, self.editor.executable());
             }
             KeyCode::F(8) if dialog.page != AnalysisPage::Profiles => {
-                let selected = match dialog.field_scope {
-                    Some(FieldScope::DosOverlay(index)) => index + 1,
-                    _ => 0,
-                };
                 dialog.show_page(AnalysisPage::Overview, self.editor.executable());
-                dialog.selected = selected.min(
-                    self.editor
-                        .executable()
-                        .map_or(0, |image| image.dos_overlays().len()),
-                );
             }
             KeyCode::F(5) if dialog.page != AnalysisPage::Profiles => {
                 close = self.goto_executable_entry();
@@ -4083,6 +4002,15 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         self.render_image_dialog(frame, area, dialog);
+        // F3 header lists and the PE editors draw over their window.
+        if dialog.pe_edit.is_some()
+            && let Some(image) = self
+                .editor
+                .executable()
+                .or_else(|| self.editor.raw_dos_header())
+        {
+            pe_edit::render_overlay(frame, area, image, dialog);
+        }
         super::mouse::ListFrame::default()
     }
 
@@ -4246,10 +4174,7 @@ impl<S: ByteSource> Ui<S> {
         {
             pe_header::render_summary(frame, area, image, dialog.timestamp_utc);
             match dialog.page {
-                AnalysisPage::Overview => {
-                    pe_edit::render_overlay(frame, area, image, dialog);
-                    return;
-                }
+                AnalysisPage::Overview => return,
                 AnalysisPage::PeResourceStrings => {
                     pe_header::render_resource_strings(frame, area, image, dialog);
                     return;
@@ -4272,7 +4197,6 @@ impl<S: ByteSource> Ui<S> {
                             (edit.table.len(), &text as &dyn Fn(usize) -> Option<String>)
                         }),
                     );
-                    pe_edit::render_overlay(frame, area, image, dialog);
                     return;
                 }
                 _ => {}
@@ -4371,7 +4295,6 @@ impl<S: ByteSource> Ui<S> {
             && let Some(stub) = image.dos_stub
         {
             super::dos_header::render_raw(frame, area, image, stub);
-            pe_edit::render_overlay(frame, area, image, dialog);
             return;
         }
         if let Some(image) = self.editor.executable() {
@@ -4379,8 +4302,6 @@ impl<S: ByteSource> Ui<S> {
                 && let Some(stub) = image.dos_stub
             {
                 super::dos_header::render_stub(frame, area, image, stub);
-                // OldHdr F3 draws HIEW's DOS header list over the panel.
-                pe_edit::render_overlay(frame, area, image, dialog);
                 return;
             }
             let dos = (dialog.page == AnalysisPage::Overview)

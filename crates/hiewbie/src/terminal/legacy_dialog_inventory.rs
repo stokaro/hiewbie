@@ -36,6 +36,21 @@ fn observe_nested(
     }
 }
 
+/// F3 draws HIEW 8.63's header list over the window; Escape closes it.
+fn observe_list(
+    output: &mut String,
+    app: &mut Ui<MemorySource>,
+    page: AnalysisPage,
+    context: &str,
+) {
+    key(app, KeyCode::F(3));
+    assert_page(app, page);
+    let frame = observe(output, app, context, "H21", 1);
+    assert!(frame.contains("9Update"), "{frame}");
+    key(app, KeyCode::Esc);
+    assert_page(app, page);
+}
+
 fn dos_overlays(output: &mut String) {
     let image = dos::nested_overlays(false);
     let mut app = ui(&image);
@@ -69,10 +84,19 @@ fn dos_overlays(output: &mut String) {
     key(&mut app, KeyCode::F(11));
     assert_eq!(screen(&mut app, 100, 30), root);
 
-    key(&mut app, KeyCode::F(3));
+    observe_list(output, &mut app, AnalysisPage::Overview, "DOS header list");
+    key(&mut app, KeyCode::F(12));
+    observe_list(
+        output,
+        &mut app,
+        AnalysisPage::Overview,
+        "DOS header list of the first overlay",
+    );
+    key(&mut app, KeyCode::F(11));
+    key(&mut app, KeyCode::Char('h'));
     assert_page(&app, AnalysisPage::Fields);
-    observe(output, &mut app, "DOS editable header field list", "H21", 1);
-    key(&mut app, KeyCode::Enter);
+    observe(output, &mut app, "DOS header field list", "H21", 1);
+    key(&mut app, KeyCode::F(3));
     assert!(
         matches!(&app.dialog, Some(Dialog::Input(input)) if matches!(input.kind, PromptKind::HeaderField))
     );
@@ -105,9 +129,16 @@ fn ne_headers(output: &mut String) {
             (7, AnalysisPage::NeModules, "NE module references"),
         ],
     );
+    observe_list(output, &mut app, AnalysisPage::Overview, "NE header list");
     key(&mut app, KeyCode::F(8));
     assert_page(&app, AnalysisPage::DosStubHeader);
     observe(output, &mut app, "NE DOS stub header", "H21", 1);
+    observe_list(
+        output,
+        &mut app,
+        AnalysisPage::DosStubHeader,
+        "NE DOS stub header list",
+    );
     key(&mut app, KeyCode::F(8));
     assert_page(&app, AnalysisPage::Overview);
 
@@ -185,6 +216,12 @@ fn linear_headers(output: &mut String) {
                 (9, AnalysisPage::LinearExports, &exports),
             ],
         );
+        observe_list(
+            output,
+            &mut app,
+            AnalysisPage::Overview,
+            &format!("{name} header list"),
+        );
         key(&mut app, KeyCode::F(8));
         assert_page(&app, AnalysisPage::DosStubHeader);
         observe(
@@ -193,6 +230,12 @@ fn linear_headers(output: &mut String) {
             &format!("{name} DOS stub header"),
             "H21",
             1,
+        );
+        observe_list(
+            output,
+            &mut app,
+            AnalysisPage::DosStubHeader,
+            &format!("{name} DOS stub header list"),
         );
         key(&mut app, KeyCode::F(8));
         assert_page(&app, AnalysisPage::Overview);
@@ -219,15 +262,15 @@ fn netware_headers(output: &mut String) {
         ],
     );
 
-    key(&mut app, KeyCode::F(3));
-    assert_page(&app, AnalysisPage::Fields);
-    observe(
+    observe_list(
         output,
         &mut app,
-        "NetWare editable header field list",
-        "H21",
-        1,
+        AnalysisPage::Overview,
+        "NetWare header list",
     );
+    key(&mut app, KeyCode::Char('h'));
+    assert_page(&app, AnalysisPage::Fields);
+    observe(output, &mut app, "NetWare header field list", "H21", 1);
     key(&mut app, KeyCode::Esc);
     assert!(app.dialog.is_none());
     key(&mut app, KeyCode::F(8));

@@ -137,36 +137,46 @@ The labels remain visible in those measured states.
 | DOS header before overlays | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No file-backed newer executable header)<br>`F8` NewHdr **Unavailable** (Nested DOS header browsing is unavailable)<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next |
 | DOS header on the first overlay | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No file-backed newer executable header)<br>`F8` NewHdr **Unavailable** (Nested DOS header browsing is unavailable)<br>`F10` GoHdr<br>`F11` Prev<br>`F12` Next |
 | DOS header on the final overlay | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe **Unavailable** (No file-backed newer executable header)<br>`F8` NewHdr **Unavailable** (Nested DOS header browsing is unavailable)<br>`F10` GoHdr<br>`F11` Prev<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
-| DOS editable header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
+| DOS header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
+| DOS header list of the first overlay | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
+| DOS header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | DOS header field input | H10, H21 | `F1` / `Ctrl+G` Help |
-| NE header without a self-loader | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured NE header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` SegTbl<br>`F7` ModRef<br>`F8` OldHdr<br>`F9` Export<br>`F10` SelfLd |
+| NE header without a self-loader | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` SegTbl<br>`F7` ModRef<br>`F8` OldHdr<br>`F9` Export<br>`F10` SelfLd |
 | NE header flags | H21 | `F1` / `Ctrl+G` Help |
 | NE segment list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured segment editing is unavailable) |
 | NE module references | H21 | `F1` / `Ctrl+G` Help |
-| NE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| NE header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
+| NE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| NE DOS stub header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | NE header Help shortcuts | H21 | `Ctrl+F2` SegRaw |
 | NE exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
 | NE self-loader with a checked startup target | H21 | `F1` / `Ctrl+G` Help<br>`F2` ReLoad **Unavailable** (No checked reload procedure)<br>`F3` Alloc **Unavailable** (No checked memory allocation procedure)<br>`F4` Entry **Unavailable** (No checked entry-number procedure)<br>`F5` Start<br>`F6` Exit **Unavailable** (No checked exit procedure)<br>`F7` Owner **Unavailable** (No checked set-owner procedure) |
 | NE self-loader with three checked targets | H21 | `F1` / `Ctrl+G` Help<br>`F2` ReLoad<br>`F3` Alloc **Unavailable** (No checked memory allocation procedure)<br>`F4` Entry **Unavailable** (No checked entry-number procedure)<br>`F5` Start<br>`F6` Exit<br>`F7` Owner **Unavailable** (No checked set-owner procedure) |
-| LE header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured linear header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` EntDDB |
+| LE header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` EntDDB |
 | LE header flags | H21 | `F1` / `Ctrl+G` Help |
 | LE object list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured object editing is unavailable) |
 | LE imported modules | H21 | `F1` / `Ctrl+G` Help |
 | LE exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
-| LE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
-| LX header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit **Unavailable** (Structured linear header editing is unavailable)<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` EntDDB |
+| LE header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
+| LE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| LE DOS stub header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
+| LX header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` EntDDB |
 | LX header flags | H21 | `F1` / `Ctrl+G` Help |
 | LX object list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured object editing is unavailable) |
 | LX imported modules | H21 | `F1` / `Ctrl+G` Help |
 | LX exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
-| LX DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit **Unavailable** (Nested DOS stub editing is unavailable)<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| LX header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
+| LX DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
+| LX DOS stub header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | NetWare module header | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` Unload<br>`F5` Entry<br>`F6` Exit<br>`F7` Librar |
 | NetWare module flags | H21 | `F1` / `Ctrl+G` Help |
 | NetWare autoload libraries | H21 | `F1` / `Ctrl+G` Help |
-| NetWare editable header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
+| NetWare header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
+| NetWare header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | NetWare header Help shortcuts | H21 | `Ctrl+F2` Custom<br>`Ctrl+F9` Code<br>`Ctrl+F10` Data |
 | ELF executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF header Help shortcuts | H21 | `Alt+F4` Fields<br>`Alt+F6` Region<br>`Alt+F7` Import |
+| ELF header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | ELF program headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | ELF section headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F6` GoLink<br>`F7` GoInfo |
 | ELF libraries | H21 | `F1` / `Ctrl+G` Help |
@@ -180,6 +190,7 @@ The labels remain visible in those measured states.
 | ELF structure records | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | Mach-O object overview | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` SecTbl<br>`F7` SymTbl<br>`F8` Header<br>`F9` Export<br>`F10` LdCmd<br>`F11` SegTbl |
 | Mach-O header Help shortcuts | H21 | `Alt+F4` Fields<br>`Alt+F6` Region<br>`Alt+F7` Import |
+| Mach-O header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | Mach-O sections | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F11` SegTbl |
 | Mach-O section flags | H21 | `F1` / `Ctrl+G` Help |
 | Mach-O segments | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The selected segment sets no flags)<br>`F6` SecTbl |

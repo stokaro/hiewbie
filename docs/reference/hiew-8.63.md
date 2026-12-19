@@ -3068,8 +3068,9 @@ GoOvr still selects the first padding byte. Hiewbie uses checked boundaries
 for the same overlay navigation. A later licensed run measured F3 Edit on the
 root and first overlay. HIEW lists exact two-byte fields, uses a hexadecimal
 value prompt, stages Enter in the list, and writes on F9 Update. Escape from
-the value prompt and field list preserves the bytes. Hiewbie follows the same
-field scope and adds an explicit preview plus stale and read-only rejection.
+the value prompt and field list preserves the bytes. Since #957 hiewbie opens
+the same list on F3 and stages it on F9; its reviewed prompt with an explicit
+preview plus stale and read-only rejection is F3 in the H field list.
 The macOS PTY revalidation verifies review cancellation, one-step Undo and
 Redo, and an exact F9 save for the generated root and overlay at both sizes.
 [Paired Windows MZ evidence](../evidence/hiew-8.63-windows-dos-mz.json) ·
@@ -3303,11 +3304,13 @@ indicator, only the foreground attribute differed. The Enter-to-Hex and
 F8 → F2 → Escape → F5 workflow also passed on the native Apple Silicon PTY.
 
 A later licensed run opened F3 Edit on generated NLM, LAN, and DSK controls at
-80×25 and 100×35. HIEW listed checked fixed and present optional numeric fields
-with exact offsets and used the same staged Enter plus F9 Update workflow as
-DOS. Hiewbie filters the edit list to those parsed numeric fields, refreshes
-the summary and procedure targets after confirmation, and withholds absent,
-clipped, unsupported, or packed fields. The reference process also wrote a
+80×25 and 100×35. HIEW listed the numeric fields with exact offsets and used
+the same staged Enter plus F9 Update workflow as DOS. The #957 run measured
+the list: the same 23 fixed fields, also for modules with a product version
+or auxiliary records. Since #957 hiewbie opens that list on F3. F3 in the H
+field list opens its reviewed prompt for every parsed numeric field, optional
+ones included, refreshes the summary and procedure targets after
+confirmation, and withholds absent, clipped, unsupported, or packed fields. The reference process also wrote a
 generated file carrying the Windows ReadOnly attribute; hiewbie deliberately
 keeps explicit read-only mode immutable.
 On the macOS ARM64 PTY, each NetWare type saved only the entry field's four
@@ -3481,14 +3484,34 @@ for both classes in big-endian byte order
 is sixteen rows in a 54-column frame with no title, values from frame column
 38; a 64-bit address or offset starts at column 29, so its low half lines up.
 Types 0 to 4 have names and other types appear in decimal in parentheses.
-HIEW opens only machines 3, 3Eh and 28h; any other machine is refused before
-the first screen with `Machine %04X is not support`, and F8 then opens
-nothing. A big-endian file opens as an MZ file. PrgTbl, SecTbl, Librar and
+HIEW names only machines 3, 3Eh and 28h. Any other machine shows
+`Machine %04X is not support` before the first screen; after a key dismisses
+it, F8 opens the window with the machine in decimal in parentheses, such as
+`(183)`. An earlier run pressed F8 while the message was open and recorded no
+window. A big-endian file opens as an MZ file. PrgTbl, SecTbl, Librar and
 SymTbl open over the header. Since #957 hiewbie draws the same header window;
 it also opens the other machines ([ELF-01](../ux-deviations.md#elf-01)) and
 big-endian files ([ELF-02](../ux-deviations.md#elf-02)). HIEW opens files
 with an identification or header version other than 1, which the hiewbie
 parser refuses.
+
+F3 in the ELF, Mach-O, NE, LE, LX and NetWare windows opens HIEW's header
+list, the 72-column magenta editor of the PE header
+([measurements](../evidence/hiew-8.63-windows-header-lists.json)). ELF lists
+17 fields from the signature, with the 8-byte addresses of ELF64 as
+``00000000`00400200``. Mach-O lists the words after the magic, six in a
+32-bit header and seven with `(reserved)` in a 64-bit one. NE lists 34 fields
+from its signature, LE and LX 47, and NetWare the 23 fixed fields from the
+module version to the module flags, also when the module has optional
+records. File class, Data encoding, Type and Machine in ELF, CPU type and OS
+type in LE and LX, OS type in NE and Type in NetWare open name lists 20 cells
+wide, 24 for the NetWare types; Mach-O CPU type and Type are plain numbers.
+An unknown value shows its decimal code in parentheses, as `05/(5)`. The list
+shows screen rows minus 8 rows, 17 at 80×25 and 27 at 100×35, and keeps the
+last cell of a row blank, so `Name space support` shows as `Name space supp`.
+In a DOS program's MZ window and in OldHdr of NE, LE and LX, F3 opens the
+15-row DOS header list at the header shown, an overlay's at its own offset.
+Since #957 hiewbie opens the same lists; F9 stages them as for the PE list.
 
 HIEW drew the TE header window for `te-x86` and for variants with the
 subsystem changed, and ObjTbl with its F2 flag view and Enter
