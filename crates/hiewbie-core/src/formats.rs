@@ -1201,6 +1201,9 @@ pub fn inspect_header<S: ByteSource>(
     if magic.starts_with(b"VZ") {
         return te::inspect(&mut reader, generation, problem).map(Some);
     }
+    if magic.starts_with(b"\x7fELF") {
+        return elf::inspect(&mut reader, generation, problem).map(Some);
+    }
     if (magic.starts_with(b"MZ") || magic.starts_with(b"ZM"))
         && let Some(pe) = pe::signature_offset(&mut reader)?
     {

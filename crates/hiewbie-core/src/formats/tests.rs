@@ -1994,3 +1994,163 @@ fn a_pe_pointer_past_the_end_of_the_file_stays_an_mz_image() {
     );
     assert_eq!(inspect_header(&mut document, "none").unwrap(), None);
 }
+
+/// The tolerant reading of an ELF that strict parsing refuses (HDR-05).
+fn inspected_elf(bytes: Vec<u8>) -> (Executable, HeaderInspection) {
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = inspect(&mut document, None).unwrap_err().to_string();
+    let mut image = inspect_header(&mut document, &problem).unwrap().unwrap();
+    assert!(image.fields.is_empty() && image.regions.is_empty());
+    assert!(image.elf_programs().is_empty() && image.elf_sections().is_empty());
+    assert_eq!((image.entry, image.image_base), (None, None));
+    let inspection = *image.inspection.take().unwrap();
+    assert_eq!(inspection.problem, problem);
+    (image, inspection)
+}
+
+#[test]
+fn an_elf_with_another_header_version_keeps_its_tables_and_entry() {
+    let mut bytes = elf_fixture(64, Endian::Big);
+    put32(&mut bytes, 20, 2, Endian::Big);
+    let (image, inspection) = inspected_elf(bytes);
+    assert_eq!(
+        (image.format, image.endian, image.machine),
+        (BinaryFormat::Elf64, Endian::Big, Machine::Aarch64)
+    );
+    assert_eq!(
+        *pe_state(&inspection, "ELF.HeaderVersion"),
+        FieldState::Invalid("is not 1")
+    );
+    assert_eq!(inspection.valid("ELF.Entry"), Some(0x40_0100));
+    assert_eq!(inspection.valid("Program[0].Type"), Some(1));
+    assert_eq!(inspection.valid("Program[0].FileSize"), Some(0x300));
+    assert_eq!(inspection.entry, Some(FileOffset::new(0x100)));
+    assert_eq!(inspection.entry_problem, None);
+}
+
+#[test]
+fn a_truncated_elf_header_marks_missing_bytes() {
+    let mut bytes = elf_fixture(64, Endian::Little);
+    bytes.truncate(50);
+    let (_, inspection) = inspected_elf(bytes);
+    assert_eq!(inspection.valid("ELF.ProgramHeaderOffset"), Some(64));
+    let flags = inspection.field("ELF.Flags").unwrap();
+    assert_eq!(
+        (flags.state.clone(), flags.hex()),
+        (FieldState::Incomplete, "????0000".to_owned())
+    );
+    assert_eq!(
+        *pe_state(&inspection, "ELF.ProgramHeaderCount"),
+        FieldState::Unavailable
+    );
+    assert_eq!(inspection.field("Program[0].Type"), None);
+    assert_eq!(inspection.entry, None);
+    assert_eq!(
+        inspection.entry_problem,
+        Some("The program headers that map the entry are not stored or not valid")
+    );
+}
+
+#[test]
+fn elf_values_out_of_range_are_invalid_and_stored_rows_stay() {
+    // A program table that ends past the end of the file.
+    let mut bytes = elf_fixture(64, Endian::Little);
+    put16(&mut bytes, 56, 100, Endian::Little);
+    let (_, inspection) = inspected_elf(bytes);
+    assert_eq!(
+        *pe_state(&inspection, "ELF.ProgramHeaderCount"),
+        FieldState::Invalid("the table ends past the end of the file")
+    );
+    assert_eq!(inspection.valid("Program[0].Offset"), Some(0));
+    assert_eq!(
+        *pe_state(&inspection, "Program[20].Type"),
+        FieldState::Unavailable
+    );
+    assert_eq!(inspection.field("Program[100].Type"), None);
+    assert_eq!(inspection.entry, Some(FileOffset::new(0x100)));
+
+    let invalid = |change: fn(&mut Vec<u8>), name: &str, reason: &'static str| {
+        let mut bytes = elf_fixture(32, Endian::Little);
+        change(&mut bytes);
+        let (_, inspection) = inspected_elf(bytes);
+        assert_eq!(
+            *pe_state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}"
+        );
+        inspection
+    };
+    let class = invalid(
+        |bytes| bytes[4] = 3,
+        "ELF.Class",
+        "is neither 32-bit nor 64-bit",
+    );
+    // An unknown class reads as ELF32.
+    assert_eq!(class.valid("ELF.ProgramHeaderOffset"), Some(52));
+    invalid(
+        |bytes| bytes[5] = 0,
+        "ELF.Data",
+        "is neither little nor big endian",
+    );
+    invalid(
+        |bytes| bytes[6] = 2,
+        "ELF.IdentificationVersion",
+        "is not 1",
+    );
+    invalid(
+        |bytes| put16(bytes, 40, 10, Endian::Little),
+        "ELF.HeaderSize",
+        "is smaller than the ELF header or past the end of the file",
+    );
+    let stride = invalid(
+        |bytes| put16(bytes, 42, 16, Endian::Little),
+        "ELF.ProgramHeaderEntrySize",
+        "is smaller than one header",
+    );
+    assert_eq!(stride.field("Program[0].Type"), None);
+    assert_eq!(
+        stride.entry_problem,
+        Some("The program headers that map the entry are not stored or not valid")
+    );
+    invalid(
+        |bytes| put32(bytes, 28, 0x1000, Endian::Little),
+        "ELF.ProgramHeaderOffset",
+        "is past the end of the file",
+    );
+}
+
+#[test]
+fn a_tolerant_elf_reads_section_names_from_the_stored_string_table() {
+    // Two sections and the name table, with a header version that strict
+    // parsing refuses.
+    let mut bytes = elf_fixture(32, Endian::Little);
+    put32(&mut bytes, 20, 2, Endian::Little);
+    let table = 0x200;
+    put32(&mut bytes, 32, table as u32, Endian::Little);
+    put16(&mut bytes, 46, 40, Endian::Little);
+    put16(&mut bytes, 48, 3, Endian::Little);
+    put16(&mut bytes, 50, 2, Endian::Little);
+    bytes[0x1f0..0x1fe].copy_from_slice(b"\0.text\0.names\0");
+    put32(&mut bytes, table + 40, 1, Endian::Little);
+    put32(&mut bytes, table + 40 + 4, 1, Endian::Little);
+    put32(&mut bytes, table + 80, 7, Endian::Little);
+    put32(&mut bytes, table + 80 + 4, 3, Endian::Little);
+    put32(&mut bytes, table + 80 + 16, 0x1f0, Endian::Little);
+    put32(&mut bytes, table + 80 + 20, 14, Endian::Little);
+    let (_, inspection) = inspected_elf(bytes);
+    let name = |index: usize| {
+        inspection
+            .field(&format!("Section[{index}].Name"))
+            .map(|field| {
+                field
+                    .bytes
+                    .iter()
+                    .map(|byte| byte.unwrap())
+                    .collect::<Vec<_>>()
+            })
+    };
+    assert_eq!(name(0), None);
+    assert_eq!(name(1).as_deref(), Some(&b".text"[..]));
+    assert_eq!(name(2).as_deref(), Some(&b".names"[..]));
+    assert_eq!(inspection.valid("Section[1].Type"), Some(1));
+}

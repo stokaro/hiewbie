@@ -2238,6 +2238,14 @@ declared section header with `??` for missing bytes; F2 there explains valid
 characteristics, and Enter does nothing. F3 Edit and the directory pages
 (F7, F9 to F12 and Alt+F6) need the checked image and stay gray.
 
+A file that starts with `\x7FELF` but whose ELF header fails its checks keeps
+the ELF window in the same way. F4 PrgTbl and F6 SecTbl list every header
+that a stored table declares, with `??` for missing bytes and the section
+names that a stored name table gives, and map none. F5 follows an entry
+point inside a stored `PT_LOAD` segment. F3 Edit, F7 Librar, F8 SymTbl, F9
+Export and the Alt pages need the checked image and stay gray, as do F3,
+GoLink and GoInfo in the tables.
+
 ELF and Mach-O headers use the HIEW 8.63 keys. F3 Edit opens the header list
 described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
 the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table
