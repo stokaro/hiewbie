@@ -3385,19 +3385,21 @@ impl<S: ByteSource> Ui<S> {
         }
         // HIEW's MZ window on a file without an executable header has only
         // its function keys and Esc (FK-19). So has the window over a
-        // tolerant reading (HDR-05); its ObjTbl moves with the arrows.
+        // tolerant reading (HDR-05); its ObjTbl moves with the arrows. Pages
+        // that do not draw from either reading, such as the decoder chooser,
+        // keep their keys.
         if (raw || inspected)
+            && self.page_image(dialog.page).is_some()
             && (dialog.page == AnalysisPage::Overview
-                || (inspected
-                    && !matches!(
-                        key.code,
-                        KeyCode::Up
-                            | KeyCode::Down
-                            | KeyCode::Home
-                            | KeyCode::End
-                            | KeyCode::PageUp
-                            | KeyCode::PageDown
-                    )))
+                || !matches!(
+                    key.code,
+                    KeyCode::Up
+                        | KeyCode::Down
+                        | KeyCode::Home
+                        | KeyCode::End
+                        | KeyCode::PageUp
+                        | KeyCode::PageDown
+                ))
         {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;

@@ -384,3 +384,26 @@ fn objtbl_marks_a_raw_pointer_past_the_end_of_the_file() {
     assert_eq!(frame[(6 + 38, 7)].fg, Color::White);
     assert_unchanged(&mut app, &bytes);
 }
+
+#[test]
+fn the_decoder_chooser_keeps_its_keys_over_a_te_that_fails_its_checks() {
+    // The tolerant window takes only its own keys (HDR-05); Ctrl+A still
+    // chooses a decoder.
+    let mut truncated = images::te32();
+    truncated.truncate(39);
+    let mut app = ui(&truncated);
+    assert!(app.editor.executable().is_none());
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('6'));
+    key(&mut app, KeyCode::Char('b'));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.decode_mode_override(), Some(DecodeMode::Aarch64));
+    assert!(
+        screen(&mut app, 80, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .contains("A64")
+    );
+    assert_unchanged(&mut app, &truncated);
+}
