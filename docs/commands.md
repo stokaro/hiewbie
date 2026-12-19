@@ -2236,7 +2236,9 @@ why on the status row. Hex, Decode, addresses and edits still treat the file
 as raw bytes.
 
 An MZ file whose `e_lfanew` points to a stored `PE\0\0` but whose PE header
-fails its checks keeps the PE window in the same way. F2 Flags explains the
+fails its checks keeps the PE window in the same way when the DOS header also
+fails its checks. A PE behind a valid DOS stub still opens the MZ window; it
+follows in [#1037](https://github.com/stokaro/hiewbie/issues/1037). F2 Flags explains the
 header flags when all three are valid, F4 GoHdr goes to the signature, F5
 follows an entry point that falls in the stored headers or in a section whose
 data the file stores, and F8 OldHdr opens the DOS header. F6 lists every

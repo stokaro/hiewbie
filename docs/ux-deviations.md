@@ -1936,7 +1936,9 @@ directory pages (F7 Import, F9 Export, F10 Dir, F11 Tls, F12 Resour,
 Alt+F6 StrRes) need the checked image and stay gray. A PE is recognized by a
 stored `PE\0\0` at `e_lfanew`; an `e_lfanew` past the end of the file names
 no PE header, so the file stays a DOS program and its MZ window explains the
-pointer.
+pointer. The PE window appears only when the DOS header also fails its
+checks. A PE behind a valid DOS stub still opens the MZ window; it
+follows in #1037.
 
 Strict parsing still decides addresses, Decode and every edit; the tolerant
 reading only feeds F8 and offers no field to an editor. TE and PE are done;
