@@ -220,6 +220,33 @@ fn a_pe_section_table_past_the_end_lists_the_stored_rows() {
 }
 
 #[test]
+fn a_pe_section_table_at_the_section_limit_draws_in_bounded_time() {
+    // 4095 declared headers, almost none of them stored: every frame of
+    // ObjTbl reads about 41,000 fields by name.
+    let mut table = pe32();
+    table[0x86..0x88].copy_from_slice(&4095_u16.to_le_bytes());
+    table.truncate(TEXT_HEADER + 60);
+    let mut app = header(&table);
+    let started = std::time::Instant::now();
+    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::End);
+    assert_eq!(page(&app), Some((AnalysisPage::Regions, 4094)));
+    let frame = screen(&mut app, 80, 25);
+    assert!(
+        frame.contains("4095 ???????? ???????? ???????? ???????? ???????? ????????"),
+        "{frame}"
+    );
+    // A scan per value took about ten seconds here in a debug build; the
+    // index by name takes a fraction of a second.
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_unchanged(&mut app, &table);
+}
+
+#[test]
 fn a_pe_image_range_past_4_gib_marks_the_base_and_keeps_the_entry() {
     let mut base = pe32();
     base[OPTIONAL + 28..OPTIONAL + 32].copy_from_slice(&0xffff_f000_u32.to_le_bytes());

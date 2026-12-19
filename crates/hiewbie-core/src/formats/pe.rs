@@ -923,10 +923,7 @@ pub(super) fn inspect<S: ByteSource>(
 ) -> Result<Executable, FormatError> {
     const LIMIT: u64 = 1 << 32;
     let stored = reader.slice.len;
-    let mut inspection = HeaderInspection {
-        problem: problem.to_owned(),
-        ..HeaderInspection::default()
-    };
+    let mut inspection = HeaderInspection::new(problem);
     let lfanew = reader.stored(60, 4)?;
     inspection.add("DOS.", 60, &lfanew, &[("e_lfanew", 0, 4)]);
     let coff = reader.stored(pe, 24)?;

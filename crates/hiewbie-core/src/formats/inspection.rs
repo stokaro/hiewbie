@@ -7,6 +7,8 @@
 //! checks each stored value on its own. Nothing here maps an address; a
 //! missing byte is never read as zero.
 
+use std::collections::HashMap;
+
 use super::{Endian, FileRange};
 use crate::FileOffset;
 
@@ -123,7 +125,10 @@ pub struct HeaderInspection {
     pub problem: String,
     /// The fixed fields in file order, with section headers after the
     /// header.
-    pub fields: Vec<InspectedField>,
+    pub(super) fields: Vec<InspectedField>,
+    /// The position of each field in `fields`, by name, so that a table of
+    /// thousands of rows draws without a scan per value.
+    pub(super) index: HashMap<String, usize>,
     /// The file offset of the entry point, when the header fields that
     /// locate it are valid and it falls inside the file.
     pub entry: Option<FileOffset>,
@@ -132,13 +137,39 @@ pub struct HeaderInspection {
 }
 
 impl HeaderInspection {
+    /// An empty reading of a header that strict parsing refused with
+    /// `problem`.
+    pub(super) fn new(problem: &str) -> Self {
+        Self {
+            problem: problem.to_owned(),
+            ..Self::default()
+        }
+    }
+
+    /// The fields in file order, with table rows after the header.
+    #[must_use]
+    pub fn fields(&self) -> &[InspectedField] {
+        &self.fields
+    }
+
     #[must_use]
     pub fn field(&self, name: &str) -> Option<&InspectedField> {
-        self.fields.iter().find(|field| field.name == name)
+        self.index.get(name).map(|&position| &self.fields[position])
     }
 
     pub(super) fn field_mut(&mut self, name: &str) -> Option<&mut InspectedField> {
-        self.fields.iter_mut().find(|field| field.name == name)
+        self.index
+            .get(name)
+            .map(|&position| &mut self.fields[position])
+    }
+
+    /// Add a field. A second field of the same name is kept but not found
+    /// by name.
+    pub(super) fn push(&mut self, field: InspectedField) {
+        self.index
+            .entry(field.name.clone())
+            .or_insert(self.fields.len());
+        self.fields.push(field);
     }
 
     /// Add the little-endian fields of `layout`, named `prefix` + label, from
@@ -160,7 +191,7 @@ impl HeaderInspection {
             } else {
                 Endian::Little
             };
-            self.fields.push(InspectedField::new(
+            self.push(InspectedField::new(
                 format!("{prefix}{label}"),
                 at + offset,
                 field,
