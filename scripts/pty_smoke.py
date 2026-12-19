@@ -3094,8 +3094,8 @@ def names_transfer(binary: Path, directory: Path) -> None:
         if sidecar.exists():
             session.fail("a rejected or canceled binary Names import wrote a sidecar")
         session.send(ESC, "Close Names")
-        session.send(b"\x1b[21;5~", "Save the normal revision-bound sidecar", commit_path=sidecar,
-                     expect_output=b"Annotation sidecar saved")
+        save_state(session, "Save the normal revision-bound sidecar", commit_path=sidecar,
+                   expect_output=b"Annotation sidecar saved")
         session.expect_file(initial)
         session.send(ESC, "Exit the read-only editor", expect_exit=True)
         session.finish()
