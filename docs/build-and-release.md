@@ -184,10 +184,10 @@ Each target in [build/targets.json](../build/targets.json) selects
 
 | Targets | Selected class | How the minimum runs |
 | --- | --- | --- |
-| Both macOS architectures | native | Signed packages on GitHub's macOS 15 runners |
+| Both macOS architectures | virtual-machine | Signed packages on GitHub's macOS 15 runners, which are virtual machines |
 | Both Windows architectures | virtual-machine | Hyper-V isolated build 17763 for x64; the hosted ARM64 runner, a VM, for build 26200 |
 | Linux x64, FreeBSD x64 | virtual-machine | QEMU with KVM on the CPU of GitHub's x64 runner |
-| Linux ARM64 | emulated, plus a hardware replay | QEMU TCG for the 5.15 kernel floor; the same archive also runs on an `ubuntu-22.04-arm` runner |
+| Linux ARM64 | emulated, plus a hardware replay | QEMU TCG for the 5.15 kernel floor; the same archive also runs on an `ubuntu-22.04-arm` runner, a VM with kernel 6.8 |
 | Linux RISC-V, FreeBSD ARM64 | emulated | QEMU TCG |
 | Browser | browser | Chrome |
 
@@ -196,13 +196,25 @@ possible. GitHub's x64 Linux runners expose `/dev/kvm`; its ARM64 runners do
 not. A probe on 2026-12-19 found no `/dev/kvm` and "kvm: HYP mode not
 available" on both `ubuntu-22.04-arm` and `ubuntu-24.04-arm`. A guest of an
 ARM64 floor therefore cannot run on hardware there, and no hosted runner exists
-for RISC-V or FreeBSD ARM64. The owner accepted QEMU emulation for RISC-V and
-FreeBSD ARM64 on 2026-12-19 as the plan until hardware exists. Linux ARM64 has
-a hosted runner of its selected release but not of its kernel floor:
-`runtime.hardware_replay` requires a second run of the exact archive on
-`ubuntu-22.04-arm`, at least as a virtual machine, with Ubuntu 22.04 and glibc
-2.35. That runner's kernel is newer than 5.15, which only the emulated guest
-covers.
+for RISC-V or FreeBSD ARM64. Linux ARM64 has a hosted runner of its selected
+release but not of its kernel floor: `runtime.hardware_replay` requires a second
+run of the exact archive on `ubuntu-22.04-arm`, at least as a virtual machine,
+with Ubuntu 22.04 and glibc 2.35. That runner's kernel is 6.8, so only the
+emulated guest covers the 5.15 floor.
+
+The macOS replays record the class from `kern.hv_vmm_present` and log the CPU
+name in `host.txt`. GitHub's hosted macOS runners report a hypervisor, so they
+record `virtual-machine`, as the hosted Windows runners do. A bare-metal Mac
+would record `native`, which the gate also accepts.
+
+The owner accepted these limits of TERM-001 and TEST-006 on 2026-12-19, until
+hardware exists:
+
+- RISC-V and FreeBSD ARM64 run only under QEMU emulation.
+- The Linux ARM64 5.15 kernel floor runs only under QEMU emulation. On
+  hardware, the archive runs only on the hosted VM with kernel 6.8.
+- macOS has no bare-metal evidence. Both architectures run in GitHub's hosted
+  virtual machines; there is no self-hosted Mac runner.
 
 Native desktop coverage must include startup, version/help, terminal setup and cleanup,
 opening a fixture, navigation, editing a copy, saving and reopening the saved result.
@@ -667,9 +679,11 @@ remains visible to security review; no scanner exclusion or dismissal is applied
 archive and SHA-256 sidecar are created only after notarization. The workflow
 extracts each archive, checks every packaged file against `package.json`, checks
 that its executable is exactly the notarized one, verifies its signature, and
-runs help/version/capability output and the existing Unix PTY suite natively.
-The native runners have the selected macOS floor, so this replay also writes the
-minimum-runtime evidence of each thin package.
+runs help/version/capability output and the existing Unix PTY suite on the
+runner's own CPU architecture, without Rosetta. The runners have the selected
+macOS floor, so this replay also writes the minimum-runtime evidence of each
+thin package. The runners are virtual machines, and the evidence records that
+class.
 
 The macOS floor is macOS 15. It was macOS 11.0 until December 2026. No macOS 11
 host was available for either architecture. Apple's virtualization framework

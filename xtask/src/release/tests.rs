@@ -374,7 +374,7 @@ impl Fixture {
                 &json!({
                     "source_commit": COMMIT,
                     "target": triple,
-                    "class": "native",
+                    "class": target.runtime.minimum_class,
                     "macos_version": hosted_macos(target),
                     "sha256": sha256(&files["hiewbie"]),
                     // A fixture may omit the helper to test that the verifier notices.
@@ -1010,7 +1010,7 @@ fn each_minimum_runtime_record_needs_its_selected_class() {
         ("x86_64-unknown-linux-gnu", "emulated", "virtual-machine"),
         ("x86_64-unknown-freebsd", "emulated", "virtual-machine"),
         ("x86_64-pc-windows-msvc", "emulated", "virtual-machine"),
-        ("aarch64-apple-darwin", "virtual-machine", "native"),
+        ("aarch64-apple-darwin", "emulated", "virtual-machine"),
         ("aarch64-unknown-linux-gnu", "browser", "emulated"),
     ] {
         let fixture = Fixture::new();
@@ -1033,6 +1033,52 @@ fn each_minimum_runtime_record_needs_its_selected_class() {
         |report| report["runtime"]["environment"]["class"] = json!("native"),
     );
     fixture.verify().unwrap();
+}
+
+#[test]
+fn hosted_macos_replays_are_virtual_machines_and_bare_metal_also_passes() {
+    let fixture = Fixture::new();
+    let (summary, _) = fixture.verify().unwrap();
+    let thin = summary["assets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|asset| asset["verified"]["target"] == "aarch64-apple-darwin")
+        .unwrap();
+    assert_eq!(thin["verified"]["runtime"]["class"], "virtual-machine");
+
+    let universal = |fixture: &Fixture, triple: &str| {
+        fixture
+            .evidence
+            .join(UNIVERSAL)
+            .join(format!("{triple}.json"))
+    };
+    for triple in ["aarch64-apple-darwin", "x86_64-apple-darwin"] {
+        let fixture = Fixture::new();
+        fixture.edit_json(&universal(&fixture, triple), |record| {
+            record["class"] = json!("emulated");
+        });
+        let error = fixture.error();
+        assert!(
+            error.contains(&format!(
+                "universal evidence for {triple} ran emulated, weaker than the selected virtual-machine class"
+            )),
+            "{error}"
+        );
+        let fixture = Fixture::new();
+        fixture.edit_json(&universal(&fixture, triple), |record| {
+            record["class"] = json!("native");
+        });
+        fixture.edit_json(&fixture.evidence.join(format!("{triple}.json")), |report| {
+            report["runtime"]["environment"]["class"] = json!("native");
+        });
+        fixture.verify().unwrap();
+        let fixture = Fixture::new();
+        fixture.edit_json(&universal(&fixture, triple), |record| {
+            record["class"] = json!("bare-metal");
+        });
+        assert!(fixture.error().contains("is invalid"));
+    }
 }
 
 #[test]

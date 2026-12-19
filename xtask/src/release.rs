@@ -598,7 +598,7 @@ struct UniversalInput {
 struct UniversalRuntime {
     source_commit: String,
     target: String,
-    class: String,
+    class: RuntimeClass,
     macos_version: String,
     sha256: String,
     helper_sha256: String,
@@ -726,8 +726,15 @@ fn verify_universal(
             )
             .into());
         }
+        if !runtime.class.satisfies(target.runtime.minimum_class) {
+            return Err(format!(
+                "universal evidence for {triple} ran {}, weaker than the selected {} class",
+                runtime.class.name(),
+                target.runtime.minimum_class.name()
+            )
+            .into());
+        }
         if runtime.target != *triple
-            || runtime.class != "native"
             || runtime.sha256 != executable_digest
             || runtime.archive_sha256 != candidate.digest
         {

@@ -56,6 +56,10 @@ class CandidateTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.archive = self.root / "hiewbie-0.1.0-aarch64-apple-darwin.tar.gz"
         self.stem = self.archive.name.removesuffix(".tar.gz")
+        # The replays model a hosted runner, which is a virtual machine.
+        host = mock.patch.object(candidate, "host", return_value=("virtual-machine", "Apple M1 (Virtual)"))
+        self.host = host.start()
+        self.addCleanup(host.stop)
 
     def archive_with(self, entries):
         with tarfile.open(self.archive, "w:gz") as tar:
@@ -276,9 +280,16 @@ class CandidateTests(unittest.TestCase):
         self.assertTrue(summary["minimum_runtime_tested"])
         self.assertEqual(summary["sha256"], identity["sha256"])
         self.assertEqual(summary["archive_sha256"], candidate.digest(self.archive))
+        self.assertEqual(summary["class"], "virtual-machine")
+        self.assertEqual((reports / "host.txt").read_text(),
+                         "class: virtual-machine\ncpu: Apple M1 (Virtual)\nmacos: 15.8.3\n")
         evidence = json.loads((reports / "runtime-verified.json").read_text())
         self.assertEqual(evidence["state"], "runtime-verified")
         self.assertEqual(evidence["runtime"]["identity"], identity)
+        environment = evidence["runtime"]["environment"]
+        self.assertEqual(environment["class"], "virtual-machine")
+        self.assertEqual(environment["description"],
+                         "macOS 15.8.3 on Apple M1 (Virtual), a virtual machine, at the selected 15.0 baseline")
         self.assertEqual(evidence["runtime"]["environment"]["versions"], {"os": "15.8.3"})
         self.assertTrue(evidence["runtime"]["minimum_runtime_tested"])
         self.assertIn("terminal-cleanup", evidence["runtime"]["checks"])
@@ -296,6 +307,7 @@ class CandidateTests(unittest.TestCase):
         summary = json.loads((reports / "runtime.json").read_text())
         self.assertTrue(summary["minimum_runtime_tested"])
         self.assertEqual(summary["target"], target)
+        self.assertEqual(summary["class"], "virtual-machine")
         self.assertEqual(summary["archive_sha256"], candidate.digest(self.archive))
 
     def test_universal_verifier_requires_the_native_slice_of_the_tested_input(self):
@@ -393,6 +405,32 @@ class CandidateTests(unittest.TestCase):
             get_errno.return_value = errno.EPERM
             with self.assertRaisesRegex(OSError, "Could not determine"):
                 candidate.under_rosetta()
+
+
+class HostTests(unittest.TestCase):
+    """kern.hv_vmm_present decides the class; the kernel must define it."""
+
+    def probe(self, flags):
+        def flag(name, meaning):
+            return flags[name]
+        with (mock.patch.object(candidate, "sysctl_flag", side_effect=flag),
+              mock.patch.object(candidate, "cpu_name", return_value="Apple M1 (Virtual)")):
+            return candidate.host()
+
+    def test_a_hypervisor_makes_a_virtual_machine_and_bare_metal_is_native(self):
+        self.assertEqual(self.probe({b"kern.hv_vmm_present": True}),
+                         ("virtual-machine", "Apple M1 (Virtual)"))
+        self.assertEqual(self.probe({b"kern.hv_vmm_present": False}), ("native", "Apple M1 (Virtual)"))
+
+    def test_an_unknown_hypervisor_state_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "does not report whether it runs under a hypervisor"):
+            self.probe({b"kern.hv_vmm_present": None})
+
+    @unittest.skipUnless(candidate.platform.system() == "Darwin", "reads this Mac's kernel")
+    def test_this_mac_reports_a_class_and_a_cpu(self):
+        runtime_class, cpu = candidate.host()
+        self.assertIn(runtime_class, {"native", "virtual-machine"})
+        self.assertTrue(cpu)
 
 
 if __name__ == "__main__":
