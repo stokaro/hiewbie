@@ -237,6 +237,9 @@ pub(crate) struct Analysis {
     pub hiew_x86: bool,
     pub jump_table: JumpTable,
     pub raw_decode_default: Option<DecodeMode>,
+    /// HIEW 8.63's ARM detection chose A32 for this raw file when it opened
+    /// (UX register RAW-01). It ranks below image metadata and explicit choices.
+    pub raw_arm_detected: bool,
     /// Explicit analyst mapper selection shared by the NES panel and Code view.
     pub nes_context: BankContext,
     /// Optional analyst-supplied profile. Sources are rechecked on every resolution.
@@ -1152,8 +1155,13 @@ impl Analysis {
                 Machine::Other(_) => None,
             });
         self.symbol_mode.or(inferred).or_else(|| {
-            self.automatic_raw()
-                .then(|| self.raw_decode_default.unwrap_or(DecodeMode::X86_32))
+            self.automatic_raw().then(|| {
+                if self.raw_arm_detected {
+                    DecodeMode::Arm
+                } else {
+                    self.raw_decode_default.unwrap_or(DecodeMode::X86_32)
+                }
+            })
         })
     }
 

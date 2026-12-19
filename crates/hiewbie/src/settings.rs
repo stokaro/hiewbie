@@ -297,6 +297,9 @@ pub(crate) struct Profile {
     pub(crate) theme: Theme,
     pub(crate) startup: Option<StartupView>,
     pub(crate) raw_decoder: Decoder,
+    /// HIEW 8.63's `ArmCodeDetection`: start an unrecognized file in A32 when
+    /// its first words look like ARM code (UX register RAW-01).
+    pub(crate) arm_code_detection: bool,
     pub(crate) text: Text,
     pub(crate) kbd_flush: bool,
     pub(crate) remember_position: bool,
@@ -318,6 +321,7 @@ impl Default for Profile {
             theme: Theme::Classic,
             startup: None,
             raw_decoder: Decoder::Auto,
+            arm_code_detection: false,
             text: Text::default(),
             kbd_flush: false,
             remember_position: false,
@@ -343,6 +347,7 @@ impl Profile {
             "hiew-8.63" => {
                 profile.startup = Some(StartupView::Text);
                 profile.raw_decoder = Decoder::X86_16;
+                profile.arm_code_detection = true;
                 profile.kbd_flush = true;
                 profile.code_colors.number = 0x1d;
                 profile.code_colors.memory = 0x1a;
@@ -364,6 +369,7 @@ impl Profile {
         Self {
             startup: value.startup,
             raw_decoder: value.raw_decoder,
+            arm_code_detection: value.arm_code_detection,
             text: value.text,
             kbd_flush: value.kbd_flush,
             mouse: value.mouse,

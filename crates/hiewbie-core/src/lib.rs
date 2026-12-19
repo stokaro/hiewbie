@@ -30,6 +30,7 @@ mod jump_table;
 mod navigation;
 mod offset;
 pub mod pixels;
+pub mod raw_detection;
 mod reference_list;
 mod references;
 pub mod screen;

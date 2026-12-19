@@ -6,6 +6,7 @@
     "exact": {
       "meaning": "The original value is imported and covered by behavioral tests",
       "keys": [
+        "ArmCodeDetection",
         "AutoloadOrdinals",
         "ColorCodeMemory",
         "ColorCodeName",
@@ -95,7 +96,6 @@
       "meaning": "Hiewbie keeps its semantic decode, transaction, recovery, bounded-work, deterministic replay, or terminal ownership behavior instead of importing this switch",
       "decision": "Keep these invariants independent of a legacy configuration; the recognized key and the intentional difference are reported without retaining its value",
       "keys": [
-        "ArmCodeDetection",
         "AutoCodeSize",
         "Beep",
         "ConfirmDestructiveOperations",

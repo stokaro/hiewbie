@@ -8635,6 +8635,96 @@ fn raw_code_opens_in_x86_and_explicit_profiles_can_override_it() {
 }
 
 #[test]
+fn hiew_profile_starts_arm_looking_raw_files_in_a32_below_explicit_choices() {
+    use crate::settings::{Decoder, Profile};
+    use crate::startup::FileStartup;
+
+    // RAW-01: HIEW 8.63 opens 64 `mov r0,r0` words in A32 with ArmCodeDetection On.
+    let arm = [0x00, 0x00, 0xA0, 0xE1].repeat(64);
+    let nops = [0x90; 256];
+    let mut hiew = Profile::default();
+    hiew.raw_decoder = Decoder::X86_16;
+    hiew.arm_code_detection = true;
+    let mut detection_off = hiew.clone();
+    detection_off.arm_code_detection = false;
+    let open = |bytes: &[u8], profile: &Profile, startup: FileStartup| {
+        let mut startup = startup;
+        startup.apply_profile(profile);
+        let mut ui = ui(bytes);
+        startup.apply_interactive(&mut ui.editor).unwrap();
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui
+    };
+    let explicit = |mode| FileStartup {
+        architecture: mode,
+        architecture_requested: true,
+        ..FileStartup::default()
+    };
+    for (name, bytes, profile, startup, expected) in [
+        (
+            "detected",
+            &arm[..],
+            &hiew,
+            FileStartup::default(),
+            DecodeMode::Arm,
+        ),
+        (
+            "x86 bytes",
+            &nops[..],
+            &hiew,
+            FileStartup::default(),
+            DecodeMode::X86_16,
+        ),
+        (
+            "switch off",
+            &arm[..],
+            &detection_off,
+            FileStartup::default(),
+            DecodeMode::X86_16,
+        ),
+        (
+            "classic",
+            &arm[..],
+            &Profile::default(),
+            FileStartup::default(),
+            DecodeMode::X86_32,
+        ),
+        (
+            "--arch x86-16",
+            &arm[..],
+            &hiew,
+            explicit(Some(DecodeMode::X86_16)),
+            DecodeMode::X86_16,
+        ),
+        (
+            "--arch auto",
+            &arm[..],
+            &hiew,
+            explicit(None),
+            DecodeMode::X86_32,
+        ),
+    ] {
+        let mut ui = open(bytes, profile, startup);
+        assert_eq!(ui.editor.decode_context().mode, Some(expected), "{name}");
+        let row = screen(&mut ui, 80, 25).lines().nth(1).unwrap().to_owned();
+        assert_eq!(
+            row.contains("mov         r0,r0"),
+            expected == DecodeMode::Arm,
+            "{name}: {row}"
+        );
+    }
+    // Shift+F1 is an explicit choice, so detection no longer applies.
+    let mut ui = open(&arm, &hiew, FileStartup::default());
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    let chosen = ui.editor.decode_mode_override();
+    assert!(
+        chosen.is_some_and(|mode| mode != DecodeMode::Arm),
+        "{chosen:?}"
+    );
+    assert_eq!(ui.editor.decode_context().mode, chosen);
+}
+
+#[test]
 fn raw_base_prompt_returns_to_the_same_decoder_selection() {
     use hiewbie_core::instructions::DecodeMode;
 

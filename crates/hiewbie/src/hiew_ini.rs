@@ -21,6 +21,7 @@ pub(crate) struct Settings {
     pub(crate) restore_mtime_on_exit: bool,
     pub(crate) startup: Option<StartupView>,
     pub(crate) raw_decoder: Decoder,
+    pub(crate) arm_code_detection: bool,
     pub(crate) text: Text,
     pub(crate) kbd_flush: bool,
     pub(crate) hem_directory: Option<PathBuf>,
@@ -39,6 +40,7 @@ impl Default for Settings {
             restore_mtime_on_exit: true,
             startup: None,
             raw_decoder: Decoder::default(),
+            arm_code_detection: false,
             text: Text::default(),
             kbd_flush: false,
             hem_directory: None,
@@ -122,7 +124,6 @@ const ADDITIVE_EQUIVALENTS: &[&str] = &[
 ];
 
 const INTENTIONAL_DIFFERENCES: &[&str] = &[
-    "ArmCodeDetection",
     "AutoCodeSize",
     "Beep",
     "ConfirmDestructiveOperations",
@@ -297,6 +298,7 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
     let mut restore_mtime_on_exit = None;
     let mut start = None;
     let mut decoder = None;
+    let mut arm_code_detection = None;
     let mut flush = None;
     let mut wrap = None;
     let mut tabs = None;
@@ -358,6 +360,13 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
                 &mut decoder,
                 mode,
                 "DefaultCodeSize may be specified only once",
+            )?;
+        } else if name.eq_ignore_ascii_case("ArmCodeDetection") {
+            let value = parse_toggle(value).ok_or("ArmCodeDetection requires On or Off")?;
+            ini_once(
+                &mut arm_code_detection,
+                value,
+                "ArmCodeDetection may be specified only once",
             )?;
         } else if name.eq_ignore_ascii_case("KbdFlush") {
             let value = parse_toggle(value).ok_or("KbdFlush requires On or Off")?;
@@ -431,6 +440,9 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             .unwrap_or_else(|| Settings::default().restore_mtime_on_exit),
         startup: start,
         raw_decoder: decoder.unwrap_or_default(),
+        // An absent key keeps hiewbie's default, as for the other imported
+        // switches; the hiew-8.63 profile carries HIEW's On.
+        arm_code_detection: arm_code_detection.unwrap_or(false),
         kbd_flush: flush.unwrap_or(false),
         text: Text {
             wrap: wrap.flatten(),
@@ -507,6 +519,7 @@ mod tests {
     use hiewbie_core::instructions::DecodeMode;
 
     const APPLIED_REFERENCE_KEYS: &[(&str, &str)] = &[
+        ("ArmCodeDetection", "On"),
         ("AutoloadOrdinals", "Off"),
         ("ColorCodeMemory", "0x1A"),
         ("ColorCodeName", "0x1E"),
@@ -548,7 +561,7 @@ mod tests {
             ini.push_str(&format!("{name} = private-value-not-retained\n"));
         }
         let settings = parse_settings(ini.as_bytes()).unwrap();
-        assert_eq!(APPLIED_REFERENCE_KEYS.len(), 12);
+        assert_eq!(APPLIED_REFERENCE_KEYS.len(), 13);
         assert_eq!(settings.additive_equivalents, ADDITIVE_EQUIVALENTS);
         assert_eq!(settings.intentional_differences, INTENTIONAL_DIFFERENCES);
         assert_eq!(
@@ -563,6 +576,7 @@ mod tests {
         assert_eq!(settings.code_colors.memory, 0x1A);
         assert_eq!(settings.code_colors.name, 0x1E);
         assert_eq!(settings.raw_decoder.mode(), Some(DecodeMode::X86_16));
+        assert!(settings.arm_code_detection);
         assert_eq!(settings.jump_table.return_key(), 'Z');
         assert_eq!(settings.jump_table.target_keys(), b"QS");
         assert!(!settings.kbd_flush);
@@ -571,6 +585,25 @@ mod tests {
         assert_eq!(settings.text.wrap, None);
         assert!(settings.mouse);
         assert_eq!(settings.startup, Some(StartupView::Text));
+    }
+
+    #[test]
+    fn arm_code_detection_is_imported_as_hiews_switch() {
+        for (ini, expected) in [
+            (&b"[HiewIni 5.03]\nArmCodeDetection = On\n"[..], true),
+            (b"[HiewIni 5.03]\narmcodedetection = off\n", false),
+            // An absent key keeps hiewbie's default; the hiew-8.63 profile is On.
+            (b"[HiewIni 5.03]\nStartMode = Text\n", false),
+        ] {
+            let settings = parse_settings(ini).unwrap();
+            assert_eq!(settings.arm_code_detection, expected);
+            assert!(settings.import_notices().is_empty());
+        }
+        assert!(parse_settings(b"[HiewIni 5.03]\nArmCodeDetection = Yes\n").is_err());
+        assert!(
+            parse_settings(b"[HiewIni 5.03]\nArmCodeDetection = On\nArmCodeDetection = Off\n")
+                .is_err()
+        );
     }
 
     #[test]
@@ -595,7 +628,7 @@ mod tests {
     #[test]
     fn reports_equivalent_intentional_and_unknown_names_without_their_values() {
         let settings = parse_settings(
-            b"[HiewIni 5.03]\nColorMain = secret-color\nArmCodeDetection = secret-arm\nDllNameInComment = secret-name\nMacroStopIfSearchFail = secret-search\nMacroDelay = secret-delay\nFutureSetting = secret-future\n",
+            b"[HiewIni 5.03]\nColorMain = secret-color\nAutoCodeSize = secret-size\nDllNameInComment = secret-name\nMacroStopIfSearchFail = secret-search\nMacroDelay = secret-delay\nFutureSetting = secret-future\n",
         )
         .unwrap();
         let notices = settings.import_notices();
@@ -603,7 +636,7 @@ mod tests {
         assert!(notices[0].contains("hiewbie equivalents"));
         assert!(notices[0].contains("ColorMain"));
         assert!(notices[1].contains("intentionally not applied"));
-        assert!(notices[1].contains("ArmCodeDetection"));
+        assert!(notices[1].contains("AutoCodeSize"));
         assert!(notices[1].contains("DllNameInComment"));
         assert!(notices[1].contains("MacroStopIfSearchFail"));
         assert!(notices[1].contains("MacroDelay"));
