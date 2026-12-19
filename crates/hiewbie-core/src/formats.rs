@@ -1233,6 +1233,29 @@ pub fn inspect_header<S: ByteSource>(
     }
 }
 
+/// The alert that HIEW 8.63 shows when it opens the file, before its first
+/// screen (UX register HDR-08). Only the PE alert `Sections count strange`
+/// is measured and kept.
+pub fn open_alert<S: ByteSource>(
+    document: &mut Document<S>,
+) -> Result<Option<&'static str>, FormatError> {
+    let len = document.len();
+    let mut reader = Reader {
+        document,
+        slice: FileRange {
+            offset: FileOffset::new(0),
+            len,
+        },
+        read_bytes: 0,
+        canceled: None,
+    };
+    let magic = reader.magic()?;
+    if !(magic.starts_with(b"MZ") || magic.starts_with(b"ZM")) {
+        return Ok(None);
+    }
+    Ok(pe::sections_count_strange(&mut reader)?.then_some(pe::SECTIONS_COUNT_STRANGE))
+}
+
 pub(crate) fn inspect_cancellable<S: ByteSource>(
     document: &mut Document<S>,
     slice: Option<usize>,

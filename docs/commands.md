@@ -2273,6 +2273,13 @@ declared section header with `??` for missing bytes; F2 there explains valid
 characteristics, and Enter does nothing. F3 Edit and the directory pages
 (F7, F9 to F12 and Alt+F6) need the checked image and stay gray.
 
+When the section table of a PE, as its header declares it, ends past
+`SizeOfHeaders`, opening the file first shows HIEW's alert `Sections count
+strange` over a blank screen ([HDR-08](ux-deviations.md#hdr-08)). HIEW reads
+a header byte past the end of the file as zero for this check, and so does
+hiewbie. Any key closes the alert and does nothing else. The status row then
+gives the strict parser's message when it refused the header.
+
 A file that starts with `\x7FELF` but whose ELF header fails its checks keeps
 the ELF window in the same way. F4 PrgTbl and F6 SecTbl list every header
 that a stored table declares, with `??` for missing bytes and the section

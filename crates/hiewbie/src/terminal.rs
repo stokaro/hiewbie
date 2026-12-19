@@ -1850,6 +1850,9 @@ impl Ui<FileSource> {
         } else if let Some(message) = self.replacement_notice {
             self.notice(message);
         }
+        if let Some(alert) = self.editor.open_alert() {
+            self.dialog = Some(Dialog::OpenAlert(alert));
+        }
     }
 }
 
@@ -2067,6 +2070,8 @@ enum Dialog {
     SearchNotice(&'static str),
     /// `Macro N: not loaded` after Ctrl+N on an empty slot (MAC-06).
     MacroNotLoaded(usize),
+    /// HIEW's alert on opening a file, before its first screen (HDR-08).
+    OpenAlert(&'static str),
     StateFile(Box<state_prompt::StatePrompt>),
     /// A window of the Ctrl+F3 run (FK-52).
     ReplaceRun(replace_run::Prompt),
@@ -2390,6 +2395,20 @@ impl<S: ByteSource> Ui<S> {
     fn hint(&mut self, text: impl AsRef<str>) {
         self.message = escaped_text(text.as_ref());
         self.show_hex_message = false;
+    }
+
+    /// Close HIEW's open alert. Any key closes it and does nothing else; the
+    /// parser's message about a header it refused then stays on the status
+    /// row (UX register HDR-08), unless a save recovery record needs it.
+    fn close_open_alert(&mut self) {
+        if self.recovery_on_open {
+            return;
+        }
+        self.editor.refresh_analysis();
+        if let Some(problem) = self.editor.inspection_problem() {
+            let problem = problem.to_owned();
+            self.notice(problem);
+        }
     }
 
     fn dispatch(&mut self, command: Command) -> UiAction {
@@ -4203,6 +4222,10 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::ReplaceRun(prompt) => self.replace_run_key(prompt, key),
+            Dialog::OpenAlert(_) => {
+                self.close_open_alert();
+                UiAction::Continue
+            }
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
             Dialog::StateFile(mut prompt) => match prompt.key(key) {
                 state_prompt::Action::Continue => {

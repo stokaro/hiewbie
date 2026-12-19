@@ -2009,6 +2009,75 @@ fn a_pe_behind_a_valid_dos_stub_gets_a_tolerant_reading() {
 }
 
 #[test]
+fn hiews_section_count_alert_compares_the_table_with_size_of_headers() {
+    // The measured facts of UX register HDR-08: the declared table against
+    // SizeOfHeaders, a missing byte read as zero, and nothing else.
+    let alert = |bytes: &[u8]| {
+        crate::Editor::new(Document::new(MemorySource::new(bytes.to_vec())), true).open_alert()
+    };
+    let strange = Some("Sections count strange");
+    let with = |bits: u8, change: &dyn Fn(&mut Vec<u8>)| {
+        let mut bytes = pe_fixture(bits);
+        change(&mut bytes);
+        bytes
+    };
+    let little = Endian::Little;
+    // pe_fixture(32) ends its one-row table at 120h, and pe_fixture(64) at
+    // 130h; both have SizeOfHeaders 200h.
+    assert_eq!(alert(&pe_fixture(32)), None);
+    assert_eq!(alert(&pe_fixture(64)), None);
+    for (bits, size, expected) in [
+        (32, 0x120, None),
+        (32, 0x11f, strange),
+        (32, 0, strange),
+        (32, 0xffff_ffff, None),
+        (64, 0x130, None),
+        (64, 0x12f, strange),
+    ] {
+        let bytes = with(bits, &|bytes| put32(bytes, 0x98 + 60, size, little));
+        assert_eq!(alert(&bytes), expected, "PE{bits} SizeOfHeaders {size:X}");
+    }
+    // No count limit: a table past the end of the file inside SizeOfHeaders.
+    let large = with(32, &|bytes| {
+        put16(bytes, 0x86, 0xffff, little);
+        put32(bytes, 0x98 + 60, 0x30_0000, little);
+    });
+    assert_eq!(alert(&large), None);
+    assert_eq!(
+        alert(&with(32, &|bytes| put16(bytes, 0x86, 13, little))),
+        strange
+    );
+    // A count of zero declares no table.
+    let empty = with(32, &|bytes| {
+        put16(bytes, 0x86, 0, little);
+        put32(bytes, 0x98 + 60, 0, little);
+    });
+    assert_eq!(alert(&empty), None);
+    // FileAlignment does not round SizeOfHeaders, and the sections' data
+    // play no part.
+    let unaligned = with(32, &|bytes| {
+        put32(bytes, 0x98 + 36, 0x1000, little);
+        put32(bytes, 0x98 + 60, 0x101, little);
+    });
+    assert_eq!(alert(&unaligned), strange);
+    let overlapping = with(32, &|bytes| put32(bytes, 0xf8 + 20, 0x100, little));
+    assert_eq!(alert(&overlapping), None);
+    // A missing byte is zero: cut after the low byte of SizeOfHeaders (00h)
+    // or inside the optional header, the alert shows; with the low word
+    // (0200h) stored, it does not. Without the magic HIEW shows another
+    // alert, and the DOS header plays no part.
+    for (cut, expected) in [(0xd2, strange), (0xd5, strange), (0xd6, None), (0x98, None)] {
+        assert_eq!(alert(&pe_fixture(32)[..cut]), expected, "cut at {cut:X}");
+    }
+    let broken = with(32, &|bytes| {
+        put16(bytes, 4, 0, little);
+        bytes.truncate(0xd2);
+    });
+    assert_eq!(alert(&broken), strange);
+    assert_eq!(alert(&elf_fixture(32, little)), None);
+}
+
+#[test]
 fn a_pe_pointer_past_the_end_of_the_file_stays_an_mz_image() {
     // Without a stored signature nothing names PE: strict parsing reads the
     // MZ header, and the tolerant reading is the DOS one.

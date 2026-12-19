@@ -912,6 +912,44 @@ pub(super) fn signature_offset<S: ByteSource>(
     Ok((stored && reader.read::<4>(offset)? == *b"PE\0\0").then_some(offset))
 }
 
+/// HIEW 8.63's text for a PE whose declared section table ends past
+/// `SizeOfHeaders` (UX register HDR-08).
+pub(super) const SECTIONS_COUNT_STRANGE: &str = "Sections count strange";
+
+/// Whether HIEW 8.63 shows [`SECTIONS_COUNT_STRANGE`] when it opens the file
+/// (UX register HDR-08). Measured: HIEW reads a PE whose optional header
+/// magic is 10Bh or 20Bh, and shows the alert when `NumberOfSections` is not
+/// zero and the table that `e_lfanew`, `SizeOfOptionalHeader` and the count
+/// declare ends past `SizeOfHeaders`. It reads a byte past the end of the
+/// file as zero for this check, so a file cut before `SizeOfHeaders` shows
+/// the alert too. The count alone, `FileAlignment` and the section data play
+/// no part.
+pub(super) fn sections_count_strange<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+) -> Result<bool, FormatError> {
+    let Some(pe) = signature_offset(reader)? else {
+        return Ok(false);
+    };
+    // As HIEW reads them: a missing byte is zero.
+    let mut value = |offset: u64, len: usize| -> Result<u64, FormatError> {
+        let bytes = reader.stored(offset, len)?;
+        Ok(bytes
+            .iter()
+            .rev()
+            .fold(0, |value, byte| (value << 8) | u64::from(byte.unwrap_or(0))))
+    };
+    let count = value(pe + 6, 2)?;
+    let optional_size = value(pe + 20, 2)?;
+    let magic = value(pe + 24, 2)?;
+    let header_size = value(pe + 24 + 0x3c, 4)?;
+    // HIEW shows another alert for any other magic.
+    if !matches!(magic, 0x10b | 0x20b) || count == 0 {
+        return Ok(false);
+    }
+    // At most 2^32 + 2^16 + 40 * 2^16, so the sum does not overflow.
+    Ok(pe + 24 + optional_size + count * SECTION_HEADER_SIZE > header_size)
+}
+
 /// Read the PE headers and section table that the file stores, after strict
 /// parsing refused the image with `problem` (UX register HDR-05). Each stored
 /// value is checked on its own; bytes past the end of the file stay unknown.

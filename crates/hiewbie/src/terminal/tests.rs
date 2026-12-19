@@ -184,7 +184,11 @@ fn portable_console_key_delivers_keyhelp_control_backspace() {
     );
 }
 
-fn screen_cells(app: &mut Ui<MemorySource>, width: u16, height: u16) -> ratatui::buffer::Buffer {
+fn screen_cells<S: ByteSource>(
+    app: &mut Ui<S>,
+    width: u16,
+    height: u16,
+) -> ratatui::buffer::Buffer {
     let mut term = Terminal::new(TestBackend::new(width, height)).unwrap();
     term.draw(|frame| app.render(frame)).unwrap();
     term.backend().buffer().clone()

@@ -2077,6 +2077,65 @@ field past the end of the file cannot be edited. The
 [measurements](../evidence/hiew-8.63-windows-raw-mz-window.json) record the
 cells and keys.
 
+### Alerts on opening a damaged header
+
+For [#1037](https://github.com/stokaro/hiewbie/issues/1037), HIEW 8.63 opened
+72 generated files at 80×25, and the cut file also at 100×35. They were
+changed copies of the `pe32` fixture of the PE window tests (620h bytes,
+a valid DOS header, `e_lfanew` 80h, 2 sections, an optional header of 60h
+bytes, a section table from F8h to 148h, `SizeOfHeaders` 200h,
+`FileAlignment` 200h), the same image padded to A1000h bytes, a PE32+
+image, and ELF, NE, LE, LX, Mach-O and TE fixtures.
+
+Before its first screen HIEW shows the alert `Sections count strange` for a
+PE whose optional header magic is 10Bh or 20Bh when `NumberOfSections` is
+not zero and `e_lfanew` + 18h + `SizeOfOptionalHeader` + 28h ×
+`NumberOfSections` is greater than `SizeOfHeaders`. A byte past the end of
+the file reads as zero: cut after the low byte of `SizeOfHeaders` the alert
+shows, and cut after its low word (0200h) it does not. Measured:
+
+- `SizeOfHeaders` 0, 100h, 101h and 147h show it, 148h, 149h and FFFFFFFFh
+  do not; a `FileAlignment` of 1000h does not round 101h up. The PE32+
+  image behaves the same at the end of its table.
+- Counts of 11, 33, 34, 96, 97, 255, 256, 4096 and 65535 show it where the
+  table ends past `SizeOfHeaders`. Counts of 97, 4096 and 65535 open without
+  it when `SizeOfHeaders` covers the table, also when the table ends past
+  the end of the file. A count of 0 never shows it, also with
+  `SizeOfHeaders` 0. Counts of 1 and 3 open without it.
+- `SizeOfOptionalHeader` 0 and E0h open without it, 5F0h and FFF0h show it.
+- The cut at D2h shows it, with or without a valid DOS header and with a
+  count of 1, but not with a count of 0. Cuts at F8h, 120h, 130h, 147h,
+  148h and 200h, which keep `SizeOfHeaders`, do not.
+- `PointerToRawData` of 120h inside the table, or 0 in both rows, does not
+  show it.
+
+The alert is 44×3 at column 18 and row 11 at 80×25 (28 and 16 at 100×35)
+in yellow on red, inside a 48×5 red surface with `[x]` above its right
+corner. Behind it the screen is blank: the title row holds only the file
+name and the key bar only the digits. Escape, Enter, `a`, Space and F8 each
+close it and do nothing else; the next F8 opens the PE window, which shows
+no second alert.
+
+The same captures found other alerts before the first screen, which this
+section only records: `Unknow header magic: 0000` for a PE cut inside the
+COFF header or before the optional header magic, `Read error` after
+`Preparing resource...` for the PE32+ image cut at its section table,
+`Symbol section 4 load failed` for a 64-bit ELF cut inside its section
+header table, `Segment table: Read error` for an NE with FFFFh segments or
+cut inside its segment table, and `LoadCommands not enough memory` for a
+Mach-O image with `sizeofcmds` FFFFFFh. ELF section or program header
+counts of FFFFh, an ELF section table past the end, LE and LX object counts
+of FFFFh, an LE cut inside its object table, a Mach-O image with FFFFh
+commands or cut at 40h, and TE files with 255 sections or cut inside the
+section table open without an alert.
+
+Hiewbie shows `Sections count strange` under the same condition, in the same
+cells over a blank screen, and closes it on any key
+([HDR-08](../ux-deviations.md#hdr-08), approved). Its title row keeps the
+usual fields. It then shows the strict parser's message about a header it
+refused on the status row, where HIEW shows nothing. It shows none of the
+other alerts.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address

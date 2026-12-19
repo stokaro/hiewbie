@@ -29,6 +29,8 @@ const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
 pub(super) const FOCUSED_ROW: Style = Style::new().fg(Color::White).bg(Color::Black);
 pub(super) const ERROR_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
+/// The console before HIEW draws a file.
+const BLANK: Style = Style::new().fg(Color::Gray).bg(Color::Black);
 pub(super) const ACTIVE_SEARCH_FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
 pub(super) const ACTIVE: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 pub(super) const HEADER: Style = Style::new().fg(Color::Black).bg(Color::Cyan);
@@ -1044,6 +1046,18 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::MacroNotLoaded(slot)) => {
                 super::macros::render_not_loaded(frame, area, *slot);
             }
+            Some(Dialog::OpenAlert(message)) => {
+                // HIEW shows the alert before it draws the file (HDR-08).
+                let body = Rect::new(
+                    area.x,
+                    area.y.saturating_add(1),
+                    area.width,
+                    area.height.saturating_sub(2),
+                );
+                frame.render_widget(Clear, body);
+                frame.render_widget(Block::default().style(BLANK), body);
+                render_compact_alert(frame, area, message);
+            }
             Some(Dialog::StateFile(prompt)) => {
                 let close = prompt.render(frame, area);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
@@ -1604,7 +1618,10 @@ impl<S: ByteSource> Ui<S> {
         } else {
             match self.dialog.as_ref() {
                 Some(
-                    Dialog::SearchNotice(_) | Dialog::ReferenceMiss | Dialog::MacroNotLoaded(_),
+                    Dialog::SearchNotice(_)
+                    | Dialog::OpenAlert(_)
+                    | Dialog::ReferenceMiss
+                    | Dialog::MacroNotLoaded(_),
                 ) => Some([""; 10]),
                 Some(Dialog::StateFile(prompt)) => {
                     modal_keys::render(frame, area, prompt.functions(), Bar::TwelveSlots);

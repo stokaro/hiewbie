@@ -450,3 +450,66 @@ fn a_pe_behind_a_valid_dos_stub_opens_hiews_stub_panel_on_oldhdr() {
     key(&mut app, KeyCode::Esc);
     assert_unchanged(&mut app, &valid);
 }
+
+/// Open `bytes` as the command line does.
+fn opened(bytes: &[u8]) -> (Ui<FileSource>, tempfile::TempDir) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("cut.exe");
+    std::fs::write(&path, bytes).unwrap();
+    let (editor, pending) = open_document(FileSource::open(&path).unwrap(), true);
+    let mut app = Ui::new_deferred(editor, path.into_os_string());
+    app.report_open_file_constraints(pending);
+    (app, directory)
+}
+
+#[test]
+fn opening_a_pe_whose_section_table_ends_past_size_of_headers_shows_hiews_alert() {
+    // pe32() ends its section table at 148h. Cut inside the optional header,
+    // SizeOfHeaders reads as zero for HIEW, which alerts before its first
+    // screen (HDR-08); the DOS header plays no part.
+    let mut fixture = pe32();
+    fixture.truncate(OPTIONAL + 58);
+    for cut in with_both_stubs(fixture) {
+        let (mut app, _directory) = opened(&cut);
+        assert!(matches!(
+            app.dialog,
+            Some(Dialog::OpenAlert("Sections count strange"))
+        ));
+        for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
+            let frame = screen_cells(&mut app, width, height);
+            assert_eq!(text(&frame, left + 43, top - 1, 3), "[x]");
+            assert_eq!(text(&frame, left, top, 44), format!("╔{}╗", "═".repeat(42)));
+            assert_eq!(
+                text(&frame, left, top + 1, 44),
+                "║          Sections count strange          ║"
+            );
+            assert_eq!(
+                text(&frame, left, top + 2, 44),
+                format!("╚{}╝", "═".repeat(42))
+            );
+            assert_eq!(frame[(left + 11, top + 1)].fg, Color::LightYellow);
+            assert_eq!(frame[(left + 11, top + 1)].bg, Color::Red);
+            // HIEW has not drawn the file yet: blank rows and a key bar
+            // without labels.
+            assert_eq!(text(&frame, 0, 3, width).trim(), "");
+            assert_eq!(frame[(5, 3)].bg, Color::Black);
+            assert_eq!(status(&frame, height, width), "");
+            assert!(!text(&frame, 0, height - 1, width).contains("Help"));
+        }
+        // Any key closes the alert and does nothing else; the parser's
+        // message stays on the status row.
+        key(&mut app, KeyCode::F(8));
+        assert!(app.dialog.is_none());
+        let frame = screen_cells(&mut app, 80, 25);
+        assert_eq!(
+            status(&frame, 25, 80),
+            "truncated or out-of-range structure at file offset 0x98"
+        );
+        key(&mut app, KeyCode::F(8));
+        assert!(screen(&mut app, 80, 25).contains("Count of sections"));
+        assert_eq!(app.editor.document().source().len(), cut.len() as u64);
+    }
+    // A table inside SizeOfHeaders opens without it.
+    let (app, _directory) = opened(&pe32());
+    assert!(app.dialog.is_none());
+}

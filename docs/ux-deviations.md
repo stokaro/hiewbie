@@ -2106,17 +2106,34 @@ table that is partly stored and partly fails its checks.
 
 ### HDR-08
 
-**Approved by the owner on 2026-12-19**, option B; not implemented yet.
-Open the cut file of [HDR-06](#hdr-06). Before the first screen HIEW 8.63
-shows a 44×3 alert, `Sections count strange`, which Esc closes; the FFFFF000
-file and a valid PE open without it. Hiewbie opens the file without an
-alert and shows the parse message only on the status row of the F8 window.
-Decision: HIEW's alert and text under HIEW's condition, plus the parse
-message on the status row after it closes. The options were the alert alone
-(A) and no alert (C). Only this one case is measured; the condition follows
-from further captures of section counts, truncation and other headers,
-recorded here as measured facts, before
-[#1037](https://github.com/stokaro/hiewbie/issues/1037) implements it.
+**Approved by the owner on 2026-12-19**, option B. Open the cut file of
+[HDR-06](#hdr-06). Before the first screen HIEW 8.63 shows a 44×3 alert,
+`Sections count strange`; the FFFFF000 file and a valid PE open without it.
+Hiewbie opened the file without an alert and showed the parse message only
+on the status row of the F8 window. Decision: HIEW's alert and text under
+HIEW's condition, plus the parse message on the status row after it closes.
+The options were the alert alone (A) and no alert (C).
+
+Further captures of 72 generated files pinned the condition, as
+[recorded](reference/hiew-8.63.md#alerts-on-opening-a-damaged-header): a PE
+whose optional header magic is 10Bh or 20Bh, a nonzero
+`NumberOfSections`, and a section table that, as `e_lfanew`,
+`SizeOfOptionalHeader` and the count declare it, ends past
+`SizeOfHeaders`. HIEW reads a byte past the end of the file as zero for
+this check, so the cut file shows the alert. Hiewbie raises the alert on
+the same files: for this check only it also reads a missing byte as zero,
+and no window shows that zero. It draws the alert in HIEW's cells over a
+blank screen and a key bar without labels; the title row keeps hiewbie's
+fields, where HIEW shows only the file name before its first screen. Any
+key closes it and does nothing else; the strict parser's message then
+stays on the status row, unless a save recovery record needs that row. The
+alert reads only those header bytes, and it also shows for a PE that
+strict parsing accepts. The regressions are
+[`hiews_section_count_alert_compares_the_table_with_size_of_headers`](../crates/hiewbie-core/src/formats/tests.rs)
+and
+[`opening_a_pe_whose_section_table_ends_past_size_of_headers_shows_hiews_alert`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs).
+The other alerts that HIEW shows on opening a damaged header have no
+hiewbie counterpart yet and wait for the owner's decision.
 
 ## x86 Decode against the Intel SDM
 
