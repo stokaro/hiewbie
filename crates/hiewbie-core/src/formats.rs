@@ -1213,7 +1213,7 @@ pub fn inspect_header_member<S: ByteSource>(
         canceled: None,
     };
     let magic = reader.magic()?;
-    if macho::is_fat(magic) {
+    if macho::is_fat(magic) && !macho::is_java_class(&mut reader)? {
         return macho::inspect_fat(&mut reader, generation, slice, problem);
     }
     if slice.is_some() {
@@ -1298,7 +1298,7 @@ fn inspect_with_cancel<S: ByteSource>(
         canceled,
     };
     let magic = reader.magic()?;
-    if macho::is_fat(magic) {
+    if macho::is_fat(magic) && !macho::is_java_class(&mut reader)? {
         return macho::parse_fat(&mut reader, slice, generation).map(Some);
     }
     if let Some(requested) = slice {

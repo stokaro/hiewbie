@@ -626,6 +626,24 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         )
         .contains("00002000 00000800")
     );
+
+    // And a universal file with no member to read: the table alone.
+    let mut directory = macho_images::fat_objects(false, true);
+    for size in [20, 40] {
+        macho_images::put32(&mut directory, size, 0x10_0000, true);
+    }
+    let mut image = ui(&directory);
+    key(&mut image, KeyCode::F(8));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "Mach-O members of a universal file with no member to read",
+            "H21",
+            1
+        )
+        .contains("00002000 00100000")
+    );
 }
 
 #[test]

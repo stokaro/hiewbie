@@ -48,6 +48,15 @@ pub(super) fn is_macho(image: &Executable) -> bool {
     matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
 }
 
+/// A tolerant reading of a universal file with no member to read: only its
+/// member table, which F8 opens (UX register MACHO-03).
+pub(super) fn is_universal_directory(image: &Executable) -> bool {
+    is_macho(image)
+        && image.inspection.as_deref().is_some_and(|inspection| {
+            inspection.field("Fat.Magic").is_some() && inspection.field("MachO.Magic").is_none()
+        })
+}
+
 /// The image-relative file range a program header stores, as document offsets.
 fn stored_range(image: &Executable, offset: u64, size: u64) -> Option<(u64, u64)> {
     let start = image.slice.offset.get().checked_add(offset)?;

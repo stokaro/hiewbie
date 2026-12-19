@@ -3508,6 +3508,25 @@ Esc in an ELF, Mach-O, or TE table returns to the header in HIEW; hiewbie now
 does the same. Backspace after a header jump keeps HIEW at the destination,
 while hiewbie returns to the previous position as required by `KEY-004`.
 
+#### Universal Mach-O and Java class files
+
+For [#1037](https://github.com/stokaro/hiewbie/issues/1037), HIEW 8.63 opened
+generated big-endian universal files at 80×25 whose member count or rows
+were changed. It lists the members before its first screen without checking
+them; it checks a member only when Enter chooses it, with the alerts
+`Offset out file`, `Macho magic … is not support` or `Macho cputype … is not
+support`. It does not list them, and opens the raw view, in two cases:
+
+- A member count of zero shows `Macho magic BEBAFECA is not support`.
+- A count of nine or more whose first member ends past the end of the file
+  opens without an alert. F8 there opens the MZ window over the raw bytes,
+  as for a Java class file, which shares the magic and whose major version
+  (45 or more) lies in the low half of the count.
+
+A count over the screen rows less eight shows `nfat_arch out rows`, and the
+counts 7FFFFFFFh and FFFFFFFEh show `FatArch: not enough memory` and then an
+empty list. A file of only the eight header bytes closed HIEW at once.
+
 The ELF and Mach-O header tables of [#388](https://github.com/stokaro/hiewbie/issues/388)
 were replayed in 244 paired runs, 100 of them new journeys for GoLink and
 GoInfo, Mach-O Flags, GoHdr, LdCmd, SegTbl, and the section and segment flag

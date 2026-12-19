@@ -509,5 +509,20 @@ pub(in crate::formats) fn inspect_fat<S: ByteSource>(
         member.selected_slice = usize::try_from(index).ok();
         return Ok(Some(member));
     }
-    Ok(None)
+    if requested.is_some() {
+        return Ok(None);
+    }
+    // No member has a header to read: the reading keeps the member table
+    // alone, with no member selected (UX register MACHO-03).
+    reader.slice = file;
+    let mut directory = image(
+        reader,
+        generation,
+        BinaryFormat::MachO32,
+        Machine::Other(0),
+        endian,
+        32,
+    );
+    directory.inspection = Some(Box::new(fat));
+    Ok(Some(directory))
 }
