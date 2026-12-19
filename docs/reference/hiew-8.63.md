@@ -1034,9 +1034,13 @@ comment lines.
 preview and explicit Apply ahead of the normal save, and offers cancellation
 and separate preview export. F11 Trace, Plus and Minus follow the trace replay
 ([`crypt_trace_tests.rs`](../../crates/hiewbie/src/terminal/crypt_trace_tests.rs),
-[#937](https://github.com/stokaro/hiewbie/issues/937)). Hiewbie keeps blank and
-comment lines, which hold no instruction: the arrow passes them and `LOOP n`
-counts instructions.
+[#937](https://github.com/stokaro/hiewbie/issues/937)). The same key plans on
+the Windows build matched the window cells and attributes of these replays,
+including the alert; the 100-column bar spreads its slots as
+[BAR-01](../ux-deviations.md#bar-01) approves. Hiewbie keeps blank and comment
+lines, which hold no instruction: the arrow passes them and `LOOP n` counts
+instructions. Insert still opens a field instead of inserting an empty line at
+once, and the Store and Load path page and the F7 preview remain.
 The required CryBlk/Crypt/CrySet workflows, including parameters, persistence,
 and range, are listed in [Crypt programs](../crypt.md).
 

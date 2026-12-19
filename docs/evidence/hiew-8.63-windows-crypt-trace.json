@@ -23,7 +23,18 @@
         35
       ]
     ],
-    "reference": "licensed HIEW 8.63"
+    "reference": "licensed HIEW 8.63",
+    "candidate": {
+      "source_commit": "1dfde71ea90507adaa99feba8d663e08234f277a",
+      "change_commit": "19e54638a841de7fb7c3c7d511d76e0882d6deb5",
+      "target": "x86_64-pc-windows-msvc",
+      "arguments": [
+        "--profile",
+        "hiew-8.63",
+        "--kbd-flush",
+        "off"
+      ]
+    }
   },
   "generated_fixture": {
     "source_hex": "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F"
@@ -193,6 +204,29 @@
         "foo"
       ],
       "alert": "Illegal instruction"
+    }
+  },
+  "candidate": {
+    "same_key_plans_as_reference": true,
+    "crypt_window_cells_and_attributes_matched": [
+      "Trace six presses: registers and start line at 80x25 and 100x35",
+      "empty program: F11, Plus and Minus change nothing; 11Trace 37",
+      "Plus and Minus, gray and typed, clamping and selection",
+      "Trace after the last instruction without LOOP",
+      "start line kept by editing, deleting, F2, F3, F5, Escape and reopening",
+      "F4 Clear and F10 Load reset the start line and registers",
+      "after deleting the start line: F11 and Plus do nothing, Minus returns",
+      "Division by 0 alert box, attributes and shadow; next key closes it",
+      "Word unit, Backward direction, CryBlk and F7-opened Crypt"
+    ],
+    "footer_100x35": "11Trace 30 with a program and 37 without; slots spread over the width as BAR-01 approves",
+    "cryblk_after_plus_preview_hex": "00010203",
+    "remaining_differences": {
+      "comment_and_invalid_lines": "kept in the program; the arrow passes comment lines; owner decision pending",
+      "insert": "HIEW inserts an empty line at once and counts it as an error; hiewbie opens an insert field. The arrow and registers after the insertion match.",
+      "store_and_load_prompts": "hiewbie's path page replaces HIEW's prompt; the state after Load matches",
+      "f7_runs": "hiewbie previews before Apply (FK-24)",
+      "modifier_footer_after_typed_plus_and_ctrl_f7": "HIEW leaves the blank Shift or Ctrl layer on the bar until the next key; hiewbie redraws the plain layer"
     }
   }
 }

@@ -366,14 +366,15 @@
       ]
     },
     "hiew-8.63-windows-crypt-trace.json": {
-      "candidate_commit": {
-        "gap": "The paired candidate capture runs on the Windows build of this change."
-      },
+      "candidate_commit": "/windows/candidate/source_commit",
       "reference_version": "/windows/reference",
       "environment": "/windows",
       "dimensions": "/windows/dimensions",
       "fixture": "/generated_fixture",
-      "expected": "/reference",
+      "expected": [
+        "/reference",
+        "/candidate"
+      ],
       "differences": "reference/hiew-8.63.md#h14-crypt-programs",
       "regression": [
         "crates/hiewbie/src/terminal/crypt_trace_tests.rs::trace_steps_the_registers_and_the_arrow_at_80x25_and_100x35",
