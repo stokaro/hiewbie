@@ -85,12 +85,13 @@ command `analysis.set-architecture` refuses its name.
 2. Install the plugin once with **F11** or **Ctrl+N**, then **F2**. Enter the
    path to `chip8-decoder.hxe`, press **Enter**, and return to the editor with
    **Esc**.
-3. Press **Ctrl+A** or **Shift+F1**. The list now has
-   `8  chip8-decoder.chip8 [CHIP-8, extension]` after the built-in
-   architectures. Press **8** to select it, press **V**, enter `200` as the
-   raw base and press **Enter**, then press **Enter** again to open Code.
-4. In the same list, with row 8 selected, **C** cycles the profile: COSMAC
-   VIP, SUPER-CHIP 1.1, then off (the default, COSMAC VIP). The command
+3. Press **Ctrl+A** or **Shift+F1**. The Decoder window now lists
+   `chip8-decoder.chip8 CHIP-8` after the built-in architectures, as entry 8.
+   Press **8** to select it, press **V** or **F4**, enter `200` as the raw base
+   and press **Enter**, then press **Enter** again to open Code.
+4. In the same window, with entry 8 selected, **C** or **F6** cycles the
+   profile shown in the CPU row: COSMAC VIP, SUPER-CHIP 1.1, then off (the
+   default, COSMAC VIP). The command
    `analysis.set-cpu-profile` with `chip8-decoder.chip8.schip` does the same.
 5. Press the jump-table key at the right of a `JP`, `CALL`, skip or `LD I`
    row to go to its target. A `JP`, `CALL` or skip target stays in Code; an
