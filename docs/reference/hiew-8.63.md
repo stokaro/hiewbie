@@ -3227,7 +3227,7 @@ editors show the entry at `.00401010`, file offset `F18h`.
 
 | Format | HIEW 8.63 header footer | hiewbie footer at the measured revision |
 | --- | --- | --- |
-| TE (i386) | F5 Entry, F6 ObjTbl. The table lists number, name, virtual size, RVA, physical size, file offset, and flags, and adds F2 Flags. | F1 Help, F4 Fields, F5 Entry, F6 Region, F7 Import, F8 Header, F9 Export. Region lists the header region before the sections. |
+| TE (i386) | F5 Entry, F6 ObjTbl. The table lists number, name, virtual size, RVA, physical size, file offset, and flags, and adds F2 Flags. | Since [#957](https://github.com/stokaro/hiewbie/issues/957) HIEW's window, F5 Entry and F6 ObjTbl, plus F1 Help and F9 Export. Alt+F4 and Alt+F7 open Fields and Import. |
 | ELF | F1 Help, F3 Edit, F4 PrgTbl, F5 Entry, F6 SecTbl, F7 Librar, F8 SymTbl. SecTbl adds F6 GoLink and F7 GoInfo. | The HIEW keys since [#388](https://github.com/stokaro/hiewbie/issues/388), plus F9 Export. Alt+F4, Alt+F6 and Alt+F7 open Fields, Region and Import. |
 | Mach-O | F1 Help, F2 Flags, F3 Edit, F4 GoHdr, F5 Entry, F6 SecTbl, F7 SymTbl, F8 Header, F10 LdCmd, and F11 SegTbl at 100 columns. SecTbl and SegTbl add F2 Flags and switch to each other with F11 and F6. | The HIEW keys since #388, plus F9 Export and S slices, with the same Alt keys as ELF. |
 
@@ -3236,8 +3236,8 @@ to `.00400200`, file offset `200h`, in both widths. Mach-O `LC_MAIN` and
 `LC_UNIXTHREAD` go to `.00001500`, file offset `500h`, in both widths. HIEW
 shows a Mach-O entry in Decode (`a32` or `a64` in the title) and keeps ELF and
 TE entries in Hex; hiewbie now does the same. F5 does nothing for ELF and
-Mach-O relocatable objects in either editor, and the header stays open. Enter in TE ObjTbl and in hiewbie's Region list goes to the
-selected section's first byte. In ELF SecTbl, Enter on `.text` goes to file
+Mach-O relocatable objects in either editor, and the header stays open. Enter in TE ObjTbl goes to the
+selected section's first byte in both editors. In ELF SecTbl, Enter on `.text` goes to file
 offset `200h` in the relocatable object as well. For a segment with
 `SG_HIGHVM`, HIEW ignores the flag and
 lands at `608h`, past the segment's file bytes; hiewbie places the file bytes
@@ -3329,6 +3329,21 @@ it also opens the other machines ([ELF-01](../ux-deviations.md#elf-01)) and
 big-endian files ([ELF-02](../ux-deviations.md#elf-02)). HIEW opens files
 with an identification or header version other than 1, which the hiewbie
 parser refuses.
+
+HIEW drew the TE header window for `te-x86` and for variants with the
+subsystem changed, and ObjTbl with its F2 flag view and Enter
+([measurements](../evidence/hiew-8.63-windows-te-header.json)). The window
+is nine rows in a 49-column frame with no title, values right-aligned to
+frame column 45 and the two directory rows, `RVA[size]`, one column further.
+HIEW names the i386 machine `Intel386` and subsystems 1 to 3 and 0Ah to 0Dh;
+other subsystems appear in decimal in parentheses. A TE image for any other
+machine opens as an MZ file. ObjTbl is the PE section table and covers the
+header. Its Offset column is the raw pointer less the stripped bytes, and F2
+lists the selected section's characteristics as in PE. The footer shows only
+F5 Entry and F6 ObjTbl, and F2 Flags in ObjTbl. Since #957 hiewbie draws the
+same windows. It also opens TE images for other machines
+([TE-01](../ux-deviations.md#te-01), [TE-02](../ux-deviations.md#te-02)) and
+names AA64h `ARM64` ([H21-19](../ux-deviations.md#h21-19)).
 
 ### H22 Mixed string lists
 

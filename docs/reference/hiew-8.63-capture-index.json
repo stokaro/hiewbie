@@ -1513,6 +1513,26 @@
         "crates/hiewbie/src/terminal/tests.rs::text_alt_f8_opens_the_same_table_as_f8"
       ]
     },
+    "hiew-8.63-windows-te-header.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/sizes",
+      "fixture": "/fixture",
+      "expected": [
+        "/header",
+        "/object_table"
+      ],
+      "differences": "ux-deviations.md#te-01",
+      "regression": [
+        "crates/hiewbie/src/terminal/te_header_tests.rs::te_header_uses_the_hiew_frame_labels_and_values",
+        "crates/hiewbie/src/terminal/te_header_tests.rs::te_header_names_subsystems_as_hiew",
+        "crates/hiewbie/src/terminal/te_header_tests.rs::te_header_names_machines_that_hiew_reads_as_mz",
+        "crates/hiewbie/src/terminal/te_header_tests.rs::te_coverage_notes_move_to_help",
+        "crates/hiewbie/src/terminal/te_header_tests.rs::objtbl_lists_the_sections_and_their_flags_as_hiew",
+        "crates/hiewbie/src/terminal/pe_edit_tests.rs::summary_names_machines_like_hiew"
+      ]
+    },
     "hiew-8.63-windows-text-delimiters.json": {
       "candidate_commit": "/candidate_source_commit",
       "reference_version": "/reference",

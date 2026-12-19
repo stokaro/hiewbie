@@ -2135,8 +2135,17 @@ current row. A separate Escape returns to the PE summary.
 
 For other supported formats, F5 follows the entry point. F5 in a Mach-O header
 also switches to Decode, as HIEW does; ELF and TE entries keep the current
-view. In a TE header, F4 lists fields and F6 lists the sections. F6 selects the
-section that contains the cursor, as HIEW 8.63 does for its section tables.
+view. The TE header window is HIEW's: machine, section count, subsystem,
+stripped size, entry point, base of code, image base and the base relocation
+and debug directories as `RVA[size]`. HIEW 8.63 opens only i386 TE images;
+hiewbie also opens x86-64, ARM, ARM64 and unknown machines
+([TE-01](ux-deviations.md#te-01), [TE-02](ux-deviations.md#te-02)). F6
+ObjTbl opens HIEW's section table over the header, on the section that
+contains the cursor. Its Offset column is the stored raw pointer less the
+bytes that the TE header stripped, which is the section's offset in the
+file. F2 explains the selected section's characteristics and Enter goes to
+its first byte. Fields and Import are on Alt+F4 and Alt+F7, and F9 lists
+exports.
 
 ELF and Mach-O headers use the HIEW 8.63 keys. In ELF, F3 edits the header,
 F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
@@ -2196,7 +2205,7 @@ and TE metadata, F1 or Ctrl+G opens contextual Help. Press Space on a function
 command to run it through the same checks as its key. Entry is disabled when
 the image declares no supported entry point. Escape from Help keeps the
 current metadata page and selected row.
-F7 lists parsed imports (Alt+F7 in ELF and Mach-O), F9 exports, and N all
+F7 lists parsed imports (Alt+F7 in ELF, Mach-O and TE), F9 exports, and N all
 parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which

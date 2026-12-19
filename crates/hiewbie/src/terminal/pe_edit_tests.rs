@@ -45,10 +45,11 @@ fn slots(captions: &[(&str, bool)]) -> Vec<(String, bool)> {
 #[test]
 fn summary_names_machines_like_hiew() {
     // HIEW 8.63 names the machines of its own list and shows any other
-    // value in decimal, such as ARMNT (1C4h) and ARM64 (AA64h).
+    // value in decimal, such as ARMNT (1C4h) and ARM64 (AA64h). Hiewbie
+    // names ARM64 as the ELF, Mach-O and TE headers do (H21-19).
     for (bits, machine, name) in [
         (32, 0x01c4, "(452)"),
-        (64, 0xaa64, "(43620)"),
+        (64, 0xaa64, "ARM64"),
         (64, 0x0200, "IA64"),
         (32, 0x014d, "Intel486"),
         (32, 0x0268, "M68K"),

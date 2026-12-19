@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "scenario": "H21 TE header window and ObjTbl",
+  "issues": [
+    957
+  ],
+  "reference": "Registered HIEW 8.63 console build for Windows x86-64",
+  "verified_on": "2026-12-18",
+  "candidate_source_commit": "ae36c79ad93b35b1572fbec837b573ce53474c5e",
+  "candidate_check": "The change on this revision draws the cells below in TestBackend regressions; no candidate run in the Windows console. The header, ObjTbl and the F2 flag view matched HIEW's text cells inside each panel at both sizes.",
+  "measurement": "Zero-based cells: x, y, width, height of the double frame. Attributes are console attribute bytes.",
+  "environment": {
+    "host": "Windows Server Core 2022 in a Hyper-V container without network",
+    "terminal": "Raw ConPTY",
+    "input": "Win32 key records through scripts/run_conpty.ps1 and scripts/hiew_reference_probe.ps1",
+    "sizes": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ]
+  },
+  "fixture": {
+    "generator": "tests/fixtures/non_pe_headers.rs",
+    "corpus": [
+      "te-x86",
+      "te-x86-64"
+    ],
+    "variants": "te-x86 with the subsystem byte at 5 replaced by 1, 2, 3, 0Bh, 0Ch, 0Dh and 63h, at 80x25. The regressions in crates/hiewbie/src/terminal/te_header_tests.rs build the same bytes."
+  },
+  "header": {
+    "frame": {
+      "80x25": [
+        15,
+        7,
+        49,
+        11
+      ],
+      "100x35": [
+        25,
+        12,
+        49,
+        11
+      ]
+    },
+    "panel": "Two columns and one row outside the frame, attribute 70h for the frame, labels and values, [x] at its top right in 78h, no title. The shadow two columns right and one row down keeps the document glyphs dimmed (03h over the cyan Hex columns).",
+    "rows": [
+      "Machine",
+      "Count of sections",
+      "Subsystem",
+      "Stripped size",
+      "Entry point",
+      "Base of code",
+      "Image base",
+      "Base relocation directory",
+      "Debug directory"
+    ],
+    "label_column": "frame x + 2",
+    "value_column": "Right-aligned in 18 columns after a 26-column label, ending at frame x + 45. The two directory rows end one column further right, at frame x + 46.",
+    "values": {
+      "Machine": "Intel386 for 14Ch. A TE image for any other machine, such as 8664h, opens as an MZ file and F8 shows the DOS header window with GoOvr, Image and NewExe.",
+      "Count of sections": "decimal",
+      "Subsystem": "Native, GUI, Console, EFI app, EFI boot, EFI driver and EFI ROM for 1, 2, 3, 0Ah, 0Bh, 0Ch and 0Dh; other values in decimal in parentheses: (99)",
+      "Stripped size": "%08X",
+      "Entry point": "%08X",
+      "Base of code": "%08X",
+      "Image base": "%08X`%08X",
+      "Base relocation directory": "%08X[%08X], RVA and size",
+      "Debug directory": "%08X[%08X], RVA and size"
+    },
+    "footer": "5Entry 6ObjTbl at both sizes, labels 30h; the other slots are 37h. F2, F3, F4, F7 and F8 do nothing."
+  },
+  "object_table": {
+    "frame": {
+      "80x25": [
+        8,
+        6,
+        63,
+        14
+      ],
+      "100x35": [
+        18,
+        11,
+        63,
+        14
+      ]
+    },
+    "title": "═Number  Name   VirtSize   RVA    PhysSize  Offset    Flag═══ in the top border, the same frame as the PE ObjTbl. It covers the header window.",
+    "rows": "%5u %-8s %08X %08X %08X %08X %08X from frame x + 1: number, name, virtual size, RVA, raw size, raw pointer less the stripped bytes (StrippedSize - 28h), characteristics. In te-x86 the pointers 1000h and 2000h show as 00000F08 and 00001F08, the sections' offsets in the file.",
+    "selection": "The selected row is 0Fh, the others 31h. The table opens on the section that contains the cursor and on row 1 when none does.",
+    "offset_out": "═ Offset out ═ in the bottom border when no section contains the cursor; after Enter on .data it is gone.",
+    "footer": "2Flags, labels 30h.",
+    "flags": "F2 opens the PE flag view over the table: frame [11, 11, 57, 4] at 80x25 and [21, 16, 57, 4] at 100x35, [x] one row above its top right, set bits as %08X:name in two columns. For 60000020 it lists 40000000:Readable, 20000000:Executable and 00000020:Code. The footer is empty and Escape returns to the table.",
+    "enter": "Enter on row 2 goes to file offset 1F08h in Hex and closes the table."
+  },
+  "regressions": [
+    "crates/hiewbie/src/terminal/te_header_tests.rs"
+  ]
+}

@@ -170,6 +170,7 @@ use super::{
     legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header, pe_imports,
     pe_resources, portable_header,
     render::{PANEL, dialog_surface, render_legacy_name_list},
+    te_header,
 };
 
 #[path = "pe_edit.rs"]
@@ -243,6 +244,8 @@ pub(super) enum AnalysisPage {
     /// The flags of the selected Mach-O section or segment, over its table.
     MachOSectionFlags,
     MachOSegmentFlags,
+    /// The flags of the selected TE section, over ObjTbl.
+    TeSectionFlags,
 }
 
 impl AnalysisPage {
@@ -286,6 +289,7 @@ impl AnalysisPage {
                     | Self::LoadCommands
                     | Self::MachOSectionFlags
                     | Self::MachOSegmentFlags
+                    | Self::TeSectionFlags
             )
     }
 
@@ -311,6 +315,7 @@ impl AnalysisPage {
         match self {
             Self::MachOSectionFlags => Some(Self::MachOSections),
             Self::MachOSegmentFlags => Some(Self::MachOSegments),
+            Self::TeSectionFlags => Some(Self::Regions),
             _ => None,
         }
     }
@@ -418,6 +423,38 @@ fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
             .documented("Browse parsed exports and coverage notes"),
     ]
 }
+
+/// HIEW 8.63 TE header keys. Hiewbie's own pages move to Alt and the free F9.
+fn te_header_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 6] {
+    use AnalysisAction::{Entry, Page};
+    use AnalysisPage::{Exports, Fields, Imports, Regions};
+    [
+        ANALYSIS_HELP,
+        Binding::new(5, "Entry", Entry)
+            .documented("Follow the checked file-backed entry point")
+            .disabled_if(!has_entry, "This image declares no supported entry point"),
+        Binding::new(6, "ObjTbl", Page(Regions)).documented("List the section headers"),
+        Binding::new(9, "Export", Page(Exports))
+            .documented("Browse parsed exports and coverage notes"),
+        Binding::new(4, "Fields", Page(Fields))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse header fields and their backing bytes"),
+        Binding::new(7, "Import", Page(Imports))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse parsed imports and coverage notes"),
+    ]
+}
+
+/// HIEW 8.63 TE ObjTbl keys.
+const TE_OBJECT_TABLE_BINDINGS: [Binding<AnalysisAction>; 2] = [
+    ANALYSIS_HELP,
+    Binding::new(
+        2,
+        "Flags",
+        AnalysisAction::RowFlags(AnalysisPage::TeSectionFlags),
+    )
+    .documented("Explain the selected section's characteristics"),
+];
 
 fn nes_bindings(width: u16) -> [Binding<AnalysisAction>; 10] {
     use super::nes::Action;
@@ -1633,6 +1670,10 @@ impl<S: ByteSource> Ui<S> {
                 .as_ref()
                 .and_then(pe_edit::PeEdit::sections)
                 .map_or(executable.pe_sections().len(), |edit| edit.table.len()),
+            AnalysisPage::Regions if te_header::is_te(executable) => {
+                te_header::sections(executable).len()
+            }
+            AnalysisPage::TeSectionFlags => te_header::sections(executable).len(),
             AnalysisPage::Regions => executable.regions.len(),
             AnalysisPage::FileLayout => dialog
                 .layout
@@ -1840,15 +1881,26 @@ impl<S: ByteSource> Ui<S> {
                 )
             });
         }
-        if matches!(
-            image.format,
-            BinaryFormat::Te32 | BinaryFormat::Te64 | BinaryFormat::TeUnknown
-        ) {
-            return Some(use_bindings(
-                &metadata_bindings(image.entry.is_some()),
-                Bar::TwelveSlots,
-                HelpTopic::ExecutableMetadata(page),
-            ));
+        if te_header::is_te(image) {
+            let topic = HelpTopic::ExecutableMetadata(page);
+            return Some(match page {
+                AnalysisPage::Overview => use_bindings(
+                    &te_header_bindings(image.entry.is_some()),
+                    Bar::TwelveSlots,
+                    topic,
+                ),
+                AnalysisPage::Regions => {
+                    use_bindings(&TE_OBJECT_TABLE_BINDINGS, Bar::TwelveSlots, topic)
+                }
+                AnalysisPage::TeSectionFlags => {
+                    use_bindings(&[ANALYSIS_HELP], Bar::TwelveSlots, topic)
+                }
+                _ => use_bindings(
+                    &metadata_bindings(image.entry.is_some()),
+                    Bar::TwelveSlots,
+                    topic,
+                ),
+            });
         }
         if image.nes.is_some() && matches!(page, AnalysisPage::Overview | AnalysisPage::Structures)
         {
@@ -2201,6 +2253,9 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::Regions if pe_header::is_pe(image) => {
                     pe_header::current_section(image, cursor)
                 }
+                AnalysisPage::Regions if te_header::is_te(image) => {
+                    te_header::current_section(image, cursor)
+                }
                 AnalysisPage::Regions => image
                     .regions
                     .iter()
@@ -2226,14 +2281,16 @@ impl<S: ByteSource> Ui<S> {
     ) -> bool {
         match command {
             AnalysisAction::Help => {
-                // The coverage notes are no longer part of the ELF and Mach-O
-                // header bodies.
+                // The coverage notes are no longer part of the ELF, Mach-O
+                // and TE header bodies.
                 let notes: Vec<String> = self
                     .editor
                     .executable()
                     .filter(|image| {
                         dialog.page == AnalysisPage::Overview
-                            && (portable_header::is_elf(image) || portable_header::is_macho(image))
+                            && (portable_header::is_elf(image)
+                                || portable_header::is_macho(image)
+                                || te_header::is_te(image))
                     })
                     .map(|image| image.notes.iter().map(|note| escaped_text(note)).collect())
                     .unwrap_or_default();
@@ -2698,6 +2755,7 @@ impl<S: ByteSource> Ui<S> {
             key
         };
         let is_pe = self.editor.executable().is_some_and(pe_header::is_pe);
+        let is_te = self.editor.executable().is_some_and(te_header::is_te);
         let is_linear = self
             .editor
             .executable()
@@ -2902,11 +2960,20 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
-        // HIEW ignores the function keys that an ELF or Mach-O page does not bind.
+        // HIEW ignores the function keys that an ELF, Mach-O or TE page
+        // does not bind.
         if matches!(key.code, KeyCode::F(_))
             && dialog.page != AnalysisPage::Profiles
             && self.editor.executable().is_some_and(|image| {
-                portable_header::is_elf(image) || portable_header::is_macho(image)
+                portable_header::is_elf(image)
+                    || portable_header::is_macho(image)
+                    || (te_header::is_te(image)
+                        && matches!(
+                            dialog.page,
+                            AnalysisPage::Overview
+                                | AnalysisPage::Regions
+                                | AnalysisPage::TeSectionFlags
+                        ))
             })
         {
             self.dialog = Some(Dialog::Analysis(dialog));
@@ -3285,6 +3352,19 @@ impl<S: ByteSource> Ui<S> {
                         {
                             self.notice(reason);
                         }
+                    }
+                }
+                AnalysisPage::Regions if count > 0 && is_te => {
+                    let region = self.editor.executable().and_then(|image| {
+                        te_header::sections(image)
+                            .get(dialog.selected)
+                            .and_then(|section| section.region)
+                    });
+                    if let Some(region) = region {
+                        close = self.analysis_dispatch(
+                            Command::GotoRegion(region),
+                            "Moved to the selected section's file bytes",
+                        );
                     }
                 }
                 AnalysisPage::Regions if count > 0 => {
@@ -3672,6 +3752,27 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
+        // HIEW 8.63's TE window, and ObjTbl with its flags over it.
+        if matches!(
+            dialog.page,
+            AnalysisPage::Overview | AnalysisPage::Regions | AnalysisPage::TeSectionFlags
+        ) && let Some(image) = self
+            .editor
+            .executable()
+            .filter(|image| te_header::is_te(image))
+        {
+            te_header::render_header(frame, area, image);
+            if dialog.page != AnalysisPage::Overview {
+                let cursor = self.editor.cursor();
+                te_header::render_sections(frame, area, image, dialog.selected, cursor);
+            }
+            if dialog.page == AnalysisPage::TeSectionFlags
+                && let Some(section) = te_header::sections(image).get(dialog.selected)
+            {
+                pe_edit::render_section_flags(frame, area, section.flags);
+            }
+            return;
+        }
         let elf = self
             .editor
             .executable()
@@ -3925,7 +4026,8 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::MachOSegments
             | AnalysisPage::LoadCommands
             | AnalysisPage::MachOSectionFlags
-            | AnalysisPage::MachOSegmentFlags => unreachable!(),
+            | AnalysisPage::MachOSegmentFlags
+            | AnalysisPage::TeSectionFlags => unreachable!(),
         };
         let content = dialog_surface(frame, area, 96, 23, title, PANEL);
         let available = content.height.saturating_sub(5) as usize;

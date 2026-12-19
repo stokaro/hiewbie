@@ -65,6 +65,7 @@ mod staging;
 mod strings;
 mod structures;
 mod symbols;
+mod te_header;
 #[cfg(test)]
 mod tests;
 mod text_encoding;
