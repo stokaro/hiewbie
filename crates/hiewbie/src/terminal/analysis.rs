@@ -1310,10 +1310,35 @@ impl DosTargets {
     }
 }
 
+/// Which DOS window the bindings serve.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum DosPanel {
+    /// The header of an MZ image.
+    Root,
+    /// OldHdr: the stub before a newer header.
+    Stub,
+    /// HIEW's MZ window on a file without an executable header (FK-19).
+    Raw,
+}
+
+/// Help notes for HIEW's MZ window on a file without an executable header.
+const RAW_MZ_NOTES: [&str; 3] = [
+    "No executable format is recognized, so the window reads the first 40h bytes as an MZ header, as HIEW 8.63 does. Bytes past the end of the file read as zero.",
+    "GoOvr, Image and Entry are gray when their target lies past the end of the file; HIEW moves to the end of the file instead.",
+    "Edit is not available in this window yet; change the header bytes in Hex.",
+];
+
+/// F3 in the raw MZ window waits for the DOS header field list of #958.
+const RAW_EDIT_UNAVAILABLE: &str = "Field editing is not available in this window yet; use Hex";
+
+/// HIEW 8.63 grays NewExe and NewHdr in its MZ window on a file without an
+/// executable header, even when 3Ch points into the file.
+const NO_NEWER_HEADER: &str = "No newer executable header is recognized";
+
 fn dos_bindings(
     dos: DosTargets,
     image: FileOffset,
-    stub: bool,
+    panel: DosPanel,
     selected: usize,
     overlay_count: usize,
     read_only: bool,
@@ -1328,10 +1353,10 @@ fn dos_bindings(
             "Moved to DOS overlay bytes",
             "No file-backed DOS overlay",
         ),
-        if stub {
-            unavailable(3, "Edit", "Nested DOS stub editing is unavailable")
-        } else {
-            edit_header_binding(read_only)
+        match panel {
+            DosPanel::Stub => unavailable(3, "Edit", "Nested DOS stub editing is unavailable"),
+            DosPanel::Raw => unavailable(3, "Edit", RAW_EDIT_UNAVAILABLE),
+            DosPanel::Root => edit_header_binding(read_only),
         },
         header_jump(
             4,
@@ -1341,7 +1366,7 @@ fn dos_bindings(
             "Moved to DOS load module bytes",
             "No file-backed DOS load module",
         ),
-        if stub || selected != 0 {
+        if panel != DosPanel::Root || selected != 0 {
             header_jump(
                 5,
                 "Entry",
@@ -1353,19 +1378,25 @@ fn dos_bindings(
         } else {
             ENTRY
         },
-        header_jump(
-            6,
-            "NewExe",
-            dos.newer_header.map(Command::GotoFileTarget),
-            "Go to the newer executable header",
-            "Moved to newer executable header bytes",
-            "No file-backed newer executable header",
-        ),
-        if stub {
-            Binding::new(8, "NewHdr", AnalysisAction::Page(AnalysisPage::Overview))
-                .documented("Return to the newer executable header")
+        if panel == DosPanel::Raw {
+            unavailable(6, "NewExe", NO_NEWER_HEADER)
         } else {
-            unavailable(8, "NewHdr", "Nested DOS header browsing is unavailable")
+            header_jump(
+                6,
+                "NewExe",
+                dos.newer_header.map(Command::GotoFileTarget),
+                "Go to the newer executable header",
+                "Moved to newer executable header bytes",
+                "No file-backed newer executable header",
+            )
+        },
+        match panel {
+            DosPanel::Stub => {
+                Binding::new(8, "NewHdr", AnalysisAction::Page(AnalysisPage::Overview))
+                    .documented("Return to the newer executable header")
+            }
+            DosPanel::Root => unavailable(8, "NewHdr", "Nested DOS header browsing is unavailable"),
+            DosPanel::Raw => unavailable(8, "NewHdr", NO_NEWER_HEADER),
         },
         header_jump(
             10,
@@ -1718,6 +1749,17 @@ impl<S: ByteSource> Ui<S> {
             .map(|table| Box::new(pe_exports::ExportList::new(table)))
     }
 
+    /// The image that a header page reads: the executable, or on a file
+    /// without one, HIEW's MZ reading for the header window (UX register
+    /// FK-19).
+    pub(super) fn page_image(&self, page: AnalysisPage) -> Option<&Executable> {
+        self.editor.executable().or_else(|| {
+            (page == AnalysisPage::Overview)
+                .then(|| self.editor.raw_dos_header())
+                .flatten()
+        })
+    }
+
     pub(super) fn open_analysis(&mut self, page: AnalysisPage) {
         self.clear_hex_entry();
         let include_symbols = page.needs_symbols();
@@ -1753,6 +1795,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn complete_analysis_preparation(&mut self, page: AnalysisPage) {
+        self.editor.refresh_raw_dos_header();
         if let Some(Dialog::Analysis(mut dialog)) = self.dialog.take() {
             self.show_prepared_analysis_page(&mut dialog, page);
             self.dialog = Some(Dialog::Analysis(dialog));
@@ -1786,8 +1829,7 @@ impl<S: ByteSource> Ui<S> {
             nes_header_note: 0,
             layout: None,
             rows_origin: self
-                .editor
-                .executable()
+                .page_image(page)
                 .filter(|_| page.has_image_rows())
                 .map(Into::into),
             resource_filter_input: None,
@@ -1891,7 +1933,7 @@ impl<S: ByteSource> Ui<S> {
                 .symbols()
                 .map_or(0, |table| table.elf_rows().len() + table.macho_rows().len());
         }
-        self.editor.executable().map_or(0, |executable| match page {
+        self.page_image(page).map_or(0, |executable| match page {
             AnalysisPage::ElfPrograms => executable.elf_programs().len(),
             AnalysisPage::ElfSections => executable.elf_sections().len(),
             AnalysisPage::MachOSections | AnalysisPage::MachOSectionFlags => {
@@ -2094,8 +2136,30 @@ impl<S: ByteSource> Ui<S> {
                 HelpTopic::Decoder,
             ));
         }
-        let image = self.editor.executable()?;
+        let image = self.page_image(page)?;
         let read_only = self.editor.is_read_only();
+        // HIEW's MZ window on a file without an executable header (FK-19).
+        // `page_image` gives the raw reading to the Overview page only.
+        if image.is_raw_dos_header() {
+            return image.dos_stub.map(|stub| {
+                use_bindings(
+                    &dos_bindings(
+                        DosTargets::stub(image, stub),
+                        image.slice.offset,
+                        DosPanel::Raw,
+                        0,
+                        0,
+                        read_only,
+                    ),
+                    if cfg!(target_os = "macos") {
+                        Bar::TwelveSlotsWithKey(11, "C-n")
+                    } else {
+                        Bar::TwelveSlots
+                    },
+                    HelpTopic::RawDosHeader,
+                )
+            });
+        }
         // G opens the same file range table over every header (HDR-03).
         if page == AnalysisPage::FileLayout {
             let topic = if pe_header::is_pe(image) {
@@ -2216,7 +2280,7 @@ impl<S: ByteSource> Ui<S> {
                     &dos_bindings(
                         DosTargets::stub(image, stub),
                         image.slice.offset,
-                        true,
+                        DosPanel::Stub,
                         0,
                         0,
                         self.editor.is_read_only(),
@@ -2410,7 +2474,7 @@ impl<S: ByteSource> Ui<S> {
                 &dos_bindings(
                     DosTargets::checked(dos),
                     offset,
-                    false,
+                    DosPanel::Root,
                     selected,
                     overlays.len(),
                     self.editor.is_read_only(),
@@ -2510,7 +2574,7 @@ impl<S: ByteSource> Ui<S> {
             self.notice("No valid DOS stub header is available");
             return false;
         }
-        dialog.show_page(page, self.editor.executable());
+        dialog.show_page(page, self.page_image(page));
         let cursor = self.editor.cursor();
         dialog.selected = self
             .editor
@@ -2571,9 +2635,14 @@ impl<S: ByteSource> Ui<S> {
                     })
                     .map(|image| image.notes.iter().map(|note| escaped_text(note)).collect())
                     .unwrap_or_default();
+                let raw = self.editor.executable().is_none()
+                    && self.editor.raw_dos_header().is_some()
+                    && dialog.page == AnalysisPage::Overview;
                 // The decoder chooser lists each decoder's engine in Help.
                 let (heading, notes) = if dialog.page == AnalysisPage::Profiles {
                     ("Decoder engines", self.decoder_engines())
+                } else if raw {
+                    ("Raw MZ reading", RAW_MZ_NOTES.map(str::to_owned).to_vec())
                 } else {
                     ("Coverage notes", notes)
                 };
@@ -2742,7 +2811,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::SortPeResources(sort) => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(image) = self.editor.executable() {
                     dialog.sort_pe_resources(image, sort);
@@ -2754,7 +2823,7 @@ impl<S: ByteSource> Ui<S> {
                     Some(Box::new(TextField::filter(dialog.resource_filter.source())));
             }
             AnalysisAction::PeDirectoryTarget => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(selection) = self.structure_selection(dialog) {
                     return self.analysis_dispatch(
@@ -2764,7 +2833,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::PeImportPicker(kind) => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else {
                     self.editor.refresh_symbols();
@@ -2782,7 +2851,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::PeClearImportLibrary => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(list) = &mut dialog.pe_imports
                     && let Some(table) = self.editor.symbols()
@@ -2793,7 +2862,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::SortPeImports(sort) => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(list) = &mut dialog.pe_imports
                     && let Some(table) = self.editor.symbols()
@@ -2804,14 +2873,14 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::FilterPeImports(field) => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(list) = &mut dialog.pe_imports {
                     list.open_filter(field);
                 }
             }
             AnalysisAction::ReferPeImport => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(index) = self.symbol_index(dialog) {
                     match self.editor.find_pe_import_references(index) {
@@ -2824,7 +2893,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::ReferAnyPeImport => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else {
                     match self.editor.find_any_pe_import_references() {
@@ -2837,7 +2906,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::SortPeExports(sort) => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(list) = &mut dialog.pe_exports
                     && let Some(table) = self.editor.symbols()
@@ -2847,7 +2916,7 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             AnalysisAction::FilterPeExports => {
-                if dialog.rows_stale(self.editor.executable()) {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
                 } else if let Some(list) = &mut dialog.pe_exports {
                     list.open_filter();
@@ -2872,7 +2941,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
-        if dialog.rows_stale(self.editor.executable()) {
+        if dialog.rows_stale(self.page_image(dialog.page)) {
             self.notice(STALE_IMAGE_ROWS);
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
@@ -2930,6 +2999,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.editor.refresh_analysis();
+        self.editor.refresh_raw_dos_header();
         let Some(key) = Help::route_key(&mut dialog.help, key) else {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
@@ -2954,7 +3024,7 @@ impl<S: ByteSource> Ui<S> {
             self.pe_import_picker_key(dialog, key, picker);
             return;
         }
-        let current = !dialog.rows_stale(self.editor.executable());
+        let current = !dialog.rows_stale(self.page_image(dialog.page));
         if current
             && dialog
                 .wildcard_filter()
@@ -3069,6 +3139,7 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
+        let raw = self.editor.executable().is_none() && self.editor.raw_dos_header().is_some();
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             // HIEW 8.63 closes the PE OldHdr panel to the view, as it does for LE and LX.
             if ((is_pe
@@ -3215,13 +3286,16 @@ impl<S: ByteSource> Ui<S> {
                 dialog.page,
                 AnalysisPage::Overview | AnalysisPage::DosStubHeader
             ) && self.editor.mode() == ViewMode::Hex
-                && self.editor.executable().is_some_and(|image| {
-                    image.dos.is_some()
-                        || image.ne.is_some()
-                        || image.netware.is_some()
-                        || linear_header::is_linear(image)
-                        || pe_header::is_pe(image)
-                })
+                && self
+                    .page_image(AnalysisPage::Overview)
+                    .is_some_and(|image| {
+                        image.is_raw_dos_header()
+                            || image.dos.is_some()
+                            || image.ne.is_some()
+                            || image.netware.is_some()
+                            || linear_header::is_linear(image)
+                            || pe_header::is_pe(image)
+                    })
             {
                 // HIEW 8.63 shows a header jump's target on the first Hex row.
                 self.top = self.editor.cursor().get();
@@ -3250,6 +3324,12 @@ impl<S: ByteSource> Ui<S> {
                     | KeyCode::Char('t' | 'T')
             )
         {
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
+        // HIEW's MZ window on a file without an executable header has only
+        // its function keys and Esc (FK-19).
+        if raw && dialog.page == AnalysisPage::Overview {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
@@ -3291,7 +3371,7 @@ impl<S: ByteSource> Ui<S> {
             && matches!(key.code, KeyCode::Char('r' | 'R'))
             && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
         {
-            if dialog.rows_stale(self.editor.executable()) {
+            if dialog.rows_stale(self.page_image(dialog.page)) {
                 self.notice("Structure selection is stale. Reopen the current image's records.");
             } else if let Some(record) = self.editor.executable().and_then(|image| {
                 let module = image.linear_import_modules().get(dialog.selected)?;
@@ -3336,7 +3416,7 @@ impl<S: ByteSource> Ui<S> {
         if matches!(
             key.code,
             KeyCode::Enter | KeyCode::Char('a' | 'A' | 'd' | 'D' | 'j' | 'J' | 'r' | 'R')
-        ) && dialog.rows_stale(self.editor.executable())
+        ) && dialog.rows_stale(self.page_image(dialog.page))
         {
             self.notice(STALE_IMAGE_ROWS);
             self.dialog = Some(Dialog::Analysis(dialog));
@@ -3763,7 +3843,7 @@ impl<S: ByteSource> Ui<S> {
             dialog.help = Some(Help::new(HelpTopic::PeImportPicker));
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.pe_import_picker = None;
-        } else if dialog.rows_stale(self.editor.executable()) {
+        } else if dialog.rows_stale(self.page_image(dialog.page)) {
             self.notice(STALE_IMAGE_ROWS);
         } else if let Some(table) = self.editor.symbols() {
             let last = picker.entries(table).count().saturating_sub(1);
@@ -3821,7 +3901,7 @@ impl<S: ByteSource> Ui<S> {
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.coff_auxiliary = None;
             dialog.detail_scroll = 0;
-        } else if dialog.rows_stale(self.editor.executable()) {
+        } else if dialog.rows_stale(self.page_image(dialog.page)) {
             self.notice(STALE_IMAGE_ROWS);
         } else if key.modifiers.is_empty()
             && let Some(index) = self.symbol_index(&dialog)
@@ -3932,7 +4012,7 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) -> super::mouse::ListFrame {
-        if !dialog.rows_stale(self.editor.executable())
+        if !dialog.rows_stale(self.page_image(dialog.page))
             && let Some(image) = self.editor.executable()
             && let Some(cart) = image.nes.as_ref()
         {
@@ -3982,7 +4062,7 @@ impl<S: ByteSource> Ui<S> {
             self.render_file_layout(frame, area, dialog);
             return;
         }
-        if dialog.rows_stale(self.editor.executable()) {
+        if dialog.rows_stale(self.page_image(dialog.page)) {
             let content = dialog_surface(frame, area, 72, 7, " Executable metadata ", PANEL);
             frame.render_widget(Paragraph::new(STALE_IMAGE_ROWS).style(PANEL), content);
             return;
@@ -3990,8 +4070,7 @@ impl<S: ByteSource> Ui<S> {
         if dialog.page == AnalysisPage::Fields
             && !dialog.field_edit
             && let Some(image) = self
-                .editor
-                .executable()
+                .page_image(dialog.page)
                 .filter(|image| uses_field_list(image))
         {
             let row = |row| {
@@ -4252,6 +4331,13 @@ impl<S: ByteSource> Ui<S> {
         }
         if dialog.page.is_structures() {
             self.render_structure_dialog(frame, area, dialog);
+            return;
+        }
+        if dialog.page == AnalysisPage::Overview
+            && let Some(image) = self.editor.raw_dos_header()
+            && let Some(stub) = image.dos_stub
+        {
+            super::dos_header::render_raw(frame, area, image, stub);
             return;
         }
         if let Some(image) = self.editor.executable() {

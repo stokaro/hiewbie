@@ -1129,3 +1129,106 @@ fn pe_stubs_keep_their_stored_words_whether_or_not_dos_could_load_them() {
         assert_eq!(fields, loadable, "{words:?}");
     }
 }
+
+/// The 1504-byte text file of the HIEW 8.63 function-key sweep.
+fn sweep_text() -> Vec<u8> {
+    (0..32)
+        .flat_map(|line| {
+            format!("Line {line:02} abcdefghijklmnopqrstuvwxyz 0123456789\r\n").into_bytes()
+        })
+        .collect()
+}
+
+fn raw(bytes: &[u8]) -> Executable {
+    raw_dos_header(&mut Document::new(MemorySource::new(bytes.to_vec()))).unwrap()
+}
+
+#[test]
+fn raw_dos_header_reads_any_first_bytes_as_hiews_mz_window() {
+    let text = sweep_text();
+    assert_eq!(text.len(), 0x5e0);
+    assert!(
+        inspect(&mut Document::new(MemorySource::new(text.clone())), None)
+            .unwrap()
+            .is_none()
+    );
+    let image = raw(&text);
+    assert!(image.is_raw_dos_header());
+    assert!(image.dos.is_none() && image.regions.is_empty() && image.entry.is_none());
+    let stub = image.dos_stub.unwrap();
+    assert_eq!(stub.start, offset(0));
+    // The values HIEW 8.63 shows for this file.
+    assert_eq!(stub.words[0], 0x694c);
+    assert_eq!(stub.stack().to_string(), "6867:6A69");
+    assert_eq!(stub.entry().to_string(), "706F:6E6D");
+    assert_eq!(stub.overlay_length(image.slice.len), 0xff9f_6272);
+    assert_eq!(stub.entry_offset(), 0x000d_9b6d);
+    assert_eq!(stub.newer_header, offset(0x6968_6766));
+    assert_eq!(image.header_field_count(), 0);
+    // Real MZ files keep their parsed DOS header.
+    assert!(!inspect_bytes(mz()).unwrap().is_raw_dos_header());
+}
+
+#[test]
+fn raw_dos_header_reads_missing_bytes_as_zero() {
+    let one = raw(b"L");
+    let stub = one.dos_stub.unwrap();
+    assert_eq!(stub.words[0], 0x004c);
+    assert!(stub.words[1..].iter().all(|word| *word == 0));
+    assert_eq!(stub.newer_header, offset(0));
+    assert_eq!(stub.overlay_length(1), 1);
+    assert_eq!(stub.entry_offset(), 0);
+
+    let short = raw(&sweep_text()[..16]);
+    let words = short.dos_stub.unwrap().words;
+    assert_eq!(words[7], 0x6867);
+    assert!(words[8..].iter().all(|word| *word == 0));
+    assert!(
+        raw(&[])
+            .dos_stub
+            .unwrap()
+            .words
+            .iter()
+            .all(|word| *word == 0)
+    );
+}
+
+#[test]
+fn raw_dos_header_is_read_on_request_and_never_becomes_the_executable() {
+    let text = sweep_text();
+    let mut editor = Editor::new(Document::new(MemorySource::new(text.clone())), false);
+    editor.refresh_analysis();
+    assert!(editor.executable().is_none());
+    // Only F8 reads the bytes.
+    assert!(editor.raw_dos_header().is_none());
+    editor.refresh_raw_dos_header();
+    assert_eq!(
+        editor.raw_dos_header().unwrap().dos_stub.unwrap().words[1],
+        0x656e
+    );
+    assert!(editor.executable().is_none());
+
+    // An edit makes the reading stale until it is read again.
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::Goto(offset(2))).unwrap();
+    editor.dispatch(Command::WriteByte(0x34)).unwrap();
+    assert!(editor.raw_dos_header().is_none());
+    editor.refresh_analysis();
+    editor.refresh_raw_dos_header();
+    assert_eq!(
+        editor.raw_dos_header().unwrap().dos_stub.unwrap().words[1],
+        0x6534
+    );
+    assert!(editor.executable().is_none());
+
+    // A recognized executable, or a malformed one, has no raw reading.
+    let mut malformed = b"MZ".to_vec();
+    malformed.resize(0x40, 0);
+    for bytes in [mz(), malformed] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.refresh_analysis();
+        editor.refresh_raw_dos_header();
+        assert!(editor.raw_dos_header().is_none());
+    }
+}

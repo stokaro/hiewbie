@@ -4166,7 +4166,8 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(F8, "Open the header of an archive")
         on_screen(session, "entry-000.txt", "F8 did not open the extension for archives")
         session.send(F8, "Ask for the editor's own page")
-        on_screen(session, "<raw bytes;", "F8 did not return to the editor's own page")
+        # A file without an executable header opens HIEW's MZ window (FK-19).
+        on_screen(session, " at 00000000 ", "F8 did not return to the editor's own page")
         session.send(ESC, "Close the page")
         session.send(F8, "Open the archive again")
         on_screen(session, "entry-000.txt", "The second F8 did not open the extension")

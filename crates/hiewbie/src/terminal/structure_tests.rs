@@ -4572,3 +4572,234 @@ pub(super) fn record_pe_resource_inventory(output: &mut String) {
         1,
     );
 }
+
+/// The 1504-byte text file of the HIEW 8.63 function-key sweep.
+fn sweep_text() -> Vec<u8> {
+    (0..32)
+        .flat_map(|line| {
+            format!("Line {line:02} abcdefghijklmnopqrstuvwxyz 0123456789\r\n").into_bytes()
+        })
+        .collect()
+}
+
+/// A file without the MZ signature whose overlay, load module, entry and 3Ch
+/// pointer lie in the file: 0300h, 0040h, 0060h and 0100h.
+fn raw_inside() -> Vec<u8> {
+    let mut bytes: Vec<u8> = b"\x90ABC".iter().copied().cycle().take(0x400).collect();
+    bytes[..2].copy_from_slice(b"XY");
+    for (index, word) in [0x100_u16, 2, 0, 4, 0, 0xffff, 0, 0xb8, 0, 0x20, 0, 0x40, 0]
+        .into_iter()
+        .enumerate()
+    {
+        let at = 2 + index * 2;
+        bytes[at..at + 2].copy_from_slice(&word.to_le_bytes());
+    }
+    bytes[0x3c..0x40].copy_from_slice(&0x100_u32.to_le_bytes());
+    bytes
+}
+
+fn raw_header(bytes: &[u8]) -> Ui<MemorySource> {
+    let mut ui = ui(bytes);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(8));
+    ui
+}
+
+fn raw_page(ui: &Ui<MemorySource>) -> Option<analysis::AnalysisPage> {
+    match &ui.dialog {
+        Some(Dialog::Analysis(dialog)) => Some(dialog.page),
+        _ => None,
+    }
+}
+
+/// Each footer caption at 80 columns and whether it is drawn active.
+fn raw_footer(ui: &mut Ui<MemorySource>) -> Vec<(String, bool)> {
+    let cells = screen_cells(ui, 80, 25);
+    (0..10)
+        .map(|slot| {
+            let x = slot * 8 + 2;
+            let caption: String = (x..slot * 8 + 8)
+                .map(|x| cells[(x, 24)].symbol())
+                .collect::<String>()
+                .trim_end()
+                .to_owned();
+            (caption, cells[(x, 24)].fg == Color::Black)
+        })
+        .collect()
+}
+
+#[test]
+fn fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35() {
+    // HIEW 8.63 at 5,18 (80x25) and 10,28 (100x35), 44x16, on the sweep's
+    // text file: the first 40h bytes read as an MZ header.
+    let text = sweep_text();
+    assert_eq!(text.len(), 0x5e0);
+    let mut ui = raw_header(&text);
+    assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
+    for (width, height, left, top) in [(80, 25, 18, 5), (100, 35, 28, 10)] {
+        let cells = screen_cells(&mut ui, width, height);
+        let row = |y: u16| {
+            (left..left + 44)
+                .map(|x| cells[(x, y)].symbol())
+                .collect::<String>()
+        };
+        assert_eq!(row(top), "╔══════════════ at 00000000 ═══════════════╗");
+        for (line, text) in [
+            (1, "║ Signature                           694C ║"),
+            (2, "║ Bytes on last page                  656E ║"),
+            (8, "║ SS:SP setting                  6867:6A69 ║"),
+            (10, "║ CS:IP setting                  706F:6E6D ║"),
+            (12, "║ Overlay number                      7473 ║"),
+            (13, "║ Overlay length                  FF9F6272 ║"),
+            (14, "║ Entry point                     000D9B6D ║"),
+            (15, "╚══════════════════════════════════════════╝"),
+        ] {
+            assert_eq!(row(top + line), text, "{width}x{height}");
+        }
+        assert_eq!(cells[(left + 43, top - 1)].symbol(), "[");
+        assert_eq!(cells[(left + 2, top + 1)].fg, Color::Black);
+        assert_eq!(cells[(left + 2, top + 1)].bg, Color::Gray);
+        let output = screen(&mut ui, width, height);
+        assert!(!output.contains("NewExe offset"), "{output}");
+        assert!(!output.contains("Executable headers"), "{output}");
+    }
+    // HIEW grays NewExe and NewHdr; hiewbie also grays a jump past the end
+    // of the file (FK-19 with H21-18), where HIEW moves to the end.
+    let caption = |name: &str, active: bool| (name.to_owned(), active);
+    assert_eq!(
+        raw_footer(&mut ui),
+        [
+            caption("Help", true),
+            caption("GoOvr", false),
+            caption("Edit", false),
+            caption("Image", false),
+            caption("Entry", false),
+            caption("NewExe", false),
+            caption("", false),
+            caption("NewHdr", false),
+            caption("", false),
+            caption("GoHdr", true),
+        ]
+    );
+    let mut inside = raw_header(&raw_inside());
+    let bar = raw_footer(&mut inside);
+    for slot in [1, 3, 4] {
+        assert!(bar[slot].1, "{bar:?}");
+    }
+    assert!(!bar[5].1 && !bar[7].1, "{bar:?}");
+}
+
+#[test]
+fn fk_19_raw_mz_keys_jump_inside_the_file_and_keep_the_window_past_it() {
+    let text = sweep_text();
+    let mut ui = ui(&text);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::Goto(FileOffset::new(0x20)));
+    key(&mut ui, KeyCode::F(8));
+    for (function, notice) in [
+        (2, "No file-backed DOS overlay"),
+        (4, "No file-backed DOS load module"),
+        (5, "No file-backed DOS entry"),
+        (6, "No newer executable header is recognized"),
+        (8, "No newer executable header is recognized"),
+    ] {
+        key(&mut ui, KeyCode::F(function));
+        assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0x20));
+        let output = screen(&mut ui, 80, 25);
+        assert!(output.contains(notice), "F{function}\n{output}");
+    }
+    // Keys that the window does not bind change nothing, as in HIEW.
+    key(&mut ui, KeyCode::Char('s'));
+    key(&mut ui, KeyCode::Char('g'));
+    assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
+    key(&mut ui, KeyCode::F(10));
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), text);
+
+    let original = raw_inside();
+    for (function, target) in [(2, 0x300), (4, 0x40), (5, 0x60), (10, 0)] {
+        let mut ui = raw_header(&original);
+        let generation = ui.editor.document().generation();
+        key(&mut ui, KeyCode::F(function));
+        assert!(ui.dialog.is_none(), "F{function}");
+        assert_eq!(ui.editor.cursor(), FileOffset::new(target));
+        assert_eq!(ui.top, target);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        let output = screen(&mut ui, 80, 25);
+        assert!(
+            output
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(&format!("{target:08X}:")),
+            "{output}"
+        );
+        // Hex and addressing stay raw.
+        assert!(ui.editor.executable().is_none());
+        assert_eq!(ui.editor.document().generation(), generation);
+        assert_eq!(bytes(&mut ui), original);
+    }
+}
+
+#[test]
+fn fk_19_raw_mz_edit_waits_for_the_dos_field_list() {
+    // HIEW 8.63 opens its 15-row MZ field list on F3. Hiewbie grays Edit
+    // until the DOS header list of #958 can serve this window too.
+    let text = sweep_text();
+    let mut ui = raw_header(&text);
+    assert_eq!(raw_footer(&mut ui)[2], ("Edit".to_owned(), false));
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
+    let output = screen(&mut ui, 80, 25);
+    assert!(
+        output.contains("Field editing is not available in this window yet; use Hex"),
+        "{output}"
+    );
+    assert!(!ui.editor.is_editing());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(bytes(&mut ui), text);
+    // Alt+F4 and the other metadata pages stay out of reach, as in HIEW.
+    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
+}
+
+#[test]
+fn fk_19_raw_mz_reads_short_files_as_hiew_and_explains_help() {
+    // HIEW 8.63 reads missing bytes as zero: a one-byte file shows 004C.
+    let mut ui = raw_header(b"L");
+    let output = screen(&mut ui, 80, 25);
+    assert!(
+        output.contains("Signature                           004C"),
+        "{output}"
+    );
+    assert!(
+        output.contains("Overlay length                  00000001"),
+        "{output}"
+    );
+    let mut short = raw_header(&sweep_text()[..16]);
+    let output = screen(&mut short, 80, 25);
+    assert!(
+        output.contains("SS:SP setting                  6867:0000"),
+        "{output}"
+    );
+
+    let mut help = raw_header(&sweep_text());
+    key(&mut help, KeyCode::F(1));
+    let output = screen(&mut help, 100, 50);
+    assert!(output.contains("Raw MZ reading"), "{output}");
+    assert!(output.contains("first 40h bytes"), "{output}");
+    assert!(output.contains("GoOvr"), "{output}");
+    // The window ignores hiewbie's letter keys, so Help does not offer them.
+    assert!(!output.contains("Browse structure records"), "{output}");
+
+    let mut read_only = Ui::new(
+        Editor::new(Document::new(MemorySource::new(sweep_text())), true),
+        "fixture.bin".into(),
+    );
+    read_only.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut read_only, KeyCode::F(8));
+    assert_eq!(raw_page(&read_only), Some(analysis::AnalysisPage::Overview));
+    assert_eq!(raw_footer(&mut read_only)[9], ("GoHdr".to_owned(), true));
+}

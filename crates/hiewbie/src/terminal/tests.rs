@@ -1610,7 +1610,9 @@ fn native_symbol_pages_schedule_private_preparation() {
         let canceled = std::sync::atomic::AtomicBool::new(false);
         let prepared = ui.editor.prepare_analysis(false, &canceled).unwrap();
         ui.editor.apply_analysis(prepared).unwrap();
-        ui.open_analysis(AnalysisPage::Overview);
+        // HIEW's MZ window, which F8 opens on a raw file, ignores N and F7
+        // (FK-19); the other metadata pages still schedule them.
+        ui.open_analysis(AnalysisPage::Regions);
 
         key(&mut ui, key_code);
 
@@ -1622,7 +1624,7 @@ fn native_symbol_pages_schedule_private_preparation() {
         let Some(Dialog::Analysis(dialog)) = ui.dialog.as_ref() else {
             panic!("the analysis dialog must stay open while symbols are prepared");
         };
-        assert_eq!(dialog.page, AnalysisPage::Overview);
+        assert_eq!(dialog.page, AnalysisPage::Regions);
     }
 }
 

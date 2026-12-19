@@ -17,6 +17,33 @@ const CHROME: u16 = 4;
 /// HIEW 8.63's DOS panel for the stub before a newer header, read from the
 /// stored words whether or not DOS could load the stub.
 pub(super) fn render_stub(frame: &mut Frame<'_>, area: Rect, image: &Executable, stub: DosStub) {
+    // HIEW 8.63 lists the newer header's offset under NE and PE images, not under LE or LX.
+    let new_exe =
+        offers_new_exe(image, stub) && (image.ne.is_some() || super::pe_header::is_pe(image));
+    render_panel(
+        frame,
+        area,
+        image,
+        stub.start,
+        stub_rows(image, stub, new_exe),
+        0,
+    );
+}
+
+/// HIEW 8.63's MZ window on a file without an executable header (UX register
+/// FK-19): the stub panel over the first 40h bytes, without the NewExe row.
+pub(super) fn render_raw(frame: &mut Frame<'_>, area: Rect, image: &Executable, stub: DosStub) {
+    render_panel(
+        frame,
+        area,
+        image,
+        stub.start,
+        stub_rows(image, stub, false),
+        0,
+    );
+}
+
+fn stub_rows(image: &Executable, stub: DosStub, new_exe: bool) -> Vec<(&'static str, String)> {
     let word = |index: usize| format!("{:04X}", stub.words[index]);
     let rows = [
         ("Signature", word(0)),
@@ -36,13 +63,9 @@ pub(super) fn render_stub(frame: &mut Frame<'_>, area: Rect, image: &Executable,
             format!("{:08X}", stub.overlay_length(image.slice.len)),
         ),
     ];
-    // HIEW 8.63 lists the newer header's offset under NE and PE images, not under LE or LX.
-    let new_exe = (offers_new_exe(image, stub)
-        && (image.ne.is_some() || super::pe_header::is_pe(image)))
-    .then(|| ("NewExe offset", format!("{:08X}", stub.newer_header.get())));
+    let new_exe = new_exe.then(|| ("NewExe offset", format!("{:08X}", stub.newer_header.get())));
     let entry = ("Entry point", format!("{:08X}", stub.entry_offset()));
-    let rows: Vec<_> = rows.into_iter().chain(new_exe).chain([entry]).collect();
-    render_panel(frame, area, image, stub.start, rows, 0);
+    rows.into_iter().chain(new_exe).chain([entry]).collect()
 }
 
 /// Whether the stub panel offers the newer header. HIEW 8.63 drops the

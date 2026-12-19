@@ -1,0 +1,126 @@
+{
+ "schema_version": 1,
+ "scenario": "FK-19 MZ window on a file without an executable header",
+ "issues": [
+  959,
+  920
+ ],
+ "requirements": [
+  "UI-005"
+ ],
+ "reference": "Registered HIEW 8.63 console build for Windows x86-64",
+ "verified_on": "2026-12-19",
+ "candidate_source_commit": "8c2daa81881cf0af390ad9d37aa03e80d9f4a674",
+ "candidate_check": "The change on this revision draws the cells below in TestBackend regressions; no candidate run in the Windows console. The window rows and the footer captions matched HIEW's text cells at both sizes.",
+ "measurement": "Zero-based cells: x, y, width, height of the double frame. Attributes are console attribute bytes.",
+ "environment": {
+  "host": "Windows Server Core 2022 in a Hyper-V container without network",
+  "terminal": "Raw ConPTY",
+  "input": "Win32 key records through scripts/run_conpty.ps1 and scripts/hiew_reference_probe.ps1",
+  "sizes": [
+   [
+    80,
+    25
+   ],
+   [
+    100,
+    35
+   ]
+  ]
+ },
+ "fixture": {
+  "generator": "crates/hiewbie/src/terminal/structure_tests.rs (sweep_text and raw_inside)",
+  "text": "32 CRLF lines 'Line NN abcdefghijklmnopqrstuvwxyz 0123456789' for NN = 00..31, 5E0h bytes, as in the function-key sweep",
+  "inside": "400h bytes of 90 41 42 43 repeated, with 'XY' at 0 and the words e_cblp 100h, e_cp 2, e_cparhdr 4, e_maxalloc FFFFh, e_sp B8h, e_ip 20h, e_lfarlc 40h and e_lfanew 100h: overlay at 300h, load module at 40h, entry at 60h",
+  "short": "The first 1, 16 and 40 bytes of the text file",
+  "zeros": "100h zero bytes"
+ },
+ "window": {
+  "frame": {
+   "80x25": [
+    18,
+    5,
+    44,
+    16
+   ],
+   "100x35": [
+    28,
+    10,
+    44,
+    16
+   ]
+  },
+  "title": " at 00000000 ",
+  "panel": "The DOS header panel: 70h inside the frame, [x] one row above at frame x + 43 in 78h, and the shadow two columns right and one row down in 03h.",
+  "rows": [
+   "Signature",
+   "Bytes on last page",
+   "Pages in file",
+   "Relocations count",
+   "Paragraphs in header",
+   "Minimum memory",
+   "Maximum memory",
+   "SS:SP setting",
+   "Checksum",
+   "CS:IP setting",
+   "Relocations table address",
+   "Overlay number",
+   "Overlay length",
+   "Entry point"
+  ],
+  "text_values": {
+   "Signature": "694C",
+   "Bytes on last page": "656E",
+   "SS:SP setting": "6867:6A69",
+   "CS:IP setting": "706F:6E6D",
+   "Overlay number": "7473",
+   "Overlay length": "FF9F6272",
+   "Entry point": "000D9B6D"
+  },
+  "values": "The first 40h bytes are read as a DOS header without checking the signature. Overlay length is the file length minus the declared image size in 32 bits and Entry point is e_cparhdr x 10h + CS x 10h + IP, as in the PE stub panel. There is no NewExe offset row.",
+  "short_files": "Bytes past the end read as zero. The 1-byte file 'L' shows Signature 004C, every other word 0000, Overlay length 00000001 and Entry point 00000000 at both sizes.",
+  "footer": "1Help 2GoOvr 3Edit 4Image 5Entry 6NewExe 7 8NewHdr 9 10GoHdr at 80x25, with 11Prev 12Next at 100x35. Help, GoOvr, Edit, Image, Entry and GoHdr are 30h; NewExe, NewHdr, Prev, Next and the empty captions are 37h, on every fixture.",
+  "held_modifiers": "Holding Alt, Ctrl or Shift shows an empty bar."
+ },
+ "keys": {
+  "F1": "Opens the HeaderMZ help: Escape, then F2 GoOvr, F3 Edit, F4 Image, F5 Entry, F6 NewExe, F8 NewHdr, F10 GoHdr, F11 Prev and F12 Next.",
+  "F2 F4 F5 in the file": "On inside, move to 300h, 40h and 60h, put the target on the first Hex row and close the window.",
+  "F2 F4 F5 past the end": "On text, move to the end of the file, 5E0h, whose Hex row has no bytes, and close the window. On the 16-byte prefix F2 moves to 10h.",
+  "F2 at zero": "On zeros the declared image is empty, so GoOvr moves to 0 and closes the window.",
+  "F6 F8": "Do nothing; the window stays open, also on inside, whose 3Ch points into the file.",
+  "F10": "Moves from 20h to 0 and closes the window.",
+  "Escape": "Closes the window."
+ },
+ "editor": {
+  "frame": {
+   "80x25": [
+    4,
+    4,
+    72,
+    17
+   ],
+   "100x35": [
+    14,
+    9,
+    72,
+    17
+   ]
+  },
+  "panel": "50h for the frame and rows, the selected row 0Fh, [x] one row above at frame x + 71 in 58h.",
+  "rows": "15 rows from '00000000: Signature' to '0000003C: NewExe offset': the offset, the label in 37 cells and the value as hex/decimal, such as 694C/26956 and 69686766/1768449894. SS, SP, IP and CS are separate rows.",
+  "footer": "1Help 3Edit 4Undo 5Gl/Loc 9Update; holding Alt shows 3A-Edit and holding Ctrl an empty bar.",
+  "status": "The status line shows FWO while the list is open.",
+  "escape": "Returns to the MZ window.",
+  "short_files": "On the 1-byte and 16-byte files the list keeps all 15 rows at the same cells, and the fields past the end read as zero: Signature 004C/76 and SP 0000/0.",
+  "enter": "Enter on a row changes nothing: the selected row, the values and the status line stay."
+ },
+ "hiewbie": "F8 opens the same window, rows and footer captions at the same cells at both sizes. GoOvr, Image and Entry are gray with a message when the target lies past the end of the file (FK-19, owner decision of 2026-12-18), where HIEW moves to the end. F3 Edit is gray with a message until the DOS header field list of #958 serves this window; the editor facts above are its target.",
+ "not_measured": [
+  "Typing and F4, F5 and F9 in the F3 list",
+  "Text mode, where F8 is the table chooser rather than the header window"
+ ],
+ "regressions": [
+  "crates/hiewbie/src/terminal/structure_tests.rs",
+  "crates/hiewbie-core/src/formats/dos_tests.rs"
+ ]
+}

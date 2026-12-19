@@ -246,6 +246,9 @@ pub(crate) struct Analysis {
     /// A navigation hint from parsed symbols, below an explicit user override.
     pub symbol_mode: Option<DecodeMode>,
     pub executable: Option<Executable>,
+    /// HIEW's MZ reading of a file without an executable (UX register
+    /// FK-19), read when F8 needs it.
+    pub raw_dos: Option<Executable>,
     pub problem: Option<String>,
     pub symbols: Option<SymbolTable>,
     pub symbol_problem: Option<String>,
@@ -385,6 +388,7 @@ impl Analysis {
         self.symbol_mode = None;
         self.revision = None;
         self.executable = None;
+        self.raw_dos = None;
         self.nes_context = BankContext::default();
         self.nes_profile = None;
         self.nes_upper_window = false;
@@ -632,10 +636,12 @@ impl Analysis {
                 if opened.is_some() {
                     // The symbols were read without the opened format; read them again.
                     self.executable = opened;
+                    self.raw_dos = None;
                     self.problem = None;
                     self.clear_symbols();
                 } else {
                     self.executable = *executable;
+                    self.raw_dos = None;
                     self.problem = problem;
                     self.symbols = symbols;
                     self.symbol_problem = symbol_problem;
