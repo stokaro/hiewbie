@@ -655,3 +655,174 @@ fn shared_netware_symbols_keep_unresolved_imports_and_dependencies_navigable_as_
         }
     }
 }
+
+/// The tolerant reading of a module that strict parsing refuses (UX
+/// register HDR-05).
+fn inspected(bytes: Vec<u8>) -> (BinaryFormat, HeaderInspection) {
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = inspect(&mut document, None).unwrap_err().to_string();
+    let mut image = inspect_header(&mut document, &problem).unwrap().unwrap();
+    assert!(image.fields.is_empty() && image.regions.is_empty() && image.entry.is_none());
+    assert!(image.netware.is_none());
+    let inspection = *image.inspection.take().unwrap();
+    assert_eq!(inspection.problem, problem);
+    (image.format, inspection)
+}
+
+fn state<'a>(inspection: &'a HeaderInspection, name: &str) -> &'a FieldState {
+    &inspection.field(name).unwrap().state
+}
+
+#[test]
+fn overlapping_netware_payloads_keep_the_header_and_entry() {
+    let mut bytes = netware(1);
+    // The data starts inside the code.
+    put32(&mut bytes, 50, CODE as u32 + 0x10);
+    let (format, inspection) = inspected(bytes);
+    assert_eq!(format, BinaryFormat::Lan);
+    assert!(
+        inspection.problem.contains("overlapping"),
+        "{}",
+        inspection.problem
+    );
+    assert_eq!(
+        *state(&inspection, "NetWare.DataOffset"),
+        FieldState::Invalid("overlaps another payload")
+    );
+    assert_eq!(inspection.valid("NetWare.CodeOffset"), Some(CODE as u64));
+    assert_eq!(
+        inspection.valid("NetWare.CustomOffset"),
+        Some(CUSTOM as u64)
+    );
+    assert_eq!(inspection.valid("NetWare.StackSize"), Some(0x1000));
+    assert_eq!(inspection.valid("NetWare.ThreadNameLength"), Some(0));
+    assert_eq!(
+        inspection.field("NetWare.ModuleName").unwrap().bytes[..11],
+        b"FIXTURE.LAN".map(Some)
+    );
+    assert_eq!(inspection.entry, Some(offset(ENTRY)));
+    assert_eq!(inspection.entry_problem, None);
+}
+
+#[test]
+fn netware_values_that_fail_their_checks_are_invalid() {
+    let mut bytes = netware(0);
+    put32(&mut bytes, 24, 5);
+    put32(&mut bytes, 122, 9);
+    bytes[28] = 13;
+    // The code starts inside the variable header, and the custom data ends
+    // past the end of the file.
+    put32(&mut bytes, 42, 0x90);
+    put32(&mut bytes, 66, 0x100);
+    bytes[148] = b'!';
+    let (format, inspection) = inspected(bytes);
+    assert_eq!(format, BinaryFormat::Nlm);
+    for (name, reason) in [
+        ("NetWare.Version", "is not version 4"),
+        ("NetWare.ModuleType", "is not a generic, LAN or disk module"),
+        ("NetWare.ModuleNameLength", "is not 1 to 12"),
+        ("NetWare.CodeOffset", "starts inside the header"),
+        ("NetWare.CustomSize", "ends past the end of the file"),
+        (
+            "NetWare.Description",
+            "does not end with a zero after its length",
+        ),
+    ] {
+        assert_eq!(
+            *state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}"
+        );
+    }
+    assert_eq!(inspection.valid("NetWare.DataOffset"), Some(DATA as u64));
+    assert_eq!(
+        inspection.entry_problem,
+        Some("The code offset or size is not stored or not valid")
+    );
+
+    let mut packed = netware(0);
+    put32(&mut packed, 24, 0x84);
+    let (_, inspection) = inspected(packed);
+    assert_eq!(
+        *state(&inspection, "NetWare.Version"),
+        FieldState::Invalid("marks a packed module, whose payload is opaque")
+    );
+
+    // A text length past its limit leaves the later fields unplaced.
+    let mut long = netware(0);
+    long[130] = 128;
+    let (_, inspection) = inspected(long);
+    assert_eq!(
+        *state(&inspection, "NetWare.DescriptionLength"),
+        FieldState::Invalid("exceeds its field limit")
+    );
+    assert!(inspection.field("NetWare.StackSize").is_none());
+    // The code still lies past the fixed header.
+    assert_eq!(inspection.entry, Some(offset(ENTRY)));
+}
+
+#[test]
+fn a_truncated_netware_header_marks_missing_bytes() {
+    let mut bytes = netware(2);
+    bytes.truncate(150);
+    let (format, inspection) = inspected(bytes);
+    assert_eq!(format, BinaryFormat::Dsk);
+    let stack = inspection.field("NetWare.StackSize").unwrap();
+    assert_eq!(stack.state, FieldState::Incomplete);
+    assert_eq!(stack.hex(), "??????00");
+    assert_eq!(
+        *state(&inspection, "NetWare.ScreenNameLength"),
+        FieldState::Unavailable
+    );
+    assert!(inspection.field("NetWare.ThreadNameLength").is_none());
+    assert_eq!(
+        *state(&inspection, "NetWare.CodeSize"),
+        FieldState::Invalid("ends past the end of the file")
+    );
+    assert_eq!(
+        inspection.entry_problem,
+        Some("The code offset or size is not stored or not valid")
+    );
+
+    let mut short = netware(0);
+    short.truncate(100);
+    let (_, inspection) = inspected(short);
+    assert_eq!(
+        inspection.field("NetWare.PublicCount").unwrap().hex(),
+        "????0000"
+    );
+    assert_eq!(
+        *state(&inspection, "NetWare.EntryCodeOffset"),
+        FieldState::Unavailable
+    );
+    assert_eq!(
+        *state(&inspection, "NetWare.DescriptionLength"),
+        FieldState::Unavailable
+    );
+    assert_eq!(
+        inspection.entry_problem,
+        Some("The start offset is not stored or not valid")
+    );
+}
+
+#[test]
+fn a_netware_product_version_after_a_failing_header_is_read() {
+    let mut bytes = netware(0);
+    put32(&mut bytes, 122, 9);
+    let at = 0xa6;
+    bytes[at..at + 8].copy_from_slice(b"VeRsIoN#");
+    for (index, value) in [5, 1, 2, 1998, 7, 21].into_iter().enumerate() {
+        put32(&mut bytes, at + 8 + index * 4, value);
+    }
+    let (_, inspection) = inspected(bytes);
+    assert_eq!(inspection.valid("NetWare.ProductVersion.Major"), Some(5));
+    assert_eq!(inspection.valid("NetWare.ProductVersion.Year"), Some(1998));
+    assert_eq!(
+        inspection
+            .field("NetWare.ProductVersion.Day")
+            .unwrap()
+            .range
+            .offset,
+        offset(at + 28)
+    );
+}

@@ -1209,6 +1209,9 @@ pub fn inspect_header<S: ByteSource>(
     if magic.starts_with(b"\x7fELF") {
         return elf::inspect(&mut reader, generation, problem).map(Some);
     }
+    if magic == *b"NetW" && netware::has_signature(&mut reader)? {
+        return netware::inspect(&mut reader, generation, problem).map(Some);
+    }
     // A universal file keeps the generic window until #1037 reads its
     // directory.
     if macho::is_thin(magic) {

@@ -2684,6 +2684,12 @@ imports and checked fixup sites. N opens symbols, including public and debug
 names and external records. Dotted Goto uses a code-relative offset, and an
 ordinary Goto uses a file offset.
 
+A NetWare header that fails its checks keeps the NetWare window over the
+stored bytes ([HDR-05](ux-deviations.md#hdr-05)): missing bytes show as
+`??`, values that fail their checks are red, and the parser's message is on
+the status row. The procedure and payload keys work when their stored
+offsets are valid; F3 Edit and F7 Librar stay gray and say why.
+
 In the NE, LE/LX, and NetWare flags and module or library lists, F1 and
 Ctrl+G open local Help. Escape restores the current panel and selected row.
 Enter or Escape then returns to the header. In LE/LX module lists, R follows

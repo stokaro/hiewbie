@@ -25,7 +25,7 @@ mod macho;
 #[path = "../../../../tests/fixtures/ne_images.rs"]
 pub(super) mod ne;
 #[path = "../../../../tests/fixtures/netware_images.rs"]
-mod netware;
+pub(super) mod netware;
 
 #[test]
 fn portable_image_headers_open_contextual_help() {
@@ -502,6 +502,33 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             1
         )
         .contains("CPU type(0002)")
+    );
+
+    // And a NetWare module whose data overlaps its code.
+    let mut module = netware::netware(0);
+    netware::put32(&mut module, 50, netware::CODE as u32 + 0x10);
+    let mut image = ui(&module);
+    key(&mut image, KeyCode::F(8));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "NetWare header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("Data         00000110[       16]")
+    );
+    key(&mut image, KeyCode::F(2));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "NetWare flags of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("Module flags: 00000000")
     );
 
     // And an ELF.
@@ -2163,8 +2190,10 @@ fn absent_and_clipped_netware_optional_fields_are_not_editable() {
     }
 }
 
+/// A recognized NetWare header that strict parsing refuses keeps the
+/// NetWare window over the stored bytes (UX register HDR-05).
 #[test]
-fn truncated_and_unsupported_netware_headers_remain_raw() {
+fn truncated_and_unsupported_netware_headers_keep_the_netware_window() {
     let mut truncated = netware::netware(0);
     truncated.truncate(129);
     let mut unsupported_version = netware::netware(0);
@@ -2177,12 +2206,13 @@ fn truncated_and_unsupported_netware_headers_remain_raw() {
         let mut ui = ui(&original);
         assert!(ui.editor.executable().is_none());
         key(&mut ui, KeyCode::F(8));
-        let raw = screen(&mut ui, 100, 35);
+        let window = screen(&mut ui, 100, 35);
+        assert!(window.contains("║ Description: "), "{window}");
+        assert!(window.contains("│ Module version"), "{window}");
         assert!(
-            raw.contains("<raw bytes; executable metadata is unavailable>"),
-            "{raw}"
+            !window.contains("executable metadata is unavailable"),
+            "{window}"
         );
-        assert!(!raw.contains("NetWare.EntryCodeOffset"), "{raw}");
         assert_eq!(bytes(&mut ui), original);
         assert!(!ui.editor.document().is_dirty());
     }
