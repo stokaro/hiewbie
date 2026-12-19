@@ -1325,11 +1325,8 @@ enum DosPanel {
 const RAW_MZ_NOTES: [&str; 3] = [
     "No executable format is recognized, so the window reads the first 40h bytes as an MZ header, as HIEW 8.63 does. Bytes past the end of the file read as zero.",
     "GoOvr, Image and Entry are gray when their target lies past the end of the file; HIEW moves to the end of the file instead.",
-    "Edit is not available in this window yet; change the header bytes in Hex.",
+    "Edit opens HIEW's DOS header list over the same bytes. Fields past the end of the file read as zero and cannot be changed.",
 ];
-
-/// F3 in the raw MZ window waits for the DOS header field list of #958.
-const RAW_EDIT_UNAVAILABLE: &str = "Field editing is not available in this window yet; use Hex";
 
 /// HIEW 8.63 grays NewExe and NewHdr in its MZ window on a file without an
 /// executable header, even when 3Ch points into the file.
@@ -1340,13 +1337,11 @@ const NO_NEWER_HEADER: &str = "No newer executable header is recognized";
 enum DosEdit {
     /// The checked field page of a DOS program.
     Fields,
-    /// HIEW 8.63's DOS header list, for the stub of a PE image (#958).
+    /// HIEW 8.63's DOS header list, for the stub of a PE image and the MZ
+    /// window on a file without an executable header.
     List,
     /// The stub of an NE, LE or LX image, whose HIEW editor was not measured.
     Unavailable,
-    /// HIEW's MZ window on a file without an executable header, until it
-    /// opens the DOS header list too.
-    Pending,
 }
 
 fn dos_bindings(
@@ -1376,7 +1371,6 @@ fn dos_bindings(
             DosEdit::Unavailable => {
                 unavailable(3, "Edit", "Nested DOS stub editing is unavailable")
             }
-            DosEdit::Pending => unavailable(3, "Edit", RAW_EDIT_UNAVAILABLE),
         },
         header_jump(
             4,
@@ -2161,13 +2155,19 @@ impl<S: ByteSource> Ui<S> {
         // HIEW's MZ window on a file without an executable header (FK-19).
         // `page_image` gives the raw reading to the Overview page only.
         if image.is_raw_dos_header() {
+            // F3 draws HIEW's DOS header list over the window.
+            if let Some(edit) = &dialog.pe_edit
+                && let Some(bindings) = edit.overlay_bindings()
+            {
+                return Some(use_bindings(bindings, Bar::TwelveSlots, edit.help_topic()));
+            }
             return image.dos_stub.map(|stub| {
                 use_bindings(
                     &dos_bindings(
                         DosTargets::stub(image, stub),
                         image.slice.offset,
                         DosPanel::Raw,
-                        DosEdit::Pending,
+                        DosEdit::List,
                         0,
                         0,
                         read_only,
@@ -4371,6 +4371,7 @@ impl<S: ByteSource> Ui<S> {
             && let Some(stub) = image.dos_stub
         {
             super::dos_header::render_raw(frame, area, image, stub);
+            pe_edit::render_overlay(frame, area, image, dialog);
             return;
         }
         if let Some(image) = self.editor.executable() {

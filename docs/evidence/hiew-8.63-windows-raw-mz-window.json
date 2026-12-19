@@ -11,7 +11,7 @@
  "reference": "Registered HIEW 8.63 console build for Windows x86-64",
  "verified_on": "2026-12-19",
  "candidate_source_commit": "8c2daa81881cf0af390ad9d37aa03e80d9f4a674",
- "candidate_check": "The change on this revision draws the cells below in TestBackend regressions; no candidate run in the Windows console. The window rows and the footer captions matched HIEW's text cells at both sizes.",
+ "candidate_check": "The change on this revision draws the cells below in TestBackend regressions; no candidate run in the Windows console. The window rows, the footer captions and the F3 list matched HIEW's text cells and attributes at both sizes.",
  "measurement": "Zero-based cells: x, y, width, height of the double frame. Attributes are console attribute bytes.",
  "environment": {
   "host": "Windows Server Core 2022 in a Hyper-V container without network",
@@ -114,13 +114,14 @@
   "short_files": "On the 1-byte and 16-byte files the list keeps all 15 rows at the same cells, and the fields past the end read as zero: Signature 004C/76 and SP 0000/0.",
   "enter": "Enter on a row changes nothing: the selected row, the values and the status line stay."
  },
- "hiewbie": "F8 opens the same window, rows and footer captions at the same cells at both sizes. GoOvr, Image and Entry are gray with a message when the target lies past the end of the file (FK-19, owner decision of 2026-12-18), where HIEW moves to the end. F3 Edit is gray with a message until the DOS header field list of #958 serves this window; the editor facts above are its target.",
+ "hiewbie": "F8 opens the same window, rows and footer captions at the same cells at both sizes, and F3 the same 15-row list with HIEW's cells, attributes and footer. GoOvr, Image and Entry are gray with a message when the target lies past the end of the file (FK-19, owner decision of 2026-12-18), where HIEW moves to the end. F9 in the list stages the words (H21-20) where HIEW writes the file. A field past the end of a short file reads as zero in both programs; hiewbie refuses to edit it.",
  "not_measured": [
   "Typing and F4, F5 and F9 in the F3 list",
   "Text mode, where F8 is the table chooser rather than the header window"
  ],
  "regressions": [
   "crates/hiewbie/src/terminal/structure_tests.rs",
+  "crates/hiewbie/src/terminal/pe_edit_tests.rs",
   "crates/hiewbie-core/src/formats/dos_tests.rs"
  ]
 }

@@ -4671,7 +4671,7 @@ fn fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35() {
         [
             caption("Help", true),
             caption("GoOvr", false),
-            caption("Edit", false),
+            caption("Edit", true),
             caption("Image", false),
             caption("Entry", false),
             caption("NewExe", false),
@@ -4712,6 +4712,7 @@ fn fk_19_raw_mz_keys_jump_inside_the_file_and_keep_the_window_past_it() {
     // Keys that the window does not bind change nothing, as in HIEW.
     key(&mut ui, KeyCode::Char('s'));
     key(&mut ui, KeyCode::Char('g'));
+    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
     assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
     key(&mut ui, KeyCode::F(10));
     assert!(ui.dialog.is_none());
@@ -4741,28 +4742,6 @@ fn fk_19_raw_mz_keys_jump_inside_the_file_and_keep_the_window_past_it() {
         assert_eq!(ui.editor.document().generation(), generation);
         assert_eq!(bytes(&mut ui), original);
     }
-}
-
-#[test]
-fn fk_19_raw_mz_edit_waits_for_the_dos_field_list() {
-    // HIEW 8.63 opens its 15-row MZ field list on F3. Hiewbie grays Edit
-    // until the DOS header list of #958 can serve this window too.
-    let text = sweep_text();
-    let mut ui = raw_header(&text);
-    assert_eq!(raw_footer(&mut ui)[2], ("Edit".to_owned(), false));
-    key(&mut ui, KeyCode::F(3));
-    assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
-    let output = screen(&mut ui, 80, 25);
-    assert!(
-        output.contains("Field editing is not available in this window yet; use Hex"),
-        "{output}"
-    );
-    assert!(!ui.editor.is_editing());
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
-    assert_eq!(bytes(&mut ui), text);
-    // Alt+F4 and the other metadata pages stay out of reach, as in HIEW.
-    ui.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
-    assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
 }
 
 #[test]
@@ -4801,5 +4780,6 @@ fn fk_19_raw_mz_reads_short_files_as_hiew_and_explains_help() {
     read_only.dispatch(Command::SetMode(ViewMode::Hex));
     key(&mut read_only, KeyCode::F(8));
     assert_eq!(raw_page(&read_only), Some(analysis::AnalysisPage::Overview));
+    assert_eq!(raw_footer(&mut read_only)[2], ("Edit".to_owned(), false));
     assert_eq!(raw_footer(&mut read_only)[9], ("GoHdr".to_owned(), true));
 }
