@@ -1,17 +1,22 @@
 //! NE summary and segment table over validated loader metadata.
 
 use hiewbie_core::FileOffset;
-use hiewbie_core::formats::{Executable, NeAddress, NeHeader, NeSelfLoader};
+use hiewbie_core::formats::{Executable, NeAddress, NeSelfLoader};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use super::header_cells::{Cell, cell};
+use super::portable_header::{MarkedRow, Marker, inspected_count, marked_line};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
-    render_header_columns, render_legacy_name_list,
+    render_legacy_name_list, render_marked_header_columns,
 };
+
+/// The flag bit of a data segment.
+const SEGMENT_DATA: u16 = 0x0001;
 
 pub(super) fn current_segment(image: &Executable, cursor: FileOffset) -> Option<usize> {
     let address = image
@@ -49,81 +54,142 @@ pub(super) fn stored_iterated_entry(image: &Executable) -> Option<FileOffset> {
     Some(FileOffset::new(source.payload.offset.get() + offset))
 }
 
+/// Where the NE header starts: from the checked image, or from the DOS stub
+/// of a tolerant reading (UX register HDR-05).
+pub(super) fn header_offset(image: &Executable) -> Option<FileOffset> {
+    image.ne.map(|ne| ne.header.offset).or_else(|| {
+        image
+            .inspection
+            .as_ref()
+            .and(image.dos_stub)
+            .map(|stub| stub.newer_header)
+    })
+}
+
+/// One value of the NE window: its text, and whether a stored value that it
+/// shows fails its check.
+type Value = (String, bool);
+
+/// The text of the NE header field `name`: `text` of a stored value, its hex
+/// digits with `??` for missing bytes, or `absent` when the header is too
+/// short to hold the field.
+fn value(image: &Executable, name: &str, width: usize, text: impl Fn(u64) -> String) -> Value {
+    optional_value(image, name, width, text).unwrap_or_default()
+}
+
+fn optional_value(
+    image: &Executable,
+    name: &str,
+    width: usize,
+    text: impl Fn(u64) -> String,
+) -> Option<Value> {
+    Some(match cell(image, &format!("NE.{name}"))? {
+        Cell::Value(value) => (text(value), false),
+        Cell::Invalid(value) => (text(value), true),
+        missing @ Cell::Missing(_) => (missing.hex(width), false),
+    })
+}
+
+fn decimal(image: &Executable, name: &str, width: usize) -> Value {
+    value(image, name, width, |value| value.to_string())
+}
+
+fn hex(image: &Executable, name: &str, width: usize) -> Value {
+    value(image, name, width, |value| format!("{value:0width$X}"))
+}
+
+fn joined((left, left_bad): Value, separator: &str, (right, right_bad): Value) -> Value {
+    (format!("{left}{separator}{right}"), left_bad || right_bad)
+}
+
+/// A table offset relative to the header, and the file offset it names.
+fn table(image: &Executable, name: &str, header: Option<FileOffset>) -> Value {
+    let relative = hex(image, name, 4);
+    let absolute = match cell(image, &format!("NE.{name}")) {
+        Some(Cell::Value(0) | Cell::Invalid(0)) => "00000000".to_owned(),
+        Some(Cell::Value(relative) | Cell::Invalid(relative)) => header
+            .and_then(|header| header.get().checked_add(relative))
+            .map_or_else(
+                || "????????".to_owned(),
+                |absolute| format!("{absolute:08X}"),
+            ),
+        _ => "????????".to_owned(),
+    };
+    joined(relative, "/", (absolute, false))
+}
+
+fn os_type(image: &Executable) -> Value {
+    match cell(image, "NE.TargetOS") {
+        None => ("Not recorded".to_owned(), false),
+        Some(Cell::Value(os) | Cell::Invalid(os)) => {
+            let system = match os {
+                1 => "OS/2".to_owned(),
+                2 => "Windows".to_owned(),
+                3 => "DOS4".to_owned(),
+                4 => "Win386".to_owned(),
+                _ => format!("({os})"),
+            };
+            (format!("({os:04X}) {system:>10}"), false)
+        }
+        Some(missing) => (format!("({}) {:>10}", missing.hex(4), ""), false),
+    }
+}
+
 pub(super) fn render(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
-    header: NeHeader,
     selected: Option<usize>,
     cursor: FileOffset,
 ) {
     let body = dialog_surface_with_dimmed_shadow(frame, area, 76, 17, "", PANEL);
-    let fields = |name| field(image, name);
-    let decimal = |name| fields(name).to_string();
-    let word = |name| format!("{:04X}", fields(name));
-    let dword = |name| format!("{:08X}", fields(name));
-    let table = |name| {
-        let relative = fields(name);
-        let absolute = if relative == 0 {
-            0
-        } else {
-            header.header.offset.get() + relative
-        };
-        format!("{relative:04X}/{absolute:08X}")
-    };
-    let os = header.target_os.map_or_else(
-        || "Not recorded".to_owned(),
-        |os| {
-            let system = match os {
-                1 => "OS/2",
-                2 => "Windows",
-                3 => "DOS4",
-                4 => "Win386",
-                _ => {
-                    let numeric = format!("({os})");
-                    return format!("({os:04X}) {numeric:>10}");
-                }
-            };
-            format!("({os:04X}) {system:>10}")
-        },
+    let header = header_offset(image);
+    let decimal = |name| decimal(image, name, 4);
+    let word = |name| hex(image, name, 4);
+    let dword = |name| hex(image, name, 8);
+    let table = |name| table(image, name, header);
+    let dashes = || ("--".to_owned(), false);
+    let flags = word("Flags");
+    let flags = (
+        format!(
+            "{} {} {}",
+            flags.0.get(2..4).unwrap_or("??"),
+            flags.0.get(..2).unwrap_or("??"),
+            optional_value(image, "AdditionalFlags", 2, |value| format!("{value:02X}"))
+                .unwrap_or_else(dashes)
+                .0,
+        ),
+        flags.1,
     );
-    let flags = fields("Flags");
-    let other = optional_field(image, "AdditionalFlags")
-        .map_or_else(|| "--".into(), |value| format!("{value:02X}"));
-    let resources = optional_field(image, "ResourceCount")
-        .map_or_else(|| "--".into(), |value| value.to_string());
-    let alignment = optional_field(image, "SectorShift")
-        .map_or_else(|| "9 def.".into(), |shift| shift.to_string());
-    let movable = optional_field(image, "MovableEntryCount")
-        .map_or_else(|| "--".into(), |count| count.to_string());
+    let alignment = optional_value(image, "SectorShift", 4, |shift| shift.to_string())
+        .unwrap_or_else(|| ("9 def.".to_owned(), false));
+    let linker = joined(
+        decimal("LinkerMajor"),
+        ".",
+        value(image, "LinkerMinor", 2, |minor| format!("{minor:02}")),
+    );
     let rows = [
         [
             ("Count of file segments", decimal("SegmentCount")),
-            ("OS type", os),
+            ("OS type", os_type(image)),
         ],
         [
             ("Segment alignment shift", alignment),
-            (
-                "Linker version",
-                format!("{}.{:02}", fields("LinkerMajor"), fields("LinkerMinor")),
-            ),
+            ("Linker version", linker),
         ],
         [
             (
                 "CS:IP setting",
-                format!("{}:{}", word("InitialCS"), word("InitialIP")),
+                joined(word("InitialCS"), ":", word("InitialIP")),
             ),
             ("Checksum", dword("Checksum")),
         ],
         [
             (
                 "SS:SP setting",
-                format!("{}:{}", word("InitialSS"), word("InitialSP")),
+                joined(word("InitialSS"), ":", word("InitialSP")),
             ),
-            (
-                "Flags (Prog Appl Other)",
-                format!("{:02X} {:02X} {other}", flags & 0xff, flags >> 8,),
-            ),
+            ("Flags (Prog Appl Other)", flags),
         ],
         [
             ("Heap allocation", word("InitialHeap")),
@@ -131,19 +197,27 @@ pub(super) fn render(
         ],
         [
             ("Stack allocation", word("InitialStackSize")),
-            ("Count of moveable entries", movable),
+            (
+                "Count of moveable entries",
+                optional_value(image, "MovableEntryCount", 4, |count| count.to_string())
+                    .unwrap_or_else(dashes),
+            ),
         ],
         [
             ("Segment table", table("SegmentTableOffset")),
-            ("", String::new()),
+            ("", (String::new(), false)),
         ],
         [
             ("Resource table", table("ResourceTableOffset")),
-            ("Count of resources", resources),
+            (
+                "Count of resources",
+                optional_value(image, "ResourceCount", 4, |count| count.to_string())
+                    .unwrap_or_else(dashes),
+            ),
         ],
         [
             ("Resident Names", table("ResidentNameOffset")),
-            ("", String::new()),
+            ("", (String::new(), false)),
         ],
         [
             ("Module Reference", table("ModuleReferenceOffset")),
@@ -151,7 +225,7 @@ pub(super) fn render(
         ],
         [
             ("Imported Names", table("ImportedNameOffset")),
-            ("", String::new()),
+            ("", (String::new(), false)),
         ],
         [
             ("Entry table", table("EntryTableOffset")),
@@ -162,10 +236,141 @@ pub(super) fn render(
             ("Size of non-res.name", word("NonresidentNameSize")),
         ],
     ];
-    render_header_columns(frame, body, rows);
+    let rows = rows.map(|row| row.map(|(label, (value, invalid))| (label, value, invalid)));
+    render_marked_header_columns(frame, body, rows, 32, 33);
     if let Some(selected) = selected {
         render_segments(frame, area, body, image, selected, cursor);
     }
+}
+
+/// The sector shift that places segment data, when it is valid: a zero or a
+/// short header without the word means the default of 9.
+fn sector_shift(image: &Executable) -> Result<u64, Cell> {
+    match cell(image, "NE.SectorShift") {
+        None | Some(Cell::Value(0)) => Ok(9),
+        Some(Cell::Value(shift)) => Ok(shift),
+        Some(other) => Err(other),
+    }
+}
+
+/// The rows of the segment table and the columns of values that fail their
+/// checks.
+fn segment_rows(image: &Executable) -> Vec<MarkedRow> {
+    if image.inspection.is_none() {
+        return image
+            .ne_segments()
+            .iter()
+            .zip(&image.regions)
+            .enumerate()
+            .map(|(index, (segment, region))| {
+                let offset = region.file.offset.get();
+                let end = if segment.sector == 0 {
+                    0
+                } else {
+                    offset.saturating_add(segment.declared_len())
+                };
+                MarkedRow::from(segment_row(
+                    index,
+                    if region.executable { "CODE" } else { "DATA" },
+                    &format!("{offset:08X}-{end:08X}"),
+                    &[
+                        format!("{:04X}", segment.sector),
+                        format!("{:04X}", segment.image_len),
+                        format!("{:04X}", segment.minimum_allocation),
+                    ],
+                    &flag_bits(Some(u64::from(segment.flags))),
+                ))
+            })
+            .collect();
+    }
+    let shift = sector_shift(image);
+    (0..inspected_count(image, "Segment"))
+        .map(|index| inspected_segment_row(image, index, shift.clone()))
+        .collect()
+}
+
+fn segment_row(index: usize, kind: &str, area: &str, words: &[String; 3], flags: &str) -> String {
+    let ordinal = index + 1;
+    let [sector, length, allocation] = words;
+    format!("{ordinal:>4}/{ordinal:04X} {kind} {area} {sector} {length} {allocation} {flags}")
+}
+
+fn flag_bits(flags: Option<u64>) -> String {
+    flags.map_or_else(
+        || "?".repeat(16),
+        |flags| {
+            (0..16)
+                .rev()
+                .map(|bit| if flags & (1 << bit) != 0 { 'x' } else { '.' })
+                .collect()
+        },
+    )
+}
+
+/// A segment row of a tolerant reading (UX register HDR-05). The area in the
+/// file needs a valid shift and the stored sector and length; it shows `?`
+/// when a byte it needs is missing and `-` in red when a value it needs fails
+/// its check.
+fn inspected_segment_row(image: &Executable, index: usize, shift: Result<u64, Cell>) -> MarkedRow {
+    let name = |label: &str| format!("Segment[{index}].{label}");
+    let stored = |label: &str| match cell(image, &name(label)) {
+        Some(Cell::Value(value) | Cell::Invalid(value)) => Ok(value),
+        Some(cell) => Err(cell),
+        None => Err(Cell::Missing(String::new())),
+    };
+    let word = |label: &str| match cell(image, &name(label)) {
+        Some(cell) => cell.hex(4),
+        None => "????".to_owned(),
+    };
+    let flags = stored("Flags").ok();
+    let kind = flags.map_or("????", |flags| {
+        if flags & u64::from(SEGMENT_DATA) == 0 {
+            "CODE"
+        } else {
+            "DATA"
+        }
+    });
+    let failed = || Err("-".repeat(17));
+    let area = match (shift, stored("Sector"), stored("Length")) {
+        (_, Ok(0), _) => Ok("00000000-00000000".to_owned()),
+        (Ok(shift), Ok(sector), Ok(length)) => u32::try_from(shift)
+            .ok()
+            .and_then(|shift| 1_u64.checked_shl(shift))
+            .and_then(|unit| sector.checked_mul(unit))
+            .and_then(|start| Some((start, start.checked_add(segment_len(length))?)))
+            .map_or_else(failed, |(start, end)| Ok(format!("{start:08X}-{end:08X}"))),
+        (shift, sector, length) => {
+            if [shift.err(), sector.err(), length.err()]
+                .into_iter()
+                .flatten()
+                .any(|cell| cell.is_invalid())
+            {
+                failed()
+            } else {
+                Ok("????????-????????".to_owned())
+            }
+        }
+    };
+    let ordinal = index + 1;
+    let row = Marker::new(image, name("")).text(&format!("{ordinal:>4}/{ordinal:04X} {kind} "));
+    let row = match area {
+        Ok(area) => row.text(&area),
+        Err(area) => row.marked(&area),
+    };
+    row.text(" ")
+        .value("Sector", &word("Sector"))
+        .text(" ")
+        .value("Length", &word("Length"))
+        .text(" ")
+        .value("MinimumAllocation", &word("MinimumAllocation"))
+        .text(" ")
+        .text(&flag_bits(flags))
+        .done()
+}
+
+/// Segment data size: a zero length word means 64 KiB.
+fn segment_len(word: u64) -> u64 {
+    if word == 0 { 0x10000 } else { word }
 }
 
 fn render_segments(
@@ -196,47 +401,26 @@ fn render_segments(
     );
     let visible = usize::from(body.height);
     let start = selected.saturating_sub(visible.saturating_sub(1));
-    for (index, (segment, region)) in image
-        .ne_segments()
-        .iter()
-        .zip(&image.regions)
-        .enumerate()
-        .skip(start)
-        .take(visible)
-    {
-        let ordinal = index + 1;
-        let segment_type = if region.executable { "CODE" } else { "DATA" };
-        let offset = region.file.offset.get();
-        let declared_end = if segment.sector == 0 {
-            0
-        } else {
-            offset.saturating_add(segment.declared_len())
-        };
-        let flags: String = (0..16)
-            .rev()
-            .map(|bit| {
-                if segment.flags & (1 << bit) != 0 {
-                    'x'
-                } else {
-                    '.'
-                }
-            })
-            .collect();
-        let text = format!(
-            "{ordinal:>4}/{ordinal:04X} {segment_type} {offset:08X}-{declared_end:08X} {:04X} {:04X} {:04X} {flags}",
-            segment.sector, segment.image_len, segment.minimum_allocation,
-        );
+    let rows = segment_rows(image);
+    for (index, row) in rows.iter().enumerate().skip(start).take(visible) {
         let y = body.y + (index - start) as u16;
         if index == selected {
             frame.render_widget(
-                Paragraph::new(text).style(FOCUSED_ROW),
+                Paragraph::new(marked_line(&row.text, &row.invalid)).style(FOCUSED_ROW),
                 Rect::new(body.x.saturating_add(1), y, body.width.saturating_sub(2), 1),
             );
         } else {
-            let visible = text.trim_start();
-            let prefix = (text.len() - visible.len() + 1) as u16;
+            // The leading spaces keep the surface's color.
+            let trimmed = row.text.len() - row.text.trim_start().len();
+            let marks: Vec<_> = row
+                .invalid
+                .iter()
+                .map(|mark| mark.start.saturating_sub(trimmed)..mark.end.saturating_sub(trimmed))
+                .collect();
+            let prefix = (trimmed + 1) as u16;
             frame.render_widget(
-                Paragraph::new(visible).style(HEADER.fg(Color::Blue)),
+                Paragraph::new(marked_line(&row.text[trimmed..], &marks))
+                    .style(HEADER.fg(Color::Blue)),
                 Rect::new(
                     body.x.saturating_add(prefix),
                     y,
@@ -249,15 +433,9 @@ fn render_segments(
 }
 
 fn field(image: &Executable, name: &str) -> u64 {
-    optional_field(image, name).unwrap_or(0)
-}
-
-fn optional_field(image: &Executable, name: &str) -> Option<u64> {
-    image
-        .fields
-        .iter()
-        .find(|field| field.name.strip_prefix("NE.") == Some(name))
-        .map(|field| field.value)
+    cell(image, &format!("NE.{name}"))
+        .and_then(|cell| cell.value())
+        .unwrap_or(0)
 }
 
 pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
@@ -265,7 +443,7 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
     let flags = field(image, "Flags");
     let program = flags & 0xff;
     let application = flags >> 8;
-    let other = optional_field(image, "AdditionalFlags");
+    let other = cell(image, "NE.AdditionalFlags");
     let dgroup = program & 3;
     let isa = (program >> 4) & 7;
     let app_type = application & 7;
@@ -328,7 +506,7 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
         ),
     ];
     let mut lines = lines.into_iter().map(Line::raw).collect::<Vec<_>>();
-    if let Some(other) = other {
+    if let Some(Cell::Value(other)) = other {
         lines.extend(
             [
                 format!(" 0037:           Other flags: {other:02X}"),
@@ -340,6 +518,9 @@ pub(super) fn render_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable
             .into_iter()
             .map(Line::raw),
         );
+    } else if other.is_some() {
+        // A tolerant reading whose byte at 37h is past the end of the file.
+        lines.push(Line::raw(" 0037:           Other flags: ??"));
     } else {
         lines.push(Line::raw("                 Other flags: --"));
     }

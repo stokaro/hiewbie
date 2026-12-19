@@ -2264,14 +2264,16 @@ fn a_truncated_mz_header_marks_missing_words() {
 }
 
 #[test]
-fn an_mz_that_names_an_ne_header_has_no_tolerant_dos_reading_yet() {
-    let mut bytes = mz_fixture();
-    bytes[4] = 0;
-    put32(&mut bytes, 0x3c, 0x100, Endian::Little);
-    bytes[0x100..0x102].copy_from_slice(b"NE");
-    let mut document = Document::new(MemorySource::new(bytes));
-    let problem = inspect(&mut document, None).unwrap_err().to_string();
-    assert!(inspect_header(&mut document, &problem).unwrap().is_none());
+fn an_mz_that_names_an_le_header_has_no_tolerant_reading_yet() {
+    for signature in [b"LE", b"LX"] {
+        let mut bytes = mz_fixture();
+        bytes[4] = 0;
+        put32(&mut bytes, 0x3c, 0x100, Endian::Little);
+        bytes[0x100..0x102].copy_from_slice(signature);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let problem = inspect(&mut document, None).unwrap_err().to_string();
+        assert!(inspect_header(&mut document, &problem).unwrap().is_none());
+    }
 }
 
 /// A 64-bit Mach-O whose `__TEXT` segment holds one `__text` section at

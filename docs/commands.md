@@ -2290,6 +2290,17 @@ parser's message on the status row. GoOvr, Image and Entry are gray when a
 word that locates their target is missing or fails its check. F3 Edit opens
 the DOS header list when the file stores the whole 28-byte header.
 
+An MZ file whose `e_lfanew` names a stored `NE` header that fails its checks
+keeps the NE window in the same way when the DOS header also fails its
+checks; an NE behind a valid DOS stub still opens the MZ window. F6 SegTbl lists every stored segment descriptor with `??` for
+missing bytes and failing values in red; its rows map nothing, so Enter
+stays. F2 Flags explains valid flags, F4 GoHdr goes to the signature,
+Ctrl+F2 SegRaw to the stored segment table, F5 follows CS:IP inside the
+stored data of a plain segment in the current mode, and F8 OldHdr opens the
+stored DOS header. F3 Edit, F7 ModRef, F9 Export and F10 SelfLd need the checked image and
+stay gray. An LE or LX header that fails its checks keeps the
+generic window.
+
 ELF and Mach-O headers use the HIEW 8.63 keys. F3 Edit opens the header list
 described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
 the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table

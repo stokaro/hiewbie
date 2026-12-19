@@ -10,8 +10,11 @@ use super::{
 };
 use crate::{ByteSource, FileOffset};
 
+mod inspect;
 pub(super) mod iterated;
 mod tables;
+
+pub(super) use inspect::inspect;
 
 const HEADER_SIZE: usize = 64;
 const EARLY_HEADER_SIZE: usize = 0x30;

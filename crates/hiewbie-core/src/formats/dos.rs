@@ -150,12 +150,13 @@ pub(super) fn inspect<S: ByteSource>(
     Ok(image)
 }
 
-/// Whether the pointer at 3Ch names a stored NE, LE or LX signature.
-pub(super) fn names_segmented_header<S: ByteSource>(
+/// The NE, LE or LX signature that the pointer at 3Ch names in the stored
+/// bytes, and where it is.
+pub(super) fn segmented_header<S: ByteSource>(
     reader: &mut Reader<'_, S>,
-) -> Result<bool, FormatError> {
+) -> Result<Option<(u64, [u8; 2])>, FormatError> {
     if reader.slice.len < EXTENDED_HEADER_SIZE {
-        return Ok(false);
+        return Ok(None);
     }
     let offset = u64::from(u32_at(&reader.read::<4>(NEW_POINTER)?, 0, Endian::Little));
     if reader
@@ -164,9 +165,10 @@ pub(super) fn names_segmented_header<S: ByteSource>(
         .checked_sub(offset)
         .is_none_or(|rest| rest < 2)
     {
-        return Ok(false);
+        return Ok(None);
     }
-    Ok(matches!(&reader.read::<2>(offset)?, b"NE" | b"LE" | b"LX"))
+    let signature = reader.read::<2>(offset)?;
+    Ok(matches!(&signature, b"NE" | b"LE" | b"LX").then_some((offset, signature)))
 }
 
 /// HIEW 8.63's MZ window on a file without an executable header (UX register

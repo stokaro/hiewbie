@@ -23,7 +23,7 @@ use corpus::{elf, macho as macho_images, te};
 #[allow(dead_code)]
 mod macho;
 #[path = "../../../../tests/fixtures/ne_images.rs"]
-mod ne;
+pub(super) mod ne;
 #[path = "../../../../tests/fixtures/netware_images.rs"]
 mod netware;
 
@@ -394,6 +394,46 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             1
         )
         .contains("2 .data    00000100 00002000 00000200 ????????")
+    );
+
+    // And an NE, behind a DOS header that fails its checks too.
+    let mut segment = ne::ne();
+    ne::put16(&mut segment, ne::SEGMENTS + 8 + 2, 0x110);
+    ne::put16(&mut segment, 4, 0);
+    let mut image = ui(&segment);
+    key(&mut image, KeyCode::F(8));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "NE header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("Segment table      0040/000000C0")
+    );
+    key(&mut image, KeyCode::F(6));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "NE SegTbl of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("2/0002 DATA 00000300-00000410")
+    );
+    key(&mut image, KeyCode::Esc);
+    key(&mut image, KeyCode::F(2));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "NE flags of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("Program flags: 00")
     );
 
     // And an ELF.

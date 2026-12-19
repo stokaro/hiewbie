@@ -1365,6 +1365,79 @@ fn ne_bindings(ne: NeHeader, read_only: bool) -> [Binding<AnalysisAction>; 11] {
     ]
 }
 
+/// HIEW's NE keys over the tolerant reading of an NE header (HDR-05). A key
+/// is gray when the structure it needs is not stored or not valid, or when
+/// it needs the checked image.
+fn ne_inspection_bindings(image: &Executable) -> [Binding<AnalysisAction>; 11] {
+    let inspection = image.inspection.as_deref();
+    let checked = Some(UNCHECKED_HEADER);
+    let valid = |name: &str| inspection.and_then(|inspection| inspection.valid(name));
+    let header = ne_header::header_offset(image);
+    // The first descriptor's first byte, when the file stores it.
+    let table = inspection
+        .and_then(|inspection| inspection.field("Segment[0].Sector"))
+        .filter(|field| field.bytes.first().is_some_and(Option::is_some))
+        .map(|field| field.range.offset);
+    [
+        ANALYSIS_HELP,
+        gray(
+            Binding::new(2, "Flags", AnalysisAction::Page(AnalysisPage::NeFlags))
+                .documented("Inspect the recorded NE flags"),
+            valid("NE.Flags")
+                .is_none()
+                .then_some("The NE flags are not stored or not valid"),
+        ),
+        gray(edit_header_binding(false), checked),
+        header_jump(
+            4,
+            "GoHdr",
+            header.map(Command::GotoFileTarget),
+            "Go to the NE header",
+            "Moved to NE header bytes",
+            "No file-backed NE header",
+        ),
+        gray(
+            ENTRY,
+            inspection.and_then(|inspection| inspection.entry_problem),
+        ),
+        gray(
+            Binding::new(6, "SegTbl", AnalysisAction::Page(AnalysisPage::NeSegments))
+                .documented("Inspect the segment table"),
+            table.is_none().then_some("The segment table is not stored"),
+        ),
+        gray(
+            Binding::new(7, "ModRef", AnalysisAction::Page(AnalysisPage::NeModules))
+                .documented("List imported modules in reference-table order"),
+            checked,
+        ),
+        Binding::new(
+            8,
+            "OldHdr",
+            AnalysisAction::Page(AnalysisPage::DosStubHeader),
+        )
+        .documented("Inspect the original DOS header and its load ranges"),
+        gray(
+            Binding::new(9, "Export", AnalysisAction::Page(AnalysisPage::NeExports))
+                .documented("Browse named NE exports"),
+            checked,
+        ),
+        gray(
+            Binding::new(10, "SelfLd", AnalysisAction::NoOp)
+                .documented("Inspect the Win16 self-loader table when present"),
+            checked,
+        ),
+        header_jump(
+            2,
+            "SegRaw",
+            table.map(Command::GotoFileTarget),
+            "Go to the raw segment table bytes",
+            "Moved to NE segment table bytes",
+            "No file-backed NE segment table",
+        )
+        .modified(KeyModifiers::CONTROL),
+    ]
+}
+
 fn ne_loader_bindings(loader: NeSelfLoader) -> [Binding<AnalysisAction>; 7] {
     [
         ANALYSIS_HELP,
@@ -1984,7 +2057,9 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::MachOSections
             | AnalysisPage::MachOSegments
             | AnalysisPage::MachOSectionFlags
-            | AnalysisPage::MachOSegmentFlags => self.editor.header_inspection(),
+            | AnalysisPage::MachOSegmentFlags
+            | AnalysisPage::NeSegments
+            | AnalysisPage::NeFlags => self.editor.header_inspection(),
             _ => None,
         })
     }
@@ -2181,6 +2256,9 @@ impl<S: ByteSource> Ui<S> {
             }
             AnalysisPage::LoadCommands if executable.inspection.is_some() => {
                 portable_header::inspected_count(executable, "Command")
+            }
+            AnalysisPage::NeSegments if executable.inspection.is_some() => {
+                portable_header::inspected_count(executable, "Segment")
             }
             AnalysisPage::ElfPrograms => executable.elf_programs().len(),
             AnalysisPage::ElfSections => executable.elf_sections().len(),
@@ -2738,6 +2816,28 @@ impl<S: ByteSource> Ui<S> {
                 _ => None,
             };
         }
+        // A tolerant NE reading (HDR-05) keeps HIEW's keys; those that need
+        // the checked image are gray.
+        if image.format == BinaryFormat::Ne && image.inspection.is_some() {
+            return match page {
+                AnalysisPage::Overview => Some(use_bindings(
+                    &ne_inspection_bindings(image),
+                    Bar::TwelveSlots,
+                    HelpTopic::NeHeader,
+                )),
+                AnalysisPage::NeSegments => Some(use_bindings(
+                    NE_SEGMENT_BINDINGS,
+                    Bar::TwelveSlots,
+                    HelpTopic::NeSegments,
+                )),
+                AnalysisPage::NeFlags => Some(use_bindings(
+                    &[ANALYSIS_HELP],
+                    Bar::TwelveSlots,
+                    HelpTopic::LegacyFlags,
+                )),
+                _ => None,
+            };
+        }
         if let Some(ne) = image.ne {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
@@ -2929,9 +3029,11 @@ impl<S: ByteSource> Ui<S> {
         }
         dialog.show_page(page, self.page_image(page));
         let cursor = self.editor.cursor();
+        // A tolerant reading maps no rows to the file, so its tables start
+        // at the first row; a DOS program behind one has no rows of its own.
         dialog.selected = self
-            .editor
-            .executable()
+            .page_image(page)
+            .filter(|image| image.inspection.is_none())
             .and_then(|image| match page {
                 AnalysisPage::Overview if image.nes.is_some() => Some(dialog.nes_header_note),
                 AnalysisPage::LinearObjects => linear_header::current_object(image, cursor),
@@ -3643,7 +3745,7 @@ impl<S: ByteSource> Ui<S> {
                     .is_some_and(|image| {
                         image.is_raw_dos_header()
                             || image.dos.is_some()
-                            || image.ne.is_some()
+                            || image.format == BinaryFormat::Ne
                             || image.netware.is_some()
                             || linear_header::is_linear(image)
                             || pe_header::is_pe(image)
@@ -4724,11 +4826,11 @@ impl<S: ByteSource> Ui<S> {
         }
         if dialog.page == AnalysisPage::NeExports {
             if let Some(image) = self.editor.executable()
-                && let Some(ne) = image.ne
+                && image.ne.is_some()
                 && let Some(list) = &dialog.legacy_exports
                 && list.is_current(image)
             {
-                ne_header::render(frame, area, image, ne, None, self.editor.cursor());
+                ne_header::render(frame, area, image, None, self.editor.cursor());
                 list.render(
                     frame,
                     area,
@@ -4746,15 +4848,16 @@ impl<S: ByteSource> Ui<S> {
                 | AnalysisPage::NeFlags
                 | AnalysisPage::NeSelfLoader
                 | AnalysisPage::NeModules
-        ) && let Some(image) = self.editor.executable()
-            && let Some(ne) = image.ne
+        ) && let Some(image) = self
+            .page_image(dialog.page)
+            .filter(|image| image.format == BinaryFormat::Ne)
         {
             let selected = (dialog.page == AnalysisPage::NeSegments).then_some(dialog.selected);
-            ne_header::render(frame, area, image, ne, selected, self.editor.cursor());
+            ne_header::render(frame, area, image, selected, self.editor.cursor());
             match dialog.page {
                 AnalysisPage::NeFlags => ne_header::render_flags(frame, area, image),
                 AnalysisPage::NeSelfLoader => {
-                    if let Some(loader) = ne.self_loader {
+                    if let Some(loader) = image.ne.and_then(|ne| ne.self_loader) {
                         ne_header::render_self_loader(frame, area, image, loader);
                     }
                 }
@@ -4762,6 +4865,13 @@ impl<S: ByteSource> Ui<S> {
                     ne_header::render_modules(frame, area, image, dialog.selected)
                 }
                 _ => {}
+            }
+            // A tolerant reading (HDR-05) gives the parser's message on the
+            // status row unless a key's own message takes it.
+            if let Some(inspection) = &image.inspection
+                && !(self.show_hex_message && !self.message.is_empty())
+            {
+                render_inspection_problem(frame, area, inspection);
             }
             return;
         }

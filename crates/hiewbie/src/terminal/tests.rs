@@ -45,6 +45,8 @@ mod macho_inspection;
 mod mz_inspection;
 #[path = "names_list_tests.rs"]
 mod names_list;
+#[path = "ne_inspection_tests.rs"]
+mod ne_inspection;
 #[path = "pe_edit_tests.rs"]
 mod pe_edit_ui;
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]

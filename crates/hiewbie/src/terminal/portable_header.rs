@@ -177,12 +177,12 @@ fn wide_hex(value: u64) -> String {
     format!("{:08X}`{:08X}", value >> 32, value & 0xffff_ffff)
 }
 
-/// The rows of a tolerant reading's table (HDR-05): each row has a type or
-/// a name.
+/// The rows of a tolerant reading's table (HDR-05): each row has a type, a
+/// name or, in an NE segment table, a sector.
 pub(super) fn inspected_count(image: &Executable, table: &str) -> usize {
     (0..)
         .take_while(|index| {
-            ["Type", "Name"]
+            ["Type", "Name", "Sector"]
                 .into_iter()
                 .any(|field| cell(image, &format!("{table}[{index}].{field}")).is_some())
         })
@@ -220,13 +220,22 @@ fn listed_decimal(image: &Executable, name: &str) -> String {
 /// A table row of a tolerant reading and the columns of the values that
 /// fail their checks, which the table draws in red (HDR-05).
 #[derive(Default)]
-struct MarkedRow {
-    text: String,
-    invalid: Vec<Range<usize>>,
+pub(super) struct MarkedRow {
+    pub(super) text: String,
+    pub(super) invalid: Vec<Range<usize>>,
+}
+
+impl From<String> for MarkedRow {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            invalid: Vec::new(),
+        }
+    }
 }
 
 /// Builds a [`MarkedRow`] from the fields of one table entry.
-struct Marker<'a> {
+pub(super) struct Marker<'a> {
     image: &'a Executable,
     prefix: String,
     row: MarkedRow,
@@ -234,7 +243,7 @@ struct Marker<'a> {
 
 impl<'a> Marker<'a> {
     /// Start a row of the entry whose field names begin with `prefix`.
-    fn new(image: &'a Executable, prefix: String) -> Self {
+    pub(super) fn new(image: &'a Executable, prefix: String) -> Self {
         Self {
             image,
             prefix,
@@ -242,13 +251,21 @@ impl<'a> Marker<'a> {
         }
     }
 
-    fn text(mut self, text: &str) -> Self {
+    pub(super) fn text(mut self, text: &str) -> Self {
         self.row.text.push_str(text);
         self
     }
 
+    /// Append text derived from values that fail their checks.
+    pub(super) fn marked(mut self, text: &str) -> Self {
+        let start = self.row.text.chars().count();
+        self.row.text.push_str(text);
+        self.row.invalid.push(start..start + text.chars().count());
+        self
+    }
+
     /// Append the text that shows the entry's field `label`.
-    fn value(mut self, label: &str, text: &str) -> Self {
+    pub(super) fn value(mut self, label: &str, text: &str) -> Self {
         let start = self.row.text.chars().count();
         self.row.text.push_str(text);
         let name = format!("{}{label}", self.prefix);
@@ -258,7 +275,7 @@ impl<'a> Marker<'a> {
         self
     }
 
-    fn done(self) -> MarkedRow {
+    pub(super) fn done(self) -> MarkedRow {
         self.row
     }
 }
@@ -650,7 +667,7 @@ fn render_marked_table(
 }
 
 /// A row with its marked columns in red.
-fn marked_line(text: &str, marks: &[Range<usize>]) -> Line<'static> {
+pub(super) fn marked_line(text: &str, marks: &[Range<usize>]) -> Line<'static> {
     let chars: Vec<char> = text.chars().collect();
     let mut spans = Vec::new();
     let mut at = 0;
