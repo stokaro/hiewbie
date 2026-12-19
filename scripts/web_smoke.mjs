@@ -7836,7 +7836,8 @@ try {
     await poll("the literal pointer slot in Hex", async () => (await text("#position")).includes(" Hex "));
     await key("Backspace");
     await waitPosition("0000000000000000");
-    await key("1");
+    // Key 1 opens the slot and key 2 follows the destination, as in HIEW.
+    await key("2");
     await waitPosition("0000000000000020");
     await poll("the Thumb destination", async () => (await text("#viewport")).includes("nop"));
     await key("Backspace");
@@ -10064,7 +10065,7 @@ try {
     await waitPosition("0000000000000204");
     await key("Backspace");
     await waitPosition("0000000000000200");
-    await runNamed("navigate.follow-branch", '{"index":1}');
+    await runNamed("navigate.follow-branch", '{"index":2}');
     await waitPosition("0000000000000208");
     await runNamed("analysis.reference-list");
     await waitReferencePage("Page 1 · 2 hits · End of results");

@@ -355,12 +355,12 @@ impl<S: ByteSource> Ui<S> {
             spans.push(Span::raw(
                 " ".repeat(2 * (opcode_bytes - shown_bytes.len())),
             ));
-            let mut labels = rows.iter().filter_map(|source| {
-                (edit_image.is_none()
-                    && destination_address(source) == Some(row.instruction.address))
-                .then_some(source.branch_label)
-                .flatten()
-            });
+            let mut labels = rows
+                .iter()
+                .filter(|_| edit_image.is_none())
+                .flat_map(key_destinations)
+                .filter(|&(address, _)| address == row.instruction.address)
+                .map(|(_, label)| label);
             let incoming = labels.next().map(|first| {
                 if labels.any(|label| label != first) {
                     '*'
@@ -448,14 +448,24 @@ fn code_window_end(rows: &[CodeRow]) -> u64 {
         .map_or(0, |row| row.offset.get() + row.instruction.length as u64)
 }
 
-fn destination_address(row: &CodeRow) -> Option<VirtualAddress> {
-    if let Some(target) = row.branch_target() {
-        return Some(target.address);
-    }
-    match row.operand? {
-        AddressOperand::Indirect { .. } => row.indirect_target,
-        operand => Some(operand.address()),
-    }
+/// The addresses that a row's keys lead to, each with its key.
+fn key_destinations(row: &CodeRow) -> impl Iterator<Item = (VirtualAddress, char)> {
+    let main = row.branch_label.and_then(|label| {
+        let address = if let Some(target) = row.branch_target() {
+            target.address
+        } else {
+            match row.operand? {
+                // An x86 key follows the pointer; an ARM key opens the slot.
+                AddressOperand::Indirect { .. } if !is_arm(row.mode) => row.indirect_target?,
+                operand => operand.address(),
+            }
+        };
+        Some((address, label))
+    });
+    let pointer = row
+        .pointer
+        .and_then(|pointer| Some((pointer.target.address, pointer.label?)));
+    main.into_iter().chain(pointer)
 }
 
 #[derive(Clone, Copy)]
@@ -999,27 +1009,42 @@ fn arm_spans(
 }
 
 fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow, width: Option<usize>) {
-    if let Some(label) = row.branch_label
-        && let Some(address) = row
-            .branch_target()
-            .map(|branch| branch.address)
-            .or_else(|| row.operand.map(AddressOperand::address))
-    {
-        // HIEW 8.63 points a branch to its own address up.
-        let arrow = if address <= row.instruction.address {
-            '↑'
-        } else {
-            '↓'
-        };
-        let arrow = Span::raw(format!(" --{arrow}"));
-        let key = Span::styled(label.to_string(), BRANCH);
-        if let Some(width) = width {
-            fit_operand(spans, width.saturating_sub(arrow.width() + key.width()));
+    // HIEW 8.63 points a branch to its own address up.
+    let source = row.instruction.address;
+    let indicator = |label: char, address: VirtualAddress| {
+        let arrow = if address <= source { '↑' } else { '↓' };
+        [
+            Span::raw(format!(" --{arrow}")),
+            Span::styled(label.to_string(), BRANCH),
+        ]
+    };
+    let Some(label) = row.branch_label else {
+        if row.branch_outside_file {
+            spans.push(Span::raw(" --X"));
         }
-        spans.extend([arrow, key]);
-    } else if row.branch_outside_file {
-        spans.push(Span::raw(" --X"));
+        return;
+    };
+    let Some(address) = row
+        .branch_target()
+        .map(|branch| branch.address)
+        .or_else(|| row.operand.map(AddressOperand::address))
+    else {
+        return;
+    };
+    let mut keys = indicator(label, address).to_vec();
+    // An ARM literal load that reads an address has a second key for it.
+    if let Some(pointer) = row.pointer
+        && let Some(label) = pointer.label
+    {
+        keys.extend(indicator(label, pointer.target.address));
     }
+    if let Some(width) = width {
+        fit_operand(
+            spans,
+            width.saturating_sub(keys.iter().map(Span::width).sum()),
+        );
+    }
+    spans.extend(keys);
 }
 
 // If even a one-byte column cannot fit the operand, mark the cut explicitly

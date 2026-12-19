@@ -2221,7 +2221,7 @@ fn write_disassembly<S: ByteSource>(
                 slot.get()
             )?;
         }
-        if let Some(target) = row.branch_target() {
+        if let Some(target) = row.code_destination() {
             write!(
                 output,
                 "  -> {mapped_domain} {:016X} ({})",

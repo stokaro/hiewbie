@@ -1021,8 +1021,9 @@ pub fn check_arm_branch_slot_address_limit() -> usize {
                 assert_eq!((editor.cursor(), editor.mode()), (slot, ViewMode::Hex));
                 editor.dispatch(Command::ReturnBranch).unwrap();
                 editor.code_viewport(source, 1).unwrap();
+                // The second key follows the loaded destination.
                 assert_eq!(
-                    editor.dispatch(Command::FollowBranch(1)).unwrap(),
+                    editor.dispatch(Command::FollowBranch(2)).unwrap(),
                     Effect::PositionViewport(destination)
                 );
                 assert_eq!(

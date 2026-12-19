@@ -1750,8 +1750,9 @@ switches to the encoded operands as in HIEW. The `naked_operands` profile
 field and `--naked-operands` choose that state at startup; HIEW has no such
 setting. The A32 and Thumb literal forms that HIEW shows as `#UD` are
 resolved the same way ([ARM-06](#arm-06)). The owner approved the two
-remaining differences, [ARM-07](#arm-07) and [ARM-08](#arm-08); repeated
-keys are [#976](https://github.com/stokaro/hiewbie/issues/976).
+remaining differences, [ARM-07](#arm-07) and [ARM-08](#arm-08). Repeated
+addresses now share their keys as in HIEW
+([#976](https://github.com/stokaro/hiewbie/issues/976)).
 
 ### ARM-04
 
@@ -1802,6 +1803,20 @@ at `.00402034`. HIEW adds the PC offset to the file offset and shows
 the address to its file offset and shows `ldr r2,[000000634] ;=90909090`,
 the bytes the instruction reads. A target in the same section is the same
 in both.
+
+### ARM-09
+
+**Approved by the owner on 2026-12-19** as an improvement over HIEW. An ARM ELF shared object has `ldr pc,[pc]` at `.00400200`. Its
+literal slot at `.00400208` holds 0, and an `R_ARM_RELATIVE` RELA record
+supplies `.00400211`. HIEW reads no loader records: the row shows
+`ldr pc,[000400208] ;=00000000 --↓1`, key 1 opens the slot in Hex and key 2
+does nothing. Hiewbie shows `--↓1 --↓2`: key 1 opens the slot and key 2
+follows the checked destination, Thumb at `.00400210`, whose row shows `2`.
+The same applies to a Mach-O image with pointer fixups; HIEW 8.63 exits
+without opening that file. Before [#976](https://github.com/stokaro/hiewbie/issues/976)
+the only key of these rows followed the destination. Hiewbie keeps the
+second key, so a loader-checked destination stays one key away; HIEW's slot
+key only was the declined alternative.
 
 ## PE header and section editing
 

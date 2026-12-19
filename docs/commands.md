@@ -2706,7 +2706,7 @@ from the final slot of an IT block.
 A32 and Thumb-2 `LDR PC` literal rows support both
 `navigate.open-branch-slot` to inspect the word in Hex and
 `navigate.follow-branch` to follow its checked ARM or Thumb destination.
-Decode labels use the latter action. Direct and literal branches into Thumb
+The first Decode label opens the slot and the second follows the destination. Direct and literal branches into Thumb
 both require a complete instruction. Decode reads the first halfword in the
 active instruction byte order and checks both halves of a wide instruction,
 including classic ARMv6 Thumb `BL` and `BLX` pairs. Both halves must belong to
@@ -3027,6 +3027,21 @@ address and stays as encoded.
 Decode edit keeps the resolved operands, at file offsets like its address
 column and without label keys: `ldr r2,[000000418] ;=E58F2010`. A long row
 keeps the opcode column and is cut at the right edge, as in HIEW.
+
+Rows that lead to the same place share one label key, as in HIEW: every
+branch to one target, and every data operand of one address, an ARM literal
+slot included. A branch and a data operand to the same address take
+different keys, and a target row reached by two keys shows `*`. An x86
+indirect branch keeps its own key, which follows its pointer. An ARM or
+Thumb literal load that reads an address in the file gets a second key for
+it: `ldr pc,[000401020] ;=00401040 --↓1 --↓2`. The first key opens the slot
+in Hex; the second follows the checked destination of `LDR PC`, or opens the
+loaded address of another load in Decode. In an ELF image with dynamic
+relocations or a Mach-O image with pointer fixups, `LDR PC` keeps the second
+key even when the stored word is not an address, because the loader record
+supplies the destination; HIEW reads no loader records and shows only the
+slot key there ([ARM-09](ux-deviations.md#arm-09), approved). Without a
+proven destination the second key reports why.
 
 Alt+F11 Naked switches these rows to the encoded operands, as HIEW's Naked
 does: `ldr r2,[pc,#010]` and `add r2,pc,#000000010` in A32, and

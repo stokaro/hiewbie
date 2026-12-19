@@ -4538,7 +4538,10 @@ impl<S: ByteSource> Editor<S> {
         };
         let row = rows
             .iter()
-            .position(|row| row.branch_number == Some(number))
+            .position(|row| {
+                row.branch_number == Some(number)
+                    || row.pointer.is_some_and(|pointer| pointer.number == number)
+            })
             .ok_or_else(|| {
                 let selected = rows.iter().find(|row| {
                     self.cursor
@@ -4576,13 +4579,56 @@ impl<S: ByteSource> Editor<S> {
         Effect::PositionViewport(offset)
     }
 
+    /// Why the ARM or Thumb `LDR PC` at the cursor has no destination key:
+    /// the word is no address in the file, or the loader checks reject it.
+    fn literal_destination_problem(&mut self) -> Option<Error> {
+        let window = self.analysis.numbered_window;
+        let row = self
+            .code_rows(1)
+            .ok()
+            .and_then(|rows| rows.into_iter().next());
+        self.analysis.numbered_window = window;
+        let row = row?;
+        let (Some(AddressOperand::Indirect { slot, width }), Some(mode)) = (row.operand, row.mode)
+        else {
+            return None;
+        };
+        if !matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) || row.pointer.is_some() {
+            return None;
+        }
+        if let Some(problem) = row.branch_problem {
+            return Some(analysis_error(problem));
+        }
+        self.analysis
+            .follow_indirect_destination(
+                &mut self.document,
+                slot,
+                width,
+                mode,
+                (&row.instruction, row.offset),
+            )
+            .err()
+    }
+
     fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
-        let (row, top) = self.numbered_branch_row(number)?;
+        let (row, top) = match self.numbered_branch_row(number) {
+            Ok(found) => found,
+            Err(error) => return Err(self.literal_destination_problem().unwrap_or(error)),
+        };
+        let pointer = row.pointer.is_some_and(|pointer| pointer.number == number);
+        let row = if pointer {
+            row.following_pointer()
+        } else {
+            row
+        };
+        // The first key of an ARM literal load opens the slot, like any data
+        // address; its pointer key follows the destination.
+        let arm_slot = !pointer && matches!(row.mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
         let (offset, target_mode) = if let Some(branch) = row.branch_target() {
             let offset = self.analysis.branch_offset(&mut self.document, branch)?;
             (offset, Some(branch.mode))
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
-            && let Some(mode) = row.mode
+            && let Some(mode) = row.mode.filter(|_| !arm_slot)
         {
             if let Some(problem) = row.branch_problem {
                 return Err(analysis_error(problem));
@@ -4595,6 +4641,14 @@ impl<S: ByteSource> Editor<S> {
                 (&row.instruction, row.offset),
             )?;
             (offset, Some(target.mode))
+        } else if let (Some(AddressOperand::Indirect { slot, width }), Some(mode), true) =
+            (row.operand, row.mode, arm_slot)
+        {
+            // The slot key checks the whole word, as opening the slot does.
+            let offset =
+                self.analysis
+                    .branch_pointer_span(slot, width, mode, self.document.len())?;
+            return Ok(self.open_code_operand(offset, top));
         } else if let Some(operand) = row.operand {
             let offset = self
                 .analysis

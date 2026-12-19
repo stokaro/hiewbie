@@ -560,8 +560,9 @@ fn check_wide_adr_references() -> usize {
                 },
             );
             assert_eq!(rows[1].instruction.address_operand, operand);
+            // Both rows name 0x20, so they share one key, as in HIEW 8.63.
             assert_eq!(rows[0].branch_number, (hits == 2).then_some(1));
-            assert_eq!(rows[1].branch_number, Some(hits));
+            assert_eq!(rows[1].branch_number, Some(1));
             editor.dispatch(Command::Goto(target)).unwrap();
             editor
                 .dispatch(Command::OpenReferenceList {
