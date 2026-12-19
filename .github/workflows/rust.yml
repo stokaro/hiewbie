@@ -259,6 +259,8 @@ jobs:
           $env:HIEWBIE_PORTABLE_HEM_FIXTURE = $env:HIEWBIE_HEM_FIXTURE
           cargo test --locked -p hiewbie-hem-portable -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
           if ($LASTEXITCODE -ne 0) { throw 'The portable HEM runtime did not qualify the generated ABI fixture.' }
+          cargo test --locked -p hiewbie-hem-portable -- --ignored --exact tests::a_hem2hem_only_fixture_loads_as_a_peer_and_is_not_invoked
+          if ($LASTEXITCODE -ne 0) { throw 'The portable HEM runtime did not load the Hem2Hem-only fixture as a peer.' }
           $nativeHemHost = $env:HIEWBIE_HEM_HOST
           cargo build --locked -p hiewbie-hem-portable --bin hiewbie-hem-portable-host
           if ($LASTEXITCODE -ne 0) { throw 'Cannot build the portable HEM child host.' }
@@ -268,6 +270,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'The portable HEM adapter did not serve two sequential dialogs.' }
           cargo test --locked -p hiewbie --bin hiewbie -- --exact terminal::tests::hem_tests::one_f11_run_may_show_two_module_prompts_in_sequence
           if ($LASTEXITCODE -ne 0) { throw 'Portable HEM F11 did not serve two sequential dialogs.' }
+          # F6 Info: the lazy registration, the load address and the SDK
+          # memory counters, and a Hem2Hem-only module, as with the native helper.
+          cargo test --locked -p hiewbie --bin hiewbie -- --exact terminal::tests::hem_tests::info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run
+          if ($LASTEXITCODE -ne 0) { throw 'Portable HEM F6 Info did not register the fixture.' }
+          cargo test --locked -p hiewbie --bin hiewbie -- --exact terminal::tests::hem_tests::a_hem2hem_only_fixture_registers_as_a_peer_and_runs_nothing
+          if ($LASTEXITCODE -ne 0) { throw 'Portable HEM F11 did not treat the Hem2Hem-only fixture as a peer.' }
           Remove-Item Env:HIEWBIE_PORTABLE_HEM_TEST_GENERATED_FIXTURE
           cargo test --locked -p hiewbie --test hem_cli -- --exact a_generated_unqualified_module_reads_and_proposes_a_reviewed_edit
           if ($LASTEXITCODE -ne 0) { throw 'The portable HEM best-effort edit path failed.' }

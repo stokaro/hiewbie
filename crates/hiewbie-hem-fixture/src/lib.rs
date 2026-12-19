@@ -22,6 +22,9 @@
 //!
 //! The DLL also records `DLL_PROCESS_ATTACH` and `DLL_PROCESS_DETACH` in an
 //! exported test-only state block, independently from its HEM callbacks.
+//!
+//! A copy whose `hiewbie-peer-0` marker reads `hiewbie-peer-1` registers
+//! only its Hem2Hem gate, without an entry point, as the SDK sample TWO does.
 
 #[cfg(all(windows, target_arch = "x86"))]
 mod module;

@@ -1774,7 +1774,23 @@ impl<S: ByteSource> Ui<S> {
                     self.toggle_hidden_entries(&mut picker);
                     picker.error = None;
                 }
+                // A HEM module that has not registered in this session loads
+                // for Info first, after the grant a run needs.
                 ExtensionAction::Info => match self.selected_catalog_row(&picker) {
+                    Some(Row::Hem(index)) => match self.info_hem(index) {
+                        Ok(Some(dialog)) => {
+                            picker.hem = Some(Box::new(dialog));
+                            picker.error = None;
+                        }
+                        Ok(None) => {
+                            picker.info = Some(Box::new(self.catalog_info(Row::Hem(index))));
+                        }
+                        Err(error) => {
+                            let mut info = self.catalog_info(Row::Hem(index));
+                            info.note = Some(error);
+                            picker.info = Some(Box::new(info));
+                        }
+                    },
                     Some(row) => picker.info = Some(Box::new(self.catalog_info(row))),
                     None => picker.error = Some("No entry is selected".into()),
                 },

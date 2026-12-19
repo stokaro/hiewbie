@@ -23,7 +23,7 @@ use hiewbie_hem::imports;
 use hiewbie_hem::portable::{self, EffectivePolicy, ResourcePolicy};
 #[cfg(not(windows))]
 use hiewbie_hem::qualification::{Qualification, QualifiedModule};
-use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Keys, Reply, Request};
+use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Keys, MemoryStats, Reply, Request};
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
@@ -158,13 +158,54 @@ pub(super) struct HemModules {
     /// Modules that F9 unloaded in F11. Enter does not run them until F10
     /// loads them again, as in HIEW.
     unloaded: Vec<PathBuf>,
-    /// How the last run of each module ended, for F6 Info.
-    results: Vec<(PathBuf, String)>,
-    /// The registration of each module that loaded in this session, for
-    /// F6 Info. HIEW loads every module at startup and shows it at once.
-    registrations: Vec<(PathBuf, wire::Module)>,
-    /// Why the last load of a module failed, for F6 Info.
-    load_errors: Vec<(PathBuf, String)>,
+    /// What this session learned about each module file, for F6 Info.
+    facts: Vec<(PathBuf, ModuleFacts)>,
+}
+
+/// What the session learned about one module file. HIEW loads every module
+/// at startup; hiewbie loads one when the user runs it or asks F6 Info for
+/// it, and keeps what it learned here. Registration and execution are kept
+/// apart: an Info load registers the module and never runs it.
+#[derive(Clone, Debug, Default)]
+pub(super) struct ModuleFacts {
+    /// The SHA-256 of the file that registered. A changed file registers
+    /// again before Info shows it.
+    sha256: Option<String>,
+    pub(super) registration: Option<wire::Module>,
+    /// The module registered only a Hem2Hem gate: other modules call it,
+    /// and it has no entry point to run on its own.
+    pub(super) peer_only: bool,
+    /// Why the last load failed, if it did. A module that registered only a
+    /// Hem2Hem gate did not fail.
+    pub(super) load_error: Option<String>,
+    /// How the last run ended.
+    pub(super) result: Option<String>,
+    /// The SDK memory counters when the last run ended; `None` before a
+    /// run, or when the last run ended without them.
+    pub(super) memory: Option<MemoryStats>,
+    /// `ImageBase` from the file's PE header, read without loading it.
+    pub(super) preferred_base: Option<u32>,
+    /// What the helper said about data execution prevention at the last
+    /// load. Only the native helper changes it.
+    pub(super) dep: Option<String>,
+}
+
+/// Whether a helper note is about data execution prevention. Info shows
+/// such a note on its own row, apart from any load error.
+fn is_dep_note(note: &str) -> bool {
+    note.to_ascii_lowercase()
+        .contains("data execution prevention")
+}
+
+/// `ImageBase` of a module file, from at most the first 64 KiB.
+fn preferred_base(path: &Path) -> Option<u32> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(64 * 1024)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    imports::header(&bytes).ok().map(|image| image.image_base)
 }
 
 /// A module that stays loaded after its run, because the editor calls a
@@ -286,42 +327,81 @@ impl HemModules {
         self.resident.iter().any(|resident| resident.path == path)
     }
 
+    /// What the session learned about a module file.
+    pub(super) fn facts(&self, path: &Path) -> Option<&ModuleFacts> {
+        self.facts
+            .iter()
+            .find_map(|(known, facts)| (known == path).then_some(facts))
+    }
+
+    pub(super) fn facts_mut(&mut self, path: &Path) -> &mut ModuleFacts {
+        let index = match self.facts.iter().position(|(known, _)| known == path) {
+            Some(index) => index,
+            None => {
+                self.facts
+                    .push((path.to_path_buf(), ModuleFacts::default()));
+                self.facts.len() - 1
+            }
+        };
+        &mut self.facts[index].1
+    }
+
     /// How the last run of a module ended.
     pub(super) fn result(&self, path: &Path) -> Option<&str> {
-        self.results
-            .iter()
-            .find_map(|(known, result)| (known == path).then_some(result.as_str()))
+        self.facts(path)?.result.as_deref()
     }
 
     fn record_result(&mut self, path: &Path, result: String) {
-        self.results.retain(|(known, _)| known != path);
-        self.results.push((path.to_path_buf(), result));
+        self.facts_mut(path).result = Some(result);
+    }
+
+    pub(super) fn record_memory(&mut self, path: &Path, memory: Option<MemoryStats>) {
+        self.facts_mut(path).memory = memory;
+    }
+
+    /// Keeps the data execution prevention note of the last load, if any.
+    fn record_dep(&mut self, path: &Path, notes: &[String]) {
+        self.facts_mut(path).dep = notes.iter().rev().find(|note| is_dep_note(note)).cloned();
     }
 
     /// The registration of a module that loaded in this session.
     pub(super) fn registration(&self, path: &Path) -> Option<&wire::Module> {
-        self.registrations
-            .iter()
-            .find_map(|(known, module)| (known == path).then_some(module))
+        self.facts(path)?.registration.as_ref()
     }
 
-    pub(super) fn record_registration(&mut self, path: &Path, module: wire::Module) {
-        self.registrations.retain(|(known, _)| known != path);
-        self.load_errors.retain(|(known, _)| known != path);
-        self.registrations.push((path.to_path_buf(), module));
+    /// Whether the registration came from the file as it is now.
+    fn registered(&self, path: &Path, sha256: &str) -> bool {
+        self.facts(path).is_some_and(|facts| {
+            facts.registration.is_some() && facts.sha256.as_deref() == Some(sha256)
+        })
+    }
+
+    /// Keeps a module's registration from a load of the file with `sha256`.
+    pub(super) fn record_registration(
+        &mut self,
+        path: &Path,
+        module: wire::Module,
+        sha256: Option<String>,
+        peer_only: bool,
+    ) {
+        let facts = self.facts_mut(path);
+        facts.registration = Some(module);
+        facts.sha256 = sha256;
+        facts.peer_only = peer_only;
+        facts.load_error = None;
     }
 
     /// Why the last load of a module failed, if it did.
     pub(super) fn load_error(&self, path: &Path) -> Option<&str> {
-        self.load_errors
-            .iter()
-            .find_map(|(known, error)| (known == path).then_some(error.as_str()))
+        self.facts(path)?.load_error.as_deref()
     }
 
     pub(super) fn record_load_error(&mut self, path: &Path, error: String) {
-        self.registrations.retain(|(known, _)| known != path);
-        self.load_errors.retain(|(known, _)| known != path);
-        self.load_errors.push((path.to_path_buf(), error));
+        let facts = self.facts_mut(path);
+        facts.registration = None;
+        facts.sha256 = None;
+        facts.peer_only = false;
+        facts.load_error = Some(error);
     }
 
     /// Takes the resident module of a file, to run it again in its helper.
@@ -652,11 +732,20 @@ fn budget(bytes: u64) -> String {
     }
 }
 
+/// Why a module loads: to run it, or only to read its registration for F6
+/// Info. Both need the same grant, and both load through the same helper.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Purpose {
+    Run,
+    Info,
+}
+
 /// What the F11 dialog shows for an original module.
 pub(super) enum HemDialog {
-    /// The first run of a file: the user grants native execution or not.
+    /// The first load of a file: the user grants it or not.
     Consent {
         file: HemFile,
+        purpose: Purpose,
         sha256: String,
         /// Portable-emulator limits selected by this exact artifact. Native
         /// Windows runs retain this value only for a common dialog shape.
@@ -668,6 +757,9 @@ pub(super) enum HemDialog {
     /// Granted; the main loop starts the helper.
     Starting {
         file: HemFile,
+        purpose: Purpose,
+        /// The SHA-256 the grant named, kept with the registration.
+        sha256: String,
         started: Instant,
         shown: u64,
         stage: String,
@@ -679,9 +771,11 @@ pub(super) enum HemDialog {
 }
 
 impl HemDialog {
-    fn starting(file: HemFile) -> Self {
+    fn starting(file: HemFile, purpose: Purpose, sha256: String) -> Self {
         Self::Starting {
             file,
+            purpose,
+            sha256,
             started: Instant::now(),
             shown: 0,
             stage: "Starting the isolated helper".into(),
@@ -1322,6 +1416,35 @@ impl<S: ByteSource> Ui<S> {
 
     /// Enter on a module row: ask for the grant or start it.
     pub(super) fn select_hem(&mut self, index: usize) -> Result<HemDialog, String> {
+        self.prepare_hem(index, Purpose::Run)
+    }
+
+    /// F6 on a module row. Info shows at once what the session knows when
+    /// the file registered in it as it is now, or when it cannot load here.
+    /// Otherwise the module loads for its registration, after the same grant
+    /// as a run, and nothing calls its entry point.
+    pub(super) fn info_hem(&mut self, index: usize) -> Result<Option<HemDialog>, String> {
+        let Some(file) = self.hem.files.get(index) else {
+            return Ok(None);
+        };
+        if self.hem.unavailable.is_some()
+            || matches!(file.availability, HemAvailability::Unavailable(_))
+        {
+            let (path, base) = (file.path.clone(), preferred_base(&file.path));
+            self.hem.facts_mut(&path).preferred_base = base;
+            return Ok(None);
+        }
+        let (path, name) = (file.path.clone(), file.file.clone());
+        let base = preferred_base(&path);
+        self.hem.facts_mut(&path).preferred_base = base;
+        let (sha256, ..) = read_module(&path, &name, &self.hem.policy, true)?;
+        if self.hem.registered(&path, &sha256) || self.hem.is_resident(&path) {
+            return Ok(None);
+        }
+        self.prepare_hem(index, Purpose::Info).map(Some)
+    }
+
+    fn prepare_hem(&mut self, index: usize, purpose: Purpose) -> Result<HemDialog, String> {
         if let Some(reason) = &self.hem.unavailable {
             return Err(reason.clone());
         }
@@ -1338,10 +1461,11 @@ impl<S: ByteSource> Ui<S> {
             read_module(&file.path, &file.file, &self.hem.policy, true)?;
         file.availability = availability;
         Ok(if self.hem.granted(&sha256) {
-            HemDialog::starting(file)
+            HemDialog::starting(file, purpose, sha256)
         } else {
             HemDialog::Consent {
                 file,
+                purpose,
                 sha256,
                 resources,
                 without_dep: !nx_compatible,
@@ -1430,20 +1554,27 @@ impl<S: ByteSource> Ui<S> {
         let Some(dialog) = picker.hem.as_deref_mut() else {
             return false;
         };
-        match dialog {
+        // An Info load ends with the Info box, once the picker is free.
+        let mut info: Option<(PathBuf, Option<String>)> = None;
+        let changed = match dialog {
             HemDialog::Starting {
                 file,
+                purpose,
+                sha256,
                 started,
                 shown,
                 stage,
                 loading,
                 stamp,
-            } => {
+            } => 'starting: {
                 let file = file.clone();
+                let purpose = *purpose;
                 if loading.is_none() {
                     // Taken before the module loads, since its load code runs too.
                     *stamp = FileStamp::read(&path);
-                    if let Some(resident) = self.hem.take_resident(&file.path) {
+                    if purpose == Purpose::Run
+                        && let Some(resident) = self.hem.take_resident(&file.path)
+                    {
                         match HemRun::start_loaded(
                             &file,
                             &mut self.editor,
@@ -1476,6 +1607,15 @@ impl<S: ByteSource> Ui<S> {
                             *stage = session.stage();
                             *loading = Some(Box::new(session));
                         }
+                        // The helper did not start, which says nothing about
+                        // the module.
+                        Err(error) if purpose == Purpose::Info => {
+                            picker.hem = None;
+                            info = Some((
+                                file.path.clone(),
+                                Some(format!("Not loaded: {}", escaped_text(&error))),
+                            ));
+                        }
                         Err(error) => {
                             picker.hem = None;
                             picker.error = Some(format!(
@@ -1485,36 +1625,61 @@ impl<S: ByteSource> Ui<S> {
                             ));
                         }
                     }
-                    return true;
+                    break 'starting true;
                 }
                 let advanced = loading
                     .as_mut()
                     .expect("the loading session was checked")
                     .poll(STEP);
                 match advanced {
-                    Ok(Some(session)) => {
-                        self.hem
-                            .record_registration(&file.path, session.module.clone());
-                        match HemRun::start_loaded(
-                            &file,
-                            &mut self.editor,
-                            &document,
-                            &path,
-                            session,
-                            0,
-                            stamp.take(),
-                        ) {
-                            Ok(run) => {
-                                picker.hem = Some(Box::new(HemDialog::Running(Box::new(run))))
-                            }
-                            Err((error, resident)) => {
-                                self.hem.resident.extend(resident.map(|resident| *resident));
-                                picker.hem = None;
+                    Ok(Some(mut session)) => {
+                        let peer_only = session.peer_only;
+                        self.hem.record_dep(&file.path, &session.load_notes);
+                        self.hem.record_registration(
+                            &file.path,
+                            session.module.clone(),
+                            Some(sha256.clone()),
+                            peer_only,
+                        );
+                        if purpose == Purpose::Info || peer_only {
+                            // Registered; nothing calls an entry point.
+                            let unloaded = session
+                                .unload()
+                                .err()
+                                .map(|error| format!("unload: {error}"));
+                            picker.hem = None;
+                            if purpose == Purpose::Info {
+                                info = Some((file.path.clone(), unloaded));
+                            } else {
                                 picker.error = Some(format!(
-                                    "{}: {}; the document is unchanged",
+                                    "{}: {}: {}; the document is unchanged",
                                     file.file,
-                                    escaped_text(&error)
+                                    escaped_text(&session.module.short_name),
+                                    wire::PEER_ONLY
                                 ));
+                            }
+                        } else {
+                            match HemRun::start_loaded(
+                                &file,
+                                &mut self.editor,
+                                &document,
+                                &path,
+                                session,
+                                0,
+                                stamp.take(),
+                            ) {
+                                Ok(run) => {
+                                    picker.hem = Some(Box::new(HemDialog::Running(Box::new(run))))
+                                }
+                                Err((error, resident)) => {
+                                    self.hem.resident.extend(resident.map(|resident| *resident));
+                                    picker.hem = None;
+                                    picker.error = Some(format!(
+                                        "{}: {}; the document is unchanged",
+                                        file.file,
+                                        escaped_text(&error)
+                                    ));
+                                }
                             }
                         }
                     }
@@ -1530,12 +1695,19 @@ impl<S: ByteSource> Ui<S> {
                         return changed;
                     }
                     Err(error) => {
+                        if let Some(loading) = loading.as_ref() {
+                            self.hem.record_dep(&file.path, loading.notes());
+                        }
                         picker.hem = None;
-                        picker.error = Some(format!(
-                            "{}: {}; the document is unchanged",
-                            file.file,
-                            escaped_text(&error)
-                        ));
+                        if purpose == Purpose::Info {
+                            info = Some((file.path.clone(), None));
+                        } else {
+                            picker.error = Some(format!(
+                                "{}: {}; the document is unchanged",
+                                file.file,
+                                escaped_text(&error)
+                            ));
+                        }
                         self.hem.record_load_error(&file.path, error);
                     }
                 }
@@ -1561,7 +1733,11 @@ impl<S: ByteSource> Ui<S> {
                 }
             },
             _ => false,
+        };
+        if let Some((module, note)) = info {
+            self.show_hem_info(&module, note);
         }
+        changed
     }
 
     /// Answers a module that asked for a module that is not loaded. A file in
@@ -1681,6 +1857,9 @@ impl<S: ByteSource> Ui<S> {
                 ));
             }
         }
+        // The counters of this run, kept after its helper ends. A run that
+        // stopped without them leaves none, rather than the last run's.
+        self.hem.record_memory(&run.module, run.session.memory);
         let owner = owner(&run.session.module.short_name);
         if resident {
             self.hem.resident.push(Resident {
@@ -1853,25 +2032,37 @@ impl<S: ByteSource> Ui<S> {
             };
             let dialog = picker.hem.as_deref_mut()?;
             match dialog {
-                HemDialog::Consent { file, sha256, .. } => match key.code {
+                HemDialog::Consent {
+                    file,
+                    sha256,
+                    purpose,
+                    ..
+                } => match key.code {
                     KeyCode::F(5) if key.modifiers.contains(KeyModifiers::ALT) => After::Grant {
                         file: file.clone(),
                         sha256: sha256.clone(),
+                        purpose: *purpose,
                     },
-                    KeyCode::F(5) => After::Start(file.clone()),
+                    KeyCode::F(5) => After::Start(file.clone(), *purpose, sha256.clone()),
+                    KeyCode::F(8) | KeyCode::Esc if *purpose == Purpose::Info => After::Info(
+                        file.path.clone(),
+                        "Not loaded, so its registration is not shown".into(),
+                    ),
                     KeyCode::F(8) | KeyCode::Esc => {
                         After::Close(format!("{}: not loaded", file.file))
                     }
                     _ => After::Nothing,
                 },
-                HemDialog::Starting { file, loading, .. }
-                    if matches!(key.code, KeyCode::F(8) | KeyCode::Esc) =>
-                {
-                    After::CancelStart {
-                        file: file.file.clone(),
-                        loading: loading.take(),
-                    }
-                }
+                HemDialog::Starting {
+                    file,
+                    loading,
+                    purpose,
+                    ..
+                } if matches!(key.code, KeyCode::F(8) | KeyCode::Esc) => After::CancelStart {
+                    file: file.clone(),
+                    loading: loading.take(),
+                    purpose: *purpose,
+                },
                 HemDialog::Starting { .. } => After::Nothing,
                 HemDialog::Running(run) => match &mut run.asking {
                     Some(Asking::Peer { file, sha256, .. })
@@ -1945,11 +2136,17 @@ impl<S: ByteSource> Ui<S> {
         };
         match after {
             After::Nothing => {}
-            After::Grant { file, sha256 } => match self.hem.grant(&sha256, &file.file) {
-                Ok(()) => self.set_hem(HemDialog::starting(file)),
+            After::Grant {
+                file,
+                sha256,
+                purpose,
+            } => match self.hem.grant(&sha256, &file.file) {
+                Ok(()) => self.set_hem(HemDialog::starting(file, purpose, sha256)),
                 Err(error) => self.set_picker_error(error),
             },
-            After::Start(file) => self.set_hem(HemDialog::starting(file)),
+            After::Start(file, purpose, sha256) => {
+                self.set_hem(HemDialog::starting(file, purpose, sha256));
+            }
             After::GrantPeer { file, sha256 } => {
                 let granted = self.hem.grant(&sha256, &file.file);
                 if let Some(HemDialog::Running(run)) = self.hem_dialog() {
@@ -1960,14 +2157,27 @@ impl<S: ByteSource> Ui<S> {
                     run.answer = Some(load_peer(&file));
                 }
             }
-            After::CancelStart { file, loading } => {
+            After::CancelStart {
+                file,
+                loading,
+                purpose,
+            } => {
                 if let Some(loading) = loading {
                     (*loading).cancel();
                 }
-                self.close_hem(format!(
-                    "{file}: loading canceled; the document is unchanged"
-                ));
+                if purpose == Purpose::Info {
+                    self.show_hem_info(
+                        &file.path,
+                        Some("Loading canceled, so its registration is not shown".into()),
+                    );
+                } else {
+                    self.close_hem(format!(
+                        "{}: loading canceled; the document is unchanged",
+                        file.file
+                    ));
+                }
             }
+            After::Info(module, note) => self.show_hem_info(&module, Some(note)),
             After::Close(message) => self.close_hem(message),
             After::Reread => {
                 self.dialog = None;
@@ -2020,17 +2230,21 @@ enum After {
     Grant {
         file: HemFile,
         sha256: String,
+        purpose: Purpose,
     },
     /// Load a peer and always allow its file.
     GrantPeer {
         file: HemFile,
         sha256: String,
     },
-    Start(HemFile),
+    Start(HemFile, Purpose, String),
     CancelStart {
-        file: String,
+        file: HemFile,
         loading: Option<Box<LoadingSession>>,
+        purpose: Purpose,
     },
+    /// Show Info for a module that was not loaded, with why.
+    Info(PathBuf, String),
     Close(String),
     /// Close the review and read the file again.
     Reread,
@@ -2245,6 +2459,7 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
                 offset,
                 mode,
                 hooks,
+                ..
             }) => {
                 return Stepped::Returned(Returned {
                     result,
@@ -2613,13 +2828,20 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
     let (title, footer) = match dialog {
         HemDialog::Consent {
             file,
+            purpose,
             sha256,
             resources,
             without_dep,
         } => {
             #[cfg(windows)]
             let _ = resources;
-            body_lines.push((format!("Run the HEM module {}?", file.file), false));
+            body_lines.push((
+                match purpose {
+                    Purpose::Run => format!("Run the HEM module {}?", file.file),
+                    Purpose::Info => format!("Load the HEM module {} for Info?", file.file),
+                },
+                false,
+            ));
             let path: Vec<char> = escaped_text(&file.path.display().to_string())
                 .chars()
                 .collect();
@@ -2697,9 +2919,22 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                     false,
                 ));
             }
+            if *purpose == Purpose::Info {
+                // Registration is the module's own code, so Info asks too.
+                body_lines.push((
+                    "Info runs its load and registration code, not its entry point.".into(),
+                    false,
+                ));
+            }
             (
                 "HEM module".to_owned(),
-                "F5 run once | Alt+F5 always run this file | F8 or Esc cancel".to_owned(),
+                match purpose {
+                    Purpose::Run => "F5 run once | Alt+F5 always run this file | F8 or Esc cancel",
+                    Purpose::Info => {
+                        "F5 load once | Alt+F5 always run this file | F8 or Esc cancel"
+                    }
+                }
+                .to_owned(),
             )
         }
         #[cfg(windows)]
@@ -2708,11 +2943,18 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
         #[cfg(not(windows))]
         HemDialog::Starting {
             file,
+            purpose,
             started,
             stage,
             ..
         } => {
-            body_lines.push((format!("Loading {}", file.file), false));
+            body_lines.push((
+                match purpose {
+                    Purpose::Run => format!("Loading {}", file.file),
+                    Purpose::Info => format!("Loading {} for Info", file.file),
+                },
+                false,
+            ));
             body_lines.push((stage.clone(), false));
             body_lines.push((
                 format!("Elapsed: {} seconds", started.elapsed().as_secs()),

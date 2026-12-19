@@ -3381,11 +3381,25 @@ shows the file, name, version and ID, the description, the input and traits,
 the decisions, the first half of the SHA-256 and the last result of an
 extension. For a HEM
 module it shows the loader status, the resource budgets, whether it stays
-resident and the last result. Once a HEM module has loaded in this session,
-Info also shows its registration in HIEW's rows: the three about lines, the
-module and SDK versions, the modes, the file kinds and whether it offers a
-Hem2Hem gate, with its short name as the title. A failed load shows
-`Load error:` with the reason in place of the last result. For an extension that keeps decisions or private
+resident and the last result. HIEW loads every module at startup; hiewbie
+does not run module code at startup. F6 on a HEM module that has not
+registered in this session loads it for its registration, after the same
+consent as a run (F5 once, Alt+F5 always) and through the same helper; its
+load code runs, its entry point does not. Esc in the consent or while it
+loads still opens Info, without the registration. Info then shows HIEW's
+rows with the short name as the title: the three about lines, the module and
+SDK versions, the modes, the file kinds and whether it offers a Hem2Hem gate.
+The file kinds include the TE kinds and show any bit the SDK does not define
+as its value. Then come the preferred base from the PE header, the last load
+address with a note that its helper has ended, HIEW's `Memory stat:` and an
+`SDK memory:` row with the HEM SDK memory calls of the last run (not process
+memory), and `N/A` where hiewbie does not know a value. A module with a
+Hem2Hem gate and no entry point is a peer: Info says that it cannot run on
+its own, and Enter loads it and runs nothing. A failed load shows
+`Load error:` with the reason in place of the last result; the Windows
+helper's data execution prevention note has its own `DEP:` row. A box
+taller than the screen scrolls with Up, Down, PgUp, PgDn, Home and End.
+Info keeps the registration while the file's SHA-256 stays the same. For an extension that keeps decisions or private
 data, **F8 Forget** in Info asks first; Y removes them and any other key keeps
 them. Escape closes Info, the load form or the catalog. The browser opens the same catalog with the Hem button or F11 when
 the browser forwards it.
@@ -4372,7 +4386,7 @@ SDK's "module not found" status, and the report says to name it:
 hiewbie --run-hem Hem/CalcLuator.hem --hem-peer Hem/SciView.hem --hem-peer Hem/HiewLua.hem data.bin
 ```
 
-A module that only serves other modules, such as SciView, cannot run on its own.
+A module that only serves other modules, such as SciView, cannot run on its own: `--run-hem` loads it, says so and names `--hem-peer`.
 A module that asks for the path of its program, with `GetModuleFileName`, gets the
 path of `hiewbie.exe`, as a module in HIEW gets HIEW's. Elevate uses it to start
 `hiewbie.exe` again as administrator, with HIEW's `/O` option for the current mode

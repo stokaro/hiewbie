@@ -247,7 +247,7 @@ fn cold_samples(helper: &str, module: &str) -> Result<Vec<u64>, String> {
         samples.push(micros(started.elapsed()));
         send(&mut input, ToHelper::Unload)?;
         match receive(&mut output)? {
-            FromHelper::Unloaded { result } if result == status::OK => {}
+            FromHelper::Unloaded { result, .. } if result == status::OK => {}
             other => return Err(format!("unexpected unload result: {other:?}")),
         }
         drop(input);

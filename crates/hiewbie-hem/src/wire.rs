@@ -3,7 +3,9 @@
 //! Each message is a frame: a little-endian `u32` length and that many bytes.
 //! The helper starts with [`FromHelper::Hello`], loads the module and reports
 //! [`FromHelper::Loaded`] or [`FromHelper::LoadFailed`], then one
-//! [`FromHelper::PeerLoaded`] for each peer module. While the module runs,
+//! [`FromHelper::PeerLoaded`] for each peer module. A module that only serves
+//! Hem2Hem calls reports [`FromHelper::PeerOnly`] instead of `Loaded` and
+//! waits for [`ToHelper::Unload`]. While the module runs,
 //! the helper forwards each gateway call that needs the editor as a
 //! [`FromHelper::Request`] and waits for one [`ToHelper::Reply`]. Pointers never
 //! leave the helper: requests and replies carry copied values and bytes.
@@ -13,7 +15,7 @@ use std::io::{self, Read, Write};
 use crate::abi::{Invocation, KeyRow};
 
 /// Changes when a message changes its meaning or layout.
-pub const PROTOCOL: u32 = 10;
+pub const PROTOCOL: u32 = 11;
 
 /// The variable in which the editor gives the helper its own path. A module
 /// that asks for the path of its program gets the editor's, as a module in
@@ -141,6 +143,65 @@ pub struct Module {
     pub about: [String; 3],
     pub unload: bool,
     pub hem2hem: bool,
+    /// Where the backend mapped the module image: the Windows load address
+    /// in the native helper, the guest address in the portable runtime.
+    /// `None` when the backend cannot tell. It stops being valid when the
+    /// helper ends.
+    pub load_address: Option<u32>,
+}
+
+/// What every frontend says about a module that reports
+/// [`FromHelper::PeerOnly`]: it is not a failure, and it cannot run alone.
+pub const PEER_ONLY: &str =
+    "it serves other HEM modules through Hem2Hem and has no entry point to run on its own";
+
+/// Counters of the SDK memory services that one module called: GetMemory,
+/// FreeMemory and ReallocMemory. They cover only the blocks that the gateway
+/// handed to the module, not the memory of the helper process or of the
+/// portable runtime's guest.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MemoryStats {
+    /// Successful GetMemory calls, and ReallocMemory calls without a block.
+    pub allocations: u64,
+    /// Successful FreeMemory calls.
+    pub frees: u64,
+    /// Successful ReallocMemory calls on an existing block.
+    pub reallocations: u64,
+    /// Blocks handed out and not freed.
+    pub live_blocks: u64,
+    /// The bytes those blocks were asked for.
+    pub live_bytes: u64,
+    /// The most bytes live at once.
+    pub peak_bytes: u64,
+}
+
+impl MemoryStats {
+    /// HIEW's balance: allocations less frees.
+    #[must_use]
+    pub fn balance(&self) -> i128 {
+        i128::from(self.allocations) - i128::from(self.frees)
+    }
+
+    fn write(&self, writer: &mut Writer) {
+        writer
+            .u64(self.allocations)
+            .u64(self.frees)
+            .u64(self.reallocations)
+            .u64(self.live_blocks)
+            .u64(self.live_bytes)
+            .u64(self.peak_bytes);
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
+        Ok(Self {
+            allocations: reader.u64()?,
+            frees: reader.u64()?,
+            reallocations: reader.u64()?,
+            live_blocks: reader.u64()?,
+            live_bytes: reader.u64()?,
+            peak_bytes: reader.u64()?,
+        })
+    }
 }
 
 /// What the helper sends.
@@ -153,6 +214,10 @@ pub enum FromHelper {
     Loaded(Module),
     /// A module that serves Hem2Hem calls, in the order the editor named it.
     PeerLoaded(Module),
+    /// The module registered a Hem2Hem gate and no entry point: it serves
+    /// other modules and cannot run on its own. The helper loads no peers
+    /// and waits for [`ToHelper::Unload`].
+    PeerOnly(Module),
     LoadFailed {
         status: i32,
         detail: String,
@@ -160,13 +225,15 @@ pub enum FromHelper {
     Request(Request),
     /// The entry point returned. `hooks` is the mask of the console
     /// functions whose slots in the helper's import table the module has
-    /// replaced, at load or in this call.
+    /// replaced, at load or in this call. `memory` counts the module's SDK
+    /// memory calls since it loaded.
     Returned {
         result: i32,
         actions: u32,
         offset: u64,
         mode: u8,
         hooks: u32,
+        memory: MemoryStats,
     },
     /// A screen after the module's `WriteConsoleOutputW` wrote it: the cells
     /// as the module left them, or an empty list when the write failed.
@@ -222,8 +289,11 @@ pub enum FromHelper {
         short_name: String,
         result: i32,
     },
+    /// The unload callbacks returned; `memory` counts the module's SDK
+    /// memory calls until then.
     Unloaded {
         result: i32,
+        memory: MemoryStats,
     },
     /// An exception that nothing handled is about to end the helper. The
     /// place names the module and the offset in it, and for an access
@@ -902,6 +972,10 @@ impl Module {
             writer.text(line);
         }
         writer.bool(self.unload).bool(self.hem2hem);
+        writer.bool(self.load_address.is_some());
+        if let Some(address) = self.load_address {
+            writer.u32(address);
+        }
     }
 
     fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
@@ -914,6 +988,11 @@ impl Module {
             about: [reader.text()?, reader.text()?, reader.text()?],
             unload: reader.bool()?,
             hem2hem: reader.bool()?,
+            load_address: if reader.bool()? {
+                Some(reader.u32()?)
+            } else {
+                None
+            },
         })
     }
 }
@@ -935,6 +1014,9 @@ impl FromHelper {
             Self::PeerLoaded(module) => {
                 module.write(writer.u8(8));
             }
+            Self::PeerOnly(module) => {
+                module.write(writer.u8(18));
+            }
             Self::LoadFailed { status, detail } => {
                 writer.u8(3).i32(*status).text(detail);
             }
@@ -948,6 +1030,7 @@ impl FromHelper {
                 offset,
                 mode,
                 hooks,
+                memory,
             } => {
                 writer
                     .u8(5)
@@ -956,6 +1039,7 @@ impl FromHelper {
                     .u64(*offset)
                     .u8(*mode)
                     .u32(*hooks);
+                memory.write(&mut writer);
             }
             Self::Screen { cells } => {
                 cells_of(writer.u8(11), cells);
@@ -991,8 +1075,9 @@ impl FromHelper {
             Self::Note(text) => {
                 writer.u8(6).text(text);
             }
-            Self::Unloaded { result } => {
+            Self::Unloaded { result, memory } => {
                 writer.u8(7).i32(*result);
+                memory.write(&mut writer);
             }
             Self::GateRequested { short_name, result } => {
                 writer.u8(9).text(short_name).i32(*result);
@@ -1013,6 +1098,7 @@ impl FromHelper {
             },
             2 => Self::Loaded(Module::read(&mut reader)?),
             8 => Self::PeerLoaded(Module::read(&mut reader)?),
+            18 => Self::PeerOnly(Module::read(&mut reader)?),
             9 => Self::GateRequested {
                 short_name: reader.text()?,
                 result: reader.i32()?,
@@ -1028,6 +1114,7 @@ impl FromHelper {
                 offset: reader.u64()?,
                 mode: reader.u8()?,
                 hooks: reader.u32()?,
+                memory: MemoryStats::read(&mut reader)?,
             },
             11 => Self::Screen {
                 cells: reader.cells()?,
@@ -1072,6 +1159,7 @@ impl FromHelper {
             6 => Self::Note(reader.text()?),
             7 => Self::Unloaded {
                 result: reader.i32()?,
+                memory: MemoryStats::read(&mut reader)?,
             },
             10 => Self::Crashed {
                 code: reader.u32()?,
@@ -1236,6 +1324,7 @@ mod tests {
                 about: ["".into(), "Xor block (c)".into(), "".into()],
                 unload: false,
                 hem2hem: false,
+                load_address: Some(0x2600_0000),
             }),
             FromHelper::PeerLoaded(Module {
                 flags: 0x3_FFDF,
@@ -1246,6 +1335,18 @@ mod tests {
                 about: ["".into(), "".into(), "".into()],
                 unload: true,
                 hem2hem: true,
+                load_address: None,
+            }),
+            FromHelper::PeerOnly(Module {
+                flags: 0,
+                sdk: (0, 52),
+                version: (1, 1),
+                short_name: "Sample TWO".into(),
+                name: "Sample TWO".into(),
+                about: ["".into(), "".into(), "".into()],
+                unload: false,
+                hem2hem: true,
+                load_address: Some(0x1000_0000),
             }),
             FromHelper::LoadFailed {
                 status: -19,
@@ -1310,6 +1411,14 @@ mod tests {
                 offset: 0,
                 mode: 0,
                 hooks: HOOK_WRITE_OUTPUT_W,
+                memory: MemoryStats {
+                    allocations: 3,
+                    frees: 2,
+                    reallocations: 1,
+                    live_blocks: 1,
+                    live_bytes: 4096,
+                    peak_bytes: 1 << 40,
+                },
             },
             FromHelper::Screen {
                 cells: vec![0x0071_0041, 0x0017_0020],
@@ -1356,7 +1465,10 @@ mod tests {
                 modified_unix_nanos: 1_700_000_000_000_000_000,
             },
             FromHelper::Note("bad pointer".into()),
-            FromHelper::Unloaded { result: 0 },
+            FromHelper::Unloaded {
+                result: 0,
+                memory: MemoryStats::default(),
+            },
             FromHelper::Crashed {
                 code: 0xC000_0005,
                 place: "module.hem+1234, writing 00000010".into(),

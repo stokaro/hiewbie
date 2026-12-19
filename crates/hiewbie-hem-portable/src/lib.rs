@@ -14,11 +14,14 @@ use std::io::{Cursor, Read, Seek, Write};
 use std::rc::Rc;
 
 use hiewbie_hem::abi::{self, REGISTRATION_SIZE, Registration, Service, status};
-use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
+use hiewbie_hem::gateway::{
+    self, GatewayHost, GuestMemory, MemoryEvent, MemoryLedgers, TextEncoding,
+};
 use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::qualification::QualifiedModule;
 use hiewbie_hem::wire::{
-    self, KeyRecord, MAX_CLIPBOARD_BYTES, MAX_CONSOLE_KEYS, MAX_EXTERNAL_FILE_BYTES, Reply, Request,
+    self, KeyRecord, MAX_CLIPBOARD_BYTES, MAX_CONSOLE_KEYS, MAX_EXTERNAL_FILE_BYTES, MemoryStats,
+    Reply, Request,
 };
 use retrowin32::host;
 use retrowin32::{FileMappingLimits, GuestCall, Machine, MachineLimits, Status};
@@ -978,6 +981,8 @@ struct GatewayState {
     denied: Vec<String>,
     notes: Vec<String>,
     trace: Vec<GatewayTraceEvent>,
+    /// The SDK memory calls of each module, for F6 Info.
+    ledgers: MemoryLedgers,
 }
 
 impl GatewayState {
@@ -1012,6 +1017,7 @@ impl GatewayState {
             denied: Vec::new(),
             notes: Vec::new(),
             trace: Vec::new(),
+            ledgers: MemoryLedgers::default(),
         }
     }
 
@@ -2710,14 +2716,19 @@ impl Runtime {
             .install_cdecl_callback(move |call: GuestCall<'_>| serve_gateway(call, &gateway))
             .map_err(|error| Error::Lifecycle(error.to_string()))?;
         let module_name = self.module_name.clone();
-        let registration = self.register_image(&module_name, MODULE_HANDLE, gate, false)?;
+        // A module with only a Hem2Hem gate registers too; it serves other
+        // modules and refuses invocation.
+        let (registration, load_address) =
+            self.register_image(&module_name, MODULE_HANDLE, gate)?;
         let peer_names = self.peer_names.clone();
         let mut peers = Vec::new();
+        let mut peer_load_addresses = Vec::new();
         for (index, name) in peer_names.iter().enumerate() {
             let handle = i32::try_from(index + 2)
                 .map_err(|_| Error::Create("too many portable HEM peers".into()))?;
             self.gateway.borrow_mut().known_handles.push(handle);
-            let peer = self.register_image(name, handle, gate, true)?;
+            let (peer, peer_address) = self.register_image(name, handle, gate)?;
+            peer_load_addresses.push(peer_address);
             if peer.hem2hem != 0 {
                 self.gateway
                     .borrow_mut()
@@ -2738,6 +2749,8 @@ impl Runtime {
             runtime: self,
             registration,
             peers,
+            load_address,
+            peer_load_addresses,
             call_address,
             key_address,
             screen_address: None,
@@ -2746,13 +2759,14 @@ impl Runtime {
         })
     }
 
+    /// Loads and registers one image; returns its registration and the
+    /// guest address where the image was mapped.
     fn register_image(
         &mut self,
         name: &str,
         handle: i32,
         gate: u32,
-        peer: bool,
-    ) -> Result<Registration, Error> {
+    ) -> Result<(Registration, u32), Error> {
         self.load_image(name)?;
         let image = self
             .machine
@@ -2800,12 +2814,7 @@ impl Runtime {
         let registration: [u8; REGISTRATION_SIZE] = registration
             .try_into()
             .map_err(|_| Error::GuestMemory("truncated module registration".into()))?;
-        let parse = if peer {
-            Registration::parse_peer
-        } else {
-            Registration::parse
-        };
-        let registration = parse(&registration).map_err(Error::Registration)?;
+        let registration = Registration::parse_peer(&registration).map_err(Error::Registration)?;
         if registration.entry != 0 {
             validate_guest_span(&image, "entry callback", registration.entry, 1)?;
         }
@@ -2815,7 +2824,7 @@ impl Runtime {
         if registration.hem2hem != 0 {
             validate_guest_span(&image, "Hem2Hem callback", registration.hem2hem, 1)?;
         }
-        Ok(registration)
+        Ok((registration, image.start))
     }
 
     fn load_image(&mut self, name: &str) -> Result<u32, Error> {
@@ -3134,6 +3143,10 @@ impl GatewayHost for PortableGateway<'_> {
         replacement
     }
 
+    fn record_memory(&mut self, handle: i32, event: MemoryEvent) {
+        self.state.borrow_mut().ledgers.record(handle, event);
+    }
+
     fn hem2hem_gate(&mut self, short_name: &[u8]) -> (u32, i32) {
         let mut state = self.state.borrow_mut();
         let gate = state
@@ -3194,6 +3207,10 @@ pub struct Loaded {
     runtime: Runtime,
     pub registration: Registration,
     pub peers: Vec<Registration>,
+    /// The guest address where the module image was mapped.
+    pub load_address: u32,
+    /// The same for each peer, in the order of `peers`.
+    pub peer_load_addresses: Vec<u32>,
     call_address: u32,
     key_address: u32,
     screen_address: Option<u32>,
@@ -3447,6 +3464,20 @@ impl Loaded {
         outcome
     }
 
+    /// Whether the module registered only a Hem2Hem gate: it serves other
+    /// modules and has no entry point to invoke.
+    #[must_use]
+    pub fn peer_only(&self) -> bool {
+        self.registration.entry == 0
+    }
+
+    /// The module's SDK memory calls so far. These count only the blocks
+    /// the gateway handed out, not the guest heap or the process.
+    #[must_use]
+    pub fn memory_stats(&self) -> MemoryStats {
+        self.runtime.gateway.borrow().ledgers.stats(MODULE_HANDLE)
+    }
+
     #[must_use]
     pub fn metrics(&self) -> RuntimeMetrics {
         let gateway = self.runtime.gateway.borrow();
@@ -3481,6 +3512,9 @@ impl Loaded {
             LoadedState::Active => {}
             LoadedState::Retired => return Err(Error::Retired),
             LoadedState::Unloaded => return Err(Error::Unloaded),
+        }
+        if self.peer_only() {
+            return Err(Error::Registration(status::NO_ENTRY_POINT));
         }
         let result = (|| {
             self.runtime
@@ -4548,6 +4582,8 @@ mod tests {
                 about: std::array::from_fn(|_| Vec::new()),
             },
             peers: Vec::new(),
+            load_address: 0,
+            peer_load_addresses: Vec::new(),
             call_address,
             key_address,
             screen_address: None,
@@ -5214,6 +5250,41 @@ mod tests {
         );
     }
 
+    /// A copy of the fixture whose marker asks for it registers only its
+    /// Hem2Hem gate: it loads as a peer-only module, and nothing invokes it.
+    #[test]
+    #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
+    fn a_hem2hem_only_fixture_loads_as_a_peer_and_is_not_invoked() {
+        let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
+            .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must name the generated DLL");
+        let mut bytes = std::fs::read(path).expect("read the generated HEM fixture");
+        let marker = bytes
+            .windows(14)
+            .position(|window| window == b"hiewbie-peer-0")
+            .expect("the fixture's peer marker");
+        bytes[marker + 13] = b'1';
+        let mut loaded = Runtime::with_gateway_profile(
+            "hiewbie_hem_fixture.hem",
+            bytes,
+            Limits::default(),
+            Win32Profile::GeneratedFixture,
+            RejectAll,
+        )
+        .expect("create the portable runtime")
+        .initialize()
+        .expect("load and register the peer-only fixture");
+        assert!(loaded.peer_only());
+        assert_eq!(loaded.registration.short_name, b"hiewbie peer");
+        assert_eq!(loaded.registration.entry, 0);
+        assert_ne!(loaded.registration.hem2hem, 0);
+        assert_ne!(loaded.load_address, 0);
+        assert!(matches!(
+            loaded.invoke(abi::Invocation::default()),
+            Err(Error::Registration(status::NO_ENTRY_POINT))
+        ));
+        loaded.unload().expect("unload the peer-only fixture");
+    }
+
     #[test]
     #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
     fn generated_fixture_registers_through_the_portable_runtime() {
@@ -5240,6 +5311,21 @@ mod tests {
         assert_ne!(loaded.registration.unload, 0);
         assert_ne!(loaded.registration.hem2hem, 0);
         assert!(loaded.denied_gateway_services().is_empty());
+        // F6 Info names where the runtime mapped the image, and the counters
+        // stay at zero until the module calls the SDK memory services.
+        assert!(!loaded.peer_only());
+        assert_eq!(
+            Some(loaded.load_address),
+            loaded
+                .runtime
+                .machine
+                .module_image_range("hiewbie_hem_fixture.hem")
+                .map(|range| range.start)
+        );
+        assert_eq!(
+            loaded.memory_stats(),
+            hiewbie_hem::wire::MemoryStats::default()
+        );
 
         let invoked = loaded
             .invoke(abi::Invocation::default())

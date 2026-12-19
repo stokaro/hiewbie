@@ -858,6 +858,37 @@ fn data_execution_prevention_follows_the_modules_own_mark() {
     );
 }
 
+/// A module that registers only its Hem2Hem gate serves other modules: the
+/// runner loads it, says so, and changes nothing. Before the F11-10 decision
+/// the helper refused its registration.
+#[test]
+fn a_hem2hem_only_module_registers_and_does_not_run_alone() {
+    let Some((host, module)) = fixture() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let (file, original) = input(directory.path());
+    let mut bytes = std::fs::read(&module).unwrap();
+    let marker = bytes
+        .windows(14)
+        .position(|window| window == b"hiewbie-peer-0")
+        .expect("the fixture's peer marker");
+    bytes[marker + 13] = b'1';
+    let peer = directory.path().join("peer.hem");
+    std::fs::write(&peer, &bytes).unwrap();
+    let output = run(&host, peer.to_str().unwrap(), &[], &file);
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains(
+            "hiewbie peer: it serves other HEM modules through Hem2Hem and has no entry point \
+             to run on its own; name it with --hem-peer for a module that calls it"
+        ),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+}
+
 #[test]
 fn a_crash_names_the_module_and_the_offset() {
     let Some((host, module)) = fixture() else {

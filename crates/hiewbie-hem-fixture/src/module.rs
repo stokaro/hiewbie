@@ -868,6 +868,34 @@ static REGISTRATION: Registration = Registration {
     ],
 };
 
+/// The registration of a copy whose marker says it only serves Hem2Hem
+/// calls: no entry point, as the SDK sample TWO registers.
+static PEER_REGISTRATION: Registration = Registration {
+    size: 268,
+    int_size: 4,
+    reserved: 0,
+    sdk: [0, 52],
+    version: [1, 0],
+    flags: FLAG_TEXT | FLAG_HEX | FLAG_CODE | FLAG_FILES,
+    reserved2: 0,
+    entry: None,
+    unload: Some(unload),
+    hem2hem: Some(serve_peer),
+    reserved3: [0; 4],
+    short_name: text("hiewbie peer"),
+    name: text("hiewbie Hem2Hem-only test module"),
+    about: [
+        text("Serves other modules through Hem2Hem"),
+        text("MIT licensed, part of hiewbie"),
+        text(""),
+    ],
+};
+
+/// Tests set the byte after `peer-` to `1` in a copy of the module, which
+/// then registers [`PEER_REGISTRATION`]. Data, so no relocation touches it.
+#[used]
+static PEER_ONLY_MARKER: [u8; 16] = *b"hiewbie-peer-0\0\0";
+
 fn address<T: ?Sized>(pointer: *const T) -> u32 {
     pointer.cast::<()>() as usize as u32
 }
@@ -1607,9 +1635,13 @@ pub unsafe extern "C" fn Hem_Load(info: *mut u8) -> i32 {
             info.add(12).cast::<i32>().read_unaligned(),
             Ordering::Relaxed,
         );
-        info.add(276)
-            .cast::<u32>()
-            .write_unaligned(address(&raw const REGISTRATION));
+        // A volatile read, so that the compiler keeps the marker's test.
+        let peer_only = std::ptr::read_volatile(&raw const PEER_ONLY_MARKER[13]) == b'1';
+        info.add(276).cast::<u32>().write_unaligned(if peer_only {
+            address(&raw const PEER_REGISTRATION)
+        } else {
+            address(&raw const REGISTRATION)
+        });
     }
     OK
 }

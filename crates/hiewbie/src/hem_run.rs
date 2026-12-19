@@ -19,7 +19,7 @@ use std::time::{Duration, Instant, SystemTime};
 use hiewbie_core::{ByteSource, Editor, FileOffset, ViewMode};
 use hiewbie_hem::abi::{self, Invocation, action, status};
 use hiewbie_hem::portable::ResourcePolicy;
-use hiewbie_hem::wire::{self, FromHelper, KeyRecord, Module, Reply, ToHelper};
+use hiewbie_hem::wire::{self, FromHelper, KeyRecord, MemoryStats, Module, Reply, ToHelper};
 use same_file::Handle;
 
 pub(crate) use hiewbie_hem_editor::{
@@ -124,6 +124,11 @@ pub(crate) struct Session {
     /// The helper's note when it was the last message received. A helper
     /// that stops on an error sends the error as a note and then exits.
     last_note: Option<String>,
+    /// The module registered only a Hem2Hem gate: it serves other modules
+    /// and the helper refuses to invoke it.
+    pub(crate) peer_only: bool,
+    /// The module's SDK memory counters from the last return or unload.
+    pub(crate) memory: Option<MemoryStats>,
 }
 
 /// A helper whose module and peers are still registering.
@@ -235,6 +240,8 @@ impl LoadingSession {
                 file_time_outputs: BTreeMap::new(),
                 deferred_events: VecDeque::new(),
                 last_note: None,
+                peer_only: false,
+                memory: None,
             }),
             peer_count: peer_paths.len(),
             hello: false,
@@ -301,17 +308,20 @@ impl LoadingSession {
                     session.module = module;
                     self.loaded = true;
                 }
+                // The helper loads no peers for a module that only serves
+                // Hem2Hem calls.
+                Event::Message(FromHelper::PeerOnly(module)) if self.hello && !self.loaded => {
+                    session.module = module;
+                    session.peer_only = true;
+                    self.loaded = true;
+                    return Ok(self.session.take());
+                }
                 Event::Message(FromHelper::PeerLoaded(module)) if self.loaded => {
                     session.peers.push(module);
                 }
-                Event::Message(FromHelper::LoadFailed { detail, .. }) => {
-                    let mut detail = detail;
-                    for note in &session.load_notes {
-                        detail.push_str(". ");
-                        detail.push_str(note);
-                    }
-                    return Err(detail);
-                }
+                // The notes, such as the one about data execution prevention,
+                // stay apart in `notes`.
+                Event::Message(FromHelper::LoadFailed { detail, .. }) => return Err(detail),
                 Event::Message(FromHelper::Request(_)) if self.hello => {
                     session
                         .reply(Reply::Status(status::ERROR))
@@ -332,6 +342,13 @@ impl LoadingSession {
                 }
             }
         }
+    }
+
+    /// What the helper noted while it loaded the module.
+    pub(crate) fn notes(&self) -> &[String] {
+        self.session
+            .as_ref()
+            .map_or(&[], |session| session.load_notes.as_slice())
     }
 
     /// Stops a registration that the user canceled.
@@ -393,8 +410,16 @@ impl Session {
     ) -> Result<Self, String> {
         let mut loading = LoadingSession::start(helper, module, peers, policy)?;
         loop {
-            if let Some(session) = loading.poll(LOAD_TIME)? {
-                return Ok(session);
+            match loading.poll(LOAD_TIME) {
+                Ok(Some(session)) => return Ok(session),
+                Ok(None) => {}
+                Err(mut detail) => {
+                    for note in loading.notes() {
+                        detail.push_str(". ");
+                        detail.push_str(note);
+                    }
+                    return Err(detail);
+                }
             }
         }
     }
@@ -537,8 +562,9 @@ impl Session {
                     }
                     self.file_time_outputs.insert(path, modified_unix_nanos);
                 }
-                Ok(event @ Event::Message(FromHelper::Returned { result, .. })) => {
+                Ok(event @ Event::Message(FromHelper::Returned { result, memory, .. })) => {
                     self.last_note = None;
+                    self.memory = Some(memory);
                     let outputs = std::mem::take(&mut self.file_outputs);
                     let times = std::mem::take(&mut self.file_time_outputs);
                     if result >= 0 {
@@ -615,7 +641,10 @@ impl Session {
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             match self.next(left) {
-                Some(Event::Message(FromHelper::Unloaded { result })) => return Ok(result),
+                Some(Event::Message(FromHelper::Unloaded { result, memory })) => {
+                    self.memory = Some(memory);
+                    return Ok(result);
+                }
                 Some(Event::Message(FromHelper::Note(note))) => self.unload_notes.push(note),
                 Some(Event::Message(FromHelper::GateRequested { short_name, result })) => {
                     self.gates.push((short_name, result));

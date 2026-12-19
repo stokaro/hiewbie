@@ -3,6 +3,7 @@
 //! register). The rows stay hiewbie's: bundled commands, local extensions,
 //! files that did not load, and HEM modules.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use hiewbie_core::ByteSource;
@@ -18,6 +19,7 @@ use ratatui::{
     widgets::Paragraph,
 };
 
+use super::super::hem::ModuleFacts;
 use super::super::modal_keys::Binding;
 use super::super::render::{self, FOCUSED_ROW, HEADER, PANEL, row};
 use super::super::{Ui, escaped_text, is_control_char};
@@ -194,7 +196,7 @@ pub(super) fn list_keys(state: &RowState) -> Vec<Binding<ExtensionAction>> {
         Binding::new(5, "Hidden", ExtensionAction::Hidden)
             .documented("Show or hide the entries that are not loaded"),
         Binding::new(6, "Info", ExtensionAction::Info).documented(
-            "Show what is known about the selected entry; F8 there forgets saved decisions",
+            "Show what is known about the selected entry; a HEM module loads for its registration after consent; F8 there forgets saved decisions",
         ),
         Binding::new(9, "Unload", ExtensionAction::Unload)
             .documented("Unload the selected extension or HEM module; its row stays without a bullet")
@@ -454,11 +456,34 @@ pub(in super::super) struct Info {
     pub(super) forget: Option<usize>,
     /// F8 asked; Y forgets and any other key keeps.
     pub(super) confirming: bool,
-    /// What the last F8 did.
+    /// What the last F8 did, or why a HEM module shows no registration.
     pub(super) note: Option<String>,
+    /// The first wrapped line shown. A box taller than the screen scrolls.
+    scroll: Cell<usize>,
+    /// The largest useful `scroll` at the last drawn size.
+    max_scroll: Cell<usize>,
+    /// The lines that one page shows at the last drawn size.
+    page: Cell<usize>,
 }
 
 impl Info {
+    /// Moves a box taller than the screen. Returns whether the key scrolls.
+    pub(super) fn scroll_key(&self, key: KeyEvent) -> bool {
+        let page = self.page.get().max(1);
+        let scroll = self.scroll.get();
+        let next = match key.code {
+            KeyCode::Up => scroll.saturating_sub(1),
+            KeyCode::Down => scroll.saturating_add(1),
+            KeyCode::PageUp => scroll.saturating_sub(page),
+            KeyCode::PageDown => scroll.saturating_add(page),
+            KeyCode::Home => 0,
+            KeyCode::End => usize::MAX,
+            _ => return false,
+        };
+        self.scroll.set(next.min(self.max_scroll.get()));
+        true
+    }
+
     pub(super) fn keys(&self) -> Vec<Binding<ExtensionAction>> {
         let mut keys = vec![Binding::help_key(ExtensionAction::Help)];
         if self.forget.is_some() && !self.confirming {
@@ -484,19 +509,23 @@ impl Info {
     }
 
     /// A centered gray box 66 cells wide over the list, its height from the
-    /// lines, as in HIEW.
+    /// lines, as in HIEW. A value too long for its row continues under the
+    /// value on the next rows. A box taller than the screen keeps its last
+    /// row for the position and scrolls with Up, Down, PgUp, PgDn, Home and
+    /// End; HIEW's box cannot grow past its frame.
     fn render(&self, frame: &mut Frame<'_>, area: Rect) {
         let width = INFO_WIDTH.min(area.width);
         let room = usize::from(width.saturating_sub(8)).max(1);
-        let mut lines: Vec<String> = self
+        let lines: Vec<String> = self
             .lines
             .iter()
-            .flat_map(|line| wrap(line, room))
+            .flat_map(|line| wrap_value(line, room))
             .collect();
-        if let Some(status) = self.status() {
-            lines.extend(wrap(status, room));
-        }
-        let height = u16::try_from(lines.len() + 4).unwrap_or(u16::MAX);
+        let status: Vec<String> = self
+            .status()
+            .map(|status| wrap(status, room))
+            .unwrap_or_default();
+        let height = u16::try_from(lines.len() + status.len() + 4).unwrap_or(u16::MAX);
         let surface = render::dialog_surface_layout(
             frame,
             area,
@@ -506,10 +535,81 @@ impl Info {
             PANEL,
         );
         let body = surface.content.inner(Margin::new(1, 0));
-        for (index, line) in lines.into_iter().take(usize::from(body.height)).enumerate() {
+        let rows = usize::from(body.height);
+        let mut shown: Vec<String> = if lines.len() + status.len() <= rows {
+            self.scroll.set(0);
+            self.max_scroll.set(0);
+            self.page.set(rows);
+            lines.into_iter().chain(status).collect()
+        } else {
+            // The status and the position row stay; the lines scroll.
+            let status: Vec<String> = status.into_iter().take(rows.saturating_sub(2)).collect();
+            let page = rows.saturating_sub(status.len() + 1).max(1);
+            let max_scroll = lines.len().saturating_sub(page);
+            let scroll = self.scroll.get().min(max_scroll);
+            self.scroll.set(scroll);
+            self.max_scroll.set(max_scroll);
+            self.page.set(page);
+            let last = (scroll + page).min(lines.len());
+            let mut shown: Vec<String> = lines[scroll..last].to_vec();
+            shown.push(format!(
+                "Rows {}-{last} of {}; Up and Down scroll",
+                scroll + 1,
+                lines.len()
+            ));
+            shown.extend(status);
+            shown
+        };
+        shown.truncate(rows);
+        for (index, line) in shown.into_iter().enumerate() {
             frame.render_widget(Paragraph::new(line).style(PANEL), row(body, index as u16));
         }
     }
+}
+
+/// Where the value of a labeled Info row starts, or 0 for another row. A
+/// label is a capitalized ASCII word or phrase ending in a colon and spaces.
+fn value_column(line: &str) -> usize {
+    let Some(colon) = line.find(": ") else {
+        return 0;
+    };
+    let label = &line[..colon];
+    if colon >= 20
+        || !label.is_ascii()
+        || !label.starts_with(|c: char| c.is_ascii_uppercase())
+        || label.split(' ').count() > 3
+    {
+        return 0;
+    }
+    colon + 1 + line[colon + 1..].chars().take_while(|c| *c == ' ').count()
+}
+
+/// Break an Info row to fit `room` cells. The rows after the first of a
+/// labeled row start under its value, so a long list such as Type(s) stays
+/// inside the frame and keeps its column.
+fn wrap_value(line: &str, room: usize) -> Vec<String> {
+    let indent = value_column(line);
+    if indent == 0 || indent * 2 > room || line.chars().count() <= room {
+        return wrap(line, room);
+    }
+    let Some(first) = wrap(line, room).into_iter().next() else {
+        return Vec::new();
+    };
+    // The first row is a prefix of the line; the rest wraps again in the
+    // narrower room under the value.
+    let rest: String = line.chars().skip(first.chars().count()).collect();
+    let rest = rest.trim_start_matches(' ');
+    if rest.is_empty() {
+        return vec![first];
+    }
+    let pad = " ".repeat(indent);
+    let mut wrapped = vec![first];
+    wrapped.extend(
+        wrap(rest, room - indent)
+            .into_iter()
+            .map(|row| format!("{pad}{row}")),
+    );
+    wrapped
 }
 
 /// Break a line at spaces to fit `room` cells; a longer word is cut.
@@ -541,21 +641,71 @@ fn wrap(line: &str, room: usize) -> Vec<String> {
     lines
 }
 
+/// A labeled Info row. A label longer than HIEW's column keeps one space.
 fn labeled(label: &str, value: impl std::fmt::Display) -> String {
-    format!("{label:<LABEL$}{value}")
+    if label.chars().count() < LABEL {
+        format!("{label:<LABEL$}{value}")
+    } else {
+        format!("{label} {value}")
+    }
 }
 
 /// The registration rows of HIEW 8.63's Info, in its order and words: the
 /// three about lines, the versions, the modes, the file kinds and the gate.
-/// HIEW names no kind for the TE bits, and a module that registered no mode
-/// or kind leaves the row empty.
+/// A module that registered no mode or kind leaves the row empty.
+///
+/// HIEW names no kind for the TE bits and writes the row past the frame
+/// (F11-11). Here the TE bits take their SDK names, each bit that the SDK
+/// does not define shows as its hexadecimal value, and Info wraps the row.
 fn registration_lines(module: &wire::Module) -> Vec<String> {
+    let mut lines: Vec<String> = module.about.iter().map(|line| escaped_text(line)).collect();
+    lines.push(labeled(
+        "Hem Version:",
+        format_args!(
+            "{}.{:02}   SDK Version: {}.{:02}",
+            module.version.0, module.version.1, module.sdk.0, module.sdk.1
+        ),
+    ));
+    lines.push(
+        labeled("Mode(s):", modes(module.flags))
+            .trim_end()
+            .to_owned(),
+    );
+    lines.push(
+        labeled("Type(s):", kinds(module.flags).join(" "))
+            .trim_end()
+            .to_owned(),
+    );
+    lines.push(labeled(
+        "Hem2HemGate:",
+        if module.hem2hem { "Present" } else { "none" },
+    ));
+    lines
+}
+
+/// The Mode(s) value: the view modes and HIEW's block note.
+fn modes(flags: u32) -> String {
     const MODES: [(u32, &str); 3] = [
         (flag::TEXT, "Text"),
         (flag::HEX, "Hex"),
         (flag::CODE, "Code"),
     ];
-    const KINDS: [(u32, &str); 12] = [
+    let mut modes: Vec<&str> = MODES
+        .iter()
+        .filter(|(bit, _)| flags & bit != 0)
+        .map(|(_, name)| *name)
+        .collect();
+    if flags & flag::MARKED_BLOCK != 0 {
+        modes.push("(Block Only)");
+    }
+    modes.join("  ")
+}
+
+/// The Type(s) tokens: HIEW's names in HIEW's order, then the TE kinds of
+/// SDK 0.52 and 0.53, then every other set bit outside the modes and the
+/// block flag, as `0x` and eight hexadecimal digits.
+fn kinds(flags: u32) -> Vec<String> {
+    const KINDS: [(u32, &str); 14] = [
         (flag::DISK, "Disk"),
         (flag::FILE, "File"),
         (flag::NE, "NE"),
@@ -568,36 +718,96 @@ fn registration_lines(module: &wire::Module) -> Vec<String> {
         (flag::ELF64, "E64"),
         (flag::MACHO, "MCH"),
         (flag::MACHO64, "M64"),
+        (flag::TE, "TE"),
+        (flag::TE64, "TE64"),
     ];
-    let named = |names: &[(u32, &'static str)]| {
-        names
-            .iter()
-            .filter(|(bit, _)| module.flags & bit != 0)
-            .map(|(_, name)| *name)
-            .collect::<Vec<_>>()
-    };
-    let mut modes = named(&MODES);
-    if module.flags & flag::MARKED_BLOCK != 0 {
-        modes.push("(Block Only)");
-    }
-    let mut lines: Vec<String> = module.about.iter().map(|line| escaped_text(line)).collect();
-    lines.push(labeled(
-        "Hem Version:",
-        format_args!(
-            "{}.{:02}   SDK Version: {}.{:02}",
-            module.version.0, module.version.1, module.sdk.0, module.sdk.1
-        ),
-    ));
-    lines.push(labeled("Mode(s):", modes.join("  ")).trim_end().to_owned());
-    lines.push(
-        labeled("Type(s):", named(&KINDS).join(" "))
-            .trim_end()
-            .to_owned(),
+    let known = KINDS
+        .iter()
+        .fold(flag::MODE_MASK | flag::MARKED_BLOCK, |known, (bit, _)| {
+            known | bit
+        });
+    let mut tokens: Vec<String> = KINDS
+        .iter()
+        .filter(|(bit, _)| flags & bit != 0)
+        .map(|(_, name)| (*name).to_owned())
+        .collect();
+    tokens.extend(
+        (0..32)
+            .map(|shift| 1u32 << shift)
+            .filter(|bit| flags & bit & !known != 0)
+            .map(|bit| format!("0x{bit:08X}")),
     );
-    lines.push(labeled(
-        "Hem2HemGate:",
-        if module.hem2hem { "Present" } else { "none" },
-    ));
+    tokens
+}
+
+/// The Direct run row of a module that registered only a Hem2Hem gate.
+const PEER_ONLY_RUN: &str =
+    "not supported: it has no entry point; other HEM modules call it through Hem2Hem";
+
+/// The rows after the registration: where the module prefers to load and
+/// where it last loaded (F11-08), the SDK memory counters of its last run
+/// (F11-09) and the data execution prevention note of its last load. A value
+/// the session does not know shows as N/A, never as zero.
+fn diagnostic_lines(facts: Option<&ModuleFacts>, resident: bool) -> Vec<String> {
+    const NA: &str = "N/A";
+    let preferred = facts.and_then(|facts| facts.preferred_base);
+    let loaded = facts
+        .and_then(|facts| facts.registration.as_ref())
+        .and_then(|module| module.load_address);
+    let mut lines = vec![
+        labeled(
+            "Preferred base:",
+            preferred.map_or_else(|| NA.to_owned(), |base| format!("{base:08X}")),
+        ),
+        // The helper that mapped it may have ended: say so with the address.
+        labeled(
+            "Last load address:",
+            loaded.map_or_else(
+                || NA.to_owned(),
+                |address| {
+                    format!(
+                        "{address:08X} ({})",
+                        if resident {
+                            "its resident helper keeps it loaded"
+                        } else {
+                            "its helper has ended"
+                        }
+                    )
+                },
+            ),
+        ),
+    ];
+    match facts.and_then(|facts| facts.memory) {
+        Some(memory) => {
+            lines.push(labeled(
+                "Memory stat:",
+                format_args!(
+                    "balance {:+}, reallocs {}",
+                    memory.balance(),
+                    memory.reallocations
+                ),
+            ));
+            lines.push(labeled(
+                "SDK memory:",
+                format_args!(
+                    "allocs {}, frees {}, live blocks {} ({} bytes), peak {} bytes; \
+                     HEM SDK calls only, not process memory",
+                    memory.allocations,
+                    memory.frees,
+                    memory.live_blocks,
+                    memory.live_bytes,
+                    memory.peak_bytes
+                ),
+            ));
+        }
+        None => {
+            lines.push(labeled("Memory stat:", NA));
+            lines.push(labeled("SDK memory:", NA));
+        }
+    }
+    if let Some(dep) = facts.and_then(|facts| facts.dep.as_deref()) {
+        lines.push(labeled("DEP:", escaped_text(dep)));
+    }
     lines
 }
 
@@ -788,6 +998,9 @@ impl<S: ByteSource> Ui<S> {
             }
             return false;
         }
+        if key.modifiers.is_empty() && info.scroll_key(key) {
+            return false;
+        }
         match key.code {
             KeyCode::Esc | KeyCode::Enter => {
                 picker.info = None;
@@ -938,9 +1151,14 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     "cannot run here"
                 };
+                let facts = self.hem.facts(&module.path);
                 let registration = self.hem.registration(&module.path);
                 let mut lines = vec![escaped_text(&module.path.display().to_string())];
                 lines.extend(registration.map(registration_lines).unwrap_or_default());
+                if registration.is_some() && facts.is_some_and(|facts| facts.peer_only) {
+                    lines.push(labeled("Direct run:", PEER_ONLY_RUN));
+                }
+                lines.extend(diagnostic_lines(facts, self.hem.is_resident(&module.path)));
                 lines.push(format!(
                     "{} · HEM · {}",
                     module.file,
@@ -983,13 +1201,118 @@ impl<S: ByteSource> Ui<S> {
             forget,
             confirming: false,
             note: None,
+            scroll: Cell::new(0),
+            max_scroll: Cell::new(0),
+            page: Cell::new(0),
+        }
+    }
+
+    /// Opens Info for a HEM module once an Info load ended, or when the user
+    /// declined or canceled it; `note` says why it shows no registration.
+    pub(in super::super) fn show_hem_info(&mut self, module: &Path, note: Option<String>) {
+        let Some(index) = self.hem.files.iter().position(|file| file.path == module) else {
+            return;
+        };
+        let mut info = self.catalog_info(Row::Hem(index));
+        info.note = note;
+        if let Some(super::super::Dialog::Extensions(picker)) = &mut self.dialog {
+            picker.hem = None;
+            picker.info = Some(Box::new(info));
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::wrap;
+    use super::{kinds, modes, wrap, wrap_value};
+    use hiewbie_hem::abi::flag;
+
+    /// Each file kind the SDK defines has one name; the TE kinds take the
+    /// SDK's. The modes and the block flag are not kinds.
+    #[test]
+    fn every_sdk_file_kind_has_one_name() {
+        for (bit, name) in [
+            (flag::DISK, "Disk"),
+            (flag::FILE, "File"),
+            (flag::NE, "NE"),
+            (flag::LE, "LE"),
+            (flag::LX, "LX"),
+            (flag::PE, "PE"),
+            (flag::NLM, "NLM"),
+            (flag::ELF, "ELF"),
+            (flag::PE64, "PE+"),
+            (flag::ELF64, "E64"),
+            (flag::MACHO, "MCH"),
+            (flag::MACHO64, "M64"),
+            (flag::TE, "TE"),
+            (flag::TE64, "TE64"),
+        ] {
+            assert_eq!(kinds(bit), [name], "{bit:#x}");
+        }
+        for bit in [flag::TEXT, flag::HEX, flag::CODE, flag::MARKED_BLOCK] {
+            assert!(kinds(bit).is_empty(), "{bit:#x}");
+        }
+        // The SDK's file mask is exactly the named kinds.
+        assert_eq!(kinds(flag::FILE_MASK).len(), 14);
+        assert!(
+            kinds(flag::FILE_MASK)
+                .iter()
+                .all(|name| !name.starts_with("0x"))
+        );
+    }
+
+    /// The Hashes module registers 0x3FFDF: every mode and every kind,
+    /// in HIEW's order and then the TE kinds.
+    #[test]
+    fn the_hashes_mask_names_every_kind_in_hiews_order() {
+        assert_eq!(
+            kinds(0x0003_FFDF).join(" "),
+            "Disk File NE LE LX PE PE+ NLM ELF E64 MCH M64 TE TE64"
+        );
+        assert_eq!(modes(0x0003_FFDF), "Text  Hex  Code");
+    }
+
+    /// A bit that the SDK does not define shows as its value, in order.
+    #[test]
+    fn undefined_bits_show_as_their_values() {
+        assert_eq!(
+            kinds(0x0000_0020 | 0x0004_0000 | 0x4000_0000 | flag::PE),
+            ["PE", "0x00000020", "0x00040000", "0x40000000"]
+        );
+        let all = kinds(u32::MAX);
+        assert_eq!(all.len(), 14 + 14, "{all:?}");
+        assert_eq!(all[14], "0x00000020");
+        assert_eq!(all.last().map(String::as_str), Some("0x40000000"));
+        assert_eq!(modes(u32::MAX), "Text  Hex  Code  (Block Only)");
+    }
+
+    /// A labeled row continues under its value; another row wraps as before.
+    #[test]
+    fn labeled_rows_continue_under_their_value() {
+        assert_eq!(
+            wrap_value(
+                "Type(s):     Disk File NE LE LX PE PE+ NLM ELF E64 MCH M64 TE TE64",
+                58
+            ),
+            [
+                "Type(s):     Disk File NE LE LX PE PE+ NLM ELF E64 MCH M64",
+                "             TE TE64",
+            ]
+        );
+        assert_eq!(
+            wrap_value("Last load address: 10000000 (its helper has ended)", 40),
+            [
+                "Last load address: 10000000 (its helper",
+                "                   has ended)",
+            ]
+        );
+        // Not a label: a path, and a sentence with a colon late in it.
+        assert_eq!(
+            wrap_value("/tmp/one/two: three four", 12),
+            wrap("/tmp/one/two: three four", 12)
+        );
+        assert_eq!(wrap_value("short: row", 58), ["short: row"]);
+    }
 
     #[test]
     fn info_lines_wrap_at_spaces_and_cut_long_words() {

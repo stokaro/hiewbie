@@ -1292,50 +1292,114 @@ restored all 2,000 cells; the shift did not reproduce. See the
 
 ### F11-07
 
-**Pending.** Press F6 on a HEM module that has not run in this session.
-HIEW 8.63 loads every module in its folder at startup. Its Info box has the
-module's short name as the title and shows the registration at once: three
-about lines, the module and SDK versions, `Mode(s):`, `Type(s):`,
-`Hem2HemGate:`, the load address, the memory counters and `Last result: OK`.
-Hiewbie loads a module only when the user runs it, so before that its Info
-has the file name as the title and only the loader facts, ending in
-`Last result: Not run in this session`. After a load in the same session
-hiewbie shows the registration rows in HIEW's words and order, with the short
-name as the title. Loading every module at startup would run module code
-that the user did not choose. The regression is
-[`info_shows_the_registration_of_a_module_that_loaded_in_hiews_rows`](../crates/hiewbie/src/terminal/hem_tests.rs);
+**Approved by the owner on 2026-12-19 as an improvement over HIEW.** HIEW
+8.63 loads every module in its folder at startup, so F6 Info shows the
+registration before anything runs. Hiewbie finds the modules at startup
+without running their code. F6 on a module that has not registered in this
+session loads it for its registration: the same grant as a run (F5 once or
+Alt+F5 always, which grants this file for later runs and loads and never
+loads it at startup), the same helper and sandbox, and the same Load dialog
+with its stages and Esc. Loading runs the module's load and registration
+code; nothing calls its entry point. The consent says so and its bar reads
+`F5 load once | Alt+F5 always run this file | F8 or Esc cancel`. Info then
+shows HIEW's rows with the short name as the title. Hiewbie keeps the
+registration for the session, separately from how the last run ended, and
+shows it again at once while the file's SHA-256 is the same; a changed file
+loads again. F8 or Esc in the consent, or Esc while it loads, still opens
+Info with what is known without loading and says why the registration is
+missing. The native Windows helper and the portable runtime behave the same.
+The regressions are
+[`info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run`](../crates/hiewbie/src/terminal/hem_tests.rs),
+[`info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics`](../crates/hiewbie/src/terminal/hem_tests.rs)
+and, with the generated fixture through both helpers in Windows CI,
+[`info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run`](../crates/hiewbie/src/terminal/hem_tests.rs);
 see the [measurement](evidence/extension-discovery.md#hem-module-info).
 
 ### F11-08
 
-**Pending.** HIEW's Info for a loaded module shows `Hem address:` with eight
-hexadecimal digits, the address where the module was loaded. Hiewbie leaves
-the row out: neither the Windows helper nor the portable runtime reports a
-load address to the editor.
+**Approved by the owner on 2026-12-19 as an improvement over HIEW.** HIEW's
+Info shows `Hem address:` with eight hexadecimal digits, where it loaded the
+module in its own process. Hiewbie shows two rows in its place.
+`Preferred base:` is `ImageBase` from the module's PE header, read without
+loading it, so it shows before the first run. `Last load address:` is where
+the helper mapped the image at the last load, for a run or for Info: Windows
+in the native helper, the retrowin32 guest in the portable runtime. Because
+the helper ends after each run, the value says `(its helper has ended)`,
+or `(its resident helper keeps it loaded)` for a module that stays loaded
+for a console hook; it is never shown as a current address. Either row is
+`N/A` when hiewbie does not know it. The helper protocol (version 11) reports
+the address with the registration. The regressions are
+[`info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics`](../crates/hiewbie/src/terminal/hem_tests.rs),
+[`info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run`](../crates/hiewbie/src/terminal/hem_tests.rs)
+and `generated_fixture_registers_through_the_portable_runtime` in
+`hiewbie-hem-portable`.
 
 ### F11-09
 
-**Pending.** HIEW's Info for a loaded module shows `Memory stat:` with an
-allocation balance and a count of reallocations. Hiewbie does not count a
-module's allocations and leaves the row out.
+**Approved by the owner on 2026-12-19 as an improvement over HIEW.** HIEW's
+Info shows `Memory stat: balance +0, reallocs 0`. Hiewbie counts the HEM SDK
+memory calls of each module (GetMemory, FreeMemory and ReallocMemory) in the
+gateway that both helpers share, and keeps the counts of the last run after
+its helper ends. It keeps HIEW's row, where the balance is allocations less
+frees, and adds `SDK memory:` with the allocations, frees, live blocks and
+bytes, and the peak of live bytes. The row says that it counts HEM SDK
+calls only, not process memory: retrowin32's guest heap, the helper's own
+allocations and the resident set are not in it. Before a run, or after a run
+that ended without counts, both rows read `N/A`. The regressions are
+[`memory_calls_count_for_the_calling_module`](../crates/hiewbie-hem/src/gateway.rs),
+[`a_ledger_counts_a_foreign_free_without_going_negative`](../crates/hiewbie-hem/src/gateway.rs),
+[`info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics`](../crates/hiewbie/src/terminal/hem_tests.rs),
+and the fixture XOR run in
+[`info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run`](../crates/hiewbie/src/terminal/hem_tests.rs),
+one 4096-byte buffer allocated and freed through both helpers.
+[`xorblock_from_f11_xors_the_block_with_the_entered_mask`](../crates/hiewbie/src/terminal/hem_tests.rs) checks
+HIEW's `balance +0, reallocs 0` for the real XorBlock in the portable runtime.
 
 ### F11-10
 
-**Pending.** For a module that registers no entry point, such as the SDK
-sample whose short name is `Sample TWO`, HIEW keeps the registration rows and
-ends with `Load error:  No entrypoint`, without the address, memory and
-result rows. Hiewbie shows `Load error:` with its loader's reason in place of
-the last result, for example
-`invalid HEM registration: the module has no entry point (-6)` from the
-portable runtime. It shows no registration rows, because a failed load does
-not return them.
+**Approved by the owner on 2026-12-19 as an improvement over HIEW.** For a
+module that registers no entry point, such as the SDK sample `Sample TWO`,
+HIEW keeps the registration rows and ends with `Load error:  No entrypoint`.
+Hiewbie treats a module with a Hem2Hem gate and no entry point as a peer,
+not a failure: both helpers register it, report it as peer-only with its
+registration (`PeerOnly` in protocol version 11), and unload it. Info shows
+the short name, about lines, versions, modes, kinds and
+`Hem2HemGate: Present`, then
+`Direct run:  not supported: it has no entry point; other HEM modules call it through Hem2Hem`,
+and keeps `Last result:`. Enter loads it and says the same in the list
+without running anything; `--run-hem` says so and points to `--hem-peer`.
+`Load error:` is kept for a load or registration that failed. The native
+helper's data execution prevention note has its own `DEP:` row instead of
+being appended to the error. The regressions are
+[`info_shows_a_peer_only_module_with_its_registration_and_no_load_error`](../crates/hiewbie/src/terminal/hem_tests.rs),
+[`a_hem2hem_only_fixture_registers_as_a_peer_and_runs_nothing`](../crates/hiewbie/src/terminal/hem_tests.rs)
+through both helpers in Windows CI,
+`a_hem2hem_only_fixture_loads_as_a_peer_and_is_not_invoked` in
+`hiewbie-hem-portable` and
+[`a_hem2hem_only_module_registers_and_does_not_run_alone`](../crates/hiewbie/tests/hem_cli.rs).
 
 ### F11-11
 
-**Pending.** A module that registers every file kind fills the `Type(s):`
-row. HIEW writes that row through the right frame and the next label spills
-over the left frame of the row below. Hiewbie ends the row at `M64` inside
-the frame. HIEW names no kind for the two TE bits, and neither does hiewbie.
+**Approved by the owner on 2026-12-19 as an improvement over HIEW.** A module
+that registers every file kind fills the `Type(s):` row; HIEW writes it
+through the right frame and the next label spills over the left frame of the
+row below. Hiewbie treats the decoding and the layout separately. The
+decoding follows the SDK's `hem.h`: HIEW's twelve names in HIEW's order, then
+`TE` (10000h, SDK 0.52) and `TE64` (20000h, SDK 0.53), for which HIEW shows
+nothing; every other set bit outside the modes and the block flag shows as
+its value, such as `0x00000020`. The SDK defines no Hem2Hem kind bit: the
+gate is a registration field and has its own row. A labeled row too long for
+the box continues on the next rows under its value, broken between tokens.
+The box grows with its rows up to the screen; a taller box keeps its last
+row for its position, such as `Rows 2-20 of 21; Up and Down scroll`, and scrolls with Up, Down,
+PgUp, PgDn, Home and End. Both helpers report the same flags, so both show
+the same rows. The regressions are
+[`info_wraps_type_rows_inside_the_frame_and_scrolls_a_tall_box`](../crates/hiewbie/src/terminal/hem_tests.rs) at
+80×25 and 100×35 with the Hashes mask 3FFDFh and unknown bits, and
+[`every_sdk_file_kind_has_one_name`](../crates/hiewbie/src/terminal/extensions/catalog.rs),
+[`the_hashes_mask_names_every_kind_in_hiews_order`](../crates/hiewbie/src/terminal/extensions/catalog.rs),
+[`undefined_bits_show_as_their_values`](../crates/hiewbie/src/terminal/extensions/catalog.rs) and
+[`labeled_rows_continue_under_their_value`](../crates/hiewbie/src/terminal/extensions/catalog.rs).
 
 ## H21 header comparisons
 

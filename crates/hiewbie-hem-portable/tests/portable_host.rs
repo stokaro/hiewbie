@@ -106,6 +106,7 @@ fn qualified_host_runs_xor_block_through_the_process_protocol() {
         panic!("the helper did not load XorBlock");
     };
     assert_eq!(module.version, (1, 0));
+    assert!(module.load_address.is_some(), "{module:?}");
 
     let original: Vec<u8> = (0..=u8::MAX).collect();
     let mut document = original.clone();
@@ -164,6 +165,7 @@ fn qualified_host_runs_xor_block_through_the_process_protocol() {
                 offset,
                 mode,
                 hooks,
+                ..
             } => {
                 assert_eq!(result, status::OK);
                 assert_eq!(actions, action::RELOAD);
@@ -183,10 +185,13 @@ fn qualified_host_runs_xor_block_through_the_process_protocol() {
     assert_eq!(document, expected);
 
     send(&mut input, ToHelper::Unload);
-    assert_eq!(
+    assert!(matches!(
         receive(&mut output),
-        FromHelper::Unloaded { result: status::OK }
-    );
+        FromHelper::Unloaded {
+            result: status::OK,
+            ..
+        }
+    ));
     drop(input);
     assert!(child.wait().expect("wait for the helper").success());
 }
@@ -300,10 +305,13 @@ fn qualified_host_keeps_hem2hem_peers_in_the_same_guest() {
     );
 
     send(&mut input, ToHelper::Unload);
-    assert_eq!(
+    assert!(matches!(
         receive(&mut output),
-        FromHelper::Unloaded { result: status::OK }
-    );
+        FromHelper::Unloaded {
+            result: status::OK,
+            ..
+        }
+    ));
     drop(input);
     assert!(child.wait().expect("wait for the helper").success());
 }

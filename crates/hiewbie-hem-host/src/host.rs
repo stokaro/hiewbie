@@ -21,9 +21,11 @@ use std::thread::{self, ThreadId};
 use std::time::Duration;
 
 use hiewbie_hem::abi::{self, CALL_SIZE, Invocation, REGISTRATION_SIZE, Registration, status};
-use hiewbie_hem::gateway::{self, GatewayHost, GuestMemory, TextEncoding};
+use hiewbie_hem::gateway::{
+    self, GatewayHost, GuestMemory, MemoryEvent, MemoryLedgers, TextEncoding,
+};
 use hiewbie_hem::imports;
-use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
+use hiewbie_hem::wire::{self, FromHelper, MemoryStats, Module, Reply, Request, ToHelper};
 use windows_sys::Win32::Foundation::{
     CloseHandle, FreeLibrary, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, HMODULE,
     INVALID_HANDLE_VALUE,
@@ -86,6 +88,8 @@ struct Gate {
     channel: Channel,
     heap: HANDLE,
     blocks: HashSet<u32>,
+    /// The SDK memory calls of each module, for F6 Info.
+    ledgers: MemoryLedgers,
     /// The loaded modules, which another module can reach through Hem2Hem.
     modules: Vec<Hosted>,
 }
@@ -482,6 +486,13 @@ impl GatewayHost for NativeGateway {
         reallocate(pointer, bytes)
     }
 
+    fn record_memory(&mut self, handle: i32, event: MemoryEvent) {
+        let _ = with_gate(|gate| {
+            gate.ledgers.record(handle, event);
+            Ok(())
+        });
+    }
+
     fn hem2hem_gate(&mut self, short_name: &[u8]) -> (u32, i32) {
         let found = with_gate(|gate| {
             Ok(gate
@@ -539,6 +550,8 @@ fn gate_address() -> u32 {
 struct Loaded {
     library: HMODULE,
     registration: Registration,
+    /// Where Windows mapped the image.
+    address: u32,
     /// The module may keep a pointer to what `Hem_Load` received.
     _host_info: Box<[u8; abi::host_info::SIZE]>,
 }
@@ -697,9 +710,9 @@ fn describe_missing(missing: &[String]) -> String {
     )
 }
 
-/// Load a module with its own handle. A peer may register only a Hem2Hem
-/// gate; the module to run needs an entry point.
-fn load(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, String)> {
+/// Load a module with its own handle. It needs an entry point, a Hem2Hem
+/// gate or both; one with only a gate serves other modules.
+fn load(path: &OsStr, handle: i32) -> Result<Loaded, (i32, String)> {
     // The module may call the gateway from Hem_Load, so its handle is known
     // before; its short name and gate are known after.
     let _ = with_gate(|gate| {
@@ -710,7 +723,7 @@ fn load(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, String)> 
         });
         Ok(())
     });
-    let loaded = load_image(path, handle, peer);
+    let loaded = load_image(path, handle);
     let _ = with_gate(|gate| {
         match &loaded {
             Ok(loaded) => {
@@ -728,7 +741,7 @@ fn load(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, String)> 
     loaded
 }
 
-fn load_image(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, String)> {
+fn load_image(path: &OsStr, handle: i32) -> Result<Loaded, (i32, String)> {
     let helper = helper_folder();
     if let Some(folder) = &helper {
         search_helper_folder(folder);
@@ -794,23 +807,14 @@ fn load_image(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, Str
     };
     let mut copied = [0; REGISTRATION_SIZE];
     copied.copy_from_slice(&bytes);
-    let parse = if peer {
-        Registration::parse_peer
-    } else {
-        Registration::parse
-    };
-    let registration = parse(&copied).map_err(|code| {
-        // A module with only a Hem2Hem gate serves other modules and has
-        // nothing to run from the F11 menu.
-        if code == status::NO_ENTRY_POINT && copied[28..32] != [0; 4] {
-            return (
-                code,
-                "The module only serves other modules through Hem2Hem; load it as a peer of a module that calls it"
-                    .into(),
-            );
-        }
+    // A module with only a Hem2Hem gate registers; the main loop reports it
+    // as serving other modules instead of running it.
+    let registration = Registration::parse_peer(&copied).map_err(|code| {
         let reason = status::describe(code).unwrap_or("invalid registration");
-        (code, format!("The module registration was refused: {reason}"))
+        (
+            code,
+            format!("The module registration was refused: {reason}"),
+        )
     })?;
     let inside = |callback: u32| callback == 0 || (first..end).contains(&callback);
     if !inside(registration.entry) || !inside(registration.unload) || !inside(registration.hem2hem)
@@ -823,6 +827,7 @@ fn load_image(path: &OsStr, handle: i32, peer: bool) -> Result<Loaded, (i32, Str
     Ok(Loaded {
         library,
         registration,
+        address: first,
         _host_info: host_info,
     })
 }
@@ -892,6 +897,11 @@ fn wait_for_new_threads(before: &[u32], limit: Duration) {
     }
 }
 
+/// The SDK memory counters of the module that runs.
+fn memory_stats() -> MemoryStats {
+    with_gate(|gate| Ok(gate.ledgers.stats(MODULE_HANDLE))).unwrap_or_default()
+}
+
 fn invoke(entry: u32, call: Invocation) -> FromHelper {
     let before = own_threads();
     let mut bytes: Box<[u8; CALL_SIZE]> = Box::new(call.bytes());
@@ -910,6 +920,7 @@ fn invoke(entry: u32, call: Invocation) -> FromHelper {
         offset: returned.offset,
         mode: returned.mode,
         hooks: console_hooks::hooks(),
+        memory: memory_stats(),
     }
 }
 
@@ -968,7 +979,7 @@ fn load_wanted_peer(short_name: &[u8]) -> Option<u32> {
         ));
         return None;
     }
-    match load(&path, handle, true) {
+    match load(&path, handle) {
         Ok(peer) => {
             let registered = peer.registration.short_name.clone();
             let gate = peer.registration.hem2hem;
@@ -1010,7 +1021,7 @@ fn unload_all(loaded: &Loaded, peers: &[Loaded]) -> i32 {
     result
 }
 
-fn module(registration: &Registration) -> Module {
+fn module(registration: &Registration, address: u32) -> Module {
     let text = |bytes: &[u8]| decode(bytes, CP_OEMCP);
     Module {
         flags: registration.flags,
@@ -1025,6 +1036,7 @@ fn module(registration: &Registration) -> Module {
         ],
         unload: registration.unload != 0,
         hem2hem: registration.hem2hem != 0,
+        load_address: Some(address),
     }
 }
 
@@ -1206,6 +1218,7 @@ pub fn main() -> ExitCode {
             channel,
             heap,
             blocks: HashSet::new(),
+            ledgers: MemoryLedgers::default(),
             modules: Vec::new(),
         });
         Ok(())
@@ -1228,23 +1241,38 @@ pub fn main() -> ExitCode {
             "modules that change HIEW's console imports find none: {reason}"
         )));
     }
-    let loaded = match load(&path, MODULE_HANDLE, false) {
+    let loaded = match load(&path, MODULE_HANDLE) {
         Ok(loaded) => loaded,
         Err((status, detail)) => {
             let _ = send(&FromHelper::LoadFailed { status, detail });
             return ExitCode::from(1);
         }
     };
-    if send(&FromHelper::Loaded(module(&loaded.registration))).is_err() {
+    // A module with only a Hem2Hem gate serves other modules: it registers
+    // and unloads, and nothing calls an entry point.
+    let peer_only = loaded.registration.entry == 0;
+    let primary = module(&loaded.registration, loaded.address);
+    let announced = if peer_only {
+        FromHelper::PeerOnly(primary)
+    } else {
+        FromHelper::Loaded(primary)
+    };
+    if send(&announced).is_err() {
         return ExitCode::from(PROTOCOL_FAILURE);
     }
+    let peers = if peer_only { &[][..] } else { &peers[..] };
     let mut hosted_peers = Vec::new();
     for (index, peer) in peers.iter().enumerate() {
         // MAX_PEERS keeps the handle small.
         let handle = MODULE_HANDLE + 1 + index as i32;
-        match load(peer, handle, true) {
+        match load(peer, handle) {
             Ok(peer) => {
-                if send(&FromHelper::PeerLoaded(module(&peer.registration))).is_err() {
+                if send(&FromHelper::PeerLoaded(module(
+                    &peer.registration,
+                    peer.address,
+                )))
+                .is_err()
+                {
                     return ExitCode::from(PROTOCOL_FAILURE);
                 }
                 hosted_peers.push(peer);
@@ -1266,6 +1294,9 @@ pub fn main() -> ExitCode {
             Err(_) => return ExitCode::from(PROTOCOL_FAILURE),
         };
         match message {
+            Some(ToHelper::Invoke(_)) if peer_only => {
+                return ExitCode::from(PROTOCOL_FAILURE);
+            }
             Some(ToHelper::Invoke(call)) => {
                 let returned = invoke(loaded.registration.entry, call);
                 if send(&returned).is_err() {
@@ -1279,7 +1310,10 @@ pub fn main() -> ExitCode {
             }
             Some(ToHelper::Unload) => {
                 let result = unload_all(&loaded, &hosted_peers);
-                let _ = send(&FromHelper::Unloaded { result });
+                let _ = send(&FromHelper::Unloaded {
+                    result,
+                    memory: memory_stats(),
+                });
                 return ExitCode::SUCCESS;
             }
             None => {
