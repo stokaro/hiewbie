@@ -2128,7 +2128,12 @@ the target on the first row. F8 OldHdr replaces the summary with the DOS stub
 header, also when DOS could not load the stub. The panel lists the stored
 words and computes the overlay length and entry offset from them in 32 bits;
 GoOvr, Image and Entry stay gray when that offset lies past the end of the
-file. F8 NewHdr returns, and Escape closes it.
+file. F8 NewHdr returns, and Escape closes it. F3 Edit opens HIEW's DOS
+header list with the same keys as the PE header list below. F3 on `Bytes on
+last page` or `Pages in file` sets both words from the file length in
+512-byte pages, and Alt+F3 edits either word as a number. F9 Update stages
+the words ([H21-20](ux-deviations.md#h21-20)), and Escape returns to the
+panel without them. The stub of an NE, LE or LX image keeps F3 gray.
 Escape returns one level at a time. F1 opens contextual Help, H opens numeric
 header fields and Alt+F9 toggles the timestamp between local time and UTC when
 the host supplies a local offset. The summary labels the explicit UTC mode

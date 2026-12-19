@@ -1813,9 +1813,25 @@ for F4 Image and F5 Entry when the load module or the entry lies past the end,
 for example CS:IP `FFF0:0010` with entry `000FFF50`. Hiewbie grays these keys
 in that case and keeps the panel open with `No file-backed DOS overlay`, `load
 module` or `entry`, because its cursor always stays on a stored byte. A jump
-whose target lies in the file behaves the same in both programs. HIEW's F3
-Edit in this panel opens a 15-field DOS editor that hiewbie does not have
-yet ([#958](https://github.com/stokaro/hiewbie/issues/958)).
+whose target lies in the file behaves the same in both programs.
+
+### H21-20
+
+**Approved by the owner on 2026-12-19**, consistent with [H21-12](#h21-12).
+F3 Edit in this panel opens HIEW's 15-row DOS header list
+([#958](https://github.com/stokaro/hiewbie/issues/958)). Its frame, rows,
+colors, value editor, `Number too great` alert and footer match the PE
+header list, and F3 on `Bytes on last page` or `Pages in file` sets both
+words from the file length in both programs. In `sections-32.exe` change
+`Bytes on last page` to 1234h and press F9. HIEW writes `34 12` at 02h at
+once and returns to Hex with `FRO`. Hiewbie stages the change as one edit
+transaction and opens Hex edit with `DOS header staged | F9 saves | Esc
+discards`. F9 in the view saves, and Escape or Undo discards. This is the
+staging that [H21-12](#h21-12) approved for the PE header list, in a new
+place. The regressions are `dos_stub_list_matches_hiew_cells_at_80x25_and_100x35`,
+`dos_size_rows_calculate_both_words_from_the_file_length` and
+`dos_list_update_stages_one_undoable_edit_for_save` in the
+[cell tests](../crates/hiewbie/src/terminal/pe_edit_tests.rs).
 
 ## H05 native file replacement
 

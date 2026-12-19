@@ -1,10 +1,13 @@
-//! The PE summary F2 and F3 functions and the ObjTbl editor, as in HIEW 8.63.
+//! The PE summary F2 and F3 functions, the ObjTbl editor and the DOS header
+//! list of OldHdr F3, as in HIEW 8.63.
 //!
-//! The header list and the section table change working copies only. Update
-//! plans the changed bytes as a reviewed PE change and stages it as one
+//! The header lists and the section table change working copies only. Update
+//! plans the changed bytes as a reviewed change and stages it as one
 //! undoable overwrite, so F9 in the view saves it and Escape there discards it.
 
-use hiewbie_core::formats::pe_edit::{FieldValues, PeField, PeFieldKind, PeReview, SectionTable};
+use hiewbie_core::formats::pe_edit::{
+    self as core_edit, FieldValues, PeField, PeFieldKind, PeReview, SectionTable,
+};
 use hiewbie_core::formats::{BinaryFormat, Executable, HeaderFieldValue, HeaderFieldView};
 use hiewbie_core::{ByteSource, Error};
 use ratatui::Frame;
@@ -177,6 +180,8 @@ pub(super) enum PeEdit {
     SummaryFlags,
     /// The header list of summary F3.
     Header(Box<FieldList>),
+    /// The DOS header list of OldHdr F3.
+    Dos(Box<FieldList>),
     /// The ObjTbl working copy.
     Sections(Box<SectionEdit>),
 }
@@ -186,7 +191,7 @@ impl PeEdit {
     pub(super) fn overlay_bindings(&self) -> Option<&'static [Binding<AnalysisAction>]> {
         match self {
             Self::SummaryFlags => Some(&[]),
-            Self::Header(list) => Some(list.bindings()),
+            Self::Header(list) | Self::Dos(list) => Some(list.bindings()),
             Self::Sections(edit) => match &edit.sub {
                 None => None,
                 Some(SectionDialog::Record(_, list)) => Some(list.bindings()),
@@ -197,7 +202,7 @@ impl PeEdit {
 
     pub(super) fn help_topic(&self) -> HelpTopic {
         let list = match self {
-            Self::Header(list) => Some(list),
+            Self::Header(list) | Self::Dos(list) => Some(list),
             Self::Sections(edit) => match &edit.sub {
                 Some(SectionDialog::Record(_, list)) => Some(list),
                 _ => None,
@@ -221,7 +226,7 @@ impl PeEdit {
     /// Whether an input field or the bits editor shows a caret.
     pub(super) fn has_caret(&self) -> bool {
         let list = match self {
-            Self::Header(list) => list,
+            Self::Header(list) | Self::Dos(list) => list,
             Self::Sections(edit) => match &edit.sub {
                 Some(SectionDialog::Shift(shift)) => return !shift.invalid,
                 Some(SectionDialog::Record(_, list)) => list,
@@ -284,6 +289,8 @@ enum ListOutcome {
     Update,
     /// Edit on the Checksum row calculates the image checksum.
     Checksum,
+    /// Edit on a DOS size row calculates both size words.
+    Sizes,
 }
 
 impl FieldList {
@@ -311,6 +318,27 @@ impl FieldList {
         self.fields.get(self.selected).copied()
     }
 
+    /// Put the size words of an image of `length` bytes into both DOS size
+    /// rows, as HIEW 8.63 does for Edit on either row.
+    fn set_dos_sizes(&mut self, length: u64) -> Result<(), &'static str> {
+        let (last, pages) = core_edit::dos_size_words(length)
+            .ok_or("The file is too long for the DOS page count")?;
+        let mut sizes = self
+            .fields
+            .iter()
+            .copied()
+            .filter(|field| field.kind == PeFieldKind::DosSize);
+        let (Some(last_field), Some(pages_field)) = (sizes.next(), sizes.next()) else {
+            return Err("The list has no DOS size rows");
+        };
+        if !self.values.is_stored(last_field) || !self.values.is_stored(pages_field) {
+            return Err("The DOS size words lie past the end of the file");
+        }
+        let _ = self.values.set_value(last_field, u64::from(last));
+        let _ = self.values.set_value(pages_field, u64::from(pages));
+        Ok(())
+    }
+
     fn visible(&self, screen: Rect) -> usize {
         list_rows(self.fields.len(), screen)
     }
@@ -336,7 +364,7 @@ impl FieldList {
                 value_editor(byte, self.values.value(byte))
             }
             _ if alternative => value_editor(field, self.values.value(field)),
-            PeFieldKind::Number | PeFieldKind::Checksum => {
+            PeFieldKind::Number | PeFieldKind::Checksum | PeFieldKind::DosSize => {
                 value_editor(field, self.values.value(field))
             }
             PeFieldKind::Flags => {
@@ -373,6 +401,13 @@ impl FieldList {
                     .is_some_and(|field| field.kind == PeFieldKind::Checksum) =>
             {
                 return ListOutcome::Checksum;
+            }
+            (Some(AnalysisAction::PeEdit(Action::Edit)), ..)
+                if self
+                    .selected_field()
+                    .is_some_and(|field| field.kind == PeFieldKind::DosSize) =>
+            {
+                return ListOutcome::Sizes;
             }
             (Some(AnalysisAction::PeEdit(Action::Edit)), ..) => self.open_editor(false),
             (_, KeyCode::F(3), KeyModifiers::ALT) => self.open_editor(true),
@@ -1315,7 +1350,7 @@ pub(super) fn render_overlay(
     match &dialog.pe_edit {
         None => {}
         Some(PeEdit::SummaryFlags) => render_summary_flags(frame, area, image),
-        Some(PeEdit::Header(list)) => list.render(frame, area),
+        Some(PeEdit::Header(list) | PeEdit::Dos(list)) => list.render(frame, area),
         Some(PeEdit::Sections(edit)) => edit.render(frame, area, dialog.selected),
     }
 }
@@ -1350,6 +1385,31 @@ impl AnalysisDialog {
 impl<S: ByteSource> Ui<S> {
     /// Run a summary or ObjTbl function of a PE image.
     pub(super) fn run_pe_action(&mut self, dialog: &mut AnalysisDialog, action: Action) {
+        if dialog.page == AnalysisPage::DosStubHeader {
+            if action != Action::Edit {
+                return;
+            }
+            let start = self
+                .editor
+                .executable()
+                .and_then(|image| image.dos_stub)
+                .map(|stub| stub.start);
+            let Some(start) = start else {
+                return;
+            };
+            match self.editor.dos_header_values(start) {
+                Ok((fields, values)) => {
+                    dialog.pe_edit = Some(PeEdit::Dos(Box::new(FieldList::new(
+                        fields,
+                        values,
+                        start.get(),
+                    ))));
+                    self.file_access = FileAccess::Write;
+                }
+                Err(error) => self.notice(error.to_string()),
+            }
+            return;
+        }
         if dialog.page == AnalysisPage::Overview {
             match action {
                 Action::Flags => dialog.pe_edit = Some(PeEdit::SummaryFlags),
@@ -1468,13 +1528,18 @@ impl<S: ByteSource> Ui<S> {
     /// Route a key to the shown PE editor.
     pub(super) fn pe_edit_key(&mut self, dialog: &mut AnalysisDialog, key: KeyEvent) -> Flow {
         let screen = self.viewport_area;
+        let what = if matches!(dialog.pe_edit, Some(PeEdit::Dos(_))) {
+            "DOS header"
+        } else {
+            "PE header"
+        };
         match dialog.pe_edit.as_mut() {
             None => Flow::Pass,
             Some(PeEdit::SummaryFlags) => {
                 dialog.pe_edit = None;
                 Flow::Keep
             }
-            Some(PeEdit::Header(list)) => {
+            Some(PeEdit::Header(list) | PeEdit::Dos(list)) => {
                 if list.editor.is_none() && pressed(&LIST_BINDINGS, key) == Some(Action::Help) {
                     dialog.help =
                         Some(Help::new(HelpTopic::PeHeaderEdit).with_bindings(&LIST_BINDINGS));
@@ -1495,9 +1560,19 @@ impl<S: ByteSource> Ui<S> {
                     }
                     ListOutcome::Update => {
                         let review = list.values.review();
-                        self.stage_header(dialog, review)
+                        self.stage_header(dialog, review, what)
                     }
+                    // Only the PE list has a Checksum row.
                     ListOutcome::Checksum => Flow::Checksum,
+                    // Only the DOS list has size rows. HIEW counts the whole
+                    // file; an image inside a larger file counts from its start.
+                    ListOutcome::Sizes => {
+                        let length = self.editor.document().len().saturating_sub(list.base);
+                        if let Err(reason) = list.set_dos_sizes(length) {
+                            self.notice(reason);
+                        }
+                        Flow::Keep
+                    }
                 }
             }
             Some(PeEdit::Sections(_)) => self.section_key(dialog, key),
@@ -1566,8 +1641,8 @@ impl<S: ByteSource> Ui<S> {
                     Some(SectionDialog::Record(index, list))
                 } else {
                     match list.key(key, screen) {
-                        // Section records hold no checksum row.
-                        ListOutcome::Stay | ListOutcome::Checksum => {
+                        // Section records hold no checksum or DOS size row.
+                        ListOutcome::Stay | ListOutcome::Checksum | ListOutcome::Sizes => {
                             Some(SectionDialog::Record(index, list))
                         }
                         ListOutcome::Cancel => None,
@@ -1623,8 +1698,9 @@ impl<S: ByteSource> Ui<S> {
         &mut self,
         dialog: &mut AnalysisDialog,
         review: Result<PeReview, Error>,
+        what: &str,
     ) -> Flow {
-        match review.and_then(|review| self.stage_pe_change(&review, "PE header")) {
+        match review.and_then(|review| self.stage_pe_change(&review, what)) {
             Ok(_) => Flow::Close,
             Err(error) => {
                 self.notice(error.to_string());

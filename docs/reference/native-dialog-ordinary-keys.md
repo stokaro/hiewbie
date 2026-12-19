@@ -91,6 +91,8 @@ working directory. Each dialog's regressions cover its Enter action.
 | PE header field list | changes the panel | no effect |
 | PE header bits editor | returns to PE header field list | no effect |
 | PE section header fields | changes the panel | no effect |
+| PE DOS stub header | closes | no effect |
+| PE DOS header field list | changes the panel | no effect |
 | PE section list | returns to PE header without TLS callback | no effect |
 | PE data directory list | returns to PE header without TLS callback | no effect |
 | PE import list | returns to PE header without TLS callback | no effect |

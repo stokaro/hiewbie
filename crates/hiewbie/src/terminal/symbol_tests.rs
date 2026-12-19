@@ -644,6 +644,15 @@ pub(super) fn record_pe_inventory(output: &mut String) {
     observe(output, &mut viewer, "PE section header fields", "H21", 1);
     assert!(!viewer.editor.document().is_dirty());
 
+    // #958: OldHdr F3 opens HIEW's DOS header list over the stub panel.
+    let mut viewer = ui(&image);
+    key(&mut viewer, KeyCode::F(8));
+    key(&mut viewer, KeyCode::F(8));
+    observe(output, &mut viewer, "PE DOS stub header", "H21", 1);
+    key(&mut viewer, KeyCode::F(3));
+    observe(output, &mut viewer, "PE DOS header field list", "H21", 1);
+    assert!(!viewer.editor.document().is_dirty());
+
     for (slot, page, context) in [
         (6, AnalysisPage::Regions, "PE section list"),
         (10, AnalysisPage::PeDirectories, "PE data directory list"),

@@ -2110,6 +2110,11 @@ const PE_HEADER: &[Entry] = &[
 
 const PE_HEADER_EDIT: &[Entry] = &[
     key("Escape", "Close the list without keeping its changes"),
+    key("F3 on Checksum", "Calculate the image checksum"),
+    key(
+        "F3 on a DOS size",
+        "Set both size words from the file length",
+    ),
     key("Alt-F3", "Edit the row as a hexadecimal number"),
 ];
 

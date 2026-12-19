@@ -1949,13 +1949,31 @@ declared image size in 32 bits: with `e_cblp` 90h and `e_cp` 0 it reads
 NewExe offset row and F6 NewExe appear only when `e_lfarlc` is 0 or at least
 40h; for 1, 1Ch, 3Ch and 3Fh the frame is one row shorter and starts one row
 lower. F2 GoOvr, F4 Image and F5 Entry move to those offsets, or to the end
-of the file when they lie past it. F3 Edit opens a 15-field DOS editor.
+of the file when they lie past it.
+
+F3 Edit sets the title to `FWO` and opens the DOS header list in the PE
+header list's 76×19 surface: the frame at column 4 and row 4 at 80×25 and at
+column 14 and row 9 at 100×35, `[x]` above its right corner. Its 15 rows read
+`offset: label value`: `Signature`, `Bytes on last page`, `Pages in file`,
+`Relocations count`, `Paragraphs in header`, `Minimum memory`, `Maximum
+memory`, `SS`, `SP`, `Checksum`, `IP`, `CS`, `Relocations table address` and
+`Overlay number` at 00h to 1Ah as words in `XXXX/decimal`, and `NewExe
+offset` at 3Ch as a doubleword. The row attributes, the selected and changed
+rows, the footer `1Help 3Edit 4Undo 5Gl/Loc 9Update`, the value editor and
+its placement, the 48×5 `Number too great` alert and the doubleword
+saturation at `FFFFFFFF` match the PE header list. F3 on `Bytes on last
+page` or `Pages in file` opens no editor and sets both words from the file
+length: 0000h and 5 for 2560 bytes, 0028h and 6 for 2600 bytes. Alt+F3 opens
+the value editor on them. F4 restores the selected row, Enter does nothing,
+and Escape returns to the panel without the changes. F9 writes the changed
+bytes at once and returns to Hex with `FRO`.
 
 Hiewbie opens the same stubs as PE and matches the Hex view, the summary and
 the panel cells of all 25 variants. It grays a jump whose target lies past
-the end of the file ([H21-18](../ux-deviations.md#h21-18), approved) and
-keeps F3 Edit gray in the stub panel
-([#958](https://github.com/stokaro/hiewbie/issues/958)). NE, LE and LX stubs that DOS could not
+the end of the file ([H21-18](../ux-deviations.md#h21-18), approved). Its DOS
+header list matches the cells above at 80×25 and 100×35, and F9 stages the
+words as one edit for the view's F9 to save
+([H21-20](../ux-deviations.md#h21-20), approved). NE, LE and LX stubs that DOS could not
 load were not measured and still leave OldHdr gray; their panels use the
 same stored-word rows, and the NewExe rule applies only to PE. The
 [measurements](../evidence/hiew-8.63-windows-screen-differences.json) are
