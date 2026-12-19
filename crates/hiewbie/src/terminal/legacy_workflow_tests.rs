@@ -76,6 +76,14 @@ fn check_round_trip(
         // A recognized TE keeps its window over the stored bytes (HDR-05).
         assert!(window.contains("Stripped size"), "{window}");
         assert!(window.contains("truncated or out-of-range"), "{window}");
+    } else if prefix.starts_with(b"MZ") || prefix.starts_with(b"ZM") {
+        // So does the MZ prefix of a DOS, NE, LE or LX image, in HIEW's MZ
+        // window; the relocation table address is not stored.
+        assert!(window.contains("Paragraphs in header"), "{window}");
+        assert!(
+            window.contains("Relocations table address           ????"),
+            "{window}"
+        );
     } else {
         assert!(window.contains("executable metadata is unavailable"));
     }

@@ -1522,7 +1522,9 @@ impl<S: ByteSource> Ui<S> {
         // DOS header list from offset 0 (UX register FK-19).
         let raw = dialog.page == AnalysisPage::Overview
             && self.editor.executable().is_none()
-            && self.editor.raw_dos_header().is_some();
+            && self
+                .page_image(AnalysisPage::Overview)
+                .is_some_and(Executable::is_raw_dos_header);
         // A DOS program's MZ window lists the header of the selected image
         // or overlay.
         let program = (dialog.page == AnalysisPage::Overview)
