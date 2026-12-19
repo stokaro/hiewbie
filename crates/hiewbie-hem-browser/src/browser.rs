@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use hiewbie_hem::abi::{self, Registration, Service, status};
 use hiewbie_hem::gateway::TextEncoding;
-use hiewbie_hem::wire::{FromHelper, MAX_FRAME, Module, Reply, ToHelper};
+use hiewbie_hem::wire::{Dep, FromHelper, MAX_FRAME, Module, Reply, ToHelper};
 use hiewbie_hem_portable::{GatewayExchange, Limits, Loaded, OriginalModule, Runtime};
 
 const MAX_INPUT_BYTES: usize = hiewbie_hem_portable::MAX_SUPPORTED_MODULE_BYTES;
@@ -46,6 +46,7 @@ fn module(registration: &Registration, load_address: u32) -> Module {
         unload: registration.unload != 0,
         hem2hem: registration.hem2hem != 0,
         load_address: Some(load_address),
+        dep: Dep::NotApplicable,
     }
 }
 
@@ -123,6 +124,7 @@ fn fail(detail: impl Into<String>) -> u32 {
     publish(FromHelper::LoadFailed {
         status: status::ERROR,
         detail: detail.into(),
+        dep: Dep::NotApplicable,
     });
     0
 }

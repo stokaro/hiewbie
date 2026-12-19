@@ -148,6 +148,63 @@ pub struct Module {
     /// `None` when the backend cannot tell. It stops being valid when the
     /// helper ends.
     pub load_address: Option<u32>,
+    /// Data execution prevention in the process that loaded the module.
+    pub dep: Dep,
+}
+
+/// Data execution prevention (DEP) where a module loaded, as the backend
+/// reports it: the native helper reads its own process policy after it
+/// decides, and the portable runtime interprets x86, where DEP does not
+/// apply.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Dep {
+    /// The backend did not say, or could not read the policy.
+    #[default]
+    Unknown,
+    Enabled,
+    /// The helper turned DEP off because the module or a peer is not marked
+    /// compatible with it.
+    DisabledForCompatibility,
+    /// DEP is off by the system's policy, not by the helper.
+    DisabledBySystem,
+    /// The module runs in an x86 interpreter. The interpreter does not
+    /// enforce DEP or anything equivalent.
+    NotApplicable,
+}
+
+impl Dep {
+    /// How F6 Info and consent dialogs name the state.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "Unknown",
+            Self::Enabled => "Enabled",
+            Self::DisabledForCompatibility => "Disabled (legacy compatibility)",
+            Self::DisabledBySystem => "Disabled (system policy)",
+            Self::NotApplicable => "N/A (emulated x86 execution)",
+        }
+    }
+
+    const fn code(self) -> u8 {
+        match self {
+            Self::Unknown => 0,
+            Self::Enabled => 1,
+            Self::DisabledForCompatibility => 2,
+            Self::DisabledBySystem => 3,
+            Self::NotApplicable => 4,
+        }
+    }
+
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
+        Ok(match reader.u8()? {
+            0 => Self::Unknown,
+            1 => Self::Enabled,
+            2 => Self::DisabledForCompatibility,
+            3 => Self::DisabledBySystem,
+            4 => Self::NotApplicable,
+            _ => return Err(Malformed("DEP state")),
+        })
+    }
 }
 
 /// What every frontend says about a module that reports
@@ -221,6 +278,8 @@ pub enum FromHelper {
     LoadFailed {
         status: i32,
         detail: String,
+        /// DEP in the helper when the load failed.
+        dep: Dep,
     },
     Request(Request),
     /// The entry point returned. `hooks` is the mask of the console
@@ -976,6 +1035,7 @@ impl Module {
         if let Some(address) = self.load_address {
             writer.u32(address);
         }
+        writer.u8(self.dep.code());
     }
 
     fn read(reader: &mut Reader<'_>) -> Result<Self, Malformed> {
@@ -993,6 +1053,7 @@ impl Module {
             } else {
                 None
             },
+            dep: Dep::read(reader)?,
         })
     }
 }
@@ -1017,8 +1078,12 @@ impl FromHelper {
             Self::PeerOnly(module) => {
                 module.write(writer.u8(18));
             }
-            Self::LoadFailed { status, detail } => {
-                writer.u8(3).i32(*status).text(detail);
+            Self::LoadFailed {
+                status,
+                detail,
+                dep,
+            } => {
+                writer.u8(3).i32(*status).text(detail).u8(dep.code());
             }
             Self::Request(request) => {
                 writer.u8(4);
@@ -1106,6 +1171,7 @@ impl FromHelper {
             3 => Self::LoadFailed {
                 status: reader.i32()?,
                 detail: reader.text()?,
+                dep: Dep::read(&mut reader)?,
             },
             4 => Self::Request(Request::read(&mut reader)?),
             5 => Self::Returned {
@@ -1325,6 +1391,7 @@ mod tests {
                 unload: false,
                 hem2hem: false,
                 load_address: Some(0x2600_0000),
+                dep: Dep::DisabledForCompatibility,
             }),
             FromHelper::PeerLoaded(Module {
                 flags: 0x3_FFDF,
@@ -1336,6 +1403,7 @@ mod tests {
                 unload: true,
                 hem2hem: true,
                 load_address: None,
+                dep: Dep::Unknown,
             }),
             FromHelper::PeerOnly(Module {
                 flags: 0,
@@ -1347,10 +1415,12 @@ mod tests {
                 unload: false,
                 hem2hem: true,
                 load_address: Some(0x1000_0000),
+                dep: Dep::NotApplicable,
             }),
             FromHelper::LoadFailed {
                 status: -19,
                 detail: "version".into(),
+                dep: Dep::Enabled,
             },
             FromHelper::GateRequested {
                 short_name: "SciView".into(),
@@ -1589,6 +1659,19 @@ mod tests {
             hook_names(HOOK_WRITE_OUTPUT_W | 1),
             ["ReadConsoleInputA", "WriteConsoleOutputW"]
         );
+    }
+
+    #[test]
+    fn an_undefined_dep_state_is_malformed() {
+        let mut bytes = FromHelper::LoadFailed {
+            status: -1,
+            detail: String::new(),
+            dep: Dep::NotApplicable,
+        }
+        .encode();
+        assert_eq!(bytes.last(), Some(&4));
+        *bytes.last_mut().unwrap() = 5;
+        assert!(FromHelper::decode(&bytes).is_err());
     }
 
     #[test]

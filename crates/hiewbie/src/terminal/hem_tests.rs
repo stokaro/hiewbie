@@ -156,6 +156,27 @@ fn registration(flags: u32, short_name: &str, load_address: Option<u32>) -> wire
         unload: true,
         hem2hem: true,
         load_address,
+        dep: wire::Dep::Unknown,
+    }
+}
+
+/// The DEP row before a load reports it: the native helper has not said,
+/// and the portable runtime has no DEP (F11-10).
+fn dep_before_load() -> &'static str {
+    if cfg!(windows) {
+        "DEP:         Unknown"
+    } else {
+        "DEP:         N/A (emulated x86 execution)"
+    }
+}
+
+/// The load address label before a load reports its runtime: the portable
+/// runtime names the address as the emulator's (F11-08).
+fn address_before_load() -> &'static str {
+    if cfg!(windows) {
+        "Last load address:"
+    } else {
+        "Emulator load address:"
     }
 }
 
@@ -182,7 +203,7 @@ fn info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run() {
     ));
     let consent = screen(&mut ui, 100, 30);
     assert!(
-        consent.contains("Load the HEM module one.hem for Info?"),
+        consent.contains("Load HEM module one.hem to retrieve metadata?"),
         "{consent}"
     );
     assert!(
@@ -190,23 +211,38 @@ fn info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run() {
         "{consent}"
     );
     assert!(
-        consent.contains("F5 load once | Alt+F5 always run this file | F8 or Esc cancel"),
+        consent.contains("F5 load once | Alt+F5 always allow this file | F8 or Esc cancel"),
         "{consent}"
     );
+    // The same DEP semantics as Info: the native helper follows the mark,
+    // and emulation is not DEP.
+    assert!(
+        consent.contains(if cfg!(windows) {
+            "DEP for this load: Disabled (legacy compatibility)"
+        } else {
+            "DEP: N/A (emulated x86 execution); no DEP-equivalent protection."
+        }),
+        "{consent}"
+    );
+    assert!(!consent.contains("predates"), "{consent}");
     key(&mut ui, KeyCode::Esc);
     assert!(hem_dialog(&mut ui).is_none());
     let (title, body) = info_box(&mut ui, 100, 35);
     assert_eq!(title, "one.hem");
     for row in [
         "Preferred base: 10000000",
-        "Last load address: N/A",
+        &format!("{} N/A", address_before_load()),
         "Memory stat: N/A",
         "SDK memory:  N/A",
+        dep_before_load(),
+        "Discovery:   offered",
+        "Metadata:    not retrieved: loading was declined",
+        "Resident:    no",
         "Last result: Not run in this session",
-        "Not loaded, so its registration is not shown",
     ] {
         assert!(body.iter().any(|line| line == row), "{row}\n{body:#?}");
     }
+    assert_nothing_says_loaded(&body);
     assert!(
         !body.iter().any(|row| row.starts_with("Hem Version:")),
         "{body:#?}"
@@ -238,8 +274,16 @@ fn info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run() {
             .unwrap_or_else(|| panic!("{body:#?}"));
         assert!(
             !body[at..].join(" ").contains("data execution prevention"),
-            "the DEP note has its own row: {body:#?}"
+            "DEP has its own row: {body:#?}"
         );
+        assert!(
+            body.iter()
+                .any(|row| row == "Metadata:    not retrieved: the load failed"),
+            "{body:#?}"
+        );
+        // The helper said what DEP was when the load failed.
+        let dep = body.iter().find(|row| row.starts_with("DEP:")).unwrap();
+        assert_ne!(dep, "DEP:         Unknown", "{body:#?}");
     } else {
         // Without a helper nothing loaded, and nothing failed to load.
         assert!(
@@ -247,10 +291,17 @@ fn info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run() {
             "{body:#?}"
         );
         assert!(
+            body.iter()
+                .any(|row| row == "Metadata:    not retrieved: the helper did not start"),
+            "{body:#?}"
+        );
+        assert!(
             !body.iter().any(|row| row.starts_with("Load error:")),
             "{body:#?}"
         );
+        assert!(body.iter().any(|row| row == dep_before_load()), "{body:#?}");
     }
+    assert!(body.iter().any(|row| row == "Resident:    no"), "{body:#?}");
     assert_eq!(bytes(&mut ui), b"data");
     key(&mut ui, KeyCode::Esc);
 
@@ -265,7 +316,18 @@ fn info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run() {
     let (_, body) = info_box(&mut ui, 100, 35);
     assert!(
         body.iter()
-            .any(|row| row == "Loading canceled, so its registration is not shown"),
+            .any(|row| row == "Metadata:    not retrieved: loading was canceled"),
+        "{body:#?}"
+    );
+    assert_nothing_says_loaded(&body);
+}
+
+/// No Info row calls a module loaded: its helper ended, or it never loaded.
+/// Discovery, metadata, residency and the result have rows of their own.
+fn assert_nothing_says_loaded(body: &[String]) {
+    assert!(
+        !body.iter().any(|row| row.starts_with("State:")
+            || row.split([' ', ',', ';']).any(|word| word == "loaded")),
         "{body:#?}"
     );
 }
@@ -292,10 +354,12 @@ fn info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics() {
             unload: false,
             hem2hem: false,
             load_address: Some(0x0280_0000),
+            dep: wire::Dep::DisabledForCompatibility,
         },
         Some(sha256(&first_module)),
         false,
     );
+    ui.hem.facts_mut(&first).dep = Some(wire::Dep::DisabledForCompatibility);
     for (width, height) in [(80_u16, 25_u16), (100, 35)] {
         key(&mut ui, KeyCode::F(6));
         assert!(hem_dialog(&mut ui).is_none(), "a cached registration");
@@ -306,7 +370,7 @@ fn info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics() {
             .position(|row| row.starts_with("Hem Version:"))
             .unwrap_or_else(|| panic!("{body:#?}"));
         assert_eq!(
-            body[at - 3..at + 8],
+            body[at - 3..at + 9],
             [
                 "",
                 "About a",
@@ -316,12 +380,29 @@ fn info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics() {
                 "Type(s):     PE PE+",
                 "Hem2HemGate: none",
                 "Preferred base: 10000000",
-                "Last load address: 02800000 (its helper has ended)",
+                "Last load address: 02800000 (historical)",
                 "Memory stat: N/A",
                 "SDK memory:  N/A",
+                "DEP:         Disabled (legacy compatibility)",
             ]
         );
-        assert!(body[at + 8].starts_with("a.hem · HEM · "), "{body:#?}");
+        assert!(body[at + 9].starts_with("a.hem · HEM · "), "{body:#?}");
+        // At 80×25 these rows are below the fold.
+        if height == 35 {
+            // Discovery depends on whether this host has a helper.
+            let at = body
+                .iter()
+                .position(|row| row.starts_with("Discovery:   "))
+                .unwrap_or_else(|| panic!("{body:#?}"));
+            assert_eq!(
+                body[at + 1..at + 3],
+                [
+                    "Metadata:    registered; cached until the file changes",
+                    "Resident:    no",
+                ]
+            );
+        }
+        assert_nothing_says_loaded(&body);
         key(&mut ui, KeyCode::Esc);
     }
 
@@ -408,10 +489,18 @@ fn info_wraps_type_rows_inside_the_frame_and_scrolls_a_tall_box() {
         Some(sha256(&peer)),
         true,
     );
-    // Enough rows to pass 80×25 whatever the length of the temporary path.
-    ui.hem.facts_mut(&path).dep = Some(
-        "Data execution prevention is off for this run: b.hem is not marked compatible with it"
-            .into(),
+    // Enough rows to pass 80×25 whatever the length of the temporary path:
+    // the SDK memory row takes three.
+    ui.hem.record_memory(
+        &path,
+        Some(wire::MemoryStats {
+            allocations: 1,
+            frees: 1,
+            reallocations: 0,
+            live_blocks: 0,
+            live_bytes: 0,
+            peak_bytes: 128,
+        }),
     );
     key(&mut ui, KeyCode::F(6));
     let (title, body) = info_box(&mut ui, 80, 25);
@@ -432,7 +521,7 @@ fn info_wraps_type_rows_inside_the_frame_and_scrolls_a_tall_box() {
         .find(|row| row.starts_with("Rows "))
         .unwrap();
     assert!(
-        position.starts_with("Rows 1-") && position.ends_with("; Up and Down scroll"),
+        position.starts_with("Rows 1-") && position.ends_with("; ↑/↓ scroll"),
         "{body:#?}"
     );
     assert!(
@@ -464,7 +553,7 @@ fn info_wraps_type_rows_inside_the_frame_and_scrolls_a_tall_box() {
     assert_eq!(home, body);
     key(&mut ui, KeyCode::Esc);
     let list = screen(&mut ui, 80, 25);
-    assert!(!list.contains("Up and Down scroll"), "{list}");
+    assert!(!list.contains("↑/↓ scroll"), "{list}");
 }
 
 /// A module that registered only a Hem2Hem gate is a peer, not a failure
@@ -481,10 +570,7 @@ fn info_shows_a_peer_only_module_with_its_registration_and_no_load_error() {
     module.about = ["Sample 2".into(), String::new(), String::new()];
     ui.hem
         .record_registration(&path, module, Some(sha256(&peer)), true);
-    ui.hem.facts_mut(&path).dep = Some(
-        "Data execution prevention is off for this run: Sample2.hem is not marked compatible with it"
-            .into(),
-    );
+    ui.hem.facts_mut(&path).dep = Some(wire::Dep::DisabledForCompatibility);
     key(&mut ui, KeyCode::F(6));
     let (title, body) = info_box(&mut ui, 100, 35);
     assert_eq!(title, "Sample TWO");
@@ -493,20 +579,17 @@ fn info_shows_a_peer_only_module_with_its_registration_and_no_load_error() {
         .position(|row| row.starts_with("Hem2HemGate:"))
         .unwrap();
     assert_eq!(
-        body[at - 2..at + 10],
+        body[at - 2..at + 7],
         [
             "Mode(s):",
             "Type(s):",
             "Hem2HemGate: Present",
-            "Direct run:  not supported: it has no entry point; other",
-            "             HEM modules call it through Hem2Hem",
+            "Direct execution: unavailable (Hem2Hem-only module)",
             "Preferred base: 10000000",
-            "Last load address: 10000000 (its helper has ended)",
+            "Last load address: 10000000 (historical)",
             "Memory stat: N/A",
             "SDK memory:  N/A",
-            "DEP:         Data execution prevention is off for this",
-            "             run: Sample2.hem is not marked compatible",
-            "             with it",
+            "DEP:         Disabled (legacy compatibility)",
         ]
     );
     assert_eq!(body.last().unwrap(), "Last result: Not run in this session");
@@ -514,6 +597,106 @@ fn info_shows_a_peer_only_module_with_its_registration_and_no_load_error() {
         !body.iter().any(|row| row.starts_with("Load error:")),
         "{body:#?}"
     );
+}
+
+/// Info keeps discovery, registration metadata, residency and the last
+/// result apart, and calls none of them "loaded": a failed load says that the
+/// metadata was not retrieved and why, F9 withdraws the module and F10 offers
+/// it again, and a registration stays cached after its helper ended.
+#[test]
+fn info_names_discovery_metadata_residency_and_result_apart() {
+    let module = dll(b"states");
+    let (_directory, mut ui) = with_modules(b"data", &[("s.hem", &module)]);
+    ui.hem.scan(false);
+    ui.hem.unavailable = None;
+    select_first_module(&mut ui);
+    let path = ui.hem.files[0].path.clone();
+    let rows = |ui: &mut Ui<MemorySource>| {
+        let (_, body) = info_box(ui, 100, 35);
+        key(ui, KeyCode::Esc);
+        assert_nothing_says_loaded(&body);
+        let at = body
+            .iter()
+            .position(|row| row.starts_with("Discovery:"))
+            .unwrap_or_else(|| panic!("{body:#?}"));
+        body[at..].to_vec()
+    };
+
+    // F6 asks before it loads an unregistered module; Esc declines.
+    let decline = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::F(6));
+        if matches!(hem_dialog(ui), Some(HemDialog::Consent { .. })) {
+            key(ui, KeyCode::Esc);
+        }
+    };
+
+    ui.hem
+        .record_load_error(&path, "the module refused to load (-3)".into());
+    ui.hem.facts_mut(&path).dep = Some(wire::Dep::Enabled);
+    let (_, body) = {
+        key(&mut ui, KeyCode::F(6));
+        assert!(matches!(
+            hem_dialog(&mut ui),
+            Some(HemDialog::Consent { .. })
+        ));
+        key(&mut ui, KeyCode::Esc);
+        info_box(&mut ui, 100, 35)
+    };
+    key(&mut ui, KeyCode::Esc);
+    assert_nothing_says_loaded(&body);
+    let at = body
+        .iter()
+        .position(|row| row.starts_with("Discovery:"))
+        .unwrap();
+    // The decline is newer than the failed load; the error stays.
+    assert_eq!(
+        body[at..],
+        [
+            "Discovery:   offered",
+            "Metadata:    not retrieved: loading was declined",
+            "Resident:    no",
+            "Load error:  the module refused to load (-3)",
+        ]
+    );
+    ui.hem
+        .record_load_error(&path, "the module refused to load (-3)".into());
+    // Info for a failed load without a newer decline.
+    ui.show_hem_info(&path, None);
+    assert_eq!(
+        rows(&mut ui)[1],
+        "Metadata:    not retrieved: the load failed"
+    );
+
+    key(&mut ui, KeyCode::F(9));
+    decline(&mut ui);
+    assert_eq!(
+        rows(&mut ui)[0],
+        "Discovery:   withdrawn with F9; F10 offers it again"
+    );
+    key(&mut ui, KeyCode::F(10));
+
+    ui.hem.record_registration(
+        &path,
+        registration(flag_file_hex(), "States", Some(0x2600_0000)),
+        Some(sha256(&module)),
+        false,
+    );
+    ui.hem.record_result(&path, "OK".into());
+    key(&mut ui, KeyCode::F(6));
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(
+        rows(&mut ui),
+        [
+            "Discovery:   offered",
+            "Metadata:    registered; cached until the file changes",
+            "Resident:    no",
+            "Last result: OK",
+        ]
+    );
+}
+
+fn flag_file_hex() -> u32 {
+    hiewbie_hem::abi::flag::FILE | hiewbie_hem::abi::flag::HEX
 }
 
 #[cfg(not(windows))]
@@ -543,9 +726,11 @@ fn unqualified_module_is_offered_as_best_effort_before_any_grant() {
     assert!(!directory.path().join("hem-grants.json").exists());
 }
 
+/// The consent says what DEP will be for this load, in F6 Info's words: on
+/// for a module with the NX-compatible mark (F11-10).
 #[cfg(windows)]
 #[test]
-fn a_module_marked_for_dep_asks_without_the_dep_line() {
+fn a_module_marked_for_dep_asks_with_dep_enabled() {
     let mut marked = dll(b"marked");
     // DllCharacteristics: IMAGE_DLLCHARACTERISTICS_NX_COMPAT.
     marked[0x9E..0xA0].copy_from_slice(&0x0100u16.to_le_bytes());
@@ -556,7 +741,7 @@ fn a_module_marked_for_dep_asks_without_the_dep_line() {
     key(&mut ui, KeyCode::Enter);
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("Run the HEM module one.hem?"), "{text}");
-    assert!(!text.contains("data execution prevention"), "{text}");
+    assert!(text.contains("DEP for this load: Enabled"), "{text}");
     assert!(matches!(
         hem_dialog(&mut ui),
         Some(HemDialog::Consent {
@@ -626,7 +811,7 @@ fn a_grant_names_the_file_hash_and_a_changed_file_asks_again() {
         assert!(text.contains("wait for your review"), "{text}");
     }
     assert!(
-        text.contains("predates data execution prevention"),
+        text.contains("DEP for this load: Disabled (legacy compatibility)"),
         "{text}"
     );
     assert!(!text.contains("Rescan"), "{text}");
@@ -847,20 +1032,33 @@ fn info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run() {
     ] {
         assert!(body.iter().any(|line| line == row), "{row}\n{body:#?}");
     }
-    let address = body
-        .iter()
-        .find(|row| row.starts_with("Last load address: "))
-        .unwrap();
+    // The native helper reports its process's DEP policy, and the
+    // portable runtime says that DEP does not apply and that its address
+    // is the emulator's.
+    let dep = body.iter().find(|row| row.starts_with("DEP:")).unwrap();
+    assert_ne!(dep, "DEP:         Unknown", "{body:#?}");
+    let label = if dep == "DEP:         N/A (emulated x86 execution)" {
+        "Emulator load address: "
+    } else {
+        "Last load address: "
+    };
+    let address = body.iter().find(|row| row.starts_with(label)).unwrap();
     assert!(
-        address.ends_with(" (its helper has ended)") && !address.contains("N/A"),
+        address.ends_with(" (historical)") && !address.contains("N/A"),
         "{body:#?}"
     );
+    assert!(
+        body.iter()
+            .any(|row| row == "Metadata:    registered; cached until the file changes"),
+        "{body:#?}"
+    );
+    assert_nothing_says_loaded(&body);
     assert!(
         !body.iter().any(|row| row == "Preferred base: N/A"),
         "{body:#?}"
     );
     assert!(
-        !body.iter().any(|row| row.starts_with("Direct run:")),
+        !body.iter().any(|row| row.starts_with("Direct execution:")),
         "{body:#?}"
     );
     assert_eq!(bytes(&mut ui), original);
@@ -936,11 +1134,10 @@ fn a_hem2hem_only_fixture_registers_as_a_peer_and_runs_nothing() {
         .position(|row| row.starts_with("Hem2HemGate:"))
         .unwrap_or_else(|| panic!("{body:#?}"));
     assert_eq!(
-        body[at..at + 3],
+        body[at..at + 2],
         [
             "Hem2HemGate: Present",
-            "Direct run:  not supported: it has no entry point; other",
-            "             HEM modules call it through Hem2Hem",
+            "Direct execution: unavailable (Hem2Hem-only module)",
         ]
     );
     assert_eq!(body.last().unwrap(), "Last result: Not run in this session");
@@ -1682,6 +1879,14 @@ fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
         (0, 0),
         "{memory:?}"
     );
+    // The helper reported DEP with the registration: the portable runtime
+    // has none, and the native helper read its own policy back.
+    let dep = ui.hem.facts(&path).and_then(|facts| facts.dep);
+    if cfg!(windows) {
+        assert!(dep.is_some_and(|dep| dep != wire::Dep::Unknown), "{dep:?}");
+    } else {
+        assert_eq!(dep, Some(wire::Dep::NotApplicable));
+    }
 }
 
 fn check_reviewed_edit(ui: &mut Ui<MemorySource>, original: &[u8], expected: &[u8]) {

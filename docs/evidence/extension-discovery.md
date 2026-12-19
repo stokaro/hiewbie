@@ -124,10 +124,12 @@ serves other modules and appended its data execution prevention note.
 Since the decisions, F6 loads a module that has not registered in this
 session, after the same grant as a run and through the same helper, and
 keeps the registration while the file is unchanged. Info adds
-`Preferred base:` from the PE header, `Last load address:` from the helper,
-HIEW's `Memory stat:` and an `SDK memory:` row from the last run, `N/A`
-where nothing is known, `Direct run:` for a Hem2Hem-only module and `DEP:`
-for the native helper's note. Type(s) names the TE bits and shows undefined
+`Preferred base:` from the PE header, `Last load address:` from the native
+helper or `Emulator load address:` from the portable runtime, HIEW's
+`Memory stat:` and an `SDK memory:` row from the last run, `N/A` where
+nothing is known, `Direct execution:` for a Hem2Hem-only module, a `DEP:`
+row with the helper's policy, and separate `Discovery:`, `Metadata:` and
+`Resident:` rows. Type(s) names the TE bits and shows undefined
 bits as values, and long rows continue under their value. The
 [decision register](../ux-deviations.md#f11-07) lists the regressions.
 

@@ -185,16 +185,12 @@ pub(super) struct ModuleFacts {
     pub(super) memory: Option<MemoryStats>,
     /// `ImageBase` from the file's PE header, read without loading it.
     pub(super) preferred_base: Option<u32>,
-    /// What the helper said about data execution prevention at the last
-    /// load. Only the native helper changes it.
-    pub(super) dep: Option<String>,
-}
-
-/// Whether a helper note is about data execution prevention. Info shows
-/// such a note on its own row, apart from any load error.
-fn is_dep_note(note: &str) -> bool {
-    note.to_ascii_lowercase()
-        .contains("data execution prevention")
+    /// Data execution prevention as the helper reported it at the last
+    /// load, whether the load succeeded or failed.
+    pub(super) dep: Option<wire::Dep>,
+    /// Why no registration was retrieved when Info last asked for one: the
+    /// user declined or canceled the load, or the helper did not start.
+    pub(super) withheld: Option<&'static str>,
 }
 
 /// `ImageBase` of a module file, from at most the first 64 KiB.
@@ -351,7 +347,7 @@ impl HemModules {
         self.facts(path)?.result.as_deref()
     }
 
-    fn record_result(&mut self, path: &Path, result: String) {
+    pub(super) fn record_result(&mut self, path: &Path, result: String) {
         self.facts_mut(path).result = Some(result);
     }
 
@@ -359,9 +355,15 @@ impl HemModules {
         self.facts_mut(path).memory = memory;
     }
 
-    /// Keeps the data execution prevention note of the last load, if any.
-    fn record_dep(&mut self, path: &Path, notes: &[String]) {
-        self.facts_mut(path).dep = notes.iter().rev().find(|note| is_dep_note(note)).cloned();
+    /// Keeps data execution prevention as the helper reported it.
+    fn record_dep(&mut self, path: &Path, dep: wire::Dep) {
+        self.facts_mut(path).dep = Some(dep);
+    }
+
+    /// Says why Info shows no registration: `reason` completes "not
+    /// retrieved: ".
+    fn record_withheld(&mut self, path: &Path, reason: &'static str) {
+        self.facts_mut(path).withheld = Some(reason);
     }
 
     /// The registration of a module that loaded in this session.
@@ -389,6 +391,7 @@ impl HemModules {
         facts.sha256 = sha256;
         facts.peer_only = peer_only;
         facts.load_error = None;
+        facts.withheld = None;
     }
 
     /// Why the last load of a module failed, if it did.
@@ -402,6 +405,7 @@ impl HemModules {
         facts.sha256 = None;
         facts.peer_only = false;
         facts.load_error = Some(error);
+        facts.withheld = None;
     }
 
     /// Takes the resident module of a file, to run it again in its helper.
@@ -1611,6 +1615,8 @@ impl<S: ByteSource> Ui<S> {
                         // the module.
                         Err(error) if purpose == Purpose::Info => {
                             picker.hem = None;
+                            self.hem
+                                .record_withheld(&file.path, "the helper did not start");
                             info = Some((
                                 file.path.clone(),
                                 Some(format!("Not loaded: {}", escaped_text(&error))),
@@ -1634,7 +1640,7 @@ impl<S: ByteSource> Ui<S> {
                 match advanced {
                     Ok(Some(mut session)) => {
                         let peer_only = session.peer_only;
-                        self.hem.record_dep(&file.path, &session.load_notes);
+                        self.hem.record_dep(&file.path, session.module.dep);
                         self.hem.record_registration(
                             &file.path,
                             session.module.clone(),
@@ -1696,7 +1702,7 @@ impl<S: ByteSource> Ui<S> {
                     }
                     Err(error) => {
                         if let Some(loading) = loading.as_ref() {
-                            self.hem.record_dep(&file.path, loading.notes());
+                            self.hem.record_dep(&file.path, loading.dep());
                         }
                         picker.hem = None;
                         if purpose == Purpose::Info {
@@ -2044,10 +2050,9 @@ impl<S: ByteSource> Ui<S> {
                         purpose: *purpose,
                     },
                     KeyCode::F(5) => After::Start(file.clone(), *purpose, sha256.clone()),
-                    KeyCode::F(8) | KeyCode::Esc if *purpose == Purpose::Info => After::Info(
-                        file.path.clone(),
-                        "Not loaded, so its registration is not shown".into(),
-                    ),
+                    KeyCode::F(8) | KeyCode::Esc if *purpose == Purpose::Info => {
+                        After::Info(file.path.clone(), "loading was declined")
+                    }
                     KeyCode::F(8) | KeyCode::Esc => {
                         After::Close(format!("{}: not loaded", file.file))
                     }
@@ -2166,10 +2171,8 @@ impl<S: ByteSource> Ui<S> {
                     (*loading).cancel();
                 }
                 if purpose == Purpose::Info {
-                    self.show_hem_info(
-                        &file.path,
-                        Some("Loading canceled, so its registration is not shown".into()),
-                    );
+                    self.hem.record_withheld(&file.path, "loading was canceled");
+                    self.show_hem_info(&file.path, None);
                 } else {
                     self.close_hem(format!(
                         "{}: loading canceled; the document is unchanged",
@@ -2177,7 +2180,10 @@ impl<S: ByteSource> Ui<S> {
                     ));
                 }
             }
-            After::Info(module, note) => self.show_hem_info(&module, Some(note)),
+            After::Info(module, withheld) => {
+                self.hem.record_withheld(&module, withheld);
+                self.show_hem_info(&module, None);
+            }
             After::Close(message) => self.close_hem(message),
             After::Reread => {
                 self.dialog = None;
@@ -2244,7 +2250,7 @@ enum After {
         purpose: Purpose,
     },
     /// Show Info for a module that was not loaded, with why.
-    Info(PathBuf, String),
+    Info(PathBuf, &'static str),
     Close(String),
     /// Close the review and read the file again.
     Reread,
@@ -2838,7 +2844,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             body_lines.push((
                 match purpose {
                     Purpose::Run => format!("Run the HEM module {}?", file.file),
-                    Purpose::Info => format!("Load the HEM module {} for Info?", file.file),
+                    Purpose::Info => format!("Load HEM module {} to retrieve metadata?", file.file),
                 },
                 false,
             ));
@@ -2913,9 +2919,25 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             }
             #[cfg(windows)]
             body_lines.push(("names still wait for your review.".into(), false));
-            if *without_dep {
+            // The same DEP states as F6 Info. Before the load this follows
+            // the module's mark; Info shows what the helper then reported.
+            #[cfg(windows)]
+            {
+                let dep = if *without_dep {
+                    wire::Dep::DisabledForCompatibility
+                } else {
+                    wire::Dep::Enabled
+                };
+                body_lines.push((format!("DEP for this load: {}", dep.label()), false));
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = without_dep;
                 body_lines.push((
-                    "It predates data execution prevention, which is off for it.".into(),
+                    format!(
+                        "DEP: {}; no DEP-equivalent protection.",
+                        wire::Dep::NotApplicable.label()
+                    ),
                     false,
                 ));
             }
@@ -2931,7 +2953,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 match purpose {
                     Purpose::Run => "F5 run once | Alt+F5 always run this file | F8 or Esc cancel",
                     Purpose::Info => {
-                        "F5 load once | Alt+F5 always run this file | F8 or Esc cancel"
+                        "F5 load once | Alt+F5 always allow this file | F8 or Esc cancel"
                     }
                 }
                 .to_owned(),
@@ -2951,7 +2973,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             body_lines.push((
                 match purpose {
                     Purpose::Run => format!("Loading {}", file.file),
-                    Purpose::Info => format!("Loading {} for Info", file.file),
+                    Purpose::Info => format!("Loading {} to retrieve metadata", file.file),
                 },
                 false,
             ));

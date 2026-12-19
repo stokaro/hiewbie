@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use hiewbie_hem::abi::{self, Registration, status};
 use hiewbie_hem::gateway::TextEncoding;
 use hiewbie_hem::portable::{self, ResourcePolicy};
-use hiewbie_hem::wire::{self, FromHelper, Module, Reply, Request, ToHelper};
+use hiewbie_hem::wire::{self, Dep, FromHelper, Module, Reply, Request, ToHelper};
 #[cfg(debug_assertions)]
 use hiewbie_hem_portable::Win32Profile;
 use hiewbie_hem_portable::{FileAuthority, GatewayExchange, Limits, Runtime};
@@ -391,13 +391,16 @@ fn module(registration: &Registration, load_address: u32) -> Module {
         unload: registration.unload != 0,
         hem2hem: registration.hem2hem != 0,
         load_address: Some(load_address),
+        dep: Dep::NotApplicable,
     }
 }
 
 fn load_failed(channel: &Rc<RefCell<Channel>>, status: i32, detail: String) -> ExitCode {
-    let _ = channel
-        .borrow_mut()
-        .send(&FromHelper::LoadFailed { status, detail });
+    let _ = channel.borrow_mut().send(&FromHelper::LoadFailed {
+        status,
+        detail,
+        dep: Dep::NotApplicable,
+    });
     ExitCode::from(MODULE_FAILURE)
 }
 
