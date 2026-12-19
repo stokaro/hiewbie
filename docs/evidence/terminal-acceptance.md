@@ -312,7 +312,9 @@ cursor settings of the two profiles.
 
 ## Caret in xterm under Xvfb
 
-This is emulated-desktop evidence, not a native Linux desktop. On December
+This is emulated-desktop evidence, not a native Linux desktop. The owner
+accepted on December 19, 2026 that a native Linux desktop stays unmeasured,
+so this is the only Linux caret record. On December
 18, 2026 a release build of
 [`f0105bdc`](https://github.com/stokaro/hiewbie/commit/f0105bdc2edf9930e31b1aa608c4ca515e29ba2f)
 for x86_64 Linux ran `--mode=hex` on a generated 4,096-byte file of 90h bytes
@@ -342,7 +344,8 @@ was not measured further. Only 80×25 was recorded.
 
 [`scripts/caret_tour.py`](../../scripts/caret_tour.py) drives a release build
 through the caret states in the terminal that runs it, for a terminal that
-has no automated record yet. It asks the window for 80×25 and stops at any
+has no automated record yet. Terminal.app and iTerm2 still need Help and
+blinking; the script also runs on a Linux desktop, which is not required. It asks the window for 80×25 and stops at any
 other size. It generates a 4,096-byte file, starts hiewbie with `--mode=hex`
 on a pseudo-terminal and copies the output unchanged, so the terminal under
 test draws the caret from hiewbie's own cursor sequences. It then sends the
