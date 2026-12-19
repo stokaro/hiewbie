@@ -702,18 +702,21 @@ result are the same; only the preview differs.
 
 ### FK-52
 
-**Pending.** In Hex, press Ctrl+F3, type `4C` and Enter, then a replacement
-and Enter. HIEW closes the window, highlights the first match and asks in a
-`Replace` window (11,17 44×3) for Y, N or A. Y writes that match to the file
-at once and moves to the next one. N skips it, A replaces the rest, and Esc
-stops with `Aborted by hacker` and then the number of replacements. HIEW
-overwrites only as many bytes as the replacement has, so the file length does
-not change. Hiewbie scans the current file and opens Review replacements
-(76×15) with every match. Space excludes a match, and F9 then Enter writes the
-included matches with a recovery copy. Hiewbie replaces each whole match with
-the replacement, so a shorter or longer replacement changes the file length.
-The review shows every change before writing. The HIEW user expects a
-question at each match and a write that keeps the file length.
+Approved by the owner on 2026-12-19 as a hybrid, implemented in
+[#1001](https://github.com/stokaro/hiewbie/issues/1001). In Hex, press Ctrl+F3,
+type `4C` and Enter, then a replacement and Enter. HIEW closes the window,
+marks the first byte of the first match and asks in a `Replace` window
+(11,17 44×3) for Y, N or A. Y replaces that match and moves to the next one,
+N skips it, A replaces the rest, and Esc stops with `Aborted by hacker`; a
+finished run reports `Total replaces: N`. HIEW overwrites only as many bytes
+as the replacement has, so the file length does not change. The captures do
+not show whether HIEW writes at each Y or when the file is left. Until #1001
+lands, hiewbie scans the current file and opens Review replacements (76×15)
+with every match; Space excludes a match, and F9 then Enter writes the
+included matches with a recovery copy, replacing each whole match, so a
+shorter or longer replacement changes the file length. The decision: Ctrl+F3
+follows HIEW's questions and in-place overwrite, and Review replacements moves
+to its own key, which the owner sees in a side-by-side before it merges.
 
 ## NES-01
 

@@ -1832,8 +1832,9 @@ nothing while it is empty. The second Enter scans the current file and opens
 the replacement review: Space excludes a match, F9 and Enter write the
 included matches with a recovery copy. A whole match is replaced, so the file
 length can change. Without a match the scan ends in `Target not found`.
-HIEW instead asks Y, N or A at each match and overwrites in place; see
-[FK-52](ux-deviations.md#fk-52).
+HIEW instead asks Y, N or A at each match and overwrites in place. The
+owner chose that for Ctrl+F3, with this review moving to its own key
+([FK-52](ux-deviations.md#fk-52), [#1001](https://github.com/stokaro/hiewbie/issues/1001)).
 
 **Moving from earlier hiewbie versions.** Ctrl+F3 no longer opens Replace
 in current file. Its Source, Hidden and Recur keys belong to file sets: use F7,
