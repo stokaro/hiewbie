@@ -1750,8 +1750,9 @@ switches to the encoded operands as in HIEW. The `naked_operands` profile
 field and `--naked-operands` choose that state at startup; HIEW has no such
 setting. The A32 and Thumb literal forms that HIEW shows as `#UD` are
 resolved the same way ([ARM-06](#arm-06)). The owner approved the two
-remaining differences, [ARM-07](#arm-07) and [ARM-08](#arm-08); repeated
-keys are [#976](https://github.com/stokaro/hiewbie/issues/976).
+remaining differences, [ARM-07](#arm-07) and [ARM-08](#arm-08). Repeated
+addresses now share their keys as in HIEW
+([#976](https://github.com/stokaro/hiewbie/issues/976)).
 
 ### ARM-04
 

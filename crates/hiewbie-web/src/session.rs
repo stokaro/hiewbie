@@ -17,7 +17,7 @@ use hiewbie_core::formats::{
     DecodeLinearRange, DecodedLinearRange, Endian, FileRange, HeaderFieldValue, LinearRangeBacking,
     LinearRangeOrigin, StructureKind,
 };
-use hiewbie_core::instructions::AddressOperand;
+use hiewbie_core::instructions::{AddressOperand, DecodeMode};
 use hiewbie_core::screen::{MAX_SCREEN_BYTES, encode_body};
 use hiewbie_core::strings::{
     HiewStringType, StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
@@ -6012,38 +6012,60 @@ impl<S: ByteSource> Session<S> {
         let rows = self.editor.code_viewport(current, self.rows)?;
         let branches = rows
             .iter()
-            .filter_map(|row| {
-                let number = row.branch_number?;
-                let label = row.branch_label.or_else(|| {
+            .flat_map(|row| {
+                let default_label = |number: usize| {
                     number
                         .checked_sub(1)
                         .and_then(|index| BRANCH_LABELS.get(index))
                         .copied()
                         .map(char::from)
-                })?;
-                let target = row
-                    .branch_target()
-                    .map(|branch| format!("{:016X} ({})", branch.address.get(), branch.mode))
-                    .or_else(|| {
-                        row.indirect_target
-                            .zip(row.mode)
-                            .map(|(address, mode)| format!("{:016X} ({mode})", address.get()))
-                    });
-                let slot = match row.operand {
-                    Some(AddressOperand::Indirect { slot, width }) => {
-                        Some(format!("{:016X} ({width} bytes)", slot.get()))
-                    }
-                    _ => None,
                 };
-                Some(BranchActionFrame {
-                    number,
-                    label,
-                    source: format!("{:016X}", row.offset.get()),
-                    instruction: row.instruction.text.clone(),
-                    target,
-                    slot,
-                    problem: row.branch_problem(),
-                })
+                let arm = matches!(row.mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
+                let main = row.branch_number.and_then(|number| {
+                    let label = row.branch_label.or_else(|| default_label(number))?;
+                    // An ARM literal key opens its slot; the pointer key below
+                    // follows the destination.
+                    let target = row
+                        .branch_target()
+                        .map(|branch| format!("{:016X} ({})", branch.address.get(), branch.mode))
+                        .or_else(|| {
+                            row.indirect_target
+                                .zip(row.mode)
+                                .filter(|_| !arm)
+                                .map(|(address, mode)| format!("{:016X} ({mode})", address.get()))
+                        });
+                    let slot = match row.operand {
+                        Some(AddressOperand::Indirect { slot, width }) => {
+                            Some(format!("{:016X} ({width} bytes)", slot.get()))
+                        }
+                        _ => None,
+                    };
+                    Some(BranchActionFrame {
+                        number,
+                        label,
+                        source: format!("{:016X}", row.offset.get()),
+                        instruction: row.instruction.text.clone(),
+                        target,
+                        slot,
+                        problem: row.branch_problem(),
+                    })
+                });
+                let pointer = row.pointer.and_then(|pointer| {
+                    Some(BranchActionFrame {
+                        number: pointer.number,
+                        label: pointer.label.or_else(|| default_label(pointer.number))?,
+                        source: format!("{:016X}", row.offset.get()),
+                        instruction: row.instruction.text.clone(),
+                        target: Some(format!(
+                            "{:016X} ({})",
+                            pointer.target.address.get(),
+                            pointer.target.mode
+                        )),
+                        slot: None,
+                        problem: None,
+                    })
+                });
+                main.into_iter().chain(pointer)
             })
             .collect();
         let lines = rows

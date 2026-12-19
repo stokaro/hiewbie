@@ -270,6 +270,7 @@ impl Analysis {
                         dos_target: None,
                         indirect_branch_target: None,
                         branch_problem: None,
+                        pointer: None,
                     }
                 }
                 Err(reason) => {
@@ -297,6 +298,7 @@ impl Analysis {
                         dos_target: None,
                         indirect_branch_target: None,
                         branch_problem: None,
+                        pointer: None,
                     }
                 }
             };

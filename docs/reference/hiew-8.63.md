@@ -1846,9 +1846,25 @@ earlier than HIEW's.
 Hiewbie follows these rows in view, Naked and edit
 ([ARM-03](../ux-deviations.md#arm-03)). Its Naked rows keep their keys
 ([ARM-07](../ux-deviations.md#arm-07)), edit maps a cross-section address
-to its own file offset ([ARM-08](../ux-deviations.md#arm-08)), and each
-operand row still takes its own key
-([#976](https://github.com/stokaro/hiewbie/issues/976)).
+to its own file offset ([ARM-08](../ux-deviations.md#arm-08)), and a
+repeated address reuses its key.
+
+A later capture at 100×35 measured the label keys on generated PE images.
+On x86-32, two `mov` operands to one address shared a key, a read and a
+write of one address shared a key, and a `call` and a `jmp` to one target
+shared a key. A `jmps` and a `mov` operand to the same address took two
+keys, and their target row showed `*`; a row reached by one key showed that
+key. `jmp d,[000401048]` took its own key, which opened the pointer's target
+`.00401036` in Decode, and `mov eax,[000401048]` took the next key, which
+opened the slot in Hex. On ARM, `b`, `bl` and `b` to one target shared a
+key, `ldr` and `adr` to the same address shared another, and the target row
+showed `*`. A literal load whose word is an address in the file got a second
+key: `ldr pc,[000401020] ;=00401040 --↓1 --↓2`, and the same for
+`ldr r0,[000401020]`. Key 1, shared with `str r3,[000401020]`, opened the
+slot in Hex, and key 2 opened `.00401040` in Decode; the slot row showed `1`
+and the target row `2`. A load of a word that is not an address, such as
+`;=E59F2FFC`, had only the slot key. Hiewbie gives the same keys
+(`repeated_addresses_reuse_one_label_key_like_hiew`).
 
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to

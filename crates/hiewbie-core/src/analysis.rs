@@ -80,6 +80,47 @@ pub struct CodeRow {
     pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
+    /// The second key of an ARM or Thumb literal load that reads an address.
+    pub pointer: Option<PointerKey>,
+}
+
+/// HIEW 8.63 gives an ARM or Thumb literal load a second key when the word
+/// it reads is an address in the file. `LDR PC` follows its checked
+/// destination with it; another load opens the address in Decode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PointerKey {
+    pub number: usize,
+    /// Configured key for that number in this viewport.
+    pub label: Option<char>,
+    pub target: BranchTarget,
+    /// For `LDR PC`, whether the loader checks proved the destination.
+    /// Following an unproven one reports why.
+    pub(crate) checked: bool,
+}
+
+/// What a label key leads to. Rows that lead to the same place share a key,
+/// except a pointer slot that an x86 branch reads, which names its own row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LabelKey {
+    Branch(BranchTarget, Option<u16>),
+    Data(VirtualAddress),
+    Pointer(VirtualAddress),
+    Own,
+}
+
+/// Give `key` the number of an earlier row that leads to the same place, or
+/// the next number while keys remain.
+fn label_number(keys: &mut Vec<LabelKey>, key: LabelKey, limit: usize) -> Option<usize> {
+    if key != LabelKey::Own
+        && let Some(index) = keys.iter().position(|known| *known == key)
+    {
+        return Some(index + 1);
+    }
+    if keys.len() >= limit {
+        return None;
+    }
+    keys.push(key);
+    Some(keys.len())
 }
 
 /// The bytes that a PC-relative ARM or Thumb load reads, when the file backs
@@ -123,6 +164,30 @@ impl CodeRow {
             .map(dos_branch_target)
             .or(self.instruction.direct_branch)
             .or(self.indirect_branch_target)
+    }
+
+    /// Where execution continues: a branch target, or the checked
+    /// destination of an ARM or Thumb `LDR PC` literal.
+    #[must_use]
+    pub fn code_destination(&self) -> Option<BranchTarget> {
+        self.branch_target().or_else(|| {
+            self.pointer
+                .filter(|pointer| {
+                    pointer.checked && matches!(self.operand, Some(AddressOperand::Indirect { .. }))
+                })
+                .map(|pointer| pointer.target)
+        })
+    }
+
+    /// This row with its pointer key as the branch to follow. An unproven
+    /// `LDR PC` destination leaves only the slot, so following reports why.
+    pub(crate) fn following_pointer(mut self) -> Self {
+        if let Some(pointer) = self.pointer {
+            self.dos_target = None;
+            self.instruction.direct_branch = None;
+            self.indirect_branch_target = pointer.checked.then_some(pointer.target);
+        }
+        self
     }
 }
 
@@ -2288,6 +2353,7 @@ impl Analysis {
                     dos_target: None,
                     indirect_branch_target: None,
                     branch_problem: None,
+                    pointer: None,
                 });
                 let next = offset.get() + 1;
                 if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {
@@ -2341,6 +2407,7 @@ impl Analysis {
                 indirect_branch_target: None,
                 branch_problem: (source.instruction.branch.is_some() && branch.is_none())
                     .then_some("NES branch target has no qualified PRG backing"),
+                pointer: None,
             });
             if next_file >= document.len()
                 || stop_before.is_some_and(|stop| next_file >= stop.get())
@@ -2401,7 +2468,7 @@ impl Analysis {
         let mut rows = Vec::with_capacity(limit);
         let mut offset = start;
         let target_count = self.jump_table.target_keys().len();
-        let mut branch_destinations = Vec::with_capacity(target_count);
+        let mut keys = Vec::with_capacity(target_count);
         let map_address = if file_view {
             Executable::file_view_va
         } else {
@@ -2803,23 +2870,19 @@ impl Analysis {
                         && self.raw_x86_destination_outside_file(target.address, document.len())
                 });
             let shared_branch = shared_branch.filter(|_| !branch_outside_file);
-            let numbered = shared_branch
-                .and_then(|target| {
-                    branch_destinations
-                        .iter()
-                        .position(|known| *known == Some(target))
-                        .map(|index| index + 1)
-                })
-                .or_else(|| {
-                    if (shared_branch.is_some() || operand.is_some())
-                        && branch_destinations.len() < target_count
-                    {
-                        branch_destinations.push(shared_branch);
-                        Some(branch_destinations.len())
-                    } else {
-                        None
-                    }
-                });
+            let arm = matches!(mode, DecodeMode::Arm | DecodeMode::Thumb);
+            // HIEW 8.63 reuses one key for each branch target and for each
+            // data address, an ARM literal slot included.
+            let key = match (shared_branch, operand) {
+                (Some((target, segment)), _) => Some(LabelKey::Branch(target, segment)),
+                (None, Some(AddressOperand::Indirect { slot, .. })) if arm => {
+                    Some(LabelKey::Data(slot))
+                }
+                (None, Some(AddressOperand::Indirect { .. })) => Some(LabelKey::Own),
+                (None, Some(operand)) => Some(LabelKey::Data(operand.address())),
+                (None, None) => None,
+            };
+            let numbered = key.and_then(|key| label_number(&mut keys, key, target_count));
             let resolved_indirect =
                 ne_indirect.or_else(|| match (numbered, operand, dos_target, branch_problem) {
                     (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
@@ -2835,9 +2898,7 @@ impl Analysis {
                         .map(|(target, _)| target),
                     _ => None,
                 });
-            let indirect_branch_target = ne_indirect.or_else(|| {
-                resolved_indirect.filter(|_| matches!(mode, DecodeMode::Arm | DecodeMode::Thumb))
-            });
+            let indirect_branch_target = ne_indirect;
             let next = offset
                 .get()
                 .checked_add(instruction.length as u64)
@@ -2866,6 +2927,48 @@ impl Analysis {
                     .and_then(|width| self.loaded_value(document, address, width, context.endian)),
                 _ => None,
             };
+            // HIEW 8.63 gives the word a second key when it is an address in
+            // the file. LDR PC drops the Thumb state bit and follows only a
+            // destination that the loader checks prove. ELF dynamic records
+            // and Mach-O fixups are checked when the key is followed, so
+            // their LDR PC rows keep the key even when the stored word is no
+            // address.
+            let indirect = matches!(operand, Some(AddressOperand::Indirect { .. }));
+            let checked = resolved_indirect.filter(|_| arm && indirect);
+            let word = loaded_value
+                .filter(|value| arm && value.width == 4)
+                .map(|value| match (indirect, value.value & 1) {
+                    (true, 1) => (VirtualAddress::new(value.value & !1), DecodeMode::Thumb),
+                    (true, _) => (VirtualAddress::new(value.value), DecodeMode::Arm),
+                    (false, _) => (VirtualAddress::new(value.value), mode),
+                });
+            let raw = word
+                .filter(|&(address, _)| self.operand_offset(address, document.len()).is_ok())
+                .map(|(address, mode)| BranchTarget { address, mode });
+            let on_demand = arm
+                && indirect
+                && self.executable.as_ref().is_some_and(|image| {
+                    image.elf_dynamic.is_some() || image.mach_o_dyld.pointer_fixups
+                });
+            let deferred = on_demand.then(|| {
+                let (address, mode) =
+                    word.unwrap_or((operand.map_or(address, AddressOperand::address), mode));
+                BranchTarget { address, mode }
+            });
+            let pointer = checked
+                .or(raw)
+                .or(deferred)
+                .filter(|_| numbered.is_some())
+                .and_then(|target| {
+                    let key = LabelKey::Pointer(target.address);
+                    let number = label_number(&mut keys, key, target_count)?;
+                    Some(PointerKey {
+                        number,
+                        label: self.jump_table.label(number),
+                        target,
+                        checked: !indirect || checked.is_some(),
+                    })
+                });
             rows.push(CodeRow {
                 offset,
                 instruction,
@@ -2881,6 +2984,7 @@ impl Analysis {
                 dos_target,
                 indirect_branch_target,
                 branch_problem,
+                pointer,
             });
             if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {
                 break;

@@ -2105,7 +2105,7 @@ fn macho_arm32_literal_branch_follows_only_checked_local_rebases() {
         );
 
         editor.code_viewport(viewport.top, 17).unwrap();
-        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        editor.dispatch(Command::FollowBranch(2)).unwrap();
         assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Code, target));
         assert_eq!(editor.decode_context().mode, Some(destination_mode));
         editor
@@ -2152,7 +2152,7 @@ fn macho_arm32_literal_branch_follows_only_checked_local_rebases() {
             .overwrite(slot, &invalid_pointer.to_le_bytes())
             .unwrap();
         let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
         let cause = if destination_mode == DecodeMode::Thumb {
             "Thumb code destination"
         } else {
@@ -2168,7 +2168,7 @@ fn macho_arm32_literal_branch_follows_only_checked_local_rebases() {
             .overwrite(origin, &bind_instruction.to_le_bytes())
             .unwrap();
         let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
         assert!(
             error.to_string().contains("runtime loader state"),
             "{error}"

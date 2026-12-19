@@ -664,16 +664,10 @@ fn arm_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() {
             cells_text(&cells, 1, y, 10),
             format!(".{:08X}:", 0x0040_1000 + 4 * index)
         );
+        // A repeated operand address reuses its first key: the second row
+        // for .0040102C and .00401030 shows 6 and 7 again.
         let shown = cells_text(&cells, 42, y, 56);
-        // HIEW gives a repeated operand target its first label: the second
-        // row for .0040102C and .00401030 reuses 6 and 7. hiewbie numbers
-        // each operand row, so the labels agree only up to that row.
-        if index < 10 {
-            assert_eq!(shown.trim_end(), *row, "row {y}");
-        } else {
-            let text = |row: &str| row[1..].split(" --").next().unwrap().trim_end().to_owned();
-            assert_eq!(text(&shown), text(row), "row {y}");
-        }
+        assert_eq!(shown.trim_end(), *row, "row {y}");
     }
     // The address is one ColorCodeMemory piece, the value plain row color,
     // and an ADR address ColorCodeNumber.
@@ -930,6 +924,168 @@ fn arm_and_thumb_goto_put_the_target_on_hiews_row() {
         (".004031A7:", ".004031FF:")
     );
     assert_unchanged(&mut view, &image);
+}
+
+/// A PE image with `code` at the start of `.text`, file offset 400h.
+fn image_with_code(machine: u16, code: &[u8]) -> Vec<u8> {
+    let mut image = fixture::image(32, machine);
+    image[0x400..0x400 + code.len()].copy_from_slice(code);
+    image
+}
+
+/// The incoming mark and the label keys of each Decode row from `.text`,
+/// keyed by the row's offset in the section.
+fn label_keys(image: &[u8]) -> Vec<(u64, char, String, String)> {
+    let mut view = ui(image);
+    key(&mut view, KeyCode::Enter);
+    view.editor
+        .dispatch(Command::Goto(FileOffset::new(0x400)))
+        .unwrap();
+    let cells = screen_cells(&mut view, 100, 35);
+    (1..34)
+        .filter_map(|y| {
+            let address = cells_text(&cells, 2, y, 8);
+            let offset = u64::from_str_radix(&address, 16)
+                .ok()?
+                .checked_sub(0x0040_1000)?;
+            let mark = cells_text(&cells, 42, y, 1).chars().next()?;
+            let text = cells_text(&cells, 43, y, 56).trim_end().to_owned();
+            let keys = text.split(" --").skip(1).collect::<Vec<_>>().join(" ");
+            Some((offset, mark, keys, text))
+        })
+        .collect()
+}
+
+/// The view mode and cursor after pressing a label key.
+fn follow_key(image: &[u8], label: char) -> (ViewMode, u64) {
+    let mut view = ui(image);
+    key(&mut view, KeyCode::Enter);
+    view.editor
+        .dispatch(Command::Goto(FileOffset::new(0x400)))
+        .unwrap();
+    screen_cells(&mut view, 100, 35);
+    key(&mut view, KeyCode::Char(label));
+    (view.editor.mode(), view.editor.cursor().get())
+}
+
+#[test]
+fn repeated_addresses_reuse_one_label_key_like_hiew() {
+    // HIEW 8.63 at 100×35 gives one key to each branch target and one to
+    // each data address. A row that keys of both kinds reach shows `*`.
+    let address = |offset: u32| (0x0040_1000 + offset).to_le_bytes();
+    let mut x86 = vec![0xc3; 0x80];
+    let mut put = |at: usize, bytes: &[u8]| x86[at..at + bytes.len()].copy_from_slice(bytes);
+    put(0x08, &[0xeb, 0x26]); // jmp short .00401030
+    put(0x0a, &[0xa1]); // mov eax,[00401030]
+    put(0x0b, &address(0x30));
+    put(0x0f, &[0xa1]); // mov eax,[00401032]
+    put(0x10, &address(0x32));
+    put(0x14, &[0x8b, 0x1d]); // mov ebx,[00401032]
+    put(0x16, &address(0x32));
+    put(0x1a, &[0xe8, 0x15, 0, 0, 0]); // call .00401034
+    put(0x1f, &[0xe9, 0x10, 0, 0, 0]); // jmp .00401034
+    put(0x24, &[0xff, 0x25]); // jmp [00401048]
+    put(0x26, &address(0x48));
+    put(0x2a, &[0xa1]); // mov eax,[00401048]
+    put(0x2b, &address(0x48));
+    put(0x30, &[0x40, 0xc3, 0x41, 0xc3, 0x42, 0xc3, 0x43]);
+    put(0x48, &address(0x36)); // the slot points at .00401036
+    let x86 = image_with_code(0x014c, &x86);
+    let keys = label_keys(&x86);
+    let find = |keys: &[(u64, char, String, String)], offset| {
+        keys.iter()
+            .find(|row| row.0 == offset)
+            .map(|row| (row.1, row.2.clone()))
+            .unwrap()
+    };
+    for (offset, mark, label) in [
+        (0x08, ' ', "↓1"),
+        (0x0a, ' ', "↓2"),
+        (0x0f, ' ', "↓3"),
+        (0x14, ' ', "↓3"),
+        (0x1a, ' ', "↓4"),
+        (0x1f, ' ', "↓4"),
+        (0x24, ' ', "↓5"),
+        (0x2a, ' ', "↓6"),
+        (0x30, '*', ""),
+        (0x32, '3', ""),
+        (0x34, '4', ""),
+        (0x36, '5', ""),
+    ] {
+        assert_eq!(find(&keys, offset), (mark, label.into()), "x86 {offset:X}");
+    }
+    // The pointer key follows the slot to its target in Decode; the data key
+    // opens the slot in Hex.
+    assert_eq!(follow_key(&x86, '5'), (ViewMode::Code, 0x436));
+    assert_eq!(follow_key(&x86, '6'), (ViewMode::Hex, 0x448));
+
+    let words = |list: &[u32]| -> Vec<u8> { list.iter().flat_map(|w| w.to_le_bytes()).collect() };
+    let mut arm = words(&[
+        0xEA00_0006, // b .00401020
+        0xE59F_0014, // ldr r0,[00401020]
+        0xE28F_1010, // adr r1,00401020
+        0xE59F_201C, // ldr r2,[00401030]
+        0xE58F_3018, // str r3,[00401030]
+        0xEB00_0001, // bl .00401020
+        0xEA00_0000, // b .00401020
+    ]);
+    arm.resize(0x80, 0);
+    let arm = image_with_code(0x01c0, &arm);
+    let keys = label_keys(&arm);
+    for (offset, mark, label) in [
+        (0x00, ' ', "↓1"),
+        (0x04, ' ', "↓2"),
+        (0x08, ' ', "↓2"),
+        (0x0c, ' ', "↓3"),
+        (0x10, ' ', "↓3"),
+        (0x14, ' ', "↓1"),
+        (0x18, ' ', "↓1"),
+        (0x20, '*', ""),
+        (0x30, '3', ""),
+    ] {
+        assert_eq!(find(&keys, offset), (mark, label.into()), "ARM {offset:X}");
+    }
+
+    // A literal load that reads an address has a second key for it, LDR PC
+    // included. The first key opens the slot like any data address.
+    let mut literals = words(&[
+        0xE58F_3018, // str r3,[00401020]
+        0xE59F_F014, // ldr pc,[00401020]
+        0xE59F_0010, // ldr r0,[00401020]
+        0xE59F_F01C, // ldr pc,[00401030], which holds no address
+        0xE58F_3018, // str r3,[00401030]
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0x0040_1040, // .00401040
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE59F_2FFC,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE1A0_0000,
+        0xE3A0_0001, // mov r0,#1
+    ]);
+    literals.resize(0x80, 0);
+    let literals = image_with_code(0x01c0, &literals);
+    let keys = label_keys(&literals);
+    for (offset, mark, text) in [
+        (0x00, ' ', "str         r3,[000401020] --↓1"),
+        (0x04, ' ', "ldr         pc,[000401020] ;=00401040 --↓1 --↓2"),
+        (0x08, ' ', "ldr         r0,[000401020] ;=00401040 --↓1 --↓2"),
+        (0x0c, ' ', "ldr         pc,[000401030] ;=E59F2FFC --↓3"),
+        (0x10, ' ', "str         r3,[000401030] --↓3"),
+        (0x20, '1', "subeq       r1,r0,r0,asr #32"),
+        (0x30, '3', "ldr         r2,[000402034] ;=00000000 --↓4"),
+        (0x40, '2', "mov         r0,#1"),
+    ] {
+        let row = keys.iter().find(|row| row.0 == offset).unwrap();
+        assert_eq!((row.1, row.3.as_str()), (mark, text), "literal {offset:X}");
+    }
+    assert_eq!(follow_key(&literals, '1'), (ViewMode::Hex, 0x420));
+    assert_eq!(follow_key(&literals, '2'), (ViewMode::Code, 0x440));
+    assert_eq!(follow_key(&literals, '3'), (ViewMode::Hex, 0x430));
 }
 
 /// The console attribute byte of a cell: background in the high nibble.

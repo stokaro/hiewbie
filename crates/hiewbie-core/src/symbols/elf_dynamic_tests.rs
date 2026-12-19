@@ -672,7 +672,7 @@ fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
                 assert_eq!(editor.decode_context().mode, Some(source_mode));
                 let row = &editor.code_rows(1).unwrap()[0];
                 assert_eq!(row.branch_number, Some(1));
-                assert!(row.branch_target().is_none());
+                assert!(row.code_destination().is_none());
                 assert_eq!(
                     editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
                     Effect::PositionViewport(slot)
@@ -681,7 +681,7 @@ fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
                 editor.dispatch(Command::ReturnBranch).unwrap();
                 assert_eq!(editor.cursor(), origin);
                 assert_eq!(
-                    editor.dispatch(Command::FollowBranch(1)).unwrap(),
+                    editor.dispatch(Command::FollowBranch(2)).unwrap(),
                     Effect::PositionViewport(destination)
                 );
                 assert_eq!(editor.decode_context().mode, Some(target_mode));
@@ -813,7 +813,7 @@ fn arm_elf_literal_pc_rechecks_loader_records_and_preserves_return_state_on_fail
     let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
     editor.dispatch(Command::GotoEntry).unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
-    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    editor.dispatch(Command::FollowBranch(2)).unwrap();
     assert_eq!(editor.cursor(), target);
     editor.dispatch(Command::ReturnBranch).unwrap();
     editor.dispatch(Command::BeginEdit).unwrap();
@@ -847,7 +847,7 @@ fn arm_elf_literal_pc_rechecks_loader_records_and_preserves_return_state_on_fail
     ] {
         editor.document_mut().overwrite(at, bytes).unwrap();
         let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
         assert!(error.to_string().contains(reason), "{error}");
         assert_eq!(editor.mode(), ViewMode::Code);
         assert_eq!(editor.cursor(), origin);
@@ -857,7 +857,7 @@ fn arm_elf_literal_pc_rechecks_loader_records_and_preserves_return_state_on_fail
         assert_eq!(editor.cursor(), slot);
         editor.dispatch(Command::ReturnBranch).unwrap();
         editor.dispatch(Command::Undo).unwrap();
-        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        editor.dispatch(Command::FollowBranch(2)).unwrap();
         assert_eq!(editor.cursor(), target);
         editor.dispatch(Command::ReturnBranch).unwrap();
         assert_eq!(editor.cursor(), origin);

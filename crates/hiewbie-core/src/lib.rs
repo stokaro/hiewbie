@@ -39,7 +39,9 @@ pub mod symbols;
 pub mod transform;
 pub mod translation;
 
-pub use analysis::{CodeRow, DecodeContext, LoadedValue, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY};
+pub use analysis::{
+    CodeRow, DecodeContext, LoadedValue, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY, PointerKey,
+};
 pub use block::{
     BlockBoundary, BlockFillProgress, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
     MAX_BLOCK_PATTERN_BYTES,

@@ -1969,7 +1969,7 @@ fn arm_literal_to_thumb_wide_destination_rejects_zero_fill_overlap_or_data() {
         let row = &editor.code_rows(1).unwrap()[0];
         assert_eq!(row.branch_number, Some(1));
         assert_eq!(
-            row.branch_target().map(|branch| branch.mode),
+            row.code_destination().map(|branch| branch.mode),
             failure.is_none().then_some(DecodeMode::Thumb)
         );
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
@@ -1977,12 +1977,15 @@ fn arm_literal_to_thumb_wide_destination_rejects_zero_fill_overlap_or_data() {
         editor.dispatch(Command::ReturnBranch).unwrap();
         match failure {
             Some(reason) => {
-                let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+                // Without a destination the row has no second key, and asking
+                // for one reports why.
+                assert!(editor.code_rows(1).unwrap()[0].pointer.is_none());
+                let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
                 assert!(error.to_string().contains(reason), "{error}");
                 assert!(editor.dispatch(Command::ReturnBranch).is_err());
             }
             None => {
-                editor.dispatch(Command::FollowBranch(1)).unwrap();
+                editor.dispatch(Command::FollowBranch(2)).unwrap();
                 assert_eq!(editor.cursor(), target);
                 assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
                 assert_eq!(editor.code_rows(1).unwrap()[0].instruction.length, 4);
@@ -2022,10 +2025,10 @@ fn arm_be8_literal_pc_follow_uses_data_order_and_restores_context() {
         })
     );
     assert_eq!(
-        row.branch_target().unwrap().address,
+        row.code_destination().unwrap().address,
         VirtualAddress::new(0x1001e)
     );
-    assert_eq!(row.branch_target().unwrap().mode, DecodeMode::Thumb);
+    assert_eq!(row.code_destination().unwrap().mode, DecodeMode::Thumb);
     assert_eq!(
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
         Effect::PositionViewport(slot)
@@ -2037,7 +2040,7 @@ fn arm_be8_literal_pc_follow_uses_data_order_and_restores_context() {
     assert_eq!(editor.cursor(), start);
 
     assert_eq!(
-        editor.dispatch(Command::FollowBranch(1)).unwrap(),
+        editor.dispatch(Command::FollowBranch(2)).unwrap(),
         Effect::PositionViewport(target)
     );
     assert_eq!(editor.cursor(), target);
@@ -2080,8 +2083,8 @@ fn thumb_literal_pc_aligns_pc_and_revalidates_edited_target() {
                 width: 4
             })
         );
-        assert_eq!(row.branch_target().unwrap().mode, DecodeMode::Arm);
-        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(row.code_destination().unwrap().mode, DecodeMode::Arm);
+        editor.dispatch(Command::FollowBranch(2)).unwrap();
         assert_eq!(editor.cursor(), FileOffset::new(0x20));
         assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
         editor.dispatch(Command::ReturnBranch).unwrap();
@@ -2093,7 +2096,7 @@ fn thumb_literal_pc_aligns_pc_and_revalidates_edited_target() {
             .document_mut()
             .overwrite(FileOffset::new(0x0c), &0x1022_u32.to_le_bytes())
             .unwrap();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
         assert!(
             error.to_string().contains("misaligned ARM target"),
             "{error}"
@@ -2102,7 +2105,7 @@ fn thumb_literal_pc_aligns_pc_and_revalidates_edited_target() {
         assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
         assert!(editor.dispatch(Command::ReturnBranch).is_err());
         editor.dispatch(Command::Undo).unwrap();
-        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        editor.dispatch(Command::FollowBranch(2)).unwrap();
         assert_eq!(editor.cursor(), FileOffset::new(0x20));
     }
 }
@@ -2155,8 +2158,8 @@ fn arm_literal_pc_rejects_zero_fill_overlap_and_loader_state() {
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         let row = &editor.code_rows(1).unwrap()[0];
         assert_eq!(row.branch_number, Some(1));
-        assert!(row.branch_target().is_none());
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        assert!(row.code_destination().is_none());
+        let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
         assert!(error.to_string().contains(reason), "{error}");
         assert_eq!(editor.cursor(), start);
         assert!(editor.dispatch(Command::ReturnBranch).is_err());
@@ -2356,7 +2359,7 @@ fn arm_pe_literal_slot_and_thumb_destination_are_separate_and_revalidated() {
         (editor.mode(), editor.cursor()),
         (ViewMode::Code, instruction)
     );
-    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    editor.dispatch(Command::FollowBranch(2)).unwrap();
     assert_eq!(editor.cursor(), target);
     assert_eq!(editor.decode_context().mode, Some(DecodeMode::Thumb));
     editor.dispatch(Command::ReturnBranch).unwrap();
@@ -2369,13 +2372,13 @@ fn arm_pe_literal_slot_and_thumb_destination_are_separate_and_revalidated() {
         .overwrite(slot, &0x401008_u32.to_le_bytes())
         .unwrap();
     let order = editor.navigation_order();
-    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
     assert!(error.to_string().contains("Thumb state bit"), "{error}");
     assert_eq!(editor.cursor(), instruction);
     assert_eq!(editor.navigation_order(), order);
     editor.dispatch(Command::Undo).unwrap();
     editor.dispatch(Command::DiscardEdit).unwrap();
-    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    editor.dispatch(Command::FollowBranch(2)).unwrap();
     assert_eq!(editor.cursor(), target);
     assert!(!editor.document().is_dirty());
 }
@@ -2424,7 +2427,7 @@ fn arm_pe_thumb_query_preserves_base_relocation_provenance_and_rejects_imports()
             .dispatch(Command::Goto(FileOffset::new(0x200)))
             .unwrap();
         let order = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
         assert!(error.to_string().contains(expected_error), "{error}");
         assert_eq!(editor.cursor(), FileOffset::new(0x200));
         assert_eq!(editor.navigation_order(), order);
@@ -2457,7 +2460,7 @@ fn arm_pe_preserves_fixed_targets_and_refuses_unproven_loader_writes() {
         editor
             .dispatch(Command::Goto(FileOffset::new(0x200)))
             .unwrap();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
         assert!(error.to_string().contains(expected), "{error}");
         assert_eq!(editor.cursor(), FileOffset::new(0x200));
     }
@@ -2474,7 +2477,7 @@ fn arm_pe_preserves_fixed_targets_and_refuses_unproven_loader_writes() {
         editor
             .dispatch(Command::Goto(FileOffset::new(0x200)))
             .unwrap();
-        let result = editor.dispatch(Command::FollowBranch(1));
+        let result = editor.dispatch(Command::FollowBranch(2));
         assert_eq!(result.is_ok(), stripped, "{result:?}");
         assert_eq!(
             editor.cursor(),
@@ -2496,7 +2499,7 @@ fn arm_te_highlow_interworks_and_keeps_stripped_file_coordinates() {
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     editor.dispatch(Command::GotoEntry).unwrap();
     assert_eq!(editor.decode_context().mode, Some(DecodeMode::Arm));
-    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    editor.dispatch(Command::FollowBranch(2)).unwrap();
     assert_eq!(
         editor.cursor(),
         FileOffset::new((RELOCATION_TARGET + 8) as u64)
