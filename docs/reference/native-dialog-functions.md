@@ -141,6 +141,7 @@ The labels remain visible in those measured states.
 | DOS header list of the first overlay | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | DOS header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | DOS header field input | H10, H21 | `F1` / `Ctrl+G` Help |
+| DOS COM program | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry |
 | NE header without a self-loader | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` SegTbl<br>`F7` ModRef<br>`F8` OldHdr<br>`F9` Export<br>`F10` SelfLd |
 | NE header flags | H21 | `F1` / `Ctrl+G` Help |
 | NE segment list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit **Unavailable** (Structured segment editing is unavailable) |

@@ -5,8 +5,13 @@ use crate::terminal::tests::dialog_inventory::{
 };
 
 /// Independent walks; each builds its own editor.
-pub(in crate::terminal::tests) const LEGACY_WALKS: [fn(&mut String); 4] =
-    [dos_overlays, ne_headers, linear_headers, netware_headers];
+pub(in crate::terminal::tests) const LEGACY_WALKS: [fn(&mut String); 5] = [
+    dos_overlays,
+    dos_com,
+    ne_headers,
+    linear_headers,
+    netware_headers,
+];
 
 #[track_caller]
 fn assert_page(app: &Ui<MemorySource>, page: AnalysisPage) {
@@ -49,6 +54,14 @@ fn observe_list(
     assert!(frame.contains("9Update"), "{frame}");
     key(app, KeyCode::Esc);
     assert_page(app, page);
+}
+
+/// Hiewbie's window for the explicit DOS COM interpretation (COM-01).
+fn dos_com(output: &mut String) {
+    let mut app = ui(b"\xb4\x09\xba\x08\x01\xcd\x21\xc3Hello$");
+    app.dispatch(Command::SetDosCom(true));
+    let frame = observe_header(output, &mut app, "DOS COM program");
+    assert!(frame.contains("Entry file offset"), "{frame}");
 }
 
 fn dos_overlays(output: &mut String) {

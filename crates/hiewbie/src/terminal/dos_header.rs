@@ -43,6 +43,42 @@ pub(super) fn render_raw(frame: &mut Frame<'_>, area: Rect, image: &Executable, 
     );
 }
 
+/// Hiewbie's window for the explicit DOS COM interpretation (UX register
+/// COM-01), in the frame of HIEW's MZ window. DOS chooses the load segment,
+/// so the addresses are relative to the program segment prefix.
+pub(super) fn render_com(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
+    render_panel(frame, area, image, image.slice.offset, com_rows(image), 0);
+}
+
+fn com_rows(image: &Executable) -> Vec<(&'static str, String)> {
+    // The core maps the stored program, up to the end of the segment, as
+    // one region at 0100h. An empty program has none.
+    let program = image.regions.first();
+    let mapped = program.map_or(0, |region| region.file.len);
+    let address = |offset: u64| {
+        program
+            .and_then(|region| region.address.get().checked_add(offset))
+            .map_or_else(|| "none".to_owned(), |address| format!("PSP:{address:04X}"))
+    };
+    let last = mapped
+        .checked_sub(1)
+        .map_or_else(|| "none".to_owned(), address);
+    let past = image.slice.len.saturating_sub(mapped);
+    let entry = image.entry.map_or_else(
+        || "none".to_owned(),
+        |_| format!("{:08X}", image.slice.offset.get()),
+    );
+    vec![
+        ("Program size", format!("{:08X}", image.slice.len)),
+        ("Mapped bytes", format!("{mapped:08X}")),
+        ("Bytes past the segment", format!("{past:08X}")),
+        ("First address, PSP-relative", address(0)),
+        ("Last address, PSP-relative", last),
+        ("CS:IP, PSP-relative", "PSP:0100".to_owned()),
+        ("Entry file offset", entry),
+    ]
+}
+
 fn stub_rows(image: &Executable, stub: DosStub, new_exe: bool) -> Vec<(&'static str, String)> {
     let word = |index: usize| format!("{:04X}", stub.words[index]);
     let rows = [

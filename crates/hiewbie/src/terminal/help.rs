@@ -131,6 +131,8 @@ pub(super) enum HelpTopic {
     DosHeader,
     /// HIEW's MZ window on a file without an executable header (FK-19).
     RawDosHeader,
+    /// Hiewbie's window for the explicit DOS COM interpretation (COM-01).
+    DosCom,
     LinearHeader,
     LinearObjects,
     LinearExports,
@@ -239,6 +241,7 @@ impl HelpTopic {
             Self::LogicalSegment => "[NE logical segment]",
             Self::LogicalRange => "[LE/LX logical range]",
             Self::DosHeader | Self::RawDosHeader => "[DOS header]",
+            Self::DosCom => "[DOS COM]",
             Self::LinearHeader => "[HeaderLX]",
             Self::LinearObjects => "[Linear objects]",
             Self::LinearExports => "[Linear exports]",
@@ -373,6 +376,7 @@ impl HelpTopic {
             | Self::LogicalRange => [LOGICAL_SECTION, &[], &[]],
             Self::DosHeader | Self::LinearHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
             Self::RawDosHeader => [RAW_DOS_HEADER, &[], &[]],
+            Self::DosCom => [DOS_COM, &[], &[]],
             Self::LinearObjects => [LINEAR_OBJECTS, &[], &[]],
             Self::LinearExports => [LINEAR_EXPORTS, &[], &[]],
             Self::NeHeader => [NE_HEADER, &[], &[]],
@@ -2184,6 +2188,12 @@ const LEGACY_HEADER: &[Entry] = &[
 
 /// The raw MZ window binds only its function keys, as in HIEW 8.63.
 const RAW_DOS_HEADER: &[Entry] = &[key("Escape", "Return to the document")];
+
+/// The COM window shows the program mapping that DOS would load at PSP:0100.
+const DOS_COM: &[Entry] = &[
+    key("", "Addresses are relative to the program segment prefix"),
+    key("Escape", "Return to the document"),
+];
 
 const LEGACY_NESTED_RETURN: &[Entry] = &[key("Enter / Esc", "Return to the executable header")];
 
