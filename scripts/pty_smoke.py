@@ -10684,10 +10684,13 @@ def thumb_it_decode(binary: Path, directory: Path) -> None:
     data = bytes(0x400) + bytes.fromhex("19 BF 40 1C 4F F0 80 01 5B 08 FF E7 00 BF")
     path.write_bytes(data)
     mtime = path.stat().st_mtime_ns
+    # Start inside the block. A centered Goto to 408h would show the rows
+    # above it, and four rows without an IT prove the state of the rows
+    # that follow (UX register ARM-11), so no row would be unknown.
     with PtySession(binary, path, "Thumb IT state",
-                    editor_options=("--mode", "code", "--arch", "thumb", "--raw")) as session:
-        session.send(F5 + b"408\r", "Jump into a block without an observed boundary",
-                     expect_output=b"IT?")
+                    editor_options=("--mode", "code", "--arch", "thumb", "--raw",
+                                    "--offset=408")) as session:
+        session.wait_for_screen("IT? lsrs", "the first row inside the block was not marked IT?")
         # The centered Goto keeps the IT rows on screen, so the terminal
         # redraws only the cells that change; check the exported rows instead.
         session.send(F5 + b"400\r", "Decode the observed IT block")
