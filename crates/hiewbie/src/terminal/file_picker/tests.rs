@@ -1337,6 +1337,8 @@ fn fk_32_alt_f3_lists_devices_in_hiew_window_at_80x25_and_100x35() {
         picker.devices = Some(devices::List::new(one()));
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| picker.render(frame)).unwrap();
+        // HIEW hides the console caret in the list.
+        assert!(!terminal.backend().cursor_visible(), "{width}x{height}");
         let buffer = terminal.backend().buffer().clone();
         let text = |y: u16, from: u16, to: u16| -> String {
             (from..to).map(|x| buffer[(x, y)].symbol()).collect()
@@ -1386,6 +1388,7 @@ fn fk_32_alt_f3_lists_devices_in_hiew_window_at_80x25_and_100x35() {
         ] {
             assert!(matches!(press(&mut picker, code), Action::Continue));
             assert!(picker.devices.is_some() && picker.device.is_none());
+            assert_eq!(fs::read(&file).unwrap(), b"Line 00");
         }
         // A device that cannot be opened reports it over the list.
         assert!(matches!(
@@ -1398,6 +1401,7 @@ fn fk_32_alt_f3_lists_devices_in_hiew_window_at_80x25_and_100x35() {
                 .as_deref()
                 .is_some_and(|error| error.starts_with("Cannot open C:."))
         );
+        assert_eq!(fs::read(&file).unwrap(), b"Line 00");
         press(&mut picker, KeyCode::Esc);
         assert!(picker.error.is_none() && picker.devices.is_some());
         // F3 opens the typed path; Esc there returns to the list.
@@ -1408,6 +1412,8 @@ fn fk_32_alt_f3_lists_devices_in_hiew_window_at_80x25_and_100x35() {
                 .as_ref()
                 .is_some_and(device::Prompt::has_caret)
         );
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        assert!(terminal.backend().cursor_visible(), "Open Device caret");
         press(&mut picker, KeyCode::Esc);
         assert!(picker.device.is_none() && picker.devices.is_some());
         press(&mut picker, KeyCode::Esc);

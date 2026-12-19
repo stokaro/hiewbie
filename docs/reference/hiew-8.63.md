@@ -2065,7 +2065,9 @@ offset 0, and F1 opens the HeaderMZ help. F3 Edit opens a 72×17 field list
 from `00000000: Signature` to `0000003C: NewExe offset` with the footer
 `1Help 3Edit 4Undo 5Gl/Loc 9Update`, also on the 1-byte and 16-byte files,
 where the fields past the end read as zero. Enter in the list changes
-nothing, and Escape returns to the window.
+nothing, and Escape returns to the window. The console caret stays hidden in
+the window and in the list at both sizes, as it does in the Alt+F3 Devices
+list of Files.
 
 Hiewbie draws the same window, footer captions and field list. It grays a
 jump whose target lies past the end of the file, as the owner decided for

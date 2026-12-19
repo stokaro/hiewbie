@@ -180,6 +180,13 @@ fn screen_cells(app: &mut Ui<MemorySource>, width: u16, height: u16) -> ratatui:
     term.backend().buffer().clone()
 }
 
+/// Whether a drawn frame shows the terminal caret.
+fn caret_visible(app: &mut Ui<MemorySource>, width: u16, height: u16) -> bool {
+    let mut term = Terminal::new(TestBackend::new(width, height)).unwrap();
+    term.draw(|frame| app.render(frame)).unwrap();
+    term.backend().cursor_visible()
+}
+
 fn ui(bytes: &[u8]) -> Ui<MemorySource> {
     Ui::new(
         Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false),
