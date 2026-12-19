@@ -560,11 +560,27 @@ never past the end of the file: replacing `4C 69` with `41` changed one byte,
 and a six-byte replacement of a four-byte match also overwrote the next two
 bytes. The file length stayed the same. Polling the file from a second
 process showed that HIEW wrote the replacements once, when the run ended; F3
-Undo in Hex edit did not restore them. After a run that showed
-`Aborted by hacker`, the next Esc in the view asked
-`Really quit (Y)es or (N)o ?`, even without a replacement. A second Ctrl+F3
-showed the last replacement in the replacement part. Hiewbie follows the run
-and keeps its review on F9; see [FK-52](../ux-deviations.md#fk-52).
+Undo in Hex edit did not restore them. Hiewbie follows the run and keeps its
+review on F9; see [FK-52](../ux-deviations.md#fk-52).
+
+The next Ctrl+F3 showed the last query and the replacement of the last run,
+in the field the replacement was typed in, also after a run stopped at its
+first question. With `X` typed in ASCII, the window opened with the caret
+after `Line 0` in the ASCII field (column 20, row 9 at 80×25; column 30,
+row 14 at 100×35) and `X` and `58` in the replacement part; Enter put the
+caret after `X`. With `58 59` typed in Hex, both parts opened in Hex, with the
+caret after `30 ` and, after Enter, after `59 `. The first character typed replaced the whole replacement, also after
+Tab. A replacement canceled with Esc before its run was not kept, and F7 did
+not show or clear it. Hiewbie does the same.
+
+After a run stopped with Esc, Esc in the view asked
+`Really quit (Y)es or (N)o ?` only when every window after the abort was
+closed with Esc: `Aborted by hacker` and, after a replacement, `Total
+replaces: N`. With Enter on `Aborted by hacker`, Down or F7 in between, or
+after N at the question, the next Esc quit at once. A run that replaced every
+match, stopped with Enter or reached its last match never asked. The
+replacements were already written then, and the title read `FUO`. Hiewbie
+quits at that Esc (FK-53, approved); see [FK-53](../ux-deviations.md#fk-53).
 
 ### Search progress, mode chooser, and cursor
 

@@ -2156,6 +2156,7 @@ struct Ui<S: ByteSource> {
     search_assembly_history: History<String>,
     pending_search_history: Option<search::SearchHistoryEntry>,
     search_draft: Option<search::SearchDraft>,
+    replace_draft: Option<search::ReplaceDraft>,
     replace_run: Option<Box<replace_run::Run>>,
     /// The Ctrl+F3 run ended with replacements that are not written yet.
     replace_save: bool,
@@ -2304,6 +2305,7 @@ impl<S: ByteSource> Ui<S> {
             search_assembly_history: History::default(),
             pending_search_history: None,
             search_draft: None,
+            replace_draft: None,
             replace_run: None,
             replace_save: false,
             screen_history: History::default(),
