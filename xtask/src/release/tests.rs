@@ -1072,7 +1072,8 @@ fn an_emulated_linux_arm64_minimum_needs_a_hardware_replay_of_its_archive() {
             .join(HARDWARE_REPLAY)
             .join(format!("{triple}.json"))
     };
-    let cases: [(fn(&mut Value), &str); 9] = [
+    type Edit = fn(&mut Value);
+    let cases: [(Edit, &str); 9] = [
         (
             |record| record["class"] = json!("emulated"),
             "has no passing run on ubuntu-22.04-arm as virtual-machine or stronger",
