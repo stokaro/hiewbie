@@ -1,7 +1,8 @@
-use hiewbie_core::{ByteSource, Command, IntegerEditor, IntegerTarget, formats::Endian};
+use hiewbie_core::{ByteSource, Command, IntegerEditor, IntegerTarget};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
+use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
@@ -42,11 +43,6 @@ pub(super) enum Function {
 }
 
 const HELP: Binding<Function> = Binding::help_key(Function::Help);
-const VALUE_KEYS: &[Binding<Function>] = &[
-    HELP,
-    Binding::new(9, "Update", Function::Update)
-        .documented("Apply this value to the pending edit (also Enter or Ctrl-S)"),
-];
 const BITS_KEYS: &[Binding<Function>] = &[
     HELP,
     Binding::new(2, "Not", Function::Toggle).documented("Invert the selected bit and advance"),
@@ -81,13 +77,12 @@ impl IntegerPanel {
         self.kind.is_bits()
     }
 
+    /// HIEW 8.63 leaves every slot blank under its value fields.
     pub(super) fn functions(&self) -> &'static [Binding<Function>] {
-        if !self.has_caret() {
-            &[]
-        } else if self.is_bits() {
+        if self.has_caret() && self.is_bits() {
             BITS_KEYS
         } else {
-            VALUE_KEYS
+            &[]
         }
     }
 
@@ -171,47 +166,27 @@ impl IntegerPanel {
         }
     }
 
+    /// HIEW 8.63's untitled one-line panels: the bits in groups of eight
+    /// with the value in hex after `▌`, or a shaded field of 11 or 22 cells.
     pub(super) fn render(
         &self,
         frame: &mut Frame<'_>,
         area: Rect,
         histories: &[History<String>; 2],
     ) -> Rect {
-        let label = CHOICES
-            .iter()
-            .find(|(kind, _)| *kind == self.kind)
-            .map_or("", |(_, label)| label);
-        let surface = super::render::dialog_surface_layout(
-            frame,
-            area,
-            54,
-            8,
-            Line::from(format!(" {label} ")),
-            PANEL,
-        );
+        let bits = self.target.width.bits();
+        let width = match &self.draft {
+            Draft::Bits { .. } => 54,
+            Draft::Value(_) if bits == 32 => 19,
+            Draft::Value(_) => 30,
+        };
+        let surface =
+            super::render::narrow_dialog_surface(frame, area, width, 5, Line::default(), PANEL);
         let body = surface.content;
-        if body.height < 2 || body.width == 0 {
+        if body.height == 0 || body.width < 3 {
             return surface.close;
         }
-        let order = match self.target.order {
-            Endian::Little => "LE",
-            Endian::Big => "BE",
-        };
-        let bits = self.target.width.bits();
-        let detail = match &self.draft {
-            Draft::Bits { value, .. } => {
-                format!(
-                    "{bits} bits {order}   {:0digits$X}h   Bit {}",
-                    value,
-                    bits - 1 - self.cursor,
-                    digits = self.target.width.bytes() * 2
-                )
-            }
-            Draft::Value(_) => format!("{bits} bits {order}   Hex or decimal with t"),
-        };
-        frame.render_widget(Paragraph::new(detail).style(PANEL), row(body, 0));
-        let field_row = (body.height / 2).max(1);
-        let mut field = row(body, field_row);
+        let mut field = row(body, 0);
         match &self.draft {
             Draft::Bits { value, .. } => {
                 // All widths share a right edge twelve cells past center.
@@ -232,13 +207,18 @@ impl IntegerPanel {
                     field,
                     &text,
                     Some(self.cursor + self.cursor / 8),
-                    ACTIVE_SEARCH_FIELD,
+                    PANEL,
                     false,
+                );
+                let hex = format!(" ▌ {value:0digits$X}", digits = groups * 2);
+                frame.render_widget(
+                    Paragraph::new(hex).style(PANEL),
+                    Rect::new(field.right(), field.y, body.right() - field.right(), 1),
                 );
             }
             Draft::Value(input) => {
-                field.width = body.width.min(if bits == 32 { 11 } else { 22 });
-                field.x += (body.width - field.width) / 2;
+                // One blank cell on each side of the shaded field.
+                let field = field.inner(ratatui::layout::Margin::new(1, 0));
                 super::render::render_edit_field(
                     frame,
                     field,
@@ -249,12 +229,12 @@ impl IntegerPanel {
                 );
             }
         }
-        if let Some(error) = &self.error
-            && body.height > field_row + 1
-        {
+        if let Some(error) = &self.error {
+            let notice = row(area, area.height.saturating_sub(2));
+            frame.render_widget(ratatui::widgets::Clear, notice);
             frame.render_widget(
-                Paragraph::new(error.as_str()).style(PANEL),
-                row(body, field_row + 1),
+                Paragraph::new(error.as_str()).style(super::render::BASE.fg(Color::Yellow)),
+                notice,
             );
         }
         if let Draft::Value(input) = &self.draft
@@ -328,13 +308,9 @@ impl<S: ByteSource> Ui<S> {
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::Continue;
         } else if matches!(function, Some(Function::Help)) {
-            let topic = if input.is_bits() {
-                HelpTopic::BitsEdit
-            } else {
-                HelpTopic::IntegerValue
-            };
+            // Only the bit editor has Help; HIEW's value fields have no keys.
             input.help = Some(
-                Help::new(topic)
+                Help::new(HelpTopic::BitsEdit)
                     .with_function_rows(input.functions().iter().filter_map(Binding::help)),
             );
         } else if matches!(function, Some(Function::Update))

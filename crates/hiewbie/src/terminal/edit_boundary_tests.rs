@@ -1,7 +1,17 @@
 //! Native integer drafts and byte restores on generated H02–H05 inputs.
 use super::*;
 
+/// HIEW 8.63 draws a value in a cyan field (3Fh).
 fn field(view: &mut Ui<MemorySource>, width: u16, text: &str, x: u16, digit: u16) {
+    cells(view, width, text, x, digit, Color::Cyan);
+}
+
+/// HIEW 8.63 draws the bits on the gray panel (70h).
+fn bits(view: &mut Ui<MemorySource>, width: u16, text: &str, x: u16, digit: u16) {
+    cells(view, width, text, x, digit, Color::Gray);
+}
+
+fn cells(view: &mut Ui<MemorySource>, width: u16, text: &str, x: u16, digit: u16, bg: Color) {
     let height = if width == 80 { 25 } else { 35 };
     let x = x + (width - 80) / 2;
     let y = height / 2;
@@ -12,7 +22,7 @@ fn field(view: &mut Ui<MemorySource>, width: u16, text: &str, x: u16, digit: u16
     for (column, ch) in text.chars().enumerate() {
         let cell = &buffer[(x + column as u16, y)];
         assert_eq!(cell.symbol(), ch.to_string());
-        assert_eq!(cell.bg, Color::Cyan);
+        assert_eq!(cell.bg, bg);
     }
     assert!(view.has_input_caret());
 }
@@ -31,7 +41,7 @@ fn bit_keys_follow_the_selected_bit_and_advance_to_the_next_group() {
             key(&mut view, KeyCode::F(slot));
             let original = data[size - 1];
             let verify = |view: &mut Ui<MemorySource>, value: u8, digit| {
-                field(view, width, &format!("{value:08b}{suffix}"), x, digit);
+                bits(view, width, &format!("{value:08b}{suffix}"), x, digit);
                 assert_eq!(bytes(view), data);
                 assert!(!view.editor.document().is_dirty());
                 assert_eq!(view.editor.cursor().get(), 0);
@@ -61,9 +71,9 @@ fn bit_keys_follow_the_selected_bit_and_advance_to_the_next_group() {
             assert_eq!(bytes(&mut view), data);
             key(&mut view, KeyCode::F(slot));
             key(&mut view, KeyCode::End);
-            for (code, last) in [(KeyCode::F(2), "1"), (KeyCode::F(3), "0")] {
+            for (code, last) in [(KeyCode::F(2), "1 ▌"), (KeyCode::F(3), "0 ▌")] {
                 key(&mut view, code);
-                field(&mut view, width, last, 51, 0);
+                bits(&mut view, width, last, 51, 0);
             }
             key(&mut view, KeyCode::Home);
             key(&mut view, KeyCode::F(2));
@@ -146,8 +156,8 @@ fn integer_panels_include_the_pending_digit_and_cancel_without_writing_it() {
         let mut expected = data;
         expected[0] = 0xa0;
         let number = match size {
-            1 => "A0h   Bit 7",
-            2 => "41A0h   Bit 15",
+            1 => "10100000 ▌ A0",
+            2 => "01000001 10100000 ▌ 41A0",
             4 => "434241A0",
             8 => "47464544434241A0",
             _ => unreachable!(),

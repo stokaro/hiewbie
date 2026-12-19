@@ -412,16 +412,18 @@ integer editors are available in Hex edit.
 
 ### FK-22
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex edit, press F4, F5 or F6. HIEW opens a one-line untitled
-bit panel (11,15 50×3). Hiewbie opens a titled panel (9,15 50×6), for example
-Byte bits. The footers match.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk22_bit_panels_use_hiews_one_line_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/fk_integer_tests.rs)). In Hex edit, press F4, F5 or F6. HIEW opens a one-line untitled
+bit panel (11,15 50×3) with the bits on the gray panel, then `▌` and the value
+in hex. Hiewbie opened a titled panel (9,15 50×6), for example Byte bits, with
+a width, byte order and bit number line. The footers match.
 
 ### FK-23
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex edit, press Alt+F3 or Alt+F4. HIEW opens a one-line
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk23_value_fields_use_hiews_one_line_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/fk_integer_tests.rs)). In Hex edit, press Alt+F3 or Alt+F4. HIEW opens a one-line
 untitled value field (11,32 15×3 or 11,27 26×3) with a blank footer. Hiewbie
-opens a titled Dword or Qword value panel (9,15 50×6) with F1 Help and F9
-Update.
+opened a titled Dword or Qword value panel (9,15 50×6) with F1 Help and F9
+Update. The value field no longer has Help or F9; Enter and Ctrl+S still apply
+it, and an invalid value is reported above the function bar.
 
 ### FK-24
 

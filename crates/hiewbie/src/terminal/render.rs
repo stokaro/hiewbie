@@ -1810,6 +1810,27 @@ pub(super) fn list_menu_surface<'a>(
     .content
 }
 
+/// A centered window with a dimmed shadow that keeps HIEW's two-column
+/// margin at any width, such as the 15-column dword field.
+pub(super) fn narrow_dialog_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: impl Into<Line<'a>>,
+    style: Style,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title.into(),
+        style,
+        DialogFrame::Narrow,
+    )
+}
+
 pub(super) fn dialog_surface_with_tinted_shadow<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -2157,6 +2178,8 @@ enum DialogFrame<'a> {
     LowerCenterWithoutClose,
     LowerCenterCyanShadow,
     LowerCenterDimShadow,
+    /// A centered window that keeps the two-column margin when narrow.
+    Narrow,
     BottomTitle,
     FilePrompt,
     WithoutClose,
@@ -2334,6 +2357,7 @@ fn draw_dialog_at<'a>(
                         | DialogFrame::LowerCenterWithoutClose
                         | DialogFrame::LowerCenterCyanShadow
                         | DialogFrame::LowerCenterDimShadow
+                        | DialogFrame::Narrow
                         | DialogFrame::CenteredTable(_)
                         | DialogFrame::TwoTitles(_)
                         | DialogFrame::ByteChart(_)

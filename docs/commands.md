@@ -672,8 +672,10 @@ choices. Closing Help returns to the same selection and pending Hex digit.
 
 Use F4/F5/F6 in Hex edit to open the 8/16/32-bit editor. Alt+F3 and Alt+F4
 open 32/64-bit value entry. Ctrl+T reaches all five editors on terminals that
-intercept the function keys. The panel displays the width and the little-endian
-order used by the native bindings. The shared integer command also accepts
+intercept the function keys. As in HIEW 8.63, each editor is an untitled
+one-line window. A bit editor shows the bits in groups of eight, then `▌` and
+the value in hex. A value field holds 11 or 22 characters. The native bindings
+read and write little-endian values. The shared integer command also accepts
 explicit big-endian order for other clients.
 
 In a bit editor, the highest-numbered bit is at the left. Move with Left/Right
@@ -686,11 +688,14 @@ with the `t` suffix. A minus sign selects the signed range and writes the
 two's-complement bit pattern. The [Windows observation](reference/hiew-8.63.md#bit-and-fixed-width-integer-entry)
 covers high bits, bare hexadecimal, and a negative decimal value.
 
-F9, Enter, or Ctrl+S stages the complete field as one undoable command. Press
-F9 from Hex edit to save the pending transaction. Esc closes the field without
-applying it. F1 opens contextual Help and closing it restores the active
-field and caret. Space on a selected Not, Undo, or Update row runs its
-dialog action. In overwrite, the panel includes any typed high digit. Acceptance
+In a bit editor, F9, Enter, or Ctrl+S stages the complete field as one
+undoable command. A value field has no function keys, as in HIEW; Enter or
+Ctrl+S stages it. Press F9 from Hex edit to save the pending transaction. Esc
+closes the field without applying it. F1 in a bit editor opens contextual Help
+and closing it restores the active field and caret. Space on a selected Not,
+Undo, or Update row runs its dialog action. An invalid value is reported on
+the line above the function bar. In overwrite, the panel includes any typed
+high digit. Acceptance
 moves past the field in the same digit column, even for an unchanged value.
 An unchanged field leaves a separate Insert draft in place. Failed reads,
 invalid values and cancel preserve an incomplete Hex nibble. Explicit
