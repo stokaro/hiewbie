@@ -338,6 +338,27 @@ The underline cells are the cells of the Windows console reports. A second
 Hex edit sample about 2 s after the first showed the same pixels; blinking
 was not measured further. Only 80×25 was recorded.
 
+## Recording the caret in a desktop terminal
+
+[`scripts/caret_tour.py`](../../scripts/caret_tour.py) drives a release build
+through the caret states in the terminal that runs it, for a terminal that
+has no automated record yet. It asks the window for 80×25 and stops at any
+other size. It generates a 4,096-byte file, starts hiewbie with `--mode=hex`
+on a pseudo-terminal and copies the output unchanged, so the terminal under
+test draws the caret from hiewbie's own cursor sequences. It then sends the
+keys for 13 states: Hex view, Hex edit, Decode edit, Search and Goto, each
+edit or dialog also with Help over it and after Escape. It waits at each
+state with the state's name and HIEW's console result in the window title.
+Keys pressed while it waits never reach hiewbie.
+
+At each state the person running it takes a screenshot of the window, watches
+the caret for a few seconds and presses Space. After the last state the
+script leaves through F10, so the last screenshot shows the terminal's own
+cursor. Record for each terminal: the application and system versions, the
+profile's font and cursor settings including blinking, and for each state the
+caret shape, its cell, whether it is visible and whether it blinks. Keep the
+facts here and do not keep the screenshots.
+
 ## Not covered
 
 - The CI replays use no physical keyboard. System Events and `SendInput` put keys
