@@ -157,10 +157,10 @@ retains the warning, and headless HEM output includes it in `notes`.
 - `raw_decoder` accepts `auto`, `x86-16`, `x86-32`, `x86-64`, `arm`,
   `thumb`, or `aarch64`.
 - `arm_code_detection` is a boolean, on in `hiew-8.63` and off elsewhere. It
-  reproduces HIEW 8.63's `ArmCodeDetection` for unrecognized files: at least
-  half of the first sixteen 32-bit words carry the AL condition, and the file
-  holds at least 96 bytes. This rule is fitted to measured HIEW captures;
-  [RAW-01](ux-deviations.md#raw-01) lists the cases where HIEW still differs.
+  reproduces HIEW 8.63's `ArmCodeDetection` for unrecognized files: the file
+  holds more than 64 bytes, at least half of the first sixteen 32-bit words
+  carry the AL condition, and one of the first 1024 bytes is below 8.
+  [RAW-01](ux-deviations.md#raw-01) records the HIEW captures behind it.
 - Text `encoding` accepts every canonical ID and explicit alias from the
   [native catalog](encoding-support.md), including UTF-32 and all documented
   legacy families. The existing values `auto`, `cp437`, `cp866`, `utf-8`,
