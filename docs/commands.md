@@ -2275,10 +2275,13 @@ characteristics, and Enter does nothing. F3 Edit and the directory pages
 
 When the section table of a PE, as its header declares it, ends past
 `SizeOfHeaders`, opening the file first shows HIEW's alert `Sections count
-strange` over a blank screen ([HDR-08](ux-deviations.md#hdr-08)). HIEW reads
-a header byte past the end of the file as zero for this check, and so does
-hiewbie. Any key closes the alert and does nothing else. The status row then
-gives the strict parser's message when it refused the header.
+strange` over a blank screen, with only the file name on the title row
+([HDR-08](ux-deviations.md#hdr-08)). HIEW reads a header byte past the end of
+the file as zero for this check, and so does hiewbie. Any key closes the
+alert and does nothing else. The status row then gives the strict parser's
+message when it refused the header. Alt+F4 ReLoad shows the alert again over
+the view, which keeps its title row and scroll column; Ctrl+F4 ReRead does
+not.
 
 A file that starts with `\x7FELF` but whose ELF header fails its checks keeps
 the ELF window in the same way. F4 PrgTbl and F6 SecTbl list every header

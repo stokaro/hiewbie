@@ -552,8 +552,7 @@ impl<S: ByteSource> Ui<S> {
             };
             frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
         } else {
-            const STATUS_WIDTH: u16 = 58;
-            let start = area.right() - STATUS_WIDTH;
+            let start = area.right() - TITLE_STATUS_WIDTH;
             let version = concat!("hiewbie ", env!("CARGO_PKG_VERSION"));
             let cpu_label;
             let caption = if let Some(device) = self.device_label {
@@ -583,23 +582,11 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(Paragraph::new("").style(render::PANEL), area);
             frame.render_widget(
                 Paragraph::new(status).style(render::PANEL),
-                Rect::new(start, area.y, STATUS_WIDTH, 1),
+                Rect::new(start, area.y, TITLE_STATUS_WIDTH, 1),
             );
             let label_width = start - area.x - 5;
-            // HIEW 8.63 keeps two blank cells before the status. A name that
-            // does not fit is cut one cell shorter and ends with a mark.
-            let room = usize::from(label_width).saturating_sub(2);
-            let fitted;
-            let label = if Span::raw(self.label.as_str()).width() <= room {
-                self.label.as_str()
-            } else if Span::raw(self.short_label.as_str()).width() <= room {
-                &self.short_label
-            } else {
-                fitted = cut_label(&self.short_label, room.saturating_sub(1));
-                &fitted
-            };
             frame.render_widget(
-                Paragraph::new(label).style(render::PANEL),
+                Paragraph::new(self.fitted_title_label(label_width)).style(render::PANEL),
                 Rect::new(area.x + 5, area.y, label_width, 1),
             );
             // HIEW 8.63 uses the cell before the arrow for `R` on red while
@@ -1013,7 +1000,30 @@ impl<S: ByteSource> Ui<S> {
         frame.render_widget(Paragraph::new(lines).style(SCROLLBAR), area);
         self.mouse_map.record_scrollbar();
     }
+
+    /// The cells of the title row that hold the file name, from column 5 to
+    /// the status fields.
+    pub(super) fn title_label_width(&self, area: Rect) -> u16 {
+        area.width.saturating_sub(TITLE_STATUS_WIDTH + 5)
+    }
+
+    /// The file name as the title row shows it in `label_width` cells. HIEW
+    /// 8.63 keeps two blank cells before the status. A name that does not
+    /// fit is cut one cell shorter and ends with a mark.
+    pub(super) fn fitted_title_label(&self, label_width: u16) -> String {
+        let room = usize::from(label_width).saturating_sub(2);
+        if Span::raw(self.label.as_str()).width() <= room {
+            self.label.clone()
+        } else if Span::raw(self.short_label.as_str()).width() <= room {
+            self.short_label.clone()
+        } else {
+            cut_label(&self.short_label, room.saturating_sub(1))
+        }
+    }
 }
+
+/// The status fields at the right end of a title row of 63 cells or more.
+const TITLE_STATUS_WIDTH: u16 = 58;
 
 pub(super) use hiewbie_core::codepage::pc_glyph;
 

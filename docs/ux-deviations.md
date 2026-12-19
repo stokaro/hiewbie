@@ -2123,17 +2123,26 @@ whose optional header magic is 10Bh or 20Bh, a nonzero
 this check, so the cut file shows the alert. Hiewbie raises the alert on
 the same files: for this check only it also reads a missing byte as zero,
 and no window shows that zero. It draws the alert in HIEW's cells over a
-blank screen and a key bar without labels; the title row keeps hiewbie's
-fields, where HIEW shows only the file name before its first screen. Any
+blank screen and a key bar without labels, and the title row holds only
+the file name from column 5, as HIEW's does before its first screen. Any
 key closes it and does nothing else; the strict parser's message then
 stays on the status row, unless a save recovery record needs that row. The
 alert reads only those header bytes, and it also shows for a PE that
-strict parsing accepts. The regressions are
-[`hiews_section_count_alert_compares_the_table_with_size_of_headers`](../crates/hiewbie-core/src/formats/tests.rs)
+strict parsing accepts.
+
+The owner asked on 2026-12-19 to follow HIEW for the title row and for
+ReRead and ReLoad. HIEW shows no alert after Ctrl+F4 ReRead of such a
+file. After Alt+F4 ReLoad it shows the alert again over the view: the
+title row and the scroll column stay, the rest of the view is cleared in
+its colors, and the key bar shows only the digits. Hiewbie does the same.
+Opening another such file from Files or History shows the alert as on
+open; HIEW was not measured there. The regressions are
+[`hiews_section_count_alert_compares_the_table_with_size_of_headers`](../crates/hiewbie-core/src/formats/tests.rs),
+[`opening_a_pe_whose_section_table_ends_past_size_of_headers_shows_hiews_alert`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs)
 and
-[`opening_a_pe_whose_section_table_ends_past_size_of_headers_shows_hiews_alert`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs).
-The other alerts that HIEW shows on opening a damaged header have no
-hiewbie counterpart yet and wait for the owner's decision.
+[`reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs).
+The other alerts that HIEW shows on opening a damaged header follow the
+same decision in [#1059](https://github.com/stokaro/hiewbie/issues/1059).
 
 ## x86 Decode against the Intel SDM
 

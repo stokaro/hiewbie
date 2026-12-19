@@ -1850,8 +1850,11 @@ impl Ui<FileSource> {
         } else if let Some(message) = self.replacement_notice {
             self.notice(message);
         }
-        if let Some(alert) = self.editor.open_alert() {
-            self.dialog = Some(Dialog::OpenAlert(alert));
+        if let Some(message) = self.editor.open_alert() {
+            self.dialog = Some(Dialog::OpenAlert {
+                message,
+                reload: false,
+            });
         }
     }
 }
@@ -2070,8 +2073,12 @@ enum Dialog {
     SearchNotice(&'static str),
     /// `Macro N: not loaded` after Ctrl+N on an empty slot (MAC-06).
     MacroNotLoaded(usize),
-    /// HIEW's alert on opening a file, before its first screen (HDR-08).
-    OpenAlert(&'static str),
+    /// HIEW's alert on opening a file, before its first screen, or over the
+    /// cleared view after Alt+F4 ReLoad (HDR-08).
+    OpenAlert {
+        message: &'static str,
+        reload: bool,
+    },
     StateFile(Box<state_prompt::StatePrompt>),
     /// A window of the Ctrl+F3 run (FK-52).
     ReplaceRun(replace_run::Prompt),
@@ -4222,7 +4229,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::ReplaceRun(prompt) => self.replace_run_key(prompt, key),
-            Dialog::OpenAlert(_) => {
+            Dialog::OpenAlert { .. } => {
                 self.close_open_alert();
                 UiAction::Continue
             }

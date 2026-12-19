@@ -2112,9 +2112,18 @@ shows, and cut after its low word (0200h) it does not. Measured:
 The alert is 44×3 at column 18 and row 11 at 80×25 (28 and 16 at 100×35)
 in yellow on red, inside a 48×5 red surface with `[x]` above its right
 corner. Behind it the screen is blank: the title row holds only the file
-name and the key bar only the digits. Escape, Enter, `a`, Space and F8 each
-close it and do nothing else; the next F8 opens the PE window, which shows
-no second alert.
+name, from column 5 in black on gray across the row, and the key bar only
+the digits. Escape, Enter, `a`, Space and F8 each close it and do nothing
+else; the next F8 opens the PE window, which shows no second alert.
+
+Further captures at 80×25 and 100×35 opened the cut file and a copy of the
+fixture with `SizeOfHeaders` 100h, closed the alert and pressed Ctrl+F4 or
+Alt+F4. Ctrl+F4 ReRead shows no alert, also in Decode and when pressed
+three times. Alt+F4 ReLoad shows the alert again in the same cells. Behind
+it the title row keeps its fields and the scroll column stays as it was;
+the rest of the view is cleared in the view's colors (cyan on blue), and
+the key bar shows only the digits although Alt is still held. Escape
+closes it and the view returns. A valid PE shows no alert on either key.
 
 The same captures found other alerts before the first screen, which this
 section only records: `Unknow header magic: 0000` for a PE cut inside the
@@ -2130,11 +2139,12 @@ commands or cut at 40h, and TE files with 255 sections or cut inside the
 section table open without an alert.
 
 Hiewbie shows `Sections count strange` under the same condition, in the same
-cells over a blank screen, and closes it on any key
-([HDR-08](../ux-deviations.md#hdr-08), approved). Its title row keeps the
-usual fields. It then shows the strict parser's message about a header it
+cells over a blank screen with only the file name on the title row, and
+closes it on any key ([HDR-08](../ux-deviations.md#hdr-08), approved). It
+shows the alert again after ReLoad over the cleared view and not after
+ReRead. It then shows the strict parser's message about a header it
 refused on the status row, where HIEW shows nothing. It shows none of the
-other alerts.
+other alerts yet ([#1059](https://github.com/stokaro/hiewbie/issues/1059)).
 
 ### x86 reference search
 

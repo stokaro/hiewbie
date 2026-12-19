@@ -1046,16 +1046,44 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::MacroNotLoaded(slot)) => {
                 super::macros::render_not_loaded(frame, area, *slot);
             }
-            Some(Dialog::OpenAlert(message)) => {
-                // HIEW shows the alert before it draws the file (HDR-08).
-                let body = Rect::new(
-                    area.x,
-                    area.y.saturating_add(1),
-                    area.width,
-                    area.height.saturating_sub(2),
-                );
-                frame.render_widget(Clear, body);
-                frame.render_widget(Block::default().style(BLANK), body);
+            Some(Dialog::OpenAlert { message, reload }) => {
+                let message = *message;
+                if *reload {
+                    // After ReLoad HIEW keeps the title row and the scroll
+                    // column and clears the view in its colors (HDR-08).
+                    let body = Rect::new(
+                        area.x.saturating_add(1),
+                        area.y.saturating_add(1),
+                        area.width.saturating_sub(1),
+                        area.height.saturating_sub(2),
+                    );
+                    frame.render_widget(Clear, body);
+                    frame.render_widget(Block::default().style(BYTE_BODY), body);
+                } else {
+                    // On open HIEW shows the alert before it draws the file:
+                    // the title row holds only the file name (HDR-08).
+                    let body = Rect::new(
+                        area.x,
+                        area.y.saturating_add(1),
+                        area.width,
+                        area.height.saturating_sub(2),
+                    );
+                    frame.render_widget(Clear, body);
+                    frame.render_widget(Block::default().style(BLANK), body);
+                    let title = Rect::new(area.x, area.y, area.width, 1.min(area.height));
+                    frame.render_widget(Clear, title);
+                    frame.render_widget(Paragraph::new("").style(PANEL), title);
+                    let label_width = self.title_label_width(area);
+                    frame.render_widget(
+                        Paragraph::new(self.fitted_title_label(label_width)).style(PANEL),
+                        Rect::new(
+                            area.x.saturating_add(5),
+                            area.y,
+                            label_width.min(area.width.saturating_sub(5)),
+                            1.min(area.height),
+                        ),
+                    );
+                }
                 render_compact_alert(frame, area, message);
             }
             Some(Dialog::StateFile(prompt)) => {
@@ -1619,7 +1647,7 @@ impl<S: ByteSource> Ui<S> {
             match self.dialog.as_ref() {
                 Some(
                     Dialog::SearchNotice(_)
-                    | Dialog::OpenAlert(_)
+                    | Dialog::OpenAlert { .. }
                     | Dialog::ReferenceMiss
                     | Dialog::MacroNotLoaded(_),
                 ) => Some([""; 10]),
