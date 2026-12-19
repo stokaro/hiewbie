@@ -7,7 +7,7 @@ pub(crate) const SHN_LORESERVE: u16 = 0xff00;
 pub(crate) const SHN_XINDEX: u16 = 0xffff;
 const PN_XNUM: u16 = 0xffff;
 // This bounds decoded geometry even when offsets refer to a sparse file.
-const MAX_ELF_TABLE_ENTRIES: usize = 131_072;
+pub(super) const MAX_ELF_TABLE_ENTRIES: usize = 131_072;
 
 #[derive(Clone, Copy)]
 pub(super) struct Number {

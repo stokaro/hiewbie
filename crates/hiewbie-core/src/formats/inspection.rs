@@ -181,16 +181,24 @@ impl HeaderInspection {
         bytes: &[Option<u8>],
         layout: &[(&str, u64, usize)],
     ) {
+        self.add_in(prefix, at, bytes, layout, Endian::Little);
+    }
+
+    /// [`Self::add`] for fields in `endian` byte order.
+    pub(super) fn add_in(
+        &mut self,
+        prefix: &str,
+        at: u64,
+        bytes: &[Option<u8>],
+        layout: &[(&str, u64, usize)],
+        endian: Endian,
+    ) {
         for &(label, offset, len) in layout {
             let start = offset as usize;
             let field = bytes
                 .get(start..start + len)
                 .map_or_else(|| vec![None; len], <[Option<u8>]>::to_vec);
-            let endian = if label == "Name" {
-                Endian::Big
-            } else {
-                Endian::Little
-            };
+            let endian = if label == "Name" { Endian::Big } else { endian };
             self.push(InspectedField::new(
                 format!("{prefix}{label}"),
                 at + offset,

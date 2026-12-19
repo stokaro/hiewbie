@@ -27,6 +27,8 @@ mod annotation_views;
 mod decode_navigation;
 #[path = "elf_header_tests.rs"]
 mod elf_header;
+#[path = "elf_inspection_tests.rs"]
+mod elf_inspection;
 #[path = "function_key_availability_tests.rs"]
 mod function_key_availability;
 #[path = "header_reference_tests.rs"]
