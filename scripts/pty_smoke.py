@@ -6206,6 +6206,14 @@ def macro_recording(binary: Path, directory: Path) -> None:
     # Remove the Goto so only the recorded initial offset can
     # override --offset and choose the byte written below.
     startup.write_text(json.dumps({**script, "commands": [script["commands"][0], script["commands"][2]]}))
+    # --replay-offset replaces the recorded offset of a headless replay
+    # (MAC-05); the input stays unchanged.
+    result = subprocess.run(
+        [binary, "--replay-commands", startup, identical, "--replay-offset", "2"],
+        capture_output=True, check=True, timeout=10,
+    )
+    if json.loads(result.stdout)["bytes"] != list(b"AB\xfeD") or identical.read_bytes() != original:
+        raise SmokeFailure("--replay-offset did not move the headless replay")
     with PtySession(
         binary, identical, "startup macro",
         editor_options=("--offset", "3", "--macro", startup.name),
@@ -6217,6 +6225,21 @@ def macro_recording(binary: Path, directory: Path) -> None:
         session.send(F10, "Exit from view", expect_exit=True)
         session.finish()
         session.expect_file(b"\xfeBCD")
+
+    # --replay-offset also replaces the recorded offset of --macro.
+    moved = directory / "startup-moved.bin"
+    moved.write_bytes(original)
+    with PtySession(
+        binary, moved, "startup macro at a given offset",
+        editor_options=("--macro", startup.name, "--replay-offset", "1"),
+    ) as session:
+        if b"2 commands" not in session.output:
+            session.fail("the moved startup macro did not run")
+        session.expect_file(original)
+        session.send(F9, "Save the moved startup macro edit", commit_path=moved)
+        session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
+        session.expect_file(b"A\xfeCD")
 
     failed = directory / "startup-fail.bin"
     failed.write_bytes(original)
@@ -8141,7 +8164,7 @@ def extension_commands(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime_ns)
         # HIEW asks about a changed macro slot before it leaves.
         session.send(ESC, "Exit from view")
-        session.expect_current_frame(b"Store the changes to macro 0?", "leaving did not ask about the recording")
+        session.expect_current_frame(b'Save macro #0 "" changes', "leaving did not ask about the recording")
         session.send(b"n", "Leave without storing the recording", expect_exit=True)
         session.finish()
 

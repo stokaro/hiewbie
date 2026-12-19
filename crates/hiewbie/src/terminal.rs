@@ -241,7 +241,7 @@ pub(crate) fn run(
     additional_paths: Vec<PathBuf>,
     settings: crate::settings::Settings,
     text_tables: crate::hiew_xlt::TextTables,
-    startup_macro: Option<hiewbie_core::CommandScript>,
+    startup_macro: Option<StartupMacro>,
 ) -> io::Result<()> {
     lifecycle::finish(run_session(
         start,
@@ -255,6 +255,12 @@ pub(crate) fn run(
             poll: TerminalGuard::poll_input,
         },
     ))
+}
+
+/// A recording given with `--macro` and where it starts.
+pub(crate) struct StartupMacro {
+    pub(crate) script: hiewbie_core::CommandScript,
+    pub(crate) start: hiewbie_core::PlaybackStart,
 }
 
 const RECOVERY_EDIT_NOTICE: &str = "Review the save with hiewbie --recovery FILE, then reopen.";
@@ -291,7 +297,7 @@ fn run_session(
     additional_paths: Vec<PathBuf>,
     settings: crate::settings::Settings,
     text_tables: crate::hiew_xlt::TextTables,
-    startup_macro: Option<hiewbie_core::CommandScript>,
+    startup_macro: Option<StartupMacro>,
     transport: SessionIo<
         impl Write,
         impl FnMut(&mut TerminalGuard, Duration) -> io::Result<Option<InputEvent>>,
@@ -410,8 +416,8 @@ fn run_session(
     if !startup_notices.is_empty() {
         ui.notice(escaped_text(&startup_notices.join(" | ")));
     }
-    if startup_macro.is_some() {
-        ui.start_macro_replay(startup_macro)
+    if let Some(startup) = startup_macro {
+        ui.start_macro_replay(Some(startup.script), startup.start)
             .map_err(|error| io::Error::other(format!("startup macro: {error}")))?;
     }
     let mut export: Option<BlockExport> = None;
@@ -2059,6 +2065,8 @@ enum Dialog {
     Patches(Box<patches::PatchBrowser>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
+    /// `Macro N: not loaded` after Ctrl+N on an empty slot (MAC-06).
+    MacroNotLoaded(usize),
     StateFile(Box<state_prompt::StatePrompt>),
     /// A window of the Ctrl+F3 run (FK-52).
     ReplaceRun(replace_run::Prompt),
@@ -3223,10 +3231,11 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if let Some(slot) = macros::slot_key(key, self.control_digits_differ) {
-            // HIEW 8.63 does nothing for an empty slot.
-            if self.macros.get(slot).is_loaded()
-                && let Err(error) = self.play_slot(slot)
-            {
+            // HIEW 8.63 reports an empty slot in a window that the next key
+            // closes (MAC-06).
+            if !self.macros.get(slot).is_loaded() {
+                self.dialog = Some(Dialog::MacroNotLoaded(slot));
+            } else if let Err(error) = self.play_slot(slot) {
                 self.notice(error);
             }
             return UiAction::Continue;
@@ -4190,7 +4199,9 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,
-            Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => UiAction::Continue,
+            Dialog::SearchMiss(_) | Dialog::OtherMiss(_) | Dialog::MacroNotLoaded(_) => {
+                UiAction::Continue
+            }
             Dialog::ReplaceRun(prompt) => self.replace_run_key(prompt, key),
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
             Dialog::StateFile(mut prompt) => match prompt.key(key) {

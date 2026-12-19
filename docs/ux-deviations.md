@@ -2444,7 +2444,8 @@ dialog. See `checksum_adjust` in the
 
 These entries compare the Ctrl+Minus list of nine slots, which follows HIEW
 8.63 for FK-48, with the reference at 80×25 in the #920 captures. The owner
-decided each entry on 2026-12-18 after seeing the paired views. The cell and
+decided MAC-01 to MAC-04 on 2026-12-18 and MAC-05 to MAC-08, from the #920
+replay measurements, on 2026-12-19, after seeing the paired views. The cell and
 state tests are in
 [`macros_tests.rs`](../crates/hiewbie/src/terminal/macros_tests.rs).
 
@@ -2489,3 +2490,47 @@ arguments rather than keys (KEY-008 in the
 [compatibility contract](compatibility.md#2-compatibility-contract)). The
 regression is
 [`macro_list_keeps_hiewbies_steps_names_and_command_counts`](../crates/hiewbie/src/terminal/macros_tests.rs).
+
+### MAC-05
+
+**Approved by the owner on 2026-12-19** with a command-line extension.
+Record Right into slot 0 at offset 0, move to 21h and play the slot with
+Enter in the list or Ctrl+0. HIEW 8.63 replays the key at the cursor and moves
+to 22h. Hiewbie first restored the mode and offset the recording started
+from, which a portable recording carries, and moved to 1, so each replay
+landed on the same place. Interactive playback now starts at the cursor in
+the current mode and context, without the recorded setup or the file check
+([`a_slot_plays_at_the_cursor_in_the_current_mode_like_hiew`](../crates/hiewbie/src/terminal/macros_tests.rs)).
+`--macro` and `--replay-commands` keep the recorded start by default, and the
+hiewbie options `--replay-offset` and `--replay-mode` replace the recorded
+offset and mode for reusable automation
+([`a_startup_macro_starts_where_it_was_recorded_unless_told_otherwise`](../crates/hiewbie/src/terminal/macros_tests.rs),
+[`a_playback_starts_where_its_policy_says_and_keeps_the_recording`](../crates/hiewbie-core/src/command/script.rs)).
+The recording format does not depend on where a playback starts.
+
+### MAC-06
+
+**Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
+([`ctrl_digit_on_an_empty_slot_shows_hiews_not_loaded_window`](../crates/hiewbie/src/terminal/macros_tests.rs)).
+With slot 1 empty, press Ctrl+1 in the editor. HIEW 8.63 shows
+`Macro 1: not loaded` in a 44×3 message (11,18 at 80×25) over a blank footer;
+the next key closes it and does nothing else. Hiewbie did nothing. Ctrl+9
+does nothing in either, as there is no slot 9.
+
+### MAC-07
+
+**Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
+([`macro_questions_and_errors_use_hiews_red_windows`](../crates/hiewbie/src/terminal/macros_tests.rs)).
+In the list, select the empty slot 1 and press Enter. Both show a 44×3
+message in the same place; HIEW 8.63 says `Macro 1: not loaded` and hiewbie
+said `Macro 1 is empty`.
+
+### MAC-08
+
+**Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
+([`leaving_asks_to_store_each_changed_slot`](../crates/hiewbie/src/terminal/macros_tests.rs)).
+Record into slot 0 and press Esc in the view without storing it. Both ask in
+a 44×3 window with `(Y)es or (N)o ?` on the lower frame; HIEW 8.63 asks
+`Save macro #0 "" changes`, with the slot name in quotes, and hiewbie asked
+`Store the changes to macro 0?`. The Unload question in the list keeps
+hiewbie's text; HIEW's was not measured.

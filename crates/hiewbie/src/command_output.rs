@@ -6,8 +6,8 @@ use std::path::Path;
 use hiewbie::file::FileSource;
 use hiewbie_core::{
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandInfo, CommandScript, Document, Editor,
-    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, ReferenceList, ReferenceListProgress,
-    ScriptPlayback, ScriptStep,
+    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, PlaybackStart, ReferenceList,
+    ReferenceListProgress, ScriptPlayback, ScriptStep,
 };
 use serde::Serialize;
 
@@ -190,14 +190,18 @@ pub(super) fn read_script(path: &Path) -> Result<CommandScript, String> {
 pub(super) fn replay(
     script_path: &Path,
     source_path: &Path,
+    start: PlaybackStart,
     output: &mut impl Write,
 ) -> Result<(), String> {
-    replay_editor(script_path, source_path, output).map(drop)
+    replay_editor(script_path, source_path, start, output).map(drop)
 }
 
+/// Replay a script from its recorded start, or from the mode and offset
+/// that `start` gives instead.
 pub(super) fn replay_editor(
     script_path: &Path,
     source_path: &Path,
+    start: PlaybackStart,
     output: &mut impl Write,
 ) -> Result<Editor<FileSource>, String> {
     let script = read_script(script_path)?;
@@ -206,13 +210,13 @@ pub(super) fn replay_editor(
     let source = FileSource::open(source_path)
         .map_err(|error| format!("cannot open input document: {error}"))?;
     let mut editor = Editor::new(Document::new(source), script.read_only);
-    if let Some(initial) = &script.initial {
+    if script.initial.is_some() {
         editor = editor.with_hiew_x86_decode();
-        for command in initial.validate(&mut editor)? {
-            editor
-                .dispatch(command)
-                .map_err(|error| error.to_string())?;
-        }
+    }
+    for command in script.start_commands(&mut editor, start)? {
+        editor
+            .dispatch(command)
+            .map_err(|error| error.to_string())?;
     }
     let mut playback = ScriptPlayback::new(commands);
     loop {

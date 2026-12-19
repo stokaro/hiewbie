@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     ByteSource, COMMAND_SCHEMA_VERSION, Command, CommandExecution, CommandRequest, Editor,
-    FileOffset, command_info,
+    FileOffset, ViewMode, command_info,
 };
 
 pub const MAX_SCRIPT_BYTES: usize = 512 * 1024;
@@ -50,6 +50,30 @@ pub struct PlaybackOptions {
     /// Stop when a search in the recording finds nothing.
     #[serde(default, skip_serializing_if = "is_false")]
     pub stop_on_search_miss: bool,
+}
+
+/// Where a playback starts. The recording keeps its initial state for every
+/// start, so the same file plays in both ways (MAC-05).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PlaybackStart {
+    /// The recorded context, mode and offset after the file check, as a
+    /// recording given on the command line or to headless replay plays. A
+    /// given mode or file offset replaces the recorded one.
+    Recorded {
+        mode: Option<ViewMode>,
+        offset: Option<FileOffset>,
+    },
+    /// The current context, mode and cursor, as HIEW 8.63 plays a macro slot.
+    Current,
+}
+
+impl Default for PlaybackStart {
+    fn default() -> Self {
+        Self::Recorded {
+            mode: None,
+            offset: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -152,13 +176,7 @@ impl InitialState {
         let Command::SetMode(mode) = self.mode.resolve().map_err(|error| error.to_string())? else {
             return Err("The recording needs an initial view mode".into());
         };
-        if editor.is_editing()
-            || editor.document().is_dirty()
-            || editor.block_selection().is_some()
-            || editor.is_inserting()
-        {
-            return Err("Finish the current edit before replaying the recording".into());
-        }
+        check_idle(editor)?;
         if length != editor.document().len()
             || offset >= length.max(1)
             || self.fingerprint != fingerprint(editor, length, offset)?
@@ -212,6 +230,18 @@ impl InitialState {
     }
 }
 
+/// A recording starts from view mode with nothing pending.
+fn check_idle<S: ByteSource>(editor: &Editor<S>) -> Result<(), String> {
+    if editor.is_editing()
+        || editor.document().is_dirty()
+        || editor.block_selection().is_some()
+        || editor.is_inserting()
+    {
+        return Err("Finish the current edit before replaying the recording".into());
+    }
+    Ok(())
+}
+
 fn fingerprint<S: ByteSource>(
     editor: &mut Editor<S>,
     length: u64,
@@ -237,6 +267,43 @@ fn fingerprint<S: ByteSource>(
 
 impl CommandScript {
     pub const MAX_NAME_BYTES: usize = 128;
+
+    /// Check the target and return the commands that put the editor where
+    /// a playback from `start` begins. No command is applied by this method.
+    pub fn start_commands<S: ByteSource>(
+        &self,
+        editor: &mut Editor<S>,
+        start: PlaybackStart,
+    ) -> Result<Vec<Command>, String> {
+        let PlaybackStart::Recorded { mode, offset } = start else {
+            if self.initial.is_some() {
+                check_idle(editor)?;
+            }
+            return Ok(Vec::new());
+        };
+        if let Some(offset) = offset
+            && offset.get() >= editor.document().len().max(1)
+        {
+            return Err("The replay offset is outside the file".into());
+        }
+        let Some(initial) = &self.initial else {
+            return Ok(mode
+                .map(Command::SetMode)
+                .into_iter()
+                .chain(offset.map(Command::Goto))
+                .collect());
+        };
+        let mut commands = initial.validate(editor)?;
+        // `validate` ends with the recorded mode and offset.
+        for command in commands.iter_mut().rev().take(2) {
+            match command {
+                Command::SetMode(recorded) => *recorded = mode.unwrap_or(*recorded),
+                Command::Goto(recorded) => *recorded = offset.unwrap_or(*recorded),
+                _ => {}
+            }
+        }
+        Ok(commands)
+    }
 
     #[must_use]
     pub fn name(&self) -> Option<&str> {
@@ -580,6 +647,109 @@ mod tests {
         assert_eq!(
             replay.document().generation(),
             writer.document().generation()
+        );
+    }
+
+    #[test]
+    fn a_playback_starts_where_its_policy_says_and_keeps_the_recording() {
+        // MAC-05: a slot plays at the cursor, and a command-line replay keeps
+        // the recorded start unless it is given a mode or an offset.
+        let mut writer = editor(b"abcdefgh");
+        writer.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        writer
+            .dispatch(Command::GotoFileTarget(FileOffset::new(2)))
+            .unwrap();
+        writer.begin_recording().unwrap();
+        writer
+            .dispatch(Command::GotoFileTarget(FileOffset::new(3)))
+            .unwrap();
+        let script = writer.finish_recording().unwrap();
+        let encoded = serde_json::to_vec(&script).unwrap();
+
+        let mut target = editor(b"abcdefgh");
+        let current = script
+            .start_commands(&mut target, PlaybackStart::Current)
+            .unwrap();
+        assert!(current.is_empty());
+        let recorded = script
+            .start_commands(&mut target, PlaybackStart::default())
+            .unwrap();
+        let setup = recorded.len() - 2;
+        assert_eq!(
+            recorded[setup..],
+            [
+                Command::SetMode(ViewMode::Hex),
+                Command::Goto(FileOffset::new(2))
+            ]
+        );
+        let given = script
+            .start_commands(
+                &mut target,
+                PlaybackStart::Recorded {
+                    mode: Some(ViewMode::Text),
+                    offset: Some(FileOffset::new(5)),
+                },
+            )
+            .unwrap();
+        assert_eq!(given[..setup], recorded[..setup]);
+        assert_eq!(
+            given[setup..],
+            [
+                Command::SetMode(ViewMode::Text),
+                Command::Goto(FileOffset::new(5))
+            ]
+        );
+        let outside = PlaybackStart::Recorded {
+            mode: None,
+            offset: Some(FileOffset::new(8)),
+        };
+        assert!(script.start_commands(&mut target, outside).is_err());
+        assert_eq!(target.cursor(), FileOffset::new(0));
+
+        // A given start still checks the file; the cursor start does not.
+        let mut other = editor(b"abcdefgX");
+        let moved = PlaybackStart::Recorded {
+            mode: None,
+            offset: Some(FileOffset::new(1)),
+        };
+        assert!(script.start_commands(&mut other, moved).is_err());
+        assert!(
+            script
+                .start_commands(&mut other, PlaybackStart::Current)
+                .unwrap()
+                .is_empty()
+        );
+        // Pending edits block every start of a recording.
+        other.dispatch(Command::BeginEdit).unwrap();
+        other.dispatch(Command::WriteByte(0x20)).unwrap();
+        assert!(
+            script
+                .start_commands(&mut other, PlaybackStart::Current)
+                .is_err()
+        );
+        // The recording is the same whatever the start.
+        assert_eq!(serde_json::to_vec(&script).unwrap(), encoded);
+
+        // A script without a recorded start takes a given mode and offset.
+        let bare = CommandScript::decode(br#"{"schema_version":1,"commands":[]}"#).unwrap();
+        assert_eq!(
+            bare.start_commands(
+                &mut target,
+                PlaybackStart::Recorded {
+                    mode: Some(ViewMode::Code),
+                    offset: Some(FileOffset::new(1)),
+                },
+            )
+            .unwrap(),
+            [
+                Command::SetMode(ViewMode::Code),
+                Command::Goto(FileOffset::new(1))
+            ]
+        );
+        assert!(
+            bare.start_commands(&mut target, PlaybackStart::default())
+                .unwrap()
+                .is_empty()
         );
     }
 

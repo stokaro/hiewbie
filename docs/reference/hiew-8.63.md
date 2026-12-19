@@ -4056,6 +4056,23 @@ Launching HIEW with `/MACRO0=` pointing to the saved Right-then-Down file
 selected Hex offset `11` before any injected input. The same fixture and
 configuration without that option opened at offset zero.
 
+The slot list was measured again on 2026-12-19 in a Windows Server 2022
+ConPTY at 80×25 against hiewbie built from `5bf9f907`, with the 32-line
+fixture of the function-key sweep. The probe names digit keys `Digit0` to
+`Digit9`, so `Ctrl+Digit1` is a chord. A recording of Right copied with F2
+into slots 1 to 8 moved one byte on each of Ctrl+1 to Ctrl+8 and Ctrl+0,
+from the current cursor; Ctrl+9 did nothing. Enter on slot 0 at 21h moved to
+22h ([MAC-05](../ux-deviations.md#mac-05)). Ctrl+1 on an empty slot showed
+`Macro 1: not loaded` in a 44×3 window at 11,18 over a blank footer, which
+the next key closed without acting on it
+([MAC-06](../ux-deviations.md#mac-06)); Enter on the empty slot in the list
+showed the same text ([MAC-07](../ux-deviations.md#mac-07)). F2 From 0
+copied the keys, flags and the 400 ms delay. Esc in the view with a changed
+slot asked `Save macro #0 "" changes` ([MAC-08](../ux-deviations.md#mac-08)).
+The raw ConPTY host has no win32-input-mode, so it delivers Ctrl+digits to
+hiewbie as control characters, and Ctrl+3 arrives as Esc there; the hiewbie
+side of these keys rests on its regressions.
+
 ### H24 screen export
 
 A Windows Server Core ConPTY run observed Alt-P in HIEW 8.63 using a generated

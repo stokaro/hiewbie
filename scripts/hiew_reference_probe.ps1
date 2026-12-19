@@ -245,6 +245,8 @@ $keyMap = @{
     LeftBracket = @(0xDB, 91)
     RightBracket = @(0xDD, 93)
 }
+# Digit0 to Digit9 name the digit keys, so that Ctrl+Digit1 is a chord.
+for ($digit = 0; $digit -le 9; $digit++) { $keyMap["Digit$digit"] = @((0x30 + $digit), (0x30 + $digit)) }
 
 # Left-hand modifier bits of a console key record.
 $modifierState = @{ Shift = 0x10; Ctrl = 0x08; Alt = 0x02 }

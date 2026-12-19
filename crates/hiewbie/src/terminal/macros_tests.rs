@@ -1,8 +1,9 @@
 //! HIEW 8.63's Ctrl+Minus list of nine macro slots (FK-48). The cells follow
-//! the paired captures of #920; messages are hiewbie's own.
+//! the paired captures of #920. The empty-slot and leaving messages are
+//! HIEW's (MAC-06 to MAC-08); the others are hiewbie's own.
 use std::time::Duration;
 
-use hiewbie_core::{CommandScript, PlaybackOptions};
+use hiewbie_core::{CommandScript, PlaybackOptions, PlaybackStart};
 
 use super::*;
 
@@ -399,11 +400,15 @@ fn macro_questions_and_errors_use_hiews_red_windows() {
     key(&mut ui, KeyCode::Esc);
     assert!(ui.macros.get(0).is_loaded());
 
-    // Enter on an empty slot closes the list behind HIEW's error window.
+    // Enter on an empty slot closes the list behind HIEW's error window,
+    // with HIEW's text (MAC-07).
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     let cells = screen_cells(&mut ui, 80, 25);
-    assert!(text(&cells, 19, 12, 42).contains("Macro 1 is empty"));
+    assert_eq!(
+        text(&cells, 18, 12, 44),
+        format!("║{}Macro 1: not loaded{}║", " ".repeat(11), " ".repeat(12))
+    );
     assert_eq!(cells[(16, 10)].bg, Color::Red);
     assert_ne!(text(&cells, 10, 7, 1), "╔");
     key(&mut ui, KeyCode::Esc);
@@ -562,8 +567,13 @@ fn macro_slots_play_with_their_delay_and_ctrl_digits() {
     ui.macros.load(3, moves(2), "two.json".into());
     ui.macros.set_delay(3, 400);
     let start = Instant::now();
-    // Ctrl+3 plays slot 3 from the editor; Ctrl+4 does nothing on an empty slot.
+    // Ctrl+3 plays slot 3 from the editor; Ctrl+4 reports the empty slot,
+    // and the next key only closes the report (MAC-06).
     control(&mut ui, KeyCode::Char('4'));
+    assert!(ui.macro_replay.is_none());
+    assert!(matches!(ui.dialog, Some(Dialog::MacroNotLoaded(4))));
+    control(&mut ui, KeyCode::Char('3'));
+    assert!(ui.dialog.is_none());
     assert!(ui.macro_replay.is_none());
     control(&mut ui, KeyCode::Char('3'));
     assert!(ui.macro_replay.is_some());
@@ -608,12 +618,12 @@ fn ctrl_7_plays_slot_7_only_where_the_terminal_tells_it_from_ctrl_slash() {
     control(&mut distinct, KeyCode::Char('/'));
     assert!(distinct.active_help().is_some());
 
-    // An empty slot 7 does nothing, as an empty slot does in HIEW.
+    // An empty slot 7 reports itself as HIEW does (MAC-06).
     let mut empty = ui(&[0x41; 0x400]);
     empty.control_digits_differ = true;
     control(&mut empty, KeyCode::Char('7'));
     assert!(empty.active_help().is_none());
-    assert!(empty.dialog.is_none());
+    assert!(matches!(empty.dialog, Some(Dialog::MacroNotLoaded(7))));
 }
 
 #[test]
@@ -732,7 +742,20 @@ fn leaving_asks_to_store_each_changed_slot() {
     record_move(&mut ui);
     ui.macros.copy_first(2);
     assert_eq!(key(&mut ui, KeyCode::F(10)), UiAction::Continue);
-    assert!(screen(&mut ui, 80, 25).contains("Store the changes to macro 0?"));
+    // HIEW 8.63 quotes the slot name (MAC-08).
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        text(&cells, 18, 12, 44),
+        format!(
+            "║{}Save macro #0 \"\" changes{}║",
+            " ".repeat(9),
+            " ".repeat(9)
+        )
+    );
+    assert_eq!(
+        text(&cells, 18, 13, 44),
+        format!("╚{} (Y)es or (N)o ? {}╝", "═".repeat(12), "═".repeat(13))
+    );
     // Esc keeps the session open.
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
@@ -741,7 +764,7 @@ fn leaving_asks_to_store_each_changed_slot() {
     type_text(&mut ui, path.to_str().unwrap());
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
     assert!(path.exists());
-    assert!(screen(&mut ui, 80, 25).contains("Store the changes to macro 2?"));
+    assert!(screen(&mut ui, 80, 25).contains("Save macro #2 \"\" changes"));
     assert_eq!(
         ui.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE)),
         UiAction::ExitKeepTimestamp
@@ -837,4 +860,111 @@ fn macro_list_help_runs_the_same_commands_as_its_footer() {
     assert_eq!(screen(&mut via_help, 80, 25), screen(&mut direct, 80, 25));
     key(&mut direct, KeyCode::Esc);
     assert!(screen(&mut direct, 80, 25).contains("Delay(ms)"));
+}
+
+#[test]
+fn ctrl_digit_on_an_empty_slot_shows_hiews_not_loaded_window() {
+    // MAC-06: registered HIEW 8.63 at 80×25 reports an empty slot in a 44×3
+    // frame at 11,18 with a blank footer. The next key only closes it.
+    let mut ui = ui(&[0x41; 0x400]);
+    control(&mut ui, KeyCode::Char('1'));
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(text(&cells, 18, 11, 44), format!("╔{}╗", "═".repeat(42)));
+    assert_eq!(
+        text(&cells, 18, 12, 44),
+        format!("║{}Macro 1: not loaded{}║", " ".repeat(11), " ".repeat(12))
+    );
+    assert_eq!(text(&cells, 18, 13, 44), format!("╚{}╝", "═".repeat(42)));
+    assert_eq!(cells[(16, 10)].bg, Color::Red);
+    assert!(
+        footer(&cells, 80, 25)
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || ch == ' ')
+    );
+    key(&mut ui, KeyCode::Down);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 0);
+    // There is no slot 9; Ctrl+9 does nothing in HIEW either.
+    control(&mut ui, KeyCode::Char('9'));
+    assert!(ui.dialog.is_none());
+    assert!(ui.macro_replay.is_none());
+}
+
+#[test]
+fn a_slot_plays_at_the_cursor_in_the_current_mode_like_hiew() {
+    // MAC-05: registered HIEW 8.63 replays a Right recorded at offset 0 from
+    // 21h and moves to 22h. Hiewbie went back to the recorded start first.
+    let mut ui = ui(&[0x41; 0x400]);
+    record_move(&mut ui);
+    // Slot 0 starts with HIEW's 400 ms delay, which `finish` does not wait.
+    ui.macros.set_delay(0, 0);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Down);
+    assert_eq!(ui.editor.cursor().get(), 0x21);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    finish(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 0x22);
+    control(&mut ui, KeyCode::Char('0'));
+    finish(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 0x23);
+    // The current mode stays; the recording is not switched back to Hex.
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    let before = ui.editor.cursor().get();
+    control(&mut ui, KeyCode::Char('0'));
+    finish(&mut ui);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    assert_eq!(ui.editor.cursor().get(), before + 1);
+    // The slot keeps its recorded start for a replay from the command line.
+    let script = ui.macros.get(0).script.clone().unwrap();
+    assert!(script.initial.is_some());
+    assert_eq!(script.prepare().unwrap().len(), 1);
+}
+
+#[test]
+fn a_startup_macro_starts_where_it_was_recorded_unless_told_otherwise() {
+    // MAC-05: `--macro` keeps the recorded mode and offset; `--replay-mode`
+    // and `--replay-offset` replace them.
+    let mut ui = ui(&[0x41; 0x400]);
+    record_move(&mut ui);
+    let script = ui.macros.get(0).script.clone().unwrap();
+    key(&mut ui, KeyCode::Down);
+    ui.start_macro_replay(Some(script.clone()), PlaybackStart::default())
+        .unwrap();
+    finish(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 1);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    ui.start_macro_replay(
+        Some(script.clone()),
+        PlaybackStart::Recorded {
+            mode: None,
+            offset: Some(FileOffset::new(0x40)),
+        },
+    )
+    .unwrap();
+    finish(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 0x41);
+    assert_eq!(ui.editor.mode(), ViewMode::Hex);
+    ui.start_macro_replay(
+        Some(script.clone()),
+        PlaybackStart::Recorded {
+            mode: Some(ViewMode::Text),
+            offset: None,
+        },
+    )
+    .unwrap();
+    finish(&mut ui);
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+    // An offset past the end fails before anything runs.
+    let error = ui
+        .start_macro_replay(
+            Some(script),
+            PlaybackStart::Recorded {
+                mode: None,
+                offset: Some(FileOffset::new(0x400)),
+            },
+        )
+        .unwrap_err();
+    assert!(error.contains("outside the file"), "{error}");
+    assert!(ui.macro_replay.is_none());
 }

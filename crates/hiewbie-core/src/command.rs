@@ -206,7 +206,9 @@ pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
 pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
-pub use script::{CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, ScriptPlayback, ScriptStep};
+pub use script::{
+    CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, PlaybackStart, ScriptPlayback, ScriptStep,
+};
 
 enum AssemblyPurpose {
     Instruction,

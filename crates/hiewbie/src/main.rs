@@ -37,7 +37,10 @@ use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::instructions::{AddressOperand, ArmRevision, CPU_CATALOG_VERSION, CpuProfile};
 use hiewbie_core::symbols::SymbolKind;
-use hiewbie_core::{ByteSource, Document, Editor, FileOffset, ViewMode, parse_virtual_address};
+use hiewbie_core::{
+    ByteSource, Document, Editor, FileOffset, PlaybackStart, ViewMode, parse_goto,
+    parse_virtual_address,
+};
 
 use extension_output::contribution::{self, Point};
 use startup::{FileStartup, InitialPosition};
@@ -121,6 +124,9 @@ Options:
                       or an extension run; schema v2 with --contribution)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
+      --replay-offset OFFSET  Start --macro or --replay-commands at this file offset
+                      (hex, or decimal with suffix t) instead of the recorded one
+      --replay-mode MODE  Start it in text, hex, or decode instead of the recorded mode
       --offset VALUE  Start at a file offset, .VA, or DOS segment:offset
       --entry         Start at the parsed entry point
       --end           Start at the last byte, or byte zero for an empty file
@@ -159,6 +165,7 @@ Examples:
   hiewbie --capabilities --json
   hiewbie --commands --json
   hiewbie --replay-commands scenario.json program.bin
+  hiewbie --replay-commands scenario.json program.bin --replay-offset 200
   hiewbie --read-only program.bin
   hiewbie --dump --offset 0x100 program.bin
   hiewbie --dump --offset 256t program.bin
@@ -248,6 +255,9 @@ struct Options {
     nes: nes_output::Options,
     preferences: settings::Options,
     startup_macro: Option<PathBuf>,
+    /// Where the startup macro starts: the recorded mode and offset, or
+    /// those given with `--replay-mode` and `--replay-offset`.
+    macro_start: PlaybackStart,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -275,6 +285,7 @@ enum Invocation {
     ReplayCommands {
         script: PathBuf,
         source: PathBuf,
+        start: PlaybackStart,
     },
     Browse {
         read_only: bool,
@@ -313,12 +324,38 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         .is_some_and(|argument| argument == "--replay-commands")
     {
         args.next();
-        let (Some(script), Some(source), None) = (args.next(), args.next(), args.next()) else {
+        let (Some(script), Some(source)) = (args.next(), args.next()) else {
             return Err("--replay-commands requires exactly SCRIPT and FILE".into());
         };
+        let mut start = ReplayStart::default();
+        while let Some(argument) = args.next() {
+            let argument = argument
+                .into_string()
+                .map_err(|_| "--replay-commands requires exactly SCRIPT and FILE")?;
+            let (flag, inline) = match argument.split_once('=') {
+                Some((flag, value)) => (flag.to_owned(), Some(value.to_owned())),
+                None => (argument, None),
+            };
+            if !ReplayStart::FLAGS.contains(&flag.as_str()) {
+                return Err(
+                    "--replay-commands accepts only --replay-offset and --replay-mode after SCRIPT and FILE"
+                        .into(),
+                );
+            }
+            let value = match inline {
+                Some(value) => value,
+                None => args
+                    .next()
+                    .ok_or_else(|| format!("{flag} requires a value"))?
+                    .into_string()
+                    .map_err(|_| format!("{flag} must be valid text"))?,
+            };
+            start.set(&flag, &value)?;
+        }
         return Ok(Invocation::ReplayCommands {
             script: script.into(),
             source: source.into(),
+            start: start.policy(),
         });
     }
     let mut paths = Vec::new();
@@ -362,6 +399,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut extension_field = None;
     let mut preferences = settings::Options::default();
     let mut startup_macro = None;
+    let mut replay_start = ReplayStart::default();
     let mut positional_only = false;
     let mut report = None;
     let mut json = false;
@@ -391,7 +429,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--replay-commands") => {
                     return Err(
-                        "--replay-commands must be followed by SCRIPT and FILE alone".into(),
+                        "--replay-commands must come first, followed by SCRIPT and FILE".into(),
                     );
                 }
                 Some("--json") => {
@@ -895,6 +933,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     flag,
                     "--offset"
                         | "--mode"
+                        | "--replay-offset"
+                        | "--replay-mode"
                         | "--arch"
                         | "--endian"
                         | "--cpu"
@@ -923,6 +963,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     };
                     match flag {
                         "--offset" => set_once(&mut offset, value, flag)?,
+                        "--replay-offset" | "--replay-mode" => replay_start.set(flag, &value)?,
                         "--mode" => {
                             let selected = match value.to_ascii_lowercase().as_str() {
                                 "text" => ViewMode::Text,
@@ -1065,6 +1106,11 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         paths.push(PathBuf::from(arg));
     }
 
+    if replay_start != ReplayStart::default() && startup_macro.is_none() {
+        return Err(
+            "--replay-offset and --replay-mode require --macro or --replay-commands".into(),
+        );
+    }
     if contribution.is_none()
         && (contribution_address.is_some()
             || contribution_count.is_some()
@@ -1341,6 +1387,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if startup_macro.is_some() && paths.is_empty() {
         return Err("--macro requires an explicit input file".into());
     }
+
     if structure_page.is_some() && output != Some(OutputMode::Structures) {
         return Err("--structure-page requires --structures".into());
     }
@@ -1508,7 +1555,48 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         nes,
         preferences,
         startup_macro,
+        macro_start: replay_start.policy(),
     })))
+}
+
+/// `--replay-offset` and `--replay-mode`: where a recording given on the
+/// command line starts instead of its recorded offset and mode (MAC-05).
+#[derive(Default, Eq, PartialEq)]
+struct ReplayStart {
+    offset: Option<FileOffset>,
+    mode: Option<ViewMode>,
+}
+
+impl ReplayStart {
+    const FLAGS: [&str; 2] = ["--replay-offset", "--replay-mode"];
+
+    fn set(&mut self, flag: &str, value: &str) -> Result<(), String> {
+        if flag == "--replay-mode" {
+            let mode = match value.to_ascii_lowercase().as_str() {
+                "text" => ViewMode::Text,
+                "hex" => ViewMode::Hex,
+                "decode" | "code" => ViewMode::Code,
+                _ => return Err("--replay-mode must be text, hex, or decode".into()),
+            };
+            return set_once(&mut self.mode, mode, flag);
+        }
+        // A file offset, not an expression: the recording runs from a
+        // place that does not depend on the startup position.
+        let value = value.trim();
+        if value.is_empty() || value.starts_with(['+', '-']) {
+            return Err("--replay-offset must be a file offset".into());
+        }
+        let offset = parse_goto(value, FileOffset::new(0), u64::MAX)
+            .map_err(|error| format!("invalid --replay-offset: {error}"))?;
+        set_once(&mut self.offset, offset, flag)
+    }
+
+    fn policy(self) -> PlaybackStart {
+        PlaybackStart::Recorded {
+            mode: self.mode,
+            offset: self.offset,
+        }
+    }
 }
 
 fn set_preference(
@@ -1572,9 +1660,14 @@ fn run(options: Options) -> Result<(), String> {
         .startup_macro
         .as_deref()
         .map(command_output::read_script)
-        .transpose()?;
-    if let Some(script) = &startup_macro {
-        script
+        .transpose()?
+        .map(|script| terminal::StartupMacro {
+            script,
+            start: options.macro_start,
+        });
+    if let Some(startup) = &startup_macro {
+        startup
+            .script
             .prepare()
             .map_err(|error| format!("startup macro: {error}"))?;
     }
@@ -1738,7 +1831,7 @@ fn run_terminal(
     read_only: bool,
     additional_paths: Vec<PathBuf>,
     preferences: settings::Options,
-    startup_macro: Option<hiewbie_core::CommandScript>,
+    startup_macro: Option<terminal::StartupMacro>,
 ) -> Result<(), String> {
     let settings = settings::Settings::resolve(&preferences);
     if let Some(terminal::Start::Opened(start)) = &mut start {
@@ -2308,9 +2401,11 @@ fn main() -> ExitCode {
                 Err(error) => Err(format!("cannot print encoding catalog: {error}")),
             }
         }
-        Ok(Invocation::ReplayCommands { script, source }) => {
-            command_output::replay(&script, &source, &mut io::stdout().lock())
-        }
+        Ok(Invocation::ReplayCommands {
+            script,
+            source,
+            start,
+        }) => command_output::replay(&script, &source, start, &mut io::stdout().lock()),
         Ok(Invocation::Browse {
             read_only,
             preferences,
@@ -2425,6 +2520,100 @@ mod tests {
             options.startup.position,
             InitialPosition::Offset("10".into())
         );
+        assert_eq!(options.macro_start, PlaybackStart::default());
+    }
+
+    #[test]
+    fn replay_offset_and_mode_replace_the_recorded_start_on_the_command_line() {
+        // MAC-05: interactive slots play at the cursor; a recording given on
+        // the command line keeps its recorded start unless these replace it.
+        let Invocation::Run(options) = args(&[
+            "--macro=script.json",
+            "--replay-offset",
+            "20t",
+            "--replay-mode=TEXT",
+            "input.bin",
+        ])
+        .unwrap() else {
+            panic!("expected interactive options");
+        };
+        assert_eq!(
+            options.macro_start,
+            PlaybackStart::Recorded {
+                mode: Some(ViewMode::Text),
+                offset: Some(FileOffset::new(20)),
+            }
+        );
+        assert_eq!(
+            args(&[
+                "--replay-commands",
+                "s.json",
+                "f.bin",
+                "--replay-mode",
+                "decode"
+            ])
+            .unwrap(),
+            Invocation::ReplayCommands {
+                script: "s.json".into(),
+                source: "f.bin".into(),
+                start: PlaybackStart::Recorded {
+                    mode: Some(ViewMode::Code),
+                    offset: None,
+                },
+            }
+        );
+        assert_eq!(
+            args(&[
+                "--replay-commands",
+                "s.json",
+                "f.bin",
+                "--replay-offset=0x1F"
+            ])
+            .unwrap(),
+            Invocation::ReplayCommands {
+                script: "s.json".into(),
+                source: "f.bin".into(),
+                start: PlaybackStart::Recorded {
+                    mode: None,
+                    offset: Some(FileOffset::new(0x1f)),
+                },
+            }
+        );
+        for invalid in [
+            &["--replay-offset", "10", "input.bin"][..],
+            &["--replay-mode", "hex", "--dump", "input.bin"],
+            &["--macro", "s.json", "--replay-offset", "+4", "input.bin"],
+            &["--macro", "s.json", "--replay-offset", "-4", "input.bin"],
+            &[
+                "--macro",
+                "s.json",
+                "--replay-offset",
+                ".401000",
+                "input.bin",
+            ],
+            &["--macro", "s.json", "--replay-mode", "bytes", "input.bin"],
+            &[
+                "--macro",
+                "s.json",
+                "--replay-offset",
+                "1",
+                "--replay-offset=2",
+                "input.bin",
+            ],
+            &["--replay-commands", "s.json", "f.bin", "--offset", "1"],
+            &["--replay-commands", "s.json", "f.bin", "--replay-offset"],
+            &[
+                "--replay-commands",
+                "s.json",
+                "f.bin",
+                "--replay-mode",
+                "hex",
+                "--replay-mode=text",
+            ],
+            &["--replay-commands", "s.json"],
+        ] {
+            assert!(args(invalid).is_err(), "accepted {invalid:?}");
+        }
     }
 
     #[test]
@@ -2448,6 +2637,7 @@ mod tests {
                 nes: nes_output::Options::default(),
                 preferences: settings::Options::default(),
                 startup_macro: None,
+                macro_start: PlaybackStart::default(),
             }))
         );
     }

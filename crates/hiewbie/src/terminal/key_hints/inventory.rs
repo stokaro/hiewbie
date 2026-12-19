@@ -692,8 +692,12 @@ fn document_editor_commands_match_headless_replay() {
                         });
                         std::fs::write(&script, scenario.to_string()).unwrap();
                         let mut output = Vec::new();
-                        let replayed =
-                            crate::command_output::replay_editor(&script, &source, &mut output);
+                        let replayed = crate::command_output::replay_editor(
+                            &script,
+                            &source,
+                            hiewbie_core::PlaybackStart::default(),
+                            &mut output,
+                        );
 
                         let mut ui = document_ui(mode, editing, read_only, block);
                         let before = observed(&mut ui, super::UiAction::Continue).bytes;
@@ -702,7 +706,12 @@ fn document_editor_commands_match_headless_replay() {
                         let script: hiewbie_core::CommandScript =
                             serde_json::from_value(scenario).unwrap();
                         let limit = script.commands.len() + 1;
-                        playback.start_macro_replay(Some(script)).unwrap();
+                        playback
+                            .start_macro_replay(
+                                Some(script),
+                                hiewbie_core::PlaybackStart::default(),
+                            )
+                            .unwrap();
                         for _ in 0..limit {
                             if playback.macro_replay.is_none() {
                                 break;
@@ -811,11 +820,18 @@ fn recorded_hex_digits_and_restore_keep_each_undo_boundary() {
     key(&mut direct, KeyCode::F(3));
     let recording = direct.editor.finish_recording().unwrap();
     std::fs::write(&script, serde_json::to_vec(&recording).unwrap()).unwrap();
-    let mut headless =
-        crate::command_output::replay_editor(&script, &source, &mut Vec::new()).unwrap();
+    let mut headless = crate::command_output::replay_editor(
+        &script,
+        &source,
+        hiewbie_core::PlaybackStart::default(),
+        &mut Vec::new(),
+    )
+    .unwrap();
     let mut playback = start();
     let steps = recording.commands.len();
-    playback.start_macro_replay(Some(recording)).unwrap();
+    playback
+        .start_macro_replay(Some(recording), hiewbie_core::PlaybackStart::default())
+        .unwrap();
     for _ in 0..=steps {
         if playback.macro_replay.is_some() {
             playback.advance_macro();

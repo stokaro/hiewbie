@@ -346,7 +346,8 @@ fn fk_49_recording_and_playback_mark_the_title_before_the_arrow() {
         ui.key(KeyEvent::new(KeyCode::Char('.'), KeyModifiers::CONTROL));
         assert!(!ui.editor.is_recording());
         assert_eq!(mark(&mut ui).0, " ");
-        ui.start_macro_replay(None).unwrap();
+        ui.start_macro_replay(None, hiewbie_core::PlaybackStart::default())
+            .unwrap();
         assert_eq!(mark(&mut ui), ("0".into(), Color::White, Color::Green));
         while ui.macro_replay.is_some() {
             ui.advance_macro();

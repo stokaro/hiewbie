@@ -1251,7 +1251,7 @@ const VIEW_FALLBACKS: &[Entry] = &[
     key("Ctrl--, - in Help", "Open the nine macro slots"),
     key(
         "Ctrl-0 ... Ctrl-8",
-        "Play a slot; Ctrl-7 is Help on legacy VT",
+        "Play a slot at the cursor; Ctrl-7 is Help on legacy VT",
     ),
     section(20, "Bookmarks"),
     key("+", "Save the current screen"),
@@ -1953,7 +1953,7 @@ const MACRO_LIST: &[Entry] = &[
     key("Up / Down", "Select the previous or next slot"),
     key("Home / End", "Select slot 0 or slot 8"),
     key("Page Up / Down", "Select slot 0 or slot 8"),
-    key("Enter", "Play the selected slot"),
+    key("Enter", "Play the selected slot at the cursor"),
     key("Ctrl-.", "Start or stop recording into slot 0"),
     key("I", "Show and reorder the commands of the slot"),
     key("Escape", "Return to the editor"),
