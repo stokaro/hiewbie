@@ -37,6 +37,8 @@ pub enum OpenAlertSubject {
     Tls,
     /// The ELF symbol and string tables.
     Symbols,
+    /// The ELF section header table.
+    Sections,
 }
 
 impl OpenAlert {
@@ -156,11 +158,11 @@ fn pe_alerts<S: ByteSource>(
         ));
     }
     let resources = image.resource_errors(reader)?;
-    if resources.errors > 0 {
+    for message in &resources.alerts {
         alerts.push(OpenAlert::during(
             OpenAlertSubject::Resource,
             PREPARING_RESOURCE,
-            "Read error",
+            *message,
         ));
     }
     if resources.errors > 1 && resources.complete {
@@ -191,6 +193,9 @@ struct PeImage {
 }
 
 struct ResourceErrors {
+    /// `Read error` at the first read error and `??? Extra level` at the
+    /// first directory below the third level, in the order of the walk.
+    alerts: Vec<&'static str>,
     errors: u32,
     /// Whether the walk read the whole tree within its bound.
     complete: bool,
@@ -335,9 +340,11 @@ impl PeImage {
         Ok(false)
     }
 
-    /// The read errors of HIEW's resource walk. The root must map. Each
-    /// directory needs its 16-byte header and all its entries stored; a name
-    /// or data entry needs its first byte stored. HIEW walks three levels.
+    /// The alerts of HIEW's resource walk. The root must map. Each directory
+    /// needs its 16-byte header and all its entries stored; a name or data
+    /// entry needs its first byte stored. HIEW walks three levels; a
+    /// fourth-level directory that it can read is an extra level, which is
+    /// not a read error and is reported once.
     fn resource_errors<S: ByteSource>(
         &self,
         reader: &mut Reader<'_, S>,
@@ -346,6 +353,8 @@ impl PeImage {
             root: 0,
             len: self.len,
             errors: 0,
+            extra_level: false,
+            alerts: Vec::new(),
             entries: 0,
             truncated: false,
         };
@@ -356,7 +365,7 @@ impl PeImage {
             return Ok(walk.result());
         }
         let Some(root) = self.file_offset(rva) else {
-            walk.errors = 1;
+            walk.error();
             return Ok(walk.result());
         };
         walk.root = root;
@@ -376,6 +385,8 @@ struct ResourceWalk {
     root: u64,
     len: u64,
     errors: u32,
+    extra_level: bool,
+    alerts: Vec<&'static str>,
     entries: usize,
     /// Whether the walk stopped at its bound.
     truncated: bool,
@@ -383,11 +394,22 @@ struct ResourceWalk {
 
 impl ResourceWalk {
     const HIGH: u64 = 0x8000_0000;
+    /// HIEW reads the directory that a third-level entry names and stops
+    /// there.
+    const EXTRA_LEVEL: u8 = 4;
 
-    fn result(&self) -> ResourceErrors {
+    fn result(self) -> ResourceErrors {
         ResourceErrors {
+            alerts: self.alerts,
             errors: self.errors,
             complete: !self.truncated,
+        }
+    }
+
+    fn error(&mut self) {
+        self.errors += 1;
+        if self.errors == 1 {
+            self.alerts.push("Read error");
         }
     }
 
@@ -399,13 +421,20 @@ impl ResourceWalk {
     ) -> Result<(), FormatError> {
         let at = self.root + relative;
         if at + 16 > self.len {
-            self.errors += 1;
+            self.error();
             return Ok(());
         }
         let header = reader.stored(at, 16)?;
         let count = value(&header, 12, 2) + value(&header, 14, 2);
         if at + 16 + 8 * count > self.len {
-            self.errors += 1;
+            self.error();
+            return Ok(());
+        }
+        if level == Self::EXTRA_LEVEL {
+            if !self.extra_level {
+                self.extra_level = true;
+                self.alerts.push("??? Extra level");
+            }
             return Ok(());
         }
         let left = MAX_FORMAT_ENTRIES - self.entries;
@@ -422,24 +451,22 @@ impl ResourceWalk {
             let name = value(entry, 0, 4);
             let target = value(entry, 4, 4);
             if name & Self::HIGH != 0 && self.root + (name & !Self::HIGH) >= self.len {
-                self.errors += 1;
+                self.error();
             }
             if target & Self::HIGH == 0 {
                 if self.root + target >= self.len {
-                    self.errors += 1;
+                    self.error();
                 }
-            } else if level < 3 {
+            } else {
                 self.directory(reader, target & !Self::HIGH, level + 1)?;
             }
-            // HIEW shows `??? Extra level` for a directory below the third
-            // level; that alert is not taken over.
         }
         Ok(())
     }
 }
 
-/// HIEW's `Symbol section N load failed` and its memory alerts, for a
-/// little-endian ELF. Each relocation section with a nonzero `sh_info`, in
+/// HIEW's `Invalid shentsize`, else its `Symbol section N load failed` and
+/// its memory alerts, for a little-endian ELF. Each relocation section with a nonzero `sh_info`, in
 /// table order, loads its symbol table (`sh_link`, or section 0 when the
 /// relocation section is empty or starts past the end of the file) and that
 /// table's string table. A table fails when its index is out of range, its
@@ -453,23 +480,43 @@ fn elf_alerts<S: ByteSource>(reader: &mut Reader<'_, S>) -> Result<Vec<OpenAlert
         _ => return Ok(Vec::new()),
     };
     let header = reader.stored(0, if wide { 0x40 } else { 0x34 })?;
-    let (table, size, count) = if wide {
+    let (table, program_size, size, count) = if wide {
         (
             value(&header, 0x28, 8),
+            value(&header, 0x36, 2),
             value(&header, 0x3a, 2),
             value(&header, 0x3c, 2),
         )
     } else {
         (
             value(&header, 0x20, 4),
+            value(&header, 0x2a, 2),
             value(&header, 0x2e, 2),
             value(&header, 0x30, 2),
         )
     };
-    // HIEW shows `Invalid shentsize` for any other size but zero; that
-    // alert is not taken over.
+    // HIEW checks the program header entry size first and shows `Invalid
+    // phentsize` alone; that alert waits for the owner's decision, so a file
+    // that has it shows no ELF alert.
+    let program_entry = if wide { 0x38 } else { 0x20 };
+    if program_size != 0 && program_size != program_entry {
+        return Ok(Vec::new());
+    }
+    // A size of zero stands for the size of the class, whatever the section
+    // count and offset. HIEW reads the file as raw data after `Invalid
+    // shentsize` and checks no symbol table.
     let expected = if wide { 0x40 } else { 0x28 };
-    if size != expected || count > MAX_FORMAT_ENTRIES as u64 {
+    let size = match size {
+        0 => expected,
+        size if size == expected => size,
+        _ => {
+            return Ok(vec![OpenAlert::new(
+                OpenAlertSubject::Sections,
+                "Invalid shentsize",
+            )]);
+        }
+    };
+    if count > MAX_FORMAT_ENTRIES as u64 {
         return Ok(Vec::new());
     }
     let size = usize::try_from(size).unwrap_or(0);

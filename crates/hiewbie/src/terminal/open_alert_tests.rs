@@ -1,6 +1,6 @@
 //! HIEW 8.63's alerts on opening a damaged file, one after another, with the
 //! progress window that HIEW leaves above some of them, and its alerts on
-//! Enter in a universal member table (UX register HDR-08 to HDR-20 and
+//! Enter in a universal member table (UX register HDR-08 to HDR-22 and
 //! MACHO-04 to MACHO-07).
 
 use ratatui::buffer::Buffer;
@@ -249,6 +249,136 @@ fn an_elf_symbol_alert_leaves_the_symbol_parsers_message() {
     assert_eq!(
         status(&frame, 35, 100),
         "format inspection does not yet support ELF metadata section lies outside its file"
+    );
+}
+
+/// A little-endian ELF64 relocatable file of 800h bytes whose section
+/// table at 300h holds a null section, a RELA section for section 1 that
+/// links the symbol table 2, and the string table 3, with `entry` as its
+/// section header entry size.
+fn elf64(entry: u16) -> Vec<u8> {
+    let mut bytes = vec![0; 0x800];
+    bytes[..4].copy_from_slice(b"\x7fELF");
+    bytes[4] = 2;
+    bytes[5] = 1;
+    bytes[6] = 1;
+    bytes[16] = 1;
+    bytes[18] = 0x3e;
+    bytes[20] = 1;
+    bytes[0x34] = 0x40;
+    bytes[0x28..0x30].copy_from_slice(&0x300_u64.to_le_bytes());
+    bytes[0x3a..0x3c].copy_from_slice(&entry.to_le_bytes());
+    bytes[0x3c] = 4;
+    for (index, kind, offset, size, link, info) in [
+        (1, 4, 0x200_u64, 0x18_u64, 2, 1),
+        (2, 2, 0x240, 0x30, 3, 1),
+        (3, 3, 0x280, 0x10, 0, 0),
+    ] {
+        let row = 0x300 + 0x40 * index;
+        put32(&mut bytes, row + 4, kind);
+        bytes[row + 0x18..row + 0x20].copy_from_slice(&offset.to_le_bytes());
+        bytes[row + 0x20..row + 0x28].copy_from_slice(&size.to_le_bytes());
+        put32(&mut bytes, row + 0x28, link);
+        put32(&mut bytes, row + 0x2c, info);
+        put32(&mut bytes, row + 0x38, [0, 0x18, 0x18, 0][index]);
+    }
+    bytes
+}
+
+#[test]
+fn an_invalid_section_entry_size_alerts_and_keeps_the_elf_window() {
+    for (entry, problem) in [
+        // Hiewbie reads larger entries with their own stride.
+        (0x80, None),
+        (
+            0x28,
+            Some(
+                "ELF section inventory unavailable: ELF section header entry is too small \
+                 at file offset 0x3A",
+            ),
+        ),
+    ] {
+        let (mut app, _directory) = opened(&elf64(entry));
+        assert_eq!(shown(&app), ["Invalid shentsize"], "{entry:#x}");
+        for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
+            let frame = screen_cells(&mut app, width, height);
+            assert_alert(&frame, (left, top), "Invalid shentsize");
+            // No progress window above it.
+            assert!((top - 4..top - 1).all(|y| text(&frame, 0, y, width).trim().is_empty()));
+            assert_eq!(
+                text(&frame, 0, 0, width),
+                format!("     cut.exe{}", " ".repeat(usize::from(width) - 12))
+            );
+        }
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none());
+        // Where HIEW reads the file as raw data, hiewbie keeps its ELF
+        // reading and F8 opens the ELF header window.
+        assert!(app.editor.executable().is_some());
+        match problem {
+            Some(problem) => {
+                let frame = screen_cells(&mut app, 100, 35);
+                assert_eq!(status(&frame, 35, 100), problem);
+            }
+            // The same status row as for entries of 40h.
+            None => {
+                let (clean, _directory) = opened(&elf64(0x40));
+                assert!(clean.dialog.is_none());
+                assert_eq!(app.message, clean.message);
+            }
+        }
+        key(&mut app, KeyCode::F(8));
+        let frame = screen_cells(&mut app, 80, 25);
+        assert!(
+            (0..25).any(|y| text(&frame, 0, y, 80)
+                .contains(&format!("entry size                  {entry:<3}"))),
+            "{entry:#x}"
+        );
+    }
+}
+
+/// A PE32+ whose resource tree at RVA 1100h (file 300h) goes four
+/// directories deep, without the other damage of [`damaged_pe`].
+fn extra_level() -> Vec<u8> {
+    let mut bytes = damaged_pe();
+    for index in [1, 9] {
+        put32(&mut bytes, OPTIONAL + 112 + 8 * index, 0);
+        put32(&mut bytes, OPTIONAL + 116 + 8 * index, 0);
+    }
+    put32(&mut bytes, OPTIONAL + 112 + 16, 0x1100);
+    put32(&mut bytes, OPTIONAL + 116 + 16, 0xa0);
+    for level in 0..4 {
+        let at = 0x300 + 0x30 * level;
+        bytes[at + 14] = 1;
+        put32(&mut bytes, at + 16, 1);
+        let target = if level == 3 {
+            0xf0
+        } else {
+            0x8000_0000 | (0x30 * (level as u32 + 1))
+        };
+        put32(&mut bytes, at + 20, target);
+    }
+    put32(&mut bytes, 0x3f0, 0x1200);
+    put32(&mut bytes, 0x3f4, 0x10);
+    bytes
+}
+
+#[test]
+fn a_fourth_resource_level_alerts_under_the_resource_progress_window() {
+    let (mut app, _directory) = opened(&extra_level());
+    assert_eq!(shown(&app), ["??? Extra level"]);
+    for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
+        let frame = screen_cells(&mut app, width, height);
+        assert_alert(&frame, (left, top), "??? Extra level");
+        assert_progress(&frame, width, top, "Preparing resource...");
+    }
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    // The resource parser's message about the same directory.
+    let frame = screen_cells(&mut app, 100, 35);
+    assert_eq!(
+        status(&frame, 35, 100),
+        "PE.Directory[2] Resource: resource directory exceeds three levels at file offset 0x374"
     );
 }
 

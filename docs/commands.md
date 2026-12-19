@@ -2285,14 +2285,16 @@ not.
 
 HIEW's other alerts on opening a damaged file follow the same rule, in
 HIEW's order, under HIEW's measured conditions
-([HDR-09](ux-deviations.md#hdr-09) to [HDR-20](ux-deviations.md#hdr-20)):
+([HDR-09](ux-deviations.md#hdr-09) to [HDR-22](ux-deviations.md#hdr-22)):
 `Unknow header magic` for a PE optional header magic other than 10Bh and
 20Bh; `Import: Invalid data` under the progress window `Preparing
 import...`, `Read error` and `Read errors: N` under `Preparing
 resource...`, and `Tls: Read error`, for a PE table that maps to no stored
-byte; `Symbol section N load failed`, after `SymTbl: not enough memory` or
-`StrTbl: not enough memory`, for an ELF symbol or string table that cannot
-load; `Segment table: Read error` for an NE segment table past the end of
+byte; `??? Extra level`, also under `Preparing resource...`, for a resource
+tree deeper than three levels; `Invalid shentsize` for an ELF section header
+entry size other than 0 and the class's; `Symbol section N load failed`,
+after `SymTbl: not enough memory` or `StrTbl: not enough memory`, for an ELF
+symbol or string table that cannot load; `Segment table: Read error` for an NE segment table past the end of
 the file; `LoadCommands not enough memory` and `LC index N out sizeofcmds`
 for a thin Mach-O; and `FatArch: not enough memory` for a universal file
 whose member table is too large. Each key closes one alert. After the last

@@ -2308,14 +2308,15 @@ open; HIEW was not measured there. The regressions are
 and
 [`reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs).
 The other alerts that HIEW shows on opening a damaged header follow the
-same decision ([HDR-09](#hdr-09) to [HDR-20](#hdr-20)).
+same decision ([HDR-09](#hdr-09) to [HDR-22](#hdr-22)).
 
 ### Open alerts after HDR-08
 
 The owner applied the [HDR-08](#hdr-08) rule to the other alerts that HIEW
 8.63 shows on opening a damaged file: "Same as HDR-08" on 2026-12-19 for
-HDR-09, HDR-11, HDR-14, HDR-17 and HDR-18, and "Yes, same rule" the same day
-for the rest. Each alert shows under HIEW's measured condition
+HDR-09, HDR-11, HDR-14, HDR-17 and HDR-18, "Yes, same rule" the same day for
+HDR-10, HDR-12, HDR-13, HDR-15, HDR-16, HDR-19 and HDR-20, and "Как HDR-08"
+(the same as HDR-08) the same day for HDR-21 and HDR-22. Each alert shows under HIEW's measured condition
 ([measurements](reference/hiew-8.63.md#further-alerts-on-opening-a-damaged-file)),
 in HIEW's cells, order and colors over the blank screen of HDR-08, and any
 key closes one and shows the next. The import and resource alerts stand
@@ -2329,8 +2330,8 @@ does not show; the window after the alerts, which is hiewbie's reading of
 the file ([HDR-05](#hdr-05)) where HIEW falls back to MZ or raw data; and a
 bound of 4096 table entries (sections, descriptors, resource entries, load
 commands) and 16384 import thunks per check, past which a walk stops
-without an alert. A big-endian ELF or Mach-O was not measured and shows
-none. The regressions are the core tests in
+without an alert. HIEW does not read a big-endian ELF as ELF, and a
+big-endian thin Mach-O was not measured; both show none. The regressions are the core tests in
 [`formats/open_alert_tests.rs`](../crates/hiewbie-core/src/formats/open_alert_tests.rs)
 and the cell tests in
 [`open_alert_tests.rs`](../crates/hiewbie/src/terminal/open_alert_tests.rs)
@@ -2415,6 +2416,30 @@ window.
 universal Mach-O whose member count times 20 plus 2 exceeds 16 MiB in 32
 bits. A Java class file ([MACHO-03](#macho-03)) shows no alert, whatever
 its version words.
+
+### HDR-21
+
+**Approved by the owner on 2026-12-19.** `??? Extra level` under
+`Preparing resource...`, once, for the first directory of the resource walk
+that a third-level entry points to and that is stored whole. It comes in
+walk order with [HDR-11](#hdr-11) and does not count toward
+[HDR-12](#hdr-12); HIEW does not walk into it, and one past the end of the
+file is a read error instead. The status row then gives the resource
+parser's message, which refuses a tree deeper than three levels.
+
+### HDR-22
+
+**Approved by the owner on 2026-12-19.** `Invalid shentsize`, alone, for a
+little-endian ELF whose `e_shentsize` is neither 0 nor the class's entry
+size (40h for ELF64, 28h for ELF32), whatever its section count, table
+offset and type. Zero stands for the class's size, so the symbol alerts of
+[HDR-14](#hdr-14) still apply. HIEW then reads the file as raw data and
+checks no symbol table; hiewbie keeps its ELF window. The status row gives
+the parser's message when it refuses the table, as for entries smaller than
+the class's; hiewbie reads larger entries with their own stride and adds no
+message. HIEW checks `e_phentsize` first and shows `Invalid phentsize` alone
+when it is neither 0 nor 38h (ELF64) or 20h (ELF32). That alert waits for
+the owner's decision; until then hiewbie shows no ELF alert for such a file.
 
 ## x86 Decode against the Intel SDM
 

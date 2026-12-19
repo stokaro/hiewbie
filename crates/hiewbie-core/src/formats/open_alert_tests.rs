@@ -245,11 +245,14 @@ fn pe32_import_thunks_take_the_32_bit_ordinal_bit() {
     }
 }
 
+/// The resource root of [`resources`] and [`nested`] in the file.
+const RESOURCES: usize = TEXT + 0x100;
+
 /// [`pe64`] with a resource root at RVA 1100h (file 300h) holding `ids`
 /// entries that point to data entries at `target` from the root.
 fn resources(ids: u16, target: u32) -> Vec<u8> {
     let mut bytes = pe64();
-    let root = TEXT + 0x100;
+    let root = RESOURCES;
     put16(&mut bytes, root + 14, ids);
     for index in 0..usize::from(ids) {
         put32(&mut bytes, root + 16 + 8 * index, index as u32 + 1);
@@ -301,6 +304,70 @@ fn resource_read_errors_count_each_entry_that_starts_past_the_end() {
     let mut name = resources(1, 0x80);
     put32(&mut name, TEXT + 0x100 + 16, 0x8000_0500);
     assert_eq!(messages(&name), ["Read error"]);
+}
+
+/// [`pe64`] with a resource tree of `depth` directories from the root at
+/// RVA 1100h (file 300h), each 30h after the one whose first entry names it.
+/// The deepest one's first entry is a data entry at F0h.
+fn nested(depth: usize) -> Vec<u8> {
+    let mut bytes = pe64();
+    for level in 0..depth {
+        let at = RESOURCES + 0x30 * level;
+        put16(&mut bytes, at + 14, 1);
+        put32(&mut bytes, at + 16, 1);
+        let target = if level + 1 == depth {
+            0xf0
+        } else {
+            0x8000_0000 | (0x30 * (level as u32 + 1))
+        };
+        put32(&mut bytes, at + 20, target);
+    }
+    directory(&mut bytes, 2, 0x1100, 0xa0);
+    bytes
+}
+
+/// Give the directory at `relative` from the root these entry targets.
+fn entries(bytes: &mut [u8], relative: usize, targets: &[u32]) {
+    let at = RESOURCES + relative;
+    put16(bytes, at + 14, targets.len() as u16);
+    for (index, target) in targets.iter().enumerate() {
+        put32(bytes, at + 16 + 8 * index, index as u32 + 1);
+        put32(bytes, at + 20 + 8 * index, *target);
+    }
+}
+
+#[test]
+fn a_fourth_resource_level_alerts_once_without_a_read_error() {
+    assert!(alerts(&nested(3)).is_empty());
+    let extra = alerts(&nested(4));
+    assert_eq!(extra.len(), 1);
+    assert_eq!(extra[0].message, "??? Extra level");
+    assert_eq!(extra[0].progress, Some("Preparing resource..."));
+    assert_eq!(extra[0].subject, OpenAlertSubject::Resource);
+    // HIEW does not walk into it: a fifth level, or two entries that reach
+    // the fourth, alert once.
+    assert_eq!(messages(&nested(5)), ["??? Extra level"]);
+    let mut twice = nested(4);
+    entries(&mut twice, 0x60, &[0x8000_0090, 0x8000_0090]);
+    assert_eq!(messages(&twice), ["??? Extra level"]);
+    // It comes in the order of the walk, and `Read errors: N` does not
+    // count it.
+    let mut bytes = nested(4);
+    entries(&mut bytes, 0, &[0x8000_0030, 0x500]);
+    assert_eq!(messages(&bytes), ["??? Extra level", "Read error"]);
+    entries(&mut bytes, 0, &[0x500, 0x8000_0030]);
+    assert_eq!(messages(&bytes), ["Read error", "??? Extra level"]);
+    entries(&mut bytes, 0, &[0x8000_0030, 0x500, 0x500]);
+    assert_eq!(
+        messages(&bytes),
+        ["??? Extra level", "Read error", "Read errors: 2"]
+    );
+    // A fourth level past the end of the file is a read error instead.
+    let mut past = nested(4);
+    entries(&mut past, 0x60, &[0x8000_1000]);
+    assert_eq!(messages(&past), ["Read error"]);
+    entries(&mut past, 0x60, &[0x8000_1000, 0x8000_1000]);
+    assert_eq!(messages(&past), ["Read error", "Read errors: 2"]);
 }
 
 #[test]
@@ -417,15 +484,7 @@ fn elf_symbol_sections_that_fail_to_load_alert() {
     let mut cut = elf64();
     cut.truncate(0x380);
     assert_eq!(messages(&cut), ["Symbol section 2 load failed"]);
-    // HIEW's `Invalid shentsize` is not taken over, and a big-endian file
-    // was not measured.
-    assert!(
-        failed(&|bytes| {
-            put16(bytes, 0x3a, 0x38);
-            elf_section(bytes, 2, 0x18, 0x1_0000);
-        })
-        .is_empty()
-    );
+    // HIEW does not read a big-endian file as ELF.
     assert!(
         failed(&|bytes| {
             bytes[5] = 2;
@@ -436,7 +495,60 @@ fn elf_symbol_sections_that_fail_to_load_alert() {
 }
 
 #[test]
-fn elf32_symbol_sections_take_32_bit_rows() {
+fn an_elf_section_entry_size_other_than_its_class_alerts_alone() {
+    // Its symbol table starts past the end of the file, which alerts too.
+    let damaged = |size: u16| {
+        let mut bytes = elf64();
+        elf_section(&mut bytes, 2, 0x18, 0x1_0000);
+        put16(&mut bytes, 0x3a, size);
+        bytes
+    };
+    for size in [0x28, 0x3f, 0x41, 0x80, 0xffff] {
+        let all = alerts(&damaged(size));
+        assert_eq!(all.len(), 1, "{size:#x}");
+        assert_eq!(all[0].message, "Invalid shentsize");
+        assert_eq!(all[0].subject, OpenAlertSubject::Sections);
+        assert_eq!(all[0].progress, None);
+    }
+    // Whatever the section count and table offset.
+    let mut bytes = damaged(0x80);
+    put16(&mut bytes, 0x3c, 0);
+    assert_eq!(messages(&bytes), ["Invalid shentsize"]);
+    put64(&mut bytes, 0x28, 0);
+    assert_eq!(messages(&bytes), ["Invalid shentsize"]);
+    put64(&mut bytes, 0x28, 0x1_0000);
+    assert_eq!(messages(&bytes), ["Invalid shentsize"]);
+    // Zero stands for 40h.
+    assert_eq!(messages(&damaged(0)), ["Symbol section 2 load failed"]);
+    // HIEW checks the program header entry size first and shows `Invalid
+    // phentsize` alone, which waits for the owner's decision; zero and 38h
+    // pass.
+    let mut both = damaged(0x80);
+    put16(&mut both, 0x36, 0x20);
+    assert!(alerts(&both).is_empty());
+    put16(&mut both, 0x36, 0x39);
+    assert!(alerts(&both).is_empty());
+    put16(&mut both, 0x36, 0x38);
+    assert_eq!(messages(&both), ["Invalid shentsize"]);
+    // An ELF32 takes 28h and 20h.
+    let mut narrow = elf32();
+    assert_eq!(messages(&narrow), ["Symbol section 2 load failed"]);
+    for size in [0x27, 0x29, 0x40] {
+        put16(&mut narrow, 0x2e, size);
+        assert_eq!(messages(&narrow), ["Invalid shentsize"], "{size:#x}");
+    }
+    put16(&mut narrow, 0x2a, 0x38);
+    assert!(alerts(&narrow).is_empty());
+    put16(&mut narrow, 0x2a, 0x20);
+    assert_eq!(messages(&narrow), ["Invalid shentsize"]);
+    put16(&mut narrow, 0x2e, 0);
+    assert_eq!(messages(&narrow), ["Symbol section 2 load failed"]);
+}
+
+/// A little-endian ELF32 of 300h bytes whose section table at 200h holds a
+/// null section, a REL section for section 1 that links the symbol table 2,
+/// and that symbol table, whose string table is the empty section 0.
+fn elf32() -> Vec<u8> {
     let mut bytes = vec![0; 0x300];
     bytes[..4].copy_from_slice(b"\x7fELF");
     bytes[4] = 1;
@@ -453,9 +565,16 @@ fn elf32_symbol_sections_take_32_bit_rows() {
     put32(&mut bytes, row(2) + 4, 2);
     put32(&mut bytes, row(2) + 0x10, 0x120);
     put32(&mut bytes, row(2) + 0x14, 0x20);
+    bytes
+}
+
+#[test]
+fn elf32_symbol_sections_take_32_bit_rows() {
+    let mut bytes = elf32();
     // The string table is section 0, which is empty.
     assert_eq!(messages(&bytes), ["Symbol section 2 load failed"]);
-    put32(&mut bytes, row(2) + 0x18, 2);
+    // Section 2 as its own string table.
+    put32(&mut bytes, 0x200 + 0x28 * 2 + 0x18, 2);
     assert!(alerts(&bytes).is_empty());
 }
 

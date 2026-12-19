@@ -1035,7 +1035,8 @@ impl<S: ByteSource> Editor<S> {
     /// The parser's own message for the status row after HIEW's open alerts
     /// close: why strict parsing refused the header, else the first problem
     /// that hiewbie's parser reports about a table an alert names. A table
-    /// that hiewbie reads without a problem adds nothing.
+    /// that hiewbie reads without a problem adds nothing, such as a section
+    /// table whose entries are larger than the class's.
     pub fn open_alert_problem(&mut self) -> Option<String> {
         use crate::formats::{OpenAlertSubject, StructureKind, StructureStatus};
 
@@ -1053,17 +1054,43 @@ impl<S: ByteSource> Editor<S> {
                         None => continue,
                     }
                 }
+                OpenAlertSubject::Sections => {
+                    let problem = self.executable().and_then(|image| {
+                        image.records.iter().find_map(|record| {
+                            (record.name == "ELF.SectionTable"
+                                && record.status == StructureStatus::Unsupported)
+                                .then(|| record.detail.clone())
+                        })
+                    });
+                    match problem {
+                        Some(problem) => return Some(problem),
+                        None => continue,
+                    }
+                }
                 OpenAlertSubject::Import => 1,
                 OpenAlertSubject::Resource => 2,
                 OpenAlertSubject::Tls => 9,
             };
-            // A directory that maps to no file bytes.
+            // A directory that maps to no file bytes, or a resource or TLS
+            // directory that its parser refused. Those parsers mark the
+            // directory interpreted when they read it whole and append their
+            // error to the row otherwise; the import directory row stays
+            // unsupported either way.
             let problem = self.executable().and_then(|image| {
                 image.records.iter().find_map(|record| {
-                    (matches!(record.kind, StructureKind::PeDirectory { index, .. } if index == directory)
-                        && record.status == StructureStatus::Unsupported
-                        && record.target.is_none())
-                    .then(|| format!("{}: {}", record.name, record.detail))
+                    if !matches!(record.kind, StructureKind::PeDirectory { index, .. } if index == directory)
+                        || record.status != StructureStatus::Unsupported
+                    {
+                        return None;
+                    }
+                    match record.target {
+                        None => Some(format!("{}: {}", record.name, record.detail)),
+                        Some(_) if directory != 1 => record
+                            .detail
+                            .rsplit_once("; ")
+                            .map(|(_, error)| format!("{}: {error}", record.name)),
+                        Some(_) => None,
+                    }
                 })
             });
             if problem.is_some() {
