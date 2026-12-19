@@ -288,7 +288,9 @@ text lines. Window positions are zero-based row, column, width and height of
 the double frame at 80×25. [#913](https://github.com/stokaro/hiewbie/pull/913)
 fixed the footer labels, the Search title, Shift+F7 without a query, Global on
 a raw file, the cleared shadows and the `jc` mnemonic. Each entry below was
-decided by the owner on 2026-12-18. Entries that follow HIEW are tracked in [#920](https://github.com/stokaro/hiewbie/issues/920) until each has its regression.
+decided by the owner on 2026-12-18. Each entry that follows HIEW names its
+regression; [#920](https://github.com/stokaro/hiewbie/issues/920) tracked them
+until each had one.
 
 ### FK-01
 
@@ -410,12 +412,17 @@ overwrite edit is pending.
 
 ### FK-16
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In Hex at offset 0 of a file without references, press F6. HIEW
+**Declined by the owner on 2026-12-18.** In Hex at offset 0 of a file without references, press F6. HIEW
 switches to Decode, scans to the end and shows the last instructions. Hiewbie
 stays in Hex and shows that no target was found (11,18 44×3). The HIEW user
 loses the Hex position; the hiewbie user keeps it.
-A remeasurement for #920 found that HIEW returns to the Hex position after the
-message; [REF-01](#ref-01) records the remaining difference.
+A remeasurement for [#920](https://github.com/stokaro/hiewbie/issues/920)
+found that HIEW returns to the Hex position after the message, so hiewbie
+needed no change; [REF-01](#ref-01) records the remaining difference, which
+the owner approved. F6 in Hex view without a hit opens the reference notice
+and keeps the mode and offset
+([`every_contract_binding_acts_in_its_context`](../crates/hiewbie/src/terminal/contract_binding_tests.rs),
+[contract binding results](reference/native-contract-bindings.md)).
 
 ### FK-17
 
@@ -712,14 +719,15 @@ cell in both.
 
 **Approved by the owner on 2026-12-18** for `Native` and `Detect` in slots 2
 and 7 and for the notice on F4 and F6. **Declined** for `CodePg` and Help:
-hiewbie will keep `CodePg` unavailable on a table from the translation file
-and open Help at 10,6 68×6, as HIEW does. In Text, press F8. Both open the table chooser with the same
+hiewbie now keeps `CodePg` unavailable on a table from the translation file
+and opens Help at 10,6 68×6, as HIEW does
+([`table_chooser_keeps_codepg_off_an_xlt_table_and_opens_hiew_help`](../crates/hiewbie/src/terminal/tests.rs)). In Text, press F8. Both open the table chooser with the same
 tables from the same translation file, and F9 opens the same byte chart.
 HIEW leaves slots 2 and 7 blank; hiewbie labels them `Native` (2,4 72×20,
 the native encodings) and `Detect` (8,6 68×8). F4 and F6 are unavailable in
 both on `As Is`; HIEW ignores them and hiewbie writes a notice. On a table
-from the translation file HIEW keeps `CodePg` unavailable and hiewbie makes
-it available. F1 opens Help at 10,6 68×6 in HIEW and 9,6 68×8 in hiewbie.
+from the translation file HIEW keeps `CodePg` unavailable; hiewbie made it
+available. F1 opens Help at 10,6 68×6 in HIEW; hiewbie opened it at 9,6 68×8.
 
 ### FK-46
 

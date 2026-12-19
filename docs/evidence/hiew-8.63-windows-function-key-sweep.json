@@ -78,7 +78,7 @@
  },
  "decisions": {
   "fixed in #913": "the candidate matches; see fixed_after_capture",
-  "FK-01 .. FK-58": "decided entries in docs/ux-deviations.md#fk-function-key-sweep; those the owner chose to follow HIEW are tracked in #920",
+  "FK-01 .. FK-58": "decided entries in docs/ux-deviations.md#fk-function-key-sweep; each one the owner chose to follow HIEW names its regression there (#920)",
   "F11-01": "earlier F11 catalog decisions",
   "H01-02, H01-03": "approved Search F10 Files and Goto F1 Help",
   "H22-07": "approved Strings window entry; FK-40 adds its F5 label",
