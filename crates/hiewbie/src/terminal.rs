@@ -1030,7 +1030,6 @@ fn run_session(
             UiAction::NavigateFile(
                 navigation @ (FileNavigation::Reload | FileNavigation::Reread),
             ) => {
-                ui.clear_held_modifiers();
                 files.refresh(&mut ui, navigation == FileNavigation::Reread);
             }
             UiAction::SaveAndClearNames => {

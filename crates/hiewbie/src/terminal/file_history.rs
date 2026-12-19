@@ -384,6 +384,14 @@ impl FileSession {
     }
 
     pub(super) fn refresh(&mut self, ui: &mut Ui<FileSource>, reread: bool) {
+        // HIEW 8.63 keeps the held Ctrl or Alt layer on the bar after ReRead
+        // and ReLoad until the key is released (FK-58).
+        let held = ui.take_held_modifiers();
+        self.reopen(ui, reread);
+        ui.restore_held_modifiers(held);
+    }
+
+    fn reopen(&mut self, ui: &mut Ui<FileSource>, reread: bool) {
         let source = ui.editor.document().source();
         let path = source.path().to_path_buf();
         let reopened = if reread {

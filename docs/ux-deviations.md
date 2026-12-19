@@ -889,6 +889,30 @@ Hiewbie kept its own panel text ([FK-47](#fk-47)) in the 62×10 frame and
 showed nothing about the block. It now adds `Block` with the first and last
 offset and `Length` in its own words after `Size`, in HIEW's 62×12 frame.
 
+### FK-57
+
+**Approved by the owner on 2026-12-19:** hiewbie keeps its BitsEdit Help, with
+all eight rows visible without scrolling when the screen has room, as an
+intentional improvement
+([`fk57_bits_help_keeps_its_eight_rows_visible`](../crates/hiewbie/src/terminal/fk_integer_tests.rs)).
+In Hex edit, press F4 for the bit editor and then F1. HIEW 8.63 opens Help at
+8,6 68×9 with seven rows: Escape, a divider for the function keys, F2, F3 and
+F9, a divider for cursor movement and Backspace. Hiewbie opens it at 8,6
+68×10 (13,6 88×10 at 100×35) with eight rows in its own words, without the
+second divider and with `0 or 1` and `Enter, Ctrl-S`, which the editor
+accepts. Its frame is not cut to HIEW's height, so every key stays in view.
+
+### FK-58
+
+**Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
+([`fk_58_reread_and_reload_keep_the_held_layer_until_release`](../crates/hiewbie/src/terminal/file_history/tests.rs)).
+In Hex, hold Ctrl and press F4 ReRead, or hold Alt and press F4 ReLoad. Both
+editors reopen the file without moving the rows or the position. HIEW 8.63
+keeps the Ctrl or Alt layer on the bar until the key is released. Hiewbie
+showed the plain bar at once, because reopening the file cleared the held
+state. Reopening now keeps the held state, and the release restores the
+plain bar.
+
 ### REF-01
 
 **Approved by the owner on 2026-12-18:** hiewbie keeps the Hex rows behind

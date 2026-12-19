@@ -1786,6 +1786,38 @@ fn held_pairs_and_the_panel_follow_hiew_in_history() {
     }
 }
 
+/// FK-58: after Ctrl+F4 ReRead and Alt+F4 ReLoad HIEW 8.63 keeps the held
+/// Ctrl or Alt layer on the bar until the key is released. Reopening the
+/// file keeps the held state, and the release restores the plain bar.
+#[test]
+fn fk_58_reread_and_reload_keep_the_held_layer_until_release() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", b"first");
+    let mut ui = open(&first, true);
+    let mut files = FileSession::new(&ui, Some(&first), Vec::new(), true, FileStartup::default());
+    let bar = |ui: &mut Ui<FileSource>| -> String {
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        (0..80).map(|x| cells[(x, 24)].symbol()).collect()
+    };
+    let plain = bar(&mut ui);
+    for (modifiers, navigation, label) in [
+        (KeyModifiers::CONTROL, FileNavigation::Reread, "4ReRead"),
+        (KeyModifiers::ALT, FileNavigation::Reload, "4ReLoad"),
+    ] {
+        ui.update_held_modifiers(modifiers, true);
+        assert!(bar(&mut ui).contains(label));
+        let action = ui.key(KeyEvent::new(KeyCode::F(4), modifiers));
+        assert_eq!(action, UiAction::NavigateFile(navigation));
+        files.refresh(&mut ui, navigation == FileNavigation::Reread);
+        assert_eq!(ui.held_function_layer(), modifiers, "{label}");
+        assert!(bar(&mut ui).contains(label), "{label}: {}", bar(&mut ui));
+        ui.update_held_modifiers(KeyModifiers::NONE, false);
+        assert_eq!(bar(&mut ui), plain, "{label}");
+    }
+}
+
 /// FK-35: Ctrl+F5 marks every file and Alt+F5 removes the marks. Ctrl+F8
 /// asks nothing and deletes every entry but the current file, which keeps
 /// its mark, as in HIEW. The saved History and the files follow.
