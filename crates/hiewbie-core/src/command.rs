@@ -922,6 +922,36 @@ impl<S: ByteSource> Editor<S> {
             .filter(|_| self.analysis.is_current(&self.document))
     }
 
+    /// HIEW 8.63's MZ reading of the first bytes when the document has no
+    /// executable (UX register FK-19). It is never an executable for Hex,
+    /// Decode or addressing.
+    /// [`Self::refresh_raw_dos_header`] reads it; until then it is absent.
+    #[must_use]
+    pub fn raw_dos_header(&self) -> Option<&Executable> {
+        if self.executable().is_some() || self.analysis_problem().is_some() {
+            return None;
+        }
+        self.analysis.raw_dos.as_ref().filter(|image| {
+            self.analysis.is_current(&self.document)
+                && image.generation == self.document.generation()
+        })
+    }
+
+    /// Read the first 40h bytes for HIEW's MZ window when the current
+    /// analysis found no executable format. A recognized but malformed file
+    /// keeps its explanation instead. Only F8 needs the reading, so other
+    /// views never read these bytes.
+    pub fn refresh_raw_dos_header(&mut self) {
+        if self.executable().is_some()
+            || self.analysis_problem().is_some()
+            || !self.analysis.is_current(&self.document)
+            || self.raw_dos_header().is_some()
+        {
+            return;
+        }
+        self.analysis.raw_dos = crate::formats::raw_dos_header(&mut self.document).ok();
+    }
+
     #[must_use]
     pub fn analysis_problem(&self) -> Option<&str> {
         self.analysis

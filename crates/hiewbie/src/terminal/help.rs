@@ -60,7 +60,9 @@ impl<S: ByteSource> Ui<S> {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum HelpTopic {
-    Files { more: bool },
+    Files {
+        more: bool,
+    },
     HistoryFiles,
     HistoryAlternate,
     FileFilter,
@@ -127,6 +129,8 @@ pub(super) enum HelpTopic {
     LogicalSegment,
     LogicalRange,
     DosHeader,
+    /// HIEW's MZ window on a file without an executable header (FK-19).
+    RawDosHeader,
     LinearHeader,
     LinearObjects,
     LinearExports,
@@ -136,14 +140,18 @@ pub(super) enum HelpTopic {
     NeSelfLoader,
     NetwareHeader,
     LegacyFlags,
-    LegacyModules { raw_record: bool },
+    LegacyModules {
+        raw_record: bool,
+    },
     Decoder,
     OffsetTable,
     OffsetChoices,
     IntegerChoice,
     BitsEdit,
     Strings,
-    StringsStore { confirming: bool },
+    StringsStore {
+        confirming: bool,
+    },
     ReferenceResults,
     Patches,
     PatchReplace,
@@ -230,7 +238,7 @@ impl HelpTopic {
             Self::LogicalPage => "[LX logical page]",
             Self::LogicalSegment => "[NE logical segment]",
             Self::LogicalRange => "[LE/LX logical range]",
-            Self::DosHeader => "[DOS header]",
+            Self::DosHeader | Self::RawDosHeader => "[DOS header]",
             Self::LinearHeader => "[HeaderLX]",
             Self::LinearObjects => "[Linear objects]",
             Self::LinearExports => "[Linear exports]",
@@ -364,6 +372,7 @@ impl HelpTopic {
             | Self::LogicalSegment
             | Self::LogicalRange => [LOGICAL_SECTION, &[], &[]],
             Self::DosHeader | Self::LinearHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
+            Self::RawDosHeader => [RAW_DOS_HEADER, &[], &[]],
             Self::LinearObjects => [LINEAR_OBJECTS, &[], &[]],
             Self::LinearExports => [LINEAR_EXPORTS, &[], &[]],
             Self::NeHeader => [NE_HEADER, &[], &[]],
@@ -2159,6 +2168,9 @@ const LEGACY_HEADER: &[Entry] = &[
     key("N", "Browse the available symbols"),
     key("Escape", "Return to the document"),
 ];
+
+/// The raw MZ window binds only its function keys, as in HIEW 8.63.
+const RAW_DOS_HEADER: &[Entry] = &[key("Escape", "Return to the document")];
 
 const LEGACY_NESTED_RETURN: &[Entry] = &[key("Enter / Esc", "Return to the executable header")];
 

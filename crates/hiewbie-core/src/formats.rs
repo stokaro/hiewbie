@@ -697,6 +697,14 @@ impl Executable {
         self.fields.get(overlay.fields.clone())
     }
 
+    /// Whether this is HIEW's MZ reading of a file without an executable
+    /// header, from [`raw_dos_header`]: a stub and its fields, nothing else.
+    #[must_use]
+    pub fn is_raw_dos_header(&self) -> bool {
+        // A parsed MZ image always has its DOS header.
+        self.format == BinaryFormat::Mz && self.dos.is_none()
+    }
+
     /// Start an image without inferred mappings, records, or loader metadata.
     pub fn new(
         generation: u64,
@@ -1133,6 +1141,26 @@ pub fn inspect<S: ByteSource>(
     slice: Option<usize>,
 ) -> Result<Option<Executable>, FormatError> {
     inspect_with_cancel(document, slice, None)
+}
+
+/// Read the first 40h bytes as HIEW 8.63 does for its MZ window on a file
+/// without an executable header (UX register FK-19). The result is never the
+/// document's executable; see [`Executable::is_raw_dos_header`].
+pub fn raw_dos_header<S: ByteSource>(
+    document: &mut Document<S>,
+) -> Result<Executable, FormatError> {
+    let generation = document.generation();
+    let len = document.len();
+    let mut reader = Reader {
+        document,
+        slice: FileRange {
+            offset: FileOffset::new(0),
+            len,
+        },
+        read_bytes: 0,
+        canceled: None,
+    };
+    dos::raw_header(&mut reader, generation)
 }
 
 pub(crate) fn inspect_cancellable<S: ByteSource>(

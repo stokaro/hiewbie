@@ -1961,6 +1961,34 @@ same stored-word rows, and the NewExe rule applies only to PE. The
 [measurements](../evidence/hiew-8.63-windows-screen-differences.json) are
 under `issue_889.pe_dos_stub`.
 
+### MZ window without an executable header
+
+For [#959](https://github.com/stokaro/hiewbie/issues/959), F8 was pressed in Hex on generated files without an executable
+header at 80×25 and 100×35: the 5E0h-byte text file of the function-key
+sweep, a 400h-byte file with the DOS words set but `XY` instead of `MZ`,
+prefixes of 1, 16 and 40 bytes, and 100h zero bytes. HIEW opened the DOS
+header window at 5,18 (10,28 at 100×35), 44×16, titled ` at 00000000 `, for
+every file. It reads the first 40h bytes as a DOS header without checking
+the signature, and bytes past the end as zero: the 1-byte file shows
+Signature `004C`. The rows are those of the PE stub panel without NewExe
+offset, with the same 32-bit overlay length and entry offset. F2 GoOvr, F4
+Image and F5 Entry move to their targets and close the window, or move to
+the end of the file when the target lies past it. NewExe and NewHdr are
+gray and do nothing, also when 3Ch points into the file. F10 GoHdr moves to
+offset 0, and F1 opens the HeaderMZ help. F3 Edit opens a 72×17 field list
+from `00000000: Signature` to `0000003C: NewExe offset` with the footer
+`1Help 3Edit 4Undo 5Gl/Loc 9Update`, also on the 1-byte and 16-byte files,
+where the fields past the end read as zero. Enter in the list changes
+nothing, and Escape returns to the window.
+
+Hiewbie draws the same window and footer captions. It grays a jump whose
+target lies past the end of the file, as the owner decided for
+[FK-19](../ux-deviations.md#fk-19). F3 Edit is gray until the DOS header field
+list of [#958](https://github.com/stokaro/hiewbie/issues/958) serves this
+window. The
+[measurements](../evidence/hiew-8.63-windows-raw-mz-window.json) record the
+cells and keys.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address

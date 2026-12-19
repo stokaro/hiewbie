@@ -426,14 +426,26 @@ that it needs a mapped NE image.
 
 ### FK-19
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#959](https://github.com/stokaro/hiewbie/issues/959) tracks the change. On a file with no executable header, press F8 in any view. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW except for F3 Edit, which follows with [#958](https://github.com/stokaro/hiewbie/issues/958) ([`fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/structure_tests.rs), [#959](https://github.com/stokaro/hiewbie/issues/959)). On a file with no executable header, press F8 in any view. HIEW
 opens its header window at 5,18 44×16 with GoOvr, Edit, Image, Entry, NewExe,
-NewHdr and GoHdr. Hiewbie opens a full-screen Executable headers window
-(2,2 76×21) whose footer is a line of key hints instead of function slots.
-The owner chose HIEW's MZ header window over the first 64 bytes. When the
-target of GoOvr, Image or Entry lies past the end of the file, the key is
-grayed with its message, as [H21-18](#h21-18) records for DOS images, instead
-of HIEW's jump to the end.
+NewHdr and GoHdr. Hiewbie opened a full-screen Executable headers window
+(2,2 76×21) whose footer was a line of key hints instead of function slots.
+
+HIEW reads the first 40h bytes as an MZ header whether or not they hold the
+signature, and bytes past the end of a shorter file as zero. It draws NewExe
+and NewHdr gray, also when 3Ch points into the file, and F3 Edit opens its
+15-row field list from `00000000: Signature` to `0000003C: NewExe offset`
+([measurements](evidence/hiew-8.63-windows-raw-mz-window.json)). Hiewbie
+draws the same window and footer. As the owner decided on
+2026-12-18, GoOvr, Image and Entry are gray with a message when the target
+lies past the end of the file, as in [H21-18](#h21-18); HIEW moves to the
+end of the file instead. Hiewbie's F3 Edit stays gray until the DOS header
+field list of [#958](https://github.com/stokaro/hiewbie/issues/958) can serve
+this window. HIEW's list shows the fields past the end of a short file as
+zero. The Executable
+headers window remains for recognized formats only: on a file without one,
+F8 no longer leads to its empty regions, imports, exports, symbols,
+structures, slices and file ranges pages.
 
 ### FK-20
 
@@ -1531,9 +1543,8 @@ These decisions for [#957](https://github.com/stokaro/hiewbie/issues/957)
 cover windows that HIEW 8.63 does not have. Each one uses the layout of the
 nearest HIEW window, measured at 80×25. The
 [Mach-O evidence](evidence/hiew-8.63-windows-macho-header.json) records the
-Mach-O windows, and the ELF and TE evidence files record the others. Until
-each change lands, hiewbie draws the generic "Executable headers" window for
-these cases, with key hints and counts in its body.
+Mach-O windows, and the ELF and TE evidence files record the others. All of
+these windows have landed.
 
 ### MACHO-02
 

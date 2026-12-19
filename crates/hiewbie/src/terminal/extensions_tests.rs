@@ -2632,7 +2632,10 @@ fn zip_header_discovery_unload_and_restart_preserve_raw_access() {
         let order = current.editor.navigation_order();
         key(current, KeyCode::F(8));
         assert!(!current.run_pending_extension());
-        assert!(screen(current, 100, 35).contains("executable metadata is unavailable"));
+        // Without the plugin F8 opens HIEW's MZ window over the raw bytes (FK-19).
+        let output = screen(current, 100, 35);
+        assert!(output.contains(" at 00000000 "), "{output}");
+        assert!(output.contains("Signature"), "{output}");
         key(current, KeyCode::Esc);
         assert!(current.dialog.is_none());
         assert_eq!(current.editor.navigation_order(), order);

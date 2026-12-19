@@ -64,6 +64,39 @@ pub(crate) fn com_image(generation: u64, len: u64) -> Executable {
     image
 }
 
+/// HIEW 8.63's MZ window on a file without an executable header (UX register
+/// FK-19): the first 40h bytes read as a DOS header, signature or not.
+///
+/// Missing bytes read as zero, as HIEW shows them, so the stub keeps all of
+/// its words. The image has no DOS header, header fields, regions or entry:
+/// Hex, Decode and addressing stay raw. F3 Edit in the window waits for the
+/// DOS header field list of #958.
+pub(super) fn raw_header<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+) -> Result<Executable, FormatError> {
+    let mut stored = [0; EXTENDED_HEADER_SIZE as usize];
+    let count = reader.slice.len.min(EXTENDED_HEADER_SIZE) as usize;
+    reader.read_into(0, &mut stored[..count])?;
+    let mut image = Executable::new(
+        generation,
+        BinaryFormat::Mz,
+        Machine::X86,
+        Endian::Little,
+        16,
+        reader.slice,
+    );
+    let mut words = [0; 28];
+    words.copy_from_slice(&stored[..28]);
+    let pointer = u32_at(&stored, NEW_POINTER as usize, Endian::Little);
+    image.dos_stub = Some(DosStub::new(
+        &words,
+        reader.slice.offset,
+        FileOffset::new(u64::from(pointer)),
+    ));
+    Ok(image)
+}
+
 /// An on-disk segment:offset pair relative to the unrelocated DOS load module.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DosAddress {
