@@ -184,6 +184,9 @@ struct HemResourceOverride {
     total_module_bytes: Option<u64>,
     module_count: Option<u32>,
     memory_bytes: Option<u64>,
+    /// Omitted when absent, so rewriting a file from before this field
+    /// leaves its shape unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
     address_space_bytes: Option<u64>,
 }
 
@@ -194,6 +197,7 @@ struct PortableHemResources {
     total_module_bytes: Option<u64>,
     module_count: Option<u32>,
     memory_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     address_space_bytes: Option<u64>,
     overrides: BTreeMap<String, HemResourceOverride>,
 }
