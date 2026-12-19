@@ -4180,3 +4180,34 @@ fn cortex_a9_profile_never_decodes_arm_mapping_data() {
         assert!(rows[11].instruction.cpu_note.is_none());
     }
 }
+
+#[test]
+fn arm_context_rows_step_back_from_the_target() {
+    let place = |editor: &mut Editor<MemorySource>, target: u64, preceding, rows| {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(target)))
+            .unwrap();
+        editor
+            .code_context_origin(preceding, rows)
+            .unwrap()
+            .map(FileOffset::get)
+    };
+    // A32 rows keep the target's place in its word, even near the start.
+    let mut arm = raw(vec![0; 0x100], DecodeMode::Arm);
+    assert_eq!(place(&mut arm, 0x80, 11, 23), Some(0x54));
+    assert_eq!(place(&mut arm, 0x2e, 11, 23), Some(0x02));
+    assert_eq!(place(&mut arm, 0x2e, 0, 23), Some(0x2e));
+
+    // Thumb rows follow each instruction's width.
+    let mut bytes = vec![0; 0x100];
+    bytes[0x3a..0x3e].copy_from_slice(&[0xdf, 0xf8, 0x10, 0x20]); // ldr.w
+    let mut thumb = raw(bytes, DecodeMode::Thumb);
+    assert_eq!(place(&mut thumb, 0x40, 3, 8), Some(0x38));
+
+    // When the run reaches the target inside a 32-bit instruction, no
+    // rows end there, so the target stays at the top.
+    let mut bytes = vec![0; 0x100];
+    bytes[0x22..0x42].fill(0xff);
+    let mut thumb = raw(bytes, DecodeMode::Thumb);
+    assert_eq!(place(&mut thumb, 0x40, 3, 8), Some(0x40));
+}

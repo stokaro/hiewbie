@@ -10688,12 +10688,14 @@ def thumb_it_decode(binary: Path, directory: Path) -> None:
                     editor_options=("--mode", "code", "--arch", "thumb", "--raw")) as session:
         session.send(F5 + b"408\r", "Jump into a block without an observed boundary",
                      expect_output=b"IT?")
-        session.send(F5 + b"400\r", "Decode the observed IT block", expect_output=b"ittee")
+        # The centered Goto keeps the IT rows on screen, so the terminal
+        # redraws only the cells that change; check the exported rows instead.
+        session.send(F5 + b"400\r", "Decode the observed IT block")
         snapshot = directory / "thumb-screen.txt"
         session.send(b"\x1bp", "Capture the settled instruction rows")
         session.send(b"thumb-screen.txt\r", "Save the captured rows", commit_path=snapshot)
         frame = snapshot.read_bytes()
-        for token in (b"addne", b"movne.w", b"lsreq", b"beq"):
+        for token in (b"00000400: 19BF", b"ittee", b"addne", b"movne.w", b"lsreq", b"beq"):
             if token not in frame:
                 session.fail(f"Thumb Decode did not render {token!r}")
         session.send(ESC, "Exit without editing", expect_exit=True)

@@ -1220,8 +1220,12 @@ starts at zero with `/Ot=END`. Numeric offsets use the existing address grammar.
 Hex keeps the first page when it contains a numeric startup offset. Otherwise
 it puts the row containing that byte at the top, even near EOF. `/Oh=END`
 shows the last page and selects its final byte. `/Oc=END` and Ctrl+End
-show the last page in x86 Decode. In x86 Decode, Goto and byte-search results
-show preceding decoded rows around the exact selected byte.
+show the last page in x86, ARM and Thumb Decode. In those modes Goto and
+byte-search results put the target after half the body rows, rounded down,
+or as far down as the start of the file allows. An x86 target can select a
+later byte of its row. ARM rows step back from the target in whole words, so
+the target starts a row; Thumb rows follow each instruction's width, and a
+target that no decoded run reaches as a row start stays at the top.
 A numeric `/Ot=` opens at the surrounding physical line when its start is in
 the Text read window. If the address points at a line ending, it opens at the
 next line. Native `--offset` selects the exact byte.
