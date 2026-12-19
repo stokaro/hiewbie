@@ -1335,10 +1335,25 @@ const RAW_EDIT_UNAVAILABLE: &str = "Field editing is not available in this windo
 /// executable header, even when 3Ch points into the file.
 const NO_NEWER_HEADER: &str = "No newer executable header is recognized";
 
+/// What F3 Edit does in a DOS header window.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum DosEdit {
+    /// The checked field page of a DOS program.
+    Fields,
+    /// HIEW 8.63's DOS header list, for the stub of a PE image (#958).
+    List,
+    /// The stub of an NE, LE or LX image, whose HIEW editor was not measured.
+    Unavailable,
+    /// HIEW's MZ window on a file without an executable header, until it
+    /// opens the DOS header list too.
+    Pending,
+}
+
 fn dos_bindings(
     dos: DosTargets,
     image: FileOffset,
     panel: DosPanel,
+    edit: DosEdit,
     selected: usize,
     overlay_count: usize,
     read_only: bool,
@@ -1353,10 +1368,15 @@ fn dos_bindings(
             "Moved to DOS overlay bytes",
             "No file-backed DOS overlay",
         ),
-        match panel {
-            DosPanel::Stub => unavailable(3, "Edit", "Nested DOS stub editing is unavailable"),
-            DosPanel::Raw => unavailable(3, "Edit", RAW_EDIT_UNAVAILABLE),
-            DosPanel::Root => edit_header_binding(read_only),
+        match edit {
+            DosEdit::Fields => edit_header_binding(read_only),
+            DosEdit::List => Binding::new(3, "Edit", AnalysisAction::PeEdit(pe_edit::Action::Edit))
+                .documented("Edit the DOS header words")
+                .disabled_if(read_only, "The document is open read-only"),
+            DosEdit::Unavailable => {
+                unavailable(3, "Edit", "Nested DOS stub editing is unavailable")
+            }
+            DosEdit::Pending => unavailable(3, "Edit", RAW_EDIT_UNAVAILABLE),
         },
         header_jump(
             4,
@@ -2147,6 +2167,7 @@ impl<S: ByteSource> Ui<S> {
                         DosTargets::stub(image, stub),
                         image.slice.offset,
                         DosPanel::Raw,
+                        DosEdit::Pending,
                         0,
                         0,
                         read_only,
@@ -2275,12 +2296,23 @@ impl<S: ByteSource> Ui<S> {
             ));
         }
         if page == AnalysisPage::DosStubHeader {
+            if let Some(edit) = &dialog.pe_edit
+                && let Some(bindings) = edit.overlay_bindings()
+            {
+                return Some(use_bindings(bindings, Bar::TwelveSlots, edit.help_topic()));
+            }
+            let edit = if pe_header::is_pe(image) {
+                DosEdit::List
+            } else {
+                DosEdit::Unavailable
+            };
             return image.dos_stub.map(|stub| {
                 use_bindings(
                     &dos_bindings(
                         DosTargets::stub(image, stub),
                         image.slice.offset,
                         DosPanel::Stub,
+                        edit,
                         0,
                         0,
                         self.editor.is_read_only(),
@@ -2475,6 +2507,7 @@ impl<S: ByteSource> Ui<S> {
                     DosTargets::checked(dos),
                     offset,
                     DosPanel::Root,
+                    DosEdit::Fields,
                     selected,
                     overlays.len(),
                     self.editor.is_read_only(),
@@ -4345,6 +4378,8 @@ impl<S: ByteSource> Ui<S> {
                 && let Some(stub) = image.dos_stub
             {
                 super::dos_header::render_stub(frame, area, image, stub);
+                // OldHdr F3 draws HIEW's DOS header list over the panel.
+                pe_edit::render_overlay(frame, area, image, dialog);
                 return;
             }
             let dos = (dialog.page == AnalysisPage::Overview)

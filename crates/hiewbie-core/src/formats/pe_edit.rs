@@ -29,6 +29,9 @@ pub enum PeFieldKind {
     Name,
     /// The optional header checksum; Edit calculates it.
     Checksum,
+    /// A DOS size word, `Bytes on last page` or `Pages in file`; Edit
+    /// calculates both from the file length.
+    DosSize,
 }
 
 /// One little-endian header field.
@@ -133,6 +136,28 @@ const SECTION_ROWS: [Row; 10] = [
     (0x24, 4, "Attributes", FLAGS),
 ];
 
+// Offsets are relative to the DOS header, in HIEW 8.63's OldHdr editor order.
+const DOS_ROWS: [Row; 15] = [
+    (0x00, 2, "Signature", NUMBER),
+    (0x02, 2, "Bytes on last page", PeFieldKind::DosSize),
+    (0x04, 2, "Pages in file", PeFieldKind::DosSize),
+    (0x06, 2, "Relocations count", NUMBER),
+    (0x08, 2, "Paragraphs in header", NUMBER),
+    (0x0a, 2, "Minimum memory", NUMBER),
+    (0x0c, 2, "Maximum memory", NUMBER),
+    (0x0e, 2, "SS", NUMBER),
+    (0x10, 2, "SP", NUMBER),
+    (0x12, 2, "Checksum", NUMBER),
+    (0x14, 2, "IP", NUMBER),
+    (0x16, 2, "CS", NUMBER),
+    (0x18, 2, "Relocations table address", NUMBER),
+    (0x1a, 2, "Overlay number", NUMBER),
+    (0x3c, 4, "NewExe offset", NUMBER),
+];
+
+/// The span of the DOS header rows, from `e_magic` to the end of `e_lfanew`.
+pub const DOS_HEADER_SIZE: u64 = 0x40;
+
 fn rows(base: FileOffset, rows: &[Row]) -> Result<Vec<PeField>, Error> {
     rows.iter()
         .map(|&(offset, width, label, kind)| {
@@ -189,6 +214,21 @@ pub fn header_fields(image: &Executable) -> Result<Vec<PeField>, Error> {
 /// The rows of one stored section header.
 pub fn section_fields(entry: FileOffset) -> Result<Vec<PeField>, Error> {
     rows(entry, &SECTION_ROWS)
+}
+
+/// The rows of the DOS header editor for a header that starts at `start`.
+pub fn dos_header_fields(start: FileOffset) -> Result<Vec<PeField>, Error> {
+    rows(start, &DOS_ROWS)
+}
+
+/// `Bytes on last page` and `Pages in file` for an image of `length` bytes,
+/// as HIEW 8.63 calculates them: 512-byte pages, with zero bytes on the last
+/// page when it is full. `None` when the page count does not fit in a word.
+#[must_use]
+pub fn dos_size_words(length: u64) -> Option<(u16, u16)> {
+    let pages = u16::try_from(length.div_ceil(512)).ok()?;
+    let last = u16::try_from(length % 512).ok()?;
+    Some((last, pages))
 }
 
 /// Read a little-endian field value from a byte image of its span.
@@ -641,6 +681,8 @@ impl SectionTable {
             FieldValues {
                 revision: self.revision.clone(),
                 start,
+                // A working-copy record has every byte, also an added one.
+                stored: entry.len(),
                 original: entry.to_vec(),
                 current: entry.to_vec(),
             },
@@ -716,6 +758,9 @@ fn align(value: u32, alignment: u32) -> u32 {
 pub struct FieldValues {
     revision: DocumentRevision,
     start: FileOffset,
+    /// How many bytes from `start` exist in the document. Later bytes read
+    /// as zero and cannot be changed, so an edit never extends the file.
+    stored: usize,
     original: Vec<u8>,
     current: Vec<u8>,
 }
@@ -723,6 +768,22 @@ pub struct FieldValues {
 impl FieldValues {
     /// Read the bytes that back `fields`, which must be in file order.
     pub fn read<S: ByteSource>(
+        document: &mut Document<S>,
+        fields: &[PeField],
+    ) -> Result<Self, Error> {
+        let values = Self::read_padded(document, fields)?;
+        if values.stored != values.original.len() {
+            return Err(Error::Analysis(
+                "The PE header ends before its last field".into(),
+            ));
+        }
+        Ok(values)
+    }
+
+    /// Like [`Self::read`], but bytes past the end of the document read as
+    /// zero, as HIEW 8.63 shows a short DOS header. Those fields stay
+    /// unchangeable.
+    pub fn read_padded<S: ByteSource>(
         document: &mut Document<S>,
         fields: &[PeField],
     ) -> Result<Self, Error> {
@@ -740,14 +801,11 @@ impl FieldValues {
             .filter(|len| *len <= 0x1000 && fields.iter().all(|field| field.offset >= start))
             .ok_or_else(|| Error::Analysis("PE header fields are out of order".into()))?;
         let mut original = vec![0; len];
-        if document.read_at(start, &mut original)? != len {
-            return Err(Error::Analysis(
-                "The PE header ends before its last field".into(),
-            ));
-        }
+        let stored = document.read_at(start, &mut original)?;
         Ok(Self {
             revision: document.revision()?,
             start,
+            stored,
             current: original.clone(),
             original,
         })
@@ -784,11 +842,22 @@ impl FieldValues {
         self.bytes(field) != self.original_bytes(field)
     }
 
+    /// Whether every byte of `field` exists in the document.
+    #[must_use]
+    pub fn is_stored(&self, field: PeField) -> bool {
+        self.span(field).is_some_and(|span| span.end <= self.stored)
+    }
+
     pub fn set_bytes(&mut self, field: PeField, bytes: &[u8]) -> Result<(), Error> {
         let span = self
             .span(field)
             .filter(|span| span.len() == bytes.len())
             .ok_or_else(|| Error::Analysis("PE field is outside the edited header".into()))?;
+        if span.end > self.stored {
+            return Err(Error::Analysis(
+                "The field lies past the end of the file".into(),
+            ));
+        }
         self.current[span].copy_from_slice(bytes);
         Ok(())
     }

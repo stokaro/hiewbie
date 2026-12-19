@@ -1,4 +1,6 @@
-use super::pe_edit::{PeFieldKind, SectionTableError, header_fields};
+use super::pe_edit::{
+    PeFieldKind, SectionTableError, dos_header_fields, dos_size_words, header_fields,
+};
 use crate::{Command, Document, Editor, Error, FileOffset, MemorySource};
 
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]
@@ -369,4 +371,110 @@ fn expanding_the_header_inserts_one_file_alignment_unit_like_hiew() {
     let mut table = editor.pe_section_table().unwrap();
     assert!(!table.can_expand());
     assert_eq!(table.expand(), Err(SectionTableError::NoExpansion));
+}
+
+#[test]
+fn dos_rows_follow_the_hiew_oldhdr_editor() {
+    // HIEW 8.63 OldHdr F3 on sections-32.exe: 15 rows, the size words first
+    // calculated by Edit, and the four-byte NewExe offset at 3Ch.
+    let fields = dos_header_fields(FileOffset::new(0)).unwrap();
+    let rows: Vec<_> = fields
+        .iter()
+        .map(|field| (field.offset.get(), field.width, field.label))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (0x00, 2, "Signature"),
+            (0x02, 2, "Bytes on last page"),
+            (0x04, 2, "Pages in file"),
+            (0x06, 2, "Relocations count"),
+            (0x08, 2, "Paragraphs in header"),
+            (0x0a, 2, "Minimum memory"),
+            (0x0c, 2, "Maximum memory"),
+            (0x0e, 2, "SS"),
+            (0x10, 2, "SP"),
+            (0x12, 2, "Checksum"),
+            (0x14, 2, "IP"),
+            (0x16, 2, "CS"),
+            (0x18, 2, "Relocations table address"),
+            (0x1a, 2, "Overlay number"),
+            (0x3c, 4, "NewExe offset"),
+        ]
+    );
+    let sizes: Vec<_> = fields
+        .iter()
+        .filter(|field| field.kind == PeFieldKind::DosSize)
+        .map(|field| field.label)
+        .collect();
+    assert_eq!(sizes, ["Bytes on last page", "Pages in file"]);
+    assert_eq!(
+        dos_header_fields(FileOffset::new(0x100)).unwrap()[14].offset,
+        FileOffset::new(0x13c)
+    );
+    assert!(dos_header_fields(FileOffset::new(u64::MAX - 4)).is_err());
+}
+
+#[test]
+fn dos_size_words_count_512_byte_pages() {
+    // HIEW 8.63: 2560 bytes give 0000 and 5, 2600 bytes give 0028 and 6.
+    assert_eq!(dos_size_words(0xa00), Some((0, 5)));
+    assert_eq!(dos_size_words(0xa28), Some((0x28, 6)));
+    assert_eq!(dos_size_words(1), Some((1, 1)));
+    assert_eq!(dos_size_words(0), Some((0, 0)));
+    assert_eq!(dos_size_words(0xffff * 512), Some((0, 0xffff)));
+    assert_eq!(dos_size_words(0xffff * 512 + 1), None);
+}
+
+#[test]
+fn dos_values_stage_only_changed_words() {
+    let image = fixture::image(32, 0x14c);
+    let mut editor = editor(image.clone(), false);
+    let (fields, mut values) = editor.dos_header_values(FileOffset::new(0)).unwrap();
+    assert_eq!(values.value(fields[0]), 0x5a4d);
+    assert_eq!(values.value(fields[14]), 0x80);
+    values.set_value(fields[1], 0x1234).unwrap();
+    values.set_value(fields[14], 0x0001_0080).unwrap();
+    assert!(values.is_modified(fields[1]));
+    assert!(!values.is_modified(fields[2]));
+    let review = values.review().unwrap();
+    assert!(editor.stage_pe_review(&review).unwrap());
+    assert!(editor.is_editing());
+    let after = bytes(&mut editor);
+    assert_eq!(
+        diff(&image, &after),
+        [run(2, &[0, 0], &[0x34, 0x12]), run(0x3e, &[0], &[1])]
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut editor), image);
+}
+
+#[test]
+fn short_dos_header_reads_zeros_and_refuses_edits_past_the_end() {
+    // HIEW 8.63 shows a one-byte file as Signature 004C and the rest as zero.
+    let mut short = editor(b"L".to_vec(), false);
+    let (fields, mut values) = short.dos_header_values(FileOffset::new(0)).unwrap();
+    assert_eq!(values.value(fields[0]), 0x4c);
+    assert_eq!(values.value(fields[14]), 0);
+    assert!(!values.is_stored(fields[0]));
+    assert!(values.set_value(fields[0], 0x5a4d).is_err());
+    assert!(values.set_value(fields[14], 1).is_err());
+    assert!(!values.is_changed());
+
+    let mut sixteen = vec![0; 16];
+    sixteen[0x0e..0x10].copy_from_slice(&0x6867_u16.to_le_bytes());
+    let mut editor = editor(sixteen.clone(), false);
+    let (fields, mut values) = editor.dos_header_values(FileOffset::new(0)).unwrap();
+    assert_eq!(values.value(fields[7]), 0x6867);
+    assert_eq!(values.value(fields[8]), 0);
+    values.set_value(fields[7], 0x1111).unwrap();
+    assert!(values.set_value(fields[8], 1).is_err());
+    let review = values.review().unwrap();
+    assert!(editor.stage_pe_review(&review).unwrap());
+    let after = bytes(&mut editor);
+    assert_eq!(after.len(), 16);
+    assert_eq!(
+        diff(&sixteen, &after),
+        [run(0x0e, &[0x67, 0x68], &[0x11, 0x11])]
+    );
 }

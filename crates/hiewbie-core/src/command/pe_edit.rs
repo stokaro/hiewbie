@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::Editor;
 use crate::document::LiteralReplacement;
 use crate::formats::pe_edit::{self, FieldValues, PeField, PeReview, SectionTable};
-use crate::{ByteSource, Error};
+use crate::{ByteSource, Error, FileOffset};
 
 fn no_image() -> Error {
     Error::Analysis("PE header editing requires a current PE image".into())
@@ -22,6 +22,19 @@ impl<S: ByteSource> Editor<S> {
             .ok_or_else(no_image)?;
         let fields = pe_edit::header_fields(image)?;
         let values = FieldValues::read(&mut self.document, &fields)?;
+        Ok((fields, values))
+    }
+
+    /// The DOS header rows of a header that starts at `start`, with their
+    /// stored bytes. It needs no parsed image, so a file without an
+    /// executable format can use it too; bytes past the end of the file read
+    /// as zero and cannot be changed.
+    pub fn dos_header_values(
+        &mut self,
+        start: FileOffset,
+    ) -> Result<(Vec<PeField>, FieldValues), Error> {
+        let fields = pe_edit::dos_header_fields(start)?;
+        let values = FieldValues::read_padded(&mut self.document, &fields)?;
         Ok((fields, values))
     }
 
@@ -50,7 +63,7 @@ impl<S: ByteSource> Editor<S> {
         }
         if !self.is_editing() && self.document.is_dirty() {
             return Err(Error::Unavailable(
-                "Resolve pending edits before editing the PE header",
+                "Resolve pending edits before editing the executable header",
             ));
         }
         let mut replacements = Vec::with_capacity(review.reviewed().len());
@@ -79,5 +92,5 @@ impl<S: ByteSource> Editor<S> {
 }
 
 fn stale() -> Error {
-    Error::Analysis("The PE header changed after review; reopen it".into())
+    Error::Analysis("The executable header changed after review; reopen it".into())
 }

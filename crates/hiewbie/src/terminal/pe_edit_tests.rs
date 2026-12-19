@@ -1707,7 +1707,8 @@ fn old_header_reads_any_pe_stub_like_hiew() {
             slots(&[
                 ("Help", on),
                 ("GoOvr", overlay_jump),
-                ("Edit", off),
+                // #958: Edit opens HIEW's DOS header list.
+                ("Edit", on),
                 ("Image", image_jump),
                 ("Entry", entry_jump),
                 ("NewExe", new_exe_jump),
@@ -1747,4 +1748,251 @@ fn old_header_jumps_follow_the_stored_words() {
         assert_eq!(ui.editor.cursor().get(), target, "{words:?} F{slot}");
         assert_eq!(bytes(&mut ui), image);
     }
+}
+
+/// OldHdr F3 on `image`: the DOS header list of HIEW 8.63 (#958).
+fn dos_list(image: &[u8]) -> Ui<MemorySource> {
+    let mut ui = ui(image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(8), KeyCode::F(3)]);
+    ui
+}
+
+/// `sections-32.exe` with the DOS words of the HIEW 8.63 capture.
+fn dos_words_image() -> Vec<u8> {
+    let mut image = fixture::image(32, 0x14c);
+    let words = [
+        0x5a4d, 0x0090, 0x0003, 0x0001, 0x0004, 0x0010, 0xffff, 0x0020, 0x00b8, 0x1234, 0x0005,
+        0x0006, 0x0040, 0x0007_u16,
+    ];
+    for (index, word) in words.into_iter().enumerate() {
+        image[index * 2..index * 2 + 2].copy_from_slice(&word.to_le_bytes());
+    }
+    image
+}
+
+#[test]
+fn dos_stub_list_matches_hiew_cells_at_80x25_and_100x35() {
+    // HIEW 8.63, sections-32.exe, F8 F8 F3.
+    let image = fixture::image(32, 0x14c);
+    let mut ui = dos_list(&image);
+    let rows = [
+        "║ 00000000: Signature                            5A4D/23117            ║",
+        "║ 00000002: Bytes on last page                   0000/0                ║",
+        "║ 00000004: Pages in file                        0000/0                ║",
+        "║ 00000006: Relocations count                    0000/0                ║",
+        "║ 00000008: Paragraphs in header                 0000/0                ║",
+        "║ 0000000A: Minimum memory                       0000/0                ║",
+        "║ 0000000C: Maximum memory                       0000/0                ║",
+        "║ 0000000E: SS                                   0000/0                ║",
+        "║ 00000010: SP                                   0000/0                ║",
+        "║ 00000012: Checksum                             0000/0                ║",
+        "║ 00000014: IP                                   0000/0                ║",
+        "║ 00000016: CS                                   0000/0                ║",
+        "║ 00000018: Relocations table address            0000/0                ║",
+        "║ 0000001A: Overlay number                       0000/0                ║",
+        "║ 0000003C: NewExe offset                        00000080/128          ║",
+    ];
+    for (width, height, x, top) in [(80, 25, 4, 4), (100, 35, 14, 9)] {
+        let cells = screen_cells(&mut ui, width, height);
+        assert_eq!(cells_text(&cells, x + 71, top - 1, 3), "[x]");
+        assert_eq!(cells_attributes(&cells, x + 71, top - 1, 3), [0x58; 3]);
+        assert_eq!(
+            cells_text(&cells, x, top, 72),
+            format!("╔{}╗", "═".repeat(70)),
+            "{width}x{height}"
+        );
+        for (row, text) in rows.iter().enumerate() {
+            let y = top + 1 + row as u16;
+            assert_eq!(cells_text(&cells, x, y, 72), *text, "{width}x{height}");
+            let attribute = if row == 0 { 0x0f } else { 0x5f };
+            assert_eq!(cells_attributes(&cells, x + 2, y, 68), [attribute; 68]);
+            assert_eq!(cells_attributes(&cells, x - 2, y, 4), [0x50; 4]);
+            assert_eq!(cells_attributes(&cells, x + 70, y, 4), [0x50; 4]);
+            assert_eq!(cells_attributes(&cells, x + 74, y, 2), [0x03; 2]);
+        }
+        assert_eq!(
+            cells_text(&cells, x, top + 16, 72),
+            format!("╚{}╝", "═".repeat(70))
+        );
+        assert_eq!(cells_attributes(&cells, x, top + 18, 76), [0x03; 76]);
+        assert!(cells_text(&cells, 0, 0, width).contains("FWO"));
+    }
+    let on = true;
+    let off = false;
+    assert_eq!(
+        footer(&mut ui, 80, 25),
+        slots(&[
+            ("Help", on),
+            ("", off),
+            ("Edit", on),
+            ("Undo", on),
+            ("Gl", on),
+            ("", off),
+            ("", off),
+            ("", off),
+            ("Update", on),
+            ("", off),
+        ])
+    );
+    // Enter changes nothing; F5 counts from the header, which starts at 0.
+    press(&mut ui, &[KeyCode::Enter, KeyCode::F(5)]);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_text(&cells, 4, 5, 72), rows[0]);
+    assert!(ui.dialog.is_some());
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn dos_size_rows_calculate_both_words_from_the_file_length() {
+    // HIEW 8.63: F3 on either size row puts the size of the file in both.
+    for (extra, row, last, pages) in [
+        (0, 1, "0000/0     ", "0005/5     "),
+        (0, 2, "0000/0     ", "0005/5     "),
+        (40, 1, "0028/40    ", "0006/6     "),
+    ] {
+        let mut image = dos_words_image();
+        image.resize(image.len() + extra, 0);
+        let mut ui = dos_list(&image);
+        down(&mut ui, row);
+        key(&mut ui, KeyCode::F(3));
+        let cells = screen_cells(&mut ui, 80, 25);
+        assert_eq!(cells_text(&cells, 53, 6, 11), last, "{extra} {row}");
+        assert_eq!(cells_text(&cells, 53, 7, 11), pages, "{extra} {row}");
+        // Both words differ from the stored 0090 and 0003.
+        let (last_attribute, pages_attribute) = if row == 1 { (0x0e, 0x5e) } else { (0x5e, 0x0e) };
+        assert_eq!(cells_attributes(&cells, 6, 6, 1), [last_attribute]);
+        assert_eq!(cells_attributes(&cells, 6, 7, 1), [pages_attribute]);
+        assert!(!ui.has_input_caret());
+        assert_unchanged(&mut ui, &image);
+    }
+    // Alt+F3 edits the stored word instead.
+    let image = dos_words_image();
+    let mut ui = dos_list(&image);
+    down(&mut ui, 1);
+    alt(&mut ui, KeyCode::F(3));
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 4, 11, 72),
+        format!("╔{}╗", "═".repeat(70))
+    );
+    assert_eq!(cells_text(&cells, 31, 12, 18), "Bytes on last page");
+    assert_eq!(cells_text(&cells, 53, 12, 11), "00000090░░░");
+    assert!(ui.has_input_caret());
+}
+
+#[test]
+fn dos_value_editor_and_alert_sit_where_hiew_draws_them() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = dos_list(&image);
+    down(&mut ui, 1);
+    type_text(&mut ui, "1");
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_text(&cells, 75, 10, 3), "[x]");
+    assert_eq!(cells_text(&cells, 31, 12, 18), "Bytes on last page");
+    assert_eq!(cells_text(&cells, 53, 12, 11), "1░░░░░░░░░░");
+    assert_eq!(footer(&mut ui, 80, 25), blank_footer(80));
+    type_text(&mut ui, "23456");
+    key(&mut ui, KeyCode::Enter);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 18, 11, 44),
+        format!("╔{}╗", "═".repeat(42))
+    );
+    assert_eq!(cells_text(&cells, 32, 12, 16), "Number too great");
+    key(&mut ui, KeyCode::Char(' '));
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_text(&cells, 53, 12, 11), "00123456░░░");
+    key(&mut ui, KeyCode::Esc);
+    // The SP editor moves above the selected row, as for the PE list.
+    down(&mut ui, 7);
+    key(&mut ui, KeyCode::F(3));
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 4, 8, 72),
+        format!("╔{}╗", "═".repeat(70))
+    );
+    assert_eq!(cells_text(&cells, 53, 9, 11), "00000000░░░");
+    key(&mut ui, KeyCode::Esc);
+    // The four-byte NewExe offset saturates at 32 bits.
+    key(&mut ui, KeyCode::End);
+    type_text(&mut ui, "123456789");
+    key(&mut ui, KeyCode::Enter);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 4, 19, 72),
+        "║ 0000003C: NewExe offset                        FFFFFFFF/4294967295   ║"
+    );
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn dos_list_escape_discards_and_f4_restores_the_row() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = dos_list(&image);
+    type_text(&mut ui, "12");
+    key(&mut ui, KeyCode::Enter);
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert!(cells_text(&cells, 4, 5, 72).contains("0012/18"));
+    assert_eq!(cells_attributes(&cells, 6, 5, 1), [0x0e]);
+    key(&mut ui, KeyCode::F(4));
+    assert!(cells_text(&screen_cells(&mut ui, 80, 25), 4, 5, 72).contains("5A4D/23117"));
+    type_text(&mut ui, "12");
+    key(&mut ui, KeyCode::Enter);
+    // Escape returns to OldHdr without the change, and again to the view.
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(analysis_page(&ui), Some(AnalysisPage::DosStubHeader));
+    assert!(screen(&mut ui, 80, 25).contains("Signature                           5A4D"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert!(!ui.editor.is_editing());
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn dos_list_update_stages_one_undoable_edit_for_save() {
+    // HIEW 8.63 writes the file at once; hiewbie stages the change (H21-20).
+    let image = fixture::image(32, 0x14c);
+    let mut ui = dos_list(&image);
+    down(&mut ui, 1);
+    type_text(&mut ui, "1234");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(bytes(&mut ui), image);
+    key(&mut ui, KeyCode::F(9));
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    assert_eq!(ui.message, "DOS header staged | F9 saves | Esc discards");
+    let mut expected = image.clone();
+    expected[2..6].copy_from_slice(&[0, 0, 5, 0]);
+    assert_eq!(bytes(&mut ui), expected);
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), image);
+    ui.editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(bytes(&mut ui), expected);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+
+    // The view shows the staged word in edit mode; Escape discards it.
+    let mut ui = dos_list(&image);
+    down(&mut ui, 1);
+    type_text(&mut ui, "90");
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(9));
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("EDITMODE"), "{shown}");
+    assert!(shown.contains("00000000:  4D 5A 90 00-00 00"), "{shown}");
+    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.editor.is_editing());
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn dos_list_is_unavailable_read_only() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = read_only(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(8)]);
+    assert_eq!(footer(&mut ui, 80, 25)[2], ("Edit".to_owned(), false));
+    key(&mut ui, KeyCode::F(3));
+    assert!(!screen(&mut ui, 80, 25).contains("00000000: Signature"));
+    assert_eq!(analysis_page(&ui), Some(AnalysisPage::DosStubHeader));
 }
