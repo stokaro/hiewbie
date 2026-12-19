@@ -514,6 +514,8 @@ function Exercise-FilePicker {
         Expect-Screen '[FileList]'
         for ($row = 0; $row -lt 11; $row++) { Send-Key DownArrow }
         Send-Key Spacebar 32
+        Expect-Screen ' Devices ' '[FileList]'
+        Send-Key F3
         Expect-Screen 'Open Device' '[FileList]'
         [PromptConsole]::Clipboard('draft-device')
         Send-Key V 22 $control
@@ -535,7 +537,9 @@ function Exercise-FilePicker {
         Send-Key Spacebar 32
         Expect-Screen 'Enter an explicit native device path' '[Device path]'
         Send-Key Escape 27
-        Expect-Screen '*.bin' 'Open Device'
+        Expect-Screen ' Devices ' 'Open Device'
+        Send-Key Escape 27
+        Expect-Screen '*.bin' ' Devices '
 
         Send-Key F9
         Expect-Screen 'Mode  Offset'

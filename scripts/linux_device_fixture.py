@@ -4,15 +4,35 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
-from pty_smoke import ESC, F2, F3, F4, F9, F10, HEIGHT, WIDTH, PtySession
+from pty_smoke import DOWN, ESC, F2, F3, F4, F9, F10, HEIGHT, WIDTH, PtySession
 from terminal_screen import TerminalScreen
 
 
 SCENARIO = "device::linux::tests::disposable_linux_loop_reopen_preserves_unedited_bytes"
 ALT_F3 = b"\x1b[1;3R"
+
+
+def listed_index(selection: str) -> int:
+    """The row of `selection` in the Devices list: the sysfs block entries
+    that report sectors, with digit runs compared by value."""
+    names = []
+    for entry in os.listdir("/sys/class/block"):
+        if not re.fullmatch(r"[A-Za-z0-9!_.:-]+", entry) or entry.startswith("."):
+            continue
+        try:
+            with open(f"/sys/class/block/{entry}/size", encoding="ascii") as size:
+                if int(size.read(32).strip()) == 0:
+                    continue
+        except (OSError, ValueError):
+            pass
+        names.append(entry.replace("!", "/"))
+    names.sort(key=lambda name: [int(part) if part.isdigit() else part
+                                 for part in re.split(r"(\d+)", name)])
+    return names.index(os.path.basename(selection))
 
 
 def check_terminal(binary: Path, image: Path, selection: str):
@@ -22,7 +42,8 @@ def check_terminal(binary: Path, image: Path, selection: str):
     options = ("--kbd-flush", "off", "--state", str(image.with_name("editor-state.json")))
     with PtySession(binary, regular, "Linux device picker", editor_options=options) as session:
         session.send(F9, "Open Files")
-        session.send(ALT_F3, "Open the native device prompt", expect_output=b"F3 checks write access")
+        session.send(ALT_F3, "Open the Devices list", expect_output=b" Devices ")
+        session.send(F3, "Type a device path", expect_output=b"F3 checks write access")
         session.send(os.fsencode(selection), "Enter the generated loop path")
         session.send(F3, "Check exclusive write access", expect_output=b"Logical device, write enabled")
         session.expect_current_frame(b"Sector  logical 512", "missing loop sector geometry")
@@ -54,6 +75,19 @@ def check_terminal(binary: Path, image: Path, selection: str):
             session.fail("the reopened device did not display the patch")
         session.send(F10, "Close the read-only device", expect_exit=True)
         session.finish()
+
+    with PtySession(binary, regular, "Linux Devices list", editor_options=options) as session:
+        session.send(F9, "Open Files")
+        session.send(ALT_F3, "Open the Devices list", expect_output=b" Devices ")
+        session.send(DOWN * listed_index(selection) + b"\r", "Open the loop device from the list",
+                     expect_output=b"Device RO")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if os.path.basename(selection) not in screen.lines()[0]:
+            session.fail("the Devices list opened another device")
+        session.send(F10, "Close the listed device", expect_exit=True)
+        session.finish()
+    print("PASS: the Devices list opened the loop device read-only")
     print("PASS: native Files picker selected, edited, confirmed, and reopened a disposable loop device")
 
 

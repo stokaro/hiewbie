@@ -554,17 +554,29 @@ in [FK-30](#fk-30).
 
 ### FK-32
 
-**Declined by the owner on 2026-12-18** for the window: Alt+F3 will open
-HIEW's untitled 18-column Devices list on every platform;
-[#959](https://github.com/stokaro/hiewbie/issues/959) tracks the change.
-**Approved by the owner on 2026-12-18** for a separate key in that list that
-opens the typed Open Device dialog with its geometry and access review and the
-F3 write check. In Files, press Alt+F3. HIEW lists devices in a small window
-(11,31 18×3). Hiewbie opens Open Device (8,6 68×8) for a typed device path.
-On Windows the list shows the drive letters as HIEW does. On Unix it lists
-block devices: diskN and diskNsM on macOS, `/sys/class/block` on Linux, and
-the ada, da, nvd, nda and vtbd nodes on FreeBSD. Enter opens the selected
-device read-only.
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW
+([`fk_32_alt_f3_lists_devices_in_hiew_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/file_picker/tests.rs),
+[`fk_32_the_devices_list_moves_its_highlight_and_blanks_held_layers`](../crates/hiewbie/src/terminal/file_picker/tests.rs),
+[#959](https://github.com/stokaro/hiewbie/issues/959)). In Files, press
+Alt+F3. HIEW lists the drive letters in ` Devices `, an 18×3 frame at 11,31
+(16,41 at 100×35) on a 22×5 gray surface, one row per drive with a 14-cell
+0Fh highlight from the third column, no caret and a blank bar on every layer.
+F1, F2, F10 and letters do nothing; Enter opens the raw volume (`\\.\C:`)
+and Esc returns to Files. HIEW leaves out a `subst` letter that the logical
+drive mask reports. The proposal opened Open Device (8,6 68×8) for a typed
+path. On the owner's decision of 2026-12-18, Unix lists block devices
+(macOS `diskN` and `diskNsM`, Linux `/sys/class/block`, FreeBSD `ada`, `da`,
+`nvd`, `nda` and `vtbd`) and Enter opens the selected device read-only. The
+key that keeps Open Device reachable is FK-32-KEY.
+
+### FK-32-KEY
+
+**Pending.** The owner approved on 2026-12-18 that Open Device stays
+reachable from the Devices list on its own key, but not the key or its
+caption. In the list, HIEW's bar is blank on every layer and F3 does
+nothing. Hiewbie opens Open Device with F3 and labels it `3Path` on the bar;
+a held modifier blanks the bar as in HIEW. The alternative keeps F3 and the
+bar blank, as HIEW shows it.
 
 ### FK-33
 

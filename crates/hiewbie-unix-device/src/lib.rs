@@ -1,4 +1,5 @@
-//! Native geometry queries on an already opened device handle.
+//! Native geometry queries on an already opened device handle, and the list
+//! of block devices that Files offers.
 #![deny(unsafe_code)]
 
 #[cfg(target_os = "macos")]
@@ -18,6 +19,12 @@ mod mounts;
 
 #[cfg(any(target_os = "macos", target_os = "freebsd"))]
 pub use mounts::mounts;
+
+pub mod block_devices;
+
+pub use block_devices::BlockDevice;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+pub use block_devices::block_devices;
 
 /// A mounted filesystem from the kernel mount table.
 #[derive(Clone, Debug, Eq, PartialEq)]

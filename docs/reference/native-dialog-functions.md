@@ -93,6 +93,7 @@ The labels remain visible in those measured states.
 | Files Help shortcuts with a stored path | H15 | `Alt+F1` Drive<br>`Alt+F2` Drive<br>`Alt+F3` Device<br>`Alt+F4` ReRead<br>`Alt+F6` SizeKb<br>`Ctrl+F1` Store<br>`Ctrl+F2` recal0 **Unavailable** (This path slot is empty)<br>`Ctrl+F3` Store<br>`Ctrl+F4` recal1<br>`Ctrl+F5` Store<br>`Ctrl+F6` recal2 **Unavailable** (This path slot is empty)<br>`Ctrl+F7` Store<br>`Ctrl+F8` recal3 **Unavailable** (This path slot is empty)<br>`Ctrl+F9` StaOn<br>`Ctrl+F10` Home |
 | Files from an open document | H15 | `F1` / `Ctrl+G` Help<br>`F2` Hidden<br>`F3` byName<br>`F4` byExt<br>`F5` byTime<br>`F6` Size<br>`F7` Unsort<br>`F8` Revers<br>`F9` FilHis<br>`F10` Filter<br>`F12` **Unlabeled** |
 | File information | H15 | No shared binding table |
+| Devices | H15 | `F3` Path |
 | Device path entry | H10, H15 | `F1` / `Ctrl+G` Help<br>`F3` Write |
 | Device path Help | H10, H15 | Empty binding table |
 | Read-only device path entry | H10, H15 | `F1` / `Ctrl+G` Help<br>`F3` Write **Unavailable** (This session is read-only) |

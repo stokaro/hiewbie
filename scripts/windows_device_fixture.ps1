@@ -71,6 +71,8 @@ function Select-FixtureDevice([string] $Target) {
     # The editor key bar also says Files; wait for the picker's own key bar.
     Expect-Screen 'FilHis'
     Send-Key F3 0 $alt
+    Expect-Screen ' Devices '
+    Send-Key F3
     Expect-Screen 'F3 checks write access'
     [PromptConsole]::Clipboard($Target)
     Send-Key V 22 $control
@@ -169,7 +171,11 @@ function Exercise-WindowsDevices {
             Exercise 'vol-busy.bin' ([byte[]](3, 5, 7)) {
                 Select-FixtureDevice $target
                 Expect-Screen 'denied' 'write enabled'
+                # Open Device, the Devices list and Files each close on Esc.
                 Send-Key Escape
+                Expect-Screen ' Devices ' 'Open Device'
+                Send-Key Escape
+                Expect-Screen 'FilHis' ' Devices '
                 Send-Key Escape
             }
         } finally { $busy.Dispose() }

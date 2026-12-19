@@ -1,5 +1,6 @@
 mod attributes;
 mod device;
+mod devices;
 mod information;
 mod roots;
 mod timestamp;
@@ -11,7 +12,7 @@ use std::iter::Peekable;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
-use hiewbie::file::FileSource;
+use hiewbie::file::{DeviceOpenMode, FileSource};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
@@ -266,6 +267,8 @@ pub(super) struct FilePicker {
     error: Option<String>,
     help: Option<Help>,
     roots: Option<roots::Chooser>,
+    /// Alt+F3: the Devices list. F3 there opens the typed Open Device dialog.
+    devices: Option<devices::List>,
     device: Option<device::Prompt>,
     stored_paths: [Option<PathBuf>; 4],
     /// Ctrl+F10 returns here: the working directory of the session.
@@ -308,6 +311,7 @@ impl FilePicker {
             error: None,
             help: None,
             roots: None,
+            devices: None,
             device: None,
             stored_paths: [None, None, None, None],
             keep_state: false,
@@ -632,7 +636,7 @@ impl FilePicker {
             root(2),
             Binding::new(3, "Device", Device)
                 .modified(KeyModifiers::ALT)
-                .documented("Select an explicit native device")
+                .documented("List the devices of this host")
                 .disabled_if(self.output_selection, "Select an ordinary output file"),
             Binding::new(4, "ReRead", Reload)
                 .modified(KeyModifiers::ALT)
@@ -680,6 +684,33 @@ impl FilePicker {
         if let Some(chooser) = &mut self.roots {
             chooser.reset_pointer();
         }
+        if let Some(list) = &mut self.devices {
+            list.reset_pointer();
+        }
+    }
+
+    fn device_selection(&mut self, selection: devices::Selection) -> Action {
+        match selection {
+            devices::Selection::Continue => {}
+            devices::Selection::Cancel => self.devices = None,
+            devices::Selection::TypePath => self.device = Some(device::Prompt::new()),
+            // HIEW 8.63 opens the selected volume at once; hiewbie opens it read-only.
+            devices::Selection::Open(device) => {
+                match FileSource::open_device(&device.path, DeviceOpenMode::ReadOnly) {
+                    Ok(source) => {
+                        self.devices = None;
+                        return Action::UseDevice(source);
+                    }
+                    Err(error) => {
+                        self.error = Some(escaped_text(&format!(
+                            "Cannot open {}. {error}",
+                            device.label
+                        )));
+                    }
+                }
+            }
+        }
+        Action::Continue
     }
 
     fn root_selection(&mut self, selection: roots::Selection) -> Action {
@@ -704,7 +735,17 @@ impl FilePicker {
             if retain {
                 self.device = Some(prompt);
             }
+            if matches!(action, Action::UseDevice(_)) {
+                self.devices = None;
+            }
             return action;
+        }
+        if let Some(list) = &mut self.devices {
+            if self.error.take().is_some() {
+                return Action::Continue;
+            }
+            let selection = list.key(key);
+            return self.device_selection(selection);
         }
         if let Some(chooser) = &mut self.roots {
             let selection = chooser.key(key);
@@ -761,7 +802,14 @@ impl FilePicker {
                 Ok(Filter) => self.filter_input = Some(FilterInput::new(&self.filter)),
                 Ok(Reload) => self.reload(),
                 Ok(NextPage) => self.next_page(),
-                Ok(Device) => self.device = Some(device::Prompt::new()),
+                // F3 Path stays reachable when the host cannot list its devices.
+                Ok(Device) => match devices::List::host() {
+                    Ok(list) => self.devices = Some(list),
+                    Err(error) => {
+                        self.devices = Some(devices::List::new(Vec::new()));
+                        self.error = Some(escaped_text(&format!("Cannot list devices. {error}")));
+                    }
+                },
                 Ok(Roots) => match roots::Chooser::host(&self.directory) {
                     Ok(chooser) => self.roots = Some(chooser),
                     Err(error) => {
@@ -809,6 +857,13 @@ impl FilePicker {
                 device.help = None;
             }
             return Some(Action::Continue);
+        }
+        if let Some(list) = &mut self.devices {
+            if self.error.is_some() {
+                return None;
+            }
+            let selection = list.mouse(event, now)?;
+            return Some(self.device_selection(selection));
         }
         if let Some(chooser) = &mut self.roots {
             let selection = chooser.mouse(event, now)?;
@@ -904,6 +959,7 @@ impl FilePicker {
             && self.help.is_none()
             && self.error.is_none()
             && self.roots.is_none()
+            && self.devices.is_none()
         {
             self.pointer
                 .frame(body, self.first, self.order.len(), surface.close);
@@ -939,6 +995,9 @@ impl FilePicker {
             }
         }
         let bar = Rect::new(area.x, area.bottom() - 1, area.width, 1);
+        if let Some(list) = &mut self.devices {
+            list.render(frame, area);
+        }
         if let Some(device) = &mut self.device {
             modal_keys::render(frame, bar, device.functions(self.read_only), Bar::Wide);
             device.render(frame, self.read_only);
@@ -956,6 +1015,13 @@ impl FilePicker {
         if let Some(help) = &mut self.help {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             help.render(frame, area);
+        } else if self.devices.is_some() {
+            // HIEW's bar is blank, also with a modifier held; F3 is an addition.
+            let modifiers = self
+                .held
+                .get()
+                .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+            modal_keys::render_layer(frame, bar, devices::KEYS, Bar::Wide, modifiers);
         } else if let Some(roots) = &mut self.roots {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             roots.render(frame, area);

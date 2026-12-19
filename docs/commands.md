@@ -1117,9 +1117,21 @@ Escape path.
 
 ### Native devices
 
-Press F9 to open Files, then Alt+F3 to open **Open Device**. You can also
-select Device in Files Help and press Space. Enter a single device path. Use
-terminal paste or Ctrl+V on Windows to fill the field. Enter checks read access.
+Press F9 to open Files, then Alt+F3 to open the **Devices** list, as in HIEW
+8.63. You can also select Device in Files Help and press Space. Windows lists
+the assigned drive letters, except `subst` letters, whose target is a folder.
+macOS lists `/dev/diskN` and `/dev/diskNsM`. Linux lists the entries of
+`/sys/class/block` that report sectors, so unused loop devices are left out.
+FreeBSD lists the `ada`, `da`, `nvd`, `nda` and `vtbd` nodes in `/dev` and
+their partitions. The list holds at most 256 devices, with numbers in names
+compared by value. Up, Down, Home, End, PgUp and PgDn move the highlight.
+Enter opens the selected device read-only. On Windows the path is the raw
+volume, such as `\\.\C:`. An error stays over the list. Esc returns to Files.
+If the host cannot list its devices, the list opens empty under the error.
+
+F3 Path in the list opens **Open Device** for a typed path. Esc there returns
+to the list. Use terminal paste or Ctrl+V on Windows to fill the field. Enter
+checks read access.
 In a writable session, F3 Write and its Help row check write access. Open
 Help with F1 or Ctrl+G, select Write, and press Space. A read-only session
 shows Write as unavailable. Escape from Help restores the path and caret.
