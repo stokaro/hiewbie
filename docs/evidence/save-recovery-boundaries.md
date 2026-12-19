@@ -226,7 +226,7 @@ options, other UFS and ZFS settings, ARM64 FreeBSD guests and a fallback that
 the filesystem itself forces are also unmeasured.
 
 APFS and NTFS were not measured because no guest operating system was
-available. The prepared Windows Hyper-V guest stopped at the Windows Setup
-license screen, and its license and accounts are for the project owner to
-set up. APFS needs a macOS guest with a restore image and Setup Assistant.
-Both remain open in [#901](https://github.com/stokaro/hiewbie/issues/901).
+available. On 2026-12-19 the owner accepted these unmeasured cases as a
+documented limit instead of running them
+([ADR 0001](../adr/0001-document-storage.md#accepted-limit),
+[#901](https://github.com/stokaro/hiewbie/issues/901)).
