@@ -408,6 +408,11 @@ fn info_wraps_type_rows_inside_the_frame_and_scrolls_a_tall_box() {
         Some(sha256(&peer)),
         true,
     );
+    // Enough rows to pass 80×25 whatever the length of the temporary path.
+    ui.hem.facts_mut(&path).dep = Some(
+        "Data execution prevention is off for this run: b.hem is not marked compatible with it"
+            .into(),
+    );
     key(&mut ui, KeyCode::F(6));
     let (title, body) = info_box(&mut ui, 80, 25);
     assert_eq!(title, "Odd");
