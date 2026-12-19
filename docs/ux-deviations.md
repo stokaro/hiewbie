@@ -1642,6 +1642,32 @@ decoder ([DEC-01](#dec-01)) shows its id with the extension's name on the
 right. The [table tests](../crates/hiewbie/src/terminal/header_table_tests.rs)
 keep the cells at 80×25 and 100×35, the colors, the keys and the Help rows.
 
+## x86 Decode against the Intel SDM
+
+The [raw-row comparison](evidence/hiew-8.63-windows-x86-raw-rows.json) of
+2026-12-10 paired generated raw files, each followed by 90 bytes, at 80×25.
+Its only remaining differences are the two below, captured again on
+2026-12-19 for [#1014](https://github.com/stokaro/hiewbie/issues/1014). The
+owner decided both on 2026-12-19 after seeing the paired views, and
+`decode_follows_the_intel_sdm_where_hiew_8_63_differs` keeps hiewbie's rows.
+
+### X86-SDM-1
+
+**Approved by the owner on 2026-12-19** as an improvement over HIEW. Decode
+`C5 F8 90` followed by 90 bytes in x86-32 and x86-64. HIEW shows one `#UD`
+row over three bytes. Hiewbie shows `kmovw k2,[eax][-06F6F6F70]` over eight
+bytes, and `[rax]` in x86-64. The Intel SDM defines VEX.L0.0F.W0 90 /r as
+KMOVW k1, k2/m16 of AVX-512F, which HIEW 8.63 does not decode.
+
+### X86-SDM-2
+
+**Approved by the owner on 2026-12-19** as an improvement over HIEW. Decode
+`C4 C1 7D 58` followed by 90 bytes in x86-32. Both show
+`vaddpd ymm2,ymm0,` over nine bytes. HIEW names the memory base `[r8d]`, and
+hiewbie names it `[eax]`. Outside 64-bit mode the processor ignores VEX.B
+(Intel SDM, VEX prefix), and R8D does not exist there. In x86-64 both show
+`[r8]`.
+
 ## ARM Decode syntax
 
 Captured on 2026-12-18 for [#889](https://github.com/stokaro/hiewbie/issues/889)

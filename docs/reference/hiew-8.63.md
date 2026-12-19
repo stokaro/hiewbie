@@ -1637,7 +1637,9 @@ frame size at its two-byte width when it was at least 20h, as `' A'` for 41h,
 and otherwise the nesting level. With candidate `c08176d2`, row text and cell
 colors matched in 501 of 504 Decode frames. The candidate decodes `C5 F8 90`
 as `kmovw`, an AVX-512 instruction HIEW does not know, and shows `[eax]` where
-HIEW shows `[r8d]` for `C4 C1 7D 58` in x86-32. In this container HIEW opened
+HIEW shows `[r8d]` for `C4 C1 7D 58` in x86-32; the owner kept both as
+improvements that follow the Intel SDM ([X86-SDM-1](../ux-deviations.md#x86-sdm-1),
+[X86-SDM-2](../ux-deviations.md#x86-sdm-2)). In this container HIEW opened
 the files in x86-16. The candidate used its hiew-8.63 profile, which does the
 same; the classic profile opens raw files in x86-32.
 
