@@ -11124,30 +11124,63 @@ def legacy_header_help(binary: Path, directory: Path, fixtures: Path) -> None:
             print(f"PASS: contextual header Help for {name} at {width}x{height}")
 
 
+FIXTURE_PLACEHOLDER = "<fixture>"
+
+
+def redact_directory(text: str, directory: str, *, previous: str = "", following: str = "") -> str:
+    """Replace each occurrence of directory with the fixture placeholder.
+
+    Between two equal horizontal border characters the placeholder is padded
+    with that character to the path's length. previous and following are the
+    output characters just outside text.
+    """
+    parts: list[str] = []
+    start = 0
+    while (found := text.find(directory, start)) >= 0:
+        end = found + len(directory)
+        before = text[found - 1] if found else previous
+        after = text[end] if end < len(text) else following
+        spare = len(directory) - len(FIXTURE_PLACEHOLDER)
+        placeholder = FIXTURE_PLACEHOLDER
+        if spare > 0 and before in ("\u2550", "\u2500") and before == after:
+            placeholder = before * (spare // 2) + placeholder + before * (spare - spare // 2)
+        parts.append(text[start:found])
+        parts.append(placeholder)
+        start = end
+    parts.append(text[start:])
+    return "".join(parts)
+
+
 def sanitized_events(events: list[list], directory: str) -> list[list]:
     """Redact the generated directory even when a read splits the path.
 
-    Keep only a possible partial match between output events. Markers remain
-    in order, and terminal input, commands, file bytes, and escape codes are
-    unaffected. The recording substitutes ``<fixture>`` for this temporary path.
+    Keep a possible partial or complete match between output events, so the
+    characters on both sides of a path are known. Markers remain in order, and
+    terminal input, commands, file bytes, and escape codes are unaffected. The
+    recording substitutes ``<fixture>`` for this temporary path. A path
+    centered in a frame border keeps the border's width, so the cells that
+    follow it on the row stay in place.
     """
     sanitized: list[list] = []
     pending = ""
+    previous = ""
     for timestamp, kind, text in events:
         if kind != "o":
             sanitized.append([timestamp, kind, text])
             continue
-        pending = (pending + text).replace(directory, "<fixture>")
+        pending += text
         keep = 0
-        for length in range(1, min(len(pending), len(directory) - 1) + 1):
+        for length in range(1, min(len(pending), len(directory)) + 1):
             if pending.endswith(directory[:length]):
                 keep = length
         ready = pending[:-keep] if keep else pending
         pending = pending[-keep:] if keep else ""
         if ready:
-            sanitized.append([timestamp, "o", ready])
+            redacted = redact_directory(ready, directory, previous=previous, following=pending[:1])
+            sanitized.append([timestamp, "o", redacted])
+            previous = ready[-1]
     if pending:
-        sanitized.append([events[-1][0], "o", pending])
+        sanitized.append([events[-1][0], "o", redact_directory(pending, directory, previous=previous)])
     return sanitized
 
 

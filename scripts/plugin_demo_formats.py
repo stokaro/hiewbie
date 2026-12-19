@@ -365,7 +365,8 @@ def names_to_header(demo: Any) -> None:
     demo.goto(8)
     demo.press(SHIFT_F12, "Shift+F12: name the byte at offset 8h", visible="Name")
     demo.press(b"lookup table" + ENTER, "Enter: add the name lookup table", visible="lookup table")
-    demo.press(CTRL_F10, "Ctrl+F10: save the name in the annotation sidecar",
+    demo.press(CTRL_F10, "Ctrl+F10: ask for the state file name", visible="Save state file name")
+    demo.press(ENTER, "Enter: save the state and the name in the annotation sidecar",
                visible="Annotation sidecar saved")
     demo.load("names-to-header")
     demo.press(ESC, "Esc: finish one-time installation and return to the editor")
@@ -397,7 +398,8 @@ def nm_names(demo: Any) -> None:
     _file_argument(demo, symbols, "virtual addresses for this generated PE", "run_once")
     demo.press(F4, "F4: keep both mapped symbols as Names", visible="Added 2 names")
     demo.press(DOWN + ENTER, "Enter: jump to lookup at file offset A04h", visible="[nm-names] lookup")
-    demo.press(CTRL_F10, "Ctrl+F10: save the imported names in the sidecar",
+    demo.press(CTRL_F10, "Ctrl+F10: ask for the state file name", visible="Save state file name")
+    demo.press(ENTER, "Enter: save the state and the imported names in the sidecar",
                visible="Annotation sidecar saved")
     if not path.with_name(path.name + ".hiewbie-meta.json").exists():
         raise AssertionError("The native editor did not write the annotation sidecar")

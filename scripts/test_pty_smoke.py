@@ -175,6 +175,21 @@ class FileRecordingTests(unittest.TestCase):
             self.assertFalse(demo.exists())
             self.assertEqual(saved.read_bytes(), b"existing")
 
+    def test_redaction_keeps_a_border_width_and_joins_a_split_path(self) -> None:
+        directory = "/tmp/tmpabcdef0123"
+        border = "\u255a\u2550\u2550" + directory + "\u2550\u2550\u255d  shadow"
+        redacted = pty_smoke.redact_directory(border, directory)
+        self.assertEqual(len(redacted), len(border))
+        self.assertTrue(redacted.endswith("\u2550\u255d  shadow"))
+        self.assertIn("\u2550<fixture>\u2550", redacted)
+        self.assertEqual(
+            pty_smoke.redact_directory("saved " + directory + "/names.h", directory),
+            "saved <fixture>/names.h",
+        )
+        events = [[0.0, "o", "\u2550" + directory[:7]], [0.1, "o", directory[7:] + "\u2550"]]
+        joined = "".join(text for _, _, text in pty_smoke.sanitized_events(events, directory))
+        self.assertEqual(joined, pty_smoke.redact_directory("\u2550" + directory + "\u2550", directory))
+
 
 @unittest.skipUnless(os.name == "posix", "Unix controlling-terminal semantics required")
 class PtyLifecycleTests(unittest.TestCase):
