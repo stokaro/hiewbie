@@ -1632,8 +1632,10 @@ and `macho_header_keys_reach_the_header_load_commands_and_segments`.
 
 **Approved by the owner on 2026-12-18.** In Hex, press F8 then F5 on the generated NLM with a packed
 marker or an unsupported version. HIEW displays EXE controls and selects
-EOF. Keep the candidate's raw diagnostic with no invented entry.
-See `truncated_and_unsupported_netware_headers_remain_raw`.
+EOF. The candidate invents no entry. It first kept its raw diagnostic
+there; since [HDR-05](#hdr-05) it opens the NetWare window with the
+version in red, F5 Entry stays gray, and the status row says why. See
+`truncated_and_unsupported_netware_headers_keep_the_netware_window`.
 
 ### H21-08
 

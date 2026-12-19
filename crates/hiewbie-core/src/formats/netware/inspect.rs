@@ -236,6 +236,17 @@ fn check_payloads(inspection: &mut HeaderInspection, header_end: Option<u64>, st
 
 /// The start procedure, inside the stored code.
 fn entry(inspection: &mut HeaderInspection) -> Option<&'static str> {
+    // The start procedure of a packed module lies in its opaque payload, and
+    // another version may place it elsewhere (UX register H21-07).
+    match inspection
+        .field("NetWare.Version")
+        .and_then(|field| field.value())
+    {
+        Some(VERSION) => {}
+        Some(PACKED) => return Some("The start procedure of a packed module is not stored"),
+        Some(_) => return Some("Only a version 4 header has a checked start procedure"),
+        None => return Some("The header version is not stored"),
+    }
     let Some(relative) = inspection.valid("NetWare.EntryCodeOffset") else {
         return Some("The start offset is not stored or not valid");
     };

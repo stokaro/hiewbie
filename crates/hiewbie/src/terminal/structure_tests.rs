@@ -2191,7 +2191,8 @@ fn absent_and_clipped_netware_optional_fields_are_not_editable() {
 }
 
 /// A recognized NetWare header that strict parsing refuses keeps the
-/// NetWare window over the stored bytes (UX register HDR-05).
+/// NetWare window over the stored bytes (UX register HDR-05). F5 Entry of
+/// a packed module or another version moves nowhere (H21-07).
 #[test]
 fn truncated_and_unsupported_netware_headers_keep_the_netware_window() {
     let mut truncated = netware::netware(0);
@@ -2202,7 +2203,18 @@ fn truncated_and_unsupported_netware_headers_keep_the_netware_window() {
     netware::put32(&mut packed, 24, 0x84);
     let unsupported_type = netware::netware(3);
 
-    for original in [truncated, unsupported_version, packed, unsupported_type] {
+    for (original, entry) in [
+        (truncated, None),
+        (
+            unsupported_version,
+            Some("Only a version 4 header has a checked start procedure"),
+        ),
+        (
+            packed,
+            Some("The start procedure of a packed module is not stored"),
+        ),
+        (unsupported_type, None),
+    ] {
         let mut ui = ui(&original);
         assert!(ui.editor.executable().is_none());
         key(&mut ui, KeyCode::F(8));
@@ -2213,6 +2225,13 @@ fn truncated_and_unsupported_netware_headers_keep_the_netware_window() {
             !window.contains("executable metadata is unavailable"),
             "{window}"
         );
+        if let Some(reason) = entry {
+            let cursor = ui.editor.cursor();
+            key(&mut ui, KeyCode::F(5));
+            assert_eq!(ui.editor.cursor(), cursor);
+            assert!(ui.message.contains(reason), "{}", ui.message);
+            assert!(matches!(ui.dialog, Some(Dialog::Analysis(_))));
+        }
         assert_eq!(bytes(&mut ui), original);
         assert!(!ui.editor.document().is_dirty());
     }

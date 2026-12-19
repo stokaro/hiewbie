@@ -188,7 +188,7 @@ change. The replay itself changes no requirement status.
 | FMT-009 | **Native UI** · NetWare entry, exit and autoload | `terminal::tests::structures::legacy_workflow_tests::h21_netware_entry_exit_autoload_and_shared_payloads` | Pass | — |
 | FMT-010 | **Native UI** · ZIP header discovery and unload | `terminal::tests::extensions_tests::zip_header_discovery_unload_and_restart_preserve_raw_access` | Pass | — |
 | FMT-011 | **Native UI** · NE iterated segment with stored and logical addresses | `terminal::tests::structures::ne_iterated_segment_keeps_hiew_hex_jumps_separate_from_logical_navigation` | Pass | — |
-| FMT-012 | **Native UI** · Unsupported and truncated NetWare headers | `terminal::tests::structures::truncated_and_unsupported_netware_headers_remain_raw` | Pass | — |
+| FMT-012 | **Native UI** · Unsupported and truncated NetWare headers | `terminal::tests::structures::truncated_and_unsupported_netware_headers_keep_the_netware_window` | Pass | — |
 | FMT-013 | **Native UI** · PE section name byte offsets | `terminal::tests::structures::pe_header_field_list_reaches_the_last_section_name_bytes_and_returns` | Pass | — |
 | FMT-014 | **CLI** · Generated mapped and memory-only ranges | `range_inventory_matches_generated_file_and_memory_intervals` | Pass | — |
 | FMT-015 | **Core** · Bounded table work and retained records | `formats::te_tests::table_work_and_retained_records_have_independent_bounds` | Pass | — |

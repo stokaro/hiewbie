@@ -737,16 +737,35 @@ fn netware_values_that_fail_their_checks_are_invalid() {
     assert_eq!(inspection.valid("NetWare.DataOffset"), Some(DATA as u64));
     assert_eq!(
         inspection.entry_problem,
-        Some("The code offset or size is not stored or not valid")
+        Some("Only a version 4 header has a checked start procedure")
     );
 
+    // Neither a packed module nor another version gets an entry from the
+    // stored start offset (H21-07).
     let mut packed = netware(0);
     put32(&mut packed, 24, 0x84);
-    let (_, inspection) = inspected(packed);
-    assert_eq!(
-        *state(&inspection, "NetWare.Version"),
-        FieldState::Invalid("marks a packed module, whose payload is opaque")
-    );
+    let mut other = netware(0);
+    put32(&mut other, 24, 5);
+    for (bytes, reason, problem) in [
+        (
+            packed,
+            "marks a packed module, whose payload is opaque",
+            "The start procedure of a packed module is not stored",
+        ),
+        (
+            other,
+            "is not version 4",
+            "Only a version 4 header has a checked start procedure",
+        ),
+    ] {
+        let (_, inspection) = inspected(bytes);
+        assert_eq!(
+            *state(&inspection, "NetWare.Version"),
+            FieldState::Invalid(reason)
+        );
+        assert_eq!(inspection.entry, None);
+        assert_eq!(inspection.entry_problem, Some(problem));
+    }
 
     // A text length past its limit leaves the later fields unplaced.
     let mut long = netware(0);

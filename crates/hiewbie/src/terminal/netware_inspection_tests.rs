@@ -212,7 +212,7 @@ fn netware_values_that_fail_their_checks_are_red() {
             (
                 KeyCode::F(5),
                 false,
-                "The code offset or size is not stored or not valid",
+                "Only a version 4 header has a checked start procedure",
             ),
             (
                 KeyCode::F(4),
