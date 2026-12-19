@@ -1882,6 +1882,11 @@ file opened with a pending recovery keeps the window open with the reason. A
 run replaces at most 1 MiB of bytes, the limit for pending edits; at the limit
 it stops as Esc does and writes what it replaced.
 
+The next Ctrl+F3 shows the replacement of the last run, in the ASCII or Hex
+field it was typed in, as HIEW 8.63 does; the search part opens in the same
+field. The first character typed replaces it. A replacement canceled before
+its run is not kept.
+
 F9 Review in the replacement part opens hiewbie's review of every match
 instead: Space excludes a match, F9 and Enter write the included matches with
 a recovery copy. The review replaces each whole match, so the file length can

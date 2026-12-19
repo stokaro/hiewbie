@@ -265,6 +265,15 @@ pub(super) struct SearchDraft {
     pub(super) block_area: bool,
 }
 
+/// The replacement of the last Ctrl+F3 run. HIEW 8.63 shows it in the
+/// replacement part of the next Ctrl+F3 window, in the field it was typed
+/// in; a replacement canceled before its run is not kept.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct ReplaceDraft {
+    field: SearchField,
+    bytes: Vec<u8>,
+}
+
 #[derive(Eq, PartialEq)]
 pub(super) struct SearchHistoryEntry {
     query: SearchQuery,
@@ -454,6 +463,33 @@ impl SearchDialog {
             (SearchField::Text, Some(input)) => input.bytes.values().is_empty(),
             _ => self.input.values().is_empty(),
         }
+    }
+
+    /// Show the replacement of the last run, which the first typed
+    /// character replaces as in the search part.
+    fn prefill_replacement(&mut self, draft: &ReplaceDraft) {
+        let bytes: Vec<Option<u8>> = draft.bytes.iter().copied().map(Some).collect();
+        let text = match (draft.field, &mut self.translated) {
+            (SearchField::Hex, _) => None,
+            (SearchField::Text, Some(input)) => {
+                input.bytes.set(bytes);
+                input.bytes.replace_on_next_input();
+                self.field = SearchField::Text;
+                return;
+            }
+            (SearchField::Text, None) => self.text_profile.decode(&bytes).ok(),
+        };
+        match text {
+            Some(units) => {
+                self.input.set(units);
+                self.field = SearchField::Text;
+            }
+            None => {
+                self.input.set(hex_field_units(&format_hex(&bytes)));
+                self.field = SearchField::Hex;
+            }
+        }
+        self.input.replace_on_next_input();
     }
 
     /// Concrete bytes from the replacement part. HIEW overwrites each match
@@ -1229,8 +1265,16 @@ impl<S: ByteSource> Ui<S> {
         if let Some(Dialog::Search(dialog)) = &mut self.dialog {
             // HIEW keeps an ASCII and a Hex field in both parts.
             dialog.legacy_unicode = false;
+            let mut fields = dialog.replacement_fields();
+            if let Some(draft) = &self.replace_draft {
+                fields.prefill_replacement(draft);
+                // HIEW opens both parts in the field of the last replacement.
+                if dialog.field != fields.field && dialog.switch_field().is_err() {
+                    let _ = fields.switch_field();
+                }
+            }
             dialog.replacement = Some(Box::new(ReplacementPart {
-                fields: dialog.replacement_fields(),
+                fields,
                 active: false,
             }));
         }
@@ -1469,9 +1513,14 @@ impl<S: ByteSource> Ui<S> {
             match dialog.request(&mut self.editor, scope) {
                 Ok(_) => {
                     let field = dialog.field;
+                    let empty = dialog.replacement_fields();
                     dialog.error = None;
                     if let Some(part) = dialog.replacement.as_deref_mut() {
-                        part.fields.field = field;
+                        // Tab may have changed the search field; a prefilled
+                        // replacement follows it with its bytes.
+                        if part.fields.field != field && part.fields.switch_field().is_err() {
+                            part.fields = empty;
+                        }
                         part.active = true;
                     }
                 }
@@ -1496,6 +1545,7 @@ impl<S: ByteSource> Ui<S> {
         if part.is_empty() {
             return None;
         }
+        let field = part.field;
         let replacement = part.replacement_bytes();
         let request = replacement.and_then(|bytes| {
             dialog
@@ -1526,11 +1576,19 @@ impl<S: ByteSource> Ui<S> {
             Ok((request, entry, bytes)) if !review => {
                 self.search_history.remember(entry);
                 self.search_draft = None;
+                self.replace_draft = Some(ReplaceDraft {
+                    field,
+                    bytes: bytes.clone(),
+                });
                 self.start_replace_run(request, bytes);
                 Some(super::UiAction::Continue)
             }
             Ok((request, entry, bytes)) => {
                 self.search_history.remember(entry);
+                self.replace_draft = Some(ReplaceDraft {
+                    field,
+                    bytes: bytes.clone(),
+                });
                 self.dialog = Some(Dialog::MultiSearch(Box::new(
                     super::multi_search::Panel::replace_current(
                         hiewbie::file::multi_search::FileSetQuery::Bytes(request),

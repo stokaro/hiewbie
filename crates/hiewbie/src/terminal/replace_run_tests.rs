@@ -460,3 +460,177 @@ fn fk52_read_only_file_does_not_start_a_run() {
     assert!(matches!(app.dialog, Some(Dialog::Search(_))));
     assert!(!app.replacing_matches());
 }
+
+/// The first column of the fields and the top row of the Ctrl+F3 window,
+/// as `replace_window_tests` measured them.
+fn fields_at(width: u16) -> (u16, u16) {
+    if width == 80 { (14, 8) } else { (24, 13) }
+}
+
+/// A run aborted at its first question: nothing is written, and the
+/// replacement stays for the next Ctrl+F3 as in HIEW 8.63 (#1010).
+fn abort_run(app: &mut Ui<MemorySource>, replacement_in_hex: bool) {
+    control(app, KeyCode::F(3));
+    key(app, KeyCode::Tab);
+    type_text(app, "Line 0");
+    key(app, KeyCode::Enter);
+    if replacement_in_hex {
+        key(app, KeyCode::Tab);
+        type_text(app, "58 59");
+    } else {
+        type_text(app, "X");
+    }
+    key(app, KeyCode::Enter);
+    settle(app);
+    key(app, KeyCode::Esc);
+    assert_eq!(
+        prompt(app),
+        Some(replace_run::Prompt::Aborted { replaced: 0 })
+    );
+    key(app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    assert!(!app.editor.document().is_dirty());
+}
+
+/// HIEW 8.63 at 80x25 and 100x35: the next Ctrl+F3 shows the last query with
+/// the caret at its end, and the last replacement below it; Enter puts the
+/// caret at the end of the replacement.
+#[test]
+fn fk52_next_window_shows_the_last_replacement_like_hiew() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let (field, top) = fields_at(width);
+        let mut app = view(ViewMode::Hex);
+        abort_run(&mut app, false);
+        control(&mut app, KeyCode::F(3));
+        let (frame, caret) = draw(&mut app, width, height);
+        let rows = [
+            (top + 1, "Line 0░"),
+            (top + 3, "4C 69 6E 65 20 30 ░"),
+            (top + 5, "X░"),
+            (top + 7, "58 ░"),
+        ];
+        for (y, value) in rows {
+            let end = field + value.chars().count() as u16;
+            assert_eq!(
+                text(&frame, y, field, end),
+                value,
+                "{width}x{height} row {y}"
+            );
+        }
+        assert_eq!(caret, Some((field + 6, top + 1)), "{width}x{height}");
+        key(&mut app, KeyCode::Enter);
+        let (_, caret) = draw(&mut app, width, height);
+        assert_eq!(caret, Some((field + 1, top + 5)), "{width}x{height}");
+        // Enter again runs with the same bytes.
+        key(&mut app, KeyCode::Enter);
+        settle(&mut app);
+        assert_eq!(prompt(&app), Some(replace_run::Prompt::Ask));
+        answer(&mut app, 'y');
+        assert_eq!(&bytes(&mut app)[..6], b"Xine 0");
+    }
+}
+
+/// A replacement typed in Hex brings both parts back in Hex, with the caret
+/// at the end of each (HIEW 8.63 at 80x25 and 100x35).
+#[test]
+fn fk52_hex_replacement_reopens_both_parts_in_hex() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let (field, top) = fields_at(width);
+        let mut app = view(ViewMode::Hex);
+        abort_run(&mut app, true);
+        control(&mut app, KeyCode::F(3));
+        let (frame, caret) = draw(&mut app, width, height);
+        assert_eq!(text(&frame, top + 5, field, field + 3), "XY░");
+        assert_eq!(text(&frame, top + 7, field, field + 7), "58 59 ░");
+        assert_eq!(caret, Some((field + 18, top + 3)), "{width}x{height}");
+        key(&mut app, KeyCode::Enter);
+        let (_, caret) = draw(&mut app, width, height);
+        assert_eq!(caret, Some((field + 6, top + 7)), "{width}x{height}");
+    }
+}
+
+/// The first character typed replaces the shown replacement, also after
+/// Tab; a replacement canceled before its run is not kept.
+#[test]
+fn fk52_typing_replaces_the_shown_replacement_and_cancel_keeps_the_last_run() {
+    let (field, top) = fields_at(80);
+    let mut app = view(ViewMode::Hex);
+    abort_run(&mut app, false);
+    control(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Enter);
+    type_text(&mut app, "Z");
+    let (frame, _) = draw(&mut app, 80, 25);
+    assert_eq!(text(&frame, top + 5, field, field + 2), "Z░");
+    assert_eq!(text(&frame, top + 7, field, field + 4), "5A ░");
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Enter);
+    let (frame, _) = draw(&mut app, 80, 25);
+    assert_eq!(text(&frame, top + 5, field, field + 2), "X░");
+    key(&mut app, KeyCode::Tab);
+    type_text(&mut app, "41");
+    let (frame, caret) = draw(&mut app, 80, 25);
+    assert_eq!(text(&frame, top + 5, field, field + 2), "A░");
+    assert_eq!(text(&frame, top + 7, field, field + 4), "41 ░");
+    assert_eq!(caret, Some((field + 3, top + 7)));
+    key(&mut app, KeyCode::Esc);
+
+    // Without a run, the replacement part starts empty.
+    let mut app = view(ViewMode::Hex);
+    control(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Tab);
+    type_text(&mut app, "Line 0");
+    key(&mut app, KeyCode::Enter);
+    type_text(&mut app, "X");
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::F(3));
+    let (frame, _) = draw(&mut app, 80, 25);
+    assert_eq!(text(&frame, top + 5, field, field + 2), "░░");
+}
+
+/// FK-53 (approved): after a run stopped with Esc, HIEW 8.63 asks
+/// `Really quit` at the next Esc in the view; hiewbie quits as it always does.
+#[test]
+fn fk53_escape_after_an_aborted_run_quits() {
+    let mut app = view(ViewMode::Hex);
+    abort_run(&mut app, false);
+    assert_eq!(key(&mut app, KeyCode::Esc), UiAction::Exit);
+}
+
+/// HIEW 8.63 leaves the odd spare cell on the right of a run's notices:
+/// `Aborted by hacker` and `Total replaces: 1` start at column 31 and
+/// `Target not found` at 32 in the frame at column 18 (80x25); at 100x35
+/// the frame is at 28 and `Total replaces: 10` starts at 41.
+#[test]
+fn fk52_notices_leave_the_odd_cell_on_the_right_like_hiew() {
+    let column = |app: &mut Ui<MemorySource>, width: u16, height: u16, message: &str| {
+        let (frame, _) = draw(app, width, height);
+        (0..height)
+            .find_map(|y| {
+                let row = text(&frame, y, 0, width);
+                row.find(message).map(|at| row[..at].chars().count() as u16)
+            })
+            .unwrap_or_else(|| panic!("{message} at {width}x{height}"))
+    };
+    let mut app = view(ViewMode::Hex);
+    start(&mut app, "Line 0", "X");
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(column(&mut app, 80, 25, "Aborted by hacker"), 31);
+
+    let mut app = view(ViewMode::Hex);
+    start(&mut app, "Line 0", "X");
+    answer(&mut app, 'y');
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(prompt(&app), Some(replace_run::Prompt::Total(1)));
+    assert_eq!(column(&mut app, 80, 25, "Total replaces: 1"), 31);
+
+    let mut app = view(ViewMode::Hex);
+    start(&mut app, "Line", "X");
+    answer(&mut app, 'a');
+    assert_eq!(prompt(&app), Some(replace_run::Prompt::Total(32)));
+    assert_eq!(column(&mut app, 100, 35, "Total replaces: 32"), 41);
+
+    let mut app = view(ViewMode::Hex);
+    start(&mut app, "zzz", "y");
+    assert_eq!(column(&mut app, 80, 25, "Target not found"), 32);
+}

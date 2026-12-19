@@ -801,12 +801,28 @@ HIEW 8.63 keeps the replacements in memory and writes them when the run ends;
 hiewbie writes them then through its save path, with staging and a recovery
 record, outside the edit undo. F9 Review, an empty slot in HIEW's window,
 opens hiewbie's review of every match, which replaces whole matches with a
-recovery copy. Two limits remain: a run replaces at most 1 MiB of bytes,
+recovery copy. The next Ctrl+F3 shows the replacement of the last run in the
+field it was typed in, as in HIEW
+([#1010](https://github.com/stokaro/hiewbie/issues/1010)). Two limits remain: a run replaces at most 1 MiB of bytes,
 hiewbie's limit for pending edits, and hiewbie does not change the file time
 back after the write. The regressions are in
 [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)
 and
 [`fk52_f9_review_writes_the_reviewed_bytes_and_saves_the_document`](../crates/hiewbie/src/terminal/replace_window_tests.rs).
+
+### FK-53
+
+**Approved by the owner on 2026-12-19.** In Hex, press Ctrl+F3, type `Line 0`,
+Enter, `X`, Enter, then Esc at the first question, Esc on `Aborted by hacker`
+and Esc in the view. HIEW 8.63 asks `Really quit (Y)es or (N)o ?` in a 44×3
+window; hiewbie quits. HIEW asks only while no other key came after the abort:
+Enter on `Aborted by hacker`, Down, F7 or N at the question clears it, and a
+run that ends without Esc never asks. The replacements are already written by
+then, so the question protects nothing that the plain quit would lose. Hiewbie
+keeps quitting at that Esc, as everywhere else in the view
+([#1010](https://github.com/stokaro/hiewbie/issues/1010),
+`fk53_escape_after_an_aborted_run_quits` in
+[`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)).
 
 ### REF-01
 

@@ -2784,9 +2784,11 @@ pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &
     );
     let content = surface.content;
     let offset = content.height.saturating_sub(1) / 2;
+    // HIEW 8.63 leaves the odd spare cell on the right: `Aborted by hacker`
+    // starts one column left of where centered text would.
     frame.render_widget(
-        Paragraph::new(message).centered().style(ERROR_PANEL),
-        row(content, offset),
+        Paragraph::new(message).style(ERROR_PANEL),
+        centered_cells(area, content, message, content.y + offset),
     );
     surface.close
 }
