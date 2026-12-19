@@ -84,12 +84,14 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
       "total_module_bytes": 100663296,
       "module_count": 12,
       "memory_bytes": 134217728,
+      "address_space_bytes": 536870912,
       "overrides": {
         "abababababababababababababababababababababababababababababababab": {
           "module_bytes": 50331648,
           "total_module_bytes": 167772160,
           "module_count": 20,
-          "memory_bytes": 268435456
+          "memory_bytes": 268435456,
+          "address_space_bytes": 805306368
         }
       }
     }
@@ -125,14 +127,24 @@ integer bytes except `module_count`.
 | `module_bytes` | 16 MiB | 1 byte–256 MiB | Raw bytes accepted for each primary or peer `.hem` file. |
 | `total_module_bytes` | 64 MiB | 1 byte–512 MiB | Combined raw bytes of the primary module and all peers in one guest. It must not be smaller than `module_bytes`. |
 | `module_count` | 9 | 1–64 | Primary module plus peers in one guest. This is independent of installed files and qualified profiles. |
-| `memory_bytes` | 64 MiB | 2 MiB–1 GiB, in 4096-byte increments | Zero-filled guest backing memory. It is not raw input size or process RSS. |
+| `memory_bytes` | 64 MiB | 2 MiB–1 GiB, in 4096-byte increments | The guest's allocation budget: its heaps, stacks, buffers, file views, and any image that does not load at its preferred base stay below this address. It is not raw input size or process RSS. |
+| `address_space_bytes` | 1 GiB | 2 MiB–1 GiB, in 4096-byte increments | The highest guest address. Above `memory_bytes`, the guest holds only the primary module and peers at their preferred bases, as Windows maps them. A value at or below `memory_bytes` keeps the guest at its budget and relocates every image into it. |
+
+Guest memory is zero-filled on demand, so a page uses host memory only after
+the module touches it. The guest grows to the end of the highest preferred
+image that fits, and no further; a module that prefers `26000000` gets a guest
+of about 608 MiB, while one that prefers an address below `memory_bytes` or
+above `address_space_bytes` gets exactly `memory_bytes`. Guest code can read
+and write any address in its guest, so the worst-case guest memory of one
+session is the larger of the two values.
 
 An `overrides` key is the lowercase or uppercase 64-digit SHA-256 identity of
 the complete module file. hiewbie hashes a file through an absolute bounded
 reader before selecting an override; the child hashes the received bytes again
 before execution. An override's `module_bytes` applies whenever that artifact
-is primary or a peer. Its `total_module_bytes`, `module_count`, and
-`memory_bytes` apply only when the artifact is the primary module, because one
+is primary or a peer. Its `total_module_bytes`, `module_count`,
+`memory_bytes`, and `address_space_bytes` apply only when the artifact is the
+primary module, because one
 primary owns the shared session budget. Precedence is built-in defaults, then
 the global values above, then fields present in the primary or peer artifact
 override. Omitted override fields inherit the global values.

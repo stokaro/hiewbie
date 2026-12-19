@@ -53,6 +53,8 @@ pub struct Image {
     pub dll_characteristics: u16,
     /// `ImageBase` of the optional header: where the image prefers to load.
     pub image_base: u32,
+    /// `SizeOfImage` of the optional header: the bytes the loaded image spans.
+    pub size_of_image: u32,
     /// The DLL names of the import directory, in table order.
     pub imports: Vec<String>,
 }
@@ -110,6 +112,7 @@ fn parse(bytes: &[u8], with_imports: bool) -> Result<Image, ImageError> {
         return Err(ImageError::NotPe32);
     }
     let image_base = u32_at(bytes, optional + 28)?;
+    let size_of_image = u32_at(bytes, optional + 56)?;
     let dll_characteristics = u16_at(bytes, optional + 70)?;
     let directories = u32_at(bytes, optional + 92)?;
     let (address, size) = if directories > 1 {
@@ -145,6 +148,7 @@ fn parse(bytes: &[u8], with_imports: bool) -> Result<Image, ImageError> {
         characteristics,
         dll_characteristics,
         image_base,
+        size_of_image,
         imports,
     })
 }

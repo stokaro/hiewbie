@@ -125,11 +125,13 @@ fn portable_hem_resources_round_trip_and_validate_artifact_overrides() {
              \"total_module_bytes\": 100663296, \
              \"module_count\": 12, \
              \"memory_bytes\": 134217728, \
+             \"address_space_bytes\": 536870912, \
              \"overrides\": {{\"{identity}\": {{\
              \"module_bytes\": 50331648, \
              \"total_module_bytes\": 167772160, \
              \"module_count\": 20, \
-             \"memory_bytes\": 268435456}}}}}}}}, \
+             \"memory_bytes\": 268435456, \
+             \"address_space_bytes\": 805306368}}}}}}}}, \
              \"profiles\": {{"
         ),
     );
@@ -139,6 +141,7 @@ fn portable_hem_resources_round_trip_and_validate_artifact_overrides() {
     assert_eq!(policy.total_module_bytes, 96 << 20);
     assert_eq!(policy.module_count, 12);
     assert_eq!(policy.memory_bytes, 128 << 20);
+    assert_eq!(policy.address_space_bytes, 512 << 20);
     assert_eq!(
         policy.effective(&[0xAB; 32], true),
         portable::EffectivePolicy {
@@ -146,6 +149,7 @@ fn portable_hem_resources_round_trip_and_validate_artifact_overrides() {
             total_module_bytes: 160 << 20,
             module_count: 20,
             memory_bytes: 256 << 20,
+            address_space_bytes: 768 << 20,
         }
     );
     let encoded = storage::json(&preferences, MAX_CONFIG_BYTES).unwrap();

@@ -140,6 +140,7 @@ struct ResourceRow {
     total_module_bytes: u64,
     module_count: u32,
     memory_bytes: u64,
+    address_space_bytes: u64,
 }
 
 impl From<portable::EffectivePolicy> for ResourceRow {
@@ -149,6 +150,7 @@ impl From<portable::EffectivePolicy> for ResourceRow {
             total_module_bytes: value.total_module_bytes,
             module_count: value.module_count,
             memory_bytes: value.memory_bytes,
+            address_space_bytes: value.address_space_bytes,
         }
     }
 }
@@ -223,6 +225,11 @@ struct ModuleRow {
     sdk: String,
     flags: String,
     about: Vec<String>,
+    /// Where the helper mapped the image, in hexadecimal: the Windows load
+    /// address, or the guest address in the portable runtime. It was valid
+    /// only while the helper ran. Absent when the helper cannot tell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    load_address: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -278,6 +285,7 @@ impl ModuleRow {
                 .into_iter()
                 .filter(|line| !line.is_empty())
                 .collect(),
+            load_address: module.load_address.map(|address| format!("{address:08X}")),
         }
     }
 }
@@ -1280,12 +1288,32 @@ mod tests {
     }
 
     #[test]
+    fn a_module_row_names_its_load_address_only_when_the_helper_reported_one() {
+        let row = |load_address| {
+            let identity = ModuleIdentity {
+                digest: [0; 32],
+                sha256: String::new(),
+                portable_status: None,
+            };
+            let module = hiewbie_hem::wire::Module {
+                load_address,
+                ..hiewbie_hem::wire::Module::default()
+            };
+            serde_json::to_value(ModuleRow::new(Path::new("x.hem"), identity, module)).unwrap()
+        };
+        assert_eq!(row(Some(0x2600_0000))["load_address"], "26000000");
+        assert_eq!(row(Some(0x00A1_6000))["load_address"], "00A16000");
+        assert!(row(None).get("load_address").is_none());
+    }
+
+    #[test]
     fn portable_resource_report_uses_stable_field_names_and_exact_values() {
         let row: ResourceRow = portable::EffectivePolicy {
             module_bytes: 32 << 20,
             total_module_bytes: 96 << 20,
             module_count: 12,
             memory_bytes: 128 << 20,
+            address_space_bytes: 512 << 20,
         }
         .into();
         assert_eq!(
@@ -1295,6 +1323,7 @@ mod tests {
                 "total_module_bytes": 96 << 20,
                 "module_count": 12,
                 "memory_bytes": 128 << 20,
+                "address_space_bytes": 512 << 20,
             })
         );
     }

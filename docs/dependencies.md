@@ -54,7 +54,7 @@ generated results.
 
 `hiewbie-hem-portable` pins the hiewbie-owned
 [`stokaro/retrowin32`](https://github.com/stokaro/retrowin32) fork at
-`f89fe9f28d0a99267f5f2fd3983a7e48c613823b`, derived from the upstream revision
+`5e63ef66ca64e60d4c8d13ddc3f8801f1319d050`, derived from the upstream revision
 in the research table. The fork retains upstream history and the root
 Apache-2.0 license. This pin reads and writes unaligned `SetFilePointer`
 high-distance guest values through checked memory access, as PE-OVL requires.
@@ -80,6 +80,14 @@ the fork's defaults because a granted file is at most 4 MiB.
 the `fs:[0]` handler chain, as LibView's C++ runtime requires. A handler that
 resumes in an outer frame abandons the host call that invoked it, and the
 interpreter drops such calls by stack pointer.
+Guest memory is zero-filled on demand: the backing comes from one zeroed
+allocation, so the host commits a page only when the guest touches it, and a
+failed allocation is an error rather than an abort. An external DLL loads at
+its preferred base when that range is free, 64 KiB aligned and inside guest
+memory, and is relocated otherwise; an image without relocations fails to load
+instead of moving, as on Windows. `Machine::reserve_guest_range` lets hiewbie
+keep the guest's own allocations below the configured budget while the
+guest's address space extends to the modules' preferred bases.
 It also implements checked CNG MD5, SHA-1, and SHA-256 hashing, CRC-32, and
 thread completion waits used by the public Hashes 2.00 module. The hash
 implementations use the RustCrypto crates recorded in this inventory.

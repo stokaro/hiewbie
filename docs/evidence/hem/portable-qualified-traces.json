@@ -3,14 +3,15 @@
   "purpose": "Deterministic reached-operation baselines for portable HEM qualification",
   "engine": {
     "repository": "https://github.com/stokaro/retrowin32",
-    "revision": "f89fe9f28d0a99267f5f2fd3983a7e48c613823b"
+    "revision": "5e63ef66ca64e60d4c8d13ddc3f8801f1319d050"
   },
   "resource_profiles": {
-    "portable-default-v1": {
+    "portable-default-v2": {
       "module_bytes": 16777216,
       "total_module_bytes": 67108864,
       "module_count": 9,
-      "memory_bytes": 67108864
+      "memory_bytes": 67108864,
+      "address_space_bytes": 1073741824
     }
   },
   "profiles": {
@@ -22,7 +23,7 @@
         }
       ],
       "scenario": "accept setting the PE entry point at file offset 500",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPeEntryPointHere.hem\texecution\tFileOpenForWrite",
         "hem\tPeEntryPointHere.hem\texecution\tFileRead",
@@ -40,7 +41,7 @@
         }
       ],
       "scenario": "XOR the marked block by FF",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tXorBlock.hem\texecution\tFileOpenForWrite",
         "hem\tXorBlock.hem\texecution\tFileRead",
@@ -84,7 +85,7 @@
         }
       ],
       "scenario": "select the PE header from GOTO's menu",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tGOTO.HEM\texecution\tFileOpenForWrite",
         "hem\tGOTO.HEM\texecution\tFileRead",
@@ -104,7 +105,7 @@
         }
       ],
       "scenario": "XOR the marked block by 5A",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tBLOCK.HEM\texecution\tFileOpenForWrite",
         "hem\tBLOCK.HEM\texecution\tFileRead",
@@ -146,7 +147,7 @@
         }
       ],
       "scenario": "calculate MD5 for the marked block",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tBL_MD5.HEM\texecution\tFileOpenForWrite",
         "hem\tBL_MD5.HEM\texecution\tFileRead",
@@ -186,7 +187,7 @@
         }
       ],
       "scenario": "copy the marked block as C bytes",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tMBYTES2.HEM\texecution\tFileRead",
         "hem\tMBYTES2.HEM\texecution\tFreeMemory",
@@ -232,7 +233,7 @@
         }
       ],
       "scenario": "replace ReadConsoleInputA and turn F into the Cyrillic byte",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tKBD_CYR.HEM\texecution\tGetData",
         "hem\tKBD_CYR.HEM\texecution\tMenu",
@@ -261,7 +262,7 @@
         }
       ],
       "scenario": "replace WriteConsoleOutputW and recolor the cursor row",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tcursor.HEM\texecution\tGetData",
         "hem\tcursor.HEM\texecution\tMenu",
@@ -289,7 +290,7 @@
         }
       ],
       "scenario": "compare two files and write the three-byte difference report",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tCRACK.HEM\texecution\tFileRead",
         "hem\tCRACK.HEM\texecution\tGetData",
@@ -337,7 +338,7 @@
         }
       ],
       "scenario": "split PE32 into six sibling output files",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_SPLIT.HEM\texecution\tGetData",
         "hem\tPE_SPLIT.HEM\texecution\tGetString",
@@ -374,7 +375,7 @@
         }
       ],
       "scenario": "set PE32 OS and subsystem versions to 1 and 4; decline and deny writes",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_WIN9X.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_WIN9X.HEM\texecution\tFileRead",
@@ -394,7 +395,7 @@
         }
       ],
       "scenario": "MicrosoftPe parser over the generated two-section PE32 input",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tkiewtai.hem\texecution\tColorMarker",
         "hem\tkiewtai.hem\texecution\tFileRead",
@@ -455,7 +456,7 @@
         }
       ],
       "scenario": "Sample1 calls Sample2 through Hem2Hem",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tSample1.hem\texecution\tGetData",
         "hem\tSample1.hem\texecution\tGetHem2HemGate",
@@ -496,7 +497,7 @@
         }
       ],
       "scenario": "write the 64 marked bytes to the named sibling file",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tBL_FILE.HEM\texecution\tFileRead",
         "hem\tBL_FILE.HEM\texecution\tGetData",
@@ -530,7 +531,7 @@
         }
       ],
       "scenario": "save file offset 20 and a comment to Locate.txt",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tlocate.HEM\texecution\tGetData",
         "hem\tlocate.HEM\texecution\tGetString",
@@ -553,7 +554,7 @@
         }
       ],
       "scenario": "copy the marked block as space-separated hex",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tCopyAs.hem\texecution\tFileRead",
         "hem\tCopyAs.hem\texecution\tFreeMemory",
@@ -612,7 +613,7 @@
         }
       ],
       "scenario": "show four hashes of bytes 10 through 1F",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tHashes_200.hem\texecution\tFileRead",
         "hem\tHashes_200.hem\texecution\tFreeMemory",
@@ -679,7 +680,7 @@
         }
       ],
       "scenario": "copy the selected CRC-32 value",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tHashes_200.hem\texecution\tFileRead",
         "hem\tHashes_200.hem\texecution\tFreeMemory",
@@ -753,7 +754,7 @@
         }
       ],
       "scenario": "copy all four hash values",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tHashes_200.hem\texecution\tFileRead",
         "hem\tHashes_200.hem\texecution\tFreeMemory",
@@ -827,7 +828,7 @@
         }
       ],
       "scenario": "show four hashes of the complete generated PE32 file",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tHashes_200.hem\texecution\tFileRead",
         "hem\tHashes_200.hem\texecution\tFreeMemory",
@@ -894,7 +895,7 @@
         }
       ],
       "scenario": "identify the first PE32 section tail at file offset 704",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_TAIL.hem\texecution\tGetData",
         "hem\tPE_TAIL.hem\texecution\tGetString",
@@ -916,7 +917,7 @@
         }
       ],
       "scenario": "set PE32 file time from its link timestamp",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_TIME.HEM\texecution\tGetData",
         "hem\tPE_TIME.HEM\texecution\tGetString",
@@ -942,7 +943,7 @@
         }
       ],
       "scenario": "set all four PE32 section flags for read, write, and execute",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_RWE.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_RWE.HEM\texecution\tFileRead",
@@ -963,7 +964,7 @@
         }
       ],
       "scenario": "align all four PE32 section virtual sizes to their raw sizes",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_TAILS.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_TAILS.HEM\texecution\tFileRead",
@@ -984,7 +985,7 @@
         }
       ],
       "scenario": "correct PE32 import hints to the emulated kernel32 export indices",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_HINTS.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_HINTS.HEM\texecution\tFileRead",
@@ -1012,7 +1013,7 @@
         }
       ],
       "scenario": "navigate to the 64-byte PE32 overlay",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_OVL.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_OVL.HEM\texecution\tFileRead",
@@ -1033,7 +1034,7 @@
         }
       ],
       "scenario": "save the 64-byte PE32 overlay to a sibling file",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_OVL.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_OVL.HEM\texecution\tFileRead",
@@ -1059,7 +1060,7 @@
         }
       ],
       "scenario": "stage removal of the 64-byte PE32 overlay",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_OVL.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_OVL.HEM\texecution\tFileRead",
@@ -1084,7 +1085,7 @@
         }
       ],
       "scenario": "set the PE32 Relocations Stripped flag",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tPE_ASLR.HEM\texecution\tFileOpenForWrite",
         "hem\tPE_ASLR.HEM\texecution\tFileRead",
@@ -1105,7 +1106,7 @@
         }
       ],
       "scenario": "show four hashes of bytes 10 through 1F",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\thashes.hem\texecution\tFileRead",
         "hem\thashes.hem\texecution\tFreeMemory",
@@ -1153,7 +1154,7 @@
         }
       ],
       "scenario": "show four hashes of the complete generated PE32 file",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\thashes.hem\texecution\tFileRead",
         "hem\thashes.hem\texecution\tFreeMemory",
@@ -1201,7 +1202,7 @@
         }
       ],
       "scenario": "copy bytes 10 through 1F as C bytes",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tcopyas.hem\texecution\tFileRead",
         "hem\tcopyas.hem\texecution\tFreeMemory",
@@ -1247,7 +1248,7 @@
         }
       ],
       "scenario": "inject Ctrl+Backspace to open file history",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tkeyhelp.hem\texecution\tFreeMemory",
         "hem\tkeyhelp.hem\texecution\tGetMemory",
@@ -1293,7 +1294,7 @@
         }
       ],
       "scenario": "inject Ctrl+Backspace to open file history",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tkeyhelp.hem\texecution\tFreeMemory",
         "hem\tkeyhelp.hem\texecution\tGetMemory",
@@ -1351,7 +1352,7 @@
         }
       ],
       "scenario": "sub block: dismiss the mask prompt",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tSubBlock.hem\texecution\tGetData",
         "hem\tSubBlock.hem\texecution\tGetStringDual",
@@ -1390,7 +1391,7 @@
         }
       ],
       "scenario": "sub block: refuse a write to a read-only input",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tSubBlock.hem\texecution\tFileOpenForWrite",
         "hem\tSubBlock.hem\texecution\tGetData",
@@ -1430,7 +1431,7 @@
         }
       ],
       "scenario": "sub block: a zero mask produces no proposal",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tSubBlock.hem\texecution\tFileOpenForWrite",
         "hem\tSubBlock.hem\texecution\tFileRead",
@@ -1474,7 +1475,7 @@
         }
       ],
       "scenario": "sub block: cycle F9 01 7B with byte wrapping",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tSubBlock.hem\texecution\tFileOpenForWrite",
         "hem\tSubBlock.hem\texecution\tFileRead",
@@ -1518,7 +1519,7 @@
         }
       ],
       "scenario": "sub block: apply mask 01 to bytes 10 through 1F",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tSubBlock.hem\texecution\tFileOpenForWrite",
         "hem\tSubBlock.hem\texecution\tFileRead",
@@ -1562,7 +1563,7 @@
         }
       ],
       "scenario": "add block: dismiss the mask prompt",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tAddBlock.hem\texecution\tGetData",
         "hem\tAddBlock.hem\texecution\tGetStringDual",
@@ -1601,7 +1602,7 @@
         }
       ],
       "scenario": "add block: refuse a write to a read-only input",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tAddBlock.hem\texecution\tFileOpenForWrite",
         "hem\tAddBlock.hem\texecution\tGetData",
@@ -1641,7 +1642,7 @@
         }
       ],
       "scenario": "add block: a zero mask produces no proposal",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tAddBlock.hem\texecution\tFileOpenForWrite",
         "hem\tAddBlock.hem\texecution\tFileRead",
@@ -1685,7 +1686,7 @@
         }
       ],
       "scenario": "add block: cycle F9 01 7B with byte wrapping",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tAddBlock.hem\texecution\tFileOpenForWrite",
         "hem\tAddBlock.hem\texecution\tFileRead",
@@ -1729,7 +1730,7 @@
         }
       ],
       "scenario": "add block: apply mask 01 to bytes 10 through 1F",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tAddBlock.hem\texecution\tFileOpenForWrite",
         "hem\tAddBlock.hem\texecution\tFileRead",
@@ -1773,7 +1774,7 @@
         }
       ],
       "scenario": "cancel the ZIP structure list",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tFileWalker.hem\texecution\tFileRead",
         "hem\tFileWalker.hem\texecution\tFreeMemory",
@@ -1817,7 +1818,7 @@
         }
       ],
       "scenario": "reject an unknown signature",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tFileWalker.hem\texecution\tFileRead",
         "hem\tFileWalker.hem\texecution\tGetData",
@@ -1859,7 +1860,7 @@
         }
       ],
       "scenario": "report a truncated JPEG segment",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tFileWalker.hem\texecution\tFileRead",
         "hem\tFileWalker.hem\texecution\tFreeMemory",
@@ -1903,7 +1904,7 @@
         }
       ],
       "scenario": "navigate to the JPEG comment",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tFileWalker.hem\texecution\tFileRead",
         "hem\tFileWalker.hem\texecution\tFreeMemory",
@@ -1947,7 +1948,7 @@
         }
       ],
       "scenario": "navigate to the second local ZIP header",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tFileWalker.hem\texecution\tFileRead",
         "hem\tFileWalker.hem\texecution\tFreeMemory",
@@ -1991,7 +1992,7 @@
         }
       ],
       "scenario": "encode 0:40 with 2 padding characters",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tBASE64.HEM\texecution\tFileRead",
         "hem\tBASE64.HEM\texecution\tFreeMemory",
@@ -2038,7 +2039,7 @@
         }
       ],
       "scenario": "encode 82:93 with 1 padding characters",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tBASE64.HEM\texecution\tFileRead",
         "hem\tBASE64.HEM\texecution\tFreeMemory",
@@ -2085,7 +2086,7 @@
         }
       ],
       "scenario": "encode 80:92 with 0 padding characters",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tBASE64.HEM\texecution\tFileRead",
         "hem\tBASE64.HEM\texecution\tFreeMemory",
@@ -2132,7 +2133,7 @@
         }
       ],
       "scenario": "C array: cancel",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tmbytes2csrc.hem\texecution\tGetData",
         "hem\tmbytes2csrc.hem\texecution\tMenu",
@@ -2188,7 +2189,7 @@
         }
       ],
       "scenario": "C array: byte",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tmbytes2csrc.hem\texecution\tFileRead",
         "hem\tmbytes2csrc.hem\texecution\tFreeMemory",
@@ -2254,7 +2255,7 @@
         }
       ],
       "scenario": "C array: high",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tmbytes2csrc.hem\texecution\tFileRead",
         "hem\tmbytes2csrc.hem\texecution\tFreeMemory",
@@ -2320,7 +2321,7 @@
         }
       ],
       "scenario": "C array: word",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tmbytes2csrc.hem\texecution\tFileRead",
         "hem\tmbytes2csrc.hem\texecution\tFreeMemory",
@@ -2386,7 +2387,7 @@
         }
       ],
       "scenario": "C array: dword",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tmbytes2csrc.hem\texecution\tFileRead",
         "hem\tmbytes2csrc.hem\texecution\tFreeMemory",
@@ -2452,7 +2453,7 @@
         }
       ],
       "scenario": "dismiss the adjustment menu",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tCheckSumAdjust.hem\texecution\tMenu",
         "win32\tkernel32/memory\tIsBadCodePtr"
@@ -2466,7 +2467,7 @@
         }
       ],
       "scenario": "a zero CheckSum field needs no adjustment",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tCheckSumAdjust.hem\texecution\tGetData",
         "hem\tCheckSumAdjust.hem\texecution\tIsKeyBreak",
@@ -2498,7 +2499,7 @@
         }
       ],
       "scenario": "adjust TimeDateStamp so the file matches its CheckSum",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tCheckSumAdjust.hem\texecution\tGetData",
         "hem\tCheckSumAdjust.hem\texecution\tIsKeyBreak",
@@ -2530,7 +2531,7 @@
         }
       ],
       "scenario": "dismiss the public symbol list",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tLibView.hem\texecution\tGetData",
         "hem\tLibView.hem\texecution\tMenu",
@@ -2593,7 +2594,7 @@
         }
       ],
       "scenario": "open the first symbol's code",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tLibView.hem\texecution\tGetData",
         "hem\tLibView.hem\texecution\tMenu",
@@ -2656,7 +2657,7 @@
         }
       ],
       "scenario": "report input that is not a COFF library",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tLibView.hem\texecution\tGetData",
         "hem\tLibView.hem\texecution\tMessage",
@@ -2721,7 +2722,7 @@
         }
       ],
       "scenario": "open the second symbol's code",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tLibView.hem\texecution\tGetData",
         "hem\tLibView.hem\texecution\tMenu",
@@ -2784,7 +2785,7 @@
         }
       ],
       "scenario": "dismiss the boot catalog",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tElTorito.hem\texecution\tFileRead",
         "hem\tElTorito.hem\texecution\tMenu",
@@ -2799,7 +2800,7 @@
         }
       ],
       "scenario": "open the boot record descriptor",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tElTorito.hem\texecution\tFileRead",
         "hem\tElTorito.hem\texecution\tMenu",
@@ -2814,7 +2815,7 @@
         }
       ],
       "scenario": "open the boot catalog",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tElTorito.hem\texecution\tFileRead",
         "hem\tElTorito.hem\texecution\tMenu",
@@ -2829,7 +2830,7 @@
         }
       ],
       "scenario": "report an image without a boot record",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tElTorito.hem\texecution\tFileRead",
         "hem\tElTorito.hem\texecution\tMessage"
@@ -2843,7 +2844,7 @@
         }
       ],
       "scenario": "report input that is not an ISO image",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tElTorito.hem\texecution\tFileRead",
         "hem\tElTorito.hem\texecution\tMessage"
@@ -2857,7 +2858,7 @@
         }
       ],
       "scenario": "open the boot image as code",
-      "resource_profile": "portable-default-v1",
+      "resource_profile": "portable-default-v2",
       "trace": [
         "hem\tElTorito.hem\texecution\tFileRead",
         "hem\tElTorito.hem\texecution\tMenu",

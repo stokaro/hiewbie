@@ -764,12 +764,14 @@ fn portable_module_rows_and_consent_show_the_resolved_resource_policy() {
         total_module_bytes: 96 << 20,
         module_count: 12,
         memory_bytes: 128 << 20,
+        address_space_bytes: 512 << 20,
         overrides: vec![ModuleOverride {
             digest,
             module_bytes: Some(48 << 20),
             total_module_bytes: Some(160 << 20),
             module_count: Some(20),
             memory_bytes: Some(256 << 20),
+            address_space_bytes: Some(768 << 20),
         }],
     };
     ui.hem.scan(false);

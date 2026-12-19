@@ -184,6 +184,10 @@ struct HemResourceOverride {
     total_module_bytes: Option<u64>,
     module_count: Option<u32>,
     memory_bytes: Option<u64>,
+    /// Omitted when absent, so rewriting a file from before this field
+    /// leaves its shape unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    address_space_bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -193,6 +197,8 @@ struct PortableHemResources {
     total_module_bytes: Option<u64>,
     module_count: Option<u32>,
     memory_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    address_space_bytes: Option<u64>,
     overrides: BTreeMap<String, HemResourceOverride>,
 }
 
@@ -209,6 +215,7 @@ impl PortableHemResources {
                 total_module_bytes: limits.total_module_bytes,
                 module_count: limits.module_count,
                 memory_bytes: limits.memory_bytes,
+                address_space_bytes: limits.address_space_bytes,
             });
         }
         let policy = ResourcePolicy {
@@ -218,6 +225,9 @@ impl PortableHemResources {
                 .unwrap_or(defaults.total_module_bytes),
             module_count: self.module_count.unwrap_or(defaults.module_count),
             memory_bytes: self.memory_bytes.unwrap_or(defaults.memory_bytes),
+            address_space_bytes: self
+                .address_space_bytes
+                .unwrap_or(defaults.address_space_bytes),
             overrides,
         };
         policy
