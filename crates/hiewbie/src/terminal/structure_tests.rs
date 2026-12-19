@@ -434,6 +434,44 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         )
         .contains("1 .text")
     );
+
+    // And a Mach-O whose header names the CPU of the other width.
+    let mut object = macho_images::object(0x0100_0007, false, &[]);
+    macho_images::put32(&mut object, 4, 7, false);
+    let mut image = ui(&object);
+    key(&mut image, KeyCode::F(8));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "Mach-O header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("CPU:                 X86")
+    );
+    for (code, context, row) in [
+        (
+            10,
+            "Mach-O LdCmd of a header that fails its checks",
+            "SYMTAB",
+        ),
+        (
+            6,
+            "Mach-O SecTbl of a header that fails its checks",
+            "__text",
+        ),
+        (
+            11,
+            "Mach-O SegTbl of a header that fails its checks",
+            "rwx rwx",
+        ),
+    ] {
+        key(&mut image, KeyCode::Esc);
+        key(&mut image, KeyCode::F(8));
+        key(&mut image, KeyCode::F(code));
+        assert!(observe(output, &mut image, context, "H21", 1).contains(row));
+    }
 }
 
 #[test]

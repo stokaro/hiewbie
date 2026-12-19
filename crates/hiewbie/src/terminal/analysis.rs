@@ -873,54 +873,110 @@ fn macho_header_bindings(image: &Executable, read_only: bool) -> [Binding<Analys
         Exports, Fields, Imports, LoadCommands, MachOFlags, MachOSections, MachOSegments, Overview,
         Regions, SymbolTable,
     };
+    let inspection = image.inspection.as_deref();
+    let checked = inspection.map(|_| UNCHECKED_HEADER);
+    let strict = inspection.is_none();
+    let flags = inspection
+        .filter(|_| portable_header::macho_flags(image).is_none())
+        .map(|_| "The header flags are not stored");
+    let entry = inspection.and_then(|inspection| inspection.entry_problem);
     [
         ANALYSIS_HELP,
-        Binding::new(2, "Flags", Page(MachOFlags))
-            .documented("Explain the header flags")
-            .disabled_if(
-                portable_header::macho_flags(image).unwrap_or(0) == 0,
-                "The Mach-O header sets no flags",
-            ),
-        edit_header_binding(read_only),
+        gray(
+            Binding::new(2, "Flags", Page(MachOFlags))
+                .documented("Explain the header flags")
+                .disabled_if(
+                    portable_header::macho_flags(image).unwrap_or(0) == 0,
+                    "The Mach-O header sets no flags",
+                ),
+            flags,
+        ),
+        gray(edit_header_binding(read_only), checked),
         Binding::new(4, "GoHdr", Header).documented("Go to the Mach-O header"),
-        Binding::new(5, "Entry", Entry)
-            .documented("Follow the checked file-backed entry point")
-            .disabled_if(
-                image.entry.is_none(),
-                "This image declares no supported entry point",
-            ),
-        Binding::new(6, "SecTbl", Page(MachOSections))
-            .documented("List the sections")
-            .disabled_if(
-                image.macho_sections().is_empty(),
-                "This image declares no sections",
-            ),
-        Binding::new(7, "SymTbl", Page(SymbolTable))
-            .documented("List the stored nlist entries")
-            .disabled_if(
-                !portable_header::has_macho_symbol_table(image),
-                "This image has no LC_SYMTAB symbol table",
-            ),
+        gray(
+            Binding::new(5, "Entry", Entry)
+                .documented("Follow the checked file-backed entry point")
+                .disabled_if(
+                    strict && image.entry.is_none(),
+                    "This image declares no supported entry point",
+                ),
+            entry,
+        ),
+        gray(
+            Binding::new(6, "SecTbl", Page(MachOSections))
+                .documented("List the sections")
+                .disabled_if(
+                    strict && image.macho_sections().is_empty(),
+                    "This image declares no sections",
+                ),
+            inspected_macho_table(image, "Section"),
+        ),
+        gray(
+            Binding::new(7, "SymTbl", Page(SymbolTable))
+                .documented("List the stored nlist entries")
+                .disabled_if(
+                    !portable_header::has_macho_symbol_table(image),
+                    "This image has no LC_SYMTAB symbol table",
+                ),
+            checked,
+        ),
         Binding::new(8, "Header", Page(Overview)).documented("Return to the Mach-O header"),
-        Binding::new(9, "Export", Page(Exports))
-            .documented("Browse parsed exports and coverage notes"),
-        Binding::new(10, "LdCmd", Page(LoadCommands)).documented("List the load commands"),
-        Binding::new(11, "SegTbl", Page(MachOSegments))
-            .documented("List the segment commands")
-            .disabled_if(
-                image.macho_segments().is_empty(),
-                "This image declares no segment commands",
-            ),
-        Binding::new(4, "Fields", Page(Fields))
-            .modified(KeyModifiers::ALT)
-            .documented("Browse header fields and their backing bytes"),
-        Binding::new(6, "Region", Page(Regions))
-            .modified(KeyModifiers::ALT)
-            .documented("Browse load regions"),
-        Binding::new(7, "Import", Page(Imports))
-            .modified(KeyModifiers::ALT)
-            .documented("Browse parsed imports and coverage notes"),
+        gray(
+            Binding::new(9, "Export", Page(Exports))
+                .documented("Browse parsed exports and coverage notes"),
+            checked,
+        ),
+        gray(
+            Binding::new(10, "LdCmd", Page(LoadCommands)).documented("List the load commands"),
+            inspected_macho_table(image, "Command"),
+        ),
+        gray(
+            Binding::new(11, "SegTbl", Page(MachOSegments))
+                .documented("List the segment commands")
+                .disabled_if(
+                    strict && image.macho_segments().is_empty(),
+                    "This image declares no segment commands",
+                ),
+            inspected_macho_table(image, "Segment"),
+        ),
+        gray(
+            Binding::new(4, "Fields", Page(Fields))
+                .modified(KeyModifiers::ALT)
+                .documented("Browse header fields and their backing bytes"),
+            checked,
+        ),
+        gray(
+            Binding::new(6, "Region", Page(Regions))
+                .modified(KeyModifiers::ALT)
+                .documented("Browse load regions"),
+            checked,
+        ),
+        gray(
+            Binding::new(7, "Import", Page(Imports))
+                .modified(KeyModifiers::ALT)
+                .documented("Browse parsed imports and coverage notes"),
+            checked,
+        ),
     ]
+}
+
+/// Why a Mach-O table of a tolerant reading (HDR-05) cannot open: it lists
+/// no stored row, because the file declares none or because the load
+/// commands that hold them cannot be read.
+fn inspected_macho_table(image: &Executable, table: &str) -> Option<&'static str> {
+    image.inspection.as_ref()?;
+    if portable_header::inspected_count(image, table) > 0 {
+        return None;
+    }
+    let complete = portable_header::macho_commands_complete(image);
+    Some(match (table, complete) {
+        ("Command", true) => "This image declares no load commands",
+        ("Command", false) => "The load commands are not stored or not valid",
+        ("Section", true) => "This image declares no sections",
+        ("Section", false) => "The commands that hold the sections are not stored or not valid",
+        (_, true) => "This image declares no segment commands",
+        (_, false) => "The load commands are not stored or not valid",
+    })
 }
 
 fn macho_table_bindings(
@@ -931,38 +987,53 @@ fn macho_table_bindings(
     use AnalysisAction::{Page, RowFlags};
     use AnalysisPage::{MachOSectionFlags, MachOSections, MachOSegmentFlags, MachOSegments};
     let mut bindings = vec![ANALYSIS_HELP];
+    let strict = image.inspection.is_none();
+    // Over a tolerant reading (HDR-05) a row's flags need a stored value.
+    let unread = |table: &str, reason: &'static str| {
+        (!strict && portable_header::row_flags(image, table, selected, |_| None).is_none())
+            .then_some(reason)
+    };
     if page == MachOSections {
-        bindings.push(
+        bindings.push(gray(
             Binding::new(2, "Flags", RowFlags(MachOSectionFlags))
                 .documented("Explain the selected section's type and attributes"),
-        );
-        bindings.push(
+            unread("Section", "The selected section's flags are not stored"),
+        ));
+        bindings.push(gray(
             Binding::new(11, "SegTbl", Page(MachOSegments))
                 .documented("List the segment commands")
                 .disabled_if(
-                    image.macho_segments().is_empty(),
+                    strict && image.macho_segments().is_empty(),
                     "This image declares no segment commands",
                 ),
-        );
+            inspected_macho_table(image, "Segment"),
+        ));
     }
     if page == MachOSegments {
-        let flags = image
-            .macho_segments()
-            .get(selected)
-            .map_or(0, |segment| segment.flags);
-        bindings.push(
+        let flags = portable_header::row_flags(image, "Segment", selected, |index| {
+            image
+                .macho_segments()
+                .get(index)
+                .map(|segment| segment.flags)
+        });
+        bindings.push(gray(
             Binding::new(2, "Flags", RowFlags(MachOSegmentFlags))
                 .documented("Explain the selected segment's flags")
-                .disabled_if(flags == 0, "The selected segment sets no flags"),
-        );
-        bindings.push(
+                .disabled_if(
+                    flags.unwrap_or(0) == 0,
+                    "The selected segment sets no flags",
+                ),
+            unread("Segment", "The selected segment's flags are not stored"),
+        ));
+        bindings.push(gray(
             Binding::new(6, "SecTbl", Page(MachOSections))
                 .documented("List the sections")
                 .disabled_if(
-                    image.macho_sections().is_empty(),
+                    strict && image.macho_sections().is_empty(),
                     "This image declares no sections",
                 ),
-        );
+            inspected_macho_table(image, "Section"),
+        ));
     }
     bindings
 }
@@ -1907,7 +1978,13 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::TeSectionFlags
             | AnalysisPage::DosStubHeader
             | AnalysisPage::ElfPrograms
-            | AnalysisPage::ElfSections => self.editor.header_inspection(),
+            | AnalysisPage::ElfSections
+            | AnalysisPage::MachOFlags
+            | AnalysisPage::LoadCommands
+            | AnalysisPage::MachOSections
+            | AnalysisPage::MachOSegments
+            | AnalysisPage::MachOSectionFlags
+            | AnalysisPage::MachOSegmentFlags => self.editor.header_inspection(),
             _ => None,
         })
     }
@@ -2090,8 +2167,20 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::ElfPrograms if executable.inspection.is_some() => {
                 portable_header::inspected_count(executable, "Program")
             }
-            AnalysisPage::ElfSections if executable.inspection.is_some() => {
+            AnalysisPage::ElfSections
+            | AnalysisPage::MachOSections
+            | AnalysisPage::MachOSectionFlags
+                if executable.inspection.is_some() =>
+            {
                 portable_header::inspected_count(executable, "Section")
+            }
+            AnalysisPage::MachOSegments | AnalysisPage::MachOSegmentFlags
+                if executable.inspection.is_some() =>
+            {
+                portable_header::inspected_count(executable, "Segment")
+            }
+            AnalysisPage::LoadCommands if executable.inspection.is_some() => {
+                portable_header::inspected_count(executable, "Command")
             }
             AnalysisPage::ElfPrograms => executable.elf_programs().len(),
             AnalysisPage::ElfSections => executable.elf_sections().len(),
@@ -2253,7 +2342,8 @@ impl<S: ByteSource> Ui<S> {
     /// HIEW 8.63 shows a Mach-O entry point in Decode; ELF and TE stay in Hex.
     fn goto_executable_entry(&mut self) -> bool {
         // A tolerant reading has no addresses; its entry is a checked file
-        // offset (UX register HDR-05).
+        // offset (UX register HDR-05). Decode needs the checked image to
+        // choose its instruction set, so a Mach-O entry stays in this mode.
         if self.editor.executable().is_none()
             && let Some(offset) = self
                 .editor
@@ -2939,8 +3029,7 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
                 if let Some(offset) = self
-                    .editor
-                    .executable()
+                    .page_image(AnalysisPage::Overview)
                     .filter(|image| portable_header::is_macho(image))
                     .map(|image| image.slice.offset)
                 {
@@ -3379,10 +3468,9 @@ impl<S: ByteSource> Ui<S> {
         // HIEW 8.63 returns from an ELF, Mach-O, or TE table to the header.
         let is_portable = is_te
             || (inspected
-                && self
-                    .editor
-                    .header_inspection()
-                    .is_some_and(portable_header::is_elf))
+                && self.editor.header_inspection().is_some_and(|image| {
+                    portable_header::is_elf(image) || portable_header::is_macho(image)
+                }))
             || self.editor.executable().is_some_and(|image| {
                 matches!(
                     image.format,
@@ -3598,6 +3686,7 @@ impl<S: ByteSource> Ui<S> {
         // keep their keys.
         if (raw || inspected)
             && self.page_image(dialog.page).is_some()
+            && !(dialog.page == AnalysisPage::LoadCommands && key.code == KeyCode::Enter)
             && (dialog.page == AnalysisPage::Overview
                 || !matches!(
                     key.code,
@@ -4014,6 +4103,15 @@ impl<S: ByteSource> Ui<S> {
                             Command::GotoStructureRecord(selection),
                             "Moved to the load command",
                         );
+                    } else if let Some(offset) = self.page_image(dialog.page).and_then(|image| {
+                        portable_header::inspected_command(image, dialog.selected)
+                    }) {
+                        // A tolerant reading (HDR-05) knows where each
+                        // stored command starts.
+                        close = self.analysis_dispatch(
+                            Command::GotoFileTarget(offset),
+                            "Moved to the load command",
+                        );
                     }
                 }
                 AnalysisPage::PeDirectories => {
@@ -4379,8 +4477,7 @@ impl<S: ByteSource> Ui<S> {
                 | AnalysisPage::MachOSegmentFlags
                 | AnalysisPage::Slices
         ) && let Some(image) = self
-            .editor
-            .executable()
+            .page_image(dialog.page)
             .filter(|image| portable_header::is_macho(image))
         {
             let (cursor, selected) = (self.editor.cursor(), dialog.selected);
@@ -4411,6 +4508,13 @@ impl<S: ByteSource> Ui<S> {
                     portable_header::render_universal_members(frame, area, image, selected);
                 }
                 _ => {}
+            }
+            // A tolerant reading (HDR-05) keeps the parser's message on the
+            // status row unless a key's own message takes it.
+            if let Some(inspection) = &image.inspection
+                && !(self.show_hex_message && !self.message.is_empty())
+            {
+                render_inspection_problem(frame, area, inspection);
             }
             return;
         }

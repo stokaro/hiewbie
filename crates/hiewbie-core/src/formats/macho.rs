@@ -67,10 +67,12 @@ pub(crate) mod dyld;
 mod dysymtab;
 mod file_payload;
 mod inline_metadata;
+mod inspect;
 mod relocations;
 mod threads;
 
 pub(super) use commands::parse;
+pub(super) use inspect::inspect;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct FatContainer {

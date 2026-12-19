@@ -1995,6 +1995,22 @@ stay gray, as do F3, GoLink and GoInfo in the tables. An unknown class
 reads as ELF32 and an unknown byte order as little endian; both values stay
 red.
 
+In the Mach-O window of a thin file, F10 LdCmd lists the stored load
+commands until one has no valid size, and Enter goes to the selected
+command's bytes as in HIEW. F6 SecTbl and F11 SegTbl list the section and
+segment headers that those commands store and map none; F2 there needs a
+stored flags value. F5 Entry needs an `LC_MAIN` entry inside the stored
+bytes of the only `__TEXT` segment, and stays in the current mode, because
+Decode needs the checked image to choose the instruction set. F3 Edit,
+F7 SymTbl, F9 Export and the Alt pages need the checked image and stay
+gray. The header window shows a CPU of the other header width, a command
+count over the limit and load commands that end past the end of the file
+in red. SegTbl and SecTbl show a segment that ends past the end of the
+file, more sections than the command holds and a section other than zero
+fill that ends past the end of the file in red, as ObjTbl does; LdCmd stops
+at a command whose size is too small, misaligned or past the commands. A
+universal file keeps the generic window until #1037 reads its member table.
+
 An MZ file whose DOS header fails its checks (no pages, a header smaller
 than 28 bytes or past the declared image, a relocation table outside the
 header, a file shorter than the declared image) opens HIEW's MZ window over
@@ -2008,16 +2024,18 @@ there is checked again. An MZ whose `e_lfanew` names a stored NE, LE or LX
 header keeps the generic window until #1037 reads those formats.
 
 Strict parsing still decides addresses, Decode and every edit; the tolerant
-reading only feeds F8 and offers no field to an editor. TE, PE, ELF and MZ
-are done; Mach-O, NE, LE/LX and NetWare follow under #1037. The
+reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ and
+thin Mach-O are done; universal Mach-O, NE, LE/LX and NetWare follow under
+#1037. The
 [TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs), the
 [PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
-the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs)
+the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs),
+the [Mach-O window tests](../crates/hiewbie/src/terminal/macho_inspection_tests.rs)
 and the [MZ window tests](../crates/hiewbie/src/terminal/mz_inspection_tests.rs)
 keep the cells, colors, status row and gray keys at 80×25 and 100×35 for a
 truncated header, a section table past the end, a value out of range and a
 pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tests.rs)
-and the PE, ELF and MZ cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
+and the PE, ELF, MZ and Mach-O cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
 check each field state and offset rule.
 
 ## x86 Decode against the Intel SDM

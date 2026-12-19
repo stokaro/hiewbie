@@ -4,6 +4,8 @@
 //! (`docs/evidence/hiew-8.63-windows-header-workflows.json`). Type names that
 //! the corpus does not contain are hiewbie's own labels.
 
+use std::ops::Range;
+
 use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{
     BinaryFormat, ElfProgram, ElfSection, Executable, FatSlice, FileLayout, ImageRange,
@@ -12,7 +14,7 @@ use hiewbie_core::formats::{
 use hiewbie_core::symbols::{ElfSymbolRow, MachOSymbolRow, SymbolTable};
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::Color;
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
@@ -175,10 +177,15 @@ fn wide_hex(value: u64) -> String {
     format!("{:08X}`{:08X}", value >> 32, value & 0xffff_ffff)
 }
 
-/// The rows of a tolerant reading's program or section table (HDR-05).
+/// The rows of a tolerant reading's table (HDR-05): each row has a type or
+/// a name.
 pub(super) fn inspected_count(image: &Executable, table: &str) -> usize {
     (0..)
-        .take_while(|index| cell(image, &format!("{table}[{index}].Type")).is_some())
+        .take_while(|index| {
+            ["Type", "Name"]
+                .into_iter()
+                .any(|field| cell(image, &format!("{table}[{index}].{field}")).is_some())
+        })
         .count()
 }
 
@@ -210,7 +217,58 @@ fn listed_decimal(image: &Executable, name: &str) -> String {
         .map_or_else(|| "?".to_owned(), |value| value.to_string())
 }
 
-fn inspected_program_row(image: &Executable, index: usize, wide: bool) -> String {
+/// A table row of a tolerant reading and the columns of the values that
+/// fail their checks, which the table draws in red (HDR-05).
+#[derive(Default)]
+struct MarkedRow {
+    text: String,
+    invalid: Vec<Range<usize>>,
+}
+
+/// Builds a [`MarkedRow`] from the fields of one table entry.
+struct Marker<'a> {
+    image: &'a Executable,
+    prefix: String,
+    row: MarkedRow,
+}
+
+impl<'a> Marker<'a> {
+    /// Start a row of the entry whose field names begin with `prefix`.
+    fn new(image: &'a Executable, prefix: String) -> Self {
+        Self {
+            image,
+            prefix,
+            row: MarkedRow::default(),
+        }
+    }
+
+    fn text(mut self, text: &str) -> Self {
+        self.row.text.push_str(text);
+        self
+    }
+
+    /// Append the text that shows the entry's field `label`.
+    fn value(mut self, label: &str, text: &str) -> Self {
+        let start = self.row.text.chars().count();
+        self.row.text.push_str(text);
+        let name = format!("{}{label}", self.prefix);
+        if cell(self.image, &name).is_some_and(|cell| cell.is_invalid()) {
+            self.row.invalid.push(start..start + text.chars().count());
+        }
+        self
+    }
+
+    fn done(self) -> MarkedRow {
+        self.row
+    }
+}
+
+/// Split marked rows into the texts and marks that a table draws.
+fn split_rows(rows: Vec<MarkedRow>) -> (Vec<String>, Vec<Vec<Range<usize>>>) {
+    rows.into_iter().map(|row| (row.text, row.invalid)).unzip()
+}
+
+fn inspected_program_row(image: &Executable, index: usize, wide: bool) -> MarkedRow {
     let name = |label: &str| format!("Program[{index}].{label}");
     let kind = listed(image, &name("Type"), 4).0.map_or_else(
         || "?".repeat(if wide { 4 } else { 8 }),
@@ -220,23 +278,43 @@ fn inspected_program_row(image: &Executable, index: usize, wide: bool) -> String
         .0
         .map_or_else(|| "???".to_owned(), |flags| program_flags(flags as u32));
     let word = |label: &str| listed_word(image, &name(label), wide);
+    let row = Marker::new(image, name(""))
+        .text(&format!("{index:>5} "))
+        .value(
+            "Type",
+            &format!("{kind:<width$}", width = if wide { 4 } else { 8 }),
+        );
     if wide {
-        format!(
-            "{index:>5} {kind:<4} {flags} {} {} {}  ",
-            word("Offset"),
-            word("VirtAddr"),
-            word("PhysAddr"),
-        )
+        row.text(" ")
+            .value("Flags", &flags)
+            .text(" ")
+            .value("Offset", &word("Offset"))
+            .text(" ")
+            .value("VirtAddr", &word("VirtAddr"))
+            .text(" ")
+            .value("PhysAddr", &word("PhysAddr"))
+            .text("  ")
+            .done()
     } else {
-        format!(
-            "{index:>5} {kind:<8} {} {} {} {} {} {flags} {:>5} ",
-            word("Offset"),
-            word("VirtAddr"),
-            word("PhysAddr"),
-            word("FileSize"),
-            word("MemSize"),
-            listed_decimal(image, &name("Align")),
-        )
+        row.text(" ")
+            .value("Offset", &word("Offset"))
+            .text(" ")
+            .value("VirtAddr", &word("VirtAddr"))
+            .text(" ")
+            .value("PhysAddr", &word("PhysAddr"))
+            .text(" ")
+            .value("FileSize", &word("FileSize"))
+            .text(" ")
+            .value("MemSize", &word("MemSize"))
+            .text(" ")
+            .value("Flags", &flags)
+            .text(" ")
+            .value(
+                "Align",
+                &format!("{:>5}", listed_decimal(image, &name("Align"))),
+            )
+            .text(" ")
+            .done()
     }
 }
 
@@ -260,7 +338,7 @@ fn inspected_name(image: &Executable, index: usize) -> String {
         })
 }
 
-fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> String {
+fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> MarkedRow {
     let name = |label: &str| format!("Section[{index}].{label}");
     let kind = listed(image, &name("Type"), 4)
         .0
@@ -269,25 +347,33 @@ fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> String
         .0
         .map_or_else(|| "???".to_owned(), section_flags);
     let word = |label: &str| listed_word(image, &name(label), wide);
+    let decimal = |label: &str| format!("{:>4}", listed_decimal(image, &name(label)));
     let text = inspected_name(image, index);
+    let width = if wide { 17 } else { 12 };
+    let row = Marker::new(image, name(""))
+        .text(&format!("{index:>5} "))
+        .value("Name", &format!("{:<width$}", clipped(&text, width)))
+        .text(" ")
+        .value("Type", &format!("{kind:<4}"))
+        .text(" ")
+        .value("Flags", &flags)
+        .text(" ")
+        .value("Addr", &word("Addr"))
+        .text(" ")
+        .value("Offset", &word("Offset"));
     if wide {
-        format!(
-            "{index:>5} {:<17} {kind:<4} {flags} {} {}  ",
-            clipped(&text, 17),
-            word("Addr"),
-            word("Offset"),
-        )
+        row.text("  ").done()
     } else {
-        format!(
-            "{index:>5} {:<12} {kind:<4} {flags} {} {} {} {:>4} {:>4} {:>4} ",
-            clipped(&text, 12),
-            word("Addr"),
-            word("Offset"),
-            word("Size"),
-            listed_decimal(image, &name("Link")),
-            listed_decimal(image, &name("Info")),
-            listed_decimal(image, &name("Align")),
-        )
+        row.text(" ")
+            .value("Size", &word("Size"))
+            .text(" ")
+            .value("Link", &decimal("Link"))
+            .text(" ")
+            .value("Info", &decimal("Info"))
+            .text(" ")
+            .value("Align", &decimal("Align"))
+            .text(" ")
+            .done()
     }
 }
 
@@ -349,6 +435,114 @@ fn elf_section_row_text(section: &ElfSection, wide: bool) -> String {
     }
 }
 
+/// A Mach-O name of a tolerant reading up to its terminating zero: `?` for
+/// a byte past the end of the file, `.` for an unprintable byte.
+fn inspected_macho_name(image: &Executable, name: &str) -> String {
+    image
+        .inspection
+        .as_deref()
+        .and_then(|inspection| inspection.field(name))
+        .map_or_else(String::new, |field| {
+            field
+                .bytes
+                .iter()
+                .take_while(|byte| **byte != Some(0))
+                .map(|byte| match byte {
+                    None => '?',
+                    Some(byte) if byte.is_ascii_graphic() => char::from(*byte),
+                    Some(_) => '.',
+                })
+                .collect()
+        })
+}
+
+fn inspected_macho_section_row(image: &Executable, index: usize, wide: bool) -> MarkedRow {
+    let name = |label: &str| format!("Section[{index}].{label}");
+    let address = if wide {
+        listed_word(image, &name("Address"), true)
+    } else {
+        format!("{:>17}", listed(image, &name("Address"), 8).1)
+    };
+    let alignment = listed(image, &name("Alignment"), 1)
+        .0
+        .and_then(|alignment| u32::try_from(alignment).ok())
+        .and_then(|alignment| 1_u64.checked_shl(alignment))
+        .map_or_else(|| "?".to_owned(), |bytes| bytes.to_string());
+    // HIEW shows the size in eight digits in either width, as the checked
+    // row does unless the value needs more. A size with no stored byte
+    // keeps the column.
+    let size = listed(image, &name("Size"), 8).1;
+    let size = match size.split_at_checked(8) {
+        Some((high, low)) if low.len() == 8 && (high == "00000000" || size == "?".repeat(16)) => {
+            low.to_owned()
+        }
+        _ => size,
+    };
+    Marker::new(image, name(""))
+        .text(" ")
+        .value(
+            "Name",
+            &format!(
+                "{:<16}",
+                clipped(&inspected_macho_name(image, &name("Name")), 16)
+            ),
+        )
+        .text(" ")
+        .value("Address", &address)
+        .text(" ")
+        .value("Size", &size)
+        .text(" ")
+        .value("Offset", &listed(image, &name("Offset"), 8).1)
+        .text(" ")
+        .value("Alignment", &format!("{alignment:>4}"))
+        .text(" ")
+        .value("Flags", &listed(image, &name("Flags"), 8).1)
+        .text(" ")
+        .done()
+}
+
+fn inspected_macho_segment_row(image: &Executable, index: usize, wide: bool) -> MarkedRow {
+    let name = |label: &str| format!("Segment[{index}].{label}");
+    let access = |label: &str| {
+        listed(image, &name(label), 8)
+            .0
+            .map_or_else(|| "???".to_owned(), |value| protection(value as u32))
+    };
+    let word = |label: &str| {
+        if wide {
+            listed_word(image, &name(label), true)
+        } else {
+            listed(image, &name(label), 8).1
+        }
+    };
+    let text = clipped(&inspected_macho_name(image, &name("Name")), 16);
+    let mut row = Marker::new(image, name(""))
+        .text(" ")
+        .value("Name", &format!("{text:<16}"))
+        .text(" ")
+        .value("Address", &word("Address"))
+        .text(" ")
+        .value("MemorySize", &word("MemorySize"))
+        .text(" ");
+    if !wide {
+        row = row
+            .value("Offset", &word("Offset"))
+            .text(" ")
+            .value("FileSize", &word("FileSize"))
+            .text(" ");
+    }
+    row.value(
+        "SectionCount",
+        &format!("{:>5}", listed_decimal(image, &name("SectionCount"))),
+    )
+    .text(" ")
+    .value("MaxProtection", &access("MaxProtection"))
+    .text(" ")
+    .value("Protection", &access("Protection"))
+    .text(" ")
+    .done()
+}
+
 fn macho_section_row(section: &MachOSection, wide: bool) -> String {
     let address = if wide {
         wide_hex(section.address)
@@ -384,6 +578,38 @@ fn render_table(
     rows: &[String],
     selected: usize,
 ) {
+    let table = Table {
+        width,
+        height,
+        title,
+        footer,
+    };
+    render_marked_table(frame, area, &table, rows, &[], selected);
+}
+
+/// The frame of a HIEW table.
+struct Table<'a> {
+    width: u16,
+    height: u16,
+    title: &'a str,
+    footer: &'a str,
+}
+
+/// Draw a HIEW table whose rows may mark values that fail their checks
+/// (HDR-05); `marks` holds the marked columns of each row.
+fn render_marked_table(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    &Table {
+        width,
+        height,
+        title,
+        footer,
+    }: &Table<'_>,
+    rows: &[String],
+    marks: &[Vec<Range<usize>>],
+    selected: usize,
+) {
     // HIEW centers a surface two columns wider on each side and one row taller
     // at the top and bottom than the frame, below the title row.
     let surface_width = width.saturating_add(4).min(area.width);
@@ -416,10 +642,32 @@ fn render_table(
             HEADER.fg(Color::Blue)
         };
         frame.render_widget(
-            Paragraph::new(text.as_str()).style(style),
+            Paragraph::new(marked_line(text, marks.get(row).map_or(&[], Vec::as_slice)))
+                .style(style),
             Rect::new(body.x, y, body.width, 1),
         );
     }
+}
+
+/// A row with its marked columns in red.
+fn marked_line(text: &str, marks: &[Range<usize>]) -> Line<'static> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut spans = Vec::new();
+    let mut at = 0;
+    for mark in marks {
+        let (start, end) = (mark.start.min(chars.len()), mark.end.min(chars.len()));
+        if start < at {
+            continue;
+        }
+        spans.push(Span::raw(chars[at..start].iter().collect::<String>()));
+        spans.push(Span::styled(
+            chars[start..end].iter().collect::<String>(),
+            Style::new().fg(INVALID),
+        ));
+        at = end;
+    }
+    spans.push(Span::raw(chars[at..].iter().collect::<String>()));
+    Line::from(spans)
 }
 
 pub(super) fn render_elf_programs(
@@ -435,32 +683,32 @@ pub(super) fn render_elf_programs(
     } else {
         "═ Num Type      Offset  VirtAddr PhysAddr FileSize MemSize  Flg  Algn"
     };
-    let rows: Vec<String> = if image.inspection.is_some() {
-        (0..inspected_count(image, "Program"))
-            .map(|index| inspected_program_row(image, index, wide))
-            .collect()
+    let (rows, marks) = if image.inspection.is_some() {
+        split_rows(
+            (0..inspected_count(image, "Program"))
+                .map(|index| inspected_program_row(image, index, wide))
+                .collect(),
+        )
     } else {
-        image
+        let rows: Vec<String> = image
             .elf_programs()
             .iter()
             .map(|program| elf_program_row(program, wide))
-            .collect()
+            .collect();
+        (rows, Vec::new())
     };
     let footer = if current_elf_program(image, cursor).is_some() {
         ""
     } else {
         OFFSET_OUT
     };
-    render_table(
-        frame,
-        area,
-        ELF_TABLE_WIDTH,
-        ELF_TABLE_HEIGHT,
+    let table = Table {
+        width: ELF_TABLE_WIDTH,
+        height: ELF_TABLE_HEIGHT,
         title,
         footer,
-        &rows,
-        selected,
-    );
+    };
+    render_marked_table(frame, area, &table, &rows, &marks, selected);
 }
 
 pub(super) fn render_elf_sections(
@@ -476,32 +724,32 @@ pub(super) fn render_elf_sections(
     } else {
         "═ Num     Name     Type Flg VirtAddr  Offset    Size   Link Info Algn"
     };
-    let rows: Vec<String> = if image.inspection.is_some() {
-        (0..inspected_count(image, "Section"))
-            .map(|index| inspected_section_row(image, index, wide))
-            .collect()
+    let (rows, marks) = if image.inspection.is_some() {
+        split_rows(
+            (0..inspected_count(image, "Section"))
+                .map(|index| inspected_section_row(image, index, wide))
+                .collect(),
+        )
     } else {
-        image
+        let rows: Vec<String> = image
             .elf_sections()
             .iter()
             .map(|section| elf_section_row_text(section, wide))
-            .collect()
+            .collect();
+        (rows, Vec::new())
     };
     let footer = if current_elf_section(image, cursor).is_some() {
         ""
     } else {
         OFFSET_OUT
     };
-    render_table(
-        frame,
-        area,
-        ELF_TABLE_WIDTH,
-        ELF_TABLE_HEIGHT,
+    let table = Table {
+        width: ELF_TABLE_WIDTH,
+        height: ELF_TABLE_HEIGHT,
         title,
         footer,
-        &rows,
-        selected,
-    );
+    };
+    render_marked_table(frame, area, &table, &rows, &marks, selected);
 }
 
 pub(super) fn render_macho_sections(
@@ -512,26 +760,32 @@ pub(super) fn render_macho_sections(
     cursor: FileOffset,
 ) {
     let wide = image.format == BinaryFormat::MachO64;
-    let rows: Vec<String> = image
-        .macho_sections()
-        .iter()
-        .map(|section| macho_section_row(section, wide))
-        .collect();
+    let (rows, marks) = if image.inspection.is_some() {
+        split_rows(
+            (0..inspected_count(image, "Section"))
+                .map(|index| inspected_macho_section_row(image, index, wide))
+                .collect(),
+        )
+    } else {
+        let rows: Vec<String> = image
+            .macho_sections()
+            .iter()
+            .map(|section| macho_section_row(section, wide))
+            .collect();
+        (rows, Vec::new())
+    };
     let footer = if current_macho_section(image, cursor).is_some() {
         ""
     } else {
         OFFSET_OUT
     };
-    render_table(
-        frame,
-        area,
-        MACHO_TABLE_WIDTH,
-        fitted_height(area, rows.len()),
-        "═  Section name     Memory address    Size    Offset  Algn   Attr  ",
+    let table = Table {
+        width: MACHO_TABLE_WIDTH,
+        height: fitted_height(area, rows.len()),
+        title: "═  Section name     Memory address    Size    Offset  Algn   Attr  ",
         footer,
-        &rows,
-        selected,
-    );
+    };
+    render_marked_table(frame, area, &table, &rows, &marks, selected);
 }
 
 /// A table title: the column labels at their row offsets in a top border
@@ -733,26 +987,32 @@ pub(super) fn render_macho_segments(
     } else {
         "═  Segment name    MemAddr  MemSize FileOffs FileSize NSect Max Ini"
     };
-    let rows: Vec<String> = image
-        .macho_segments()
-        .iter()
-        .map(|segment| macho_segment_row(segment, wide))
-        .collect();
+    let (rows, marks) = if image.inspection.is_some() {
+        split_rows(
+            (0..inspected_count(image, "Segment"))
+                .map(|index| inspected_macho_segment_row(image, index, wide))
+                .collect(),
+        )
+    } else {
+        let rows: Vec<String> = image
+            .macho_segments()
+            .iter()
+            .map(|segment| macho_segment_row(segment, wide))
+            .collect();
+        (rows, Vec::new())
+    };
     let footer = if current_macho_segment(image, cursor).is_some() {
         ""
     } else {
         OFFSET_OUT
     };
-    render_table(
-        frame,
-        area,
-        MACHO_TABLE_WIDTH,
-        fitted_height(area, rows.len()),
+    let table = Table {
+        width: MACHO_TABLE_WIDTH,
+        height: fitted_height(area, rows.len()),
         title,
         footer,
-        &rows,
-        selected,
-    );
+    };
+    render_marked_table(frame, area, &table, &rows, &marks, selected);
 }
 
 fn fitted_height(area: Rect, rows: usize) -> u16 {
@@ -842,13 +1102,11 @@ const SEGMENT_FLAGS: [(u32, &str); 5] = [
     (0x10, "READ_ONLY"),
 ];
 
-/// A stored 32-bit `mach_header` field.
+/// A stored 32-bit `mach_header` field that passes its check.
 fn macho_field(image: &Executable, name: &str) -> Option<u32> {
-    image
-        .fields
-        .iter()
-        .find(|field| field.name == name)
-        .and_then(|field| u32::try_from(field.value).ok())
+    cell(image, name)
+        .and_then(|cell| cell.value())
+        .and_then(|value| u32::try_from(value).ok())
 }
 
 /// The stored `mach_header.flags` value.
@@ -915,40 +1173,46 @@ fn macho_file_type(kind: u32) -> String {
         .map_or_else(|| format!("{kind:08X}"), |name| (*name).to_owned())
 }
 
-/// The label and value rows of HIEW's Mach-O header window.
-fn macho_header_rows(image: &Executable) -> Vec<(&'static str, String)> {
-    let hex =
-        |name| macho_field(image, name).map_or_else(String::new, |value| format!("{value:08X}"));
+/// The label and value rows of HIEW's Mach-O header window, and whether
+/// each value fails its check. A checked image stores every field; a
+/// tolerant reading shows `??` for missing bytes (HDR-05).
+fn macho_header_rows(image: &Executable) -> Vec<(&'static str, String, bool)> {
+    let shown = |name, show: &dyn Fn(u32) -> String| match cell(image, name) {
+        None => (String::new(), false),
+        Some(Cell::Value(value)) => (show(value as u32), false),
+        Some(Cell::Invalid(value)) => (show(value as u32), true),
+        Some(missing @ Cell::Missing(_)) => (missing.hex(0), false),
+    };
+    let hex = |name| shown(name, &|value| format!("{value:08X}"));
     let cpu = macho_field(image, "MachO.CpuType");
-    let subtype = macho_field(image, "MachO.CpuSubtype");
+    // The subtype is named for its CPU; without a known CPU it is hex.
+    let machine = shown("MachO.CpuSubtype", &|subtype| {
+        cpu.map_or_else(
+            || format!("{subtype:08X}"),
+            |cpu| macho_subtype(cpu, subtype),
+        )
+    });
     let mut rows = vec![
         ("Magic:", hex("MachO.Magic")),
-        ("CPU:", cpu.map_or_else(String::new, macho_cpu)),
-        (
-            "Machine:",
-            cpu.zip(subtype)
-                .map_or_else(String::new, |(cpu, subtype)| macho_subtype(cpu, subtype)),
-        ),
-        (
-            "Filetype:",
-            macho_field(image, "MachO.FileType").map_or_else(String::new, macho_file_type),
-        ),
+        ("CPU:", shown("MachO.CpuType", &macho_cpu)),
+        ("Machine:", machine),
+        ("Filetype:", shown("MachO.FileType", &macho_file_type)),
         (
             "Load commands count:",
-            macho_field(image, "MachO.CommandCount")
-                .map_or_else(String::new, |count| count.to_string()),
+            shown("MachO.CommandCount", &|count| count.to_string()),
         ),
         (
             "Load commands size:",
-            macho_field(image, "MachO.CommandBytes")
-                .map_or_else(String::new, |size| format!("{size:08X}/{size}")),
+            shown("MachO.CommandBytes", &|size| format!("{size:08X}/{size}")),
         ),
         ("Flags:", hex("MachO.Flags")),
     ];
     if image.format == BinaryFormat::MachO64 {
         rows.push(("Reserved:", hex("MachO.Reserved")));
     }
-    rows
+    rows.into_iter()
+        .map(|(label, (value, invalid))| (label, value, invalid))
+        .collect()
 }
 
 /// HIEW 8.63's Mach-O header window, in the same dimmed-shadow surface as the
@@ -960,9 +1224,18 @@ pub(super) fn render_macho_header(frame: &mut Frame<'_>, area: Rect, image: &Exe
         .saturating_add(4);
     let body =
         dialog_surface_with_dimmed_shadow(frame, area, MACHO_HEADER_WIDTH, height, "", PANEL);
-    for (y, (label, value)) in (body.y..body.bottom()).zip(rows) {
+    for (y, (label, value, invalid)) in (body.y..body.bottom()).zip(rows) {
+        let value = if invalid {
+            Span::styled(value, PANEL.fg(INVALID))
+        } else {
+            Span::raw(value)
+        };
+        let line = Line::from(vec![
+            Span::raw(format!(" {label:<MACHO_LABEL_WIDTH$} ")),
+            value,
+        ]);
         frame.render_widget(
-            Paragraph::new(format!(" {label:<MACHO_LABEL_WIDTH$} {value}")).style(PANEL),
+            Paragraph::new(line).style(PANEL),
             Rect::new(body.x, y, body.width, 1),
         );
     }
@@ -1165,6 +1438,55 @@ fn load_command_kinds(image: &Executable) -> Vec<u32> {
         .collect()
 }
 
+/// Whether a tolerant Mach-O reading (HDR-05) read every declared load
+/// command and every declared section header.
+pub(super) fn macho_commands_complete(image: &Executable) -> bool {
+    let Some(count) = cell(image, "MachO.CommandCount").and_then(|count| count.value()) else {
+        return false;
+    };
+    let read = inspected_count(image, "Command");
+    let valid = |name: String| cell(image, &name).is_some_and(|cell| cell.value().is_some());
+    u64::try_from(read).is_ok_and(|read| read == count)
+        && (0..read).all(|index| valid(format!("Command[{index}].Size")))
+        && (0..inspected_count(image, "Segment"))
+            .all(|index| valid(format!("Segment[{index}].SectionCount")))
+}
+
+/// Where the selected load command of a tolerant reading (HDR-05) starts,
+/// when the file stores its first byte.
+pub(super) fn inspected_command(image: &Executable, selected: usize) -> Option<FileOffset> {
+    let field = image
+        .inspection
+        .as_deref()?
+        .field(&format!("Command[{selected}].Type"))?;
+    field
+        .bytes
+        .first()
+        .copied()
+        .flatten()
+        .map(|_| field.range.offset)
+}
+
+/// The LdCmd names: the checked commands, or the commands that a tolerant
+/// reading stores, with `??` for missing bytes (HDR-05).
+fn load_command_names(image: &Executable) -> Vec<String> {
+    if image.inspection.is_none() {
+        return load_command_kinds(image)
+            .into_iter()
+            .map(load_command_name)
+            .collect();
+    }
+    (0..inspected_count(image, "Command"))
+        .map(
+            |index| match cell(image, &format!("Command[{index}].Type")) {
+                Some(Cell::Value(kind) | Cell::Invalid(kind)) => load_command_name(kind as u32),
+                Some(missing) => missing.hex(8),
+                None => String::new(),
+            },
+        )
+        .collect()
+}
+
 /// HIEW 8.63's LdCmd list over the header, sized to the longest name.
 /// HIEW 8.63's universal member table, which it shows before the first
 /// screen. Hiewbie opens it over the header with S (UX register MACHO-02).
@@ -1239,10 +1561,7 @@ pub(super) fn render_macho_load_commands(
     image: &Executable,
     selected: usize,
 ) {
-    let names: Vec<String> = load_command_kinds(image)
-        .into_iter()
-        .map(load_command_name)
-        .collect();
+    let names = load_command_names(image);
     let longest = names
         .iter()
         .map(String::len)
@@ -1315,18 +1634,39 @@ pub(super) fn render_macho_flags(frame: &mut Frame<'_>, area: Rect, image: &Exec
     render_flag_columns(frame, area, &cells(16..32), &cells(0..16));
 }
 
+/// The flags of the selected Mach-O section or segment: the checked row, or
+/// a tolerant reading's stored and valid value (HDR-05).
+pub(super) fn row_flags(
+    image: &Executable,
+    table: &str,
+    selected: usize,
+    checked: impl Fn(usize) -> Option<u32>,
+) -> Option<u32> {
+    if image.inspection.is_none() {
+        return checked(selected);
+    }
+    cell(image, &format!("{table}[{selected}].Flags"))
+        .and_then(|cell| cell.value())
+        .and_then(|flags| u32::try_from(flags).ok())
+}
+
 pub(super) fn render_section_flags(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
     selected: usize,
 ) {
-    let Some(section) = image.macho_sections().get(selected) else {
+    let Some(flags) = row_flags(image, "Section", selected, |index| {
+        image
+            .macho_sections()
+            .get(index)
+            .map(|section| section.flags)
+    }) else {
         return;
     };
-    let kind = section.flags & 0xff;
-    let left = set_flags(section.flags & 0xff00_0000, &SECTION_USER_ATTRIBUTES);
-    let mut right = set_flags(section.flags & 0x00ff_ff00, &SECTION_SYSTEM_ATTRIBUTES);
+    let kind = flags & 0xff;
+    let left = set_flags(flags & 0xff00_0000, &SECTION_USER_ATTRIBUTES);
+    let mut right = set_flags(flags & 0x00ff_ff00, &SECTION_SYSTEM_ATTRIBUTES);
     right.push(flag_cell(
         kind,
         SECTION_TYPES
@@ -1343,10 +1683,15 @@ pub(super) fn render_segment_flags(
     image: &Executable,
     selected: usize,
 ) {
-    let Some(segment) = image.macho_segments().get(selected) else {
+    let Some(flags) = row_flags(image, "Segment", selected, |index| {
+        image
+            .macho_segments()
+            .get(index)
+            .map(|segment| segment.flags)
+    }) else {
         return;
     };
-    let cells = set_flags(segment.flags, &SEGMENT_FLAGS);
+    let cells = set_flags(flags, &SEGMENT_FLAGS);
     let split = cells.len().div_ceil(2);
     render_flag_columns(frame, area, &cells[..split], &cells[split..]);
 }
