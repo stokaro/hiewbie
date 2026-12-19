@@ -357,7 +357,7 @@ impl HelpTopic {
                     _ => [selection, METADATA_NAVIGATION, METADATA_NOTES],
                 }
             }
-            Self::PeHeader => [PE_HEADER, &[], &[]],
+            Self::PeHeader => [PE_HEADER, FAILED_HEADER_NOTES, &[]],
             Self::PeHeaderEdit => [PE_HEADER_EDIT, &[], &[]],
             Self::CoffAuxiliaries => [COFF_AUXILIARIES, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
@@ -2037,6 +2037,14 @@ const METADATA_NOTES: &[Entry] = &[
     Entry::Text("Import, export and symbol tables are read on request, within fixed limits."),
     Entry::Text("Byte edits do not rebuild headers, checksums, or signatures."),
     Entry::Text("--structures prints every structure record and coverage note."),
+    Entry::Text(""),
+    FAILED_HEADER_NOTES[1],
+    FAILED_HEADER_NOTES[2],
+    FAILED_HEADER_NOTES[3],
+];
+
+/// How a header window shows a header that fails its checks (HDR-05).
+const FAILED_HEADER_NOTES: &[Entry] = &[
     Entry::Text(""),
     Entry::Text("When a header fails its checks, the window shows the stored bytes:"),
     Entry::Text("?? marks a byte past the end of the file, red marks a value that"),

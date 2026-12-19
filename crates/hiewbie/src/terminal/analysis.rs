@@ -932,49 +932,96 @@ fn pe_directory_declared(image: &Executable, wanted: &[usize]) -> bool {
     })
 }
 
+/// HIEW 8.63 PE header keys. Over a tolerant reading (HDR-05) the keys whose
+/// structures are stored and valid stay active; the directory tables need a
+/// checked image.
 fn pe_summary_bindings(image: &Executable, read_only: bool) -> [Binding<AnalysisAction>; 14] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
+    let inspection = image.inspection.as_deref();
+    let checked = inspection.map(|_| UNCHECKED_HEADER);
+    // A reason grays the key; without one the key keeps its own state.
+    let gray = |binding: Binding<AnalysisAction>, reason: Option<&'static str>| match reason {
+        Some(reason) => binding.disabled_if(true, reason),
+        None => binding,
+    };
     let [flags, edit] = pe_edit::summary_bindings(read_only);
+    let flags = gray(
+        flags,
+        (inspection.is_some() && !pe_header::has_header_flags(image))
+            .then_some("The header flags are not stored or not valid"),
+    );
+    let entry = inspection.and_then(|inspection| inspection.entry_problem);
+    let table = (inspection.is_some() && !te_header::has_section_table(image))
+        .then_some("The section table is not stored");
+    let gohdr = (inspection.is_some() && pe_header::header_address(image).is_none())
+        .then_some("The PE signature offset is not stored or not valid");
     [
         Binding::help_key(Help),
         flags,
-        edit,
-        Binding::new(4, "GoHdr", Header).documented("Go to the PE signature"),
-        Binding::new(5, "Entry", Entry).documented("Follow the file-backed entry point"),
-        Binding::new(6, "ObjTbl", Page(Regions)).documented("Inspect sections"),
+        gray(edit, checked),
+        gray(
+            Binding::new(4, "GoHdr", Header).documented("Go to the PE signature"),
+            gohdr,
+        ),
+        gray(
+            Binding::new(5, "Entry", Entry).documented("Follow the file-backed entry point"),
+            entry,
+        ),
+        gray(
+            Binding::new(6, "ObjTbl", Page(Regions)).documented("Inspect sections"),
+            table,
+        ),
         // HIEW 8.63 grays Import and Export when their directory is all zero.
         // Import also lists bound, address-table and delay-load records.
-        Binding::new(7, "Import", Page(Imports))
-            .documented("Inspect import records")
-            .disabled_if(
-                !pe_directory_declared(image, &[1, 11, 12, 13]),
-                "The image declares no imports",
-            ),
+        gray(
+            Binding::new(7, "Import", Page(Imports))
+                .documented("Inspect import records")
+                .disabled_if(
+                    !pe_directory_declared(image, &[1, 11, 12, 13]),
+                    "The image declares no imports",
+                ),
+            checked,
+        ),
         Binding::new(8, "OldHdr", Page(DosStubHeader))
             .documented("Inspect the DOS stub header")
             .disabled_if(
                 image.dos_stub.is_none(),
                 "No valid DOS stub header is available",
             ),
-        Binding::new(9, "Export", Page(Exports))
-            .documented("Inspect export records")
-            .disabled_if(
-                !pe_directory_declared(image, &[0]),
-                "The image declares no exports",
-            ),
-        Binding::new(10, "Dir", Page(PeDirectories)).documented("Inspect PE data directories"),
-        Binding::new(11, "Tls", Tls)
-            .documented("Go to the first stored TLS callback")
-            .disabled_if(
-                pe_tls_callback(image).is_none(),
-                "No stored TLS callback is available",
-            ),
-        Binding::new(12, "Resour", Page(PeResources))
-            .documented("Inspect resource payload records"),
-        Binding::new(6, "StrRes", Page(AnalysisPage::PeResourceStrings))
-            .modified(KeyModifiers::ALT)
-            .documented("Inspect PE string-table resources"),
+        gray(
+            Binding::new(9, "Export", Page(Exports))
+                .documented("Inspect export records")
+                .disabled_if(
+                    !pe_directory_declared(image, &[0]),
+                    "The image declares no exports",
+                ),
+            checked,
+        ),
+        gray(
+            Binding::new(10, "Dir", Page(PeDirectories)).documented("Inspect PE data directories"),
+            checked,
+        ),
+        gray(
+            Binding::new(11, "Tls", Tls)
+                .documented("Go to the first stored TLS callback")
+                .disabled_if(
+                    pe_tls_callback(image).is_none(),
+                    "No stored TLS callback is available",
+                ),
+            checked,
+        ),
+        gray(
+            Binding::new(12, "Resour", Page(PeResources))
+                .documented("Inspect resource payload records"),
+            checked,
+        ),
+        gray(
+            Binding::new(6, "StrRes", Page(AnalysisPage::PeResourceStrings))
+                .modified(KeyModifiers::ALT)
+                .documented("Inspect PE string-table resources"),
+            checked,
+        ),
         Binding::new(9, "UTC", Timestamp)
             .modified(KeyModifiers::ALT)
             .documented("Toggle UTC timestamp display"),
@@ -1784,7 +1831,9 @@ impl<S: ByteSource> Ui<S> {
                 .editor
                 .raw_dos_header()
                 .or_else(|| self.editor.header_inspection()),
-            AnalysisPage::Regions | AnalysisPage::TeSectionFlags => self.editor.header_inspection(),
+            AnalysisPage::Regions | AnalysisPage::TeSectionFlags | AnalysisPage::DosStubHeader => {
+                self.editor.header_inspection()
+            }
             _ => None,
         })
     }
@@ -1989,6 +2038,9 @@ impl<S: ByteSource> Ui<S> {
                 .netware
                 .as_ref()
                 .map_or(0, |module| module.libraries.len()),
+            AnalysisPage::Regions if executable.inspection.is_some() => {
+                te_header::sections(executable).len()
+            }
             AnalysisPage::Regions if pe_header::is_pe(executable) => dialog
                 .pe_edit
                 .as_ref()
@@ -2358,6 +2410,29 @@ impl<S: ByteSource> Ui<S> {
                 )
             });
         }
+        // ObjTbl over a tolerant PE reading lists the stored headers; F2 shows
+        // the selected section's flags when they are valid (HDR-05).
+        if pe_header::is_pe(image) && image.inspection.is_some() && page != AnalysisPage::Overview {
+            let topic = HelpTopic::PeSections;
+            if page != AnalysisPage::Regions {
+                return Some(use_bindings(&[ANALYSIS_HELP], Bar::TwelveSlots, topic));
+            }
+            let flags = te_header::sections(image)
+                .get(dialog.selected)
+                .is_some_and(|section| section.flags.value().is_some());
+            let [help, flags_key] = TE_OBJECT_TABLE_BINDINGS;
+            return Some(use_bindings(
+                &[
+                    help,
+                    flags_key.disabled_if(
+                        !flags,
+                        "The characteristics of this section are not stored or not valid",
+                    ),
+                ],
+                Bar::TwelveSlots,
+                topic,
+            ));
+        }
         if pe_header::is_pe(image) {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
@@ -2645,8 +2720,7 @@ impl<S: ByteSource> Ui<S> {
         }
         if page == AnalysisPage::DosStubHeader
             && self
-                .editor
-                .executable()
+                .page_image(page)
                 .is_none_or(|image| image.dos_stub.is_none())
         {
             self.notice("No valid DOS stub header is available");
@@ -2735,7 +2809,11 @@ impl<S: ByteSource> Ui<S> {
                 return true;
             }
             AnalysisAction::Header => {
-                if let Some(offset) = self.editor.executable().and_then(pe_header::header_address) {
+                if let Some(offset) = self
+                    .page_image(AnalysisPage::Overview)
+                    .filter(|image| pe_header::is_pe(image))
+                    .and_then(pe_header::header_address)
+                {
                     return self.analysis_dispatch(
                         Command::GotoFileTarget(super::FileOffset::new(offset)),
                         "Moved to the PE signature",
@@ -3170,6 +3248,11 @@ impl<S: ByteSource> Ui<S> {
                     .editor
                     .header_inspection()
                     .is_some_and(te_header::is_te));
+        let inspected_pe = inspected
+            && self
+                .editor
+                .header_inspection()
+                .is_some_and(pe_header::is_pe);
         let is_linear = self
             .editor
             .executable()
@@ -3199,6 +3282,7 @@ impl<S: ByteSource> Ui<S> {
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             // HIEW 8.63 closes the PE OldHdr panel to the view, as it does for LE and LX.
             if ((is_pe
+                || inspected_pe
                 || is_portable
                 || self
                     .editor
@@ -4118,6 +4202,7 @@ impl<S: ByteSource> Ui<S> {
                 .editor
                 .executable()
                 .or_else(|| self.editor.raw_dos_header())
+                .or_else(|| self.editor.header_inspection())
         {
             pe_edit::render_overlay(frame, area, image, dialog);
         }
@@ -4285,11 +4370,29 @@ impl<S: ByteSource> Ui<S> {
             dialog.page,
             AnalysisPage::Profiles | AnalysisPage::DosStubHeader
         ) && let Some(image) = self
-            .editor
-            .executable()
+            .page_image(dialog.page)
             .filter(|image| pe_header::is_pe(image))
         {
             pe_header::render_summary(frame, area, image, dialog.timestamp_utc);
+            // A tolerant reading (HDR-05): ObjTbl lists the stored headers,
+            // F2 shows the selected section's valid flags, and the status
+            // row gives the parser's message unless a key's own takes it.
+            if let Some(inspection) = &image.inspection {
+                if dialog.page != AnalysisPage::Overview {
+                    pe_header::render_sections(frame, area, image, dialog.selected, true, None);
+                }
+                if dialog.page == AnalysisPage::TeSectionFlags
+                    && let Some(flags) = te_header::sections(image)
+                        .get(dialog.selected)
+                        .and_then(|section| section.flags.value())
+                {
+                    pe_edit::render_section_flags(frame, area, flags as u32);
+                }
+                if !(self.show_hex_message && !self.message.is_empty()) {
+                    render_inspection_problem(frame, area, inspection);
+                }
+                return;
+            }
             match dialog.page {
                 AnalysisPage::Overview => return,
                 AnalysisPage::PeResourceStrings => {
@@ -4414,13 +4517,14 @@ impl<S: ByteSource> Ui<S> {
             super::dos_header::render_raw(frame, area, image, stub);
             return;
         }
+        if dialog.page == AnalysisPage::DosStubHeader
+            && let Some(image) = self.page_image(dialog.page)
+            && let Some(stub) = image.dos_stub
+        {
+            super::dos_header::render_stub(frame, area, image, stub);
+            return;
+        }
         if let Some(image) = self.editor.executable() {
-            if dialog.page == AnalysisPage::DosStubHeader
-                && let Some(stub) = image.dos_stub
-            {
-                super::dos_header::render_stub(frame, area, image, stub);
-                return;
-            }
             let dos = (dialog.page == AnalysisPage::Overview)
                 .then_some(image.dos)
                 .flatten();

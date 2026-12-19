@@ -43,6 +43,8 @@ mod names_list;
 mod pe_edit_ui;
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]
 mod pe_header_edits;
+#[path = "pe_inspection_tests.rs"]
+mod pe_inspection;
 #[path = "pe_loader_tests.rs"]
 mod pe_loader;
 #[path = "../../../../tests/fixtures/pe_loader.rs"]

@@ -13,6 +13,7 @@ use ratatui::style::Color;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::header_cells::{Cell, INVALID, cell};
 use super::pe_header;
 use super::render::{FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow};
 
@@ -26,8 +27,6 @@ const VALUE_WIDTH: usize = 18;
 /// The fixed TE header that the section table follows.
 const TE_HEADER_SIZE: u64 = 40;
 const SECTION_HEADER_SIZE: u64 = 40;
-/// The color of a stored value that fails its check (UX register HDR-05).
-const INVALID: Color = Color::Red;
 
 pub(super) fn is_te(image: &Executable) -> bool {
     matches!(
@@ -36,67 +35,8 @@ pub(super) fn is_te(image: &Executable) -> bool {
     )
 }
 
-fn field(image: &Executable, name: &str) -> Option<u64> {
-    image
-        .fields
-        .iter()
-        .find(|field| field.name == name)
-        .map(|field| field.value)
-}
-
-/// What one TE value shows: a checked value, a stored value that fails its
-/// check, or hex digits with `??` for the bytes past the end of the file
-/// (UX register HDR-05).
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) enum Cell {
-    Value(u64),
-    Invalid(u64),
-    Missing(String),
-}
-
-impl Default for Cell {
-    fn default() -> Self {
-        Self::Value(0)
-    }
-}
-
-impl Cell {
-    /// The value when it is stored and valid.
-    pub(super) fn value(&self) -> Option<u64> {
-        match self {
-            Self::Value(value) => Some(*value),
-            Self::Invalid(_) | Self::Missing(_) => None,
-        }
-    }
-
-    pub(super) fn is_invalid(&self) -> bool {
-        matches!(self, Self::Invalid(_))
-    }
-
-    /// Hex digits, at least `width` of them; missing bytes show as `??`.
-    fn hex(&self, width: usize) -> String {
-        match self {
-            Self::Value(value) | Self::Invalid(value) => format!("{value:0width$X}"),
-            Self::Missing(text) => format!("{text:0>width$}"),
-        }
-    }
-}
-
-/// A TE value from the checked image, or from the tolerant reading of a
-/// header that strict parsing refused.
-fn cell(image: &Executable, name: &str) -> Option<Cell> {
-    let Some(inspection) = &image.inspection else {
-        return field(image, name).map(Cell::Value);
-    };
-    let field = inspection.field(name)?;
-    Some(match (&field.state, field.value()) {
-        (FieldState::Available, Some(value)) => Cell::Value(value),
-        (FieldState::Invalid(_), Some(value)) => Cell::Invalid(value),
-        _ => Cell::Missing(field.hex()),
-    })
-}
-
-/// One ObjTbl row: a section header and the region it maps.
+/// One ObjTbl row: a section header and the region it maps. PE uses it for
+/// the rows of a tolerant reading.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct TeSection {
     pub(super) name: String,
@@ -113,10 +53,14 @@ pub(super) struct TeSection {
 /// enough. A tolerant reading lists each declared header, stored or not,
 /// and maps none.
 pub(super) fn sections(image: &Executable) -> Vec<TeSection> {
-    let count = cell(image, "TE.NumberOfSections")
-        .and_then(|count| count.value())
-        .map_or(0, |count| count.min(u64::from(u8::MAX)));
     if let Some(inspection) = &image.inspection {
+        // The tolerant reading holds the headers that its checked count
+        // declares, for PE as for TE.
+        let count = inspection
+            .fields
+            .iter()
+            .filter(|field| field.name.starts_with("Section[") && field.name.ends_with("].Name"))
+            .count();
         return (0..count)
             .map(|index| {
                 let value = |label: &str| {
@@ -144,6 +88,9 @@ pub(super) fn sections(image: &Executable) -> Vec<TeSection> {
             })
             .collect();
     }
+    let count = cell(image, "TE.NumberOfSections")
+        .and_then(|count| count.value())
+        .map_or(0, |count| count.min(u64::from(u8::MAX)));
     let mut rows = vec![TeSection::default(); count as usize];
     for field in &image.fields {
         let Some((index, label)) = field

@@ -5,6 +5,7 @@
 //! `StrippedSize - 40` prefix. No relocation or PE reconstruction is performed.
 
 use super::base_relocation::{pointer_relocation, relocation_type};
+use super::inspection::SECTION_FIELDS;
 use super::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, HeaderInspection, InspectedField,
     Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress,
@@ -753,20 +754,6 @@ const HEADER_FIELDS: [(&str, u64, usize); 12] = [
     ("Debug.Size", 36, 4),
 ];
 
-/// The fields of a section header: name, offset in the header and length.
-const SECTION_FIELDS: [(&str, u64, usize); 10] = [
-    ("Name", 0, 8),
-    ("VirtualSize", 8, 4),
-    ("VirtualAddress", 12, 4),
-    ("SizeOfRawData", 16, 4),
-    ("PointerToRawData", 20, 4),
-    ("PointerToRelocations", 24, 4),
-    ("PointerToLinenumbers", 28, 4),
-    ("NumberOfRelocations", 32, 2),
-    ("NumberOfLinenumbers", 34, 2),
-    ("Characteristics", 36, 4),
-];
-
 /// Read the TE header and section table that the file stores, after strict
 /// parsing refused it with `problem` (UX register HDR-05). Each stored value
 /// is checked on its own; bytes past the end of the file stay unknown.
@@ -794,19 +781,7 @@ pub(super) fn inspect<S: ByteSource>(
     for index in 0..count {
         let at = HEADER_SIZE + index * SECTION_SIZE;
         let bytes = reader.stored(at, SECTION_SIZE as usize)?;
-        for (label, offset, len) in SECTION_FIELDS {
-            let start = offset as usize;
-            inspection.fields.push(InspectedField::new(
-                format!("Section[{index}].{label}"),
-                at + offset,
-                bytes[start..start + len].to_vec(),
-                if label == "Name" {
-                    Endian::Big
-                } else {
-                    Endian::Little
-                },
-            ));
-        }
+        inspection.add(&format!("Section[{index}]."), at, &bytes, &SECTION_FIELDS);
     }
     check_header(&mut inspection, stored, count);
     let raw_machine = inspection.valid("TE.Machine");

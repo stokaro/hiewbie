@@ -19,6 +19,7 @@ mod decoder_chooser;
 mod dos_header;
 mod extensions;
 mod fill;
+mod header_cells;
 mod help;
 mod hem;
 #[cfg(windows)]

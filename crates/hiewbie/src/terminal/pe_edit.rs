@@ -1333,13 +1333,11 @@ fn render_flag_columns(
 
 /// Draw the summary F2 panel over the summary.
 fn render_summary_flags(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
+    // F2 is gray over a tolerant reading unless all three values are valid.
     let value = |name: &str| {
-        image
-            .fields
-            .iter()
-            .take_while(|field| !field.name.starts_with("Section["))
-            .find(|field| field.name == name)
-            .map_or(0, |field| field.value)
+        crate::terminal::header_cells::cell(image, name)
+            .and_then(|value| value.value())
+            .unwrap_or_default()
     };
     let rows = header_flag_rows(
         value("COFF.Characteristics") as u16,
@@ -1548,8 +1546,7 @@ impl<S: ByteSource> Ui<S> {
             } else if program.is_some() {
                 program
             } else {
-                self.editor
-                    .executable()
+                self.page_image(AnalysisPage::DosStubHeader)
                     .and_then(|image| image.dos_stub)
                     .map(|stub| stub.start)
             };

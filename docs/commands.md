@@ -2235,6 +2235,15 @@ Alt+F4, Alt+F7 and F9 need the checked image and stay gray. Each gray key says
 why on the status row. Hex, Decode, addresses and edits still treat the file
 as raw bytes.
 
+An MZ file whose `e_lfanew` points to a stored `PE\0\0` but whose PE header
+fails its checks keeps the PE window in the same way. F2 Flags explains the
+header flags when all three are valid, F4 GoHdr goes to the signature, F5
+follows an entry point that falls in the stored headers or in a section whose
+data the file stores, and F8 OldHdr opens the DOS header. F6 lists every
+declared section header with `??` for missing bytes; F2 there explains valid
+characteristics, and Enter does nothing. F3 Edit and the directory pages
+(F7, F9 to F12 and Alt+F6) need the checked image and stay gray.
+
 ELF and Mach-O headers use the HIEW 8.63 keys. F3 Edit opens the header list
 described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
 the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table
