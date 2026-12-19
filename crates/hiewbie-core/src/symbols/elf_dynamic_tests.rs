@@ -672,7 +672,12 @@ fn arm_elf_literal_pc_follows_checked_dynamic_relocations_in_both_states() {
                 assert_eq!(editor.decode_context().mode, Some(source_mode));
                 let row = &editor.code_rows(1).unwrap()[0];
                 assert_eq!(row.branch_number, Some(1));
-                assert!(row.code_destination().is_none());
+                // The dynamic record, not the stored word, supplies the
+                // destination of the second key.
+                assert_eq!(
+                    row.code_destination().map(|branch| branch.address.get()),
+                    Some(pointer & !1)
+                );
                 assert_eq!(
                     editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
                     Effect::PositionViewport(slot)

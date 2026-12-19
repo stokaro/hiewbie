@@ -2930,34 +2930,39 @@ impl Analysis {
             // HIEW 8.63 gives the word a second key when it is an address in
             // the file. LDR PC drops the Thumb state bit and follows only a
             // destination that the loader checks prove. ELF dynamic records
-            // and Mach-O fixups are checked when the key is followed, so
-            // their LDR PC rows keep the key even when the stored word is no
-            // address.
+            // and Mach-O fixups are read on first use; they can supply a
+            // destination that the stored word does not hold.
             let indirect = matches!(operand, Some(AddressOperand::Indirect { .. }));
-            let checked = resolved_indirect.filter(|_| arm && indirect);
-            let word = loaded_value
+            let on_demand = self.executable.as_ref().is_some_and(|image| {
+                image.elf_dynamic.is_some() || image.mach_o_dyld.pointer_fixups
+            });
+            let checked = match operand {
+                Some(AddressOperand::Indirect { slot, width })
+                    if arm && on_demand && numbered.is_some() && branch_problem.is_none() =>
+                {
+                    self.follow_indirect_destination(
+                        document,
+                        slot,
+                        width,
+                        mode,
+                        (&instruction, offset),
+                    )
+                    .ok()
+                    .map(|(target, _)| target)
+                }
+                _ => resolved_indirect.filter(|_| arm && indirect),
+            };
+            let raw = loaded_value
                 .filter(|value| arm && value.width == 4)
                 .map(|value| match (indirect, value.value & 1) {
                     (true, 1) => (VirtualAddress::new(value.value & !1), DecodeMode::Thumb),
                     (true, _) => (VirtualAddress::new(value.value), DecodeMode::Arm),
                     (false, _) => (VirtualAddress::new(value.value), mode),
-                });
-            let raw = word
+                })
                 .filter(|&(address, _)| self.operand_offset(address, document.len()).is_ok())
                 .map(|(address, mode)| BranchTarget { address, mode });
-            let on_demand = arm
-                && indirect
-                && self.executable.as_ref().is_some_and(|image| {
-                    image.elf_dynamic.is_some() || image.mach_o_dyld.pointer_fixups
-                });
-            let deferred = on_demand.then(|| {
-                let (address, mode) =
-                    word.unwrap_or((operand.map_or(address, AddressOperand::address), mode));
-                BranchTarget { address, mode }
-            });
             let pointer = checked
                 .or(raw)
-                .or(deferred)
                 .filter(|_| numbered.is_some())
                 .and_then(|target| {
                     let key = LabelKey::Pointer(target.address);
