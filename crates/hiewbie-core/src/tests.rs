@@ -3040,6 +3040,46 @@ fn reversing_search_keeps_scope_and_overlaps_after_a_boundary_miss() {
 }
 
 #[test]
+fn a_new_search_scope_applies_to_the_repeat() {
+    use crate::formats::FileRange;
+    let mut editor = Editor::new(memory(b"aa--aa--aa"), false);
+    assert!(!editor.set_search_scope(None).unwrap());
+    editor.start_search(SearchRequest::bytes(b"aa".to_vec()).unwrap());
+    assert_eq!(
+        editor.step_search(16).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    let block = |start, len| FileRange {
+        offset: offset(start),
+        len,
+    };
+    assert!(editor.set_search_scope(Some(block(8, 3))).is_err());
+    assert!(editor.set_search_scope(Some(block(u64::MAX, 2))).is_err());
+    assert!(!editor.search_uses_block());
+
+    // Limited to 0..4, the repeat after 0 finds nothing.
+    assert!(editor.set_search_scope(Some(block(0, 4))).unwrap());
+    assert!(!editor.set_search_scope(Some(block(0, 4))).unwrap());
+    assert!(editor.search_uses_block());
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(16).unwrap(),
+        Some(SearchProgress::NotFound)
+    );
+    assert_eq!(editor.repeat_search(), SearchRepeat::Exhausted);
+
+    // Widened to the file, it continues after the last hit.
+    assert!(editor.set_search_scope(None).unwrap());
+    assert!(!editor.search_uses_block());
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(16).unwrap(),
+        Some(SearchProgress::Found(offset(4)))
+    );
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
 fn restarting_a_saved_search_uses_its_direction_and_keeps_scope() {
     let source = b"A--A--A--A---ABABA";
     let mut editor = Editor::new(memory(source), false);

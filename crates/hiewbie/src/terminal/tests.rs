@@ -11614,6 +11614,103 @@ fn search_history_window_uses_the_hiew_frame_with_or_without_patterns() {
 }
 
 #[test]
+fn search_history_keeps_the_newest_32_patterns_like_hiew() {
+    // Registered HIEW 8.63 (#920, FK-55): after 93 accepted queries of five
+    // and six characters, and again after 39 of twenty, Search history listed
+    // the newest 32, newest first. Each query here finds the next byte value.
+    let fixture: Vec<u8> = (0..=255).collect();
+    let mut app = ui(&fixture);
+    for value in 0x11..=0x38u8 {
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, &format!("{value:02X}"));
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        assert_eq!(app.editor.cursor(), FileOffset::new(u64::from(value)));
+    }
+    // Pattern N of the list, newest first.
+    let pattern = |index: u8| format!("║ {:02X} ", 0x38 - index);
+    let open = |app: &mut Ui<MemorySource>| {
+        key(app, KeyCode::F(7));
+        key(app, KeyCode::PageDown);
+    };
+    // FK-55: up to the screen height minus 8 rows, in a frame from row 3.
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        open(&mut app);
+        let frame = screen(&mut app, width, height);
+        let rows: Vec<&str> = frame.lines().collect();
+        let visible = usize::from(height) - 8;
+        assert!(rows[3].contains(" History "), "{frame}");
+        assert!(rows[4].contains(&pattern(0)), "{frame}");
+        assert!(
+            rows[3 + visible].contains(&pattern(visible as u8 - 1)),
+            "{frame}"
+        );
+        assert!(rows[4 + visible].contains('╚'), "{frame}");
+        key(&mut app, KeyCode::End);
+        let frame = screen(&mut app, width, height);
+        assert!(frame.contains(&pattern(31)), "{frame}");
+        assert!(!frame.contains("║ 18 "), "{frame}");
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Esc);
+    }
+    // The selected pattern, recalled into the Hex field.
+    let pick = |app: &mut Ui<MemorySource>| {
+        key(app, KeyCode::Enter);
+        let frame = screen(app, 80, 25);
+        key(app, KeyCode::Esc);
+        frame
+    };
+    // Page Down shows the next page and selects its last row; Page Up the
+    // previous page and its first row. At 80x25 each reaches an end.
+    open(&mut app);
+    screen(&mut app, 80, 25);
+    for _ in 0..5 {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::PageDown);
+    let frame = screen(&mut app, 80, 25);
+    assert!(
+        frame.lines().nth(4).unwrap().contains(&pattern(15)),
+        "{frame}"
+    );
+    assert!(pick(&mut app).contains("Hex: 19"));
+    open(&mut app);
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::End);
+    screen(&mut app, 80, 25);
+    for _ in 0..10 {
+        key(&mut app, KeyCode::Up);
+    }
+    // Moving up inside the page keeps it.
+    let frame = screen(&mut app, 80, 25);
+    assert!(
+        frame.lines().nth(4).unwrap().contains(&pattern(15)),
+        "{frame}"
+    );
+    key(&mut app, KeyCode::PageUp);
+    let frame = screen(&mut app, 80, 25);
+    assert!(
+        frame.lines().nth(4).unwrap().contains(&pattern(0)),
+        "{frame}"
+    );
+    assert!(pick(&mut app).contains("Hex: 38"));
+    open(&mut app);
+    screen(&mut app, 80, 25);
+    for _ in 0..20 {
+        key(&mut app, KeyCode::Down);
+        screen(&mut app, 80, 25);
+    }
+    let frame = screen(&mut app, 80, 25);
+    assert!(
+        frame.lines().nth(4).unwrap().contains(&pattern(4)),
+        "{frame}"
+    );
+    key(&mut app, KeyCode::PageUp);
+    assert!(pick(&mut app).contains("Hex: 38"));
+    assert_eq!(bytes(&mut app), fixture);
+}
+
+#[test]
 fn search_history_only_remembers_accepted_queries() {
     let fixture = b"!A-X-A";
     let mut ui = ui(fixture);
@@ -16981,6 +17078,66 @@ fn canceled_search_keeps_its_direction_and_area_like_hiew() {
                 assert!(title(&mut app).contains("\u{2193}F"), "{}", title(&mut app));
                 assert_unchanged(&mut app, fixture);
             }
+        }
+    }
+}
+
+#[test]
+fn canceled_search_area_applies_to_the_repeat_like_hiew() {
+    // Registered HIEW 8.63 (FK-42, #920): Shift+F7 after Esc searches the
+    // area the canceled Search showed. A File query canceled in Block finds
+    // nothing past the block, and a Block query canceled in File finds the
+    // next match outside the block.
+    let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
+    let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+    for mode in [ViewMode::Hex, ViewMode::Text] {
+        for block_query in [false, true] {
+            let mut app = ui(fixture);
+            // Mark 2..6 in Hex, then view it in the mode under test.
+            app.dispatch(Command::Goto(FileOffset::new(2)));
+            key(&mut app, KeyCode::Char('*'));
+            app.dispatch(Command::Goto(FileOffset::new(5)));
+            key(&mut app, KeyCode::Char('*'));
+            app.dispatch(Command::SetMode(mode));
+            app.dispatch(Command::Goto(FileOffset::new(0)));
+            key(&mut app, KeyCode::F(7));
+            // Search opens in the Hex field in Hex and in ASCII in Text.
+            if mode == ViewMode::Hex {
+                key(&mut app, KeyCode::Tab);
+            }
+            type_text(&mut app, "ne 0");
+            if block_query {
+                key(&mut app, KeyCode::F(4));
+            }
+            key(&mut app, KeyCode::Enter);
+            app.advance_search();
+            assert!(app.dialog.is_none());
+            assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(2)));
+            assert_eq!(app.editor.search_uses_block(), block_query);
+
+            key(&mut app, KeyCode::F(7));
+            key(&mut app, KeyCode::F(4));
+            key(&mut app, KeyCode::Esc);
+            assert!(app.dialog.is_none());
+            assert_eq!(app.editor.search_uses_block(), !block_query);
+            app.key(repeat);
+            app.advance_search();
+            let frame = screen(&mut app, 80, 25);
+            if block_query {
+                assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(20)));
+                assert!(
+                    frame.lines().next().unwrap().contains("\u{2193}F"),
+                    "{frame}"
+                );
+            } else {
+                assert!(frame.contains("Target not found"), "{frame}");
+                assert_ne!(app.editor.cursor(), FileOffset::new(20));
+                assert!(
+                    frame.lines().next().unwrap().contains("\u{2193}B"),
+                    "{frame}"
+                );
+            }
+            assert_unchanged(&mut app, fixture);
         }
     }
 }

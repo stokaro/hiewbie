@@ -1577,6 +1577,23 @@ struct CompletedSearch {
     generation: u64,
 }
 
+impl CompletedSearch {
+    /// After a new direction or area, an exhausted query repeats from its
+    /// last hit or the cursor; a stale one repeats from the cursor.
+    fn resume_after_change(&mut self, cursor: FileOffset, generation: u64) {
+        self.resume = if self.generation == generation {
+            match self.resume {
+                SearchResume::Exhausted(Some(hit)) => SearchResume::After(hit),
+                SearchResume::Exhausted(None) => SearchResume::At(cursor),
+                resume => resume,
+            }
+        } else {
+            SearchResume::At(cursor)
+        };
+        self.generation = generation;
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct ByteSearchVisit {
     completed: CompletedSearch,
@@ -1759,18 +1776,28 @@ impl SearchSession {
         self.direction = self.direction.reversed();
         if let Some(completed) = &mut self.completed {
             completed.request.direction = self.direction;
-            completed.resume = if completed.generation == generation {
-                match completed.resume {
-                    SearchResume::Exhausted(Some(hit)) => SearchResume::After(hit),
-                    SearchResume::Exhausted(None) => SearchResume::At(cursor),
-                    resume => resume,
-                }
-            } else {
-                SearchResume::At(cursor)
-            };
-            completed.generation = generation;
+            completed.resume_after_change(cursor, generation);
         }
         self.direction
+    }
+
+    /// Give the saved query another area. Returns whether a query changed.
+    pub(crate) fn rescope(
+        &mut self,
+        scope: Option<Range<FileOffset>>,
+        cursor: FileOffset,
+        generation: u64,
+    ) -> bool {
+        let Some(completed) = self
+            .completed
+            .as_mut()
+            .filter(|completed| completed.request.scope != scope)
+        else {
+            return false;
+        };
+        completed.request.scope = scope;
+        completed.resume_after_change(cursor, generation);
+        true
     }
 
     pub(crate) fn cancel(&mut self) {

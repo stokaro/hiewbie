@@ -2369,6 +2369,21 @@ impl<S: ByteSource> Editor<S> {
         self.search.reverse(self.cursor, self.document.generation())
     }
 
+    /// Limit the saved query to a marked block, or widen it to the file with
+    /// `None`. Returns whether a saved query changed.
+    pub fn set_search_scope(&mut self, block: Option<FileRange>) -> Result<bool, Error> {
+        let scope = match block {
+            Some(block) => match block.end() {
+                Ok(end) if end.get() <= self.document.len() => Some(block.offset..end),
+                _ => return Err(Error::InvalidPattern("search scope is outside the file")),
+            },
+            None => None,
+        };
+        Ok(self
+            .search
+            .rescope(scope, self.cursor, self.document.generation()))
+    }
+
     /// Scan the file for a byte different from the one under the cursor.
     /// Other preserves the last explicit pattern, its scope, and its repeat point.
     pub fn start_different_byte_search(&mut self) -> Result<bool, Error> {

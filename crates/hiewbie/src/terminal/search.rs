@@ -1333,6 +1333,15 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 "Search dialog canceled"
             });
+            // The repeat also searches the canceled area (#920). The draft
+            // stays, so the next Search opens with that area as well.
+            let scope = block.filter(|_| draft.block_area).map(|block| block.range);
+            if draft.block_area != accepted.block_area
+                && draft.block_area == scope.is_some()
+                && let Err(error) = self.editor.set_search_scope(scope)
+            {
+                self.notice(error.to_string());
+            }
             return super::UiAction::Continue;
         } else if let Some(action) = modal_keys::action(
             &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
@@ -1463,7 +1472,7 @@ impl<S: ByteSource> Ui<S> {
                 // HIEW 8.63 opens the window with no patterns as well. It
                 // recalls search patterns only, so not in the replacement part.
                 (KeyCode::PageDown, KeyModifiers::NONE) if !dialog.replacing() => {
-                    dialog.history = Some(HistoryMenu::default());
+                    dialog.history = Some(HistoryMenu::paged());
                 }
                 (KeyCode::Char('?'), modifiers)
                     if modifiers - KeyModifiers::SHIFT == KeyModifiers::ALT =>

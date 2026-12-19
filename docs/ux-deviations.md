@@ -830,6 +830,29 @@ keeps quitting at that Esc, as everywhere else in the view
 `fk53_escape_after_an_aborted_run_quits` in
 [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)).
 
+### FK-54
+
+**Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
+([`canceled_search_area_applies_to_the_repeat_like_hiew`](../crates/hiewbie/src/terminal/tests.rs),
+[`a_new_search_scope_applies_to_the_repeat`](../crates/hiewbie-core/src/tests.rs)).
+In Hex, accept a File Search for `ne 0`, mark a block that ends before the
+next match, then press F7, F4 and Esc, and Shift+F7. HIEW 8.63 repeats in the
+canceled area: it searches only the block and reports `Target not found`.
+With a Block query, F7, F4 to File and Esc, Shift+F7 finds the next match
+outside the block. Hiewbie repeated in the area of the accepted query in both
+cases. [FK-42](#fk-42) had left the area of the repeat unmeasured.
+
+### FK-55
+
+**Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
+([`search_history_keeps_the_newest_32_patterns_like_hiew`](../crates/hiewbie/src/terminal/tests.rs)).
+Accept more than 32 queries and press F7, then Page Down. Both editors keep
+the newest 32 patterns. HIEW 8.63 shows up to the screen height minus 8 rows,
+17 at 80×25 and 27 at 100×35, in a frame from row 3. Page Down shows the next
+page and selects its last row, Page Up the previous page and its first row,
+and the arrows scroll the page only when the selection leaves it. Hiewbie
+showed 7 rows and paged by 7 rows. The other histories keep 7 rows.
+
 ### REF-01
 
 **Approved by the owner on 2026-12-18:** hiewbie keeps the Hex rows behind
