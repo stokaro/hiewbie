@@ -571,12 +571,15 @@ key that keeps Open Device reachable is FK-32-KEY.
 
 ### FK-32-KEY
 
-**Pending.** The owner approved on 2026-12-18 that Open Device stays
-reachable from the Devices list on its own key, but not the key or its
-caption. In the list, HIEW's bar is blank on every layer and F3 does
-nothing. Hiewbie opens Open Device with F3 and labels it `3Path` on the bar;
-a held modifier blanks the bar as in HIEW. The alternative keeps F3 and the
-bar blank, as HIEW shows it.
+**Approved by the owner on 2026-12-19:** F3 opens Open Device from the
+Devices list, and the bar labels it `3Path`
+([`fk_32_alt_f3_lists_devices_in_hiew_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/file_picker/tests.rs)).
+On 2026-12-18 the owner had approved only that Open Device stays reachable
+from the list on its own key. In the list, HIEW's bar is blank on every layer
+and F3 does nothing. Hiewbie draws the same window, position, colors and
+highlight; only `3Path` differs, and a held modifier blanks the bar as in
+HIEW. The declined alternative kept F3 working behind a blank bar. Scope: the
+Devices list in Files.
 
 ### FK-33
 
