@@ -169,8 +169,8 @@ Run. Local downloads require changes in the session.
 
 In a [dialog](reference/native-dialog-functions.md), use Ctrl+G, select a row,
 and press Space. The Mode and LineFeed choosers accept arrows and Enter,
-including selection of the next item. Release Ctrl in Display Base or Shift
-in Names before using Ctrl+G for This or Export. In device write recovery,
+including selection of the next item. Release Ctrl in Display Base or Shift or Ctrl
+in Names before using Ctrl+G for This, Export, Bkmark, Recon or Attach. In device write recovery,
 Ctrl+S retries the pending operation. The editor keeps these controls local.
 Run [`hiewbie --key-report`](adr/0002-terminal-input.md#terminal-key-report)
 to check negotiated input, including a rejected VT shortcut. The report
@@ -1256,7 +1256,7 @@ moving the cursor. Recalling an empty slot leaves the current view as it was.
 The restored screen includes the Hex top row and the selected file byte,
 Text's horizontal scroll when wrapping is off, or the active Code decoder
 mode. History restores the slots for an unchanged visit. To keep them across
-sessions, enable bookmark persistence in Names and save the
+sessions, enable bookmark persistence with Ctrl+F3 in Names and save the
 [annotation sidecar](annotations.md). A revision mismatch withholds saved
 slots. Backspace follows its own return history.
 
@@ -2079,9 +2079,15 @@ four [named colors](annotations.md#commands) saves as
 `{"color": "4F"}`.
 Accepting a color releases the completed block. Escape keeps the selection.
 Clear an existing name or comment and press Enter to remove only that entry.
-F2 in Names or Ctrl+F10 writes the
-[revision-bound annotation sidecar](annotations.md). F3 in Names explicitly
-opts the current file into persisting its eight screen slots per view.
+Names is HIEW's list, with HIEW's keys: F2 shows names, comments or both, F3
+to F5 sort, F6 shifts every name and comment, F8 clears them, F9 filters with
+`*` and `?`, F10 to F12 and Shift+F12 load and store Names and NAMET files,
+typed letters select an entry and Enter follows it. The
+[annotation commands](annotations.md#commands) list each key. Ctrl+F10 writes the
+[revision-bound annotation sidecar](annotations.md). Ctrl+F3 in Names explicitly
+opts the current file into persisting its eight screen slots per view, Ctrl+F4
+keeps the entries of a sidecar for another revision and Ctrl+F5 moves the
+selected entry to the cursor.
 Use F1 and Space to run the selected enabled action in Names or in a Names
 import review. F1 also opens Help over a comment or transfer path, and F2
 chooses the address domain of a new comment. Escape returns to the current
@@ -3466,7 +3472,7 @@ no permission. The module sees only the selected bytes, or with
 
 **F4 Keep** adds the findings to [Names](annotations.md), each at its first byte.
 A finding becomes a comment. A module can also suggest a name for a place; the list
-shows such a finding as `run_once · name`, and it becomes a name. F2 in Names or
+shows such a finding as `run_once · name`, and it becomes a name.
 Ctrl+F10 saves them with your own annotations, so they are there the next time you
 open the file. The extension ID comes first, as in `; [int3-runs] int3 padding`. A
 byte that already has a name keeps it, and so does a byte with a comment, whether it

@@ -377,9 +377,7 @@ fn search_results(output: &mut String) {
 fn names(output: &mut String) {
     let mut app = ui(b"ABCD");
     key(&mut app, KeyCode::F(12));
-    assert!(
-        observe(output, &mut app, "Names with no entries", "H22", 1).contains("Names and comments")
-    );
+    assert!(observe(output, &mut app, "Names with no entries", "H22", 1).contains("╔═+;═"));
     key(&mut app, KeyCode::Esc);
     app.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
         TextAnnotation::Name,
@@ -397,8 +395,14 @@ fn names(output: &mut String) {
     app.update_held_modifiers(KeyModifiers::SHIFT, true);
     assert!(observe(output, &mut app, "Names with Shift held", "H22", 1).contains("12Export"));
     app.update_held_modifiers(KeyModifiers::NONE, false);
-    key(&mut app, KeyCode::F(5));
-    assert!(observe(output, &mut app, "Edit existing name", "H22", 1).contains("entry"));
+    app.update_held_modifiers(KeyModifiers::CONTROL, true);
+    assert!(observe(output, &mut app, "Names with Ctrl held", "H22", 1).contains("3Bkmark"));
+    app.update_held_modifiers(KeyModifiers::NONE, false);
+    key(&mut app, KeyCode::F(9));
+    assert!(observe(output, &mut app, "Names filter", "H22", 1).contains("Enter filter"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(6));
+    assert!(observe(output, &mut app, "Names shift", "H22", 1).contains("Shift globals"));
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(12));
     assert!(
@@ -424,6 +428,11 @@ fn names(output: &mut String) {
     assert!(
         observe(output, &mut app, "Names export path", "H10, H22", 1).contains("Export HIEW names")
     );
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(8));
+    assert!(observe(output, &mut app, "Names clear question", "H22", 1).contains("Save to file"));
+    key(&mut app, KeyCode::Char('n'));
+    assert!(app.editor.annotations().entries().is_empty());
 }
 
 fn macros(output: &mut String) {

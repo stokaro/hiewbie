@@ -1,0 +1,595 @@
+//! The F12 Names list against the measured HIEW 8.63 window (FK-39).
+
+use super::*;
+use hiewbie_core::annotations::{
+    AnnotationDomain, AnnotationText, AnnotationValue, MarkColor, TextAnnotation,
+};
+
+/// HIEW's sample names in generated text: `zeta` at 0, `mid` at 2, the
+/// comment `note` at 4 and `beta` at 6.
+fn named(cursor: u64) -> (Ui<MemorySource>, Vec<u8>) {
+    let source: Vec<u8> = (0..0x200u32)
+        .map(|index| b'a' + (index % 26) as u8)
+        .collect();
+    let mut app = ui(&source);
+    for (offset, kind, text) in [
+        (0, TextAnnotation::Name, "zeta"),
+        (2, TextAnnotation::Name, "mid"),
+        (4, TextAnnotation::Comment, "note"),
+        (6, TextAnnotation::Name, "beta"),
+    ] {
+        put(&mut app, offset, kind, text);
+    }
+    app.dispatch(Command::Goto(FileOffset::new(cursor)));
+    (app, source)
+}
+
+fn put(app: &mut Ui<MemorySource>, offset: u64, kind: TextAnnotation, text: &str) {
+    app.dispatch(Command::Goto(FileOffset::new(offset)));
+    app.dispatch_checked(Command::SetAnnotationText {
+        kind,
+        domain: AnnotationDomain::File,
+        text: AnnotationText::new(text).unwrap(),
+        id: None,
+    })
+    .unwrap();
+}
+
+fn color_block(app: &mut Ui<MemorySource>) {
+    app.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(0x20),
+        len: 4,
+    }));
+    app.dispatch_checked(Command::SetAnnotationColor(MarkColor::Green.into()))
+        .unwrap();
+}
+
+fn text(frame: &ratatui::buffer::Buffer, y: u16, from: u16, to: u16) -> String {
+    (from..to).map(|x| frame[(x, y)].symbol()).collect()
+}
+
+fn colors(frame: &ratatui::buffer::Buffer, x: u16, y: u16) -> (Color, Color) {
+    (frame[(x, y)].fg, frame[(x, y)].bg)
+}
+
+/// The rows of Names at 80×25 from the first, without the frame.
+fn rows(app: &mut Ui<MemorySource>) -> Vec<String> {
+    let frame = screen_cells(app, 80, 25);
+    (4..21)
+        .map(|y| text(&frame, y, 8, 72).trim_end().to_owned())
+        .take_while(|row| !row.is_empty())
+        .collect()
+}
+
+/// The labels of the bar that HIEW 8.63 draws gray on cyan (37h).
+fn unavailable(frame: &ratatui::buffer::Buffer, width: u16, height: u16) -> Vec<String> {
+    let footer = text(frame, height - 1, 0, width);
+    let mut labels = Vec::new();
+    for slot in 1..=12u16 {
+        if width <= 80 && slot > 10 {
+            continue;
+        }
+        let Some(at) = footer.find(&format!("{slot:>2}")) else {
+            continue;
+        };
+        // The digits are 07h; the label follows them.
+        let start = at + 2;
+        let label: String = footer[start..]
+            .chars()
+            .take_while(|c| !c.is_ascii_digit() && *c != ' ')
+            .collect();
+        if !label.is_empty()
+            && colors(frame, start as u16, height - 1) == (Color::Gray, Color::Cyan)
+        {
+            labels.push(label);
+        }
+    }
+    labels
+}
+
+fn caret(app: &mut Ui<MemorySource>, width: u16, height: u16) -> (u16, u16) {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| app.render(frame)).unwrap();
+    let position = terminal.get_cursor_position().unwrap();
+    (position.x, position.y)
+}
+
+fn blank_bar(frame: &ratatui::buffer::Buffer, width: u16, height: u16) -> bool {
+    text(frame, height - 1, 0, width)
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == ' ')
+}
+
+#[test]
+fn names_list_takes_the_hiew_frame_title_rows_and_footer() {
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let (mut app, source) = named(6);
+        key(&mut app, KeyCode::F(12));
+        assert!(!app.has_input_caret());
+        let frame = screen_cells(&mut app, width, height);
+        // HIEW 8.63 insets the frame six columns and three rows, puts the
+        // close box above its right corner and the surface around it.
+        let (right, bottom) = (width - 7, height - 4);
+        assert_eq!(frame[(6, 3)].symbol(), "╔");
+        assert_eq!(frame[(right, bottom)].symbol(), "╝");
+        assert_eq!(text(&frame, 2, right, right + 3), "[x]");
+        for (x, y) in [(4, 2), (width - 5, height - 3), (7, 4), (width - 8, 4)] {
+            assert_eq!(colors(&frame, x, y), (Color::Black, Color::Cyan), "{x},{y}");
+        }
+        // The marker of the entries shown is the only title.
+        assert_eq!(text(&frame, 3, 6, 11), "╔═+;═");
+        assert_eq!(
+            text(&frame, bottom, 6, right + 1),
+            format!("╚{}╝", "═".repeat(usize::from(right - 7)))
+        );
+        // Sorted by text with the entry at the cursor selected: the address
+        // marker at column 8, eight digits from column 9, then a space or the
+        // semicolon of a comment at column 18 and the text from column 19.
+        for (y, row) in [
+            (4, " 00000006  beta"),
+            (5, " 00000002  mid"),
+            (6, " 00000004 ;note"),
+            (7, " 00000000  zeta"),
+        ] {
+            assert_eq!(text(&frame, y, 8, 8 + row.len() as u16), row);
+            let expected = if y == 4 {
+                (Color::White, Color::Black)
+            } else {
+                (Color::Blue, Color::Cyan)
+            };
+            for x in 8..width - 8 {
+                assert_eq!(colors(&frame, x, y), expected, "{x},{y}");
+            }
+        }
+        for x in 8..width - 8 {
+            assert_eq!(colors(&frame, x, 8), (Color::Black, Color::Cyan));
+        }
+        let footer = text(&frame, height - 1, 0, width);
+        if width == 80 {
+            assert_eq!(
+                footer,
+                " 1Help   2Coment 3Local  4Global 5Names  6Shift  7       8Clear  9Filter10Load  "
+            );
+        } else {
+            assert!(footer.contains("11Store") && footer.contains("12Import"));
+        }
+        // A raw file has no local addresses to sort by.
+        assert_eq!(unavailable(&frame, width, height), ["Local"]);
+        assert_unchanged(&mut app, &source);
+    }
+}
+
+#[test]
+fn names_footer_follows_hiew_availability_for_an_empty_list_and_held_keys() {
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let mut app = ui(b"ABCD");
+        key(&mut app, KeyCode::F(12));
+        let frame = screen_cells(&mut app, width, height);
+        let mut expected = vec!["Local", "Global", "Names", "Shift", "Clear"];
+        if width > 80 {
+            expected.push("Store");
+            assert!(text(&frame, height - 1, 0, width).contains("12Import"));
+        }
+        assert_eq!(unavailable(&frame, width, height), expected);
+        assert_eq!(text(&frame, 4, 8, 72).trim(), "");
+
+        // Held Shift offers only Export, which has room from 100 columns.
+        app.update_held_modifiers(KeyModifiers::SHIFT, true);
+        let shifted = text(&screen_cells(&mut app, width, height), height - 1, 0, width);
+        let labels: Vec<_> = shifted
+            .split(|c: char| c.is_ascii_digit() || c == ' ')
+            .filter(|label| !label.is_empty())
+            .collect();
+        let export: &[&str] = if width > 80 { &["Export"] } else { &[] };
+        assert_eq!(labels, export);
+        app.update_held_modifiers(KeyModifiers::NONE, false);
+        app.update_held_modifiers(KeyModifiers::ALT, true);
+        assert!(blank_bar(
+            &screen_cells(&mut app, width, height),
+            width,
+            height
+        ));
+        app.update_held_modifiers(KeyModifiers::NONE, false);
+
+        // The keys of an empty list do nothing.
+        for slot in [3, 4, 5, 6, 8] {
+            key(&mut app, KeyCode::F(slot));
+            assert_eq!(screen_cells(&mut app, width, height), frame, "F{slot}");
+        }
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(screen_cells(&mut app, width, height), frame);
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none());
+        assert_unchanged(&mut app, b"ABCD");
+    }
+}
+
+#[test]
+fn names_f2_hides_comments_then_names_and_f3_to_f5_sort_as_hiew_does() {
+    let (mut app, source) = named(3);
+    key(&mut app, KeyCode::F(12));
+    // With no entry at the cursor HIEW 8.63 selects the first row.
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(colors(&frame, 8, 4), (Color::White, Color::Black));
+    let all = [
+        " 00000006  beta",
+        " 00000002  mid",
+        " 00000004 ;note",
+        " 00000000  zeta",
+    ];
+    assert_eq!(rows(&mut app), all);
+    for (marker, shown) in [
+        ("-;", vec![all[0], all[1], all[3]]),
+        (";;", vec![all[2]]),
+        ("+;", all.to_vec()),
+    ] {
+        key(&mut app, KeyCode::F(2));
+        let frame = screen_cells(&mut app, 80, 25);
+        assert_eq!(text(&frame, 3, 7, 10), format!("═{marker}"));
+        assert_eq!(rows(&mut app), shown);
+    }
+    // F4 sorts by file offset and keeps the selected row, F3 does nothing on
+    // a raw file, and F5 sorts by name again.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::F(4));
+    let global = [all[3], all[1], all[2], all[0]];
+    assert_eq!(rows(&mut app), global);
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(colors(&frame, 8, 5), (Color::White, Color::Black));
+    key(&mut app, KeyCode::F(3));
+    assert_eq!(rows(&mut app), global);
+    key(&mut app, KeyCode::F(5));
+    assert_eq!(rows(&mut app), all);
+    // The order and the entries shown stay for the next opening.
+    key(&mut app, KeyCode::F(4));
+    key(&mut app, KeyCode::F(2));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(12));
+    assert_eq!(rows(&mut app), [all[3], all[1], all[0]]);
+    assert_unchanged(&mut app, &source);
+}
+
+#[test]
+fn names_f9_filters_with_wildcards_and_shows_the_pattern_in_the_bottom_frame() {
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let (mut app, source) = named(6);
+        key(&mut app, KeyCode::F(12));
+        key(&mut app, KeyCode::F(9));
+        // A gray 48 by 5 window over a dimmed shadow, its title without
+        // spaces and a 40-cell field with the caret at its start.
+        let (x, y) = ((width - 48) / 2, (height - 5) / 2);
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(text(&frame, y + 1, x + 2, x + 19), "╔═══════════════E");
+        assert_eq!(text(&frame, y + 1, x + 17, x + 30), "═Enter filter");
+        assert_eq!(text(&frame, y + 2, x + 4, x + 44), "░".repeat(40));
+        assert_eq!(colors(&frame, x + 4, y + 2), (Color::White, Color::Cyan));
+        assert_eq!(colors(&frame, x, y + 2), (Color::Black, Color::Gray));
+        assert_eq!(text(&frame, y, x + 45, x + 48), "[x]");
+        assert!(app.has_input_caret());
+        assert_eq!(caret(&mut app, width, height), (x + 4, y + 2));
+        let footer = text(&frame, height - 1, 0, width);
+        assert!(footer.starts_with(" 1Help ") && !footer.contains("Coment"));
+        assert!(unavailable(&frame, width, height).is_empty());
+
+        type_text(&mut app, "*eta");
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(rows(&mut app), [" 00000006  beta", " 00000000  zeta"]);
+        let frame = screen_cells(&mut app, width, height);
+        let at = 7 + (width - 14 - 4) / 2;
+        assert_eq!(text(&frame, height - 4, at - 1, at + 5), "═*eta═");
+
+        // The filter comes back with the caret after it; a letter replaces it.
+        key(&mut app, KeyCode::F(9));
+        assert_eq!(caret(&mut app, width, height), (x + 8, y + 2));
+        type_text(&mut app, "b");
+        key(&mut app, KeyCode::Enter);
+        assert!(rows(&mut app).is_empty());
+        // Escape keeps the filter; an empty one shows everything.
+        key(&mut app, KeyCode::F(9));
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::Esc);
+        assert!(rows(&mut app).is_empty());
+        key(&mut app, KeyCode::F(9));
+        key(&mut app, KeyCode::PageUp);
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(rows(&mut app).len(), 4);
+        // The text of a comment counts, and a question mark is one character.
+        key(&mut app, KeyCode::F(9));
+        type_text(&mut app, "N?TE");
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(rows(&mut app), [" 00000004 ;note"]);
+        assert_unchanged(&mut app, &source);
+    }
+}
+
+#[test]
+fn names_typed_letters_select_the_first_match_under_the_list_as_in_hiew() {
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let (mut app, source) = named(6);
+        key(&mut app, KeyCode::F(12));
+        let selected = |app: &mut Ui<MemorySource>| {
+            let frame = screen_cells(app, width, height);
+            (4..8)
+                .find(|&y| colors(&frame, 8, y) == (Color::White, Color::Black))
+                .map(|y| text(&frame, y, 19, 23))
+        };
+        let search =
+            |app: &mut Ui<MemorySource>| text(&screen_cells(app, width, height), height - 3, 8, 40);
+        type_text(&mut app, "z");
+        assert_eq!(selected(&mut app).as_deref(), Some("zeta"));
+        assert_eq!(search(&mut app), format!("z{}", "░".repeat(31)));
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(colors(&frame, 8, height - 3), (Color::Black, Color::Cyan));
+        assert_eq!(colors(&frame, 39, height - 3), (Color::Black, Color::Cyan));
+        // A letter that matches nothing forgets the letters.
+        type_text(&mut app, "x");
+        assert_eq!(selected(&mut app).as_deref(), Some("zeta"));
+        assert_eq!(search(&mut app).trim(), "");
+        // Backspace with nothing typed selects the first row.
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(selected(&mut app).as_deref(), Some("beta"));
+        type_text(&mut app, "M");
+        assert_eq!(selected(&mut app).as_deref(), Some("mid "));
+        // Moving forgets the letters; the text of a comment counts.
+        key(&mut app, KeyCode::Down);
+        assert_eq!(search(&mut app).trim(), "");
+        type_text(&mut app, "n");
+        assert_eq!(selected(&mut app).as_deref(), Some("note"));
+        key(&mut app, KeyCode::Enter);
+        assert!(app.dialog.is_none());
+        assert_eq!(app.editor.cursor(), FileOffset::new(4));
+        // Reopening selects the entry at the cursor.
+        key(&mut app, KeyCode::F(12));
+        assert_eq!(selected(&mut app).as_deref(), Some("note"));
+        assert_unchanged(&mut app, &source);
+    }
+}
+
+#[test]
+fn names_f6_shifts_every_name_and_comment_and_reports_the_count() {
+    let (mut app, source) = named(6);
+    put(&mut app, 0x10, TextAnnotation::Name, "far");
+    color_block(&mut app);
+    app.dispatch(Command::Goto(FileOffset::new(6)));
+    app.annotation_visit.dirty = false;
+    key(&mut app, KeyCode::F(12));
+    key(&mut app, KeyCode::F(6));
+    // HIEW 8.63: a 23 by 5 gray window, its title in the top frame and a
+    // 15-cell field with `+0` and the caret after it.
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(text(&frame, 11, 30, 49), "╔═ Shift globals ═╗");
+    assert_eq!(text(&frame, 12, 32, 47), format!("+0{}", "░".repeat(13)));
+    assert_eq!(colors(&frame, 32, 12), (Color::White, Color::Cyan));
+    assert_eq!(colors(&frame, 28, 12), (Color::Black, Color::Gray));
+    assert_eq!(text(&frame, 10, 48, 51), "[x]");
+    assert!(blank_bar(&frame, 80, 25));
+    assert_eq!(caret(&mut app, 80, 25), (34, 12));
+    // Escape moves nothing.
+    let before = app.editor.annotations().clone();
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(app.editor.annotations(), &before);
+
+    // The first digit replaces `+0`; the distance is hexadecimal.
+    key(&mut app, KeyCode::F(6));
+    type_text(&mut app, "a");
+    key(&mut app, KeyCode::Enter);
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(
+        text(&frame, 12, 19, 61),
+        "         5 names has been shifted         "
+    );
+    assert_eq!(colors(&frame, 16, 12), (Color::LightYellow, Color::Red));
+    assert_eq!(text(&frame, 11, 18, 19), "╔");
+    assert!(blank_bar(&frame, 80, 25));
+    let anchors: Vec<_> = app
+        .editor
+        .annotations()
+        .entries()
+        .iter()
+        .map(|entry| (entry.anchor.offset, entry.anchor.length))
+        .collect();
+    assert_eq!(
+        anchors,
+        [(10, 1), (12, 1), (14, 1), (16, 1), (0x1a, 1), (0x20, 4)]
+    );
+    assert!(app.annotation_visit.dirty);
+    // Any key closes the message and does nothing else.
+    key(&mut app, KeyCode::F(6));
+    assert!(matches!(
+        app.dialog,
+        Some(Dialog::Annotations(annotations::Panel::List {
+            prompt: None,
+            ..
+        }))
+    ));
+    assert_eq!(rows(&mut app)[1], " 00000010  beta");
+
+    // A distance outside the file or a bad number moves nothing.
+    let before = app.editor.annotations().clone();
+    for (distance, message) in [
+        ("-B", "A name would move outside the file"),
+        ("1F0", "A name would move outside the file"),
+        ("+x", "Invalid number"),
+    ] {
+        key(&mut app, KeyCode::F(6));
+        type_text(&mut app, distance);
+        key(&mut app, KeyCode::Enter);
+        assert!(screen(&mut app, 80, 25).contains(message), "{distance}");
+        assert_eq!(app.editor.annotations(), &before);
+        key(&mut app, KeyCode::Esc);
+    }
+    key(&mut app, KeyCode::F(6));
+    type_text(&mut app, "-A");
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 80, 25).contains("5 names has been shifted"));
+    assert_eq!(app.editor.annotations().entries()[0].anchor.offset, 0);
+    assert_unchanged(&mut app, &source);
+}
+
+#[test]
+fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
+    let (mut app, source) = named(6);
+    color_block(&mut app);
+    key(&mut app, KeyCode::F(12));
+    key(&mut app, KeyCode::F(8));
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(
+        text(&frame, 12, 19, 61),
+        "    Names are changed. Save to file ?     "
+    );
+    assert_eq!(text(&frame, 13, 31, 48), " (Y)es or (N)o ? ");
+    assert_eq!(colors(&frame, 16, 12), (Color::LightYellow, Color::Red));
+    assert!(blank_bar(&frame, 80, 25));
+    // Other keys leave the question; Y saves in the main loop first.
+    key(&mut app, KeyCode::Char('q'));
+    assert_eq!(screen_cells(&mut app, 80, 25), frame);
+    assert!(matches!(
+        key(&mut app, KeyCode::Char('y')),
+        UiAction::SaveAndClearNames
+    ));
+    assert_eq!(app.editor.annotations().entries().len(), 5);
+    // HIEW 8.63 clears the names after Escape as after No.
+    for answer in [KeyCode::Esc, KeyCode::Char('n')] {
+        let (mut app, _) = named(6);
+        key(&mut app, KeyCode::F(12));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, answer);
+        assert!(rows(&mut app).is_empty());
+        assert!(app.editor.annotations().entries().is_empty());
+        assert!(app.annotation_visit.dirty);
+    }
+    // Saved names go at once, and the color mark stays.
+    app.annotation_visit.dirty = false;
+    key(&mut app, KeyCode::F(8));
+    assert!(
+        app.editor
+            .annotations()
+            .entries()
+            .iter()
+            .all(|entry| matches!(entry.value, AnnotationValue::Color(_)))
+    );
+    assert_eq!(rows(&mut app), [" 00000020  Green  length 4"]);
+    assert!(app.annotation_visit.dirty);
+    assert_unchanged(&mut app, &source);
+}
+
+#[test]
+fn names_f10_to_f12_open_the_names_files_of_the_document() {
+    for (slot, modifiers, title, path) in [
+        (10, KeyModifiers::NONE, "Import HIEW names", "fixture.names"),
+        (11, KeyModifiers::NONE, "Export HIEW names", "fixture.names"),
+        (12, KeyModifiers::NONE, "Import HIEW names", "fixture.namet"),
+        (
+            12,
+            KeyModifiers::SHIFT,
+            "Export HIEW names",
+            "fixture.namet",
+        ),
+    ] {
+        let (mut app, source) = named(6);
+        key(&mut app, KeyCode::F(12));
+        app.key(KeyEvent::new(KeyCode::F(slot), modifiers));
+        let shown = screen(&mut app, 80, 25);
+        assert!(shown.contains(title) && shown.contains(path), "{shown}");
+        // A typed path replaces the offered one.
+        type_text(&mut app, "x");
+        assert!(!screen(&mut app, 80, 25).contains(path));
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(rows(&mut app).len(), 4);
+        assert_unchanged(&mut app, &source);
+    }
+}
+
+#[test]
+fn names_of_an_image_show_local_addresses_and_sort_and_shift_them() {
+    let source = pe_fixture();
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    put(&mut app, 0x204, TextAnnotation::Name, "after");
+    put(&mut app, 0x200, TextAnnotation::Name, "start");
+    put(&mut app, 0x201, TextAnnotation::Comment, "cmt");
+    key(&mut app, KeyCode::F(12));
+    // HIEW 8.63 marks local addresses with a dot and offers F3, not F4.
+    assert_eq!(
+        rows(&mut app),
+        [
+            ".00000001`40001004  after",
+            ".00000001`40001001 ;cmt",
+            ".00000001`40001000  start",
+        ]
+    );
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(unavailable(&frame, 80, 25), ["Global"]);
+    key(&mut app, KeyCode::F(4));
+    key(&mut app, KeyCode::F(3));
+    assert_eq!(rows(&mut app)[0], ".00000001`40001000  start");
+    key(&mut app, KeyCode::F(6));
+    assert!(screen(&mut app, 80, 25).contains("═ Shift locals ═"));
+    type_text(&mut app, "8");
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 80, 25).contains("3 names has been shifted"));
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(
+        rows(&mut app),
+        [
+            ".00000001`40001008  start",
+            ".00000001`40001009 ;cmt",
+            ".00000001`4000100C  after",
+        ]
+    );
+    assert_eq!(app.editor.annotations().entries()[1].anchor.offset, 0x208);
+    assert_unchanged(&mut app, &source);
+}
+
+/// H22-11 and H22-12, approved additions: the keys of hiewbie's own Names
+/// functions.
+#[test]
+fn names_ctrl_layer_keeps_bookmarks_reconciliation_and_reattach() {
+    let (mut app, source) = named(6);
+    key(&mut app, KeyCode::F(12));
+    app.update_held_modifiers(KeyModifiers::CONTROL, true);
+    let frame = screen_cells(&mut app, 80, 25);
+    let footer = text(&frame, 24, 0, 80);
+    assert!(
+        footer.starts_with(" 1       2       3Bkmark 4Recon  5Attach 6 "),
+        "{footer}"
+    );
+    assert_eq!(unavailable(&frame, 80, 25), ["Recon"]);
+    app.update_held_modifiers(KeyModifiers::NONE, false);
+    control(&mut app, KeyCode::F(3));
+    assert!(app.editor.persistent_bookmarks().is_some());
+    control(&mut app, KeyCode::F(3));
+    assert!(app.editor.persistent_bookmarks().is_none());
+    // Ctrl+F5 moves the selected entry to the cursor.
+    app.annotation_visit.dirty = false;
+    control(&mut app, KeyCode::F(5));
+    assert!(app.annotation_visit.dirty);
+    assert_eq!(rows(&mut app)[0], " 00000006  beta");
+    key(&mut app, KeyCode::Down);
+    control(&mut app, KeyCode::F(5));
+    assert_eq!(rows(&mut app)[1], " 00000006  mid");
+
+    // A sidecar of another revision lists its entries gray until Ctrl+F4.
+    let mut stale = app.editor.annotations().clone();
+    stale.mark_stale();
+    app.editor.replace_annotations(stale).unwrap();
+    app.annotation_visit.set_stale();
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(colors(&frame, 8, 4), (Color::Gray, Color::Cyan));
+    assert_eq!(unavailable(&frame, 80, 25), ["Local", "Load"]);
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 80, 25).contains("Stale annotation"));
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::F(4));
+    assert!(screen(&mut app, 80, 25).contains("Reconcile annotation revision"));
+    key(&mut app, KeyCode::Char('y'));
+    assert!(!app.annotation_visit.is_stale());
+    assert!(screen(&mut app, 80, 25).contains("Ctrl-F5 moves the selected entry"));
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::F(5));
+    assert!(!app.editor.annotations().entries()[1].anchor.stale);
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(colors(&frame, 8, 4), (Color::Gray, Color::Cyan));
+    assert_unchanged(&mut app, &source);
+}

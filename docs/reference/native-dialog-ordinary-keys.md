@@ -209,10 +209,13 @@ working directory. Each dialog's regressions cover its Enter action.
 | New name | closes | no effect |
 | Names with a selected name | closes | no effect |
 | Names with Shift held | no effect, after release closes | no effect |
-| Edit existing name | returns to Names with a selected name | edits the field |
-| Names import path | returns to Names with a selected name | no effect |
+| Names with Ctrl held | no effect, after release closes | no effect |
+| Names filter | returns to Names with a selected name | no effect |
+| Names shift | returns to Names with a selected name | edits the field |
+| Names import path | returns to Names with a selected name | edits the field |
 | Names import review | returns to Names with a selected name | no effect |
-| Names export path | returns to Names with a selected name | no effect |
+| Names export path | returns to Names with a selected name | edits the field |
+| Names clear question | returns to Names with no entries | no effect |
 | Macro list with empty slots | closes | no effect |
 | Macro load path | returns to Macro list with empty slots | no effect |
 | Macro delay | returns to Macro list with empty slots | edits the field |

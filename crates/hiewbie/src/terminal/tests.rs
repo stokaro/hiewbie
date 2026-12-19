@@ -33,6 +33,8 @@ mod header_reference;
 mod logical_sections;
 #[path = "macho_header_tests.rs"]
 mod macho_header;
+#[path = "names_list_tests.rs"]
+mod names_list;
 #[path = "pe_edit_tests.rs"]
 mod pe_edit_ui;
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]
@@ -9910,7 +9912,8 @@ fn names_is_bound_in_hex_and_decode_view() {
                 .ends_with("12Names")
         );
         key(&mut ui, KeyCode::F(12));
-        assert!(screen(&mut ui, 80, 25).contains("Names and comments"));
+        let list = screen(&mut ui, 80, 25);
+        assert!(list.lines().nth(3).unwrap().contains("╔═+;═══"), "{list}");
         key(&mut ui, KeyCode::Esc);
     }
     ui.dispatch(Command::SetMode(ViewMode::Text));
@@ -9924,11 +9927,12 @@ fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
 
     let fixture = b"ABCD";
     for (row, slot, modifiers, label) in [
-        (0, 2, KeyModifiers::NONE, "Save"),
-        (1, 3, KeyModifiers::NONE, "Bkmark"),
-        (3, 5, KeyModifiers::NONE, "Edit"),
-        (4, 12, KeyModifiers::NONE, "Import"),
-        (5, 12, KeyModifiers::SHIFT, "Export"),
+        (0, 2, KeyModifiers::NONE, "Coment"),
+        (3, 5, KeyModifiers::NONE, "Names"),
+        (5, 8, KeyModifiers::NONE, "Clear"),
+        (9, 12, KeyModifiers::NONE, "Import"),
+        (10, 12, KeyModifiers::SHIFT, "Export"),
+        (11, 3, KeyModifiers::CONTROL, "Bkmark"),
     ] {
         let mut direct = ui(fixture);
         let mut help = ui(fixture);
@@ -9949,10 +9953,11 @@ fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
             assert!(footer.contains(&format!("{slot}{label}")));
         } else {
             direct.update_held_modifiers(modifiers, true);
-            let shifted = screen(&mut direct, 100, 25);
-            let footer = shifted.lines().last().unwrap();
-            assert!(footer.contains("12Export"));
+            let held = screen(&mut direct, 100, 25);
+            let footer = held.lines().last().unwrap();
+            assert!(footer.contains(&format!("{slot}{label}")), "{footer}");
             assert!(!footer.contains("12Import"));
+            direct.update_held_modifiers(KeyModifiers::NONE, false);
         }
         key(&mut help, KeyCode::F(1));
         let index = screen(&mut help, 100, 25);
@@ -9979,7 +9984,7 @@ fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
     }
     let inactive = screen(&mut empty, 100, 25);
     assert!(inactive.contains("The sidecar is current"));
-    assert!(inactive.contains("Select a name or comment to edit"));
+    assert!(inactive.contains("Names is empty"));
     for action in [KeyCode::Char(' '), KeyCode::Enter] {
         assert_eq!(key(&mut empty, action), UiAction::Continue);
         if action == KeyCode::Char(' ') {

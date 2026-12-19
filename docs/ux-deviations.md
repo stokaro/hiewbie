@@ -46,8 +46,9 @@ The [native](../crates/hiewbie/src/terminal/assembly_tests.rs) and
 
 ## H22 annotation controls
 
-The owner decided each entry on 2026-12-18 in
-[#667](https://github.com/stokaro/hiewbie/issues/667).
+The owner decided H22-01 to H22-05 on 2026-12-18 in
+[#667](https://github.com/stokaro/hiewbie/issues/667). H22-11 and H22-12
+come from FK-39; the owner approved both on 2026-12-19.
 The [paired observations](evidence/annotation-interchange.md) use generated
 data. Saved bytes, sidecars and field geometry are separate from these decisions.
 
@@ -120,6 +121,31 @@ Alt+N to follow the next range and F12 Delete to remove it. The follow
 operation preserves the range and records the origin for Backspace. The
 regression is
 [`h22_confirming_a_color_exposes_the_whole_mark_and_cancel_keeps_the_block`](../crates/hiewbie/src/terminal/annotation_view_tests.rs).
+
+### H22-11
+
+**Approved by the owner on 2026-12-19.** Open Names with F12 and hold Ctrl.
+HIEW leaves the Ctrl layer blank. Hiewbie adds Ctrl+F3 `Bkmark`: it saves
+the eight screen bookmarks of each view with the names in the sidecar, or
+stops saving them. Before FK-39 this was F3 in hiewbie's Names window, a
+slot that HIEW gives to Local. The opt-in has no other key. The addition
+gives the user a persistence choice that HIEW lacks, on a layer that HIEW
+leaves empty. The regression is
+[`names_ctrl_layer_keeps_bookmarks_reconciliation_and_reattach`](../crates/hiewbie/src/terminal/names_list_tests.rs).
+
+### H22-12
+
+**Approved by the owner on 2026-12-19.** Change a file after saving its
+names, reopen it and press F12. HIEW has no revision-bound sidecar and lists
+the names as they are. Hiewbie adds a revision check: it draws the entries
+of the other revision gray (37h); Enter on one reports that it is stale, and
+Load, Store, Import and Export stay unavailable. Ctrl+F4 `Recon` keeps the
+entries for this revision, and Ctrl+F5 `Attach` moves the selected entry to
+the cursor or the completed block. Before FK-39 these were F4 and R in
+hiewbie's Names window; HIEW gives F4 to Global and R to the typed-letter
+search. With these additions the user can repair names after an edit outside
+the editor instead of losing them. The regression is
+[`names_ctrl_layer_keeps_bookmarks_reconciliation_and_reattach`](../crates/hiewbie/src/terminal/names_list_tests.rs).
 
 ## H22 Strings
 
@@ -562,9 +588,17 @@ rows in each editor.
 
 ### FK-39
 
-**Declined by the owner on 2026-12-18.** Hiewbie will follow HIEW; [#920](https://github.com/stokaro/hiewbie/issues/920) tracks the change. In a view, press F12. Both lists are at the same position. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`names_list_takes_the_hiew_frame_title_rows_and_footer`](../crates/hiewbie/src/terminal/names_list_tests.rs)). In a view, press F12. Both lists are at the same position. HIEW
 offers Coment, Local, Global, Names, Shift, Clear, Filter and Load. Hiewbie
-titles the window Names and comments and offers Save, Bkmark, Recon and Edit.
+titled the window Names and comments and offered Save, Bkmark, Recon and Edit.
+It now draws the [measured list](reference/hiew-8.63.md#h22-names-list): `+;`
+in the top border, HIEW's rows and typed-letter search, and its footer and
+keys with the same availability. Save moved to Ctrl+F10 and the Leave prompt;
+Edit to Enter followed by Shift+F12 or `;`. Bkmark, Recon and Reattach moved
+to the Ctrl layer, approved as H22-11 and H22-12. Delete keeps H22-01.
+F10 to Shift+F12 still open hiewbie's transfer window instead of HIEW's path
+prompt; [#942](https://github.com/stokaro/hiewbie/issues/942) tracks that
+and the details the capture did not measure.
 
 ### FK-40
 

@@ -17,8 +17,8 @@ use super::super::field::Field;
 use super::super::modal_keys::{self, Binding};
 use super::super::pe_header::{MACHINES, SUBSYSTEMS};
 use super::super::render::{
-    ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, dimmed_dialog_at,
-    dimmed_dialog_layout, popup, render_compact_alert,
+    ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dimmed_dialog_at, dimmed_dialog_layout, popup,
+    render_compact_alert, render_dimmed_question,
 };
 use super::super::{
     AnalysisPreparation, Command, EntryColumn, FileAccess, FileOffset, Help, HelpTopic, KeyCode,
@@ -928,26 +928,6 @@ fn render_bits(
     frame.set_cursor_position((start + column, body.y));
 }
 
-/// A red Yes or No question. HIEW 8.63 dims the table under its shadow.
-fn render_question(frame: &mut Frame<'_>, area: Rect, question: &str) {
-    let body = dimmed_dialog_layout(frame, area, 48, EDITOR_HEIGHT, "", ERROR_PANEL).content;
-    // HIEW 8.63 leaves the odd spare cell on the right.
-    let centered = |text: &str, y: u16| {
-        let width = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
-        let x = body.x + body.width.saturating_sub(width) / 2;
-        Rect::new(x, y, width.min(body.width), 1).intersection(area)
-    };
-    frame.render_widget(
-        Paragraph::new(question).style(ERROR_PANEL),
-        centered(question, body.y),
-    );
-    let answer = " (Y)es or (N)o ? ";
-    frame.render_widget(
-        Paragraph::new(answer).style(ERROR_PANEL),
-        centered(answer, body.bottom()),
-    );
-}
-
 /// The ObjTbl working copy and the dialog over it.
 pub(super) struct SectionEdit {
     pub(super) table: SectionTable,
@@ -1057,9 +1037,9 @@ impl SectionEdit {
                 }
             }
             Some(SectionDialog::Keep { .. }) => {
-                render_question(frame, area, "Keep the changed section table ?");
+                render_dimmed_question(frame, area, "Keep the changed section table ?");
             }
-            Some(SectionDialog::Expand) => render_question(frame, area, "Expand the header"),
+            Some(SectionDialog::Expand) => render_dimmed_question(frame, area, "Expand the header"),
             Some(SectionDialog::Full) => {
                 render_compact_alert(frame, area, "No room for another section header");
             }

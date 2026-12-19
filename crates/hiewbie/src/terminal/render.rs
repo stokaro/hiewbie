@@ -2639,6 +2639,37 @@ pub(super) fn render_search_notice(frame: &mut Frame<'_>, area: Rect, message: &
     render_compact_alert(frame, area, message);
 }
 
+/// A red Yes or No question over a dimmed shadow, as in the PE editor and
+/// the Names Clear question of HIEW 8.63.
+pub(super) fn render_dimmed_question(frame: &mut Frame<'_>, area: Rect, question: &str) {
+    let body = render_message(frame, area, question);
+    let answer = " (Y)es or (N)o ? ";
+    frame.render_widget(
+        Paragraph::new(answer).style(ERROR_PANEL),
+        centered_cells(area, body, answer, body.bottom()),
+    );
+}
+
+/// A red message over a dimmed shadow, as HIEW 8.63 reports a result. A
+/// message longer than HIEW's 48-cell box widens it.
+pub(super) fn render_message(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
+    let length = u16::try_from(message.chars().count()).unwrap_or(u16::MAX);
+    let width = length.saturating_add(6).max(48);
+    let body = dimmed_dialog_layout(frame, area, width, 5, "", ERROR_PANEL).content;
+    frame.render_widget(
+        Paragraph::new(message).style(ERROR_PANEL),
+        centered_cells(area, body, message, body.y),
+    );
+    body
+}
+
+/// HIEW 8.63 leaves the odd spare cell on the right.
+fn centered_cells(area: Rect, body: Rect, text: &str, y: u16) -> Rect {
+    let width = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
+    let x = body.x + body.width.saturating_sub(width) / 2;
+    Rect::new(x, y, width.min(body.width), 1).intersection(area)
+}
+
 pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
     let surface = draw_dialog(
         frame,
