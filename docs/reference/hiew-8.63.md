@@ -2117,6 +2117,16 @@ or the code destination in the sampled fixtures. Hiewbie uses the DOS
 load-module mapping and can search either address when the corresponding
 bytes and active CS are known.
 
+Generated NE, LE, LX and DOS MZ fixtures at 80×25, after Enter, F8 and F5
+Entry, showed HIEW's Decode titles `a16  NE.00010004`, `a32  LE.00010010` and
+`a32  LX.00010010`, with the decoder and the position each right-aligned in
+13 cells. The DOS Decode title read `a16     00000074`, and the DOS Hex title
+showed only the offset, with no format tag. HIEW wrote nothing on the bottom
+row after F5 Entry. Hiewbie wrote `a16  NE         .00010004` and reported
+the move on the bottom row of Decode until
+`dos_ne_le_and_lx_titles_and_entry_match_hiew`. It keeps `MZ` and the
+load-module address in the DOS titles ([DOS-02](../ux-deviations.md#dos-02)), and the owner approved the other differences there as [ARM-10](../ux-deviations.md#arm-10) to [LX-01](../ux-deviations.md#lx-01).
+
 [Windows reference observations](../evidence/hiew-8.63-windows-references.json)
 
 ### Display base

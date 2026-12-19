@@ -4789,3 +4789,57 @@ fn fk_19_raw_mz_reads_short_files_as_hiew_and_explains_help() {
     assert_eq!(raw_footer(&mut read_only)[2], ("Edit".to_owned(), false));
     assert_eq!(raw_footer(&mut read_only)[9], ("GoHdr".to_owned(), true));
 }
+
+#[test]
+fn dos_ne_le_and_lx_titles_and_entry_match_hiew() {
+    // Registered HIEW 8.63 at 80×25: Enter, F8, F5 Entry, then Hex.
+    for (name, bytes, decode, hex) in [
+        (
+            "NE",
+            ne::with_indirect_near_slots(),
+            "--------          a16  NE.00010004│",
+            "--------               NE.00010004│",
+        ),
+        (
+            "LX",
+            linear::sample(true),
+            "--------          a32  LX.00010010│",
+            "--------               LX.00010010│",
+        ),
+        (
+            "LE",
+            linear::sample(false),
+            "--------          a32  LE.00010010│",
+            "--------               LE.00010010│",
+        ),
+        // HIEW writes `a16     00000074`. The owner kept the Decode tag and
+        // load-module address; the Hex tag stays for consistency (DOS-02).
+        (
+            "MZ",
+            dos::near_slot_mz(false, true),
+            "-------- a16  MZ         .00000034│",
+            "--------      MZ          00000074│",
+        ),
+    ] {
+        let mut ui = ui(&bytes);
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::F(8));
+        key(&mut ui, KeyCode::F(5));
+        let output = screen(&mut ui, 80, 25);
+        let rows: Vec<&str> = output.lines().collect();
+        assert!(rows[0].contains(decode), "{name}: {}", rows[0]);
+        // HIEW writes nothing on the bottom row after F5 Entry.
+        assert!(!rows[23].contains("Moved"), "{name}: {}", rows[23]);
+        if name == "NE" {
+            // HIEW writes `First☺:` with the ordinal byte after the name; the
+            // owner kept the name without that byte (NE-02).
+            let entry: String = rows[1].chars().skip(1).collect();
+            assert!(entry.starts_with("First:     2EFF161600"), "{entry}");
+        }
+        ui.dispatch(Command::SetMode(ViewMode::Hex));
+        let output = screen(&mut ui, 80, 25);
+        let title = output.lines().next().unwrap();
+        assert!(title.contains(hex), "{name}: {title}");
+        assert_unchanged(&mut ui, &bytes);
+    }
+}

@@ -277,12 +277,18 @@ impl<S: ByteSource> Ui<S> {
             let offset = row.offset.get();
             let marker = if mapped { '.' } else { ' ' };
             let export = if mapped_names && mapped {
-                image.and_then(|image| image.linear_export_name_at(row.offset))
+                image.and_then(|image| {
+                    image
+                        .linear_export_name_at(row.offset)
+                        .or_else(|| image.ne_export_name_at(row.offset))
+                })
             } else {
                 None
             };
             let address_field = if let Some(name) = export {
-                // Linear table names have already been normalized to printable ASCII.
+                // Linear and NE table names have already been normalized to
+                // printable ASCII; HIEW's NE row also shows the byte after the
+                // name, which the owner chose to omit (NE-02).
                 let name = &name[..name.len().min(op_column - 3)];
                 let label = format!("{name}:");
                 format!(" {label:<width$}", width = op_column - 1)

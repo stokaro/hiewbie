@@ -2106,6 +2106,10 @@ impl<S: ByteSource> Ui<S> {
     fn goto_executable_entry(&mut self) -> bool {
         let moved =
             self.analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
+        if moved {
+            // HIEW 8.63 writes nothing on the bottom row after F5 Entry, in Hex or Decode.
+            self.show_hex_message = false;
+        }
         let macho = self.editor.executable().is_some_and(|image| {
             matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
         });

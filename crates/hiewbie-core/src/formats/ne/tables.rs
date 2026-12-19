@@ -495,6 +495,17 @@ fn export_names(
             image.logical_targets.insert(record_index, logical);
         }
         if has_entry {
+            // HIEW 8.63 writes a resident entry's name in the Decode address
+            // column; the first resident name of an entry is shown.
+            if resident
+                && !name.trim().is_empty()
+                && let Some(target) = target
+            {
+                image
+                    .ne_export_names
+                    .entry(target.offset)
+                    .or_insert(image.ne_exports.len());
+            }
             image.ne_exports.push(NeExport {
                 name,
                 ordinal,
