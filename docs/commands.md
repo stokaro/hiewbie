@@ -182,19 +182,23 @@ while viewing.
 
 In an attached Windows console that delivers standalone modifier events,
 holding Shift, Ctrl, or Alt shows its function-key layer in the editor.
-Releasing the key restores the regular bar. As in HIEW, holding Ctrl and Alt
-together shows hiewbie's license panel (8,9 62×10 at 80×25) over any state,
-including edit, a marked block, Search, Goto, Help and other windows, and
-blanks the footer. While both keys are held, keys go to the panel: F2 does
+As in HIEW 8.63, a slot stays blank where its command never applies, such as
+OpSize outside Decode or ReRead in edit, and a gray label marks a command that
+needs something first, such as a block. Search and Goto show an empty bar while
+a modifier is held, and so do the table chooser, its byte chart and the integer
+editors. Releasing the key restores the regular bar. As in HIEW, holding Ctrl
+and Alt together shows hiewbie's license panel (8,9 62×10 at 80×25) over any
+state, including edit, a marked block, Search, Goto, Help and other windows,
+and blanks the footer. While both keys are held, keys go to the panel: F2 does
 nothing, I hides the panel until the next key, and the state below does not
 change. Releasing either key hides the panel. The kitty keyboard protocol
 reports the same transitions on Unix. A terminal that reports no key releases
 cannot show a panel only while keys are held, so F1 → I opens the same panel
-there and the next key closes it. F2 or I in that panel shows file
-information: the current native path, file size, attributes, UTC modification
-time, access state, and byte position. If the file was removed or replaced,
-the panel reports the metadata error and keeps the editor on the same
-document. Enter or Esc returns to Help.
+there and the next key closes it. F2 or I in that panel shows file information:
+the current native path, file size, attributes, UTC modification time, access
+state, and byte position. If the file was removed or replaced, the panel
+reports the metadata error and keeps the editor on the same document. Enter or
+Esc returns to Help.
 
 F1 or Ctrl+/ opens the editor's Help. Legacy terminals may send the same
 control byte for Ctrl+/, Ctrl+_, and Ctrl+7, and there that byte opens Help.
@@ -329,9 +333,12 @@ operations and uses local controls for picker and download effects.
 ### Semantic macros
 
 Start or stop recording with Ctrl+Period. In terminals that intercept the chord,
-use F1 then `.`. Start with a clean document in view mode. A byte edit records
-the completed byte, and the address prompt records the resolved navigation
-command. Canceling a draft or typing only one Hex digit adds no command.
+use F1 then `.`. As in HIEW 8.63, the title shows `R` on red before the
+search direction arrow while recording, and the slot digit on green while a
+slot plays. Titles narrower than
+63 columns show `RECORD` in the state field while recording. Start with a
+clean document in view mode. A byte edit records the completed byte, and the
+address prompt records the resolved navigation command. Canceling a draft or typing only one Hex digit adds no command.
 Completed block fills and transfers record their accepted arguments. Finish the
 recording before saving the binary or switching files.
 

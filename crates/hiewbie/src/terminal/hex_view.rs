@@ -490,9 +490,12 @@ impl<S: ByteSource> Ui<S> {
         };
         let bookmarks: String;
         let accessible = self.theme != crate::settings::Theme::Classic;
+        // HIEW 8.63 marks recording with `R` before the direction arrow and
+        // keeps the state field (FK-49). The narrow title has no arrow.
+        let recording = self.editor.is_recording();
         let state = if self.reopen_required {
             "REOPEN  "
-        } else if self.editor.is_recording() {
+        } else if recording && area.width < 63 {
             "RECORD  "
         } else if accessible && self.editor.is_read_only() {
             "READONLY"
@@ -598,6 +601,24 @@ impl<S: ByteSource> Ui<S> {
                 Paragraph::new(label).style(render::PANEL),
                 Rect::new(area.x + 5, area.y, label_width, 1),
             );
+            // HIEW 8.63 uses the cell before the arrow for `R` on red while
+            // recording and for the slot digit on green while a macro plays.
+            let mark = if recording {
+                Some(('R', Color::LightRed))
+            } else {
+                self.macro_replay
+                    .as_ref()
+                    .map(|replay| (replay.slot_digit(), Color::Green))
+            };
+            if let Some((mark, background)) = mark
+                && start > area.x
+            {
+                frame.render_widget(
+                    Paragraph::new(mark.to_string())
+                        .style(Style::new().fg(Color::White).bg(background)),
+                    Rect::new(start - 1, area.y, 1, 1),
+                );
+            }
         }
         frame.render_widget(
             Paragraph::new("▲").style(SCROLLBAR),

@@ -7,7 +7,9 @@ The columns describe a writable raw file at offset zero. Each cell gives
 the label and the portable command ID with arguments or native action.
 An em dash marks
 an unbound key. An unavailable reason describes a gate at binding
-resolution. Live validation can still reject a command after it is
+resolution. A blank binding leaves its slot and Help row empty, as
+HIEW 8.63 does where the command never applies, and its key reports
+the reason. Live validation can still reject a command after it is
 selected. Native frontend aliases such as macOS `C-n` for `Hem` keep
 the same action.
 
@@ -39,11 +41,11 @@ the same action.
 | Shift+F10 | — | `GoCurs` `navigate.offset-absolute` | `GoCurs` `navigate.offset-absolute` | — | — | — |
 | Shift+F11 | — | `Jump` `navigate.offset-relative` | — | — | — | — |
 | Shift+F12 | — | `AddNam` `annotations.open-text` `{"kind":"name"}` | `AddNam` `annotations.open-text` `{"kind":"name"}` | — | — | — |
-| Ctrl+F1 | `OpSize` `analysis.cycle-x86-width` (unavailable: Available in Code view) | `OpSize` `analysis.cycle-x86-width` (unavailable: Available in Code view) | `OpSize` `analysis.cycle-x86-width` | — | — | — |
-| Ctrl+F2 | `GetBlk` `block.import` (unavailable: Available in Hex or Code) | `GetBlk` `block.import` | `GetBlk` `block.import` | `GetBlk` `block.import` (unavailable: Available in Hex or Code) | `GetBlk` `block.import` | `GetBlk` `block.import` |
+| Ctrl+F1 | `OpSize` `analysis.cycle-x86-width` (blank: Available in Code view) | `OpSize` `analysis.cycle-x86-width` (blank: Available in Code view) | `OpSize` `analysis.cycle-x86-width` | — | — | — |
+| Ctrl+F2 | `GetBlk` `block.import` (blank: Available in Hex or Code) | `GetBlk` `block.import` | `GetBlk` `block.import` | `GetBlk` `block.import` (blank: Available in Hex or Code) | `GetBlk` `block.import` (blank: Save with F9 or discard with Esc before reading a block) | `GetBlk` `block.import` (blank: Save with F9 or discard with Esc before reading a block) |
 | Ctrl+F3 | `Replac` `search.replace` | `Replac` `search.replace` | `Replac` `search.replace` | — | — | — |
-| Ctrl+F4 | `ReRead` `file.reread` | `ReRead` `file.reread` | `ReRead` `file.reread` | `ReRead` `file.reread` (unavailable: Save with F9 or discard with Esc before changing files) | `ReRead` `file.reread` (unavailable: Save with F9 or discard with Esc before changing files) | `ReRead` `file.reread` (unavailable: Save with F9 or discard with Esc before changing files) |
-| Ctrl+F5 | `Base` `view.open-display-base` (unavailable: Available in Hex or Code view) | `Base` `view.open-display-base` | `Base` `view.open-display-base` | `Base` `view.open-display-base` (unavailable: Available in Hex or Code view) | `Base` `view.open-display-base` (unavailable: Available in Hex or Code view) | `Base` `view.open-display-base` (unavailable: Available in Hex or Code view) |
+| Ctrl+F4 | `ReRead` `file.reread` | `ReRead` `file.reread` | `ReRead` `file.reread` | `ReRead` `file.reread` (blank: Save with F9 or discard with Esc before changing files) | `ReRead` `file.reread` (blank: Save with F9 or discard with Esc before changing files) | `ReRead` `file.reread` (blank: Save with F9 or discard with Esc before changing files) |
+| Ctrl+F5 | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` | `Base` `view.open-display-base` | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` (blank: Available in Hex or Code view) |
 | Ctrl+F6 | `TabOff` `text.toggle-tabs` | — | `NextRf` `analysis.next-reference` (unavailable: No current reference search; use F6 first) | — | — | — |
 | Ctrl+F7 | `Other` `search.different-byte` | `Other` `search.different-byte` | `Other` `search.different-byte` | — | `CrySet` `crypt.settings` | `CrySet` `crypt.settings` |
 | Ctrl+F8 | `Encode` `text.choose-encoding` | — | — | — | `XorSet` Enter or replace the XOR pattern | `XorSet` Enter or replace the XOR pattern |
@@ -54,13 +56,13 @@ the same action.
 | Alt+F1 | — | `Global` `view.toggle-file-offsets` (unavailable: Available for images with virtual addresses) | `Global` `view.toggle-file-offsets` (unavailable: Available for images with virtual addresses) | — | — | — |
 | Alt+F2 | — | `FilBlk` (unavailable: Finish marking a block first) | `FilBlk` (unavailable: Finish marking a block first) | — | — | `NOPs` `edit.nop-instruction` |
 | Alt+F3 | — | `CryBlk` `crypt.block` (unavailable: Finish marking a block before opening CryBlk) | `CryBlk` `crypt.block` (unavailable: Finish marking a block before opening CryBlk) | — | `Dword` `edit.open-integer` `{"editor":"dword-value"}` | — |
-| Alt+F4 | `ReLoad` `file.reload` | `ReLoad` `file.reload` | `ReLoad` `file.reload` | `ReLoad` `file.reload` (unavailable: Save with F9 or discard with Esc before changing files) | `Qword` `edit.open-integer` `{"editor":"qword-value"}` | `ReLoad` `file.reload` (unavailable: Save with F9 or discard with Esc before changing files) |
+| Alt+F4 | `ReLoad` `file.reload` | `ReLoad` `file.reload` | `ReLoad` `file.reload` | `ReLoad` `file.reload` (blank: Save with F9 or discard with Esc before changing files) | `Qword` `edit.open-integer` `{"editor":"qword-value"}` | `ReLoad` `file.reload` (blank: Save with F9 or discard with Esc before changing files) |
 | Alt+F5 | — | — | `OrdLdr` `analysis.toggle-ne-ordinals` (unavailable: Available for mapped NE images) | — | — | — |
 | Alt+F6 | `String` `tools.strings` | `String` `tools.strings` | `String` `tools.strings` | — | — | — |
 | Alt+F7 | `Direct` `search.reverse-direction` | `Direct` `search.reverse-direction` | `Direct` `search.reverse-direction` | — | — | — |
 | Alt+F8 | `Table` `text.choose-table` | `Table` Choose a display translation table | `Table` Choose a display translation table | — | `Table` Choose a display translation table | `Table` Choose a display translation table |
 | Alt+F9 | — | — | `1byte` `analysis.toggle-reference-alignment` | — | — | — |
-| Alt+F10 | `Leave` `file.close` | `Leave` `file.close` | `Leave` `file.close` | `Leave` `file.close` (unavailable: Save with F9 or discard with Esc before changing files) | `Leave` `file.close` (unavailable: Save with F9 or discard with Esc before changing files) | `Leave` `file.close` (unavailable: Save with F9 or discard with Esc before changing files) |
+| Alt+F10 | `Leave` `file.close` | `Leave` `file.close` | `Leave` `file.close` | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) | `Leave` `file.close` (blank: Save with F9 or discard with Esc before changing files) |
 | Alt+F11 | — | — | `Naked` `analysis.toggle-import-names` | — | — | — |
 | Alt+F12 | — | `AddNam` `annotations.open-text` `{"kind":"name"}` | `AddNam` `annotations.open-text` `{"kind":"name"}` | — | — | — |
 
