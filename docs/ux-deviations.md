@@ -2153,12 +2153,15 @@ why, so no target is invented ([H21-07](#h21-07)). Ctrl+F2 Custom, Ctrl+F9
 Code and Ctrl+F10 Data reach file offsets and need a valid payload. F3 Edit
 and F7 Librar need the checked image and stay gray.
 
-Difference from HIEW for other NetWare versions: registered HIEW 8.63 shows
-its raw view, with no NetWare window, for NetWare versions 0, 2, 3 and 5
+Difference from HIEW for other NetWare versions, **approved by the owner
+on 2026-12-19** ("Keep the window"): registered HIEW 8.63 shows its raw
+view, with no NetWare window, for NetWare versions 0, 2, 3 and 5
 ([format records](format-records.md#netwarex86-nlm-lan-and-dsk)). Hiewbie
-opens the NetWare window for those versions, with the version in red. This
-rule covers a format that hiewbie recognizes, and the general F8 rule of
-[NES-02](#nes-02) has hiewbie show its own window where HIEW has none.
+opens the NetWare window for those versions, with the version in red and
+the parser's message on the status row; F5 Entry, F4 Unload and F6 Exit
+stay gray. This rule covers a format that hiewbie recognizes, and the
+general F8 rule of [NES-02](#nes-02) has hiewbie show its own window where
+HIEW has none.
 
 Strict parsing still decides addresses, Decode and every edit; the tolerant
 reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ,
