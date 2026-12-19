@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "scenario": "H21 F3 header lists of the ELF, Mach-O, NE, LE, LX, NetWare and DOS windows",
+  "issues": [957],
+  "requirements": ["UI-005"],
+  "reference": "Registered HIEW 8.63 console build for Windows x86-64",
+  "verified_on": "2026-12-19",
+  "candidate_source_commit": "f0a4f25424555dfa8d708887cf99c9049d340d41",
+  "candidate_check": "The change on top of this revision draws the cells below in TestBackend regressions; no candidate run in the Windows console. Rows, values, frames, selected-row attributes, name lists, editor frames and the function bar matched HIEW's cells at both sizes.",
+  "measurement": "Zero-based cells: x, y, width, height of the double frame. Attributes are console attribute bytes. Offsets are file offsets in hex.",
+  "environment": {
+    "host": "Windows Server Core 2022 in a Hyper-V container without network",
+    "terminal": "Raw ConPTY",
+    "input": "Win32 key records through scripts/run_conpty.ps1 and scripts/hiew_reference_probe.ps1",
+    "sizes": [[80, 25], [100, 35]]
+  },
+  "fixture": {
+    "generators": [
+      "tests/fixtures/non_pe_headers.rs (elf32-linked, elf64-linked, elf64-object, macho32-main, macho64-main)",
+      "tests/fixtures/ne_images.rs",
+      "tests/fixtures/linear_images.rs",
+      "tests/fixtures/netware_images.rs",
+      "tests/fixtures/dos_images.rs"
+    ],
+    "variants": "netware_images.rs with_product_version(0, [3, 5, 0, 2025, 7, 14], false) and with_auxiliary(0); elf64-linked with e_machine B7h; ne with the OS byte at B6h set to 5; the LE sample with CPU type 9 and OS type 7; module.nlm with the type dword at 7Ah set to 20h; macho64-main with CPU type 0100000Ch. The regressions build the same layouts."
+  },
+  "engine": {
+    "frame": "72 columns wide, 50h for the frame and rows, the selected row 0Fh across 68 cells, a changed value 0Eh on the selected row. The list shows the rows that fit in screen rows minus 8: 17 at 80x25 and 27 at 100x35. The frame is centered with x = (columns - 72) / 2 and its top row rounded down the screen: y = ceil((rows - height) / 2).",
+    "row": "offset in 8 digits, ': ', the label in 37 cells, then the value: hex/decimal by the field width (02X, 04X, 08X), 64-bit values as 00000000`00400200, and named fields as hex/name. An unknown named value shows its decimal code in parentheses, such as 00B7/(183), 05/(5), 0020/(32) and 0009/(9). The text stops one cell before the right edge of the row: '0003/Name space supp' keeps the 68th cell blank.",
+    "footer": "1Help 2 3Edit 4Undo 5Gl/Loc 6 7 8 9Update10 in every list. Holding Alt shows only 3A-Edit; holding Ctrl or Shift shows an empty bar (ELF64, Mach-O64, NetWare, NE and LE runs).",
+    "editors": {
+      "name_list": "Named fields open a name list 20 cells wide, or the longest name plus four, 24 for the NetWare types, from row 3 to the row above the bar: 30,3,20,19 at 80x25 and 40,3,20,29 at 100x35; NetWare 28,3,24,19 and 38,3,24,29. The list starts at its first name whatever the stored value is, and Enter stores the code of the selected name.",
+      "value": "A 64-bit row opens the value editor 72x3 with 22 digits: Entry point at 4,13 (80x25) and 14,18 (100x35).",
+      "bits": "A dword flag row opens the 50x3 bit editor with four bit groups: ELF64 Module flags at 15,9 and 25,14, NetWare Module flags at 15,11 and 25,16. A one-byte flag row shows one group: NE Other flags at 15,10 at 80x25."
+    }
+  },
+  "lists": {
+    "elf64": {
+      "frame": {"80x25": [4, 3, 72, 19], "100x35": [14, 8, 72, 19]},
+      "rows": [
+        "00 Signature 4", "04 File class 1 name", "05 Data encoding 1 name", "06 File version 1",
+        "10 Type 2 name", "12 Machine 2 name", "14 Module version 4", "18 Entry point 8",
+        "20 Program header table 8", "28 Section header table 8", "30 Module flags 4 bits",
+        "34 Size of header 2", "36 Program header table entry size 2", "38 Program header table entry count 2",
+        "3A Section header table entry size 2", "3C Section header table entry count 2", "3E String table index 2"
+      ],
+      "values": "Signature 464C457F/1179403647, File class 02/64-bit, Data encoding 01/Little endian, Type 0002/Executable, Machine 003E/x86-64."
+    },
+    "elf32": {
+      "frame": {"80x25": [4, 3, 72, 19], "100x35": [14, 8, 72, 19]},
+      "rows": "The ELF64 labels with Entry point, Program header table and Section header table as 4-byte rows at 18, 1C and 20, Module flags at 24 and the half-words from 28 Size of header to 32 String table index. File class 01/32-bit, Machine 0003/Intel 386."
+    },
+    "elf_names": {
+      "File class": ["0 Invalid", "1 32-bit", "2 64-bit"],
+      "Data encoding": ["0 Invalid", "1 Little endian", "2 Big endian"],
+      "Type": ["0 None", "1 Relocatable", "2 Executable", "3 Shared object", "4 Core"],
+      "Machine": ["0 None", "3 Intel 386", "28h ARM", "3Eh x86-64"],
+      "picks": "Down, Enter in Type stores 0001/Relocatable; in Machine Down gives 0003/Intel 386, Down Down 0028/ARM and End 003E/x86-64."
+    },
+    "elf_unknown_machine": "On elf64-linked with e_machine B7h HIEW shows 'Machine 00B7 is not support' in a 44x3 frame before the first screen. After Enter dismisses it, F8 opens the ELF window with Machine (183) and F3 the list with Machine 00B7/(183).",
+    "macho64": {
+      "frame": {"80x25": [4, 8, 72, 9], "100x35": [14, 13, 72, 9]},
+      "rows": [
+        "04 CPU type 4", "08 Machine 4", "0C Type 4", "10 Load Commands count 4",
+        "14 Load Commands size 4", "18 Module flags 4 bits", "1C (reserved) 4"
+      ],
+      "values": "The list has no magic row. CPU type 01000007/16777223 and Type 00000002/2 are numbers: F3 on them opens the value editor, not a name list."
+    },
+    "macho32": {
+      "frame": {"80x25": [4, 9, 72, 8], "100x35": [14, 14, 72, 8]},
+      "rows": "The Mach-O64 rows without (reserved)."
+    },
+    "macho_unknown_cpu": "On macho64-main with CPU type 0100000Ch HIEW shows 'Macho cputype 0100000C is not support', then reads the file as raw bytes: F8 opens the MZ window and F3 the DOS header list.",
+    "ne": {
+      "frame": {"80x25": [4, 3, 72, 19], "100x35": [14, 3, 72, 29]},
+      "rows": [
+        "00 Signature 2", "02 Linker version major 1", "03 Linker version minor 1", "04 Entry table 2",
+        "06 Bytes in Entry Table 2", "08 Checksum 4", "0C Program flags 1 bits", "0D Applications flags 1 bits",
+        "0E Automatic data seg.number 2", "10 Heap allocation 2", "12 Stack allocation 2", "14 IP 2", "16 CS 2",
+        "18 SP 2", "1A SS 2", "1C Count of file segments 2", "1E Entries in Module Reference 2",
+        "20 Size of non-res.name 2", "22 Segment table 2", "24 Resource table 2", "26 Resident Names 2",
+        "28 Module Reference 2", "2A Imported Names 2", "2C Non-resident Names 4", "30 Count of moveable entries 2",
+        "32 Segment alignment shift 2", "34 Count of resources 2", "36 OS type 1 name", "37 Other flags 1 bits",
+        "38 Gangload area offset 2", "3A Gangload area length 2", "3C Minimum code swap 2",
+        "3E Expected Windows version minor 1", "3F Expected Windows version major 1"
+      ],
+      "offsets": "Offsets are file offsets from the NE signature, 80h in the fixture: '00000080: Signature 454E/17742'.",
+      "os_names": ["1 OS/2", "2 Windows", "3 MS-DOS 4.x", "4 Windows386"],
+      "values": "OS type 02/Windows; End in the name list stores 04/Windows386; OS byte 5 shows 05/(5).",
+      "scroll": "End selects the last row with A0h to BFh on screen at 80x25; six Up keys keep that page."
+    },
+    "linear": {
+      "frame": {"80x25": [4, 3, 72, 19], "100x35": [14, 3, 72, 29]},
+      "rows": [
+        "00 Signature 2", "02 Byte ordering 1", "03 Word ordering 1", "04 Format level 4", "08 CPU type 2 name",
+        "0A OS type 2 name", "0C Module version 4", "10 Module flags 4 bits", "14 Page count 4", "18 CS 4",
+        "1C Starting EIP 4", "20 SS 4", "24 Starting ESP 4", "28 Page size 4",
+        "2C Page offset shift/Bytes on last page 4", "30 Fixup section size 4", "34 Fixup checksum 4",
+        "38 Loader section size 4", "3C Loader checksum 4", "40 Object table 4", "44 Object table count 4",
+        "48 Object page 4", "4C Object iterat 4", "50 Resource table 4", "54 Count of resources 4",
+        "58 Resident Names 4", "5C Entry table 4", "60 Directives 4", "64 Number of directive 4",
+        "68 Fixup page 4", "6C Fixup records 4", "70 Import module 4", "74 Number of module 4",
+        "78 Import proc 4", "7C PerPageSum 4", "80 Data pages offset 4", "84 Number preload pages 4",
+        "88 Non-resident Names 4", "8C Size of non-res.name 4", "90 NonRes checksum 4", "94 Auto data 4",
+        "98 Debug info 4", "9C Debug length 4", "A0 Instance in preload 4", "A4 Instance in demand 4",
+        "A8 Heap allocation 4", "AC Stack allocation 4"
+      ],
+      "offsets": "Offsets are file offsets from the LE or LX signature, 140h in the fixtures.",
+      "cpu_names": ["1 80286", "2 80386", "3 80486", "4 Pentium", "20h i860", "21h i860xp", "40h MIPS-I", "41h MIPS-II", "42h MIPS-III"],
+      "os_names": ["1 OS/2", "2 Windows", "3 MS-DOS 4.x", "4 Windows386"],
+      "values": "LE: CPU type 0002/80386, OS type 0004/Windows386. LX: OS type 0001/OS/2. Picks stored 0004/Pentium, 0020/i860, 0040/MIPS-I and 0042/MIPS-III. CPU 9 and OS 7 show 0009/(9) and 0007/(7)."
+    },
+    "netware": {
+      "frame": {"80x25": [4, 3, 72, 19], "100x35": [14, 5, 72, 25]},
+      "rows": [
+        "18 Module version 4", "2A Code offset 4", "2E Size of code 4", "32 Data offset 4",
+        "36 Size of init data 4", "3A Size of uninit data 4", "3E Custom data offset 4", "42 Custom data size 4",
+        "46 Autoload offset 4", "4A Autoload size 4", "4E Fixup offset 4", "52 Fixup size 4", "56 Import offset 4",
+        "5A Import size 4", "5E Export offset 4", "62 Export size 4", "66 Public offset 4", "6A Public size 4",
+        "6E Start 4", "72 Exit 4", "76 Unload 4", "7A Type 2 name", "7E Module flags 4 bits"
+      ],
+      "type_names": ["0 Generic NLM", "1 LAN driver", "2 Disk driver", "3 Name space support", "4 Utility", "5 Mirrored server link", "6 OS NLM", "7 Page high OS NLM", "8 Host adapter module", "9 Custom device module", "0Ah OS reserved"],
+      "values": "Type 0000/Generic NLM on module.nlm, LAN and DSK alike. End in the name list stores 000A/OS reserved; Name space support shows as '0003/Name space supp'. A type dword of 20h shows 0020/(32). A module with a product version record and one with auxiliary records list the same 23 rows; the optional records have no rows."
+    },
+    "dos": {
+      "frame": {"80x25": [4, 4, 72, 17], "100x35": [14, 9, 72, 17]},
+      "windows": "F3 in the MZ window of a DOS program opens the 15-row DOS header list of hiew-8.63-windows-raw-mz-window.json at offset 0. In an overlay's window (F8, F2 GoOvr, F8 shows 'at 00000140') the rows start at 140h and end with '0000017C: NewExe offset'. F3 in OldHdr of NE, LE and LX opens the same list at 0, with NewExe offset 00000080 in the NE fixture. A COM file opens the MZ window and the same list."
+    }
+  },
+  "hiewbie": "F3 in the ELF, Mach-O, NE, LE, LX, NetWare and DOS windows opens these lists with the same rows, values, frames, colors, name lists and editors at both sizes. F9 Update stages the changed fields as one undoable edit ([H21-12](../ux-deviations.md#h21-12), [H21-20](../ux-deviations.md#h21-20)). Big-endian ELF and Mach-O headers, which HIEW does not open, list the same rows with the values read and stored in the file's byte order (ELF-02).",
+  "not_measured": [
+    "F4, F5 and F9 in the non-PE lists; the PE and DOS lists of the same engine were measured (hiew-8.63-windows-header-editing.json, hiew-8.63-windows-raw-mz-window.json)",
+    "Names that HIEW stores for the NE OS byte, the LE CPU and OS words and the NetWare type beyond the picks listed above",
+    "Big-endian ELF and Mach-O, which HIEW reads as MZ or raw bytes"
+  ],
+  "regressions": [
+    "crates/hiewbie/src/terminal/header_list_tests.rs",
+    "crates/hiewbie/src/terminal/structure_tests.rs"
+  ]
+}

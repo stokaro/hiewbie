@@ -483,6 +483,34 @@
         "crates/hiewbie/src/terminal/tests.rs::xor_pattern_reopens_assembles_and_clears_without_writing_a_draft"
       ]
     },
+    "hiew-8.63-windows-header-lists.json": {
+      "candidate_commit": "/candidate_source_commit",
+      "reference_version": "/reference",
+      "environment": "/environment",
+      "dimensions": "/environment/sizes",
+      "fixture": "/fixture",
+      "expected": [
+        "/engine",
+        "/lists"
+      ],
+      "differences": "ux-deviations.md#header-lists",
+      "regression": [
+        "crates/hiewbie/src/terminal/header_list_tests.rs::elf64_f3_list_matches_hiew_cells_at_80x25_and_100x35",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::elf32_f3_list_uses_the_32_bit_offsets",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::elf_name_rows_open_hiews_lists_and_update_stages_the_header",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::elf_unknown_names_show_the_decimal_code",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::big_endian_elf_list_reads_and_stores_in_the_file_order",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::macho_f3_lists_start_after_the_magic",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::ne_f3_list_matches_hiew_rows_and_os_names",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::ne_flags_rows_open_the_one_byte_bit_editor",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::linear_f3_lists_match_hiew_cpu_and_os_names",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::netware_f3_list_matches_hiew_cells_and_type_names",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::dos_program_and_nested_stub_windows_open_the_dos_list",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::header_lists_are_unavailable_read_only",
+        "crates/hiewbie/src/terminal/header_list_tests.rs::list_editors_sit_where_hiew_draws_them",
+        "crates/hiewbie/src/terminal/structure_tests.rs::dos_overlay_field_edit_keeps_the_selected_overlay_and_other_headers_exact"
+      ]
+    },
     "hiew-8.63-windows-elf-header.json": {
       "candidate_commit": "/candidate_source_commit",
       "reference_version": "/reference",

@@ -118,13 +118,17 @@ working directory. Each dialog's regressions cover its Enter action.
 | DOS header before overlays | closes | no effect |
 | DOS header on the first overlay | closes | returns to DOS header before overlays |
 | DOS header on the final overlay | closes | returns to DOS header before overlays |
-| DOS editable header field list | closes | no effect |
-| DOS header field input | returns to DOS editable header field list | edits the field |
+| DOS header list | changes the panel | no effect |
+| DOS header list of the first overlay | changes the panel | no effect |
+| DOS header field list | closes | no effect |
+| DOS header field input | returns to DOS header field list | edits the field |
 | NE header without a self-loader | closes | no effect |
 | NE header flags | returns to NE header without a self-loader | no effect |
 | NE segment list | returns to NE header without a self-loader | no effect |
 | NE module references | returns to NE header without a self-loader | no effect |
+| NE header list | changes the panel | no effect |
 | NE DOS stub header | closes | no effect |
+| NE DOS stub header list | returns to NE DOS stub header | no effect |
 | NE exports | returns to NE header without a self-loader | no effect |
 | NE self-loader with a checked startup target | changes the panel | no effect |
 | NE self-loader with three checked targets | changes the panel | no effect |
@@ -133,36 +137,43 @@ working directory. Each dialog's regressions cover its Enter action.
 | LE object list | returns to LE header | no effect |
 | LE imported modules | returns to LE header | no effect |
 | LE exports | returns to LE header | no effect |
+| LE header list | changes the panel | no effect |
 | LE DOS stub header | closes | no effect |
+| LE DOS stub header list | returns to LE DOS stub header | no effect |
 | LX header | closes | no effect |
 | LX header flags | returns to LX header | no effect |
 | LX object list | returns to LX header | no effect |
 | LX imported modules | returns to LX header | no effect |
 | LX exports | returns to LX header | no effect |
+| LX header list | changes the panel | no effect |
 | LX DOS stub header | closes | no effect |
+| LX DOS stub header list | returns to LX DOS stub header | no effect |
 | NetWare module header | closes | no effect |
 | NetWare module flags | returns to NetWare module header | no effect |
 | NetWare autoload libraries | returns to NetWare module header | no effect |
-| NetWare editable header field list | closes | no effect |
+| NetWare header list | changes the panel | no effect |
+| NetWare header field list | closes | no effect |
 | ELF executable overview | closes | no effect |
-| ELF program headers | returns to ELF executable overview | no effect |
-| ELF section headers | returns to ELF executable overview | no effect |
-| ELF libraries | returns to ELF executable overview | no effect |
-| ELF symbol table | returns to ELF executable overview | no effect |
-| ELF exports | returns to ELF executable overview | no effect |
-| ELF header fields | returns to ELF executable overview | no effect |
-| ELF regions | returns to ELF executable overview | no effect |
-| ELF imports | returns to ELF executable overview | no effect |
-| ELF all symbols | returns to ELF executable overview | no effect |
-| ELF file ranges | returns to ELF executable overview | no effect |
-| ELF structure records | returns to ELF executable overview | no effect |
+| ELF header list | changes the panel | no effect |
+| ELF program headers | changes the panel | no effect |
+| ELF section headers | changes the panel | no effect |
+| ELF libraries | changes the panel | no effect |
+| ELF symbol table | changes the panel | no effect |
+| ELF exports | changes the panel | no effect |
+| ELF header fields | changes the panel | no effect |
+| ELF regions | changes the panel | no effect |
+| ELF imports | changes the panel | no effect |
+| ELF all symbols | changes the panel | no effect |
+| ELF file ranges | changes the panel | no effect |
+| ELF structure records | changes the panel | no effect |
 | Mach-O object overview | closes | no effect |
-| Mach-O sections | returns to Mach-O object overview | no effect |
+| Mach-O header list | changes the panel | no effect |
+| Mach-O sections | changes the panel | no effect |
 | Mach-O section flags | returns to Mach-O sections | no effect |
-| Mach-O segments | returns to Mach-O object overview | no effect |
-| Mach-O symbol table | returns to Mach-O object overview | no effect |
-| Mach-O load commands | returns to Mach-O object overview | no effect |
-| Universal Mach-O members | returns to Mach-O object overview | no effect |
+| Mach-O segments | changes the panel | no effect |
+| Mach-O symbol table | changes the panel | no effect |
+| Mach-O load commands | changes the panel | no effect |
+| Universal Mach-O members | changes the panel | no effect |
 | TE64 executable overview | closes | no effect |
 | TE64 structure records | returns to TE64 executable overview | no effect |
 | Document Help | closes | no effect |

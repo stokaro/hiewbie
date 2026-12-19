@@ -1,5 +1,6 @@
 use super::pe_edit::{
-    PeFieldKind, SectionTableError, dos_header_fields, dos_size_words, header_fields,
+    PeFieldKind, SectionTableError, dos_header_fields, dos_size_words, format_header_fields,
+    header_fields,
 };
 use crate::{Command, Document, Editor, Error, FileOffset, MemorySource};
 
@@ -477,4 +478,36 @@ fn short_dos_header_reads_zeros_and_refuses_edits_past_the_end() {
         diff(&sixteen, &after),
         [run(0x0e, &[0x67, 0x68], &[0x11, 0x11])]
     );
+}
+
+#[test]
+fn format_lists_start_at_the_header_and_keep_the_file_byte_order() {
+    let original = crate::elf_structure_fixtures::elf(32, true, 2);
+    let mut editor = self::editor(original.clone(), false);
+    let (fields, mut values) = editor.format_header_values().unwrap();
+    let labels: Vec<_> = fields.iter().map(|f| (f.offset.get(), f.label)).collect();
+    assert_eq!(labels[0], (0, "Signature"));
+    assert_eq!(labels[4], (0x10, "Type"));
+    assert_eq!(labels[16], (0x32, "String table index"));
+    assert_eq!(fields.len(), 17);
+    let entry = fields
+        .iter()
+        .find(|f| f.label == "Entry point")
+        .copied()
+        .unwrap();
+    let stored = u32::from_be_bytes(original[0x18..0x1c].try_into().unwrap());
+    assert_eq!(values.value(entry), u64::from(stored));
+    values.set_value(entry, 0x0102_0304).unwrap();
+    let review = values.review().unwrap();
+    assert!(editor.stage_pe_review(&review).unwrap());
+    let mut expected = original.clone();
+    expected[0x18..0x1c].copy_from_slice(&[1, 2, 3, 4]);
+    assert_eq!(bytes(&mut editor), expected);
+
+    let pe = self::editor(fixture::image(32, 0x14c), false);
+    let image = pe.executable().unwrap();
+    assert!(matches!(
+        format_header_fields(image),
+        Err(Error::Analysis(_))
+    ));
 }

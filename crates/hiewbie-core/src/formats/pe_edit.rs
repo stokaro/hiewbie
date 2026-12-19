@@ -32,9 +32,24 @@ pub enum PeFieldKind {
     /// A DOS size word, `Bytes on last page` or `Pages in file`; Edit
     /// calculates both from the file length.
     DosSize,
+    /// A number that HIEW 8.63 shows with a name and edits from a name list.
+    Choice(Choice),
 }
 
-/// One little-endian header field.
+/// The name lists of the non-PE header lists of HIEW 8.63.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Choice {
+    ElfClass,
+    ElfData,
+    ElfType,
+    ElfMachine,
+    LinearCpu,
+    LinearOs,
+    NeOs,
+    NetwareType,
+}
+
+/// One header field, little-endian unless its values say otherwise.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PeField {
     pub offset: FileOffset,
@@ -158,6 +173,178 @@ const DOS_ROWS: [Row; 15] = [
 /// The span of the DOS header rows, from `e_magic` to the end of `e_lfanew`.
 pub const DOS_HEADER_SIZE: u64 = 0x40;
 
+const fn choice(choice: Choice) -> PeFieldKind {
+    PeFieldKind::Choice(choice)
+}
+
+/// The identification rows of the ELF header list of HIEW 8.63 F3. The
+/// address-sized rows follow at the offsets of each class.
+const ELF_IDENT_ROWS: [Row; 6] = [
+    (0x00, 4, "Signature", NUMBER),
+    (0x04, 1, "File class", choice(Choice::ElfClass)),
+    (0x05, 1, "Data encoding", choice(Choice::ElfData)),
+    (0x06, 1, "File version", NUMBER),
+    (0x10, 2, "Type", choice(Choice::ElfType)),
+    (0x12, 2, "Machine", choice(Choice::ElfMachine)),
+];
+
+const ELF32_ROWS: [Row; 11] = [
+    (0x14, 4, "Module version", NUMBER),
+    (0x18, 4, "Entry point", NUMBER),
+    (0x1c, 4, "Program header table", NUMBER),
+    (0x20, 4, "Section header table", NUMBER),
+    (0x24, 4, "Module flags", FLAGS),
+    (0x28, 2, "Size of header", NUMBER),
+    (0x2a, 2, "Program header table entry size", NUMBER),
+    (0x2c, 2, "Program header table entry count", NUMBER),
+    (0x2e, 2, "Section header table entry size", NUMBER),
+    (0x30, 2, "Section header table entry count", NUMBER),
+    (0x32, 2, "String table index", NUMBER),
+];
+
+const ELF64_ROWS: [Row; 11] = [
+    (0x14, 4, "Module version", NUMBER),
+    (0x18, 8, "Entry point", NUMBER),
+    (0x20, 8, "Program header table", NUMBER),
+    (0x28, 8, "Section header table", NUMBER),
+    (0x30, 4, "Module flags", FLAGS),
+    (0x34, 2, "Size of header", NUMBER),
+    (0x36, 2, "Program header table entry size", NUMBER),
+    (0x38, 2, "Program header table entry count", NUMBER),
+    (0x3a, 2, "Section header table entry size", NUMBER),
+    (0x3c, 2, "Section header table entry count", NUMBER),
+    (0x3e, 2, "String table index", NUMBER),
+];
+
+/// The Mach-O header list of HIEW 8.63 F3. It starts after the magic; only
+/// a 64-bit header has the reserved word.
+const MACHO_ROWS: [Row; 7] = [
+    (0x04, 4, "CPU type", NUMBER),
+    (0x08, 4, "Machine", NUMBER),
+    (0x0c, 4, "Type", NUMBER),
+    (0x10, 4, "Load Commands count", NUMBER),
+    (0x14, 4, "Load Commands size", NUMBER),
+    (0x18, 4, "Module flags", FLAGS),
+    (0x1c, 4, "(reserved)", NUMBER),
+];
+
+/// The NE header list of HIEW 8.63 F3, from the NE signature.
+const NE_ROWS: [Row; 34] = [
+    (0x00, 2, "Signature", NUMBER),
+    (0x02, 1, "Linker version major", NUMBER),
+    (0x03, 1, "Linker version minor", NUMBER),
+    (0x04, 2, "Entry table", NUMBER),
+    (0x06, 2, "Bytes in Entry Table", NUMBER),
+    (0x08, 4, "Checksum", NUMBER),
+    (0x0c, 1, "Program flags", FLAGS),
+    (0x0d, 1, "Applications flags", FLAGS),
+    (0x0e, 2, "Automatic data seg.number", NUMBER),
+    (0x10, 2, "Heap allocation", NUMBER),
+    (0x12, 2, "Stack allocation", NUMBER),
+    (0x14, 2, "IP", NUMBER),
+    (0x16, 2, "CS", NUMBER),
+    (0x18, 2, "SP", NUMBER),
+    (0x1a, 2, "SS", NUMBER),
+    (0x1c, 2, "Count of file segments", NUMBER),
+    (0x1e, 2, "Entries in Module Reference", NUMBER),
+    (0x20, 2, "Size of non-res.name", NUMBER),
+    (0x22, 2, "Segment table", NUMBER),
+    (0x24, 2, "Resource table", NUMBER),
+    (0x26, 2, "Resident Names", NUMBER),
+    (0x28, 2, "Module Reference", NUMBER),
+    (0x2a, 2, "Imported Names", NUMBER),
+    (0x2c, 4, "Non-resident Names", NUMBER),
+    (0x30, 2, "Count of moveable entries", NUMBER),
+    (0x32, 2, "Segment alignment shift", NUMBER),
+    (0x34, 2, "Count of resources", NUMBER),
+    (0x36, 1, "OS type", choice(Choice::NeOs)),
+    (0x37, 1, "Other flags", FLAGS),
+    (0x38, 2, "Gangload area offset", NUMBER),
+    (0x3a, 2, "Gangload area length", NUMBER),
+    (0x3c, 2, "Minimum code swap", NUMBER),
+    (0x3e, 1, "Expected Windows version minor", NUMBER),
+    (0x3f, 1, "Expected Windows version major", NUMBER),
+];
+
+/// The LE and LX header list of HIEW 8.63 F3, from the signature.
+const LINEAR_ROWS: [Row; 47] = [
+    (0x00, 2, "Signature", NUMBER),
+    (0x02, 1, "Byte ordering", NUMBER),
+    (0x03, 1, "Word ordering", NUMBER),
+    (0x04, 4, "Format level", NUMBER),
+    (0x08, 2, "CPU type", choice(Choice::LinearCpu)),
+    (0x0a, 2, "OS type", choice(Choice::LinearOs)),
+    (0x0c, 4, "Module version", NUMBER),
+    (0x10, 4, "Module flags", FLAGS),
+    (0x14, 4, "Page count", NUMBER),
+    (0x18, 4, "CS", NUMBER),
+    (0x1c, 4, "Starting EIP", NUMBER),
+    (0x20, 4, "SS", NUMBER),
+    (0x24, 4, "Starting ESP", NUMBER),
+    (0x28, 4, "Page size", NUMBER),
+    (0x2c, 4, "Page offset shift/Bytes on last page", NUMBER),
+    (0x30, 4, "Fixup section size", NUMBER),
+    (0x34, 4, "Fixup checksum", NUMBER),
+    (0x38, 4, "Loader section size", NUMBER),
+    (0x3c, 4, "Loader checksum", NUMBER),
+    (0x40, 4, "Object table", NUMBER),
+    (0x44, 4, "Object table count", NUMBER),
+    (0x48, 4, "Object page", NUMBER),
+    (0x4c, 4, "Object iterat", NUMBER),
+    (0x50, 4, "Resource table", NUMBER),
+    (0x54, 4, "Count of resources", NUMBER),
+    (0x58, 4, "Resident Names", NUMBER),
+    (0x5c, 4, "Entry table", NUMBER),
+    (0x60, 4, "Directives", NUMBER),
+    (0x64, 4, "Number of directive", NUMBER),
+    (0x68, 4, "Fixup page", NUMBER),
+    (0x6c, 4, "Fixup records", NUMBER),
+    (0x70, 4, "Import module", NUMBER),
+    (0x74, 4, "Number of module", NUMBER),
+    (0x78, 4, "Import proc", NUMBER),
+    (0x7c, 4, "PerPageSum", NUMBER),
+    (0x80, 4, "Data pages offset", NUMBER),
+    (0x84, 4, "Number preload pages", NUMBER),
+    (0x88, 4, "Non-resident Names", NUMBER),
+    (0x8c, 4, "Size of non-res.name", NUMBER),
+    (0x90, 4, "NonRes checksum", NUMBER),
+    (0x94, 4, "Auto data", NUMBER),
+    (0x98, 4, "Debug info", NUMBER),
+    (0x9c, 4, "Debug length", NUMBER),
+    (0xa0, 4, "Instance in preload", NUMBER),
+    (0xa4, 4, "Instance in demand", NUMBER),
+    (0xa8, 4, "Heap allocation", NUMBER),
+    (0xac, 4, "Stack allocation", NUMBER),
+];
+
+/// The fixed NetWare header list of HIEW 8.63 F3. HIEW shows and edits the
+/// module type as a word.
+const NETWARE_ROWS: [Row; 23] = [
+    (0x18, 4, "Module version", NUMBER),
+    (0x2a, 4, "Code offset", NUMBER),
+    (0x2e, 4, "Size of code", NUMBER),
+    (0x32, 4, "Data offset", NUMBER),
+    (0x36, 4, "Size of init data", NUMBER),
+    (0x3a, 4, "Size of uninit data", NUMBER),
+    (0x3e, 4, "Custom data offset", NUMBER),
+    (0x42, 4, "Custom data size", NUMBER),
+    (0x46, 4, "Autoload offset", NUMBER),
+    (0x4a, 4, "Autoload size", NUMBER),
+    (0x4e, 4, "Fixup offset", NUMBER),
+    (0x52, 4, "Fixup size", NUMBER),
+    (0x56, 4, "Import offset", NUMBER),
+    (0x5a, 4, "Import size", NUMBER),
+    (0x5e, 4, "Export offset", NUMBER),
+    (0x62, 4, "Export size", NUMBER),
+    (0x66, 4, "Public offset", NUMBER),
+    (0x6a, 4, "Public size", NUMBER),
+    (0x6e, 4, "Start", NUMBER),
+    (0x72, 4, "Exit", NUMBER),
+    (0x76, 4, "Unload", NUMBER),
+    (0x7a, 2, "Type", choice(Choice::NetwareType)),
+    (0x7e, 4, "Module flags", FLAGS),
+];
+
 fn rows(base: FileOffset, rows: &[Row]) -> Result<Vec<PeField>, Error> {
     rows.iter()
         .map(|&(offset, width, label, kind)| {
@@ -219,6 +406,52 @@ pub fn section_fields(entry: FileOffset) -> Result<Vec<PeField>, Error> {
 /// The rows of the DOS header editor for a header that starts at `start`.
 pub fn dos_header_fields(start: FileOffset) -> Result<Vec<PeField>, Error> {
     rows(start, &DOS_ROWS)
+}
+
+/// The header list that F3 opens in the ELF, Mach-O, NE, LE, LX and NetWare
+/// windows of HIEW 8.63, at the selected image's header.
+pub fn format_header_fields(image: &Executable) -> Result<Vec<PeField>, Error> {
+    let start = image.slice.offset;
+    match image.format {
+        BinaryFormat::Elf32 | BinaryFormat::Elf64 => {
+            let mut fields = rows(start, &ELF_IDENT_ROWS)?;
+            fields.extend(rows(
+                start,
+                if image.format == BinaryFormat::Elf64 {
+                    &ELF64_ROWS
+                } else {
+                    &ELF32_ROWS
+                },
+            )?);
+            Ok(fields)
+        }
+        BinaryFormat::MachO32 => rows(start, &MACHO_ROWS[..MACHO_ROWS.len() - 1]),
+        BinaryFormat::MachO64 => rows(start, &MACHO_ROWS),
+        BinaryFormat::Ne => {
+            let header = image
+                .ne
+                .ok_or_else(|| Error::Analysis("The NE image has no header".into()))?;
+            rows(header.header.offset, &NE_ROWS)
+        }
+        BinaryFormat::Le | BinaryFormat::Lx => {
+            let name = if image.format == BinaryFormat::Le {
+                "LE.Signature"
+            } else {
+                "LX.Signature"
+            };
+            let offset = image
+                .fields
+                .iter()
+                .find(|field| field.name == name)
+                .map(|field| field.range.offset)
+                .ok_or_else(|| Error::Analysis(format!("The image has no {name} field")))?;
+            rows(offset, &LINEAR_ROWS)
+        }
+        BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk => rows(start, &NETWARE_ROWS),
+        _ => Err(Error::Analysis(
+            "HIEW 8.63 has no header list for this format".into(),
+        )),
+    }
 }
 
 /// `Bytes on last page` and `Pages in file` for an image of `length` bytes,
@@ -685,6 +918,7 @@ impl SectionTable {
                 stored: entry.len(),
                 original: entry.to_vec(),
                 current: entry.to_vec(),
+                big_endian: false,
             },
         ))
     }
@@ -763,6 +997,7 @@ pub struct FieldValues {
     stored: usize,
     original: Vec<u8>,
     current: Vec<u8>,
+    big_endian: bool,
 }
 
 impl FieldValues {
@@ -808,7 +1043,16 @@ impl FieldValues {
             stored,
             current: original.clone(),
             original,
+            big_endian: false,
         })
+    }
+
+    /// Read and store values in `endian` order, as a big-endian ELF or
+    /// Mach-O header keeps them.
+    #[must_use]
+    pub fn in_byte_order(mut self, endian: super::Endian) -> Self {
+        self.big_endian = endian == super::Endian::Big;
+        self
     }
 
     fn span(&self, field: PeField) -> Option<std::ops::Range<usize>> {
@@ -829,12 +1073,24 @@ impl FieldValues {
 
     #[must_use]
     pub fn value(&self, field: PeField) -> u64 {
-        self.bytes(field).map_or(0, value)
+        self.bytes(field).map_or(0, |bytes| self.decode(bytes))
     }
 
     #[must_use]
     pub fn original_value(&self, field: PeField) -> u64 {
-        self.original_bytes(field).map_or(0, value)
+        self.original_bytes(field)
+            .map_or(0, |bytes| self.decode(bytes))
+    }
+
+    fn decode(&self, bytes: &[u8]) -> u64 {
+        if self.big_endian {
+            bytes
+                .iter()
+                .take(8)
+                .fold(0, |value, byte| value << 8 | u64::from(*byte))
+        } else {
+            value(bytes)
+        }
     }
 
     #[must_use]
@@ -863,9 +1119,14 @@ impl FieldValues {
     }
 
     pub fn set_value(&mut self, field: PeField, value: u64) -> Result<(), Error> {
+        let width = usize::from(field.width).min(8);
         let mut bytes = [0; 8];
-        store(&mut bytes, value);
-        self.set_bytes(field, &bytes[..usize::from(field.width)])
+        if self.big_endian {
+            bytes[..width].copy_from_slice(&value.to_be_bytes()[8 - width..]);
+        } else {
+            store(&mut bytes, value);
+        }
+        self.set_bytes(field, &bytes[..width])
     }
 
     /// Restore the stored bytes of one field.

@@ -2167,7 +2167,8 @@ header list with the same keys as the PE header list below. F3 on `Bytes on
 last page` or `Pages in file` sets both words from the file length in
 512-byte pages, and Alt+F3 edits either word as a number. F9 Update stages
 the words ([H21-20](ux-deviations.md#h21-20)), and Escape returns to the
-panel without them. The stub of an NE, LE or LX image keeps F3 gray.
+panel without them. F3 in the DOS stub of an NE, LE or LX image opens the
+same list.
 Escape returns one level at a time. F1 opens contextual Help, H opens numeric
 header fields and Alt+F9 toggles the timestamp between local time and UTC when
 the host supplies a local offset. The summary labels the explicit UTC mode
@@ -2213,8 +2214,8 @@ file. F2 explains the selected section's characteristics and Enter goes to
 its first byte. Fields and Import are on Alt+F4 and Alt+F7, and F9 lists
 exports.
 
-ELF and Mach-O headers use the HIEW 8.63 keys. In ELF, F3 edits the header,
-F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
+ELF and Mach-O headers use the HIEW 8.63 keys. F3 Edit opens the header list
+described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
 the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table
 entries. F4 does nothing in a file without program headers. SecTbl adds F6 GoLink and F7 GoInfo,
 which select the section that `sh_link` or `sh_info` names. In Mach-O, F2 Flags
@@ -2226,6 +2227,25 @@ edits the selected row's fields and Enter follows the row to its stored file
 offset, as HIEW does, even when the row stores no bytes. A table opens on the
 row that contains the cursor; `Offset out` in its bottom border means that no
 row does.
+
+F3 Edit in the ELF, Mach-O, NE, LE, LX and NetWare windows opens HIEW's
+header list for the format, with the keys of the PE header list
+([evidence](evidence/hiew-8.63-windows-header-lists.json)). ELF lists the
+signature, class, data encoding and version bytes, then the fields from Type
+to the string table index at the offsets of its class. Mach-O lists the words
+after the magic: CPU type, Machine, Type, the load command count and size,
+Module flags and, in a 64-bit header, the reserved word. NE lists the 34
+fields of its header, LE and LX the 47 fields of the linear header, and
+NetWare the 23 fixed fields from the module version to the module flags.
+File class, Data encoding, Type and Machine in ELF, CPU type and OS type in
+LE and LX, OS type in NE and Type in NetWare open HIEW's name lists; a flag
+field opens the bit editor and any other row the value editor. A value
+without a name shows its decimal code in parentheses, such as `00B7/(183)`.
+A big-endian ELF or Mach-O header lists the values in the file's byte order
+and stores them so ([ELF-02](ux-deviations.md#elf-02)). F9 Update stages the
+changed fields as one undoable edit and returns to the view, where F9 saves
+them. The H field list keeps hiewbie's reviewed prompt on F3 for every parsed
+numeric field.
 
 The ELF header window is HIEW's: sixteen rows from the file class to the
 section name string table index, with the values in one column. A 64-bit
@@ -2435,10 +2455,13 @@ record. In the document view, F5 accepts a hexadecimal segment:offset such
 as `0003:0004`, relative to the root DOS load module. An unbacked address
 leaves the cursor in place.
 
-F3 Edit opens the active root or overlay header's checked numeric fields.
-Enter opens a fixed-width hexadecimal review. Enter once previews the value;
-Enter again stages one ordinary overwrite, and Escape cancels. The parser and
-the selected header refresh after confirmation. Read-only, invalid, and stale
+F3 Edit opens HIEW's DOS header list for the root header or for the overlay
+that the window shows, at that header's offset, with the keys of the OldHdr
+list; F9 Update stages the words ([H21-20](ux-deviations.md#h21-20)). In the
+H field list, F3 opens a fixed-width hexadecimal review of the selected field.
+Enter once previews the value; Enter again stages one ordinary overwrite, and
+Escape cancels. The parser and the selected header refresh after
+confirmation. Read-only, invalid, and stale
 targets remain unchanged. Editing a signature can intentionally leave a raw
 document until Undo restores it; the command never repairs or rebuilds the
 image.
@@ -2488,8 +2511,9 @@ list and selects the segment containing the cursor when one is mapped.
 Enter follows that segment's stored bytes and closes both windows. Escape
 from the table returns to the summary. Ctrl+F2 follows the on-disk segment
 table directly. F7 ModRef lists imported modules in reference-table order.
-Enter or Escape returns to the NE header. F8 OldHdr opens the checked DOS
-stub header. F8 NewHdr returns to NE, while Escape closes the header view.
+Enter or Escape returns to the NE header. F3 Edit opens HIEW's NE header
+list. F8 OldHdr opens the checked DOS stub header, where F3 opens the DOS
+header list. F8 NewHdr returns to NE, while Escape closes the header view.
 F2 GoOvr, F4 Image, F5 Entry, F6 NewExe, and F10 GoHdr jump to the file
 positions that the stored DOS words name, when those lie in the file. F9
 Export lists named entries. F2 sorts by
@@ -2532,14 +2556,16 @@ offsets. The CLI equivalent is `--ne-segment N --section-page P`, where
 `N` starts at one and `P` starts at zero.
 
 In an LE or LX header, F2 Flags shows module flags and numeric metadata.
-Enter or Esc returns to the linear header. F8 OldHdr opens a checked DOS
-stub, with the same file-position commands as the NE DOS panel. F8 NewHdr
+Enter or Esc returns to the linear header. F3 Edit opens HIEW's LE or LX
+header list. F8 OldHdr opens a checked DOS stub, with the same file-position
+and F3 commands as the NE DOS panel. F8 NewHdr
 returns to LE or LX, and Esc closes the header. The active image retains its
 linear address mappings. In ordinary LE/LX modules, F10 EntDDB leaves the
 header open without moving the editor.
 
-In a NetWare header, F2 shows flags, F4 Unload, F5 Entry, and F6 Exit follow
-file-backed procedures, and F7 Librar browses the autoload library names.
+In a NetWare header, F2 shows flags, F3 Edit opens HIEW's NetWare header
+list, F4 Unload, F5 Entry, and F6 Exit follow file-backed procedures, and F7
+Librar browses the autoload library names.
 Esc or Enter returns from the library list without moving the editor.
 Ctrl+F2 Custom, Ctrl+F9 Code, and Ctrl+F10 Data follow the corresponding
 payloads. H opens numeric fields and T opens structure records, including

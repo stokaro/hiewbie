@@ -2119,6 +2119,10 @@ const PE_HEADER_EDIT: &[Entry] = &[
         "F3 on a DOS size",
         "Set both size words from the file length",
     ),
+    key(
+        "F3 on a named value",
+        "Pick the value from its list of names",
+    ),
     key("Alt-F3", "Edit the row as a hexadecimal number"),
 ];
 

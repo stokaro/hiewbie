@@ -3,6 +3,8 @@ use super::*;
 use crate::terminal::linear_fixture as linear;
 use hiewbie_core::formats::{self, StructureKind, StructureStatus};
 
+#[path = "header_list_tests.rs"]
+mod header_lists;
 #[path = "legacy_dialog_inventory.rs"]
 mod legacy_dialog_inventory;
 #[path = "legacy_workflow_tests.rs"]
@@ -201,6 +203,12 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     key(&mut elf, KeyCode::Esc);
     for (open, modifiers, name, title) in [
         (
+            KeyCode::F(3),
+            KeyModifiers::NONE,
+            "ELF header list",
+            "00000000: Signature",
+        ),
+        (
             KeyCode::F(4),
             KeyModifiers::NONE,
             "ELF program headers",
@@ -288,6 +296,8 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     );
     key(&mut macho, KeyCode::Esc);
     for (open, name, title) in [
+        // The selected member's header starts inside the container.
+        (KeyCode::F(3), "Mach-O header list", "00001004: CPU type"),
         (KeyCode::F(6), "Mach-O sections", "Section name"),
         (KeyCode::F(11), "Mach-O segments", "Segment name"),
         (KeyCode::F(7), "Mach-O symbol table", "#### Tp Sec Desc"),
@@ -333,25 +343,32 @@ fn legacy_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
     }
 }
 
-fn stage_header_field(ui: &mut Ui<MemorySource>, name: &str, value: &str) {
+/// Select a header field in the field list (HDR-01) and open its checked
+/// edit prompt with F3.
+fn open_field_prompt(ui: &mut Ui<MemorySource>, name: &str) {
     key(ui, KeyCode::F(8));
-    key(ui, KeyCode::F(3));
-    let row = ui
-        .editor
-        .executable()
-        .unwrap()
-        .header_fields()
-        .position(|field| field.name == name)
-        .unwrap();
-    for _ in 0..row {
-        key(ui, KeyCode::Down);
-    }
+    key(ui, KeyCode::Char('h'));
+    select_field(ui, name);
     let fields = screen(ui, 100, 50);
     assert!(fields.contains(name), "{fields}");
-    key(ui, KeyCode::Enter);
+    key(ui, KeyCode::F(3));
+}
+
+fn stage_header_field(ui: &mut Ui<MemorySource>, name: &str, value: &str) {
+    open_field_prompt(ui, name);
     type_text(ui, value);
     key(ui, KeyCode::Enter);
     key(ui, KeyCode::Enter);
+}
+
+/// The field list row of `name`.
+fn field_row(ui: &mut Ui<MemorySource>, name: &str) -> String {
+    let fields = screen(ui, 100, 50);
+    fields
+        .lines()
+        .find(|line| line.contains(&format!(": {name} ")))
+        .unwrap_or_else(|| panic!("{fields}"))
+        .to_owned()
 }
 
 #[test]
@@ -1316,13 +1333,7 @@ fn dos_header_field_edit_previews_cancels_and_commits_one_reversible_word() {
     let cursor = ui.editor.cursor();
     let history = ui.editor.navigation_order();
 
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(3));
-    for _ in 0..10 {
-        key(&mut ui, KeyCode::Down);
-    }
-    assert!(screen(&mut ui, 100, 35).contains("DOS.e_ip = 4"));
-    key(&mut ui, KeyCode::Enter);
+    open_field_prompt(&mut ui, "DOS.e_ip");
     type_text(&mut ui, "0008");
     key(&mut ui, KeyCode::Enter);
     let preview = screen(&mut ui, 100, 35);
@@ -1333,8 +1344,9 @@ fn dos_header_field_edit_previews_cancels_and_commits_one_reversible_word() {
     assert_eq!(ui.editor.navigation_order(), history);
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), original);
+    assert!(field_row(&mut ui, "DOS.e_ip").contains("0004/4"));
 
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "0008");
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::Enter);
@@ -1344,7 +1356,7 @@ fn dos_header_field_edit_previews_cancels_and_commits_one_reversible_word() {
     assert!(ui.editor.is_editing());
     assert_eq!(ui.editor.cursor(), cursor);
     assert_eq!(ui.editor.navigation_order(), history);
-    assert!(screen(&mut ui, 100, 35).contains("DOS.e_ip = 8"));
+    assert!(field_row(&mut ui, "DOS.e_ip").contains("0008/8"));
 
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(5));
@@ -1366,19 +1378,7 @@ fn dos_header_field_edit_previews_cancels_and_commits_one_reversible_word() {
 fn header_field_help_and_rejected_paste_keep_the_preview_unapplied() {
     let original = dos::mz();
     let mut ui = ui(&original);
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(3));
-    let row = ui
-        .editor
-        .executable()
-        .unwrap()
-        .header_fields()
-        .position(|field| field.name == "DOS.e_ip")
-        .unwrap();
-    for _ in 0..row {
-        key(&mut ui, KeyCode::Down);
-    }
-    key(&mut ui, KeyCode::Enter);
+    open_field_prompt(&mut ui, "DOS.e_ip");
     type_text(&mut ui, "0008");
     key(&mut ui, KeyCode::Enter);
     ui.paste(&"A".repeat(64));
@@ -1404,17 +1404,22 @@ fn header_field_help_and_rejected_paste_keep_the_preview_unapplied() {
 
 #[test]
 fn dos_and_netware_header_edit_controls_render_at_reference_sizes() {
-    for (original, field) in [
-        (dos::mz(), "DOS.e_magic = 5A4D"),
-        (netware::netware(0), "NetWare.Version = 4"),
+    for (original, name, value) in [
+        (dos::mz(), "DOS.e_magic", "5A4D/23117"),
+        (netware::netware(0), "NetWare.Version", "00000004/4"),
     ] {
         for (width, height) in [(80, 25), (100, 35)] {
             let mut ui = ui(&original);
             key(&mut ui, KeyCode::F(8));
-            key(&mut ui, KeyCode::F(3));
+            key(&mut ui, KeyCode::Char('h'));
+            select_field(&mut ui, name);
 
             let fields = screen(&mut ui, width, height);
-            assert!(fields.contains(field), "{width}x{height}\n{fields}");
+            let row = fields
+                .lines()
+                .find(|line| line.contains(name))
+                .unwrap_or_else(|| panic!("{width}x{height}\n{fields}"));
+            assert!(row.contains(value), "{width}x{height}\n{fields}");
             let footer = fields.lines().last().unwrap();
             let edit = footer.find("Edit").unwrap() as u16;
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -1423,7 +1428,7 @@ fn dos_and_netware_header_edit_controls_render_at_reference_sizes() {
             assert_eq!(cells[(edit, height - 1)].fg, Color::Black);
             assert_eq!(cells[(edit, height - 1)].bg, Color::Cyan);
 
-            key(&mut ui, KeyCode::Enter);
+            key(&mut ui, KeyCode::F(3));
             let prompt = screen(&mut ui, width, height);
             assert!(
                 prompt.contains("Header field edit"),
@@ -1447,24 +1452,34 @@ fn dos_overlay_field_edit_keeps_the_selected_overlay_and_other_headers_exact() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(12));
     assert!(screen(&mut ui, 100, 35).contains(" at 00000140 "));
+    // F3 lists the overlay's own DOS header, as in HIEW 8.63.
     key(&mut ui, KeyCode::F(3));
     for _ in 0..10 {
         key(&mut ui, KeyCode::Down);
     }
     let fields = screen(&mut ui, 100, 35);
-    assert!(fields.contains("DOS.Overlay[1].e_ip = 0"), "{fields}");
-    assert!(!fields.contains("DOS.Overlay[0].e_ip"), "{fields}");
-    assert!(!fields.contains("DOS.Overlay[2].e_ip"), "{fields}");
+    assert!(fields.contains("00000140: Signature"), "{fields}");
+    assert!(
+        fields.contains("00000154: IP                                   0000/0"),
+        "{fields}"
+    );
+    key(&mut ui, KeyCode::F(3));
+    type_text(&mut ui, "4");
     key(&mut ui, KeyCode::Enter);
-    type_text(&mut ui, "0004");
-    key(&mut ui, KeyCode::Enter);
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(9));
 
     let mut changed = original.clone();
     dos::put16(&mut changed, 0x140 + 20, 4);
     assert_eq!(bytes(&mut ui), changed);
     assert_eq!(&changed[..0x140], &original[..0x140]);
     assert_eq!(&changed[0x1d0..], &original[0x1d0..]);
+    assert!(ui.editor.is_editing());
+    assert!(
+        ui.message
+            .contains("DOS header staged | F9 saves | Esc discards")
+    );
+    ui.editor.complete_save(MemorySource::new(changed.clone()));
+    ui.dispatch(Command::Goto(FileOffset::new(0x140)));
     key(&mut ui, KeyCode::F(8));
     assert!(screen(&mut ui, 100, 35).contains(" at 00000140 "));
     key(&mut ui, KeyCode::F(5));
@@ -1499,12 +1514,7 @@ fn dos_field_prompt_rejects_invalid_and_stale_reviews_without_moving_state() {
     let cursor = ui.editor.cursor();
     let history = ui.editor.navigation_order();
 
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(3));
-    for _ in 0..10 {
-        key(&mut ui, KeyCode::Down);
-    }
-    key(&mut ui, KeyCode::Enter);
+    open_field_prompt(&mut ui, "DOS.e_ip");
     type_text(&mut ui, "10000");
     key(&mut ui, KeyCode::Enter);
     let invalid = screen(&mut ui, 100, 35);
@@ -1517,7 +1527,7 @@ fn dos_field_prompt_rejects_invalid_and_stale_reviews_without_moving_state() {
     assert_eq!(ui.editor.navigation_order(), history);
     key(&mut ui, KeyCode::Esc);
 
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "0008");
     key(&mut ui, KeyCode::Enter);
     ui.editor
@@ -1655,7 +1665,12 @@ fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
     }
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('h'));
-    assert!(screen(&mut ui, 100, 28).contains("DOS.e_magic = 5A4D  FO 0+2"));
+    let fields = screen(&mut ui, 100, 28);
+    let magic = fields
+        .lines()
+        .find(|line| line.contains("00000000: DOS.e_magic"))
+        .unwrap_or_else(|| panic!("{fields}"));
+    assert!(magic.contains("5A4D/23117"), "{magic}");
     key(&mut ui, KeyCode::Char('t'));
     let output = screen(&mut ui, 100, 28);
     assert!(output.contains("Record FO 1C+4"));
@@ -1779,13 +1794,7 @@ fn netware_header_keys_follow_procedures_and_separate_payloads() {
 fn netware_header_field_edit_refreshes_entry_navigation_and_is_one_dword() {
     let original = netware::netware(0);
     let mut ui = ui(&original);
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(3));
-    for _ in 0..19 {
-        key(&mut ui, KeyCode::Down);
-    }
-    assert!(screen(&mut ui, 100, 35).contains("NetWare.EntryCodeOffset = 4"));
-    key(&mut ui, KeyCode::Enter);
+    open_field_prompt(&mut ui, "NetWare.EntryCodeOffset");
     type_text(&mut ui, "00000008");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(bytes(&mut ui), original);
@@ -1796,7 +1805,7 @@ fn netware_header_field_edit_refreshes_entry_navigation_and_is_one_dword() {
     assert_eq!(bytes(&mut ui), changed);
     assert_eq!(&changed[..110], &original[..110]);
     assert_eq!(&changed[114..], &original[114..]);
-    assert!(screen(&mut ui, 100, 35).contains("NetWare.EntryCodeOffset = 8"));
+    assert!(field_row(&mut ui, "NetWare.EntryCodeOffset").contains("00000008/8"));
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(5));
     assert_eq!(ui.editor.cursor().get(), netware::CODE as u64 + 8);
@@ -1806,15 +1815,7 @@ fn netware_header_field_edit_refreshes_entry_navigation_and_is_one_dword() {
 fn netware_optional_version_field_edit_refreshes_the_summary() {
     let original = netware::with_product_version(0, [3, 5, 0, 2025, 7, 14], false);
     let mut ui = ui(&original);
-    key(&mut ui, KeyCode::F(8));
-    key(&mut ui, KeyCode::F(3));
-    key(&mut ui, KeyCode::End);
-    let fields = screen(&mut ui, 100, 35);
-    assert!(
-        fields.contains("NetWare.ProductVersion.Day = E"),
-        "{fields}"
-    );
-    key(&mut ui, KeyCode::Enter);
+    open_field_prompt(&mut ui, "NetWare.ProductVersion.Day");
     type_text(&mut ui, "00000017");
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::Enter);
@@ -1860,11 +1861,15 @@ fn absent_and_clipped_netware_optional_fields_are_not_editable() {
         let mut ui = ui(&original);
         assert!(ui.editor.executable().is_some());
         key(&mut ui, KeyCode::F(8));
-        key(&mut ui, KeyCode::F(3));
-        key(&mut ui, KeyCode::End);
-        let fields = screen(&mut ui, 100, 50);
-        assert!(fields.contains("NetWare.Flags"), "{fields}");
-        assert!(!fields.contains("NetWare.ProductVersion"), "{fields}");
+        key(&mut ui, KeyCode::Char('h'));
+        assert!(field_row(&mut ui, "NetWare.Flags").contains("00000000/0"));
+        assert!(
+            !ui.editor
+                .executable()
+                .unwrap()
+                .header_fields()
+                .any(|field| field.name.starts_with("NetWare.ProductVersion"))
+        );
         assert_eq!(bytes(&mut ui), original);
         assert!(!ui.editor.document().is_dirty());
     }

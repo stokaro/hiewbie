@@ -25,6 +25,21 @@ impl<S: ByteSource> Editor<S> {
         Ok((fields, values))
     }
 
+    /// The rows of the selected image's ELF, Mach-O, NE, LE, LX or NetWare
+    /// header list, with their stored bytes in the image's byte order.
+    pub fn format_header_values(&mut self) -> Result<(Vec<PeField>, FieldValues), Error> {
+        let image = self
+            .analysis
+            .executable
+            .as_ref()
+            .filter(|_| self.analysis.is_current(&self.document))
+            .ok_or_else(|| Error::Analysis("Header editing requires a current image".into()))?;
+        let endian = image.endian;
+        let fields = pe_edit::format_header_fields(image)?;
+        let values = FieldValues::read(&mut self.document, &fields)?.in_byte_order(endian);
+        Ok((fields, values))
+    }
+
     /// The DOS header rows of a header that starts at `start`, with their
     /// stored bytes. It needs no parsed image, so a file without an
     /// executable format can use it too; bytes past the end of the file read
