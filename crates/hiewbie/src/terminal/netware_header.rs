@@ -70,8 +70,35 @@ fn payload(image: &Executable, module: Option<&NetWareHeader>, name: &str) -> Op
     })
 }
 
+/// Why a tolerant reading has no code-relative procedure: the procedures
+/// lie in the code image of an unpacked version 4 module, and a packed
+/// payload or another version gives no checked target (H21-07).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ProcedureProblem {
+    VersionNotStored,
+    Packed,
+    OtherVersion,
+}
+
+pub(super) fn procedure_problem(image: &Executable) -> Option<ProcedureProblem> {
+    let version = image
+        .inspection
+        .as_deref()?
+        .field("NetWare.Version")
+        .and_then(|field| field.value());
+    match version {
+        Some(4) => None,
+        Some(0x84) => Some(ProcedureProblem::Packed),
+        Some(_) => Some(ProcedureProblem::OtherVersion),
+        None => Some(ProcedureProblem::VersionNotStored),
+    }
+}
+
 /// The file offset of a code-relative procedure of a tolerant reading.
 fn code_target(image: &Executable, name: &str) -> Option<FileOffset> {
+    if procedure_problem(image).is_some() {
+        return None;
+    }
     let code = payload(image, None, "Code")?;
     let relative = valid(image, name).filter(|relative| *relative < code.len)?;
     code.offset.get().checked_add(relative).map(FileOffset::new)

@@ -2192,7 +2192,8 @@ fn absent_and_clipped_netware_optional_fields_are_not_editable() {
 
 /// A recognized NetWare header that strict parsing refuses keeps the
 /// NetWare window over the stored bytes (UX register HDR-05). F5 Entry of
-/// a packed module or another version moves nowhere (H21-07).
+/// a packed module or another version moves nowhere, nor do F4 Unload and
+/// F6 Exit, while Ctrl+F9 Code still reaches its stored range (H21-07).
 #[test]
 fn truncated_and_unsupported_netware_headers_keep_the_netware_window() {
     let mut truncated = netware::netware(0);
@@ -2207,11 +2208,19 @@ fn truncated_and_unsupported_netware_headers_keep_the_netware_window() {
         (truncated, None),
         (
             unsupported_version,
-            Some("Only a version 4 header has a checked start procedure"),
+            Some([
+                "Only a version 4 header has a checked start procedure",
+                "Only a version 4 header has a checked check-unload procedure",
+                "Only a version 4 header has a checked exit procedure",
+            ]),
         ),
         (
             packed,
-            Some("The start procedure of a packed module is not stored"),
+            Some([
+                "The start procedure of a packed module is not stored",
+                "The check-unload procedure of a packed module is not stored",
+                "The exit procedure of a packed module is not stored",
+            ]),
         ),
         (unsupported_type, None),
     ] {
@@ -2225,12 +2234,21 @@ fn truncated_and_unsupported_netware_headers_keep_the_netware_window() {
             !window.contains("executable metadata is unavailable"),
             "{window}"
         );
-        if let Some(reason) = entry {
+        if let Some(reasons) = entry {
             let cursor = ui.editor.cursor();
-            key(&mut ui, KeyCode::F(5));
-            assert_eq!(ui.editor.cursor(), cursor);
-            assert!(ui.message.contains(reason), "{}", ui.message);
-            assert!(matches!(ui.dialog, Some(Dialog::Analysis(_))));
+            for (code, reason) in [KeyCode::F(5), KeyCode::F(4), KeyCode::F(6)]
+                .into_iter()
+                .zip(reasons)
+            {
+                key(&mut ui, code);
+                assert_eq!(ui.editor.cursor(), cursor);
+                assert!(ui.message.contains(reason), "{}", ui.message);
+                assert!(matches!(ui.dialog, Some(Dialog::Analysis(_))));
+            }
+            // The code image is a stored file range, so Ctrl+F9 reaches it.
+            control(&mut ui, KeyCode::F(9));
+            assert_eq!(ui.editor.cursor(), FileOffset::new(netware::CODE as u64));
+            key(&mut ui, KeyCode::F(8));
         }
         assert_eq!(bytes(&mut ui), original);
         assert!(!ui.editor.document().is_dirty());

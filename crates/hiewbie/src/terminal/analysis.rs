@@ -1573,6 +1573,26 @@ fn netware_inspection_bindings(image: &Executable) -> [Binding<AnalysisAction>; 
     let inspection = image.inspection.as_deref();
     let checked = Some(UNCHECKED_HEADER);
     let [unload, exit, custom, code, data] = netware_header::inspected_targets(image);
+    // The procedures lie in the code image of an unpacked version 4 module;
+    // the code, data and custom ranges are file offsets (H21-07).
+    let (unload_missing, exit_missing) = match netware_header::procedure_problem(image) {
+        None => (
+            "No file-backed NetWare check-unload procedure",
+            "No file-backed NetWare exit procedure",
+        ),
+        Some(netware_header::ProcedureProblem::Packed) => (
+            "The check-unload procedure of a packed module is not stored",
+            "The exit procedure of a packed module is not stored",
+        ),
+        Some(netware_header::ProcedureProblem::OtherVersion) => (
+            "Only a version 4 header has a checked check-unload procedure",
+            "Only a version 4 header has a checked exit procedure",
+        ),
+        Some(netware_header::ProcedureProblem::VersionNotStored) => (
+            "The header version is not stored",
+            "The header version is not stored",
+        ),
+    };
     [
         ANALYSIS_HELP,
         gray(
@@ -1589,7 +1609,7 @@ fn netware_inspection_bindings(image: &Executable) -> [Binding<AnalysisAction>; 
             unload.map(Command::GotoFileTarget),
             "Go to the check-unload procedure",
             "Moved to NetWare check-unload procedure",
-            "No file-backed NetWare check-unload procedure",
+            unload_missing,
         ),
         gray(
             ENTRY,
@@ -1601,7 +1621,7 @@ fn netware_inspection_bindings(image: &Executable) -> [Binding<AnalysisAction>; 
             exit.map(Command::GotoFileTarget),
             "Go to the exit procedure",
             "Moved to NetWare exit procedure",
-            "No file-backed NetWare exit procedure",
+            exit_missing,
         ),
         gray(
             Binding::new(7, "Librar", Page(NetwareLibraries)).documented("Show autoload libraries"),

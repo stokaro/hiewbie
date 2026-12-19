@@ -217,7 +217,7 @@ fn netware_values_that_fail_their_checks_are_red() {
             (
                 KeyCode::F(4),
                 false,
-                "No file-backed NetWare check-unload procedure",
+                "Only a version 4 header has a checked check-unload procedure",
             ),
             (KeyCode::F(9), true, "No file-backed NetWare code"),
         ],

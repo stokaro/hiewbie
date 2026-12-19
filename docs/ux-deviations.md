@@ -1634,7 +1634,9 @@ and `macho_header_keys_reach_the_header_load_commands_and_segments`.
 marker or an unsupported version. HIEW displays EXE controls and selects
 EOF. The candidate invents no entry. It first kept its raw diagnostic
 there; since [HDR-05](#hdr-05) it opens the NetWare window with the
-version in red, F5 Entry stays gray, and the status row says why. See
+version in red. F5 Entry, F4 Unload and F6 Exit, whose procedures lie in
+the code image, stay gray and the status row says why; the payload keys,
+which reach file offsets, work when their stored range checks. See
 `truncated_and_unsupported_netware_headers_keep_the_netware_window`.
 
 ### H21-08
@@ -2084,10 +2086,13 @@ outside 1 to 12 or without its zero, a text longer than its field or
 without its zero, and a code, data or custom payload that starts inside the
 header, ends past the end of the file or overlaps another payload are red,
 as in strict parsing. The fields after a text that is longer than its field
-have no known place and are `??`. F2 Flags needs stored flags, F4 Unload, F6
-Exit and F5 Entry need their code-relative offset inside valid stored code,
-and Ctrl+F2 Custom, Ctrl+F9 Code and Ctrl+F10 Data need a valid payload. F3
-Edit and F7 Librar need the checked image and stay gray.
+have no known place and are `??`. F2 Flags needs stored flags. F4 Unload,
+F6 Exit and F5 Entry reach a procedure in the code image, so they need a
+version 4 header, which is not packed, and their code-relative offset
+inside valid stored code; otherwise they stay gray and the status row says
+why, so no target is invented ([H21-07](#h21-07)). Ctrl+F2 Custom, Ctrl+F9
+Code and Ctrl+F10 Data reach file offsets and need a valid payload. F3 Edit
+and F7 Librar need the checked image and stay gray.
 
 Difference from HIEW for other NetWare versions: registered HIEW 8.63 shows
 its raw view, with no NetWare window, for NetWare versions 0, 2, 3 and 5
