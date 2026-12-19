@@ -1997,9 +1997,10 @@ impl<S: ByteSource> Editor<S> {
         self.decode_window(start, limit, true)
     }
 
-    /// Decode from a bounded x86 lookbehind for this viewport and retain the requested rows
-    /// whose first byte precedes the cursor, including its containing row
-    /// when the cursor selects a later byte in that instruction.
+    /// Decode from a bounded lookbehind for this viewport and retain the requested rows
+    /// whose first byte precedes the cursor. An x86 target may select a later byte
+    /// of its containing row. ARM and Thumb rows step back from the target as HIEW
+    /// does, so the target starts a row; without such rows it stays at the top.
     pub fn code_context_origin(
         &mut self,
         preceding: usize,
@@ -2012,7 +2013,11 @@ impl<S: ByteSource> Editor<S> {
             });
         }
         self.refresh_analysis();
-        let Some(mode) = self.decode_context().mode.filter(|mode| mode.is_x86()) else {
+        let Some(mode) = self
+            .decode_context()
+            .mode
+            .filter(|mode| mode.is_x86() || matches!(mode, DecodeMode::Arm | DecodeMode::Thumb))
+        else {
             return Ok(None);
         };
         let target = self.cursor;
@@ -2021,9 +2026,33 @@ impl<S: ByteSource> Editor<S> {
         }
         // Decoding up to one page of maximum-width rows gives the retained
         // rows context even when the target is centered in compact padding.
-        let lookbehind = viewport_rows * mode.max_instruction_len();
-        let mut start = target.get().saturating_sub(lookbehind as u64);
-        let mut offsets = VecDeque::with_capacity(preceding);
+        let lookbehind = (viewport_rows * mode.max_instruction_len()) as u64;
+        if mode.is_x86() {
+            let start = target.get().saturating_sub(lookbehind);
+            let (offsets, _) = self.rows_before(start, target, preceding)?;
+            return Ok(Some(offsets.front().copied().unwrap_or(target)));
+        }
+        // Whole words keep A32 rows on the target. A Thumb run that ends in
+        // a 32-bit instruction holding the target leaves the target at the top.
+        let start = target.get() - lookbehind.min(target.get()) / 4 * 4;
+        let (offsets, end) = self.rows_before(start, target, preceding)?;
+        Ok(Some(if end == target.get() {
+            offsets.front().copied().unwrap_or(target)
+        } else {
+            target
+        }))
+    }
+
+    /// Return the last `count` row offsets decoded from `start` toward
+    /// `target` and the end of the last row, which passes the target when
+    /// a row contains it.
+    fn rows_before(
+        &mut self,
+        mut start: u64,
+        target: FileOffset,
+        count: usize,
+    ) -> Result<(VecDeque<FileOffset>, u64), Error> {
+        let mut offsets = VecDeque::with_capacity(count);
         while start < target.get() {
             let limit = ((target.get() - start) as usize).min(MAX_CODE_ROWS);
             let rows = self.analysis.rows(
@@ -2039,13 +2068,13 @@ impl<S: ByteSource> Editor<S> {
             };
             start = last.offset.get() + last.instruction.length as u64;
             for row in rows {
-                if offsets.len() == preceding {
+                if offsets.len() == count {
                     offsets.pop_front();
                 }
                 offsets.push_back(row.offset);
             }
         }
-        Ok(Some(offsets.front().copied().unwrap_or(target)))
+        Ok((offsets, start))
     }
 
     fn decode_window(

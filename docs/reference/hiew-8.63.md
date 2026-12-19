@@ -1811,6 +1811,20 @@ edit kept the resolved form at file offsets without keys,
 `.data`, edit added the PC offset to the file offset and showed
 `[000001434]` past the file with no value.
 
+Goto in ARM and Thumb Decode put the target after half the body rows,
+rounded down: on screen row 12 at 80×24 and 80×25, row 13 at 80×26 and
+80×27, row 15 at 80×30 and row 17 at 100×35. The rows above stepped back
+from the target in four-byte words in A32 and halfwords in Thumb, where HIEW
+decodes every halfword as one row. Near the file start the first row stayed
+at offset 0: Goto 20h put the target on row 9, Goto 2Ch on row 12 and Goto
+30h started at `.00400004`. Ctrl+F1 to Thumb kept the top row, and F3 kept
+the top and cursor rows. An ASCII search hit took the same row in A32 and
+Thumb at 80×25. Plain End left the A32 page unchanged; Ctrl+End put the last
+byte, a one-byte row, on the last row with whole words above it. Hiewbie
+places these targets the same way (`arm_and_thumb_goto_put_the_target_on_hiews_row`);
+its Thumb rows above the target follow 32-bit instructions, so they can start
+earlier than HIEW's.
+
 Hiewbie follows these rows in view, Naked and edit
 ([ARM-03](../ux-deviations.md#arm-03)). Its Naked rows keep their keys
 ([ARM-07](../ux-deviations.md#arm-07)), edit maps a cross-section address

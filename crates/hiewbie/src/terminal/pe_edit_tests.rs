@@ -852,6 +852,86 @@ fn thumb_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() 
     assert_unchanged(&mut ui, &image);
 }
 
+/// The address printed at the start of each body row.
+fn row_addresses(ui: &mut Ui<MemorySource>, width: u16, height: u16) -> Vec<String> {
+    let cells = screen_cells(ui, width, height);
+    (1..height - 1)
+        .map(|y| cells_text(&cells, 1, y, 10))
+        .collect()
+}
+
+#[test]
+fn arm_and_thumb_goto_put_the_target_on_hiews_row() {
+    // HIEW 8.63 put a Goto target in ARM and Thumb Decode after half the body
+    // rows, rounded down, and kept the first row at the start of the file.
+    let image = pc_relative_image();
+    for (width, height, target, address, row, first) in [
+        (80, 25, "42C", 0x0040_102C, 11, 0x0040_1000),
+        (80, 24, "42C", 0x0040_102C, 11, 0x0040_1000),
+        (80, 26, "42C", 0x0040_102C, 12, 0x0040_03FC),
+        (80, 27, "42C", 0x0040_102C, 12, 0x0040_03FC),
+        (80, 30, "42C", 0x0040_102C, 14, 0x0040_03F4),
+        (100, 35, "400", 0x0040_1000, 16, 0x0040_03C0),
+        (80, 25, "20", 0x0040_0020, 8, 0x0040_0000),
+        (80, 25, "2C", 0x0040_002C, 11, 0x0040_0000),
+        (80, 25, "30", 0x0040_0030, 11, 0x0040_0004),
+    ] {
+        let mut view = ui(&image);
+        key(&mut view, KeyCode::Enter);
+        screen_cells(&mut view, width, height);
+        key(&mut view, KeyCode::F(5));
+        type_text(&mut view, target);
+        key(&mut view, KeyCode::Enter);
+        let rows = row_addresses(&mut view, width, height);
+        let case = format!("{width}×{height} {target}");
+        assert_eq!(rows[0], format!(".{first:08X}:"), "{case}");
+        assert_eq!(rows[row], format!(".{address:08X}:"), "{case}");
+        assert_eq!(
+            view.editor.cursor().get(),
+            u64::from_str_radix(target, 16).unwrap()
+        );
+        let title = cells_text(&screen_cells(&mut view, width, height), 0, 0, width);
+        assert!(title.contains(&format!(".{address:08X}")), "{title}");
+    }
+
+    // Thumb rows above the target follow hiewbie's 32-bit instructions, so
+    // the first row differs from HIEW's .0040108C while the target keeps its row.
+    let mut view = ui(&image);
+    key(&mut view, KeyCode::Enter);
+    control(&mut view, KeyCode::F(1));
+    screen_cells(&mut view, 80, 25);
+    key(&mut view, KeyCode::F(5));
+    type_text(&mut view, "4A2");
+    key(&mut view, KeyCode::Enter);
+    let rows = row_addresses(&mut view, 80, 25);
+    assert_eq!(rows[11], ".004010A2:");
+    assert_eq!(rows[0], ".00401082:");
+    assert_eq!(rows[3], ".0040108C:");
+
+    // Byte search and Ctrl+End use the same rows; Ctrl+End puts the final
+    // byte on the last row with whole words above it, as HIEW does.
+    let mut view = ui(&image);
+    key(&mut view, KeyCode::Enter);
+    screen_cells(&mut view, 80, 25);
+    key(&mut view, KeyCode::F(7));
+    type_text(&mut view, ".rsrc");
+    key(&mut view, KeyCode::Enter);
+    view.advance_search();
+    let rows = row_addresses(&mut view, 80, 25);
+    assert_eq!(view.editor.cursor().get(), 0x1c8);
+    assert_eq!(
+        (rows[0].as_str(), rows[11].as_str()),
+        (".0040019C:", ".004001C8:")
+    );
+    control(&mut view, KeyCode::End);
+    let rows = row_addresses(&mut view, 80, 25);
+    assert_eq!(
+        (rows[0].as_str(), rows[22].as_str()),
+        (".004031A7:", ".004031FF:")
+    );
+    assert_unchanged(&mut view, &image);
+}
+
 /// The console attribute byte of a cell: background in the high nibble.
 fn attribute(cell: &ratatui::buffer::Cell) -> u8 {
     let nibble = |color: Color, default: u8| match color {
