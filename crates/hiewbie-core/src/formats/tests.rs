@@ -1821,3 +1821,176 @@ fn annotation_domains_distinguish_the_same_virtual_address_in_two_members() {
     assert_eq!(editor.document().source().as_slice(), &bytes);
     assert!(!editor.document().is_dirty());
 }
+
+/// The tolerant reading of a PE that strict parsing refuses (HDR-05).
+fn inspected_pe(bytes: Vec<u8>) -> HeaderInspection {
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = inspect(&mut document, None).unwrap_err().to_string();
+    let image = inspect_header(&mut document, &problem).unwrap().unwrap();
+    assert!(image.fields.is_empty() && image.regions.is_empty());
+    assert_eq!((image.entry, image.image_base), (None, None));
+    assert_eq!(image.format, BinaryFormat::Pe32);
+    assert_eq!(
+        image.dos_stub.map(|stub| stub.newer_header),
+        Some(FileOffset::new(0x80))
+    );
+    *image.inspection.unwrap()
+}
+
+fn pe_state<'a>(inspection: &'a HeaderInspection, name: &str) -> &'a FieldState {
+    &inspection.field(name).unwrap().state
+}
+
+#[test]
+fn a_truncated_pe_optional_header_marks_missing_bytes() {
+    let mut bytes = pe_fixture(32);
+    bytes.truncate(0x98 + 58);
+    let inspection = inspected_pe(bytes);
+    assert!(
+        inspection.problem.contains("truncated"),
+        "{}",
+        inspection.problem
+    );
+    assert_eq!(inspection.valid("PE.Signature"), Some(0x4550));
+    assert_eq!(inspection.valid("DOS.e_lfanew"), Some(0x80));
+    assert_eq!(inspection.valid("COFF.Machine"), Some(0x14c));
+    assert_eq!(
+        inspection.valid("Optional.AddressOfEntryPoint"),
+        Some(0x1000)
+    );
+    let image = inspection.field("Optional.SizeOfImage").unwrap();
+    assert_eq!(image.state, FieldState::Incomplete);
+    assert_eq!(image.hex(), "????3000");
+    assert_eq!(
+        *pe_state(&inspection, "Optional.SizeOfHeaders"),
+        FieldState::Unavailable
+    );
+    // The section header is past the end of the file, so the entry has no
+    // checked file offset.
+    assert_eq!(
+        *pe_state(&inspection, "Section[0].Characteristics"),
+        FieldState::Unavailable
+    );
+    assert_eq!(inspection.entry, None);
+    assert_eq!(
+        inspection.entry_problem,
+        Some("The entry point is in no section that the file stores")
+    );
+}
+
+#[test]
+fn a_pe_section_table_past_the_end_keeps_the_stored_header() {
+    let mut bytes = pe_fixture(32);
+    put16(&mut bytes, 0x86, 3, Endian::Little);
+    bytes.truncate(0xf8 + 40 + 20);
+    let inspection = inspected_pe(bytes);
+    assert_eq!(inspection.valid("COFF.NumberOfSections"), Some(3));
+    assert_eq!(
+        inspection.field("Section[0].Name").unwrap().hex(),
+        "2E74657874000000"
+    );
+    assert_eq!(
+        *pe_state(&inspection, "Section[1].VirtualSize"),
+        FieldState::Available
+    );
+    assert_eq!(
+        *pe_state(&inspection, "Section[1].PointerToRawData"),
+        FieldState::Unavailable
+    );
+    assert_eq!(
+        *pe_state(&inspection, "Section[2].Name"),
+        FieldState::Unavailable
+    );
+    // Section 0 is stored but its data is past the end of the file.
+    assert_eq!(
+        *pe_state(&inspection, "Section[0].PointerToRawData"),
+        FieldState::Invalid("is past the end of the file")
+    );
+    assert_eq!(inspection.entry, None);
+}
+
+#[test]
+fn pe_values_out_of_range_are_invalid_and_the_entry_still_maps() {
+    // An image range past 4 GiB makes strict parsing refuse a PE32.
+    let mut bytes = pe_fixture(32);
+    put32(&mut bytes, 0x98 + 28, 0xffff_f000, Endian::Little);
+    let inspection = inspected_pe(bytes);
+    assert!(
+        inspection.problem.contains("0xB4"),
+        "{}",
+        inspection.problem
+    );
+    assert_eq!(
+        *pe_state(&inspection, "Optional.ImageBase"),
+        FieldState::Invalid("the image range exceeds the address space")
+    );
+    assert_eq!(inspection.entry, Some(FileOffset::new(0x200)));
+    assert_eq!(
+        inspection.first_invalid().map(|(name, _)| name),
+        Some("Optional.ImageBase")
+    );
+
+    let invalid = |change: fn(&mut Vec<u8>), name: &str, reason: &'static str| {
+        let mut bytes = pe_fixture(32);
+        change(&mut bytes);
+        let inspection = inspected_pe(bytes);
+        assert_eq!(
+            *pe_state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}"
+        );
+        inspection
+    };
+    let entry = invalid(
+        |bytes| put32(bytes, 0x98 + 16, 0x5000, Endian::Little),
+        "Optional.AddressOfEntryPoint",
+        "exceeds the image",
+    );
+    assert_eq!(entry.entry, None);
+    invalid(
+        |bytes| put32(bytes, 0x98 + 60, 0x10, Endian::Little),
+        "Optional.SizeOfHeaders",
+        "does not contain the headers or exceeds the image size",
+    );
+    let short = invalid(
+        |bytes| put16(bytes, 0x94, 0x40, Endian::Little),
+        "COFF.SizeOfOptionalHeader",
+        "is smaller than the optional header",
+    );
+    assert_eq!(
+        *pe_state(&short, "Optional.SizeOfImage"),
+        FieldState::Available
+    );
+    assert_eq!(
+        *pe_state(&short, "Optional.CheckSum"),
+        FieldState::Invalid("is outside the declared optional header")
+    );
+    invalid(
+        |bytes| put16(bytes, 0x84, 0x8664, Endian::Little),
+        "Optional.Magic",
+        "disagrees with the machine",
+    );
+}
+
+#[test]
+fn a_pe_pointer_past_the_end_of_the_file_stays_an_mz_image() {
+    // Without a stored signature nothing names PE: strict parsing reads the
+    // MZ header, and there is no tolerant reading.
+    let mut bytes = pe_fixture(32);
+    put32(&mut bytes, 0x3c, 0x10_0000, Endian::Little);
+    // A valid MZ header: three pages, four paragraphs of header.
+    put16(&mut bytes, 4, 3, Endian::Little);
+    put16(&mut bytes, 8, 4, Endian::Little);
+    let mut document = Document::new(MemorySource::new(bytes));
+    let image = inspect(&mut document, None).unwrap().unwrap();
+    assert_eq!(image.format, BinaryFormat::Mz);
+    assert!(
+        image
+            .notes
+            .iter()
+            .any(|note| note.contains("Invalid newer-header pointer")),
+        "{:?}",
+        image.notes
+    );
+    assert_eq!(inspect_header(&mut document, "none").unwrap(), None);
+}

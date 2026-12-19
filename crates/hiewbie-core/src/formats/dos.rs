@@ -157,7 +157,7 @@ pub struct DosStub {
 }
 
 impl DosStub {
-    fn new(bytes: &[u8; 28], start: FileOffset, newer_header: FileOffset) -> Self {
+    pub(super) fn new(bytes: &[u8; 28], start: FileOffset, newer_header: FileOffset) -> Self {
         Self {
             words: std::array::from_fn(|index| u16_at(bytes, index * 2, Endian::Little)),
             start,

@@ -100,6 +100,21 @@ impl InspectedField {
     }
 }
 
+/// The fields of a COFF section header, which PE and TE share: name, offset
+/// in the header and length.
+pub(super) const SECTION_FIELDS: [(&str, u64, usize); 10] = [
+    ("Name", 0, 8),
+    ("VirtualSize", 8, 4),
+    ("VirtualAddress", 12, 4),
+    ("SizeOfRawData", 16, 4),
+    ("PointerToRawData", 20, 4),
+    ("PointerToRelocations", 24, 4),
+    ("PointerToLinenumbers", 28, 4),
+    ("NumberOfRelocations", 32, 2),
+    ("NumberOfLinenumbers", 34, 2),
+    ("Characteristics", 36, 4),
+];
+
 /// What tolerant inspection read from a recognized header that strict
 /// parsing refused.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -124,6 +139,41 @@ impl HeaderInspection {
 
     pub(super) fn field_mut(&mut self, name: &str) -> Option<&mut InspectedField> {
         self.fields.iter_mut().find(|field| field.name == name)
+    }
+
+    /// Add the little-endian fields of `layout`, named `prefix` + label, from
+    /// `bytes`, which start at file offset `at`. A `Name` keeps file order.
+    pub(super) fn add(
+        &mut self,
+        prefix: &str,
+        at: u64,
+        bytes: &[Option<u8>],
+        layout: &[(&str, u64, usize)],
+    ) {
+        for &(label, offset, len) in layout {
+            let start = offset as usize;
+            let field = bytes
+                .get(start..start + len)
+                .map_or_else(|| vec![None; len], <[Option<u8>]>::to_vec);
+            let endian = if label == "Name" {
+                Endian::Big
+            } else {
+                Endian::Little
+            };
+            self.fields.push(InspectedField::new(
+                format!("{prefix}{label}"),
+                at + offset,
+                field,
+                endian,
+            ));
+        }
+    }
+
+    /// Mark the stored value of `name` as failing its check.
+    pub(super) fn reject(&mut self, name: &str, reason: &'static str) {
+        if let Some(field) = self.field_mut(name) {
+            field.reject(reason);
+        }
     }
 
     /// The value of a field that is stored and passes its check.

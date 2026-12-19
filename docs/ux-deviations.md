@@ -1891,14 +1891,27 @@ differences from HIEW:
   the checked image (Alt+F4 Fields, Alt+F7 Import, F9 Export) stay gray.
   ObjTbl lists every declared section header and maps none, so Enter stays.
 
+In the PE window, F2 Flags needs valid Characteristics, DllCharacteristics
+and LoaderFlags, F4 GoHdr a stored `e_lfanew`, F5 Entry an entry point in
+the stored headers or in a section whose data the file stores, and F6 ObjTbl
+a stored section header; F2 in ObjTbl needs the selected section's valid
+characteristics. F8 OldHdr opens the stored DOS header. F3 Edit and the
+directory pages (F7 Import, F9 Export, F10 Dir, F11 Tls, F12 Resour,
+Alt+F6 StrRes) need the checked image and stay gray. A PE is recognized by a
+stored `PE\0\0` at `e_lfanew`; an `e_lfanew` past the end of the file names
+no PE header, so the file stays a DOS program and its MZ window explains the
+pointer.
+
 Strict parsing still decides addresses, Decode and every edit; the tolerant
-reading only feeds F8 and offers no field to an editor. TE is done; PE,
+reading only feeds F8 and offers no field to an editor. TE and PE are done;
 ELF, Mach-O, NE, LE/LX and NetWare follow under #1037. The
-[TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs) keep
-the cells, colors, status row and gray keys at 80×25 and 100×35 for a
-truncated header, an overflowing extent and a pointer past the end; the
-[core tests](../crates/hiewbie-core/src/formats/te_tests.rs) check each
-field state and offset rule.
+[TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs) and the
+[PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs)
+keep the cells, colors, status row and gray keys at 80×25 and 100×35 for a
+truncated header, a section table past the end, a value out of range and a
+pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tests.rs)
+and the PE cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
+check each field state and offset rule.
 
 ## x86 Decode against the Intel SDM
 
