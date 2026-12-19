@@ -308,7 +308,53 @@ was taken.
 | Shell prompt after F10 | The terminal's own cursor again |
 
 The report does not cover blinking, Help over these states, or the font and
-cursor settings of the two profiles.
+cursor settings of the two profiles. The
+[virtual-machine record](#help-and-blinking-in-a-macos-virtual-machine) below
+covers them.
+
+### Help and blinking in a macOS virtual machine
+
+This is virtual-machine evidence. On December 19, 2026 a release build of
+[`25577ef7`](https://github.com/stokaro/hiewbie/commit/25577ef7) for
+aarch64-apple-darwin ran in a Tart 2.42.0 virtual machine with macOS 26.6.2
+(25G83), on an Apple silicon host with macOS 27.2.1. The display was the
+virtual machine's 1920×1080 framebuffer at scale 1.
+[`scripts/caret_tour.py`](../../scripts/caret_tour.py) ran once in
+Terminal.app 2.15 (470.2) and once in iTerm2 3.7.9:
+
+- Terminal.app used its default profile, Clear Dark. The profile sets no
+  cursor keys, so its cursor is a block and does not blink.
+- iTerm2 used a profile that only adds the tour as its command and inherits
+  the rest from the default profile: Monaco 12, a block cursor, no blinking.
+
+The tour read its keys from a separate pseudo-terminal, so no key events were
+posted to either terminal, and each terminal drew hiewbie's output unchanged.
+The virtual machine captured the window eight times per state, about 0.4 s
+apart. The screenshots are not kept.
+
+| State | Terminal.app 2.15 and iTerm2 3.7.9 |
+| --- | --- |
+| Hex view | No caret; the current byte is highlighted |
+| Hex edit (F3) | A thin underline below the first digit, cell (13,1) |
+| Decode edit (Esc, Enter, F3) | A thin underline at (12,1) |
+| Search (Esc, F7) from Decode | A thin underline at the start of the Hex field, (13,13) |
+| Goto (Esc, F5) | A thin underline at (1,1) |
+| Help (F1) over Hex edit, Decode edit or Search | No caret |
+| Help (F1) over Goto | Help opens, as [H01-03](../ux-deviations.md#h01-03) approves; no caret |
+| Escape from Help | The underline returns to the same cell |
+| Shell prompt after F10 | The profile's own block cursor |
+
+The cells are the cells of the Windows console reports. Once the window title
+named a state, all eight frames of that state were identical in both
+terminals, so neither drew a blinking caret or cursor during about three
+seconds. The underline took the profile's cursor color: orange in Clear Dark,
+black in iTerm2's default profile.
+
+This run found two defects in the tour, and both are fixed. Terminal.app
+reports the new size only after its resize animation, so the tour now waits
+up to 3 s for 80×25. When Esc and the next key were written together, the
+editor read them as Alt plus that key, so the tour now writes each key
+separately, 0.3 s apart.
 
 ## Caret in xterm under Xvfb
 
@@ -344,9 +390,10 @@ was not measured further. Only 80×25 was recorded.
 
 [`scripts/caret_tour.py`](../../scripts/caret_tour.py) drives a release build
 through the caret states in the terminal that runs it, for a terminal that
-has no automated record yet. Terminal.app and iTerm2 still need Help and
-blinking; the script also runs on a Linux desktop, which is not required. It asks the window for 80×25 and stops at any
-other size. It generates a 4,096-byte file, starts hiewbie with `--mode=hex`
+has no automated record yet. Terminal.app and iTerm2 are recorded
+[above](#help-and-blinking-in-a-macos-virtual-machine); the script also runs
+on a Linux desktop, which is not required. It asks the window for 80×25,
+waits up to 3 s for the terminal to apply it, and stops at any other size. It generates a 4,096-byte file, starts hiewbie with `--mode=hex`
 on a pseudo-terminal and copies the output unchanged, so the terminal under
 test draws the caret from hiewbie's own cursor sequences. It then sends the
 keys for 13 states: Hex view, Hex edit, Decode edit, Search and Goto, each
