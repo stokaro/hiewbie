@@ -1987,15 +1987,24 @@ pointer. The PE window appears only when the DOS header also fails its
 checks. A PE behind a valid DOS stub still opens the MZ window; it
 follows in #1037.
 
+In the ELF window, F4 PrgTbl and F6 SecTbl list every header that a stored
+table declares, with section names from a stored name table, and map none.
+F5 Entry needs the entry inside a stored `PT_LOAD` segment. F3 Edit, F7
+Librar, F8 SymTbl, F9 Export and the Alt pages need the checked image and
+stay gray, as do F3, GoLink and GoInfo in the tables. An unknown class
+reads as ELF32 and an unknown byte order as little endian; both values stay
+red.
+
 Strict parsing still decides addresses, Decode and every edit; the tolerant
-reading only feeds F8 and offers no field to an editor. TE and PE are done;
-ELF, Mach-O, NE, LE/LX and NetWare follow under #1037. The
-[TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs) and the
-[PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs)
+reading only feeds F8 and offers no field to an editor. TE, PE and ELF are
+done; MZ, Mach-O, NE, LE/LX and NetWare follow under #1037. The
+[TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs), the
+[PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs) and
+the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs)
 keep the cells, colors, status row and gray keys at 80×25 and 100×35 for a
 truncated header, a section table past the end, a value out of range and a
 pointer past the end; the [core tests](../crates/hiewbie-core/src/formats/te_tests.rs)
-and the PE cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
+and the PE and ELF cases in [`formats/tests.rs`](../crates/hiewbie-core/src/formats/tests.rs)
 check each field state and offset rule.
 
 ## x86 Decode against the Intel SDM

@@ -6,6 +6,7 @@ use super::{
 use crate::{ByteSource, MAX_READ_BYTES};
 
 pub(crate) mod dynamic;
+mod inspect;
 mod layout;
 pub(crate) mod metadata;
 mod relocations;
@@ -13,6 +14,7 @@ mod relocations;
 pub(crate) use relocations::relocation_width;
 pub(crate) mod sections;
 pub(crate) use dynamic::DynamicMetadata;
+pub(super) use inspect::inspect;
 pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
 
 const EF_ARM_BE8: u32 = 0x0080_0000;

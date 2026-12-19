@@ -13,10 +13,11 @@ use hiewbie_core::symbols::{ElfSymbolRow, MachOSymbolRow, SymbolTable};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::escaped_text;
+use super::header_cells::{Cell, INVALID, cell};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface,
     render_name_list,
@@ -174,6 +175,122 @@ fn wide_hex(value: u64) -> String {
     format!("{:08X}`{:08X}", value >> 32, value & 0xffff_ffff)
 }
 
+/// The rows of a tolerant reading's program or section table (HDR-05).
+pub(super) fn inspected_count(image: &Executable, table: &str) -> usize {
+    (0..)
+        .take_while(|index| cell(image, &format!("{table}[{index}].Type")).is_some())
+        .count()
+}
+
+/// One value of a tolerant table row: the value when its bytes are stored,
+/// and its hex digits with `??` for missing bytes.
+fn listed(image: &Executable, name: &str, width: usize) -> (Option<u64>, String) {
+    match cell(image, name) {
+        Some(Cell::Value(value) | Cell::Invalid(value)) => {
+            (Some(value), format!("{value:0width$X}"))
+        }
+        Some(missing) => (None, missing.hex(width)),
+        None => (None, "?".repeat(width)),
+    }
+}
+
+/// An address-width value of a tolerant row, split as `hi`lo` in ELF64.
+fn listed_word(image: &Executable, name: &str, wide: bool) -> String {
+    if wide {
+        let text = listed(image, name, 16).1;
+        format!("{}`{}", &text[..8], &text[8..])
+    } else {
+        listed(image, name, 8).1
+    }
+}
+
+fn listed_decimal(image: &Executable, name: &str) -> String {
+    listed(image, name, 1)
+        .0
+        .map_or_else(|| "?".to_owned(), |value| value.to_string())
+}
+
+fn inspected_program_row(image: &Executable, index: usize, wide: bool) -> String {
+    let name = |label: &str| format!("Program[{index}].{label}");
+    let kind = listed(image, &name("Type"), 4).0.map_or_else(
+        || "?".repeat(if wide { 4 } else { 8 }),
+        |kind| program_type(kind as u32, wide),
+    );
+    let flags = listed(image, &name("Flags"), 8)
+        .0
+        .map_or_else(|| "???".to_owned(), |flags| program_flags(flags as u32));
+    let word = |label: &str| listed_word(image, &name(label), wide);
+    if wide {
+        format!(
+            "{index:>5} {kind:<4} {flags} {} {} {}  ",
+            word("Offset"),
+            word("VirtAddr"),
+            word("PhysAddr"),
+        )
+    } else {
+        format!(
+            "{index:>5} {kind:<8} {} {} {} {} {} {flags} {:>5} ",
+            word("Offset"),
+            word("VirtAddr"),
+            word("PhysAddr"),
+            word("FileSize"),
+            word("MemSize"),
+            listed_decimal(image, &name("Align")),
+        )
+    }
+}
+
+/// A section name from the stored string table: `?` for a byte past the end
+/// of the file, `.` for an unprintable byte, empty when it cannot be read.
+fn inspected_name(image: &Executable, index: usize) -> String {
+    image
+        .inspection
+        .as_deref()
+        .and_then(|inspection| inspection.field(&format!("Section[{index}].Name")))
+        .map_or_else(String::new, |field| {
+            field
+                .bytes
+                .iter()
+                .map(|byte| match byte {
+                    None => '?',
+                    Some(byte) if byte.is_ascii_graphic() => char::from(*byte),
+                    Some(_) => '.',
+                })
+                .collect()
+        })
+}
+
+fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> String {
+    let name = |label: &str| format!("Section[{index}].{label}");
+    let kind = listed(image, &name("Type"), 4)
+        .0
+        .map_or_else(|| "????".to_owned(), |kind| section_type(kind as u32));
+    let flags = listed(image, &name("Flags"), 8)
+        .0
+        .map_or_else(|| "???".to_owned(), section_flags);
+    let word = |label: &str| listed_word(image, &name(label), wide);
+    let text = inspected_name(image, index);
+    if wide {
+        format!(
+            "{index:>5} {:<17} {kind:<4} {flags} {} {}  ",
+            clipped(&text, 17),
+            word("Addr"),
+            word("Offset"),
+        )
+    } else {
+        format!(
+            "{index:>5} {:<12} {kind:<4} {flags} {} {} {} {:>4} {:>4} {:>4} ",
+            clipped(&text, 12),
+            word("Addr"),
+            word("Offset"),
+            word("Size"),
+            listed_decimal(image, &name("Link")),
+            listed_decimal(image, &name("Info")),
+            listed_decimal(image, &name("Align")),
+        )
+    }
+}
+
 /// Clip a name to its column, keeping the frame intact.
 fn clipped(name: &str, width: usize) -> String {
     escaped_text(name).chars().take(width).collect()
@@ -318,11 +435,17 @@ pub(super) fn render_elf_programs(
     } else {
         "═ Num Type      Offset  VirtAddr PhysAddr FileSize MemSize  Flg  Algn"
     };
-    let rows: Vec<String> = image
-        .elf_programs()
-        .iter()
-        .map(|program| elf_program_row(program, wide))
-        .collect();
+    let rows: Vec<String> = if image.inspection.is_some() {
+        (0..inspected_count(image, "Program"))
+            .map(|index| inspected_program_row(image, index, wide))
+            .collect()
+    } else {
+        image
+            .elf_programs()
+            .iter()
+            .map(|program| elf_program_row(program, wide))
+            .collect()
+    };
     let footer = if current_elf_program(image, cursor).is_some() {
         ""
     } else {
@@ -353,11 +476,17 @@ pub(super) fn render_elf_sections(
     } else {
         "═ Num     Name     Type Flg VirtAddr  Offset    Size   Link Info Algn"
     };
-    let rows: Vec<String> = image
-        .elf_sections()
-        .iter()
-        .map(|section| elf_section_row_text(section, wide))
-        .collect();
+    let rows: Vec<String> = if image.inspection.is_some() {
+        (0..inspected_count(image, "Section"))
+            .map(|index| inspected_section_row(image, index, wide))
+            .collect()
+    } else {
+        image
+            .elf_sections()
+            .iter()
+            .map(|section| elf_section_row_text(section, wide))
+            .collect()
+    };
     let footer = if current_elf_section(image, cursor).is_some() {
         ""
     } else {
@@ -846,14 +975,6 @@ const ELF_HEADER_WIDTH: u16 = 58;
 const ELF_VALUE_COLUMN: usize = 36;
 const ELF_WIDE_VALUE_COLUMN: usize = 27;
 
-fn elf_field(image: &Executable, name: &str) -> Option<u64> {
-    image
-        .fields
-        .iter()
-        .find(|field| field.name == name)
-        .map(|field| field.value)
-}
-
 /// `e_type` names as HIEW 8.63 prints them; other values in decimal.
 fn elf_type(kind: u64) -> String {
     match kind {
@@ -888,25 +1009,37 @@ fn elf_machine(machine: u64) -> String {
     name.to_owned()
 }
 
-/// A label, its value, and the body column where the value starts.
-type ElfRow = (&'static str, String, usize);
+/// A label, its value, the body column where the value starts, and whether
+/// the value fails its check.
+type ElfRow = (&'static str, String, usize, bool);
 
 fn elf_header_rows(image: &Executable) -> Vec<ElfRow> {
     let wide = image.format == BinaryFormat::Elf64;
-    let field = |name| elf_field(image, name);
-    let shown = |name, show: fn(u64) -> String| field(name).map_or_else(String::new, show);
-    let row = |label, value| (label, value, ELF_VALUE_COLUMN);
+    // A checked image stores every field; a tolerant reading shows `??` for
+    // missing bytes and keeps a failing value in red (HDR-05).
+    let shown = |name, show: fn(u64) -> String| match cell(image, name) {
+        None => (String::new(), false),
+        Some(Cell::Value(value)) => (show(value), false),
+        Some(Cell::Invalid(value)) => (show(value), true),
+        Some(missing @ Cell::Missing(_)) => (missing.hex(0), false),
+    };
+    let row = |label, (value, invalid)| (label, value, ELF_VALUE_COLUMN, invalid);
     let decimal = |label, name| row(label, shown(name, |value| value.to_string()));
     let word = |label, name| row(label, shown(name, |value| format!("{value:08X}")));
     // The entry point and table offsets use the class's address width.
-    let address = |label, name| match field(name) {
-        Some(value) if wide => (
-            label,
-            format!("{:08X}`{:08X}", value >> 32, value & 0xFFFF_FFFF),
-            ELF_WIDE_VALUE_COLUMN,
-        ),
-        Some(value) => row(label, format!("{value:08X}")),
-        None => row(label, String::new()),
+    let address = |label, name| {
+        let (value, invalid) = shown(name, |value| format!("{value:08X}"));
+        if wide && !value.is_empty() {
+            let value = format!("{value:0>16}");
+            (
+                label,
+                format!("{}`{}", &value[..8], &value[8..]),
+                ELF_WIDE_VALUE_COLUMN,
+                invalid,
+            )
+        } else {
+            (label, value, ELF_VALUE_COLUMN, invalid)
+        }
     };
     vec![
         row(
@@ -955,8 +1088,13 @@ pub(super) fn render_elf_header(frame: &mut Frame<'_>, area: Rect, image: &Execu
         .unwrap_or(u16::MAX)
         .saturating_add(4);
     let body = dialog_surface_with_dimmed_shadow(frame, area, ELF_HEADER_WIDTH, height, "", PANEL);
-    for ((label, value, column), y) in rows.into_iter().zip(body.y..body.bottom()) {
-        let line = format!(" {label:<column$}{value}");
+    for ((label, value, column, invalid), y) in rows.into_iter().zip(body.y..body.bottom()) {
+        let value = if invalid {
+            Span::styled(value, PANEL.fg(INVALID))
+        } else {
+            Span::raw(value)
+        };
+        let line = Line::from(vec![Span::raw(format!(" {label:<column$}")), value]);
         frame.render_widget(
             Paragraph::new(line).style(PANEL),
             Rect::new(body.x, y, body.width, 1),

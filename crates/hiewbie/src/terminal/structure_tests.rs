@@ -384,6 +384,45 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         )
         .contains("2 .data    00000100 00002000 00000200 ????????")
     );
+
+    // And an ELF.
+    let mut version = elf::elf(64, false, 2);
+    elf::put32(&mut version, 20, 2, false);
+    let mut image = ui(&version);
+    key(&mut image, KeyCode::F(8));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "ELF header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("Module version                      00000002")
+    );
+    key(&mut image, KeyCode::F(4));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "ELF PrgTbl of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("0 LOAD RWX")
+    );
+    key(&mut image, KeyCode::Esc);
+    key(&mut image, KeyCode::F(6));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "ELF SecTbl of a header that fails its checks",
+            "H21",
+            1
+        )
+        .contains("1 .text")
+    );
 }
 
 #[test]
