@@ -168,8 +168,8 @@ use super::{
     escaped_text, is_control_char,
 };
 use super::{
-    legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header, pe_imports,
-    pe_resources, portable_header,
+    header_cells, legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header,
+    pe_imports, pe_resources, portable_header,
     render::{PANEL, dialog_surface, render_legacy_name_list},
     te_header,
 };
@@ -628,9 +628,6 @@ fn te_header_bindings(image: &Executable) -> [Binding<AnalysisAction>; 6] {
     };
     let checked = inspection.map(|_| UNCHECKED_HEADER);
     let table = (!te_header::has_section_table(image)).then_some("The section table is not stored");
-    let gray = |binding: Binding<AnalysisAction>, reason: Option<&'static str>| {
-        binding.disabled_if(reason.is_some(), reason.unwrap_or_default())
-    };
     [
         ANALYSIS_HELP,
         gray(
@@ -727,74 +724,146 @@ fn nes_bindings(width: u16) -> [Binding<AnalysisAction>; 10] {
 }
 
 /// HIEW 8.63 ELF header keys. Hiewbie's own pages move to Alt and the free F9.
+/// HIEW 8.63 ELF header keys. Over a tolerant reading (HDR-05) PrgTbl and
+/// SecTbl list the stored headers, Entry follows a stored `PT_LOAD`, and the
+/// pages that need the checked image stay gray.
 fn elf_header_bindings(image: &Executable, read_only: bool) -> [Binding<AnalysisAction>; 11] {
     use AnalysisAction::{Entry, Page};
     use AnalysisPage::{
         ElfLibraries, ElfPrograms, ElfSections, Exports, Fields, Imports, Regions, SymbolTable,
     };
+    let inspection = image.inspection.as_deref();
+    let checked = inspection.map(|_| UNCHECKED_HEADER);
+    // A table of a tolerant reading opens when it lists a header.
+    let table = |kind: &str, none: &'static str, unchecked: &'static str| {
+        inspection?;
+        if portable_header::inspected_count(image, kind) > 0 {
+            return None;
+        }
+        let count = header_cells::cell(image, &format!("ELF.{kind}HeaderCount"))
+            .and_then(|count| count.value());
+        Some(if count == Some(0) { none } else { unchecked })
+    };
+    let programs = table(
+        "Program",
+        "This file declares no program headers",
+        "The program header table is not stored or not valid",
+    );
+    let sections = table(
+        "Section",
+        "This file declares no section headers",
+        "The section header table is not stored or not valid",
+    );
+    let entry = inspection.and_then(|inspection| inspection.entry_problem);
+    let strict = inspection.is_none();
     [
         ANALYSIS_HELP,
-        edit_header_binding(read_only),
-        Binding::new(4, "PrgTbl", Page(ElfPrograms))
-            .documented("List the program headers")
-            .disabled_if(
-                image.elf_programs().is_empty(),
-                "This file declares no program headers",
-            ),
-        Binding::new(5, "Entry", Entry)
-            .documented("Follow the checked file-backed entry point")
-            .disabled_if(
-                image.entry.is_none(),
-                "This image declares no supported entry point",
-            ),
-        Binding::new(6, "SecTbl", Page(ElfSections))
-            .documented("List the section headers")
-            .disabled_if(
-                image.elf_sections().is_empty(),
-                "This file declares no section headers",
-            ),
-        Binding::new(7, "Librar", Page(ElfLibraries))
-            .documented("List the libraries that DT_NEEDED names"),
-        Binding::new(8, "SymTbl", Page(SymbolTable))
-            .documented("List the stored symbol table entries")
-            .disabled_if(
-                !portable_header::has_elf_symbol_table(image),
-                "This file has no symbol table section",
-            ),
-        Binding::new(9, "Export", Page(Exports))
-            .documented("Browse parsed exports and coverage notes"),
-        Binding::new(4, "Fields", Page(Fields))
-            .modified(KeyModifiers::ALT)
-            .documented("Browse header fields and their backing bytes"),
-        Binding::new(6, "Region", Page(Regions))
-            .modified(KeyModifiers::ALT)
-            .documented("Browse load regions"),
-        Binding::new(7, "Import", Page(Imports))
-            .modified(KeyModifiers::ALT)
-            .documented("Browse parsed imports and coverage notes"),
+        gray(edit_header_binding(read_only), checked),
+        gray(
+            Binding::new(4, "PrgTbl", Page(ElfPrograms))
+                .documented("List the program headers")
+                .disabled_if(
+                    strict && image.elf_programs().is_empty(),
+                    "This file declares no program headers",
+                ),
+            programs,
+        ),
+        gray(
+            Binding::new(5, "Entry", Entry)
+                .documented("Follow the checked file-backed entry point")
+                .disabled_if(
+                    strict && image.entry.is_none(),
+                    "This image declares no supported entry point",
+                ),
+            entry,
+        ),
+        gray(
+            Binding::new(6, "SecTbl", Page(ElfSections))
+                .documented("List the section headers")
+                .disabled_if(
+                    strict && image.elf_sections().is_empty(),
+                    "This file declares no section headers",
+                ),
+            sections,
+        ),
+        gray(
+            Binding::new(7, "Librar", Page(ElfLibraries))
+                .documented("List the libraries that DT_NEEDED names"),
+            checked,
+        ),
+        gray(
+            Binding::new(8, "SymTbl", Page(SymbolTable))
+                .documented("List the stored symbol table entries")
+                .disabled_if(
+                    !portable_header::has_elf_symbol_table(image),
+                    "This file has no symbol table section",
+                ),
+            checked,
+        ),
+        gray(
+            Binding::new(9, "Export", Page(Exports))
+                .documented("Browse parsed exports and coverage notes"),
+            checked,
+        ),
+        gray(
+            Binding::new(4, "Fields", Page(Fields))
+                .modified(KeyModifiers::ALT)
+                .documented("Browse header fields and their backing bytes"),
+            checked,
+        ),
+        gray(
+            Binding::new(6, "Region", Page(Regions))
+                .modified(KeyModifiers::ALT)
+                .documented("Browse load regions"),
+            checked,
+        ),
+        gray(
+            Binding::new(7, "Import", Page(Imports))
+                .modified(KeyModifiers::ALT)
+                .documented("Browse parsed imports and coverage notes"),
+            checked,
+        ),
     ]
 }
 
-fn elf_table_bindings(page: AnalysisPage, read_only: bool) -> Vec<Binding<AnalysisAction>> {
+/// The keys of the ELF tables. Over a tolerant reading (HDR-05) the tables
+/// only list the stored headers.
+fn elf_table_bindings(
+    page: AnalysisPage,
+    read_only: bool,
+    inspected: bool,
+) -> Vec<Binding<AnalysisAction>> {
+    let checked = inspected.then_some(UNCHECKED_HEADER);
     let mut bindings = vec![ANALYSIS_HELP];
     if matches!(page, AnalysisPage::ElfPrograms | AnalysisPage::ElfSections) {
-        bindings.push(
+        bindings.push(gray(
             Binding::new(3, "Edit", AnalysisAction::EditTableRow)
                 .documented("Edit the selected header's numeric fields")
                 .disabled_if(read_only, "The document is open read-only"),
-        );
+            checked,
+        ));
     }
     if page == AnalysisPage::ElfSections {
-        bindings.push(
+        bindings.push(gray(
             Binding::new(6, "GoLink", AnalysisAction::ElfSectionLink)
                 .documented("Select the section that sh_link names"),
-        );
-        bindings.push(
+            checked,
+        ));
+        bindings.push(gray(
             Binding::new(7, "GoInfo", AnalysisAction::ElfSectionInfo)
                 .documented("Select the section that sh_info names"),
-        );
+            checked,
+        ));
     }
     bindings
+}
+
+/// Gray a key for `reason`; without one the key keeps its own state.
+fn gray(binding: Binding<AnalysisAction>, reason: Option<&'static str>) -> Binding<AnalysisAction> {
+    match reason {
+        Some(reason) => binding.disabled_if(true, reason),
+        None => binding,
+    }
 }
 
 /// HIEW 8.63 Mach-O header keys. Hiewbie's own pages move to Alt and the free F9.
@@ -940,11 +1009,6 @@ fn pe_summary_bindings(image: &Executable, read_only: bool) -> [Binding<Analysis
     use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
     let inspection = image.inspection.as_deref();
     let checked = inspection.map(|_| UNCHECKED_HEADER);
-    // A reason grays the key; without one the key keeps its own state.
-    let gray = |binding: Binding<AnalysisAction>, reason: Option<&'static str>| match reason {
-        Some(reason) => binding.disabled_if(true, reason),
-        None => binding,
-    };
     let [flags, edit] = pe_edit::summary_bindings(read_only);
     let flags = gray(
         flags,
@@ -1831,9 +1895,11 @@ impl<S: ByteSource> Ui<S> {
                 .editor
                 .raw_dos_header()
                 .or_else(|| self.editor.header_inspection()),
-            AnalysisPage::Regions | AnalysisPage::TeSectionFlags | AnalysisPage::DosStubHeader => {
-                self.editor.header_inspection()
-            }
+            AnalysisPage::Regions
+            | AnalysisPage::TeSectionFlags
+            | AnalysisPage::DosStubHeader
+            | AnalysisPage::ElfPrograms
+            | AnalysisPage::ElfSections => self.editor.header_inspection(),
             _ => None,
         })
     }
@@ -2013,6 +2079,12 @@ impl<S: ByteSource> Ui<S> {
                 .map_or(0, |table| table.elf_rows().len() + table.macho_rows().len());
         }
         self.page_image(page).map_or(0, |executable| match page {
+            AnalysisPage::ElfPrograms if executable.inspection.is_some() => {
+                portable_header::inspected_count(executable, "Program")
+            }
+            AnalysisPage::ElfSections if executable.inspection.is_some() => {
+                portable_header::inspected_count(executable, "Section")
+            }
             AnalysisPage::ElfPrograms => executable.elf_programs().len(),
             AnalysisPage::ElfSections => executable.elf_sections().len(),
             AnalysisPage::MachOSections | AnalysisPage::MachOSectionFlags => {
@@ -2305,7 +2377,7 @@ impl<S: ByteSource> Ui<S> {
             return Some(if portable_header::is_elf(image) {
                 if page.is_portable_table() {
                     use_bindings(
-                        &elf_table_bindings(page, read_only),
+                        &elf_table_bindings(page, read_only, image.inspection.is_some()),
                         Bar::TwelveSlots,
                         topic,
                     )
@@ -3259,6 +3331,11 @@ impl<S: ByteSource> Ui<S> {
             .is_some_and(linear_header::is_linear);
         // HIEW 8.63 returns from an ELF, Mach-O, or TE table to the header.
         let is_portable = is_te
+            || (inspected
+                && self
+                    .editor
+                    .header_inspection()
+                    .is_some_and(portable_header::is_elf))
             || self.editor.executable().is_some_and(|image| {
                 matches!(
                     image.format,
@@ -4314,6 +4391,41 @@ impl<S: ByteSource> Ui<S> {
             if let Some(inspection) = &image.inspection
                 && !(self.show_hex_message && !self.message.is_empty())
             {
+                render_inspection_problem(frame, area, inspection);
+            }
+            return;
+        }
+        // A tolerant ELF reading (HDR-05) opens the header and its two
+        // tables, with the parser's message on the status row.
+        if matches!(
+            dialog.page,
+            AnalysisPage::Overview | AnalysisPage::ElfPrograms | AnalysisPage::ElfSections
+        ) && self.editor.executable().is_none()
+            && let Some(image) = self
+                .page_image(dialog.page)
+                .filter(|image| portable_header::is_elf(image))
+            && let Some(inspection) = &image.inspection
+        {
+            let cursor = self.editor.cursor();
+            portable_header::render_elf_header(frame, area, image);
+            match dialog.page {
+                AnalysisPage::ElfPrograms => portable_header::render_elf_programs(
+                    frame,
+                    area,
+                    image,
+                    dialog.selected,
+                    cursor,
+                ),
+                AnalysisPage::ElfSections => portable_header::render_elf_sections(
+                    frame,
+                    area,
+                    image,
+                    dialog.selected,
+                    cursor,
+                ),
+                _ => {}
+            }
+            if !(self.show_hex_message && !self.message.is_empty()) {
                 render_inspection_problem(frame, area, inspection);
             }
             return;

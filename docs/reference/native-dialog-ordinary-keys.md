@@ -181,6 +181,9 @@ working directory. Each dialog's regressions cover its Enter action.
 | TE ObjTbl of a header that fails its checks | changes the panel | no effect |
 | PE header that fails its checks | closes | no effect |
 | PE ObjTbl of a header that fails its checks | changes the panel | no effect |
+| ELF header that fails its checks | closes | no effect |
+| ELF PrgTbl of a header that fails its checks | returns to ELF header that fails its checks | no effect |
+| ELF SecTbl of a header that fails its checks | returns to ELF header that fails its checks | no effect |
 | Document Help | closes | no effect |
 | Function-key menu on Plain | returns to Document Help | no effect |
 | Function-key menu on Shift | returns to Document Help | no effect |
