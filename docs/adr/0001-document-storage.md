@@ -663,16 +663,22 @@ of the code before #908 with the same option failed at the first two cases
 tried: the checkpoint reported a changed source, and recovery after the
 reopen boundary could not find the stage.
 
-Not yet measured: loss of a volatile device write cache (a host crash or
-real power loss), other Linux filesystems and mount options, UFS without
-soft updates or their journal, ZFS with its default 5 second interval, ARM64
-FreeBSD guests, and a filesystem that refuses the exchange by itself. APFS
-and NTFS were not measured because no guest operating system was available.
-The prepared Windows Hyper-V guest stopped at the Windows Setup license
-screen, and its license and accounts are for the project owner to set up.
-APFS needs a macOS guest with a restore image and Setup Assistant. See
-[#901](https://github.com/stokaro/hiewbie/issues/901). Exports, Strings Store,
-and annotation files are published without a directory sync.
+Not measured: loss of a volatile device write cache (a host crash or real
+power loss), other Linux filesystems and mount options, UFS without soft
+updates or their journal, ZFS with its default 5 second interval, ARM64
+FreeBSD guests, a filesystem that refuses the exchange by itself, and power
+cuts on APFS and NTFS, for which no guest operating system was available.
+
+#### Accepted limit
+
+On 2026-12-19 the owner accepted the cases above as a documented limit of
+EDIT-017 and TEST-013 instead of a condition for them
+([#901](https://github.com/stokaro/hiewbie/issues/901)). The restart table
+covers ext4, XFS, Btrfs, UFS and ZFS guests that lose power under QEMU, and
+the process interruptions and injected faults cover every host. No claim is
+made for the unmeasured cases: a save interrupted by power loss there may
+leave the states that the table does not list. Exports, Strings Store, and
+annotation files are published without a directory sync.
 
 [Fault tests](../../crates/hiewbie/src/file/save_faults.rs) exercise the native
 save path with real staged files and injected I/O failures:
