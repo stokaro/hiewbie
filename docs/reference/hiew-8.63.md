@@ -2015,11 +2015,11 @@ from `00000000: Signature` to `0000003C: NewExe offset` with the footer
 where the fields past the end read as zero. Enter in the list changes
 nothing, and Escape returns to the window.
 
-Hiewbie draws the same window and footer captions. It grays a jump whose
-target lies past the end of the file, as the owner decided for
-[FK-19](../ux-deviations.md#fk-19). F3 Edit is gray until the DOS header field
-list of [#958](https://github.com/stokaro/hiewbie/issues/958) serves this
-window. The
+Hiewbie draws the same window, footer captions and field list. It grays a
+jump whose target lies past the end of the file, as the owner decided for
+[FK-19](../ux-deviations.md#fk-19). Its field list is the OldHdr list of
+[H21-20](../ux-deviations.md#h21-20) at offset 0: F9 stages the words, and a
+field past the end of the file cannot be edited. The
 [measurements](../evidence/hiew-8.63-windows-raw-mz-window.json) record the
 cells and keys.
 

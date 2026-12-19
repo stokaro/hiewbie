@@ -1546,7 +1546,10 @@
       "regression": [
         "crates/hiewbie/src/terminal/structure_tests.rs::fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35",
         "crates/hiewbie/src/terminal/structure_tests.rs::fk_19_raw_mz_keys_jump_inside_the_file_and_keep_the_window_past_it",
-        "crates/hiewbie/src/terminal/structure_tests.rs::fk_19_raw_mz_edit_waits_for_the_dos_field_list",
+        "crates/hiewbie/src/terminal/pe_edit_tests.rs::fk_19_raw_mz_edit_opens_hiews_dos_list_at_80x25_and_100x35",
+        "crates/hiewbie/src/terminal/pe_edit_tests.rs::fk_19_raw_mz_list_stages_a_word_without_making_an_executable",
+        "crates/hiewbie/src/terminal/pe_edit_tests.rs::fk_19_raw_mz_list_reads_short_files_as_zero_and_never_extends_them",
+        "crates/hiewbie/src/terminal/pe_edit_tests.rs::fk_19_raw_mz_edit_is_unavailable_read_only",
         "crates/hiewbie/src/terminal/structure_tests.rs::fk_19_raw_mz_reads_short_files_as_hiew_and_explains_help",
         "crates/hiewbie-core/src/formats/dos_tests.rs::raw_dos_header_reads_any_first_bytes_as_hiews_mz_window",
         "crates/hiewbie-core/src/formats/dos_tests.rs::raw_dos_header_reads_missing_bytes_as_zero",

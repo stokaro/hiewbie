@@ -425,7 +425,7 @@ that it needs a mapped NE image.
 
 ### FK-19
 
-**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW except for F3 Edit, which follows with [#958](https://github.com/stokaro/hiewbie/issues/958) ([`fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/structure_tests.rs), [#959](https://github.com/stokaro/hiewbie/issues/959)). On a file with no executable header, press F8 in any view. HIEW
+**Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/structure_tests.rs), [`fk_19_raw_mz_edit_opens_hiews_dos_list_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/pe_edit_tests.rs), [#959](https://github.com/stokaro/hiewbie/issues/959)). On a file with no executable header, press F8 in any view. HIEW
 opens its header window at 5,18 44×16 with GoOvr, Edit, Image, Entry, NewExe,
 NewHdr and GoHdr. Hiewbie opened a full-screen Executable headers window
 (2,2 76×21) whose footer was a line of key hints instead of function slots.
@@ -435,13 +435,14 @@ signature, and bytes past the end of a shorter file as zero. It draws NewExe
 and NewHdr gray, also when 3Ch points into the file, and F3 Edit opens its
 15-row field list from `00000000: Signature` to `0000003C: NewExe offset`
 ([measurements](evidence/hiew-8.63-windows-raw-mz-window.json)). Hiewbie
-draws the same window and footer. As the owner decided on
+draws the same window, footer and field list. As the owner decided on
 2026-12-18, GoOvr, Image and Entry are gray with a message when the target
 lies past the end of the file, as in [H21-18](#h21-18); HIEW moves to the
-end of the file instead. Hiewbie's F3 Edit stays gray until the DOS header
-field list of [#958](https://github.com/stokaro/hiewbie/issues/958) can serve
-this window. HIEW's list shows the fields past the end of a short file as
-zero. The Executable
+end of the file instead. F3 opens the DOS header list of
+[H21-20](#h21-20) at offset 0, and F9 there stages the words as H21-20
+records. Both programs show the fields past the end of a short file as zero;
+hiewbie refuses to edit them, so an edit never extends the file. HIEW's
+response to such an edit was not captured. The Executable
 headers window remains for recognized formats only: on a file without one,
 F8 no longer leads to its empty regions, imports, exports, symbols,
 structures, slices and file ranges pages.

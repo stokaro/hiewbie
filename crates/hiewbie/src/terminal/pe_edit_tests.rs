@@ -1996,3 +1996,181 @@ fn dos_list_is_unavailable_read_only() {
     assert!(!screen(&mut ui, 80, 25).contains("00000000: Signature"));
     assert_eq!(analysis_page(&ui), Some(AnalysisPage::DosStubHeader));
 }
+
+/// The 1504-byte text file of the HIEW 8.63 function-key sweep.
+fn sweep_text() -> Vec<u8> {
+    (0..32)
+        .flat_map(|line| {
+            format!("Line {line:02} abcdefghijklmnopqrstuvwxyz 0123456789\r\n").into_bytes()
+        })
+        .collect()
+}
+
+/// F3 in the MZ window that F8 opens on a file without an executable header.
+fn raw_dos_list(bytes: &[u8]) -> Ui<MemorySource> {
+    let mut ui = ui(bytes);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(3)]);
+    ui
+}
+
+/// Whether the DOS list is drawn over the MZ window.
+fn raw_list_open(ui: &mut Ui<MemorySource>) -> bool {
+    analysis_page(ui) == Some(AnalysisPage::Overview)
+        && screen(ui, 80, 25).contains("00000000: Signature")
+}
+
+#[test]
+fn fk_19_raw_mz_edit_opens_hiews_dos_list_at_80x25_and_100x35() {
+    // HIEW 8.63 on the sweep's text file: F8, then F3 in the MZ window.
+    let text = sweep_text();
+    let mut ui = raw_dos_list(&text);
+    assert!(raw_list_open(&mut ui));
+    let rows = [
+        "║ 00000000: Signature                            694C/26956            ║",
+        "║ 00000002: Bytes on last page                   656E/25966            ║",
+        "║ 00000004: Pages in file                        3020/12320            ║",
+        "║ 00000006: Relocations count                    2030/8240             ║",
+        "║ 00000008: Paragraphs in header                 6261/25185            ║",
+        "║ 0000000A: Minimum memory                       6463/25699            ║",
+        "║ 0000000C: Maximum memory                       6665/26213            ║",
+        "║ 0000000E: SS                                   6867/26727            ║",
+        "║ 00000010: SP                                   6A69/27241            ║",
+        "║ 00000012: Checksum                             6C6B/27755            ║",
+        "║ 00000014: IP                                   6E6D/28269            ║",
+        "║ 00000016: CS                                   706F/28783            ║",
+        "║ 00000018: Relocations table address            7271/29297            ║",
+        "║ 0000001A: Overlay number                       7473/29811            ║",
+        "║ 0000003C: NewExe offset                        69686766/1768449894   ║",
+    ];
+    for (width, height, x, top) in [(80, 25, 4, 4), (100, 35, 14, 9)] {
+        let cells = screen_cells(&mut ui, width, height);
+        assert_eq!(cells_text(&cells, x + 71, top - 1, 3), "[x]");
+        assert_eq!(cells_attributes(&cells, x + 71, top - 1, 3), [0x58; 3]);
+        assert_eq!(
+            cells_text(&cells, x, top, 72),
+            format!("╔{}╗", "═".repeat(70)),
+            "{width}x{height}"
+        );
+        for (row, text) in rows.iter().enumerate() {
+            let y = top + 1 + row as u16;
+            assert_eq!(cells_text(&cells, x, y, 72), *text, "{width}x{height}");
+            let attribute = if row == 0 { 0x0f } else { 0x5f };
+            assert_eq!(cells_attributes(&cells, x + 2, y, 68), [attribute; 68]);
+        }
+        assert_eq!(
+            cells_text(&cells, x, top + 16, 72),
+            format!("╚{}╝", "═".repeat(70))
+        );
+        assert!(cells_text(&cells, 0, 0, width).contains("FWO"));
+    }
+    let on = true;
+    let off = false;
+    assert_eq!(
+        footer(&mut ui, 80, 25),
+        slots(&[
+            ("Help", on),
+            ("", off),
+            ("Edit", on),
+            ("Undo", on),
+            ("Gl", on),
+            ("", off),
+            ("", off),
+            ("", off),
+            ("Update", on),
+            ("", off),
+        ])
+    );
+    // Enter changes nothing, as in HIEW; Escape returns to the MZ window.
+    key(&mut ui, KeyCode::Enter);
+    assert!(raw_list_open(&mut ui));
+    key(&mut ui, KeyCode::Esc);
+    assert!(!raw_list_open(&mut ui));
+    let window = screen(&mut ui, 80, 25);
+    assert!(window.contains(" at 00000000 "), "{window}");
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+    assert!(!ui.editor.is_editing());
+    assert_unchanged(&mut ui, &text);
+}
+
+#[test]
+fn fk_19_raw_mz_list_stages_a_word_without_making_an_executable() {
+    let text = sweep_text();
+    let mut ui = raw_dos_list(&text);
+    down(&mut ui, 1);
+    type_text(&mut ui, "0200");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), text);
+    assert!(
+        cells_text(&screen_cells(&mut ui, 80, 25), 4, 6, 72).contains("0200/512"),
+        "the working copy shows the new word"
+    );
+    key(&mut ui, KeyCode::F(9));
+    assert!(ui.dialog.is_none());
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.message, "DOS header staged | F9 saves | Esc discards");
+    let mut expected = text.clone();
+    expected[2..4].copy_from_slice(&0x200_u16.to_le_bytes());
+    assert_eq!(bytes(&mut ui), expected);
+    // Hex, Decode and addressing stay raw.
+    assert!(ui.editor.executable().is_none());
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), text);
+}
+
+#[test]
+fn fk_19_raw_mz_list_reads_short_files_as_zero_and_never_extends_them() {
+    // HIEW 8.63 keeps all 15 rows on a 1-byte file and shows the rest as zero.
+    let mut ui = raw_dos_list(b"L");
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(
+        cells_text(&cells, 4, 5, 72),
+        "║ 00000000: Signature                            004C/76               ║"
+    );
+    assert_eq!(
+        cells_text(&cells, 4, 19, 72),
+        "║ 0000003C: NewExe offset                        00000000/0            ║"
+    );
+    // Hiewbie refuses to edit a word that the file does not store.
+    for keys in [&[KeyCode::F(3)][..], &[KeyCode::Char('1')]] {
+        press(&mut ui, keys);
+        assert_eq!(ui.message, "The field lies past the end of the file");
+        assert!(raw_list_open(&mut ui));
+    }
+    down(&mut ui, 1);
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(
+        ui.message,
+        "The DOS size words lie past the end of the file"
+    );
+    key(&mut ui, KeyCode::F(9));
+    assert_unchanged(&mut ui, b"L");
+
+    // On the first 16 bytes SS is stored and SP is not.
+    let text = sweep_text();
+    let mut ui = raw_dos_list(&text[..16]);
+    down(&mut ui, 7);
+    type_text(&mut ui, "1");
+    key(&mut ui, KeyCode::Enter);
+    assert!(cells_text(&screen_cells(&mut ui, 80, 25), 4, 12, 72).contains("0001/1"));
+    down(&mut ui, 1);
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.message, "The field lies past the end of the file");
+    assert!(cells_text(&screen_cells(&mut ui, 80, 25), 4, 13, 72).contains("0000/0"));
+    key(&mut ui, KeyCode::F(9));
+    let mut expected = text[..16].to_vec();
+    expected[14..16].copy_from_slice(&[1, 0]);
+    assert_eq!(bytes(&mut ui), expected);
+}
+
+#[test]
+fn fk_19_raw_mz_edit_is_unavailable_read_only() {
+    let mut ui = read_only(&sweep_text());
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(footer(&mut ui, 80, 25)[2], ("Edit".to_owned(), false));
+    key(&mut ui, KeyCode::F(3));
+    assert!(!raw_list_open(&mut ui));
+    assert!(!screen(&mut ui, 80, 25).contains("00000000: Signature"));
+}

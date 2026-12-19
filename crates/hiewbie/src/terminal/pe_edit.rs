@@ -291,6 +291,9 @@ enum ListOutcome {
     Checksum,
     /// Edit on a DOS size row calculates both size words.
     Sizes,
+    /// The selected field lies past the end of a short file, which the DOS
+    /// list shows as zero but never extends.
+    PastEnd,
 }
 
 impl FieldList {
@@ -353,10 +356,15 @@ impl FieldList {
         self.top = self.top.min(self.fields.len().saturating_sub(visible));
     }
 
-    fn open_editor(&mut self, alternative: bool) {
+    /// Open the value editor of the selected row. A row past the end of the
+    /// file opens nothing.
+    fn open_editor(&mut self, alternative: bool) -> bool {
         let Some(field) = self.selected_field() else {
-            return;
+            return true;
         };
+        if !self.values.is_stored(field) {
+            return false;
+        }
         self.editor = Some(match field.kind {
             PeFieldKind::Name if alternative => {
                 // HIEW 8.63 edits the first name byte as a number.
@@ -384,6 +392,7 @@ impl FieldList {
                 Editor::Name { field, input }
             }
         });
+        true
     }
 
     fn key(&mut self, key: KeyEvent, screen: Rect) -> ListOutcome {
@@ -409,8 +418,16 @@ impl FieldList {
             {
                 return ListOutcome::Sizes;
             }
-            (Some(AnalysisAction::PeEdit(Action::Edit)), ..) => self.open_editor(false),
-            (_, KeyCode::F(3), KeyModifiers::ALT) => self.open_editor(true),
+            (Some(AnalysisAction::PeEdit(Action::Edit)), ..) => {
+                if !self.open_editor(false) {
+                    return ListOutcome::PastEnd;
+                }
+            }
+            (_, KeyCode::F(3), KeyModifiers::ALT) => {
+                if !self.open_editor(true) {
+                    return ListOutcome::PastEnd;
+                }
+            }
             (Some(AnalysisAction::PeEdit(Action::Undo)), ..) => {
                 if let Some(field) = self.selected_field() {
                     self.values.restore(field);
@@ -441,7 +458,9 @@ impl FieldList {
                 let name = self
                     .selected_field()
                     .is_some_and(|field| field.kind == PeFieldKind::Name);
-                self.open_editor(!name);
+                if !self.open_editor(!name) {
+                    return ListOutcome::PastEnd;
+                }
                 match &mut self.editor {
                     Some(Editor::Value { input, .. }) => {
                         input.reset(Vec::new(), 0);
@@ -1385,15 +1404,23 @@ impl AnalysisDialog {
 impl<S: ByteSource> Ui<S> {
     /// Run a summary or ObjTbl function of a PE image.
     pub(super) fn run_pe_action(&mut self, dialog: &mut AnalysisDialog, action: Action) {
-        if dialog.page == AnalysisPage::DosStubHeader {
+        // HIEW's MZ window on a file without an executable header reads its
+        // DOS header list from offset 0 (UX register FK-19).
+        let raw = dialog.page == AnalysisPage::Overview
+            && self.editor.executable().is_none()
+            && self.editor.raw_dos_header().is_some();
+        if dialog.page == AnalysisPage::DosStubHeader || raw {
             if action != Action::Edit {
                 return;
             }
-            let start = self
-                .editor
-                .executable()
-                .and_then(|image| image.dos_stub)
-                .map(|stub| stub.start);
+            let start = if raw {
+                Some(FileOffset::new(0))
+            } else {
+                self.editor
+                    .executable()
+                    .and_then(|image| image.dos_stub)
+                    .map(|stub| stub.start)
+            };
             let Some(start) = start else {
                 return;
             };
@@ -1573,6 +1600,10 @@ impl<S: ByteSource> Ui<S> {
                         }
                         Flow::Keep
                     }
+                    ListOutcome::PastEnd => {
+                        self.notice("The field lies past the end of the file");
+                        Flow::Keep
+                    }
                 }
             }
             Some(PeEdit::Sections(_)) => self.section_key(dialog, key),
@@ -1642,9 +1673,10 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     match list.key(key, screen) {
                         // Section records hold no checksum or DOS size row.
-                        ListOutcome::Stay | ListOutcome::Checksum | ListOutcome::Sizes => {
-                            Some(SectionDialog::Record(index, list))
-                        }
+                        ListOutcome::Stay
+                        | ListOutcome::Checksum
+                        | ListOutcome::Sizes
+                        | ListOutcome::PastEnd => Some(SectionDialog::Record(index, list)),
                         ListOutcome::Cancel => None,
                         ListOutcome::Update => {
                             match edit.table.store_record(index, &list.values) {

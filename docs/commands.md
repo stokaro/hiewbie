@@ -2442,10 +2442,11 @@ overlay length and entry offset are computed in 32 bits as in the PE stub
 panel. F2 GoOvr, F4 Image and F5 Entry jump to their targets and close the
 window; when a target lies past the end of the file, the key is gray and
 explains why. F6 NewExe and F8 NewHdr are gray, as in HIEW. F10 GoHdr goes to
-offset 0. F3 Edit is gray for now: HIEW opens its 15-row MZ field list
-there, and hiewbie will reuse the DOS header field list of
-[#958](https://github.com/stokaro/hiewbie/issues/958) for it. Change the
-bytes in Hex meanwhile. Other keys do nothing. Hex, Decode and addressing stay raw, so
+offset 0. F3 Edit opens HIEW's 15-row DOS header list over the same bytes,
+as F3 in OldHdr does, and F9 there stages the words as one edit
+([H21-20](ux-deviations.md#h21-20)). Fields past the end of a short file
+read as zero; editing one says that it lies past the end, so an edit never
+extends the file. Escape returns to the window. Other keys do nothing. Hex, Decode and addressing stay raw, so
 the pages for regions, imports, symbols and structures keep reporting that the
 file has no executable metadata. A plugin format view that claims the file
 still opens instead.
