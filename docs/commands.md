@@ -2275,6 +2275,12 @@ point inside a stored `PT_LOAD` segment. F3 Edit, F7 Librar, F8 SymTbl, F9
 Export and the Alt pages need the checked image and stay gray, as do F3,
 GoLink and GoInfo in the tables.
 
+An MZ file whose DOS header fails its checks opens HIEW's MZ window over the
+stored words, with `??` for missing bytes, failing words in red and the
+parser's message on the status row. GoOvr, Image and Entry are gray when a
+word that locates their target is missing or fails its check. F3 Edit opens
+the DOS header list when the file stores the whole 28-byte header.
+
 ELF and Mach-O headers use the HIEW 8.63 keys. F3 Edit opens the header list
 described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
 the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table

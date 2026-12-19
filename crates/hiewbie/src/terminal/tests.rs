@@ -39,6 +39,8 @@ mod header_table;
 mod logical_sections;
 #[path = "macho_header_tests.rs"]
 mod macho_header;
+#[path = "mz_inspection_tests.rs"]
+mod mz_inspection;
 #[path = "names_list_tests.rs"]
 mod names_list;
 #[path = "pe_edit_tests.rs"]
@@ -10911,8 +10913,10 @@ fn raw_base_endian_and_malformed_headers_remain_explicit() {
     malformed[..2].copy_from_slice(b"MZ");
     let mut ui = ui(&malformed);
     key(&mut ui, KeyCode::F(8));
+    // HIEW's MZ window over the stored words, with the parser's message
+    // (HDR-05).
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("raw bytes; executable metadata is unavailable"));
+    assert!(output.contains("Pages in file                       0000"));
     assert!(output.contains("DOS page count must be nonzero"));
     key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('a'));
