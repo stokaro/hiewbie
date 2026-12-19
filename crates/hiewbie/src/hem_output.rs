@@ -681,6 +681,19 @@ pub(super) fn run(
     let stamp = hem_run::FileStamp::read(file);
     let mut session = Session::start(&helper, &request.module, &request.peers, policy)?;
     let module = session.module.clone();
+    if session.peer_only {
+        let mut reason = format!(
+            "{}: {}; name it with --hem-peer for a module that calls it",
+            module.short_name,
+            hiewbie_hem::wire::PEER_ONLY
+        );
+        for note in std::mem::take(&mut session.load_notes) {
+            reason.push_str(". ");
+            reason.push_str(&note);
+        }
+        let _ = session.unload();
+        return Err(reason);
+    }
     let flags = hem_run::state_flags(editor);
     if let Some(reason) = hem_run::inactive_reason(module.flags, flags) {
         let _ = session.unload();
@@ -775,6 +788,7 @@ pub(super) fn run(
                 offset,
                 mode,
                 hooks,
+                ..
             }) => {
                 break Some(Returned {
                     result,

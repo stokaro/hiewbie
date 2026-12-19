@@ -25,8 +25,18 @@ fn dll(tail: &[u8]) -> Vec<u8> {
     bytes[0x54..0x56].copy_from_slice(&0xE0u16.to_le_bytes());
     bytes[0x56..0x58].copy_from_slice(&0x2102u16.to_le_bytes());
     bytes[0x58..0x5A].copy_from_slice(&0x010Bu16.to_le_bytes());
+    // ImageBase, which F6 Info reads as the preferred base.
+    bytes[0x74..0x78].copy_from_slice(&0x1000_0000u32.to_le_bytes());
     bytes.extend_from_slice(tail);
     bytes
+}
+
+/// The SHA-256 of `bytes` as the grants and the registration cache name it.
+fn sha256(bytes: &[u8]) -> String {
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// A Ui whose module folder holds `modules` and whose grants live in the
@@ -134,27 +144,142 @@ fn info_box<S: ByteSource>(ui: &mut Ui<S>, width: u16, height: u16) -> (String, 
     (title, body)
 }
 
-/// F6 Info shows the registration of a module that loaded in this session
-/// in HIEW 8.63's rows, words and order, with the short name as its title.
-/// HIEW names no kind for the TE bits. A failed load names its error where
-/// the last result was. Before any load only the loader facts are known.
+/// A registration as a helper reports it.
+fn registration(flags: u32, short_name: &str, load_address: Option<u32>) -> wire::Module {
+    wire::Module {
+        flags,
+        sdk: (0, 53),
+        version: (2, 0),
+        short_name: short_name.into(),
+        name: format!("{short_name} module"),
+        about: ["One".into(), "Two".into(), "Three".into()],
+        unload: true,
+        hem2hem: true,
+        load_address,
+    }
+}
+
+/// F6 on a module that has not registered in this session loads it for its
+/// registration (F11-07), after the same grant as a run, through the same
+/// helper. Declining or canceling the load still shows Info, with what is
+/// known without loading: the preferred base from the PE header (F11-08) and
+/// N/A where only a load or a run can tell. A failed load names its error.
 #[test]
-fn info_shows_the_registration_of_a_module_that_loaded_in_hiews_rows() {
-    let (_directory, mut ui) =
-        with_modules(b"data", &[("a.hem", &dll(b"a")), ("b.hem", &dll(b"b"))]);
+fn info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run() {
+    let module = dll(b"info");
+    let (directory, mut ui) = with_modules(b"data", &[("one.hem", &module)]);
+    ui.hem.scan(false);
+    // The flow up to the helper does not depend on the host.
+    ui.hem.unavailable = None;
     select_first_module(&mut ui);
-    let first = ui.hem.files[0].path.clone();
-    let second = ui.hem.files[1].path.clone();
     key(&mut ui, KeyCode::F(6));
-    let (title, body) = info_box(&mut ui, 80, 25);
-    assert_eq!(title, "a.hem");
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Consent {
+            purpose: crate::terminal::hem::Purpose::Info,
+            ..
+        })
+    ));
+    let consent = screen(&mut ui, 100, 30);
+    assert!(
+        consent.contains("Load the HEM module one.hem for Info?"),
+        "{consent}"
+    );
+    assert!(
+        consent.contains("Info runs its load and registration code, not its entry point."),
+        "{consent}"
+    );
+    assert!(
+        consent.contains("F5 load once | Alt+F5 always run this file | F8 or Esc cancel"),
+        "{consent}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(hem_dialog(&mut ui).is_none());
+    let (title, body) = info_box(&mut ui, 100, 35);
+    assert_eq!(title, "one.hem");
+    for row in [
+        "Preferred base: 10000000",
+        "Last load address: N/A",
+        "Memory stat: N/A",
+        "SDK memory:  N/A",
+        "Last result: Not run in this session",
+        "Not loaded, so its registration is not shown",
+    ] {
+        assert!(body.iter().any(|line| line == row), "{row}\n{body:#?}");
+    }
     assert!(
         !body.iter().any(|row| row.starts_with("Hem Version:")),
         "{body:#?}"
     );
-    assert_eq!(body.last().unwrap(), "Last result: Not run in this session");
+    assert!(!directory.path().join("hem-grants.json").exists());
     key(&mut ui, KeyCode::Esc);
 
+    // Alt+F5 grants the file as for a run; the load ends in Info.
+    key(&mut ui, KeyCode::F(6));
+    alt(&mut ui, KeyCode::F(5));
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Starting {
+            purpose: crate::terminal::hem::Purpose::Info,
+            ..
+        })
+    ));
+    let saved = std::fs::read_to_string(directory.path().join("hem-grants.json")).unwrap();
+    assert!(saved.contains("one.hem"), "{saved}");
+    run_until_settled(&mut ui);
+    assert!(hem_dialog(&mut ui).is_none());
+    let (_, body) = info_box(&mut ui, 100, 35);
+    if std::env::var_os("HIEWBIE_HEM_HOST").is_some() {
+        // The helper refuses the header-only module. The error is the last
+        // labeled row and may continue on the rows under it.
+        let at = body
+            .iter()
+            .position(|row| row.starts_with("Load error:  "))
+            .unwrap_or_else(|| panic!("{body:#?}"));
+        assert!(
+            !body[at..].join(" ").contains("data execution prevention"),
+            "the DEP note has its own row: {body:#?}"
+        );
+    } else {
+        // Without a helper nothing loaded, and nothing failed to load.
+        assert!(
+            body.iter().any(|row| row.starts_with("Not loaded: ")),
+            "{body:#?}"
+        );
+        assert!(
+            !body.iter().any(|row| row.starts_with("Load error:")),
+            "{body:#?}"
+        );
+    }
+    assert_eq!(bytes(&mut ui), b"data");
+    key(&mut ui, KeyCode::Esc);
+
+    // A granted file loads without asking; Esc cancels the load into Info.
+    key(&mut ui, KeyCode::F(6));
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Starting { .. })
+    ));
+    key(&mut ui, KeyCode::Esc);
+    assert!(hem_dialog(&mut ui).is_none());
+    let (_, body) = info_box(&mut ui, 100, 35);
+    assert!(
+        body.iter()
+            .any(|row| row == "Loading canceled, so its registration is not shown"),
+        "{body:#?}"
+    );
+}
+
+/// Info shows a registration from this session at once, without a load,
+/// while the file is the one that registered: HIEW 8.63's rows, words and
+/// order, then the load address and the SDK memory counters (F11-08 and
+/// F11-09). A changed file loads again.
+#[test]
+fn info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics() {
+    let first_module = dll(b"a");
+    let (_directory, mut ui) = with_modules(b"data", &[("a.hem", &first_module)]);
+    select_first_module(&mut ui);
+    let first = ui.hem.files[0].path.clone();
     ui.hem.record_registration(
         &first,
         wire::Module {
@@ -166,31 +291,22 @@ fn info_shows_the_registration_of_a_module_that_loaded_in_hiews_rows() {
             about: [String::new(), "About a".into(), String::new()],
             unload: false,
             hem2hem: false,
+            load_address: Some(0x0280_0000),
         },
-    );
-    ui.hem.record_registration(
-        &second,
-        wire::Module {
-            flags: 0x0003_FFDF,
-            sdk: (0, 53),
-            version: (2, 0),
-            short_name: "B short".into(),
-            name: "B module".into(),
-            about: ["One".into(), "Two".into(), "Three".into()],
-            unload: true,
-            hem2hem: true,
-        },
+        Some(sha256(&first_module)),
+        false,
     );
     for (width, height) in [(80_u16, 25_u16), (100, 35)] {
         key(&mut ui, KeyCode::F(6));
+        assert!(hem_dialog(&mut ui).is_none(), "a cached registration");
         let (title, body) = info_box(&mut ui, width, height);
         assert_eq!(title, "A short");
         let at = body
             .iter()
             .position(|row| row.starts_with("Hem Version:"))
-            .unwrap();
+            .unwrap_or_else(|| panic!("{body:#?}"));
         assert_eq!(
-            body[at - 3..at + 4],
+            body[at - 3..at + 8],
             [
                 "",
                 "About a",
@@ -199,45 +315,204 @@ fn info_shows_the_registration_of_a_module_that_loaded_in_hiews_rows() {
                 "Mode(s):     Hex  Code  (Block Only)",
                 "Type(s):     PE PE+",
                 "Hem2HemGate: none",
+                "Preferred base: 10000000",
+                "Last load address: 02800000 (its helper has ended)",
+                "Memory stat: N/A",
+                "SDK memory:  N/A",
             ]
         );
-        assert!(body[at + 4].starts_with("a.hem · HEM · "), "{body:#?}");
+        assert!(body[at + 8].starts_with("a.hem · HEM · "), "{body:#?}");
         key(&mut ui, KeyCode::Esc);
     }
-    key(&mut ui, KeyCode::Down);
+
+    ui.hem.record_memory(
+        &first,
+        Some(wire::MemoryStats {
+            allocations: 3,
+            frees: 2,
+            reallocations: 1,
+            live_blocks: 1,
+            live_bytes: 64,
+            peak_bytes: 4160,
+        }),
+    );
     key(&mut ui, KeyCode::F(6));
-    let (title, body) = info_box(&mut ui, 80, 25);
-    assert_eq!(title, "B short");
+    let (_, body) = info_box(&mut ui, 100, 35);
     let at = body
         .iter()
-        .position(|row| row.starts_with("Hem Version:"))
+        .position(|row| row.starts_with("Memory stat:"))
         .unwrap();
     assert_eq!(
-        body[at - 3..at + 4],
+        body[at..at + 4],
         [
-            "One",
-            "Two",
-            "Three",
-            "Hem Version: 2.00   SDK Version: 0.53",
-            "Mode(s):     Text  Hex  Code",
-            "Type(s):     Disk File NE LE LX PE PE+ NLM ELF E64 MCH M64",
-            "Hem2HemGate: Present",
+            "Memory stat: balance +1, reallocs 1",
+            "SDK memory:  allocs 3, frees 2, live blocks 1 (64 bytes),",
+            "             peak 4160 bytes; HEM SDK calls only, not",
+            "             process memory",
         ]
     );
     key(&mut ui, KeyCode::Esc);
 
-    ui.hem
-        .record_load_error(&second, "the module has no entry point".into());
+    // A changed file is another module: Info loads it again.
+    std::fs::write(&first, dll(b"changed")).unwrap();
+    ui.hem.unavailable = None;
     key(&mut ui, KeyCode::F(6));
-    let (title, body) = info_box(&mut ui, 80, 25);
-    assert_eq!(title, "b.hem");
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Consent { .. })
+    ));
+}
+
+/// Type(s) names every kind the SDK defines, the TE kinds included, and
+/// each other set bit as its value (F11-11). A row too long for the box
+/// continues under its value; a box taller than the screen scrolls, and
+/// the position row says so. HIEW writes the row through the frame.
+#[test]
+fn info_wraps_type_rows_inside_the_frame_and_scrolls_a_tall_box() {
+    let peer = dll(b"b");
+    let (_directory, mut ui) = with_modules(b"data", &[("b.hem", &peer)]);
+    select_first_module(&mut ui);
+    let path = ui.hem.files[0].path.clone();
+    ui.hem.record_registration(
+        &path,
+        registration(0x0003_FFDF, "Hashes", Some(0x7535_0000)),
+        Some(sha256(&peer)),
+        false,
+    );
+    key(&mut ui, KeyCode::F(6));
+    let (title, body) = info_box(&mut ui, 100, 35);
+    assert_eq!(title, "Hashes");
+    let at = body
+        .iter()
+        .position(|row| row.starts_with("Type(s):"))
+        .unwrap();
+    assert_eq!(
+        body[at - 2..at + 3],
+        [
+            "Hem Version: 2.00   SDK Version: 0.53",
+            "Mode(s):     Text  Hex  Code",
+            "Type(s):     Disk File NE LE LX PE PE+ NLM ELF E64 MCH M64",
+            "             TE TE64",
+            "Hem2HemGate: Present",
+        ]
+    );
     assert!(
-        !body.iter().any(|row| row.starts_with("Hem Version:")),
+        !body.iter().any(|row| row.starts_with("Rows ")),
         "{body:#?}"
     );
+    key(&mut ui, KeyCode::Esc);
+
+    ui.hem.record_registration(
+        &path,
+        registration(0xC004_0021, "Odd", None),
+        Some(sha256(&peer)),
+        true,
+    );
+    // Enough rows to pass 80×25 whatever the length of the temporary path.
+    ui.hem.facts_mut(&path).dep = Some(
+        "Data execution prevention is off for this run: b.hem is not marked compatible with it"
+            .into(),
+    );
+    key(&mut ui, KeyCode::F(6));
+    let (title, body) = info_box(&mut ui, 80, 25);
+    assert_eq!(title, "Odd");
+    assert!(
+        body.iter()
+            .any(|row| row == "Mode(s):     Text  (Block Only)"),
+        "{body:#?}"
+    );
+    assert!(
+        body.iter()
+            .any(|row| row == "Type(s):     0x00000020 0x00040000 0x40000000"),
+        "{body:#?}"
+    );
+    let position = body
+        .iter()
+        .rev()
+        .find(|row| row.starts_with("Rows "))
+        .unwrap();
+    assert!(
+        position.starts_with("Rows 1-") && position.ends_with("; Up and Down scroll"),
+        "{body:#?}"
+    );
+    assert!(
+        !body.iter().any(|row| row.starts_with("Last result:")),
+        "{body:#?}"
+    );
+    key(&mut ui, KeyCode::End);
+    let (_, end) = info_box(&mut ui, 80, 25);
+    assert_eq!(end.len(), body.len(), "the box keeps its height");
+    assert!(
+        end.iter()
+            .any(|row| row == "Last result: Not run in this session"),
+        "{end:#?}"
+    );
+    assert_ne!(end[0], body[0], "{end:#?}");
+    let position = end
+        .iter()
+        .rev()
+        .find(|row| row.starts_with("Rows "))
+        .unwrap();
+    assert!(!position.starts_with("Rows 1-"), "{end:#?}");
+    key(&mut ui, KeyCode::Up);
+    let (_, up) = info_box(&mut ui, 80, 25);
+    // One row up: the lines move down by one under the same position row.
+    let (up_lines, end_lines) = (&up[..up.len() - 1], &end[..end.len() - 1]);
+    assert_eq!(up_lines[1..], end_lines[..end_lines.len() - 1], "{up:#?}");
+    key(&mut ui, KeyCode::Home);
+    let (_, home) = info_box(&mut ui, 80, 25);
+    assert_eq!(home, body);
+    key(&mut ui, KeyCode::Esc);
+    let list = screen(&mut ui, 80, 25);
+    assert!(!list.contains("Up and Down scroll"), "{list}");
+}
+
+/// A module that registered only a Hem2Hem gate is a peer, not a failure
+/// (F11-10): Info keeps its registration rows, says that it cannot run on
+/// its own and why, and keeps Load error for a load that failed. The data
+/// execution prevention note of its load has a row of its own.
+#[test]
+fn info_shows_a_peer_only_module_with_its_registration_and_no_load_error() {
+    let peer = dll(b"two");
+    let (_directory, mut ui) = with_modules(b"data", &[("Sample2.hem", &peer)]);
+    select_first_module(&mut ui);
+    let path = ui.hem.files[0].path.clone();
+    let mut module = registration(0, "Sample TWO", Some(0x1000_0000));
+    module.about = ["Sample 2".into(), String::new(), String::new()];
+    ui.hem
+        .record_registration(&path, module, Some(sha256(&peer)), true);
+    ui.hem.facts_mut(&path).dep = Some(
+        "Data execution prevention is off for this run: Sample2.hem is not marked compatible with it"
+            .into(),
+    );
+    key(&mut ui, KeyCode::F(6));
+    let (title, body) = info_box(&mut ui, 100, 35);
+    assert_eq!(title, "Sample TWO");
+    let at = body
+        .iter()
+        .position(|row| row.starts_with("Hem2HemGate:"))
+        .unwrap();
     assert_eq!(
-        body.last().unwrap(),
-        "Load error:  the module has no entry point"
+        body[at - 2..at + 10],
+        [
+            "Mode(s):",
+            "Type(s):",
+            "Hem2HemGate: Present",
+            "Direct run:  not supported: it has no entry point; other",
+            "             HEM modules call it through Hem2Hem",
+            "Preferred base: 10000000",
+            "Last load address: 10000000 (its helper has ended)",
+            "Memory stat: N/A",
+            "SDK memory:  N/A",
+            "DEP:         Data execution prevention is off for this",
+            "             run: Sample2.hem is not marked compatible",
+            "             with it",
+        ]
+    );
+    assert_eq!(body.last().unwrap(), "Last result: Not run in this session");
+    assert!(
+        !body.iter().any(|row| row.starts_with("Load error:")),
+        "{body:#?}"
     );
 }
 
@@ -431,6 +706,8 @@ fn portable_loading_is_visible_and_escape_stops_the_helper() {
     let file = ui.hem.files[0].clone();
     picker(&mut ui).hem = Some(Box::new(HemDialog::Starting {
         file,
+        purpose: crate::terminal::hem::Purpose::Run,
+        sha256: String::new(),
         started: std::time::Instant::now(),
         shown: 0,
         stage: "Starting the isolated helper".into(),
@@ -534,6 +811,156 @@ fn the_fixture_runs_from_f11_and_its_edit_is_one_undo_step() {
     assert_eq!(bytes(&mut ui), original);
     ui.editor.dispatch(Command::Redo).unwrap();
     assert_eq!(bytes(&mut ui), expected);
+}
+
+/// F6 on the fixture loads it once for Info, after the grant, through the
+/// helper that runs it (F11-07): its registration, where the helper mapped
+/// it (F11-08), and no SDK memory counters before a run. The XOR run then
+/// takes one 4096-byte host buffer and frees it, which Info keeps after the
+/// helper ends (F11-09). Windows CI runs this with the native and the
+/// portable helper.
+#[test]
+fn info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run() {
+    let Some(module) = fixture() else {
+        return;
+    };
+    let original: Vec<u8> = (0..=255).collect();
+    let (_directory, mut ui) = with_modules(&original, &[("fixture.hem", &module)]);
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::F(6));
+    assert!(matches!(
+        hem_dialog(&mut ui),
+        Some(HemDialog::Consent { .. })
+    ));
+    alt(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    assert!(hem_dialog(&mut ui).is_none());
+    let (title, body) = info_box(&mut ui, 100, 35);
+    assert_eq!(title, "hiewbie fixture");
+    for row in [
+        "Tests the hiewbie HEM helper",
+        "Hem Version: 1.00   SDK Version: 0.52",
+        "Hem2HemGate: Present",
+        "Memory stat: N/A",
+        "SDK memory:  N/A",
+        "Last result: Not run in this session",
+    ] {
+        assert!(body.iter().any(|line| line == row), "{row}\n{body:#?}");
+    }
+    let address = body
+        .iter()
+        .find(|row| row.starts_with("Last load address: "))
+        .unwrap();
+    assert!(
+        address.ends_with(" (its helper has ended)") && !address.contains("N/A"),
+        "{body:#?}"
+    );
+    assert!(
+        !body.iter().any(|row| row == "Preferred base: N/A"),
+        "{body:#?}"
+    );
+    assert!(
+        !body.iter().any(|row| row.starts_with("Direct run:")),
+        "{body:#?}"
+    );
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::Esc);
+    // The registration is kept: Info shows at once.
+    key(&mut ui, KeyCode::F(6));
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(info_box(&mut ui, 100, 35).0, "hiewbie fixture");
+    key(&mut ui, KeyCode::Esc);
+
+    ui.editor
+        .dispatch(Command::SelectFileBlock(FileRange {
+            offset: FileOffset::new(0x10),
+            len: 0x10,
+        }))
+        .unwrap();
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    type_text(&mut ui, "A55A");
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("Proposed edit"), "{text}");
+    key(&mut ui, KeyCode::F(8));
+    assert!(hem_dialog(&mut ui).is_none());
+    key(&mut ui, KeyCode::F(6));
+    assert!(hem_dialog(&mut ui).is_none());
+    let (_, body) = info_box(&mut ui, 100, 35);
+    let at = body
+        .iter()
+        .position(|row| row.starts_with("Memory stat:"))
+        .unwrap_or_else(|| panic!("{body:#?}"));
+    assert_eq!(
+        body[at..at + 4],
+        [
+            "Memory stat: balance +0, reallocs 0",
+            "SDK memory:  allocs 1, frees 1, live blocks 0 (0 bytes),",
+            "             peak 4096 bytes; HEM SDK calls only, not",
+            "             process memory",
+        ]
+    );
+    assert_eq!(body.last().unwrap(), "Last result: OK");
+    assert_eq!(bytes(&mut ui), original);
+}
+
+/// A copy of the fixture that registers only its Hem2Hem gate is a peer, as
+/// the SDK sample TWO is (F11-10): Info shows its registration and says why
+/// it cannot run on its own, with no load error. Enter loads it and runs
+/// nothing. Windows CI runs this with the native and the portable helper.
+#[test]
+fn a_hem2hem_only_fixture_registers_as_a_peer_and_runs_nothing() {
+    let Some(mut module) = fixture() else {
+        return;
+    };
+    let marker = module
+        .windows(14)
+        .position(|window| window == b"hiewbie-peer-0")
+        .expect("the fixture's peer marker");
+    module[marker + 13] = b'1';
+    let original = b"a peer leaves this document unchanged".to_vec();
+    let (_directory, mut ui) = with_modules(&original, &[("peer.hem", &module)]);
+    select_first_module(&mut ui);
+    key(&mut ui, KeyCode::F(6));
+    alt(&mut ui, KeyCode::F(5));
+    run_until_settled(&mut ui);
+    assert!(hem_dialog(&mut ui).is_none());
+    let (title, body) = info_box(&mut ui, 100, 35);
+    assert_eq!(title, "hiewbie peer");
+    let at = body
+        .iter()
+        .position(|row| row.starts_with("Hem2HemGate:"))
+        .unwrap_or_else(|| panic!("{body:#?}"));
+    assert_eq!(
+        body[at..at + 3],
+        [
+            "Hem2HemGate: Present",
+            "Direct run:  not supported: it has no entry point; other",
+            "             HEM modules call it through Hem2Hem",
+        ]
+    );
+    assert_eq!(body.last().unwrap(), "Last result: Not run in this session");
+    assert!(
+        !body.iter().any(|row| row.starts_with("Load error:")),
+        "{body:#?}"
+    );
+    key(&mut ui, KeyCode::Esc);
+
+    key(&mut ui, KeyCode::Enter);
+    run_until_settled(&mut ui);
+    assert!(hem_dialog(&mut ui).is_none());
+    assert_eq!(
+        picker(&mut ui).error.as_deref(),
+        Some(
+            "peer.hem: hiewbie peer: it serves other HEM modules through Hem2Hem and has \
+             no entry point to run on its own; the document is unchanged"
+        )
+    );
+    assert_eq!(bytes(&mut ui), original);
 }
 
 #[test]
@@ -1242,7 +1669,19 @@ fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
     assert_eq!(registration.sdk, (0, 35));
     assert_eq!(registration.flags, 0x8000_1FDE);
     assert!(!registration.hem2hem);
+    assert!(registration.load_address.is_some());
     assert_eq!(ui.hem.result(&path), Some("OK"));
+    // HIEW 8.63 shows `Memory stat: balance +0, reallocs 0` after the run.
+    let memory = ui
+        .hem
+        .facts(&path)
+        .and_then(|facts| facts.memory)
+        .expect("the SDK memory counters of the run");
+    assert_eq!(
+        (memory.balance(), memory.reallocations),
+        (0, 0),
+        "{memory:?}"
+    );
 }
 
 fn check_reviewed_edit(ui: &mut Ui<MemorySource>, original: &[u8], expected: &[u8]) {

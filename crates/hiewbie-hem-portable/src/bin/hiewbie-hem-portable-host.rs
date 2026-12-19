@@ -375,7 +375,7 @@ impl GatewayExchange for ProtocolExchange {
     }
 }
 
-fn module(registration: &Registration) -> Module {
+fn module(registration: &Registration, load_address: u32) -> Module {
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     Module {
         flags: registration.flags,
@@ -390,6 +390,7 @@ fn module(registration: &Registration) -> Module {
         ],
         unload: registration.unload != 0,
         hem2hem: registration.hem2hem != 0,
+        load_address: Some(load_address),
     }
 }
 
@@ -607,20 +608,26 @@ fn run() -> ExitCode {
         Ok(loaded) => loaded,
         Err(detail) => return load_failed(&channel, status::LOAD_DLL, detail),
     };
-    if channel
-        .borrow_mut()
-        .send(&FromHelper::Loaded(module(&loaded.registration)))
-        .is_err()
-    {
+    // A module with only a Hem2Hem gate serves other modules: the editor
+    // reads its registration and unloads it, and nothing invokes it.
+    let primary = module(&loaded.registration, loaded.load_address);
+    let announced = if loaded.peer_only() {
+        FromHelper::PeerOnly(primary)
+    } else {
+        FromHelper::Loaded(primary)
+    };
+    if channel.borrow_mut().send(&announced).is_err() {
         return ExitCode::from(PROTOCOL_FAILURE);
     }
-    for peer in &loaded.peers {
-        if channel
-            .borrow_mut()
-            .send(&FromHelper::PeerLoaded(module(peer)))
-            .is_err()
-        {
-            return ExitCode::from(PROTOCOL_FAILURE);
+    if !loaded.peer_only() {
+        for (peer, address) in loaded.peers.iter().zip(&loaded.peer_load_addresses) {
+            if channel
+                .borrow_mut()
+                .send(&FromHelper::PeerLoaded(module(peer, *address)))
+                .is_err()
+            {
+                return ExitCode::from(PROTOCOL_FAILURE);
+            }
         }
     }
 
@@ -723,6 +730,7 @@ fn run() -> ExitCode {
                             offset,
                             mode,
                             hooks,
+                            memory: loaded.memory_stats(),
                         };
                         if channel.borrow_mut().send(&returned).is_err() {
                             return ExitCode::from(PROTOCOL_FAILURE);
@@ -754,7 +762,10 @@ fn run() -> ExitCode {
                         "cannot write portable HEM qualification trace: {error}"
                     )));
                 }
-                let _ = channel.borrow_mut().send(&FromHelper::Unloaded { result });
+                let _ = channel.borrow_mut().send(&FromHelper::Unloaded {
+                    result,
+                    memory: loaded.memory_stats(),
+                });
                 return ExitCode::SUCCESS;
             }
             Some(ToHelper::Key(key)) => match execution.active(|| loaded.pass_key(key)) {

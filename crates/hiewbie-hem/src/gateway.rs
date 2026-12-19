@@ -8,7 +8,8 @@
 use crate::abi::{
     self, DUAL_INPUT_MAX, FILENAME_SIZE, HEADER, Header, Packet, Service, find, names, status,
 };
-use crate::wire::{CHUNK, Keys, MAX_LINES, MAX_LIST_TEXT, MAX_TEXT, Reply, Request};
+use crate::wire::{CHUNK, Keys, MAX_LINES, MAX_LIST_TEXT, MAX_TEXT, MemoryStats, Reply, Request};
+use std::collections::BTreeMap;
 
 const MAX_ALLOCATION: u32 = 1 << 30;
 
@@ -25,6 +26,78 @@ pub trait GuestMemory {
     fn read(&mut self, address: u32, length: usize) -> Option<Vec<u8>>;
     fn write(&mut self, address: u32, bytes: &[u8]) -> bool;
     fn read_c_string(&mut self, address: u32, maximum: usize) -> Option<Vec<u8>>;
+}
+
+/// One SDK memory call that succeeded, as the gateway saw it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MemoryEvent {
+    /// GetMemory, or ReallocMemory without a block.
+    Allocated { address: u32, bytes: u32 },
+    /// FreeMemory.
+    Released { address: u32 },
+    /// ReallocMemory on a block, which may move.
+    Reallocated { from: u32, to: u32, bytes: u32 },
+}
+
+/// Counters of the SDK memory calls of each module, by its handle, as HIEW
+/// keeps a memory statistic for each module. Only blocks that the gateway
+/// handed out count, never the memory of the process or of a guest heap.
+#[derive(Clone, Debug, Default)]
+pub struct MemoryLedgers {
+    modules: BTreeMap<i32, Ledger>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Ledger {
+    stats: MemoryStats,
+    /// The size each live block was asked for, by address.
+    live: BTreeMap<u32, u32>,
+}
+
+impl Ledger {
+    fn take(&mut self, address: u32) {
+        if let Some(bytes) = self.live.remove(&address) {
+            self.stats.live_bytes = self.stats.live_bytes.saturating_sub(u64::from(bytes));
+        }
+    }
+
+    fn put(&mut self, address: u32, bytes: u32) {
+        self.take(address);
+        self.live.insert(address, bytes);
+        self.stats.live_bytes = self.stats.live_bytes.saturating_add(u64::from(bytes));
+        self.stats.peak_bytes = self.stats.peak_bytes.max(self.stats.live_bytes);
+    }
+}
+
+impl MemoryLedgers {
+    pub fn record(&mut self, handle: i32, event: MemoryEvent) {
+        let ledger = self.modules.entry(handle).or_default();
+        match event {
+            MemoryEvent::Allocated { address, bytes } => {
+                ledger.stats.allocations = ledger.stats.allocations.saturating_add(1);
+                ledger.put(address, bytes);
+            }
+            MemoryEvent::Released { address } => {
+                ledger.stats.frees = ledger.stats.frees.saturating_add(1);
+                ledger.take(address);
+            }
+            MemoryEvent::Reallocated { from, to, bytes } => {
+                ledger.stats.reallocations = ledger.stats.reallocations.saturating_add(1);
+                ledger.take(from);
+                ledger.put(to, bytes);
+            }
+        }
+        ledger.stats.live_blocks = ledger.live.len() as u64;
+    }
+
+    /// The counters of one module; zero for a module that called nothing.
+    #[must_use]
+    pub fn stats(&self, handle: i32) -> MemoryStats {
+        self.modules
+            .get(&handle)
+            .map(|ledger| ledger.stats)
+            .unwrap_or_default()
+    }
 }
 
 /// Host operations needed to translate one checked gateway packet.
@@ -45,6 +118,9 @@ pub trait GatewayHost: GuestMemory {
     fn allocate(&mut self, bytes: u32) -> u32;
     fn release(&mut self, pointer: u32) -> i32;
     fn reallocate(&mut self, pointer: u32, bytes: u32) -> u32;
+    /// Counts a successful SDK memory call of the module with `handle`, for
+    /// the memory statistic that F6 Info shows.
+    fn record_memory(&mut self, handle: i32, event: MemoryEvent);
     fn hem2hem_gate(&mut self, short_name: &[u8]) -> (u32, i32);
     fn call_line(&mut self, callback: u32, index: i32, data: u32) -> Result<u32, i32>;
 }
@@ -62,11 +138,11 @@ pub fn serve(host: &mut impl GatewayHost, address: u32) -> i32 {
         host.note("the gateway packet header is truncated".into());
         return status::PARAMETER_INVALID;
     };
-    let (service, length) =
-        match Header::parse(&start).check_with(|handle| host.known_handle(handle)) {
-            Ok(checked) => checked,
-            Err(code) => return code,
-        };
+    let header = Header::parse(&start);
+    let (service, length) = match header.check_with(|handle| host.known_handle(handle)) {
+        Ok(checked) => checked,
+        Err(code) => return code,
+    };
     let reachable = if writes_back(service) {
         host.writable(address, length)
     } else {
@@ -80,7 +156,7 @@ pub fn serve(host: &mut impl GatewayHost, address: u32) -> i32 {
         return status::SERVICE_INVALID;
     }
     let packet = Packet::parse(service, &bytes);
-    let (result, changed) = serve_packet(host, service, packet, &mut bytes);
+    let (result, changed) = serve_packet(host, header.handle, service, packet, &mut bytes);
     if changed && !host.write(address, &bytes) {
         return status::PARAMETER_INVALID;
     }
@@ -277,6 +353,7 @@ fn write_document(host: &mut impl GatewayHost, offset: u64, buffer: u32, bytes: 
 
 fn serve_packet(
     host: &mut impl GatewayHost,
+    handle: i32,
     service: Service,
     packet: Packet,
     bytes: &mut [u8],
@@ -314,6 +391,15 @@ fn serve_packet(
             } else {
                 host.allocate(size)
             };
+            if address != 0 {
+                host.record_memory(
+                    handle,
+                    MemoryEvent::Allocated {
+                        address,
+                        bytes: size,
+                    },
+                );
+            }
             abi::write_memory_address(bytes, service, address);
             (
                 if address == 0 {
@@ -326,6 +412,9 @@ fn serve_packet(
         }
         Packet::FreeMemory { pointer } => {
             let result = host.release(pointer);
+            if result == status::OK {
+                host.record_memory(handle, MemoryEvent::Released { address: pointer });
+            }
             if result == status::PARAMETER_INVALID {
                 host.note("FreeMemory: the block did not come from GetMemory".into());
             }
@@ -340,6 +429,21 @@ fn serve_packet(
             } else {
                 host.reallocate(pointer, size)
             };
+            if address != 0 {
+                let event = if pointer == 0 {
+                    MemoryEvent::Allocated {
+                        address,
+                        bytes: size,
+                    }
+                } else {
+                    MemoryEvent::Reallocated {
+                        from: pointer,
+                        to: address,
+                        bytes: size,
+                    }
+                };
+                host.record_memory(handle, event);
+            }
             abi::write_memory_address(bytes, service, address);
             (
                 if address == 0 {
@@ -762,6 +866,9 @@ mod tests {
         requests: Vec<Request>,
         notes: Vec<String>,
         allow_services: bool,
+        ledgers: MemoryLedgers,
+        /// The address the next block gets; zero refuses it.
+        next_block: u32,
     }
 
     impl FakeHost {
@@ -772,6 +879,8 @@ mod tests {
                 requests: Vec::new(),
                 notes: Vec::new(),
                 allow_services: true,
+                ledgers: MemoryLedgers::default(),
+                next_block: 3000,
             }
         }
 
@@ -876,15 +985,28 @@ mod tests {
         }
 
         fn allocate(&mut self, _bytes: u32) -> u32 {
-            3000
+            let block = self.next_block;
+            self.next_block = self.next_block.saturating_add(16 * u32::from(block != 0));
+            block
         }
 
-        fn release(&mut self, _pointer: u32) -> i32 {
-            status::OK
+        fn release(&mut self, pointer: u32) -> i32 {
+            if pointer == 0 {
+                status::PARAMETER_INVALID
+            } else {
+                status::OK
+            }
         }
 
-        fn reallocate(&mut self, _pointer: u32, _bytes: u32) -> u32 {
-            3000
+        fn reallocate(&mut self, pointer: u32, bytes: u32) -> u32 {
+            if pointer == 0 {
+                return self.allocate(bytes);
+            }
+            self.allocate(bytes)
+        }
+
+        fn record_memory(&mut self, handle: i32, event: MemoryEvent) {
+            self.ledgers.record(handle, event);
         }
 
         fn hem2hem_gate(&mut self, _short_name: &[u8]) -> (u32, i32) {
@@ -898,6 +1020,99 @@ mod tests {
 
     fn u64_at(bytes: &[u8], offset: usize) -> u64 {
         u64::from_le_bytes(bytes[offset..offset + 8].try_into().expect("eight bytes"))
+    }
+
+    /// GetMemory, FreeMemory and ReallocMemory count for the module that
+    /// called them, as HIEW's memory statistic does; failed calls do not.
+    #[test]
+    fn memory_calls_count_for_the_calling_module() {
+        let mut host = FakeHost::new();
+        let packet = 64;
+        let call = |host: &mut FakeHost, service: Service, first: u32, second: u32| {
+            host.packet(packet, service, 1);
+            host.put_u32(packet + 12, first);
+            host.put_u32(packet + 16, second);
+            let result = serve(host, packet);
+            let address = match service {
+                Service::GetMemory => {
+                    host.memory[packet as usize + 16..packet as usize + 20].to_vec()
+                }
+                Service::ReallocMemory => {
+                    host.memory[packet as usize + 20..packet as usize + 24].to_vec()
+                }
+                _ => vec![0; 4],
+            };
+            (result, u32::from_le_bytes(address.try_into().unwrap()))
+        };
+        assert_eq!(
+            call(&mut host, Service::GetMemory, 100, 0),
+            (status::OK, 3000)
+        );
+        assert_eq!(
+            call(&mut host, Service::GetMemory, 50, 0),
+            (status::OK, 3016)
+        );
+        assert_eq!(
+            call(&mut host, Service::ReallocMemory, 3000, 400),
+            (status::OK, 3032)
+        );
+        assert_eq!(
+            call(&mut host, Service::ReallocMemory, 0, 8),
+            (status::OK, 3048)
+        );
+        assert_eq!(call(&mut host, Service::FreeMemory, 3016, 0).0, status::OK);
+        assert_eq!(
+            host.ledgers.stats(1),
+            MemoryStats {
+                allocations: 3,
+                frees: 1,
+                reallocations: 1,
+                live_blocks: 2,
+                live_bytes: 408,
+                peak_bytes: 458,
+            }
+        );
+        assert_eq!(host.ledgers.stats(1).balance(), 2);
+
+        // A refused block, a free of nothing and an oversized request leave
+        // the counters alone.
+        host.next_block = 0;
+        assert_eq!(
+            call(&mut host, Service::GetMemory, 10, 0),
+            (status::ERROR, 0)
+        );
+        assert_eq!(
+            call(&mut host, Service::FreeMemory, 0, 0).0,
+            status::PARAMETER_INVALID
+        );
+        assert_eq!(
+            call(&mut host, Service::GetMemory, MAX_ALLOCATION + 1, 0),
+            (status::ERROR, 0)
+        );
+        assert_eq!(host.ledgers.stats(1).allocations, 3);
+        assert_eq!(host.ledgers.stats(1).frees, 1);
+        assert_eq!(host.ledgers.stats(2), MemoryStats::default());
+    }
+
+    /// A free of a block the ledger does not know still counts as a free
+    /// but leaves the live bytes as they are.
+    #[test]
+    fn a_ledger_counts_a_foreign_free_without_going_negative() {
+        let mut ledgers = MemoryLedgers::default();
+        ledgers.record(5, MemoryEvent::Released { address: 99 });
+        ledgers.record(
+            5,
+            MemoryEvent::Allocated {
+                address: 10,
+                bytes: 7,
+            },
+        );
+        let stats = ledgers.stats(5);
+        assert_eq!((stats.allocations, stats.frees, stats.balance()), (1, 1, 0));
+        assert_eq!(
+            (stats.live_blocks, stats.live_bytes, stats.peak_bytes),
+            (1, 7, 7)
+        );
     }
 
     #[test]

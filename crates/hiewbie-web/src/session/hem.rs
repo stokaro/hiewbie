@@ -344,6 +344,13 @@ impl<S: ByteSource> Session<S> {
                 self.status = "Original HEM module loaded".into();
                 Ok(HemMessage::Notice)
             }
+            FromHelper::PeerOnly(module) => {
+                run.state = "failed";
+                run.outcome = format!("{}: {}", module.short_name, wire::PEER_ONLY);
+                run.module = Some(module);
+                self.status = run.outcome.clone();
+                Ok(HemMessage::Notice)
+            }
             FromHelper::LoadFailed { detail, .. } => {
                 run.state = "failed";
                 run.outcome = detail.clone();
@@ -620,6 +627,7 @@ mod tests {
             offset: 0,
             mode: 0,
             hooks: 0,
+            memory: wire::MemoryStats::default(),
         }
         .encode();
         assert!(matches!(
@@ -662,6 +670,7 @@ mod tests {
                     offset: 0,
                     mode: 0,
                     hooks: 0,
+                    memory: wire::MemoryStats::default(),
                 }
                 .encode(),
             )
@@ -701,6 +710,7 @@ mod tests {
                     offset: 0,
                     mode: 0,
                     hooks: 0,
+                    memory: wire::MemoryStats::default(),
                 }
                 .encode(),
             )
@@ -727,6 +737,7 @@ mod tests {
             about: [String::new(), String::new(), String::new()],
             unload: false,
             hem2hem: false,
+            load_address: None,
         })
         .encode();
         assert!(matches!(
@@ -789,6 +800,7 @@ mod tests {
                     offset: 0,
                     mode: 0,
                     hooks: 0,
+                    memory: wire::MemoryStats::default(),
                 }
                 .encode(),
             )

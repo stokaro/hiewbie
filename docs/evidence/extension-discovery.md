@@ -111,13 +111,25 @@ it in both programs. hiewbie's
 [`f11_03_info_is_a_read_only_box_over_the_list_at_80x25_and_100x35`](../../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
 checks the attribute and the glyphs at both sizes.
 
-hiewbie loads a module only when it runs. After a load it keeps the
-registration for the session and shows rows 2 to 8 in HIEW's words and
-order, with the short name as the title. A failed load shows `Load error:`
-with the loader's reason. The portable XorBlock run in
-`xorblock_from_f11_xors_the_block_with_the_entered_mask` checks the kept
-registration; it matches HIEW's rows for the same file. The rows hiewbie
-cannot show are [F11-07 to F11-11](../ux-deviations.md#f11-07).
+Before the F11-07 to F11-11 decisions, hiewbie loaded a module only when it
+ran and showed `Load error:` for Sample2. The portable runtime, measured at
+`1b679413` on macOS 26 arm64 in a Tart virtual machine with the same four
+modules, showed the file name as the title and only the loader rows before
+a run; after a run the registration rows matched HIEW's for Hashes, XorBlock
+and PeEntryPointHere at 80×25 and 100×35, with the `Type(s):` row cut at
+`M64`. Sample2 showed `Load error:  invalid HEM registration: the module has
+no entry point (-6)`, where the native helper said that the module only
+serves other modules and appended its data execution prevention note.
+
+Since the decisions, F6 loads a module that has not registered in this
+session, after the same grant as a run and through the same helper, and
+keeps the registration while the file is unchanged. Info adds
+`Preferred base:` from the PE header, `Last load address:` from the helper,
+HIEW's `Memory stat:` and an `SDK memory:` row from the last run, `N/A`
+where nothing is known, `Direct run:` for a Hem2Hem-only module and `DEP:`
+for the native helper's note. Type(s) names the TE bits and shows undefined
+bits as values, and long rows continue under their value. The
+[decision register](../ux-deviations.md#f11-07) lists the regressions.
 
 ## Repeatable candidate checks
 

@@ -30,7 +30,7 @@ thread_local! {
     static LOADED: RefCell<Option<Loaded>> = const { RefCell::new(None) };
 }
 
-fn module(registration: &Registration) -> Module {
+fn module(registration: &Registration, load_address: u32) -> Module {
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     Module {
         flags: registration.flags,
@@ -45,6 +45,7 @@ fn module(registration: &Registration) -> Module {
         ],
         unload: registration.unload != 0,
         hem2hem: registration.hem2hem != 0,
+        load_address: Some(load_address),
     }
 }
 
@@ -186,7 +187,16 @@ pub extern "C" fn hb_initialize() -> u32 {
         Ok(loaded) => loaded,
         Err(error) => return fail(error.to_string()),
     };
-    publish(FromHelper::Loaded(module(&loaded.registration)));
+    let registered = module(&loaded.registration, loaded.load_address);
+    if loaded.peer_only() {
+        // A module with only a Hem2Hem gate serves other modules: it
+        // registers and unloads, and nothing invokes it.
+        let mut loaded = loaded;
+        let _ = loaded.unload();
+        publish(FromHelper::PeerOnly(registered));
+        return 0;
+    }
+    publish(FromHelper::Loaded(registered));
     if !matches!(
         profile,
         Some(OriginalModule::PeEntryPointHere105 | OriginalModule::XorBlock100)
@@ -264,6 +274,7 @@ pub extern "C" fn hb_invoke(flags: u32, columns: u32, rows: u32, file_hash: u32)
                     offset: result.returned.offset,
                     mode: result.returned.mode,
                     hooks: 0,
+                    memory: loaded.memory_stats(),
                 });
                 1
             }
@@ -282,7 +293,10 @@ pub extern "C" fn hb_unload() -> u32 {
         };
         match loaded.unload() {
             Ok(result) => {
-                publish(FromHelper::Unloaded { result });
+                publish(FromHelper::Unloaded {
+                    result,
+                    memory: loaded.memory_stats(),
+                });
                 1
             }
             Err(error) => fail(error.to_string()),

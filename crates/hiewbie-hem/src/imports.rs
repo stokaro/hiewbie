@@ -51,6 +51,8 @@ pub struct Image {
     pub characteristics: u16,
     /// `DllCharacteristics` of the optional header.
     pub dll_characteristics: u16,
+    /// `ImageBase` of the optional header: where the image prefers to load.
+    pub image_base: u32,
     /// The DLL names of the import directory, in table order.
     pub imports: Vec<String>,
 }
@@ -107,6 +109,7 @@ fn parse(bytes: &[u8], with_imports: bool) -> Result<Image, ImageError> {
     if u16_at(bytes, optional)? != PE32 {
         return Err(ImageError::NotPe32);
     }
+    let image_base = u32_at(bytes, optional + 28)?;
     let dll_characteristics = u16_at(bytes, optional + 70)?;
     let directories = u32_at(bytes, optional + 92)?;
     let (address, size) = if directories > 1 {
@@ -141,6 +144,7 @@ fn parse(bytes: &[u8], with_imports: bool) -> Result<Image, ImageError> {
         machine,
         characteristics,
         dll_characteristics,
+        image_base,
         imports,
     })
 }
@@ -286,6 +290,10 @@ mod tests {
         marked[0x84 + 20 + 70..0x84 + 20 + 72].copy_from_slice(&0x0140u16.to_le_bytes());
         assert!(read(&marked).unwrap().is_nx_compatible());
         assert!(read(&image(PE32, 0x0102, &[])).unwrap().imports.is_empty());
+        assert_eq!(dll.image_base, 0);
+        let mut based = image(PE32, 0x2102, &[]);
+        based[0x84 + 20 + 28..0x84 + 20 + 32].copy_from_slice(&0x1000_0000u32.to_le_bytes());
+        assert_eq!(header(&based).unwrap().image_base, 0x1000_0000);
     }
 
     #[test]
