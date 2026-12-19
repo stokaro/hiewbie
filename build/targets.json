@@ -70,6 +70,7 @@
           "terminal-cleanup",
           "portable-hem-helper"
         ],
+        "minimum_class": "native",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/apple-darwin.md"
@@ -149,6 +150,7 @@
           "terminal-cleanup",
           "portable-hem-helper"
         ],
+        "minimum_class": "native",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/apple-darwin.md"
@@ -229,6 +231,7 @@
           "cancel",
           "terminal-cleanup"
         ],
+        "minimum_class": "virtual-machine",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/windows-msvc.md",
@@ -310,6 +313,7 @@
           "cancel",
           "terminal-cleanup"
         ],
+        "minimum_class": "virtual-machine",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/windows-msvc.md",
@@ -393,6 +397,7 @@
           "terminal-cleanup",
           "portable-hem-helper"
         ],
+        "minimum_class": "virtual-machine",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://discourse.ubuntu.com/t/jammy-jellyfish-release-notes/24668/1"
@@ -475,6 +480,15 @@
           "terminal-cleanup",
           "portable-hem-helper"
         ],
+        "minimum_class": "emulated",
+        "hardware_replay": {
+          "runner": "ubuntu-22.04-arm",
+          "minimum_class": "virtual-machine",
+          "versions": [
+            "os",
+            "glibc"
+          ]
+        },
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://discourse.ubuntu.com/t/jammy-jellyfish-release-notes/24668/1"
@@ -555,6 +569,7 @@
           "terminal-cleanup",
           "portable-hem-helper"
         ],
+        "minimum_class": "emulated",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://snapshot.ubuntu.com/",
@@ -639,6 +654,7 @@
           "geom-device-advisory-access",
           "geom-device-edit-flush-reopen"
         ],
+        "minimum_class": "virtual-machine",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/freebsd.md",
@@ -721,6 +737,7 @@
           "geom-device-advisory-access",
           "geom-device-edit-flush-reopen"
         ],
+        "minimum_class": "emulated",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/freebsd.md",
@@ -795,6 +812,7 @@
           "keyboard",
           "resize"
         ],
+        "minimum_class": "browser",
         "sources": [
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
           "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md",

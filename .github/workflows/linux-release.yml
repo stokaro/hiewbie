@@ -37,9 +37,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu]
+        include:
+          # The x64 runner exposes KVM, so the Jammy 5.15 guest runs on its CPU.
+          - target: x86_64-unknown-linux-gnu
+            accel: kvm
+          # GitHub's ARM64 runners have no KVM. The 5.15 guest stays emulated,
+          # and the hardware-replay job runs the same archive on one.
+          - target: aarch64-unknown-linux-gnu
+            accel: tcg
     env:
       LINUX_TARGET: ${{ matrix.target }}
+      QEMU_ACCEL: ${{ matrix.accel }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +61,12 @@ jobs:
           commit=$(git rev-parse HEAD)
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           set -o pipefail
-          container=$(docker create -i --platform linux/amd64 hiewbie-linux-builder \
+          devices=()
+          if [ "$QEMU_ACCEL" = kvm ]; then
+            devices=(--device /dev/kvm)
+          fi
+          container=$(docker create -i --platform linux/amd64 "${devices[@]}" \
+            --env "HIEWBIE_QEMU_ACCEL=$QEMU_ACCEL" hiewbie-linux-builder \
             bash -euo pipefail -c '
               mkdir /src
               tar -xf - -C /src
@@ -83,3 +96,40 @@ jobs:
             ${{ runner.temp }}/linux-dist/*.log
             ${{ runner.temp }}/linux-dist/*.txt
           if-no-files-found: ignore
+
+  hardware-replay:
+    name: Replay the ${{ matrix.target }} archive on ${{ matrix.runner }}
+    needs: qualify
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 and glibc 2.35 are the selected floor; the runner's
+          # kernel is newer than 5.15, which the emulated guest covers.
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Test the replay driver
+        run: python3 -m unittest discover -s build/linux -p 'test_*.py' -v
+      - name: Take the qualified archive of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hiewbie-linux-${{ matrix.target }}
+          path: ${{ runner.temp }}/linux-dist
+      - name: Run the packaged editor on the runner's CPU
+        env:
+          RUNNER_LABEL: ${{ matrix.runner }}
+        run: python3 build/linux/hardware_replay.py "$RUNNER_TEMP/linux-dist" "$RUNNER_TEMP/hardware-replay" --runner "$RUNNER_LABEL"
+      - name: Retain the replay record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardware-replay-${{ matrix.target }}
+          path: ${{ runner.temp }}/hardware-replay
+          if-no-files-found: error
+

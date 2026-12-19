@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build the GNU archive with the Jammy sysroot and exercise it under a Jammy kernel.
+# Set HIEWBIE_QEMU_ACCEL=kvm to boot the guest on the host CPU instead of TCG.
 set -euo pipefail
 
 if [[ $# != 3 || ! $1 =~ ^[a-f0-9]{40}$ ]]; then
@@ -12,20 +13,40 @@ case "$target" in
     x86_64-unknown-linux-gnu)
         arch=amd64
         linker=gcc
-        qemu=(qemu-system-x86_64 -machine q35 -cpu max)
+        qemu=(qemu-system-x86_64 -machine q35)
+        emulated_cpu=max
         console=ttyS0
         base_digest=242cd8898b33ea806ef5f13b1076ed7c76f9f989d18384452f7166692438ff1a
         ;;
     aarch64-unknown-linux-gnu)
         arch=arm64
         linker=aarch64-linux-gnu-gcc
-        qemu=(qemu-system-aarch64 -machine virt -cpu cortex-a72)
+        qemu=(qemu-system-aarch64 -machine virt)
+        emulated_cpu=cortex-a72
         console=ttyAMA0
         base_digest=075d4abd2817a5023ab0a82f5cb314c5ec0aa64a9c0b40fd3154ca3bfdae979f
         export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$linker"
         ;;
     *)
         echo "Unsupported Jammy release target: $target" >&2
+        exit 2
+        ;;
+esac
+# KVM runs the guest on the host CPU; it needs a guest of the host's architecture.
+accel=${HIEWBIE_QEMU_ACCEL:-tcg}
+case "$accel" in
+    tcg)
+        qemu+=(-accel tcg -cpu "$emulated_cpu")
+        ;;
+    kvm)
+        if [[ $(uname -m) != "${target%%-*}" || ! -w /dev/kvm ]]; then
+            echo "KVM needs a $target host with a writable /dev/kvm." >&2
+            exit 2
+        fi
+        qemu+=(-accel kvm -cpu host)
+        ;;
+    *)
+        echo "HIEWBIE_QEMU_ACCEL must be tcg or kvm." >&2
         exit 2
         ;;
 esac
@@ -83,6 +104,7 @@ dpkg-query -W -f='${binary:Package}=${Version}\n' | LC_ALL=C sort > "$out/builde
 rustc --version --verbose > "$out/rustc.txt"
 "$linker" --version > "$out/linker.txt"
 "${qemu[0]}" --version > "$out/qemu.txt"
+printf '%s\n' "$accel" > "$out/accel.txt"
 
 cargo fetch --locked
 export CARGO_NET_OFFLINE=true
@@ -122,7 +144,7 @@ if [[ "$arch" == arm64 ]]; then
     gzip -dc "$kernel" > "$work/Image"
     kernel="$work/Image"
 fi
-timeout 240 "${qemu[@]}" -accel tcg -m 768 -smp 2 \
+timeout 240 "${qemu[@]}" -m 768 -smp 2 \
     -kernel "$kernel" -initrd "$work/initrd.gz" \
     -append "console=$console rdinit=/init loglevel=3 panic=5" \
     -monitor none -serial stdio -display none -nic none -no-reboot 2>&1 |

@@ -35,6 +35,6 @@ if __name__ == "__main__":
     if phase not in {"inspected", "runtime-verified"}:
         raise SystemExit(f"unknown evidence phase: {phase}")
     evidence = inspected(out) if phase == "inspected" else runtime_evidence(
-        out, "linux", "full-system TCG virt/riscv64, Ubuntu Base 24.04.5"
+        out, "linux", "virt/riscv64, Ubuntu Base 24.04.5"
     )
     write_evidence(out, phase, evidence)

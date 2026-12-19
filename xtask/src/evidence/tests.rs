@@ -277,3 +277,53 @@ fn a_macos_floor_selects_its_release_and_other_floors_their_prefix() {
         "22.04"
     ));
 }
+
+#[test]
+fn a_minimum_runtime_record_needs_the_selected_class_or_stronger() {
+    // Linux x64 selects a virtual machine: KVM on the host CPU.
+    let (manifest, target, identity, mut report) = fixture();
+    assert_eq!(target.runtime.minimum_class, RuntimeClass::VirtualMachine);
+    for (class, accepted) in [
+        (RuntimeClass::Native, true),
+        (RuntimeClass::VirtualMachine, true),
+        (RuntimeClass::Emulated, false),
+        (RuntimeClass::Browser, false),
+    ] {
+        report.runtime.as_mut().unwrap().environment.class = class;
+        let result = validate(&manifest, &target, &identity, &report);
+        assert_eq!(result.is_ok(), accepted, "{class:?}: {result:?}");
+    }
+    report.runtime.as_mut().unwrap().environment.class = RuntimeClass::Emulated;
+    assert!(
+        validate(&manifest, &target, &identity, &report)
+            .unwrap_err()
+            .to_string()
+            .contains("ran emulated, weaker than the selected virtual-machine class")
+    );
+    // A newer-runner record keeps its class without the minimum claim.
+    report.runtime.as_mut().unwrap().minimum_runtime_tested = false;
+    report.state = EvidenceState::Inspected;
+    validate(&manifest, &target, &identity, &report).unwrap();
+}
+
+#[test]
+fn runtime_classes_order_native_before_virtual_machines_and_emulation() {
+    use RuntimeClass::*;
+    for (actual, minimum, satisfies) in [
+        (Native, Native, true),
+        (Native, Emulated, true),
+        (VirtualMachine, Native, false),
+        (VirtualMachine, VirtualMachine, true),
+        (Emulated, VirtualMachine, false),
+        (Emulated, Emulated, true),
+        (Browser, Browser, true),
+        (Browser, Emulated, false),
+        (Native, Browser, false),
+    ] {
+        assert_eq!(
+            actual.satisfies(minimum),
+            satisfies,
+            "{actual:?} for {minimum:?}"
+        );
+    }
+}

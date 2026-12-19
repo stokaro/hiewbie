@@ -244,3 +244,113 @@ fn helper_rows_distinguish_the_windows_host_and_same_target_interpreter() {
     twice.targets[index].build.helpers.push(windows_helper);
     assert!(twice.validate().is_err());
 }
+
+#[test]
+fn every_target_selects_its_runtime_class_and_only_emulation_takes_a_replay() {
+    let manifest = fixture();
+    let class = |triple: &str| manifest.target(triple).unwrap().runtime.minimum_class;
+    assert_eq!(class("aarch64-apple-darwin"), RuntimeClass::Native);
+    assert_eq!(
+        class("x86_64-unknown-linux-gnu"),
+        RuntimeClass::VirtualMachine
+    );
+    assert_eq!(
+        class("x86_64-unknown-freebsd"),
+        RuntimeClass::VirtualMachine
+    );
+    assert_eq!(class("aarch64-unknown-linux-gnu"), RuntimeClass::Emulated);
+    assert_eq!(class("riscv64gc-unknown-linux-gnu"), RuntimeClass::Emulated);
+    assert_eq!(class("aarch64-unknown-freebsd"), RuntimeClass::Emulated);
+    assert_eq!(class("wasm32-unknown-unknown"), RuntimeClass::Browser);
+    let replays: Vec<_> = manifest
+        .targets
+        .iter()
+        .filter(|target| target.runtime.hardware_replay.is_some())
+        .map(|target| target.triple.as_str())
+        .collect();
+    assert_eq!(replays, ["aarch64-unknown-linux-gnu"]);
+
+    let index = |manifest: &Manifest, triple: &str| {
+        manifest
+            .targets
+            .iter()
+            .position(|target| target.triple == triple)
+            .unwrap()
+    };
+    let mut browser = fixture();
+    let native = index(&browser, "x86_64-unknown-linux-gnu");
+    browser.targets[native].runtime.minimum_class = RuntimeClass::Browser;
+    assert!(
+        browser
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("browser class")
+    );
+    let mut browser = fixture();
+    let wasm = index(&browser, "wasm32-unknown-unknown");
+    browser.targets[wasm].runtime.minimum_class = RuntimeClass::Native;
+    assert!(browser.validate().is_err());
+
+    let arm64 = index(&manifest, "aarch64-unknown-linux-gnu");
+    let edits: [fn(&mut Target); 6] = [
+        |target| target.runtime.minimum_class = RuntimeClass::VirtualMachine,
+        |target| {
+            target
+                .runtime
+                .hardware_replay
+                .as_mut()
+                .unwrap()
+                .minimum_class = RuntimeClass::Emulated
+        },
+        |target| {
+            target
+                .runtime
+                .hardware_replay
+                .as_mut()
+                .unwrap()
+                .runner
+                .clear()
+        },
+        |target| {
+            target
+                .runtime
+                .hardware_replay
+                .as_mut()
+                .unwrap()
+                .versions
+                .clear()
+        },
+        |target| {
+            target
+                .runtime
+                .hardware_replay
+                .as_mut()
+                .unwrap()
+                .versions
+                .push("os".into())
+        },
+        |target| {
+            target
+                .runtime
+                .hardware_replay
+                .as_mut()
+                .unwrap()
+                .versions
+                .push("chrome".into())
+        },
+    ];
+    for edit in edits {
+        let mut manifest = fixture();
+        edit(&mut manifest.targets[arm64]);
+        assert!(
+            manifest
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("hardware replay"),
+            "{:?}",
+            manifest.targets[arm64].runtime.hardware_replay
+        );
+    }
+}

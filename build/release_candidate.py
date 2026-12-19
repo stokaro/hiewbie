@@ -155,6 +155,10 @@ def assemble(commit, downloads, out, repackage=package):
                       evidence / f"{triple}.json", assets / name(target), helpers)
         else:
             copy(directory / name(target), assets / name(target))
+        if target["runtime"].get("hardware_replay"):
+            # The same run replays the archive on a hosted runner's own CPU.
+            copy(downloads / f"hardware-replay-{triple}" / "hardware-replay.json",
+                 evidence / "hardware-replay" / f"{triple}.json")
     for supplement in (row for row in targets["supplemental_artifacts"] if row["required"]):
         copy(downloads / "hiewbie-universal-macos" / name(supplement), assets / name(supplement))
         for triple in supplement["inputs"]:

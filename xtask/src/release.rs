@@ -24,7 +24,9 @@ use sha2::{Digest, Sha256};
 use crate::Result;
 use crate::evidence::{self, EvidenceState, tests_selected_minimum};
 use crate::inspection::{ArtifactIdentity, hex_identifier, open_artifact};
-use crate::manifest::{Manifest, SupplementalArtifact, System, Target, version};
+use crate::manifest::{
+    HardwareReplay, Manifest, RuntimeClass, SupplementalArtifact, System, Target, version,
+};
 
 pub const CHECKSUMS: &str = "SHA256SUMS";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -32,6 +34,7 @@ const MAX_ASSET: u64 = 256 * 1024 * 1024;
 const MAX_CHECKSUMS: u64 = 64 * 1024;
 const MAX_RECORD: u64 = 4 * 1024 * 1024;
 const UNIVERSAL: &str = "universal-apple-darwin";
+const HARDWARE_REPLAY: &str = "hardware-replay";
 const UNIVERSAL_KIND: &str = "macos-universal-signing-candidate";
 const BROWSER_CHANNEL: &str = "release-candidate";
 const CURRENT_BROWSER: &str = "browser-current.json";
@@ -386,6 +389,22 @@ fn verify_native(
                 target.triple
             )
         })?;
+    let minimum_class = target.runtime.minimum_class;
+    if !runtime.environment.class.satisfies(minimum_class) {
+        return Err(format!(
+            "evidence for {} ran {}, weaker than the selected {} class",
+            target.triple,
+            runtime.environment.class.name(),
+            minimum_class.name()
+        )
+        .into());
+    }
+    let replay = target
+        .runtime
+        .hardware_replay
+        .as_ref()
+        .map(|replay| verify_hardware_replay(target, replay, candidate, request, &identity))
+        .transpose()?;
     native(NativePackage {
         target,
         archive: candidate.path,
@@ -393,7 +412,7 @@ fn verify_native(
         helper,
         evidence: &evidence_path,
     })?;
-    let detail = json!({
+    let mut detail = json!({
         "kind": "native",
         "target": target.triple,
         "executable_sha256": identity.sha256,
@@ -403,7 +422,97 @@ fn verify_native(
             "minimum_runtime_tested": true,
         },
     });
+    if let Some(replay) = replay {
+        detail["hardware_replay"] = replay;
+    }
     Ok((identity, detail))
+}
+
+/// `hardware-replay.json` from `build/linux/hardware_replay.py`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HardwareReplayRecord {
+    source_commit: String,
+    target: String,
+    runner: String,
+    class: RuntimeClass,
+    versions: BTreeMap<String, String>,
+    sha256: String,
+    archive_sha256: String,
+    checks: Vec<String>,
+    description: String,
+    passed: bool,
+}
+
+/// The packaged archive must also have passed on real CPU hardware when its
+/// minimum-runtime record is emulated.
+fn verify_hardware_replay(
+    target: &Target,
+    replay: &HardwareReplay,
+    candidate: &Candidate<'_>,
+    request: &Request<'_>,
+    identity: &ArtifactIdentity,
+) -> Result<Value> {
+    let triple = &target.triple;
+    let relative = format!("{HARDWARE_REPLAY}/{triple}.json");
+    let path = request.evidence.join(&relative);
+    if !path.is_file() {
+        return Err(format!("release evidence lacks {relative}").into());
+    }
+    let record: HardwareReplayRecord = serde_json::from_slice(&read_bounded(&path, MAX_RECORD)?)
+        .map_err(|error| format!("{relative} is invalid: {error}"))?;
+    if record.source_commit != request.commit {
+        return Err(format!(
+            "hardware replay of {triple} is stale: it names commit {}",
+            record.source_commit
+        )
+        .into());
+    }
+    if record.target != *triple
+        || record.sha256 != identity.sha256
+        || record.archive_sha256 != candidate.digest
+    {
+        return Err(format!("hardware replay of {triple} describes another archive").into());
+    }
+    if !record.passed
+        || record.runner != replay.runner
+        || record.description.trim().is_empty()
+        || !record.class.satisfies(replay.minimum_class)
+    {
+        return Err(format!(
+            "hardware replay of {triple} has no passing run on {} as {} or stronger",
+            replay.runner,
+            replay.minimum_class.name()
+        )
+        .into());
+    }
+    for component in &replay.versions {
+        let selected = target
+            .runtime
+            .minimum_versions
+            .get(component)
+            .ok_or_else(|| format!("{triple} selects no minimum {component}"))?;
+        let actual = record.versions.get(component).map_or("", String::as_str);
+        if !tests_selected_minimum(target.runtime.system, component, actual, selected) {
+            return Err(format!(
+                "hardware replay of {triple} ran {component} {actual:?}, not the selected {selected}"
+            )
+            .into());
+        }
+    }
+    if let Some(check) = target
+        .runtime
+        .runtime_checks
+        .iter()
+        .find(|check| !record.checks.contains(check))
+    {
+        return Err(format!("hardware replay of {triple} omits the {check} check").into());
+    }
+    Ok(json!({
+        "runner": record.runner,
+        "class": record.class,
+        "versions": record.versions,
+    }))
 }
 
 /// Strip the archive's top directory and split off its package.json.

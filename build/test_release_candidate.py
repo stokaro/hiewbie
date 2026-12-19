@@ -91,6 +91,9 @@ class AssemblyTests(unittest.TestCase):
             self.write(directory, asset, target["triple"])
             for helper in target["build"].get("helpers", []):
                 self.write(directory, helper["file"], f'helper {target["triple"]}')
+            if target["runtime"].get("hardware_replay"):
+                self.write(f'hardware-replay-{target["triple"]}', "hardware-replay.json",
+                           f'replay {target["triple"]}')
         for supplement in self.targets["supplemental_artifacts"]:
             name = supplement["artifact_template"].replace("{version}", self.version)
             self.expected.add(name)
@@ -131,6 +134,10 @@ class AssemblyTests(unittest.TestCase):
             if target["runtime"]["system"] == "windows":
                 name = target["artifact_template"].replace("{version}", self.version)
                 self.assertEqual((assets / name).read_text(), f"package of {triple}")
+        replays = {path.name for path in (evidence / "hardware-replay").iterdir()}
+        self.assertEqual(replays, {"aarch64-unknown-linux-gnu.json"})
+        self.assertEqual((evidence / "hardware-replay" / "aarch64-unknown-linux-gnu.json").read_text(),
+                         "replay aarch64-unknown-linux-gnu")
         self.assertEqual((evidence / "browser-minimum.json").read_text(), "minimum")
         for triple in self.targets["supplemental_artifacts"][0]["inputs"]:
             self.assertEqual(
@@ -147,6 +154,11 @@ class AssemblyTests(unittest.TestCase):
         record.symlink_to(self.root / "elsewhere")
         self.out = self.root / "second"
         with self.assertRaisesRegex(SystemExit, "lacks .*runtime-verified.json"):
+            self.assemble()
+
+    def test_an_emulated_linux_arm64_minimum_needs_its_hardware_replay(self):
+        (self.downloads / "hardware-replay-aarch64-unknown-linux-gnu" / "hardware-replay.json").unlink()
+        with self.assertRaisesRegex(SystemExit, "lacks .*hardware-replay-aarch64-unknown-linux-gnu"):
             self.assemble()
 
     def test_a_windows_archive_needs_its_helper(self):
@@ -169,17 +181,40 @@ class WorkflowTests(unittest.TestCase):
     """The artifact names are the interface between the workflows."""
 
     def test_the_producers_upload_the_names_that_the_assembler_reads(self):
-        for workflow, name in {
-            "web.yml": "hiewbie-browser-${{ github.sha }}",
-            "riscv-release.yml": "hiewbie-riscv-${{ steps.qualify.outputs.commit }}",
-            "freebsd-release.yml": "hiewbie-${{ matrix.target }}-${{ steps.qualify.outputs.commit }}",
-            "linux-release.yml": "hiewbie-linux-${{ matrix.target }}",
-            "macos-release.yml": "hiewbie-macos-${{ matrix.target }}",
-            "rust.yml": "native-conpty-${{ matrix.target }}",
-            "release-candidate.yml": "hiewbie-windows-x86_64-pc-windows-msvc",
-        }.items():
-            with self.subTest(workflow=workflow):
+        for workflow, name in [
+            ("web.yml", "hiewbie-browser-${{ github.sha }}"),
+            ("riscv-release.yml", "hiewbie-riscv-${{ steps.qualify.outputs.commit }}"),
+            ("freebsd-release.yml", "hiewbie-${{ matrix.target }}-${{ steps.qualify.outputs.commit }}"),
+            ("linux-release.yml", "hiewbie-linux-${{ matrix.target }}"),
+            ("linux-release.yml", "hardware-replay-${{ matrix.target }}"),
+            ("macos-release.yml", "hiewbie-macos-${{ matrix.target }}"),
+            ("rust.yml", "native-conpty-${{ matrix.target }}"),
+            ("release-candidate.yml", "hiewbie-windows-x86_64-pc-windows-msvc"),
+        ]:
+            with self.subTest(workflow=workflow, name=name):
                 self.assertIn(f"name: {name}\n", (WORKFLOWS / workflow).read_text())
+
+    def test_x64_guests_run_under_kvm_and_arm64_guests_stay_emulated(self):
+        for workflow, x64, arm64 in [
+            ("linux-release.yml", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"),
+            ("freebsd-release.yml", "x86_64-unknown-freebsd", "aarch64-unknown-freebsd"),
+        ]:
+            text = (WORKFLOWS / workflow).read_text()
+            with self.subTest(workflow=workflow):
+                self.assertIn(f"- target: {x64}\n            accel: kvm\n", text)
+                self.assertIn(f"- target: {arm64}\n            accel: tcg\n", text)
+                self.assertIn("devices=(--device /dev/kvm)", text)
+                self.assertIn('--env "HIEWBIE_QEMU_ACCEL=$QEMU_ACCEL"', text)
+
+    def test_the_hardware_replay_reaches_the_assembler(self):
+        linux = (WORKFLOWS / "linux-release.yml").read_text()
+        replays = [row for row in candidate.manifest()["targets"] if row["runtime"].get("hardware_replay")]
+        for row in replays:
+            with self.subTest(target=row["triple"]):
+                self.assertIn(f'- target: {row["triple"]}\n            runner: '
+                              f'{row["runtime"]["hardware_replay"]["runner"]}\n', linux)
+        self.assertIn("pattern: '{hiewbie,universal-runtime,hardware-replay}-*'",
+                      (WORKFLOWS / "release-candidate.yml").read_text())
 
     def test_the_windows_helper_travels_to_the_assembler(self):
         self.assertIn("Copy-Item -LiteralPath $built -Destination target/evidence/conpty",
