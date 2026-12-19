@@ -1470,16 +1470,23 @@ Either row is `N/A` when hiewbie does not know it. The helper protocol
 (version 11) reports the address with the registration.
 
 The portable runtime labels the row `Emulator load address:`, as the owner
-chose on 2026-12-19 (option A): retrowin32 maps every external DLL at the
-first free guest range, so all four measured modules show `00A16000`, an
-address inside the x86 interpreter and not where Windows or HIEW would put
-them (`26000000` for XorBlock). Mapping at the preferred base, with
-demand-zero guest memory, is #1041; the label stays after it. The
-regressions are
+chose on 2026-12-19 (option A): the address is a guest address inside the x86
+interpreter. Since #1041 the runtime maps a module and its peers at their
+preferred bases, as Windows does for a free range, when the guest address
+space (`hem.portable.address_space_bytes`) reaches them: XorBlock shows
+`26000000`, Sample2 `22000000` and PeEntryPointHere `2A000000`, as in HIEW.
+All 37 qualified artifacts load at their preferred bases under the built-in
+policy. Windows can still place a module marked for ASLR elsewhere (Hashes
+2.00 at `75350000` in one native run), while the interpreter keeps its
+`ImageBase` (`10000000`). With an address space no larger than the allocation
+budget, every image is relocated into the budget, so the row shows a low
+address such as `00A16000`. The regressions are
 [`diagnostics_name_the_address_runtime_and_dep_state`](../crates/hiewbie/src/terminal/extensions/catalog.rs),
 [`info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics`](../crates/hiewbie/src/terminal/hem_tests.rs),
-[`info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run`](../crates/hiewbie/src/terminal/hem_tests.rs)
-and `generated_fixture_registers_through_the_portable_runtime` in
+[`info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run`](../crates/hiewbie/src/terminal/hem_tests.rs),
+`generated_fixture_registers_through_the_portable_runtime`,
+`generated_fixture_loads_at_its_preferred_base_only_within_the_ceiling` and
+`guest_memory_holds_preferred_images_above_the_budget` in
 `hiewbie-hem-portable`.
 
 ### F11-09

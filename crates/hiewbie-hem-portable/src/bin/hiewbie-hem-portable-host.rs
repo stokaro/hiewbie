@@ -553,6 +553,8 @@ fn run() -> ExitCode {
                         .expect("the portable HEM per-module maximum fits usize"),
                     memory_bytes: usize::try_from(effective.memory_bytes)
                         .expect("the portable HEM guest-memory maximum fits usize"),
+                    address_space_bytes: usize::try_from(effective.address_space_bytes)
+                        .expect("the portable HEM guest-memory maximum fits usize"),
                     ..Limits::default()
                 },
                 Win32Profile::GeneratedFixture,

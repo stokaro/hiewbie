@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie_hem::abi::{self, Service, status};
 use hiewbie_hem::gateway::TextEncoding;
-use hiewbie_hem::portable::ResourcePolicy;
+use hiewbie_hem::portable::{self, ResourcePolicy};
 use hiewbie_hem::wire::{Reply, Request};
 use hiewbie_hem_portable::{GatewayExchange, Limits, Runtime};
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 const SMALL_SAMPLES: usize = 20;
 const LARGE_SAMPLES: usize = 8;
 const LARGE_RAW_BYTES: usize = (17 << 20) + 1;
-const SCENARIO_COUNT: usize = 3;
+const SCENARIO_COUNT: usize = 4;
 
 #[derive(Default)]
 struct State {
@@ -112,6 +112,9 @@ struct ScenarioRecord {
     module_count: usize,
     document_bytes: u64,
     configured_guest_bytes: u64,
+    configured_address_space_bytes: u64,
+    guest_bytes: u32,
+    load_address: String,
     measured_peak_guest_bytes: Option<u64>,
     measured_peak_guest_note: String,
     first_initialize_us: u64,
@@ -231,6 +234,8 @@ fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
     .map_err(|error| error.to_string())?;
     let first_initialize = micros(first_started.elapsed());
     let rss_loaded = rss_bytes()?;
+    let guest_bytes = loaded.guest_bytes();
+    let load_address = format!("{:08X}", loaded.load_address);
     let mut retained = Vec::with_capacity(scenario.samples);
     for _ in 0..scenario.samples {
         let started = Instant::now();
@@ -267,8 +272,11 @@ fn measure(scenario: Scenario) -> Result<ScenarioRecord, String> {
         module_count: scenario.peers.len() + 1,
         document_bytes: scenario.document_bytes,
         configured_guest_bytes: scenario.policy.memory_bytes,
+        configured_address_space_bytes: scenario.policy.address_space_bytes,
+        guest_bytes,
+        load_address,
         measured_peak_guest_bytes: None,
-        measured_peak_guest_note: "retrowin32 does not expose committed guest pages; configured backing and process RSS are recorded separately".to_owned(),
+        measured_peak_guest_note: "guest memory is zero-filled on demand and retrowin32 does not expose committed guest pages; process RSS counts only the pages the runtimes touched".to_owned(),
         first_initialize_us: first_initialize,
         repeated_initialize_us: distribution(repeated),
         retained_invocation_us: distribution(retained),
@@ -287,11 +295,12 @@ fn scenario(index: usize, small: &[u8]) -> Result<Scenario, String> {
         total_module_bytes: 80 << 20,
         module_count: 4,
         memory_bytes: 128 << 20,
+        address_space_bytes: portable::MAX_MEMORY_BYTES,
         overrides: Vec::new(),
     };
     match index {
         0 => Ok(Scenario {
-            name: "small fixture, small document",
+            name: "small fixture, small document, built-in policy",
             module: small.to_vec(),
             peers: Vec::new(),
             policy: ResourcePolicy::default(),
@@ -317,6 +326,18 @@ fn scenario(index: usize, small: &[u8]) -> Result<Scenario, String> {
             policy: large_policy,
             document_bytes: (8_u64 << 30) + 17,
             samples: LARGE_SAMPLES,
+        }),
+        3 => Ok(Scenario {
+            name: "small fixture, small document, guest held at a 64 MiB budget",
+            module: small.to_vec(),
+            peers: Vec::new(),
+            policy: ResourcePolicy {
+                memory_bytes: 64 << 20,
+                address_space_bytes: 64 << 20,
+                ..ResourcePolicy::default()
+            },
+            document_bytes: 256,
+            samples: SMALL_SAMPLES,
         }),
         _ => Err(format!("unknown sizing scenario {index}")),
     }
@@ -400,8 +421,8 @@ fn run_parent(mut arguments: impl Iterator<Item = String>) -> Result<String, Str
         );
     }
     serde_json::to_string_pretty(&Record {
-        schema_version: 1,
-        purpose: "Portable HEM configurable-resource sizing (#623)",
+        schema_version: 2,
+        purpose: "Portable HEM configurable-resource sizing (#623) with demand-zero guest memory and preferred image bases (#1041)",
         source_commit,
         platform: std::env::consts::OS,
         architecture: std::env::consts::ARCH,

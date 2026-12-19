@@ -4323,7 +4323,10 @@ enumeration, oversized files and other host paths remain unavailable.
 The portable helper receives one immutable resource policy before it opens any
 module. Native [settings](settings.md#portable-hem-resources) can raise or
 lower its default 16 MiB per file, 64 MiB combined raw input, nine loaded
-modules, and 64 MiB guest backing within documented implementation ranges.
+modules, 64 MiB guest allocation budget, and 1 GiB guest address space within
+documented implementation ranges. Guest memory is zero-filled on demand. It
+grows past the budget only to map the modules at their preferred bases, as
+Windows does, and the guest's own allocations stay within the budget.
 Exact SHA-256 overrides are selected from the complete bounded file and
 rechecked by the runtime. They change only resources, never execution grants or
 qualification status. The F11 row shows global values, its consent
@@ -4519,7 +4522,9 @@ through it; see ADR 0012. `--json` prints the same as a schema version 3 object.
 On hosts that use the portable interpreter, each module row includes
 `portable_status`: `Qualified` names the exact evidence-bound artifact, while
 `Best effort` explicitly makes no parity or support claim. The native Windows
-helper omits this portable-only field.
+helper omits this portable-only field. A module row also has `load_address`,
+the hexadecimal address where the helper mapped the image, as F6 Info shows it
+after a run; the address was valid only while the helper ran.
 
 A module that neither returns nor asks anything for 120 seconds is stopped, for
 example one that opens a window of its own that no one can close.

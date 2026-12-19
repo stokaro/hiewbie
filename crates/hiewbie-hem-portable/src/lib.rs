@@ -56,6 +56,7 @@ const KIEWTAI_HOST_CALL_LIMIT: usize = 200_000;
 const DEFAULT_PHASE_STEPS: usize = DEFAULT_INSTRUCTION_LIMIT + DEFAULT_HOST_CALL_LIMIT + 1;
 const MAX_PHASE_STEPS: usize = KIEWTAI_INSTRUCTION_LIMIT + KIEWTAI_HOST_CALL_LIMIT + 1;
 const DEFAULT_GUEST_MEMORY_BYTES: usize = portable::DEFAULT_MEMORY_BYTES as usize;
+const DEFAULT_GUEST_ADDRESS_SPACE_BYTES: usize = portable::DEFAULT_ADDRESS_SPACE_BYTES as usize;
 const ALLOWED_WIN32_SERVICES: &[&str] = &[
     "DecodePointer",
     "DeleteCriticalSection",
@@ -861,7 +862,11 @@ impl Win32Profile {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
     pub module_bytes: usize,
+    /// The guest's allocation budget. See [`portable::ResourcePolicy`].
     pub memory_bytes: usize,
+    /// The ceiling of the guest's address space; images at their preferred
+    /// bases may use it above the budget. See [`portable::plan_guest`].
+    pub address_space_bytes: usize,
     pub gateway_heap_bytes: usize,
     pub gateway_io_bytes: u64,
     pub gateway_calls: usize,
@@ -879,6 +884,7 @@ impl Default for Limits {
         Self {
             module_bytes: DEFAULT_MODULE_BYTES,
             memory_bytes: DEFAULT_GUEST_MEMORY_BYTES,
+            address_space_bytes: DEFAULT_GUEST_ADDRESS_SPACE_BYTES,
             gateway_heap_bytes: 8 << 20,
             gateway_io_bytes: MAX_GATEWAY_IO_BYTES,
             gateway_calls: 16_384,
@@ -914,6 +920,26 @@ impl Limits {
     pub fn for_original_module(_module: OriginalModule) -> Self {
         Self::for_portable_module()
     }
+}
+
+/// Guest memory for a module and its peers, from their PE headers. An image
+/// whose header does not parse gets no room above the budget; the loader
+/// reports what is wrong with it.
+fn guest_layout(
+    limits: &Limits,
+    module: &[u8],
+    peers: &[(String, Vec<u8>)],
+) -> Result<portable::GuestLayout, Error> {
+    let budget = u32::try_from(limits.memory_bytes)
+        .map_err(|_| Error::Create("guest memory does not fit the guest ABI".into()))?;
+    let ceiling = u32::try_from(limits.address_space_bytes)
+        .map_err(|_| Error::Create("guest address space does not fit the guest ABI".into()))?;
+    let images: Vec<(u32, u32)> = std::iter::once(module)
+        .chain(peers.iter().map(|(_, bytes)| bytes.as_slice()))
+        .filter_map(|bytes| hiewbie_hem::imports::header(bytes).ok())
+        .map(|image| (image.image_base, image.size_of_image))
+        .collect();
+    Ok(portable::plan_guest(budget, ceiling, &images))
 }
 
 /// The editor-facing side of one portable HEM session.
@@ -2270,6 +2296,9 @@ impl Runtime {
             memory_bytes: u64::try_from(limits.memory_bytes).map_err(|_| {
                 Error::Create("guest memory limit does not fit the portable policy".into())
             })?,
+            address_space_bytes: u64::try_from(limits.address_space_bytes).map_err(|_| {
+                Error::Create("guest address space does not fit the portable policy".into())
+            })?,
             ..ResourcePolicy::default()
         };
         policy.total_module_bytes = policy.total_module_bytes.max(policy.module_bytes);
@@ -2394,6 +2423,9 @@ impl Runtime {
             memory_bytes: u64::try_from(limits.memory_bytes).map_err(|_| {
                 Error::Create("guest memory limit does not fit the portable policy".into())
             })?,
+            address_space_bytes: u64::try_from(limits.address_space_bytes).map_err(|_| {
+                Error::Create("guest address space does not fit the portable policy".into())
+            })?,
             ..ResourcePolicy::default()
         };
         policy.total_module_bytes = policy.total_module_bytes.max(policy.module_bytes);
@@ -2441,6 +2473,8 @@ impl Runtime {
         limits.module_bytes = usize::try_from(primary.module_bytes)
             .expect("the portable HEM per-module maximum fits usize");
         limits.memory_bytes = usize::try_from(primary.memory_bytes)
+            .expect("the portable HEM guest-memory maximum fits usize");
+        limits.address_space_bytes = usize::try_from(primary.address_space_bytes)
             .expect("the portable HEM guest-memory maximum fits usize");
 
         let primary_file = module_name
@@ -2513,6 +2547,8 @@ impl Runtime {
         limits.module_bytes = usize::try_from(primary.module_bytes)
             .expect("the portable HEM per-module maximum fits usize");
         limits.memory_bytes = usize::try_from(primary.memory_bytes)
+            .expect("the portable HEM guest-memory maximum fits usize");
+        limits.address_space_bytes = usize::try_from(primary.address_space_bytes)
             .expect("the portable HEM guest-memory maximum fits usize");
         let mut names = vec!["hiewbie_hem_fixture.hem".to_owned()];
         for (name, _) in &peers {
@@ -2607,6 +2643,12 @@ impl Runtime {
                     .expect("the portable HEM guest-memory maximum fits usize"),
             ),
             (
+                "guest address space from hem.portable.address_space_bytes",
+                limits.address_space_bytes,
+                usize::try_from(portable::MAX_MEMORY_BYTES)
+                    .expect("the portable HEM guest-memory maximum fits usize"),
+            ),
+            (
                 "guest instruction",
                 limits.instructions,
                 KIEWTAI_INSTRUCTION_LIMIT,
@@ -2641,13 +2683,14 @@ impl Runtime {
             .ok_or_else(|| Error::Create("module name is empty".into()))?
             .to_string();
         let peer_names = peers.iter().map(|(name, _)| name.clone()).collect();
+        let layout = guest_layout(&limits, &module, &peers)?;
         let host = Rc::new(HostState::default());
         let engine_host =
             RestrictedHost::new(&module_name, module, peers, files.clone(), Rc::clone(&host));
         let mut machine = Machine::with_limits(
             Box::new(engine_host),
             MachineLimits {
-                memory_bytes: limits.memory_bytes,
+                memory_bytes: layout.guest_bytes as usize,
                 instructions: Some(limits.instructions),
                 host_calls: Some(limits.host_calls),
                 bulk_memory_bytes: Some(limits.bulk_memory_bytes),
@@ -2657,6 +2700,14 @@ impl Runtime {
             },
         )
         .map_err(|error| Error::Create(error.to_string()))?;
+        // Above the budget the guest holds only images at their preferred
+        // bases: every other allocation, including a relocated image, goes
+        // below it.
+        for range in &layout.reserved {
+            machine
+                .reserve_guest_range(range.start, range.end - range.start)
+                .map_err(|error| Error::GuestMemory(error.to_string()))?;
+        }
         let mut shims = Vec::new();
         if win32_profiles
             .iter()
@@ -3462,6 +3513,13 @@ impl Loaded {
             self.state = LoadedState::Retired;
         }
         outcome
+    }
+
+    /// The size of guest memory: the allocation budget, or the end of the
+    /// highest image that loaded at its preferred base above the budget.
+    #[must_use]
+    pub fn guest_bytes(&self) -> u32 {
+        self.runtime.machine.mem().len()
     }
 
     /// Whether the module registered only a Hem2Hem gate: it serves other
@@ -4811,6 +4869,72 @@ mod tests {
         }
     }
 
+    /// The PE32 headers of a DLL with no sections: enough for the guest
+    /// layout, which reads `ImageBase` and `SizeOfImage` only.
+    fn header_only_dll(image_base: u32, size_of_image: u32) -> Vec<u8> {
+        let mut image = vec![0; 0x200];
+        image[..2].copy_from_slice(b"MZ");
+        image[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
+        image[0x40..0x44].copy_from_slice(b"PE\0\0");
+        image[0x44..0x46].copy_from_slice(&0x014Cu16.to_le_bytes());
+        image[0x54..0x56].copy_from_slice(&0xE0u16.to_le_bytes());
+        image[0x56..0x58].copy_from_slice(&0x2102u16.to_le_bytes());
+        image[0x58..0x5A].copy_from_slice(&0x010Bu16.to_le_bytes());
+        image[0x58 + 28..0x58 + 32].copy_from_slice(&image_base.to_le_bytes());
+        image[0x58 + 56..0x58 + 60].copy_from_slice(&size_of_image.to_le_bytes());
+        image
+    }
+
+    /// The guest grows past its allocation budget only to hold the module
+    /// and its peers at their preferred bases within the address-space
+    /// ceiling. Everything else above the budget is reserved, so the guest's
+    /// own allocations stay below it. The policy is explicit, so the test
+    /// does not depend on the default ceiling.
+    #[test]
+    fn guest_memory_holds_preferred_images_above_the_budget() {
+        let budget = 64 << 20;
+        let create = |ceiling: usize| {
+            Runtime::with_restricted_peers(
+                "XorBlock.hem",
+                header_only_dll(0x2600_0000, 0xD000),
+                vec![
+                    ("Sample2.hem".into(), header_only_dll(0x2200_0000, 0x6000)),
+                    ("Past.hem".into(), header_only_dll(0x7000_0000, 0x1000)),
+                ],
+                Limits {
+                    memory_bytes: budget,
+                    address_space_bytes: ceiling,
+                    ..Limits::default()
+                },
+                RejectAll,
+            )
+            .expect("create the runtime")
+        };
+        let mut runtime = create(1 << 30);
+        assert_eq!(runtime.machine.mem().len(), 0x2600_D000);
+        let machine = &mut runtime.machine;
+        for reserved in [budget as u32, 0x2200_6000, 0x25FF_F000] {
+            assert!(
+                matches!(
+                    machine.reserve_guest_range(reserved, 0x1000),
+                    Err(retrowin32::GuestMemoryError::RangeUnavailable { .. })
+                ),
+                "{reserved:#x} is reserved"
+            );
+        }
+        for hole in [0x2200_0000, 0x2600_0000] {
+            machine
+                .reserve_guest_range(hole, 0x1000)
+                .expect("the hole is free");
+        }
+        let buffer = machine.allocate_guest_mapping(8 << 20).unwrap();
+        assert!(buffer as usize + (8 << 20) <= budget, "{buffer:#x}");
+
+        // A ceiling at the budget keeps the guest at its budget.
+        let runtime = create(budget);
+        assert_eq!(runtime.machine.mem().len() as usize, budget);
+    }
+
     #[test]
     fn configured_input_budgets_check_below_at_and_above_small_boundaries() {
         let policy = ResourcePolicy {
@@ -4818,6 +4942,7 @@ mod tests {
             total_module_bytes: 3,
             module_count: 2,
             memory_bytes: portable::MIN_MEMORY_BYTES,
+            address_space_bytes: portable::MIN_MEMORY_BYTES,
             overrides: Vec::new(),
         };
         let create = |module: Vec<u8>, peers: Vec<(OriginalModule, Vec<u8>)>| {
@@ -5285,6 +5410,47 @@ mod tests {
         loaded.unload().expect("unload the peer-only fixture");
     }
 
+    /// The compiled fixture loads at its preferred base when the address
+    /// space reaches it, and relocated below the budget when it does not,
+    /// whatever the default ceiling is.
+    #[test]
+    #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
+    fn generated_fixture_loads_at_its_preferred_base_only_within_the_ceiling() {
+        let path = std::env::var_os("HIEWBIE_PORTABLE_HEM_FIXTURE")
+            .expect("HIEWBIE_PORTABLE_HEM_FIXTURE must name the generated DLL");
+        let bytes = std::fs::read(path).expect("read the generated HEM fixture");
+        let image = hiewbie_hem::imports::header(&bytes).expect("the fixture is PE32");
+        let budget = 64 << 20;
+        assert!(
+            image.image_base as usize >= budget,
+            "the fixture prefers {:#x}, inside the budget",
+            image.image_base
+        );
+        let load = |ceiling: usize| {
+            let loaded = Runtime::with_gateway_profile(
+                "hiewbie_hem_fixture.hem",
+                bytes.clone(),
+                Limits {
+                    memory_bytes: budget,
+                    address_space_bytes: ceiling,
+                    ..Limits::default()
+                },
+                Win32Profile::GeneratedFixture,
+                RejectAll,
+            )
+            .expect("create the portable runtime")
+            .initialize()
+            .expect("load and register the HEM fixture");
+            (loaded.load_address, loaded.runtime.machine.mem().len())
+        };
+        let (preferred, guest) = load(portable::MAX_MEMORY_BYTES as usize);
+        assert_eq!(preferred, image.image_base);
+        assert!(guest as usize > budget);
+        let (relocated, guest) = load(budget);
+        assert!(relocated as usize + image.size_of_image as usize <= budget);
+        assert_eq!(guest as usize, budget);
+    }
+
     #[test]
     #[ignore = "requires HIEWBIE_PORTABLE_HEM_FIXTURE built for i686-pc-windows-msvc"]
     fn generated_fixture_registers_through_the_portable_runtime() {
@@ -5625,6 +5791,7 @@ mod tests {
                 total_module_bytes: 80 << 20,
                 module_count: 4,
                 memory_bytes: 128 << 20,
+                address_space_bytes: 128 << 20,
                 overrides: Vec::new(),
             },
             large_exchange,

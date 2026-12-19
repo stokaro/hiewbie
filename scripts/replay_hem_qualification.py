@@ -31,12 +31,16 @@ import hem_windows_reference as reference
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = ROOT / "docs/evidence/hem/portable-qualified-traces.json"
 HELPER_RECORD = ROOT / "docs/evidence/hem/windows-helper-reference.json"
+# The built-in policy: the run uses no settings file. `address_space_bytes`
+# must match `portable::DEFAULT_ADDRESS_SPACE_BYTES`; a replay against another
+# default fails on `portable_resources`.
 RESOURCE_PROFILES = {
-    "portable-default-v1": {
+    "portable-default-v2": {
         "module_bytes": 16 << 20,
         "total_module_bytes": 64 << 20,
         "module_count": 9,
         "memory_bytes": 64 << 20,
+        "address_space_bytes": 1 << 30,
     },
 }
 VARIANTS = (
@@ -131,7 +135,7 @@ class Profile:
     modules: tuple[tuple[str, Path], ...]
     arguments: tuple[str, ...]
     input_name: str
-    resource_profile: str = "portable-default-v1"
+    resource_profile: str = "portable-default-v2"
 
 
 def profiles(cache: Path) -> tuple[Profile, ...]:

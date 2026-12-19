@@ -176,6 +176,13 @@ jobs:
           run_hem_test terminal::tests::hem_tests::kiewtai_from_f11_colors_the_fields_of_a_generated_pe_in_the_views --bin hiewbie
           run_hem_test terminal::tests::hem_tests::a_byte_distinct_kiewtai_copy_runs_as_best_effort_in_f11 --bin hiewbie
           run_hem_test qualified_kiewtai_may_run_an_unrecorded_safe_parser --test hem_cli
+          # Guest memory is zero-filled on demand: a guest grown to hold
+          # XorBlock at 26000000, and a 1 GiB guest, stay near the RSS of a
+          # 64 MiB guest.
+          python3 scripts/check_hem_peak_rss.py \
+            --hiewbie target/debug/hiewbie --host "$HIEWBIE_HEM_HOST" \
+            --module "$HIEWBIE_HEM_XORBLOCK" \
+            -- --mode hex --extension-block 10:20 --hem-answer hex:FF
 
   native:
     name: Native · ${{ matrix.target }}
@@ -259,6 +266,8 @@ jobs:
           $env:HIEWBIE_PORTABLE_HEM_FIXTURE = $env:HIEWBIE_HEM_FIXTURE
           cargo test --locked -p hiewbie-hem-portable -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
           if ($LASTEXITCODE -ne 0) { throw 'The portable HEM runtime did not qualify the generated ABI fixture.' }
+          cargo test --locked -p hiewbie-hem-portable -- --ignored --exact tests::generated_fixture_loads_at_its_preferred_base_only_within_the_ceiling
+          if ($LASTEXITCODE -ne 0) { throw 'The portable HEM runtime did not map the fixture at its preferred base.' }
           cargo test --locked -p hiewbie-hem-portable -- --ignored --exact tests::a_hem2hem_only_fixture_loads_as_a_peer_and_is_not_invoked
           if ($LASTEXITCODE -ne 0) { throw 'The portable HEM runtime did not load the Hem2Hem-only fixture as a peer.' }
           $nativeHemHost = $env:HIEWBIE_HEM_HOST
