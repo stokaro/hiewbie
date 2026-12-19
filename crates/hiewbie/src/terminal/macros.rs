@@ -307,6 +307,17 @@ enum Progress {
     Done,
 }
 
+/// The layer of the list bar: HIEW 8.63 shows the Alt layer while Alt+Shift
+/// is held.
+fn list_layer(held: KeyModifiers) -> KeyModifiers {
+    let held = held & (KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+    if held == KeyModifiers::ALT | KeyModifiers::SHIFT {
+        KeyModifiers::ALT
+    } else {
+        held
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
     fn macro_list_bindings(&self, selected: usize) -> [Binding<ListCommand>; 11] {
         use ListCommand::*;
@@ -449,8 +460,13 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn macro_list_key(&mut self, mut panel: MacroPanel, key: KeyEvent) -> UiAction {
+    fn macro_list_key(&mut self, mut panel: MacroPanel, mut key: KeyEvent) -> UiAction {
         let index = panel.selected;
+        // A function key pressed while Alt+Shift is held runs the Alt layer
+        // that the bar shows.
+        if matches!(key.code, KeyCode::F(_)) && key.modifiers == self.held_modifiers {
+            key.modifiers = list_layer(key.modifiers);
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             return UiAction::Continue;
         }
@@ -905,13 +921,16 @@ impl<S: ByteSource> Ui<S> {
         }
         match &panel.stage {
             Stage::List => {
-                let modifiers = self
-                    .held_modifiers
-                    .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
-                modal_keys::render_layer(
+                let modifiers = list_layer(self.held_modifiers);
+                // HIEW 8.63 draws the blank F3 slot available where Delay is.
+                let blank = (modifiers.is_empty()
+                    && self.macros.availability(panel.selected).delay)
+                    .then(|| modal_keys::NamedKey::available_blank(3, KeyModifiers::NONE));
+                modal_keys::render_named(
                     frame,
                     footer,
                     &self.macro_list_bindings(panel.selected),
+                    blank.as_slice(),
                     Bar::Wide,
                     modifiers,
                 );

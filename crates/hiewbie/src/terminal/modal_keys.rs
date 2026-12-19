@@ -100,6 +100,17 @@ pub(super) struct NamedKey {
 }
 
 impl NamedKey {
+    /// A slot that HIEW 8.63 leaves blank but draws in the available color.
+    /// It runs nothing and has no Help row.
+    pub(super) fn available_blank(slot: u8, modifiers: KeyModifiers) -> Self {
+        Self {
+            key: KeyEvent::new(KeyCode::F(slot), modifiers),
+            label: " ".into(),
+            description: String::new(),
+            available: true,
+        }
+    }
+
     pub(super) fn help_row(&self) -> String {
         help_row(self.key, &self.label, &self.description)
     }

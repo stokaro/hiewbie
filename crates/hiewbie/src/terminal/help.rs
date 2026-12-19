@@ -643,6 +643,9 @@ impl Help {
             // HIEW 8.63 lists the four table chooser keys in a 68x6 frame
             // (FK-45). Native and Detect follow them and scroll into view.
             HelpTopic::TextTable => 8,
+            // HIEW 8.63 opens the macro list Help in a 13-row frame (#920);
+            // the further rows scroll.
+            HelpTopic::MacroList => 15,
             _ => len as u16 + 4,
         };
         let height = preferred_height.min(area.height.saturating_sub(4));

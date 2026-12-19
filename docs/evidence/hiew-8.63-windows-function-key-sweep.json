@@ -74,11 +74,11 @@
    "notice_only_in_hiewbie": 196
   },
   "toggles": "After Ctrl+F6 in Text HIEW labels Ctrl+F6 TabOn; after Alt+F9 in Decode it labels Alt+F9 Comand.",
-  "remaining": "On 5bf9f907 the other differences are approved hiewbie behavior (FK-01 notices, FK-05 Encode, FK-15 Shift+F3, FK-34 time order, FK-36 AltPth, H01-02 Search Files, H01-03 Goto Help, REF-01) or follow-HIEW gaps tracked in #920: the Block and BlkLen rows of the held Ctrl+Alt panel (FK-56, added after this run), the panel in Files and History, held Ctrl+Shift and Alt+Shift in Files and History, slot 1 of the held Ctrl layer in Search, and the macro list footer availability and its Help window. Two differences from the first run await a decision: FK-57, F1 in the bit editor opens Help one row taller in hiewbie (68x10 against 68x9); FK-58, after Ctrl+F4 ReRead or Alt+F4 ReLoad HIEW keeps the held layer until the modifier is released. The view change after Alt+F4 in Hex at 100x35 did not repeat in four HIEW runs."
+  "remaining": "On 5bf9f907 the other differences are approved hiewbie behavior (FK-01 notices, FK-05 Encode, FK-15 Shift+F3, FK-34 time order, FK-36 AltPth, H01-02 Search Files, H01-03 Goto Help, REF-01) or follow-HIEW gaps that hiewbie fixed after this run: the Block and BlkLen rows of the held Ctrl+Alt panel (FK-56), the panel in Files and History, held Ctrl+Shift and Alt+Shift in Files and History, slot 1 of the held Ctrl layer in Search, and the macro list footer availability and its Help window. Two differences from the first run were decided on 2026-12-19: FK-57 keeps hiewbie's taller bit editor Help (68x10 against 68x9) with all its rows in view, and under FK-58 hiewbie now keeps the held layer after Ctrl+F4 ReRead or Alt+F4 ReLoad until the modifier is released, as HIEW does. The view change after Alt+F4 in Hex at 100x35 did not repeat in four HIEW runs."
  },
  "decisions": {
   "fixed in #913": "the candidate matches; see fixed_after_capture",
-  "FK-01 .. FK-56": "decided entries in docs/ux-deviations.md#fk-function-key-sweep; those the owner chose to follow HIEW are tracked in #920",
+  "FK-01 .. FK-58": "decided entries in docs/ux-deviations.md#fk-function-key-sweep; those the owner chose to follow HIEW are tracked in #920",
   "F11-01": "earlier F11 catalog decisions",
   "H01-02, H01-03": "approved Search F10 Files and Goto F1 Help",
   "H22-07": "approved Strings window entry; FK-40 adds its F5 label",

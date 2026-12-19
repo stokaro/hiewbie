@@ -98,7 +98,9 @@ impl MacroSlots {
             // Slot 0 receives recordings and never trades places.
             up: index >= 2 && (loaded(index) || loaded(index - 1)),
             down: (1..SLOTS - 1).contains(&index) && (loaded(index) || loaded(index + 1)),
-            flags: loaded(index),
+            // HIEW 8.63 switches Loop and FailSr on slot 0 also while it is
+            // empty, as it sets its delay.
+            flags: index == 0 || loaded(index),
         }
     }
 
@@ -152,17 +154,18 @@ impl MacroSlots {
 
     /// Alt+F1 switches Loop; Alt+F2 switches FailSr.
     pub(super) fn toggle(&mut self, index: usize, repeat: bool) -> bool {
-        let slot = &mut self.slots[index];
-        if !slot.is_loaded() {
+        if !self.availability(index).flags {
             return false;
         }
+        let slot = &mut self.slots[index];
         let flag = if repeat {
             &mut slot.options.repeat
         } else {
             &mut slot.options.stop_on_search_miss
         };
         *flag = !*flag;
-        slot.changed = true;
+        // An empty slot has nothing to store, so leaving does not ask.
+        slot.changed |= slot.is_loaded();
         true
     }
 
@@ -243,11 +246,12 @@ mod tests {
             (0, 400, true)
         );
         assert_eq!(slots.get(1).options, PlaybackOptions::default());
-        // An empty slot 0 offers Delay, Rename and Load only.
+        // An empty slot 0 offers Delay, Loop, FailSr, Rename and Load only.
         assert_eq!(
             slots.availability(0),
             Availability {
                 delay: true,
+                flags: true,
                 ..Availability::default()
             }
         );
@@ -281,6 +285,11 @@ mod tests {
             }
         );
         assert!(!slots.toggle(2, true));
+        // HIEW switches the flags of an empty slot 0; there is nothing to store.
+        let mut empty = MacroSlots::default();
+        assert!(empty.toggle(0, true));
+        assert!(empty.get(0).options.repeat);
+        assert!(!empty.get(0).changed);
         // Renaming an empty slot marks it as HIEW does; it has nothing to store.
         slots.rename(3, "draft");
         assert!(slots.get(3).changed);

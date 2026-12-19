@@ -105,6 +105,36 @@ fn hex_edit() -> Ui<MemorySource> {
 /// centered on the screen, the bits in groups of eight on 70h ending twelve
 /// cells right of center, then ` ▌ ` and the value in hex. The footer keeps
 /// Help, Not, Undo and Update, and F9 applies the bits and moves on.
+/// FK-57: the owner kept hiewbie's BitsEdit Help, which shows all eight
+/// rows in a 68x10 frame at 8,6 on 80x25 and 88x10 at 13,6 on 100x35, where
+/// HIEW 8.63 uses a 9-row frame for its seven rows.
+#[test]
+fn fk57_bits_help_keeps_its_eight_rows_visible() {
+    for (width, height, top) in [(80u16, 25u16, 8u16), (100, 35, 13)] {
+        let mut ui = hex_edit();
+        key(&mut ui, KeyCode::F(4));
+        key(&mut ui, KeyCode::F(1));
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        let frame = terminal.backend().buffer().clone();
+        let right = width - 6;
+        let top_row = text(&frame, top, 6, right);
+        assert!(
+            top_row.starts_with('╔') && top_row.ends_with('╗'),
+            "{top_row}"
+        );
+        assert!(top_row.contains("[BitsEdit]"), "{top_row}");
+        let bottom = text(&frame, top + 9, 6, right);
+        assert!(bottom.starts_with('╚') && bottom.ends_with('╝'), "{bottom}");
+        let rows: Vec<_> = (top + 1..top + 9)
+            .map(|y| text(&frame, y, 7, right - 1).trim().to_owned())
+            .collect();
+        assert!(rows.iter().all(|row| !row.is_empty()), "{rows:#?}");
+        assert!(rows[0].starts_with("Escape"), "{rows:#?}");
+        assert!(rows[7].starts_with("Enter, Ctrl-S"), "{rows:#?}");
+    }
+}
+
 #[test]
 fn fk22_bit_panels_use_hiews_one_line_window_at_80x25_and_100x35() {
     let original = b"Line 00 abcdefghijklmnopqrstuvwxyz 0123456789\r\n";

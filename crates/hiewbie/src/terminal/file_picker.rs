@@ -368,14 +368,23 @@ impl FilePicker {
         }
     }
 
-    /// The list over the current document, or over an empty screen.
+    /// The list over the current document, or over an empty screen. Held
+    /// Ctrl and Alt show the document's information panel over the list, as
+    /// HIEW 8.63 does in every state.
     fn render_over(&mut self, frame: &mut Frame<'_>, editor: Option<&mut Ui<FileSource>>) {
-        if let Some(ui) = editor {
-            ui.render(frame);
-        } else {
-            frame.render_widget(Block::default().style(BASE), frame.area());
+        match editor {
+            Some(ui) => {
+                ui.render(frame);
+                self.render(frame);
+                if self.held.get() == super::license::CHORD {
+                    ui.render_license_panel(frame, frame.area());
+                }
+            }
+            None => {
+                frame.render_widget(Block::default().style(BASE), frame.area());
+                self.render(frame);
+            }
         }
-        self.render(frame);
     }
 
     fn read_action(
@@ -384,13 +393,15 @@ impl FilePicker {
         guard: &mut TerminalGuard,
         editor: Option<&mut Ui<FileSource>>,
     ) -> io::Result<Action> {
+        let panel = editor.is_some() && self.held.get() == super::license::CHORD;
         guard.set_input_caret(
-            self.device.as_ref().is_some_and(device::Prompt::has_caret)
-                || self
-                    .filter_input
-                    .as_ref()
-                    .is_some_and(FilterInput::has_caret)
-                    && self.help.is_none(),
+            !panel
+                && (self.device.as_ref().is_some_and(device::Prompt::has_caret)
+                    || self
+                        .filter_input
+                        .as_ref()
+                        .is_some_and(FilterInput::has_caret)
+                        && self.help.is_none()),
         )?;
         terminal.draw(|frame| self.render_over(frame, editor))?;
         let action = loop {
@@ -1017,11 +1028,7 @@ impl FilePicker {
             help.render(frame, area);
         } else if self.devices.is_some() {
             // HIEW's bar is blank, also with a modifier held; F3 is an addition.
-            let modifiers = self
-                .held
-                .get()
-                .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
-            modal_keys::render_layer(frame, bar, devices::KEYS, Bar::Wide, modifiers);
+            modal_keys::render_layer(frame, bar, devices::KEYS, Bar::Wide, self.held.layer());
         } else if let Some(roots) = &mut self.roots {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
             roots.render(frame, area);
@@ -1033,16 +1040,12 @@ impl FilePicker {
             };
             modal_keys::render(frame, bar, bindings, Bar::Wide);
         } else {
-            let modifiers = self
-                .held
-                .get()
-                .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
             let layers: Vec<_> = self
                 .bindings()
                 .into_iter()
                 .chain(self.path_bindings())
                 .collect();
-            modal_keys::render_layer(frame, bar, &layers, Bar::Wide, modifiers);
+            modal_keys::render_layer(frame, bar, &layers, Bar::Wide, self.held.layer());
         }
         if let Some(error) = &self.error {
             let error_box = dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);

@@ -384,6 +384,14 @@ impl FileSession {
     }
 
     pub(super) fn refresh(&mut self, ui: &mut Ui<FileSource>, reread: bool) {
+        // HIEW 8.63 keeps the held Ctrl or Alt layer on the bar after ReRead
+        // and ReLoad until the key is released (FK-58).
+        let held = ui.take_held_modifiers();
+        self.reopen(ui, reread);
+        ui.restore_held_modifiers(held);
+    }
+
+    fn reopen(&mut self, ui: &mut Ui<FileSource>, reread: bool) {
         let source = ui.editor.document().source();
         let path = source.path().to_path_buf();
         let reopened = if reread {
@@ -728,13 +736,13 @@ impl FileSession {
         let mut dialog = List::new(kind, selected.unwrap_or(0));
         dialog.held = *held;
         loop {
+            // Held Ctrl and Alt show the information panel over the list, as
+            // HIEW 8.63 does in every state.
+            let panel = dialog.held.get() == super::license::CHORD;
             guard.set_input_caret(
-                dialog.alternate.is_some() && dialog.alternate_field_available(),
+                !panel && dialog.alternate.is_some() && dialog.alternate_field_available(),
             )?;
-            terminal.draw(|frame| {
-                ui.render(frame);
-                dialog.render(frame, self, &current);
-            })?;
+            terminal.draw(|frame| dialog.render_over(frame, ui, self, &current))?;
             let action = loop {
                 let event = guard.wait_for_input()?;
                 if dialog.held.track(&event) {
@@ -1119,6 +1127,22 @@ impl List {
         Some(self.key(files, current, KeyEvent::new(key, KeyModifiers::NONE)))
     }
 
+    /// The list over the document, with the information panel on top while
+    /// Ctrl and Alt are held.
+    fn render_over(
+        &mut self,
+        frame: &mut Frame<'_>,
+        ui: &mut Ui<FileSource>,
+        files: &FileSession,
+        current: &Path,
+    ) {
+        ui.render(frame);
+        self.render(frame, files, current);
+        if self.held.get() == super::license::CHORD {
+            ui.render_license_panel(frame, frame.area());
+        }
+    }
+
     fn render(&mut self, frame: &mut Frame<'_>, files: &FileSession, current: &Path) {
         let area = frame.area();
         if area.is_empty() {
@@ -1218,12 +1242,8 @@ impl List {
             let close = input.render(frame, area);
             self.pointer.frame(Rect::default(), 0, 0, close);
         } else if self.kind == ListKind::Recent {
-            let modifiers = self
-                .held
-                .get()
-                .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
             let bindings = self.bindings(files, current);
-            modal_keys::render_layer(frame, bar, &bindings, Bar::Wide, modifiers);
+            modal_keys::render_layer(frame, bar, &bindings, Bar::Wide, self.held.layer());
         } else {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
         }
