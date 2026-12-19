@@ -359,6 +359,17 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         .contains("FFFFFFFF")
     );
 
+    // So does an MZ, in HIEW's MZ window (HDR-05, #1037).
+    let mut pages = vec![0; 0x200];
+    pages[..2].copy_from_slice(b"MZ");
+    pages[8] = 2;
+    let mut mz = ui(&pages);
+    key(&mut mz, KeyCode::F(8));
+    assert!(
+        observe(output, &mut mz, "MZ header that fails its checks", "H21", 1)
+            .contains("Pages in file                       0000")
+    );
+
     // So does a PE (HDR-05, #1037).
     let mut truncated = super::pe_navigation::pe32();
     truncated.truncate(super::pe_navigation::OPTIONAL + 58);

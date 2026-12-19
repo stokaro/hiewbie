@@ -3,9 +3,9 @@
 use std::fmt;
 
 use super::{
-    BinaryFormat, Endian, Executable, FileRange, FormatError, MAX_FORMAT_READ_BYTES,
-    MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus,
-    VirtualAddress, image, u16_at, u32_at,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, HeaderInspection,
+    MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind,
+    StructureRecord, StructureStatus, VirtualAddress, image, u16_at, u32_at,
 };
 use crate::{ByteSource, FileOffset};
 
@@ -62,6 +62,111 @@ pub(crate) fn com_image(generation: u64, len: u64) -> Executable {
         ));
     }
     image
+}
+
+/// The words of the 28-byte DOS header, in file order.
+const WORDS: [&str; 14] = [
+    "e_magic",
+    "e_cblp",
+    "e_cp",
+    "e_crlc",
+    "e_cparhdr",
+    "e_minalloc",
+    "e_maxalloc",
+    "e_ss",
+    "e_sp",
+    "e_csum",
+    "e_ip",
+    "e_cs",
+    "e_lfarlc",
+    "e_ovno",
+];
+
+/// Read the DOS header words as the file stores them, after strict parsing
+/// refused an MZ file that names no PE header (UX register HDR-05). Each
+/// stored word is checked by the strict parser's rules; HIEW's MZ window
+/// draws over the result.
+pub(super) fn inspect<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+    problem: &str,
+) -> Result<Executable, FormatError> {
+    let mut image = raw_header(reader, generation)?;
+    let stored = reader.slice.len;
+    let mut inspection = HeaderInspection::new(problem);
+    let bytes = reader.stored(0, HEADER_SIZE as usize)?;
+    let layout: Vec<_> = WORDS
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (*name, index as u64 * 2, 2))
+        .collect();
+    inspection.add("DOS.", 0, &bytes, &layout);
+    let word = |inspection: &HeaderInspection, name: &str| inspection.valid(&format!("DOS.{name}"));
+    if word(&inspection, "e_cblp").is_some_and(|tail| tail >= 512) {
+        inspection.reject("DOS.e_cblp", "is not below 512");
+    }
+    if word(&inspection, "e_cp") == Some(0) {
+        inspection.reject("DOS.e_cp", "is zero");
+    }
+    let declared = match (word(&inspection, "e_cp"), word(&inspection, "e_cblp")) {
+        // As the strict parser counts them; a zero page count is rejected.
+        (Some(pages), Some(tail)) => pages
+            .checked_sub(1)
+            .map(|full| full * 512 + if tail == 0 { 512 } else { tail }),
+        _ => None,
+    };
+    if declared.is_some_and(|declared| declared > stored) {
+        inspection.reject("DOS.e_cp", "declares more bytes than the file stores");
+    }
+    let header = word(&inspection, "e_cparhdr").map(|paragraphs| paragraphs * 16);
+    if let Some(header) = header
+        && (header < HEADER_SIZE || declared.is_some_and(|declared| header > declared))
+    {
+        inspection.reject("DOS.e_cparhdr", "is outside the declared image");
+    }
+    if let (Some(count), Some(table)) = (word(&inspection, "e_crlc"), word(&inspection, "e_lfarlc"))
+        && count != 0
+        && (table < HEADER_SIZE
+            || header.is_some_and(|header| table + count * RELOCATION_SIZE as u64 > header))
+    {
+        inspection.reject("DOS.e_lfarlc", "the relocation table is outside the header");
+    }
+    let entry = match (
+        word(&inspection, "e_cparhdr"),
+        word(&inspection, "e_cs"),
+        word(&inspection, "e_ip"),
+    ) {
+        (Some(paragraphs), Some(segment), Some(offset)) => {
+            Ok(paragraphs * 16 + segment * 16 + offset)
+        }
+        _ => Err("The words that locate the entry are not stored or not valid"),
+    };
+    match entry {
+        Ok(entry) if entry < stored => inspection.entry = Some(FileOffset::new(entry)),
+        Ok(_) => inspection.entry_problem = Some("The entry point is past the end of the file"),
+        Err(reason) => inspection.entry_problem = Some(reason),
+    }
+    image.inspection = Some(Box::new(inspection));
+    Ok(image)
+}
+
+/// Whether the pointer at 3Ch names a stored NE, LE or LX signature.
+pub(super) fn names_segmented_header<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+) -> Result<bool, FormatError> {
+    if reader.slice.len < EXTENDED_HEADER_SIZE {
+        return Ok(false);
+    }
+    let offset = u64::from(u32_at(&reader.read::<4>(NEW_POINTER)?, 0, Endian::Little));
+    if reader
+        .slice
+        .len
+        .checked_sub(offset)
+        .is_none_or(|rest| rest < 2)
+    {
+        return Ok(false);
+    }
+    Ok(matches!(&reader.read::<2>(offset)?, b"NE" | b"LE" | b"LX"))
 }
 
 /// HIEW 8.63's MZ window on a file without an executable header (UX register
@@ -641,25 +746,7 @@ fn read_header_fields(
     start: u64,
     prefix: &str,
 ) -> Result<(), FormatError> {
-    for (index, field) in [
-        "e_magic",
-        "e_cblp",
-        "e_cp",
-        "e_crlc",
-        "e_cparhdr",
-        "e_minalloc",
-        "e_maxalloc",
-        "e_ss",
-        "e_sp",
-        "e_csum",
-        "e_ip",
-        "e_cs",
-        "e_lfarlc",
-        "e_ovno",
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (index, field) in WORDS.into_iter().enumerate() {
         let at = index * 2;
         reader.field(
             result,
