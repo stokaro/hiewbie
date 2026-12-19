@@ -201,9 +201,9 @@ def chip8_decoder(demo: Any) -> None:
     demo.press(b"1", "1: the LD I target opens the sprite bytes in Hex", visible="0000000C")
     demo.press(BACKSPACE, "Backspace: return to Code", visible="LD I, #20C")
     demo.press(CTRL_A + b"8", "Ctrl+A, 8: select the CHIP-8 decoder again",
-               visible="C CPU: off")
-    demo.press(b"c", "C: choose the COSMAC VIP profile", visible="C CPU: COSMAC VIP CHIP-8")
-    demo.press(b"c", "C: choose the SUPER-CHIP 1.1 profile", visible="C CPU: SUPER-CHIP 1.1")
+               visible="CPU                    off")
+    demo.press(b"c", "C: choose the COSMAC VIP profile", visible="CPU      COSMAC VIP CHIP-8")
+    demo.press(b"c", "C: choose the SUPER-CHIP 1.1 profile", visible="CPU         SUPER-CHIP 1.1")
     demo.press(ESC, "Esc: return to Code with the new profile", visible="JP #20A")
     demo.finish(expected_bytes=original, escapes=1)
 

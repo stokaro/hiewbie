@@ -4279,7 +4279,10 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     control(&mut ui, KeyCode::Char('a'));
     let before = screen(&mut ui, 96, 30);
     assert!(!before.contains("chip8-decoder"), "{before}");
-    assert!(before.contains("0..7 selects"), "{before}");
+    assert!(
+        before.contains("║ 2A03                       ║\n"),
+        "{before}"
+    );
     key(&mut ui, KeyCode::Esc);
 
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
@@ -4291,9 +4294,9 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     type_text(&mut ui, "8v200");
     key(&mut ui, KeyCode::Enter);
     let listed = screen(&mut ui, 96, 30);
-    assert!(listed.contains("0..8 selects"), "{listed}");
+    // DEC-01 with HDR-04: the decoder id, then the extension's name.
     assert!(
-        listed.contains("8  chip8-decoder.chip8 [CHIP-8, extension]"),
+        listed.contains("║ chip8-decoder.chip8 CHIP-8 ║"),
         "{listed}"
     );
     // C cycles the profiles that the manifest declares, then none.
@@ -4355,8 +4358,8 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     );
     control(&mut ui, KeyCode::Char('a'));
     let after = screen(&mut ui, 96, 30);
-    assert!(!after.contains("8  chip8-decoder"), "{after}");
-    assert!(after.contains("0..7 selects"), "{after}");
+    assert!(!after.contains("chip8-decoder.chip8"), "{after}");
+    assert!(after.contains("║ 2A03                       ║"), "{after}");
 }
 
 /// The BNK1 cartridge of the `banked-map` README: a fixed bank with

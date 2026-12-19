@@ -1891,7 +1891,7 @@ try {
     }
     Exercise 'decoder-base.bin' ([byte[]](144,144,144,144)) {
         Send-Key A 1 $control
-        Expect-Screen 'Decoder and raw addressing'
+        Expect-Screen 'ARM revision'
         Send-Key D3 51
         Send-Key V 118
         [PromptConsole]::Clipboard('3000')
@@ -1899,14 +1899,14 @@ try {
         Expect-Screen '3000'
         Check-FieldHelp '[StringEdit]' '3000'
         Send-Key Escape 27
-        Expect-Screen 'Decoder and raw addressing' 'raw base 3000'
+        Expect-Screen 'ARM revision' 'Raw base              3000'
         Send-Key V 118
         [PromptConsole]::Clipboard('4000')
         Send-Key V 22 $control
         Send-Key Enter 13
-        Expect-Screen 'raw base 4000'
+        Expect-Screen 'Raw base              4000'
         Send-Key Enter 13
-        Expect-Screen 'nop' 'Decoder and raw addressing'
+        Expect-Screen 'nop' 'ARM revision'
         Assert-Unchanged
     }
 
@@ -2287,7 +2287,7 @@ try {
         Invoke-Check 'vt-key-report-redaction' { Check-KeyReport }
         Exercise 'vt-raw-base.bin' ([byte[]](144,144,144,144)) {
             Send-Key A 1 $control
-            Expect-Screen 'Decoder and raw addressing'
+            Expect-Screen 'ARM revision'
             Send-Key D3 51
             Send-Key V 118
             [PromptConsole]::Clipboard('3000')
@@ -2299,7 +2299,7 @@ try {
             Expect-Caret $caret
             [PromptConsole]::Clipboard([string][char]0xe9)
             Send-Key V 22 $control
-            Expect-Screen 'Paste requires ASCII' 'raw base 3000'
+            Expect-Screen 'Paste requires ASCII' 'Raw base              3000'
             Expect-Screen '3000'
             Expect-Caret $caret
 
@@ -2308,25 +2308,25 @@ try {
             $end = $esc + '[201~'
             Send-VtFixture 7 ($begin + '5000' + [char]13 + $esc + '[20~' + $end)
             Expect-Screen 'Paste contains control characters' '5000'
-            Expect-Screen '3000' 'raw base 3000'
+            Expect-Screen '3000' 'Raw base              3000'
             Expect-Caret $caret
             Send-VtFixture 8 ($begin + [char]0xe9 + $end)
-            Expect-Screen 'Paste requires ASCII' 'raw base 3000'
+            Expect-Screen 'Paste requires ASCII' 'Raw base              3000'
             Expect-Screen '3000'
             Expect-Caret $caret
             Send-VtFixture 9 ($begin + ('1' * 65) + $end)
             Expect-Screen 'Paste exceeds the field limit' '11111111'
-            Expect-Screen '3000' 'raw base 3000'
+            Expect-Screen '3000' 'Raw base              3000'
             Expect-Caret $caret
 
             Send-Key U 21 $control
             Send-VtFixture 10 ($begin + '4000' + $end)
-            Expect-Screen '4000' 'raw base 4000'
+            Expect-Screen '4000' 'Raw base              4000'
             Assert-Unchanged
             Send-Key Enter 13
-            Expect-Screen 'raw base 4000'
+            Expect-Screen 'Raw base              4000'
             Send-Key Enter 13
-            Expect-Screen 'nop' 'Decoder and raw addressing'
+            Expect-Screen 'nop' 'ARM revision'
             Assert-Unchanged
         }
         Exercise 'vt-crypt.bin' ([byte[]](0,85,170,255)) {

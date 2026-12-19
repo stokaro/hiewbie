@@ -2190,6 +2190,14 @@ follows the selected command to its own bytes. SecTbl, SegTbl and their flag
 views also open over the header. F1 Help lists the image's
 coverage notes and the S, G, N and T keys, which the window does not show.
 
+In a universal Mach-O, S lists the members over the header in the table HIEW
+8.63 shows only before its first screen: offset, size, alignment, CPU type
+and subtype, with the CPU names of the header window
+([MACHO-02](ux-deviations.md#macho-02)). The table opens on the member in
+view. Enter switches to the selected member and returns to its header; Esc
+returns without a change. In any other file S reports that the file is not a
+universal Mach-O.
+
 SymTbl shows every stored entry, including the reserved null entry, unnamed
 entries, and entries that the parsed symbol list leaves out, as HIEW does.
 ELF32 rows show the symbol table section, number, name, value, size, binding,
@@ -2202,7 +2210,23 @@ says that N lists the parsed symbols. SymTbl is disabled when the image has no
 Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
 Region and Alt+F7 Import. F9 Export and S slices are hiewbie additions. This
 replaces the earlier hiewbie keys F4 Fields, F6 Region, F7 Import and, in ELF,
-F8 Header.
+F8 Header. Alt+F4 lists every parsed header field in HIEW's magenta field
+list, as its PE and ELF F3 editors draw it, in file order: file offset, name,
+and the value as `hex/decimal` by its width, `hi`lo` for eight bytes, or text
+for a zero-padded name ([HDR-01](ux-deviations.md#hdr-01)). A value too
+long for its column ends in `►`. Enter goes to the field's bytes and F3 edits
+the selected numeric field. PE uses the same list for H. Alt+F6 lists the load regions in the Mach-O section table frame
+over the header: name, memory address and size, file offset and size, and
+`rwx` protection ([HDR-02](ux-deviations.md#hdr-02)). It opens on the region
+that holds the cursor, `Offset out` in its bottom border means that none does,
+and Enter goes to the selected region's file bytes.
+
+G opens the file ranges in the same table over any header window, PE
+included ([HDR-03](ux-deviations.md#hdr-03)). Each row shows where the range
+starts (`FO` file offset, `VA` zero-fill address, `LM` offset in the DOS load
+module, `DS` offset in NetWare data), its size and what it holds. Enter goes
+to the range's file bytes, and F2 Block or B marks them as a block. The bottom
+border reads `Incomplete` when the inventory does not classify every byte.
 
 Enter in Region follows the selected backed range, and Enter in S selects a
 slice. Escape from a flags view returns to its table, Escape from a list or
@@ -2646,11 +2670,17 @@ title keeps the x86 width, and the next press restores the previous decoder.
 From the Thumb, ARM or AArch64 that hiewbie picks for an ARM image it
 switches to x86-32 or x86-64 ([SHIFT-02](ux-deviations.md#shift-02),
 [SHIFT-03](ux-deviations.md#shift-03)). Hex and Text leave Shift+F1 blank.
-Ctrl+A opens the interpretation profile. Keys 0–7 choose automatic
-architecture, x86-16, x86-32, x86-64, ARM, Thumb, AArch64 or 2A03. Enter applies it and
+Ctrl+A opens the decoder chooser in the frame of HIEW's F4 Select mode
+window ([HDR-04](ux-deviations.md#hdr-04)): the decoders as rows, a divider,
+and the current settings as label and value rows. Keys 0–7 or the arrows
+choose automatic architecture, x86-16, x86-32, x86-64, ARM, Thumb, AArch64 or
+2A03; the Auto row shows the decoder it resolves to. Enter applies it and
 opens Code. Automatic uses image metadata and selects x86-32 for ordinary
-unrecognized raw input. L/B/E select little/big/inferred endian, R toggles raw
-interpretation, and V opens the raw base field. Enter applies that base and
+unrecognized raw input. F2 Endian cycles little, big and inferred byte order,
+F3 Raw toggles raw interpretation, F4 Base opens the raw base field, F5 ArmRev
+cycles the ARM revision and F6 CPU the CPU profile. The letters L/B/E, R, V, A
+and C still do the same. Help lists the engine and version behind each
+decoder. Enter in the raw base field applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
 draft and returns to the same picker. A forced raw profile or invalid image
 can require an explicit decoder. In Code, Ctrl+F1/Ctrl+B selects the next
@@ -2671,7 +2701,8 @@ The native viewport omits a note that would only fit in part.
 F1 or Ctrl+G opens Help in the decoder picker and the raw base field.
 
 The decoders of loaded extensions ([ADR 0015](adr/0015-extension-contribution-points.md))
-follow the built-in rows as `<plugin>.<decoder>`, from key 8 on, and leave the
+follow the built-in rows as `<plugin>.<decoder>` with the extension's name on
+the right, from key 8 on, and leave the
 list when their plugin unloads. C cycles the profiles of their `cpu=` lines,
 then off, which leaves the choice to the plugin. On the command line `--arch`
 and `--cpu` accept these names only with

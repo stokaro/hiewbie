@@ -6,7 +6,8 @@
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{
-    BinaryFormat, ElfProgram, ElfSection, Executable, MachOSection, MachOSegment, StructureKind,
+    BinaryFormat, ElfProgram, ElfSection, Executable, FatSlice, FileLayout, ImageRange,
+    MachOSection, MachOSegment, StructureKind,
 };
 use hiewbie_core::symbols::{ElfSymbolRow, MachOSymbolRow, SymbolTable};
 use ratatui::Frame;
@@ -398,6 +399,143 @@ pub(super) fn render_macho_sections(
         MACHO_TABLE_WIDTH,
         fitted_height(area, rows.len()),
         "═  Section name     Memory address    Size    Offset  Algn   Attr  ",
+        footer,
+        &rows,
+        selected,
+    );
+}
+
+/// A table title: the column labels at their row offsets in a top border
+/// that HIEW leaves blank between the first and last cells.
+fn titled(width: u16, labels: &[(usize, &str)]) -> String {
+    let width = usize::from(width).saturating_sub(2);
+    let mut line: Vec<char> = std::iter::once('═')
+        .chain(std::iter::repeat_n(' ', width.saturating_sub(2)))
+        .chain(std::iter::once('═'))
+        .collect();
+    for (at, label) in labels {
+        for (cell, glyph) in line.iter_mut().skip(*at).zip(label.chars()) {
+            *cell = glyph;
+        }
+    }
+    line.into_iter().collect()
+}
+
+/// Hiewbie's load regions (UX register HDR-02) in the Mach-O table frame
+/// over the header.
+pub(super) fn render_regions(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+    cursor: FileOffset,
+) {
+    let rows: Vec<String> = image
+        .regions
+        .iter()
+        .map(|region| {
+            let flags: String = [
+                (region.readable, 'r'),
+                (region.writable, 'w'),
+                (region.executable, 'x'),
+            ]
+            .into_iter()
+            .map(|(set, mark)| if set { mark } else { '-' })
+            .collect();
+            format!(
+                " {:<16} {} {:08X} {:08X} {:08X} {flags}",
+                clipped(&region.name, 16),
+                wide_hex(region.address.get()),
+                region.memory_size,
+                region.file.offset.get(),
+                region.file.len,
+            )
+        })
+        .collect();
+    let inside = image
+        .regions
+        .iter()
+        .any(|region| region.file.contains(cursor));
+    render_table(
+        frame,
+        area,
+        MACHO_TABLE_WIDTH,
+        fitted_height(area, rows.len()),
+        &titled(
+            MACHO_TABLE_WIDTH,
+            &[
+                (3, "Region name"),
+                (18, "Memory address"),
+                (36, "MemSize"),
+                (45, "FileOffs"),
+                (54, "FileSize"),
+                (63, "Flg"),
+            ],
+        ),
+        if inside { "" } else { OFFSET_OUT },
+        &rows,
+        selected,
+    );
+}
+
+/// One file range as start kind, start, size and description.
+pub(super) fn file_range_row(range: &ImageRange) -> String {
+    let (kind, start, len, text) = match range {
+        ImageRange::File { range, kind } => ("FO", range.offset.get(), range.len, kind.to_string()),
+        ImageRange::ZeroFill {
+            address,
+            len,
+            region_index,
+        } => (
+            "VA",
+            address.get(),
+            *len,
+            format!("Zero-fill in region {region_index}"),
+        ),
+        ImageRange::DosAllocation { load_offset, len } => (
+            "LM",
+            *load_offset,
+            *len,
+            "DOS minimum allocation".to_owned(),
+        ),
+        ImageRange::NetWareUninitializedData { data_offset, len } => (
+            "DS",
+            *data_offset,
+            *len,
+            "NetWare uninitialized data".to_owned(),
+        ),
+    };
+    format!(" {kind} {} {len:08X} {text}", wide_hex(start))
+}
+
+/// Hiewbie's file ranges (UX register HDR-03) in the same table. `None`
+/// means the snapshot no longer matches the document.
+pub(super) fn render_file_ranges(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    layout: Option<&FileLayout>,
+    selected: usize,
+) {
+    let (rows, footer) = match layout {
+        Some(layout) => (
+            layout.ranges().iter().map(file_range_row).collect(),
+            if layout.inventory_incomplete() {
+                "═ Incomplete "
+            } else {
+                ""
+            },
+        ),
+        None => (Vec::new(), "═ Stale: press G "),
+    };
+    render_table(
+        frame,
+        area,
+        MACHO_TABLE_WIDTH,
+        fitted_height(area, rows.len().max(1)),
+        &titled(
+            MACHO_TABLE_WIDTH,
+            &[(4, "Start"), (22, "Size"), (31, "Range")],
+        ),
         footer,
         &rows,
         selected,
@@ -890,6 +1028,73 @@ fn load_command_kinds(image: &Executable) -> Vec<u32> {
 }
 
 /// HIEW 8.63's LdCmd list over the header, sized to the longest name.
+/// HIEW 8.63's universal member table, which it shows before the first
+/// screen. Hiewbie opens it over the header with S (UX register MACHO-02).
+const MEMBER_TITLE: &str = "═ Offset    Size   Align  Cputype   CpuSubtype  ═";
+const MEMBER_WIDTH: u16 = 51;
+
+/// One member as HIEW lists it: offset, size, alignment in bytes, CPU type
+/// and subtype. The CPU type has the Mach-O header window's names.
+pub(super) fn universal_member_row(slice: &FatSlice) -> String {
+    // HIEW's column holds five digits; a larger alignment shows its power.
+    let alignment = if slice.alignment <= 99_999 {
+        slice.alignment.to_string()
+    } else {
+        format!("2^{}", slice.alignment.trailing_zeros())
+    };
+    let cpu = format!("{:>8}", macho_cpu(slice.cpu_type));
+    let gap = 15_usize.saturating_sub(cpu.chars().count()).max(1);
+    format!(
+        "{:08X} {:08X} {alignment:>5} {cpu}{:gap$}{:08X}",
+        slice.file.offset.get(),
+        slice.file.len,
+        "",
+        slice.cpu_subtype,
+    )
+}
+
+pub(super) fn render_universal_members(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    selected: usize,
+) {
+    let height = fitted_height(area, image.slices.len());
+    // Centered below the title row, as render_table places its frame.
+    let surface_width = MEMBER_WIDTH.saturating_add(4).min(area.width);
+    let surface_height = height.saturating_add(2);
+    let outer = Rect::new(
+        area.x + (area.width - surface_width) / 2,
+        area.y + 1 + area.height.saturating_sub(1 + surface_height) / 2,
+        surface_width,
+        surface_height,
+    );
+    let body = nested_table_surface(
+        frame,
+        area,
+        outer,
+        Line::from(MEMBER_TITLE),
+        Line::default(),
+    );
+    let visible = usize::from(body.height);
+    let start = selected.saturating_sub(visible.saturating_sub(1));
+    // HIEW highlights the row text and keeps one frame-colored cell on each
+    // side.
+    let row_area = |y| Rect::new(body.x.saturating_add(1), y, body.width.saturating_sub(2), 1);
+    for (row, slice) in image.slices.iter().enumerate().skip(start).take(visible) {
+        let style = if row == selected {
+            FOCUSED_ROW
+        } else {
+            HEADER.fg(Color::Blue)
+        };
+        let y = body.y + (row - start) as u16;
+        frame.render_widget(
+            Paragraph::new(universal_member_row(slice)).style(style),
+            row_area(y),
+        );
+    }
+}
+
 pub(super) fn render_macho_load_commands(
     frame: &mut Frame<'_>,
     area: Rect,

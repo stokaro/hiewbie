@@ -119,10 +119,9 @@ The labels remain visible in those measured states.
 | PE import DLL mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE export list | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
 | PE export name mask | H10, H21 | `F1` / `Ctrl+G` Help |
-| PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| PE file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
+| PE file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F2` Block |
 | PE structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| Empty slice page on PE | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE symbol list | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE COFF auxiliary records | H21 | `F1` / `Ctrl+G` Help |
 | PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import **Unavailable** (The image declares no imports)<br>`F8` OldHdr<br>`F9` Export **Unavailable** (The image declares no exports)<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
@@ -169,11 +168,11 @@ The labels remain visible in those measured states.
 | ELF libraries | H21 | `F1` / `Ctrl+G` Help |
 | ELF symbol table | H21 | `F1` / `Ctrl+G` Help |
 | ELF exports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
-| ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
-| ELF regions | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
+| ELF regions | H21 | `F1` / `Ctrl+G` Help |
 | ELF imports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF all symbols | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
-| ELF file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F2` Block |
 | ELF structure records | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | Mach-O object overview | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` SecTbl<br>`F7` SymTbl<br>`F8` Header<br>`F9` Export<br>`F10` LdCmd<br>`F11` SegTbl |
 | Mach-O header Help shortcuts | H21 | `Alt+F4` Fields<br>`Alt+F6` Region<br>`Alt+F7` Import |
@@ -182,7 +181,7 @@ The labels remain visible in those measured states.
 | Mach-O segments | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The selected segment sets no flags)<br>`F6` SecTbl |
 | Mach-O symbol table | H21 | `F1` / `Ctrl+G` Help |
 | Mach-O load commands | H21 | `F1` / `Ctrl+G` Help |
-| Universal Mach-O slices | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` SecTbl<br>`F7` SymTbl<br>`F8` Header<br>`F9` Export<br>`F10` LdCmd<br>`F11` SegTbl |
+| Universal Mach-O members | H21 | `F1` / `Ctrl+G` Help |
 | TE64 executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry<br>`F6` ObjTbl<br>`F9` Export |
 | TE64 structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | Document Help | H01 | No shared binding table |
@@ -197,7 +196,7 @@ The labels remain visible in those measured states.
 | Command argument Help | H10 | No shared binding table |
 | Command filter history | H10 | No shared binding table |
 | Command argument history | H10 | No shared binding table |
-| Decoder profile chooser | H21 | `F1` / `Ctrl+G` Help |
+| Decoder profile chooser | H21 | `F1` / `Ctrl+G` Help<br>`F2` Endian<br>`F3` Raw<br>`F4` Base<br>`F5` ArmRev<br>`F6` CPU |
 | Raw base entry | H10, H17 | `F1` / `Ctrl+G` Help |
 | Raw base history | H10, H17 | Empty binding table |
 | Extensions catalog | H24 | `F1` / `Ctrl+G` Help<br>`F2` Path<br>`F3` Follow<br>`F4` Rescan<br>`F5` Hidden<br>`F6` Info<br>`F9` Unload **Unavailable** (Bundled extensions cannot be unloaded)<br>`F10` Load **Unavailable** (The selected entry is loaded)<br>`F11` Hem |

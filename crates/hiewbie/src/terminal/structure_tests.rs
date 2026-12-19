@@ -234,13 +234,13 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             KeyCode::F(4),
             KeyModifiers::ALT,
             "ELF header fields",
-            "Header fields and backing bytes",
+            "00000004: ELF.Class",
         ),
         (
             KeyCode::F(6),
             KeyModifiers::ALT,
             "ELF regions",
-            "Sections / load regions",
+            "Region name    Memory address",
         ),
         (
             KeyCode::F(7),
@@ -258,7 +258,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             KeyCode::Char('g'),
             KeyModifiers::NONE,
             "ELF file ranges",
-            "Image file ranges",
+            "Start             Size     Range",
         ),
         (
             KeyCode::Char('t'),
@@ -306,8 +306,8 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     }
     key(&mut macho, KeyCode::Char('s'));
     assert!(
-        observe(output, &mut macho, "Universal Mach-O slices", "H21", 1)
-            .contains("Universal Mach-O slices")
+        observe(output, &mut macho, "Universal Mach-O members", "H21", 1)
+            .contains("Offset    Size   Align  Cputype")
     );
 
     let mut te = ui(&te::te64());
@@ -371,7 +371,7 @@ fn selecting_a_macho_member_reanchors_decode_at_its_first_byte() {
 
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('s'));
-    assert!(screen(&mut ui, 100, 35).contains("Universal Mach-O slices"));
+    assert!(screen(&mut ui, 100, 35).contains("Offset    Size   Align  Cputype"));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::Esc);
@@ -402,10 +402,13 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     let origin = ui.editor.cursor();
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(4));
-    key(&mut ui, KeyCode::End);
+    select_field(&mut ui, "Section[2].SegmentName");
     let output = screen(&mut ui, 100, 25);
     assert!(
-        output.contains("Section[2].SegmentName = 5345434F4E44534547001B80FF000001"),
+        output.contains(&format!(
+            "{:<37}{}",
+            "Section[2].SegmentName", "5345434F4E4453454700►"
+        )),
         "{output}"
     );
     key(&mut ui, KeyCode::Enter);
@@ -416,7 +419,7 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
 
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(4));
-    key(&mut ui, KeyCode::End);
+    select_field(&mut ui, "Section[2].SegmentName");
     let generation = ui.editor.document().generation();
     ui.editor.dispatch(Command::SelectSlice(0)).unwrap();
     assert_eq!(ui.editor.document().generation(), generation);
@@ -426,8 +429,11 @@ fn macho_field_list_follows_the_complete_name_in_the_selected_member() {
     assert_eq!(ui.editor.cursor(), cursor);
     assert_eq!(ui.editor.navigation_order(), history);
     assert!(ui.message.contains("stale"));
+    // The field list keeps HIEW's keys; Escape returns to the header,
+    // where Alt+F4 opens the current member's list.
+    key(&mut ui, KeyCode::Esc);
     alt(&mut ui, KeyCode::F(4));
-    key(&mut ui, KeyCode::End);
+    select_field(&mut ui, "Section[2].SegmentName");
     key(&mut ui, KeyCode::Enter);
     let first = 0x1000 + macho_images::section_at(0x0100_0007, 1) + 16;
     assert_eq!(ui.editor.cursor(), FileOffset::new(first as u64));
@@ -451,10 +457,13 @@ fn macho_field_list_follows_note_owner_after_the_payload_is_rejected() {
     let origin = ui.editor.cursor();
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(4));
-    key(&mut ui, KeyCode::End);
+    select_field(&mut ui, "Command[2].DataOwner");
     let output = screen(&mut ui, 100, 25);
     assert!(
-        output.contains("Command[2].DataOwner = 6F776E657200FF70616464696E672121"),
+        output.contains(&format!(
+            "{:<37}{}",
+            "Command[2].DataOwner", "6F776E657200FF706164►"
+        )),
         "{output}"
     );
     key(&mut ui, KeyCode::Enter);
@@ -477,9 +486,9 @@ fn pe_header_field_list_reaches_the_last_section_name_bytes_and_returns() {
     ui.editor.dispatch(Command::Goto(origin)).unwrap();
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('h'));
-    key(&mut ui, KeyCode::End);
-    let output = screen(&mut ui, 100, 25);
     let name = format!("Section[{}].Name", count - 1);
+    select_field(&mut ui, &name);
+    let output = screen(&mut ui, 100, 25);
     assert!(output.contains(&name), "{output}");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(last as u64));
@@ -505,18 +514,10 @@ fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
     ui.editor.dispatch(Command::Goto(origin)).unwrap();
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(4));
-    let index = ui
-        .editor
-        .executable()
-        .unwrap()
-        .fields
-        .iter()
-        .position(|field| field.name == "ELF.OsAbi")
-        .unwrap();
-    for _ in 0..index {
-        key(&mut ui, KeyCode::Down);
-    }
-    assert!(screen(&mut ui, 100, 25).contains("ELF.OsAbi = 9  FO 7+1"));
+    select_field(&mut ui, "ELF.OsAbi");
+    assert!(
+        screen(&mut ui, 100, 25).contains("00000007: ELF.OsAbi                            09/9")
+    );
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(7));
     assert!(ui.dialog.is_none());
@@ -524,6 +525,25 @@ fn elf_header_field_list_follows_the_stored_abi_byte_and_returns() {
     assert_eq!(ui.editor.cursor(), origin);
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
+}
+
+/// Select a field of the list by name; the list is in file order.
+fn select_field(ui: &mut Ui<MemorySource>, name: &str) {
+    let image = ui.editor.executable().expect("executable");
+    let Some(Dialog::Analysis(dialog)) = &ui.dialog else {
+        panic!("no field list");
+    };
+    let row = (0..dialog.field_count(image))
+        .position(|row| {
+            dialog
+                .field_index(row)
+                .and_then(|index| image.header_field(index))
+                .is_some_and(|field| field.name == name)
+        })
+        .unwrap_or_else(|| panic!("missing {name}"));
+    if let Some(Dialog::Analysis(dialog)) = &mut ui.dialog {
+        dialog.selected = row;
+    }
 }
 
 #[path = "../../../../tests/fixtures/image_range_cases.rs"]
@@ -552,13 +572,10 @@ fn range_browser_navigates_only_the_stored_intervals() {
             for _ in 0..index {
                 key(&mut app, KeyCode::Down);
             }
+            let text = super::portable_header::file_range_row(&layout.ranges()[index]);
             let frame = screen(&mut app, 100, 25);
-            assert!(frame.contains(&row.label), "{}: {frame}", case.name);
-            assert_eq!(
-                frame.contains("File range inventory incomplete."),
-                case.incomplete,
-                "{frame}"
-            );
+            assert!(frame.contains(text.trim_end()), "{}: {frame}", case.name);
+            assert_eq!(frame.contains("═ Incomplete "), case.incomplete, "{frame}");
             key(&mut app, KeyCode::Enter);
             if let Some(span) = row.stored {
                 assert!(app.dialog.is_none(), "{}", case.name);
@@ -591,20 +608,20 @@ fn range_browser_refreshes_a_paged_member_after_insert_undo_and_switch() {
         for _ in 0..4 {
             key(app, KeyCode::Down);
         }
-        assert!(screen(app, 100, 25).contains("FO 00000000000014F8+4  Load-backed bytes"));
+        assert!(screen(app, 100, 25).contains("FO 00000000`000014F8 00000004 Load-backed bytes"));
     };
     select_segment(&mut app);
     let at = FileOffset::new(source.len() as u64);
     app.editor.document_mut().insert(at, b"suffix").unwrap();
-    assert!(screen(&mut app, 100, 25).contains("File ranges are stale"));
+    assert!(screen(&mut app, 100, 25).contains("Stale: press G"));
     key(&mut app, KeyCode::Char('g'));
     key(&mut app, KeyCode::End);
     assert!(
         screen(&mut app, 100, 25)
-            .contains("FO 0000000000001800+6  Unclaimed universal Mach-O tail")
+            .contains("FO 00000000`00001800 00000006 Unclaimed universal Mach-O tail")
     );
     assert!(app.editor.document_mut().undo().unwrap());
-    assert!(screen(&mut app, 100, 25).contains("File ranges are stale"));
+    assert!(screen(&mut app, 100, 25).contains("Stale: press G"));
     key(&mut app, KeyCode::Char('g'));
     key(&mut app, KeyCode::End);
     assert!(!screen(&mut app, 100, 25).contains("Unclaimed universal Mach-O tail"));
@@ -670,15 +687,16 @@ fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::End);
-    assert!(screen(&mut ui, 80, 25).contains("Minimum allocation (no file bytes)"));
+    let output = screen(&mut ui, 80, 25);
+    assert!(output.contains("DOS minimum allocation"), "{output}");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert!(ui.message.contains("declared allocation has no file bytes"));
     key(&mut ui, KeyCode::Up);
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Image file ranges"));
-    assert!(output.contains("FO 0000000000000140+10  DOS overlay"));
-    assert!(output.contains("B marks for export"));
+    assert!(output.contains("Start             Size     Range"));
+    assert!(output.contains("FO 00000000`00000140 00000010 DOS overlay"));
+    assert!(output.lines().last().unwrap_or_default().contains("2Block"));
     assert!(!screen(&mut ui, 2, 2).contains('\x1b'));
     key(&mut ui, KeyCode::Char('b'));
     assert!(ui.dialog.is_none());
@@ -700,14 +718,24 @@ fn file_layout_marks_the_exact_dos_overlay_for_block_export() {
 fn pe_range_browser_marks_overlay_and_padding_in_the_file_domain() {
     let original = pe::file_tail_sample(0x8664);
     for (down, label, offset, len) in [
-        (2, "FO 0000000000000680+80  Stored padding", 0x680, 0x80),
+        (
+            2,
+            "FO 00000000`00000680 00000080 Stored padding",
+            0x680,
+            0x80,
+        ),
         (
             5,
-            "FO 0000000000000764+1C  PE overlay (unclaimed)",
+            "FO 00000000`00000764 0000001C PE overlay (unclaimed)",
             0x764,
             0x1c,
         ),
-        (6, "FO 0000000000000780+20  PE file metadata", 0x780, 0x20),
+        (
+            6,
+            "FO 00000000`00000780 00000020 PE file metadata",
+            0x780,
+            0x20,
+        ),
     ] {
         let mut ui = ui(&original);
         key(&mut ui, KeyCode::F(8));
@@ -772,7 +800,7 @@ fn pe_range_browser_marks_coff_section_payload_for_export() {
     }
     let output = screen(&mut ui, 80, 25);
     assert!(
-        output.contains("FO 0000000000000748+C  PE file metadata"),
+        output.contains("FO 00000000`00000748 0000000C PE file metadata"),
         "{output}"
     );
     key(&mut ui, KeyCode::Char('b'));
@@ -847,8 +875,8 @@ fn pe_incomplete_range_browser_still_marks_the_unclassified_tail_for_export() {
     key(&mut ui, KeyCode::Char('g'));
     key(&mut ui, KeyCode::End);
     let output = screen(&mut ui, 100, 25);
-    assert!(output.contains("File range inventory incomplete. Unclassified bytes stay raw."));
-    assert!(output.contains("FO 00000000000007C6+3A  Outside load map"));
+    assert!(output.contains("═ Incomplete "));
+    assert!(output.contains("FO 00000000`000007C6 0000003A Outside load map"));
     assert!(!output.contains("PE overlay (unclaimed)"));
     key(&mut ui, KeyCode::Char('b'));
     let range = hiewbie_core::formats::FileRange {
@@ -907,7 +935,8 @@ fn elf_metadata_lists_reject_old_rows_after_save_and_follow_the_reopened_image()
     let origin = FileOffset::new(0x7d0);
     for (open, follow, target) in [
         (KeyCode::F(6), KeyCode::Enter, 0x20),
-        (KeyCode::F(4), KeyCode::Enter, 4),
+        // The field list starts with the magic at offset 0.
+        (KeyCode::F(4), KeyCode::Enter, 0),
         (KeyCode::Char('t'), KeyCode::Char('r'), 0x40),
         (KeyCode::Char('n'), KeyCode::Char('r'), 0x398),
     ] {
@@ -954,7 +983,9 @@ fn linked_elf_range_browser_marks_the_raw_tail_and_reports_incomplete_metadata()
     key(&mut viewer, KeyCode::Char('g'));
     key(&mut viewer, KeyCode::End);
     key(&mut viewer, KeyCode::Up);
-    assert!(screen(&mut viewer, 80, 25).contains("FO 0000000000000780+C0  Unclaimed image tail"));
+    assert!(
+        screen(&mut viewer, 80, 25).contains("FO 00000000`00000780 000000C0 Unclaimed image tail")
+    );
     key(&mut viewer, KeyCode::Char('b'));
     let span = hiewbie_core::formats::FileRange {
         offset: FileOffset::new(0x780),
@@ -972,7 +1003,7 @@ fn linked_elf_range_browser_marks_the_raw_tail_and_reports_incomplete_metadata()
     key(&mut viewer, KeyCode::F(8));
     key(&mut viewer, KeyCode::Char('g'));
     let output = screen(&mut viewer, 80, 25);
-    assert!(output.contains("File range inventory incomplete. Unclassified bytes stay raw."));
+    assert!(output.contains("═ Incomplete "));
     assert!(!output.contains("Unclaimed image tail"));
 }
 

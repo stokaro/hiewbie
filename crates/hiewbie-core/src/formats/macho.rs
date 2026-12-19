@@ -162,6 +162,7 @@ pub(super) fn parse_fat<S: ByteSource>(
             cpu_type: cpu,
             cpu_subtype,
             file,
+            alignment: alignment_bytes,
         });
         for (label, value, relative, width) in [
             ("CpuType", u64::from(cpu), 0, 4),

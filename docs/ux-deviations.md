@@ -788,7 +788,8 @@ such as `CHIP`. C on such a row cycles the plugin's profiles, and the CPU
 field shows the profile name instead of its id. The rows exist only while the
 plugin is loaded, so a file without such a plugin looks as before. Approval
 covers the picker rows, the short Code title and the profile names in the CPU
-field.
+field. Since [HDR-04](#hdr-04) the row reads `<plugin>.<decoder>` with the
+extension's name on the right, and Help names the engine as an extension.
 
 ## MAP-01
 
@@ -1489,6 +1490,13 @@ window. Decision: open HIEW's member table over the selected member's
 header, with that member selected. Enter switches members and returns to the
 header; Esc returns without a change. CPU names follow MACHO-01.
 
+The table takes HIEW's frame, 51 columns, the title, the row format and
+colors: the selected row's text in 0Fh with one 30h cell on each side, the
+other rows in 31h. An alignment above 99999 shows as a power of two, such as
+`2^20`. S in a file without members reports that and keeps the header. The
+[table tests](../crates/hiewbie/src/terminal/header_table_tests.rs) keep the
+cells at 80×25 and 100×35, Enter and Esc.
+
 ### TE-01
 
 **Approved by the owner on 2026-12-18.** Open a TE image for x86-64, ARM or
@@ -1513,7 +1521,10 @@ Fields. HIEW has no such page; its nearest window is the ELF field editor on
 F3 (72×19 at 4,3). Hiewbie lists `Name = value FO offset+size` lines under
 two lines of key hints. Decision: the field editor layout, `offset: name
 value/decimal`, sorted by offset, with 64-bit values split by a backquote.
-Enter follows the field's bytes and F3 edits the selected field.
+Enter follows the field's bytes and F3 edits the selected field. The
+[table tests](../crates/hiewbie/src/terminal/header_table_tests.rs) keep
+the Mach-O cells at 80×25 and 100×35 and the file order for ELF, TE and
+Mach-O objects.
 
 ### HDR-02
 
@@ -1521,14 +1532,17 @@ Enter follows the field's bytes and F3 edits the selected field.
 Region. HIEW's nearest window is the Mach-O section table, a 70-column table
 over the header. Hiewbie lists the regions as prose. Decision: the same
 table over the header, with name, memory address and size, file offset and
-size, and protection columns. Enter follows the selected range.
+size, and protection columns. Enter follows the selected range. The
+[table tests](../crates/hiewbie/src/terminal/header_table_tests.rs) keep
+the ELF and Mach-O cells at 80×25 and 100×35.
 
 ### HDR-03
 
 **Approved by the owner on 2026-12-18.** In a header window press G. Hiewbie
 opens "Image file ranges" with a line of key hints over the ranges.
 Decision: the HDR-02 table with start, size and kind columns. F2 Block marks
-the selected range (B still works) and Enter follows its file bytes.
+the selected range (B still works) and Enter follows its file bytes. The
+same tests keep the Mach-O and PE cells.
 
 ### HDR-04
 
@@ -1540,6 +1554,15 @@ endian, raw, raw base, ARM revision and CPU settings as label and value
 rows. The settings move to the footer as F2 Endian, F3 Raw, F4 Base, F5
 ArmRev and F6 CPU; the letter keys keep working. Engine versions move to
 Help.
+
+The window is 34×18 and lower-centered by HIEW's mode window rule, so its
+frame starts at row 5 at 80×25 and row 10 at 100×35. The selected row is
+0Fh, the other decoder rows 31h, the frame and settings 30h. Endian shows
+the inferred order after `auto`, as the old window did. When the screen is
+too short, the decoder rows scroll and the settings stay. An extension's
+decoder ([DEC-01](#dec-01)) shows its id with the extension's name on the
+right. The [table tests](../crates/hiewbie/src/terminal/header_table_tests.rs)
+keep the cells at 80×25 and 100×35, the colors, the keys and the Help rows.
 
 ## ARM Decode syntax
 

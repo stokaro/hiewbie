@@ -2038,11 +2038,16 @@ const COFF_AUXILIARIES: &[Entry] = &[
     key("Escape", "Return to the selected symbol"),
 ];
 
-const METADATA_FIELDS: &[Entry] = &[key("Enter", "Follow the selected field's backing bytes")];
+const METADATA_FIELDS: &[Entry] = &[
+    key("Enter", "Follow the selected field's backing bytes"),
+    Entry::Text("Rows: file offset, field name, value as hex/decimal."),
+];
 const METADATA_REGIONS: &[Entry] = &[key("Enter", "Follow the selected file-backed region")];
 const METADATA_RANGES: &[Entry] = &[
     key("Enter", "Follow the selected backed range"),
-    key("B", "Mark the selected file range for export"),
+    key("B", "Mark the selected file range for export, as F2 does"),
+    Entry::Text("Start: FO file offset, VA zero-fill address,"),
+    Entry::Text("LM DOS load module offset, DS NetWare data offset."),
 ];
 const METADATA_SLICES: &[Entry] = &[key("Enter", "Select the current Mach-O slice")];
 const METADATA_PROGRAMS: &[Entry] = &[
@@ -2160,21 +2165,13 @@ const LEGACY_MODULE_NAVIGATION: &[Entry] = &[
 const LINEAR_IMPORT_RECORD: &[Entry] = &[key("R", "Go to the exact module record")];
 
 const DECODER: &[Entry] = &[
-    key("0–9 / Arrows", "Select an instruction decoder"),
-    key(
-        "C",
-        "Cycle CPU notes for the selected x86 or Arm code, then off",
-    ),
-    key(
-        "",
-        "For an extension's decoder, cycle its declared profiles",
-    ),
+    key("0–9 / Arrows", "Select a decoder"),
     key("Enter", "Apply the decoder and open Code"),
-    key("L / B / E", "Select little, big, or inferred byte order"),
-    key("R", "Toggle raw addressing"),
-    key("V", "Edit the raw address base"),
-    key("A", "Cycle the ARM instruction revision override"),
-    key("Escape", "Close the decoder picker"),
+    key("L / B / E", "Little, big or inferred byte order"),
+    key("R / V", "Raw addressing and its base, as F3 / F4"),
+    key("A / C", "ARM revision and CPU notes, as F5 / F6"),
+    key("", "An extension decoder has its own profiles"),
+    key("Escape", "Close the decoder chooser"),
 ];
 
 const STRING_STORE: &[Entry] = &[
