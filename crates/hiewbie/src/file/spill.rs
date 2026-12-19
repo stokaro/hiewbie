@@ -104,12 +104,12 @@ fn create(directory: &Path) -> io::Result<File> {
     if let Some(parent) = directory.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
+    let builder = {
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder
+    };
     match builder.create(directory) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -432,11 +432,12 @@ mod tests {
         fs::write(directory.join("left-by-a-power-loss"), b"x").unwrap();
         fs::create_dir(directory.join("kept")).unwrap();
         let store = spilled(&directory);
-        let names: Vec<_> = fs::read_dir(&directory)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        assert_eq!(names, ["kept"]);
+        assert!(!directory.join("left-by-a-power-loss").exists());
+        assert!(directory.join("kept").is_dir());
+        // On Unix the store has no name; on Windows it is open without
+        // sharing, so the sweep cannot remove it.
+        #[cfg(unix)]
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
         // The store in use survives a later sweep, as in another process.
         assert_eq!(sweep_spill_directory(&directory), 0);
         let mut bytes = [0; 5];
