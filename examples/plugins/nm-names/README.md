@@ -66,7 +66,8 @@ An undefined symbol such as `printf` above has no address and is ignored.
    `extension.nm-names.import`, and press **Enter**. Enter the path to
    `symbols.txt` in **Output of nm**, then press **Enter** to run.
 4. Review the findings and press **F4** to keep them in Names. Existing names
-   stay. **Ctrl+F10** saves the annotations in the sidecar for later sessions.
+   stay. **Ctrl+F10** asks for the state file name; **Enter** saves the state
+   and the annotations in the sidecar for later sessions.
 
 Keeping names does not modify the executable's bytes.
 **Esc** closes the result. Invoke `extension.nm-names.import` again to review a

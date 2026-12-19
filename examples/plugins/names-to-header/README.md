@@ -65,7 +65,8 @@ previously exported files.
 
 ## Run from the command line
 
-First save your annotations in the native editor with **Ctrl+F10**. The CLI
+First save your annotations in the native editor: press **Ctrl+F10**, then
+**Enter** at the state file prompt. The CLI
 reads the matching annotation sidecar; it cannot see names that exist only in
 an unsaved interactive session. Then, from the repository root:
 

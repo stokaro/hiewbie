@@ -220,7 +220,8 @@ For a value from a list, mark a block, load `block-sum/block-sum.hxe` and run
 
 To use your names outside the editor, add some with Shift+F12 in Hex, load
 `names-to-header/names-to-header.hxe` and run **Names as a C header**. F2 saves the
-header. From the command line the module gets the names you saved with Ctrl+F10.
+header. From the command line the module gets the names you saved with Ctrl+F10
+and Enter.
 
 To find packed or encrypted parts of a file, load
 `entropy-map/entropy-map.hxe` and run `extension.entropy-map.open`. A large file
