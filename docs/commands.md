@@ -2257,12 +2257,18 @@ why on the status row. Hex, Decode, addresses and edits still treat the file
 as raw bytes.
 
 An MZ file whose `e_lfanew` points to a stored `PE\0\0` but whose PE header
-fails its checks keeps the PE window in the same way when the DOS header also
-fails its checks. A PE behind a valid DOS stub still opens the MZ window; it
-follows in [#1037](https://github.com/stokaro/hiewbie/issues/1037). F2 Flags explains the
+fails its checks keeps the PE window in the same way, whether or not its DOS
+header passes its checks. Behind a valid DOS stub the file stays a DOS program
+for addresses, Decode and edits; F8 opens the PE window and its status row
+gives the PE parser's message, and H, T, N and G open the DOS program's own
+pages. The window ends with HIEW's Overlay row, `????????[????????]` when a
+section header it needs is not stored
+([HDR-07](ux-deviations.md#hdr-07)). F2 Flags explains the
 header flags when all three are valid, F4 GoHdr goes to the signature, F5
 follows an entry point that falls in the stored headers or in a section whose
-data the file stores, and F8 OldHdr opens the DOS header. F6 lists every
+data the file stores, and F8 OldHdr opens HIEW's stub panel over the stored
+DOS header, with the PE parser's message on the status row
+([HDR-06](ux-deviations.md#hdr-06)). F6 lists every
 declared section header with `??` for missing bytes; F2 there explains valid
 characteristics, and Enter does nothing. F3 Edit and the directory pages
 (F7, F9 to F12 and Alt+F6) need the checked image and stay gray.
@@ -2291,13 +2297,13 @@ word that locates their target is missing or fails its check. F3 Edit opens
 the DOS header list when the file stores the whole 28-byte header.
 
 An MZ file whose `e_lfanew` names a stored `NE` header that fails its checks
-keeps the NE window in the same way when the DOS header also fails its
-checks; an NE behind a valid DOS stub still opens the MZ window. F6 SegTbl lists every stored segment descriptor with `??` for
+keeps the NE window in the same way, whether or not its DOS header passes
+its checks. F6 SegTbl lists every stored segment descriptor with `??` for
 missing bytes and failing values in red; its rows map nothing, so Enter
 stays. F2 Flags explains valid flags, F4 GoHdr goes to the signature,
 Ctrl+F2 SegRaw to the stored segment table, F5 follows CS:IP inside the
 stored data of a plain segment in the current mode, and F8 OldHdr opens the
-stored DOS header. F3 Edit, F7 ModRef, F9 Export and F10 SelfLd need the checked image and
+stub panel with the NE parser's message, as for PE. F3 Edit, F7 ModRef, F9 Export and F10 SelfLd need the checked image and
 stay gray. An LE or LX header that fails its checks keeps the
 generic window.
 

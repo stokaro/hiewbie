@@ -319,11 +319,17 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
                 right_bad,
             );
         }
-        if let Some(overlay) = overlay
+        if let Some((overlay, invalid)) = overlay
             && body.height > row_count
         {
+            let (label, value) = overlay.split_at(OVERLAY_LABEL_WIDTH);
+            let value_style = if invalid { PANEL.fg(INVALID) } else { PANEL };
             frame.render_widget(
-                Paragraph::new(overlay).style(PANEL),
+                Paragraph::new(ratatui::text::Line::from(vec![
+                    ratatui::text::Span::raw(label.to_owned()),
+                    ratatui::text::Span::styled(value.to_owned(), value_style),
+                ]))
+                .style(PANEL),
                 Rect::new(body.x + 1, body.y + row_count, body.width - 1, 1),
             );
         }
@@ -334,7 +340,7 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
             .filter(|(label, value, _)| !label.is_empty() || !value.is_empty());
         let lines: Vec<_> = rows
             .map(|(label, value, invalid)| (label.to_owned(), value, invalid))
-            .chain(overlay.map(|row| (String::new(), row, false)))
+            .chain(overlay.map(|(row, invalid)| (String::new(), row, invalid)))
             .collect();
         for (index, (label, value, invalid)) in
             lines.iter().take(usize::from(body.height)).enumerate()
@@ -352,9 +358,23 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
     }
 }
 
+/// The Overlay row: its text, and whether a value it needs fails its check.
+type OverlayRow = (String, bool);
+
+fn overlay_text(end: u64, len: u64) -> String {
+    format!(
+        "{:<OVERLAY_LABEL_WIDTH$}{end:08X}[{len:08X}/{len}/{}]",
+        "Overlay",
+        overlay_size(len)
+    )
+}
+
 /// The bytes after the last stored section, as HIEW 8.63 reports them.
 /// HIEW rounds each stored size up to the file alignment first.
-fn overlay_row(image: &Executable) -> Option<String> {
+fn overlay_row(image: &Executable) -> Option<OverlayRow> {
+    if image.inspection.is_some() {
+        return inspected_overlay_row(image);
+    }
     let alignment = image
         .fields
         .iter()
@@ -376,11 +396,61 @@ fn overlay_row(image: &Executable) -> Option<String> {
         .max()?;
     let file_end = image.slice.offset.get().checked_add(image.slice.len)?;
     let len = file_end.checked_sub(end).filter(|len| *len != 0)?;
-    Some(format!(
-        "{:<OVERLAY_LABEL_WIDTH$}{end:08X}[{len:08X}/{len}/{}]",
-        "Overlay",
-        overlay_size(len)
-    ))
+    Some((overlay_text(end, len), false))
+}
+
+/// The Overlay row over a tolerant reading (UX register HDR-07): HIEW's row
+/// when every section header that it needs is stored, `????????[????????]`
+/// when one is missing, never HIEW's zeros, and red digits when a value it
+/// needs fails its check.
+fn inspected_overlay_row(image: &Executable) -> Option<OverlayRow> {
+    let unknown = |invalid| {
+        Some((
+            format!("{:<OVERLAY_LABEL_WIDTH$}????????[????????]", "Overlay"),
+            invalid,
+        ))
+    };
+    let count = cell(image, "COFF.NumberOfSections")?;
+    let mut invalid = count.is_invalid();
+    let (Cell::Value(declared) | Cell::Invalid(declared)) = count else {
+        return unknown(false);
+    };
+    let sections = super::te_header::sections(image);
+    if declared != 0 && sections.is_empty() {
+        // The table's place is not known.
+        return unknown(invalid);
+    }
+    let alignment = cell(image, "Optional.FileAlignment");
+    let mut end = None;
+    for section in &sections {
+        let (Cell::Value(size) | Cell::Invalid(size)) = section.raw_size.clone() else {
+            return unknown(invalid);
+        };
+        if size == 0 {
+            continue;
+        }
+        let (Cell::Value(pointer) | Cell::Invalid(pointer)) = section.pointer.clone() else {
+            return unknown(invalid);
+        };
+        let Some(alignment @ (Cell::Value(align) | Cell::Invalid(align))) = &alignment else {
+            return unknown(invalid);
+        };
+        invalid |=
+            section.raw_size.is_invalid() || section.pointer.is_invalid() || alignment.is_invalid();
+        let size = if *align > 1 {
+            size.checked_next_multiple_of(*align)
+        } else {
+            Some(size)
+        };
+        let Some(section_end) = size.and_then(|size| pointer.checked_add(size)) else {
+            return unknown(true);
+        };
+        end = end.max(Some(section_end));
+    }
+    let end = end?;
+    let file_end = image.slice.offset.get().checked_add(image.slice.len)?;
+    let len = file_end.checked_sub(end).filter(|len| *len != 0)?;
+    Some((overlay_text(end, len), invalid))
 }
 
 /// HIEW 8.63 truncates the size to three decimals and uses a comma.

@@ -182,6 +182,8 @@ working directory. Each dialog's regressions cover its Enter action.
 | MZ header that fails its checks | closes | no effect |
 | PE header that fails its checks | closes | no effect |
 | PE ObjTbl of a header that fails its checks | changes the panel | no effect |
+| PE header behind a valid DOS stub that fails its checks | closes | no effect |
+| DOS stub behind a PE header that fails its checks | closes | no effect |
 | NE header that fails its checks | closes | no effect |
 | NE SegTbl of a header that fails its checks | returns to NE header that fails its checks | no effect |
 | NE flags of a header that fails its checks | returns to NE header that fails its checks | no effect |

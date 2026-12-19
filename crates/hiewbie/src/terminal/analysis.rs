@@ -2040,14 +2040,13 @@ impl<S: ByteSource> Ui<S> {
     /// The image that a header page reads: the executable, or on a file
     /// without one, HIEW's MZ reading for the header window (UX register
     /// FK-19), or the tolerant reading of a recognized header that strict
-    /// parsing refused (HDR-05).
+    /// parsing refused (HDR-05). A DOS program whose PE or NE header strict
+    /// parsing refused opens that header's window over its tolerant reading;
+    /// the program keeps the other pages.
     pub(super) fn page_image(&self, page: AnalysisPage) -> Option<&Executable> {
-        self.editor.executable().or_else(|| match page {
-            AnalysisPage::Overview => self
-                .editor
-                .raw_dos_header()
-                .or_else(|| self.editor.header_inspection()),
-            AnalysisPage::Regions
+        let inspected = || match page {
+            AnalysisPage::Overview
+            | AnalysisPage::Regions
             | AnalysisPage::TeSectionFlags
             | AnalysisPage::DosStubHeader
             | AnalysisPage::ElfPrograms
@@ -2061,7 +2060,14 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeSegments
             | AnalysisPage::NeFlags => self.editor.header_inspection(),
             _ => None,
-        })
+        };
+        match self.editor.executable() {
+            Some(image) => inspected().or(Some(image)),
+            None if page == AnalysisPage::Overview => {
+                self.editor.raw_dos_header().or_else(inspected)
+            }
+            None => inspected(),
+        }
     }
 
     pub(super) fn open_analysis(&mut self, page: AnalysisPage) {
@@ -2422,12 +2428,11 @@ impl<S: ByteSource> Ui<S> {
         // A tolerant reading has no addresses; its entry is a checked file
         // offset (UX register HDR-05). Decode needs the checked image to
         // choose its instruction set, so a Mach-O entry stays in this mode.
-        if self.editor.executable().is_none()
-            && let Some(offset) = self
-                .editor
-                .header_inspection()
-                .and_then(|image| image.inspection.as_ref())
-                .and_then(|inspection| inspection.entry)
+        if let Some(offset) = self
+            .editor
+            .header_inspection()
+            .and_then(|image| image.inspection.as_ref())
+            .and_then(|inspection| inspection.entry)
         {
             let moved = self.analysis_dispatch(
                 Command::GotoFileTarget(offset),
@@ -2941,6 +2946,13 @@ impl<S: ByteSource> Ui<S> {
                 HelpTopic::DosHeader,
             )
         })
+    }
+
+    /// Whether strict parsing keeps a DOS program for a file whose newer
+    /// header it refused, while F8 shows that header's tolerant reading
+    /// (HDR-05). H, T, N and G open the program's own pages.
+    fn has_program_behind(&self) -> bool {
+        self.editor.header_inspection().is_some() && self.editor.executable().is_some()
     }
 
     fn pe_section_bindings(
@@ -3537,8 +3549,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let dos_overview = dialog.page == AnalysisPage::Overview
             && self
-                .editor
-                .executable()
+                .page_image(AnalysisPage::Overview)
                 .is_some_and(|image| image.dos.is_some());
         let key = if cfg!(target_os = "macos")
             && dos_overview
@@ -3550,8 +3561,7 @@ impl<S: ByteSource> Ui<S> {
             key
         };
         let is_pe = self.editor.executable().is_some_and(pe_header::is_pe);
-        let inspected =
-            self.editor.executable().is_none() && self.editor.header_inspection().is_some();
+        let inspected = self.editor.header_inspection().is_some();
         let is_te = self.editor.executable().is_some_and(te_header::is_te)
             || (inspected
                 && self
@@ -3786,8 +3796,20 @@ impl<S: ByteSource> Ui<S> {
         // tolerant reading (HDR-05); its ObjTbl moves with the arrows. Pages
         // that do not draw from either reading, such as the decoder chooser,
         // keep their keys.
+        // Behind a tolerant reading, the checked DOS program keeps its own
+        // pages: fields, structures, symbols and the file layout.
+        let program_page = self.has_program_behind()
+            && dialog.page == AnalysisPage::Overview
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            && matches!(
+                key.code,
+                KeyCode::Char('h' | 'H' | 'n' | 'N' | 't' | 'T' | 'g' | 'G')
+            );
         if (raw || inspected)
-            && self.page_image(dialog.page).is_some()
+            && !program_page
+            && self
+                .page_image(dialog.page)
+                .is_some_and(|image| image.inspection.is_some() || image.is_raw_dos_header())
             && !(dialog.page == AnalysisPage::LoadCommands && key.code == KeyCode::Enter)
             && (dialog.page == AnalysisPage::Overview
                 || !matches!(
@@ -4520,11 +4542,12 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         self.render_image_dialog(frame, area, dialog);
-        // F3 header lists and the PE editors draw over their window.
+        // F3 header lists and the PE editors draw over their window, which
+        // may read a rejected PE header behind a DOS program (HDR-05).
         if dialog.pe_edit.is_some()
             && let Some(image) = self
-                .editor
-                .executable()
+                .page_image(dialog.page)
+                .or_else(|| self.editor.executable())
                 .or_else(|| self.editor.raw_dos_header())
                 .or_else(|| self.editor.header_inspection())
         {
@@ -4903,6 +4926,13 @@ impl<S: ByteSource> Ui<S> {
             && let Some(stub) = image.dos_stub
         {
             super::dos_header::render_stub(frame, area, image, stub);
+            // OldHdr over a tolerant reading keeps the parser's message
+            // (HDR-06).
+            if let Some(inspection) = &image.inspection
+                && !(self.show_hex_message && !self.message.is_empty())
+            {
+                render_inspection_problem(frame, area, inspection);
+            }
             return;
         }
         if let Some(image) = self.editor.executable() {

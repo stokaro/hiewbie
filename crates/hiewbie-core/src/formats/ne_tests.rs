@@ -1568,22 +1568,47 @@ fn ne_chain_work_budget_applies_before_retaining_any_partial_sources() {
 }
 
 /// The tolerant reading of an NE that strict parsing refuses (HDR-05). The
-/// fixture's DOS header is made to fail its checks too (no pages), so strict
-/// parsing fails with the NE parser's message.
-fn inspected(mut bytes: Vec<u8>) -> HeaderInspection {
-    put16(&mut bytes, 4, 0);
-    let mut document = Document::new(MemorySource::new(bytes));
-    let problem = match inspect(&mut document, None) {
-        Err(error) => error.to_string(),
-        other => panic!("{:?}", other.map(|image| image.map(|image| image.format))),
+/// fixture's DOS stub is valid, so strict parsing keeps the file a DOS
+/// program and records why it refused the NE header; with a DOS header that
+/// fails too, strict parsing fails with the same message. Both readings must
+/// agree.
+fn inspected(bytes: Vec<u8>) -> HeaderInspection {
+    let read = |bytes: Vec<u8>, program: bool| {
+        let mut document = Document::new(MemorySource::new(bytes));
+        let problem = match inspect(&mut document, None) {
+            Ok(Some(image)) if program => {
+                assert_eq!(image.format, BinaryFormat::Mz);
+                image.rejected_header.unwrap()
+            }
+            Err(error) if !program => error.to_string(),
+            other => panic!("{:?}", other.map(|image| image.map(|image| image.format))),
+        };
+        let mut image = inspect_header(&mut document, &problem).unwrap().unwrap();
+        assert_eq!(image.format, BinaryFormat::Ne);
+        assert!(image.fields.is_empty() && image.regions.is_empty() && image.entry.is_none());
+        assert!(image.ne.is_none() && image.dos_stub.is_some());
+        let inspection = *image.inspection.take().unwrap();
+        assert_eq!(inspection.problem, problem);
+        inspection
     };
-    let mut image = inspect_header(&mut document, &problem).unwrap().unwrap();
-    assert_eq!(image.format, BinaryFormat::Ne);
-    assert!(image.fields.is_empty() && image.regions.is_empty() && image.entry.is_none());
-    assert!(image.ne.is_none() && image.dos_stub.is_some());
-    let inspection = *image.inspection.take().unwrap();
-    assert_eq!(inspection.problem, problem);
-    inspection
+    let mut broken = bytes.clone();
+    put16(&mut broken, 4, 0);
+    let program = read(bytes, true);
+    let failed = read(broken, false);
+    assert_eq!(program.fields().len(), failed.fields().len());
+    for (left, right) in program.fields().iter().zip(failed.fields()) {
+        if left.name != "DOS.e_cp" {
+            assert_eq!(
+                (&left.name, &left.bytes, &left.state),
+                (&right.name, &right.bytes, &right.state)
+            );
+        }
+    }
+    assert_eq!(
+        (program.entry, program.entry_problem),
+        (failed.entry, failed.entry_problem)
+    );
+    program
 }
 
 fn state<'a>(inspection: &'a HeaderInspection, name: &str) -> &'a FieldState {

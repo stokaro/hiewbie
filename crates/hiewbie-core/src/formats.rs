@@ -568,6 +568,10 @@ pub struct Executable {
     /// Tolerant reading of a header that strict parsing refused (UX register
     /// HDR-05). Such an image has no fields, regions or entry of its own.
     pub inspection: Option<Box<HeaderInspection>>,
+    /// Why strict parsing refused the PE, NE, LE or LX header that `e_lfanew`
+    /// names, when this DOS program stands in for it. F8 opens that header's
+    /// window over its tolerant reading (UX register HDR-05).
+    pub rejected_header: Option<String>,
 }
 
 /// One kept ELF program header, in table order, for the HIEW PrgTbl view.
@@ -781,6 +785,7 @@ impl Executable {
             logical_records: std::collections::BTreeMap::new(),
             logical_targets: std::collections::BTreeMap::new(),
             inspection: None,
+            rejected_header: None,
         }
     }
 

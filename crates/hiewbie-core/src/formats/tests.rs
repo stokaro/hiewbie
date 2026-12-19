@@ -1973,6 +1973,42 @@ fn pe_values_out_of_range_are_invalid_and_the_entry_still_maps() {
 }
 
 #[test]
+fn a_pe_behind_a_valid_dos_stub_gets_a_tolerant_reading() {
+    // A valid MZ header: one page, four paragraphs of header. Strict parsing
+    // keeps the file a DOS program and records why it refused the PE header.
+    let mut bytes = pe_fixture(32);
+    bytes.truncate(0x98 + 58);
+    put16(&mut bytes, 2, 0x80, Endian::Little);
+    put16(&mut bytes, 4, 1, Endian::Little);
+    put16(&mut bytes, 8, 4, Endian::Little);
+    let mut editor = crate::Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+    editor.refresh_analysis();
+    let program = editor.executable().unwrap();
+    assert_eq!(program.format, BinaryFormat::Mz);
+    let rejected = program.rejected_header.clone().unwrap();
+    assert!(rejected.contains("truncated"), "{rejected}");
+    assert!(editor.header_inspection().is_none());
+    editor.refresh_header_inspection();
+    let image = editor.header_inspection().unwrap();
+    assert_eq!(image.format, BinaryFormat::Pe32);
+    let inspection = image.inspection.as_deref().unwrap();
+    assert_eq!(inspection.problem, rejected);
+    assert_eq!(
+        inspection.field("Optional.SizeOfImage").unwrap().hex(),
+        "????3000"
+    );
+    // The DOS program still decides addresses, Decode and edits.
+    assert_eq!(editor.executable().unwrap().format, BinaryFormat::Mz);
+    assert_eq!(editor.document().source().as_slice(), &bytes);
+    // A checked PE has nothing to read tolerantly.
+    let mut valid = crate::Editor::new(Document::new(MemorySource::new(pe_fixture(32))), true);
+    valid.refresh_analysis();
+    valid.refresh_header_inspection();
+    assert!(valid.executable().unwrap().rejected_header.is_none());
+    assert!(valid.header_inspection().is_none());
+}
+
+#[test]
 fn a_pe_pointer_past_the_end_of_the_file_stays_an_mz_image() {
     // Without a stored signature nothing names PE: strict parsing reads the
     // MZ header, and the tolerant reading is the DOS one.

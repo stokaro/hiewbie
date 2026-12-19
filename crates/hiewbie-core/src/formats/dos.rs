@@ -460,6 +460,7 @@ pub(super) fn parse<S: ByteSource>(
                 if let Some(dos) = &mut result.dos {
                     dos.newer_header = Some(reader.range(offset, width)?.offset);
                 }
+                result.rejected_header = Some(error.to_string());
                 let note = match new_header {
                     NewHeader::Ne(_) => {
                         format!("NE signature at FO 0x{offset:X}; header rejected: {error}")
