@@ -807,6 +807,7 @@ const FLAG_TEXT: u32 = 1;
 const FLAG_HEX: u32 = 2;
 const FLAG_CODE: u32 = 4;
 const FLAG_FILES: u32 = 0x0003_FFD8;
+const FLAG_FILE: u32 = 0x10;
 const FIND_NEXT: i32 = 1;
 const FNKEY_F2: u32 = 0xFF3C;
 const RETURN_SET_OFFSET: u32 = 1;
@@ -876,7 +877,9 @@ static PEER_REGISTRATION: Registration = Registration {
     reserved: 0,
     sdk: [0, 52],
     version: [1, 0],
-    flags: FLAG_TEXT | FLAG_HEX | FLAG_CODE | FLAG_FILES,
+    // Plain files only, so the complete mask stays unique in the image for
+    // the tests that patch it.
+    flags: FLAG_TEXT | FLAG_HEX | FLAG_CODE | FLAG_FILE,
     reserved2: 0,
     entry: None,
     unload: Some(unload),
