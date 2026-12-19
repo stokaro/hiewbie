@@ -980,10 +980,40 @@ impl<S: ByteSource> Editor<S> {
         // Behind a DOS program, only a reading of the rejected newer header
         // takes the place of the program's MZ window.
         let program = self.executable().is_some();
-        self.analysis.inspected = crate::formats::inspect_header(&mut self.document, &problem)
-            .ok()
-            .flatten()
-            .filter(|image| !(program && image.is_raw_dos_header()));
+        let member = self.analysis.interpretation.slice;
+        self.analysis.inspected =
+            crate::formats::inspect_header_member(&mut self.document, &problem, member)
+                .ok()
+                .flatten()
+                .filter(|image| !(program && image.is_raw_dos_header()));
+    }
+
+    /// Read member `index` of a universal Mach-O file whose header strict
+    /// parsing refused (UX register HDR-05), and move to its first byte.
+    /// The current member stays when that member has no stored thin header
+    /// whose directory row passes its checks.
+    pub fn select_inspected_member(&mut self, index: usize) -> Result<(), Error> {
+        let previous = self.analysis.interpretation.slice;
+        let read = |editor: &mut Self, member| {
+            editor.analysis.interpretation.slice = member;
+            editor.analysis.invalidate();
+            editor.refresh_analysis();
+            editor.refresh_header_inspection();
+            editor
+                .executable()
+                .or_else(|| editor.header_inspection())
+                .filter(|image| image.selected_slice == Some(index))
+                .map(|image| image.slice.offset)
+        };
+        if let Some(start) = read(self, Some(index)) {
+            self.cursor = start;
+            self.clear_navigation_history();
+            return Ok(());
+        }
+        read(self, previous);
+        Err(analysis_error(format!(
+            "universal member {index} has no thin Mach-O header to read"
+        )))
     }
 
     /// The alert that HIEW 8.63 shows when it opens this file (UX register

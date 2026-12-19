@@ -222,6 +222,7 @@ The labels remain visible in those measured states.
 | Mach-O LdCmd of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help |
 | Mach-O SecTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F11` SegTbl |
 | Mach-O SegTbl of a header that fails its checks | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The selected segment sets no flags)<br>`F6` SecTbl |
+| Mach-O members of a universal file that fails its checks | H21 | `F1` / `Ctrl+G` Help |
 | Document Help | H01 | No shared binding table |
 | Function-key menu on Plain | H01 | No shared binding table |
 | Function-key menu on Shift | H01 | No shared binding table |

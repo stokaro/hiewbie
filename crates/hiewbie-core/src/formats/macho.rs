@@ -72,7 +72,7 @@ mod relocations;
 mod threads;
 
 pub(super) use commands::parse;
-pub(super) use inspect::inspect;
+pub(super) use inspect::{inspect, inspect_fat};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct FatContainer {

@@ -2025,8 +2025,21 @@ count over the limit and load commands that end past the end of the file
 in red. SegTbl and SecTbl show a segment that ends past the end of the
 file, more sections than the command holds and a section other than zero
 fill that ends past the end of the file in red, as ObjTbl does; LdCmd stops
-at a command whose size is too small, misaligned or past the commands. A
-universal file keeps the generic window until #1037 reads its member table.
+at a command whose size is too small, misaligned or past the commands.
+
+A universal file whose directory or every member fails its checks opens
+the same window over one member's stored header, at that member's file
+offsets: the first member whose directory row passes the strict checks and
+whose bytes start with a thin Mach-O magic. S opens the
+[MACHO-02](#macho-02) member table over the stored directory. A member
+count of zero or over the limit, and a row that overlaps the table, is not
+aligned, has no size, ends past the end of the file, overlaps an earlier
+member or has an alignment too large to shift are red; so is a member
+header whose CPU type or subtype differs from its row. Enter reads the
+chosen member when its row passes its checks; otherwise the status row says
+why and the table stays. A file with no such member, such as a Java class
+file, which shares the magic, keeps the generic window until the owner
+decides what F8 opens there.
 
 An MZ file whose DOS header fails its checks (no pages, a header smaller
 than 28 bytes or past the declared image, a relocation table outside the
@@ -2103,8 +2116,8 @@ rule covers a format that hiewbie recognizes, and the general F8 rule of
 
 Strict parsing still decides addresses, Decode and every edit; the tolerant
 reading only feeds F8 and offers no field to an editor. TE, PE, ELF, MZ,
-thin Mach-O, NE, LE, LX and NetWare are done; universal Mach-O follows
-under #1037. The
+thin and universal Mach-O, NE, LE, LX and NetWare are done; a universal
+file with no readable member is open under #1037. The
 [TE window tests](../crates/hiewbie/src/terminal/te_header_tests.rs), the
 [PE window tests](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
 the [ELF window tests](../crates/hiewbie/src/terminal/elf_inspection_tests.rs),

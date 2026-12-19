@@ -2207,7 +2207,8 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeFlags
             | AnalysisPage::LinearObjects
             | AnalysisPage::LinearFlags
-            | AnalysisPage::NetwareFlags => self.editor.header_inspection(),
+            | AnalysisPage::NetwareFlags
+            | AnalysisPage::Slices => self.editor.header_inspection(),
             _ => None,
         };
         match self.editor.executable() {
@@ -2468,7 +2469,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::NeSegments
             | AnalysisPage::LoadCommands
             | AnalysisPage::LinearObjects => dialog.structure_rows(executable).count(),
-            AnalysisPage::Slices => executable.slices.len(),
+            AnalysisPage::Slices => portable_header::member_count(executable),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
         })
     }
@@ -3999,8 +4000,19 @@ impl<S: ByteSource> Ui<S> {
                 key.code,
                 KeyCode::Char('h' | 'H' | 'n' | 'N' | 't' | 'T' | 'g' | 'G')
             );
+        // A Mach-O reading keeps S and Enter in its universal member table.
+        let member_key = self
+            .page_image(dialog.page)
+            .is_some_and(portable_header::is_macho)
+            && key.modifiers.difference(KeyModifiers::SHIFT).is_empty()
+            && match dialog.page {
+                AnalysisPage::Overview => matches!(key.code, KeyCode::Char('s' | 'S')),
+                AnalysisPage::Slices => key.code == KeyCode::Enter,
+                _ => false,
+            };
         if (raw || inspected)
             && !program_page
+            && !member_key
             && self
                 .page_image(dialog.page)
                 .is_some_and(|image| image.inspection.is_some() || image.is_raw_dos_header())
@@ -4229,9 +4241,9 @@ impl<S: ByteSource> Ui<S> {
                 dialog.show_page(AnalysisPage::Fields, self.editor.executable());
             }
             KeyCode::Char('s' | 'S') if dialog.page != AnalysisPage::Profiles => {
-                match self.editor.executable() {
+                match self.page_image(AnalysisPage::Slices) {
                     // Only a universal Mach-O has members to choose.
-                    Some(image) if image.slices.is_empty() => {
+                    Some(image) if portable_header::member_count(image) == 0 => {
                         self.notice("This file is not a universal Mach-O");
                     }
                     image => {
@@ -4475,6 +4487,18 @@ impl<S: ByteSource> Ui<S> {
                             Command::GotoFileTarget(offset),
                             "Moved to the header field's exact backing bytes",
                         );
+                    }
+                }
+                // A tolerant reading (HDR-05) reads the chosen member's
+                // stored header; the parser's message stays on the status
+                // row.
+                AnalysisPage::Slices if count > 0 && self.editor.executable().is_none() => {
+                    match self.editor.select_inspected_member(dialog.selected) {
+                        Ok(()) => {
+                            dialog.page = AnalysisPage::Overview;
+                            dialog.selected = 0;
+                        }
+                        Err(error) => self.notice(error.to_string()),
                     }
                 }
                 AnalysisPage::Slices if count > 0 => {

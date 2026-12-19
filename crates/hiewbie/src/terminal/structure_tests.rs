@@ -607,6 +607,25 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         key(&mut image, KeyCode::F(code));
         assert!(observe(output, &mut image, context, "H21", 1).contains(row));
     }
+
+    // And a universal file whose members both fail their checks.
+    let mut universal = macho_images::fat_objects(false, true);
+    for member in [0x1000, 0x2000] {
+        macho_images::put32(&mut universal, member + 20, 0x1000, false);
+    }
+    let mut image = ui(&universal);
+    key(&mut image, KeyCode::F(8));
+    key(&mut image, KeyCode::Char('s'));
+    assert!(
+        observe(
+            output,
+            &mut image,
+            "Mach-O members of a universal file that fails its checks",
+            "H21",
+            1
+        )
+        .contains("00002000 00000800")
+    );
 }
 
 #[test]

@@ -208,6 +208,19 @@ impl HeaderInspection {
         }
     }
 
+    /// Add the fields of `member`, a reading of the bytes that start at
+    /// file offset `base`, at their file offsets; its entry moves with them.
+    pub(super) fn append_member(&mut self, member: Self, base: u64) {
+        for mut field in member.fields {
+            field.range.offset = FileOffset::new(field.range.offset.get().saturating_add(base));
+            self.push(field);
+        }
+        self.entry = member
+            .entry
+            .map(|entry| FileOffset::new(entry.get().saturating_add(base)));
+        self.entry_problem = member.entry_problem;
+    }
+
     /// Mark the stored value of `name` as failing its check.
     pub(super) fn reject(&mut self, name: &str, reason: &'static str) {
         if let Some(field) = self.field_mut(name) {

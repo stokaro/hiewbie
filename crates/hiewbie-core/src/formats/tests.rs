@@ -2581,3 +2581,177 @@ fn a_truncated_macho_header_marks_missing_bytes() {
         Some("The load commands that locate the entry are not stored or not valid")
     );
 }
+
+/// A big-endian universal file with two members built from
+/// [`macho_with_section`]: x86-64 at 1000h and AArch64 at 2000h.
+fn universal_with_sections() -> Vec<u8> {
+    let endian = Endian::Big;
+    let mut bytes = vec![0; 0x2200];
+    put32(&mut bytes, 0, 0xcafe_babe, endian);
+    put32(&mut bytes, 4, 2, endian);
+    for (index, cpu) in [0x0100_0007, 0x0100_000c].into_iter().enumerate() {
+        let at = 8 + index * 20;
+        let offset = 0x1000 * (index + 1);
+        put32(&mut bytes, at, cpu, endian);
+        put32(&mut bytes, at + 4, 3, endian);
+        put32(&mut bytes, at + 8, offset as u32, endian);
+        put32(&mut bytes, at + 12, 0x200, endian);
+        put32(&mut bytes, at + 16, 12, endian);
+        let mut member = macho_with_section();
+        put32(&mut member, 4, cpu, Endian::Little);
+        put32(&mut member, 8, 3, Endian::Little);
+        bytes[offset..offset + 0x200].copy_from_slice(&member);
+    }
+    bytes
+}
+
+/// The tolerant reading of member `slice` of a universal file that strict
+/// parsing refuses (HDR-05), and the member it reads.
+fn inspected_universal(bytes: Vec<u8>, slice: Option<usize>) -> Option<(usize, HeaderInspection)> {
+    let mut document = Document::new(MemorySource::new(bytes));
+    let problem = inspect(&mut document, slice).unwrap_err().to_string();
+    let mut image = inspect_header_member(&mut document, &problem, slice).unwrap()?;
+    assert!(image.fields.is_empty() && image.regions.is_empty() && image.entry.is_none());
+    assert!(image.slices.is_empty());
+    let inspection = *image.inspection.take().unwrap();
+    assert_eq!(inspection.problem, problem);
+    Some((image.selected_slice.unwrap(), inspection))
+}
+
+#[test]
+fn a_universal_file_whose_members_fail_reads_a_member_at_its_file_offsets() {
+    let mut bytes = universal_with_sections();
+    // Both members' load commands end past the end of the member.
+    for member in [0x1000, 0x2000] {
+        put32(&mut bytes, member + 20, 0x1000, Endian::Little);
+    }
+    let (member, inspection) = inspected_universal(bytes.clone(), None).unwrap();
+    assert_eq!(member, 0);
+    assert_eq!(inspection.valid("Fat.SliceCount"), Some(2));
+    assert_eq!(inspection.valid("Fat[1].Offset"), Some(0x2000));
+    let commands = inspection.field("MachO.CommandBytes").unwrap();
+    assert_eq!(commands.range.offset, FileOffset::new(0x1014));
+    assert_eq!(
+        commands.state,
+        FieldState::Invalid("the load commands end past the end of the file")
+    );
+    assert_eq!(
+        inspection.field("Section[0].Flags").unwrap().range.offset,
+        FileOffset::new(0x10a8)
+    );
+    assert_eq!(inspection.entry, Some(FileOffset::new(0x1100)));
+
+    let (member, inspection) = inspected_universal(bytes.clone(), Some(1)).unwrap();
+    assert_eq!(member, 1);
+    assert_eq!(inspection.valid("MachO.CpuType"), Some(0x0100_000c));
+    assert_eq!(inspection.entry, Some(FileOffset::new(0x2100)));
+
+    // A member that the directory does not hold has no reading.
+    let mut document = Document::new(MemorySource::new(bytes));
+    assert!(
+        inspect_header_member(&mut document, "none", Some(2))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn universal_directory_values_that_fail_their_checks_are_invalid() {
+    let endian = Endian::Big;
+    /// A change to the file, the field it makes invalid, the reason, and the
+    /// member that the reading then shows.
+    type Case = (fn(&mut Vec<u8>), &'static str, &'static str, usize);
+    let cases: [Case; 7] = [
+        (
+            |bytes| put32(bytes, 16, 0x10, Endian::Big),
+            "Fat[0].Offset",
+            "overlaps the member table",
+            1,
+        ),
+        (
+            |bytes| put32(bytes, 16, 0x1001, Endian::Big),
+            "Fat[0].Offset",
+            "is not aligned",
+            1,
+        ),
+        (
+            |bytes| put32(bytes, 20, 0, Endian::Big),
+            "Fat[0].Size",
+            "is zero",
+            1,
+        ),
+        (
+            |bytes| put32(bytes, 20, 0x10000, Endian::Big),
+            "Fat[0].Size",
+            "ends past the end of the file",
+            1,
+        ),
+        (
+            |bytes| put32(bytes, 24, 64, Endian::Big),
+            "Fat[0].Alignment",
+            "is too large",
+            1,
+        ),
+        (
+            |bytes| put32(bytes, 36, 0x1000, Endian::Big),
+            "Fat[1].Offset",
+            "overlaps an earlier member",
+            0,
+        ),
+        // The second member fails too, so that strict parsing refuses the
+        // file.
+        (
+            |bytes| {
+                put32(bytes, 8, 0x0100_000c, Endian::Big);
+                put32(bytes, 0x2014, 0x1000, Endian::Little);
+            },
+            "MachO.CpuType",
+            "differs from the universal member table",
+            0,
+        ),
+    ];
+    for (change, name, reason, member) in cases {
+        let mut bytes = universal_with_sections();
+        change(&mut bytes);
+        let (read, inspection) = inspected_universal(bytes, None).unwrap();
+        assert_eq!(read, member, "{name}");
+        assert_eq!(
+            *pe_state(&inspection, name),
+            FieldState::Invalid(reason),
+            "{name}"
+        );
+    }
+
+    let mut many = universal_with_sections();
+    put32(&mut many, 4, 65, endian);
+    let (read, inspection) = inspected_universal(many, None).unwrap();
+    assert_eq!(read, 0);
+    assert_eq!(
+        *pe_state(&inspection, "Fat.SliceCount"),
+        FieldState::Invalid("exceeds the member limit")
+    );
+    assert!(inspection.field("Fat[63].CpuType").is_some());
+    assert!(inspection.field("Fat[64].CpuType").is_none());
+
+    // Without a member to read, the file has no tolerant reading.
+    let mut none = universal_with_sections();
+    put32(&mut none, 4, 0, endian);
+    assert!(inspected_universal(none, None).is_none());
+}
+
+#[test]
+fn a_truncated_universal_file_marks_missing_bytes() {
+    let mut bytes = universal_with_sections();
+    bytes.truncate(0x2100);
+    let (member, inspection) = inspected_universal(bytes, None).unwrap();
+    assert_eq!(member, 0);
+    assert_eq!(
+        *pe_state(&inspection, "Fat[1].Size"),
+        FieldState::Invalid("ends past the end of the file")
+    );
+    // A directory cut inside its second row leaves no member whose bytes
+    // the file stores.
+    let mut cut = universal_with_sections();
+    cut.truncate(30);
+    assert!(inspected_universal(cut, None).is_none());
+}

@@ -2,10 +2,10 @@
 //! (UX register HDR-05, #1037).
 
 use super::super::{
-    BinaryFormat, Endian, Executable, FormatError, HeaderInspection, MAX_FORMAT_ENTRIES, Machine,
-    Reader, image,
+    BinaryFormat, Endian, Executable, FileRange, FormatError, HeaderInspection, MAX_FAT_SLICES,
+    MAX_FORMAT_ENTRIES, Machine, Reader, image,
 };
-use super::machine;
+use super::{is_thin, machine};
 use crate::{ByteSource, FileOffset};
 
 const LC_SEGMENT: u64 = 1;
@@ -365,4 +365,149 @@ fn entry(inspection: &mut HeaderInspection, walk: &Walk, stored: u64) -> Option<
         (Some(0), Some(_)) => Some("The entry point is in no stored __TEXT bytes"),
         _ => Some("The __TEXT segment that maps the entry is not stored or not valid"),
     }
+}
+
+/// The fields of a universal directory row: name, offset in the row and
+/// length.
+fn fat_row_layout(fat64: bool) -> &'static [(&'static str, u64, usize)] {
+    if fat64 {
+        &[
+            ("CpuType", 0, 4),
+            ("CpuSubtype", 4, 4),
+            ("Offset", 8, 8),
+            ("Size", 16, 8),
+            ("Alignment", 24, 4),
+            ("Reserved", 28, 4),
+        ]
+    } else {
+        &[
+            ("CpuType", 0, 4),
+            ("CpuSubtype", 4, 4),
+            ("Offset", 8, 4),
+            ("Size", 12, 4),
+            ("Alignment", 16, 4),
+        ]
+    }
+}
+
+/// Read a universal Mach-O directory as the file stores it, then the thin
+/// header of a member, after strict parsing refused the file with `problem`
+/// (UX register HDR-05). Each stored row is checked by the strict rules.
+/// The member is `requested`, or else the first one whose row passes its
+/// checks and whose bytes start with a thin Mach-O magic. `None` when no
+/// member qualifies.
+pub(in crate::formats) fn inspect_fat<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    generation: u64,
+    requested: Option<usize>,
+    problem: &str,
+) -> Result<Option<Executable>, FormatError> {
+    let file = reader.slice;
+    let header = reader.stored(0, 8)?;
+    let endian = if header[0] == Some(0xca) {
+        Endian::Big
+    } else {
+        Endian::Little
+    };
+    let fat64 = matches!(header[0], Some(0xbf)) || matches!(header[3], Some(0xbf));
+    let mut fat = HeaderInspection::new(problem);
+    fat.add_in(
+        "Fat.",
+        0,
+        &header,
+        &[("Magic", 0, 4), ("SliceCount", 4, 4)],
+        endian,
+    );
+    let count = stored_value(&fat, "Fat.SliceCount");
+    match count {
+        Some(0) => fat.reject("Fat.SliceCount", "names no members"),
+        Some(count) if count > MAX_FAT_SLICES as u64 => {
+            fat.reject("Fat.SliceCount", "exceeds the member limit");
+        }
+        _ => {}
+    }
+    let rows = count.map_or(0, |count| count.min(MAX_FAT_SLICES as u64));
+    let row_size: u64 = if fat64 { 32 } else { 20 };
+    let table_end = 8 + rows * row_size;
+    let mut usable = Vec::new();
+    for index in 0..rows {
+        let at = 8 + index * row_size;
+        let bytes = reader.stored(at, row_size as usize)?;
+        fat.add_in(
+            &format!("Fat[{index}]."),
+            at,
+            &bytes,
+            fat_row_layout(fat64),
+            endian,
+        );
+        let name = |label: &str| format!("Fat[{index}].{label}");
+        let value = |label: &str| stored_value(&fat, &name(label));
+        let (Some(offset), Some(size), Some(alignment)) =
+            (value("Offset"), value("Size"), value("Alignment"))
+        else {
+            continue;
+        };
+        let Some(alignment) = u32::try_from(alignment)
+            .ok()
+            .and_then(|alignment| 1_u64.checked_shl(alignment))
+        else {
+            fat.reject(&name("Alignment"), "is too large");
+            continue;
+        };
+        let end = offset.checked_add(size);
+        let reason = if offset < table_end {
+            Some(("Offset", "overlaps the member table"))
+        } else if offset % alignment != 0 {
+            Some(("Offset", "is not aligned"))
+        } else if size == 0 {
+            Some(("Size", "is zero"))
+        } else if end.is_none_or(|end| end > file.len) {
+            Some(("Size", "ends past the end of the file"))
+        } else if usable
+            .iter()
+            .any(|&(_, start, len): &(u64, u64, u64)| offset < start + len && start < offset + size)
+        {
+            Some(("Offset", "overlaps an earlier member"))
+        } else {
+            None
+        };
+        match reason {
+            Some((label, reason)) => fat.reject(&name(label), reason),
+            None => usable.push((index, offset, size)),
+        }
+    }
+    let candidates = usable
+        .into_iter()
+        .filter(|&(index, ..)| requested.is_none_or(|requested| requested as u64 == index));
+    for (index, offset, len) in candidates {
+        reader.slice = FileRange {
+            offset: FileOffset::new(file.offset.get() + offset),
+            len,
+        };
+        let magic = reader.magic()?;
+        if !is_thin(magic) {
+            reader.slice = file;
+            continue;
+        }
+        let read = inspect(reader, generation, magic, problem);
+        reader.slice = file;
+        let mut member = read?;
+        let Some(reading) = member.inspection.take() else {
+            continue;
+        };
+        let mut reading = *reading;
+        for label in ["CpuType", "CpuSubtype"] {
+            let row = fat.valid(&format!("Fat[{index}].{label}"));
+            let own = format!("MachO.{label}");
+            if row.is_some() && reading.valid(&own).is_some_and(|own| Some(own) != row) {
+                reading.reject(&own, "differs from the universal member table");
+            }
+        }
+        let mut inspection = fat;
+        inspection.append_member(reading, file.offset.get() + offset);
+        member.inspection = Some(Box::new(inspection));
+        member.selected_slice = usize::try_from(index).ok();
+        return Ok(Some(member));
+    }
+    Ok(None)
 }

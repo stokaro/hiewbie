@@ -2298,7 +2298,13 @@ segment headers that those commands store, with `??` for missing bytes and
 failing values in red, and map none; F2 there explains a stored flags value. F5 follows an `LC_MAIN`
 entry inside the stored bytes of the only `__TEXT` segment, in the current
 mode. F3 Edit, F7 SymTbl, F9 Export and the Alt pages need the checked image
-and stay gray. A universal file keeps the generic window.
+and stay gray.
+
+A universal file that fails its checks opens that window over the first
+member whose directory row passes its checks and whose bytes hold a thin
+Mach-O header. S lists the stored directory rows with `??` and red cells,
+and Enter reads the chosen member and moves to its first byte. A file with
+no such member keeps the generic window.
 
 An MZ file whose DOS header fails its checks opens HIEW's MZ window over the
 stored words, with `??` for missing bytes, failing words in red and the
