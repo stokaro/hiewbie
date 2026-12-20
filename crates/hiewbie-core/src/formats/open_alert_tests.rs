@@ -520,14 +520,8 @@ fn an_elf_section_entry_size_other_than_its_class_alerts_alone() {
     assert_eq!(messages(&bytes), ["Invalid shentsize"]);
     // Zero stands for 40h.
     assert_eq!(messages(&damaged(0)), ["Symbol section 2 load failed"]);
-    // HIEW checks the program header entry size first and shows `Invalid
-    // phentsize` alone, which waits for the owner's decision; zero and 38h
-    // pass.
+    // The program header entry size passes at zero and 38h.
     let mut both = damaged(0x80);
-    put16(&mut both, 0x36, 0x20);
-    assert!(alerts(&both).is_empty());
-    put16(&mut both, 0x36, 0x39);
-    assert!(alerts(&both).is_empty());
     put16(&mut both, 0x36, 0x38);
     assert_eq!(messages(&both), ["Invalid shentsize"]);
     // An ELF32 takes 28h and 20h.
@@ -537,11 +531,44 @@ fn an_elf_section_entry_size_other_than_its_class_alerts_alone() {
         put16(&mut narrow, 0x2e, size);
         assert_eq!(messages(&narrow), ["Invalid shentsize"], "{size:#x}");
     }
-    put16(&mut narrow, 0x2a, 0x38);
-    assert!(alerts(&narrow).is_empty());
     put16(&mut narrow, 0x2a, 0x20);
     assert_eq!(messages(&narrow), ["Invalid shentsize"]);
     put16(&mut narrow, 0x2e, 0);
+    assert_eq!(messages(&narrow), ["Symbol section 2 load failed"]);
+}
+
+#[test]
+fn an_elf_program_entry_size_other_than_its_class_alerts_first_and_alone() {
+    // Its section entry size and its symbol table would alert too.
+    let damaged = |size: u16| {
+        let mut bytes = elf64();
+        elf_section(&mut bytes, 2, 0x18, 0x1_0000);
+        put16(&mut bytes, 0x3a, 0x80);
+        put16(&mut bytes, 0x36, size);
+        bytes
+    };
+    for size in [0x20, 0x37, 0x39, 0x40] {
+        let all = alerts(&damaged(size));
+        assert_eq!(all.len(), 1, "{size:#x}");
+        assert_eq!(all[0].message, "Invalid phentsize");
+        assert_eq!(all[0].subject, OpenAlertSubject::Header);
+        assert_eq!(all[0].progress, None);
+    }
+    // Whatever the program header count.
+    let mut bytes = damaged(0x20);
+    put64(&mut bytes, 0x20, 0x40);
+    put16(&mut bytes, 0x38, 1);
+    assert_eq!(messages(&bytes), ["Invalid phentsize"]);
+    // Zero passes, also with a program header.
+    put16(&mut bytes, 0x36, 0);
+    assert_eq!(messages(&bytes), ["Invalid shentsize"]);
+    // An ELF32 takes 20h.
+    let mut narrow = elf32();
+    for size in [0x1f, 0x21, 0x38] {
+        put16(&mut narrow, 0x2a, size);
+        assert_eq!(messages(&narrow), ["Invalid phentsize"], "{size:#x}");
+    }
+    put16(&mut narrow, 0x2a, 0);
     assert_eq!(messages(&narrow), ["Symbol section 2 load failed"]);
 }
 

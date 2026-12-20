@@ -1,6 +1,6 @@
 //! HIEW 8.63's alerts on opening a damaged file, one after another, with the
 //! progress window that HIEW leaves above some of them, and its alerts on
-//! Enter in a universal member table (UX register HDR-08 to HDR-22 and
+//! Enter in a universal member table (UX register HDR-08 to HDR-23 and
 //! MACHO-04 to MACHO-07).
 
 use ratatui::buffer::Buffer;
@@ -333,6 +333,50 @@ fn an_invalid_section_entry_size_alerts_and_keeps_the_elf_window() {
             (0..25).any(|y| text(&frame, 0, y, 80)
                 .contains(&format!("entry size                  {entry:<3}"))),
             "{entry:#x}"
+        );
+    }
+}
+
+#[test]
+fn an_invalid_program_entry_size_alerts_before_the_section_check() {
+    for (count, problem) in [
+        // Hiewbie's parser accepts any entry size without program headers.
+        (0, None),
+        (
+            1,
+            Some("invalid ELF header table extent or stride at file offset 0x40"),
+        ),
+    ] {
+        let mut bytes = elf64(0x80);
+        bytes[0x20..0x28].copy_from_slice(&0x40_u64.to_le_bytes());
+        bytes[0x36] = 0x20;
+        bytes[0x38] = count;
+        let (mut app, _directory) = opened(&bytes);
+        assert_eq!(shown(&app), ["Invalid phentsize"], "{count}");
+        for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
+            let frame = screen_cells(&mut app, width, height);
+            assert_alert(&frame, (left, top), "Invalid phentsize");
+            assert!((top - 4..top - 1).all(|y| text(&frame, 0, y, width).trim().is_empty()));
+        }
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none());
+        match problem {
+            // The strict parser refuses the program header table.
+            Some(problem) => {
+                let frame = screen_cells(&mut app, 100, 35);
+                assert_eq!(status(&frame, 35, 100), problem);
+            }
+            None => {
+                let (clean, _directory) = opened(&elf64(0x40));
+                assert_eq!(app.message, clean.message);
+            }
+        }
+        // Where HIEW reads raw data, F8 opens hiewbie's ELF header window.
+        key(&mut app, KeyCode::F(8));
+        let frame = screen_cells(&mut app, 80, 25);
+        assert!(
+            (0..25).any(|y| text(&frame, 0, y, 80).contains("entry size                  32 ")),
+            "{count}"
         );
     }
 }

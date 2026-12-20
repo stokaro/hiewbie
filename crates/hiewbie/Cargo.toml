@@ -26,7 +26,7 @@ ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-pr
 rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 signal-hook = { version = "=0.4.6", default-features = false }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))'.dependencies]

@@ -371,12 +371,14 @@ impl HelpTopic {
             | Self::LogicalPage
             | Self::LogicalSegment
             | Self::LogicalRange => [LOGICAL_SECTION, &[], &[]],
-            Self::DosHeader | Self::LinearHeader | Self::NetwareHeader => [LEGACY_HEADER, &[], &[]],
+            // The MZ window adds its own header notes (HDR-05).
+            Self::DosHeader => [LEGACY_HEADER, &[], &[]],
+            Self::LinearHeader | Self::NetwareHeader => [LEGACY_HEADER, FAILED_HEADER_NOTES, &[]],
             Self::RawDosHeader => [RAW_DOS_HEADER, &[], &[]],
             Self::DosCom => [DOS_COM, &[], &[]],
             Self::LinearObjects => [LINEAR_OBJECTS, &[], &[]],
             Self::LinearExports => [LINEAR_EXPORTS, &[], &[]],
-            Self::NeHeader => [NE_HEADER, &[], &[]],
+            Self::NeHeader => [NE_HEADER, FAILED_HEADER_NOTES, &[]],
             Self::NeSegments => [NE_SEGMENTS, &[], &[]],
             Self::NeExports => [NE_EXPORTS, &[], &[]],
             Self::NeSelfLoader | Self::LegacyFlags => [LEGACY_NESTED_RETURN, &[], &[]],

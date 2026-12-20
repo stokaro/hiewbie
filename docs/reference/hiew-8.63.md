@@ -2286,7 +2286,7 @@ ReRead. It then shows the strict parser's message about a header it
 refused on the status row, where HIEW shows nothing. The other alerts
 follow the same rule, in HIEW's order and with HIEW's progress windows
 ([HDR-09](../ux-deviations.md#hdr-09) to
-[HDR-22](../ux-deviations.md#hdr-22)); after the last one the status row
+[HDR-23](../ux-deviations.md#hdr-23)); after the last one the status row
 gives the strict parser's message, else the parser's message about the
 first table an alert names. On Enter in a universal member table hiewbie
 shows `Offset out file` and `Macho magic %08X is not support` for a member
@@ -2294,8 +2294,7 @@ without a Mach-O magic, and no alert for a member it reads
 ([MACHO-04](../ux-deviations.md#macho-04) to
 [MACHO-07](../ux-deviations.md#macho-07)). Its alerts on opening matched
 HIEW's on all 477 captured files, each up to the first alert that hiewbie
-does not show on opening: `Invalid phentsize` (8 files), which waits for
-the owner's decision, `nfat_arch out rows`
+does not show on opening: `nfat_arch out rows`
 ([MACHO-07](../ux-deviations.md#macho-07)) and the alerts on Enter,
 compared next. On Enter they matched on 95 of 109 universal captures. The other 14
 are files that HIEW reads as raw data and hiewbie as universal

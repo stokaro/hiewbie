@@ -71,6 +71,8 @@ mod structures;
 mod symbols;
 #[path = "te_header_tests.rs"]
 mod te_header;
+#[path = "tolerant_header_tests.rs"]
+mod tolerant_header;
 
 #[path = "../../../../tests/fixtures/macho_dyld.rs"]
 mod dyld;

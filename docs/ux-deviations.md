@@ -2298,7 +2298,11 @@ the PE, ELF, MZ and Mach-O cases in [`formats/tests.rs`](../crates/hiewbie-core/
 the NE cases in [`formats/ne_tests.rs`](../crates/hiewbie-core/src/formats/ne_tests.rs),
 the LE/LX cases in [`formats/linear_tests.rs`](../crates/hiewbie-core/src/formats/linear_tests.rs)
 and the NetWare cases in [`formats/netware_tests.rs`](../crates/hiewbie-core/src/formats/netware_tests.rs)
-check each field state and offset rule.
+check each field state and offset rule. For a truncated header of each
+format, [`tolerant_header_tests.rs`](../crates/hiewbie/src/terminal/tolerant_header_tests.rs)
+checks that Edit, typed values and Update change no byte and leave nothing
+to save, that Help explains `??` and red values, and the `??` cells of a
+universal directory cut inside a row at 80×25 and 100×35.
 
 ### HDR-06
 
@@ -2379,7 +2383,7 @@ open; HIEW was not measured there. The regressions are
 and
 [`reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs).
 The other alerts that HIEW shows on opening a damaged header follow the
-same decision ([HDR-09](#hdr-09) to [HDR-22](#hdr-22)).
+same decision ([HDR-09](#hdr-09) to [HDR-23](#hdr-23)).
 
 ### Open alerts after HDR-08
 
@@ -2387,7 +2391,7 @@ The owner applied the [HDR-08](#hdr-08) rule to the other alerts that HIEW
 8.63 shows on opening a damaged file: "Same as HDR-08" on 2026-12-19 for
 HDR-09, HDR-11, HDR-14, HDR-17 and HDR-18, "Yes, same rule" the same day for
 HDR-10, HDR-12, HDR-13, HDR-15, HDR-16, HDR-19 and HDR-20, and "Как HDR-08"
-(the same as HDR-08) the same day for HDR-21 and HDR-22. Each alert shows under HIEW's measured condition
+(the same as HDR-08) the same day for HDR-21 to HDR-23. Each alert shows under HIEW's measured condition
 ([measurements](reference/hiew-8.63.md#further-alerts-on-opening-a-damaged-file)),
 in HIEW's cells, order and colors over the blank screen of HDR-08, and any
 key closes one and shows the next. The import and resource alerts stand
@@ -2508,9 +2512,20 @@ offset and type. Zero stands for the class's size, so the symbol alerts of
 checks no symbol table; hiewbie keeps its ELF window. The status row gives
 the parser's message when it refuses the table, as for entries smaller than
 the class's; hiewbie reads larger entries with their own stride and adds no
-message. HIEW checks `e_phentsize` first and shows `Invalid phentsize` alone
-when it is neither 0 nor 38h (ELF64) or 20h (ELF32). That alert waits for
-the owner's decision; until then hiewbie shows no ELF alert for such a file.
+message ([#1071](https://github.com/stokaro/hiewbie/issues/1071)). HIEW
+checks `e_phentsize` first ([HDR-23](#hdr-23)).
+
+### HDR-23
+
+**Approved by the owner on 2026-12-19.** `Invalid phentsize`, alone and before
+[HDR-22](#hdr-22), for a little-endian ELF whose `e_phentsize` is neither 0
+nor the class's entry size (38h for ELF64, 20h for ELF32), whatever its
+program header count. HIEW then reads the file as raw data; hiewbie keeps
+its ELF window. The status row gives the strict parser's message when it
+refuses the program header table, as for a smaller entry with program
+headers; hiewbie accepts any entry size without program headers and reads
+larger entries with their own stride, and then adds no message
+([#1071](https://github.com/stokaro/hiewbie/issues/1071)).
 
 ## x86 Decode against the Intel SDM
 

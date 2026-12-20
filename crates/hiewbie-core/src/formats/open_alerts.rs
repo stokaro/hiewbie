@@ -465,8 +465,8 @@ impl ResourceWalk {
     }
 }
 
-/// HIEW's `Invalid shentsize`, else its `Symbol section N load failed` and
-/// its memory alerts, for a little-endian ELF. Each relocation section with a nonzero `sh_info`, in
+/// HIEW's `Invalid phentsize` or `Invalid shentsize`, else its `Symbol
+/// section N load failed` and its memory alerts, for a little-endian ELF. Each relocation section with a nonzero `sh_info`, in
 /// table order, loads its symbol table (`sh_link`, or section 0 when the
 /// relocation section is empty or starts past the end of the file) and that
 /// table's string table. A table fails when its index is out of range, its
@@ -495,12 +495,15 @@ fn elf_alerts<S: ByteSource>(reader: &mut Reader<'_, S>) -> Result<Vec<OpenAlert
             value(&header, 0x30, 2),
         )
     };
-    // HIEW checks the program header entry size first and shows `Invalid
-    // phentsize` alone; that alert waits for the owner's decision, so a file
-    // that has it shows no ELF alert.
+    // HIEW checks the program header entry size first, whatever the program
+    // header count, and reads the file as raw data after `Invalid
+    // phentsize`.
     let program_entry = if wide { 0x38 } else { 0x20 };
     if program_size != 0 && program_size != program_entry {
-        return Ok(Vec::new());
+        return Ok(vec![OpenAlert::new(
+            OpenAlertSubject::Header,
+            "Invalid phentsize",
+        )]);
     }
     // A size of zero stands for the size of the class, whatever the section
     // count and offset. HIEW reads the file as raw data after `Invalid

@@ -280,6 +280,12 @@ fn a_truncated_ne_header_marks_missing_bytes() {
                 "{}",
                 status(&frame, height, width)
             );
+            for label in ["Flags", "GoHdr", "OldHdr"] {
+                assert!(active(&frame, height, width, label), "{label}");
+            }
+            for label in ["Edit", "Entry", "SegTbl", "ModRef", "Export", "SelfLd"] {
+                assert!(!active(&frame, height, width, label), "{label}");
+            }
         }
         gray_keys(
             &mut app,
