@@ -1113,6 +1113,10 @@ checks repeat after F5, Ctrl+Home and Ctrl+End and both directions of
 a fresh Text search on the last page.
 The [Text scroll replay](evidence/browser-core-parity-acceptance.md#text-scrolling-after-a-hit)
 checks the displayed first row and selected offset after each move.
+The [F3 and F6 replay](evidence/browser-core-parity-acceptance.md#character-case-and-utf-16-alignment)
+checks DOS case pairs, both UTF-16 alignments and switching encodings.
+The [GoLast replay](evidence/browser-core-parity-acceptance.md#go-to-the-last-pattern-hit)
+checks F5 before a hit, after Other and after changing bytes.
 
 ### Native file-set search
 

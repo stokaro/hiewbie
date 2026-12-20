@@ -11420,6 +11420,34 @@ fn search_keeps_exact_hex_separate_and_rejects_unconvertible_input() {
 }
 
 #[test]
+fn shared_oem_search_maps_preserve_the_native_character_field_for_every_byte() {
+    use super::text_encoding::TextByteEncoding;
+    use hiewbie_core::codepage::{cp437, cp437_case_map, cp866, cp866_case_map};
+
+    for (encoding, decode, map) in [
+        (
+            TextByteEncoding::Cp437,
+            cp437 as fn(u8) -> char,
+            cp437_case_map(),
+        ),
+        (TextByteEncoding::Cp866, cp866, cp866_case_map()),
+    ] {
+        for byte in 0..=u8::MAX {
+            let mut lower = decode(byte).to_lowercase();
+            let expected = match (lower.next(), lower.next()) {
+                (Some(single), None) => encoding
+                    .encode(single)
+                    .map_or(byte, |encoded| encoded.bytes()[0]),
+                _ => byte,
+            };
+            let actual = map[usize::from(byte)];
+            assert_eq!(actual, expected, "{encoding:?} byte {byte:02X}");
+            assert_eq!(map[usize::from(actual)], actual);
+        }
+    }
+}
+
+#[test]
 fn text_search_uses_the_selected_dos_encoding_and_retains_its_case_policy() {
     let cases = [
         (false, b"!\x8f\x86\x8f".as_slice(), 'å', 'Ж', "86"),

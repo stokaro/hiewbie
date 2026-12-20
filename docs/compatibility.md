@@ -423,7 +423,9 @@ runtime bank state, and code/data inference remain outside this scope.
   for repeat. In native Hex, mark the first matching byte in both columns
   ([H06 and H09](reference/hiew-8.63.md#supplemental-windows-demo-search-replay)).
   In Text with Unicode OEM selected, use a single `Unic:` field,
-  case control on Tab and Up/Down, and absolute alignment on F6. Arbitrary
+  case control on Tab and Up/Down, and absolute alignment on F6.
+  The [browser character controls](evidence/browser-core-parity-acceptance.md#character-case-and-utf-16-alignment)
+  cover CP437 and CP866 case pairs and both UTF-16 byte orders. Arbitrary
   Unicode folding is a separate capability [S12].
   Semantic instruction search respects checked mapped data boundaries. Exact
   byte search can include those ranges.

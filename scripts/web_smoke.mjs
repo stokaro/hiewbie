@@ -2173,6 +2173,136 @@ try {
         (await text("#filename")) === "hiewbie" && !(await text("#position")));
     console.log("PASS: Chromium isolated duplicate and Unicode file sessions, preserved per-file state, and protected switch, reload, close, and download-first transitions.");
 
+    // H06, H07 and H19. Use the same character pairs and absolute offsets
+    // as the native Search tests, including their direction and case changes.
+    {
+        const flags = () => evaluate('(() => {' +
+            'const inputs = [...document.querySelectorAll("#dialog-form label")];' +
+            'return ["Ignore ", "Odd UTF-16"].map(prefix => {' +
+            'const field = inputs.find(label => label.textContent.startsWith(prefix))?.querySelector("input");' +
+            'return field ? [field.checked, field.disabled] : null; }); })()');
+        const hit = async (position) => {
+            const offset = position.toString(16).toUpperCase().padStart(16, "0");
+            await waitStatus("Match at " + offset);
+            await waitPosition(offset);
+        };
+        for (const [encoding, source, needle, first] of [
+            ["cp866", Buffer.of(0x86, 46, 46, 0xA6, 46), "ж", "Ж"],
+            ["cp437", Buffer.of(0x90, 46, 46, 0x82, 46), "é", "É"],
+            ["utf8", Buffer.from("A--a"), "a", "A"],
+        ]) {
+            const file = join(directory, "h06-" + encoding + ".bin");
+            await writeFile(file, source);
+            await selectFile("#file", file);
+            await mode("Text");
+            await configureText({ encoding });
+            await clickLabel("F7 Search");
+            assert.deepEqual(await flags(), [[true, false], null]);
+            await submit(needle);
+            await hit(0);
+            assert.equal(await text("#viewport .search"), first);
+            await key("F7", false, false, true);
+            await hit(3);
+            await key("Home", true);
+            await waitPosition("0000000000000000");
+            await clickLabel("F7 Search");
+            await key("F3");
+            assert.deepEqual(await flags(), [[false, false], null]);
+            await submit(needle);
+            await hit(3);
+            assert.equal(await text("#viewport .search"), needle);
+            await clickLabel("F7 Search");
+            await key("F3");
+            await key("Escape");
+            await key("Home", true);
+            await waitPosition("0000000000000000");
+            await key("F7", false, false, true);
+            await hit(3);
+            assert.deepEqual(await readFile(file), source);
+        }
+        // New character searches in Hex and Decode use UTF-8. A saved
+        // Text query remains available for repeat under its own encoding.
+        {
+            const bytes = Buffer.of(0x86, 46, 0xD0, 0x96);
+            const file = join(directory, "h06-mode-encoding.bin");
+            await writeFile(file, bytes);
+            await selectFile("#file", file);
+            await mode("Text");
+            await configureText({ encoding: "cp866" });
+            await clickLabel("F7 Search");
+            await submit("Ж");
+            await hit(0);
+            await mode("Hex");
+            await clickLabel("F7 Search");
+            assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "");
+            assert.deepEqual(await flags(), [[true, true], null]);
+            await evaluate('[...document.querySelectorAll("#dialog-form label")].find(label => label.textContent.startsWith("Hex bytes")).querySelector("input").click()');
+            assert.deepEqual(await flags(), [[true, false], null]);
+            await submit("Ж");
+            await hit(2);
+            await mode("Text");
+            await key("Home", true);
+            await waitPosition("0000000000000000");
+            await key("F7", false, false, true);
+            await hit(2);
+            await key("Home", true);
+            await waitPosition("0000000000000000");
+            await clickLabel("F7 Search");
+            assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "");
+            await submit("Ж");
+            await hit(0);
+            assert.deepEqual(await readFile(file), bytes);
+        }
+        for (const encoding of ["utf16-le", "utf16-be"]) {
+            const source = Buffer.from(JSON.parse(await readFile(
+                new URL("../tests/fixtures/h19-search.json", import.meta.url), "utf8")));
+            if (encoding === "utf16-be") {
+                for (const at of [0x5A, 0x5F, 0x64, 0x69]) source.subarray(at, at + 2).swap16();
+            }
+            const file = join(directory, "h19-" + encoding + ".bin");
+            await writeFile(file, source);
+            await selectFile("#file", file);
+            await mode("Text");
+            await configureText({ encoding });
+            for (const [odd, upper, lower] of [[false, 0x5A, 0x64], [true, 0x5F, 0x69]]) {
+                await goto(odd ? "58" : "59");
+                await clickLabel("F7 Search");
+                if (odd) await key("F6");
+                assert.deepEqual(await flags(), [[true, false], [odd, false]]);
+                await submit("a");
+                await hit(upper);
+                await key("F7", false, false, true);
+                await hit(lower);
+            }
+            await key("Home", true);
+            await waitPosition("0000000000000000");
+            await clickLabel("F7 Search");
+            await key("F3");
+            assert.deepEqual(await flags(), [[false, false], [true, false]]);
+            await submit("a");
+            await hit(0x69);
+            await clickLabel("F7 Search");
+            await key("F6");
+            await key("F3");
+            assert.deepEqual(await flags(), [[true, false], [false, false]]);
+            await key("Escape");
+            await key("Home", true);
+            await waitPosition("0000000000000000");
+            await key("F7", false, false, true);
+            await hit(0x69);
+            await clickLabel("F7 Search");
+            assert.deepEqual(await flags(), [[false, false], [true, false]]);
+            await evaluate('[...document.querySelectorAll("#dialog-form label")].find(label => label.textContent.startsWith("Hex bytes")).querySelector("input").click()');
+            await key("F3");
+            await key("F6");
+            assert.deepEqual(await flags(), [[false, true], [true, true]]);
+            await key("Escape");
+            assert(!/EDITMODE|\*/.test(await text("#position")));
+            assert.deepEqual(await readFile(file), source);
+        }
+    }
+    console.log("PASS: H06 and H19 kept CP437 and CP866 case pairs, UTF-16 alignment and exact repeat after Escape.");
+
     const legacyParts = [];
     let firstCp866Hit;
     let secondCp866Hit;
@@ -2691,6 +2821,10 @@ try {
     await mode("Text");
     await configureText({ encoding: "whatwg-shift-jis" });
     await clickLabel("F7 Search");
+    await key("F3");
+    assert(await evaluate(`[...document.querySelectorAll("#dialog-form label")]
+        .some(label => label.textContent === "Ignore ASCII case"
+            && label.querySelector("input:disabled:not(:checked)"))`));
     await submit("ｦ");
     await waitStatus("Indexing search context");
     await key("Escape");
@@ -3786,6 +3920,77 @@ try {
     await waitStatus("Match at 000000000000000B");
     await waitPosition("000000000000000B");
     assert.match(await text("#position"), /^↓FRO /);
+
+    // H07. F5 in the prompt follows the accepted hit, never the draft.
+    {
+        const lastDisabled = () => evaluate('[...document.querySelectorAll("#dialog-form button")]' +
+            '.find(button => button.textContent === "F5 GoLast")?.disabled');
+        const goLast = async (position) => {
+            assert.equal(await key("F5"), false, "Search handles F5 before the browser");
+            await waitStatus("Last match at " + position);
+            await waitPosition(position);
+            assert(await evaluate('document.querySelector("#popup").hidden'));
+        };
+        for (const view of ["Hex", "Text"]) {
+            const bytes = Buffer.from("!AAA!AAA!");
+            const file = join(directory, "h07-last-" + view + ".bin");
+            await writeFile(file, bytes);
+            await selectFile("#file", file);
+            await mode(view);
+            await clickLabel("F7 Search");
+            assert.equal(await lastDisabled(), true);
+            assert.equal(await key("F5"), false);
+            assert.equal(await text("#dialog-title"), "Search");
+            const needle = view === "Hex" ? "41 41" : "AA";
+            await submit(needle);
+            await waitStatus("Match at 0000000000000001");
+            await goto("8");
+            await clickLabel("F7 Search");
+            assert.equal(await lastDisabled(), false);
+            await changeSearchInput("FF");
+            await key("F2");
+            await key("F4");
+            await goLast("0000000000000001");
+            assert.equal(await searchCells(), view === "Hex" ? "41A" : "AA");
+            assert.match(await text("#position"), /^↓FRO /);
+            await key("Backspace");
+            await waitPosition("0000000000000008");
+            await clickLabel("F7 Search");
+            assert.deepEqual(await searchForm(), [needle, false, false]);
+            await clickFormButton("F5 GoLast");
+            await waitPosition("0000000000000001");
+            await key("F7", false, false, true);
+            await waitStatus("Match at 0000000000000005");
+            await waitPosition("0000000000000005");
+            assert.deepEqual(await readFile(file), bytes);
+        }
+        const file = join(directory, "h07-last-other.bin");
+        const bytes = Buffer.from("AAAABAAACCCAAA");
+        await writeFile(file, bytes);
+        await selectFile("#file", file);
+        await mode("Hex");
+        await clickLabel("F7 Search");
+        await submit("41 41 41 42");
+        await waitStatus("Match at 0000000000000001");
+        await runMenuAction("Navigate", "search.different-byte");
+        await waitStatus("Different byte at 0000000000000004");
+        assert.equal(await searchCells(), "");
+        await clickLabel("F7 Search");
+        await goLast("0000000000000001");
+        assert.equal(await searchCells(), "41A");
+        await clickLabel("F3 Edit");
+        await poll("edit before invalidating GoLast", async () => (await text("#position")).includes("EDITMODE"));
+        await key("F");
+        await key("F");
+        await waitPosition("0000000000000002");
+        await key("Escape");
+        await poll("exit edit before GoLast", async () => !(await text("#position")).includes("EDITMODE"));
+        await clickLabel("F7 Search");
+        assert.equal(await lastDisabled(), true);
+        await key("Escape");
+        assert.deepEqual(await readFile(file), bytes);
+        console.log("PASS: H07 GoLast followed the accepted hit across Other, draft changes and return navigation.");
+    }
 
     // FK-54. File → Block and Block → File must resume the same accepted query.
     for (const [view, marked] of [["Hex", false], ["Text", true]]) {

@@ -2070,14 +2070,28 @@ function search() {
     if (!frame || frame.searching || frame.editing) return;
     const session = activeSession;
     const version = documentVersion;
-    const draft = session.searchDraft ?? { input: "", hex: frame.mode !== "Text" };
+    const profile = frame.text;
+    const saved = session.searchDraft;
+    const draft = saved && (saved.hex || saved.instructions || saved.encoding === profile.search_encoding)
+        ? saved : { input: "", hex: frame.mode !== "Text" };
     const original = searchOptions();
     const hex = option("Hex bytes (? masks)", draft.hex);
     const instructions = option("Instructions (/ separated)", draft.instructions);
     const byByte = option("Instruction search by byte", draft.byByte);
     const backward = option("Backward", original.backward);
-    const insensitive = option("Ignore ASCII case", draft.insensitive);
+    const caseLabel = profile.search_case === "oem"
+        ? "Ignore case (" + profile.search_encoding.toUpperCase() + ")" : "Ignore ASCII case";
+    const insensitive = option(caseLabel, profile.search_case !== "exact" && (draft.insensitive ?? true));
+    const odd = option("Odd UTF-16 offsets", profile.search_alignment && draft.odd);
     const block = option("Marked block only", original.block);
+    const updateTextOptions = () => {
+        const character = !hex.field.checked && !instructions.field.checked;
+        insensitive.field.disabled = !character || profile.search_case === "exact";
+        odd.field.disabled = !character || !profile.search_alignment;
+    };
+    hex.field.addEventListener("change", updateTextOptions);
+    instructions.field.addEventListener("change", updateTextOptions);
+    updateTextOptions();
     const cancel = () => {
         const options = { backward: backward.field.checked, block: block.field.checked };
         if (session === activeSession && version === documentVersion
@@ -2089,10 +2103,12 @@ function search() {
     inputPanel("Search", "Find", draft.input, (input) => {
         const nextDraft = {
             input,
+            encoding: profile.search_encoding,
             hex: hex.field.checked,
             instructions: instructions.field.checked,
             byByte: byByte.field.checked,
             insensitive: insensitive.field.checked,
+            odd: odd.field.checked,
         };
         let response;
         if (instructions.field.checked) {
@@ -2105,7 +2121,8 @@ function search() {
         } else {
             response = send("search", {
                 input, hex: hex.field.checked, backward: backward.field.checked,
-                insensitive: insensitive.field.checked, block: block.field.checked,
+                insensitive: !insensitive.field.disabled && insensitive.field.checked,
+                odd: !odd.field.disabled && odd.field.checked, block: block.field.checked,
             });
         }
         return response.then((next) => {
@@ -2113,17 +2130,25 @@ function search() {
             return next;
         });
     }, {
-        options: [hex, instructions, byByte, backward, insensitive, block],
+        options: [hex, instructions, byByte, backward, insensitive, block, ...(profile.search_alignment ? [odd] : [])],
         cancel,
         validatePaste: (text) => instructions.field.checked
             ? isPrintableAscii(text)
             : !hex.field.checked || isHexSearchText(text),
     });
-    dialogState.search = { F2: backward.field, F4: block.field, Escape: dialogState.dismiss };
+    const last = button("F5 GoLast", () => {
+        closePanel();
+        send("named", { id: "navigate.last-search-hit" });
+    });
+    last.disabled = !frame.can_go_last;
+    dialogState.search = {
+        F2: backward.field, F3: insensitive.field, F4: block.field, F5: last,
+        F6: odd.field, Escape: dialogState.dismiss,
+    };
     backward.field.addEventListener("change", renderPosition);
     block.field.addEventListener("change", renderPosition);
     renderPosition();
-    dialogForm.querySelector(".dialog-actions").append(button("Repeat previous search", () => {
+    dialogForm.querySelector(".dialog-actions").append(last, button("Repeat previous search", () => {
         closePanel();
         repeatSearch();
     }));
@@ -6126,7 +6151,10 @@ function showHelp() {
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
+        "In Search, F2 changes direction, F3 toggles case where supported and F4 switches between File and Block.",
+        "F5 GoLast restores the last valid pattern hit. F6 toggles even and odd offsets for UTF-16.",
         "In Search, F2 switches direction and F4 switches between File and Block. Esc keeps both settings for repeat.",
+        "F3 switches character case comparison where supported. F6 switches UTF-16 searches between even and odd byte offsets.",
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
         "Ctrl+F7 Other in view mode finds a different byte in the current direction. Navigate > Find different byte also opens this action.",
         "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
@@ -6933,7 +6961,7 @@ document.addEventListener("keydown", (event) => {
     if (!popup.hidden) {
         const navigate = dialogActionNavigation(event);
         if (navigate) action = navigate;
-        else if (layer === "normal" && dialogState?.search && ["F2", "F4", "Escape"].includes(key)) {
+        else if (layer === "normal" && dialogState?.search && Object.hasOwn(dialogState.search, key)) {
             action = () => dialogState.search[key].click();
         }
         else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && key === "Escape") action = () => cryptPanel.cancel.click();

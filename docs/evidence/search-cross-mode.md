@@ -98,3 +98,8 @@ The measured Backspace behavior remains separate.
   `8A C1` selects the alternate bytes in the browser, which has no native
   encoding picker. Goto, prompt cancellation, mode changes and reversal
   keep the sequence 0C, 1C, 2C, 1C, 0C.
+- The [browser character replay](browser-core-parity-acceptance.md#character-case-and-utf-16-alignment)
+  uses the same four UTF-16 offsets. The worker covers both byte orders
+  and both directions, including exact case. The page also exercises
+  [F5 GoLast](browser-core-parity-acceptance.md#go-to-the-last-pattern-hit)
+  after a Ctrl+F7 scan and after changing an unsubmitted draft.
