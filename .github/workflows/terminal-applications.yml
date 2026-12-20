@@ -232,6 +232,7 @@ jobs:
       RUSTUP_TOOLCHAIN: 1.100.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
         with:
           persist-credentials: false
       - name: Prepare the isolated transport environment
@@ -243,11 +244,14 @@ jobs:
           install -d -m 755 /run/sshd
           cargo build --locked --package hiewbie
       - name: Check P0 edits, resize and terminal restoration over all three transports
+        env:
+          CHECKED_COMMIT: ${{ steps.checkout.outputs.commit }}
         run: |
+          test "$CHECKED_COMMIT" = "$GITHUB_SHA"
           mkdir -p target/evidence
           HOME="$(getent passwd "$(id -u)" | cut -d: -f6)" LOGNAME="$(id -un)" \
             python3 scripts/ssh_tmux_smoke.py --binary target/debug/hiewbie \
-            --commit "$(git rev-parse HEAD)" --extended > target/evidence/transports.json
+            --commit "$CHECKED_COMMIT" --extended > target/evidence/transports.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: terminal-transports-${{ matrix.machine }}-${{ github.run_attempt }}
