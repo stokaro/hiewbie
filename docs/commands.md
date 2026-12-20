@@ -1971,20 +1971,22 @@ provide Other when Ctrl+F7 is reserved. The browser reports the match or miss
 in the status line and includes the logical EOF offset for a zero-byte forward
 miss. Escape cancels the scan. Ctrl+F7 keeps the CrySet binding while editing.
 
-A new query scans from the cursor inclusive. Shift+F7, Ctrl+Enter, and Ctrl+R
-resume after the full match when searching forward in the terminal. Without a
-previous query they open Search, as Shift+F7 does in HIEW 8.63. The browser
-still reports that no search is available. Backward
-repeat starts one byte before the start of the last hit and can find overlapping
-matches. Cursor movement and F5 Goto preserve that point.
+A new query scans from the cursor inclusive. Shift+F7 resumes after the
+full match when searching forward in the terminal and browser. Without a
+previous query it opens Search, as in HIEW 8.63. Ctrl+Enter and Ctrl+R
+also repeat in the terminal. In both editors Hex highlights only the first
+byte in the digits and character columns. Text highlights the matching
+glyphs. Backward byte search starts one byte before the start of the last
+hit and can find overlapping matches. Cursor movement and F5 Goto
+preserve the repeat point.
 Ctrl+Home and Ctrl+End reset repeat to the first possible match position in
 the saved direction and scope. Cancellation preserves the previous completed
 query and resume point. Searches stop at the boundary without wrapping.
 
 **Moving from HIEW 8.63 on Windows x64.** After a backward hit, F7, F2,
-Esc leaves repeat going backward in hiewbie. Accept the new search to
-change direction or use Alt+F7. In Text, the title still identifies the
-match after Esc, even if the first visible line starts earlier. See the
+Esc in the native editor makes the next repeat go forward
+([FK-42](ux-deviations.md#fk-42)). In Text, the title still identifies
+the match after Esc, even if the first visible line starts earlier. See the
 [paired continuation examples](evidence/search-cross-mode.md#registered-comparison).
 
 Search shows an offset and a processing panel while pending. A completed
