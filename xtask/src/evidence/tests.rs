@@ -162,14 +162,21 @@ fn unbacked_success_and_unsupported_capabilities_cannot_be_promoted() {
             .to_string()
             .contains("not recorded as compiled")
     );
-    let mut wrong = original;
-    wrong
-        .runtime
-        .as_mut()
-        .unwrap()
-        .checks
-        .retain(|check| check != "terminal-cleanup");
-    assert!(validate(&manifest, &target, &identity, &wrong).is_err());
+    for missing in ["terminal-cleanup", "host-inspection"] {
+        let mut wrong = original.clone();
+        wrong
+            .runtime
+            .as_mut()
+            .unwrap()
+            .checks
+            .retain(|check| check != missing);
+        assert!(
+            validate(&manifest, &target, &identity, &wrong)
+                .unwrap_err()
+                .to_string()
+                .contains("omits required scenarios")
+        );
+    }
 }
 
 #[test]

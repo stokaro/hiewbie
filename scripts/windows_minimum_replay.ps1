@@ -4,11 +4,13 @@ param(
     [Parameter(Mandatory = $true)][string] $Binary,
     [Parameter(Mandatory = $true)][string] $Inspection,
     [Parameter(Mandatory = $true)][string] $Report,
-    [Parameter(Mandatory = $true)][string] $Commit
+    [Parameter(Mandatory = $true)][string] $Commit,
+    [string] $HostInspectionDirectory = (Join-Path $PSScriptRoot '..\host-inspection')
 )
 $ErrorActionPreference = 'Stop'
 
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
+$HostInspectionDirectory = (Resolve-Path -LiteralPath $HostInspectionDirectory).Path
 $Inspection = (Resolve-Path -LiteralPath $Inspection).Path
 $Report = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Report)
 $resize = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
@@ -18,6 +20,7 @@ try {
         '-Binary', $Binary, '-IsolatedConsole',
         '-ExpectedTarget', 'x86_64-pc-windows-msvc', '-ExpectedMachine', 'x86_64',
         '-Commit', $Commit, '-Inspection', $Inspection, '-Report', $Report,
+        '-HostInspectionDirectory', $HostInspectionDirectory,
         '-TerminalBackend', 'RawConPTY', '-ScenarioProfile', 'Windows1809Minimum',
         '-ResizeRequestDirectory', $resize.FullName
     )

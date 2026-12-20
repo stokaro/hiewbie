@@ -67,6 +67,10 @@ def extract(archive: Path, stem: str, probe: Path) -> None:
 
 
 def lay_out_probe(probe: Path) -> None:
+    subprocess.run(
+        [sys.executable, ROOT / "build/host_inspection.py", probe / "host-inspection"],
+        check=True, timeout=30,
+    )
     for script in SCRIPTS:
         shutil.copyfile(ROOT / "scripts" / f"{script}.py", probe / f"{script}.py")
     extensions = probe / "extensions"

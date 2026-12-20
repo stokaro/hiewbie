@@ -13,6 +13,11 @@ on:
       - '.github/workflows/rust.yml'
       - '.github/workflows/web.yml'
       - 'build/release_candidate.py'
+      - 'build/host_inspection.py'
+      - 'build/host-inspection.*'
+      - 'build/test_release_host_inspection.py'
+      - 'scripts/windows_host_inspection.ps1'
+      - 'scripts/windows_minimum_replay.ps1'
       - 'build/release_evidence.py'
       - 'build/targets.json'
       - 'build/test_release_candidate.py'
@@ -111,6 +116,8 @@ jobs:
           $probe = Join-Path $env:RUNNER_TEMP 'probe'
           New-Item -ItemType Directory -Path (Join-Path $probe 'candidate') | Out-Null
           Copy-Item -Recurse -LiteralPath scripts -Destination $probe
+          python build/host_inspection.py (Join-Path $probe 'host-inspection')
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare TEST-006 images.' }
           Copy-Item -LiteralPath (Join-Path $tested "native-conpty-$target\hiewbie.exe"),
             (Join-Path $tested "native-inspection-$target\inspection.json") -Destination (Join-Path $probe 'candidate')
           docker create --isolation=hyperv --memory 2g --name minimum $env:MINIMUM_IMAGE `

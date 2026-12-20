@@ -483,6 +483,9 @@ def verify(target, out, *, minimum_runtime=False):
         if (hem["status"] != "limited" or
                 hem.get("backend", {}).get("name") != "hiewbie-hem-portable-host"):
             raise ValueError("Packaged editor did not select the packaged portable HEM helper")
+        fixtures = Path(temporary) / "host-inspection"
+        run([sys.executable, ROOT / "build/host_inspection.py", fixtures])
+        run(["/bin/sh", fixtures / "host-inspection.sh", binary], reports / "host-inspection.log")
         run([sys.executable, "-u", ROOT / "scripts/pty_smoke.py", "--binary", binary], reports / "pty.log")
     if digest(archive) != archive_digest:
         raise ValueError("Candidate archive changed during the runtime replay")
@@ -491,6 +494,7 @@ def verify(target, out, *, minimum_runtime=False):
         "macos_version": macos_version, "sha256": signing["sha256"],
         "helper_sha256": helper_signing["sha256"],
         "archive_sha256": archive_digest, "help_version_capabilities_pty": "passed",
+        "host_inspection": "passed",
         "minimum_runtime_tested": minimum_runtime,
     })
     if inspection is not None:

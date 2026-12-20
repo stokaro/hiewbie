@@ -60,6 +60,10 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
     # The same modules run on every other platform.
     probe = Path(__file__).resolve().parent
     subprocess.run(
+        ["sh", str(probe / "host-inspection/host-inspection.sh"), str(binary)],
+        check=True, timeout=120,
+    )
+    subprocess.run(
         ["sh", str(probe / "extension-check.sh"), str(binary), str(probe / "extensions"),
          str(probe / "extension-check.txt")],
         check=True, timeout=120,
@@ -141,7 +145,7 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
         "features": ["GNU ELF dynamic loader"],
         "checks": [
             "startup", "version", "help", "open", "navigation", "edit", "save",
-            "reopen", "cancel", "terminal-cleanup", "cross-isa", "archive-extract",
+            "reopen", "cancel", "terminal-cleanup", "host-inspection", "cross-isa", "archive-extract",
             "sparse-4g", "portable-hem-helper",
         ],
         "verified_capabilities": [CAPABILITY, "extensions.hem"],

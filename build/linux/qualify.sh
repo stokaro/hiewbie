@@ -129,6 +129,7 @@ tar -xzf "$archive" -C "$guest/probe" --strip-components=1 --no-same-owner \
 test -x "$guest/probe/hiewbie"
 test -x "$guest/probe/hiewbie-hem-portable-host"
 install -m 755 build/linux/init "$guest/init"
+python3 build/host_inspection.py "$guest/probe/host-inspection"
 install -m 644 scripts/{linux_guest_smoke,pty_smoke,patch_verify,terminal_screen,hxe}.py "$guest/probe/"
 mkdir "$guest/probe/extensions"
 install -m 644 examples/plugins/*/*.hxe "$guest/probe/extensions/"

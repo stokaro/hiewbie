@@ -604,6 +604,7 @@ struct UniversalRuntime {
     helper_sha256: String,
     archive_sha256: String,
     help_version_capabilities_pty: String,
+    host_inspection: String,
     minimum_runtime_tested: bool,
 }
 
@@ -754,6 +755,7 @@ fn verify_universal(
             .ok_or("macOS targets select a minimum OS version")?;
         if !runtime.minimum_runtime_tested
             || runtime.help_version_capabilities_pty != "passed"
+            || runtime.host_inspection != "passed"
             || !tests_selected_minimum(System::Macos, "os", &runtime.macos_version, floor)
         {
             return Err(format!(
@@ -925,7 +927,11 @@ fn verify_browser(
             .filter(|_| {
                 report.result.status == "passed"
                     && report.result.exit_code == Some(0)
-                    && !report.fixture.required_checks.is_empty()
+                    && report
+                        .fixture
+                        .required_checks
+                        .iter()
+                        .any(|check| check == crate::manifest::HOST_INSPECTION)
                     && report
                         .fixture
                         .required_checks

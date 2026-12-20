@@ -539,7 +539,12 @@ other than build 17763, any backend other than raw ConPTY, and any supplied VT
 input directory so that it cannot silently weaken an ordinary CI run.
 
 [`scripts/windows_minimum_replay.ps1`](../scripts/windows_minimum_replay.ps1) runs this
-profile. It needs no other tools, so a Hyper-V isolated container of
+profile. Before copying the probe, generate the
+[three TEST-006 images](build-and-release.md#identical-images-on-every-host)
+on the build host with `python build/host_inspection.py host-inspection`.
+Place the generated directory alongside `scripts`, or supply its path
+with `-HostInspectionDirectory`. The replay needs no Python in the guest,
+so a Hyper-V isolated container of
 `mcr.microsoft.com/windows/servercore:ltsc2019` can run it on a newer host. The
 [release candidate workflow](build-and-release.md#release-candidates) does the same.
 ConPTY on build 17763 reports console code page 0 until a program sets one; the
@@ -552,7 +557,7 @@ screen-copy scenario then restores the OEM page.
 ```
 
 Promote the matching inspected CI envelope only after the minimum report has
-passed. The promoter binds the same target, source commit, digest, size, native
+passed, including `host_inspection`. The promoter binds the same target, source commit, digest, size, native
 machine, selected OS/build, profile, scenario count, and three resize requests;
 it rejects nonnumeric Windows SDK provenance and removes transient runner paths
 from the durable build and inspection records while retaining their parseable
