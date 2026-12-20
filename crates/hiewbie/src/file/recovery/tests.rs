@@ -88,6 +88,10 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
             document.overwrite(FileOffset::new(0), b"REPLACED").unwrap();
             Fault::CheckpointSealed
         }
+        "spilled-before-replace" => {
+            crate::file::spill::spill_edits(&mut document, directory.join("state").join("spill"));
+            Fault::Replace
+        }
         "after-checkpoint" => Fault::CheckpointSealed,
         "before-checkpoint-sync" => Fault::CheckpointSync,
         "before-checkpoint-publish" => Fault::CheckpointPublish,
@@ -129,7 +133,7 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
         }
         other => panic!("unknown interruption boundary {other}"),
     };
-    if !boundary.starts_with("checkpoint-") {
+    if !boundary.starts_with("checkpoint-") && boundary != "spilled-before-replace" {
         document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
     }
     pause_at(fault, directory.join("ready"));
@@ -494,6 +498,35 @@ fn interrupt_process(directory: &Path, boundary: &str) {
     }
     child.0.kill().unwrap();
     assert!(!child.0.wait().unwrap().success());
+}
+
+/// A process killed while it saves edits partly kept on disk (ADR 0017)
+/// leaves the original file, a recovery record with the exact bytes, and no
+/// spill file.
+#[test]
+fn an_interrupted_save_of_spilled_edits_recovers_the_exact_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    fs::write(&source, crate::file::spill::spill_source()).unwrap();
+    interrupt_process(directory.path(), "spilled-before-replace");
+    let spill = directory.path().join("state").join("spill");
+    assert_eq!(fs::read_dir(spill).unwrap().count(), 0);
+    assert_eq!(
+        fs::read(&source).unwrap(),
+        crate::file::spill::spill_source()
+    );
+    let recovery = Recovery::open(&source).unwrap();
+    assert_eq!(recovery.state().unwrap(), RecoveryState::Prepared);
+    let output = directory.path().join("recovered.bin");
+    recovery.copy(&output).unwrap();
+    assert_eq!(
+        fs::read(output).unwrap(),
+        crate::file::spill::spill_expected()
+    );
+    assert_eq!(
+        fs::read(&source).unwrap(),
+        crate::file::spill::spill_source()
+    );
 }
 
 #[test]

@@ -1909,9 +1909,18 @@ Update, with its staging and recovery record. Until then the file on disk is
 unchanged; the title shows `W` after the first Y and `U` after the write. The
 replacements are outside the edit undo. If the write fails, they stay pending
 in edit mode, where F9 retries and Esc discards them. A read-only file or a
-file opened with a pending recovery keeps the window open with the reason. A
-run replaces at most 1 MiB of bytes, the limit for pending edits; at the limit
-it stops as Esc does and writes what it replaced.
+file opened with a pending recovery keeps the window open with the reason.
+Past 1 MiB of replaced bytes, the limit for pending edits in memory, the
+replacements move to a private file in hiewbie's state directory and the run
+goes on ([ADR 0017](adr/0017-pending-edit-spill.md)). The file on disk still
+changes only at the write when the run ends. Such a run has no undo entry; if
+its write fails, F9 retries and Esc discards it. If the private file cannot be
+written, the run stops as Esc does and writes what it replaced. Until the
+[current limitations](adr/0017-pending-edit-spill.md#current-limitations) of
+ADR 0017 are lifted, such a run also refuses inserts, deletions, block moves
+and fills before its write, keeps at most 1 GiB in the private file, leaves
+only Esc when both copies of a part of that file are damaged, and is lost if
+hiewbie stops before the write.
 
 The next Ctrl+F3 shows the replacement of the last run, in the ASCII or Hex
 field it was typed in, as HIEW 8.63 does; the search part opens in the same

@@ -19,6 +19,7 @@ pub mod replacement;
 mod save;
 mod save_metadata;
 mod screen_export;
+mod spill;
 mod transform;
 
 pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
@@ -28,6 +29,7 @@ pub use publication::{Publication, PublicationPhase};
 pub use recovery::{OriginalPlace, Recovery, RecoveryState, ReservedOriginal, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination, TextExportDestination};
+pub use spill::SpillFile;
 
 pub use transform::{
     append_to_file, read_transform_program, write_new_file, write_new_transform_file,
@@ -277,7 +279,7 @@ impl FileSource {
                 "device saves require in-place overwrites",
             ));
         }
-        device.commit(&document.patches(), retry, publication)?;
+        device.commit(&document.patches()?, retry, publication)?;
         Ok(SaveCommit::Device(Self {
             path: source.path.clone(),
             backing: Backing::Device(device.clone()),

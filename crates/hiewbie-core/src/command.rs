@@ -637,6 +637,31 @@ impl<S: ByteSource> Editor<S> {
         Ok(changed)
     }
 
+    /// Enter edit mode keeping the pending overwrites that a bulk operation
+    /// left outside it, such as a replacement run whose bytes are partly on
+    /// disk ([`Document::overwrite_bulk`]). A save then writes them and
+    /// discarding the edit drops them. The bytes have no undo entry.
+    pub fn begin_edit_with_pending(&mut self) -> Result<(), Error> {
+        if self.read_only {
+            return Err(Error::ReadOnly);
+        }
+        if self.is_editing() {
+            return Ok(());
+        }
+        if self.document.has_structural_edits() {
+            return Err(Error::Unavailable(
+                "Pending edits that move bytes need their own edit transaction",
+            ));
+        }
+        self.references.cancel();
+        self.finish_block();
+        if self.mode == ViewMode::Code {
+            self.insert_mode = false;
+        }
+        self.edit_session = Some(Arc::new(()));
+        Ok(())
+    }
+
     /// Stage a reviewed ISO-2022-JP patch. Start an edit transaction when
     /// necessary and leave it open only after a successful change.
     pub fn stage_iso_text_patch(

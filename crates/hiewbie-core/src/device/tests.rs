@@ -141,14 +141,19 @@ fn document_reads_and_edits_cross_aligned_transfers_above_four_gib() {
     let mut document = Document::new(source);
     let offset = FileOffset::new(ORIGIN + SECTOR as u64 - 1);
     document.overwrite(offset, &[0x21, 0x22]).unwrap();
-    assert_eq!(document.patches(), [patch(SECTOR - 1, &[0x21, 0x22])]);
+    assert_eq!(
+        document.patches().unwrap(),
+        [patch(SECTOR - 1, &[0x21, 0x22])]
+    );
     let mut actual = [0; 2];
     document.read_at(offset, &mut actual).unwrap();
     assert_eq!(actual, [0x21, 0x22]);
     assert_eq!(document.source().io.bytes, vec![0x11; 2 * SECTOR]);
 
     let mut source = self::source(DeviceAccess::ExclusiveWrite);
-    source.write_patches(&document.patches(), allow).unwrap();
+    source
+        .write_patches(&document.patches().unwrap(), allow)
+        .unwrap();
     let mut expected = vec![0x11; 2 * SECTOR];
     expected[SECTOR - 1..=SECTOR].copy_from_slice(&[0x21, 0x22]);
     assert_eq!(source.io.bytes, expected);
@@ -178,12 +183,12 @@ fn rejected_device_size_changes_preserve_pending_bytes_and_history() {
     }
     assert_eq!(document.generation(), revision);
     assert_eq!(document.len(), length);
-    assert_eq!(document.patches(), [patch(0, &[0x21])]);
+    assert_eq!(document.patches().unwrap(), [patch(0, &[0x21])]);
     assert!(document.undo().unwrap());
-    assert!(document.patches().is_empty());
+    assert!(document.patches().unwrap().is_empty());
     assert!(!document.undo().unwrap());
     assert!(document.redo().unwrap());
-    assert_eq!(document.patches(), [patch(0, &[0x21])]);
+    assert_eq!(document.patches().unwrap(), [patch(0, &[0x21])]);
     assert_eq!(document.source().io.bytes, vec![0x11; 2 * SECTOR]);
 }
 

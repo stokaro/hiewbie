@@ -1794,10 +1794,14 @@ pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<File
         );
     }
     let pending = hiewbie::file::recovery_pending(source.path()).unwrap_or(false);
-    (
-        Editor::new(Document::new(source), read_only || pending),
-        pending,
-    )
+    let mut document = Document::new(source);
+    // Large operations keep pending edits past the memory bound in a private
+    // file. Nothing is created until one does (ADR 0017).
+    if let Some(directory) = crate::settings::spill_directory() {
+        let store = Box::new(hiewbie::file::SpillFile::new(directory));
+        let _ = document.attach_spill(store, hiewbie_core::SpillLimits::default());
+    }
+    (Editor::new(document, read_only || pending), pending)
 }
 
 impl Ui<FileSource> {

@@ -1296,7 +1296,7 @@ fn restoring_branch_bytes_refreshes_code_and_targets_without_reverting_other_edi
             .read_at(FileOffset::new(0x200), &mut bytes)
             .unwrap();
         assert_eq!(bytes, [0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0xcc]);
-        let patches = editor.document().patches();
+        let patches = editor.document().patches().unwrap();
         assert_eq!(patches.len(), 1);
         assert_eq!(patches[0].offset, FileOffset::new(0x207));
         assert_eq!(patches[0].bytes, [0xcc]);
@@ -3754,7 +3754,7 @@ fn assembly_uses_checked_mapped_and_raw_addresses_without_editing() {
     assert!(editor.document_mut().undo().unwrap());
     let generation = editor.document().generation();
     let cursor = editor.cursor();
-    let state = editor.document().patches();
+    let state = editor.document().patches().unwrap();
     assert!(matches!(
         editor.assemble_at_cursor("jmp missing_label"),
         Err(Error::Assembly(
@@ -3770,7 +3770,7 @@ fn assembly_uses_checked_mapped_and_raw_addresses_without_editing() {
     assert!(editor.is_editing());
     assert!(editor.document().is_dirty());
     assert_eq!(editor.document().generation(), generation);
-    assert_eq!(editor.document().patches(), state);
+    assert_eq!(editor.document().patches().unwrap(), state);
     assert!(editor.document_mut().redo().unwrap());
     assert!(editor.document_mut().undo().unwrap());
     assert!(editor.document_mut().undo().unwrap());
@@ -3827,7 +3827,7 @@ fn aarch64_assembly_uses_mapped_and_raw_pcs_and_preserves_pending_edits() {
             .unwrap();
         assert!(editor.document_mut().undo().unwrap());
         let generation = editor.document().generation();
-        let patches = editor.document().patches();
+        let patches = editor.document().patches().unwrap();
         assert!(matches!(
             editor.assemble_at_cursor("adrp x0, @missing"),
             Err(Error::Assembly(AssemblyError::UnresolvedSymbol(_)))
@@ -3851,7 +3851,7 @@ fn aarch64_assembly_uses_mapped_and_raw_pcs_and_preserves_pending_edits() {
         assert!(editor.is_editing());
         assert!(editor.document().is_dirty());
         assert_eq!(editor.document().generation(), generation);
-        assert_eq!(editor.document().patches(), patches);
+        assert_eq!(editor.document().patches().unwrap(), patches);
         assert!(editor.document_mut().redo().unwrap());
         assert!(editor.document_mut().undo().unwrap());
         assert!(editor.document_mut().undo().unwrap());

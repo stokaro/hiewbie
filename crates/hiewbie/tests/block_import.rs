@@ -61,7 +61,7 @@ fn sixteen_mib_import_is_bounded_reversible_and_persists_from_the_snapshot() {
         }
     }
     assert!(editor.is_editing());
-    assert!(editor.document().patches().is_empty());
+    assert!(editor.document().patches().unwrap().is_empty());
     assert_eq!(editor.document().len(), limit as u64 + 8);
     assert_eq!(
         logical(&mut editor, 4 + MAX_READ_BYTES as u64 - 2, 4),

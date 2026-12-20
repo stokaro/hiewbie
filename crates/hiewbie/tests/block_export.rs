@@ -409,7 +409,7 @@ fn block_export_stages_bounded_logical_bytes_and_preserves_the_original() {
     assert_eq!(fs::read(&source).unwrap(), original);
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), mtime);
     assert!(document.is_dirty());
-    assert_eq!(document.patches()[0].bytes, [0xFA]);
+    assert_eq!(document.patches().unwrap()[0].bytes, [0xFA]);
 }
 
 #[test]

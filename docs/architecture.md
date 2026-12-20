@@ -198,6 +198,12 @@ uses the recorded byte payload.
   reads the captured range and generation in bounded chunks before publishing
   one edit. See the [storage ADR](adr/0001-document-storage.md) for the retained
   provenance, invalidation policy, and current resource limits.
+- A large operation, such as the Ctrl+F3 run, can pass the 1 MiB bound of
+  pending overwrites in memory through `Document::overwrite_bulk`. Past the
+  bound the overwrites move to a private, integrity-checked store that the
+  platform adapter supplies; memory stays bounded, structural edits wait for
+  a save or discard, and the original file changes only through an explicit
+  save ([ADR 0017](adr/0017-pending-edit-spill.md)).
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
 - Long searches and analysis are cancellable, report progress, and have explicit
@@ -1455,5 +1461,7 @@ Implemented decisions: [bounded storage and saving](adr/0001-document-storage.md
 decoders, concrete experiments, limits and the remaining text-assembly gate.
 The [symbol decision](adr/0005-symbol-navigation.md) adds lazy bounded table
 interpretation and target/record navigation without a new dependency.
+The [pending-edit spill decision](adr/0017-pending-edit-spill.md) keeps the
+pending overwrites of large operations on disk past the memory bound.
 M0, M1 and M2 remain partial until their full exit criteria and affected platform
 coverage are satisfied.

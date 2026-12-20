@@ -95,11 +95,11 @@ fn native_patch_contains_exact_portable_bytes_and_keeps_pending_edits() {
     );
     assert_eq!(document.generation(), generation);
     assert!(document.is_dirty());
-    assert_eq!(document.patches()[0].bytes, b"Z");
+    assert_eq!(document.patches().unwrap()[0].bytes, b"Z");
     assert!(document.undo().unwrap());
     assert!(!document.is_dirty());
     assert!(document.redo().unwrap());
-    assert_eq!(document.patches()[0].bytes, b"Z");
+    assert_eq!(document.patches().unwrap()[0].bytes, b"Z");
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 }
 
@@ -349,7 +349,7 @@ fn stale_reviews_and_edits_during_export_fail_without_publishing() {
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     assert_eq!(fs::read(&source).unwrap(), b"ABCDEF");
     assert!(document.undo().unwrap());
-    assert_eq!(document.patches()[0].bytes, b"Z");
+    assert_eq!(document.patches().unwrap()[0].bytes, b"Z");
 }
 
 #[test]

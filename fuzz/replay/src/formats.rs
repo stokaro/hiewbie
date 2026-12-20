@@ -343,7 +343,7 @@ pub(crate) fn check(data: &[u8]) {
         assert_eq!(raw, data);
         assert_eq!(document.generation(), 0);
         assert!(!document.is_dirty());
-        assert!(document.patches().is_empty());
+        assert!(document.patches().unwrap().is_empty());
         // Fuzz the optional slice selector separately; invalid selectors must
         // also leave raw bytes untouched and remain within the format budget.
         read.set(0);

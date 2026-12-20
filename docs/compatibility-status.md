@@ -395,9 +395,12 @@ Its second Enter asks Y, N or A at each match in HIEW's `Replace` window, overwr
 in place and writes once when the run ends, and F9 Review opens hiewbie's review
 ([FK-52](ux-deviations.md#fk-52),
 [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)).
-Runs larger than the 1 MiB pending-edit limit are tracked in
-[#1010](https://github.com/stokaro/hiewbie/issues/1010)
-([FK-52](ux-deviations.md#fk-52)).
+When pending replacements exceed 1 MiB, the editor moves them to a private
+file and saves the document once at the end of the run. The
+[spill tests](../crates/hiewbie/src/terminal/replace_spill_tests.rs)
+cover the final bytes, cancellation and write failures
+([#1010](https://github.com/stokaro/hiewbie/issues/1010),
+[ADR 0017](adr/0017-pending-edit-spill.md)).
 
 #### F12 Names
 
