@@ -2231,7 +2231,11 @@ the PE, ELF, MZ and Mach-O cases in [`formats/tests.rs`](../crates/hiewbie-core/
 the NE cases in [`formats/ne_tests.rs`](../crates/hiewbie-core/src/formats/ne_tests.rs),
 the LE/LX cases in [`formats/linear_tests.rs`](../crates/hiewbie-core/src/formats/linear_tests.rs)
 and the NetWare cases in [`formats/netware_tests.rs`](../crates/hiewbie-core/src/formats/netware_tests.rs)
-check each field state and offset rule.
+check each field state and offset rule. For a truncated header of each
+format, [`tolerant_header_tests.rs`](../crates/hiewbie/src/terminal/tolerant_header_tests.rs)
+checks that Edit, typed values and Update change no byte and leave nothing
+to save, that Help explains `??` and red values, and the `??` cells of a
+universal directory cut inside a row at 80×25 and 100×35.
 
 ### HDR-06
 
