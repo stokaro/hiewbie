@@ -349,7 +349,10 @@ impl Fixture {
             ("hiewbie".into(), fat(slices)),
             (
                 "hiewbie-hem-portable-host".into(),
-                b"signed universal helper".to_vec(),
+                fat(&[
+                    (0x0100_000C, b"ARM64 helper slice"),
+                    (0x0100_0007, b"Intel helper slice"),
+                ]),
             ),
             ("README.txt".into(), b"hiewbie universal".to_vec()),
             ("notices/crossterm/LICENSE".into(), b"MIT".to_vec()),
@@ -365,11 +368,21 @@ impl Fixture {
                     .iter()
                     .find(|(id, _)| *id == cpu)
                     .map(|(_, slice)| *slice);
+                let helper = &target.build.helpers[0].file;
+                let helper_slice = match target.runtime.machine.as_str() {
+                    "aarch64" => &b"ARM64 helper slice"[..],
+                    "x86_64" => &b"Intel helper slice"[..],
+                    other => panic!("missing universal helper fixture for {other}"),
+                };
                 json!({
                     "target": triple,
                     "source_commit": COMMIT,
                     "sha256": sha256(&self.native_executable(triple)),
                     "slice_sha256": sha256(slice.unwrap_or_default()),
+                    "slice_inspection": "complete",
+                    "helper_sha256": sha256(&Self::native_files(target)[helper]),
+                    "helper_slice_sha256": sha256(helper_slice),
+                    "helper_slice_inspection": "complete",
                 })
             })
             .collect();
@@ -391,12 +404,26 @@ impl Fixture {
         files
     }
 
-    fn write_universal(&self) {
-        let files = self.universal_files(&[
+    fn complete_universal_files(&self) -> Files {
+        self.universal_files(&[
             (0x0100_000C, &b"signed arm64 slice"[..]),
             (0x0100_0007, &b"signed x86_64 slice"[..]),
-        ]);
+        ])
+    }
+
+    fn write_universal(&self) {
+        self.write_universal_files(&self.complete_universal_files());
+    }
+
+    fn edit_universal(&self, edit: impl FnOnce(&mut Files, &mut Value)) {
+        let mut files = self.complete_universal_files();
+        let mut record: Value = serde_json::from_slice(&files["package.json"]).unwrap();
+        files.remove("package.json");
+        edit(&mut files, &mut record);
+        record["files"] = recorded(&files, false);
+        files.insert("package.json".into(), serde_json::to_vec(&record).unwrap());
         self.write_universal_files(&files);
+        self.refresh_checksums();
     }
 
     fn write_universal_files(&self, files: &Files) {
@@ -885,6 +912,100 @@ fn the_deep_package_check_decides_after_the_records_agree() {
     )
     .unwrap_err();
     assert!(error.to_string().contains("archive differs"));
+}
+
+#[test]
+fn universal_helper_slice_order_is_independent_of_editor_and_input_order() {
+    let fixture = Fixture::new();
+    fixture.edit_universal(|files, _| {
+        files.insert(
+            "hiewbie-hem-portable-host".into(),
+            fat(&[
+                (0x0100_0007, b"Intel helper slice"),
+                (0x0100_000C, b"ARM64 helper slice"),
+            ]),
+        );
+    });
+    fixture.verify().unwrap();
+}
+
+#[test]
+fn each_universal_input_needs_the_complete_helper_record() {
+    for field in [
+        "helper_sha256",
+        "helper_slice_sha256",
+        "helper_slice_inspection",
+        "slice_inspection",
+    ] {
+        let fixture = Fixture::new();
+        fixture.edit_universal(|_, record| {
+            record["source"]["inputs"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove(field);
+        });
+        let error = fixture.error();
+        assert!(
+            error.contains("invalid package.json") && error.contains(field),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn universal_helper_must_match_each_thin_input_and_signed_slice() {
+    for (field, expected) in [
+        (
+            "helper_sha256",
+            "is not the packaged x86_64-apple-darwin helper",
+        ),
+        (
+            "helper_slice_sha256",
+            "x86_64-apple-darwin helper slice differs",
+        ),
+        (
+            "helper_slice_inspection",
+            "incomplete x86_64-apple-darwin helper slice inspection",
+        ),
+        (
+            "slice_inspection",
+            "incomplete x86_64-apple-darwin editor slice inspection",
+        ),
+    ] {
+        let fixture = Fixture::new();
+        fixture.edit_universal(|_, record| {
+            record["source"]["inputs"][1][field] = json!("c".repeat(64));
+        });
+        let error = fixture.error();
+        assert!(error.contains(expected), "{field}: {error}");
+    }
+}
+
+#[test]
+fn passing_whole_helper_replays_do_not_replace_the_architecture_checks() {
+    // Rebuild the manifest, archive, checksums and both runtime records so
+    // only the helper's per-architecture check can catch the difference.
+    let arm = (0x0100_000C, &b"ARM64 helper slice"[..]);
+    let intel = (0x0100_0007, &b"Intel helper slice"[..]);
+    for (slices, expected) in [
+        (
+            vec![(arm.0, &b"other helper slice"[..]), intel],
+            "aarch64-apple-darwin helper slice differs",
+        ),
+        (vec![arm], "lacks the x86_64-apple-darwin helper slice"),
+        (
+            vec![arm, arm, intel],
+            "repeats the aarch64-apple-darwin slice",
+        ),
+        (vec![arm, intel, (1234, intel.1)], "slice for CPU type"),
+    ] {
+        let fixture = Fixture::new();
+        fixture.edit_universal(|files, _| {
+            files.insert("hiewbie-hem-portable-host".into(), fat(&slices));
+        });
+        let error = fixture.error();
+        assert!(error.contains(expected), "{error}");
+    }
 }
 
 #[test]

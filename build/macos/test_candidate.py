@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import tarfile
 import tempfile
 import unittest
@@ -293,6 +294,18 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(evidence["runtime"]["environment"]["versions"], {"os": "15.8.3"})
         self.assertTrue(evidence["runtime"]["minimum_runtime_tested"])
         self.assertIn("terminal-cleanup", evidence["runtime"]["checks"])
+
+    def test_universal_job_allows_the_full_pty_timeout_and_evidence_upload(self):
+        workflow = (candidate.ROOT / ".github/workflows/macos-release.yml").read_text(encoding="utf-8")
+        job = workflow.split("\n  verify-universal:\n", 1)[1]
+        job = re.split(r"^  \S", job, maxsplit=1, flags=re.MULTILINE)[0]
+        self.assertIn("candidate.py verify --minimum-runtime", job)
+        minutes, = re.findall(r"^    timeout-minutes: (\d+)$", job, re.MULTILINE)
+        with mock.patch.object(candidate.subprocess, "run") as process:
+            process.return_value.returncode = 0
+            candidate.run(["python3", "-u", "scripts/pty_smoke.py", "--binary", "hiewbie"])
+        # Leave time for checkout, signature checks and uploading the slice's report.
+        self.assertGreaterEqual(int(minutes) * 60, process.call_args.kwargs["timeout"] + 5 * 60)
 
     def test_universal_minimum_report_keeps_the_executed_architecture(self):
         target = "x86_64-apple-darwin"
