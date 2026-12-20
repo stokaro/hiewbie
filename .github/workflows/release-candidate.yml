@@ -6,9 +6,12 @@ on:
   pull_request:
     paths:
       - '.github/workflows/freebsd-release.yml'
+      - '.github/workflows/fuzz.yml'
+      - '.github/workflows/large-file-resources.yml'
       - '.github/workflows/linux-release.yml'
       - '.github/workflows/macos-release.yml'
       - '.github/workflows/release-candidate.yml'
+      - '.github/workflows/restart-durability.yml'
       - '.github/workflows/riscv-release.yml'
       - '.github/workflows/rust.yml'
       - '.github/workflows/terminal-applications.yml'

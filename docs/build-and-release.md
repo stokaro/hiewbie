@@ -1079,9 +1079,18 @@ build Linux x64 and ARM64 ────> Ubuntu 22.04 guests: x64 KVM, ARM64 TCG 
 
 [`build/release_candidate.py`](../build/release_candidate.py) selects the runs. It takes
 only completed `push` and `workflow_dispatch` runs of this repository at the exact
-commit. A job that was skipped, canceled or failed makes the run unusable; the one
-exception is the optional signing job of the Rust workflow. The existing archives are
-used as they are, so the candidate holds the bytes that were tested.
+commit. Each required job and its qualifying steps must occur once and finish
+successfully. Extra successful jobs are allowed. Only the optional signing job
+of the Rust workflow may finish as skipped. The candidate reuses the tested
+archives byte for byte.
+
+The selector derives the native and compile-only Rust jobs and FreeBSD guest
+versions from [the target manifest](../build/targets.json). It checks the
+platform-specific replays, both browser versions, the RISC-V guest, the native
+and WebAssembly corpus runs, the large-file budgets and all three restart
+guests (ext4, XFS and Btrfs). Keep the job and step names in the selector in
+sync with the workflows. The release-candidate tests exercise omissions,
+duplicates, skipped checks and incomplete runs before packaging.
 
 The [terminal workflow](../.github/workflows/terminal-applications.yml) must
 pass on that same commit. The selector checks both architectures for each

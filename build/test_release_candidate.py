@@ -23,6 +23,11 @@ def job(name, conclusion="success", status="completed"):
     return {"name": name, "conclusion": conclusion, "status": status}
 
 
+def green_jobs(workflow):
+    return [dict(job(name), steps=[job(s) for s in checks])
+            for name, checks in candidate.required_checks(workflow).items()]
+
+
 class RunSelectionTests(unittest.TestCase):
     def select(self, runs, jobs, workflow="rust.yml"):
         def fetch(path):
@@ -36,7 +41,7 @@ class RunSelectionTests(unittest.TestCase):
 
     def test_the_newest_complete_run_is_selected(self):
         runs = [run(1), run(3, conclusion="cancelled"), run(2, event="workflow_dispatch")]
-        jobs = {1: [job("Native")], 2: [job("Native"), job("Signed macOS candidates", "skipped")]}
+        jobs = {1: green_jobs("rust.yml"), 2: green_jobs("rust.yml") + [job("Signed macOS candidates", "skipped")]}
         self.assertEqual(self.select(runs, jobs), 2)
 
     def test_a_job_that_did_not_pass_is_missing_evidence(self):
@@ -47,10 +52,21 @@ class RunSelectionTests(unittest.TestCase):
             self.select([run(1)], {1: [job("Native", None, "in_progress")]})
 
     def test_the_signing_job_may_be_skipped_only_in_the_rust_workflow(self):
-        skipped = {1: [job("Native"), job("Signed macOS candidates", "skipped")]}
+        skipped = {1: green_jobs("rust.yml") + [job("Signed macOS candidates", "skipped")]}
         self.assertEqual(self.select([run(1)], skipped), 1)
         with self.assertRaisesRegex(SystemExit, "Signed macOS candidates: skipped"):
             self.select([run(1)], skipped, "web.yml")
+        for state, result in (("completed", "failure"), ("in_progress", "skipped")):
+            with self.subTest(state=state), self.assertRaisesRegex(SystemExit, "Signed macOS candidates"):
+                self.select([run(1)], {1: green_jobs("rust.yml") + [job("Signed macOS candidates", result, state)]})
+
+    def test_unknown_required_strategies_cannot_reduce_the_matrix(self):
+        target = next(t for t in candidate.manifest()["targets"] if t["required"])
+        target["ci"]["mode"] = "unassigned"
+        with self.assertRaisesRegex(SystemExit, "No qualifying Rust job"):
+            candidate.rust_checks([target])
+        target["required"] = False
+        self.assertEqual(list(candidate.rust_checks([target])), ["Read required target strategies"])
 
     def test_an_unfinished_or_empty_run_is_refused(self):
         with self.assertRaisesRegex(SystemExit, "run 1 is in_progress"):
@@ -65,6 +81,74 @@ class RunSelectionTests(unittest.TestCase):
                        {"head_repository": {"full_name": "fork/hiewbie"}}):
             with self.subTest(change=change), self.assertRaisesRegex(SystemExit, "has no run"):
                 self.select([run(1, **change)], {1: [job("Native")]})
+
+    def test_a_green_campaign_cannot_replace_the_portable_corpus_or_a_restart_guest(self):
+        fuzz = "fuzz.yml"
+        restart = "restart-durability.yml"
+        campaign = dict(job("Bounded libFuzzer with AddressSanitizer"), steps=[
+            job("Check campaign failure and deadline handling"), job("Run the bounded campaign"),
+        ])
+        guests = [
+            dict(job(f"Cut power to {guest} at each save boundary"),
+                 steps=[job("Test the shared power-cut driver"), job("Run each save boundary across two power cuts")])
+            for guest in ("an ext4 guest", "an XFS guest", "a Btrfs guest")
+        ]
+        with self.assertRaisesRegex(SystemExit, "portable corpus"):
+            self.select([run(1)], {1: [campaign]}, fuzz)
+        with self.assertRaisesRegex(SystemExit, "Btrfs"):
+            self.select([run(1)], {1: guests[:-1]}, restart)
+        guests[-1]["steps"][-1]["conclusion"] = "skipped"
+        with self.assertRaisesRegex(SystemExit, "Btrfs"):
+            self.select([run(1)], {1: guests}, restart)
+
+    def test_each_producer_needs_its_own_jobs_and_successful_checks(self):
+        for workflow in candidate.WORKFLOWS:
+            jobs = green_jobs(workflow)
+            self.assertTrue(jobs, workflow)
+            self.assertFalse(candidate.open_jobs(workflow, jobs + [job("Extra successful check")]))
+            for index, required in enumerate(jobs):
+                name = required["name"]
+                rest = jobs[:index] + jobs[index + 1:]
+                steps = required["steps"]
+                self.assertTrue(steps, name)
+                for bad in ([], [required, required], [dict(required, status="in_progress")],
+                            [dict(required, steps=None)], [dict(required, steps=[job("Setup")])]):
+                    with self.subTest(workflow=workflow, name=name):
+                        self.assertTrue(candidate.open_jobs(workflow, rest + bad))
+                for step in steps:
+                    others = [s for s in steps if s != step]
+                    for changes in ([], [step, step], [dict(step, status="in_progress")],
+                                    [dict(step, conclusion="skipped")], [dict(step, conclusion="failure")]):
+                        with self.subTest(workflow=workflow, name=name, step=step["name"], changes=changes):
+                            bad = dict(required, steps=others + changes)
+                            self.assertTrue(candidate.open_jobs(workflow, rest + [bad]))
+
+    def test_the_target_manifest_selects_the_rust_and_freebsd_legs(self):
+        jobs = candidate.required_checks("rust.yml")
+        bsd = candidate.required_checks("freebsd-release.yml")
+        self.assertIn("Packaged HEM originals · aarch64-pc-windows-msvc", jobs)
+        self.assertIn("Read required target strategies", jobs)
+        self.assertIn("Check the F11 example inventory and its recorded workflows",
+                      jobs["Native · x86_64-unknown-linux-gnu"])
+        for target in candidate.manifest()["targets"]:
+            if not target["required"]:
+                continue
+            triple = target["triple"]
+            if target["ci"]["mode"] == "native":
+                checks = jobs[f"Native · {triple}"]
+                self.assertIn("Check formatting, Clippy, and workspace tests", checks)
+                if target["ci"]["pty"]:
+                    self.assertIn("Exercise Unix terminal editing and cleanup", checks)
+                else:
+                    self.assertIn("Exercise native Windows prompts and lifecycle in ConPTY", checks)
+            else:
+                self.assertIn(f"Compile only · {triple} · {target['build']['package']}", jobs)
+            if triple.endswith("-apple-darwin"):
+                self.assertIn(f"Portable HEM qualification · {triple}", jobs)
+                self.assertIn(f"HXE archive · {triple}", jobs)
+            if triple.endswith("-unknown-freebsd"):
+                minimum = target["runtime"]["minimum_versions"]["os"]
+                self.assertIn(f"Qualify {triple} archive in FreeBSD {minimum}", bsd)
 
     def test_terminal_jobs_must_replay_each_application_on_both_architectures(self):
         workflow = "terminal-applications.yml"
@@ -320,6 +404,36 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(len(matching), 1, label)
                 self.assertIn(f"{key}: {machine}\n", matching[0])
                 self.assertIn(f"- name: {replay}\n", matching[0])
+
+    @staticmethod
+    def job_names(workflow, block):
+        """Expand only the names used on pushes and manual dispatches."""
+        template = re.search(r"^    name: (.+)$", block, re.M)[1]
+        if workflow == "rust.yml" and "${{ matrix.target }}" in template:
+            return {
+                template.replace("${{ matrix.target }}", row["triple"])
+                .replace("${{ matrix.package }}", row["build"]["package"])
+                for row in candidate.manifest()["targets"] if row["required"]
+            }
+        if match := re.search(r"\$\{\{ matrix\.(machine|target|guest) \}\}", template):
+            entries = re.findall(rf"^ +(?:- )?{match[1]}: (.+)$", block, re.M)
+            return {template.replace(match[0], entry) for entry in entries}
+        tier = "${{ github.event_name == 'schedule' && 'Scheduled' || 'Fast' }}"
+        return {template.replace(tier, "Fast")}
+
+    def test_the_gate_tracks_qualification_steps_in_every_workflow(self):
+        selector = (WORKFLOWS / "release-candidate.yml").read_text()
+        for workflow in candidate.WORKFLOWS:
+            source = (WORKFLOWS / workflow).read_text()
+            self.assertIn(f"      - '.github/workflows/{workflow}'\n", selector)
+            blocks = re.split(r"^  [\w-]+:\n", source.partition("\njobs:\n")[2], flags=re.M)[1:]
+            jobs = [(self.job_names(workflow, block), block) for block in blocks]
+            for name, checks in candidate.required_checks(workflow).items():
+                with self.subTest(workflow=workflow, job=name):
+                    matching = [block for names, block in jobs if name in names]
+                    self.assertEqual(len(matching), 1, name)
+                    for check in checks:
+                        self.assertEqual(matching[0].count(f"- name: {check}\n"), 1, check)
 
     def test_the_workflow_reads_only_selected_runs(self):
         text = (WORKFLOWS / "release-candidate.yml").read_text()
