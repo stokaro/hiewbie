@@ -220,6 +220,123 @@ fn coverage_notes_move_from_the_header_body_to_help() {
 }
 
 #[test]
+fn elf_need_library_opens_over_the_header_and_returns_without_jumping() {
+    use super::analysis::AnalysisPage;
+
+    let path = "/lib64/ld-linux-x86-64.so.2";
+    let names = ["a.so", "libsecond.so", "lib0123456789abcdefghijklmno64.so"];
+    let mut broken = images::needed(None, &names[..2], true);
+    images::put64(&mut broken, 0x308, 0x5000, false);
+    for (original, width, expected) in [
+        (
+            images::needed(None, &[], false),
+            20,
+            vec!["[No interpreter]"],
+        ),
+        (
+            images::needed(Some("/ld.so"), &[], false),
+            20,
+            vec!["/ld.so"],
+        ),
+        (
+            images::needed(None, &names[..1], false),
+            20,
+            vec!["[No interpreter]", "Idx0_1"],
+        ),
+        (
+            images::needed(Some(path), &names, false),
+            31,
+            vec![path, "Idx0_1", "Idx0_6", "Idx0_19"],
+        ),
+        (
+            images::needed(Some(path), &names, true),
+            37,
+            vec![path, names[0], names[1], names[2]],
+        ),
+        (broken, 20, vec!["[No interpreter]", "*BADPTR*", names[1]]),
+    ] {
+        for (columns, rows) in [(80, 25), (100, 35)] {
+            let mut app = header(&original);
+            let start = app.editor.cursor();
+            let left = (columns - width) / 2;
+            for selected in 0..expected.len() {
+                key(&mut app, KeyCode::F(7));
+                for _ in 0..selected {
+                    key(&mut app, KeyCode::Down);
+                }
+                let frame = screen_cells(&mut app, columns, rows);
+                assert_eq!(text(&frame, left, 3, 1), "╔");
+                assert_eq!(text(&frame, left + width - 1, rows - 4, 1), "╝");
+                assert_eq!(text(&frame, left + (width - 12) / 2, 3, 12), "Need library");
+                for (i, label) in expected.iter().enumerate() {
+                    let y = 4 + i as u16;
+                    assert_eq!(text(&frame, left + 2, y, width - 4).trim_end(), *label);
+                    let colors = if i == selected {
+                        (Color::White, Color::Black)
+                    } else {
+                        (Color::Blue, Color::Cyan)
+                    };
+                    for x in [left + 2, left + width - 3] {
+                        let cell = &frame[(x, y)];
+                        assert_eq!((cell.fg, cell.bg), colors);
+                    }
+                }
+                key(&mut app, KeyCode::Enter);
+                assert!(
+                    matches!(&app.dialog, Some(Dialog::Analysis(dialog)) if dialog.page == AnalysisPage::Overview)
+                );
+                assert_eq!(app.editor.cursor(), start);
+                assert_unchanged(&mut app, &original);
+            }
+        }
+    }
+}
+
+#[test]
+fn elf_need_library_reads_a_section_only_for_display() {
+    let mut original = images::needed(None, &["a.so", "libsecond.so"], true);
+    images::put32(&mut original, 0x40 + 56, 0, false); // No PT_DYNAMIC
+    let mut app = header(&original);
+    key(&mut app, KeyCode::F(7));
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(text(&frame, 32, 5, 4), "a.so");
+    assert_eq!(text(&frame, 32, 6, 12), "libsecond.so");
+    assert!(app.editor.symbols().unwrap().dependencies.is_empty());
+    assert_unchanged(&mut app, &original);
+
+    // Cutting the section short loses DT_NULL. Do not read the trailing
+    // bytes or show an unverified list as if they were part of the table.
+    images::put64(&mut original, 0x740 + 32, 32, false);
+    let mut app = header(&original);
+    key(&mut app, KeyCode::F(7));
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(text(&frame, 32, 4, 16), "[No interpreter]");
+    assert_eq!(text(&frame, 32, 5, 16), "                ");
+    assert_unchanged(&mut app, &original);
+}
+
+#[test]
+fn elf_need_library_limits_the_width_and_marks_clipped_names() {
+    let long = format!("lib{}.so", "Z".repeat(116));
+    let original = images::needed(None, &[&long], true);
+    let mut app = header(&original);
+    key(&mut app, KeyCode::F(7));
+    for (columns, rows) in [(80, 25), (100, 35)] {
+        let frame = screen_cells(&mut app, columns, rows);
+        assert_eq!(text(&frame, 6, 3, 1), "╔");
+        assert_eq!(text(&frame, columns - 7, 3, 1), "╗");
+        assert_eq!(
+            text(&frame, 8, 5, columns - 16),
+            long[..usize::from(columns - 16)]
+        );
+        assert_eq!(text(&frame, columns - 8, 5, 1), "►");
+    }
+    key(&mut app, KeyCode::Esc);
+    assert!(screen(&mut app, 80, 25).contains("Module version"));
+    assert_unchanged(&mut app, &original);
+}
+
+#[test]
 fn elf_tables_open_over_the_header() {
     use super::analysis::AnalysisPage;
 

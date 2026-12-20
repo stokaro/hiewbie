@@ -132,8 +132,15 @@ correct linked SHT_SYMTAB_SHNDX table, including high indices.
 The structure list records the exact tag and value bytes through the first
 `DT_NULL` in `PT_DYNAMIC`. Unknown tags and the raw records preceding an
 invalid terminator remain inspectable. Tag values can be counts, offsets, or
-addresses. Follow the tag's raw record with **R**. Use header **F7** or
-`--imports` for interpreted symbol destinations.
+addresses. Follow the tag's raw record with **R**. Use `--imports` for
+interpreted symbol destinations.
+
+Header **F7** opens the [Need library list](commands.md). It starts with
+the interpreter path, bounded by the stored `PT_INTERP` range and the
+symbol name limit. The list preserves `DT_NEEDED` order and each readable
+name even if another string index is bad. Without `PT_DYNAMIC`, it can
+read an uncompressed, terminated `SHT_DYNAMIC` for display. An index or
+bad-pointer label never supplies a dependency or a navigation target.
 
 The symbol reader validates dynamic metadata through unique file-backed
 `PT_LOAD` ranges and separates ordered `DT_NEEDED` declarations, GNU version

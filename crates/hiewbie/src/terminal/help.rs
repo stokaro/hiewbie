@@ -2098,8 +2098,11 @@ const METADATA_SEGMENTS: &[Entry] = &[
     key("Escape", "Return to the header"),
 ];
 const METADATA_LIBRARIES: &[Entry] = &[
-    key("Enter", "Follow the selected DT_NEEDED entry"),
-    key("Escape", "Return to the header"),
+    key("Up / Down", "Browse the interpreter and required libraries"),
+    key(
+        "Enter / Escape",
+        "Return to the header without moving the cursor",
+    ),
 ];
 const METADATA_SYMBOL_TABLE: &[Entry] = &[
     key("Enter", "Follow the selected symbol to its checked bytes"),

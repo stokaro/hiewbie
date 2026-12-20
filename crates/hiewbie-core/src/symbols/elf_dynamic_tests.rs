@@ -1165,6 +1165,10 @@ fn sectionless_and_sectionful_loader_records_agree_in_both_classes_and_orders() 
                 );
                 assert!(resolver.detail.contains("hidden"));
                 assert_eq!(table.dependencies.len(), 2);
+                assert_eq!(
+                    table.elf_library_rows(),
+                    ["[No interpreter]", "libfixture.so", "libextra.so"]
+                );
                 for (ordinal, (dependency, name)) in table
                     .dependencies
                     .iter()
@@ -1180,6 +1184,45 @@ fn sectionless_and_sectionful_loader_records_agree_in_both_classes_and_orders() 
                         && record.record == dependency.record));
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn elf_library_rows_bound_the_interpreter_and_isolate_bad_string_indices() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            for (offset, size, path) in [
+                (0x160, 6, "/ld.so"),
+                (0x160, 16, "/ld.so"),
+                (0x160, 0, "[No interpreter]"),
+                (0xffff_fffe, 10, "[No interpreter]"),
+            ] {
+                let mut file = fixture(bits, endian, true, false);
+                file.half(if bits == 64 { 56 } else { 44 }, 4);
+                file.program(3, 3, 0x160, size);
+                if offset != 0x160 {
+                    file.word(
+                        if bits == 64 {
+                            64 + 3 * 56 + 8
+                        } else {
+                            52 + 3 * 32 + 4
+                        },
+                        offset,
+                    );
+                }
+                file.bytes[0x160..0x16a].copy_from_slice(b"/ld.so\0xyz");
+                file.dynamic_tag(0, DT_NEEDED, 0x5000);
+                let (_, table) = file.inspect().unwrap();
+                assert!(table.dependencies.is_empty());
+                assert_eq!(table.elf_library_rows(), [path, "*BADPTR*", "libextra.so"]);
+            }
+            let mut file = fixture(bits, endian, true, false);
+            file.dynamic_tag(4, 0x1236, 0); // No DT_SYMTAB
+            let (_, table) = file.inspect().unwrap();
+            assert_eq!(table.dependencies.len(), 2);
+            assert_eq!(table.dependencies[0].name, "libfixture.so");
+            assert!(table.elf_library_rows()[1].starts_with("Idx0_"));
         }
     }
 }

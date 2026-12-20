@@ -32,7 +32,7 @@ pub(crate) const DT_VERDEFNUM: u64 = 0x6fff_fffd;
 pub(crate) const DT_VERNEED: u64 = 0x6fff_fffe;
 pub(crate) const DT_VERNEEDNUM: u64 = 0x6fff_ffff;
 
-const MAX_DYNAMIC_TAGS: usize = 512;
+pub(crate) const MAX_DYNAMIC_TAGS: usize = 512;
 
 pub(crate) const fn name(kind: u64) -> &'static str {
     match kind {
@@ -75,7 +75,7 @@ pub(crate) fn is_relative_pointer(machine: Machine, bits: u8, kind: u32) -> bool
     )
 }
 
-pub(super) fn word(bytes: &[u8], at: usize, width: usize, endian: Endian) -> u64 {
+pub(crate) fn word(bytes: &[u8], at: usize, width: usize, endian: Endian) -> u64 {
     if width == 8 {
         u64_at(bytes, at, endian)
     } else {

@@ -158,7 +158,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | ELF header list | changes the panel | no effect |
 | ELF program headers | changes the panel | no effect |
 | ELF section headers | changes the panel | no effect |
-| ELF libraries | changes the panel | no effect |
+| ELF Need library | changes the panel | no effect |
 | ELF symbol table | changes the panel | no effect |
 | ELF exports | changes the panel | no effect |
 | ELF header fields | changes the panel | no effect |

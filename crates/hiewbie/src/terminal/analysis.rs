@@ -788,7 +788,7 @@ fn elf_header_bindings(image: &Executable, read_only: bool) -> [Binding<Analysis
         ),
         gray(
             Binding::new(7, "Librar", Page(ElfLibraries))
-                .documented("List the libraries that DT_NEEDED names"),
+                .documented("List the interpreter and the DT_NEEDED libraries"),
             checked,
         ),
         gray(
@@ -2418,7 +2418,7 @@ impl<S: ByteSource> Ui<S> {
             return self
                 .editor
                 .symbols()
-                .map_or(0, |table| table.dependencies.len());
+                .map_or(1, |table| table.elf_library_rows().len().max(1));
         }
         if page == AnalysisPage::SymbolTable {
             return self
@@ -2588,14 +2588,6 @@ impl<S: ByteSource> Ui<S> {
                     .and_then(|row| portable_header::macho_segment_target(image, row)),
                 "Moved to the segment's stored offset",
                 "The segment's stored offset is outside the file",
-            ),
-            AnalysisPage::ElfLibraries => (
-                self.editor
-                    .symbols()
-                    .and_then(|table| table.dependencies.get(selected))
-                    .map(|dependency| dependency.record.offset),
-                "Moved to the DT_NEEDED entry",
-                "The library entry is unavailable",
             ),
             _ => return false,
         };
@@ -4462,9 +4454,11 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the selected region's file bytes",
                     );
                 }
+                AnalysisPage::ElfLibraries => {
+                    dialog.show_page(AnalysisPage::Overview, self.editor.executable());
+                }
                 page @ (AnalysisPage::ElfPrograms
                 | AnalysisPage::ElfSections
-                | AnalysisPage::ElfLibraries
                 | AnalysisPage::MachOSections
                 | AnalysisPage::MachOSegments)
                     if count > 0 =>
@@ -5023,15 +5017,10 @@ impl<S: ByteSource> Ui<S> {
                     self.editor.symbols(),
                     selected,
                 ),
-                AnalysisPage::ElfLibraries => render_legacy_name_list(
+                AnalysisPage::ElfLibraries => portable_header::render_elf_libraries(
                     frame,
                     area,
-                    "═ Library ",
-                    self.editor
-                        .symbols()
-                        .into_iter()
-                        .flat_map(|table| table.dependencies.iter())
-                        .map(|dependency| dependency.name.as_str()),
+                    self.editor.symbols(),
                     selected,
                 ),
                 _ => {}

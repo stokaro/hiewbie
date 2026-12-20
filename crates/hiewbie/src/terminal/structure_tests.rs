@@ -225,8 +225,8 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
         (
             KeyCode::F(7),
             KeyModifiers::NONE,
-            "ELF libraries",
-            "Library",
+            "ELF Need library",
+            "Need library",
         ),
         (
             KeyCode::F(8),
