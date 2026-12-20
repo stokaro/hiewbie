@@ -9,6 +9,7 @@
 //! Like `validate-evidence`, it trusts producer logs; it is not an attestation.
 
 mod archive;
+mod windows;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -424,6 +425,15 @@ fn verify_native(
     });
     if let Some(replay) = replay {
         detail["hardware_replay"] = replay;
+    }
+    if target.runtime.system == System::Windows {
+        detail["windows_archive"] = windows::verify(
+            target,
+            candidate,
+            request,
+            &identity,
+            helper.ok_or("Windows package lacks its HEM helper")?,
+        )?;
     }
     Ok((identity, detail))
 }

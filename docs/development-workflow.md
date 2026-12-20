@@ -588,6 +588,25 @@ cargo xtask validate-evidence --target x86_64-pc-windows-msvc `
     --evidence target/evidence/windows-1809-minimum.json
 ```
 
+For the [final Windows ZIPs](build-and-release.md#release-candidates),
+the packaging host runs `python3 build/release_candidate.py windows` with
+the full `--commit`, the promoted artifact directories under `--downloads`
+and a new `--out` directory. Generate the TEST-006 and shared P0 inputs on
+the build host. Pass them to the isolated Windows VM alongside the ZIP,
+promoted evidence and the Rust run's separate test DLL. In that VM, with
+`$archive` set to the absolute path of the ZIP, run
+
+```powershell
+./scripts/windows_archive_replay.ps1 -Archive $archive -Evidence runtime-verified.json `
+    -Commit $commit -Fixture .\hiewbie_hem_fixture.dll -HostInspectionDirectory images `
+    -SharedP0Directory p0 -Report archive-replay.json
+```
+
+The command runs the extracted editor and helper, uses the VM's
+clipboard and removes its temporary files. It writes the report after
+the console checks and cleanup succeed. Keep the report with the tested
+ZIP and the minimum report for `verify-release`.
+
 The resize handshake changes the same ConPTY from 80×25 to 100×35, then 64×20,
 and back to 80×25 while Search retains its field and caret. A successful full host
 run consumes all thirteen input fixtures and all three resize requests. The host

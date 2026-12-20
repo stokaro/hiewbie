@@ -17,6 +17,7 @@ on:
       - 'build/host-inspection.*'
       - 'build/test_release_host_inspection.py'
       - 'scripts/windows_host_inspection.ps1'
+      - 'scripts/windows_archive_replay.ps1'
       - 'scripts/windows_minimum_replay.ps1'
       - 'build/release_evidence.py'
       - 'build/targets.json'
@@ -180,9 +181,114 @@ jobs:
             ${{ runner.temp }}/windows/native-conpty-x86_64-pc-windows-msvc/minimum.vt
           if-no-files-found: ignore
 
+  windows_zip:
+    name: Package the promoted Windows executables
+    needs: windows
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: hiewbie-windows-*
+          path: ${{ runner.temp }}/downloads
+      - name: Package both final ZIPs before their extracted replays
+        run: |
+          cargo fetch --locked
+          python3 build/release_candidate.py windows --commit "$GITHUB_SHA" \
+            --downloads "$RUNNER_TEMP/downloads" --out "$RUNNER_TEMP/zips"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-archive-zips
+          path: ${{ runner.temp }}/zips
+          if-no-files-found: error
+
+  windows_replay:
+    name: Exercise extracted ZIP · ${{ matrix.target }}
+    needs: [runs, windows_zip]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            runner: windows-2025
+          - target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-archive-zips
+          path: ${{ runner.temp }}/zips
+      - name: Take the separate generated i686 test DLL
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hem-abi-fixture-arm64
+          path: ${{ runner.temp }}/probe
+          run-id: ${{ needs.runs.outputs.rust }}
+          github-token: ${{ github.token }}
+      - name: Inspect, edit and reopen with the packaged editor and exercise its helper
+        shell: powershell
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $probe = Join-Path $env:RUNNER_TEMP 'probe'
+          $inputDir = Join-Path $env:RUNNER_TEMP "zips\$env:TARGET"
+          Copy-Item -Recurse -LiteralPath scripts -Destination $probe
+          Copy-Item -Path "$inputDir\*" -Destination $probe
+          python build/host_inspection.py (Join-Path $probe 'images')
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare TEST-006 images.' }
+          python scripts/p0_replay.py --output (Join-Path $probe 'p0')
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare the P0 replay.' }
+          $zips = @(Get-ChildItem -LiteralPath $probe -Filter '*.zip' -File)
+          if ($zips.Count -ne 1) { throw 'Expected one Windows ZIP.' }
+          $x64 = $env:TARGET -eq 'x86_64-pc-windows-msvc'
+          $base = if ($x64) { 'C:\probe' } else { $probe }
+          $arguments = @(
+            '-NoLogo', '-NoProfile', '-File', "$base\scripts\windows_archive_replay.ps1",
+            '-Archive', "$base\$($zips[0].Name)", '-Evidence', "$base\runtime-verified.json",
+            '-Commit', $env:GITHUB_SHA, '-Fixture', "$base\hiewbie_hem_fixture.dll",
+            '-HostInspectionDirectory', "$base\images", '-SharedP0Directory', "$base\p0",
+            '-Report', "$base\archive-replay.json"
+          )
+          if ($x64) {
+            docker create --isolation=hyperv --network none --memory 2g --name extracted `
+              mcr.microsoft.com/windows/servercore:ltsc2019 powershell.exe @arguments
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot create the Windows 17763 container.' }
+            try {
+              docker cp $probe extracted:/probe
+              if ($LASTEXITCODE -ne 0) { throw 'Cannot stage the Windows replay.' }
+              docker start -a extracted
+              if ($LASTEXITCODE -ne 0) { throw 'The Windows 17763 ZIP replay failed.' }
+              docker cp extracted:/probe/archive-replay.json (Join-Path $probe 'archive-replay.json')
+              if ($LASTEXITCODE -ne 0) { throw 'Missing Windows 17763 ZIP report.' }
+            } finally {
+              docker rm -f extracted | Out-Null
+            }
+          } else {
+            & powershell.exe @arguments
+            if ($LASTEXITCODE -ne 0) { throw 'The Windows ARM64 ZIP replay failed.' }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-archive-${{ matrix.target }}
+          path: ${{ runner.temp }}/probe/archive-replay.json
+          if-no-files-found: error
+
   assemble:
     name: Verify the complete candidate
-    needs: [runs, macos, linux, windows]
+    needs: [runs, macos, linux, windows_replay]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -197,7 +303,7 @@ jobs:
       - name: Take the archives of this run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: '{hiewbie,universal-runtime,hardware-replay}-*'
+          pattern: '{hiewbie,universal-runtime,hardware-replay,windows-archive}-*'
           path: ${{ runner.temp }}/downloads
       - name: Take the browser archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

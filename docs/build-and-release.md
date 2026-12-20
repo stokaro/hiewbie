@@ -1034,6 +1034,15 @@ notices, license and lockfile.
   extracted executable, any helper its manifest row names, and that evidence
   and requires identical bytes, so every `verify-package` check applies,
   including notices and the binary header.
+- Each Windows ZIP also requires a passing `windows-archive/<triple>.json`
+  from the [extracted replay](../scripts/windows_archive_replay.ps1).
+  It identifies the source commit, version, ZIP, editor, helper, native
+  machine and minimum Windows build. The verifier requires the 49 common
+  prompt scenarios by name, six more VT scenarios on ARM64, the 21 shared
+  P0 launches, the image checks and the helper edit. Repeating a scenario
+  does not cover a missing one.
+  Repackaging changes the ZIP digest and requires a new run even when
+  both executables stay identical.
 - The universal macOS archive must combine exactly the manifest's inputs. Each
   input must be the executable of the matching native package, and each fat
   slice must match the slice digest recorded at signing.
@@ -1080,14 +1089,21 @@ The workflow downloads the exact browser and RISC-V artifacts by name into
 their own directories. The assembler reads the qualified archives and evidence
 from those directories, including when a producer run has only one artifact.
 
-The x64 executable of Windows runs the console scenarios again in a Hyper-V isolated
-Windows Server 2019 container. The hosted ARM64 runner has the selected build already, so
-its first replay counts. Both Windows archives are then packaged again from the same
-executables, because their `package.json` records the inputs of the promoted evidence.
-Both Windows archives take the HEM helper that the Rust run packaged and
-exercised. The x64 minimum replay on build 17763 does not run the helper yet;
-the native ARM64 runner exercises its packaged helper with the generated HEM
-fixture. A separate `windows-11-arm` job takes the same run's ARM64 ZIP and
+The Windows x64 executable runs the console scenarios again in a Hyper-V
+isolated Windows Server 2019 container. The hosted ARM64 runner already has
+the selected build, so its first replay can supply the minimum evidence.
+Promotion removes transient paths from the build inputs. Because those
+inputs appear in `package.json`, the release workflow builds both final
+ZIPs from the promoted records, editor and HEM helper on the assembly host.
+
+The workflow extracts each final ZIP on its own minimum build. A native
+x64 process on 17763 and a native ARM64 process on 26200 run inside
+Windows VMs. Each checks version and Help, runs a generated i686 HEM
+fixture through the packaged helper and verifies all 256 source and
+output bytes. The extracted editor inspects the three TEST-006 images
+and repeats the console profile with the [P0 sessions](evidence/shared-p0.md).
+The assembler copies the tested ZIPs unchanged. The separate
+`windows-11-arm` job in the Rust workflow takes the initial ARM64 ZIP and
 the test DLL as distinct artifacts. The
 [packaged HEM replay](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay)
 checks the fixture and the original XorBlock and PeEntryPointHere modules,

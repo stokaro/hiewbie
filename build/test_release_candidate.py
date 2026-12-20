@@ -1,6 +1,7 @@
 import hashlib
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import unittest
 
@@ -89,6 +90,8 @@ class AssemblyTests(unittest.TestCase):
             self.write(directory, record, f'evidence {target["triple"]}')
             asset = "hiewbie.exe" if target["runtime"]["system"] == "windows" else name
             self.write(directory, asset, target["triple"])
+            if target["runtime"]["system"] == "windows":
+                self.write(f'windows-archive-{target["triple"]}', "archive-replay.json", target["triple"])
             for helper in target["build"].get("helpers", []):
                 self.write(directory, helper["file"], f'helper {target["triple"]}')
             if target["runtime"].get("hardware_replay"):
@@ -106,7 +109,7 @@ class AssemblyTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
-    def assemble(self):
+    def windows(self):
         def package(target, executable, commit, evidence, archive, helpers):
             self.assertEqual(commit, COMMIT)
             self.assertEqual(Path(evidence).read_text(), f"evidence {target}")
@@ -115,7 +118,12 @@ class AssemblyTests(unittest.TestCase):
                              [f"helper {target}"] * len(target_row["build"].get("helpers", [])))
             Path(archive).write_text(f"package of {Path(executable).read_text()}")
 
-        candidate.assemble(COMMIT, self.downloads, self.out, package)
+        candidate.windows(COMMIT, self.downloads, self.downloads / "windows-archive-zips", package)
+
+    def assemble(self):
+        if not (self.downloads / "windows-archive-zips").exists():
+            self.windows()
+        candidate.assemble(COMMIT, self.downloads, self.out)
 
     def test_every_required_asset_and_record_gets_its_name(self):
         self.assemble()
@@ -134,6 +142,7 @@ class AssemblyTests(unittest.TestCase):
             if target["runtime"]["system"] == "windows":
                 name = target["artifact_template"].replace("{version}", self.version)
                 self.assertEqual((assets / name).read_text(), f"package of {triple}")
+                self.assertEqual((evidence / "windows-archive" / f"{triple}.json").read_text(), triple)
         replays = {path.name for path in (evidence / "hardware-replay").iterdir()}
         self.assertEqual(replays, {"aarch64-unknown-linux-gnu.json"})
         self.assertEqual((evidence / "hardware-replay" / "aarch64-unknown-linux-gnu.json").read_text(),
@@ -164,12 +173,37 @@ class AssemblyTests(unittest.TestCase):
     def test_a_windows_archive_needs_its_helper(self):
         for target in ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"):
             with self.subTest(target=target):
-                self.out = self.root / f"candidate-{target}"
                 path = self.downloads / f"hiewbie-windows-{target}" / "hiewbie-hem-host.exe"
                 path.unlink()
                 with self.assertRaisesRegex(SystemExit, "lacks .*hiewbie-hem-host.exe"):
-                    self.assemble()
+                    self.windows()
+                shutil.rmtree(self.downloads / "windows-archive-zips")
                 path.write_text(f"helper {target}")
+
+    def test_windows_assembly_copies_tested_bytes_and_requires_each_replay(self):
+        self.windows()
+        triple = "x86_64-pc-windows-msvc"
+        source = self.downloads / f"hiewbie-windows-{triple}"
+        (source / "hiewbie.exe").unlink()
+        (source / "hiewbie-hem-host.exe").unlink()
+        self.assemble()
+        name = f"hiewbie-{self.version}-{triple}.zip"
+        self.assertEqual((self.out / "assets" / name).read_text(), f"package of {triple}")
+        for machine in ("aarch64", "x86_64"):
+            self.out = self.root / machine
+            report = self.downloads / f"windows-archive-{machine}-pc-windows-msvc" / "archive-replay.json"
+            report.unlink()
+            with self.assertRaisesRegex(SystemExit, f"lacks .*{machine}.*archive-replay.json"):
+                self.assemble()
+            report.write_text("restored")
+
+    def test_a_missing_tested_zip_cannot_be_rebuilt_during_assembly(self):
+        self.windows()
+        triple = "aarch64-pc-windows-msvc"
+        tested = self.downloads / "windows-archive-zips" / triple
+        (tested / f"hiewbie-{self.version}-{triple}.zip").unlink()
+        with self.assertRaisesRegex(SystemExit, "lacks .*aarch64-pc-windows-msvc.zip"):
+            self.assemble()
 
     def test_an_existing_output_is_not_reused(self):
         self.out.mkdir()
@@ -213,7 +247,7 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(target=row["triple"]):
                 self.assertIn(f'- target: {row["triple"]}\n            runner: '
                               f'{row["runtime"]["hardware_replay"]["runner"]}\n', linux)
-        self.assertIn("pattern: '{hiewbie,universal-runtime,hardware-replay}-*'",
+        self.assertIn("pattern: '{hiewbie,universal-runtime,hardware-replay,windows-archive}-*'",
                       (WORKFLOWS / "release-candidate.yml").read_text())
 
     def test_the_windows_helper_travels_to_the_assembler(self):
@@ -221,6 +255,18 @@ class WorkflowTests(unittest.TestCase):
                       (WORKFLOWS / "rust.yml").read_text())
         self.assertIn("$helper = Join-Path $source 'hiewbie-hem-host.exe'",
                       (WORKFLOWS / "release-candidate.yml").read_text())
+
+    def test_every_windows_target_replays_the_packaged_output_before_assembly(self):
+        workflow = (WORKFLOWS / "release-candidate.yml").read_text()
+        package, replay = workflow.split("\n  windows_replay:\n")
+        replay, assemble = replay.split("\n  assemble:\n")
+        self.assertIn("name: windows-archive-zips\n", package)
+        self.assertIn("name: windows-archive-zips\n", replay)
+        self.assertIn("name: windows-archive-${{ matrix.target }}\n", replay)
+        self.assertIn("windows_replay", re.search(r"^    needs: .*", assemble, re.M)[0])
+        targets = {row["triple"] for row in candidate.manifest()["targets"]
+                   if row["required"] and row["runtime"]["system"] == "windows"}
+        self.assertEqual(set(re.findall(r"^          - target: (\S+)$", replay, re.M)), targets)
 
     def test_every_gated_workflow_runs_on_main(self):
         for workflow in candidate.WORKFLOWS:
