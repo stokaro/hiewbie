@@ -182,7 +182,9 @@ the Hex caret and edits available for discard.
 For the browser subsets of `UI-008` and `TEST-014`, the [packaged Chromium
 replay][Web test] checks viewport row identity, the unchanged address cell,
 and keyboard focus through Hex edits and undo/redo. It also checks the
-selected offset and exact patched download after resizing.
+selected offset and exact patched download after resizing, and HIEW's open
+alerts of a damaged PE, one at a time, with the parser's message on the status
+row after the last ([open alerts in the browser](ux-deviations.md#open-alerts-in-the-browser)).
 
 For `UI-012`, the [paired Windows Search overwrite replay](evidence/hiew-8.63-windows-search-overwrite.json)
 checks default editing in both fields, the mirrored query, the exact caret
@@ -440,6 +442,9 @@ conditions, one after another with HIEW's progress windows, again after ReLoad a
 after ReRead, with the parser's message on the status row after the last
 ([HDR-06](ux-deviations.md#hdr-06) to [HDR-23](ux-deviations.md#hdr-23),
 [`open_alert_tests.rs`](../crates/hiewbie/src/terminal/open_alert_tests.rs)).
+The browser queues the same alerts through the core rules and shows the parser's
+message after the last dialog closes ([browser alert behavior](ux-deviations.md#open-alerts-in-the-browser),
+[`session/open_alert_tests.rs`](../crates/hiewbie-web/src/session/open_alert_tests.rs)).
 A universal file with no readable member opens its member table alone, and a Java
 class file, which shares the magic, HIEW's MZ window
 ([MACHO-03](ux-deviations.md#macho-03),
@@ -455,6 +460,13 @@ both on 2026-12-19 ([COM-01](ux-deviations.md#com-01),
 [`com_window_tests.rs`](../crates/hiewbie/src/terminal/com_window_tests.rs)).
 
 ### UI-008 screen comparisons
+
+#### Browser open alerts
+
+The [packaged Chromium replay][Web test] checks the filename, progress text,
+alert order, dismissal and final status on a generated damaged PE. The
+[session tests](../crates/hiewbie-web/src/session/open_alert_tests.rs) cover
+the other alert families in [HDR-08 through HDR-23](ux-deviations.md#open-alerts-in-the-browser).
 
 #### Browser Crypt draft
 
@@ -607,6 +619,13 @@ HIEW's cells ([caret evidence](evidence/terminal-acceptance.md#help-and-blinking
 A native Linux desktop is an accepted limit.
 
 ### UI-011 visible differences
+
+#### Opening a damaged file in the browser
+
+The browser shows the same alerts as the terminal in a dialog over the
+first view. After the last alert closes, the status row shows the core
+parser's diagnostic when one is available. The [browser contract](ux-deviations.md#open-alerts-in-the-browser)
+describes the interaction and the shared limits ([#1074](https://github.com/stokaro/hiewbie/issues/1074)).
 
 #### Crypt controls in the browser
 

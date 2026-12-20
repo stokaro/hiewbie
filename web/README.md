@@ -14,6 +14,12 @@ The sample is a deterministic 512-byte x86-64 ELF generated on the device; it is
 data for inspection and is never executed. It opens in Hex at offset zero.
 Ordinary selected files retain the editor's default Text view at offset zero.
 
+A damaged PE, ELF, NE, or Mach-O file shows HIEW 8.63's alerts on opening, one
+at a time and in HIEW's order, in a dialog over the first view. Any key closes
+one alert and does nothing else; Close and a click outside the dialog do the
+same. After the last alert the status row gives the parser's message about the
+file. Reload shows the alerts again.
+
 The application menu provides **File, Edit, View, Navigate, Analyze, and Tools**
 without requiring a search. The toolbar exposes Text, Hex, Code, Search, Go to,
 Headers, Edit, and Download copy. **Edit actions** opens the Edit menu.
