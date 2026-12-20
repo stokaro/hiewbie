@@ -271,6 +271,12 @@ fn a_truncated_linear_header_marks_missing_bytes() {
                     "{}",
                     status(&frame, height, width)
                 );
+                for label in ["Flags", "GoHdr", "OldHdr"] {
+                    assert!(active(&frame, height, width, label), "{label}");
+                }
+                for label in ["Edit", "Entry", "ObjTbl", "Import", "Export"] {
+                    assert!(!active(&frame, height, width, label), "{label}");
+                }
             }
             gray_keys(
                 &mut app,
