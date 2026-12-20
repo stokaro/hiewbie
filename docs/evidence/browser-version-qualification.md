@@ -33,6 +33,10 @@ enforcement remain enabled.
 | Transactions and failure state | Shared generation checks, atomic edit batches, Undo/Redo, discard, stale-request rejection, cancellation, and source-byte revalidation are exercised in core, native, headless, adapter, and packaged-browser gates. | Each selected file owns an isolated worker and transaction. Failed files remain unchanged and successful files export separately. |
 | Packaged/offline boundary | Startup, notices, open, modes, Goto, branch/return, keyboard alternatives, dialog focus, paste, resize, exact download, reopen, unchanged input, and local extensions run from the extracted candidate. | Requests may address only packaged same-origin assets and local Blob URLs. Native raw devices, arbitrary paths, and Windows HEM DLLs remain unavailable and explicitly diagnosed. |
 
+Both Chrome reports require the [shared P0 replay](shared-p0.md). The
+`shared-p0` marker follows the last case, including byte comparison and
+reopen checks. An older report without this result cannot qualify a new build.
+
 This comparison covers `TEST-003`, `TEST-006`, `TEST-014`, `UI-014`,
 `UX-OPS-04`, and `UX-OPS-05`. Full cross-target release aggregation remains
 owned by #98; that does not weaken the browser candidate's own minimum-runtime

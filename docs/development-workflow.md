@@ -207,7 +207,18 @@ Run the real Unix terminal scenarios after building the CLI:
 cargo build --locked --package hiewbie
 python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
 python3 scripts/pty_smoke.py --binary target/debug/hiewbie
+python3 -m unittest discover -s scripts -p 'test_p0_replay.py'
+python3 scripts/p0_replay.py --binary target/debug/hiewbie --pty
+cargo test --locked -p hiewbie-core --test p0_search
 ```
+
+The [shared P0 checks](evidence/shared-p0.md) exercise the same input bytes
+and edit expectations in the packaged browser and the Windows prompt job.
+For the full Windows profile, run
+`python scripts/p0_replay.py --binary target/release/hiewbie.exe --output target/shared-p0`
+and pass the absolute path of that new directory as `-SharedP0Directory`
+to `windows_prompt_smoke.ps1`. Its working files live in the isolated
+console's temporary directory. Reopen checks reuse the editor's output.
 
 The focused Text and Hex qualification covers the viewport, edit boundaries,
 encodings, mapped navigation, Files, History, and byte search in #213.

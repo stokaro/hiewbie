@@ -3702,6 +3702,75 @@ try {
         !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium inserted and deleted bytes, copied a checked block as one undoable edit, exported an independently verified portable patch, and downloaded exact structural bytes without changing the source.");
 
+    // UX-OPS-04 uses the same scripts, byte strings and offsets as native and headless replay.
+    const shared = join(directory, "shared-p0");
+    execFileSync("python3", [resolve("scripts/p0_replay.py"), "--output", shared], { timeout: 15_000 });
+    const cases = JSON.parse(await readFile(join(shared, "cases.json"), "utf8"));
+    for (const test of cases) {
+        const input = join(shared, test.name + ".bin");
+        const before = await readFile(input);
+        const expected = await readFile(join(shared, test.name + ".out"));
+        const offset = (value) => value.toString(16).toUpperCase().padStart(16, "0");
+        await selectFile("#file", input);
+        await mode("Hex");
+        if (test.pattern) {
+            await clickLabel("F7 Search");
+            await submit(Buffer.from(test.pattern).toString("hex").toUpperCase());
+            for (const [index, hit] of test.hits.entries()) {
+                if (index && test.goto_before_repeat !== undefined) {
+                    await goto(test.goto_before_repeat.toString(16));
+                }
+                if (index) await key("F7", false, false, true);
+                await waitStatus("Match at " + offset(hit));
+                await waitPosition(offset(hit));
+            }
+        } else {
+            await playMacro(join(shared, test.name + ".json"));
+            await waitStatus(`Replayed ${test.commands} commands`);
+            await waitPosition(offset(test.cursor));
+        }
+        const position = await text("#position");
+        assert(position.includes(" Hex "), test.name + " mode");
+        if (test.check_read_only) {
+            await key("F1");
+            await poll("Help over the P0 edit", async () => (await text("#dialog-title")) === "Help");
+            await key("Escape");
+            await poll("restored P0 edit", () => evaluate('document.querySelector("#popup").hidden'));
+            assert.equal(await text("#position"), position);
+        }
+        assert.equal(position.includes("EDITMODE"), Boolean(test.save), test.name + " transaction");
+        assert.equal(position.includes("*"), Boolean(test.save), test.name + " dirty state");
+        assert.deepEqual(await readFile(input), before, test.name + " before save");
+        let reopen = input;
+        if (test.save) {
+            // F9 adopts the bytes in the session. Only an explicit download can
+            // produce another file, and the original File stays read-only.
+            await clickLabel("F9 Update");
+            await waitStatus("Modified in this browser session");
+            assert(!(await text("#position")).includes("EDITMODE"));
+            await key("s", true);
+            await waitStatus("Patched copy ready");
+            await click("#download");
+            const saved = test.name + ".bin.patched";
+            assert.deepEqual(await downloadBytes(saved, expected.length), expected, test.name);
+            await runAction("file.reload");
+            await poll("the saved P0 session reload guard", async () =>
+                (await text("#dialog-title")) === "Pending edits · reload file");
+            await clickFormButton("Discard edits");
+            await poll("the clean P0 source", async () => !(await text("#position")).includes("*"));
+            reopen = join(downloads, saved);
+        }
+        if (test.reopen) {
+            await selectFile("#file", reopen);
+            await mode("Hex");
+            assert(!/EDITMODE|\*/.test(await text("#position")), test.name + " reopened state");
+            assert((await text("#viewport")).includes(expected.subarray(0, 4).toString("hex")
+                .toUpperCase().match(/../g).join(" ")), test.name + " reopened bytes");
+        }
+        assert.deepEqual(await readFile(input), before, test.name + " original File");
+    }
+    console.log("PASS: UX-OPS-04 matched shared P0 command, search, cursor, edit, discard and download outcomes.");
+
     const macroInput = Buffer.from("ABCD");
     const macroFixture = join(directory, "macro.bin");
     const macroFile = join(directory, "portable.json");

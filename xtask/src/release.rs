@@ -927,11 +927,15 @@ fn verify_browser(
             .filter(|_| {
                 report.result.status == "passed"
                     && report.result.exit_code == Some(0)
-                    && report
-                        .fixture
-                        .required_checks
+                    && [crate::manifest::HOST_INSPECTION, "shared-p0"]
                         .iter()
-                        .any(|check| check == crate::manifest::HOST_INSPECTION)
+                        .all(|required| {
+                            report
+                                .fixture
+                                .required_checks
+                                .iter()
+                                .any(|name| name == required)
+                        })
                     && report
                         .fixture
                         .required_checks

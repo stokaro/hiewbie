@@ -17,7 +17,8 @@ param(
     # The editor's test program. Its console session test needs a console host
     # that encodes key records for win32-input-mode, as Windows Terminal's does.
     [string] $SessionTests,
-    [string] $HostInspectionDirectory
+    [string] $HostInspectionDirectory,
+    [string] $SharedP0Directory
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'An isolated test console is required.' }
@@ -213,13 +214,13 @@ function Request-Resize([int] $Columns, [int] $Rows) {
 }
 function Exercise([string] $Name, [byte[]] $Bytes, [scriptblock] $Scenario, [byte[]] $SavedBytes = $null,
         [switch] $DefaultStartup, [string] $HexOptions = '', [long] $LogicalLength = 0,
-        [string] $FixtureDirectory = '') {
+        [string] $FixtureDirectory = '', [switch] $Reopen) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $outcome = 'failed'
     $failure = ''
     $fixtureRoot = if ($FixtureDirectory) { $FixtureDirectory } else { $root }
     $file = Join-Path $fixtureRoot $Name
-    [IO.File]::WriteAllBytes($file, $Bytes)
+    if ($Reopen) { Assert-Bytes $Bytes } else { [IO.File]::WriteAllBytes($file, $Bytes) }
     if ($LogicalLength) {
         $stream = [IO.File]::OpenWrite($file)
         try { $stream.SetLength($LogicalLength) } finally { $stream.Dispose() }
@@ -2411,6 +2412,10 @@ try {
         throw 'Raw ConPTY evidence did not apply all three required resizes.'
     }
     if ($null -eq $script:architectureProof) { throw 'No editor process architecture was attested.' }
+    if ($SharedP0Directory) {
+        . (Join-Path $PSScriptRoot 'windows_p0_replay.ps1')
+        Invoke-P0Replay $SharedP0Directory
+    }
     $suiteStatus = 'passed'
 } catch {
     $suiteError = $_.Exception.GetBaseException().Message

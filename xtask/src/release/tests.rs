@@ -446,12 +446,17 @@ impl Fixture {
                         "size": archive.len(),
                         "build": {"commit": COMMIT, "channel": BROWSER_CHANNEL},
                     },
-                    "fixture": {"required_checks": ["portable_workflow", "static_only", "host-inspection"]},
+                    "fixture": {
+                        "required_checks": ["portable_workflow", "static_only", "host-inspection", "shared-p0"],
+                    },
                     "browser": {"family": "Google Chrome", "version": version},
                     "result": {
                         "status": "passed",
                         "exit_code": 0,
-                        "checks": {"portable_workflow": true, "static_only": true, "host-inspection": true},
+                        "checks": {
+                            "portable_workflow": true, "static_only": true, "host-inspection": true,
+                            "shared-p0": true,
+                        },
                     },
                 }),
             );
@@ -914,15 +919,21 @@ fn inspection_is_required_on_universal_slices_and_both_browser_versions() {
         assert!(fixture.error().contains("has no passing run"));
     }
     for browser in [MINIMUM_BROWSER, CURRENT_BROWSER] {
-        let fixture = Fixture::new();
-        fixture.edit_json(&fixture.evidence.join(browser), |report| {
-            report["fixture"]["required_checks"] = json!(["portable_workflow", "static_only"]);
-            report["result"]["checks"]
-                .as_object_mut()
-                .unwrap()
-                .remove("host-inspection");
-        });
-        assert!(fixture.error().contains("has no passing browser replay"));
+        for check in ["host-inspection", "shared-p0"] {
+            let fixture = Fixture::new();
+            fixture.edit_json(&fixture.evidence.join(browser), |report| {
+                report["fixture"]["required_checks"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|name| name != check);
+            });
+            assert!(fixture.error().contains("has no passing browser replay"));
+            let fixture = Fixture::new();
+            fixture.edit_json(&fixture.evidence.join(browser), |report| {
+                report["result"]["checks"][check] = json!(false);
+            });
+            assert!(fixture.error().contains("has no passing browser replay"));
+        }
     }
 }
 
