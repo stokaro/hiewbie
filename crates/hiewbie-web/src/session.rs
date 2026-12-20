@@ -4360,7 +4360,8 @@ impl<S: ByteSource> Session<S> {
                 .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
             request.scope = Some(range.offset..end);
         }
-        self.editor.start_search(request);
+        self.editor
+            .start_search(request.with_non_overlapping_forward_repeat());
         Ok(())
     }
 
@@ -6024,7 +6025,14 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn byte_style(&self, offset: u64, ascii: bool) -> Style {
-        if !self.editor.is_editing() && self.search_overlaps(offset, 1) {
+        // H09 selects just the first byte in each Hex column. Text and
+        // repeat still need the complete source range.
+        if !self.editor.is_editing()
+            && self
+                .editor
+                .highlighted_search_match()
+                .is_some_and(|hit| hit.len != 0 && hit.offset.get() == offset)
+        {
             return Style::Search;
         }
         if offset == self.editor.cursor().get() {
@@ -12700,6 +12708,95 @@ mod tests {
         assert_eq!(hits[0].range.offset.get(), target as u64);
         assert_eq!(hits[0].preview, "ああああ");
         assert_eq!(session.editor.document().source().as_slice(), bytes);
+    }
+
+    #[test]
+    fn hex_search_selects_one_byte_in_both_columns_and_keeps_the_whole_worker_hit() {
+        for (input, pattern, len, offsets) in [
+            ("!AQA--AAAB--AZA", "41 ?? 41", 3, &[1, 6, 12][..]),
+            ("...............ABCD!", "41424344", 4, &[15][..]),
+            ("AAAABAAACCCAAA", "4141", 2, &[0, 2, 5, 11][..]),
+        ] {
+            let mut session = Session::new(MemorySource::new(input.as_bytes().to_vec()));
+            let generation = session.editor.document().generation();
+            request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+            request(
+                &mut session,
+                &format!(
+                    r#"{{"action":"search","input":"{pattern}","hex":true,"backward":false,"insensitive":false,"block":false}}"#,
+                ),
+            );
+            for (index, &offset) in offsets.iter().enumerate() {
+                if index != 0 {
+                    request(&mut session, r#"{"action":"search_repeat"}"#);
+                }
+                request(&mut session, r#"{"action":"search_step"}"#);
+                let frame = session.frame();
+                assert!(!frame.searching && !frame.editing && !frame.dirty);
+                assert_eq!(frame.cursor, format!("{offset:016X}"));
+                let hit = session.editor.highlighted_search_match().unwrap();
+                assert_eq!((hit.offset.get(), hit.len), (offset, len));
+                let cells: Vec<_> = frame
+                    .lines
+                    .iter()
+                    .flatten()
+                    .filter(|cell| matches!(cell.style, Style::Search | Style::Selected))
+                    .map(|cell| {
+                        let source = cell.hit.unwrap();
+                        (source.offset, source.column, cell.text.as_str())
+                    })
+                    .collect();
+                assert_eq!(
+                    cells,
+                    [
+                        (offset, PointerColumn::High, "41"),
+                        (offset, PointerColumn::Ascii, "A"),
+                    ],
+                    "{pattern} at {offset}"
+                );
+            }
+            assert_eq!(
+                session.editor.document().source().as_slice(),
+                input.as_bytes()
+            );
+            assert_eq!(session.editor.document().generation(), generation);
+        }
+    }
+
+    #[test]
+    fn browser_repeat_advances_by_the_match_forward_and_one_byte_backward() {
+        let input = b"AAAABAAACCCAAA";
+        for (hex, pattern) in [(true, "41 41"), (false, "AA"), (true, "?1 41")] {
+            for (backward, expected) in [(false, [0, 2, 5, 11]), (true, [12, 11, 6, 5])] {
+                let mut session = Session::new(MemorySource::new(input.to_vec()));
+                let mode = if hex { "hex" } else { "text" };
+                session.request(Request::Mode { mode: mode.into() });
+                if backward {
+                    request(&mut session, r#"{"action":"goto","input":"D"}"#);
+                }
+                session.request(Request::Search {
+                    input: pattern.into(),
+                    hex,
+                    backward,
+                    insensitive: false,
+                    block: false,
+                });
+                for (index, offset) in expected.into_iter().enumerate() {
+                    if index != 0 {
+                        session.request(Request::SearchRepeat);
+                    }
+                    session.request(Request::SearchStep);
+                    assert_eq!(
+                        session.editor.cursor(),
+                        FileOffset::new(offset),
+                        "{pattern} backward={backward} hit {index}"
+                    );
+                    assert_eq!(session.editor.last_search_match().unwrap().len, 2);
+                }
+                assert!(!session.frame().dirty);
+                assert_eq!(session.editor.document().source().as_slice(), input);
+            }
+        }
     }
 
     #[test]

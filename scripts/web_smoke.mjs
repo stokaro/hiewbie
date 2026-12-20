@@ -3702,6 +3702,42 @@ try {
         !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium inserted and deleted bytes, copied a checked block as one undoable edit, exported an independently verified portable patch, and downloaded exact structural bytes without changing the source.");
 
+    // H07 and H09. The Hex columns follow the selected byte. Text
+    // and repeat use the complete source range.
+    const searchCells = () => evaluate(
+        '[...document.querySelectorAll("#viewport .search")].map(cell => cell.textContent).join("")');
+    const checkHexHits = async (fixture, source, pattern, forward, backward = []) => {
+        const bytes = Buffer.from(source);
+        const file = join(directory, fixture);
+        await writeFile(file, bytes);
+        await selectFile("#file", file);
+        await mode("Hex");
+        await clickLabel("F7 Search");
+        await submit(pattern);
+        const offsets = [...forward, ...backward];
+        for (const [index, hit] of offsets.entries()) {
+            if (index === forward.length) {
+                await key("F7", false, true);
+                await waitStatus("Search direction: Backward");
+            }
+            if (index) await key("F7", false, false, true);
+            const address = hit.toString(16).toUpperCase().padStart(16, "0");
+            await waitStatus("Match at " + address);
+            await waitPosition(address);
+            assert.equal(await searchCells(), "41A", fixture + " selects one byte in both columns");
+        }
+        await mode("Text");
+        const start = offsets.at(-1);
+        assert.equal(await searchCells(), source.slice(start, start + pattern.split(" ").length));
+        await mode("Hex");
+        assert.equal(await searchCells(), "41A");
+        assert(!/EDITMODE|\*/.test(await text("#position")));
+        assert.deepEqual(await readFile(file), bytes);
+    };
+    await checkHexHits("h09-hex.bin", "!AQA--AAAB--AZA", "41 ?? 41", [1, 6, 12]);
+    await checkHexHits("h07-repeat.bin", "AAAABAAACCCAAA", "41 41", [0, 2, 5, 11], [6, 5]);
+    console.log("PASS: H07 and H09 selected one Hex byte, retained the full Text hit and repeated in both directions.");
+
     // UX-OPS-04 uses the same scripts, byte strings and offsets as native and headless replay.
     const shared = join(directory, "shared-p0");
     execFileSync("python3", [resolve("scripts/p0_replay.py"), "--output", shared], { timeout: 15_000 });

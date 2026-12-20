@@ -30,6 +30,26 @@ local File ──> per-file Worker ──> shared Editor<Document>
 | #230 | The browser function bar, contextual Help, and searchable command catalog use the same availability policy and shared command dispatcher. Goto, Search, Calculator, assembler, and catalog prompts preserve exact drafts, options, selection, and focus across nested Help; Escape removes one layer. Rejected requests stay correctable and do not enter history. Paste is bounded data only: controls, oversized input, and field-invalid syntax leave the draft and editor unchanged. Responses are tied to the originating form and session. | `command_catalog::tests::every_shared_command_has_a_browser_policy`; named-command validation and assembly-review session tests; packaged Chromium nested Help/Commands/Goto/Search/Calculator/assembler flows, correction, focus restoration, keyboard alternatives, resize, cancel, and paste rejection scenarios. |
 | #231 | Hex overwrite commits either high or low nibble immediately. Arrow keys select the nibble, Tab selects ASCII, Backspace restores an incomplete current byte or the previous complete byte, and position zero is a no-op. Undo, redo, discard, download, reopen, EOF, empty/short files, resize, and files above 4 GiB preserve exact bytes and transaction state. Main-thread rendering reuses existing rows and cells, so edits do not blank or remount the viewport. Display base, mapped/file-offset mode, offset table, bookmarks, Goto/Search/reference return, and per-file session restoration keep 64-bit positions. | `session::tests::hex_digits_commit_either_nibble_without_waiting_for_a_pair`; `hex_backspace_restores_a_pending_high_nibble_or_the_previous_byte`; `hex_nibble_input_is_bounded_for_empty_and_one_byte_documents`; bookmark/offset frame tests; packaged Chromium DOM-identity observer, independent nibble/Backspace/undo/redo/resize/exact-download/reopen, bookmarks, and high-offset session scenarios. |
 
+## Hex search and repeat
+
+In the [standard browser archive](https://github.com/stokaro/hiewbie/actions/runs/50644126701)
+from `dbbe4c80`, Chrome highlighted `41 51 41` and `AQA` for the first
+hit of `41 ?? 41` in `!AQA--AAAB--AZA`. A separate worker regression
+showed that forward repeat on `41 41` in `AAAABAAACCCAAA` reached 01
+after 00. [#1116](https://github.com/stokaro/hiewbie/issues/1116) covers
+both differences from the [recorded results](../reference/hiew-8.63.md#registered-windows-search-replay).
+
+The [packaged Chrome replay](../../scripts/web_smoke.mjs) uses F7
+and Shift+F7. For H09 the expected offsets are 01, 06 and 0C.
+The first byte has two selected digits and one selected character in
+Hex. Text shows the whole last match, `AZA`. For H07 the expected
+offsets are 00, 02, 05 and 0B. After Alt+F7, the next two are 06 and 05.
+Neither sequence edits the file. The [worker tests](../../crates/hiewbie-web/src/session.rs)
+also start a backward query on the last byte, check character input and nibble
+masks, and verify source offsets, generation and retained match lengths.
+These cases cover settled selections. They do not measure how long the
+original color persists after navigation.
+
 ## Browser routes for metadata, blocks, and Crypt
 
 The menus and the Commands palette remain available when a browser reserves a

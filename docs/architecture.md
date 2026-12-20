@@ -1239,6 +1239,11 @@ width instead of clipping the character column. Resize changes viewport
 geometry without changing cursor, selection, or the document transaction.
 These browser layout choices do not change the native terminal's layout.
 
+For an interactive F7 query, the browser worker enables the same forward
+repeat rule as the terminal. The core retains the whole source range.
+Hex styles its first byte in the digits and character columns. Switching
+to Text can therefore show every matching glyph without another scan.
+
 Browser Text decodes up to 64 KiB per page. For Unicode input the worker
 maps extended grapheme boundaries back to source units before wrapping.
 Malformed units, control characters and delimiters interrupt joins.

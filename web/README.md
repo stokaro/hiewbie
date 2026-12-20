@@ -230,8 +230,14 @@ Search dialog to resume a completed query; without one, Shift+F7 opens
 Search, as in HIEW. Esc cancels an active search and
 preserves the previous query and position. Text queries use the selected Text
 encoding; Hex queries accept spaced bytes and nibble wildcards. File and marked
-block scopes, forward/backward direction, exact hit highlighting, and searches
-that cross worker pages use the same core matcher.
+block scopes, forward/backward direction and searches that cross worker
+pages use the same core matcher.
+
+Hex highlights the first byte in the digits and character columns. Text
+highlights all matching glyphs. Forward repeat starts after the entire
+match. Backward repeat starts one byte before its first byte and can find
+overlapping hits. For example, searching for `41 41` in `AAAA` finds
+offsets 0 and 2 going forward, then 1 and 0 after reversing direction.
 
 **Navigate -> Find in selected files** opens an explicit review of ready local
 file sessions and the query before scanning. Each file keeps its own worker,
