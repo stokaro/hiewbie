@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [target.'cfg(target_os = "freebsd")'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

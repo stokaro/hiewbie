@@ -16,7 +16,7 @@ crate-type = ["rlib", "cdylib"]
 hiewbie-core = { path = "../../crates/hiewbie-core" }
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [profile.release]
 lto = "thin"
