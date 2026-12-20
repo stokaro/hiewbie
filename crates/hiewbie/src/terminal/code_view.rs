@@ -239,9 +239,21 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 None
             };
+            // CodeRow.operand is reserved for file-backed targets. An
+            // encoded address can also name a virtual-only location.
+            let virtual_name = if import_names && mapped {
+                row.instruction
+                    .address_operand
+                    .map(AddressOperand::address)
+                    .or_else(|| row.instruction.direct_branch.map(|target| target.address))
+                    .and_then(|address| self.editor.virtual_name(address))
+            } else {
+                None
+            };
             let operand_label = ne_label
                 .map(OperandLabel::Ne)
-                .or_else(|| import.map(OperandLabel::Pe));
+                .or_else(|| import.map(OperandLabel::Pe))
+                .or_else(|| virtual_name.map(OperandLabel::Virtual));
             let mut instruction = instruction_spans(
                 row,
                 mapped,
@@ -497,6 +509,7 @@ impl CodeOffsets<'_> {
 enum OperandLabel<'a> {
     Pe(&'a Symbol),
     Ne(String),
+    Virtual(&'a str),
 }
 
 fn instruction_spans(
@@ -540,6 +553,7 @@ fn instruction_spans(
             escaped_text(&instruction.text)
         ))];
     }
+    let virtual_label = |name| format!("[virtual] {}", escaped_text(name));
     if !mode.is_some_and(DecodeMode::is_x86) {
         let mut spans = Vec::new();
         if row.thumb_it_unknown {
@@ -549,6 +563,10 @@ fn instruction_spans(
             spans.extend(arm_spans(row, mapped, layout, base, colors, offsets));
         } else {
             spans.push(Span::raw(escaped_text(&instruction.text)));
+        }
+        if let Some(OperandLabel::Virtual(name)) = operand_label {
+            spans.push(Span::raw(" ; "));
+            spans.push(Span::styled(virtual_label(name), dos_style(colors.name)));
         }
         if layout.branch_indicators {
             let width = layout.max_labeled_width.filter(|_| !is_arm(mode));
@@ -576,7 +594,7 @@ fn instruction_spans(
         "vpcmpestri64" => "vpcmpestri",
         _ => name,
     };
-    let import = match operand_label {
+    let label = match operand_label {
         Some(OperandLabel::Ne(label)) => {
             let name = match name {
                 "call" => "callf",
@@ -589,7 +607,8 @@ fn instruction_spans(
                 Span::styled(label, dos_style(colors.name)),
             ];
         }
-        Some(OperandLabel::Pe(symbol)) => Some(symbol),
+        Some(OperandLabel::Pe(symbol)) => Some(import_label(symbol)),
+        Some(OperandLabel::Virtual(name)) => Some(virtual_label(name)),
         None => None,
     };
     let long_mode = mode == Some(DecodeMode::X86_64);
@@ -746,7 +765,11 @@ fn instruction_spans(
         },
         mnemonic_style,
     )];
-    if let Some(target) = instruction.direct_branch.as_ref() {
+    if instruction.direct_branch.is_some()
+        && let Some(label) = &label
+    {
+        spans.push(Span::styled(label.clone(), dos_style(colors.name)));
+    } else if let Some(target) = instruction.direct_branch.as_ref() {
         let file_target = offsets.branch_offset(row, target.address);
         let value = file_target.map_or_else(
             || {
@@ -774,17 +797,17 @@ fn instruction_spans(
             ),
         };
         spans.push(Span::styled(address, dos_style(colors.number)));
-    } else if let Some((symbol, before, after)) = import.and_then(|symbol| {
+    } else if let Some((label, before, after)) = label.and_then(|label| {
         let open = operands.find('[')?;
         let close = operands.find(']')? + 1;
         let start = operands[..open].rfind(',').map_or(0, |comma| comma + 1);
         let after = operands[close..]
             .find(',')
             .map_or("", |comma| &operands[close + comma..]);
-        Some((symbol, &operands[..start], after))
+        Some((label, &operands[..start], after))
     }) {
         spans.extend(operand_spans(before, name, mode, 0, false, None, colors));
-        spans.push(Span::styled(import_label(symbol), dos_style(colors.name)));
+        spans.push(Span::styled(label, dos_style(colors.name)));
         spans.extend(operand_spans(
             after, name, mode, 0, false, immediate, colors,
         ));

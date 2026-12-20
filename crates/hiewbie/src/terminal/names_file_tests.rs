@@ -402,6 +402,60 @@ fn names_f11_stores_hiew_bytes_and_f10_loads_them_over_the_names() {
 }
 
 #[test]
+fn names_f12_import_and_f10_load_keep_zero_fill_and_reject_a_section_gap() {
+    let (directory, path, _, _) = file_app();
+    let mut bytes = pe_fixture();
+    // The last 100h bytes of .text and all of .bss have no file offset.
+    bytes[0x86..0x88].copy_from_slice(&2_u16.to_le_bytes());
+    bytes[0xd0..0xd4].copy_from_slice(&0x3000_u32.to_le_bytes());
+    bytes[0x190..0x194].copy_from_slice(&0x300_u32.to_le_bytes());
+    bytes[0x1b0..0x1b4].copy_from_slice(b".bss");
+    bytes[0x1b8..0x1bc].copy_from_slice(&0x80_u32.to_le_bytes());
+    bytes[0x1bc..0x1c0].copy_from_slice(&0x2000_u32.to_le_bytes());
+    bytes[0x1d4..0x1d8].copy_from_slice(&0xc000_0080_u32.to_le_bytes());
+    std::fs::write(&path, &bytes).unwrap();
+    let import = directory.path().join("input.namet");
+    let store = directory.path().join("transfer.names");
+    std::fs::write(&import, b".1400011ff  tail\n.140001fff  bss\n").unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut app = Ui::new(Editor::new(document, false), path.clone().into_os_string());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    let cursor = app.editor.cursor();
+    key(&mut app, KeyCode::F(12));
+    submit(&mut app, 12, KeyModifiers::NONE, import.to_str().unwrap());
+    type_text(&mut app, "1");
+    press(&mut app, KeyCode::Enter);
+    let message = screen(&mut app, 80, 25);
+    assert!(message.contains("2 names are imported"), "{message}");
+    press(&mut app, KeyCode::Enter);
+    let expected = [
+        ".00000001`40002000  [virtual] bss",
+        ".00000001`40001200  [virtual] tail",
+    ];
+    assert_eq!(rows(&mut app), expected);
+    submit(&mut app, 11, KeyModifiers::NONE, store.to_str().unwrap());
+    press(&mut app, KeyCode::F(8));
+    assert!(rows(&mut app).is_empty());
+    submit(&mut app, 10, KeyModifiers::NONE, store.to_str().unwrap());
+    assert_eq!(rows(&mut app), expected);
+    press(&mut app, KeyCode::F(3));
+    assert_eq!(rows(&mut app), [expected[1], expected[0]]);
+
+    let before = app.editor.annotations().clone();
+    std::fs::write(&import, b"00000001  backed\n.140001300  gap\n").unwrap();
+    submit(&mut app, 12, KeyModifiers::NONE, import.to_str().unwrap());
+    press(&mut app, KeyCode::Enter);
+    let message = screen(&mut app, 100, 35);
+    assert!(message.contains("Line 2:"), "{message}");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.editor.annotations(), &before);
+    assert_eq!(app.editor.cursor(), cursor);
+    assert!(!app.editor.document().is_dirty());
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+    no_sidecar(&directory);
+}
+
+#[test]
 fn names_f10_and_f11_failures_keep_the_typed_path_above_the_message() {
     let (directory, path, original, mut app) = file_app();
     put(&mut app, 4, TextAnnotation::Name, "AlphaMix");

@@ -282,7 +282,7 @@ impl Gateway {
                 .entries()
                 .iter()
                 .filter(|entry| !entry.anchor.stale)
-                .map(|entry| (entry.anchor.offset, &entry.value)),
+                .filter_map(|entry| Some((entry.anchor.offset?, &entry.value))),
         );
         let call = Call {
             function,

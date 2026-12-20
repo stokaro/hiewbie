@@ -64,7 +64,7 @@ fn keeps_dede_names_and_references_at_their_backed_virtual_addresses() {
                 (
                     anchor.domain,
                     anchor.address,
-                    anchor.offset,
+                    anchor.offset.expect("file-backed fixture"),
                     value.text().unwrap(),
                 )
             })
