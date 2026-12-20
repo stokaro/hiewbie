@@ -1940,7 +1940,9 @@ replacements move to a private file in hiewbie's state directory and the run
 goes on ([ADR 0017](adr/0017-pending-edit-spill.md)). The file on disk still
 changes only at the write when the run ends. The same Undo and Redo keys
 work across any number of moves to disk. If the private file cannot be
-written, the run stops as Esc does and writes what it replaced. Until the
+written, the run stops as Esc does and writes what it replaced. After a
+successful write the status row keeps the reason for the stop until the
+abort window closes. Dismiss that window to see the total. Until the
 [current limitations](adr/0017-pending-edit-spill.md#current-limitations) of
 ADR 0017 are lifted, such a run also refuses inserts, deletions, block moves
 and fills before its write. The [private file limit](settings.md#pending-edits-on-disk)

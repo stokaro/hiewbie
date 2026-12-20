@@ -145,8 +145,11 @@ encoded pending bytes.
 Past that, or past 65,536 segments, the overwrite fails before it changes the
 document, with `spilled pending edit bytes exceeds the configured limit of
 1073741824` or `spilled pending edit segments exceeds the configured limit of
-65536`. A failed or partial append is truncated away and leaves the index
-unchanged.
+65536`. The terminal shows the shorter setting name and limit at 80 columns.
+If the earlier replacements save successfully, the status row keeps the
+reason visible until the user dismisses the abort window. A failed save
+shows its own error. A failed or partial append leaves the index unchanged
+and requests truncation of the incomplete tail.
 
 The [native settings](../settings.md#pending-edits-on-disk) for
 [#1077](https://github.com/stokaro/hiewbie/issues/1077) accept 4 MiB through

@@ -3,7 +3,8 @@
 //! and writes the file once, when the run ends.
 
 use hiewbie_core::{
-    ByteSource, FileOffset, SearchDirection, SearchRequest, ViewMode, formats::FileRange,
+    ByteSource, FileOffset, SearchDirection, SearchRequest, SpillLimits, ViewMode,
+    formats::FileRange,
 };
 use ratatui::{
     Frame,
@@ -212,7 +213,20 @@ impl<S: ByteSource> Ui<S> {
             // the earlier replacements.
             Err(error) => {
                 self.end_replace_run(Ending::Abort);
-                self.notice(format!("Replacement stopped: {error}"));
+                // Keep both the setting and the number on the status row at
+                // 80 columns, even for the maximum byte budget.
+                let reason = match error {
+                    hiewbie_core::Error::LimitExceeded {
+                        resource: SpillLimits::BYTE_RESOURCE,
+                        limit,
+                    } => format!("spill.bytes limit {limit}"),
+                    hiewbie_core::Error::LimitExceeded {
+                        resource: SpillLimits::SEGMENT_RESOURCE,
+                        limit,
+                    } => format!("spill.segments limit {limit}"),
+                    error => error.to_string(),
+                };
+                self.notice(format!("Replacement stopped: {reason}"));
             }
         }
     }

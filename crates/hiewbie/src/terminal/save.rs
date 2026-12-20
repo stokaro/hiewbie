@@ -424,11 +424,23 @@ impl Ui<FileSource> {
                 if keep_hex_eof {
                     self.dispatch(Command::GotoHexEof);
                 }
-                self.hint(if device {
-                    "Device write flushed and verified"
-                } else {
-                    "Saved; edit transaction completed"
-                });
+                // Saving the completed prefix does not resolve a replacement
+                // failure. Keep its reason visible until the user dismisses
+                // the abort window. A failed save still shows its own error.
+                let show_stop_reason = self.show_hex_message
+                    && matches!(
+                        self.dialog,
+                        Some(super::Dialog::ReplaceRun(
+                            super::replace_run::Prompt::Aborted { .. }
+                        ))
+                    );
+                if !show_stop_reason {
+                    self.hint(if device {
+                        "Device write flushed and verified"
+                    } else {
+                        "Saved; edit transaction completed"
+                    });
+                }
             }
             Ok(SaveCommit::Copy(path)) => {
                 if let Some(prompt) = self.pending_copy_prompt.take() {

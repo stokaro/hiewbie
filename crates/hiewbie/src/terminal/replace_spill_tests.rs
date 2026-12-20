@@ -214,6 +214,47 @@ fn fk52_failed_store_stops_the_run_and_writes_the_replacements_before_it() {
     assert_eq!(std::fs::read(&path).unwrap(), expected(IN_MEMORY));
 }
 
+/// A successful save of the partial result must not hide why All stopped.
+/// The user needs the actual configured number in an 80-column terminal.
+#[test]
+fn fk52_limit_and_count_remain_visible_after_saving_the_prefix() {
+    for (bytes, segments, field, limit) in [
+        (3 * MAX_EDIT_BYTES, 32, "spill.bytes", 3 * MAX_EDIT_BYTES),
+        (4 << 20, 1, "spill.segments", 1),
+    ] {
+        let (directory, path, mut app) = spill_view();
+        let store = SpillFile::new(directory.path().join("state").join("spill"));
+        let limits = SpillLimits {
+            memory_entries: MAX_EDIT_BYTES,
+            bytes,
+            segments,
+        };
+        app.editor
+            .document_mut()
+            .attach_spill(Box::new(store), limits)
+            .unwrap();
+        start_all(&mut app);
+        drive(&mut app, |_| false);
+        let notice = format!("Replacement stopped: {field} limit {limit}");
+        let before = screen(&mut app, 80, 25);
+        assert!(before.contains("Aborted by hacker"));
+        assert!(before.contains(&notice), "before save: {notice}");
+        assert_eq!(std::fs::read(&path).unwrap(), source());
+        assert_eq!(app.take_replace_save(), Some(UiAction::Save));
+        save(&mut app);
+        let after = screen(&mut app, 80, 25);
+        assert!(after.contains("Aborted by hacker"));
+        assert!(after.contains(&notice), "after save: {notice}");
+        assert_eq!(std::fs::read(&path).unwrap(), expected(32));
+        key(&mut app, KeyCode::Esc);
+        let result = screen(&mut app, 80, 25);
+        assert!(result.contains("Total replaces: 32"));
+        assert!(!result.contains(&notice));
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none());
+    }
+}
+
 /// A failed save at the end of a run past the bound keeps every replacement
 /// pending in edit mode. F9 writes them; Esc discards them and the store.
 #[test]
@@ -348,4 +389,5 @@ fn fk52_full_disk_stops_the_run_and_keeps_every_replacement_so_far() {
     assert_eq!(std::fs::read(&path).unwrap(), expected(replaced));
     assert!(!app.editor.document().is_dirty());
     assert_eq!(store.len(), 0);
+    assert!(screen(&mut app, 80, 25).contains("no space left on device"));
 }

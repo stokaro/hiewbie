@@ -79,6 +79,11 @@ impl Default for SpillLimits {
 }
 
 impl SpillLimits {
+    /// Resource reported in [`Error::LimitExceeded`] for the byte budget.
+    pub const BYTE_RESOURCE: &'static str = "spilled pending edit bytes";
+    /// Resource reported in [`Error::LimitExceeded`] for the index budget.
+    pub const SEGMENT_RESOURCE: &'static str = "spilled pending edit segments";
+
     pub(super) fn memory(self) -> usize {
         self.memory_entries.clamp(MAX_EDIT_BYTES, MAX_PENDING_BYTES)
     }
@@ -393,7 +398,7 @@ impl Spill {
     fn check_segments(&self, count: usize) -> Result<(), Error> {
         if count > self.limits.segments {
             return Err(Error::LimitExceeded {
-                resource: "spilled pending edit segments",
+                resource: SpillLimits::SEGMENT_RESOURCE,
                 limit: self.limits.segments,
             });
         }
@@ -415,7 +420,7 @@ impl Spill {
             .is_none_or(|end| end > self.limits.bytes as u64)
         {
             return Err(Error::LimitExceeded {
-                resource: "spilled pending edit bytes",
+                resource: SpillLimits::BYTE_RESOURCE,
                 limit: self.limits.bytes,
             });
         }

@@ -130,8 +130,12 @@ integers. For example, `"spill": {"bytes": 67108864}` limits each store to
 The memory tier still holds at most 1 MiB of pending entries. A Ctrl+F3
 run that needs more room creates its store on demand. A sparse run can
 reach the segment limit before the byte limit. If a move would exceed
-either budget, the editor reports the resource and limit and ends the run
-with the earlier replacements intact. The usual final save still applies.
+either budget, the editor stops with the earlier replacements intact.
+The usual final save still applies. The status row keeps the key and limit
+visible after a successful write, for example
+`Replacement stopped: spill.segments limit 32`. Dismiss the abort notice
+to see the number of replacements. A failed save shows the save error
+and keeps the edits pending.
 See [ADR 0017](adr/0017-pending-edit-spill.md#bound-on-disk-size) for
 what happens on write failure. Device and browser sessions have no such store.
 
