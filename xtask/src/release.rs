@@ -287,12 +287,17 @@ struct FileRecord {
     mode: Option<u32>,
 }
 
+struct NativeDigests {
+    executable: String,
+    helper: Option<String>,
+}
+
 fn verify_native(
     target: &Target,
     candidate: &Candidate<'_>,
     request: &Request<'_>,
     native: &mut dyn FnMut(NativePackage<'_>) -> Result<()>,
-) -> Result<(ArtifactIdentity, Value)> {
+) -> Result<(NativeDigests, Value)> {
     let name = candidate.name;
     let (files, record) = if target.artifact_template.ends_with(".zip") {
         let stem = name.strip_suffix(".zip").ok_or("invalid ZIP asset name")?;
@@ -435,7 +440,11 @@ fn verify_native(
             helper.ok_or("Windows package lacks its HEM helper")?,
         )?;
     }
-    Ok((identity, detail))
+    let digests = NativeDigests {
+        executable: identity.sha256,
+        helper: helper.map(sha256),
+    };
+    Ok((digests, detail))
 }
 
 /// `hardware-replay.json` from `build/linux/hardware_replay.py`.
@@ -599,7 +608,51 @@ struct UniversalInput {
     target: String,
     source_commit: String,
     sha256: String,
-    slice_sha256: Option<String>,
+    slice_sha256: String,
+    slice_inspection: String,
+    helper_sha256: String,
+    helper_slice_sha256: String,
+    helper_slice_inspection: String,
+}
+
+impl UniversalInput {
+    fn check_programs(
+        &self,
+        native: &NativeDigests,
+        editor_slice: &str,
+        helper_slice: &str,
+    ) -> Result<()> {
+        let triple = &self.target;
+        if native.executable != self.sha256 {
+            return Err(format!(
+                "universal input {triple} is not the packaged {triple} executable"
+            )
+            .into());
+        }
+        if self.slice_sha256 != editor_slice {
+            return Err(format!(
+                "universal {triple} slice differs from the slice matched with its tested input"
+            )
+            .into());
+        }
+        if self.slice_inspection != "complete" {
+            return Err(format!("incomplete {triple} editor slice inspection").into());
+        }
+        if native.helper.as_deref() != Some(&self.helper_sha256) {
+            return Err(
+                format!("universal input {triple} is not the packaged {triple} helper").into(),
+            );
+        }
+        if self.helper_slice_sha256 != helper_slice {
+            return Err(
+                format!("universal {triple} helper slice differs from its signed record").into(),
+            );
+        }
+        if self.helper_slice_inspection != "complete" {
+            return Err(format!("incomplete {triple} helper slice inspection").into());
+        }
+        Ok(())
+    }
 }
 
 /// `runtime.json` from a universal replay by `build/macos/candidate.py`.
@@ -618,12 +671,35 @@ struct UniversalRuntime {
     minimum_runtime_tested: bool,
 }
 
+/// Read the CPU tags in each program independently. The editor and helper
+/// may store the two slices in different orders.
+fn signed_slices<'t>(
+    name: &str,
+    executable: &[u8],
+    input_targets: &[&'t Target],
+) -> Result<BTreeMap<&'t str, String>> {
+    let mut slices = BTreeMap::new();
+    for (cpu, slice) in archive::fat_slices(executable)? {
+        let target = input_targets
+            .iter()
+            .find(|target| macho_cpu(&target.runtime.machine) == Some(cpu))
+            .ok_or_else(|| format!("{name} has a slice for CPU type {cpu:#x}"))?;
+        if slices
+            .insert(target.triple.as_str(), sha256(slice))
+            .is_some()
+        {
+            return Err(format!("{name} repeats the {} slice", target.triple).into());
+        }
+    }
+    Ok(slices)
+}
+
 fn verify_universal(
     manifest: &Manifest,
     supplement: &SupplementalArtifact,
     candidate: &Candidate<'_>,
     request: &Request<'_>,
-    identities: &BTreeMap<String, ArtifactIdentity>,
+    identities: &BTreeMap<String, NativeDigests>,
 ) -> Result<Value> {
     let name = candidate.name;
     let stem = name
@@ -671,55 +747,41 @@ fn verify_universal(
         .iter()
         .map(|triple| manifest.target(triple))
         .collect::<Result<Vec<_>>>()?;
-    let mut slices = BTreeMap::new();
-    for (cpu, slice) in archive::fat_slices(executable)? {
-        let target = input_targets
-            .iter()
-            .find(|target| macho_cpu(&target.runtime.machine) == Some(cpu))
-            .ok_or_else(|| format!("package {name} has a slice for CPU type {cpu:#x}"))?;
-        if slices.insert(target.triple.as_str(), slice).is_some() {
-            return Err(format!("package {name} repeats the {} slice", target.triple).into());
-        }
+    let slices = signed_slices("universal editor", executable, &input_targets)?;
+    let helper_file = input_targets
+        .first()
+        .and_then(|target| target.build.helpers.first())
+        .ok_or("universal input names no HEM helper")?
+        .file
+        .as_str();
+    if input_targets.iter().any(
+        |target| !matches!(target.build.helpers.as_slice(), [helper] if helper.file == helper_file),
+    ) {
+        return Err("universal inputs must name the same HEM helper".into());
     }
+    let helper = &files
+        .get(helper_file)
+        .ok_or_else(|| format!("package {name} lacks {helper_file}"))?
+        .bytes;
+    let helper_digest = sha256(helper);
+    let helper_slices = signed_slices("universal helper", helper, &input_targets)?;
     let mut runtimes = Vec::new();
-    for triple in &supplement.inputs {
+    for target in &input_targets {
+        let triple = &target.triple;
         let input = inputs[triple.as_str()];
-        let target = input_targets
-            .iter()
-            .find(|target| target.triple == *triple)
-            .ok_or("universal input is not a manifest target")?;
         if input.source_commit != request.commit {
             return Err(format!("universal input {triple} was built from another commit").into());
         }
-        if identities
+        let native = identities
             .get(triple)
-            .is_none_or(|identity| identity.sha256 != input.sha256)
-        {
-            return Err(format!(
-                "universal input {triple} is not the packaged {triple} executable"
-            )
-            .into());
-        }
+            .ok_or_else(|| format!("missing native package for universal input {triple}"))?;
         let slice = slices
             .get(triple.as_str())
             .ok_or_else(|| format!("package {name} lacks the {triple} slice"))?;
-        if input.slice_sha256.as_deref() != Some(sha256(slice).as_str()) {
-            return Err(format!(
-                "universal {triple} slice differs from the slice matched with its tested input"
-            )
-            .into());
-        }
-        let helper = target
-            .build
-            .helpers
-            .first()
-            .ok_or_else(|| format!("universal input {triple} names no HEM helper"))?;
-        let helper_digest = sha256(
-            &files
-                .get(&helper.file)
-                .ok_or_else(|| format!("package {name} lacks {}", helper.file))?
-                .bytes,
-        );
+        let helper_slice = helper_slices
+            .get(triple.as_str())
+            .ok_or_else(|| format!("package {name} lacks the {triple} helper slice"))?;
+        input.check_programs(native, slice, helper_slice)?;
         let path = request
             .evidence
             .join(UNIVERSAL)

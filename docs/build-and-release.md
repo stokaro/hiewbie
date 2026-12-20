@@ -662,6 +662,14 @@ the run builds macOS candidates only; ordinary Rust CI remains unchanged.
 Pull requests run the signing helper's offline regressions and receive no signing
 secrets. The signing jobs accept manual/tag events in `stokaro/hiewbie` only.
 
+The two jobs that exercise the universal package each have 35 minutes.
+The [verification driver](../build/macos/candidate.py) allows the PTY
+command 30 minutes. Checkout, archive and signature checks, and uploading
+the evidence also take time. One [Intel replay](https://github.com/stokaro/hiewbie/actions/runs/50357389024/job/155371850481)
+finished in 19 minutes 48 seconds under the former 20-minute job limit.
+The action and cancellation deadlines inside the PTY suite are unchanged.
+Both architectures must finish the full replay and supply their own report.
+
 Configure these organization or repository Actions secrets:
 
 | Secret | Value |
@@ -784,6 +792,47 @@ Run the signing regressions without Apple credentials or macOS:
 ```sh
 python3 -m unittest discover -s build/macos -p 'test_*.py' -v
 ```
+
+### Additional replay on a second Mac
+
+Use the [supplemental verifier](../build/macos/replay_release.py) to test
+the downloaded universal package on another macOS version. Start with a
+trusted clean checkout of the candidate commit and the complete assets and
+evidence from the same run. Use the architecture of the native Python
+process. On Apple Silicon run this command from the checkout.
+
+```sh
+python3 build/macos/replay_release.py --target aarch64-apple-darwin \
+  --assets ../hiewbie-release-candidate/assets \
+  --evidence ../hiewbie-release-candidate/evidence \
+  --out ../mac-replay
+```
+
+On Intel select `x86_64-apple-darwin`. Rosetta cannot qualify that target.
+To test a candidate that predates the script, invoke the script from a
+newer trusted checkout with `--checkout PATH` pointing to the candidate
+checkout. The candidate's own `cargo xtask verify-release`, host inspection
+and PTY tests run against that revision. Use a new output directory outside
+the release inputs.
+
+The script requires a passing release report, copies the native and
+universal archives to private temporary storage, and verifies both digests
+before using their contents. For the editor and portable HEM helper it
+checks the exact signed inputs and slices, verifies both programs' signatures
+and compares complete copies of the corresponding input and slice after
+removing their signatures on this Mac. The signing and minimum-runtime jobs
+still require their original digest checks.
+
+The extra comparison matters when the host changes. In the
+[two-candidate comparison](https://github.com/stokaro/hiewbie/issues/1129),
+three of eight copies produced a different digest on macOS 27.2.1 than on
+the signing host. All eight input and slice pairs agreed when compared on
+one host. The extra replay never trims either file or accepts a partial
+match. It exercises Help, version, capabilities, TEST-006 and the full PTY
+suite, then records the actual OS version, host class and both archive
+digests in `supplemental.json`. This file always sets
+`minimum_runtime_tested` to `false`. Both minimum-runtime reports remain
+mandatory even if this replay passes.
 
 ## 9. WebAssembly deliverable
 
@@ -1043,9 +1092,11 @@ notices, license and lockfile.
   does not cover a missing one.
   Repackaging changes the ZIP digest and requires a new run even when
   both executables stay identical.
-- The universal macOS archive must combine exactly the manifest's inputs. Each
-  input must be the executable of the matching native package, and each fat
-  slice must match the slice digest recorded at signing.
+- The universal macOS archive must combine exactly the manifest's inputs.
+  The editor and portable HEM helper must each match their corresponding
+  native package inputs. Each signed program must contain exactly one slice
+  per required CPU, with a matching digest and a complete inspection recorded
+  at signing. Either program can list the CPUs in either order.
   `universal-apple-darwin/<triple>.json` must be the `runtime.json` of a passing
   universal replay on the selected minimum macOS for this archive, and its
   `helper_sha256` must be the digest of the archive's portable HEM helper.

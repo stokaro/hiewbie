@@ -27,9 +27,9 @@ from release_evidence import build_evidence, write_evidence
 NATIVE_ARCHITECTURES = {"aarch64-apple-darwin": "arm64", "x86_64-apple-darwin": "x86_64"}
 
 
-def run(args, log=None):
+def run(args, log=None, *, cwd=ROOT):
     print(f"Running {args[0]} {args[1]}", flush=True)
-    result = subprocess.run([str(value) for value in args], cwd=ROOT,
+    result = subprocess.run([str(value) for value in args], cwd=cwd,
                             capture_output=True, text=True, timeout=30 * 60, check=False)
     if log is not None:
         log.write_text(result.stdout + result.stderr)
@@ -391,6 +391,31 @@ def universal_package(out):
     shutil.rmtree(payload)
 
 
+def exercise_cli(target, binary, helper_binary, reports, scratch, *, checkout=ROOT):
+    """Check the signatures and architecture before running the packaged programs."""
+    run(["codesign", "--verify", "--strict", "--verbose=2", binary], reports / "codesign.log")
+    run(["codesign", "--verify", "--strict", "--verbose=2", helper_binary],
+        reports / "helper-codesign.log")
+    arch = NATIVE_ARCHITECTURES[target]
+    run(["lipo", binary, "-verify_arch", arch], reports / "architecture.log")
+    run(["lipo", helper_binary, "-verify_arch", arch], reports / "helper-architecture.log")
+    run([binary, "--help"], reports / "help.log")
+    run([binary, "--version"], reports / "version.log")
+    capabilities = json.loads(
+        run([binary, "--capabilities", "--json"], reports / "capabilities.json")
+    )
+    hem = next(
+        row for row in capabilities["capabilities"] if row["id"] == "extensions.hem"
+    )
+    if (hem["status"] != "limited" or
+            hem.get("backend", {}).get("name") != "hiewbie-hem-portable-host"):
+        raise ValueError("Packaged editor did not select the packaged portable HEM helper")
+    fixtures = scratch / "host-inspection"
+    run([sys.executable, checkout / "build/host_inspection.py", fixtures])
+    run(["/bin/sh", fixtures / "host-inspection.sh", binary], reports / "host-inspection.log")
+    run([sys.executable, "-u", checkout / "scripts/pty_smoke.py", "--binary", binary], reports / "pty.log")
+
+
 def verify(target, out, *, minimum_runtime=False):
     require_native(target)
     macos_version = platform.mac_ver()[0]
@@ -466,27 +491,7 @@ def verify(target, out, *, minimum_runtime=False):
                 raise ValueError(
                     f"The universal helper {target} slice does not match its tested input"
                 )
-        run(["codesign", "--verify", "--strict", "--verbose=2", binary], reports / "codesign.log")
-        run(["codesign", "--verify", "--strict", "--verbose=2", helper_binary],
-            reports / "helper-codesign.log")
-        arch = NATIVE_ARCHITECTURES[target]
-        run(["lipo", binary, "-verify_arch", arch], reports / "architecture.log")
-        run(["lipo", helper_binary, "-verify_arch", arch], reports / "helper-architecture.log")
-        run([binary, "--help"], reports / "help.log")
-        run([binary, "--version"], reports / "version.log")
-        capabilities = json.loads(
-            run([binary, "--capabilities", "--json"], reports / "capabilities.json")
-        )
-        hem = next(
-            row for row in capabilities["capabilities"] if row["id"] == "extensions.hem"
-        )
-        if (hem["status"] != "limited" or
-                hem.get("backend", {}).get("name") != "hiewbie-hem-portable-host"):
-            raise ValueError("Packaged editor did not select the packaged portable HEM helper")
-        fixtures = Path(temporary) / "host-inspection"
-        run([sys.executable, ROOT / "build/host_inspection.py", fixtures])
-        run(["/bin/sh", fixtures / "host-inspection.sh", binary], reports / "host-inspection.log")
-        run([sys.executable, "-u", ROOT / "scripts/pty_smoke.py", "--binary", binary], reports / "pty.log")
+        exercise_cli(target, binary, helper_binary, reports, Path(temporary))
     if digest(archive) != archive_digest:
         raise ValueError("Candidate archive changed during the runtime replay")
     write_json(reports / "runtime.json", {

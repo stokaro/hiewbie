@@ -221,7 +221,8 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    # Allow the 30-minute PTY command to finish and retain the slice's report.
+    timeout-minutes: 35
     env:
       BUILD_TARGET: ${{ matrix.target }}
     steps:
