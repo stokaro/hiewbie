@@ -24,6 +24,9 @@ SCHEMA = 1
 # failing step, its page state and the browser's last output at the end.
 LOG_TAIL_LINES = 80
 REPLAY_MARKERS = {
+    "crypt_trace": (
+        "PASS: Crypt Trace stepped the registers and LOOP, moved the start past comments and blank lines, and kept the file unchanged."
+    ),
     "portable_workflow": (
         "PASS: Chromium opened a local file, switched Text/Hex/Decode, followed and returned "
         "from a branch, assembled an instruction, searched and canceled a scan, edited with "

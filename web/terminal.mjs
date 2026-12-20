@@ -1267,7 +1267,7 @@ function handleWorkerMessage(session, data) {
     case "crypt_export_error":
         if (cryptPanel?.session === session && session === activeSession
             && data.ticket === cryptPanel.ticket && frame?.crypt?.state === "ready") {
-            if (data.kind === "crypt_export_error") cryptPanel.error.textContent = "The Crypt preview is unavailable.";
+            if (data.kind === "crypt_export_error") cryptPanel.showError("The Crypt preview is unavailable.");
             else offerCryptDownload(data.blob, session.file.name + ".crypt.bin");
         }
         break;
@@ -1556,6 +1556,7 @@ function closePanel(options = {}) {
     if (cryptPanel) {
         const panel = cryptPanel;
         cryptPanel = null;
+        cancelAnimationFrame(panel.inspect);
         if (panel.url) URL.revokeObjectURL(panel.url);
         if (panel.session === activeSession && frame?.crypt?.ticket === panel.ticket) {
             send("crypt_cancel", { close: true });
@@ -3833,9 +3834,30 @@ async function showCrypt(kind) {
     const source = document.createElement("textarea");
     source.maxLength = 16 * 1024;
     source.rows = 7;
+    source.wrap = "off";
     source.spellcheck = false;
+    const listing = document.createElement("div");
+    listing.className = "crypt-listing";
+    const gutter = document.createElement("span");
+    gutter.className = "crypt-gutter";
+    gutter.setAttribute("aria-hidden", "true");
+    const numbers = document.createElement("span");
+    gutter.append(numbers);
+    const syncGutter = () => { numbers.style.transform = "translateY(" + -source.scrollTop + "px)"; };
+    source.addEventListener("scroll", syncGutter);
+    const registers = document.createElement("div");
+    registers.className = "crypt-registers";
+    registers.setAttribute("role", "group");
+    registers.setAttribute("aria-label", "Crypt registers");
+    const position = document.createElement("span");
+    position.className = "crypt-position";
+    position.setAttribute("role", "status");
     const sourceLabel = document.createElement("label");
-    sourceLabel.append("Program", source);
+    sourceLabel.className = "crypt-source";
+    const caption = document.createElement("span");
+    caption.textContent = "Program";
+    sourceLabel.append(caption, gutter, source);
+    listing.append(sourceLabel, registers);
     const width = document.createElement("select");
     const widthLabel = document.createElement("label");
     widthLabel.append("Value width", width);
@@ -3899,12 +3921,42 @@ async function showCrypt(kind) {
     });
     const clear = button("Clear program", () => send("crypt_clear", { ticket, program: true }));
     const reset = button("Clear registers", () => send("crypt_clear", { ticket, program: false }));
+    const control = async (command) => {
+        if (cryptPanel !== panel || panel.state !== "draft" || session !== activeSession) return;
+        cancelAnimationFrame(panel.inspect);
+        const text = source.value;
+        if (command !== "inspect") showError("");
+        const result = await send("crypt_control", { ticket, command, source: text });
+        if (cryptPanel !== panel || text !== source.value || !result) return;
+        if (result.request_failed) showError(result.status);
+        else if (command !== "inspect") {
+            const line = result.crypt.trace.arrow;
+            const height = parseFloat(getComputedStyle(source).lineHeight);
+            if (line * height < source.scrollTop || (line + 1) * height > source.scrollTop + source.clientHeight - 10) {
+                source.scrollTop = Math.max(0, line * height - source.clientHeight / 2);
+            }
+        }
+    };
+    source.addEventListener("input", () => {
+        cancelAnimationFrame(panel.inspect);
+        panel.inspect = requestAnimationFrame(() => control("inspect"));
+    });
+    const previous = button("−", () => control("previous"));
+    previous.setAttribute("aria-label", "Previous start instruction");
+    const nextStart = button("+", () => control("next"));
+    nextStart.setAttribute("aria-label", "Next start instruction");
+    const trace = button("F11 Trace", () => control("trace"));
+    trace.setAttribute("aria-keyshortcuts", "F11");
+    const stepping = document.createElement("div");
+    stepping.className = "crypt-stepping";
+    stepping.append(position, previous, nextStart, trace);
     const load = button("Load program", () => file.click());
     const store = button("Prepare program download", () => sendDraft("crypt_store"));
     const exportPreview = button("Prepare preview download", () => worker.postMessage({ kind: "crypt_preview", ticket }));
-    const draftControls = [sourceLabel, widthLabel, directionLabel, run, clear, reset, load, store];
+    const draftControls = [listing, sourceLabel, stepping, widthLabel, directionLabel, run, clear, reset, load, store];
     if (kind !== "settings") draftControls.push(offset.wrapper, length.wrapper);
-    Object.assign(panel, { apply, cancel, run, clear, reset, load, store, exportPreview, draftControls });
+    Object.assign(panel, { apply, cancel, run, clear, reset, load, store, exportPreview, draftControls,
+        previous, nextStart, trace, position, numbers, syncGutter, registers });
     width.addEventListener("change", () => {
         if (kind === "value" && length.field.dataset.edited !== "true") {
             length.field.value = width.value;
@@ -3930,7 +3982,7 @@ async function showCrypt(kind) {
             if (cryptPanel === panel) showError("Could not read the Crypt program as UTF-8.");
         }
     });
-    openPanel(next.crypt.title, [sourceLabel, widthLabel, directionLabel,
+    openPanel(next.crypt.title, [listing, stepping, widthLabel, directionLabel,
         ...kind === "settings" ? [] : [offset.wrapper, length.wrapper],
         preview, note, error, file, link, run, apply, exportPreview, load, store, clear, reset, cancel]);
     dialogForm.onsubmit = (event) => {
@@ -3977,6 +4029,25 @@ function renderCrypt(data) {
     const drafting = data.state === "draft";
     const ready = data.state === "ready";
     for (const control of panel.draftControls) control.hidden = !drafting;
+    if (data.trace) {
+        const { lines, arrow, registers } = data.trace;
+        const rows = [];
+        for (const [index, line] of lines.entries()) {
+            rows[line] = String(index + 1).padStart(3) + (line === arrow ? "→" : " ");
+        }
+        if (lines.length && !rows[arrow]) rows[arrow] = "   →";
+        panel.numbers.textContent = rows.join("\n");
+        panel.syncGutter();
+        const start = lines.indexOf(arrow);
+        panel.position.textContent = !lines.length ? "No instructions"
+            : start < 0 ? "Past the last instruction" : "Start " + (start + 1) + " of " + lines.length;
+        panel.trace.disabled = panel.previous.disabled = panel.nextStart.disabled = !lines.length;
+        panel.registers.replaceChildren(...registers.map((text) => {
+            const entry = document.createElement("span");
+            entry.textContent = text;
+            return entry;
+        }));
+    }
     panel.preview.hidden = panel.apply.hidden = panel.exportPreview.hidden = !ready;
     panel.apply.disabled = data.read_only;
     panel.preview.textContent = data.output_preview + (data.input_bytes > 24 ? " …" : "");
@@ -6759,6 +6830,10 @@ document.addEventListener("keydown", (event) => {
         const navigate = dialogActionNavigation(event);
         if (navigate) action = navigate;
         else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && key === "Escape") action = () => cryptPanel.cancel.click();
+        else if (cryptPanel && dialogForm.contains(cryptPanel.source) && cryptPanel.state === "draft"
+            && !field && (layer === "normal" || layer === "shift" && key === "+") && (key === "+" || key === "-")) {
+            action = () => (key === "+" ? cryptPanel.nextStart : cryptPanel.previous).click();
+        }
         else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && cryptPanel.state === "draft") {
             if (key === "F2") action = () => {
                 const width = cryptPanel.width;
@@ -6773,6 +6848,9 @@ document.addEventListener("keydown", (event) => {
             else if (key === "F7") action = () => dialogForm.requestSubmit();
             else if (key === "F9") action = () => cryptPanel.store.click();
             else if (key === "F10") action = () => cryptPanel.load.click();
+            else if (key === "F11") action = () => {
+                if (!field) cryptPanel.trace.click();
+            };
             else if (key === "F1") action = showHelp;
         }
         else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && key === "F9" && cryptPanel.state === "ready") action = () => cryptPanel.exportPreview.click();

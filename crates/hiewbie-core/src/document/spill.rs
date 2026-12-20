@@ -26,7 +26,8 @@ pub const MAX_SPILL_BYTES: usize = 1 << 30;
 pub const MAX_SPILL_SEGMENTS: usize = 65_536;
 /// Encoded bytes at which a segment is closed.
 const SEGMENT_BYTES: usize = 64 * 1024;
-const MAGIC: [u8; 8] = *b"HBSPILL1";
+/// Prefix shared by all segments. Adapters use it to identify orphaned stores.
+pub const SPILL_SIGNATURE: [u8; 8] = *b"HBSPILL1";
 /// Magic, first offset, end offset, byte count and run count.
 const HEADER_BYTES: usize = 8 + 8 + 8 + 4 + 4;
 /// Logical offset and length of one run.
@@ -513,7 +514,7 @@ impl Writer {
         if self.encoded.is_empty() {
             return Ok(());
         }
-        self.encoded[..8].copy_from_slice(&MAGIC);
+        self.encoded[..8].copy_from_slice(&SPILL_SIGNATURE);
         self.encoded[8..16].copy_from_slice(&self.first.to_le_bytes());
         self.encoded[16..24].copy_from_slice(&self.end.to_le_bytes());
         self.encoded[24..28].copy_from_slice(&self.count.to_le_bytes());
@@ -538,7 +539,7 @@ fn parse(encoded: &[u8], segment: &Segment) -> Option<Decoded> {
             .and_then(|bytes| bytes.try_into().ok())
             .map(u32::from_le_bytes)
     };
-    if field(0, 8)? != MAGIC
+    if field(0, 8)? != SPILL_SIGNATURE
         || u64_at(8)? != segment.first
         || u64_at(16)? != segment.end
         || segment.first >= segment.end

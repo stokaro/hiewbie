@@ -14,7 +14,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use hiewbie_core::SpillStore;
+use hiewbie_core::{ByteSource, FileOffset, SPILL_SIGNATURE, SpillStore};
 
 /// The store of one document. Clones are not possible: the file belongs to
 /// exactly one document.
@@ -86,7 +86,8 @@ impl SpillStore for SpillFile {
             self.len = 0;
             return Ok(());
         }
-        if len < self.len
+        // A failed append can leave a partial tail without advancing self.len.
+        if len <= self.len
             && let Some(file) = &self.file
         {
             file.set_len(len)?;
@@ -118,18 +119,11 @@ fn create(directory: &Path) -> io::Result<File> {
         Err(error) => return Err(error),
     }
     let entry = fs::symlink_metadata(directory)?;
-    if !entry.is_dir() {
+    if !entry.is_dir() || super::multi_search::is_link(&entry) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "the spill directory is not a directory",
         ));
-    }
-    if SWEPT
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(directory.to_path_buf())
-    {
-        sweep_spill_directory(directory);
     }
     let file = tempfile::tempfile_in(directory)?;
     #[cfg(unix)]
@@ -153,22 +147,46 @@ fn create(directory: &Path) -> io::Result<File> {
     }
     super::save_metadata::clear_inherited_acl(&file)
         .map_err(|error| io::Error::other(error.to_string()))?;
+    if SWEPT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(directory.to_path_buf())
+    {
+        sweep_spill_directory(directory);
+    }
     Ok(file)
+}
+
+// tempfile_in uses .tmp and six random letters or digits on Windows. If
+// that convention changes, leave unknown files alone. Check the contents
+// through the same bounded, link-refusing reader as file set review.
+fn is_leftover(entry: &fs::DirEntry) -> bool {
+    let name = entry.file_name();
+    let Some(suffix) = name.to_str().and_then(|name| name.strip_prefix(".tmp")) else {
+        return false;
+    };
+    if suffix.len() != 6 || !suffix.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let Ok(mut source) = super::multi_search::open_candidate(&entry.path()) else {
+        return false;
+    };
+    let mut prefix = [0; SPILL_SIGNATURE.len()];
+    source.read_at(FileOffset::new(0), &mut prefix).ok() == Some(prefix.len())
+        && prefix == SPILL_SIGNATURE
 }
 
 /// Remove files that an earlier session left in `directory`, for example
 /// after a power loss. A file in use has no name on Unix, and on Windows it
 /// is open without sharing, so it cannot be removed. Returns the count.
-pub fn sweep_spill_directory(directory: &Path) -> usize {
+fn sweep_spill_directory(directory: &Path) -> usize {
     const MAX_ENTRIES: usize = 4096;
     let Ok(entries) = fs::read_dir(directory) else {
         return 0;
     };
     let mut removed = 0;
     for entry in entries.take(MAX_ENTRIES).flatten() {
-        if entry.file_type().is_ok_and(|kind| kind.is_file())
-            && fs::remove_file(entry.path()).is_ok()
-        {
+        if is_leftover(&entry) && fs::remove_file(entry.path()).is_ok() {
             removed += 1;
         }
     }
@@ -432,19 +450,47 @@ mod tests {
     }
 
     #[test]
+    fn rollback_removes_a_partial_write_even_when_logical_length_did_not_advance() {
+        let state = tempfile::tempdir().unwrap();
+        let mut store = spilled(&state.path().join("spill"));
+        let checkpoint = store.len();
+        let file = store.file.as_ref().unwrap();
+        write_all_at(file, b"unfinished", checkpoint).unwrap();
+        assert!(file.metadata().unwrap().len() > checkpoint);
+        store.truncate(checkpoint).unwrap();
+        assert_eq!(
+            store.file.as_ref().unwrap().metadata().unwrap().len(),
+            checkpoint
+        );
+        let mut bytes = [0; 11];
+        store.read_exact_at(0, &mut bytes).unwrap();
+        assert_eq!(&bytes, b"firstsecond");
+    }
+
+    #[test]
     fn the_sweep_removes_left_files_only() {
         let state = tempfile::tempdir().unwrap();
         let directory = state.path().join("spill");
         fs::create_dir(&directory).unwrap();
-        fs::write(directory.join("left-by-a-power-loss"), b"x").unwrap();
-        fs::create_dir(directory.join("kept")).unwrap();
+        let orphan = directory.join(".tmpAbc123");
+        fs::write(&orphan, b"HBSPILL1unfinished").unwrap();
+        fs::write(directory.join("kept"), b"HBSPILL1").unwrap();
+        fs::write(directory.join(".tmpDef456"), b"unrelated").unwrap();
+        fs::create_dir(directory.join(".tmpGhi789")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(directory.join("kept"), directory.join(".tmpLnk000")).unwrap();
         let store = spilled(&directory);
-        assert!(!directory.join("left-by-a-power-loss").exists());
-        assert!(directory.join("kept").is_dir());
+        assert!(!orphan.exists());
+        assert_eq!(fs::read(directory.join("kept")).unwrap(), b"HBSPILL1");
+        assert_eq!(
+            fs::read(directory.join(".tmpDef456")).unwrap(),
+            b"unrelated"
+        );
+        assert!(directory.join(".tmpGhi789").is_dir());
         // On Unix the store has no name; on Windows it is open without
         // sharing, so the sweep cannot remove it.
         #[cfg(unix)]
-        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+        assert!(directory.join(".tmpLnk000").is_symlink());
         // The store in use survives a later sweep, as in another process.
         assert_eq!(sweep_spill_directory(&directory), 0);
         let mut bytes = [0; 5];

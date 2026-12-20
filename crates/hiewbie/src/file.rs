@@ -29,7 +29,7 @@ pub use publication::{Publication, PublicationPhase};
 pub use recovery::{OriginalPlace, Recovery, RecoveryState, ReservedOriginal, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination, TextExportDestination};
-pub use spill::{SpillFile, sweep_spill_directory};
+pub use spill::SpillFile;
 
 pub use transform::{
     append_to_file, read_transform_program, write_new_file, write_new_transform_file,

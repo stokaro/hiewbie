@@ -37,6 +37,22 @@ def markdown_anchors(text: str) -> set[str]:
     }
 
 
+def check_ui_evidence(ledger: str) -> None:
+    """Keep independent workflows out of a single, frequently edited table cell."""
+    for name in ("UI-005", "UI-008", "UI-011"):
+        row = re.search(
+            rf"^\| {name} \| [^|\n]+ \| \[[^|\]\n]+\]\(#([a-z0-9-]+)\) \|$",
+            ledger, re.M,
+        )
+        section = re.search(
+            rf"^(### {name} [^\n]+)\n(.*?)(?=^#{{1,3}} |\Z)", ledger, re.M | re.S,
+        )
+        if (not row or not section or row[1] not in markdown_anchors(section[1])
+                or not re.search(r"^#### .+", section[2], re.M)):
+            raise SystemExit(f"{name} must link to its own evidence section. "
+                             "Edit the workflow under its heading.")
+
+
 def check_evidence_link(scenario: str, link: str, reference: str) -> None:
     match = EVIDENCE_LINK.fullmatch(link)
     if not match:
@@ -451,8 +467,10 @@ def check(
         re.M,
     )
     contract = unique("requirement", [bullet or row for bullet, row in definitions])
+    status = read("docs/compatibility-status.md")
+    check_ui_evidence(status)
     ledger = unique("status ledger", re.findall(
-        rf"^\| ({REQUIREMENT}) \|", read("docs/compatibility-status.md"), re.M,
+        rf"^\| ({REQUIREMENT}) \|", status, re.M,
     ))
     if ledger != contract:
         raise SystemExit(f"Ledger coverage differs. Missing: {sorted(contract - ledger)}. "

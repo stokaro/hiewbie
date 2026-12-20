@@ -15,6 +15,25 @@ EVIDENCE = "[Windows: generated capture](../evidence/example.json)"
 HEADING = "[Open oracle: example](#open-observation)"
 
 
+class LedgerTests(unittest.TestCase):
+    ledger = "".join(
+        f"| {name} | Partial | [Details](#{name.lower()}-details) |\n"
+        for name in ("UI-005", "UI-008", "UI-011")
+    ) + "".join(
+        f"### {name} details\n\n#### Workflow\n\nEvidence.\n"
+        for name in ("UI-005", "UI-008", "UI-011")
+    )
+
+    def test_ui_evidence_is_separate_from_status(self) -> None:
+        inventory.check_ui_evidence(self.ledger.replace("Partial", "Implemented"))
+        for bad in (self.ledger.replace(") |", ") Another change |", 1),
+                    self.ledger.replace("### UI-005 details", "### Renamed"),
+                    self.ledger.replace("#ui-005", "#ui-008"),
+                    self.ledger.replace("#### Workflow", "Plain text", 1)):
+            with self.subTest(bad=bad), self.assertRaisesRegex(SystemExit, "UI-005"):
+                inventory.check_ui_evidence(bad)
+
+
 class ReplayTests(unittest.TestCase):
     revision = "a" * 40
     report = (

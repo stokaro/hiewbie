@@ -64,7 +64,7 @@ pub use document::patch;
 pub use document::{
     ByteSource, Document, DocumentRevision, EditSnapshot, LiteralReplacement, MAX_EDIT_BYTES,
     MAX_HISTORY_BYTES, MAX_HISTORY_ENTRIES, MAX_PENDING_BYTES, MAX_READ_BYTES, MAX_SPILL_BYTES,
-    MAX_SPILL_SEGMENTS, MemorySource, Patch, SpillLimits, SpillStore,
+    MAX_SPILL_SEGMENTS, MemorySource, Patch, SPILL_SIGNATURE, SpillLimits, SpillStore,
 };
 pub use error::Error;
 pub use jump_table::{BRANCH_LABELS, JumpTable};

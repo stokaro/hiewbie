@@ -15,7 +15,7 @@ pub(crate) use transfer::BlockTransferJob;
 mod transfer_tests;
 use layout::{Layout, Origin, pattern_phase};
 use overlay::Overlay;
-pub use spill::{MAX_SPILL_BYTES, MAX_SPILL_SEGMENTS, SpillLimits, SpillStore};
+pub use spill::{MAX_SPILL_BYTES, MAX_SPILL_SEGMENTS, SPILL_SIGNATURE, SpillLimits, SpillStore};
 
 use crate::{Error, FileOffset};
 

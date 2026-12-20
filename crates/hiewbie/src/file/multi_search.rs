@@ -285,7 +285,7 @@ fn check_cancel(canceled: &mut impl FnMut() -> bool) -> io::Result<()> {
     Ok(())
 }
 
-fn is_link(metadata: &Metadata) -> bool {
+pub(super) fn is_link(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

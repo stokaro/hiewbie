@@ -134,10 +134,13 @@ unchanged.
   for F9 or Esc.
 - Crash or kill: the unnamed file has no name on Unix, and Windows deletes it
   when the process's handles close.
-- Next session: before a process creates its first store in the directory, it
-  deletes regular files left there, for example after a power loss on
-  Windows. Files in use by another instance have no name on Unix, and on
-  Windows they cannot be deleted while open.
+- Next session: after the first store passes the directory and file privacy
+  checks, the process checks up to 4,096 entries for leftovers from a power
+  loss. It removes only regular files with the temporary name pattern
+  (`.tmp` and six ASCII letters or digits) and the segment signature
+  `HBSPILL1`. It leaves links, unrelated files, unreadable files, and
+  incomplete signatures alone. Live files have no name on Unix and cannot
+  be opened by a second process on Windows.
 
 ### Recovery records
 
@@ -250,7 +253,8 @@ The owner treats these as temporary. Each has its own issue.
   the store
   ([`spill_tests.rs`](../../crates/hiewbie-core/src/document/spill_tests.rs)).
 - Native store: private unnamed file created on the first write, private
-  directory, refused link, sweep of left files; a save writes the spilled
+  directory, refused link, orphan cleanup that preserves unrelated files,
+  and truncation of a partial write at the logical end. A save writes the spilled
   bytes once, a failed save at five fault points keeps them for an exact
   retry, and discard keeps the file
   ([`file/spill.rs`](../../crates/hiewbie/src/file/spill.rs)). A process

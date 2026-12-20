@@ -4873,6 +4873,19 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         session.send(control_f7, "Open CrySet", expect_output=b"Byte/Forward")
         session.send(F10, "Choose Load", expect_output=b"Load Crypt program")
         session.send(os.fsencode(program_path) + b"\r", "Load the stored program", expect_output=b"LOOP")
+
+        def expect_window(text: str, register: str, failure: str) -> None:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            frame = "\n".join(screen.lines())
+            if text not in frame or register not in frame:
+                session.fail(failure)
+
+        session.send(F11, "Trace one instruction on the registers")
+        expect_window("  2→LOOP 1", "rax=00000000`00000055", "Trace did not run XOR AL,55 and move the start line")
+        session.send(b"-", "Move the start line back with Minus")
+        expect_window("  1→XOR AL,55", "rax=00000000`00000055", "Minus did not move the start line")
+        session.expect_file(transformed)
         session.send(F7, "Exit and retain the loaded settings")
         session.send(F7, "Invoke Crypt and preview the value at the cursor", expect_output=b"+0000")
         session.send(ESC, "Discard the preview")
