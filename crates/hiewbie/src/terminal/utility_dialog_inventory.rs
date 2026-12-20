@@ -405,29 +405,25 @@ fn names(output: &mut String) {
     assert!(observe(output, &mut app, "Names shift", "H22", 1).contains("Shift globals"));
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(12));
-    assert!(
-        observe(output, &mut app, "Names import path", "H10, H22", 1).contains("Import HIEW names")
-    );
+    assert!(observe(output, &mut app, "Names import path", "H10, H22", 1).contains("9Files"));
+    key(&mut app, KeyCode::Esc);
 
     let data = app.editor.export_names(NameFormat::Namet).unwrap();
     let preview = app
         .editor
         .preview_name_transfer(parse(&data, NameFormat::Namet).unwrap())
         .unwrap();
-    let Some(Dialog::NameTransfer(panel)) = app.dialog.as_mut() else {
-        panic!("expected a Names import prompt");
-    };
-    panel.reviewed(preview);
-    let review = observe(output, &mut app, "Names import review", "H22", 1);
+    app.dialog = Some(Dialog::NameTransfer(Box::new(
+        super::name_transfer::Panel::review(preview),
+    )));
+    let review = observe(output, &mut app, "Linker map import review", "H22", 1);
     assert!(
         review.contains("1 records") && review.contains("Replac"),
         "{review}"
     );
     key(&mut app, KeyCode::Esc);
     app.key(KeyEvent::new(KeyCode::F(12), KeyModifiers::SHIFT));
-    assert!(
-        observe(output, &mut app, "Names export path", "H10, H22", 1).contains("Export HIEW names")
-    );
+    assert!(observe(output, &mut app, "Names export path", "H10, H22", 1).contains(".namet░"));
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(8));
     assert!(observe(output, &mut app, "Names clear question", "H22", 1).contains("Save to file"));

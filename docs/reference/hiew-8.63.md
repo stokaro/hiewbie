@@ -3908,6 +3908,91 @@ mark, so it did not show whether Names lists one; Y at the F8 question, the
 letter case of sorting, search and filter, and the number base of the F6
 distance were not measured.
 
+The [#942](https://github.com/stokaro/hiewbie/issues/942) capture of
+2026-12-19 and 2026-12-20 used the same console, the generated text file and
+PE32 image, and generated `.names` and NAMET inputs at 80×25 and 100×35.
+
+The four keys opened the same path prompt: a 70h surface 70×5 in the middle
+of the screen (5,10 at 80×25, 15,15 at 100×35) with `[x]` (78h) above the
+right corner, a double frame inset two columns without a top title, and a
+62-cell 3Fh field shaded with `░` from the third column inside the frame.
+The field held the full document path with `.names` for F10 and F11 and
+`.namet` for F12 and Shift+F12, the caret after it. The lower border showed
+the current directory centered, cut on the right when too long. The shadow,
+two columns right and one row down, kept the characters and dimmed them. A
+path longer than the field showed its last 61 characters, the caret cell and
+`<` (70h) in the blank cell before the field. The footer showed `9Files` at
+once for F10, F11 and F12. Shift+F12 opened with a blank footer and showed
+`9Files` after the first key, and F9 listed the directory there too. The
+list started on the document when the file in the field did not exist.
+Enter on a file in that list put its full path into the field, Escape kept
+the field. The first typed character replaced the path,
+Backspace as the first key removed its last character, and a character typed
+after F9, Escape from the list or an unused function key extended the path.
+Escape closed the prompt. A relative path started in the current directory.
+F10 and F11 offered the path entered last with either of them, F12 and
+Shift+F12 another one; an escaped prompt changed neither.
+
+F10 replaced every name and comment with the records of the file and showed
+no message; F8 then cleared the list without a question. A missing file
+showed `Couldn't open file` and a file in another format `Invalid data`, each
+in the red 48×5 box over a 2Eh box sixteen columns wider than the typed path,
+three rows higher, with `[x]` (28h) and the path centered on its middle row.
+Any key closed both. F11 wrote a binary `.names` file, replaced an existing
+one without a question and showed no message; F8 then cleared without a
+question. A folder that did not exist showed `Couldn't create/open file` over
+the same green box. Color marks were not written, not listed in Names and not
+cleared by F8.
+
+F12 read NAMET text, also from a binary `.names` file, and asked for the
+distance in a 23×5 window titled ` Shift offsets ` with `+0`; Escape imported
+nothing. The distance was added to file offsets and to virtual addresses:
+`10` moved `.00401000` to `.00401010` and `00000200` to `00000210`. HIEW then
+listed the lines it skipped in a 70h window eight columns narrower than the
+screen, centered, one row per line with a blank cell before the text:
+`Syntax on line N: ` or `Collision on line N: ` and the line without its
+leading blanks. A collision was a record at the address of a name or comment
+of the same kind; the existing entry stayed. A binary file gave
+`Syntax on line 1: HiewNames`. The window grew to four rows less than the
+screen; with 30 collisions it showed 16 lines at 80×25 and 26 at 100×35, then
+`...and more (13)...` and `...and more (3)...`. With an odd number of spare
+rows the extra one was above the window. The footer was blank. F8 left the
+window open; Enter, Space, Y and Escape closed it. When records were added, the red box then showed
+`N names are imported`, counting comments, and the list behind it showed the
+new entries only after a key closed the box. The selection stayed on the
+entry selected before. On the PE image a record with a file offset was
+listed as a file offset, `00000210`, beside local addresses such as
+`.00401010`. A missing file showed
+`Couldn't open file` and the typed path in the red box.
+
+Shift+F12 wrote NAMET text sorted by address with CRLF line ends, such as
+` 00000004  alpha`, ` 00000008 *note`. An existing file brought a 30h menu
+31×6 titled ` File already exists... ` from the top left corner with
+`Overwrite` (0Fh, selected) and `Cancel` (31h) centered in 23-cell rows and
+`[x]` (38h). Enter on Overwrite replaced the file; Cancel and Escape kept it.
+A folder that did not exist showed `Couldn't open file`. After an export F8
+still asked to save the names.
+
+At the F8 question, Y opened the F11 prompt with the document's `.names`
+path. Enter stored the names and cleared the list; Escape cleared the list
+without storing. Sorting by name ignored the letter case (`1num`, `_under`,
+`adam`, `Alice`, `Bert`, `bob`, `Zed`), and typed letters and the F9 filter
+matched either case. F6 read the distance as hexadecimal, or decimal with `t`
+after the digits (`10t` moved ten bytes), and moved the selected entry and
+every entry at a higher offset or local address; the others stayed. The
+list behind the count showed the old addresses until the box closed. A file
+shift could move a name before offset 0 (it showed `FFFFFFF4`) or past the
+end of the file, and a local shift could move one into the gap between
+sections or into another section. With 40 entries Page Down moved the first
+shown row one page (17 rows at 80×25), at most to the last full page, and
+selected the last shown row; Page Up moved it one page back, at most to the
+first row, and selected the first shown row. Up on the first shown row
+scrolled by one. HIEW loaded `<document>.names` when it opened a file. Esc
+in the view with imported names asked `Names are changed. Save to file ?`
+in the red box, and N and Escape quit; after Escape had closed an import
+report it asked `Really quit (Y)es or (N)o ?` instead. After F10 or F11
+followed by F8 it quit without a question.
+
 ### Follow-up ownership for edit, search, and navigation
 
 | Scenario | Recorded behavior | Acceptance and ownership |

@@ -2059,6 +2059,27 @@ pub(super) fn dialog_surface_with_bottom_title<'a>(
     .content
 }
 
+/// A dialog with its title in the lower border, as `dialog_surface_layout`,
+/// that also returns the close box.
+pub(super) fn bottom_title_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: Line<'a>,
+    style: Style,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title,
+        style,
+        DialogFrame::BottomTitle,
+    )
+}
+
 pub(super) fn file_prompt_surface(
     frame: &mut Frame<'_>,
     area: Rect,

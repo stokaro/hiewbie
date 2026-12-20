@@ -237,12 +237,18 @@ impl<S: ByteSource> Editor<S> {
         Ok(count)
     }
 
-    /// Move every name and comment `delta` bytes through the file, or `delta`
-    /// through the virtual addresses of the image when `local` is set. Each
-    /// entry keeps its address domain. Stale entries and color marks stay where
-    /// they are. Nothing moves when one entry has no byte to move to. Returns
-    /// how many moved.
-    pub fn shift_annotation_texts(&mut self, delta: i64, local: bool) -> Result<usize, Error> {
+    /// Move the names and comments at or after the entry `from` by `delta`
+    /// bytes through the file, or by `delta` through the virtual addresses of
+    /// the image when `local` is set, as the F6 Shift of the HIEW 8.63 Names
+    /// list does. Each entry keeps its address domain. Stale entries and color
+    /// marks stay where they are. Nothing moves when one entry has no byte to
+    /// move to. Returns how many moved.
+    pub fn shift_annotation_texts(
+        &mut self,
+        delta: i64,
+        local: bool,
+        from: u64,
+    ) -> Result<usize, Error> {
         self.check_annotation_context()?;
         self.refresh_analysis();
         let len = self.document.len();
@@ -250,23 +256,32 @@ impl<S: ByteSource> Editor<S> {
         if local && image.is_none() {
             return Err(Error::Unavailable("No virtual addresses to shift"));
         }
+        let place = |anchor: &AnnotationAnchor| {
+            let range = anchor.resolve(len, image)?;
+            match image.filter(|_| local) {
+                Some(image) => image
+                    .unique_file_to_va(range.offset)
+                    .ok()
+                    .map(|va| va.get()),
+                None => Some(range.offset.get()),
+            }
+        };
+        let start = place(&self.annotations.find(from)?.anchor).ok_or(Error::Unavailable(
+            "Stale annotation or inactive address domain",
+        ))?;
         let mut moves = Vec::new();
         for entry in self.annotations.entries() {
             if entry.value.text().is_none() {
                 continue;
             }
-            let Some(range) = entry.anchor.resolve(len, image) else {
+            let Some(position) = place(&entry.anchor).filter(|&position| position >= start) else {
                 continue;
             };
             let target = match image.filter(|_| local) {
-                Some(image) => image
-                    .unique_file_to_va(range.offset)
-                    .ok()
-                    .and_then(|address| address.get().checked_add_signed(delta))
+                Some(image) => position
+                    .checked_add_signed(delta)
                     .and_then(|address| image.unique_va_to_file(VirtualAddress::new(address)).ok()),
-                None => range
-                    .offset
-                    .get()
+                None => position
                     .checked_add_signed(delta)
                     .filter(|&offset| offset < len)
                     .map(FileOffset::new),
@@ -381,13 +396,13 @@ mod tests {
     #[test]
     fn shifting_names_moves_every_name_and_comment_and_keeps_the_colors() {
         let mut editor = names_and_a_color();
-        assert_eq!(editor.shift_annotation_texts(1, false).unwrap(), 3);
+        assert_eq!(editor.shift_annotation_texts(1, false, 1).unwrap(), 3);
         assert_eq!(
             offsets(&editor),
             [(1, 1, 1), (2, 7, 7), (3, 7, 7), (4, 1, 1)]
         );
         assert_eq!(editor.annotations().entries()[3].anchor.length, 2);
-        assert_eq!(editor.shift_annotation_texts(-1, false).unwrap(), 3);
+        assert_eq!(editor.shift_annotation_texts(-1, false, 1).unwrap(), 3);
         assert_eq!(
             offsets(&editor),
             [(1, 0, 0), (2, 6, 6), (3, 6, 6), (4, 1, 1)]
@@ -395,12 +410,24 @@ mod tests {
         // A name that would leave the file keeps all of them in place.
         let before = editor.annotations().clone();
         for delta in [2, -1, i64::MAX, i64::MIN] {
-            assert!(editor.shift_annotation_texts(delta, false).is_err());
+            assert!(editor.shift_annotation_texts(delta, false, 1).is_err());
             assert_eq!(editor.annotations(), &before);
         }
         // A raw file has no virtual addresses to shift.
-        assert!(editor.shift_annotation_texts(1, true).is_err());
+        assert!(editor.shift_annotation_texts(1, true, 1).is_err());
         assert_eq!(editor.annotations(), &before);
+        // Only the entries at or after the selected one move.
+        assert_eq!(editor.shift_annotation_texts(1, false, 2).unwrap(), 2);
+        assert_eq!(
+            offsets(&editor),
+            [(1, 0, 0), (2, 7, 7), (3, 7, 7), (4, 1, 1)]
+        );
+        // The color mark is a position too.
+        assert_eq!(editor.shift_annotation_texts(-1, false, 4).unwrap(), 2);
+        assert_eq!(
+            offsets(&editor),
+            [(1, 0, 0), (2, 6, 6), (3, 6, 6), (4, 1, 1)]
+        );
     }
 
     #[test]
@@ -409,13 +436,13 @@ mod tests {
         let mut stale = editor.annotations().clone();
         stale.mark_stale();
         editor.replace_annotations(stale.clone()).unwrap();
-        assert_eq!(editor.shift_annotation_texts(1, false).unwrap(), 0);
+        assert!(editor.shift_annotation_texts(1, false, 1).is_err());
         assert_eq!(editor.annotations(), &stale);
 
         let mut editor = names_and_a_color();
         editor.dispatch(Command::BeginEdit).unwrap();
         let before = editor.annotations().clone();
-        assert!(editor.shift_annotation_texts(1, false).is_err());
+        assert!(editor.shift_annotation_texts(1, false, 1).is_err());
         assert!(editor.clear_annotation_texts().is_err());
         assert_eq!(editor.annotations(), &before);
         editor.dispatch(Command::DiscardEdit).unwrap();

@@ -347,7 +347,7 @@ fn names_typed_letters_select_the_first_match_under_the_list_as_in_hiew() {
 }
 
 #[test]
-fn names_f6_shifts_every_name_and_comment_and_reports_the_count() {
+fn names_f6_shifts_the_names_from_the_selected_one_and_reports_the_count() {
     let (mut app, source) = named(6);
     put(&mut app, 0x10, TextAnnotation::Name, "far");
     color_block(&mut app);
@@ -370,18 +370,21 @@ fn names_f6_shifts_every_name_and_comment_and_reports_the_count() {
     key(&mut app, KeyCode::Esc);
     assert_eq!(app.editor.annotations(), &before);
 
-    // The first digit replaces `+0`; the distance is hexadecimal.
+    // The first digit replaces `+0`; the distance is hexadecimal. HIEW 8.63
+    // moves the entries at and after the selected one, `beta` at 6.
     key(&mut app, KeyCode::F(6));
     type_text(&mut app, "a");
     key(&mut app, KeyCode::Enter);
     let frame = screen_cells(&mut app, 80, 25);
     assert_eq!(
         text(&frame, 12, 19, 61),
-        "         5 names has been shifted         "
+        "         2 names has been shifted         "
     );
     assert_eq!(colors(&frame, 16, 12), (Color::LightYellow, Color::Red));
     assert_eq!(text(&frame, 11, 18, 19), "╔");
     assert!(blank_bar(&frame, 80, 25));
+    // HIEW 8.63 redraws the list only when the message closes.
+    assert_eq!(text(&frame, 4, 8, 23), " 00000006  beta");
     let anchors: Vec<_> = app
         .editor
         .annotations()
@@ -391,7 +394,7 @@ fn names_f6_shifts_every_name_and_comment_and_reports_the_count() {
         .collect();
     assert_eq!(
         anchors,
-        [(10, 1), (12, 1), (14, 1), (16, 1), (0x1a, 1), (0x20, 4)]
+        [(0, 1), (2, 1), (4, 1), (0x10, 1), (0x1a, 1), (0x20, 4)]
     );
     assert!(app.annotation_visit.dirty);
     // Any key closes the message and does nothing else.
@@ -403,14 +406,15 @@ fn names_f6_shifts_every_name_and_comment_and_reports_the_count() {
             ..
         }))
     ));
-    assert_eq!(rows(&mut app)[1], " 00000010  beta");
+    assert_eq!(rows(&mut app)[0], " 00000010  beta");
 
     // A distance outside the file or a bad number moves nothing.
     let before = app.editor.annotations().clone();
     for (distance, message) in [
-        ("-B", "A name would move outside the file"),
-        ("1F0", "A name would move outside the file"),
+        ("-11", "A name would move outside the file"),
+        ("1E6", "A name would move outside the file"),
         ("+x", "Invalid number"),
+        ("1At", "Invalid number"),
     ] {
         key(&mut app, KeyCode::F(6));
         type_text(&mut app, distance);
@@ -419,17 +423,19 @@ fn names_f6_shifts_every_name_and_comment_and_reports_the_count() {
         assert_eq!(app.editor.annotations(), &before);
         key(&mut app, KeyCode::Esc);
     }
+    // A `t` after the digits makes the distance decimal.
     key(&mut app, KeyCode::F(6));
-    type_text(&mut app, "-A");
+    type_text(&mut app, "-10t");
     key(&mut app, KeyCode::Enter);
-    assert!(screen(&mut app, 80, 25).contains("5 names has been shifted"));
+    assert!(screen(&mut app, 80, 25).contains("2 names has been shifted"));
+    assert_eq!(app.editor.annotations().entries()[3].anchor.offset, 6);
     assert_eq!(app.editor.annotations().entries()[0].anchor.offset, 0);
     assert_unchanged(&mut app, &source);
 }
 
 #[test]
 fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
-    let (mut app, source) = named(6);
+    let (mut app, _) = named(6);
     color_block(&mut app);
     key(&mut app, KeyCode::F(12));
     key(&mut app, KeyCode::F(8));
@@ -441,14 +447,16 @@ fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
     assert_eq!(text(&frame, 13, 31, 48), " (Y)es or (N)o ? ");
     assert_eq!(colors(&frame, 16, 12), (Color::LightYellow, Color::Red));
     assert!(blank_bar(&frame, 80, 25));
-    // Other keys leave the question; Y saves in the main loop first.
+    // Other keys leave the question; Y offers F11 Store first.
     key(&mut app, KeyCode::Char('q'));
     assert_eq!(screen_cells(&mut app, 80, 25), frame);
-    assert!(matches!(
-        key(&mut app, KeyCode::Char('y')),
-        UiAction::SaveAndClearNames
-    ));
+    key(&mut app, KeyCode::Char('y'));
+    let field = text(&screen_cells(&mut app, 80, 25), 12, 9, 71);
+    assert!(field.ends_with("fixture.names░"), "{field}");
     assert_eq!(app.editor.annotations().entries().len(), 5);
+    // Escape at that prompt still clears the names.
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(rows(&mut app), [" 00000020  Green  length 4"]);
     // HIEW 8.63 clears the names after Escape as after No.
     for answer in [KeyCode::Esc, KeyCode::Char('n')] {
         let (mut app, _) = named(6);
@@ -460,7 +468,11 @@ fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
         assert!(app.annotation_visit.dirty);
     }
     // Saved names go at once, and the color mark stays.
+    let (mut app, source) = named(6);
+    color_block(&mut app);
+    app.names_stored();
     app.annotation_visit.dirty = false;
+    key(&mut app, KeyCode::F(12));
     key(&mut app, KeyCode::F(8));
     assert!(
         app.editor
@@ -472,33 +484,6 @@ fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
     assert_eq!(rows(&mut app), [" 00000020  Green  length 4"]);
     assert!(app.annotation_visit.dirty);
     assert_unchanged(&mut app, &source);
-}
-
-#[test]
-fn names_f10_to_f12_open_the_names_files_of_the_document() {
-    for (slot, modifiers, title, path) in [
-        (10, KeyModifiers::NONE, "Import HIEW names", "fixture.names"),
-        (11, KeyModifiers::NONE, "Export HIEW names", "fixture.names"),
-        (12, KeyModifiers::NONE, "Import HIEW names", "fixture.namet"),
-        (
-            12,
-            KeyModifiers::SHIFT,
-            "Export HIEW names",
-            "fixture.namet",
-        ),
-    ] {
-        let (mut app, source) = named(6);
-        key(&mut app, KeyCode::F(12));
-        app.key(KeyEvent::new(KeyCode::F(slot), modifiers));
-        let shown = screen(&mut app, 80, 25);
-        assert!(shown.contains(title) && shown.contains(path), "{shown}");
-        // A typed path replaces the offered one.
-        type_text(&mut app, "x");
-        assert!(!screen(&mut app, 80, 25).contains(path));
-        key(&mut app, KeyCode::Esc);
-        assert_eq!(rows(&mut app).len(), 4);
-        assert_unchanged(&mut app, &source);
-    }
 }
 
 #[test]
@@ -524,21 +509,24 @@ fn names_of_an_image_show_local_addresses_and_sort_and_shift_them() {
     key(&mut app, KeyCode::F(4));
     key(&mut app, KeyCode::F(3));
     assert_eq!(rows(&mut app)[0], ".00000001`40001000  start");
+    // The selection stays on `cmt`, the entry at the cursor: F6 moves it
+    // and the entries at higher local addresses.
     key(&mut app, KeyCode::F(6));
     assert!(screen(&mut app, 80, 25).contains("═ Shift locals ═"));
     type_text(&mut app, "8");
     key(&mut app, KeyCode::Enter);
-    assert!(screen(&mut app, 80, 25).contains("3 names has been shifted"));
+    assert!(screen(&mut app, 80, 25).contains("2 names has been shifted"));
     key(&mut app, KeyCode::Esc);
     assert_eq!(
         rows(&mut app),
         [
-            ".00000001`40001008  start",
+            ".00000001`40001000  start",
             ".00000001`40001009 ;cmt",
             ".00000001`4000100C  after",
         ]
     );
-    assert_eq!(app.editor.annotations().entries()[1].anchor.offset, 0x208);
+    assert_eq!(app.editor.annotations().entries()[1].anchor.offset, 0x200);
+    assert_eq!(app.editor.annotations().entries()[2].anchor.offset, 0x209);
     assert_unchanged(&mut app, &source);
 }
 
@@ -592,4 +580,90 @@ fn names_ctrl_layer_keeps_bookmarks_reconciliation_and_reattach() {
     let frame = screen_cells(&mut app, 80, 25);
     assert_eq!(colors(&frame, 8, 4), (Color::Gray, Color::Cyan));
     assert_unchanged(&mut app, &source);
+}
+
+#[test]
+fn names_sort_ignores_the_letter_case_as_in_hiew() {
+    let source = vec![b'a'; 0x20];
+    let mut app = ui(&source);
+    for (offset, name) in ["Zed", "adam", "Bert", "_under", "1num", "Alice", "bob"]
+        .into_iter()
+        .enumerate()
+    {
+        put(&mut app, offset as u64, TextAnnotation::Name, name);
+    }
+    key(&mut app, KeyCode::F(12));
+    let names: Vec<String> = rows(&mut app)
+        .iter()
+        .map(|row| row[11..].to_owned())
+        .collect();
+    assert_eq!(
+        names,
+        ["1num", "_under", "adam", "Alice", "Bert", "bob", "Zed"]
+    );
+}
+
+#[test]
+fn names_page_keys_turn_whole_pages_as_in_hiew() {
+    let source = vec![b'a'; 0x400];
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let mut app = ui(&source);
+        for index in 0..40u64 {
+            put(
+                &mut app,
+                0x10 * index,
+                TextAnnotation::Name,
+                &format!("n{index:02}"),
+            );
+        }
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        key(&mut app, KeyCode::F(12));
+        let page = height - 8;
+        // The first shown entry and the selected one.
+        let view = |app: &mut Ui<MemorySource>| {
+            let frame = screen_cells(app, width, height);
+            let first = text(&frame, 4, 19, 22);
+            let selected = (4..4 + page)
+                .find(|&y| colors(&frame, 8, y) == (Color::White, Color::Black))
+                .map(|y| text(&frame, y, 19, 22))
+                .unwrap();
+            (first, selected)
+        };
+        let name = |index: u16| format!("n{index:02}");
+        let (last, max_top) = (39, 40 - page);
+        assert_eq!(view(&mut app), (name(0), name(0)));
+        // Page Down turns a page, at most to the last full page, and selects
+        // the last shown entry.
+        let top = page.min(max_top);
+        key(&mut app, KeyCode::PageDown);
+        assert_eq!(
+            view(&mut app),
+            (name(top), name((top + page - 1).min(last)))
+        );
+        key(&mut app, KeyCode::PageDown);
+        assert_eq!(view(&mut app), (name(max_top), name(last)));
+        // Page Up turns back and selects the first shown entry.
+        let top = max_top.saturating_sub(page);
+        key(&mut app, KeyCode::PageUp);
+        assert_eq!(view(&mut app), (name(top), name(top)));
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::PageUp);
+        let top = top.saturating_sub(page);
+        assert_eq!(view(&mut app), (name(top), name(top)));
+        // Up above the first shown entry scrolls by one.
+        key(&mut app, KeyCode::End);
+        assert_eq!(view(&mut app), (name(max_top), name(last)));
+        key(&mut app, KeyCode::Up);
+        assert_eq!(view(&mut app), (name(max_top), name(last - 1)));
+        key(&mut app, KeyCode::PageUp);
+        let top = max_top.saturating_sub(page);
+        assert_eq!(view(&mut app), (name(top), name(top)));
+        if top > 0 {
+            key(&mut app, KeyCode::Up);
+            assert_eq!(view(&mut app), (name(top - 1), name(top - 1)));
+        }
+        key(&mut app, KeyCode::Home);
+        assert_eq!(view(&mut app), (name(0), name(0)));
+    }
 }

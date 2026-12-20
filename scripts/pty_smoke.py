@@ -3055,61 +3055,71 @@ def names_transfer(binary: Path, directory: Path) -> None:
                 session.fail(f"missing {marker!r} in the rendered names workflow")
             session.read_available(0.025)
 
+    def import_text(session: PtySession, path: bytes, label: str) -> None:
+        session.send(f12 + path + b"\r", label)
+        expect_frame(session, " Shift offsets ")
+        session.send(b"\r", "Import at distance +0")
+
     with PtySession(binary, source, "HIEW Names transfer", read_only=True) as session:
         session.send(f12, "Open Names")
+        session.send(F10, "Open the Load prompt")
+        expect_frame(session, "fixture.names░")
+        # The folder list starts on the document, as in HIEW 8.63.
+        session.send(F9, "List the folder of the offered path", expect_output=b"UP---DIR")
+        session.send(b"\r", "Put the selected file into the field")
+        expect_frame(session, "fixture.exe░")
+        session.send(ESC, "Close the Load prompt")
         session.send(F1, "Open contextual Names Help", expect_output=b"[Names]")
         # Help lists F12 Import after F2 to F11.
-        session.send(DOWN * 9 + b" ", "Open the NAMET path prompt through Help",
-                     expect_output=b"Import HIEW names")
-        session.send(bracketed_paste(b"source.namet"), "Paste the input path without reviewing it")
-        session.send(F1, "Open Help over the NAMET path", expect_output=b"[Names path]")
+        session.send(DOWN * 9 + b" ", "Open the NAMET path prompt through Help")
+        expect_frame(session, "fixture.namet")
+        expect_frame(session, "9Files")
+        session.send(bracketed_paste(b"source.namet"), "Paste the input path over the offered one")
         session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot submit the path",
                      require_output=False)
-        expect_frame(session, "[Names path]")
-        session.send(ESC, "Close Help and retain the path")
-        session.send(b"\r", "Review names and comments at file and virtual addresses")
-        expect_frame(session, "4 records")
-        expect_frame(session, "VA 0000000140001000")
-        expect_frame(session, "Café and Greek Θ")
-        session.send(ESC, "Cancel without applying annotations")
+        expect_frame(session, "source.namet░")
+        session.send(b"\r", "Read the NAMET input")
+        expect_frame(session, " Shift offsets ")
+        session.send(ESC, "Cancel at the distance without importing")
         expect_frame(session, "╔═+;══════")
         if sidecar.exists():
-            session.fail("canceling a preview wrote a sidecar")
-        session.send(f12 + b"utf8.namet\r", "Reject a UTF-8 byte order mark")
-        expect_frame(session, "Convert UTF-8 NAMET to CP437")
-        session.send(ESC, "Return from the unsupported encoding")
-        session.send(f12 + b"broken.namet\r", "Reject conflicting entries")
-        expect_frame(session, "Conflicting records")
-        session.send(ESC, "Return from the rejected import")
-        session.send(f12 + b"source.namet\r", "Return to the same valid preview")
-        expect_frame(session, "4 records")
-        session.send(F1, "Open Help over the reviewed Names", expect_output=b"[Names review]")
-        session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot apply the preview",
-                     require_output=False)
-        expect_frame(session, "[Names review]")
-        session.send(b" ", "Merge through the same review action")
+            session.fail("canceling an import wrote a sidecar")
+        # HIEW 8.63 reports the lines it skips and imports the others.
+        import_text(session, b"utf8.namet", "Read a NAMET file with a byte order mark")
+        expect_frame(session, "Syntax on line 1:")
+        session.send(b" ", "Close the report")
+        import_text(session, b"source.namet", "Import names and comments at both addresses")
+        expect_frame(session, "4 names are imported")
+        session.send(b" ", "Close the count")
         expect_frame(session, "Café and Greek Θ")
         expect_frame(session, "virtual_point")
+        import_text(session, b"broken.namet", "Skip records at the addresses of existing names")
+        expect_frame(session, "Collision on line 2: 0204 ambiguous")
+        session.send(b" ", "Close the report")
         session.send(shift_f12 + b"export.namet\r", "Write a new NAMET file", commit_path=target)
         if not target.is_file() or target.read_bytes() != namet:
             session.fail("the exported text did not match the independent NAMET fixture")
-        session.send(shift_f12 + b"export.names\r", "Write binary Names", commit_path=binary_names)
+        session.send(shift_f12 + b"export.namet\r", "Ask before replacing the NAMET file")
+        expect_frame(session, " File already exists... ")
+        session.send(ESC, "Keep the existing NAMET file")
+        session.send(F11 + b"export.names\r", "Store binary Names", commit_path=binary_names)
         binary_bytes = binary_names.read_bytes()
         if binary_bytes != (reference / "reverse-pe.names").read_bytes():
             session.fail("the binary output differs from the file verified in Windows HIEW 8.63")
         damaged = bytearray(binary_bytes)
         damaged[28] ^= 1
         malformed_binary.write_bytes(damaged)
-        session.send(f12 + b"malformed.names\r", "Reject a changed binary Names checksum")
-        expect_frame(session, "HIEW binary Names checksum does not match")
+        session.send(F10 + b"malformed.names\r", "Reject a changed binary Names checksum")
+        expect_frame(session, "Invalid data")
         session.send(ESC, "Return to the existing annotations")
-        session.send(f12 + b"export.names\r", "Review binary names and comments")
-        expect_frame(session, "4 records")
-        expect_frame(session, "VA 0000000140001000")
+        # Stored names clear without a question.
+        session.send(F8, "Clear the stored names")
+        expect_frame(session, "╔═+;══════")
+        session.send(F10 + b"export.names\r", "Load the stored names and comments")
         expect_frame(session, "Café and Greek Θ")
-        session.send(ESC, "Cancel the binary round-trip preview")
+        expect_frame(session, "virtual_point")
         if sidecar.exists():
-            session.fail("a rejected or canceled binary Names import wrote a sidecar")
+            session.fail("a Names file key wrote a sidecar")
         session.send(ESC, "Close Names")
         save_state(session, "Save the normal revision-bound sidecar", commit_path=sidecar,
                    expect_output=b"Annotation sidecar saved")
@@ -3127,10 +3137,10 @@ def names_transfer(binary: Path, directory: Path) -> None:
         if map_path.exists():
             session.fail("a rejected MAP export created a file")
         session.send(ESC, "Return to Names")
-        session.send(f12 + b"public.namet\r", "Review the public names fixture")
-        expect_frame(session, "2 records")
-        session.send(F1, "Open Help over the public-names review", expect_output=b"[Names review]")
-        session.send(DOWN + b" ", "Replace the current visit's names and comments through Help")
+        session.send(F8, "Clear the names restored from the sidecar")
+        import_text(session, b"public.namet", "Import the public names fixture")
+        expect_frame(session, "2 names are imported")
+        session.send(b" ", "Close the count")
         session.send(shift_f12 + b"public.map\r", "Write a new public-symbol MAP", commit_path=map_path)
         expected_map = (
             b" hiewbie annotations\r\n\r\n Preferred load address is 0000000140000000\r\n\r\n"
@@ -3143,7 +3153,16 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.send(f12 + b"public.map\r", "Review the exported MAP at the same backing bytes")
         expect_frame(session, "file 200 ")
         expect_frame(session, "file 204 ")
-        session.send(ESC, "Cancel the round-trip preview")
+        session.send(F1, "Open Help over the map review", expect_output=b"[Names review]")
+        session.send(bracketed_paste(b" \r" + F9), "Pasted keys cannot apply the review",
+                     require_output=False)
+        expect_frame(session, "[Names review]")
+        session.send(b" ", "Merge through the review Help")
+        expect_frame(session, "raw_point")
+        session.send(f12 + b"public.map\r", "Review the MAP again")
+        expect_frame(session, "file 204 ")
+        session.send(F3, "Replace the names and comments with the MAP")
+        expect_frame(session, "raw_point")
         session.send(ESC, "Close Names")
         session.send(ESC, "Review the unsaved annotations before exit")
         expect_frame(session, "Unsaved annotations")
@@ -11441,7 +11460,7 @@ def main() -> int:
                 return 0
             if options.only_name_transfer:
                 names_transfer(binary, root / "name-transfer")
-                print("PASS: binary Names checksum and preview, exact NAMET and COFF export, cancel, conflicts, and sidecar reopen")
+                print("PASS: Names path prompts, F10 and F11 binary Names, F12 import report, exact NAMET and COFF export, and sidecar reopen")
                 return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")

@@ -246,6 +246,7 @@ pub(super) fn parse(text: &str) -> Result<ImportedNames, TransferError> {
         map_image: Some(MapImage::DeDe(Layout { start, size, entry })),
         omitted_map_rows: omitted,
         skipped_map_names,
+        ..ImportedNames::default()
     })
 }
 

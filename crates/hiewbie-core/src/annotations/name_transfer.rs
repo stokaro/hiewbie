@@ -172,12 +172,35 @@ struct Record {
 }
 
 /// Parsed records with source line numbers and distinct address domains.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct ImportedNames {
     entries: Vec<Record>,
     map_image: Option<MapImage>,
     pub omitted_map_rows: usize,
     skipped_map_names: Vec<SkippedMapName>,
+    /// The text of each NAMET line that holds a record, as HIEW 8.63 quotes
+    /// it when the record collides with an entry.
+    sources: BTreeMap<usize, String>,
+    /// The lines [`parse_namet_report`] did not take.
+    rejected: Vec<ImportProblem>,
+}
+
+/// Why the HIEW 8.63 NAMET import skipped a line.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImportProblemKind {
+    /// The line is not a record.
+    Syntax,
+    /// An entry of the same kind already has the address.
+    Collision,
+}
+
+/// A line of an import report.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ImportProblem {
+    pub line: usize,
+    pub kind: ImportProblemKind,
+    /// The line without its leading blanks, as HIEW 8.63 quotes it.
+    pub text: String,
 }
 
 impl ImportedNames {
@@ -194,7 +217,36 @@ impl ImportedNames {
             map_image,
             omitted_map_rows,
             skipped_map_names: Vec::new(),
+            sources: BTreeMap::new(),
+            rejected: Vec::new(),
         })
+    }
+
+    /// Moves every file offset and virtual address by `delta`, as the Shift
+    /// offsets prompt of a HIEW 8.63 NAMET import does. Linker map records
+    /// keep their coordinates and refuse a nonzero distance.
+    pub fn shift(&mut self, delta: i64) -> Result<(), TransferError> {
+        if delta == 0 {
+            return Ok(());
+        }
+        for record in &mut self.entries {
+            let moved = |number: u64| {
+                number
+                    .checked_add_signed(delta)
+                    .ok_or(failure(record.line, "The shifted address is out of range"))
+            };
+            record.address = match record.address {
+                Address::File(number) => Address::File(moved(number)?),
+                Address::Virtual(number) => Address::Virtual(moved(number)?),
+                Address::Rva(_) | Address::Coff { .. } => {
+                    return Err(failure(
+                        record.line,
+                        "Linker map addresses cannot be shifted",
+                    ));
+                }
+            };
+        }
+        Ok(())
     }
 }
 
@@ -240,11 +292,21 @@ fn check_line(line: &[u8], line_number: usize) -> Result<(), TransferError> {
     Ok(())
 }
 
+const CONFLICT: &str = "Conflicting records occupy the same address and kind";
+
+/// Parse NAMET text as the HIEW 8.63 F12 Import of Names reads it: a line
+/// that is not a record, or that repeats the address and kind of an earlier
+/// line with other text, is reported and the other lines still count. Only
+/// the size limits reject the whole input.
+pub fn parse_namet_report(input: &[u8]) -> Result<ImportedNames, TransferError> {
+    parse_namet(input, true)
+}
+
 pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, TransferError> {
     match format {
-        NameFormat::Namet => parse_namet_or_coff(input, false),
+        NameFormat::Namet => parse_namet(input, false),
         NameFormat::BinaryNames => binary_names::parse(input),
-        NameFormat::CoffMap => parse_namet_or_coff(input, true),
+        NameFormat::CoffMap => parse_coff(input),
         NameFormat::GnuMap => linker_maps::parse_gnu(linker_maps::ascii_text(input)?),
         NameFormat::LldMap => linker_maps::parse_lld(linker_maps::ascii_text(input)?),
         NameFormat::BorlandMap => borland_map::parse(linker_maps::ascii_text(input)?),
@@ -252,48 +314,22 @@ pub fn parse(input: &[u8], format: NameFormat) -> Result<ImportedNames, Transfer
     }
 }
 
-fn parse_namet_or_coff(input: &[u8], coff: bool) -> Result<ImportedNames, TransferError> {
+fn parse_coff(input: &[u8]) -> Result<ImportedNames, TransferError> {
     check_input_size(input)?;
-    if coff && !input.is_ascii() {
+    if !input.is_ascii() {
         return Err(failure(0, "Select a plain ASCII PE COFF /MAP file"));
-    }
-    if !coff && input.starts_with(b"\xEF\xBB\xBF") {
-        return Err(failure(1, "Convert UTF-8 NAMET to CP437 before importing"));
     }
     let mut records = Records::new();
     let mut map = MapHeader::default();
-    for (index, line) in input.split_inclusive(|&byte| byte == b'\n').enumerate() {
-        let line_number = index + 1;
-        let line = line
-            .strip_suffix(b"\n")
-            .map_or(line, |line| line.strip_suffix(b"\r").unwrap_or(line));
+    for (line_number, line) in text_lines(input) {
         check_line(line, line_number)?;
-        let line = if line.is_ascii() {
-            Cow::Borrowed(std::str::from_utf8(line).expect("ASCII record"))
-        } else {
-            Cow::Owned(line.iter().copied().map(cp437).collect::<String>())
-        };
+        let line = std::str::from_utf8(line).expect("ASCII record");
         let line = line.trim_start_matches([' ', '\t']);
-        if line.is_empty() {
-            continue;
-        }
-        if coff {
+        if !line.is_empty() {
             map.parse(&mut records, line_number, line)?;
-        } else {
-            let (address, value) = line
-                .split_once([' ', '\t'])
-                .ok_or_else(|| failure(line_number, "Expected an address and text"))?;
-            let address = Address::from_namet(address)
-                .ok_or_else(|| failure(line_number, "Invalid HIEW hexadecimal address"))?;
-            let value = value.trim_start_matches([' ', '\t']);
-            let (comment, value) = value
-                .strip_prefix('*')
-                .map_or((false, value), |comment| (true, comment));
-            add_record(&mut records, line_number, address, value, comment, None)?;
         }
     }
-
-    if coff && (!map.saw_publics || map.preferred_base.is_none()) {
+    if !map.saw_publics || map.preferred_base.is_none() {
         return Err(failure(
             0,
             "Expected a PE COFF /MAP with a preferred base and public symbols table",
@@ -304,6 +340,111 @@ fn parse_namet_or_coff(input: &[u8], coff: bool) -> Result<ImportedNames, Transf
         map.preferred_base.map(MapImage::Coff),
         map.omitted_rows,
     )
+}
+
+/// The lines of a text file, numbered from one, without their line ends.
+fn text_lines(input: &[u8]) -> impl Iterator<Item = (usize, &[u8])> {
+    input
+        .split_inclusive(|&byte| byte == b'\n')
+        .enumerate()
+        .map(|(index, line)| {
+            let line = line
+                .strip_suffix(b"\n")
+                .map_or(line, |line| line.strip_suffix(b"\r").unwrap_or(line));
+            (index + 1, line)
+        })
+}
+
+/// A NAMET line as HIEW 8.63 quotes it in its import report: without the
+/// leading blanks and up to the first control character.
+fn quoted_line(line: &[u8]) -> String {
+    let end = line
+        .iter()
+        .position(|&byte| byte.is_ascii_control() && byte != b'\t')
+        .unwrap_or(line.len());
+    let text: String = line[..end].iter().copied().map(cp437).collect();
+    let text = text.trim_start_matches([' ', '\t']);
+    text.chars().take(MAX_QUOTED_CHARS).collect()
+}
+
+/// The longest source line an import report keeps. The report window is
+/// narrower than this on every supported screen.
+const MAX_QUOTED_CHARS: usize = 256;
+
+fn parse_namet(input: &[u8], lenient: bool) -> Result<ImportedNames, TransferError> {
+    check_input_size(input)?;
+    if !lenient && input.starts_with(b"\xEF\xBB\xBF") {
+        return Err(failure(1, "Convert UTF-8 NAMET to CP437 before importing"));
+    }
+    let mut records = Records::new();
+    let mut sources = BTreeMap::new();
+    let mut rejected = Vec::new();
+    for (line_number, bytes) in text_lines(input) {
+        let record = namet_record(bytes, line_number).and_then(|record| {
+            let Some((address, comment, value)) = record else {
+                return Ok(false);
+            };
+            add_record(&mut records, line_number, address, &value, comment, None)?;
+            Ok(true)
+        });
+        match record {
+            Ok(true) => {
+                sources.insert(line_number, quoted_line(bytes));
+            }
+            Ok(false) => {}
+            Err(error) if lenient && error.message != TOO_MANY => {
+                let kind = if error.message == CONFLICT {
+                    ImportProblemKind::Collision
+                } else {
+                    ImportProblemKind::Syntax
+                };
+                rejected.push(ImportProblem {
+                    line: line_number,
+                    kind,
+                    text: quoted_line(bytes),
+                });
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    // HIEW 8.63 reports a file without a record line by line, as a binary
+    // `.names` file shows.
+    if lenient {
+        return Ok(ImportedNames {
+            entries: records.into_values().collect(),
+            sources,
+            rejected,
+            ..ImportedNames::default()
+        });
+    }
+    ImportedNames::from_records(records, None, 0)
+}
+
+/// One NAMET record, or `None` for a blank line.
+fn namet_record(
+    line: &[u8],
+    line_number: usize,
+) -> Result<Option<(Address, bool, String)>, TransferError> {
+    check_line(line, line_number)?;
+    let line = if line.is_ascii() {
+        Cow::Borrowed(std::str::from_utf8(line).expect("ASCII record"))
+    } else {
+        Cow::Owned(line.iter().copied().map(cp437).collect::<String>())
+    };
+    let line = line.trim_start_matches([' ', '\t']);
+    if line.is_empty() {
+        return Ok(None);
+    }
+    let (address, value) = line
+        .split_once([' ', '\t'])
+        .ok_or_else(|| failure(line_number, "Expected an address and text"))?;
+    let address = Address::from_namet(address)
+        .ok_or_else(|| failure(line_number, "Invalid HIEW hexadecimal address"))?;
+    let value = value.trim_start_matches([' ', '\t']);
+    let (comment, value) = value
+        .strip_prefix('*')
+        .map_or((false, value), |comment| (true, comment));
+    Ok(Some((address, comment, value.to_owned())))
 }
 
 fn add_record(
@@ -327,10 +468,7 @@ fn add_record(
     };
     if let Some(previous) = records.get(&(address, comment)) {
         if previous.value != value || previous.section != section {
-            return Err(failure(
-                line,
-                "Conflicting records occupy the same address and kind",
-            ));
+            return Err(failure(line, CONFLICT));
         }
         return Ok(());
     }
@@ -431,8 +569,13 @@ impl MapHeader {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ImportChoice {
+    /// Imported records replace entries of the same kind at their addresses.
     Merge,
+    /// Imported records replace every name and comment.
     Replace,
+    /// Imported records that collide with an entry are skipped, as in the
+    /// HIEW 8.63 NAMET import. [`NamePreview::collisions`] lists them.
+    Keep,
 }
 
 /// Resolve the whole import against one selected image and one annotation revision.
@@ -442,6 +585,10 @@ pub struct NamePreview {
     before: Annotations,
     slice: Option<usize>,
     records: Vec<(AnnotationAnchor, AnnotationValue)>,
+    /// The source line of each record.
+    lines: Vec<usize>,
+    sources: BTreeMap<usize, String>,
+    rejected: Vec<ImportProblem>,
     pub omitted_map_rows: usize,
     skipped_map_names: Vec<SkippedMapName>,
     alias_anchors: BTreeMap<u64, AnnotationAnchor>,
@@ -485,6 +632,47 @@ impl NamePreview {
         }
     }
 
+    /// The indexes of the records that land on a name or comment of the same
+    /// kind at the same address.
+    fn colliding_records(&self) -> std::collections::BTreeSet<usize> {
+        let existing: std::collections::HashSet<_> = self
+            .before
+            .entries()
+            .iter()
+            .filter(|entry| entry.value.text().is_some())
+            .map(|entry| (entry.anchor, std::mem::discriminant(&entry.value)))
+            .collect();
+        self.records
+            .iter()
+            .enumerate()
+            .filter(|(_, (anchor, value))| {
+                existing.contains(&(*anchor, std::mem::discriminant(value)))
+            })
+            .map(|(record, _)| record)
+            .collect()
+    }
+
+    /// The lines that [`ImportChoice::Keep`] skips, in line order: the lines
+    /// that are not records and the records that collide with an entry.
+    pub fn report(&self) -> Vec<ImportProblem> {
+        let mut report = self.rejected.clone();
+        report.extend(self.colliding_records().into_iter().map(|record| {
+            let line = self.lines[record];
+            ImportProblem {
+                line,
+                kind: ImportProblemKind::Collision,
+                text: self.sources.get(&line).cloned().unwrap_or_default(),
+            }
+        }));
+        report.sort_by_key(|problem| problem.line);
+        report
+    }
+
+    /// How many records [`ImportChoice::Keep`] adds.
+    pub fn kept_count(&self) -> usize {
+        self.records.len() - self.colliding_records().len()
+    }
+
     pub fn replaced_text_count(&self) -> usize {
         self.before
             .entries()
@@ -511,6 +699,7 @@ impl<S: ByteSource> Editor<S> {
         if let Some(requirement) = imported.map_image {
             requirement.validate(image)?;
         }
+        let lines = imported.entries.iter().map(|record| record.line).collect();
         let records = imported
             .entries
             .into_iter()
@@ -546,6 +735,9 @@ impl<S: ByteSource> Editor<S> {
             before: self.annotations().clone(),
             slice: image.and_then(|image| image.selected_slice),
             records,
+            lines,
+            sources: imported.sources,
+            rejected: imported.rejected,
             omitted_map_rows: imported.omitted_map_rows,
             skipped_map_names: imported.skipped_map_names,
             alias_anchors,
@@ -567,7 +759,10 @@ impl<S: ByteSource> Editor<S> {
                 "Names preview changed. Review the import again",
             ));
         }
-        if preview.records.is_empty() && preview.selected_aliases.is_empty() {
+        if preview.records.is_empty()
+            && preview.selected_aliases.is_empty()
+            && choice != ImportChoice::Keep
+        {
             return Err(Error::Unavailable("Choose a map alias before applying"));
         }
         let mut next = preview.before.clone();
@@ -575,6 +770,15 @@ impl<S: ByteSource> Editor<S> {
             next.clear_texts();
         }
         let mut records = preview.records.clone();
+        if choice == ImportChoice::Keep {
+            let collisions = preview.colliding_records();
+            records = records
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| !collisions.contains(index))
+                .map(|(_, record)| record)
+                .collect();
+        }
         for (&(address, comment), index) in &preview.selected_aliases {
             let anchor = preview
                 .alias_anchors
@@ -826,6 +1030,114 @@ mod tests {
 
     fn editor() -> Editor<MemorySource> {
         Editor::new(Document::new(MemorySource::new(pe64())), false)
+    }
+
+    /// HIEW 8.63's F12 Import: a bad line or a line that lands on an entry
+    /// of the same kind is reported, and the other lines still count.
+    #[test]
+    fn namet_report_skips_bad_lines_and_collisions_and_keeps_the_entries() {
+        let mut editor = editor();
+        let existing = parse(b"00000204 old\n00000208 *note\n", NameFormat::Namet).unwrap();
+        let preview = editor.preview_name_transfer(existing).unwrap();
+        editor
+            .apply_name_transfer(&preview, ImportChoice::Merge)
+            .unwrap();
+        let before = editor.annotations().clone();
+        let input = b" 00000204  new\r\n garbage\r\n\r\n00000208  name\r\n 00000208 *other\r\n\t0000020C  fresh\r\n0000020C  again\r\nHiewNames\0\0\x07\r\n";
+        let imported = parse_namet_report(input).unwrap();
+        let preview = editor.preview_name_transfer(imported).unwrap();
+        let report: Vec<_> = preview
+            .report()
+            .into_iter()
+            .map(|problem| (problem.line, problem.kind, problem.text))
+            .collect();
+        use ImportProblemKind::{Collision, Syntax};
+        assert_eq!(
+            report,
+            [
+                (1, Collision, "00000204  new".to_owned()),
+                (2, Syntax, "garbage".to_owned()),
+                (5, Collision, "00000208 *other".to_owned()),
+                (7, Collision, "0000020C  again".to_owned()),
+                (8, Syntax, "HiewNames".to_owned()),
+            ]
+        );
+        // The name at 208 and `fresh` at 20C are new.
+        assert_eq!(preview.kept_count(), 2);
+        assert!(
+            editor
+                .apply_name_transfer(&preview, ImportChoice::Keep)
+                .unwrap()
+        );
+        let texts: Vec<_> = editor
+            .annotations()
+            .entries()
+            .iter()
+            .map(|entry| (entry.anchor.offset, entry.value.text().unwrap().to_owned()))
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                (0x204, "old".to_owned()),
+                (0x208, "note".to_owned()),
+                (0x208, "name".to_owned()),
+                (0x20C, "fresh".to_owned()),
+            ]
+        );
+        // Nothing to add changes nothing.
+        let again = parse_namet_report(b"00000204 old\n").unwrap();
+        let preview = editor.preview_name_transfer(again).unwrap();
+        assert_eq!(preview.kept_count(), 0);
+        assert_eq!(preview.report().len(), 1);
+        assert!(
+            !editor
+                .apply_name_transfer(&preview, ImportChoice::Keep)
+                .unwrap()
+        );
+        assert_ne!(editor.annotations(), &before);
+        // A file without a record, such as a binary `.names` file, is
+        // reported line by line.
+        let binary = parse_namet_report(b"HiewNames\0\0\0\0\0\x07PBLZ\x01").unwrap();
+        let preview = editor.preview_name_transfer(binary).unwrap();
+        assert_eq!(preview.kept_count(), 0);
+        assert_eq!(
+            preview.report(),
+            [ImportProblem {
+                line: 1,
+                kind: Syntax,
+                text: "HiewNames".to_owned(),
+            }]
+        );
+        assert!(parse(b"HiewNames\0", NameFormat::Namet).is_err());
+        // Only the size limits refuse the whole input.
+        let big = vec![b' '; MAX_NAME_TRANSFER_BYTES + 1];
+        assert!(parse_namet_report(&big).is_err());
+        // The strict parser still refuses the first bad line.
+        assert!(parse(input, NameFormat::Namet).is_err());
+    }
+
+    #[test]
+    fn imported_records_shift_by_a_distance_in_both_domains() {
+        let mut imported =
+            parse_namet_report(b"00000200 file\n.0000000140001000 virtual\n").unwrap();
+        imported.shift(4).unwrap();
+        let mut editor = editor();
+        let preview = editor.preview_name_transfer(imported).unwrap();
+        assert_eq!(
+            preview
+                .rows()
+                .map(|(anchor, value)| (anchor.domain, anchor.address, value.text().unwrap()))
+                .collect::<Vec<_>>(),
+            [
+                (AnnotationDomain::File, 0x204, "file"),
+                (AnnotationDomain::Virtual, 0x1_4000_1004, "virtual"),
+            ]
+        );
+        let mut imported = parse_namet_report(b"00000001 low\n").unwrap();
+        assert!(imported.shift(-2).is_err());
+        let mut imported = parse_namet_report(b"FFFFFFFFFFFFFFFF high\n").unwrap();
+        assert!(imported.shift(1).is_err());
+        assert!(imported.shift(0).is_ok());
     }
 
     #[test]

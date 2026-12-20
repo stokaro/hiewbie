@@ -77,7 +77,6 @@ pub(super) enum HelpTopic {
     NamesFilter,
     NameText,
     MarkColor,
-    NamesTransferPath,
     NamesTransferReview,
     CodePage,
     CommandFilter,
@@ -189,7 +188,6 @@ impl HelpTopic {
             Self::NamesFilter => "[Names filter]",
             Self::NameText => "[Annotation text]",
             Self::MarkColor => "[Color mark]",
-            Self::NamesTransferPath => "[Names path]",
             Self::NamesTransferReview => "[Names review]",
             Self::CommandFilter => "[Command filter]",
             Self::CommandArguments => "[Command arguments]",
@@ -296,7 +294,6 @@ impl HelpTopic {
             Self::NamesFilter => [NAMES_FILTER, FIELD_EDITING, &[]],
             Self::NameText => [NAME_TEXT, FIELD_EDITING, &[]],
             Self::MarkColor => [MARK_COLOR, &[], &[]],
-            Self::NamesTransferPath => [NAMES_TRANSFER_PATH, FIELD_EDITING, &[]],
             Self::NamesTransferReview => [NAMES_TRANSFER_REVIEW, &[], &[]],
             Self::CodePage => [FIELD_KEYS, &[], FIELD_EDITING],
             Self::CommandFilter => [COMMAND_FILTER_KEYS, COMMAND_FIELD_EDITING, &[]],
@@ -1576,11 +1573,6 @@ const MARK_COLOR: &[Entry] = &[
     ),
     key("", "1E 30 1A 1D also open in old hiewbie"),
     key("Escape", "Close the palette and keep the block"),
-];
-
-const NAMES_TRANSFER_PATH: &[Entry] = &[
-    key("Enter", "Review the import or write the export"),
-    key("Escape", "Return to Names"),
 ];
 
 const NAMES_TRANSFER_REVIEW: &[Entry] = &[

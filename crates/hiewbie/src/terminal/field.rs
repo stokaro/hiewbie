@@ -258,6 +258,11 @@ impl TextField {
         Ok(field)
     }
 
+    /// Keeps a prefilled path, so that the next typed character extends it.
+    pub(super) fn keep_prefill(&mut self) {
+        self.replace_prefill = false;
+    }
+
     pub(super) fn number() -> Self {
         Self::new("", TextKind::FileNumber)
     }

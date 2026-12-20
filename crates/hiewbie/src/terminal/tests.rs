@@ -45,6 +45,8 @@ mod macho_header;
 mod macho_inspection;
 #[path = "mz_inspection_tests.rs"]
 mod mz_inspection;
+#[path = "names_file_tests.rs"]
+mod names_file;
 #[path = "names_list_tests.rs"]
 mod names_list;
 #[path = "ne_inspection_tests.rs"]
@@ -10404,6 +10406,8 @@ fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
     assert!(ui.editor.annotations().entries().is_empty());
     key(&mut ui, KeyCode::Esc);
 
+    // HIEW 8.63's path prompt has no Help: the pasted path replaces the
+    // proposed one, and Enter submits it.
     key(&mut ui, KeyCode::F(12));
     key(&mut ui, KeyCode::F(12));
     assert!(ui.clipboard_key(paste, |limit| {
@@ -10411,16 +10415,12 @@ fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
         Ok("source.namet".into())
     }));
     let path_draft = screen(&mut ui, 100, 25);
-    key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 100, 25).contains("[Names path]"));
-    assert!(!ui.clipboard_key(paste, |_| panic!("clipboard read under path Help")));
-    ui.paste("\r\u{1b}[21~");
-    key(&mut ui, KeyCode::Enter);
-    assert_eq!(screen(&mut ui, 100, 25), path_draft);
-    assert_eq!(
-        key(&mut ui, KeyCode::Enter),
-        UiAction::NamesFile(name_transfer::Direction::Import, "source.namet".into())
-    );
+    assert!(path_draft.contains("source.namet░"), "{path_draft}");
+    let UiAction::NamesFile(request) = key(&mut ui, KeyCode::Enter) else {
+        panic!("expected a Names file request");
+    };
+    assert_eq!(request.transfer, name_transfer::Transfer::Import);
+    assert_eq!(request.typed, "source.namet");
     assert_eq!(bytes(&mut ui), fixture);
 }
 
