@@ -2613,6 +2613,56 @@ fn pe_summary_defers_directory_reads_until_f8_and_waits_for_publication() {
 }
 
 #[test]
+fn pe_summary_rechecks_slots_on_return_from_a_stale_list() {
+    let original = pe_directories::summary_tables(64)
+        .into_iter()
+        .find(|(name, _)| *name == "regular")
+        .unwrap()
+        .1;
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Imports));
+    let cursor = ui.editor.cursor();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x360), &[0; 8])
+        .unwrap();
+    ui.editor.refresh_analysis();
+    ui.cooperative_analysis = true;
+    let canceled = std::sync::atomic::AtomicBool::new(false);
+    // Drop a finished result as the native input drain does on cancellation.
+    // The stale list stays visible until a successful retry.
+    for publish in [false, true] {
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(
+            ui.analysis_preparation.take(),
+            Some(AnalysisPreparation::PeSummary)
+        );
+        let prepared = ui.editor.prepare_pe_summary(&canceled).unwrap();
+        assert!(matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Imports));
+        assert!(ui.editor.pe_summary_rows().is_none());
+        if publish {
+            ui.editor.apply_analysis(prepared).unwrap();
+            ui.complete_analysis_preparation(AnalysisPage::Overview);
+        }
+    }
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Overview));
+    assert!(ui.analysis_preparation.is_none());
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert!(ui.editor.document().is_dirty());
+    let mut actual = vec![0; original.len()];
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut actual)
+        .unwrap();
+    let mut expected = original;
+    expected[0x360..0x368].fill(0);
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn pe_summary_grays_import_and_export_without_their_directories() {
     for bits in [32, 64] {
         for (case, image) in pe_directories::summary_tables(bits) {

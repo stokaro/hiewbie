@@ -2274,21 +2274,30 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// Also used when Esc returns from a symbol list whose revision expired.
+    /// Only the worker may read a new revision in an interactive session.
+    pub(super) fn defer_pe_summary(&mut self) -> bool {
+        if !self.editor.executable().is_some_and(pe_header::is_pe)
+            || self.editor.pe_summary_rows().is_some()
+        {
+            return false;
+        }
+        if self.cooperative_analysis {
+            self.analysis_canceled_generation = None;
+            self.analysis_preparation = Some(AnalysisPreparation::PeSummary);
+            return true;
+        }
+        if let Err(error) = self.editor.refresh_pe_summary() {
+            self.notice(error.to_string());
+        }
+        false
+    }
+
     pub(super) fn complete_analysis_preparation(&mut self, page: AnalysisPage) {
         self.editor.refresh_raw_dos_header();
         self.editor.refresh_header_inspection();
-        if page == AnalysisPage::Overview
-            && self.editor.executable().is_some_and(pe_header::is_pe)
-            && self.editor.pe_summary_rows().is_none()
-        {
-            if self.cooperative_analysis {
-                self.analysis_canceled_generation = None;
-                self.analysis_preparation = Some(AnalysisPreparation::PeSummary);
-                return;
-            }
-            if let Err(error) = self.editor.refresh_pe_summary() {
-                self.notice(error.to_string());
-            }
+        if page == AnalysisPage::Overview && self.defer_pe_summary() {
+            return;
         }
         // A universal file with no member to read has only its member table.
         let page = if page == AnalysisPage::Overview
@@ -3882,7 +3891,9 @@ impl<S: ByteSource> Ui<S> {
                             | AnalysisPage::LinearImports
                     ))
             {
-                dialog.show_page(AnalysisPage::Overview, self.editor.executable());
+                if !self.defer_pe_summary() {
+                    dialog.show_page(AnalysisPage::Overview, self.editor.executable());
+                }
                 self.dialog = Some(Dialog::Analysis(dialog));
             } else {
                 self.hint("Dialog canceled");

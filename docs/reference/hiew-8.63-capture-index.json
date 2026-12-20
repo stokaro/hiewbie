@@ -1402,6 +1402,7 @@
         "crates/hiewbie/src/terminal/structure_tests.rs::pe_summary_matches_hiew_rows_and_aligned_overlay_start",
         "crates/hiewbie/src/terminal/structure_tests.rs::pe_summary_grays_import_and_export_without_their_directories",
         "crates/hiewbie/src/terminal/structure_tests.rs::pe_summary_defers_directory_reads_until_f8_and_waits_for_publication",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_summary_rechecks_slots_on_return_from_a_stale_list",
         "crates/hiewbie-core/src/symbol_navigation_tests.rs::pe_summary_keys_follow_pending_slots_undo_and_discard",
         "crates/hiewbie-core/src/symbol_navigation_tests.rs::pe_summary_cancellation_and_stale_results_leave_the_view_alone"
       ]
