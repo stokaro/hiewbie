@@ -160,6 +160,54 @@ fn registration(flags: u32, short_name: &str, load_address: Option<u32>) -> wire
     }
 }
 
+#[test]
+fn f11_02_keeps_the_hem_outcome_in_the_existing_status_row() {
+    let title = "Load debug symbols as HEIW local names";
+    let reason = "the module does not support this kind of file";
+    for (file, message, expected) in [
+        (
+            "PESniffer.hem",
+            format!("PESniffer.hem: {reason}"),
+            format!("PESniffer.hem: {reason}"),
+        ),
+        (
+            "PESniffer.hem",
+            format!("PESniffer.hem: {reason}; the document is unchanged"),
+            "PESniffer.hem does not support this kind of file. No changes.".into(),
+        ),
+        (
+            "DSymLoad.hem",
+            format!("{title}: the document is unchanged"),
+            "DSymLoad.hem: the document is unchanged".into(),
+        ),
+    ] {
+        let (_directory, mut ui) = with_modules(b"data", &[(file, &dll(b"a"))]);
+        select_first_module(&mut ui);
+        let path = ui.hem.files[0].path.clone();
+        let mut module = registration(0, "test", None);
+        module.name = title.into();
+        ui.hem.record_registration(&path, module, None, false);
+        for (columns, rows) in [(80, 25), (100, 35)] {
+            picker(&mut ui).error = None;
+            let before = screen_cells(&mut ui, columns, rows);
+            picker(&mut ui).error = Some(message.clone());
+            let after = screen_cells(&mut ui, columns, rows);
+            let x = (columns - 62) / 2;
+            let y = rows - 6;
+            let status: String = (x..x + 62).map(|i| after[(i, y)].symbol()).collect();
+            assert_eq!(status.trim_end(), expected);
+            for row in 0..rows {
+                for col in 0..columns {
+                    if row != y || !(x..x + 62).contains(&col) {
+                        assert_eq!(before[(col, row)], after[(col, row)], "at {col},{row}");
+                    }
+                }
+            }
+        }
+        assert_unchanged(&mut ui, b"data");
+    }
+}
+
 /// The DEP row before a load reports it: the native helper has not said,
 /// and the portable runtime has no DEP (F11-10).
 fn dep_before_load() -> &'static str {

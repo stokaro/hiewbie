@@ -1530,7 +1530,9 @@ because the list holds more than HEM modules. The regression is
 row (0Fh) and leaves the others 31h, as in HIEW. Hiewbie keeps its one-line
 description of the selection in the bottom three rows of the same frame: a
 divider, the description or the last message, and the HEM loader line. The
-divider says how many entries F5 would show. The regressions are
+divider says how many entries F5 would show. A [long HEM outcome](evidence/extension-discovery.md#f11-comparison)
+uses the filename and shorter wording in that same row when needed. An
+ellipsis marks any remaining cut. The regressions are
 [`f11_01_the_catalog_uses_the_hiew_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
 and [`the_extension_catalog_footer_stays_outside_the_selectable_list`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
