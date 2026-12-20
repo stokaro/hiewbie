@@ -103,7 +103,7 @@ directory the editor attaches no store, and the 1 MiB bound applies as before.
 | Part | Bound |
 | --- | ---: |
 | Memory tier: pending values and restored markers | 1 MiB entries, the existing bound |
-| Index of disk segments, about 64 bytes each | 65,536 segments, 4 MiB |
+| Index of disk segments, about 64 bytes each | 65,536 by default (4 MiB), at most 131,072 (8 MiB) in native settings |
 | One encoded segment | 64 KiB |
 | Decoded segment cache | one segment |
 | Work of one move to disk | the memory tier, a second index, one decoded and one open segment |
@@ -116,7 +116,7 @@ A forward or backward run touches at most the segment at its edge.
 
 ### Bound on disk size
 
-The store may grow to 1 GiB, counting both copies of each segment and
+By default the store may grow to 1 GiB, counting both copies of each segment and
 segments that a later move replaced, so it holds at most about 512 MiB of
 encoded pending bytes.
 Past that, or past 65,536 segments, the overwrite fails before it changes the
@@ -124,6 +124,14 @@ document, with `spilled pending edit bytes exceeds the configured limit of
 1073741824` or `spilled pending edit segments exceeds the configured limit of
 65536`. A failed or partial append is truncated away and leaves the index
 unchanged.
+
+The [native settings](../settings.md#pending-edits-on-disk) for
+[#1077](https://github.com/stokaro/hiewbie/issues/1077) accept 4 MiB through
+2 GiB in `spill.bytes` and 32 through 131,072 in `spill.segments`. The
+minimums leave room for both copies of a dense 1 MiB move with headers.
+Sparse data can need more space. The maximums bound the temporary file
+and index independently. Each regular file gets a fresh store and the
+same configured limits, even when opened through History.
 
 ### Cleanup
 
@@ -202,8 +210,6 @@ The owner treats these as temporary. Each has its own issue.
 - While data is on disk, insertions, deletions, block copy and move, fills and
   imports are refused until a save or discard
   ([#1076](https://github.com/stokaro/hiewbie/issues/1076)).
-- The limits are fixed: 1 MiB in memory, 1 GiB and 65,536 segments on disk
-  ([#1077](https://github.com/stokaro/hiewbie/issues/1077)).
 - Only the Ctrl+F3 run uses the disk tier. Crypt, HEM writes and block fill
   still stop at the 1 MiB bound
   ([#1076](https://github.com/stokaro/hiewbie/issues/1076)).
@@ -241,6 +247,11 @@ The owner treats these as temporary. Each has its own issue.
 
 ## Verification
 
+- [Settings tests](../../crates/hiewbie/src/settings/tests.rs) check both
+  defaults, each range, invalid types, diagnostics and a round trip through
+  `--write-config`. The [file session test](../../crates/hiewbie/src/terminal/file_history/tests.rs)
+  opens two files and returns through History. It checks the budget, bytes,
+  generation and cleanup on each visit.
 - Core, with a store in memory: bulk overwrites past the bound read back
   exactly with at most the bound in memory; random bulk and ordinary
   overwrites, restores, undo and redo match a model; structural edits are

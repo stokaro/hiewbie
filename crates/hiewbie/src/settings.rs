@@ -4,6 +4,7 @@ pub(crate) mod extension_data;
 pub(crate) mod extension_grants;
 pub(crate) mod hem_grants;
 pub(crate) mod names_import;
+mod spill;
 pub(crate) mod state;
 mod storage;
 
@@ -467,6 +468,8 @@ struct Preferences {
     active: String,
     #[serde(default)]
     hem: Hem,
+    #[serde(default)]
+    spill: spill::Spill,
     #[serde(deserialize_with = "read_profiles")]
     profiles: BTreeMap<String, Profile>,
 }
@@ -524,6 +527,7 @@ impl Default for Preferences {
             version: VERSION,
             active: CLASSIC.into(),
             hem: Hem::default(),
+            spill: spill::Spill::default(),
             profiles: BTreeMap::new(),
         }
     }
@@ -582,6 +586,7 @@ fn valid_name(name: &str) -> bool {
 pub(crate) struct Settings {
     pub(crate) profile: Profile,
     pub(crate) hem: ResourcePolicy,
+    pub(crate) spill: hiewbie_core::SpillLimits,
     pub(crate) jump_table: JumpTable,
     pub(crate) aliases: Vec<Alias>,
     pub(crate) state_path: Option<PathBuf>,
@@ -699,6 +704,7 @@ fn resolve(
             active = CLASSIC.into();
         }
     }
+    settings.spill = config.spill.into();
     match config.hem.portable.policy() {
         Ok(policy) => settings.hem = policy,
         Err(error) => settings.warnings.push(format!(

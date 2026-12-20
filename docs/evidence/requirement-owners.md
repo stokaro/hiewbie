@@ -255,10 +255,12 @@ retains ARMv7 as the default. The additional profiles requested in
 The [later HIEW inventory](../post-8.63-inventory.md) belongs to
 [#183](https://github.com/stokaro/hiewbie/issues/183).
 
-The [temporary storage limits](../adr/0017-pending-edit-spill.md#current-limitations)
-still apply to large Ctrl+F3 runs. Undo stops at a move to disk. Structural
-edits remain restricted while data is on disk, and the storage limits
-are fixed. A crash before save loses pending edits. If both copies of a
+At `0f484e99`, Undo stopped at a move to disk and the storage limits were
+fixed. [Per-document limits](../settings.md#pending-edits-on-disk) came
+later in [#1077](https://github.com/stokaro/hiewbie/issues/1077).
+The [remaining restrictions](../adr/0017-pending-edit-spill.md#current-limitations)
+include structural edits while data is on disk. A crash before save
+loses pending edits. If both copies of a
 segment are damaged, the editor cannot save the intact segments separately.
 The ADR links each limitation to its follow-up. This report gives those
 follow-ups no implementation credit.

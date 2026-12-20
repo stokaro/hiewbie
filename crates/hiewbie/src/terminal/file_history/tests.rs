@@ -20,6 +20,74 @@ fn open(path: &Path, read_only: bool) -> Ui<FileSource> {
 }
 
 #[test]
+fn each_file_uses_its_own_spill_store_with_the_session_limits() {
+    use hiewbie_core::{MAX_EDIT_BYTES, SpillLimits};
+    let root = tempfile::tempdir().unwrap();
+    let original = vec![0; MAX_EDIT_BYTES * 3];
+    let first = fixture(root.path(), "first.bin", &original);
+    let second = fixture(root.path(), "second.bin", &original);
+    let mut ui = open(&first, false);
+    let mut files = FileSession::new(
+        &ui,
+        Some(&first),
+        vec![second.clone()],
+        false,
+        FileStartup::default(),
+    );
+    // Scale down both tiers so the third write exceeds the disk budget.
+    let limits = SpillLimits {
+        memory_entries: MAX_EDIT_BYTES,
+        bytes: MAX_EDIT_BYTES * 3,
+        ..SpillLimits::default()
+    };
+    let directory = root.path().join("spill");
+    files
+        .configure_spill(&mut ui, directory.clone(), limits)
+        .unwrap();
+    assert!(!directory.exists());
+    for (index, path) in [&first, &second, &first].into_iter().enumerate() {
+        if index != 0 {
+            let action = if index == 1 {
+                FileNavigation::NextArgument
+            } else {
+                FileNavigation::NextRecent
+            };
+            files.advance(&mut ui, action);
+        }
+        assert_eq!(active_path(&ui), *path);
+        let doc = ui.editor.document_mut();
+        assert_eq!(doc.spill_usage(), (0, 0));
+        let data = vec![u8::try_from(index + 1).unwrap(); MAX_EDIT_BYTES];
+        doc.overwrite_bulk(FileOffset::new(0), &data).unwrap();
+        doc.overwrite_bulk(FileOffset::new(MAX_EDIT_BYTES as u64), &data)
+            .unwrap();
+        assert!(doc.has_spilled_edits());
+        let revision = doc.generation();
+        let usage = doc.spill_usage();
+        assert!(matches!(
+            doc.overwrite_bulk(FileOffset::new(2 * MAX_EDIT_BYTES as u64), &data),
+            Err(hiewbie_core::Error::LimitExceeded { resource: "spilled pending edit bytes", limit })
+                if limit == limits.bytes
+        ));
+        assert_eq!(doc.generation(), revision);
+        assert_eq!(doc.spill_usage(), usage);
+        let mut bytes = vec![0; MAX_EDIT_BYTES];
+        for i in 0..3 {
+            doc.read_at(FileOffset::new(i * MAX_EDIT_BYTES as u64), &mut bytes)
+                .unwrap();
+            if i == 2 {
+                assert!(bytes.iter().all(|&b| b == 0));
+            } else {
+                assert_eq!(bytes, data);
+            }
+        }
+        doc.discard();
+        assert_eq!(doc.spill_usage(), (0, 0));
+        assert_eq!(fs::read(path).unwrap(), original);
+    }
+}
+
+#[test]
 fn switching_files_discards_a_ready_reference_before_acceptance() {
     let root = tempfile::tempdir().unwrap();
     let mut a = [0x90; 64];

@@ -46,7 +46,7 @@ fn expected(replaced: u64) -> Vec<u8> {
 }
 
 /// A writable file view whose store lives in `state/spill`, as the session
-/// attaches it ([`open_document`]), but under the test's directory.
+/// attaches it ([`FileSession::configure_spill`]), but under the test's directory.
 fn spill_view() -> (tempfile::TempDir, PathBuf, Ui<FileSource>) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("records.bin");
