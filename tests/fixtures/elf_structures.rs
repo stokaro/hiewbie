@@ -15,6 +15,89 @@ pub const BASE: u64 = 0x40_0000;
 pub const EXTENDED_DATA_SECTION: usize = 0xff00;
 pub const EXTENDED_NAME_SECTION: usize = 0xff01;
 
+/// ELF64 executable with an optional PT_INTERP and a PT_DYNAMIC backed by
+/// .dynamic and .dynstr. The three data areas begin at 200h, 300h and 500h.
+#[allow(dead_code, reason = "Shared by the H21 replay and ELF library tests")]
+pub fn needed(interpreter: Option<&str>, names: &[&str], with_symtab: bool) -> Vec<u8> {
+    let mut bytes = vec![0; 0x900];
+    bytes[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+    put16(&mut bytes, 16, 2, false);
+    put16(&mut bytes, 18, 62, false);
+    put32(&mut bytes, 20, 1, false);
+    put64(&mut bytes, 24, BASE + 0x180, false);
+    put64(&mut bytes, 32, 0x40, false);
+    put64(&mut bytes, 40, 0x700, false);
+    for (index, value) in [64, 56, 2 + u16::from(interpreter.is_some()), 64, 4, 3]
+        .into_iter()
+        .enumerate()
+    {
+        put16(&mut bytes, 52 + 2 * index, value, false);
+    }
+
+    let mut strings = vec![0];
+    let mut entries = Vec::new();
+    for name in names {
+        entries.push((1, strings.len() as u64)); // DT_NEEDED
+        strings.extend_from_slice(name.as_bytes());
+        strings.push(0);
+    }
+    entries.extend([(5, BASE + 0x500), (10, strings.len() as u64)]);
+    if with_symtab {
+        entries.extend([(6, BASE + 0x400), (11, 24)]); // DT_SYMTAB and DT_SYMENT
+    }
+    entries.push((0, 0));
+    let length = entries.len() as u64 * 16;
+    assert!(length <= 0x100 && strings.len() <= 0x100);
+    bytes[0x500..0x500 + strings.len()].copy_from_slice(&strings);
+    for (index, (tag, value)) in entries.into_iter().enumerate() {
+        put64(&mut bytes, 0x300 + 16 * index, tag, false);
+        put64(&mut bytes, 0x308 + 16 * index, value, false);
+    }
+
+    let mut segments = vec![];
+    if let Some(path) = interpreter {
+        assert!(path.len() < 0x100);
+        bytes[0x200..0x200 + path.len()].copy_from_slice(path.as_bytes());
+        segments.push((3, 0x200, path.len() as u64 + 1, 1));
+    }
+    segments.extend([(1, 0, 0x900, 0x1000), (2, 0x300, length, 8)]);
+    for (index, (kind, offset, size, align)) in segments.into_iter().enumerate() {
+        let at = 0x40 + index * 56;
+        put32(&mut bytes, at, kind, false);
+        put32(&mut bytes, at + 4, if kind == 1 { 5 } else { 4 }, false);
+        for (i, value) in [offset, BASE + offset, BASE + offset, size, size, align]
+            .into_iter()
+            .enumerate()
+        {
+            put64(&mut bytes, at + 8 + i * 8, value, false);
+        }
+    }
+
+    let sections = b"\0.dynamic\0.dynstr\0.shstrtab\0";
+    bytes[0x600..0x600 + sections.len()].copy_from_slice(sections);
+    for (index, name, kind, offset, size) in [
+        (1, 1, 6, 0x300, length),
+        (2, 10, 3, 0x500, strings.len() as u64),
+        (3, 18, 3, 0x600, sections.len() as u64),
+    ] {
+        let at = 0x700 + index * 64;
+        put32(&mut bytes, at, name, false);
+        put32(&mut bytes, at + 4, kind, false);
+        if index != 3 {
+            put64(&mut bytes, at + 8, 2, false);
+            put64(&mut bytes, at + 16, BASE + offset, false);
+        }
+        put64(&mut bytes, at + 24, offset, false);
+        put64(&mut bytes, at + 32, size, false);
+        put64(&mut bytes, at + 48, if index == 1 { 8 } else { 1 }, false);
+        if index == 1 {
+            put32(&mut bytes, at + 40, 2, false);
+            put64(&mut bytes, at + 56, 16, false);
+        }
+    }
+    bytes
+}
+
 #[allow(dead_code, reason = "Shared by format and frontend tests")]
 pub fn file_tail_sample(bits: u8, big: bool) -> Vec<u8> {
     let mut bytes = elf(bits, big, 2);

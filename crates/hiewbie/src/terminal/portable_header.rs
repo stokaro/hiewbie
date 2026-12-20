@@ -21,7 +21,7 @@ use ratatui::widgets::Paragraph;
 use super::escaped_text;
 use super::header_cells::{Cell, INVALID, cell};
 use super::render::{
-    FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface,
+    FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
     render_name_list,
 };
 
@@ -1318,7 +1318,7 @@ fn elf_header_rows(image: &Executable) -> Vec<ElfRow> {
     // missing bytes and keeps a failing value in red (HDR-05).
     let shown = |name, show: fn(u64) -> String| match cell(image, name) {
         None => (String::new(), false),
-        Some(Cell::Value(value)) => (show(value), false),
+        Some(Cell::Value(value)) => (show(value), image.elf_header_note(name).is_some()),
         Some(Cell::Invalid(value)) => (show(value), true),
         Some(missing @ Cell::Missing(_)) => (missing.hex(0), false),
     };
@@ -1624,6 +1624,61 @@ pub(super) fn render_universal_members(
         frame.render_widget(
             Paragraph::new(marked_line(&member.text, &member.invalid)).style(style),
             row_area(y),
+        );
+    }
+}
+
+pub(super) fn render_elf_libraries(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    symbols: Option<&SymbolTable>,
+    selected: usize,
+) {
+    let rows = symbols.map_or(&[][..], SymbolTable::elf_library_rows);
+    let labels = || {
+        rows.iter()
+            .map(String::as_str)
+            .chain(rows.is_empty().then_some("[No interpreter]"))
+    };
+    // HIEW leaves six columns on either side of a clipped frame. A
+    // continuation mark occupies the right padding cell, outside the name.
+    let max_width = area.width.saturating_sub(16);
+    let mut width = 16.min(max_width);
+    for label in labels() {
+        if width == max_width {
+            break;
+        }
+        let cells = Line::from(escaped_text(label)).width();
+        width = width.max(cells.min(usize::from(max_width)) as u16);
+    }
+    let outer = popup(area, width + 8, area.height.saturating_sub(4));
+    let body = nested_table_surface(
+        frame,
+        area,
+        outer,
+        Line::from(" Need library ").centered(),
+        Line::default(),
+    );
+    let visible = usize::from(body.height);
+    let first = selected.saturating_sub(visible.saturating_sub(1));
+    let width = body.width.saturating_sub(2);
+    if width == 0 {
+        return;
+    }
+    for (row, label) in labels().skip(first).take(visible).enumerate() {
+        let style = if first + row == selected {
+            FOCUSED_ROW
+        } else {
+            HEADER.fg(Color::Blue)
+        };
+        let y = body.y + row as u16;
+        let line = Line::from(escaped_text(label));
+        if line.width() > usize::from(width) {
+            frame.render_widget("►", Rect::new(body.right() - 1, y, 1, 1));
+        }
+        frame.render_widget(
+            Paragraph::new(line).style(style),
+            Rect::new(body.x + 1, y, width, 1),
         );
     }
 }

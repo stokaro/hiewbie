@@ -62,6 +62,9 @@ const SIZES: [(u16, u16, u16, u16); 2] = [(80, 25, 11, 3), (100, 35, 21, 8)];
 fn an_elf_with_another_header_version_keeps_its_tables_and_entry() {
     let mut version = images::elf(64, false, 2);
     images::put32(&mut version, 20, 2, false);
+    // Version 2 alone is readable. Keep exercising the fallback with an
+    // inconsistent declared size and the same stored tables.
+    images::put16(&mut version, 52, 63, false);
     let mut app = header(&version);
     assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
     for (width, height, left, top) in SIZES {
@@ -80,7 +83,7 @@ fn an_elf_with_another_header_version_keeps_its_tables_and_entry() {
         assert_eq!(frame[(left + 40, top + 8)].fg, Color::Black);
         assert_eq!(
             status(&frame, height, width),
-            "format inspection does not yet support this ELF header version"
+            "invalid ELF declared header size at file offset 0x34"
         );
         assert_eq!(frame[(1, height - 2)].fg, Color::Yellow);
         for label in ["PrgTbl", "Entry", "SecTbl"] {

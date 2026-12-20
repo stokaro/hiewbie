@@ -311,9 +311,7 @@ fn elf_alerts_leave_the_parsers_message() {
         messages(&elf64(0x28, 0x240)),
         (
             vec!["Invalid shentsize".to_owned()],
-            "ELF section inventory unavailable: ELF section header entry is too small at file \
-             offset 0x3A"
-                .to_owned()
+            "ELF e_shentsize is 40 (0x28), expected 64 (0x40)".to_owned()
         )
     );
 }
@@ -325,7 +323,10 @@ fn an_elf_program_entry_size_other_than_its_class_alerts_alone() {
     put16(&mut bytes, 0x36, 0x20);
     assert_eq!(
         messages(&bytes),
-        (vec!["Invalid phentsize".to_owned()], String::new())
+        (
+            vec!["Invalid phentsize".to_owned()],
+            "ELF e_phentsize is 32 (0x20), expected 56 (0x38)".to_owned()
+        )
     );
     // With a program header the strict parser refuses the table.
     bytes[0x20..0x28].copy_from_slice(&0x40_u64.to_le_bytes());
@@ -334,12 +335,18 @@ fn an_elf_program_entry_size_other_than_its_class_alerts_alone() {
         messages(&bytes),
         (
             vec!["Invalid phentsize".to_owned()],
-            "invalid ELF header table extent or stride at file offset 0x40".to_owned()
+            "ELF e_phentsize is 32, expected 56 at file offset 0x36".to_owned()
         )
     );
     // The class's size passes.
     put16(&mut bytes, 0x36, 0x38);
-    assert_eq!(messages(&bytes).0, ["Invalid shentsize"]);
+    assert_eq!(
+        messages(&bytes),
+        (
+            vec!["Invalid shentsize".to_owned()],
+            "ELF e_shentsize is 128 (0x80), expected 64 (0x40)".to_owned()
+        )
+    );
 }
 
 #[test]

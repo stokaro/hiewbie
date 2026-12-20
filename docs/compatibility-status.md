@@ -1013,6 +1013,16 @@ For the browser subsets of ISA-012 and ISA-013, packaged Chromium uses Ctrl+B to
 
 ## FMT
 
+For FMT-004 the [ELF header checks](elf-structures.md#header-and-section-interpretation)
+preserve unusual versions and diagnose nonstandard program and section
+strides. The [parser matrix](../crates/hiewbie-core/src/formats/tests.rs)
+covers both classes and byte orders. Native tests check the
+[stored versions](../crates/hiewbie/src/terminal/elf_header_tests.rs),
+[alerts and status](../crates/hiewbie/src/terminal/open_alert_tests.rs)
+and [reversible repairs](../crates/hiewbie/src/terminal/header_list_tests.rs)
+for [#998](https://github.com/stokaro/hiewbie/issues/998) and
+[#1071](https://github.com/stokaro/hiewbie/issues/1071).
+
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | FMT-001 | Implemented | [A], [T], [ACLI], [Structures CLI]: raw viewing and editing retain the observed HIEW default for headerless COM fixtures. Explicit DOS COM maps stored bytes at 0100h with checked segment bounds, entry, region, direct near branches and absolute CS-relative near pointers. A complete far slot is inspectable in Hex. F6 distinguishes slot and destination matches. The [registered Windows observation](evidence/hiew-8.63-windows-com.json) covers default mode and Base. |

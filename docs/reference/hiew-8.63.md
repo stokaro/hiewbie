@@ -3798,9 +3798,30 @@ it, F8 opens the window with the machine in decimal in parentheses, such as
 window. A big-endian file opens as an MZ file. PrgTbl, SecTbl, Librar and
 SymTbl open over the header. Since #957 hiewbie draws the same header window;
 it also opens the other machines ([ELF-01](../ux-deviations.md#elf-01)) and
-big-endian files ([ELF-02](../ux-deviations.md#elf-02)). HIEW opens files
-with an identification or header version other than 1, which the hiewbie
-parser refuses.
+big-endian files ([ELF-02](../ux-deviations.md#elf-02)). HIEW and hiewbie
+both show the stored versions, including `07` in File version and
+`01020304` in Module version. Hiewbie reports each unusual version as a
+[coverage note](../elf-structures.md#header-and-section-interpretation)
+and keeps the checked tables and address mappings when their layout is
+valid ([#998](https://github.com/stokaro/hiewbie/issues/998)).
+
+On 2026-12-20 the licensed HIEW 8.63 Windows console build ran in ConPTY
+at 80×25 and 100×35 with [generated ELF64 files](../../tests/fixtures/elf_structures.rs)
+and variants of their program headers, sections, and dynamic tags
+([#999](https://github.com/stokaro/hiewbie/issues/999)). F8 then F7 opened
+**Need library** over the ELF header. The minimum frame was 20×19 at
+(30, 3) and 20×29 at (40, 3), respectively. The frame grew to the longest
+row plus four columns, up to 68 or 88, with **►** after a clipped name.
+The first row showed the `PT_INTERP` path or `[No interpreter]`. The
+remaining rows followed `DT_NEEDED` order. Without a usable `DT_SYMTAB`,
+`DT_STRTAB` or `DT_STRSZ`, HIEW displayed a decimal string offset such
+as `Idx0_1`. Removing only `DT_SYMENT` kept the names. An out-of-range
+index in an otherwise usable table showed `*BADPTR*` and left the next
+name readable. With only the dynamic section left, F7 still listed the
+names. Enter on either the interpreter or a library returned to the header,
+as did Escape. Reopening the list selected the interpreter. All tested
+files were unchanged. The [cell tests](../../crates/hiewbie/src/terminal/elf_header_tests.rs)
+exercise the corresponding hiewbie commands.
 
 F3 in the ELF, Mach-O, NE, LE, LX and NetWare windows opens HIEW's header
 list, the 72-column magenta editor of the PE header

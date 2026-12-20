@@ -250,6 +250,7 @@ pub struct SymbolTable {
     pe_import_descriptors: Vec<PeImportDescriptor>,
     pe_exports: Vec<PeExportEntry>,
     elf_rows: Vec<ElfSymbolRow>,
+    elf_library_rows: Vec<String>,
     macho_rows: Vec<MachOSymbolRow>,
     pub(crate) arm_mappings: Vec<ArmMapping>,
     pub(crate) arm_mappings_incomplete: bool,
@@ -285,6 +286,12 @@ impl SymbolTable {
         &self.elf_rows
     }
 
+    /// The interpreter and HIEW's display labels for the stored DT_NEEDED
+    /// entries. Unresolved labels are never dependencies or jump targets.
+    pub fn elf_library_rows(&self) -> &[String] {
+        &self.elf_library_rows
+    }
+
     /// Every stored Mach-O `nlist` entry, in table order.
     pub fn macho_rows(&self) -> &[MachOSymbolRow] {
         &self.macho_rows
@@ -302,6 +309,7 @@ impl SymbolTable {
             pe_import_descriptors: Vec::new(),
             pe_exports: Vec::new(),
             elf_rows: Vec::new(),
+            elf_library_rows: Vec::new(),
             macho_rows: Vec::new(),
             arm_mappings: Vec::new(),
             arm_mappings_incomplete: false,

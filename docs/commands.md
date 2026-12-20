@@ -2386,9 +2386,9 @@ with the parser's message. F3 Edit, F7 Import and F9 Export need the checked
 image and stay gray.
 
 ELF and Mach-O headers use the HIEW 8.63 keys. F3 Edit opens the header list
-described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the section headers, F7 Librar
-the libraries that `DT_NEEDED` names, and F8 SymTbl the stored symbol table
-entries. F4 does nothing in a file without program headers. SecTbl adds F6 GoLink and F7 GoInfo,
+described below. In ELF, F4 PrgTbl lists the program headers, F6 SecTbl the
+section headers, and F8 SymTbl the stored symbol table entries. F4 does
+nothing in a file without program headers. SecTbl adds F6 GoLink and F7 GoInfo,
 which select the section that `sh_link` or `sh_info` names. In Mach-O, F2 Flags
 explains the header flags, F4 GoHdr goes to the header bytes, F6 SecTbl lists
 the sections, F7 SymTbl the `nlist` entries that `LC_SYMTAB` stores, F10 LdCmd
@@ -2427,6 +2427,13 @@ files with little-endian data; hiewbie also names other machines
 ([ELF-01](ux-deviations.md#elf-01)) and reads big-endian files
 ([ELF-02](ux-deviations.md#elf-02)). PrgTbl, SecTbl, Librar and SymTbl open
 over the header. F1 Help lists the image's coverage notes.
+
+F7 Librar opens **Need library**. The first row shows the interpreter path
+from `PT_INTERP` or `[No interpreter]`. The remaining rows follow the order
+of the `DT_NEEDED` entries. As in HIEW, an unavailable name table gives
+an index such as `Idx0_1`, and a bad reference in a readable table gives
+`*BADPTR*`. A **►** marks a clipped name. Browse with Up and Down. Enter
+and Escape both return to the ELF header with the file cursor unchanged.
 
 The Mach-O header window is HIEW's: one column with the magic, CPU, CPU
 subtype (Machine), file type, load command count and size, flags and, in a

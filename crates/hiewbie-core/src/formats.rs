@@ -1110,6 +1110,12 @@ pub enum FormatError {
         message: &'static str,
         offset: FileOffset,
     },
+    InvalidValue {
+        field: &'static str,
+        stored: u64,
+        expected: u64,
+        offset: FileOffset,
+    },
     Unsupported(&'static str),
     Limit {
         resource: &'static str,
@@ -1127,6 +1133,18 @@ impl fmt::Display for FormatError {
             Self::Document(error) => write!(f, "format inspection: {error}"),
             Self::Invalid { message, offset } => {
                 write!(f, "{message} at file offset 0x{:X}", offset.get())
+            }
+            Self::InvalidValue {
+                field,
+                stored,
+                expected,
+                offset,
+            } => {
+                write!(
+                    f,
+                    "{field} is {stored}, expected {expected} at file offset 0x{:X}",
+                    offset.get()
+                )
             }
             Self::Unsupported(feature) => {
                 write!(f, "format inspection does not yet support {feature}")
