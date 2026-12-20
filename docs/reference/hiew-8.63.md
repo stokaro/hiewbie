@@ -563,6 +563,27 @@ process showed that HIEW wrote the replacements once, when the run ended; F3
 Undo in Hex edit did not restore them. Hiewbie follows the run and keeps its
 review on F9; see [FK-52](../ux-deviations.md#fk-52).
 
+<a id="replacement-write-times"></a>
+
+**Replacement write times.** On December 20, 2026, eight fresh 80×25 raw
+ConPTY sessions per editor on Windows build 20348 compared HIEW 8.63 with
+the [hiewbie x64 package](https://github.com/stokaro/hiewbie/actions/runs/50609652396)
+from test merge `102f9a02`. Each started with `ababa-aba` dated July 9, 2004
+at 10:20:30 UTC and searched forward in Hex for `61 62 61`, replacing with
+`58`. The two exit columns give the modification time after dismissing
+the result with Esc and leaving the main view. Both editors gave these results.
+
+| Answers | Final bytes | At the result | Exit with Esc | Exit with F10 |
+| --- | --- | --- | --- | --- |
+| A | `Xbaba-Xba` | Write time | Opening time | Write time |
+| Y, N | `Xbaba-aba` | Write time | Opening time | Write time |
+| Y, Enter | `Xbaba-aba` | Write time | Opening time | Write time |
+| N, N | `ababa-aba` | Opening time | Opening time | Opening time |
+
+The time still matched the opening time at the second question. All sessions
+exited normally. The [native PTY replay](../../scripts/pty_smoke.py) checks
+the same transitions and N followed by A on Unix.
+
 The next Ctrl+F3 showed the last query and the replacement of the last run,
 in the field the replacement was typed in, also after a run stopped at its
 first question. With `X` typed in ASCII, the window opened with the caret

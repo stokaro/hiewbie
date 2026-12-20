@@ -769,7 +769,7 @@ class PtySession:
                 f"actual length {self.fixture.stat().st_size}, expected {len(expected)}"
             )
         if mtime_ns is not None and self.fixture.stat().st_mtime_ns != mtime_ns:
-            self.fail("file modification time changed without a successful save")
+            self.fail("file modification time differs from the expected timestamp")
 
     def verify_termios_restored(self) -> None:
         """Observe the completed canonical transition without rewriting flags.
@@ -2892,11 +2892,9 @@ def native_replacement(binary: Path, directory: Path) -> None:
     directory.mkdir()
     first = directory / "first.bin"
     second = directory / "second.bin"
-    third = directory / "third.bin"
     original = b"ababa-aba"
     first.write_bytes(original)
     second.write_bytes(original)
-    third.write_bytes(original)
     ctrl_f3 = b"\x1b[1;5R"
 
     def expect_frame(session: PtySession, marker: str) -> None:
@@ -2955,21 +2953,40 @@ def native_replacement(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit the read-only editor", expect_exit=True)
         session.finish()
 
-    with PtySession(binary, third, "Ctrl-F3 run with Y, N and A") as session:
-        session.send(ctrl_f3, "Open the Search window for the run")
-        session.send(b"61 62 61\r", "Move to the replacement part")
-        session.send(b"58\r", "Start the run at the first byte in the view")
-        expect_frame(session, "(Y)es, (N)o, (A)ll ?")
-        session.send(b"n", "Skip the first match")
-        expect_frame(session, "(Y)es, (N)o, (A)ll ?")
-        session.expect_file(original)
-        session.send(b"a", "Replace the rest and write once", commit_path=third)
-        expect_frame(session, "Total replaces: 1")
-        session.expect_file(b"ababa-Xba")
-        session.send(ESC, "Close the total")
-        session.send(ESC, "Exit Hex view", expect_exit=True)
-        session.finish()
-
+    # FK-52. A run commits at the total. The exit key then determines
+    # whether the file keeps that time or gets its opening time back.
+    cases = (
+        ("all", b"", b"a", b"Xbaba-Xba", 2),
+        ("one", b"y", b"n", b"Xbaba-aba", 1),
+        ("partial", b"y", b"\r", b"Xbaba-aba", 1),
+        ("skip", b"n", b"n", original, 0),
+        ("rest", b"n", b"a", b"ababa-Xba", 1),
+    )
+    for name, first_answer, last_answer, expected, count in cases:
+        for exit_name, exit_key in (("Esc", ESC), ("F10", F10)):
+            path = directory / f"{name}-{exit_name}.bin"
+            path.write_bytes(original)
+            os.utime(path, (1_089_368_430, 1_089_368_430))
+            opened = path.stat().st_mtime_ns
+            with PtySession(binary, path, f"Ctrl-F3 {name} then {exit_name}") as session:
+                session.send(ctrl_f3, "Open the Search window for the run")
+                session.send(b"61 62 61\r", "Move to the replacement part")
+                session.send(b"58\r", "Start the run at the first byte in the view")
+                expect_frame(session, "(Y)es, (N)o, (A)ll ?")
+                if first_answer:
+                    session.send(first_answer, "Answer the first question")
+                    expect_frame(session, "(Y)es, (N)o, (A)ll ?")
+                session.expect_file(original, mtime_ns=opened)
+                session.send(last_answer, "Finish the run", commit_path=path if count else None)
+                expect_frame(session, f"Total replaces: {count}" if count else "Target not found")
+                session.expect_file(expected, mtime_ns=None if count else opened)
+                written = path.stat().st_mtime_ns
+                if count and written == opened:
+                    session.fail("the total appeared without a new modification time")
+                session.send(ESC, "Close the result")
+                session.send(exit_key, "Exit Hex view", expect_exit=True)
+                session.finish()
+                session.expect_file(expected, mtime_ns=opened if exit_key == ESC else written)
 
     left = directory / "left.bin"
     right = directory / "right.bin"

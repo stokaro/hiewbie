@@ -402,6 +402,9 @@ Its second Enter asks Y, N or A at each match in HIEW's `Replace` window, overwr
 in place and writes once when the run ends, and F9 Review opens hiewbie's review
 ([FK-52](ux-deviations.md#fk-52),
 [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)).
+The [paired Windows replay](reference/hiew-8.63.md#replacement-write-times)
+and [native PTY](../scripts/pty_smoke.py) check file bytes and modification
+times at the end of the run and after both Esc and F10 exits.
 When pending replacements exceed 1 MiB, the editor moves them to a private
 file and saves the document once at the end of the run. The
 [spill tests](../crates/hiewbie/src/terminal/replace_spill_tests.rs)

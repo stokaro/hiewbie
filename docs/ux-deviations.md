@@ -971,9 +971,11 @@ memory, keeps the rest in a private file until the write
 [current limitations](adr/0017-pending-edit-spill.md#current-limitations) are
 lifted, such a run has no undo entry, refuses structural edits before the
 write, keeps at most 1 GiB in that file, leaves only Esc when both copies of a
-part of it are damaged, and is lost if hiewbie stops before the write. One
-difference from HIEW remains: hiewbie does not change the file time back after
-the write. The regressions are in
+part of it are damaged, and is lost if hiewbie stops before the write.
+On the [paired Windows runs](reference/hiew-8.63.md#replacement-write-times),
+both editors showed the new file time at the total. Esc from the main view
+restored the opening time and F10 kept the write time. The regressions are in
+[`native_replacement`](../scripts/pty_smoke.py),
 [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs),
 [`replace_spill_tests.rs`](../crates/hiewbie/src/terminal/replace_spill_tests.rs)
 and
