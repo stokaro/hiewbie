@@ -2,11 +2,10 @@
 """Find the tested artifacts of one commit and lay them out for verify-release.
 
 `runs` selects a green run of every workflow that main needs and refuses a run
-with a job that did not pass. `assemble` copies each required archive and its
-evidence to the names that `cargo xtask verify-release` reads. It repackages
-the Windows executables, because their archives record the build inputs of the
-promoted evidence. Neither operation decides that the candidate is complete:
-`verify-release` does.
+with a job that did not pass. `windows` packages the promoted Windows inputs
+before the final ZIP replays. `assemble` copies the tested archives and their
+evidence to the names that `cargo xtask verify-release` reads. The release
+gate decides whether the candidate is complete.
 """
 
 import argparse
@@ -90,7 +89,7 @@ def select_run(repository, workflow, commit, fetch=api):
 
 
 def sources(target, commit):
-    """Artifact directory, evidence file and whether to package again."""
+    """Artifact directory and evidence file for a native build."""
     triple = target["triple"]
     system = target["runtime"]["system"]
     if system == "macos":
@@ -122,7 +121,27 @@ def package(target, executable, commit, evidence, archive, helpers=()):
     )
 
 
-def assemble(commit, downloads, out, repackage=package):
+def windows(commit, downloads, out, repackage=package):
+    """Build the final ZIPs once. Each minimum host extracts its own ZIP."""
+    out.mkdir(parents=True)
+    for row in manifest()["targets"]:
+        if not row["required"] or row["runtime"]["system"] != "windows":
+            continue
+        triple = row["triple"]
+        directory, record = sources(row, commit)
+        source = downloads / directory
+        destination = out / triple
+        copy(source / record, destination / record)
+        editor = source / "hiewbie.exe"
+        helpers = [source / helper["file"] for helper in row["build"].get("helpers", [])]
+        for path in (editor, *helpers):
+            if path.is_symlink() or not path.is_file():
+                raise SystemExit(f"The candidate lacks {path}")
+        archive = destination / row["artifact_template"].replace("{version}", workspace_version())
+        repackage(triple, editor, commit, destination / record, archive, helpers)
+
+
+def assemble(commit, downloads, out):
     out.mkdir(parents=True)
     assets, evidence = out / "assets", out / "evidence"
     assets.mkdir()
@@ -145,16 +164,10 @@ def assemble(commit, downloads, out, repackage=package):
         directory = downloads / directory
         copy(directory / record, evidence / f"{triple}.json")
         if target["runtime"]["system"] == "windows":
-            executables = out / "executables" / triple
-            copy(directory / "hiewbie.exe", executables / "hiewbie.exe")
-            # Helpers such as the 32-bit HEM host come from the same tested run.
-            helpers = [executables / helper["file"] for helper in target["build"].get("helpers", [])]
-            for helper in helpers:
-                copy(directory / helper.name, helper)
-            repackage(triple, executables / "hiewbie.exe", commit,
-                      evidence / f"{triple}.json", assets / name(target), helpers)
-        else:
-            copy(directory / name(target), assets / name(target))
+            directory = downloads / "windows-archive-zips" / triple
+            copy(downloads / f"windows-archive-{triple}" / "archive-replay.json",
+                 evidence / "windows-archive" / f"{triple}.json")
+        copy(directory / name(target), assets / name(target))
         if target["runtime"].get("hardware_replay"):
             # The same run replays the archive on a hosted runner's own CPU.
             copy(downloads / f"hardware-replay-{triple}" / "hardware-replay.json",
@@ -175,14 +188,16 @@ def main():
     commands = parser.add_subparsers(dest="operation", required=True)
     runs = commands.add_parser("runs")
     runs.add_argument("--repository", required=True)
-    layout = commands.add_parser("assemble")
-    layout.add_argument("--downloads", type=Path, required=True)
-    layout.add_argument("--out", type=Path, required=True)
-    for command in (runs, layout):
-        command.add_argument("--commit", required=True)
+    runs.add_argument("--commit", required=True)
+    for operation in ("windows", "assemble"):
+        layout = commands.add_parser(operation)
+        layout.add_argument("--downloads", type=Path, required=True)
+        layout.add_argument("--out", type=Path, required=True)
+        layout.add_argument("--commit", required=True)
     args = parser.parse_args()
-    if args.operation == "assemble":
-        assemble(args.commit, args.downloads.resolve(), args.out.resolve())
+    if args.operation != "runs":
+        operation = windows if args.operation == "windows" else assemble
+        operation(args.commit, args.downloads.resolve(), args.out.resolve())
         return
     selected = {
         output: select_run(args.repository, workflow, args.commit)

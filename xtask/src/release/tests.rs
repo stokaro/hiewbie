@@ -249,6 +249,45 @@ impl Fixture {
             }),
         );
         self.write_hardware_replay(target, executable);
+        if target.runtime.system == System::Windows {
+            self.write_windows_replay(target, &files);
+        }
+    }
+
+    fn write_windows_replay(&self, target: &Target, files: &Files) {
+        let archive = fs::read(self.assets.join(asset_name(&target.artifact_template))).unwrap();
+        let x64 = target.runtime.machine == "x86_64";
+        let mut scenarios: Vec<_> = windows::COMMON.split_ascii_whitespace().collect();
+        if !x64 {
+            scenarios.extend(windows::VT.split_ascii_whitespace());
+        }
+        scenarios.extend(
+            "one.bin one.bin one.bin restore.bin restore.bin discard.bin discard.bin \
+             history.bin history.bin modes.bin reverse.bin reverse.bin all.bin all.bin \
+             section.bin pe32.bin pe32.bin pe64.bin pe64.bin find.bin cp866.bin"
+                .split_ascii_whitespace(),
+        );
+        write_json(
+            &self
+                .evidence
+                .join("windows-archive")
+                .join(format!("{}.json", target.triple)),
+            &json!({
+                "target": target.triple,
+                "source_commit": COMMIT,
+                "archive_sha256": sha256(&archive),
+                "sha256": sha256(&files["hiewbie.exe"]),
+                "helper_sha256": sha256(&files["hiewbie-hem-host.exe"]),
+                "version": VERSION,
+                "machine": target.runtime.machine,
+                "os_build": target.runtime.minimum_versions["build"].parse::<u32>().unwrap(),
+                "scenario_profile": if x64 { "Windows1809Minimum" } else { "Full" },
+                "scenarios": scenarios,
+                "host_inspection": "passed",
+                "helper_edit": "passed",
+                "passed": true,
+            }),
+        );
     }
 
     fn write_hardware_replay(&self, target: &Target, executable: &[u8]) {
@@ -609,6 +648,87 @@ fn rewrite_package_record(fixture: &Fixture, triple: &str, edit: impl FnOnce(&mu
     files.insert("package.json".into(), serde_json::to_vec(&record).unwrap());
     fixture.write_native_files(target, &files);
     fixture.refresh_checksums();
+}
+
+#[test]
+fn both_windows_zips_need_their_own_extracted_replays() {
+    for triple in ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
+        let fixture = Fixture::new();
+        let path = fixture
+            .evidence
+            .join("windows-archive")
+            .join(format!("{triple}.json"));
+        let original: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert!(fixture.error().contains("windows-archive"));
+        for field in [
+            "target",
+            "source_commit",
+            "archive_sha256",
+            "sha256",
+            "helper_sha256",
+            "version",
+            "machine",
+            "scenario_profile",
+            "host_inspection",
+            "helper_edit",
+            "os_build",
+            "scenarios",
+            "passed",
+        ] {
+            let mut bad = original.clone();
+            bad[field] = match field {
+                "passed" => json!(false),
+                "os_build" => json!(99999),
+                "scenarios" => {
+                    let mut cases = original["scenarios"].clone();
+                    cases.as_array_mut().unwrap().pop();
+                    cases
+                }
+                _ => json!("wrong"),
+            };
+            write_json(&path, &bad);
+            assert!(
+                fixture.error().contains("windows-archive"),
+                "{triple} {field}"
+            );
+        }
+    }
+}
+
+#[test]
+fn repeated_launches_cannot_replace_required_windows_scenarios() {
+    let fixture = Fixture::new();
+    for (triple, required) in [
+        ("x86_64-pc-windows-msvc", "nes-cartridge.nes"),
+        ("aarch64-pc-windows-msvc", "vt-crypt.bin"),
+    ] {
+        let path = fixture
+            .evidence
+            .join("windows-archive")
+            .join(format!("{triple}.json"));
+        let original: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let mut bad = original.clone();
+        let index = bad["scenarios"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|case| case == required)
+            .unwrap();
+        bad["scenarios"][index] = json!("workflow.bin");
+        write_json(&path, &bad);
+        assert!(fixture.error().contains("windows-archive"));
+        write_json(&path, &original);
+    }
+}
+
+#[test]
+fn repackaging_windows_invalidates_the_extracted_run_even_for_the_same_executable() {
+    let fixture = Fixture::new();
+    rewrite_package_record(&fixture, "x86_64-pc-windows-msvc", |record| {
+        record["build_inputs"]["linker"] = json!("changed provenance");
+    });
+    assert!(fixture.error().contains("windows-archive"));
 }
 
 #[test]

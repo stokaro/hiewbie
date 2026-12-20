@@ -805,6 +805,9 @@ a stop drops the module's writes, and the next run starts a new helper.
   `hiewbie.exe`; each manifest row names it, and packaging checks its header
   and imports and records its notices. The native ARM64 runner builds and
   executes the helper with the generated HEM fixture through the ARM64 editor.
+  [Release qualification](../build-and-release.md#release-candidates) also
+  runs the generated fixture from outside both final ZIPs and checks that
+  each extracted editor finds its sibling helper on the minimum Windows VM.
   The [packaged replay](#packaged-windows-arm64-replay) exercises the unchanged
   XorBlock and PeEntryPointHere binaries under [#572](https://github.com/stokaro/hiewbie/issues/572).
 - F11 loads a Hem2Hem peer only when a module asks for it, and only a file with
