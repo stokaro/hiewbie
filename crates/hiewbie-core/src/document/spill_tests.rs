@@ -417,20 +417,45 @@ fn spill_limits_fail_precisely() {
     }
 }
 
-/// Every read checks the segment it uses: a damaged byte or data that this
-/// document did not write fails with the integrity error.
+/// Every segment is stored twice. A damaged byte in one copy is read from
+/// the other copy, so the pending edits stay intact.
+#[test]
+fn a_damaged_copy_is_read_from_the_other_one() {
+    let (mut document, store) = spilling(source(512 * 1024));
+    let mut start = 0;
+    while document.spill_usage().0 < 3 {
+        document.overwrite_bulk(at(start), &[0x5A; 4096]).unwrap();
+        start += 4096;
+    }
+    let expected = read_all(&mut document);
+    let patches = document.patches().unwrap();
+    // Damage the first copy of even segments and the second of odd ones.
+    for (index, (first, len)) in document.overlay.spill_copies().into_iter().enumerate() {
+        let copy = first + if index % 2 == 0 { 0 } else { u64::from(len) };
+        store.state().bytes[copy as usize + 100] ^= 1;
+    }
+    document.overlay.clear_spill_cache();
+    assert_eq!(read_all(&mut document), expected);
+    assert_eq!(document.patches().unwrap(), patches);
+}
+
+/// Damage to both copies, or bytes this document did not write, fails every
+/// read of that segment with the integrity error. The rest of the pending
+/// edits stays readable and pending, and discard releases the store.
 #[test]
 fn corrupted_or_foreign_spill_data_is_refused() {
     for damage in ["flip", "foreign"] {
         let (mut document, store) = spilling(source(256 * 1024));
-        spill_from(&mut document, 0, &[0x5A; 4096]);
-        {
+        let end = spill_from(&mut document, 0, &[0x5A; 4096]);
+        let (first, len) = document.overlay.spill_copies()[0];
+        for copy in [first, first + u64::from(len)] {
+            let copy = copy as usize;
             let mut state = store.state();
             match damage {
-                "flip" => state.bytes[100] ^= 1,
+                "flip" => state.bytes[copy + 100] ^= 1,
                 // Well-formed bytes in the same place, but not the ones
                 // this document wrote: the header stays, the data changes.
-                _ => state.bytes[44..44 + 4096].fill(0xA5),
+                _ => state.bytes[copy + 44..copy + 44 + 4096].fill(0xA5),
             }
         }
         document.overlay.clear_spill_cache();
@@ -442,7 +467,11 @@ fn corrupted_or_foreign_spill_data_is_refused() {
             "{damage}"
         );
         assert!(document.patches().is_err());
+        assert!(document.is_dirty());
         assert!(document.is_byte_modified(at(0)));
+        // The overwrite that caused the move is still in memory.
+        document.read_at(at(end - 16), &mut buffer).unwrap();
+        assert_eq!(buffer, [0x5A; 16]);
         // Discard still works and drops the damaged store.
         document.discard();
         assert_eq!(store.len(), 0);

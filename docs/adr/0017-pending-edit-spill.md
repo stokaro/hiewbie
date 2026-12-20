@@ -1,6 +1,8 @@
 # ADR 0017: Pending edits kept on disk past the memory bound
 
-- Status: Accepted with [#1010](https://github.com/stokaro/hiewbie/issues/1010).
+- Status: Accepted. The owner approved it on 2026-12-19, with the
+  limitations in [Current limitations](#current-limitations) as temporary.
+  Implemented with [#1010](https://github.com/stokaro/hiewbie/issues/1010).
   The Ctrl+F3 run is the first user. Other large operations can use the same
   document call.
 - Related requirements: UI-005 (the Ctrl+F3 run, FK-52); EDIT-002, EDIT-003,
@@ -24,6 +26,16 @@ edits when the in-memory limit is reached. Keep memory usage bounded, preserve
 existing save, cancellation and recovery semantics, and avoid implicit
 intermediate saves to the original file. Make this a reusable core capability
 for large editing operations."
+
+On 2026-12-19 the owner approved this record: "Approve ADR 0017 and merge
+#1069 after CI passes. Treat the current undo boundary and editing
+restrictions as temporary implementation limitations. Create follow-up issues
+for transparent undo/redo across spill boundaries, unrestricted editing of
+spilled documents, and configurable spill storage limits. The storage backend
+should ultimately be transparent to editing operations. Ensure disk
+exhaustion, corruption and interrupted writes are handled without losing
+pending edits or damaging the original file. Document all current limitations
+explicitly."
 
 ## Decision
 
@@ -104,7 +116,9 @@ A forward or backward run touches at most the segment at its edge.
 
 ### Bound on disk size
 
-The store may grow to 1 GiB, counting segments that a later move replaced.
+The store may grow to 1 GiB, counting both copies of each segment and
+segments that a later move replaced, so it holds at most about 512 MiB of
+encoded pending bytes.
 Past that, or past 65,536 segments, the overwrite fails before it changes the
 document, with `spilled pending edit bytes exceeds the configured limit of
 1073741824` or `spilled pending edit segments exceeds the configured limit of
@@ -136,18 +150,65 @@ crash before the save, as pending edits in memory are.
 
 ### Corrupted or foreign data
 
-The index keeps a SHA-256 of each segment as written. Every read checks the
-digest, then the segment's magic, offsets, lengths and order, before any byte
-is used. A mismatch fails the read with `spilled pending edits failed their
-integrity check`. The save stops before it publishes anything, and the pending
-edits can only be discarded. Data that this document did not write cannot
-match an index entry.
+Each segment is written twice, one copy after the other, and the index keeps
+the SHA-256 of the segment as written. Every read checks a copy's digest,
+then the segment's magic, offsets, lengths and order, before any byte is used.
+When the first copy fails, the read uses the second one, so damage to one
+copy loses nothing. Data that this document did not write cannot match an
+index entry.
+
+When both copies of a segment fail, every read of its range fails with
+`spilled pending edits failed their integrity check`. The other segments and
+the memory tier stay readable and pending. The save stops before it publishes
+anything, so the original file is not changed, but the pending edits can only
+be discarded (see [Current limitations](#current-limitations)).
 
 ### The original file
 
 Moving pending edits to disk writes only the store. The original file changes
 only through an explicit save. The Ctrl+F3 run still writes once, at its end,
 through the save path with its staging and recovery record.
+
+### Failures
+
+The owner asked that disk exhaustion, corruption and interrupted writes lose
+no pending edits and leave the original file intact. The code handles them as
+follows; the tests are named under [Verification](#verification).
+
+- Disk exhaustion while moving to disk: the failed or partial append is
+  truncated away, the index and both tiers stay as they were, and the
+  overwrite fails with the reason. The Ctrl+F3 run then stops as Esc does,
+  with every replacement made so far still pending, and writes them through
+  the save path. The original file is not touched before that save.
+- Disk exhaustion or another failure during the save: the save path fails
+  before it replaces the file, and the pending edits stay, with their disk
+  tier, for F9 or Esc.
+- Interrupted writes: an interrupted append is the case above. A process that
+  dies during the save leaves the original or the complete new file and a
+  recovery record with the exact bytes, as in ADR 0001. A process that dies
+  before the save loses the pending edits (see below).
+- Corruption: one damaged copy of a segment loses nothing. Damage to both
+  copies keeps the original file safe but leaves only discard.
+
+## Current limitations
+
+The owner treats these as temporary. Each has its own issue.
+
+- Undo and redo stop at the last move to disk
+  ([#1075](https://github.com/stokaro/hiewbie/issues/1075)).
+- While data is on disk, insertions, deletions, block copy and move, fills and
+  imports are refused until a save or discard
+  ([#1076](https://github.com/stokaro/hiewbie/issues/1076)).
+- The limits are fixed: 1 MiB in memory, 1 GiB and 65,536 segments on disk
+  ([#1077](https://github.com/stokaro/hiewbie/issues/1077)).
+- Only the Ctrl+F3 run uses the disk tier. Crypt, HEM writes and block fill
+  still stop at the 1 MiB bound
+  ([#1076](https://github.com/stokaro/hiewbie/issues/1076)).
+- Pending edits are lost on a crash or kill before the save, in memory and on
+  disk alike ([#1080](https://github.com/stokaro/hiewbie/issues/1080)).
+- When both copies of a segment are damaged, the intact segments cannot be
+  saved on their own; the pending edits can only be discarded
+  ([#1079](https://github.com/stokaro/hiewbie/issues/1079)).
 
 ## Consequences
 
@@ -157,7 +218,8 @@ through the save path with its staging and recovery record.
 - Large operations other than the run, such as Crypt or HEM writes, keep the
   1 MiB bound until they call `overwrite_bulk`.
 - Undo cannot cross a move to disk, and structural edits wait for a save or a
-  discard while data is on disk.
+  discard while data is on disk, until the issues above lift these limits.
+- Every segment costs twice its size on disk.
 - `Document::patches` reads the disk tier and can now fail.
 - The browser and device sources attach no store and keep their bounds.
 
@@ -179,9 +241,13 @@ through the save path with its staging and recovery record.
 - Core, with a store in memory: bulk overwrites past the bound read back
   exactly with at most the bound in memory; random bulk and ordinary
   overwrites, restores, undo and redo match a model; structural edits are
-  refused while data is on disk; a failed store write changes nothing; both
-  disk limits fail with their resource; damaged and foreign segments are
-  refused; rebase and discard release the store
+  refused while data is on disk; a store that fills up partway through a move
+  changes nothing (`a_failed_store_write_changes_nothing`); both disk limits
+  fail with their resource; a damaged copy is read from the other one
+  (`a_damaged_copy_is_read_from_the_other_one`); damage to both copies and
+  foreign segments are refused while the rest stays pending
+  (`corrupted_or_foreign_spill_data_is_refused`); rebase and discard release
+  the store
   ([`spill_tests.rs`](../../crates/hiewbie-core/src/document/spill_tests.rs)).
 - Native store: private unnamed file created on the first write, private
   directory, refused link, sweep of left files; a save writes the spilled
@@ -192,5 +258,7 @@ through the save path with its staging and recovery record.
   recovery record whose copy has the exact bytes
   (`an_interrupted_save_of_spilled_edits_recovers_the_exact_bytes`).
 - The Ctrl+F3 run: 384 replacements of 4,000 bytes, Esc past the bound, a
-  store that cannot be created, and a failed save followed by F9 or Esc
+  store that cannot be created, a full disk after several moves
+  (`fk52_full_disk_stops_the_run_and_keeps_every_replacement_so_far`), and a
+  failed save followed by F9 or Esc
   ([`replace_spill_tests.rs`](../../crates/hiewbie/src/terminal/replace_spill_tests.rs)).

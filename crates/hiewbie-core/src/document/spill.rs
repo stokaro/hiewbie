@@ -3,8 +3,9 @@
 //! The platform adapter supplies an append-only [`SpillStore`]. The document
 //! writes immutable segments to it and keeps a bounded index in memory. Each
 //! segment holds ordered runs of replacement bytes at logical offsets, and
-//! no two segments overlap. Every read checks the segment's SHA-256 and its
-//! structure before any byte is used.
+//! no two segments overlap. Every segment is written twice in a row. Every
+//! read checks a copy's SHA-256 and its structure before any byte is used,
+//! and reads the second copy when the first one fails.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,7 +19,8 @@ use sha2::{Digest, Sha256};
 use crate::{Error, MAX_EDIT_BYTES, MAX_PENDING_BYTES};
 
 /// Default bound on the bytes one document writes to its store, including
-/// segments that a later move to disk replaced.
+/// both copies of each segment and segments that a later move to disk
+/// replaced.
 pub const MAX_SPILL_BYTES: usize = 1 << 30;
 /// Default bound on the segments of one document's store.
 pub const MAX_SPILL_SEGMENTS: usize = 65_536;
@@ -88,6 +90,7 @@ struct Segment {
     first: u64,
     /// One past the highest such offset.
     end: u64,
+    /// The first copy; the second one follows at `at + len`.
     at: u64,
     len: u32,
     digest: [u8; 32],
@@ -232,13 +235,35 @@ impl Spill {
             }
         }
         let mut encoded = vec![0; segment.len as usize];
-        self.store.read_exact_at(segment.at, &mut encoded)?;
-        if <[u8; 32]>::from(Sha256::digest(&encoded)) != segment.digest {
-            return Err(integrity());
+        let mut failure = None;
+        // The first copy that reads, matches its digest and parses wins. When
+        // neither does, the first copy's failure is reported.
+        for copy in [segment.at, segment.at + u64::from(segment.len)] {
+            if let Err(error) = self.store.read_exact_at(copy, &mut encoded) {
+                failure.get_or_insert(Error::from(error));
+                continue;
+            }
+            let decoded = (<[u8; 32]>::from(Sha256::digest(&encoded)) == segment.digest)
+                .then(|| parse(&encoded, segment))
+                .flatten();
+            let Some(decoded) = decoded else {
+                failure.get_or_insert_with(integrity);
+                continue;
+            };
+            let decoded = Arc::new(decoded);
+            *self.cache.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&decoded));
+            return Ok(decoded);
         }
-        let decoded = Arc::new(parse(&encoded, segment).ok_or_else(integrity)?);
-        *self.cache.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&decoded));
-        Ok(decoded)
+        Err(failure.unwrap_or_else(integrity))
+    }
+
+    /// The first copy of each segment and its length.
+    #[cfg(test)]
+    pub(super) fn copies(&self) -> Vec<(u64, u32)> {
+        self.segments
+            .iter()
+            .map(|segment| (segment.at, segment.len))
+            .collect()
     }
 
     /// Merge the memory tier into the disk tier. Segments that the memory
@@ -370,8 +395,9 @@ impl Spill {
     ) -> Result<(), Error> {
         self.check_segments(next.len() + 1)?;
         let at = self.store.len();
-        if at
-            .checked_add(encoded.len() as u64)
+        if (encoded.len() as u64)
+            .checked_mul(2)
+            .and_then(|copies| at.checked_add(copies))
             .is_none_or(|end| end > self.limits.bytes as u64)
         {
             return Err(Error::LimitExceeded {
@@ -379,6 +405,8 @@ impl Spill {
                 limit: self.limits.bytes,
             });
         }
+        // A second copy lets a read survive damage to one of them.
+        self.store.append(encoded)?;
         self.store.append(encoded)?;
         next.push(Segment {
             first,

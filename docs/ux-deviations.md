@@ -843,8 +843,13 @@ field it was typed in, as in HIEW
 ([#1010](https://github.com/stokaro/hiewbie/issues/1010)). A run that
 replaces more than 1 MiB of bytes, hiewbie's limit for pending edits in
 memory, keeps the rest in a private file until the write
-([ADR 0017](adr/0017-pending-edit-spill.md)). One limit remains: hiewbie does
-not change the file time back after the write. The regressions are in
+([ADR 0017](adr/0017-pending-edit-spill.md)); until its
+[current limitations](adr/0017-pending-edit-spill.md#current-limitations) are
+lifted, such a run has no undo entry, refuses structural edits before the
+write, keeps at most 1 GiB in that file, leaves only Esc when both copies of a
+part of it are damaged, and is lost if hiewbie stops before the write. One
+difference from HIEW remains: hiewbie does not change the file time back after
+the write. The regressions are in
 [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs),
 [`replace_spill_tests.rs`](../crates/hiewbie/src/terminal/replace_spill_tests.rs)
 and

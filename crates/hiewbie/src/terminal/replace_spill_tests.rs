@@ -4,7 +4,9 @@
 
 use super::*;
 use hiewbie::file::{SaveError, SpillFile};
-use hiewbie_core::{MAX_PENDING_BYTES, SearchRequest, SpillLimits};
+use hiewbie_core::{MAX_EDIT_BYTES, MAX_PENDING_BYTES, SearchRequest, SpillLimits, SpillStore};
+use std::io;
+use std::sync::{Arc, Mutex};
 
 /// Records of a 4,000-byte pattern and a 96-byte gap. Replacing all 384
 /// patterns changes 1,536,000 bytes, half again the 1 MiB bound.
@@ -244,4 +246,95 @@ fn fk52_failed_save_after_the_bound_keeps_the_run_for_f9_or_esc() {
         assert!(!app.editor.document().is_dirty());
         assert_eq!(app.editor.document().spill_usage(), (0, 0));
     }
+}
+
+/// A store in memory with `room` bytes. An append past it writes what fits
+/// and fails as a full file system does.
+#[derive(Clone, Debug)]
+struct FullDisk(Arc<Mutex<(Vec<u8>, usize)>>);
+
+impl SpillStore for FullDisk {
+    fn len(&self) -> u64 {
+        self.0.lock().unwrap().0.len() as u64
+    }
+
+    fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let mut state = self.0.lock().unwrap();
+        let (stored, room) = &mut *state;
+        let fits = room.saturating_sub(stored.len()).min(bytes.len());
+        stored.extend_from_slice(&bytes[..fits]);
+        if fits < bytes.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "no space left on device",
+            ));
+        }
+        Ok(())
+    }
+
+    fn read_exact_at(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
+        let state = self.0.lock().unwrap();
+        let start = usize::try_from(offset).unwrap();
+        let bytes = state
+            .0
+            .get(start..start + out.len())
+            .ok_or(io::ErrorKind::UnexpectedEof)?;
+        out.copy_from_slice(bytes);
+        Ok(())
+    }
+
+    fn truncate(&mut self, len: u64) -> io::Result<()> {
+        self.0.lock().unwrap().0.truncate(len as usize);
+        Ok(())
+    }
+}
+
+/// A full disk partway through a later move to disk stops the run as Esc
+/// does. The store keeps the earlier moves only, every replacement so far
+/// stays pending, the file is untouched until the save, and the save writes
+/// exactly those replacements.
+#[test]
+fn fk52_full_disk_stops_the_run_and_keeps_every_replacement_so_far() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("records.bin");
+    std::fs::write(&path, source()).unwrap();
+    let store = FullDisk(Arc::new(Mutex::new((Vec::new(), 600 * 1024))));
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    // A small memory tier moves to disk every 16 replacements, so several
+    // moves succeed before the disk is full.
+    let limits = SpillLimits {
+        memory_entries: MAX_EDIT_BYTES,
+        ..SpillLimits::default()
+    };
+    document
+        .attach_spill(Box::new(store.clone()), limits)
+        .unwrap();
+    let mut app = Ui::new(Editor::new(document, false), "records.bin".into());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+
+    start_all(&mut app);
+    let mut before = 0;
+    drive(&mut app, |_| {
+        before = store.len();
+        false
+    });
+    let Some(replace_run::Prompt::Aborted { replaced }) = total(&app) else {
+        panic!("expected the abort window, got {:?}", total(&app));
+    };
+    assert!(replaced > 16 && replaced < RECORDS as u64, "{replaced}");
+    assert_eq!(
+        app.message,
+        "Replacement stopped: byte source: no space left on device"
+    );
+    assert!(before > 0);
+    assert_eq!(store.len(), before, "the failed move left nothing behind");
+    assert!(app.editor.document().has_spilled_edits());
+    assert_eq!(logical(&mut app), expected(replaced));
+    assert_eq!(std::fs::read(&path).unwrap(), source());
+
+    assert_eq!(app.take_replace_save(), Some(UiAction::Save));
+    save(&mut app);
+    assert_eq!(std::fs::read(&path).unwrap(), expected(replaced));
+    assert!(!app.editor.document().is_dirty());
+    assert_eq!(store.len(), 0);
 }

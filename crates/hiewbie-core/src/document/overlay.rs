@@ -196,6 +196,12 @@ impl Overlay {
         Ok(())
     }
 
+    /// The first copy of each spilled segment and its length.
+    #[cfg(test)]
+    pub(super) fn spill_copies(&self) -> Vec<(u64, u32)> {
+        self.spill.as_ref().map_or_else(Vec::new, Spill::copies)
+    }
+
     /// Forget the decoded segment, so that the next read checks the store.
     #[cfg(test)]
     pub(super) fn clear_spill_cache(&self) {
