@@ -943,11 +943,11 @@ impl FilePicker {
             return;
         }
         let other_width = SIZE_WIDTH + 30 + attributes::WIDTH as u16;
-        let name_width = self.name_width.min(
-            area.width
-                .saturating_sub(40 + attributes::WIDTH as u16)
-                .max(12),
-        );
+        // The layout already reserves two cells per side outside the frame.
+        // Leave four on each side as HIEW does, even for long directories.
+        let name_width = self
+            .name_width
+            .min(area.width.saturating_sub(other_width + 4).max(12));
         let centered = Rect::new(
             area.x,
             area.y + 1,
@@ -1182,8 +1182,13 @@ fn render_entry(
             )
         }
     };
+    let edge = if entry.screen_width > name_width {
+        '►'
+    } else {
+        '│'
+    };
     let rest = format!(
-        "│{size:>width$}│{attrs}│{date}│{time}",
+        "{edge}{size:>width$}│{attrs}│{date}│{time}",
         width = usize::from(SIZE_WIDTH)
     );
     frame.render_widget(Block::default().style(style), area);

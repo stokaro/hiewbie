@@ -499,6 +499,10 @@ covers Hex, raw/PE Decode, selected dialogs, single-byte Text, Help geometry,
 Calculator, and file lists.
 [Files replay] and [Files cells] cover POSIX file modes on Unix, with a separate
 Windows cell baseline.
+The [Files name limit](reference/hiew-8.63.md#file-listing)
+and [row tests](../crates/hiewbie/src/terminal/file_picker/tests.rs)
+cover Windows and Unix at five widths. A cut file or directory name replaces
+the size separator with `►` and keeps the full path for Enter.
 The [paired viewport comparison](reference/hiew-8.63.md#x86-decode-viewport) checks
 compact and wide Windows, macOS, and Linux content against the Windows reference.
 Select mode and Search frame coordinates have odd- and even-height cell regressions.

@@ -1429,6 +1429,17 @@ size, date, and time. Filename masks appear at the bottom border. F2
 shows hidden entries. F8 reverses an active sort. F10 opens a shaded field
 with a native caret and filters files while leaving directories visible.
 
+On 2026-12-20, eleven Windows ConPTY runs on generated file and directory
+names measured the name limit in registered HIEW 8.63. At widths of 80,
+100, 132, 160 and 200 cells, the longest visible prefixes had 32, 52, 84,
+112 and 152 cells. The frame left four columns on each side. At 80×25
+and 100×35, exact fits kept the `│` separator. A name one character longer
+kept the entire prefix and replaced the separator with `►` in the row's
+colors. A 41-character name fit at 100×35 in an 81-cell frame starting at
+column 9 (zero-based). The [Files regression](../../crates/hiewbie/src/terminal/file_picker/tests.rs)
+checks both kinds of row, selection and opening by the full name. Unix
+keeps six more cells for the POSIX mode than Windows needs for attributes.
+
 Registered HIEW and hiewbie produced the same ordered file rows for 12
 masks on a generated directory. `*.*` excluded extensionless names, `*.`
 matched none of the ordinary fixture names, and `a?.txt` matched `ab.txt`
