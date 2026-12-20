@@ -19,6 +19,22 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 
+TERMINALS = "terminal-applications.yml"
+# One macOS job drives both applications. Each Linux transport job exercises
+# tmux, SSH and SSH to tmux. A green build alone cannot replace the replay.
+TERMINAL_REPLAYS = {
+    "Terminal.app and iTerm2 · x86_64": "Replay the editor in each application",
+    "Terminal.app and iTerm2 · arm64": "Replay the editor in each application",
+}
+for machine in ("x86_64", "aarch64"):
+    TERMINAL_REPLAYS[f"Kitty · {machine}"] = "Replay the editor in Kitty"
+    TERMINAL_REPLAYS[f"SSH and tmux · {machine}"] = (
+        "Check P0 edits, resize and terminal restoration over all three transports"
+    )
+    TERMINAL_REPLAYS[f"Windows Terminal · {machine}-pc-windows-msvc"] = (
+        "Replay the editor in Windows Terminal"
+    )
+
 # The value names the runs in the workflow outputs.
 WORKFLOWS = {
     "rust.yml": "rust",
@@ -28,6 +44,7 @@ WORKFLOWS = {
     "fuzz.yml": "fuzz",
     "large-file-resources.yml": "large_files",
     "restart-durability.yml": "restart",
+    TERMINALS: "terminals",
 }
 # A job that another workflow owns. Every other skipped job is missing evidence.
 NOT_REQUIRED = {("rust.yml", "Signed macOS candidates")}
@@ -51,12 +68,24 @@ def api(path):
 
 def open_jobs(workflow, jobs):
     """Jobs of a run that do not count as passed."""
-    return sorted(
+    problems = [
         f'{job["name"]}: {job["conclusion"] or job["status"]}'
         for job in jobs
         if job["conclusion"] != "success"
         and not (job["conclusion"] == "skipped" and (workflow, job["name"]) in NOT_REQUIRED)
-    )
+    ]
+    if workflow == TERMINALS:
+        for name, replay in TERMINAL_REPLAYS.items():
+            matches = [job for job in jobs if job["name"] == name]
+            if len(matches) != 1:
+                problems.append(f"{name}: expected one job, got {len(matches)}")
+                continue
+            matched = matches[0]
+            steps = [step for step in matched.get("steps", []) if step["name"] == replay]
+            if (matched["status"] != "completed" or len(steps) != 1 or steps[0]["status"] != "completed"
+                    or steps[0]["conclusion"] != "success"):
+                problems.append(f"{name}: missing or incomplete replay")
+    return sorted(problems)
 
 
 def select_run(repository, workflow, commit, fetch=api):

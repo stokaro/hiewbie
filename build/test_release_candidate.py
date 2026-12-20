@@ -66,6 +66,38 @@ class RunSelectionTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(SystemExit, "has no run"):
                 self.select([run(1, **change)], {1: [job("Native")]})
 
+    def test_terminal_jobs_must_replay_each_application_on_both_architectures(self):
+        workflow = "terminal-applications.yml"
+        matrix = [
+            ("Terminal.app and iTerm2", ("x86_64", "arm64"), "Replay the editor in each application"),
+            ("Kitty", ("x86_64", "aarch64"), "Replay the editor in Kitty"),
+            ("SSH and tmux", ("x86_64", "aarch64"),
+             "Check P0 edits, resize and terminal restoration over all three transports"),
+            ("Windows Terminal", ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"),
+             "Replay the editor in Windows Terminal"),
+        ]
+        jobs = [
+            dict(job(f"{name} · {arch}"), steps=[job("Build"), job(replay)])
+            for name, architectures, replay in matrix for arch in architectures
+        ]
+        self.assertIn(workflow, candidate.WORKFLOWS)
+        self.assertEqual(self.select([run(1, event="workflow_dispatch")], {1: jobs}, workflow), 1)
+        for missing in jobs:
+            others = [j for j in jobs if j != missing]
+            replay = missing["steps"][-1]
+            for replacement in [
+                [], [missing, missing], [others[0]], [dict(missing, conclusion="skipped")],
+                [dict(missing, status="in_progress")],
+                [dict(missing, steps=[job("Build")])],
+                [dict(missing, steps=[dict(replay, conclusion="skipped")])],
+                [dict(missing, steps=[dict(replay, status="in_progress")])],
+                [dict(missing, steps=[replay, replay])],
+            ]:
+                with self.subTest(name=missing["name"], replacement=replacement):
+                    with self.assertRaisesRegex(SystemExit, "did not pass"):
+                        self.select([run(1)], {1: others + replacement}, workflow)
+        self.assertEqual(self.select([run(1), run(2)], {1: jobs, 2: jobs[:-1]}, workflow), 1)
+
 
 class AssemblyTests(unittest.TestCase):
     def setUp(self):
@@ -272,6 +304,22 @@ class WorkflowTests(unittest.TestCase):
         for workflow in candidate.WORKFLOWS:
             with self.subTest(workflow=workflow):
                 self.assertRegex((WORKFLOWS / workflow).read_text(), r"  push:\n    branches: \[main\]\n")
+
+    def test_terminal_gate_tracks_the_actual_job_and_step_names(self):
+        terminal = (WORKFLOWS / candidate.TERMINALS).read_text()
+        self.assertIn("  workflow_dispatch:\n", terminal)
+        self.assertIn(f"      - '.github/workflows/{candidate.TERMINALS}'\n",
+                      (WORKFLOWS / "release-candidate.yml").read_text())
+        jobs = re.split(r"^  \w+:\n", terminal.partition("\njobs:\n")[2], flags=re.M)
+        for name, replay in candidate.TERMINAL_REPLAYS.items():
+            with self.subTest(name=name):
+                title, machine = name.split(" · ")
+                key = "target" if machine.endswith("-msvc") else "machine"
+                label = f"name: {title} · ${{{{ matrix.{key} }}}}"
+                matching = [job for job in jobs if label in job]
+                self.assertEqual(len(matching), 1, label)
+                self.assertIn(f"{key}: {machine}\n", matching[0])
+                self.assertIn(f"- name: {replay}\n", matching[0])
 
     def test_the_workflow_reads_only_selected_runs(self):
         text = (WORKFLOWS / "release-candidate.yml").read_text()

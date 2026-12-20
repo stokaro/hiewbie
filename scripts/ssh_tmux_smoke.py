@@ -17,7 +17,7 @@ import threading
 import time
 
 import terminal_p0
-from pty_smoke import DOWN, ESC, F1, F3, F5, F7, F9, F10, HEIGHT, SHIFT_F7, WIDTH, PtySession
+from pty_smoke import COMMIT_SECONDS, DOWN, ESC, F1, F3, F5, F7, F9, F10, HEIGHT, SHIFT_F7, WIDTH, PtySession
 from terminal_screen import TerminalScreen
 
 
@@ -135,6 +135,35 @@ def check_pending_resize(session: PtySession, pane: Path | None, fixture: Path) 
     if "00000008" not in restored[0]:
         session.fail("Export or resize disturbed the selected offset")
     session.send(b"5", "Complete the preserved low digit")
+
+
+def save_through_transport(session: PtySession, pane: Path | None, expected: bytes) -> None:
+    """Wait for both the file replacement and the editor's return to View."""
+    action = "Save through the same terminal transport"
+    if pane is None:
+        session.send(F9, action, commit_path=session.fixture)
+        session.expect_file(expected)
+        return
+
+    # tmux can coalesce the progress frames and replace the terminal backend's
+    # style resets. Inspect the inner pane while draining the outer PTY.
+    before = session.fixture.stat()
+    edited = expected[8:].hex(" ").upper()
+    notices = ("Finishing", "Published", "Verifying saved file", "cancel this phase")
+    deadline = min(session.deadline, time.monotonic() + COMMIT_SECONDS)
+    session.send(F9, action, action_seconds=COMMIT_SECONDS)
+    while time.monotonic() < deadline:
+        rows = visible_lines(session, pane)
+        if (rows and "FUO" in rows[0] and "EDITMODE" not in rows[0] and "Quit" in rows[-1]
+                and any(edited in row for row in rows[1:-1])
+                and not any(marker in row for row in rows for marker in notices)
+                and not os.path.samestat(before, session.fixture.stat())):
+            session.expect_file(expected)
+            return
+        if session.poll_editor() is not None:
+            session.fail("Transport closed before the saved view returned")
+        session.read_available(0.1)
+    session.fail("Timed out waiting for the replaced file and saved view in tmux")
 
 
 def wrap(root, command, transport, prefix):
@@ -280,7 +309,8 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, ext
             else:
                 session.send(b"A5", "Edit exactly the repeated hit")
             session.expect_file(original, mtime_ns=modified)
-            session.send(F9, "Save through the same terminal transport", commit_path=fixture)
+            saved = b"ABC|abc|\xa5BC"
+            save_through_transport(session, pane, saved)
             session.send(F10, "Return to the inner shell after editing")
             restored = wait_for_visible(session, pane, EDITOR_EXIT_MARKER)
             if pane is not None and not any(PRIMARY_MARKER in line for line in restored):
@@ -290,7 +320,7 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, ext
             check_diagnostic(session, pane, transport)
             session.send(b"finish\r", "Read a shell command after the diagnostic", expect_exit=True)
             session.finish(check_shell=True)
-            session.expect_file(b"ABC|abc|\xa5BC")
+            session.expect_file(saved)
         for stage in ("after-editor", "after-report"):
             if (root / "before").read_bytes() != (root / stage).read_bytes():
                 raise RuntimeError(f"{transport} did not restore the inner PTY {stage}")
