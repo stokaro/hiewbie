@@ -4999,6 +4999,12 @@ impl<S: ByteSource> Ui<S> {
             // The ELF tables and lists open over the header, as in HIEW 8.63.
             if elf {
                 portable_header::render_elf_header(frame, area, image);
+                if dialog.page == AnalysisPage::Overview
+                    && (!self.show_hex_message || self.message.is_empty())
+                    && let Some(note) = image.elf_header_notes().next()
+                {
+                    render_header_message(frame, area, &note);
+                }
             }
             match dialog.page {
                 AnalysisPage::ElfPrograms => {
@@ -5500,10 +5506,13 @@ fn render_inspection_problem(
     area: Rect,
     inspection: &hiewbie_core::formats::HeaderInspection,
 ) {
+    render_header_message(frame, area, &inspection.problem);
+}
+
+fn render_header_message(frame: &mut Frame<'_>, area: Rect, text: &str) {
     if area.height < 2 || area.width < 2 {
         return;
     }
-    let text = &inspection.problem;
     let row = Rect::new(area.x + 1, area.y + area.height - 2, area.width - 1, 1);
     frame.render_widget(ratatui::widgets::Clear, row);
     frame.render_widget(

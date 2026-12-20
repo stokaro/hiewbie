@@ -498,8 +498,8 @@ fn elf_alerts<S: ByteSource>(reader: &mut Reader<'_, S>) -> Result<Vec<OpenAlert
     // HIEW checks the program header entry size first, whatever the program
     // header count, and reads the file as raw data after `Invalid
     // phentsize`.
-    let program_entry = if wide { 0x38 } else { 0x20 };
-    if program_size != 0 && program_size != program_entry {
+    let (program_entry, section_entry) = super::elf::entry_sizes(wide);
+    if program_size != 0 && program_size != program_entry as u64 {
         return Ok(vec![OpenAlert::new(
             OpenAlertSubject::Header,
             "Invalid phentsize",
@@ -508,7 +508,7 @@ fn elf_alerts<S: ByteSource>(reader: &mut Reader<'_, S>) -> Result<Vec<OpenAlert
     // A size of zero stands for the size of the class, whatever the section
     // count and offset. HIEW reads the file as raw data after `Invalid
     // shentsize` and checks no symbol table.
-    let expected = if wide { 0x40 } else { 0x28 };
+    let expected = section_entry as u64;
     let size = match size {
         0 => expected,
         size if size == expected => size,

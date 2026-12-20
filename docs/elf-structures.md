@@ -5,7 +5,8 @@ REL/RELA records, section-backed RELR, and dynamic tags in ELF32/ELF64
 and both data byte orders. The native header **T** dialog and `--structures` consume the same
 bounded records from the current logical document. This implements the section
 and relocation scope of [#62](https://github.com/stokaro/hiewbie/issues/62).
-FMT-004 remains Partial while additional relocation encodings are pending.
+The [FMT-004 ledger](compatibility-status.md#fmt) tracks the implemented
+scope. The tables below distinguish decoded relocations from raw records.
 
 ```sh
 hiewbie --headers program.elf
@@ -20,6 +21,21 @@ rules are defined in the shared [structure-record contract](format-records.md).
 They are additive hiewbie behavior, not a claim of original HIEW screen parity.
 
 ## Header and section interpretation
+
+The class and byte order determine the layout. Unusual `EI_VERSION` and
+`e_version` values remain visible in the header and add coverage notes.
+They do not disable otherwise valid mappings, tables, symbols or header
+editing. Unknown classes and byte orders still fail the checked parse.
+
+The program and section table entry sizes are 32 and 40 bytes for ELF32,
+56 and 64 bytes for ELF64. A zero size is also normal for an empty table.
+Other sizes appear in red in the header. Each note names the field, its
+stored size and the expected size. After HIEW's
+[open alerts](ux-deviations.md#hdr-22), the status row explains the
+affected field. A larger entry retains its stored stride. An undersized
+entry cannot supply a row in a nonempty table. A bad program table
+requires the tolerant header view. A bad section table leaves the checked
+program mappings available.
 
 The existing checked ELF layout resolves extended program and section counts,
 the section-name table index, and `SHN_XINDEX` symbol dependencies. Escaped header

@@ -534,6 +534,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     // And an ELF.
     let mut version = elf::elf(64, false, 2);
     elf::put32(&mut version, 20, 2, false);
+    elf::put16(&mut version, 52, 63, false);
     let mut image = ui(&version);
     key(&mut image, KeyCode::F(8));
     assert!(

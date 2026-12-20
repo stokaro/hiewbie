@@ -1060,9 +1060,8 @@ impl<S: ByteSource> Editor<S> {
 
     /// The parser's own message for the status row after HIEW's open alerts
     /// close: why strict parsing refused the header, else the first problem
-    /// that hiewbie's parser reports about a table an alert names. A table
-    /// that hiewbie reads without a problem adds nothing, such as a section
-    /// table whose entries are larger than the class's.
+    /// that hiewbie's parser reports about a table an alert names. An
+    /// unusual ELF stride has a note even when the table remains readable.
     pub fn open_alert_problem(&mut self) -> Option<String> {
         use crate::formats::{OpenAlertSubject, StructureKind, StructureStatus};
 
@@ -1072,7 +1071,15 @@ impl<S: ByteSource> Editor<S> {
         }
         for subject in self.open_alerts().into_iter().map(|alert| alert.subject) {
             let directory = match subject {
-                OpenAlertSubject::Header => continue,
+                OpenAlertSubject::Header => {
+                    if let Some(note) = self
+                        .executable()
+                        .and_then(|image| image.elf_header_note("ELF.ProgramHeaderEntrySize"))
+                    {
+                        return Some(note);
+                    }
+                    continue;
+                }
                 OpenAlertSubject::Symbols => {
                     self.refresh_symbols();
                     match self.symbol_problem() {
@@ -1082,6 +1089,9 @@ impl<S: ByteSource> Editor<S> {
                 }
                 OpenAlertSubject::Sections => {
                     let problem = self.executable().and_then(|image| {
+                        if let Some(note) = image.elf_header_note("ELF.SectionHeaderEntrySize") {
+                            return Some(note);
+                        }
                         image.records.iter().find_map(|record| {
                             (record.name == "ELF.SectionTable"
                                 && record.status == StructureStatus::Unsupported)

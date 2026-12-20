@@ -19,7 +19,67 @@ pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
 
 const EF_ARM_BE8: u32 = 0x0080_0000;
 
+/// Canonical program and section header entry sizes, in bytes.
+pub(super) const fn entry_sizes(wide: bool) -> (usize, usize) {
+    if wide { (56, 64) } else { (32, 40) }
+}
+
+const HEADER_CHECKS: [&str; 4] = [
+    "ELF.ProgramHeaderEntrySize",
+    "ELF.SectionHeaderEntrySize",
+    "ELF.IdentificationVersion",
+    "ELF.HeaderVersion",
+];
+
 impl Executable {
+    /// The parser's diagnostic for one stored ELF header field. A larger
+    /// stride is readable but unusual. A zero stride is normal only for an
+    /// empty table. The checked image supplies resolved extended counts.
+    pub fn elf_header_note(&self, name: &str) -> Option<String> {
+        let wide = match self.format {
+            super::BinaryFormat::Elf32 => false,
+            super::BinaryFormat::Elf64 => true,
+            _ => return None,
+        };
+        let value = |key| match &self.inspection {
+            Some(header) => header.field(key)?.value(),
+            None => self
+                .fields
+                .iter()
+                .find(|field| field.name == key)
+                .map(|field| field.value),
+        };
+        let (program, section) = entry_sizes(wide);
+        let (field, expected, count) = match name {
+            "ELF.IdentificationVersion" | "ELF.HeaderVersion" => {
+                let version = value(name)?;
+                let field = if name == "ELF.IdentificationVersion" {
+                    "EI_VERSION"
+                } else {
+                    "e_version"
+                };
+                return (version != 1).then(|| format!("ELF {field} is 0x{version:X}, expected 1"));
+            }
+            "ELF.ProgramHeaderEntrySize" => ("e_phentsize", program, "ELF.ProgramHeaderCount"),
+            "ELF.SectionHeaderEntrySize" => ("e_shentsize", section, "ELF.SectionHeaderCount"),
+            _ => return None,
+        };
+        let stored = value(name)?;
+        if stored == expected as u64 || (stored == 0 && value(count)? == 0) {
+            return None;
+        }
+        Some(format!(
+            "ELF {field} is {stored} (0x{stored:X}), expected {expected} (0x{expected:X})"
+        ))
+    }
+
+    /// Nonfatal header diagnostics in the order of HIEW's entry size checks.
+    pub fn elf_header_notes(&self) -> impl Iterator<Item = String> + '_ {
+        HEADER_CHECKS
+            .into_iter()
+            .filter_map(|name| self.elf_header_note(name))
+    }
+
     /// Program headers kept as structure records, in table order.
     pub fn elf_programs(&self) -> &[super::ElfProgram] {
         &self.elf_programs
@@ -162,6 +222,11 @@ pub(super) fn parse<S: ByteSource>(
         reader.field(&mut result, format!("ELF.{name}"), value, offset, width)?;
     }
 
+    for name in HEADER_CHECKS {
+        if let Some(note) = result.elf_header_note(name) {
+            reader.note(&mut result, note)?;
+        }
+    }
     let table = &layout.programs;
     let size = table.minimum_stride;
     let large_table = table.count() > MAX_FORMAT_ENTRIES;

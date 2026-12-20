@@ -1318,7 +1318,7 @@ fn elf_header_rows(image: &Executable) -> Vec<ElfRow> {
     // missing bytes and keeps a failing value in red (HDR-05).
     let shown = |name, show: fn(u64) -> String| match cell(image, name) {
         None => (String::new(), false),
-        Some(Cell::Value(value)) => (show(value), false),
+        Some(Cell::Value(value)) => (show(value), image.elf_header_note(name).is_some()),
         Some(Cell::Invalid(value)) => (show(value), true),
         Some(missing @ Cell::Missing(_)) => (missing.hex(0), false),
     };

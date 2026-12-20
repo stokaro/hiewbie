@@ -164,6 +164,39 @@ fn elf_header_opens_machines_and_byte_orders_that_hiew_does_not() {
 }
 
 #[test]
+fn elf_unusual_version_rows_show_the_stored_bytes_and_keep_the_checked_image() {
+    for (bits, big) in [(32, false), (64, false), (32, true), (64, true)] {
+        let mut original = images::elf(bits, big, 2);
+        original[6] = 7;
+        images::put32(&mut original, 20, 0x0102_0304, big);
+        let mut app = header(&original);
+        let image = app.editor.executable().unwrap();
+        assert!(image.inspection.is_none());
+        assert!(!image.elf_programs().is_empty());
+        for (width, height, left, top) in [(80, 25, 11, 3), (100, 35, 21, 8)] {
+            let frame = screen_cells(&mut app, width, height);
+            assert_eq!(
+                text(&frame, left, top + 4, 58),
+                "  ║ File version                        07             ║  "
+            );
+            assert_eq!(
+                text(&frame, left, top + 7, 58),
+                "  ║ Module version                      01020304       ║  "
+            );
+            assert_eq!(frame[(left + 40, top + 4)].fg, Color::Red);
+            assert_eq!(frame[(left + 40, top + 7)].fg, Color::Red);
+            assert!(
+                text(&frame, 1, height - 2, width - 1)
+                    .starts_with("ELF EI_VERSION is 0x7, expected 1")
+            );
+        }
+        key(&mut app, KeyCode::F(5));
+        assert_eq!(app.editor.cursor(), FileOffset::new(images::TEXT as u64));
+        assert_unchanged(&mut app, &original);
+    }
+}
+
+#[test]
 fn coverage_notes_move_from_the_header_body_to_help() {
     // A section-name index past the table leaves an ELF coverage note.
     let mut elf = images::elf(64, false, 2);

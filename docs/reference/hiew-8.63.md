@@ -3798,9 +3798,12 @@ it, F8 opens the window with the machine in decimal in parentheses, such as
 window. A big-endian file opens as an MZ file. PrgTbl, SecTbl, Librar and
 SymTbl open over the header. Since #957 hiewbie draws the same header window;
 it also opens the other machines ([ELF-01](../ux-deviations.md#elf-01)) and
-big-endian files ([ELF-02](../ux-deviations.md#elf-02)). HIEW opens files
-with an identification or header version other than 1, which the hiewbie
-parser refuses.
+big-endian files ([ELF-02](../ux-deviations.md#elf-02)). HIEW and hiewbie
+both show the stored versions, including `07` in File version and
+`01020304` in Module version. Hiewbie reports each unusual version as a
+[coverage note](../elf-structures.md#header-and-section-interpretation)
+and keeps the checked tables and address mappings when their layout is
+valid ([#998](https://github.com/stokaro/hiewbie/issues/998)).
 
 F3 in the ELF, Mach-O, NE, LE, LX and NetWare windows opens HIEW's header
 list, the 72-column magenta editor of the PE header

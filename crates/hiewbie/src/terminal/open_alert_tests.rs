@@ -287,98 +287,71 @@ fn elf64(entry: u16) -> Vec<u8> {
 
 #[test]
 fn an_invalid_section_entry_size_alerts_and_keeps_the_elf_window() {
-    for (entry, problem) in [
-        // Hiewbie reads larger entries with their own stride.
-        (0x80, None),
-        (
-            0x28,
-            Some(
-                "ELF section inventory unavailable: ELF section header entry is too small \
-                 at file offset 0x3A",
-            ),
-        ),
-    ] {
-        let (mut app, _directory) = opened(&elf64(entry));
-        assert_eq!(shown(&app), ["Invalid shentsize"], "{entry:#x}");
-        for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
-            let frame = screen_cells(&mut app, width, height);
-            assert_alert(&frame, (left, top), "Invalid shentsize");
-            // No progress window above it.
-            assert!((top - 4..top - 1).all(|y| text(&frame, 0, y, width).trim().is_empty()));
-            assert_eq!(
-                text(&frame, 0, 0, width),
-                format!("     cut.exe{}", " ".repeat(usize::from(width) - 12))
-            );
-        }
-        key(&mut app, KeyCode::Esc);
-        assert!(app.dialog.is_none());
-        // Where HIEW reads the file as raw data, hiewbie keeps its ELF
-        // reading and F8 opens the ELF header window.
-        assert!(app.editor.executable().is_some());
-        match problem {
-            Some(problem) => {
-                let frame = screen_cells(&mut app, 100, 35);
-                assert_eq!(status(&frame, 35, 100), problem);
-            }
-            // The same status row as for entries of 40h.
-            None => {
-                let (clean, _directory) = opened(&elf64(0x40));
-                assert!(clean.dialog.is_none());
-                assert_eq!(app.message, clean.message);
-            }
-        }
-        key(&mut app, KeyCode::F(8));
-        let frame = screen_cells(&mut app, 80, 25);
-        assert!(
-            (0..25).any(|y| text(&frame, 0, y, 80)
-                .contains(&format!("entry size                  {entry:<3}"))),
-            "{entry:#x}"
-        );
+    for entry in [0x80, 0x28] {
+        let bytes = elf64(entry);
+        let problem = format!("ELF e_shentsize is {entry} (0x{entry:X}), expected 64 (0x40)");
+        check_entry_size(&bytes, "Invalid shentsize", &problem, 14, entry);
     }
 }
 
 #[test]
 fn an_invalid_program_entry_size_alerts_before_the_section_check() {
-    for (count, problem) in [
-        // Hiewbie's parser accepts any entry size without program headers.
-        (0, None),
+    for (count, entry, problem) in [
+        (0, 0x20, "ELF e_phentsize is 32 (0x20), expected 56 (0x38)"),
         (
             1,
-            Some("invalid ELF header table extent or stride at file offset 0x40"),
+            0x20,
+            "ELF e_phentsize is 32, expected 56 at file offset 0x36",
         ),
+        (1, 0x40, "ELF e_phentsize is 64 (0x40), expected 56 (0x38)"),
     ] {
+        // The section stride would also trigger an alert if checked first.
         let mut bytes = elf64(0x80);
         bytes[0x20..0x28].copy_from_slice(&0x40_u64.to_le_bytes());
-        bytes[0x36] = 0x20;
+        bytes[0x36] = entry;
         bytes[0x38] = count;
-        let (mut app, _directory) = opened(&bytes);
-        assert_eq!(shown(&app), ["Invalid phentsize"], "{count}");
-        for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
-            let frame = screen_cells(&mut app, width, height);
-            assert_alert(&frame, (left, top), "Invalid phentsize");
-            assert!((top - 4..top - 1).all(|y| text(&frame, 0, y, width).trim().is_empty()));
-        }
-        key(&mut app, KeyCode::Esc);
-        assert!(app.dialog.is_none());
-        match problem {
-            // The strict parser refuses the program header table.
-            Some(problem) => {
-                let frame = screen_cells(&mut app, 100, 35);
-                assert_eq!(status(&frame, 35, 100), problem);
-            }
-            None => {
-                let (clean, _directory) = opened(&elf64(0x40));
-                assert_eq!(app.message, clean.message);
-            }
-        }
-        // Where HIEW reads raw data, F8 opens hiewbie's ELF header window.
-        key(&mut app, KeyCode::F(8));
-        let frame = screen_cells(&mut app, 80, 25);
-        assert!(
-            (0..25).any(|y| text(&frame, 0, y, 80).contains("entry size                  32 ")),
-            "{count}"
+        check_entry_size(&bytes, "Invalid phentsize", problem, 11, u16::from(entry));
+    }
+}
+
+fn check_entry_size(bytes: &[u8], alert: &str, problem: &str, row: u16, entry: u16) {
+    let (mut app, directory) = opened(bytes);
+    assert_eq!(shown(&app), [alert]);
+    for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
+        let frame = screen_cells(&mut app, width, height);
+        assert_alert(&frame, (left, top), alert);
+        // No progress window above it.
+        assert!((top - 4..top - 1).all(|y| text(&frame, 0, y, width).trim().is_empty()));
+        assert_eq!(
+            text(&frame, 0, 0, width),
+            format!("     cut.exe{}", " ".repeat(usize::from(width) - 12))
         );
     }
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    for (width, height) in [(80, 25), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(status(&frame, height, width), problem);
+    }
+    // A small program stride requires the tolerant window. The other
+    // cases keep the checked image and its usable tables.
+    assert_eq!(
+        app.editor.executable().is_none(),
+        row == 11 && entry < 56 && bytes[0x38] > 0
+    );
+    key(&mut app, KeyCode::F(8));
+    for (width, height, left, top) in [(80, 25, 11, 3), (100, 35, 21, 8)] {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(text(&frame, left + 40, top + row, 3), format!("{entry:<3}"));
+        assert_eq!(frame[(left + 40, top + row)].fg, Color::Red);
+        assert_eq!(frame[(left + 12, top + row)].fg, Color::Black);
+        assert_eq!(status(&frame, height, width), problem);
+    }
+    assert_eq!(
+        std::fs::read(directory.path().join("cut.exe")).unwrap(),
+        bytes
+    );
+    assert!(!app.editor.is_editing());
 }
 
 /// A PE32+ whose resource tree at RVA 1100h (file 300h) goes four

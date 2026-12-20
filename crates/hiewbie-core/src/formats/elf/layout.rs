@@ -112,25 +112,22 @@ impl Layout {
         if identification[..4] != *b"\x7fELF" {
             return Err(invalid("invalid ELF identification", 0));
         }
-        let (format, bitness, header_size, program_size, section_size) = match identification[4] {
-            1 => (BinaryFormat::Elf32, 32, 52, 32, 40),
-            2 => (BinaryFormat::Elf64, 64, 64, 56, 64),
+        let (format, bitness, header_size) = match identification[4] {
+            1 => (BinaryFormat::Elf32, 32, 52),
+            2 => (BinaryFormat::Elf64, 64, 64),
             _ => return Err(FormatError::Unsupported("this ELF class")),
         };
+        let (program_size, section_size) = super::entry_sizes(bitness == 64);
         let endian = match identification[5] {
             1 => Endian::Little,
             2 => Endian::Big,
             _ => return Err(FormatError::Unsupported("this ELF byte order")),
         };
-        if identification[6] != 1 {
-            return Err(FormatError::Unsupported("this ELF identification version"));
-        }
         let mut header = [0; 64];
         read(16, &mut header[16..header_size])?;
+        // The stored versions are descriptive. The class, byte order and
+        // validated extents still determine how to read the tables.
         let header_version = u32_at(&header, 20, endian);
-        if header_version != 1 {
-            return Err(FormatError::Unsupported("this ELF header version"));
-        }
 
         let (phoff_at, shoff_at, size_at, sh_size_at, sh_link_at) = if bitness == 64 {
             (32, 40, 52, 32, 40)
@@ -230,6 +227,14 @@ impl Layout {
                     4,
                 );
             }
+        }
+        if programs.count_field.value != 0 && programs.stride < program_size {
+            return Err(FormatError::InvalidValue {
+                field: "ELF e_phentsize",
+                stored: programs.stride as u64,
+                expected: program_size as u64,
+                offset: FileOffset::new(slice.offset.get().saturating_add((size_at + 2) as u64)),
+            });
         }
         programs.validate(slice.len, &invalid)?;
         let section_problem = section_problem.or_else(|| {
