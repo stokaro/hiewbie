@@ -333,7 +333,11 @@ The [Windows x64 comparison](evidence/search-cross-mode.md) uses registered
 [the editor](../crates/hiewbie-core/src/command.rs). The
 [native regressions](../crates/hiewbie/src/terminal/tests.rs) from
 [#812](https://github.com/stokaro/hiewbie/pull/812) cover repeat and cancel.
-These decisions apply only to canceling F7.
+H07-01 and H07-02 apply only to canceling the F7 prompt. H07-03 through
+H07-05 record separate, preexisting requirements of
+[SEARCH-002](compatibility.md#7-search-annotations-and-advanced-parity).
+Their [native regressions](../crates/hiewbie/src/terminal/search_scope_tests.rs)
+check the title offset, hit and unchanged document revision.
 
 ### H07-01
 
@@ -355,6 +359,39 @@ original and the selected hit at 1Ch in hiewbie. The first visible line and
 next hit at 2Ch agree. The [Unicode OEM case](evidence/search-cross-mode.md)
 also distinguishes the selected offset from the line origin. Keep the
 match address visible so the title identifies the byte used for repeat.
+
+### H07-03
+
+**Pending** personal approval of the existing [#50](https://github.com/stokaro/hiewbie/issues/50)
+rule after a file-edge reset. Mark 03h through 06h in
+`A--A--A--A---ABABA`, find `41` forward in Block and repeat to 06h.
+Press Ctrl+Home or Ctrl+End and Shift+F7. In the
+[registered replay](reference/hiew-8.63.md#registered-windows-search-replay)
+HIEW found 00h while still showing Block. Hiewbie finds 03h, the first
+match inside the captured bounds. Backward repeat finds 06h in both.
+The regression is `forward_repeat_after_either_file_edge_keeps_the_block`.
+
+### H07-04
+
+**Pending** personal approval of the existing [#213](https://github.com/stokaro/hiewbie/issues/213)
+rule for a changed mark. Find `41 ?? 41` in FFFEh through 10022h.
+After the hit at FFFEh replace the mark with 1FFFFh through 20002h
+and press Shift+F7. [Registered HIEW](evidence/hiew-8.63-windows-search-spans.json)
+used the new mark and found 1FFFFh. Hiewbie continues in the original
+range at 10020h, then reports a miss at 10022h. The user can submit a
+new Block search to use the new mark. The regression is
+`replacing_the_mark_keeps_the_original_masked_search_bounds`.
+
+### H07-05
+
+**Pending** personal approval of the existing [#213](https://github.com/stokaro/hiewbie/issues/213)
+rule for canceling a running scan. Accept a forward `41` hit at 00h,
+go to the last byte of the [256 MiB input](evidence/hiew-8.63-windows-search-spans.json)
+and start `5A ?? 5A` backward. Stop it with Esc, dismiss the notice and
+press Shift+F7. HIEW repeated backward and missed at 00h. Hiewbie
+resumes the last completed forward search and finds 03h. The regression
+is `cancel_during_backward_scan_resumes_the_prior_forward_hit`. Esc in
+the prompt still follows [FK-42](#fk-42) and [FK-54](#fk-54).
 
 ## H01 Search and Goto keys
 

@@ -450,7 +450,10 @@ runtime bank state, and code/data inference remain outside this scope.
   direction and area chosen before Esc ([FK-42](ux-deviations.md#fk-42),
   [FK-54](ux-deviations.md#fk-54)). Leaving the area unchanged preserves
   its captured bounds. Canceling a running scan keeps the previous
-  completed query and continuation.
+  completed query and continuation. For the recorded differences after
+  an edge reset, a changed mark or cancellation during a scan, see
+  [H07-03](ux-deviations.md#h07-03), [H07-04](ux-deviations.md#h07-04)
+  and [H07-05](ux-deviations.md#h07-05).
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.

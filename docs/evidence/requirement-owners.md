@@ -177,6 +177,12 @@ the regressions at the measured revision.
 | Move the mark after a scoped hit, then repeat without changing the Search area | Repeat used the new mark and found 1FFFFh in the masked fixture. | The original bounds stay in force. [`scoped_search_keeps_the_completed_block_and_its_original_bounds_for_repeat`](../../crates/hiewbie/src/terminal/tests.rs) checks removal and the cancellation test below checks replacement of the mark. |
 | Stop a running backward scan with Esc after an earlier forward hit | In the 256 MiB fixture the next repeat missed at the backward boundary. | The previous accepted scan resumes. [`canceling_a_chunked_search_keeps_the_captured_mask_and_block`](../../crates/hiewbie/src/terminal/tests.rs) checks the selected hit, direction, next match, miss boundary and unchanged document generation on a generated input. |
 
+The register tracks [file-edge resets](../ux-deviations.md#h07-03),
+[changes to the mark](../ux-deviations.md#h07-04) and
+[active cancellation](../ux-deviations.md#h07-05) separately. The
+[additional native tests](../../crates/hiewbie/src/terminal/search_scope_tests.rs)
+use the generated inputs above. They postdate the measured revision.
+
 Esc **in the prompt** has its own rules. [FK-42](../ux-deviations.md#fk-42)
 and [FK-54](../ux-deviations.md#fk-54) apply a change in direction or area
 to the next repeat. They do not address cancellation during the scan.

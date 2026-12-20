@@ -65,6 +65,8 @@ mod pe_inspection;
 mod pe_loader;
 #[path = "../../../../tests/fixtures/pe_loader.rs"]
 mod pe_loader_fixture;
+#[path = "search_scope_tests.rs"]
+mod search_scope;
 #[path = "structure_tests.rs"]
 mod structures;
 #[path = "symbol_tests.rs"]
