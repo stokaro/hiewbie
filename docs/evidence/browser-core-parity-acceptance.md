@@ -135,6 +135,12 @@ Another worker test keeps an on-page forward hit on the last visible
 row. An explicit F5 jump to that byte restores ordinary motion. These
 checks preserve the [H07-02 title decision](../ux-deviations.md#h07-02).
 
+On the CP866 fixture, switching profiles at line 30 puts `Ж` in the
+first visible row. F7 keeps that row in place. From offset zero the same
+query finds the same byte off screen and brings line 29 into view too.
+The earlier package recentered both searches, moving the top from line
+30 to line 18 even when the match was already visible in Chrome.
+
 ## Browser routes for metadata, blocks, and Crypt
 
 The menus and the Commands palette remain available when a browser reserves a

@@ -2196,6 +2196,17 @@ try {
     assert((await text("#viewport")).includes("å"));
     await configureText({ encoding: "cp866" });
     assert((await text("#viewport")).includes("Ж"));
+    // Applying a profile starts the page at the selected row. An F7 hit
+    // already there keeps the page. A hit from the first page centers it.
+    const cp866Top = await text("#viewport .row");
+    assert(cp866Top.includes("TARGET-30"));
+    await clickLabel("F7 Search");
+    await submit("Ж");
+    await waitStatus(`Match at ${firstCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
+    assert.equal(await text("#viewport .search"), "Ж");
+    assert.equal(await text("#viewport .row"), cp866Top);
+    await goto("0");
+    assert(!(await text("#viewport")).includes("TARGET-30"));
     await clickLabel("F7 Search");
     await submit("Ж");
     await waitStatus(`Match at ${firstCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
