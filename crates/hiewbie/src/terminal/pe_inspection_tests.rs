@@ -474,11 +474,9 @@ fn opening_a_pe_whose_section_table_ends_past_size_of_headers_shows_hiews_alert(
     for cut in with_both_stubs(fixture) {
         let (mut app, _directory) = opened(&cut);
         assert!(matches!(
-            app.dialog,
-            Some(Dialog::OpenAlert {
-                message: "Sections count strange",
-                reload: false
-            })
+            &app.dialog,
+            Some(Dialog::OpenAlert { alerts, reload: false })
+                if alerts.len() == 1 && alerts[0].message == "Sections count strange"
         ));
         for (width, height, left, top) in [(80, 25, 18, 11), (100, 35, 28, 16)] {
             let frame = screen_cells(&mut app, width, height);
@@ -550,11 +548,9 @@ fn reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not
     // scroll column and is cleared in its colors.
     files.refresh(&mut app, false);
     assert!(matches!(
-        app.dialog,
-        Some(Dialog::OpenAlert {
-            message: "Sections count strange",
-            reload: true
-        })
+        &app.dialog,
+        Some(Dialog::OpenAlert { alerts, reload: true })
+            if alerts.len() == 1 && alerts[0].message == "Sections count strange"
     ));
     for ((width, height, left, top), title) in [(80, 25, 18, 11), (100, 35, 28, 16)]
         .into_iter()

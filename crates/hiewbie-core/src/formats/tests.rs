@@ -2012,8 +2012,14 @@ fn a_pe_behind_a_valid_dos_stub_gets_a_tolerant_reading() {
 fn hiews_section_count_alert_compares_the_table_with_size_of_headers() {
     // The measured facts of UX register HDR-08: the declared table against
     // SizeOfHeaders, a missing byte read as zero, and nothing else.
+    // The section count alert, leaving out the ones about other tables.
     let alert = |bytes: &[u8]| {
-        crate::Editor::new(Document::new(MemorySource::new(bytes.to_vec())), true).open_alert()
+        let alerts = crate::Editor::new(Document::new(MemorySource::new(bytes.to_vec())), true)
+            .open_alerts();
+        alerts
+            .iter()
+            .any(|alert| alert.message == "Sections count strange")
+            .then_some("Sections count strange")
     };
     let strange = Some("Sections count strange");
     let with = |bits: u8, change: &dyn Fn(&mut Vec<u8>)| {

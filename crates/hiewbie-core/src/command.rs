@@ -1016,12 +1016,88 @@ impl<S: ByteSource> Editor<S> {
         )))
     }
 
-    /// The alert that HIEW 8.63 shows when it opens this file (UX register
-    /// HDR-08). It reads a few header bytes and does not need the analysis.
-    pub fn open_alert(&mut self) -> Option<&'static str> {
-        crate::formats::open_alert(&mut self.document)
+    /// The alerts that HIEW 8.63 shows, in order, when it opens this file
+    /// (UX register HDR-08 and the open alerts after it). They read header
+    /// bytes and a few tables and do not need the analysis.
+    pub fn open_alerts(&mut self) -> Vec<crate::formats::OpenAlert> {
+        crate::formats::open_alerts(&mut self.document).unwrap_or_default()
+    }
+
+    /// HIEW 8.63's alert when Enter picks member `index` of a universal
+    /// Mach-O (UX register MACHO-04 and MACHO-05).
+    pub fn universal_member_alert(&mut self, index: usize) -> Option<String> {
+        crate::formats::universal_member_alert(&mut self.document, index)
             .ok()
             .flatten()
+            .map(|alert| alert.message)
+    }
+
+    /// The parser's own message for the status row after HIEW's open alerts
+    /// close: why strict parsing refused the header, else the first problem
+    /// that hiewbie's parser reports about a table an alert names. A table
+    /// that hiewbie reads without a problem adds nothing, such as a section
+    /// table whose entries are larger than the class's.
+    pub fn open_alert_problem(&mut self) -> Option<String> {
+        use crate::formats::{OpenAlertSubject, StructureKind, StructureStatus};
+
+        self.refresh_analysis();
+        if let Some(problem) = self.inspection_problem() {
+            return Some(problem.to_owned());
+        }
+        for subject in self.open_alerts().into_iter().map(|alert| alert.subject) {
+            let directory = match subject {
+                OpenAlertSubject::Header => continue,
+                OpenAlertSubject::Symbols => {
+                    self.refresh_symbols();
+                    match self.symbol_problem() {
+                        Some(problem) => return Some(problem.to_owned()),
+                        None => continue,
+                    }
+                }
+                OpenAlertSubject::Sections => {
+                    let problem = self.executable().and_then(|image| {
+                        image.records.iter().find_map(|record| {
+                            (record.name == "ELF.SectionTable"
+                                && record.status == StructureStatus::Unsupported)
+                                .then(|| record.detail.clone())
+                        })
+                    });
+                    match problem {
+                        Some(problem) => return Some(problem),
+                        None => continue,
+                    }
+                }
+                OpenAlertSubject::Import => 1,
+                OpenAlertSubject::Resource => 2,
+                OpenAlertSubject::Tls => 9,
+            };
+            // A directory that maps to no file bytes, or a resource or TLS
+            // directory that its parser refused. Those parsers mark the
+            // directory interpreted when they read it whole and append their
+            // error to the row otherwise; the import directory row stays
+            // unsupported either way.
+            let problem = self.executable().and_then(|image| {
+                image.records.iter().find_map(|record| {
+                    if !matches!(record.kind, StructureKind::PeDirectory { index, .. } if index == directory)
+                        || record.status != StructureStatus::Unsupported
+                    {
+                        return None;
+                    }
+                    match record.target {
+                        None => Some(format!("{}: {}", record.name, record.detail)),
+                        Some(_) if directory != 1 => record
+                            .detail
+                            .rsplit_once("; ")
+                            .map(|(_, error)| format!("{}: {error}", record.name)),
+                        Some(_) => None,
+                    }
+                })
+            });
+            if problem.is_some() {
+                return problem;
+            }
+        }
+        None
     }
 
     /// Why strict parsing refused the header that F8 reads tolerantly: the

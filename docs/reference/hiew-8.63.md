@@ -2125,26 +2125,174 @@ the rest of the view is cleared in the view's colors (cyan on blue), and
 the key bar shows only the digits although Alt is still held. Escape
 closes it and the view returns. A valid PE shows no alert on either key.
 
-The same captures found other alerts before the first screen, which this
-section only records: `Unknow header magic: 0000` for a PE cut inside the
-COFF header or before the optional header magic, `Read error` after
-`Preparing resource...` for the PE32+ image cut at its section table,
-`Symbol section 4 load failed` for a 64-bit ELF cut inside its section
-header table, `Segment table: Read error` for an NE with FFFFh segments or
-cut inside its segment table, and `LoadCommands not enough memory` for a
-Mach-O image with `sizeofcmds` FFFFFFh. ELF section or program header
-counts of FFFFh, an ELF section table past the end, LE and LX object counts
-of FFFFh, an LE cut inside its object table, a Mach-O image with FFFFh
-commands or cut at 40h, and TE files with 255 sections or cut inside the
-section table open without an alert.
+The same captures found other alerts before the first screen. The next
+section measures them.
+
+#### Further alerts on opening a damaged file
+
+For [#1059](https://github.com/stokaro/hiewbie/issues/1059), HIEW 8.63 opened
+about 490 generated files in 16 rounds at 80×25, some also at 100×35, and
+four Windows 10 drivers. They were changed copies of a PE32 and a PE32+
+image (800h bytes, one section `.text` at RVA 1000h stored at 200h with a
+raw size of 500h, `FileAlignment` 200h, `SizeOfHeaders` 200h), of 32-bit
+and 64-bit ELF relocatable objects, of an NE image and of thin and
+universal Mach-O images. Each change touched one field or cut the file
+at one offset. HIEW reads a byte past the end of the file as zero for all
+of these checks.
+
+Each alert takes the cells, colors and blank screen of
+`Sections count strange`. HIEW shows them one after another, and any key
+closes one. Two of them stand under the progress window that HIEW leaves on
+the screen while it reads the table: a surface as wide as the text plus 16
+cells, centered (column 22 for `Preparing import...` at 80×25), whose top
+row is three rows above the alert's surface (row 7 at 80×25, row 12 at
+100×35), in yellow on green with `[x]` in dark gray in its last three
+cells and a dim shadow. Its double frame is inset by two cells, and the
+text has five spaces on each side; the alert's surface covers the frame's
+bottom row. Alt+F4 ReLoad shows the alerts again, with their progress
+windows, and Ctrl+F4 ReRead does not; this was measured for the magic,
+resource, ELF, NE and Mach-O alerts.
+
+The alerts come in this order: `Sections count strange`, then the import,
+resource and TLS alerts. `Unknow header magic` comes alone, and so do
+`Invalid phentsize` and `Invalid shentsize`.
+
+- `Unknow header magic: %04X`: an MZ or ZM file of at least 40h bytes whose
+  `e_lfanew` points to `PE\0\0` (a missing byte reads as zero, so a file cut
+  after `PE` counts) and whose optional header magic is neither 10Bh nor
+  20Bh. HIEW then reads the file as MZ and checks nothing else.
+- Mapping an RVA, as the next three alerts do: an RVA below
+  `SizeOfHeaders` is its own file offset. Otherwise the last section in
+  table order whose RVA is not above it holds it when the RVA is below the
+  section's RVA plus its raw size rounded up to `FileAlignment`; the
+  virtual size plays no part. The file offset is the raw pointer rounded
+  down to `FileAlignment` plus the distance; it must be inside the file.
+  `FileAlignment` 0 counts as 200h. A section table past the end of the
+  file reads as zero and maps nothing. Measured: `.text` maps RVAs up to
+  15FFh, a raw size of 80h maps 1058h and 1080h but not 1290h or 15F0h, a
+  virtual size of 80h or of 291h changes nothing, a raw pointer of 701h
+  reads from 600h, and two sections in either order follow the table order.
+- `Import: Invalid data` under `Preparing import...`: a nonzero import RVA
+  (its size plays no part) that does not map. Then each descriptor, up to
+  one whose name RVA is zero: the thunks come from `OriginalFirstThunk` when
+  it maps, else from `FirstThunk`, which must map; an RVA of zero in both
+  alerts. Each thunk up to a zero one that is not an ordinal (bit 63, or 31
+  in PE32) must name a hint and name RVA that maps. A name RVA that does not
+  map, a bound or unmapped `FirstThunk` beside a good lookup table, a hint
+  and name that ends past the end of the file, and a thunk or descriptor
+  cut by the end of the file (zero from there) do not alert. The four
+  drivers open without it.
+- `Read error` under `Preparing resource...`: a resource directory with a
+  nonzero RVA and size whose root does not map, or the first error of the
+  walk. HIEW walks three levels from the root. A directory whose 16-byte
+  header or whose entries are not all stored is an error and is skipped. A
+  name, or a data entry, that starts at or past the end of the file is an
+  error; one that ends past it is not, and the data RVAs are not checked.
+- `Read errors: %d`, also under `Preparing resource...`, after the first:
+  the number of errors when the walk found two or more.
+- `??? Extra level`, also under `Preparing resource...`: a directory that a
+  third-level entry points to. HIEW reads it, does not walk into it, and
+  shows the alert once however many entries reach a fourth level, in walk
+  order with `Read error` (before or after it); it does not count as an
+  error for `Read errors: %d`. A fourth-level directory past the end of the
+  file is a read error instead. Measured on six files: a level-3 directory
+  that names itself, reached once and twice, an extra level before and
+  after a data entry past the
+  end, before two of them, and a fourth level past the end reached twice
+  (`Read error`, then `Read errors: 2`). A fourth-level directory whose
+  entries are cut was not measured; hiewbie counts it as a read error.
+- `Tls: Read error`: a TLS directory with a nonzero size whose RVA does not
+  map. Its contents play no part.
+- `Invalid phentsize` for a little-endian ELF whose `e_phentsize` is
+  neither 0 nor the class's entry size, 38h (64-bit) or 20h (32-bit),
+  whatever the program header count. HIEW then reads the file as raw data.
+  Measured: 20h, 37h and 39h on the 64-bit file, also beside an
+  `e_shentsize` of 0 or 80h, and 1Fh, 21h and 38h on the 32-bit one; 0
+  opens as ELF, also with one program header.
+- `Invalid shentsize` for a little-endian ELF whose `e_phentsize` passes and
+  whose `e_shentsize` is neither 0 nor the class's entry size, 40h (64-bit)
+  or 28h (32-bit), whatever the section count, table offset and file type.
+  HIEW then reads the file as raw data and checks no symbol table.
+  Measured: 28h, 3Fh, 41h, 80h and FFFFh on the 64-bit file, 80h also with
+  no sections, a table offset of 0 or past the end, type EXEC and the file
+  cut at 600h; 27h, 29h and 40h on the 32-bit one. 0 opens as ELF. HIEW
+  does not read a big-endian ELF as ELF and shows no alert.
+- `Symbol section %d load failed` for a little-endian ELF whose
+  `e_shentsize` is 0 or the class's entry size; 0 reads the table with the
+  class's size (the 64-bit file with 0, cut at 600h, shows it for section
+  4). For each
+  section in table order of type `SHT_RELA` or `SHT_REL` with a nonzero
+  `sh_info`, HIEW loads its symbol table, the section `sh_link` names, or
+  section 0 when the relocation section is empty or starts past the end of
+  the file, then that table's string table. A table fails when its index is
+  not below the section count, its size is zero, or it starts at or past
+  the end of the file; one that ends past it loads. The number is the
+  symbol table's. Only the first failure shows. Measured: the 64-bit file
+  cut at 600h, 620h and 640h shows it for section 4, cuts at 5C0h, 5E0h,
+  680h, 700h and 740h do not.
+- `SymTbl: not enough memory` and `StrTbl: not enough memory`, before
+  `Symbol section %d load failed`: the low 32 bits of the table's size plus
+  2 exceed 16 MiB (1000000h), with a 32-bit sum that wraps.
+- `Segment table: Read error`: an NE header that declares segments (the
+  word at 1Ch) whose last 8-byte row, at the header plus the word at 22h,
+  starts at or past the end of the file. HIEW then reads the file as MZ.
+- `LoadCommands not enough memory`: a little-endian thin Mach-O whose
+  `sizeofcmds` plus 2 exceeds 16 MiB in 32 bits (FFFFFFh shows it, FFFFFEh
+  and FFFFFFFEh do not).
+- `LC index %d out sizeofcmds`: walking at most `ncmds` commands from the
+  end of the header, HIEW stops at a command whose 8-byte header does not
+  fit in `sizeofcmds` or whose size is zero, and alerts at the first one
+  whose end, in 32 bits, is past `sizeofcmds`. `sizeofcmds` FFFFFFFEh and
+  FFFFFFFFh wrap its buffer to a byte or two, so command 0 alerts. HIEW does
+  not compare `sizeofcmds` with the file (10000h opens without an alert).
+  After index 0 HIEW shows the raw view, after a later index the Mach-O
+  window.
+- `FatArch: not enough memory`: a file starting with `CAFEBABE` whose member
+  count times 20 plus 2 exceeds 16 MiB in 32 bits (CCCCDh, D0000h,
+  7FFFFFFFh and FFFFFFFEh show it, CCCCCh does not). HIEW then shows the raw
+  view.
+
+On Enter in its member table of a universal file, HIEW reads the member
+and alerts in this order:
+
+- `Offset out file` when the member's offset plus 80h reaches the end of the
+  file (the 3000h-byte file: 2F80h alerts, 2F7Fh does not); the size plays
+  no part. The table stays.
+- `Macho magic %08X is not support` when the four bytes there, read as a
+  little-endian double word, are not FEEDFACEh or FEEDFACFh: zero, the
+  universal magic, a byte off a header, and a big-endian header
+  (`CFFAEDFE`). HIEW then shows the raw view.
+- `Macho cputype %08X is not support` for any CPU but x86 and x86-64, taken
+  from the member's header and not from the table row: ARM (0000000Ch),
+  ARM64 (0100000Ch), ARM64_32 (0200000Ch) and PowerPC (00000012h).
+- The thin file's load command alerts, for the member.
+
+`nfat_arch out rows` shows on opening a universal file with more members
+than the screen has rows minus 8 (17 at 80×25).
 
 Hiewbie shows `Sections count strange` under the same condition, in the same
 cells over a blank screen with only the file name on the title row, and
 closes it on any key ([HDR-08](../ux-deviations.md#hdr-08), approved). It
 shows the alert again after ReLoad over the cleared view and not after
 ReRead. It then shows the strict parser's message about a header it
-refused on the status row, where HIEW shows nothing. It shows none of the
-other alerts yet ([#1059](https://github.com/stokaro/hiewbie/issues/1059)).
+refused on the status row, where HIEW shows nothing. The other alerts
+follow the same rule, in HIEW's order and with HIEW's progress windows
+([HDR-09](../ux-deviations.md#hdr-09) to
+[HDR-22](../ux-deviations.md#hdr-22)); after the last one the status row
+gives the strict parser's message, else the parser's message about the
+first table an alert names. On Enter in a universal member table hiewbie
+shows `Offset out file` and `Macho magic %08X is not support` for a member
+without a Mach-O magic, and no alert for a member it reads
+([MACHO-04](../ux-deviations.md#macho-04) to
+[MACHO-07](../ux-deviations.md#macho-07)). Its alerts on opening matched
+HIEW's on all 477 captured files, each up to the first alert that hiewbie
+does not show on opening: `Invalid phentsize` (8 files), which waits for
+the owner's decision, `nfat_arch out rows`
+([MACHO-07](../ux-deviations.md#macho-07)) and the alerts on Enter,
+compared next. On Enter they matched on 95 of 109 universal captures. The other 14
+are files that HIEW reads as raw data and hiewbie as universal
+([MACHO-03](../ux-deviations.md#macho-03)); there hiewbie shows the Enter
+alert that HIEW's rule gives for the member.
 
 ### x86 reference search
 

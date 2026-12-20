@@ -30,6 +30,7 @@ mod mapping_conflicts;
 mod ne;
 pub mod nes;
 mod netware;
+mod open_alerts;
 mod pe;
 #[cfg(test)]
 mod pe_directory_tests;
@@ -58,6 +59,8 @@ mod ne_tests;
 mod nes_tests;
 #[cfg(test)]
 mod netware_tests;
+#[cfg(test)]
+mod open_alert_tests;
 #[cfg(test)]
 mod te_tests;
 #[cfg(test)]
@@ -500,6 +503,7 @@ pub enum ImageSignature {
 
 pub use inspection::{FieldState, HeaderInspection, InspectedField};
 pub use linear::{LinearExport, LinearForwarder, LinearImportModule, LinearObject};
+pub use open_alerts::{OpenAlert, OpenAlertSubject};
 
 /// Owned metadata for one document generation and one selected image.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1250,12 +1254,12 @@ pub fn inspect_header_member<S: ByteSource>(
     }
 }
 
-/// The alert that HIEW 8.63 shows when it opens the file, before its first
-/// screen (UX register HDR-08). Only the PE alert `Sections count strange`
-/// is measured and kept.
-pub fn open_alert<S: ByteSource>(
+/// The alerts that HIEW 8.63 shows, one after another, while it opens the
+/// file and before its first screen (UX register HDR-08 and the open alerts
+/// after it).
+pub fn open_alerts<S: ByteSource>(
     document: &mut Document<S>,
-) -> Result<Option<&'static str>, FormatError> {
+) -> Result<Vec<OpenAlert>, FormatError> {
     let len = document.len();
     let mut reader = Reader {
         document,
@@ -1266,11 +1270,26 @@ pub fn open_alert<S: ByteSource>(
         read_bytes: 0,
         canceled: None,
     };
-    let magic = reader.magic()?;
-    if !(magic.starts_with(b"MZ") || magic.starts_with(b"ZM")) {
-        return Ok(None);
-    }
-    Ok(pe::sections_count_strange(&mut reader)?.then_some(pe::SECTIONS_COUNT_STRANGE))
+    open_alerts::alerts(&mut reader)
+}
+
+/// HIEW 8.63's alert when Enter picks member `index` in the member table of
+/// a universal Mach-O, if it shows one (UX register MACHO-04 and MACHO-05).
+pub fn universal_member_alert<S: ByteSource>(
+    document: &mut Document<S>,
+    index: usize,
+) -> Result<Option<OpenAlert>, FormatError> {
+    let len = document.len();
+    let mut reader = Reader {
+        document,
+        slice: FileRange {
+            offset: FileOffset::new(0),
+            len,
+        },
+        read_bytes: 0,
+        canceled: None,
+    };
+    open_alerts::member_alert(&mut reader, index as u64)
 }
 
 pub(crate) fn inspect_cancellable<S: ByteSource>(

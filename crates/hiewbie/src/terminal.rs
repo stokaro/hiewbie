@@ -1850,9 +1850,10 @@ impl Ui<FileSource> {
         } else if let Some(message) = self.replacement_notice {
             self.notice(message);
         }
-        if let Some(message) = self.editor.open_alert() {
+        let alerts = self.editor.open_alerts();
+        if !alerts.is_empty() {
             self.dialog = Some(Dialog::OpenAlert {
-                message,
+                alerts,
                 reload: false,
             });
         }
@@ -2073,10 +2074,11 @@ enum Dialog {
     SearchNotice(&'static str),
     /// `Macro N: not loaded` after Ctrl+N on an empty slot (MAC-06).
     MacroNotLoaded(usize),
-    /// HIEW's alert on opening a file, before its first screen, or over the
-    /// cleared view after Alt+F4 ReLoad (HDR-08).
+    /// HIEW's alerts on opening a file, before its first screen, or over the
+    /// cleared view after Alt+F4 ReLoad (HDR-08 and the open alerts after
+    /// it). The first one shows; a key closes it and shows the next.
     OpenAlert {
-        message: &'static str,
+        alerts: Vec<hiewbie_core::formats::OpenAlert>,
         reload: bool,
     },
     StateFile(Box<state_prompt::StatePrompt>),
@@ -2404,16 +2406,15 @@ impl<S: ByteSource> Ui<S> {
         self.show_hex_message = false;
     }
 
-    /// Close HIEW's open alert. Any key closes it and does nothing else; the
-    /// parser's message about a header it refused then stays on the status
-    /// row (UX register HDR-08), unless a save recovery record needs it.
+    /// Close HIEW's last open alert. Any key closes an alert and does nothing
+    /// else; after the last one the parser's message about the file stays on
+    /// the status row (UX register HDR-08), unless a save recovery record
+    /// needs it.
     fn close_open_alert(&mut self) {
         if self.recovery_on_open {
             return;
         }
-        self.editor.refresh_analysis();
-        if let Some(problem) = self.editor.inspection_problem() {
-            let problem = problem.to_owned();
+        if let Some(problem) = self.editor.open_alert_problem() {
             self.notice(problem);
         }
     }
@@ -4229,8 +4230,15 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::ReplaceRun(prompt) => self.replace_run_key(prompt, key),
-            Dialog::OpenAlert { .. } => {
-                self.close_open_alert();
+            Dialog::OpenAlert { mut alerts, reload } => {
+                if !alerts.is_empty() {
+                    alerts.remove(0);
+                }
+                if alerts.is_empty() {
+                    self.close_open_alert();
+                } else {
+                    self.dialog = Some(Dialog::OpenAlert { alerts, reload });
+                }
                 UiAction::Continue
             }
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),

@@ -4066,8 +4066,16 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         shutil.copyfile(view_example / file, directory / file)
     # The module keeps its folded sections. Do not touch the user's own state.
     state = {"XDG_STATE_HOME": str(directory / "state")}
+
+    def close_magic_alert(session: PtySession) -> None:
+        # The optional header magic is zero, so HIEW's alert comes first
+        # (HDR-09); its key does nothing else.
+        on_screen(session, "Unknow header magic: 0000", "HIEW's open alert did not appear")
+        session.send(ESC, "Close HIEW's open alert")
+
     with PtySession(binary, pe_path, "Wasm module view, sideways scroll, and field navigation",
                     editor_environment=state) as session:
+        close_magic_alert(session)
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "mz-header.hxe").encode()) + b"\r",
                      "Load and verify the view example", expect_output=b"MZ and PE")
@@ -4118,6 +4126,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
     kept = directory / "state/hiewbie/extensions/extension-mz-header.data"
     for action in ("Keep a folded section", "Restore it after a restart"):
         with PtySession(binary, pe_path, action, editor_environment=state) as session:
+            close_magic_alert(session)
             session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
             session.send(bracketed_paste(str(directory / "mz-header.hxe").encode()) + b"\r",
                          "Load and verify the view example", expect_output=b"MZ and PE")
@@ -8239,6 +8248,10 @@ def extension_row_effects(binary: Path, directory: Path) -> None:
         def shows(marker: str) -> None:
             session.wait_until(lambda rows, _: any(marker in row for row in rows), f"{marker!r} did not appear")
 
+        # The file ends before the optional header magic, so HIEW's alert
+        # comes first (HDR-09); its key does nothing else.
+        shows("Unknow header magic: 0000")
+        session.send(ESC, "Close HIEW's open alert")
         session.send(F11 + F2 + bracketed_paste(str(example).encode()) + b"\r", "Load the example")
         shows("has links, sets the time")
         session.send(ESC, "Finish one-time installation")
