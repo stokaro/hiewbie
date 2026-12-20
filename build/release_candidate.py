@@ -66,25 +66,149 @@ def api(path):
     return json.loads(result.stdout)
 
 
+def rust_checks(targets):
+    """Derive the native and compile-only job names from the build matrix."""
+    jobs = {"Read required target strategies": ("Derive matrices from the manifest",)}
+    for row in targets:
+        if not row["required"]:
+            continue
+        triple = row["triple"]
+        system = row["runtime"]["system"]
+        cpu = row["runtime"]["machine"]
+        mode = row["ci"]["mode"]
+        if mode == "check":
+            compile_checks = [
+                "Check target compilation without linking or runtime claims",
+                "Check both portable assembler candidates for the target",
+            ]
+            if system == "browser":
+                compile_checks.extend((
+                    "Link and run the standalone WebAssembly assembler probe",
+                    "Rebuild the example analysis plugin and compare its bytes",
+                    "Rebuild the NES cartridge index and compare its bytes",
+                ))
+            else:
+                compile_checks.append("Check the standalone HXE utility for native targets")
+            jobs[f"Compile only · {triple} · {row['build']['package']}"] = tuple(compile_checks)
+            continue
+        if mode != "native":
+            raise SystemExit(f"No qualifying Rust job for {triple} ({mode})")
+        steps = [
+            "Verify native compiler architecture",
+            "Check formatting, Clippy, and workspace tests",
+            "Run the text assembler evaluation",
+            "Build and exercise the native command",
+            "Inspect the exact native artifact and record compiled capabilities",
+            "Run the example extensions",
+            "Verify portable patch reconstruction and malformed inputs",
+            "Verify native encoding generation and source notices",
+            "Check the HIEW comparison plan against its record",
+            "Check the paired HIEW oracle and settings inventory offline",
+            "Check the HEM corpus manifest and commands offline",
+            "Check the HEM corpus runner and its report offline",
+            "Check the packaged Windows HEM replay offline",
+        ]
+        if row["ci"]["pty"]:
+            steps.extend(("Test Unix PTY supervision and failure detection",
+                          "Exercise Unix terminal editing and cleanup"))
+        if system == "macos":
+            jobs[f"HXE archive · {triple}"] = ("Test the macOS archive without signing or publishing",)
+            jobs[f"Portable HEM qualification · {triple}"] = (
+                "Verify native compiler architecture", "Replay every exact portable HEM qualification profile",
+            )
+            steps.append("Patch and reopen a disposable macOS disk image")
+            if cpu == "aarch64":
+                steps.extend(("Verify the native Rust selectors in the requirement replay",
+                              "Inject native terminal and save failures", "Check current stable Rust warnings"))
+        elif system == "windows":
+            steps.extend(("Run HEM modules through the 32-bit helper",
+                          "Exercise native Windows prompts and lifecycle in ConPTY",
+                          "Package and exercise the extracted Windows archive"))
+            if cpu == "aarch64":
+                jobs[f"Packaged HEM originals · {triple}"] = (
+                    "Exercise the packaged editor and helper in an isolated Windows VM",
+                )
+            if cpu == "x86_64":
+                steps.append("Save a sparse Windows file beyond 4 GiB")
+        elif system == "linux" and cpu == "x86_64":
+            steps.extend(("Patch and reopen a disposable Linux loop device",
+                          "Check the F11 example inventory and its recorded workflows",
+                          "Scan a sparse PE file beyond 4 GiB",
+                          "Replay structural history and save on a sparse Linux file beyond 4 GiB",
+                          "Copy and move 16 MiB across 4 GiB through a Linux PTY",
+                          "Inject native terminal and save failures"))
+        jobs[f"Native · {triple}"] = tuple(steps)
+    return jobs
+
+
+def required_checks(workflow):
+    """Require the checks that establish coverage even if a workflow stays green."""
+    if workflow == "rust.yml":
+        return rust_checks(manifest()["targets"])
+    if workflow == "freebsd-release.yml":
+        return {
+            f"Qualify {t['triple']} archive in FreeBSD {t['runtime']['minimum_versions']['os']}":
+                ("Test the bounded guest driver", "Build, package, and exercise the FreeBSD guest")
+            for t in manifest()["targets"] if t["required"] and t["runtime"]["system"] == "freebsd"
+        }
+    if workflow == TERMINALS:
+        return {name: (replay,) for name, replay in TERMINAL_REPLAYS.items()}
+    return {
+        "web.yml": {
+            "Packaged editor in Chromium": (
+                "Check the browser module and package the local site",
+                "Replay Wasm extensions in the standard package without HEM",
+                "Qualify the candidate on the runner browser",
+                "Qualify the same candidate on Chrome 120",
+                "Verify the online hosting package",
+            ),
+        },
+        "riscv-release.yml": {
+            "Qualify GNU archive in Ubuntu RISC-V": ("Build, package, and boot the minimum runtime",),
+        },
+        "fuzz.yml": {
+            "Bounded libFuzzer with AddressSanitizer": (
+                "Check campaign failure and deadline handling", "Run the bounded campaign",
+            ),
+            "Execute the portable corpus in WASM": ("Execute the corpus without host imports",),
+        },
+        "large-file-resources.yml": {
+            # Only push and workflow_dispatch runs are eligible, never schedule.
+            "Fast sparse and dense replay": (
+                "Check the benchmark harness",
+                "Build the native editor and record source-read budgets",
+                "Enforce native latency, memory, sparse-save and cancellation budgets",
+            ),
+        },
+        "restart-durability.yml": {
+            f"Cut power to {guest} at each save boundary": (
+                "Test the shared power-cut driver", "Run each save boundary across two power cuts",
+            )
+            for guest in ("an ext4 guest", "an XFS guest", "a Btrfs guest")
+        },
+    }[workflow]
+
+
 def open_jobs(workflow, jobs):
     """Jobs of a run that do not count as passed."""
     problems = [
         f'{job["name"]}: {job["conclusion"] or job["status"]}'
         for job in jobs
-        if job["conclusion"] != "success"
-        and not (job["conclusion"] == "skipped" and (workflow, job["name"]) in NOT_REQUIRED)
+        if job["status"] != "completed" or (
+            job["conclusion"] != "success"
+            and not (job["conclusion"] == "skipped" and (workflow, job["name"]) in NOT_REQUIRED)
+        )
     ]
-    if workflow == TERMINALS:
-        for name, replay in TERMINAL_REPLAYS.items():
-            matches = [job for job in jobs if job["name"] == name]
-            if len(matches) != 1:
-                problems.append(f"{name}: expected one job, got {len(matches)}")
-                continue
-            matched = matches[0]
-            steps = [step for step in matched.get("steps", []) if step["name"] == replay]
-            if (matched["status"] != "completed" or len(steps) != 1 or steps[0]["status"] != "completed"
-                    or steps[0]["conclusion"] != "success"):
-                problems.append(f"{name}: missing or incomplete replay")
+    for name, checks in required_checks(workflow).items():
+        matches = [job for job in jobs if job["name"] == name]
+        if len(matches) != 1:
+            problems.append(f"{name}: expected one job, got {len(matches)}")
+            continue
+        steps = matches[0].get("steps") or []
+        for check in checks:
+            found = [step for step in steps if step["name"] == check]
+            if len(found) != 1 or found[0]["status"] != "completed" or found[0]["conclusion"] != "success":
+                problems.append(f"{name}: expected one successful step {check!r}")
     return sorted(problems)
 
 
