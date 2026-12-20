@@ -391,12 +391,12 @@ fn names_f11_stores_hiew_bytes_and_f10_loads_them_over_the_names() {
     settle(&mut app, action);
     assert_eq!(
         rows(&mut app),
-        [" 00000004  AlphaMix", " 00000020  Green  length 4"]
+        [" 00000004  AlphaMix", " 00000020  ■■ Green  length 4"]
     );
     assert!(app.annotation_visit.dirty);
     // A loaded file counts as saved.
     key(&mut app, KeyCode::F(8));
-    assert_eq!(rows(&mut app), [" 00000020  Green  length 4"]);
+    assert_eq!(rows(&mut app), [" 00000020  ■■ Green  length 4"]);
     assert_eq!(std::fs::read(&path).unwrap(), original);
     no_sidecar(&directory);
 }
@@ -576,8 +576,18 @@ fn names_f12_imports_after_shift_offsets_and_reports_the_skipped_lines() {
     no_sidecar(&directory);
 }
 
+/// The report lines at 80×25: the text rows, the last row and the range in
+/// the bottom frame.
+fn report_rows<S: ByteSource>(app: &mut Ui<S>) -> (Vec<String>, String) {
+    let frame = screen_cells(app, 80, 25);
+    let lines = (4..21)
+        .map(|y| text(&frame, y, 8, 60).trim_end().to_owned())
+        .collect();
+    (lines, text(&frame, 21, 6, 74))
+}
+
 #[test]
-fn names_f12_report_counts_the_lines_it_cannot_show() {
+fn names_f12_report_counts_and_scrolls_the_lines_it_cannot_show() {
     let (directory, _path, _original, mut app) = file_app();
     let many = directory.path().join("many.namet");
     let lines: String = (0..30)
@@ -593,6 +603,13 @@ fn names_f12_report_counts_the_lines_it_cannot_show() {
     key(&mut app, KeyCode::F(12));
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Enter);
+    let line = |index: usize| {
+        format!(
+            "Collision on line {}: {:08X}  m{index:02}",
+            index + 1,
+            4 * index
+        )
+    };
     for (width, height, shown) in [(80u16, 25u16, 16u16), (100, 35, 26)] {
         let frame = screen_cells(&mut app, width, height);
         // The window grows to four rows less than the screen.
@@ -600,19 +617,46 @@ fn names_f12_report_counts_the_lines_it_cannot_show() {
         assert_eq!(frame[(width - 7, height - 4)].symbol(), "╝");
         assert_eq!(
             text(&frame, 4 + shown - 1, 8, 60).trim_end(),
-            format!(
-                "Collision on line {shown}: {:08X}  m{:02}",
-                4 * (shown - 1),
-                shown - 1
-            )
+            line(usize::from(shown) - 1)
         );
+        // H22-16: the last row counts every line below, and the bottom
+        // frame shows the range.
         assert_eq!(
             text(&frame, 4 + shown, 8, 60).trim_end(),
             format!("...and more ({})...", 30 - shown)
         );
+        let bottom = text(&frame, height - 4, 6, width - 6);
+        assert!(bottom.contains(&format!(" 1-{shown} of 30 ")), "{bottom}");
+        assert_eq!(colors(&frame, 8, 4), (Color::Black, Color::Gray));
     }
-    // Nothing was added, so any key returns to Names without a count.
+    // The movement keys scroll the report at 80×25.
+    let expect = |app: &mut Ui<FileSource>, first: usize, below: usize| {
+        let (rows, bottom) = report_rows(app);
+        let shown = if below == 0 { 17 } else { 16 };
+        let expected: Vec<String> = (first..first + shown).map(line).collect();
+        assert_eq!(rows[..shown], expected[..]);
+        if below != 0 {
+            assert_eq!(rows[16], format!("...and more ({below})..."));
+        }
+        let range = format!(" {}-{} of 30 ", first + 1, first + shown);
+        assert!(bottom.contains(&range), "{bottom}");
+    };
     press(&mut app, KeyCode::Down);
+    expect(&mut app, 1, 13);
+    press(&mut app, KeyCode::End);
+    expect(&mut app, 13, 0);
+    press(&mut app, KeyCode::Down);
+    expect(&mut app, 13, 0);
+    press(&mut app, KeyCode::Up);
+    expect(&mut app, 12, 2);
+    press(&mut app, KeyCode::PageUp);
+    expect(&mut app, 0, 14);
+    press(&mut app, KeyCode::PageDown);
+    expect(&mut app, 13, 0);
+    press(&mut app, KeyCode::Home);
+    expect(&mut app, 0, 14);
+    // Nothing was added, so another key returns to Names without a count.
+    press(&mut app, KeyCode::Esc);
     assert!(matches!(
         window(&mut app),
         Some(annotations::Panel::List { prompt: None, .. })
@@ -715,4 +759,181 @@ fn names_f8_store_prompt_clears_the_names_after_enter_or_escape() {
         }
         assert_eq!(std::fs::read(&path).unwrap(), original);
     }
+}
+
+/// A file-backed document with HIEW's `lines.names` beside it and a store
+/// for the remembered answers.
+fn sibling_app(
+    directory: &tempfile::TempDir,
+    mode: crate::settings::AutoloadNames,
+) -> Ui<FileSource> {
+    let path = directory.path().join("lines.txt");
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
+    app.autoload_names = mode;
+    app.names_answers = Some(directory.path().join("state").join("names-import.json"));
+    app
+}
+
+/// H22-17, an approved addition: without a sidecar, hiewbie offers to import
+/// HIEW's `<file>.names` once and remembers the answer when asked to.
+#[test]
+fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
+    use crate::settings::AutoloadNames;
+    let (directory, path, original, _app) = file_app();
+    let names = directory.path().join("lines.names");
+    std::fs::write(&names, ALPHA_MIX).unwrap();
+    let mut app = sibling_app(&directory, AutoloadNames::Ask);
+    assert_eq!(app.offer_sibling_names(), None);
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        let lines: Vec<String> = (0..height)
+            .map(|y| text(&frame, y, 0, width).trim().to_owned())
+            .collect();
+        let title = lines
+            .iter()
+            .position(|line| line.contains("Names file"))
+            .unwrap();
+        assert!(
+            lines[title + 1].contains("lines.names holds HIEW names for this file."),
+            "{lines:?}"
+        );
+        assert!(
+            lines[title + 2].contains("Y Import   N Skip   A Always import   X Never import"),
+            "{lines:?}"
+        );
+        assert!(
+            footer(&frame, width, height)
+                .trim()
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == ' ')
+        );
+    }
+    // Other keys keep the question; A imports and remembers.
+    assert_eq!(key(&mut app, KeyCode::Char('q')), UiAction::Continue);
+    assert!(window(&mut app).is_some());
+    let action = key(&mut app, KeyCode::Char('a'));
+    assert_eq!(
+        action,
+        UiAction::SiblingNames {
+            path: names.clone(),
+            import: true,
+            remember: true,
+        }
+    );
+    assert!(app.dialog.is_none());
+    app.remember_sibling_names(true);
+    let read = hiewbie::file::name_transfer::read_names_file(&names);
+    assert_eq!(app.load_sibling_names(read), Ok(1));
+    key(&mut app, KeyCode::F(12));
+    assert_eq!(rows(&mut app), [" 00000004  AlphaMix"]);
+    assert!(!app.names_changed());
+    assert!(app.annotation_visit.dirty);
+    // The next visit imports at once.
+    let mut again = sibling_app(&directory, AutoloadNames::Ask);
+    assert_eq!(again.offer_sibling_names(), Some(names.clone()));
+    assert!(again.dialog.is_none());
+    // A remembered skip leaves the names without a question.
+    again.remember_sibling_names(false);
+    let mut skipped = sibling_app(&directory, AutoloadNames::Ask);
+    assert_eq!(skipped.offer_sibling_names(), None);
+    assert!(skipped.dialog.is_none());
+    // N and Escape skip this time only.
+    std::fs::remove_file(directory.path().join("state").join("names-import.json")).unwrap();
+    for answer in [KeyCode::Char('n'), KeyCode::Esc] {
+        let mut app = sibling_app(&directory, AutoloadNames::Ask);
+        assert_eq!(app.offer_sibling_names(), None);
+        assert!(window(&mut app).is_some());
+        assert_eq!(key(&mut app, answer), UiAction::Continue);
+        assert!(app.dialog.is_none());
+        assert!(app.editor.annotations().entries().is_empty());
+    }
+    let mut app = sibling_app(&directory, AutoloadNames::Ask);
+    assert_eq!(app.offer_sibling_names(), None);
+    assert_eq!(
+        key(&mut app, KeyCode::Char('x')),
+        UiAction::SiblingNames {
+            path: names.clone(),
+            import: false,
+            remember: true,
+        }
+    );
+    // The profile can import at once, as HIEW 8.63 does, or never.
+    let mut always = sibling_app(&directory, AutoloadNames::Always);
+    assert_eq!(always.offer_sibling_names(), Some(names.clone()));
+    let mut never = sibling_app(&directory, AutoloadNames::Never);
+    assert_eq!(never.offer_sibling_names(), None);
+    assert!(never.dialog.is_none());
+    // An open-time window keeps the screen.
+    let mut busy = sibling_app(&directory, AutoloadNames::Ask);
+    busy.dialog = Some(Dialog::Annotations(annotations::Panel::list(0)));
+    assert_eq!(busy.offer_sibling_names(), None);
+    assert!(matches!(
+        window(&mut busy),
+        Some(annotations::Panel::List { .. })
+    ));
+    // A broken file is reported, and the names stay as they were.
+    std::fs::write(&names, b"HiewNames").unwrap();
+    let mut broken = sibling_app(&directory, AutoloadNames::Always);
+    let read = hiewbie::file::name_transfer::read_names_file(&names);
+    assert_eq!(
+        broken.load_sibling_names(read),
+        Err("Invalid data".to_owned())
+    );
+    assert!(broken.editor.annotations().entries().is_empty());
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    no_sidecar(&directory);
+}
+
+/// The remembered answers are untrusted: a damaged or oversized file is
+/// reported, kept, and the question still comes.
+#[test]
+fn damaged_names_answers_are_reported_and_the_question_still_comes() {
+    use crate::settings::AutoloadNames;
+    let (directory, _path, _original, _app) = file_app();
+    std::fs::write(directory.path().join("lines.names"), ALPHA_MIX).unwrap();
+    let store = directory.path().join("state").join("names-import.json");
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    for (damaged, reason) in [
+        (b"{not json".to_vec(), "Invalid Names answers"),
+        (vec![b' '; 64 * 1024 + 1], "exceeds the 65536-byte limit"),
+    ] {
+        std::fs::write(&store, &damaged).unwrap();
+        let mut app = sibling_app(&directory, AutoloadNames::Ask);
+        assert_eq!(app.offer_sibling_names(), None);
+        assert!(
+            matches!(window(&mut app), Some(annotations::Panel::Sibling { .. })),
+            "{reason}"
+        );
+        assert!(app.message.contains(reason), "{}", app.message);
+        // Remembering an answer keeps the damaged file for recovery.
+        app.message.clear();
+        app.remember_sibling_names(true);
+        assert!(app.message.contains(reason), "{}", app.message);
+        assert_eq!(std::fs::read(&store).unwrap(), damaged);
+    }
+}
+
+/// A device never gets the offer, even with a `.names` file beside its node.
+#[test]
+fn a_device_has_no_sibling_names() {
+    let directory = tempfile::tempdir().unwrap();
+    let node = directory.path().join("disk3");
+    std::fs::write(directory.path().join("disk3.names"), ALPHA_MIX).unwrap();
+    assert_eq!(
+        annotations::sibling_names(&node, false),
+        Some(directory.path().join("disk3.names"))
+    );
+    assert_eq!(annotations::sibling_names(&node, true), None);
+}
+
+#[test]
+fn a_names_document_is_not_its_own_sibling() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("table.names");
+    std::fs::write(&path, ALPHA_MIX).unwrap();
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
+    app.autoload_names = crate::settings::AutoloadNames::Always;
+    assert_eq!(app.offer_sibling_names(), None);
 }

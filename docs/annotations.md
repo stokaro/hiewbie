@@ -22,17 +22,19 @@ names only and `;;` with comments only, and each row shows the address and
 the text, with a semicolon before a comment. Names opens on the entry at the
 cursor. Enter follows the selected entry, closes Names and records the origin
 for Backspace. Typed letters select the first entry whose text starts with
-them, shown under the list. Delete removes the entry.
+them, shown under the list. Delete removes the entry. A color mark shows a
+two-cell swatch in its palette attribute before its color and length.
 
 | Key in Names | Action |
 | --- | --- |
 | F2 Coment | Show every entry, names only, or comments only. |
 | F3 Local, F4 Global, F5 Names | Sort by local address, by file offset or by text. F3 applies when the list shows local addresses, F4 when it shows file offsets. Text sorts without regard to letter case. |
-| F6 Shift | Move the selected entry and every name and comment at a higher offset, or local address, by a signed distance: hexadecimal, or decimal with `t` after the digits. Report the count. Nothing moves if one would leave the file. |
+| F6 Shift | Move the selected entry and every name and comment at a higher offset, or local address, by a signed distance: hexadecimal, or decimal with `t` after the digits. Report the count. Nothing moves if one would leave the file ([H22-14](ux-deviations.md#h22-14)). |
 | F8 Clear | Remove every name and comment. With unsaved changes Names asks whether to store them first; Y opens the F11 prompt, where Enter stores and Escape does not. Every answer clears the list. Color marks stay. |
 | F9 Filter | Show the entries whose whole text matches a pattern with `*` and `?`. The bottom frame shows the pattern. |
 | F10 Load, F11 Store | Replace the names and comments with a [HIEW binary Names file](#hiew-863-binary-names), or write one. F11 needs 100 columns to appear on the bar. |
 | F12 Import, Shift+F12 Export | Add the records of a [NAMET file](#hiew-names-text-transfer) at a distance, or write one. A linker map path opens hiewbie's map review. |
+| Ctrl+F2 Colors | Show every entry, names and comments only, or color marks only ([H22-15](ux-deviations.md#h22-15)). The top frame adds ` Names ` or ` Colors ` after the marker. |
 | Ctrl+F3 Bkmark | Save the screen bookmarks with the names, or stop saving them. |
 | Ctrl+F4 Recon | Keep the entries of a sidecar that describes another revision. |
 | Ctrl+F5 Attach | Move the selected entry to the editor cursor or completed block. |
@@ -219,9 +221,22 @@ F12 reads NAMET text and asks for a distance, `+0` at first, that it adds
 to every file offset and virtual address. It then lists the lines it
 skipped: `Syntax` for a line it cannot read and `Collision` for a record at
 the address of a name or comment of the same kind, which keeps the existing
-entry. The other records are added, and a message reports their number.
+entry. When the lines do not fit, the last row counts the lines below the
+shown ones, the bottom frame shows the range, and Up, Down, Page Up, Page
+Down, Home and End scroll them ([H22-16](ux-deviations.md#h22-16)). The
+other records are added, and a message reports their number.
 Shift+F12 writes NAMET text sorted by address and asks before it replaces
 an existing file. Ctrl+F10 then writes the revision-bound sidecar.
+
+Opening a file that has no sidecar but a `<file>.names` beside it, the name
+that F11 offers, asks whether to import it ([H22-17](ux-deviations.md#h22-17)):
+Y imports, N or Escape skips this time, and A or X imports or skips now and
+on later visits without asking. An import replaces the names and comments
+as F10 does and saves them in the sidecar at once; the `.names` file is not
+changed. The answers of A and X stay in the [state directory](settings.md#per-document-state).
+A device opened from the device list and the browser never ask.
+The profile key `autoload_names` can import without asking, as HIEW 8.63
+does, or never ask.
 
 A path that ends in `.map` or `.lldmap`, including `.gnu.map`,
 `.borland.map` and `.dede.map`, opens hiewbie's map review in place of the

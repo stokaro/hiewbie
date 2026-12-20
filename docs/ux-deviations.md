@@ -56,7 +56,8 @@ The owner decided H22-01 to H22-05 on 2026-12-18 in
 [#667](https://github.com/stokaro/hiewbie/issues/667). H22-11 and H22-12
 come from FK-39; the owner approved both on 2026-12-19. H22-13 to H22-18
 come from the Names file key capture of
-[#942](https://github.com/stokaro/hiewbie/issues/942) and are **Pending**.
+[#942](https://github.com/stokaro/hiewbie/issues/942); the owner decided them
+on 2026-12-19.
 The [paired observations](evidence/annotation-interchange.md) use generated
 data. Saved bytes, sidecars and field geometry are separate from these decisions.
 
@@ -157,67 +158,109 @@ the editor instead of losing them. The regression is
 
 ### H22-13
 
-**Pending.** In Names, press F12 or Shift+F12 and enter a path that ends in
-`.map` or `.lldmap`. HIEW 8.63 reads and writes only NAMET text with these
-keys; a map file gives one `Syntax` line per line. Hiewbie keeps its checked
-linker map routes on the same keys: F12 opens its map review, where F2
-merges and F3 replaces the names and comments, and Shift+F12 writes the map
-dialect that the name selects. A NAMET path follows HIEW. The routes keep
-the imports from COFF, GNU ld, LLD, Borland and DeDe maps that hiewbie
-already offers. The regression is
-[`names_transfer`](../scripts/pty_smoke.py).
+**Approved by the owner on 2026-12-19.** In Names, press F12 or Shift+F12
+and enter a path that ends in `.map` or `.lldmap`. HIEW 8.63 reads and
+writes only NAMET text with these keys; a map file gives one `Syntax` line
+per line. Hiewbie keeps its checked linker map routes on the same keys: F12
+opens its map review, where F2 merges and F3 replaces the names and
+comments, and Shift+F12 writes the map dialect that the name selects. A
+NAMET or `.names` path follows HIEW exactly. The routes keep the imports
+from COFF, GNU ld, LLD, Borland and DeDe maps that hiewbie already offers.
+The regression is [`names_transfer`](../scripts/pty_smoke.py).
 
 ### H22-14
 
-**Pending.** Press F6 with a distance that would move a name before offset
-0 or past the end of the file, or a local address outside the backed
-sections; or import or load a record at such an address. HIEW 8.63 moves or
-adds the entry: a name before offset 0 shows `FFFFFFF4`. Hiewbie moves
-nothing and reports `A name would move outside the file`, and an import or
-load with such a record shows the line and the reason and changes nothing.
-A name outside the file has no byte to follow, and the sidecar cannot store
-it. The regressions are
+**Approved by the owner on 2026-12-19.** Press F6 with a distance that
+would move a name before offset 0 or past the end of the file, or a local
+address outside the backed sections; or import or load a record at such an
+address. HIEW 8.63 moves or adds the entry: a name before offset 0 shows
+`FFFFFFF4`. Hiewbie refuses an overflow or underflow of the distance and a
+record outside the file, and changes nothing: F6 reports
+`A name would move outside the file`, and an import or load shows the line
+and the reason. The owner decided: "Reject arithmetic overflow and
+underflow. Support names at valid virtual addresses without file-backed
+bytes, including BSS and zero-filled sections. Clearly mark such names and
+disable file navigation when no corresponding file offset exists. Preserve
+transactional behavior for invalid operations. Track virtual-only names as
+a separate core enhancement if necessary." Names at virtual addresses
+without file bytes are [#1073](https://github.com/stokaro/hiewbie/issues/1073);
+until it lands, hiewbie refuses them in the same way. The regressions are
 [`names_f6_shifts_the_names_from_the_selected_one_and_reports_the_count`](../crates/hiewbie/src/terminal/names_list_tests.rs)
 and
 [`names_f12_imports_after_shift_offsets_and_reports_the_skipped_lines`](../crates/hiewbie/src/terminal/names_file_tests.rs).
 
 ### H22-15
 
-**Pending.** Mark a range with Alt+M and press F12. HIEW 8.63 does not list
-color marks in Names, and F8, F10 and F11 ignore them. Hiewbie lists each
-mark with its color and length, such as `Green  length 4`, so that Enter
-follows it and Delete removes it ([H22-05](#h22-05)). F8, F10 and F11
-keep and ignore the marks as HIEW does. The regression is
-[`names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer`](../crates/hiewbie/src/terminal/names_list_tests.rs).
+**Approved by the owner on 2026-12-19.** Mark a range with Alt+M and press
+F12. HIEW 8.63 does not list color marks in Names, and F8, F10 and F11
+ignore them. Hiewbie lists each mark with a two-cell swatch in the mark's
+palette attribute, its color and its length, such as `■■ Green  length 4`,
+so that Enter follows it and Delete removes it ([H22-05](#h22-05)).
+Ctrl+F2 `Colors`, on the Ctrl layer that HIEW leaves blank, cycles the list
+through every entry, names and comments only, and color marks only. Every
+entry is the default; the other two add ` Names ` or ` Colors ` after HIEW's
+marker in the top frame. F2 and the other HIEW keys work as before, and F8,
+F10 and F11 keep and ignore the marks as HIEW does. The owner decided: "Keep
+color marks visible in the Names list and preserve keyboard deletion via
+F12 → Delete. Add a color swatch alongside the textual color name and range
+length. Introduce a keyboard-accessible filter cycling between All, Names
+only, and Color marks only, with All as the default. Preserve existing HIEW
+navigation and shortcuts. Document this as an intentional UX improvement
+over HIEW." The regression is
+[`names_ctrl_f2_cycles_names_and_color_marks_shown_with_a_swatch`](../crates/hiewbie/src/terminal/names_list_tests.rs).
 
 ### H22-16
 
-**Pending.** Import a NAMET file with 30 lines at the addresses of existing
-names at 80×25. HIEW 8.63 shows 16 lines and `...and more (13)...`, one
-fewer than the 14 lines it does not show. Hiewbie shows the same 16 lines
-and `...and more (14)...`. The regression is
-[`names_f12_report_counts_the_lines_it_cannot_show`](../crates/hiewbie/src/terminal/names_file_tests.rs).
+**Approved by the owner on 2026-12-19.** Import a NAMET file with 30 lines
+at the addresses of existing names at 80×25. HIEW 8.63 shows 16 lines and
+`...and more (13)...`, one fewer than the 14 lines it does not show;
+Enter, Space, Y and Escape close the window. Hiewbie keeps the window and
+its first 16 lines, counts the lines below them, `...and more (14)...`, and
+shows the range and the total in the bottom frame, ` 1-16 of 30 `. Up,
+Down, Page Up, Page Down, Home and End scroll the lines; when the rest fits,
+the last row shows a line instead of the count. Other keys close the window
+as in HIEW, and a report that fits has no range and closes at any of these
+keys too. The owner decided: "Display the correct number of hidden entries.
+Make the import report scrollable using Up/Down, Page Up/Down, Home and End,
+so every conflict can be inspected. Preserve HIEW's visual layout and
+display the current visible range and total count. Document this as an
+intentional UX improvement over HIEW." The regression is
+[`names_f12_report_counts_and_scrolls_the_lines_it_cannot_show`](../crates/hiewbie/src/terminal/names_file_tests.rs).
 
 ### H22-17
 
-**Pending.** Store names with F11 next to a file as `<file>.names` and open
-the file again. HIEW 8.63 loads that file and lists its names. Hiewbie
-restores the names from its revision-bound sidecar, which checks that the
-file has not changed, and loads a `.names` file only through F10. The
-regression is
-[`names_f11_stores_hiew_bytes_and_f10_loads_them_over_the_names`](../crates/hiewbie/src/terminal/names_file_tests.rs).
+**Approved by the owner on 2026-12-19.** Store names with F11 next to a
+file as `<file>.names` and open the file again. HIEW 8.63 loads that file
+and lists its names. Hiewbie prefers its sidecar, which checks that the file
+has not changed. Without a sidecar it asks in a `Names file` window: Y
+imports, N or Escape skips this time, A imports and X skips now and on later
+visits. An import replaces the names and comments as F10 does and saves
+them in the sidecar at once; the `.names` file stays as it is. The answers
+of A and X stay in the [state directory](settings.md#per-document-state),
+not beside the file. The profile key `autoload_names` chooses `ask`, the
+default, `always`, which imports without asking as HIEW does and which the
+`hiew-8.63` profile uses, or `never`. F10 still loads any `.names` file.
+The owner decided: "Prefer a revision-matched Hiewbie sidecar. When no
+sidecar exists and a sibling .names file is detected, offer a one-time
+import with an option to remember the decision. Persist imported metadata
+using Hiewbie's native sidecar format without modifying the original .names
+file. Provide a configurable automatic import mode for HIEW compatibility.
+Preserve explicit F10 loading." The regressions are
+[`names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store`](../crates/hiewbie/src/terminal/names_file_tests.rs)
+and `names_transfer` in the [PTY suite](../scripts/pty_smoke.py).
 
 ### H22-18
 
-**Pending.** Import names with F12, close Names and press Esc in the view.
-HIEW 8.63 asks `Names are changed. Save to file ?` in the red F8 box; N and
-Esc quit without storing them. After Esc closed the import report, it asked
-`Really quit (Y)es or (N)o ?` instead, as after an aborted run
-([FK-53](#fk-53)). After F10 or F11 followed by F8 it quit without asking. Hiewbie asks
-`Unsaved annotations` with S to save the sidecar, D to discard and Esc to
-stay, whenever the names, comments or marks differ from the sidecar. The
-sidecar keeps the names with the file revision, and Esc does not lose them.
-The regression is `names_transfer` in the [PTY suite](../scripts/pty_smoke.py).
+**Approved by the owner on 2026-12-19.** Import names with F12, close Names
+and press Esc in the view. HIEW 8.63 asks `Names are changed. Save to file ?`
+in the red F8 box; N and Esc quit without storing them. After Esc closed the
+import report, it asked `Really quit (Y)es or (N)o ?` instead, as after an
+aborted run ([FK-53](#fk-53)). After F10 or F11 followed by F8 it quit
+without asking. Hiewbie asks `Unsaved annotations` with S to save the
+sidecar, D to discard and Esc to stay, whenever the names, comments or marks
+differ from the sidecar. The sidecar keeps the names with the file revision,
+and Esc does not lose them. The regression is `names_transfer` in the
+[PTY suite](../scripts/pty_smoke.py).
 
 ## H22 Strings
 
@@ -732,7 +775,7 @@ to the Ctrl layer, approved as H22-11 and H22-12. Delete keeps H22-01.
 F10 to Shift+F12 open HIEW's path prompt and follow HIEW's Load, Store,
 Import and Export ([#942](https://github.com/stokaro/hiewbie/issues/942),
 [`names_file_prompt_takes_the_hiew_cells_at_both_screen_sizes`](../crates/hiewbie/src/terminal/names_file_tests.rs));
-H22-13 to H22-18 list the differences that remain.
+H22-13 to H22-18 record the approved differences.
 
 ### FK-40
 

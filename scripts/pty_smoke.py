@@ -1644,8 +1644,9 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         expect(session, "Green", "Color mark is missing from Names")
         expect(session, "Color 4F", "Attribute mark is missing from Names")
         session.send(F1, "Open Names Help", expect_output=b"[Names]")
-        # Help lists Ctrl+F3 Bkmark after the eleven HIEW functions.
-        session.send(DOWN * 11 + b" ", "Opt into bookmark persistence through Help")
+        # Help lists Ctrl+F3 Bkmark after the eleven HIEW functions and
+        # Ctrl+F2 Colors.
+        session.send(DOWN * 12 + b" ", "Opt into bookmark persistence through Help")
         expect(session, "Bookmarks are saved", "Help did not keep the bookmarks with the names")
         session.send(ESC, "Close Names")
         save_state(session, "Checkpoint the sidecar", commit_path=sidecar,
@@ -3171,6 +3172,54 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.expect_file(initial)
         if sidecar.read_bytes() != saved_names:
             session.fail("exporting a MAP changed the saved annotation sidecar")
+
+    # H22-17: without a sidecar, hiewbie offers HIEW's <file>.names once and
+    # keeps the answer in the state directory, never beside the file.
+    state = {"XDG_STATE_HOME": str(directory / "state")}
+    answers = directory / "state" / "hiewbie" / "names-import.json"
+    sibling = directory / "fixture.names"
+    sibling.write_bytes(binary_bytes)
+    sidecar.unlink()
+    with PtySession(binary, source, "skip the Names file beside the document", read_only=True,
+                    editor_environment=state) as session:
+        expect_frame(session, "fixture.names holds HIEW names for this file.")
+        expect_frame(session, "Y Import   N Skip   A Always import   X Never import")
+        session.send(b"n", "Skip the Names file this time")
+        session.send(f12, "Open Names without the skipped names")
+        expect_frame(session, "╔═+;══════")
+        session.send(ESC, "Close the empty Names list")
+        session.send(ESC, "Exit without an annotation question", expect_exit=True)
+        session.finish()
+    if sidecar.exists() or answers.exists():
+        raise AssertionError("skipping the Names file wrote a sidecar or an answer")
+    with PtySession(binary, source, "import the Names file beside the document", read_only=True,
+                    editor_environment=state) as session:
+        expect_frame(session, "fixture.names holds HIEW names for this file.")
+        session.send(b"a", "Import the Names file and remember the answer", commit_path=sidecar)
+        expect_frame(session, "4 names are imported from fixture.names")
+        session.send(f12, "List the imported names")
+        expect_frame(session, "Café and Greek Θ")
+        expect_frame(session, "virtual_point")
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Exit without an annotation question", expect_exit=True)
+        session.finish()
+        session.expect_file(initial)
+    if sibling.read_bytes() != binary_bytes:
+        raise AssertionError("importing the Names file changed it")
+    if not answers.is_file() or b"fixture.exe" not in answers.read_bytes():
+        raise AssertionError("the remembered answer is missing from the state directory")
+    imported = sidecar.read_bytes()
+    sidecar.unlink()
+    with PtySession(binary, source, "import the remembered Names file", read_only=True,
+                    editor_environment=state) as session:
+        expect_frame(session, "4 names are imported from fixture.names")
+        session.send(f12, "List the names imported without a question")
+        expect_frame(session, "virtual_point")
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Exit without an annotation question", expect_exit=True)
+        session.finish()
+    if sidecar.read_bytes() != imported:
+        raise AssertionError("the remembered import saved different names")
 
 
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -11460,7 +11509,7 @@ def main() -> int:
                 return 0
             if options.only_name_transfer:
                 names_transfer(binary, root / "name-transfer")
-                print("PASS: Names path prompts, F10 and F11 binary Names, F12 import report, exact NAMET and COFF export, and sidecar reopen")
+                print("PASS: Names path prompts, F10 and F11 binary Names, F12 import report, exact NAMET and COFF export, sidecar reopen, and the Names file beside the document")
                 return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")

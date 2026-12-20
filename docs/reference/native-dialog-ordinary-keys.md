@@ -254,6 +254,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | Linker map import review | returns to Names with a selected name | no effect |
 | Names export path | returns to Names with a selected name | edits the field |
 | Names clear question | returns to Names with no entries | no effect |
+| Names file beside the document | closes | no effect |
 | Macro list with empty slots | closes | no effect |
 | Macro load path | returns to Macro list with empty slots | no effect |
 | Macro delay | returns to Macro list with empty slots | edits the field |

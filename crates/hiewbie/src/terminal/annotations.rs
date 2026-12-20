@@ -10,7 +10,7 @@ use hiewbie_core::{ByteSource, Command, Editor, FileOffset};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::{Frame, widgets::Paragraph};
 
 use super::field::{Field, check_paste};
@@ -25,6 +25,9 @@ use super::render::{
 };
 use super::text_encoding::HexTable;
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
+
+/// The two cells before the color name of a color mark in Names.
+const SWATCH: &str = "■■";
 
 /// The cells of the Names prompts and of the typed search, as HIEW 8.63 draws them.
 const FILTER_CELLS: usize = 40;
@@ -79,6 +82,17 @@ pub(super) enum Shown {
     Comments,
 }
 
+/// The kinds of entry that Names lists. Ctrl+F2 cycles them, and the top
+/// frame names the kind after HIEW's marker (H22-15).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum Kinds {
+    #[default]
+    All,
+    /// Names and comments, without color marks.
+    Names,
+    Colors,
+}
+
 /// The order of Names: by text (F5), file offset (F4) or local address (F3).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum Order {
@@ -92,6 +106,7 @@ pub(super) enum Order {
 #[derive(Debug, Default)]
 pub(super) struct NamesView {
     shown: Shown,
+    kinds: Kinds,
     order: Order,
     filter: String,
     /// The path entered last for `.names` files and for NAMET files.
@@ -127,6 +142,11 @@ pub(super) enum Panel {
         selected: usize,
     },
     Leave(Box<UiAction>),
+    /// A document without a sidecar has HIEW's `<file>.names` beside it
+    /// (H22-17).
+    Sibling {
+        path: std::path::PathBuf,
+    },
 }
 
 /// A small window over Names.
@@ -158,6 +178,9 @@ pub(super) enum ListPrompt {
     /// records are added when the count closes.
     Imported {
         report: Option<Vec<String>>,
+        /// The first report line shown. Hiewbie scrolls a report that does
+        /// not fit (H22-16).
+        top: usize,
         preview: Box<NamePreview>,
         count: usize,
     },
@@ -330,6 +353,7 @@ impl ListPrompt {
 enum ListAction {
     Help,
     Shown,
+    Kinds,
     Order(Order),
     Shift,
     Clear,
@@ -350,6 +374,8 @@ pub(super) struct NameRow {
     address: (i128, bool),
     text: String,
     comment: bool,
+    /// The color of a color mark, which the row shows as a swatch.
+    color: Option<SavedColor>,
     stale: bool,
 }
 
@@ -417,17 +443,20 @@ impl<S: ByteSource> Ui<S> {
             .entries()
             .iter()
             .filter_map(|entry| {
-                let (comment, text) = match &entry.value {
+                let (comment, color, text) = match &entry.value {
                     AnnotationValue::Name(text) => (
                         false,
+                        None,
                         format!("{}{}", owner_prefix(entry), escaped_text(text)),
                     ),
                     AnnotationValue::Comment(text) => (
                         true,
+                        None,
                         format!("{}{}", owner_prefix(entry), escaped_text(text)),
                     ),
                     AnnotationValue::Color(color) => (
                         false,
+                        Some(*color),
                         format!("{}  length {:X}", color.label(), entry.anchor.length),
                     ),
                 };
@@ -436,7 +465,12 @@ impl<S: ByteSource> Ui<S> {
                     Shown::Names => !comment,
                     Shown::Comments => comment,
                 };
-                if !shown || !wildcard_match(&view.filter, &text) {
+                let kind = match view.kinds {
+                    Kinds::All => true,
+                    Kinds::Names => color.is_none(),
+                    Kinds::Colors => color.is_some(),
+                };
+                if !shown || !kind || !wildcard_match(&view.filter, &text) {
                     return None;
                 }
                 let offset = entry.anchor.offset;
@@ -451,6 +485,7 @@ impl<S: ByteSource> Ui<S> {
                     address,
                     text,
                     comment,
+                    color,
                     stale: self.editor.annotation_range(entry.id).is_none(),
                 })
             })
@@ -476,7 +511,7 @@ impl<S: ByteSource> Ui<S> {
         })
     }
 
-    fn annotation_bindings(&self, selected: Option<&NameRow>) -> [Binding<ListAction>; 15] {
+    fn annotation_bindings(&self, selected: Option<&NameRow>) -> [Binding<ListAction>; 16] {
         let entries = self.editor.annotations().entries();
         let listed = !entries.is_empty();
         let texts = entries.iter().any(|entry| entry.value.text().is_some());
@@ -527,6 +562,10 @@ impl<S: ByteSource> Ui<S> {
                 .modified(KeyModifiers::SHIFT)
                 .documented("Write the names and comments to a NAMET or linker map file")
                 .disabled_if(stale, transfer_unavailable),
+            // H22-15: HIEW 8.63 leaves the Ctrl layer of Names blank.
+            Binding::new(2, "Colors", ListAction::Kinds)
+                .modified(KeyModifiers::CONTROL)
+                .documented("Show all entries, names and comments only, or color marks only"),
             Binding::new(3, "Bkmark", ListAction::Bookmarks)
                 .modified(KeyModifiers::CONTROL)
                 .documented("Save the bookmarks with the names, or stop saving them"),
@@ -736,6 +775,13 @@ impl<S: ByteSource> Ui<S> {
                                 Shown::Comments => Shown::All,
                             };
                         }
+                        ListAction::Kinds => {
+                            self.names_view.kinds = match self.names_view.kinds {
+                                Kinds::All => Kinds::Names,
+                                Kinds::Names => Kinds::Colors,
+                                Kinds::Colors => Kinds::All,
+                            };
+                        }
                         ListAction::Order(order) => self.names_view.order = order,
                         ListAction::Shift => {
                             if let Some(row) = current {
@@ -896,6 +942,23 @@ impl<S: ByteSource> Ui<S> {
                     panel = Panel::list(*selected);
                 }
             }
+            Panel::Sibling { path } => {
+                let answer = match key.code {
+                    KeyCode::Char('y' | 'Y') => Some((true, false)),
+                    KeyCode::Char('a' | 'A') => Some((true, true)),
+                    KeyCode::Char('x' | 'X') => Some((false, true)),
+                    KeyCode::Char('n' | 'N') => return UiAction::Continue,
+                    _ if cancel => return UiAction::Continue,
+                    _ => None,
+                };
+                if let Some((import, remember)) = answer {
+                    return UiAction::SiblingNames {
+                        path: std::mem::take(path),
+                        import,
+                        remember,
+                    };
+                }
+            }
             Panel::Leave(next) => {
                 if cancel {
                     return UiAction::Continue;
@@ -985,12 +1048,51 @@ impl<S: ByteSource> Ui<S> {
             prompt @ ListPrompt::Imported {
                 report: Some(_), ..
             } if matches!(key.code, KeyCode::F(_)) => Some(prompt),
+            // H22-16: the movement keys scroll a report that does not fit.
+            ListPrompt::Imported {
+                report: Some(report),
+                top,
+                preview,
+                count,
+            } if key.modifiers.is_empty()
+                && report.len() > report_room(self.viewport_area.height)
+                && matches!(
+                    key.code,
+                    KeyCode::Up
+                        | KeyCode::Down
+                        | KeyCode::PageUp
+                        | KeyCode::PageDown
+                        | KeyCode::Home
+                        | KeyCode::End
+                ) =>
+            {
+                let room = report_room(self.viewport_area.height);
+                let last = report.len() - room;
+                let page = room.saturating_sub(1).max(1);
+                let top = match key.code {
+                    KeyCode::Up => top.saturating_sub(1),
+                    KeyCode::Down => top + 1,
+                    KeyCode::PageUp => top.saturating_sub(page),
+                    KeyCode::PageDown => top + page,
+                    KeyCode::Home => 0,
+                    _ => last,
+                }
+                .min(last);
+                Some(ListPrompt::Imported {
+                    report: Some(report),
+                    top,
+                    preview,
+                    count,
+                })
+            }
             ListPrompt::Imported {
                 report: Some(_),
                 preview,
                 count,
+                ..
             } if count != 0 => Some(ListPrompt::Imported {
                 report: None,
+                top: 0,
                 preview,
                 count,
             }),
@@ -1072,12 +1174,17 @@ impl<S: ByteSource> Ui<S> {
                     Shown::Names => "═-;",
                     Shown::Comments => "═;;",
                 };
+                let kinds = match self.names_view.kinds {
+                    Kinds::All => "",
+                    Kinds::Names => "═ Names ",
+                    Kinds::Colors => "═ Colors ",
+                };
                 centered_table(
                     frame,
                     area,
                     area.width.saturating_sub(8).max(36),
                     area.height.saturating_sub(4).max(10),
-                    Line::from(marker),
+                    Line::from(format!("{marker}{kinds}")),
                     Line::from(escaped_text(&self.names_view.filter)).centered(),
                 )
             }
@@ -1137,6 +1244,7 @@ impl<S: ByteSource> Ui<S> {
             Panel::Leave(_) => {
                 dialog_surface_layout(frame, area, 72, 6, "Unsaved annotations", PANEL)
             }
+            Panel::Sibling { .. } => dialog_surface_layout(frame, area, 72, 6, "Names file", PANEL),
         };
         let body = surface.content;
         let line = |frame: &mut Frame<'_>, index, text: &str, style| {
@@ -1174,7 +1282,23 @@ impl<S: ByteSource> Ui<S> {
                     };
                     // HIEW 8.63 starts the row with the address marker.
                     let text = format!("{address} {kind}{}", entry.text);
-                    line(frame, (index - start) as u16, &text, style);
+                    let at = (index - start) as u16;
+                    match entry.color {
+                        // H22-15: a swatch in the mark's palette attribute
+                        // before its color name.
+                        Some(color) if at < body.height => {
+                            let spans = vec![
+                                Span::raw(format!("{address} {kind}")),
+                                Span::styled(SWATCH, dos_style(color.attribute())),
+                                Span::raw(format!(" {}", entry.text)),
+                            ];
+                            frame.render_widget(
+                                Paragraph::new(Line::from(spans)).style(style),
+                                row(body, at),
+                            );
+                        }
+                        _ => line(frame, at, &text, style),
+                    }
                 }
                 // The typed letters go on the row below the frame.
                 let field = Rect::new(
@@ -1220,8 +1344,9 @@ impl<S: ByteSource> Ui<S> {
                     }
                     Some(ListPrompt::Imported {
                         report: Some(report),
+                        top,
                         ..
-                    }) => render_import_report(frame, area, report),
+                    }) => render_import_report(frame, area, report, *top),
                     Some(ListPrompt::Imported { count, .. }) => {
                         render_message(frame, area, &format!("{count} names are imported"));
                     }
@@ -1334,6 +1459,24 @@ impl<S: ByteSource> Ui<S> {
                     frame,
                     1,
                     "S Save and continue   D Discard and continue   Esc Stay",
+                    PANEL,
+                );
+            }
+            Panel::Sibling { path } => {
+                let file = path
+                    .file_name()
+                    .map(|name| escaped_text(&name.to_string_lossy()))
+                    .unwrap_or_default();
+                line(
+                    frame,
+                    0,
+                    &format!("{file} holds HIEW names for this file."),
+                    PANEL,
+                );
+                line(
+                    frame,
+                    1,
+                    "Y Import   N Skip   A Always import   X Never import",
                     PANEL,
                 );
             }
@@ -1506,21 +1649,39 @@ fn render_file_box(frame: &mut Frame<'_>, area: Rect, path: &str) {
     frame.render_widget(Paragraph::new(path).centered().style(style), row(body, 0));
 }
 
-/// The lines that F12 Import skipped, in a window eight columns narrower than
-/// the screen. When they do not fit, the last row counts the rest.
-fn render_import_report(frame: &mut Frame<'_>, area: Rect, report: &[String]) {
-    let room = usize::from(area.height.saturating_sub(8).max(1));
-    let shown = if report.len() > room {
-        room - 1
+/// The report lines that fit on a screen of this height.
+fn report_room(height: u16) -> usize {
+    usize::from(height.saturating_sub(8).max(1))
+}
+
+/// The first line, the number of lines shown and the number below them for
+/// a report of `len` lines in `room` rows. The last row counts the lines
+/// below, as in HIEW 8.63, unless the rest fits.
+fn report_window(len: usize, room: usize, top: usize) -> (usize, usize, usize) {
+    if len <= room {
+        return (0, len, 0);
+    }
+    let top = top.min(len - room);
+    if top == len - room {
+        (top, room, 0)
     } else {
-        report.len()
-    };
-    let mut lines: Vec<String> = report[..shown]
+        let shown = room - 1;
+        (top, shown, len - top - shown)
+    }
+}
+
+/// The lines that F12 Import skipped, in a window eight columns narrower than
+/// the screen. When they do not fit, the last row counts the lines below the
+/// shown ones and the bottom frame shows the range (H22-16).
+fn render_import_report(frame: &mut Frame<'_>, area: Rect, report: &[String], top: usize) {
+    let room = report_room(area.height);
+    let (top, shown, below) = report_window(report.len(), room, top);
+    let mut lines: Vec<String> = report[top..top + shown]
         .iter()
         .map(|line| escaped_text(line))
         .collect();
-    if shown < report.len() {
-        lines.push(format!("...and more ({})...", report.len() - shown));
+    if below != 0 {
+        lines.push(format!("...and more ({below})..."));
     }
     let height = u16::try_from(lines.len())
         .unwrap_or(u16::MAX)
@@ -1538,6 +1699,13 @@ fn render_import_report(frame: &mut Frame<'_>, area: Rect, report: &[String]) {
         if index < body.height {
             let line = row(body, index).inner(ratatui::layout::Margin::new(1, 0));
             frame.render_widget(Paragraph::new(text.as_str()).style(PANEL), line);
+        }
+    }
+    if report.len() > room {
+        let range = format!(" {}-{} of {} ", top + 1, top + shown, report.len());
+        let frame_row = Rect::new(body.x, body.bottom(), body.width, 1).intersection(area);
+        if !frame_row.is_empty() {
+            frame.render_widget(Paragraph::new(range).centered().style(PANEL), frame_row);
         }
     }
 }
@@ -1885,6 +2053,7 @@ impl Ui<FileSource> {
                 let count = preview.kept_count();
                 (count != 0 || !report.is_empty()).then(|| ListPrompt::Imported {
                     report: (!report.is_empty()).then_some(report),
+                    top: 0,
                     preview: Box::new(preview),
                     count,
                 })
@@ -1917,6 +2086,64 @@ impl Ui<FileSource> {
                 self.keep_selected_entry(selected);
             }
             Err(error) => self.set_names_window(Some(ListPrompt::Message(error))),
+        }
+    }
+
+    /// The sibling `.names` file to import now. Asking opens the question
+    /// and returns `None`; the answer comes back as `UiAction::SiblingNames`.
+    pub(super) fn offer_sibling_names(&mut self) -> Option<std::path::PathBuf> {
+        use crate::settings::AutoloadNames;
+        let source = self.editor.document().source();
+        let path = sibling_names(source.path(), source.device_capabilities().is_some())?;
+        let import = match self.autoload_names {
+            AutoloadNames::Never => false,
+            AutoloadNames::Always => true,
+            AutoloadNames::Ask => match self.sibling_answer() {
+                Some(import) => import,
+                // An open-time alert keeps the screen; the question waits
+                // for the next visit.
+                None if self.dialog.is_some() => false,
+                None => {
+                    self.dialog = Some(Dialog::Annotations(Panel::Sibling { path }));
+                    return None;
+                }
+            },
+        };
+        import.then_some(path)
+    }
+
+    /// Replaces the names and comments with the bytes of a sibling `.names`
+    /// file and counts them.
+    pub(super) fn load_sibling_names(
+        &mut self,
+        read: Result<Vec<u8>, hiewbie::file::SaveError>,
+    ) -> Result<usize, String> {
+        use hiewbie_core::annotations::name_transfer::{NameFormat, parse};
+        let bytes = read.map_err(|_| "Couldn't open file".to_owned())?;
+        let names =
+            parse(&bytes, NameFormat::BinaryNames).map_err(|_| "Invalid data".to_owned())?;
+        self.load_names(names)?;
+        Ok(texts(self.editor.annotations()).len())
+    }
+
+    /// The remembered answer about the sibling `.names` file of the document.
+    fn sibling_answer(&mut self) -> Option<bool> {
+        let store = self.names_answers.clone()?;
+        let document = self.editor.document().source().path().to_path_buf();
+        crate::settings::names_import::answer(&store, &document).unwrap_or_else(|error| {
+            self.notice(error);
+            None
+        })
+    }
+
+    /// Remembers the answer about the sibling `.names` file of the document.
+    pub(super) fn remember_sibling_names(&mut self, import: bool) {
+        let Some(store) = self.names_answers.clone() else {
+            return;
+        };
+        let document = self.editor.document().source().path().to_path_buf();
+        if let Err(error) = crate::settings::names_import::remember(&store, &document, import) {
+            self.notice(error);
         }
     }
 
@@ -1953,7 +2180,9 @@ pub(super) fn load(
     let source = ui.editor.document().source();
     let path = storage::sidecar_path(source.path());
     match std::fs::symlink_metadata(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return offer_sibling_names(ui, terminal, guard, deferred);
+        }
         _ => {}
     }
     let result = revision_work(terminal, guard, deferred, |canceled| {
@@ -1989,6 +2218,70 @@ pub(super) fn load(
         None => ui.notice("Annotation verification canceled. Reopen to load the sidecar."),
         Some(Ok(None)) => {}
         Some(Err(error)) => ui.notice(format!("Annotation sidecar ignored: {error}")),
+    }
+    Ok(())
+}
+
+/// HIEW's `<file>.names` beside a document, unless that is the document or
+/// the document is a device.
+pub(super) fn sibling_names(
+    document: &std::path::Path,
+    device: bool,
+) -> Option<std::path::PathBuf> {
+    let path = document.with_extension("names");
+    (!device
+        && path != document
+        && std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()))
+    .then_some(path)
+}
+
+/// H22-17: a document without a sidecar imports `<file>.names`, asks about
+/// it, or leaves it, as the profile and the remembered answer say.
+fn offer_sibling_names(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut ratatui::Terminal<super::EditorBackend<impl Write>>,
+    guard: &mut super::TerminalGuard,
+    deferred: &mut super::save::DeferredInputs,
+) -> io::Result<()> {
+    match ui.offer_sibling_names() {
+        Some(path) => import_sibling_names(ui, terminal, guard, deferred, &path),
+        None => Ok(()),
+    }
+}
+
+/// Replaces the names and comments with a sibling `.names` file and keeps
+/// them in the sidecar. The `.names` file stays as it is.
+pub(super) fn import_sibling_names(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut ratatui::Terminal<super::EditorBackend<impl Write>>,
+    guard: &mut super::TerminalGuard,
+    deferred: &mut super::save::DeferredInputs,
+    path: &std::path::Path,
+) -> io::Result<()> {
+    // The notice escapes the name.
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let read = super::prepare_file(
+        terminal,
+        guard,
+        super::render::FilePreparation::Names,
+        None,
+        || hiewbie::file::name_transfer::read_names_file(path),
+    )?;
+    let count = match ui.load_sibling_names(read) {
+        Ok(count) => count,
+        Err(error) => {
+            ui.notice(format!("{file}: {error}"));
+            return Ok(());
+        }
+    };
+    match save(ui, terminal, guard, deferred)? {
+        Ok(()) => ui.notice(format!("{count} names are imported from {file}")),
+        Err(error) => ui.notice(format!(
+            "{count} names are imported from {file} but not saved: {error}"
+        )),
     }
     Ok(())
 }

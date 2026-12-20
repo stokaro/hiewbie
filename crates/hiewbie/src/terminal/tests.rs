@@ -10268,7 +10268,8 @@ fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
         (5, 8, KeyModifiers::NONE, "Clear"),
         (9, 12, KeyModifiers::NONE, "Import"),
         (10, 12, KeyModifiers::SHIFT, "Export"),
-        (11, 3, KeyModifiers::CONTROL, "Bkmark"),
+        (11, 2, KeyModifiers::CONTROL, "Colors"),
+        (12, 3, KeyModifiers::CONTROL, "Bkmark"),
     ] {
         let mut direct = ui(fixture);
         let mut help = ui(fixture);

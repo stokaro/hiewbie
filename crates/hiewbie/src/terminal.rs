@@ -384,6 +384,8 @@ fn run_session(
     ui.extension_directory = crate::settings::extension_directory();
     ui.extension_grants_path = crate::settings::extension_grants_path();
     ui.extension_data_directory = crate::settings::extension_data_directory();
+    ui.autoload_names = settings.profile.autoload_names;
+    ui.names_answers = crate::settings::names_import::default_path();
     ui.hem.directory = settings
         .profile
         .hem_directory
@@ -1383,6 +1385,24 @@ fn run_session(
             }
             UiAction::ImportNames(delta) => ui.import_names(delta),
             UiAction::KeepImportedNames => ui.keep_imported_names(),
+            UiAction::SiblingNames {
+                path,
+                import,
+                remember,
+            } => {
+                if remember {
+                    ui.remember_sibling_names(import);
+                }
+                if import {
+                    annotations::import_sibling_names(
+                        &mut ui,
+                        &mut terminal,
+                        &mut guard,
+                        &mut deferred_input,
+                        &path,
+                    )?;
+                }
+            }
             UiAction::ApplyNames(choice) => {
                 if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
                     let preview = panel.apply_preview();
@@ -1882,6 +1902,13 @@ enum UiAction {
     ImportNames(i64),
     /// The F12 Import count closed: add the records it counted.
     KeepImportedNames,
+    /// The answer about a HIEW `.names` file beside a document without a
+    /// sidecar (H22-17): import it or not, and whether to remember that.
+    SiblingNames {
+        path: PathBuf,
+        import: bool,
+        remember: bool,
+    },
     ApplyNames(hiewbie_core::annotations::name_transfer::ImportChoice),
     /// Ctrl+F10 named a state file in the prompt.
     SaveStateAs(PathBuf),
@@ -2204,6 +2231,10 @@ struct Ui<S: ByteSource> {
     /// session only.
     extension_grants_path: Option<PathBuf>,
     extension_data_directory: Option<PathBuf>,
+    /// What opening a file without a sidecar does with `<file>.names`, and
+    /// where the remembered answers live; `None` keeps them for the session.
+    autoload_names: crate::settings::AutoloadNames,
+    names_answers: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
     /// Original HEM modules in the `Hem` folder, and the grants to run them.
     hem: hem::HemModules,
@@ -2348,6 +2379,8 @@ impl<S: ByteSource> Ui<S> {
             extension_resident: None,
             extension_grants_path: None,
             extension_data_directory: None,
+            autoload_names: crate::settings::AutoloadNames::Ask,
+            names_answers: None,
             extension_discovery: extensions::Discovery::default(),
             hem: hem::HemModules::default(),
             extension_follower: None,

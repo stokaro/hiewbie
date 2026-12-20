@@ -63,10 +63,30 @@ fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
     assert_eq!(builtin.profile.raw_decoder.mode(), Some(DecodeMode::X86_16));
     assert!(builtin.profile.kbd_flush);
     assert!(builtin.profile.arm_code_detection);
+    assert_eq!(builtin.profile.autoload_names, AutoloadNames::Always);
     let classic = Profile::default();
     assert_eq!(classic.raw_decoder.mode(), None);
     assert!(!classic.arm_code_detection);
     assert!(!classic.kbd_flush);
+    assert_eq!(classic.autoload_names, AutoloadNames::Ask);
+}
+
+#[test]
+fn autoload_names_accepts_its_three_values_only() {
+    for (value, expected) in [
+        ("ask", AutoloadNames::Ask),
+        ("always", AutoloadNames::Always),
+        ("never", AutoloadNames::Never),
+    ] {
+        let text = format!(
+            r#"{{"version": 1, "active": "mine", "profiles": {{"mine": {{"autoload_names": "{value}"}}}}}}"#
+        );
+        let config = Preferences::parse(text.as_bytes()).unwrap();
+        assert_eq!(config.select("mine").unwrap().autoload_names, expected);
+    }
+    let text =
+        br#"{"version": 1, "active": "mine", "profiles": {"mine": {"autoload_names": true}}}"#;
+    assert!(Preferences::parse(text).is_err());
 }
 
 #[test]

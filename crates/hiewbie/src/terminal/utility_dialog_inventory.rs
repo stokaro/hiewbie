@@ -429,6 +429,13 @@ fn names(output: &mut String) {
     assert!(observe(output, &mut app, "Names clear question", "H22", 1).contains("Save to file"));
     key(&mut app, KeyCode::Char('n'));
     assert!(app.editor.annotations().entries().is_empty());
+    app.dialog = Some(Dialog::Annotations(super::annotations::Panel::Sibling {
+        path: "fixture.names".into(),
+    }));
+    let sibling = observe(output, &mut app, "Names file beside the document", "H22", 1);
+    assert!(sibling.contains("A Always import"), "{sibling}");
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
 }
 
 fn macros(output: &mut String) {

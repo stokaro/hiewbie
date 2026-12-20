@@ -11,7 +11,7 @@ offline. hiewbie leaves terminal and operating system settings alone.
 | `classic` | Existing blue and cyan palette, Text on ordinary startup, automatic executable detection, x86-32 for unrecognized bytes, automatic Text display settings, and typeahead preserved. |
 | `high-contrast` | Classic startup and key behavior, with an explicit high-contrast RGB palette. |
 | `monochrome` | Classic startup and key behavior, with a black and white palette. |
-| `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, HIEW's ARM detection for unrecognized bytes, automatic Text layout, Decode numeric and memory colors, and keyboard flushing. |
+| `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, HIEW's ARM detection for unrecognized bytes, automatic Text layout, Decode numeric and memory colors, keyboard flushing, and loading `<file>.names` on open. |
 
 The accessibility profiles use the existing cell geometry, dialogs, bindings,
 and editing commands. They add bold or underlined roles for focus, selection,
@@ -182,6 +182,12 @@ retains the warning, and headless HEM output includes it in `notes`.
   `newline` accepts `auto`, `crlf`, `cr`, `lf`, or
   `null` as a string for NUL. Boolean `wrap` and `tabs` accept JSON
   `null` to use detection. Text's ordinary in-session controls still work.
+- `autoload_names` decides what opening a file without an annotation
+  sidecar does with HIEW's `<file>.names` beside it: `ask`, the default, asks
+  once and can remember the answer, `always` imports it without asking, as
+  HIEW 8.63 does, and `never` leaves it. The `hiew-8.63` profile uses
+  `always`. An import saves the names in the sidecar and leaves the `.names`
+  file unchanged ([H22-17](ux-deviations.md#h22-17)).
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
   `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.
 - `hem_directory` names the folder that F11 scans for original `.hem` modules.
@@ -321,6 +327,12 @@ written on exit. An existing file is replaced only when
 it already holds hiewbie state. State stores no source bytes, pending edits,
 or preferences. Only bounded UTF-8 paths can be persisted. The file retains up
 to 64 visits and 64 KiB, preferring recent visits.
+
+Remembered answers about a `<file>.names` beside a document go to
+`names-import.json` in the same state directory, whether or not
+`remember_position` is on. It holds up to 256 documents by absolute UTF-8
+path, newest first, and never contains names or source bytes. An unreadable
+file is reported and kept; the question then comes back.
 
 The configuration, state, and inspected document destinations must be
 distinct, including path aliases. Unrecognized or corrupt state is reported

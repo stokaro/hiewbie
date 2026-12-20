@@ -459,7 +459,7 @@ fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
     assert_eq!(app.editor.annotations().entries().len(), 5);
     // Escape at that prompt still clears the names.
     key(&mut app, KeyCode::Esc);
-    assert_eq!(rows(&mut app), [" 00000020  Green  length 4"]);
+    assert_eq!(rows(&mut app), [" 00000020  ■■ Green  length 4"]);
     // HIEW 8.63 clears the names after Escape as after No.
     for answer in [KeyCode::Esc, KeyCode::Char('n')] {
         let (mut app, _) = named(6);
@@ -484,7 +484,7 @@ fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
             .iter()
             .all(|entry| matches!(entry.value, AnnotationValue::Color(_)))
     );
-    assert_eq!(rows(&mut app), [" 00000020  Green  length 4"]);
+    assert_eq!(rows(&mut app), [" 00000020  ■■ Green  length 4"]);
     assert!(app.annotation_visit.dirty);
     assert_unchanged(&mut app, &source);
 }
@@ -533,6 +533,75 @@ fn names_of_an_image_show_local_addresses_and_sort_and_shift_them() {
     assert_unchanged(&mut app, &source);
 }
 
+/// H22-15, an approved addition: color marks stay in Names with a swatch,
+/// and Ctrl+F2 shows every entry, names and comments only, or color marks
+/// only.
+#[test]
+fn names_ctrl_f2_cycles_names_and_color_marks_shown_with_a_swatch() {
+    let (mut app, source) = named(6);
+    color_block(&mut app);
+    app.dispatch(Command::SelectFileBlock(FileRange {
+        offset: FileOffset::new(0x30),
+        len: 2,
+    }));
+    app.dispatch_checked(Command::SetAnnotationColor(
+        hiewbie_core::annotations::SavedColor::Attribute(0x4F),
+    ))
+    .unwrap();
+    key(&mut app, KeyCode::F(12));
+    key(&mut app, KeyCode::F(4));
+    let all = [
+        " 00000000  zeta",
+        " 00000002  mid",
+        " 00000004 ;note",
+        " 00000006  beta",
+        " 00000020  ■■ Green  length 4",
+        " 00000030  ■■ Color 4F  length 2",
+    ];
+    assert_eq!(rows(&mut app), all);
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(text(&frame, 3, 6, 10), "╔═+;");
+        assert_eq!(frame[(10, 3)].symbol(), "═");
+        // The swatch takes the mark's palette attribute; the rest of the
+        // row keeps the list colors.
+        for (y, attribute) in [(8u16, 0x1Au8), (9, 0x4F)] {
+            let swatch = super::render::dos_style(attribute);
+            for x in [19, 20] {
+                assert_eq!(frame[(x, y)].symbol(), "■");
+                assert_eq!(
+                    colors(&frame, x, y),
+                    (swatch.fg.unwrap(), swatch.bg.unwrap())
+                );
+            }
+            assert_eq!(colors(&frame, 22, y), (Color::Blue, Color::Cyan));
+        }
+    }
+    // Ctrl+F2 lists names and comments, then color marks, then all again.
+    control(&mut app, KeyCode::F(2));
+    assert_eq!(rows(&mut app), all[..4]);
+    let frame = screen_cells(&mut app, 80, 25);
+    assert_eq!(text(&frame, 3, 6, 18), "╔═+;═ Names ");
+    control(&mut app, KeyCode::F(2));
+    assert_eq!(rows(&mut app), all[4..]);
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        assert_eq!(text(&frame, 3, 6, 19), "╔═+;═ Colors ");
+    }
+    // F2 still applies: no comment is a color mark.
+    key(&mut app, KeyCode::F(2));
+    key(&mut app, KeyCode::F(2));
+    assert!(rows(&mut app).is_empty());
+    key(&mut app, KeyCode::F(2));
+    control(&mut app, KeyCode::F(2));
+    assert_eq!(rows(&mut app), all);
+    // Delete still removes a selected color mark (H22-05).
+    key(&mut app, KeyCode::End);
+    key(&mut app, KeyCode::Delete);
+    assert_eq!(rows(&mut app), all[..5]);
+    assert_unchanged(&mut app, &source);
+}
+
 /// H22-11 and H22-12, approved additions: the keys of hiewbie's own Names
 /// functions.
 #[test]
@@ -543,7 +612,7 @@ fn names_ctrl_layer_keeps_bookmarks_reconciliation_and_reattach() {
     let frame = screen_cells(&mut app, 80, 25);
     let footer = text(&frame, 24, 0, 80);
     assert!(
-        footer.starts_with(" 1       2       3Bkmark 4Recon  5Attach 6 "),
+        footer.starts_with(" 1       2Colors 3Bkmark 4Recon  5Attach 6 "),
         "{footer}"
     );
     assert_eq!(unavailable(&frame, 80, 25), ["Recon"]);

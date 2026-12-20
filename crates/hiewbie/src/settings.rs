@@ -3,6 +3,7 @@
 pub(crate) mod extension_data;
 pub(crate) mod extension_grants;
 pub(crate) mod hem_grants;
+pub(crate) mod names_import;
 pub(crate) mod state;
 mod storage;
 
@@ -301,6 +302,19 @@ fn alias_command(context: Context, id: &str) -> Option<Command> {
     })
 }
 
+/// What opening a file without a revision-matched sidecar does with a
+/// HIEW `.names` file beside it. HIEW 8.63 always loads it.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AutoloadNames {
+    /// Ask once, and remember the answer when the user chooses so.
+    #[default]
+    Ask,
+    /// Import it without asking, as HIEW does.
+    Always,
+    Never,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Profile {
@@ -315,6 +329,8 @@ pub(crate) struct Profile {
     pub(crate) remember_position: bool,
     pub(crate) mouse: bool,
     pub(crate) autoload_ordinals: bool,
+    /// What opening a file without a sidecar does with `<file>.names` (H22-17).
+    pub(crate) autoload_names: AutoloadNames,
     pub(crate) restore_mtime: bool,
     /// The initial Alt+F11 Naked state: Decode shows encoded ARM PC-relative
     /// operands and no PE import names.
@@ -337,6 +353,7 @@ impl Default for Profile {
             remember_position: false,
             mouse: true,
             autoload_ordinals: false,
+            autoload_names: AutoloadNames::Ask,
             restore_mtime: true,
             naked_operands: false,
             code_colors: CodeColors::default(),
@@ -358,6 +375,7 @@ impl Profile {
                 profile.startup = Some(StartupView::Text);
                 profile.raw_decoder = Decoder::X86_16;
                 profile.arm_code_detection = true;
+                profile.autoload_names = AutoloadNames::Always;
                 profile.kbd_flush = true;
                 profile.code_colors.number = 0x1d;
                 profile.code_colors.memory = 0x1a;
