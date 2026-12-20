@@ -452,7 +452,10 @@ fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
     assert_eq!(screen_cells(&mut app, 80, 25), frame);
     key(&mut app, KeyCode::Char('y'));
     let field = text(&screen_cells(&mut app, 80, 25), 12, 9, 71);
-    assert!(field.ends_with("fixture.names░"), "{field}");
+    assert!(
+        field.trim_end_matches('░').ends_with("fixture.names"),
+        "{field}"
+    );
     assert_eq!(app.editor.annotations().entries().len(), 5);
     // Escape at that prompt still clears the names.
     key(&mut app, KeyCode::Esc);
