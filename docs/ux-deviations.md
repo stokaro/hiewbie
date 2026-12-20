@@ -496,10 +496,11 @@ CryBlk and labeled F7 `Prevw` or `Done`. It now draws the HIEW window with the
 numbered program, the register column and the instruction field. The offset
 and length fields are gone; mark a block for another range. F7 `Exit` keeps the
 program; in CryBlk it opens the preview, and Enter there stages the bytes that
-HIEW writes at once. F11 `Trace` and the Plus and Minus keys that move the
-start line follow HIEW
-([`crypt_trace_tests`](../crates/hiewbie/src/terminal/crypt_trace_tests.rs),
-[#937](https://github.com/stokaro/hiewbie/issues/937)).
+HIEW writes at once. F11 `Trace`, the Plus and Minus keys that move the start
+line, the Enter check with its `Illegal instruction` alert and Insert follow
+HIEW ([`crypt_trace_tests`](../crates/hiewbie/src/terminal/crypt_trace_tests.rs),
+[#937](https://github.com/stokaro/hiewbie/issues/937)). Comment and blank lines
+and the instruction-number gutter are [CRY-01](#cry-01).
 
 ### FK-25
 
@@ -984,6 +985,39 @@ moves some click boundaries. The paired bars were shown privately.
 Both layouts have ten eight-cell slots at 80 columns. Approval covers the
 shared wide bar and matching click boundaries, including PE and NES.
 Color, availability and command labels remain separate decisions.
+
+## CRY-01
+
+**Approved by the owner on 2026-12-19** in
+[#937](https://github.com/stokaro/hiewbie/issues/937) as an intentional
+improvement: "Keep comments and blank lines as an intentional extension over
+HIEW. Add a dedicated instruction-number gutter, leaving it blank for comments
+and empty lines. Use the same numbering convention as LOOP targets. Keep the
+execution arrow in a separate column. F11 Trace and Plus/Minus must skip
+non-executable lines. Preserve HIEW-compatible behavior for programs without
+comments. Document this as an intentional UX improvement."
+
+Open Crypt in edit with Ctrl+F7 and enter `; note` in the instruction field.
+HIEW 8.63 refuses it with the red `Illegal instruction` alert, so its programs
+hold only instructions, every line is numbered and `LOOP n` goes to line n.
+Hiewbie accepts `;` comments, instructions followed by a comment, and blank
+lines. The number column is the instruction-number gutter: it counts
+instructions as `LOOP` targets do, stays blank on comment and blank lines, and
+gives the empty input line the next number. The start arrow keeps its own
+column, and F11 Trace, Plus and Minus pass the lines without an instruction. A
+program without comments or blank lines draws HIEW's cells.
+
+In the same issue the owner chose HIEW's Enter check and Insert. Enter refuses
+any other line that is not an instruction with HIEW's alert. HIEW's Insert adds
+an empty line at once, counts it as an error (`Errors: 1` under R15) and keeps
+the arrow on its line number, so a line inserted there takes the arrow. Here
+the empty line is a valid blank line: no error count appears, and the arrow
+stays on its instruction until the new line holds one.
+[`plus_and_minus_move_the_start_line_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/crypt_trace_tests.rs),
+`insert_adds_an_empty_line_and_enter_closes_its_field`,
+`enter_refuses_an_illegal_instruction_with_hiews_alert` and
+[`moving_the_start_skips_comments_and_stops_at_the_ends`](../crates/hiewbie-core/src/transform/tests.rs)
+check it.
 
 ## DEC-01
 

@@ -14,14 +14,24 @@ See the [H14 reference inventory and Windows observations](reference/hiew-8.63.m
   cursor. **Ctrl+F7 CrySet** opens the same window without a run.
 - All three commands open the HIEW window: 60 columns wide and as tall as the
   screen allows, titled with the unit and direction such as `[ Byte/Forward ]`.
-  The left column numbers the program lines, followed by an empty line for the
-  next instruction. An arrow marks the line where the next run starts. The
-  right column shows RAX to R15 as the last applied run left them.
+  The left column numbers the instructions as `LOOP` targets count them, and
+  the empty line at the end takes the next number. Comment and blank lines
+  have no number ([CRY-01](ux-deviations.md#cry-01)); without them the column
+  shows HIEW's line numbers. An arrow in its own column marks the instruction
+  where the next run starts. The right column shows RAX to R15 as the last
+  applied run left them.
 - Select a line with the arrow keys, **Home**, **End**, **PgUp** and **PgDn**.
   Typing a character or pressing **Enter** opens a one-line instruction field
-  over the list. Enter in the field stores the line and moves to the next one,
-  and Esc closes the field. **Insert** adds a line after the selected one and
-  **Delete** removes it.
+  over the list. Enter in the field checks the line as HIEW does: a line that
+  is neither an instruction nor a comment or blank line raises the red
+  `Illegal instruction` alert, the next key only closes it, and the field keeps
+  the text. A valid line is stored and the field moves to the next line; Esc
+  closes the field. **Insert** adds an empty line after the selected one at
+  once and opens the field on it. There Enter stores the line and closes the
+  field, and Esc leaves the blank line. **Delete** removes the selected line.
+- After a key with Shift, Ctrl or Alt, such as a typed `+`, Ctrl+F7 or
+  Alt+F3, the bar keeps that layer, which is blank in this window, until the
+  next key, as in HIEW.
 - **Plus** and **Minus**, on the keypad or typed, move the arrow to the next or
   previous instruction and stop at the first and the last. They leave the
   selected line, and in the field they are characters.

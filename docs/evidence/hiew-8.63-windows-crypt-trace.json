@@ -203,7 +203,39 @@
         "add bl,1 ; inc",
         "foo"
       ],
-      "alert": "Illegal instruction"
+      "alert": "Illegal instruction",
+      "alert_box_80x25": {
+        "columns": [
+          16,
+          63
+        ],
+        "rows": [
+          10,
+          14
+        ]
+      },
+      "alert_attribute": "4E",
+      "footer_while_shown": "blank",
+      "escape": "closes the alert; the field keeps its text and caret"
+    },
+    "insert": {
+      "program": [
+        "ADD BL,1",
+        "XOR AL,55",
+        "LOOP 2"
+      ],
+      "selected_line": 1,
+      "start_line_before": 2,
+      "added_empty_line": 2,
+      "opened_the_field": true,
+      "start_line_after": 2,
+      "register_column_below_r15": "Errors: 1",
+      "enter_after_typing_mov_cl_1": "stored line 2 and closed the field; selection on line 2"
+    },
+    "bar_layer_after_release": {
+      "typed_plus_with_shift": "blank Shift layer until the next key",
+      "ctrl_f7_open": "blank Ctrl layer until the next key",
+      "alt_f3_open": "blank Alt layer until the next key"
     }
   },
   "candidate": {
@@ -222,11 +254,11 @@
     "footer_100x35": "11Trace 30 with a program and 37 without; slots spread over the width as BAR-01 approves",
     "cryblk_after_plus_preview_hex": "00010203",
     "remaining_differences": {
-      "comment_and_invalid_lines": "kept in the program; the arrow passes comment lines; owner decision pending",
-      "insert": "HIEW inserts an empty line at once and counts it as an error; hiewbie opens an insert field. The arrow and registers after the insertion match.",
+      "comment_and_invalid_lines": "approved as CRY-01 on 2026-12-19: comment and blank lines stay, with an instruction-number gutter; other invalid lines now raise HIEW's Illegal instruction alert at Enter (native regression, after this candidate replay)",
+      "insert": "HIEW counts the inserted empty line as an error and keeps the arrow on its line number; hiewbie treats it as a valid blank line (CRY-01). Inserting at once and closing the field at Enter follow HIEW since this candidate replay (native regression)",
       "store_and_load_prompts": "hiewbie's path page replaces HIEW's prompt; the state after Load matches",
       "f7_runs": "hiewbie previews before Apply (FK-24)",
-      "modifier_footer_after_typed_plus_and_ctrl_f7": "HIEW leaves the blank Shift or Ctrl layer on the bar until the next key; hiewbie redraws the plain layer"
+      "modifier_footer_after_typed_plus_and_ctrl_f7": "resolved after this candidate replay: the bar keeps the layer of the last key until the next key (native regression)"
     }
   }
 }

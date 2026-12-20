@@ -1028,7 +1028,16 @@ two columns right and one row down and a blank bar. The next key closed it and
 did nothing else. The arrow stayed on `DIV BL`, the registers were unchanged
 and GoErr stayed unavailable. The field rejected `; note`, `add bl,1 ; inc` and
 `foo` at Enter with the `Illegal instruction` alert, so HIEW programs hold no
-comment lines.
+comment lines. That alert had the same box, colors and shadow over the field
+and a blank bar; Escape closed it, and the field kept `foo` with the caret
+after it.
+
+Insert on line 1 of three added an empty line 2 at once and opened the field
+on it; the arrow, on line 2 before, stayed on the empty line, and the register
+column showed `Errors: 1` under R15. Typing `mov cl,1` and Enter stored the
+line and closed the field with the selection on it. After a typed `+` with
+Shift, and after Ctrl+F7 or Alt+F3 opened the window, the bar kept the blank
+Shift, Ctrl or Alt layer after the release until the next key.
 
 **Implemented/tested:** hiewbie draws the same window and inserts bounded
 preview and explicit Apply ahead of the normal save, and offers cancellation
@@ -1037,10 +1046,12 @@ and separate preview export. F11 Trace, Plus and Minus follow the trace replay
 [#937](https://github.com/stokaro/hiewbie/issues/937)). The same key plans on
 the Windows build matched the window cells and attributes of these replays,
 including the alert; the 100-column bar spreads its slots as
-[BAR-01](../ux-deviations.md#bar-01) approves. Hiewbie keeps blank and comment
-lines, which hold no instruction: the arrow passes them and `LOOP n` counts
-instructions. Insert still opens a field instead of inserting an empty line at
-once, and the Store and Load path page and the F7 preview remain.
+[BAR-01](../ux-deviations.md#bar-01) approves. The Enter check, Insert and
+the bar layer of the last key follow these replays too. Hiewbie keeps blank and
+comment lines with an instruction-number gutter
+([CRY-01](../ux-deviations.md#cry-01)): the arrow passes them, `LOOP n` counts
+instructions, and an inserted empty line is a valid blank line. The Store and
+Load path page and the F7 preview remain.
 The required CryBlk/Crypt/CrySet workflows, including parameters, persistence,
 and range, are listed in [Crypt programs](../crypt.md).
 

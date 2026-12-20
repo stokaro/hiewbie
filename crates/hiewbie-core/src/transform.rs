@@ -477,6 +477,19 @@ pub fn instruction_count(source: &str) -> usize {
         .count()
 }
 
+/// Check one program line as HIEW 8.63 does when Enter stores it. Blank and
+/// comment lines hold no instruction and are valid. A LOOP target is checked
+/// against the whole program only when it runs.
+pub fn check_line(line: &str) -> Result<(), TransformError> {
+    if line.len() > MAX_TRANSFORM_SOURCE {
+        return Err(TransformError::new("Crypt source exceeds 16 KiB"));
+    }
+    match instruction_text(line) {
+        "" => Ok(()),
+        text => Instruction::parse(text).map(|_| ()),
+    }
+}
+
 /// The zero-based source line that shows the zero-based instruction `index`
 /// where the next run starts. Past the last instruction it is the line after
 /// the source, where HIEW 8.63 draws the start arrow after a deletion.

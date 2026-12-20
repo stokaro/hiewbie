@@ -591,3 +591,17 @@ fn moving_the_start_skips_comments_and_stops_at_the_ends() {
     editor.reset_transform();
     assert_eq!(editor.transform_start(), 0);
 }
+
+/// Enter checks one line as HIEW 8.63 does. Blank and comment lines hold no
+/// instruction and stay valid (CRY-01); a LOOP target is checked when the
+/// program runs.
+#[test]
+fn check_line_accepts_instructions_comments_and_blank_lines() {
+    for valid in ["", "   ", "; note", "add bl,1 ; inc", "XOR AL,55", "loop 9"] {
+        assert!(check_line(valid).is_ok(), "{valid}");
+    }
+    for invalid in ["foo", "loop 0", "mov al,[bx]", "add al,bl,cl", "xchg al,1"] {
+        assert!(check_line(invalid).is_err(), "{invalid}");
+    }
+    assert!(check_line(&"a".repeat(MAX_TRANSFORM_SOURCE + 1)).is_err());
+}

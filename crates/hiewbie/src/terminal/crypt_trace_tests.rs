@@ -264,9 +264,20 @@ fn plus_and_minus_move_the_start_line_at_80x25_and_100x35() {
         key(&mut ui, KeyCode::F(11));
         let (frame, _) = draw(&mut ui, width, height);
         assert_eq!(arrow(&frame, width, 6), Some(3));
+        // The gutter numbers instructions as LOOP does (CRY-01).
+        let rows: Vec<_> = (0..6)
+            .map(|line| program_row(&frame, width, line).trim_end().to_owned())
+            .collect();
         assert_eq!(
-            program_row(&frame, width, 3).trim_end(),
-            "  4→xor al,55 ; mask"
+            rows,
+            [
+                "    ; counter",
+                "  1 add bl,1",
+                "",
+                "  2→xor al,55 ; mask",
+                "  3 loop 2",
+                "  4",
+            ]
         );
     }
 }
@@ -370,5 +381,201 @@ fn trace_reports_a_division_by_zero_in_hiews_alert() {
         let (again, _) = draw(&mut ui, width, height);
         assert_eq!(again, frame);
         assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+/// Every slot of the bar is blank and drawn unavailable (37h).
+fn assert_blank_bar(frame: &Buffer, width: u16, height: u16) {
+    let slots = if width > 80 { 12 } else { 10 };
+    for slot in 1..=slots {
+        assert_eq!(
+            footer_slot(frame, width, height, slot),
+            Some((String::new(), 0x37)),
+            "slot {slot} at {width}"
+        );
+    }
+}
+
+/// HIEW's red alert: 48 by 5 in the middle, 4Eh with `[x]` 48h, the message
+/// centered and a 00h shadow two columns right and one row down.
+fn assert_alert(frame: &Buffer, width: u16, height: u16, message: &str) {
+    let (x, y) = ((width - 48) / 2, (height - 5) / 2);
+    for row in y..y + 5 {
+        for column in x..x + 48 {
+            if row == y && column >= x + 45 {
+                continue;
+            }
+            assert_eq!(attribute(frame, column, row), 0x4E, "{column},{row}");
+        }
+    }
+    assert_eq!(text(frame, y, x + 45, x + 48), "[x]");
+    assert_eq!(attribute(frame, x + 45, y), 0x48);
+    let left = (42 - message.len()) / 2;
+    let right = 42 - message.len() - left;
+    assert_eq!(
+        text(frame, y + 2, x + 2, x + 46),
+        format!("║{:left$}{message}{:right$}║", "", "")
+    );
+    for row in y + 1..y + 5 {
+        assert_eq!(attribute(frame, x + 48, row), 0x00, "{row}");
+        assert_eq!(attribute(frame, x + 49, row), 0x00, "{row}");
+    }
+    for column in x + 2..x + 50 {
+        assert_eq!(attribute(frame, column, y + 5), 0x00, "{column}");
+    }
+    assert_blank_bar(frame, width, height);
+}
+
+/// Enter checks the line as HIEW 8.63 does. `foo` and `loop 0` raise the red
+/// `Illegal instruction` alert over the field; the next key only closes it,
+/// and the field keeps its text. Blank and comment lines are valid (CRY-01).
+#[test]
+fn enter_refuses_an_illegal_instruction_with_hiews_alert() {
+    for (width, height) in SIZES {
+        let mut ui = cryset(0, "");
+        key(&mut ui, KeyCode::Enter);
+        for wrong in ["foo", "loop 0", "mov al,[bx]"] {
+            type_text(&mut ui, wrong);
+            key(&mut ui, KeyCode::Enter);
+            let (frame, caret) = draw(&mut ui, width, height);
+            assert!(!caret);
+            assert_alert(&frame, width, height, "Illegal instruction");
+            key(&mut ui, KeyCode::Esc);
+            let (field, caret) = draw(&mut ui, width, height);
+            assert!(caret, "{wrong}");
+            assert!(
+                screen(&mut ui, width, height).contains(&format!("║ {wrong}░")),
+                "{wrong}"
+            );
+            assert_eq!(program_row(&field, width, 0).trim_end(), "  1→");
+            for _ in 0..wrong.len() {
+                key(&mut ui, KeyCode::Backspace);
+            }
+        }
+        // A comment, an instruction with a comment and a blank line pass.
+        for line in ["; note", "add bl,1 ; inc"] {
+            type_text(&mut ui, line);
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.has_input_caret(), "{line}");
+        }
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Home);
+        key(&mut ui, KeyCode::Enter);
+        for _ in 0.."; note".len() {
+            key(&mut ui, KeyCode::Backspace);
+        }
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Esc);
+        let (frame, _) = draw(&mut ui, width, height);
+        let rows: Vec<_> = (0..3)
+            .map(|line| program_row(&frame, width, line).trim_end().to_owned())
+            .collect();
+        assert_eq!(rows, ["", "  1→add bl,1 ; inc", "  2"]);
+        assert_eq!(bytes(&mut ui), (0..32).collect::<Vec<u8>>());
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+/// HIEW's Insert adds an empty line after the selected one at once and edits
+/// it; Enter stores it and closes the field. The blank line has no number and
+/// no error count (CRY-01), so the arrow stays on its instruction until the
+/// line holds one.
+#[test]
+fn insert_adds_an_empty_line_and_enter_closes_its_field() {
+    for (width, height) in SIZES {
+        let mut ui = cryset(0, "add bl,1\nxor al,55\nloop 2");
+        ui.key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
+        key(&mut ui, KeyCode::Home);
+        key(&mut ui, KeyCode::Insert);
+        let (frame, caret) = draw(&mut ui, width, height);
+        assert!(caret);
+        let rows = |frame: &Buffer| {
+            (0..5)
+                .map(|line| program_row(frame, width, line).trim_end().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            rows(&frame),
+            ["  1 add bl,1", "", "  2→xor al,55", "  3 loop 2", "  4"]
+        );
+        assert!(screen(&mut ui, width, height).contains("║ ░░░"));
+        // HIEW shows `Errors: 1` under R15 here; a blank line is valid.
+        assert!(
+            register_row(&frame, width, 16)
+                .trim_start_matches('│')
+                .trim()
+                .is_empty()
+        );
+        assert_eq!(
+            footer_slot(&frame, width, height, 1),
+            Some(("Help".to_owned(), 0x30))
+        );
+
+        type_text(&mut ui, "mov cl,1");
+        key(&mut ui, KeyCode::Enter);
+        let (frame, caret) = draw(&mut ui, width, height);
+        assert!(!caret);
+        assert_eq!(
+            rows(&frame),
+            [
+                "  1 add bl,1",
+                "  2→mov cl,1",
+                "  3 xor al,55",
+                "  4 loop 2",
+                "  5"
+            ]
+        );
+        assert_eq!(attribute(&frame, left(width) + 2, 5), 0x3F);
+        key(&mut ui, KeyCode::F(11));
+        let (frame, _) = draw(&mut ui, width, height);
+        assert_eq!(register_row(&frame, width, 2), register("rcx", 1));
+        assert_eq!(arrow(&frame, width, 5), Some(2));
+
+        // Escape keeps the inserted blank line.
+        key(&mut ui, KeyCode::Insert);
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.dialog.is_some());
+        let (frame, _) = draw(&mut ui, width, height);
+        assert_eq!(program_row(&frame, width, 2).trim_end(), "");
+        assert_eq!(program_row(&frame, width, 3).trim_end(), "  3→xor al,55");
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+/// HIEW 8.63 leaves the Shift, Ctrl or Alt layer of the last key on the
+/// program list bar after the release, until the next key: after a typed `+`
+/// and after Ctrl+F7. The Crypt window has no labels on those layers.
+#[test]
+fn the_bar_keeps_the_layer_of_the_last_key_until_the_next_key() {
+    for (width, height) in SIZES {
+        let fixture: Vec<u8> = (0..32).collect();
+        let mut ui = ui(&fixture);
+        key(&mut ui, KeyCode::F(3));
+        ui.update_held_modifiers(KeyModifiers::CONTROL, true);
+        control(&mut ui, KeyCode::F(7));
+        ui.update_held_modifiers(KeyModifiers::NONE, false);
+        let (opened, _) = draw(&mut ui, width, height);
+        assert_blank_bar(&opened, width, height);
+        ui.paste("add bl,1\nloop 1");
+        key(&mut ui, KeyCode::Left);
+        let (plain, _) = draw(&mut ui, width, height);
+        assert_eq!(
+            footer_slot(&plain, width, height, 2),
+            Some(("Size".to_owned(), 0x30))
+        );
+
+        ui.update_held_modifiers(KeyModifiers::SHIFT, true);
+        ui.key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::SHIFT));
+        ui.update_held_modifiers(KeyModifiers::NONE, false);
+        let (shifted, _) = draw(&mut ui, width, height);
+        assert_eq!(arrow(&shifted, width, 3), Some(1));
+        assert_blank_bar(&shifted, width, height);
+        ui.key(KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE));
+        let (back, _) = draw(&mut ui, width, height);
+        assert_eq!(arrow(&back, width, 3), Some(0));
+        assert_eq!(
+            text(&back, height - 1, 0, width),
+            text(&plain, height - 1, 0, width)
+        );
     }
 }

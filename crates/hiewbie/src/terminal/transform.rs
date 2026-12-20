@@ -7,6 +7,7 @@ use hiewbie_core::{
     formats::FileRange,
     transform::{
         MAX_TRANSFORM_SOURCE, TransformError, TransformProgram, TransformSource, TransformWidth,
+        instruction_count,
     },
 };
 use ratatui::{
@@ -50,8 +51,9 @@ impl FileOperation {
 enum Page {
     /// The program list with the register column.
     Draft,
-    /// The instruction field over the list. `insert` adds a line after the
-    /// selected one; otherwise Enter replaces the selected line.
+    /// The instruction field over the selected line. After Insert, Enter
+    /// stores the line and closes the field as in HIEW 8.63; otherwise Enter
+    /// stores it and edits the next line.
     Instruction {
         field: Field<char>,
         insert: bool,
@@ -91,6 +93,14 @@ const EXIT: Binding<Shortcut> =
     Binding::new(7, "Exit", Shortcut::Exit).documented("Keep the program and return to the editor");
 const EXIT_TO_PREVIEW: Binding<Shortcut> = Binding::new(7, "Exit", Shortcut::Exit)
     .documented("Keep the program and preview the output for the block");
+/// The modifiers that select a layer of the function bar.
+const LAYERS: KeyModifiers = KeyModifiers::SHIFT
+    .union(KeyModifiers::CONTROL)
+    .union(KeyModifiers::ALT);
+
+/// HIEW's alert when Enter stores a line that is not an instruction.
+const ILLEGAL_INSTRUCTION: &str = "Illegal instruction";
+
 /// The program list bindings, indexed by whether the draft has an
 /// instruction error (1) and whether it has an instruction (2).
 const BLOCK_BINDINGS: [[Binding<Shortcut>; 10]; 4] = [
@@ -190,6 +200,9 @@ pub(super) struct Panel {
     /// HIEW's red alert over the window, such as `Division by 0` from Trace.
     /// The next key closes it and does nothing else.
     alert: Option<&'static str>,
+    /// The Shift, Ctrl or Alt layer of the last key. HIEW 8.63 keeps it on
+    /// the program list bar after the release, until the next key.
+    layer: KeyModifiers,
     pub(super) help: Option<Help>,
 }
 
@@ -207,6 +220,7 @@ impl Panel {
             error: None,
             diagnostic: None,
             alert: None,
+            layer: KeyModifiers::NONE,
             help: None,
         }
     }
@@ -217,9 +231,7 @@ impl Panel {
 
     /// Whether a line holds an instruction rather than a comment.
     fn has_instruction(&self) -> bool {
-        self.lines
-            .iter()
-            .any(|line| hiewbie_core::transform::instruction_count(line) != 0)
+        self.lines.iter().any(|line| instruction_count(line) != 0)
     }
 
     fn set_source(&mut self, source: &str) {
@@ -281,8 +293,12 @@ impl Panel {
         area: Rect,
         held_modifiers: KeyModifiers,
     ) {
-        let modifiers = held_modifiers
-            .intersection(KeyModifiers::SHIFT | KeyModifiers::CONTROL | KeyModifiers::ALT);
+        let sticky = if matches!(self.page, Page::Draft) {
+            self.layer
+        } else {
+            KeyModifiers::NONE
+        };
+        let modifiers = (held_modifiers | sticky).intersection(LAYERS);
         // HIEW 8.63 draws twelve slots; wide screens show the last two.
         modal_keys::render_layer(frame, area, self.bindings(), Bar::TwelveSlots, modifiers);
     }
@@ -353,12 +369,11 @@ impl Panel {
 
     /// The bytes that the selected line can hold within the source limit.
     fn line_budget(&self) -> usize {
-        let insert = matches!(self.page, Page::Instruction { insert: true, .. });
         let others = self
             .lines
             .iter()
             .enumerate()
-            .filter(|(index, _)| insert || *index != self.selected)
+            .filter(|(index, _)| *index != self.selected)
             .map(|(_, line)| line.len() + 1)
             .sum::<usize>();
         MAX_TRANSFORM_SOURCE.saturating_sub(others)
@@ -375,14 +390,16 @@ impl Panel {
         };
     }
 
-    /// Store the field text, then edit the next line as HIEW does.
+    /// Store the field text as HIEW does: refuse a line that is not an
+    /// instruction, then edit the next line, or close the field after Insert.
+    /// Blank and comment lines are valid, as the owner approved in CRY-01.
     fn store_instruction(&mut self) {
         let Page::Instruction { field, insert } = &self.page else {
             return;
         };
         let text = field.text();
         let insert = *insert;
-        if text.is_empty() && (insert || self.selected == self.lines.len()) {
+        if text.is_empty() && self.selected == self.lines.len() {
             self.draft();
             return;
         }
@@ -390,27 +407,38 @@ impl Panel {
             self.file_failed("Input limit reached");
             return;
         }
-        let next = if insert {
-            let at = (self.selected + 1).min(self.lines.len());
-            self.lines.insert(at, text);
-            at
+        if hiewbie_core::transform::check_line(&text).is_err() {
+            self.alert = Some(ILLEGAL_INSTRUCTION);
+            return;
+        }
+        if let Some(line) = self.lines.get_mut(self.selected) {
+            *line = text;
         } else {
-            if let Some(line) = self.lines.get_mut(self.selected) {
-                *line = text;
-            } else {
-                self.lines.push(text);
-            }
-            self.selected + 1
-        };
-        self.select(next);
-        let following = if insert {
-            ""
-        } else {
-            self.lines.get(self.selected).map_or("", String::as_str)
-        };
-        let following = following.to_owned();
-        self.open_field(&following, insert);
+            self.lines.push(text);
+        }
         self.discard_stale_diagnostic();
+        if insert {
+            self.draft();
+            return;
+        }
+        self.select(self.selected + 1);
+        let following = self.lines.get(self.selected).map_or("", String::as_str);
+        let following = following.to_owned();
+        self.open_field(&following, false);
+    }
+
+    /// Insert an empty line after the selected one and edit it, as HIEW's
+    /// Insert does.
+    fn insert_line(&mut self) {
+        if self.source().len() >= MAX_TRANSFORM_SOURCE {
+            self.file_failed("Input limit reached");
+            return;
+        }
+        let at = (self.selected + 1).min(self.lines.len());
+        self.lines.insert(at, String::new());
+        self.select(at);
+        self.discard_stale_diagnostic();
+        self.open_field("", true);
     }
 
     fn edit_instruction(&mut self, key: KeyEvent) {
@@ -437,7 +465,7 @@ impl Panel {
                 let text = self.lines.get(self.selected).cloned().unwrap_or_default();
                 self.open_field(&text, false);
             }
-            (KeyCode::Insert, KeyModifiers::NONE) => self.open_field("", true),
+            (KeyCode::Insert, KeyModifiers::NONE) => self.insert_line(),
             (KeyCode::Delete, KeyModifiers::NONE) => {
                 if self.selected < self.lines.len() {
                     self.lines.remove(self.selected);
@@ -510,7 +538,7 @@ impl Panel {
             Page::Draft | Page::Instruction { .. } => {
                 self.render_list(frame, body, state);
                 if let Page::Instruction { field, .. } = &self.page {
-                    render_instruction_field(frame, area, field, self.help.is_none());
+                    render_instruction_field(frame, area, field, self.has_caret());
                 }
                 if let Some(alert) = self.alert {
                     render_compact_alert(frame, area, alert);
@@ -590,6 +618,13 @@ impl Panel {
         self.list_rows.set(rows.max(1));
         let first = self.selected.saturating_sub(rows.saturating_sub(1));
         let selected_row = matches!(self.page, Page::Draft | Page::Instruction { .. });
+        // The gutter numbers instructions as LOOP does and stays blank on
+        // blank and comment lines (CRY-01). Without them it shows HIEW's
+        // line numbers.
+        let mut number = self.lines[..first.min(self.lines.len())]
+            .iter()
+            .filter(|line| instruction_count(line) != 0)
+            .count();
         for row in 0..rows {
             let y = body.y + row as u16;
             let index = first + row;
@@ -600,9 +635,14 @@ impl Panel {
                 } else {
                     ' '
                 };
+                let gutter = if index == self.lines.len() || instruction_count(instruction) != 0 {
+                    number += 1;
+                    number.to_string()
+                } else {
+                    String::new()
+                };
                 format!(
-                    "{:>3}{marker}{}",
-                    index + 1,
+                    "{gutter:>3}{marker}{}",
                     super::escaped_text(&instruction.replace('\t', " "))
                 )
             } else {
@@ -686,6 +726,8 @@ impl<S: ByteSource> Ui<S> {
         match self.editor.transform_range(action, self.crypt.width) {
             Ok(_) => {
                 let mut panel = Panel::new(action, self.crypt.clone());
+                // Ctrl+F7 and Alt+F3 open the window with their layer on the bar.
+                panel.layer = self.held_function_layer();
                 if action == TransformAction::Value && !panel.settings.source.trim().is_empty() {
                     self.start_transform_preview(&mut panel);
                 }
@@ -736,6 +778,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn transform_key(&mut self, mut panel: Box<Panel>, key: KeyEvent) -> UiAction {
+        panel.layer = key.modifiers.intersection(LAYERS);
         // As in HIEW 8.63 any key closes the alert and does nothing else.
         if panel.alert.take().is_some() {
             self.dialog = Some(Dialog::Crypt(panel));
