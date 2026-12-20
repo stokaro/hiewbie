@@ -11,6 +11,8 @@ param(
     # The editor's test program, for the console session test that needs
     # Windows Terminal's console host.
     [string] $SessionTests = '',
+    [string] $HemHost = '',
+    [string] $FirstKeyFixture = '',
     [int] $TimeoutSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
@@ -29,6 +31,8 @@ $values = [ordered]@{
     Machine = $Machine
     Report = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Report)
     SessionTests = if ($SessionTests) { (Resolve-Path -LiteralPath $SessionTests).Path } else { '' }
+    HemHost = if ($HemHost) { (Resolve-Path -LiteralPath $HemHost).Path } else { '' }
+    FirstKeyFixture = if ($FirstKeyFixture) { (Resolve-Path -LiteralPath $FirstKeyFixture).Path } else { '' }
 }
 $directory = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
 try {
@@ -43,7 +47,7 @@ try {
     $values = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'arguments.json') -Raw | ConvertFrom-Json
     & $values.Smoke -Binary $values.Binary -Inspection $values.Inspection -Commit $values.Commit `
         -Target $values.Target -Machine $values.Machine -Report $values.Report `
-        -SessionTests $values.SessionTests
+        -SessionTests $values.SessionTests -HemHost $values.HemHost -FirstKeyFixture $values.FirstKeyFixture
     $result = 'passed'
 } catch {
     $result = ($_ | Out-String) + $_.ScriptStackTrace

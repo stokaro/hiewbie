@@ -414,6 +414,38 @@ unsafe extern "system" fn hooked_write(
     }
 }
 
+/// A character key read directly by the module. Return both the virtual key
+/// and its byte so tests can tell a real key from text queued by the host.
+fn console_key(input: *mut c_void) -> (u16, u8) {
+    loop {
+        let mut record = [0u8; 20];
+        let mut count = 0;
+        // SAFETY: the input handle is open and the buffer holds one INPUT_RECORD.
+        if unsafe { ReadConsoleInputA(input, record.as_mut_ptr(), 1, &mut count) } == 0 {
+            return (0, 0);
+        }
+        let event = u16::from_le_bytes([record[0], record[1]]);
+        let down = record[4..8] != [0; 4];
+        if count == 1 && event == KEY_EVENT && down && record[14] != 0 {
+            return (u16::from_le_bytes([record[10], record[11]]), record[14]);
+        }
+    }
+}
+
+fn read_first_key() -> i32 {
+    let Some(input) = open_console(b"CONIN$\0") else {
+        return ERROR;
+    };
+    let (key, byte) = console_key(input);
+    message("", &format!("First key {key:04X} {byte:02X}"));
+    // The host briefly takes the console back for that message.
+    let (key, byte) = console_key(input);
+    // SAFETY: this invocation owns the handle and has finished reading.
+    unsafe { CloseHandle(input) };
+    message("", &format!("Next key {key:04X} {byte:02X}"));
+    OK
+}
+
 /// Draws on the console and waits there for a key, as Map and Jump does.
 /// Then it asks through the host and checks that its drawing came back.
 fn draw_on_console() -> i32 {
@@ -434,21 +466,7 @@ fn draw_on_console() -> i32 {
             )
         };
     }
-    let key = loop {
-        // An INPUT_RECORD: the event type, then a key event with its key
-        // state at 4 and its character at 14.
-        let mut record = [0u8; 20];
-        let mut count = 0;
-        // SAFETY: the buffer holds one record.
-        if unsafe { ReadConsoleInputA(input, record.as_mut_ptr(), 1, &mut count) } == 0 {
-            break 0;
-        }
-        let event = u16::from_le_bytes([record[0], record[1]]);
-        let down = record[4..8] != [0; 4];
-        if count == 1 && event == KEY_EVENT && down && record[14] != 0 {
-            break record[14];
-        }
-    };
+    let (_, key) = console_key(input);
     message("", &format!("Console key: {}", key as char));
     let kept = (0..CONSOLE_ROWS).all(|row| {
         let mut back = [0u8; CONSOLE_TEXT.len()];
@@ -1491,6 +1509,9 @@ fn call_peer() -> i32 {
 unsafe extern "C" fn entry(call: *mut u8) -> i32 {
     if call.is_null() {
         return ERROR;
+    }
+    if cfg!(feature = "read-first-key") {
+        return read_first_key();
     }
     // SAFETY: the host passes a call structure of at least 140 bytes.
     let flags = unsafe { call.add(4).cast::<u32>().read_unaligned() };

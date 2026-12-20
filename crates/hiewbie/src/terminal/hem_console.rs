@@ -12,7 +12,7 @@ use ratatui::Terminal;
 use ratatui::backend::Backend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::Ui;
+use super::{TerminalGuard, Ui};
 
 /// The most keys that wait for the editor's dialogs to close.
 const MAX_TYPED: usize = 256;
@@ -36,6 +36,7 @@ pub(super) enum Loan {
 pub(super) fn serve<S: ByteSource>(
     ui: &mut Ui<S>,
     terminal: &mut Terminal<impl Backend<Error = io::Error>>,
+    guard: &mut TerminalGuard,
     loan: &mut Option<Loan>,
     typed: &mut Vec<WaitingKey>,
 ) -> io::Result<bool> {
@@ -66,6 +67,8 @@ pub(super) fn serve<S: ByteSource>(
         Some(Loan::Lent { console, synced }) => {
             if !console.is_lent() {
                 console.lend_again()?;
+                // The module may read another key as soon as we reply.
+                guard.hand_back_encoded_keys()?;
                 *synced = false;
             }
         }
@@ -75,6 +78,9 @@ pub(super) fn serve<S: ByteSource>(
             terminal.draw(|frame| ui.render(frame))?;
             match LentConsole::lend() {
                 Ok(console) => {
+                    // VT input is off. Convert any records already queued
+                    // by Windows Terminal before the helper can read them.
+                    guard.hand_back_encoded_keys()?;
                     *loan = Some(Loan::Lent {
                         console,
                         synced: true,

@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# Windows Terminal runs a separate copy that reads before invoking the gateway.
+read-first-key = []
+
 [lib]
 crate-type = ["cdylib"]
 test = false
