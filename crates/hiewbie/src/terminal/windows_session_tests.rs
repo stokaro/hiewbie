@@ -237,22 +237,37 @@ fn shell_line(console: &ConsoleInput) -> String {
         .to_owned()
 }
 
-/// F10 pressed and released at once, as SendKeys sends it, then x for the shell.
-fn exit_with_typeahead(console: &ConsoleInput, guard: &mut TerminalGuard) {
+/// Press and release a key in one write, with a letter already waiting for
+/// the next reader. Give the editor exactly the initiating press.
+fn press_with_typeahead(
+    console: &ConsoleInput,
+    guard: &mut TerminalGuard,
+    code: KeyCode,
+) -> InputEvent {
     assert_eq!(
         guard.keyboard_transport(),
         "Windows console input with VT and win32-input-mode"
     );
     // win32-input-mode reports Ctrl+7 apart from Ctrl+/, so it plays slot 7.
     assert!(guard.distinguishes_control_digits());
-    let f10 = |pressed| keyboard(0x79, 0x44, 0, pressed);
-    let x = |pressed| keyboard(0x58, 0x2d, u16::from(b'x'), pressed);
+    let (vk, scan, unit, letter) = match code {
+        KeyCode::F(n) => (
+            0x6f + u16::from(n),
+            0x3a + u16::from(n),
+            0,
+            (0x58, 0x2d, b'x'),
+        ),
+        KeyCode::Enter => (0x0d, 0x1c, 13, (0x59, 0x15, b'y')),
+        _ => unreachable!("unsupported test key"),
+    };
+    let key = |pressed| keyboard(vk, scan, unit, pressed);
+    let next = |pressed| keyboard(letter.0, letter.1, u16::from(letter.2), pressed);
     console
-        .push_records(&[f10(true), f10(false), x(true), x(false)])
+        .push_records(&[key(true), key(false), next(true), next(false)])
         .unwrap();
     // A size report of the new screen buffer and a release of a key that
     // was down before can come first.
-    let exit = std::iter::repeat_with(|| guard.wait_for_input_report().unwrap())
+    let press = std::iter::repeat_with(|| guard.wait_for_input_report().unwrap())
         .take(16)
         .find(|input| {
             matches!(input.event, Some(InputEvent::Terminal(Event::Key(key)))
@@ -260,23 +275,24 @@ fn exit_with_typeahead(console: &ConsoleInput, guard: &mut TerminalGuard) {
         })
         .expect("no key press arrived");
     assert!(
-        matches!(exit.event, Some(InputEvent::Terminal(Event::Key(key)))
-            if key.code == KeyCode::F(10)),
+        matches!(&press.event, Some(InputEvent::Terminal(Event::Key(key)))
+            if key.code == code),
         "another key came first"
     );
     // The report has the record of the press rather than VT bytes, so the
     // console encoded it, and its release waits encoded as well.
     assert!(
         matches!(
-            exit.key,
+            press.key,
             Some(DiagnosticKey::Physical {
-                virtual_key: 0x79,
+                virtual_key,
                 pressed: true,
                 ..
-            })
+            }) if virtual_key == vk
         ),
         "the console did not encode the key"
     );
+    press.event.unwrap()
 }
 
 #[test]
@@ -298,7 +314,7 @@ fn no_win32_input_mode_record_reaches_the_shell_after_exit() {
     ];
 
     let mut guard = TerminalGuard::enter_with_encoded_keys().unwrap();
-    exit_with_typeahead(&console, &mut guard);
+    press_with_typeahead(&console, &mut guard, KeyCode::F(10));
     drop(guard);
     assert_eq!(get_input_mode().unwrap(), shell_mode);
     let left = take_waiting_keys(64).unwrap().unwrap();
@@ -311,7 +327,7 @@ fn no_win32_input_mode_record_reaches_the_shell_after_exit() {
     set_input_mode(shell_mode).unwrap();
     let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut guard = TerminalGuard::enter_with_encoded_keys().unwrap();
-        exit_with_typeahead(&console, &mut guard);
+        press_with_typeahead(&console, &mut guard, KeyCode::F(10));
         // Each poll without time reads one more character: Esc, [ and 1.
         for _ in 0..3 {
             assert!(guard.poll_input(Duration::ZERO).unwrap().is_none());
@@ -426,6 +442,10 @@ enum StepKeys {
     Events(Vec<KeyCode>),
     /// Key records written to the console, which the editor reads itself.
     Console(Vec<EncodedKey>),
+    /// Activate the module and leave the release and the next key in the queue.
+    StartWithTypeahead,
+    /// Record just the numeric key from the generated module's message.
+    CheckFirstKey,
 }
 
 /// The editor's screen, rebuilt from what it wrote. Ratatui moves the cursor
@@ -531,6 +551,10 @@ impl Screen {
 
 /// Runs the case in a real console and returns the editor's last screen.
 fn exercise_hem(case: HemCase) -> String {
+    exercise_hem_with_start(case, StepKeys::Events(vec![KeyCode::F(5)]))
+}
+
+fn exercise_hem_with_start(case: HemCase, start: StepKeys) -> String {
     let name = case.name;
     let folder = HemFolder::new(case.file, &case.module);
     let _restore = RestoreConsole(Some(ConsoleState::capture()));
@@ -556,11 +580,7 @@ fn exercise_hem(case: HemCase) -> String {
             StepKeys::Events([vec![KeyCode::Down; 32], vec![KeyCode::Enter]].concat()),
             false,
         ),
-        (
-            "Run the HEM module",
-            StepKeys::Events(vec![KeyCode::F(5)]),
-            case.item.is_none(),
-        ),
+        ("Run the HEM module", start, case.item.is_none()),
     ]);
     if let Some(item) = case.item {
         let mut menu = vec![KeyCode::Down; item - 1];
@@ -655,6 +675,26 @@ fn exercise_hem(case: HemCase) -> String {
                         }));
                     }
                     match step {
+                        StepKeys::CheckFirstKey => {
+                            let text = screen.text();
+                            let mut fields =
+                                text.split_once("First key ").unwrap().1.split_whitespace();
+                            let vk = u16::from_str_radix(fields.next().unwrap(), 16).unwrap();
+                            let byte = u8::from_str_radix(fields.next().unwrap(), 16).unwrap();
+                            let path = std::env::var_os("HIEWBIE_TEST_HEM_KEY_REPORT").unwrap();
+                            let mut report = fs::OpenOptions::new()
+                                .write(true)
+                                .create_new(true)
+                                .open(path)?;
+                            writeln!(report, "{vk:04X} {byte:02X}")?;
+                            assert_eq!((vk, byte), (0x58, b'x'), "first module key after F5");
+                            let console = ConsoleInput::open()?;
+                            return Ok(Some(press_with_typeahead(&console, guard, KeyCode::Enter)));
+                        }
+                        StepKeys::StartWithTypeahead => {
+                            let console = ConsoleInput::open()?;
+                            return Ok(Some(press_with_typeahead(&console, guard, KeyCode::F(5))));
+                        }
                         StepKeys::Events(codes) => keys.extend(codes),
                         StepKeys::Console(records) => {
                             hiewbie_windows_input::ConsoleInput::open()?.push_records(&records)?;
@@ -701,6 +741,31 @@ fn exercise_hem(case: HemCase) -> String {
 }
 
 const VK_ESCAPE: u16 = 0x1B;
+
+#[test]
+#[ignore = "requires Windows Terminal, the native HEM helper and the read-first-key fixture"]
+fn windows_terminal_lends_a_native_key_to_the_hem_module() {
+    let fixture = fs::read(std::env::var_os("HIEWBIE_HEM_FIRST_KEY_FIXTURE").unwrap()).unwrap();
+    take_waiting_keys(1 << 16).unwrap();
+    exercise_hem_with_start(
+        HemCase {
+            name: "First key after F5",
+            file: "read-first-key.hem",
+            module: fixture,
+            document: ORIGINAL.to_vec(),
+            mode: None,
+            item: None,
+            typed: Vec::new(),
+            ready: None,
+            steps: vec![
+                ("First key ", StepKeys::CheckFirstKey),
+                ("Next key 0059 79", StepKeys::Events(vec![KeyCode::Enter])),
+            ],
+            saved: None,
+        },
+        StepKeys::StartWithTypeahead,
+    );
+}
 
 #[test]
 #[ignore = "requires an attached Windows console, the HEM helper and the fixture"]

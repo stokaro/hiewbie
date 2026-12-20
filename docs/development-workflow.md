@@ -622,6 +622,11 @@ With `-SessionTests`, the wrapper also runs the console session test that
 needs Windows Terminal's console host; the inbox host of Windows 10 does not
 encode key records for win32-input-mode. Pass the editor's test program, which
 `cargo test --locked --release --package hiewbie --bin hiewbie --no-run` builds.
+The Windows Terminal jobs also pass `-HemHost` and `-FirstKeyFixture`
+for the [HEM console loan](evidence/terminal-acceptance.md#first-hem-key-in-windows-terminal).
+Build both for `i686-pc-windows-msvc` with
+`cargo build --locked --release --target i686-pc-windows-msvc -p hiewbie-hem-host -p hiewbie-hem-fixture --features hiewbie-hem-fixture/read-first-key`.
+Use this special fixture only for the loan test.
 
 ```powershell
 ./scripts/windows_terminal_smoke.ps1 -Binary target/release/hiewbie.exe `

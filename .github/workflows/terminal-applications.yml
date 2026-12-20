@@ -9,6 +9,9 @@ on:
       - crates/hiewbie/src/terminal/key_report.rs
       - crates/hiewbie/src/terminal/lifecycle.rs
       - crates/hiewbie/src/terminal/lifecycle/**
+      - crates/hiewbie/src/terminal/hem_console.rs
+      - crates/hiewbie/src/terminal/windows_session_tests.rs
+      - crates/hiewbie-hem-fixture/**
       - crates/hiewbie-windows-input/**
       - scripts/kitty_terminal_smoke.py
       - scripts/macos_terminal_smoke.py
@@ -241,6 +244,13 @@ jobs:
             ForEach-Object { $_.executable })
           if ($tests.Count -ne 1) { throw 'Expected exactly one editor test binary.' }
           "HIEWBIE_SESSION_TESTS=$($tests[0])" >> $env:GITHUB_ENV
+      - name: Build the 32-bit console reader and HEM helper
+        shell: pwsh
+        run: |
+          rustup target add i686-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot add the i686 target.' }
+          cargo build --locked --release --target i686-pc-windows-msvc -p hiewbie-hem-host -p hiewbie-hem-fixture --features hiewbie-hem-fixture/read-first-key
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot build the HEM input test.' }
       - name: Replay the editor in Windows Terminal
         shell: powershell
         run: |
@@ -264,7 +274,9 @@ jobs:
           ./scripts/windows_terminal_host.ps1 -Binary target/release/hiewbie.exe `
             -Inspection target/evidence/inspection.json -Commit (git rev-parse HEAD) `
             -Target '${{ matrix.target }}' -Machine '${{ matrix.machine }}' `
-            -Report target/evidence/windows-terminal.json -SessionTests $env:HIEWBIE_SESSION_TESTS
+            -Report target/evidence/windows-terminal.json -SessionTests $env:HIEWBIE_SESSION_TESTS `
+            -HemHost target/i686-pc-windows-msvc/release/hiewbie-hem-host.exe `
+            -FirstKeyFixture target/i686-pc-windows-msvc/release/hiewbie_hem_fixture.dll
       - name: Retain the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

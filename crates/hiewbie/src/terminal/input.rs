@@ -123,9 +123,9 @@ impl Input {
         Some(InputEvent::Terminal(event))
     }
 
-    /// At the end of the session: the key records that still wait as
-    /// win32-input-mode sequences go to the next reader as records, without a
-    /// release whose press the editor read.
+    /// After switching input modes, pass any queued win32-input-mode
+    /// sequences to the next reader as native records. Drop the release
+    /// of a key whose press the editor read.
     pub(super) fn hand_back_encoded_keys(&mut self) -> io::Result<()> {
         let started = self.vt.take_started();
         match &self.console {

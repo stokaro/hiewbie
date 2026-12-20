@@ -30,9 +30,10 @@ impl ConsoleInput {
     /// the editor read stays behind, and so does the rest of `started`, a
     /// sequence that the editor began to read. Other records keep their order.
     ///
-    /// Call this after win32-input-mode is off and the inherited input mode is
-    /// back. The console then encodes the written records only as that mode
-    /// asks, if at all. It does not wait for input.
+    /// Call this after restoring the inherited input mode at exit or
+    /// switching to classic input for a HEM module. The console then
+    /// encodes the written records only as that mode asks, if at all.
+    /// It does not wait for input.
     pub fn hand_back_encoded_keys(&self, started: &[u8]) -> io::Result<()> {
         let count = usize::try_from(self.waiting_records()?)
             .unwrap_or(usize::MAX)

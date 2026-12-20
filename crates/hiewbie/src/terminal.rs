@@ -689,7 +689,13 @@ fn run_session(
         scan_background = None;
         save_feedback = None;
         #[cfg(windows)]
-        if hem_console::serve(&mut ui, &mut terminal, &mut hem_loan, &mut hem_typed)? {
+        if hem_console::serve(
+            &mut ui,
+            &mut terminal,
+            &mut guard,
+            &mut hem_loan,
+            &mut hem_typed,
+        )? {
             continue 'draw;
         }
         let input_caret = ui.has_input_caret();

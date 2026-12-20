@@ -260,6 +260,25 @@ session test in the replay window. Both passed in
 Windows Terminal 1.23.20211.0 on build 26100 x64 and 1.25.3131.0 on build 26200 ARM64,
 together with the other 51 scenarios of each replay.
 
+### First HEM key in Windows Terminal
+
+For [#909](https://github.com/stokaro/hiewbie/issues/909), the x64
+[reproduction at `d80be919`](https://github.com/stokaro/hiewbie/actions/runs/50613190489/job/156173991518)
+recorded virtual key 0 and byte 1Bh from the module's first
+`ReadConsoleInputA`. This was the leading Escape of an encoded record.
+The ARM64 run stopped at the earlier keyboard flush scenario.
+
+`windows_terminal_lends_a_native_key_to_the_hem_module` writes F5 down
+and up followed by x down and up as one batch of console records. It
+requires the editor to see the encoded F5 press. The original Rust test
+module in `hiewbie-hem-fixture` opens console input and reads a key
+before its first gateway call. The test expects virtual key 58h and byte
+78h. The module displays the result and waits for the editor to answer.
+A second batch closes the message with Enter and queues y. The module
+must read 59h and 79h on its next loan. The session also checks the
+original file bytes and both console modes. The numeric first result is
+in `windows-terminal.hem-key.txt` alongside the terminal report.
+
 ## Caret in Windows Terminal and conhost
 
 On December 18, 2026 the x86_64 package that CI built from
