@@ -16,7 +16,8 @@ param(
     [switch] $DeviceFixtures,
     # The editor's test program. Its console session test needs a console host
     # that encodes key records for win32-input-mode, as Windows Terminal's does.
-    [string] $SessionTests
+    [string] $SessionTests,
+    [string] $HostInspectionDirectory
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsolatedConsole) { throw 'An isolated test console is required.' }
@@ -54,6 +55,12 @@ if ($inspectionRecord.identity.target -ne $ExpectedTarget -or
         $inspectionRecord.identity.sha256 -ne $binaryHash -or
         $inspectionRecord.metadata.machine -ne $ExpectedMachine) {
     throw 'PE inspection identity does not match the candidate under test.'
+}
+
+$hostInspection = 'not_run'
+if ($HostInspectionDirectory) {
+    & (Join-Path $PSScriptRoot 'windows_host_inspection.ps1') -Binary $Binary -Fixtures $HostInspectionDirectory
+    $hostInspection = 'passed'
 }
 
 . (Join-Path $PSScriptRoot 'windows_prompt_console.ps1')
@@ -2419,6 +2426,7 @@ try {
         commit = $Commit
         target = $ExpectedTarget
         scenario_profile = $ScenarioProfile
+        host_inspection = $hostInspection
         result = $suiteStatus
         started_utc = $suiteStarted.ToString('o')
         duration_ms = [long] $suiteTimer.Elapsed.TotalMilliseconds

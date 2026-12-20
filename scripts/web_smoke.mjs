@@ -8564,6 +8564,51 @@ try {
             assert.deepEqual(restored, { position: origin, row }, `${label} after ${action}`);
         }
     };
+    // TEST-006 uses the same three files and expected values as the packaged CLI.
+    const hostImages = join(directory, "host-inspection");
+    execFileSync("python3", [resolve("build/host_inspection.py"), hostImages], { timeout: 15_000 });
+    const nativeReport = await readFile(join(hostImages, "host-inspection.txt"), "utf8");
+    const reports = nativeReport.split(/(?=^Format: [^;\n]+$)/m);
+    const images = ["pe32", "macho", "elf64"];
+    assert.equal(reports.length, images.length);
+    for (const [index, name] of images.entries()) {
+        const path = join(hostImages, name + ".bin");
+        const original = await readFile(path);
+        const expected = reports[index];
+        const [, format, machine] = expected.match(/^Format: (.+)\nMachine: ([^;]+)/);
+        const [, entry] = expected.match(/^Entry: VA ([0-9A-F]{16})$/m);
+        const [, offset, bytes] = expected.match(/^([0-9A-F]{16})  ((?:[0-9A-F]{2} ){7}[0-9A-F]{2})/m);
+        const fields = [...expected.matchAll(/^  (.+?) = 0x([0-9A-F]+); FO ([0-9A-F]{16})\+(\d+)$/gm)];
+        const records = [...expected.matchAll(/^  \[\d+\] (.+?) \| (.+?) \| (.+)\n    Record: FO (\w+\+\w+)$/gm)];
+        assert.equal(fields.length, Number(expected.match(/^Fields \((\d+)\)/m)[1]));
+        assert.equal(records.length, Number(expected.match(/^Structure records \((\d+)\)/m)[1]));
+        await selectFile("#file", path);
+        await mode("Hex");
+        await clickLabel("F8 Header");
+        await poll("the " + name + " header", async () =>
+            (await text(".analysis-summary")).includes("entry " + entry));
+        assert((await text(".analysis-summary")).startsWith(format + " · " + machine + " · "));
+        const options = (label) => evaluate(`Array.from(document.querySelectorAll(
+            'select[aria-label="Executable ${label}"] option'), option => option.textContent)`);
+        // The CLI prints field lengths in decimal and byte strings without spaces.
+        assert.deepEqual(await options("header fields"), fields.map(([, field, value, at, length]) => {
+            const size = Number(length).toString(16).toUpperCase();
+            const displayed = Number(length) > 8 ? value.match(/../g).join(" ") : value;
+            return `${at}+${size}  ${field} = ${displayed}`;
+        }));
+        assert.deepEqual(await options("records"), records.map(([, kind, status, record, range]) =>
+            `${range}  ${record} · ${kind} · ${status}`));
+        await clickFormButton("Esc");
+        await openGoto();
+        await submit("." + entry);
+        await waitPosition(offset);
+        // Hex separates the four-byte groups with a dash.
+        await poll("the " + name + " entry bytes", async () =>
+            (await text("#viewport")).replaceAll("-", " ").includes(bytes));
+        assert.deepEqual(await readFile(path), original);
+    }
+    console.log("PASS: TEST-006 matched the native fields, records, entry addresses and bytes for PE32, Mach-O and ELF64.");
+
     const authRebaseFixture = join(directory, "arm64e-auth-rebase.macho");
     const authRebaseBytes = Buffer.alloc(0x500);
     for (const [at, value] of [

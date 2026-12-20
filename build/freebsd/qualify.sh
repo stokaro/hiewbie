@@ -88,6 +88,7 @@ cargo xtask package "${package_args[@]}" --evidence "$out/inspected.json" --arch
     tee "$out/package.log"
 install -m 644 "$archive" "$work/guest/release.tar.gz"
 install -m 644 build/freebsd/guest.sh "$work/guest/guest.sh"
+python3 build/host_inspection.py "$work/guest/host-inspection"
 mkdir "$work/guest/extensions"
 install -m 644 examples/plugins/*/*.hxe "$work/guest/extensions/"
 install -m 644 build/extension-check.{sh,txt} "$work/guest/"

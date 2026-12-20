@@ -289,6 +289,34 @@ The builder context is the shared directory `build`. Use
 `--file build/freebsd/Dockerfile build` or `--file build/riscv/Dockerfile build`
 when invoking Docker.
 
+### Identical images on every host
+
+TEST-006 uses three [generated files](../build/host_inspection.py) with
+[fixed input digests and entry bytes](../build/test_release_host_inspection.py).
+The table gives the virtual address and corresponding file offset in hex.
+
+| File | Entry VA | File offset | First eight bytes |
+| --- | --- | --- | --- |
+| PE32, x86 | 4011F0 | 3F0 | `B8 2A 00 00 00 C3 90 90` |
+| Thin Mach-O, ARM64 | 100000100 | 100 | `40 05 80 52 C0 03 5F D6` |
+| ELF64, x86-64 | 400080 | 80 | `B8 35 00 00 00 C3 90 90` |
+
+The [Unix](../build/host-inspection.sh) and
+[Windows](../scripts/windows_host_inspection.ps1) checks run `--headers`,
+`--structures` and `--entry --dump` with the editor under test. They compare
+every output line with the [expected report](../build/host-inspection.txt)
+and verify that inspection leaves the inputs intact. The browser replay
+compares all 100 header fields, the four records' locations, names, kinds
+and status, and each entry address. It uses Goto to follow each VA and
+checks the file offset and first eight bytes in Hex.
+
+Every manifest target requires `host-inspection`. The two Chrome reports
+must both list and pass it. Each universal macOS slice has its own
+`host_inspection` result. The Windows promoter checks the result in the
+matching prompt report. The Linux ARM64 hardware replay must include the
+same check as the minimum guest. A run for a different build cannot supply
+this evidence.
+
 ### Linux RISC-V release candidate
 
 [The RISC-V workflow](../.github/workflows/riscv-release.yml) builds and tests an

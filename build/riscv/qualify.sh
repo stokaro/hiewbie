@@ -76,6 +76,7 @@ tar -xzf "$archive" -C "$work/guest/probe" --strip-components=1 --no-same-owner 
 test -x "$work/guest/probe/hiewbie"
 test -x "$work/guest/probe/hiewbie-hem-portable-host"
 install -m 755 build/riscv/init "$work/guest/init"
+python3 build/host_inspection.py "$work/guest/probe/host-inspection"
 install -m 644 scripts/{linux_guest_smoke,pty_smoke,patch_verify,hxe}.py "$work/guest/probe/"
 mkdir "$work/guest/probe/extensions"
 install -m 644 examples/plugins/*/*.hxe "$work/guest/probe/extensions/"

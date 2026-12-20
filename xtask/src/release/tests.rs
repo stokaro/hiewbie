@@ -384,6 +384,7 @@ impl Fixture {
                         .unwrap_or_default(),
                     "archive_sha256": archive_sha256,
                     "help_version_capabilities_pty": "passed",
+                    "host_inspection": "passed",
                     "minimum_runtime_tested": true,
                 }),
             );
@@ -445,12 +446,12 @@ impl Fixture {
                         "size": archive.len(),
                         "build": {"commit": COMMIT, "channel": BROWSER_CHANNEL},
                     },
-                    "fixture": {"required_checks": ["portable_workflow", "static_only"]},
+                    "fixture": {"required_checks": ["portable_workflow", "static_only", "host-inspection"]},
                     "browser": {"family": "Google Chrome", "version": version},
                     "result": {
                         "status": "passed",
                         "exit_code": 0,
-                        "checks": {"portable_workflow": true, "static_only": true},
+                        "checks": {"portable_workflow": true, "static_only": true, "host-inspection": true},
                     },
                 }),
             );
@@ -900,6 +901,32 @@ fn universal_slices_inputs_and_runtimes_must_match() {
 }
 
 #[test]
+fn inspection_is_required_on_universal_slices_and_both_browser_versions() {
+    for triple in ["x86_64-apple-darwin", "aarch64-apple-darwin"] {
+        let fixture = Fixture::new();
+        fixture.edit_json(
+            &fixture
+                .evidence
+                .join(UNIVERSAL)
+                .join(format!("{triple}.json")),
+            |record| record["host_inspection"] = json!("skipped"),
+        );
+        assert!(fixture.error().contains("has no passing run"));
+    }
+    for browser in [MINIMUM_BROWSER, CURRENT_BROWSER] {
+        let fixture = Fixture::new();
+        fixture.edit_json(&fixture.evidence.join(browser), |report| {
+            report["fixture"]["required_checks"] = json!(["portable_workflow", "static_only"]);
+            report["result"]["checks"]
+                .as_object_mut()
+                .unwrap()
+                .remove("host-inspection");
+        });
+        assert!(fixture.error().contains("has no passing browser replay"));
+    }
+}
+
+#[test]
 fn browser_archives_need_their_commit_and_both_passing_reports() {
     let fixture = Fixture::new();
     fixture.edit_json(&fixture.evidence.join(MINIMUM_BROWSER), |report| {
@@ -1119,7 +1146,7 @@ fn an_emulated_linux_arm64_minimum_needs_a_hardware_replay_of_its_archive() {
             .join(format!("{triple}.json"))
     };
     type Edit = fn(&mut Value);
-    let cases: [(Edit, &str); 9] = [
+    let cases: [(Edit, &str); 10] = [
         (
             |record| record["class"] = json!("emulated"),
             "has no passing run on ubuntu-22.04-arm as virtual-machine or stronger",
@@ -1155,6 +1182,15 @@ fn an_emulated_linux_arm64_minimum_needs_a_hardware_replay_of_its_archive() {
         (
             |record| record["checks"] = json!(["startup"]),
             "omits the version check",
+        ),
+        (
+            |record| {
+                record["checks"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|check| check != "host-inspection")
+            },
+            "omits the host-inspection check",
         ),
     ];
     for (edit, expected) in cases {

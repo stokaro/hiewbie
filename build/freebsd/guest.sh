@@ -134,6 +134,7 @@ case "$machine:$(uname -m)" in
 esac
 test "$(sha256 -q "$binary")" = "$digest"
 test "$("$binary" --version)" = "hiewbie $version"
+/bin/sh /mnt/host-inspection/host-inspection.sh "$binary"
 "$binary" --help | grep -q -- '--dump'
 "$binary" --capabilities --json >capabilities.json
 grep -q '"id": "decode.aarch64"' capabilities.json
@@ -209,4 +210,4 @@ printf 'Sparse logical bytes %s, allocated bytes %s\n' "$(stat -f %z sparse.bin)
 run_in_pty SPARSE sparse.bin
 test "$(stat -f %z sparse.bin)" -eq "$((offset + ${#marker}))"
 
-printf '%s\n' "HIEWBIE_RUNTIME_JSON={\"sha256\":\"$digest\",\"machine\":\"$machine\",\"versions\":{\"os\":\"14.5\"},\"features\":[\"FreeBSD ELF ABI\"],\"checks\":[\"startup\",\"version\",\"help\",\"open\",\"navigation\",\"edit\",\"save\",\"reopen\",\"cancel\",\"terminal-cleanup\",\"cross-isa\",\"archive-extract\",\"sparse-4g\",\"file-identity-permissions\",\"core-fixtures\",\"portable-hem-helper\",\"geom-device-selection\",\"geom-device-advisory-access\",\"geom-device-edit-flush-reopen\"],\"verified_capabilities\":[\"decode.aarch64\",\"decode.x86-32\",\"extensions.hem\"]}"
+printf '%s\n' "HIEWBIE_RUNTIME_JSON={\"sha256\":\"$digest\",\"machine\":\"$machine\",\"versions\":{\"os\":\"14.5\"},\"features\":[\"FreeBSD ELF ABI\"],\"checks\":[\"startup\",\"version\",\"help\",\"open\",\"navigation\",\"edit\",\"save\",\"reopen\",\"cancel\",\"terminal-cleanup\",\"host-inspection\",\"cross-isa\",\"archive-extract\",\"sparse-4g\",\"file-identity-permissions\",\"core-fixtures\",\"portable-hem-helper\",\"geom-device-selection\",\"geom-device-advisory-access\",\"geom-device-edit-flush-reopen\"],\"verified_capabilities\":[\"decode.aarch64\",\"decode.x86-32\",\"extensions.hem\"]}"

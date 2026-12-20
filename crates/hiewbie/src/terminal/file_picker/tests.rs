@@ -1309,6 +1309,72 @@ fn fk_31_alt_f6_shows_sizes_in_hiew_units_at_80x25_and_100x35() {
     assert_eq!(fs::read(fixture).unwrap(), vec![7; 1025]);
 }
 
+/// #947. HIEW uses the separator cell for the marker, even on a directory.
+/// A Unix mode needs six more cells than the Windows DOS attributes.
+#[test]
+fn files_keep_four_columns_on_each_side_and_mark_only_cut_names() {
+    let extra = attributes::WIDTH as u16 - 4;
+    for (width, height) in [(80, 25), (100, 35), (132, 43), (160, 50), (200, 50)] {
+        let limit = width - 48 - extra;
+        for length in [limit, limit + 1, 41] {
+            let root = tempfile::tempdir().unwrap();
+            let leaf = "a".repeat(usize::from(length - 1));
+            let file = root.path().join(format!("f{leaf}"));
+            let folder = root.path().join(format!("d{leaf}"));
+            fs::create_dir(&folder).unwrap();
+            fs::write(&file, b"example").unwrap();
+            let mut picker = FilePicker::new(root.path().into(), Some(&file));
+            picker.reload();
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| picker.render(frame)).unwrap();
+            let cells = terminal.backend().buffer();
+            let shown = length.min(limit);
+            let frame_width = shown + 40 + extra;
+            let left = (width - frame_width) / 2;
+            assert_eq!(cells[(left, 3)].symbol(), "╔", "{width} {length}");
+            assert_eq!(cells[(left + frame_width - 1, 3)].symbol(), "╗");
+            let edge = left + 2 + shown;
+            for (row, first, style) in [(5, "d", BODY), (6, "f", FOCUSED_ROW)] {
+                assert_eq!(cells[(left + 2, row)].symbol(), first);
+                assert_eq!(cells[(edge - 1, row)].symbol(), "a");
+                let marker = if length > limit { "►" } else { "│" };
+                assert_eq!(cells[(edge, row)].symbol(), marker);
+                assert_eq!(cells[(edge, row)].fg, style.fg.unwrap());
+                assert_eq!(cells[(edge, row)].bg, style.bg.unwrap());
+                assert_eq!(cells[(edge + 11, row)].symbol(), "│");
+            }
+            assert!(
+                matches!(press(&mut picker, KeyCode::Enter), Action::Open(path) if path == file)
+            );
+            press(&mut picker, KeyCode::Up);
+            press(&mut picker, KeyCode::Enter);
+            assert_eq!(picker.directory, folder);
+            assert_eq!(fs::read(file).unwrap(), b"example");
+        }
+    }
+}
+
+#[test]
+fn a_double_width_character_at_the_files_boundary_never_overwrites_the_separator() {
+    let root = tempfile::tempdir().unwrap();
+    let width = 80 - 44 - attributes::WIDTH;
+    for (count, marker, last) in [(width - 2, "│", "中"), (width - 1, "►", "a")] {
+        let name = format!("{}中", "a".repeat(count));
+        let file = root.path().join(&name);
+        fs::write(&file, b"example").unwrap();
+        let mut picker = FilePicker::new(root.path().into(), Some(&file));
+        picker.reload();
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| picker.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let edge = 6 + width as u16;
+        assert_eq!(cells[(edge - 2, 5)].symbol(), last);
+        assert_eq!(cells[(edge, 5)].symbol(), marker);
+        assert!(matches!(press(&mut picker, KeyCode::Enter), Action::Open(path) if path == file));
+        fs::remove_file(file).unwrap();
+    }
+}
+
 /// FK-33: the caption keeps one border cell on each side, centers a name
 /// that fits and shows the end of one that does not, at 80x25 and 100x35.
 #[test]

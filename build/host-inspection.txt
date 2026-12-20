@@ -1,0 +1,166 @@
+Format: PE32
+Machine: x86; 32-bit; little-endian
+Generation: 0
+Image: FO 0000000000000000; 1024 file bytes
+Image base: VA 0000000000400000
+Entry: VA 00000000004011F0
+Regions (2):
+  [0] headers FO 0000000000000000+200 VA 0000000000400000+200 R--; header FO 0000000000000098
+  [1] .text FO 0000000000000200+200 VA 0000000000401000+200 R-X; header FO 0000000000000178
+Fields (49):
+  DOS.e_lfanew = 0x80; FO 000000000000003C+4
+  PE.Signature = 0x4550; FO 0000000000000080+4
+  COFF.Machine = 0x14C; FO 0000000000000084+2
+  COFF.NumberOfSections = 0x1; FO 0000000000000086+2
+  COFF.SizeOfOptionalHeader = 0xE0; FO 0000000000000094+2
+  Optional.Magic = 0x10B; FO 0000000000000098+2
+  Optional.ImageBase = 0x400000; FO 00000000000000B4+4
+  Optional.SectionAlignment = 0x1000; FO 00000000000000B8+4
+  Optional.AddressOfEntryPoint = 0x11F0; FO 00000000000000A8+4
+  Optional.SizeOfImage = 0x2000; FO 00000000000000D0+4
+  Optional.SizeOfHeaders = 0x200; FO 00000000000000D4+4
+  Optional.NumberOfRvaAndSizes = 0x1; FO 00000000000000F4+4
+  COFF.Characteristics = 0x102; FO 0000000000000096+2
+  COFF.TimeDateStamp = 0x0; FO 0000000000000088+4
+  COFF.PointerToSymbolTable = 0x0; FO 000000000000008C+4
+  COFF.NumberOfSymbols = 0x0; FO 0000000000000090+4
+  Optional.MajorLinkerVersion = 0x0; FO 000000000000009A+1
+  Optional.MinorLinkerVersion = 0x0; FO 000000000000009B+1
+  Optional.SizeOfCode = 0x200; FO 000000000000009C+4
+  Optional.SizeOfInitializedData = 0x0; FO 00000000000000A0+4
+  Optional.SizeOfUninitializedData = 0x0; FO 00000000000000A4+4
+  Optional.BaseOfCode = 0x1000; FO 00000000000000AC+4
+  Optional.FileAlignment = 0x200; FO 00000000000000BC+4
+  Optional.Win32VersionValue = 0x0; FO 00000000000000CC+4
+  Optional.CheckSum = 0x0; FO 00000000000000D8+4
+  Optional.BaseOfData = 0x0; FO 00000000000000B0+4
+  Optional.MajorOperatingSystemVersion = 0x6; FO 00000000000000C0+2
+  Optional.MinorOperatingSystemVersion = 0x0; FO 00000000000000C2+2
+  Optional.MajorImageVersion = 0x0; FO 00000000000000C4+2
+  Optional.MinorImageVersion = 0x0; FO 00000000000000C6+2
+  Optional.MajorSubsystemVersion = 0x6; FO 00000000000000C8+2
+  Optional.MinorSubsystemVersion = 0x0; FO 00000000000000CA+2
+  Optional.Subsystem = 0x3; FO 00000000000000DC+2
+  Optional.DllCharacteristics = 0x0; FO 00000000000000DE+2
+  Optional.LoaderFlags = 0x0; FO 00000000000000F0+4
+  Optional.SizeOfStackReserve = 0x100000; FO 00000000000000E0+4
+  Optional.SizeOfStackCommit = 0x1000; FO 00000000000000E4+4
+  Optional.SizeOfHeapReserve = 0x100000; FO 00000000000000E8+4
+  Optional.SizeOfHeapCommit = 0x1000; FO 00000000000000EC+4
+  Section[0].VirtualSize = 0x200; FO 0000000000000180+4
+  Section[0].VirtualAddress = 0x1000; FO 0000000000000184+4
+  Section[0].SizeOfRawData = 0x200; FO 0000000000000188+4
+  Section[0].PointerToRawData = 0x200; FO 000000000000018C+4
+  Section[0].Characteristics = 0x60000020; FO 000000000000019C+4
+  Section[0].PointerToRelocations = 0x0; FO 0000000000000190+4
+  Section[0].PointerToLinenumbers = 0x0; FO 0000000000000194+4
+  Section[0].NumberOfRelocations = 0x0; FO 0000000000000198+2
+  Section[0].NumberOfLinenumbers = 0x0; FO 000000000000019A+2
+  Section[0].Name = 0x2E74657874000000; FO 0000000000000178+8
+Structure records: 1; browse from page 0 with --structures --structure-page 0.
+Scope: image headers and load mappings; --structures exposes supported format records without applying relocations. Use --symbols, --imports, or --exports for on-demand symbol tables and their coverage notes.
+Format: PE32; machine x86; generation 0
+Image: FO 0000000000000000+400; selected slice None
+Structure records (1); page 0 of 1 (zero-based, 64 per page):
+  [0] data directory | interpreted | PE.Directory[0] Export
+    Record: FO 00000000000000F8+8
+    Target: unavailable (metadata record remains inspectable)
+    Detail: RVA 0x0; size 0x0; absent
+Coverage notes (0):
+Scope: metadata, checked file spans, and logical byte locations. No relocation, repair, loading, or execution is performed.
+00000000000003F0  B8 2A 00 00 00 C3 90 90  00 00 00 00 00 00 00 00  |.*..............|
+Format: Mach-O64
+Machine: AArch64; 64-bit; little-endian
+Generation: 0
+Image: FO 0000000000000000; 264 file bytes
+Entry: VA 0000000100000100
+Regions (1):
+  [0] __TEXT FO 0000000000000000+108 VA 0000000100000000+4000 R-X; header FO 0000000000000020
+Fields (23):
+  MachO.CpuType = 0x100000C; FO 0000000000000004+4
+  MachO.CpuSubtype = 0x0; FO 0000000000000008+4
+  MachO.FileType = 0x2; FO 000000000000000C+4
+  MachO.CommandCount = 0x2; FO 0000000000000010+4
+  MachO.CommandBytes = 0x60; FO 0000000000000014+4
+  MachO.Flags = 0x1; FO 0000000000000018+4
+  MachO.Magic = 0xFEEDFACF; FO 0000000000000000+4
+  MachO.Reserved = 0x0; FO 000000000000001C+4
+  Command[0].Type = 0x19; FO 0000000000000020+4
+  Command[0].Size = 0x48; FO 0000000000000024+4
+  Segment[0].VirtualAddress = 0x100000000; FO 0000000000000038+8
+  Segment[0].MemorySize = 0x4000; FO 0000000000000040+8
+  Segment[0].FileOffset = 0x0; FO 0000000000000048+8
+  Segment[0].FileSize = 0x108; FO 0000000000000050+8
+  Segment[0].MaxProtection = 0x5; FO 0000000000000058+4
+  Segment[0].InitialProtection = 0x5; FO 000000000000005C+4
+  Segment[0].SectionCount = 0x0; FO 0000000000000060+4
+  Segment[0].Flags = 0x0; FO 0000000000000064+4
+  Command[1].Type = 0x80000028; FO 0000000000000068+4
+  Command[1].Size = 0x18; FO 000000000000006C+4
+  Main.EntryOffset = 0x100; FO 0000000000000070+8
+  Main.StackSize = 0x0; FO 0000000000000078+8
+  Segment[0].Name = 0x5F5F5445585400000000000000000000; FO 0000000000000028+16
+Structure records: 2; browse from page 0 with --structures --structure-page 0.
+Scope: image headers and load mappings; --structures exposes supported format records without applying relocations. Use --symbols, --imports, or --exports for on-demand symbol tables and their coverage notes.
+Format: Mach-O64; machine AArch64; generation 0
+Image: FO 0000000000000000+108; selected slice None
+Structure records (2); page 0 of 1 (zero-based, 64 per page):
+  [0] load command | interpreted | Command[0] LC_SEGMENT_64
+    Record: FO 0000000000000020+48
+    Target: FO 0000000000000000+108
+    Detail: __TEXT VA=0x100000000 memory=0x4000 file=0x0+0x108 protection=0x5 flags=0x0
+  [1] load command | interpreted | Command[1] LC_MAIN
+    Record: FO 0000000000000068+18
+    Target: FO 0000000000000100+1
+    Detail: entry file offset=0x100; stack size=0x0
+Coverage notes (0):
+Scope: metadata, checked file spans, and logical byte locations. No relocation, repair, loading, or execution is performed.
+0000000000000100  40 05 80 52 C0 03 5F D6                           |@..R.._.|
+Format: ELF64
+Machine: x86-64; 64-bit; little-endian
+Generation: 0
+Image: FO 0000000000000000; 136 file bytes
+Entry: VA 0000000000400080
+Regions (1):
+  [0] LOAD[0] FO 0000000000000000+88 VA 0000000000400000+100 R-X; header FO 0000000000000040
+Fields (28):
+  ELF.Class = 0x2; FO 0000000000000004+1
+  ELF.Data = 0x1; FO 0000000000000005+1
+  ELF.Type = 0x2; FO 0000000000000010+2
+  ELF.Machine = 0x3E; FO 0000000000000012+2
+  ELF.Entry = 0x400080; FO 0000000000000018+8
+  ELF.ProgramHeaderOffset = 0x40; FO 0000000000000020+8
+  ELF.SectionHeaderOffset = 0x0; FO 0000000000000028+8
+  ELF.ProgramHeaderCount = 0x1; FO 0000000000000038+2
+  ELF.SectionHeaderCount = 0x0; FO 000000000000003C+2
+  ELF.SectionNameIndex = 0x0; FO 000000000000003E+2
+  ELF.Magic = 0x7F454C46; FO 0000000000000000+4
+  ELF.IdentificationVersion = 0x1; FO 0000000000000006+1
+  ELF.OsAbi = 0x0; FO 0000000000000007+1
+  ELF.AbiVersion = 0x0; FO 0000000000000008+1
+  ELF.IdentificationPadding = 0x0; FO 0000000000000009+7
+  ELF.HeaderVersion = 0x1; FO 0000000000000014+4
+  ELF.Flags = 0x0; FO 0000000000000030+4
+  ELF.HeaderSize = 0x40; FO 0000000000000034+2
+  ELF.ProgramHeaderEntrySize = 0x38; FO 0000000000000036+2
+  ELF.SectionHeaderEntrySize = 0x40; FO 000000000000003A+2
+  Program[0].Type = 0x1; FO 0000000000000040+4
+  Program[0].Offset = 0x0; FO 0000000000000048+8
+  Program[0].VirtualAddress = 0x400000; FO 0000000000000050+8
+  Program[0].FileSize = 0x88; FO 0000000000000060+8
+  Program[0].MemorySize = 0x100; FO 0000000000000068+8
+  Program[0].Alignment = 0x1000; FO 0000000000000070+8
+  Program[0].PhysicalAddress = 0x400000; FO 0000000000000058+8
+  Program[0].Flags = 0x5; FO 0000000000000044+4
+Structure records: 1; browse from page 0 with --structures --structure-page 0.
+Scope: image headers and load mappings; --structures exposes supported format records without applying relocations. Use --symbols, --imports, or --exports for on-demand symbol tables and their coverage notes.
+Format: ELF64; machine x86-64; generation 0
+Image: FO 0000000000000000+88; selected slice None
+Structure records (1); page 0 of 1 (zero-based, 64 per page):
+  [0] segment | interpreted | Program[0]
+    Record: FO 0000000000000040+38
+    Target: FO 0000000000000000+88
+    Detail: type=LOAD (0x1); flags=0x5; file=0x0; VA=0x400000; physical=0x400000; file size=0x88; memory size=0x100; align=0x1000; target is stored segment bytes
+Coverage notes (0):
+Scope: metadata, checked file spans, and logical byte locations. No relocation, repair, loading, or execution is performed.
+0000000000000080  B8 35 00 00 00 C3 90 90                           |.5......|
