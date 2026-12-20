@@ -15,12 +15,20 @@ on:
       - crates/hiewbie-windows-input/**
       - scripts/kitty_terminal_smoke.py
       - scripts/macos_terminal_smoke.py
+      - scripts/p0_replay.py
+      - scripts/ssh_tmux_smoke.py
+      - scripts/terminal_p0.py
       - scripts/test_macos_terminal_smoke.py
+      - scripts/test_terminal_p0.py
       - scripts/terminal_screen.py
+      - scripts/windows_p0_replay.ps1
       - scripts/windows_prompt_console.ps1
       - scripts/windows_prompt_smoke.ps1
       - scripts/windows_terminal_host.ps1
       - scripts/windows_terminal_smoke.ps1
+      - build/host_inspection.py
+      - tests/fixtures/p0_search.json
+      - .agents/skills/hiew-ux/references/acceptance-matrix.md
       - vendor/crossterm/**
   push:
     branches: [main]
@@ -29,7 +37,13 @@ on:
       - crates/hiewbie/src/terminal/**
       - crates/hiewbie-windows-input/**
       - scripts/*terminal*
+      - scripts/ssh_tmux_smoke.py
+      - scripts/p0_replay.py
+      - scripts/windows_p0_replay.ps1
       - scripts/windows_prompt_*
+      - build/host_inspection.py
+      - tests/fixtures/p0_search.json
+      - .agents/skills/hiew-ux/references/acceptance-matrix.md
       - vendor/crossterm/**
   workflow_dispatch:
 
@@ -70,7 +84,9 @@ jobs:
           test "$(uname -m)" = "${{ matrix.machine }}"
           file target/debug/hiewbie | grep -w "${{ matrix.machine }}"
       - name: Check focus recovery before dispatching real keys
-        run: python3 -m unittest discover -s scripts -p 'test_macos_terminal_smoke.py' -v
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_macos_terminal_smoke.py' -v
+          python3 -m unittest discover -s scripts -p 'test_terminal_p0.py' -v
       - name: Install iTerm2
         run: |
           brew install --cask iterm2
@@ -105,7 +121,7 @@ jobs:
           commit="$(git rev-parse HEAD)"
           failed=
           mkdir -p target/evidence
-          export HIEWBIE_SCREENSHOTS="$PWD/target/evidence" HIEWBIE_DISPOSABLE_DESKTOP=1
+          export HIEWBIE_DISPOSABLE_DESKTOP=1
           # An application that starts again must not bring its old windows back.
           for application in com.apple.Terminal com.googlecode.iterm2; do
             defaults write "$application" ApplePersistenceIgnoreState -bool true
@@ -135,7 +151,7 @@ jobs:
         with:
           name: terminal-applications-macos-${{ matrix.machine }}-${{ github.run_attempt }}
           retention-days: 30
-          path: target/evidence
+          path: target/evidence/*.json
 
   kitty:
     name: Kitty · ${{ matrix.machine }}
@@ -196,6 +212,48 @@ jobs:
           name: terminal-applications-kitty-${{ matrix.machine }}-${{ github.run_attempt }}
           retention-days: 30
           path: target/evidence
+
+  transports:
+    name: SSH and tmux · ${{ matrix.machine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            machine: x86_64
+          - runner: ubuntu-24.04-arm
+            machine: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    # Keep the loopback test server and temporary keys in one disposable
+    # Debian 12 container. Use the same image index for both native CPUs.
+    container: rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the isolated transport environment
+        run: |
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            python3 openssh-server openssh-client tmux
+          install -d -m 755 /run/sshd
+          cargo build --locked --package hiewbie
+      - name: Check P0 edits, resize and terminal restoration over all three transports
+        run: |
+          mkdir -p target/evidence
+          HOME="$(getent passwd "$(id -u)" | cut -d: -f6)" LOGNAME="$(id -un)" \
+            python3 scripts/ssh_tmux_smoke.py --binary target/debug/hiewbie \
+            --commit "$(git rev-parse HEAD)" --extended > target/evidence/transports.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terminal-transports-${{ matrix.machine }}-${{ github.run_attempt }}
+          retention-days: 30
+          path: target/evidence/transports.json
+          if-no-files-found: error
 
   windows:
     name: Windows Terminal · ${{ matrix.target }}
@@ -271,7 +329,10 @@ jobs:
               Start-Sleep -Milliseconds 300
             }
           }
+          python scripts/p0_replay.py --output target/shared-p0
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare shared P0 inputs.' }
           ./scripts/windows_terminal_host.ps1 -Binary target/release/hiewbie.exe `
+            -SharedP0Directory target/shared-p0 `
             -Inspection target/evidence/inspection.json -Commit (git rev-parse HEAD) `
             -Target '${{ matrix.target }}' -Machine '${{ matrix.machine }}' `
             -Report target/evidence/windows-terminal.json -SessionTests $env:HIEWBIE_SESSION_TESTS `
@@ -283,4 +344,6 @@ jobs:
         with:
           name: terminal-applications-windows-${{ matrix.machine }}-${{ github.run_attempt }}
           retention-days: 30
-          path: target/evidence
+          path: |
+            target/evidence/*.json
+            target/evidence/*.txt

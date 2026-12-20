@@ -13,6 +13,7 @@ param(
     [string] $SessionTests = '',
     [string] $HemHost = '',
     [string] $FirstKeyFixture = '',
+    [string] $SharedP0Directory = '',
     [int] $TimeoutSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
@@ -33,6 +34,7 @@ $values = [ordered]@{
     SessionTests = if ($SessionTests) { (Resolve-Path -LiteralPath $SessionTests).Path } else { '' }
     HemHost = if ($HemHost) { (Resolve-Path -LiteralPath $HemHost).Path } else { '' }
     FirstKeyFixture = if ($FirstKeyFixture) { (Resolve-Path -LiteralPath $FirstKeyFixture).Path } else { '' }
+    SharedP0Directory = if ($SharedP0Directory) { (Resolve-Path -LiteralPath $SharedP0Directory).Path } else { '' }
 }
 $directory = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid()))
 try {
@@ -47,7 +49,8 @@ try {
     $values = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'arguments.json') -Raw | ConvertFrom-Json
     & $values.Smoke -Binary $values.Binary -Inspection $values.Inspection -Commit $values.Commit `
         -Target $values.Target -Machine $values.Machine -Report $values.Report `
-        -SessionTests $values.SessionTests -HemHost $values.HemHost -FirstKeyFixture $values.FirstKeyFixture
+        -SessionTests $values.SessionTests -HemHost $values.HemHost -FirstKeyFixture $values.FirstKeyFixture `
+        -SharedP0Directory $values.SharedP0Directory
     $result = 'passed'
 } catch {
     $result = ($_ | Out-String) + $_.ScriptStackTrace

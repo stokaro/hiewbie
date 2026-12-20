@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory = $true)][string] $Report,
     [string] $SessionTests = '',
     [string] $HemHost = '',
-    [string] $FirstKeyFixture = ''
+    [string] $FirstKeyFixture = '',
+    [string] $SharedP0Directory = ''
 )
 $ErrorActionPreference = 'Stop'
 if (!$env:WT_SESSION) {
@@ -24,11 +25,30 @@ if ($terminalPackage.Count -ne 1) {
 $suite = Join-Path $PSScriptRoot 'windows_prompt_smoke.ps1'
 & $suite -Binary $Binary -Inspection $Inspection -Commit $Commit -ExpectedTarget $Target `
     -ExpectedMachine $Machine -Report $Report -TerminalBackend WindowsTerminal -IsolatedConsole `
-    -SessionTests $SessionTests
+    -SessionTests $SessionTests -SharedP0Directory $SharedP0Directory
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $record = Get-Content -LiteralPath $Report -Raw | ConvertFrom-Json
 if ($record.result -ne 'passed' -or !$record.terminal.windows_terminal_host) {
     throw 'The Windows Terminal prompt report did not pass as host evidence.'
+}
+if ($SharedP0Directory) {
+    $cases = Get-Content -LiteralPath (Join-Path $SharedP0Directory 'cases.json') -Raw | ConvertFrom-Json
+    $last = @($record.scenarios | Select-Object -Last 21)
+    $expected = @(foreach ($case in $cases) {
+        if ($case.check_read_only) { "$($case.name).bin" }
+        "$($case.name).bin"
+        if ($case.reopen) { "$($case.name).bin" }
+    })
+    if ($expected.Count -ne 21 -or ($last.name -join ',') -cne ($expected -join ',') -or
+            @($last | Where-Object { $_.status -ne 'passed' }).Count -ne 0) {
+        throw 'Missing shared P0 launches in Windows Terminal.'
+    }
+    $ids = @($cases | ForEach-Object { $_.scenarios } | Sort-Object -Unique)
+    if ($ids.Count -ne 13) { throw 'Incomplete P0 matrix in Windows Terminal.' }
+    $record | Add-Member -NotePropertyName shared_p0 -NotePropertyValue @{
+        launches = $last.Count
+        scenarios = $ids
+    }
 }
 if ($HemHost -or $FirstKeyFixture) {
     if (!$SessionTests -or !$HemHost -or !$FirstKeyFixture) {

@@ -20,6 +20,7 @@ import termios
 import time
 import unicodedata
 
+import terminal_p0
 from terminal_screen import TerminalScreen
 
 
@@ -579,10 +580,12 @@ def main() -> None:
     frame = compare_frames(binary)
     dimensions, default_modes, keys = replay(binary)
     suspended_dimensions, inherited_modes, _ = replay(binary, suspend=True)
+    shared = terminal_p0.replay(binary, KittyWindow)
     print(json.dumps({
         "schema_version": 1, "result": "passed", "source_commit": options.commit,
         "binary_sha256": binary_sha256,
         "terminal": "Kitty", "terminal_version": version,
+        "shared_p0": shared,
         "system": platform.system(), "system_release": platform.mac_ver()[0] or platform.release(),
         "machine": platform.machine(), "first_frame": frame, "dimensions": dimensions,
         "nondefault_discipline_suspend_dimensions": suspended_dimensions,
