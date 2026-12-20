@@ -277,6 +277,15 @@ and check restoration from a nondefault tty with echo disabled and Ctrl+H as
 the erase key. Keep the JSON result with its editor revision, runtime versions,
 and architecture.
 
+After F9 the direct SSH session checks the terminal backend's redraw.
+tmux can combine progress frames and replace style resets. In a tmux
+session the driver reads the inner pane until it shows FUO, the edited
+bytes and the Quit key, with no pending edit or publication notice.
+Each transport must show a replaced file before F10. The driver checks
+the exact bytes then and again after returning to the shell. Run
+`python3 -m unittest discover -s scripts -p 'test_ssh_tmux_smoke.py'`
+to check that a delayed redraw or an unchanged file cannot pass.
+
 For UX-FRM-08 the [terminal jobs](../.github/workflows/terminal-applications.yml)
 run the same [P0 sessions](evidence/shared-p0.md) in Terminal.app, iTerm2,
 Kitty, Windows Terminal and each Linux transport. Give the Windows Terminal
