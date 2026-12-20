@@ -334,6 +334,13 @@ and the Shift, Ctrl and Alt layers inside Search, Goto, Files and History.
 covers the shadow it measured.
 Each FK entry that the owner chose to follow HIEW names its regression
 ([#920](https://github.com/stokaro/hiewbie/issues/920)).
+The [Windows x64 package](https://github.com/stokaro/hiewbie/actions/runs/50609652396)
+from `102f9a02` ran in raw ConPTY on the 32-line CRLF fixture.
+All 1,728 chords preserved the input. Matching effects rose to 656/864 at
+80×25 and 655/864 at 100×35. At each size 196 chords added a refusal notice
+and 116/126 footer layers agreed. The
+[sweep tests](../scripts/test_normalize_function_key_sweep.py) require all
+states, keys, layers and the individual decisions for the remaining effects.
 [698d2c45 · modifier release and modal focus](evidence/terminal-acceptance.md#contextual-key-checks-for-665) passed on macOS
 arm64.
 Physical keys in Terminal.app 488.9 and iTerm2 3.7.10 were [recorded on macOS 27.2.1](evidence/terminal-acceptance.md#physical-keys-on-macos).

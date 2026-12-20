@@ -1826,7 +1826,8 @@ truncated header. See `h21_netware_entry_exit_autoload_and_shared_payloads`.
 The owner decided these entries on 2026-12-18 in
 [#889](https://github.com/stokaro/hiewbie/issues/889) after seeing the
 paired views. H21-16 and SHIFT-03 came from the Shift+F1 replay and were
-decided later the same day. H21-17 is **Pending**.
+decided later the same day. The owner also approved [H21-17](#h21-17)
+on December 18.
 The [paired captures](evidence/hiew-8.63-windows-screen-differences.json)
 use the images of [`pe_header_edits.rs`](../tests/fixtures/pe_header_edits.rs)
 at 80×25 and 100×35. The summary rows themselves match; see

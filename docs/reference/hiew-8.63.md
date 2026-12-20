@@ -4183,9 +4183,11 @@ attribute codes and console caret reports. Its default output contains no
 screen text; `--text` adds rows for private review only.
 
 For issue #907, run [the function-key sweep](../../scripts/windows_function_key_sweep.ps1)
-with `-Editor`, `-Executable`, `-Report`, `-CandidateCommit`, `-State`, a
-private `-Frames` directory and `-IsolatedConsole` in the ConPTY wrapper at
-80×25 and 100×35, and require `FUNCTION KEY SWEEP PASSED`. `-Keys` limits a
+with `-Editor`, `-Executable`, `-Report`, `-CandidateCommit`, `-State`
+and `-IsolatedConsole` in the ConPTY wrapper at
+80×25 and 100×35. Pass `-DiscardTrace -RequireText 'FUNCTION KEY SWEEP PASSED'`
+to [the wrapper](../../scripts/run_conpty.ps1) to check completion in memory.
+`-Keys` limits a
 run to some of the 48 chords: F1 to F12 alone and with Shift, Ctrl or Alt.
 Each chord starts the editor again in a new directory with a 32-line CRLF
 text file, a 256-byte file, a local INI with `KbdFlush=Off` and an empty
@@ -4196,8 +4198,11 @@ Text table chooser (`tables`), its byte chart (`chart`), the Hex bit editor
 (`bits`), the macro slot list (`macros`) and Search pattern history
 (`searchhistory`). Each workspace gets a generated `hiew.xlt`; copy it next
 to the HIEW executable so both editors list the same tables. For each chord
-the report records exit, the changed rows and columns, the title, the footer
-with its attributes, the caret and the file bytes. Before the chords, a
+the report records exit, the changed rows and columns, the first new window
+rectangle, closure of the last window, whether a document row replaced a
+status line, the caret and whether the file bytes stayed the same. The
+probe computes these facts in memory and writes no screen images, titles
+or changed text. Before the chords, a
 separate session holds Shift, Ctrl and Alt and the pairs Ctrl+Alt,
 Ctrl+Shift and Alt+Shift, records each footer, whether the body changed and
 whether releasing the keys restored the frame, and starts the editor again
@@ -4205,13 +4210,14 @@ when it did not. `-LayersOnly` records only these. Then run
 `python3 scripts/normalize_function_key_sweep.py --reference DIR --candidate DIR --rows 25 --state STATE`.
 It keeps the footer labels, the unavailable slots, and for each chord whether
 nothing changed, the editor exited, a notice appeared, or a window opened,
-with the window's position and size. It prints no screen text.
+with the window's position and size. The normalizer can still read older
+reports with separate frames. Its [tests](../../scripts/test_normalize_function_key_sweep.py)
+compare classification on synthetic frames and the same facts without frames.
 
 On `767983d8` the first run had the same effect for 309 of 528 chords at
 80×25 and 307 at 100×35. In 111 chords at each size HIEW changed nothing and
-hiewbie explained a refusal on the row above the footer. The
-[results](../evidence/hiew-8.63-windows-function-key-sweep.json) now come
-from a rerun on `e46a1ad0`, after #913, with eighteen states and the held
+hiewbie explained a refusal on the row above the footer. The next
+run on `e46a1ad0`, after #913, covered eighteen states and the held
 pairs: 608 of 864 chords had the same effect at 80×25 and 606 at 100×35, and
 in 160 at each size hiewbie wrote a notice where HIEW changed nothing. The
 candidate side was repeated on `5bf9f907` after the FK follow-up changes,
@@ -4231,6 +4237,27 @@ window shadow HIEW dims the document glyphs instead of clearing them. In
 32-bit Decode 72h reads `jc`. Hiewbie matches these
 after [#913](https://github.com/stokaro/hiewbie/pull/913); the other
 differences are [FK entries](../ux-deviations.md#fk-function-key-sweep).
+
+The [current results](../evidence/hiew-8.63-windows-function-key-sweep.json)
+pair the December 18 reference with the December 20 Windows x64
+[package](https://github.com/stokaro/hiewbie/actions/runs/50609652396)
+from `102f9a02`. The test merge and `a9ad1da1` have identical source trees.
+Raw ConPTY on Windows build 20348 ran each candidate chord in a fresh
+workspace. The generated inputs kept their bytes in all 1,728 runs.
+
+| Screen | Same effect | Refusal notice only | Other differences | Same footer and held window |
+| --- | ---: | ---: | ---: | ---: |
+| 80×25 | 656/864 | 196 | 12 | 116/126 |
+| 100×35 | 655/864 | 196 | 13 | 116/126 |
+
+The three changed effects since `5bf9f907` at each size brought macro
+Help, Loop and FailSr into agreement. Thirteen bars or held windows per
+size changed, including the block panel, the Search Ctrl layers, the
+modifier pairs in Files and History and the macro list. The report maps
+the other effects and bars to individual decisions. Its 100×35 count
+retains the single Alt+F4 observation discussed below. An effect is the
+class of the change and any new frame's position and size. Equal effects
+alone say nothing about the text inside a frame.
 
 Paired captures for #920 on 2026-12-19 followed up five differences of the
 `5bf9f907` rerun at 80×25. In Files, HIEW switched `SizeKb` on Alt+Shift+F6

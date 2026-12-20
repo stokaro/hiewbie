@@ -3,7 +3,9 @@
 param(
     [Parameter(ParameterSetName = 'Host', Mandatory = $true)][string] $Executable,
     [Parameter(ParameterSetName = 'Host')][string[]] $Arguments = @(),
-    [Parameter(ParameterSetName = 'Host', Mandatory = $true)][string] $Trace,
+    [Parameter(ParameterSetName = 'Host')][string] $Trace,
+    # Check the success marker in memory for comparisons with a private editor.
+    [Parameter(ParameterSetName = 'Host')][switch] $DiscardTrace,
     [Parameter(ParameterSetName = 'Host')][ValidateRange(1, 300)][int] $TimeoutSeconds = 30,
     [Parameter(ParameterSetName = 'Host')][string] $RequireText = '',
     [Parameter(ParameterSetName = 'Host')][ValidateRange(20, 300)][int] $Columns = 80,
@@ -251,7 +253,7 @@ public static class ConPtyRunner {
         return code;
     }
 
-    static long Drain(SafeFileHandle read, FileStream trace) {
+    static long Drain(SafeFileHandle read, Stream trace) {
         using (var pipe = new FileStream(read, FileAccess.Read)) {
             var buffer = new byte[8192];
             int retained = 0;
@@ -307,8 +309,8 @@ public static class ConPtyRunner {
     }
 
     public static uint Run(string executable, string[] args, string tracePath, int seconds,
-            short columns, short rows, string[] inputs, string[] resizeRequests) {
-        using (var trace = File.Create(tracePath))
+            short columns, short rows, string[] inputs, string[] resizeRequests, string marker) {
+        using (Stream trace = String.IsNullOrEmpty(tracePath) ? (Stream)new MemoryStream() : File.Create(tracePath))
         using (var job = CreateJobObjectW(IntPtr.Zero, null)) {
             if (job.IsInvalid) throw LastError("Create ConPTY test job");
             var limits = new JobLimits { Flags = KillOnJobClose };
@@ -365,6 +367,9 @@ public static class ConPtyRunner {
                         throw new InvalidOperationException("ConPTY child did not consume every resize request.");
                     if (code == 0 && (drain.Result == 0 || drain.Result > TraceLimit))
                         throw new InvalidOperationException("ConPTY trace is missing or exceeded its 4 MiB limit.");
+                    if (code == 0 && trace is MemoryStream && !String.IsNullOrEmpty(marker) &&
+                            !Encoding.UTF8.GetString(((MemoryStream)trace).ToArray()).Contains(marker))
+                        throw new InvalidOperationException("ConPTY output lacks the required marker.");
                     return code;
                 }
             }
@@ -413,7 +418,13 @@ if ($PSCmdlet.ParameterSetName -eq 'Client') {
 }
 
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
-$Trace = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Trace)
+if ($DiscardTrace) {
+    if ($Trace -or $RejectTerminalQueries) { throw 'DiscardTrace cannot use a trace file or query inspection.' }
+} elseif (!$Trace) {
+    throw 'Supply either -Trace or -DiscardTrace.'
+} else {
+    $Trace = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Trace)
+}
 $windowsPowerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
 $clientFile = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-conpty-' + [Guid]::NewGuid() + '.json')
 try {
@@ -430,7 +441,7 @@ try {
         $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_)
     })
     $status = [ConPtyRunner]::Run($windowsPowerShell, $bootstrap, $Trace, $TimeoutSeconds,
-        [int16] $Columns, [int16] $Rows, [string[]] $inputs, [string[]] $resizes)
+        [int16] $Columns, [int16] $Rows, [string[]] $inputs, [string[]] $resizes, $RequireText)
 } catch {
     [Console]::Error.WriteLine($_.Exception.GetBaseException().Message)
     exit 1
@@ -441,7 +452,7 @@ if ($status -ne 0) {
     [Console]::Error.WriteLine("ConPTY child exited with code $status.")
     exit ([ConPtyRunner]::ShellExitCode($status))
 }
-if ($RequireText -and ![IO.File]::ReadAllText($Trace).Contains($RequireText)) {
+if (!$DiscardTrace -and $RequireText -and ![IO.File]::ReadAllText($Trace).Contains($RequireText)) {
     [Console]::Error.WriteLine("ConPTY output lacks required marker '$RequireText'.")
     exit 1
 }

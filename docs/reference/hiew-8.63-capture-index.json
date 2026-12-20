@@ -672,7 +672,12 @@
         "crates/hiewbie/src/terminal/tests.rs::shift_f7_repeats_search_only_from_view_without_modifier_collisions",
         "crates/hiewbie/src/terminal/tests.rs::global_is_unavailable_without_virtual_addresses",
         "crates/hiewbie/src/terminal/tests.rs::dialog_shadows_keep_the_document_glyphs",
-        "crates/hiewbie/src/terminal/tests.rs::code_names_the_carry_branch_jc_in_32_bit_mode"
+        "crates/hiewbie/src/terminal/tests.rs::code_names_the_carry_branch_jc_in_32_bit_mode",
+        "crates/hiewbie/src/terminal/macros_tests.rs::an_empty_slot_0_offers_f3_loop_and_failsr_like_hiew",
+        "crates/hiewbie/src/terminal/macros_tests.rs::macro_list_help_uses_hiews_frame",
+        "crates/hiewbie/src/terminal/file_history/tests.rs::fk_58_reread_and_reload_keep_the_held_layer_until_release",
+        "crates/hiewbie/src/terminal/license_tests.rs::fk_56_a_marked_block_adds_its_range_and_length_like_hiew",
+        "scripts/test_normalize_function_key_sweep.py"
       ]
     },
     "hiew-8.63-windows-header-workflows.json": {
