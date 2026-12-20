@@ -180,7 +180,7 @@ The labels remain visible in those measured states.
 | ELF header list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | ELF program headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | ELF section headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F6` GoLink<br>`F7` GoInfo |
-| ELF libraries | H21 | `F1` / `Ctrl+G` Help |
+| ELF Need library | H21 | `F1` / `Ctrl+G` Help |
 | ELF symbol table | H21 | `F1` / `Ctrl+G` Help |
 | ELF exports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |

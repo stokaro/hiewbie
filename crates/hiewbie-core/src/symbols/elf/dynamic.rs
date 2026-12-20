@@ -16,6 +16,8 @@ use crate::symbols::{
 };
 
 mod hash;
+mod libraries;
+pub(super) use libraries::library_rows;
 mod relocations;
 pub(crate) use relocations::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
 mod versions;
@@ -197,6 +199,15 @@ fn relocation_loader<'a, S: ByteSource>(
             "ARM FDPIC pointer relocation requires runtime segment state",
         ));
     }
+    mapped_loader(reader, image, table, compressed)
+}
+
+fn mapped_loader<'a, S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &'a Executable,
+    table: &'a DynamicTable,
+    compressed: &'a [(u64, u64)],
+) -> Result<Loader<'a>, FormatError> {
     let mut loader = Loader {
         image,
         table,
@@ -215,7 +226,7 @@ fn relocation_loader<'a, S: ByteSource>(
             && name(tag.kind) != "unknown"
             && loader.tags.insert(tag.kind, tag).is_some()
         {
-            return Err(reader.invalid("duplicate ELF dynamic tag for relocations", tag.offset));
+            return Err(reader.invalid("duplicate ELF dynamic tag", tag.offset));
         }
     }
     Ok(loader)

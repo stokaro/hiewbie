@@ -2639,12 +2639,12 @@ little-endian ELF whose `e_shentsize` is neither 0 nor the class's entry
 size (40h for ELF64, 28h for ELF32), whatever its section count, table
 offset and type. Zero stands for the class's size, so the symbol alerts of
 [HDR-14](#hdr-14) still apply. HIEW then reads the file as raw data and
-checks no symbol table; hiewbie keeps its ELF window. The status row gives
-the parser's message when it refuses the table, as for entries smaller than
-the class's; hiewbie reads larger entries with their own stride and adds no
-message ([#1071](https://github.com/stokaro/hiewbie/issues/1071)). HIEW
-checks `e_phentsize` first ([HDR-23](#hdr-23)). The browser follows it
-([browser](#open-alerts-in-the-browser)).
+checks no symbol table. Hiewbie keeps its ELF window and marks the size in
+red. The status row gives the stored and expected sizes, including for an
+empty table with a nonzero, unusual stride. Larger entries retain their
+stride ([#1071](https://github.com/stokaro/hiewbie/issues/1071)). HIEW
+checks `e_phentsize` first ([HDR-23](#hdr-23)).
+The [browser](#open-alerts-in-the-browser) uses the same alert and status message.
 
 ### HDR-23
 
@@ -2652,12 +2652,11 @@ checks `e_phentsize` first ([HDR-23](#hdr-23)). The browser follows it
 [HDR-22](#hdr-22), for a little-endian ELF whose `e_phentsize` is neither 0
 nor the class's entry size (38h for ELF64, 20h for ELF32), whatever its
 program header count. HIEW then reads the file as raw data; hiewbie keeps
-its ELF window. The status row gives the strict parser's message when it
-refuses the program header table, as for a smaller entry with program
-headers; hiewbie accepts any entry size without program headers and reads
-larger entries with their own stride, and then adds no message
-([#1071](https://github.com/stokaro/hiewbie/issues/1071)). The browser follows
-it ([browser](#open-alerts-in-the-browser)).
+its ELF window. The status row identifies the stored and expected sizes
+and the header marks the unusual size in red. A nonempty table with short
+entries fails the checked parse. Larger entries retain their stride
+([#1071](https://github.com/stokaro/hiewbie/issues/1071)).
+The [browser](#open-alerts-in-the-browser) uses the same alert and status message.
 
 ## x86 Decode against the Intel SDM
 

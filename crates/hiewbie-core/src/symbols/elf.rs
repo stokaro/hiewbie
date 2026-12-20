@@ -336,6 +336,7 @@ pub(super) fn parse<S: ByteSource>(
     );
     result.arm_mappings = mappings;
     result.arm_mappings_incomplete |= incomplete;
+    dynamic::library_rows(reader, image, &mut result, &sections)?;
     Ok(result)
 }
 

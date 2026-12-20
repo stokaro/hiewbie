@@ -368,6 +368,152 @@ fn malformed_pe_required_ranges_and_machine_width_are_rejected() {
 }
 
 #[test]
+fn elf_unusual_versions_keep_the_stored_values_and_checked_mappings() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            for (ident, version) in [(7, 1), (1, 0x0102_0304), (0, 0), (1, 1)] {
+                let mut bytes = elf_fixture(bits, endian);
+                bytes[6] = ident;
+                put32(&mut bytes, 20, version, endian);
+                let image = analyze(bytes).unwrap().unwrap();
+                assert_eq!(image.bitness, bits);
+                assert_eq!(image.endian, endian);
+                assert_eq!(image.elf_programs().len(), 1);
+                assert_eq!(
+                    image.va_to_file(VirtualAddress::new(0x40_0100)),
+                    Ok(FileOffset::new(0x100))
+                );
+                for (field, label, value, offset) in [
+                    (
+                        "ELF.IdentificationVersion",
+                        "EI_VERSION",
+                        u64::from(ident),
+                        6,
+                    ),
+                    ("ELF.HeaderVersion", "e_version", u64::from(version), 20),
+                ] {
+                    let stored = image.fields.iter().find(|f| f.name == field).unwrap();
+                    assert_eq!((stored.value, stored.range.offset.get()), (value, offset));
+                    let note = image.notes.iter().find(|note| note.contains(label));
+                    if value == 1 {
+                        assert!(note.is_none());
+                    } else {
+                        let note = note.unwrap();
+                        assert!(
+                            note.contains(&format!("0x{value:X}")) && note.contains("expected 1"),
+                            "{note}"
+                        );
+                    }
+                }
+            }
+            for index in [4, 5, if bits == 64 { 54 } else { 42 }] {
+                let mut bytes = elf_fixture(bits, endian);
+                bytes[6] = 7;
+                put32(&mut bytes, 20, 2, endian);
+                if index > 5 {
+                    put16(&mut bytes, index, 1, endian);
+                } else {
+                    bytes[index] = 0;
+                }
+                assert!(analyze(bytes).is_err());
+            }
+        }
+    }
+}
+
+#[test]
+fn elf_header_strides_report_both_sizes_without_inventing_empty_tables() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            let (ph, sh, at) = if bits == 64 {
+                (56, 64, 54)
+            } else {
+                (32, 40, 42)
+            };
+            for (field, expected, size_at) in [("e_phentsize", ph, at), ("e_shentsize", sh, at + 4)]
+            {
+                for count in [0, 1] {
+                    for stored in [0, 1, expected - 1, expected, expected + 1, expected * 2] {
+                        let mut bytes = elf_fixture(bits, endian);
+                        put16(&mut bytes, size_at, stored, endian);
+                        put16(&mut bytes, size_at + 2, count, endian);
+                        if field == "e_shentsize" && count > 0 {
+                            if bits == 64 {
+                                put64(&mut bytes, 40, 0x200, endian);
+                            } else {
+                                put32(&mut bytes, 32, 0x200, endian);
+                            }
+                        }
+                        let result = analyze(bytes);
+                        let bad = count > 0 && stored < expected;
+                        let problem = if bad && field == "e_phentsize" {
+                            result.unwrap_err().to_string()
+                        } else {
+                            let image = result.unwrap().unwrap();
+                            if field == "e_phentsize" {
+                                assert_eq!(image.elf_programs().len(), usize::from(count));
+                            } else if bad {
+                                assert!(image.elf_sections().is_empty());
+                                assert!(image.notes.iter().any(|note| {
+                                    note.contains("section inventory unavailable")
+                                }));
+                            } else {
+                                assert_eq!(image.elf_sections().len(), usize::from(count));
+                            }
+                            image.notes.join("\n")
+                        };
+                        if stored == expected || (stored == 0 && count == 0) {
+                            assert!(!problem.contains(field), "{problem}");
+                        } else {
+                            assert!(
+                                problem.contains(&format!("{field} is {stored}"))
+                                    && problem.contains(&format!("expected {expected}")),
+                                "ELF{bits} {endian:?} {field}={stored} count={count}: {problem}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn elf_padded_strides_locate_the_second_record_in_each_table() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            let mut bytes = elf_fixture(bits, endian);
+            let (header, size_at, ph_stride, sh_stride) = if bits == 64 {
+                put64(&mut bytes, 40, 0x200, endian);
+                (64, 54, 64, 80)
+            } else {
+                put32(&mut bytes, 32, 0x200, endian);
+                (52, 42, 40, 48)
+            };
+            for (at, stride) in [(size_at, ph_stride), (size_at + 4, sh_stride)] {
+                put16(&mut bytes, at, stride, endian);
+                put16(&mut bytes, at + 2, 2, endian);
+            }
+            let program = header + usize::from(ph_stride);
+            let section = 0x200 + usize::from(sh_stride);
+            put32(&mut bytes, program, 4, endian); // PT_NOTE
+            put32(&mut bytes, section + 4, 1, endian); // SHT_PROGBITS
+            let image = analyze(bytes).unwrap().unwrap();
+            let ph = &image.elf_programs()[1];
+            let sh = &image.elf_sections()[1];
+            assert_eq!((ph.kind, sh.kind), (4, 1));
+            for (record, offset) in [(ph.record, program), (sh.record.unwrap(), section)] {
+                assert_eq!(
+                    image.records[record].record.offset,
+                    FileOffset::new(offset as u64)
+                );
+            }
+            assert_eq!(image.elf_header_notes().count(), 2);
+        }
+    }
+}
+
+#[test]
 fn elf_widths_and_byte_orders_use_target_metadata() {
     for bits in [32, 64] {
         for endian in [Endian::Little, Endian::Big] {
@@ -2125,6 +2271,8 @@ fn inspected_elf(bytes: Vec<u8>) -> (Executable, HeaderInspection) {
 fn an_elf_with_another_header_version_keeps_its_tables_and_entry() {
     let mut bytes = elf_fixture(64, Endian::Big);
     put32(&mut bytes, 20, 2, Endian::Big);
+    // A bad declared header size still needs a tolerant reading.
+    put16(&mut bytes, 52, 63, Endian::Big);
     let (image, inspection) = inspected_elf(bytes);
     assert_eq!(
         (image.format, image.endian, image.machine),
@@ -2206,7 +2354,10 @@ fn elf_values_out_of_range_are_invalid_and_stored_rows_stay() {
         "is neither little nor big endian",
     );
     invalid(
-        |bytes| bytes[6] = 2,
+        |bytes| {
+            bytes[6] = 2;
+            put16(bytes, 40, 51, Endian::Little);
+        },
         "ELF.IdentificationVersion",
         "is not 1",
     );
@@ -2234,10 +2385,10 @@ fn elf_values_out_of_range_are_invalid_and_stored_rows_stay() {
 
 #[test]
 fn a_tolerant_elf_reads_section_names_from_the_stored_string_table() {
-    // Two sections and the name table, with a header version that strict
-    // parsing refuses.
+    // Two sections and the name table, with a declared header size that
+    // strict parsing refuses.
     let mut bytes = elf_fixture(32, Endian::Little);
-    put32(&mut bytes, 20, 2, Endian::Little);
+    put16(&mut bytes, 40, 51, Endian::Little);
     let table = 0x200;
     put32(&mut bytes, 32, table as u32, Endian::Little);
     put16(&mut bytes, 46, 40, Endian::Little);

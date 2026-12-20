@@ -204,6 +204,29 @@ fn elf_name_rows_open_hiews_lists_and_update_stages_the_header() {
 }
 
 #[test]
+fn elf_entry_size_warnings_still_allow_a_repair_and_exact_undo() {
+    for big in [false, true] {
+        for (row, offset, input, size) in [(12, 0x36, "38", 56), (14, 0x3a, "40", 64)] {
+            let corrected = elf::elf(64, big, 2);
+            let mut original = corrected.clone();
+            elf::put16(&mut original, offset, size + 1, big);
+            let mut app = open_list(&original);
+            for _ in 0..row {
+                key(&mut app, KeyCode::Down);
+            }
+            type_text(&mut app, input);
+            key(&mut app, KeyCode::Enter);
+            assert_eq!(bytes(&mut app), original);
+            key(&mut app, KeyCode::F(9));
+            assert!(app.editor.is_editing());
+            assert_eq!(bytes(&mut app), corrected);
+            control(&mut app, KeyCode::Char('z'));
+            assert_eq!(bytes(&mut app), original);
+        }
+    }
+}
+
+#[test]
 fn elf_unknown_names_show_the_decimal_code() {
     let mut original = elf::elf(64, false, 2);
     original[0x12] = 0xb7;
