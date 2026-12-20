@@ -696,6 +696,9 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_normalize_function_key_sweep.py' -v
           python3 scripts/check_hiew_settings_inventory.py
           python3 scripts/hem_oracle_pair.py fake --output target/evidence/hem-oracle-fake.json
+      - name: Check the F11 example inventory and its recorded workflows
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: python3 -m unittest discover -s scripts -p 'test_check_plugin_examples.py' -v
       - name: Check the HEM corpus manifest and commands offline
         run: python3 -m unittest discover -s scripts -p 'test_hem_corpus.py' -v
       - name: Check the HEM corpus runner and its report offline

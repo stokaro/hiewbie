@@ -108,8 +108,13 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
     if list(by_id) != sorted(by_id):
         errors.append("plugin inventory must be sorted by ID")
 
-    manifests = sorted((root / "examples/plugins").glob("*/*.hxe"))
-    actual = {path.parent.name: path for path in manifests}
+    actual = {}
+    for path in sorted(inventory_path.parent.glob("*/*.hxe")):
+        plugin = path.parent.name
+        if path.name != f"{plugin}.hxe":
+            errors.append(f"{plugin}: unexpected {path.name}, expected {plugin}.hxe")
+            continue
+        actual[plugin] = path
     if set(by_id) != set(actual):
         errors.append(
             "inventory/manifests differ: "
@@ -323,10 +328,11 @@ def scenarios() -> dict[str, Callable[..., Any]]:
 
 
 def main() -> None:
-    errors = validate(ROOT, scenarios())
+    workflows = scenarios()
+    errors = validate(ROOT, workflows)
     if errors:
         raise SystemExit("Plugin example acceptance failed:\n- " + "\n- ".join(errors))
-    print("Plugin example acceptance passed: 29 HXE artifacts, READMEs, scenarios, and recording sets")
+    print(f"Plugin example acceptance passed: {len(workflows)} HXE artifacts, READMEs, scenarios, and recording sets")
 
 
 if __name__ == "__main__":
