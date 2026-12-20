@@ -165,6 +165,39 @@ function peStringTableSample() {
     return bytes;
 }
 
+// A PE32+ of 800h bytes that strict parsing accepts, with `.text` at RVA 1000h
+// stored at 200h, and its import, resource and TLS directories at RVA 9000h,
+// which no section maps. HIEW 8.63 shows three alerts on opening it.
+function damagedPeSample() {
+    const bytes = Buffer.alloc(0x800);
+    const word = (offset, value) => bytes.writeUInt16LE(value, offset);
+    const dword = (offset, value) => bytes.writeUInt32LE(value, offset);
+    bytes.write("MZ", 0);
+    dword(0x3c, 0x80);
+    bytes.write("PE\0\0", 0x80);
+    word(0x84, 0x8664);
+    word(0x86, 1);
+    word(0x94, 0xf0);
+    word(0x96, 0x22);
+    const optional = 0x98;
+    word(optional, 0x20b);
+    bytes.writeBigUInt64LE(0x140000000n, optional + 24);
+    for (const [field, value] of [[16, 0x1000], [32, 0x1000], [36, 0x200], [40, 6], [48, 6],
+        [56, 0x2000], [60, 0x200], [108, 16]]) dword(optional + field, value);
+    word(optional + 68, 3);
+    for (const index of [1, 2, 9]) {
+        dword(optional + 112 + 8 * index, 0x9000);
+        dword(optional + 116 + 8 * index, 0x28);
+    }
+    const section = optional + 0xf0;
+    bytes.write(".text", section);
+    for (const [field, value] of [[8, 0x600], [12, 0x1000], [16, 0x500], [20, 0x200], [36, 0x60000020]]) {
+        dword(section + field, value);
+    }
+    bytes[0x200] = 0xc3;
+    return bytes;
+}
+
 function putInteger(bytes, offset, length, value, bigEndian = false) {
     let remaining = BigInt(value);
     for (let index = 0; index < length; index++) {
@@ -791,7 +824,31 @@ try {
         const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector });
         await cdp("DOM.setFileInputFiles", { nodeId, files: paths });
     }
-    async function selectFile(selector, path) {
+    // The alerts that HIEW 8.63 shows on opening a fixture (HDR-08 and the
+    // entries after it). Every other file must open without one.
+    const fixtureOpenAlerts = new Map([
+        ["pe-header.bin", ["Unknow header magic: 0000"]],
+    ]);
+    const openAlert = () => evaluate(`(() => {
+        const message = document.querySelector("#popup:not([hidden]) [data-open-alert]");
+        return message && { number: message.dataset.openAlert, message: message.textContent,
+            progress: document.querySelector("[data-open-alert-progress]").hidden ? null
+                : document.querySelector("[data-open-alert-progress]").textContent,
+            title: document.querySelector("#dialog-title").textContent };
+    })()`);
+    // Close each open alert with a key and return their texts in order.
+    async function closeOpenAlerts(label) {
+        const shown = [];
+        for (let alert = await openAlert(); alert; alert = await openAlert()) {
+            assert(shown.length < 16, `the open alerts of ${label} do not end`);
+            shown.push(alert.message);
+            await key("Escape");
+            await poll(`the open alert after ${alert.message} of ${label}`, async () =>
+                (await openAlert())?.number !== alert.number);
+        }
+        return shown;
+    }
+    async function selectFile(selector, path, { keepAlerts = false } = {}) {
         if (selector === "#file") {
             const current = await evaluate(`({
                 name: document.querySelector("#filename").textContent,
@@ -833,6 +890,10 @@ try {
                 const recent = served.filter(([started]) => started > Date.now() - 30_000)
                     .map(([started, url, result, duration]) => `${url} ${result} ${started - Date.now()} ms (${duration} ms)`);
                 throw new Error(`${error.message}; page state ${state}; served in the last 30 s: ${recent.join(", ") || "nothing"}`);
+            }
+            if (!keepAlerts) {
+                assert.deepEqual(await closeOpenAlerts(name), fixtureOpenAlerts.get(name) ?? [],
+                    `the open alerts of ${name}`);
             }
         }
     }
@@ -9795,6 +9856,36 @@ try {
     await waitPosition("0000000000000220");
     assert.deepEqual(await readFile(peImportFixture), peImportBytes);
     console.log("PASS: Chromium refused a PE import's stored code address and opened the slot in Hex.");
+
+    // HIEW 8.63's alerts on opening a damaged PE come from the core's rules,
+    // one at a time in HIEW's order (HDR-08 to HDR-23). Any key closes one
+    // and does nothing else; the parser's message then stays on the status row.
+    const alertFixture = join(directory, "open-alerts.exe");
+    const alertBytes = damagedPeSample();
+    await writeFile(alertFixture, alertBytes);
+    await selectFile("#file", alertFixture, { keepAlerts: true });
+    const alertPosition = await text("#position");
+    assert.deepEqual(await openAlert(), {
+        number: "1", message: "Import: Invalid data", progress: "Preparing import...", title: "open-alerts.exe",
+    });
+    assert.equal(await text("#status"), "");
+    assert(await evaluate(`document.activeElement.textContent === "Close"`), "the alert owns the focus");
+    // A printable key closes the first alert without reaching the editor.
+    await key("x");
+    await poll("the resource alert", async () => (await openAlert())?.number === "2");
+    assert.deepEqual(await openAlert(), {
+        number: "2", message: "Read error", progress: "Preparing resource...", title: "open-alerts.exe",
+    });
+    // A click outside the panel closes it through its Close button.
+    await click("#dialog-backdrop");
+    await poll("the TLS alert", async () => (await openAlert())?.number === "3");
+    assert.deepEqual(await openAlert(), { number: "3", message: "Tls: Read error", progress: null, title: "open-alerts.exe" });
+    await cdpKey("F8", "F8", 0);
+    await poll("the closed open alerts", () => evaluate('document.querySelector("#popup").hidden'));
+    await waitStatus("PE.Directory[1] Import: RVA 0x9000; size 0x28; RVA extent has no file-backed mapping");
+    assert.equal(await text("#position"), alertPosition, "closing the alerts leaves the view as it was");
+    assert.deepEqual(await readFile(alertFixture), alertBytes);
+    console.log("PASS: Chromium showed HIEW's open alerts of a damaged PE one at a time and the parser's message after them.");
 
     const peStringFixture = join(directory, "pe-resource-strings.exe");
     const peStringBytes = peStringTableSample();

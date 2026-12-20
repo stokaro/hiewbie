@@ -2312,7 +2312,8 @@ open; HIEW was not measured there. The regressions are
 and
 [`reload_shows_hiews_open_alert_again_over_the_cleared_view_and_reread_does_not`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs).
 The other alerts that HIEW shows on opening a damaged header follow the
-same decision ([HDR-09](#hdr-09) to [HDR-23](#hdr-23)).
+same decision ([HDR-09](#hdr-09) to [HDR-23](#hdr-23)). The browser follows
+this entry too ([open alerts in the browser](#open-alerts-in-the-browser)).
 
 ### Open alerts after HDR-08
 
@@ -2341,12 +2342,33 @@ and the cell tests in
 [`open_alert_tests.rs`](../crates/hiewbie/src/terminal/open_alert_tests.rs)
 at 80×25 and 100×35.
 
+### Open alerts in the browser
+
+The browser frontend follows [HDR-08](#hdr-08) and the entries after it
+through the same core rules ([#1074](https://github.com/stokaro/hiewbie/issues/1074)).
+Its worker asks the core for the alerts once it reads the selected file, and
+the page shows them one at a time, in the core's order, in its usual dialog
+panel over the first view. The panel is titled with the file name, as HIEW's
+title row holds only the file name while it shows the alert, and the text of
+HIEW's progress window stands above the alert's text. Any key closes one
+alert and does nothing else, except a modifier alone and the browser's own
+chords, which it leaves to the browser; so do Close and a click outside the
+panel. A key that reaches the worker after the next alert has replaced the
+closed one does not close that one too. After the last alert the parser's
+message stays on the browser status row. Reload opens the file again and
+shows the alerts again; the browser has no ReRead. The panel is the
+browser's presentation of an alert, not HIEW's cells, which the native
+terminal keeps. The regressions are the tests for each family in
+[`session/open_alert_tests.rs`](../crates/hiewbie-web/src/session/open_alert_tests.rs)
+and the Chromium replay in [`web_smoke.mjs`](../scripts/web_smoke.mjs).
+
 ### HDR-09
 
 **Approved by the owner on 2026-12-19.** `Unknow header magic: %04X`, alone,
 for a PE whose optional header magic is neither 10Bh nor 20Bh; a missing
 byte reads as zero, so a file cut before the magic shows `0000`. HIEW then
-reads the file as MZ; hiewbie keeps its PE window over the stored bytes.
+reads the file as MZ; hiewbie keeps its PE window over the stored bytes. The
+browser follows it ([browser](#open-alerts-in-the-browser)).
 
 ### HDR-10
 
@@ -2355,71 +2377,82 @@ reads the file as MZ; hiewbie keeps its PE window over the stored bytes.
 RVA that maps to no stored byte, or a descriptor without thunk lists. The
 status row then names the import directory when hiewbie cannot map it
 either; hiewbie lists unmapped names in its Imports view without a message.
+The browser follows it ([browser](#open-alerts-in-the-browser)).
 
 ### HDR-11
 
 **Approved by the owner on 2026-12-19.** `Read error` under
 `Preparing resource...`, for a resource root that maps to no stored byte
 or the first directory, name or data entry that starts past the end of the
-file.
+file. The browser follows it ([browser](#open-alerts-in-the-browser)).
 
 ### HDR-12
 
 **Approved by the owner on 2026-12-19.** `Read errors: %d` under
 `Preparing resource...` after [HDR-11](#hdr-11) when the walk finds two or
 more errors. Hiewbie leaves it out when the walk stops at its bound, where
-the count would be short.
+the count would be short. The browser follows it
+([browser](#open-alerts-in-the-browser)).
 
 ### HDR-13
 
 **Approved by the owner on 2026-12-19.** `Tls: Read error`, for a TLS
-directory with a size whose RVA maps to no stored byte.
+directory with a size whose RVA maps to no stored byte. The browser follows
+it ([browser](#open-alerts-in-the-browser)).
 
 ### HDR-14
 
 **Approved by the owner on 2026-12-19.** `Symbol section %d load failed`,
 for a little-endian ELF whose relocation section names a symbol or string
 table that is out of range, empty, or starts past the end of the file. The
-status row then gives the symbol parser's message.
+status row then gives the symbol parser's message. The browser follows it
+([browser](#open-alerts-in-the-browser)).
 
 ### HDR-15
 
 **Approved by the owner on 2026-12-19.** `SymTbl: not enough memory` before
 [HDR-14](#hdr-14), for a symbol table whose size plus 2 exceeds 16 MiB in
-32 bits.
+32 bits. The browser follows it ([browser](#open-alerts-in-the-browser)).
 
 ### HDR-16
 
 **Approved by the owner on 2026-12-19.** `StrTbl: not enough memory` before
 [HDR-14](#hdr-14), for the string table of that symbol table, under the
-same condition as [HDR-15](#hdr-15).
+same condition as [HDR-15](#hdr-15). The browser follows it
+([browser](#open-alerts-in-the-browser)).
 
 ### HDR-17
 
 **Approved by the owner on 2026-12-19.** `Segment table: Read error`, for an
 NE header whose last segment row starts past the end of the file. HIEW then
-reads the file as MZ; hiewbie keeps its NE window.
+reads the file as MZ; hiewbie keeps its NE window. The browser follows it
+([browser](#open-alerts-in-the-browser)).
 
 ### HDR-18
 
 **Approved by the owner on 2026-12-19.** `LoadCommands not enough memory`,
 for a little-endian thin Mach-O whose `sizeofcmds` plus 2 exceeds 16 MiB in
 32 bits, and for such a member on Enter in a universal table
-([MACHO-04](#macho-04)).
+([MACHO-04](#macho-04)). The browser follows it on opening
+([browser](#open-alerts-in-the-browser)); its member list does not show the
+alert on choosing a member.
 
 ### HDR-19
 
 **Approved by the owner on 2026-12-19.** `LC index %d out sizeofcmds`, for
 the first load command that ends past `sizeofcmds`, also for a member on
 Enter. HIEW shows its raw view after index 0; hiewbie keeps its Mach-O
-window.
+window. The browser follows it on opening
+([browser](#open-alerts-in-the-browser)); its member list does not show the
+alert on choosing a member.
 
 ### HDR-20
 
 **Approved by the owner on 2026-12-19.** `FatArch: not enough memory`, for a
 universal Mach-O whose member count times 20 plus 2 exceeds 16 MiB in 32
 bits. A Java class file ([MACHO-03](#macho-03)) shows no alert, whatever
-its version words.
+its version words. The browser follows it
+([browser](#open-alerts-in-the-browser)).
 
 ### HDR-21
 
@@ -2429,7 +2462,8 @@ that a third-level entry points to and that is stored whole. It comes in
 walk order with [HDR-11](#hdr-11) and does not count toward
 [HDR-12](#hdr-12); HIEW does not walk into it, and one past the end of the
 file is a read error instead. The status row then gives the resource
-parser's message, which refuses a tree deeper than three levels.
+parser's message, which refuses a tree deeper than three levels. The browser
+follows it ([browser](#open-alerts-in-the-browser)).
 
 ### HDR-22
 
@@ -2442,7 +2476,8 @@ checks no symbol table; hiewbie keeps its ELF window. The status row gives
 the parser's message when it refuses the table, as for entries smaller than
 the class's; hiewbie reads larger entries with their own stride and adds no
 message ([#1071](https://github.com/stokaro/hiewbie/issues/1071)). HIEW
-checks `e_phentsize` first ([HDR-23](#hdr-23)).
+checks `e_phentsize` first ([HDR-23](#hdr-23)). The browser follows it
+([browser](#open-alerts-in-the-browser)).
 
 ### HDR-23
 
@@ -2454,7 +2489,8 @@ its ELF window. The status row gives the strict parser's message when it
 refuses the program header table, as for a smaller entry with program
 headers; hiewbie accepts any entry size without program headers and reads
 larger entries with their own stride, and then adds no message
-([#1071](https://github.com/stokaro/hiewbie/issues/1071)).
+([#1071](https://github.com/stokaro/hiewbie/issues/1071)). The browser follows
+it ([browser](#open-alerts-in-the-browser)).
 
 ## x86 Decode against the Intel SDM
 

@@ -2307,6 +2307,12 @@ the load command alerts; a key closes the alert and the member is read as
 before ([MACHO-04](ux-deviations.md#macho-04) to
 [MACHO-07](ux-deviations.md#macho-07)).
 
+The browser shows the same open alerts, in the same order, one at a time in
+a dialog over the first view; any key closes one, and the parser's message
+then stays on its status row. Reload shows them again. Choosing a universal
+member in the browser's Header panel shows no member alert
+([open alerts in the browser](ux-deviations.md#open-alerts-in-the-browser)).
+
 A file that starts with `\x7FELF` but whose ELF header fails its checks keeps
 the ELF window in the same way. F4 PrgTbl and F6 SecTbl list every header
 that a stored table declares, with `??` for missing bytes and the section

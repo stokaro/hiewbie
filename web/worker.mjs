@@ -874,6 +874,9 @@ self.onmessage = async ({ data: message }) => {
             cache.clear();
             postMessage({ kind: "opened" });
             request({ action: "file_name", name: file.name });
+            // The core reads the new source for HIEW's open alerts only now
+            // that `source` names it (HDR-08).
+            request({ action: "open_alerts" });
             request({ action: "mode", mode });
             request({ action: "resize", ...message.viewport });
             publish();

@@ -600,6 +600,8 @@ let extensionResultsPanel = null;
 let extensionRequestPanel = null;
 // Original HEM request or review shown for the active file session.
 let hemPanel = null;
+// HIEW's alert on opening the active file (HDR-08), one at a time.
+let openAlertPanel = null;
 // The selected character in the rows of an extension's view. It stays when
 // the module draws the view again.
 let extensionViewColumn = 0;
@@ -1057,6 +1059,7 @@ function renderFrame(next, name, id, requestId) {
     renderCalculator(frame.calculator);
     renderAnalysis(frame.analysis);
     renderOffsetTable(frame.offset_table);
+    renderOpenAlert(frame.open_alert);
     if (!exporting && (download.hidden || downloadKind === "screen")) {
         status.textContent = frame.block_fill
             ? "Checking block fill · " + frame.block_fill.checked + " / " + frame.block_fill.total + " bytes · Esc cancels"
@@ -2893,6 +2896,44 @@ function renderChecksumReview(review) {
     if (review.read_only) panel.apply.textContent = "Read-only";
     else if (unchanged) panel.apply.textContent = "Already current";
     else panel.apply.textContent = "Stage CheckSum";
+}
+
+// HIEW 8.63 shows its alerts on opening a damaged file one at a time; the
+// core decides which and in what order. Any key, or Close, closes one.
+function renderOpenAlert(alert) {
+    const panel = openAlertPanel;
+    const shown = panel?.session === activeSession && dialogForm.contains(panel.message);
+    if (!alert) {
+        if (!panel) return;
+        openAlertPanel = null;
+        if (shown) closePanel();
+        return;
+    }
+    if (shown) {
+        if (panel.number === alert.number) return;
+    } else {
+        const progress = document.createElement("p");
+        const message = document.createElement("pre");
+        message.className = "context-help";
+        message.setAttribute("role", "alert");
+        progress.dataset.openAlertProgress = "";
+        const close = button("Close", closeOpenAlert);
+        openAlertPanel = { session: activeSession, progress, message, close };
+        openPanel(sessionLabel(activeSession), [progress, message, close]);
+    }
+    const current = openAlertPanel;
+    current.number = alert.number;
+    current.progress.textContent = alert.progress ?? "";
+    current.progress.hidden = !alert.progress;
+    current.message.textContent = alert.message;
+    current.message.dataset.openAlert = String(alert.number);
+    current.close.focus({ preventScroll: true });
+}
+
+function closeOpenAlert() {
+    const panel = openAlertPanel;
+    if (!panel || panel.session !== activeSession) return;
+    send("open_alert_close", { number: panel.number });
 }
 
 function closeStrings() {
@@ -6666,6 +6707,15 @@ document.addEventListener("keydown", (event) => {
         return;
     }
     if (contextMenu?.isOpen() || menuBar?.isOpen()) return;
+    // Any key closes HIEW's open alert and does nothing else, wherever the
+    // focus is. The browser keeps its own chords.
+    if (openAlertPanel && !popup.hidden && dialogForm.contains(openAlertPanel.message)) {
+        if (event.metaKey || (event.ctrlKey && /^[wntruh]$/i.test(event.key)) || event.isComposing
+            || ["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock", "Dead", "Process"].includes(event.key)) return;
+        event.preventDefault();
+        closeOpenAlert();
+        return;
+    }
     if (event.defaultPrevented || event.isComposing || ["Dead", "Process"].includes(event.key)
         || event.getModifierState?.("AltGraph") || (event.ctrlKey && event.altKey)) return;
     const target = event.target instanceof Element ? event.target : null;

@@ -1194,7 +1194,11 @@ only. The bundled demonstration is a deterministic, locally generated ELF
 `File` opened through the ordinary session path with an explicit Hex-at-zero
 startup policy. User-selected files and reloads use Text at offset zero. The
 requested startup mode is applied in the worker before its first published
-frame, so the shell cannot expose a transient default mode. Neither the
+frame, so the shell cannot expose a transient default mode. Once the worker
+reads the new file, it queues the core's open alerts for it (UX register
+HDR-08 onward). Each frame carries the first one with a number; the page
+shows it in a dialog panel, and any key closes that numbered alert only.
+After the last one the parser's message stays on the status row. Neither the
 demonstration nor user-selected files are uploaded. The shell reflects the
 active worker's dirty
 and browser-saved states and uses the same guarded switch, reload, close, and

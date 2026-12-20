@@ -4,6 +4,7 @@ mod crypt;
 mod extension_requests;
 mod extensions;
 pub(crate) mod hem;
+mod open_alerts;
 mod text_patch;
 
 use std::collections::BTreeMap;
@@ -49,6 +50,7 @@ use hem::{HemFrame, HemRun};
 use hiewbie_core::annotations::sidecar::TextProfile;
 use hiewbie_core::transform::TransformSource;
 use hiewbie_plugin::ViewSize;
+use open_alerts::{OpenAlertFrame, OpenAlerts};
 use text_patch::{TextPatch, TextPatchFrame};
 
 #[derive(Deserialize)]
@@ -145,6 +147,12 @@ pub(crate) enum Request {
     /// The browser knows the name of the selected file.
     FileName {
         name: String,
+    },
+    /// The worker reads the file it has just opened: queue HIEW's alerts.
+    OpenAlerts,
+    /// The page closes the open alert with this number.
+    OpenAlertClose {
+        number: u32,
     },
     Move {
         direction: i8,
@@ -1443,6 +1451,9 @@ pub(crate) struct Frame {
     /// Repeat found no query: the page opens Search, present once.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     search_prompt: bool,
+    /// HIEW's alert on opening this file that the page shows now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open_alert: Option<OpenAlertFrame>,
     /// Every saved decision, present only after a change, for the page to
     /// store.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1513,6 +1524,7 @@ pub(crate) struct Session<S: ByteSource> {
     extension_link: Option<String>,
     /// Repeat found no query, so the page opens Search as HIEW 8.63 does.
     search_prompt: bool,
+    open_alerts: OpenAlerts,
     extension_ticket: u32,
     /// How much of a view the page shows, for the next run as well.
     extension_view: ViewSize,
@@ -1586,6 +1598,7 @@ impl<S: ByteSource> Session<S> {
             extension_action: None,
             extension_link: None,
             search_prompt: false,
+            open_alerts: OpenAlerts::default(),
             extension_ticket: 0,
             extension_view: ViewSize::default(),
             hem: None,
@@ -1858,6 +1871,21 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn request(&mut self, request: Request) {
+        // HIEW shows its open alerts before anything else, so no running
+        // work holds them back and closing one changes nothing else.
+        match request {
+            Request::OpenAlerts => {
+                self.request_failed = false;
+                self.queue_open_alerts();
+                return;
+            }
+            Request::OpenAlertClose { number } => {
+                self.request_failed = false;
+                self.close_open_alert(number);
+                return;
+            }
+            _ => {}
+        }
         match &request {
             Request::TextPatchStep { ticket }
                 if self
@@ -2162,6 +2190,14 @@ impl<S: ByteSource> Session<S> {
             }
             Request::FileName { name } => {
                 self.editor.set_file_name(&name);
+                return Ok(());
+            }
+            Request::OpenAlerts => {
+                self.queue_open_alerts();
+                return Ok(());
+            }
+            Request::OpenAlertClose { number } => {
+                self.close_open_alert(number);
                 return Ok(());
             }
             Request::Mode { mode } => {
@@ -5707,6 +5743,7 @@ impl<S: ByteSource> Session<S> {
             extension_action: self.extension_action,
             extension_link: self.extension_link.clone(),
             search_prompt: self.search_prompt,
+            open_alert: self.open_alert_frame(),
             saved_extension_decisions: std::mem::take(&mut self.extension_decisions_changed)
                 .then(|| self.extension_grants.saved()),
             extension_data: self.changed_extension_data(),
