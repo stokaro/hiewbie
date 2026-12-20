@@ -491,6 +491,16 @@ both on 2026-12-19 ([COM-01](ux-deviations.md#com-01),
 
 ### UI-008 screen comparisons
 
+#### Resize with a dialog open
+
+The [resize and palette test](../crates/hiewbie/src/terminal/dialog_resize_tests.rs)
+replays every [native dialog context](reference/native-dialog-functions.md),
+including Help, Files and History. It compares cells and visible caret positions
+after each resize with a fresh terminal, then checks the original 80×25 screen
+and document state. The [test procedure](development-workflow.md#native-dialog-resize)
+separates this buffer check for UI-008, UI-009, TERM-011 and TEST-011 from
+real terminal and Windows reference observations.
+
 #### Browser open alerts
 
 The [packaged Chromium replay][Web test] checks the filename, progress text,

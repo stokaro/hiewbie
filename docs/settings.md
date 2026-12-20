@@ -358,7 +358,10 @@ proves that every sanitized owner key is either imported or explicitly
 recognized, and can compare a private INI by key name without printing its
 path or values. The
 [palette tests](../crates/hiewbie/src/terminal/palette.rs) measure each
-semantic role and check the glyph and emphasis. The native PTY replay applies
+semantic role and check the glyph and emphasis. The
+[dialog resize test](development-workflow.md#native-dialog-resize) checks
+glyphs and visibility with both accessible palettes in every dialog context
+and at each viewport size. The native PTY replay applies
 the same byte edit and rejected Goto under all three themes, exercises both
 alias discovery and direct dispatch, and verifies state precedence and exact
 source bytes.

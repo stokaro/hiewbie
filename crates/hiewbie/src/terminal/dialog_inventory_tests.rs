@@ -4,6 +4,8 @@ use ratatui::Frame;
 
 use super::*;
 
+#[path = "dialog_resize_tests.rs"]
+pub(in crate::terminal) mod resize;
 #[path = "utility_dialog_inventory.rs"]
 mod utilities_inventory;
 
@@ -47,7 +49,8 @@ pub(super) fn observe(
     reference: &str,
     expected_tables: usize,
 ) -> String {
-    let screen = observe_frame(output, context, reference, expected_tables, |frame| {
+    resize::editor(context, app);
+    let screen = record_frame(output, context, reference, expected_tables, |frame| {
         app.render(frame);
     });
     // The Help check restores the state, so key probes skip it to save time.
@@ -125,6 +128,10 @@ struct Snapshot {
     buffer: ratatui::buffer::Buffer,
     caret: ratatui::layout::Position,
     input: bool,
+    mode: ViewMode,
+    editing: bool,
+    pending_nibble: Option<u8>,
+    dialog: Option<std::mem::Discriminant<Dialog>>,
     cursor: hiewbie_core::FileOffset,
     block: Option<hiewbie_core::BlockSelection>,
     generation: u64,
@@ -139,6 +146,10 @@ fn snapshot(app: &mut Ui<MemorySource>) -> Snapshot {
         buffer: terminal.backend().buffer().clone(),
         caret: terminal.get_cursor_position().unwrap(),
         input: app.has_input_caret(),
+        mode: app.editor.mode(),
+        editing: app.editor.is_editing(),
+        pending_nibble: app.pending_nibble,
+        dialog: app.dialog.as_ref().map(std::mem::discriminant),
         cursor: app.editor.cursor(),
         block: app.editor.block_selection(),
         generation: app.editor.document().generation(),
@@ -522,6 +533,17 @@ pub(in crate::terminal) fn observe_frame(
     context: &str,
     reference: &str,
     expected_tables: usize,
+    mut render: impl FnMut(&mut Frame<'_>),
+) -> String {
+    resize::check(context, &mut render);
+    record_frame(output, context, reference, expected_tables, render)
+}
+
+fn record_frame(
+    output: &mut String,
+    context: &str,
+    reference: &str,
+    expected_tables: usize,
     render: impl FnOnce(&mut Frame<'_>),
 ) -> String {
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
@@ -620,6 +642,18 @@ pub(in crate::terminal) fn select_help_binding(index: usize, mut send: impl FnMu
         send(KeyCode::Down);
     }
     send(KeyCode::Char(' '));
+}
+
+pub(super) fn record_editor_help<'a>(
+    output: &mut String,
+    context: &str,
+    reference: &str,
+    app: &'a mut Ui<MemorySource>,
+) -> &'a Help {
+    resize::editor(context, app);
+    let active = app.active_help().unwrap();
+    record_modified_help(output, context, reference, active);
+    active
 }
 
 pub(in crate::terminal) fn record_modified_help(

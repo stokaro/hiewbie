@@ -189,19 +189,14 @@ fn portable_metadata_help_rejects_an_unmapped_entry() {
 }
 
 pub(super) fn record_portable_metadata_inventory(output: &mut String) {
-    use crate::terminal::tests::dialog_inventory::{observe, record_modified_help};
+    use crate::terminal::tests::dialog_inventory::{observe, record_editor_help};
 
     let mut elf = ui(&elf::file_tail_sample(64, false));
     key(&mut elf, KeyCode::F(8));
     let frame = observe(output, &mut elf, "ELF executable overview", "H21", 1);
     assert!(frame.contains("String table index"), "{frame}");
     control(&mut elf, KeyCode::Char('g'));
-    record_modified_help(
-        output,
-        "ELF header Help shortcuts",
-        "H21",
-        elf.active_help().unwrap(),
-    );
+    record_editor_help(output, "ELF header Help shortcuts", "H21", &mut elf);
     key(&mut elf, KeyCode::Esc);
     for (open, modifiers, name, title) in [
         (
@@ -290,12 +285,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             .contains("Filetype:            OBJECT")
     );
     control(&mut macho, KeyCode::Char('g'));
-    record_modified_help(
-        output,
-        "Mach-O header Help shortcuts",
-        "H21",
-        macho.active_help().unwrap(),
-    );
+    record_editor_help(output, "Mach-O header Help shortcuts", "H21", &mut macho);
     key(&mut macho, KeyCode::Esc);
     for (open, name, title) in [
         // The selected member's header starts inside the container.

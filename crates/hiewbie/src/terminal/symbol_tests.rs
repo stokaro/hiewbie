@@ -587,7 +587,7 @@ fn macho_dyld_lists_slots_and_export_records_in_the_existing_header_dialogs() {
 
 pub(super) fn record_pe_inventory(output: &mut String) {
     use super::dialog_inventory::{
-        help_binding_index, observe, record_modified_help, select_help_binding,
+        help_binding_index, observe, record_editor_help, select_help_binding,
     };
     use crate::terminal::analysis::AnalysisPage;
 
@@ -606,8 +606,7 @@ pub(super) fn record_pe_inventory(output: &mut String) {
     );
 
     control(&mut viewer, KeyCode::Char('g'));
-    let active = viewer.active_help().unwrap();
-    record_modified_help(output, "PE header Help shortcuts", "H21", active);
+    let active = record_editor_help(output, "PE header Help shortcuts", "H21", &mut viewer);
     let timestamp = KeyEvent::new(KeyCode::F(9), KeyModifiers::ALT);
     let index = help_binding_index(active, timestamp);
     select_help_binding(index, |code| {
