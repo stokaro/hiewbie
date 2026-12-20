@@ -74,13 +74,13 @@ compatibility or release requirements below.
 | UI-002 | Implemented | [T], [P], [Commands], [Reference], [Observation]: separate F4 choice/Enter cycle, edit restores, Shift+F7 and Code/header/profile bindings. Visible function slots fill the bar above 80 columns. [Function bar replay] exercises a resized bar and dispatch from the rendered Hem slot. The macOS bar and Help use the `C-n` shortcut caption for Hem. Cmd+Up and Cmd+Down reach Ctrl+Home and Ctrl+End in the macOS document view and edit states. The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json) pairs all 48 function-key chords (F1 to F12 alone and with Shift, Ctrl or Alt) and the held Shift, Ctrl and Alt bars with their unavailable slots against HIEW 8.63 in Text, Hex and Decode view and edit, Hex and Decode with a block, Search, Goto, Files and History at 80×25 and 100×35. Text edit is a hiewbie addition with no HIEW state to pair. The labels, Search title, repeat without a query, Global availability, shadows and `jc` it found are fixed. The repeated sweep and the [paired dialog captures](evidence/hiew-8.63-windows-paired-dialogs.json) add the held Ctrl+Alt, Ctrl+Shift and Alt+Shift pairs in every state, 72h in 16-bit Decode, which matches, and Search after Esc. The browser bar names the Decode scan step that Alt+F9 selects next, `1byte` or `Comand`, and Shift+F7 without a query opens Search, as in HIEW ([Web test]). The candidate side was repeated on `5bf9f907`: 653 of 864 chords have the same effect at 80×25 and 652 at 100×35. Shift+F7 after a canceled area, the Search history rows and the block rows of the held Ctrl+Alt panel follow HIEW ([FK-54](ux-deviations.md#fk-54) to [FK-56](ux-deviations.md#fk-56)). The held Ctrl+Alt panel in Files and History, held Ctrl+Shift and Alt+Shift there, slot 1 of the held Ctrl layer in Search, the macro list footer and its Help window, and the held layer after ReRead and ReLoad follow HIEW too ([FK-30](ux-deviations.md#fk-30), [FK-35](ux-deviations.md#fk-35), [FK-37](ux-deviations.md#fk-37), [FK-47](ux-deviations.md#fk-47), [FK-48](ux-deviations.md#fk-48), [FK-58](ux-deviations.md#fk-58)); the bit editor Help keeps hiewbie's eight rows ([FK-57](ux-deviations.md#fk-57)). Ctrl+0 to Ctrl+8 macro replay starts at the cursor, as in HIEW ([MAC-05](ux-deviations.md#mac-05)). Each [FK entry](ux-deviations.md#fk-function-key-sweep) that the owner chose to follow HIEW names its regression ([#920](https://github.com/stokaro/hiewbie/issues/920)); the other differences of the rerun are approved hiewbie behavior, such as the [FK-01](ux-deviations.md#fk-01) notices and [REF-01](ux-deviations.md#ref-01). [698d2c45 · held-layer footers](evidence/terminal-acceptance.md#contextual-key-checks-for-665) passed on macOS arm64. Physical keys in Terminal.app 488.9 and iTerm2 3.7.10 were [recorded on macOS 27.2.1](evidence/terminal-acceptance.md#physical-keys-on-macos). Physical keys in Windows Terminal 1.25 were [recorded on Windows 10 21H2](evidence/terminal-acceptance.md#physical-keys-in-windows-terminal). |
 | UI-003 | Implemented | [T], [ACLI], [Hex observation]: Raw/PE Hex title and access states, VA/file-offset display, and changed-byte colors have paired Windows evidence. [Base observations] cover signed title addresses and the switch to displaced physical row labels. With Base cleared, the Text title can show mapped PE addresses. [Paired LE/LX observations](evidence/hiew-8.63-windows-linear-headers.json) cover checked Hex and Decode titles after Entry, ObjTbl, and named export jumps. Decode switches from 16-bit to 32-bit at the LE or LX signature in the measured x86 images. The [compact Decode viewport](commands.md#resize-the-decode-opcode-column) keeps the complete cursor address, architecture, selected byte, and mnemonic at 23×5 in the generated regression and macOS PTY replay. Choosing a universal Mach-O member in Decode anchors its first row at that member, with native coverage at 23×5, 80×25, and 100×35. The [address presentation tests](evidence/base-address-domains.md) at `71d0ba9a` passed at 80×25 and 100×35 on raw, PE32, PE32+ and universal Mach-O data, including decoder overrides and physical offsets above 4 GiB. The Decode cancellation PTY restores the entry byte and viewport after clean and dirty edits. |
 | UI-004 | Implemented | [A], [T]: the cursor survives all three views. Branch return restores position and interpretation. Screen bookmarks restore mode-specific viewport state [Bookmark observation]. [Hex](reference/hiew-8.63.md#hex-viewport) and [Text](reference/hiew-8.63.md#text-is-a-line-oriented-view-with-encoding-and-layout-settings) support the observed Ctrl+Left/Right and Ctrl+Page Up/Down viewport shifts. Text paging and Ctrl+End have regressions for short and long rows, wrap mode, and EOF. A paired Windows replay matches all Text body rows and offsets in 30 navigation frames on three mixed-delimiter files. Backward movement beyond a read window honors UTF-8 and UTF-16 grapheme widths, clipped tabs, CRLF, and terminal resizing. Hex paging, F5 centering, end boundaries, and edit viewport restoration have paired reference coverage. Text F5 placement uses a bounded half-page of context and retains the original viewport for Backspace. A paired Windows replay covers exact byte and viewport restoration after switching through Text, bounded line alignment in wrapped and unwrapped views, and using the visible row as the search origin. The [paired x86 Decode replay](reference/hiew-8.63.md#x86-decode-viewport) covers the last page, Page Down, centered Goto/Search/Other, byte selection inside an instruction, and Backspace viewport restoration. Paired Windows Decode replays also cover first-row placement for numbered x86 branches and restoration of the previous row and selected byte. Eight paired Hex-to-Decode transitions cover the first-page boundary, including the same byte at two terminal sizes. Registered Windows and native regressions cover the five-column backward tab rule at 80 and 100 columns and the F5 context change at a wrapped tab boundary. [Mode switches, page boundaries and centered reference placement](evidence/navigation-mode-acceptance.md) passed on `9437a18a` with generated PE and raw inputs, core tests, PTY replay and packaged Chromium. |
-| UI-005 | Partial | [T], [Observation]: view/edit/search/recovery and mode/header/profile dialogs resolve their own commands; the two-field search dialog has its own help and contextual bindings; block tracking, active-mark cancellation, scoped search, Write block, Calculator, and the file lists have tests. Native Hex and Decode double-click use the shared block mark with [P] coverage. In browser Hex, [Chromium replay][Web test] verifies that F3, double-click, and the context menu open editing and retain an immediate digit. A stale context edit cannot apply its queued digit or save to another transaction. [Integer tests] and [Integer replay] cover contextual Hex bit and typed value editing. The idle Windows editor handles modifier transitions. The [paired H12 replay](evidence/hiew-8.63-windows-block-modifiers.json) checks Ctrl+Multiply and Alt+Multiply against the reference at two geometries, including live, fixed, and reversed marks. The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json) also pairs the window each function key opens in every state, by frame position and size, and the Shift, Ctrl and Alt layers inside Search, Goto, Files and History; [`dialog_shadows_keep_the_document_glyphs`](../crates/hiewbie/src/terminal/tests.rs) covers the shadow it measured. The Crypt window and the XOR string frame follow HIEW at 80×25 and 100×35 (FK-24 and FK-25 in the [UX decision register](ux-deviations.md#fk-function-key-sweep), [`crypt_window_matches_hiew_geometry`](../crates/hiewbie/src/terminal/tests.rs) and `xor_string_window_matches_hiew_geometry`). In the Crypt window F11 `Trace` runs one instruction on the registers without touching the file, and Plus and Minus move the start line, as the [HIEW replay](evidence/hiew-8.63-windows-crypt-trace.json) measured; [`crypt_trace_tests.rs`](../crates/hiewbie/src/terminal/crypt_trace_tests.rs) checks the footer, the arrow, the registers and the `Division by 0` alert at 80×25 and 100×35 ([#937](https://github.com/stokaro/hiewbie/issues/937)). Enter checks each line with HIEW's `Illegal instruction` alert, Insert adds an empty line at once, and the bar keeps the layer of the last key; comment and blank lines with an instruction-number gutter are an approved improvement ([CRY-01](ux-deviations.md#cry-01)). The name, Insert and print prompts and the Truncate and Delete block questions now follow HIEW (FK-13, FK-14, FK-26 to FK-28); [`fk_prompt_tests.rs`](../crates/hiewbie/src/terminal/fk_prompt_tests.rs) checks their cells at 80×25 and 100×35. Ctrl+F3 opens HIEW's Search window with a replacement part at the measured position, caret and footer ([FK-10](ux-deviations.md#fk-10), [`replace_window_tests.rs`](../crates/hiewbie/src/terminal/replace_window_tests.rs)); its second Enter asks Y, N or A at each match in HIEW's `Replace` window, overwrites in place and writes once when the run ends, and F9 Review opens hiewbie's review ([FK-52](ux-deviations.md#fk-52), [`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)). The integer bit and value panels follow HIEW's untitled one-line windows (FK-22, FK-23); [`fk_integer_tests.rs`](../crates/hiewbie/src/terminal/fk_integer_tests.rs) checks their cells, caret and footers at 80×25 and 100×35. Help in Search, Hex edit and Files uses HIEW's frame heights (FK-38); [`fk_help_tests.rs`](../crates/hiewbie/src/terminal/fk_help_tests.rs) checks them at 80×25 and 100×35. The [paired dialog captures](evidence/hiew-8.63-windows-paired-dialogs.json) measure Search typing and pattern history, the integer bit and value panels, the table chooser and byte chart, the license panel, the macro slot list and Tab in History at 80×25 and 100×35. The bit and value panels put their cells and caret where HIEW does, and the byte chart and History follow HIEW after [#930](https://github.com/stokaro/hiewbie/pull/930). F12 Names follows the [measured HIEW list](reference/hiew-8.63.md#h22-names-list) at 80×25 and 100×35: frame, `+;` title, rows, typed-letter search, footer availability and F2 to Shift+F12 (FK-39, [`names_list_takes_the_hiew_frame_title_rows_and_footer`](../crates/hiewbie/src/terminal/names_list_tests.rs)); bookmark persistence, reconciliation and reattachment stay on the Ctrl layer as additions the owner approved on 2026-12-19 ([H22-11 and H22-12](ux-deviations.md#h22-11)). HIEW's path prompt for the Names file keys and the list details the capture did not measure remain in [#942](https://github.com/stokaro/hiewbie/issues/942). F8 on a file without an executable header opens HIEW's MZ window over the first 40h bytes, and F3 there HIEW's DOS header list ([FK-19](ux-deviations.md#fk-19), [`fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/structure_tests.rs), [`fk_19_raw_mz_edit_opens_hiews_dos_list_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/pe_edit_tests.rs)). F3 in the ELF, Mach-O, NE, LE, LX, NetWare and DOS windows opens HIEW's header list of that format with its rows, name lists and editors ([evidence](evidence/hiew-8.63-windows-header-lists.json), [`header_list_tests.rs`](../crates/hiewbie/src/terminal/header_list_tests.rs)). The pages of extension format views take the same list, with the summary on the status row ([EXT-01](ux-deviations.md#ext-01), approved on 2026-12-19; [`format_view_pages_take_hiews_header_list_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/extensions_tests.rs)). A TE, PE, ELF, MZ, Mach-O (thin or universal), NE, LE, LX or NetWare file whose header fails its checks keeps its window over the stored bytes, with `??` for missing bytes, failing values in red and the parser's message on the status row ([HDR-05](ux-deviations.md#hdr-05), [`te_header_tests.rs`](../crates/hiewbie/src/terminal/te_header_tests.rs), [`pe_inspection_tests.rs`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs), [`elf_inspection_tests.rs`](../crates/hiewbie/src/terminal/elf_inspection_tests.rs), [`mz_inspection_tests.rs`](../crates/hiewbie/src/terminal/mz_inspection_tests.rs), [`macho_inspection_tests.rs`](../crates/hiewbie/src/terminal/macho_inspection_tests.rs), [`ne_inspection_tests.rs`](../crates/hiewbie/src/terminal/ne_inspection_tests.rs), [`linear_inspection_tests.rs`](../crates/hiewbie/src/terminal/linear_inspection_tests.rs), [`netware_inspection_tests.rs`](../crates/hiewbie/src/terminal/netware_inspection_tests.rs)), and no field of such a reading reaches an editor or a save ([`tolerant_header_tests.rs`](../crates/hiewbie/src/terminal/tolerant_header_tests.rs)); a PE, NE, LE or LX keeps its window behind a valid DOS stub too, OldHdr opens HIEW's stub panel with the parse message on the status row, and the PE window ends with HIEW's Overlay row, and opening a damaged PE, ELF, NE or Mach-O shows HIEW's alerts under HIEW's measured conditions, one after another with HIEW's progress windows, again after ReLoad and not after ReRead, with the parser's message on the status row after the last ([HDR-06](ux-deviations.md#hdr-06) to [HDR-23](ux-deviations.md#hdr-23), [`open_alert_tests.rs`](../crates/hiewbie/src/terminal/open_alert_tests.rs)); a universal file with no readable member opens its member table alone, and a Java class file, which shares the magic, HIEW's MZ window ([MACHO-03](ux-deviations.md#macho-03), [`a_universal_file_with_no_member_to_read_opens_its_member_table`](../crates/hiewbie/src/terminal/macho_inspection_tests.rs)); Enter on a damaged universal member shows HIEW's alert over the table, and a member hiewbie reads shows none ([MACHO-04](ux-deviations.md#macho-04) to [MACHO-07](ux-deviations.md#macho-07)). With `--dos-com`, F8 opens hiewbie's COM window in the frame and key bar of HIEW's MZ window, and the NES cartridge window keeps the PE window's frame; the owner approved both on 2026-12-19 ([COM-01](ux-deviations.md#com-01), [NES-02](ux-deviations.md#nes-02), [`com_window_tests.rs`](../crates/hiewbie/src/terminal/com_window_tests.rs)). Each FK entry that the owner chose to follow HIEW names its regression ([#920](https://github.com/stokaro/hiewbie/issues/920)). Remaining: HIEW's path prompt and the unmeasured details of Names ([#942](https://github.com/stokaro/hiewbie/issues/942)) and a Ctrl+F3 run that replaces more than the 1 MiB pending-edit bound ([FK-52](ux-deviations.md#fk-52), [#1010](https://github.com/stokaro/hiewbie/issues/1010)). Search follows HIEW for Hex typing, pattern history, a canceled direction and the ASCII preview ([FK-42](ux-deviations.md#fk-42) to [FK-44](ux-deviations.md#fk-44), [FK-51](ux-deviations.md#fk-51)); the owner approved hiewbie's one-digit Backspace in the Hex field ([FK-50](ux-deviations.md#fk-50)). [698d2c45 · modifier release and modal focus](evidence/terminal-acceptance.md#contextual-key-checks-for-665) passed on macOS arm64. Physical keys in Terminal.app 488.9 and iTerm2 3.7.10 were [recorded on macOS 27.2.1](evidence/terminal-acceptance.md#physical-keys-on-macos). Physical keys in Windows Terminal 1.25 were [recorded on Windows 10 21H2](evidence/terminal-acceptance.md#physical-keys-in-windows-terminal). |
+| UI-005 | Partial | [Contextual commands](#ui-005-contextual-commands) |
 | UI-006 | Implemented | [T], [Commands], [Hex observation]: the native document bars, executable index, and document Help use the same bindings as physical F-keys in Text, Hex, and Code view and edit states. Tests check Wrap and Unwrap labels, block and read-only availability, and argument navigation. Help uses the observed blank bar and wide slots. History and the argument list have their own bars. Windows and enhanced terminals that report standalone modifiers drive a temporary bar. The [paired Windows modifier replay](evidence/hiew-8.63-windows-document-modifiers.json) checks Ctrl, Shift, Alt, Ctrl+Alt, the Ctrl+Shift and Alt+Shift view layers, and Shift+F7 across Text, Hex, and Decode at two sizes. Mode, line feed, Calculator, encoding, assembler, integer, and export dialogs share local function bindings with their bars. Files, History, Search, Strings, and the PE summary and section table derive Help rows from the effective function bindings. The PE summary exposes Alt+F9 through Help and shows when TLS navigation is unavailable. Patch review Help opens export and preserves a separate destination and overwrite dialog. [P] runs Files reload and the Files/History transitions using ordinary keys. The Windows x64 ConPTY prompt replay covers Search direction and Area through Help and rejects an unmarked Block search. Fill derives its assembler action and unsupported-profile feedback from the same table as its function bar. The Text table pickers and Code assembler resolve their existing Help rows against their active function bindings and run eligible actions with Space. The CodePg replay enters the staged code page through Help, hides the caret behind nested Help, and restores its exact position on return. Bit and numeric Help run the active Not, Undo, and Update bindings. Unit, native PTY, and Windows x64 ConPTY tests verify exact bytes and staging before save. The Windows VT trace also shows the CodePg caret hidden in Help and restored to its prior cell. The [Windows numeric observation](reference/hiew-8.63.md#bit-and-fixed-width-integer-entry) covers the bit and integer outcomes at two sizes. The [numeric prompt replay](evidence/hiew-8.63-windows-numeric-prompts.json) checks that Goto, Insert, and structural confirmation keep the document commands inactive. The generated [native dialog inventory](reference/native-dialog-functions.md) checks the rendered function bar, Help rows, and availability in every inventoried dialog state, and the [document function inventory](reference/native-document-functions.md) checks every modifier layer in the 21 Text, Hex, and Code states against direct key presses; see the notes below the table. |
 | UI-007 | Implemented | [T], [P], [Web test], [Windows prompt replay], [Mouse command model], [Mouse observation]: all currently implemented operations are keyboard-accessible. Native mouse clicks and wheel navigation in Text, Hex, and Decode are supplementary. Exact rendered targets cover bytes, instruction rows, scrollbars, Files, History, arguments, mode, Base, Strings, Help, input and numeric close controls, and the function bar. Completed drags select inclusive Hex and Decode blocks; Ctrl+drag shifts Hex and Text through existing commands. Matching press/release, resize, modal, and edit-state checks retire ambiguous gestures. The Windows native-console replay injects click, wheel, middle-button, and drag records and verifies exact saved bytes. The browser adapter uses checked frame targets for click, drag, wheel, middle-button return, and Hex input-column selection. [Strings mouse tests] and [Strings mouse replay] retain their deeper list and Type coverage. The licensed HIEW 8.63 runtime observation covers exact Hex and Decode hits, Text's inert reference click, wheel and scrollbar navigation, middle-button return, block transitions, Ctrl-drag, mode/Help/Files ownership, and the capture toggle. Hiewbie-specific Text clicks, direct block drag, Decode instruction-text block targets, and safe Ctrl-drag initiation are explicit. The [offset picker pointer replay](evidence/hiew-8.63-windows-offset-pointer.json) covers PE32 and PE32+ selection, activation, dismissal, and return in OffTbl, GoCurs, and Jump. |
-| UI-008 | Partial | [T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation], [Calculator observation]: Paired Windows evidence covers Hex, raw/PE Decode, selected dialogs, single-byte Text, Help geometry, Calculator, and file lists. [Files replay] and [Files cells] cover POSIX file modes on Unix, with a separate Windows cell baseline. The [paired viewport comparison](reference/hiew-8.63.md#x86-decode-viewport) checks compact and wide Windows, macOS, and Linux content against the Windows reference. Select mode and Search frame coordinates have odd- and even-height cell regressions. The registered Unicode CodePg field and empty-history notice matched Windows console cells and attributes at 80×25 and 100×30. The [Text layout observations](reference/hiew-8.63.md#text-is-a-line-oriented-view-with-encoding-and-layout-settings) cover the 1 KiB threshold for the initial wrapping choice. Backed PE section padding has cell and Goto regressions. A delayed native F9 replacement replay checks that only the command bar changes while the write is pending. Windows x64 console, macOS ARM64 PTY, and Linux x64 PTY replays each match the Text scrollbar glyphs, body glyphs, and offsets in all 137 saved Windows reference frames at two terminal sizes. Registered Windows x86-32 observations, native cell tests, and PTY and Windows ConPTY replays cover Ctrl+Left and Ctrl+Right opcode-column changes, wraparound from zero to 15 bytes, and the full-width edit caret. Mapped PE32/PE32+ Decode import labels and the Alt+F11 numeric view have native regressions, with linked PE32+ reference observation. Mapped NE immediate far ordinal operands have checked module labels, Alt+F5 table load and display, and optional INI autoload. [Decode observation] covers the registered Windows toggle. The [Screen differences] capture compared HIEW 8.63 with the Windows x64 build of candidate `edad774c` on generated raw and PE inputs at 80×25 and 100×35, with fixture bytes and times unchanged. It matched the two-field Search border, padding, shadow, caret and caption colors, the Decode rows and percent scrollbar under Search, zero-padded x86 rows at EOF, the PE32 and PE32+ summaries, Import and Export caption state and ObjTbl spacing. Cell regressions are `search_dims_the_document_under_its_shadow_and_grays_inactive_captions`, `code_scrollbar_fills_from_the_top_like_hex`, `code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file`, `pe_summary_matches_hiew_rows_and_aligned_overlay_start`, and `pe_summary_grays_import_and_export_without_their_directories`; palette tests cover inactive captions in accessible themes. Hex names and comments at the cursor, the Alt+M palette and the Strings frame and bottom status follow the measured HIEW cells at 80×25 and 100×35 (H22-02, H22-04, H22-07); `h22_hex_prints_the_name_and_comment_over_the_rows_as_hiew_does`, `h22_alt_m_opens_the_measured_hiew_palette` and `h22_strings_list_takes_the_hiew_frame_and_bottom_status_and_keeps_the_summary` check them. A #889 capture with separate Shift press and release records matched the held-Shift captions and colors in Hex, Decode and Text at 80×25 and the PE summary rows for machines 1C4h, AA64h and 200h; `held_shift_layers_match_hiew` and `summary_names_machines_like_hiew` keep them. The owner approved Shift+F3 in edit (SHIFT-01), the missing machine alert and the Thumb and AArch64 decoders for those machines (H21-09 to H21-11, with IA-64 decoding in [#914](https://github.com/stokaro/hiewbie/issues/914)), and declined the Shift+F1 decoder list: Shift+F1 in Decode now switches between x86 and ARM at the same width, as HIEW does (SHIFT-02, `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`). Later the same day the owner kept the Thumb row length on 64-bit images (SHIFT-03) and declined the `ARM` title of a 1C0h image, which now reads `a32` as in HIEW (H21-16); a Windows replay matched those title cells. Ctrl+F1 in Decode now visits each x86 or ARM width once and returns to the automatic width as HIEW does; six paired Windows replays matched the title cells of every frame (`ctrl_f1_visits_each_width_and_returns_to_automatic_like_hiew`). The owner approved Thumb decoding of a 1C2h image, which HIEW decodes as ARM (H21-17). Native ARM and Thumb Decode rows now use HIEW's layout, punctuation, numbers and colors (`arm_and_thumb_rows_take_hiew_spelling_and_colors`); 121 of 178 captured rows match. The owner approved the decoder differences in ARM-01, ARM-02 and ARM-04 to ARM-06 as improvements, and chose HIEW's resolved PC-relative operands for ARM-03. ARM and Thumb PC-relative operands now show their address and loaded value as HIEW does, in view and Decode edit, with Alt+F11 Naked, the `naked_operands` profile field and `--naked-operands` for the encoded form; `arm_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew` and its Thumb counterpart compare the HIEW rows at 80×25 and 100×35. Rows that lead to one branch target or one data address share a label key, a target reached by two keys shows `*`, and an ARM literal load of an address has a second key for it, as HIEW does on x86 and ARM at 100×35 (`repeated_addresses_reuse_one_label_key_like_hiew`). The owner approved the Naked keys, edit offsets and the second loader-checked `LDR PC` key as improvements (ARM-07, ARM-08, ARM-09). Thumb rows at the file or a section start, the entry point and a followed branch target no longer show `IT?` (`thumb_rows_start_outside_an_it_block_at_known_starts`). The [PE editing capture](reference/hiew-8.63.md#pe-header-and-section-editing) covers summary F2 Flags and F3 Edit and ObjTbl F2 to F8, F11 and F12 at 80×25 and 100×35; native cells and staged bytes are kept by the tests in `pe_edit_tests.rs`, and the owner approved the staged save path, header expansion, question wording and Escape at the Enter question as H21-12 to H21-15. ObjTbl drops `Offset out` after F8 Delete as HIEW does at 80×25 and 100×35 (`objtbl_drops_offset_out_after_delete_like_hiew`). The [PE DOS stub capture](reference/hiew-8.63.md#pe-dos-stub) matched the Hex view, the summary and the OldHdr panel cells of 25 stubs at 80×25, including stubs that DOS could not load, and the panel at 100×35 (`old_header_reads_any_pe_stub_like_hiew`). Mapped PE32 branch targets take HIEW's nine digits after the dot (`pe32_decode_writes_mapped_branch_targets_with_nine_digits_like_hiew`). Goto, byte-search hits and Ctrl+End in ARM and Thumb Decode take HIEW's row at 80×24 to 80×30 and 100×35 (`arm_and_thumb_goto_put_the_target_on_hiews_row`). OldHdr F3 opens HIEW's 15-row DOS header list with the PE list's cells, value editor, alert and size calculation at 80×25 and 100×35 ([#958](https://github.com/stokaro/hiewbie/issues/958), `dos_stub_list_matches_hiew_cells_at_80x25_and_100x35`, `dos_size_rows_calculate_both_words_from_the_file_length`). NE, LE and LX Decode titles, the resident name on an NE entry row and the empty bottom row after F5 Entry match HIEW (`dos_ne_le_and_lx_titles_and_entry_match_hiew`). The owner approved the other Decode differences found in [#1014](https://github.com/stokaro/hiewbie/issues/1014) ([ARM-10](ux-deviations.md#arm-10) to [LX-01](ux-deviations.md#lx-01)); The `hiew-8.63` profile opens a raw file in ARM by HIEW's measured rule ([RAW-01](ux-deviations.md#raw-01), `hiew_arm_detection_matches_every_measured_probe`). The caret drawn by Windows Terminal, conhost, Terminal.app, iTerm2 and xterm matches HIEW's cells ([caret evidence](evidence/terminal-acceptance.md#help-and-blinking-in-a-macos-virtual-machine)); a native Linux desktop is an accepted limit. |
+| UI-008 | Partial | [Screen comparisons](#ui-008-screen-comparisons) |
 | UI-009 | Implemented | [Settings profiles](settings.md) preserve the classic theme and add high-contrast RGB and monochrome. Palette tests measure the semantic role pairs and verify glyphs and emphasis. Native PTY tests compare marked, dirty, read-only, diagnostic, and exact saved-byte behavior across palettes. |
 | UI-010 | Implemented | [T], [Commands]: Ctrl alternatives, keyboard header/profile dialogs, and the modifier-layer menu cover intercepted chords. The searchable native catalog runs shared command IDs with validated arguments. Cell tests compare 15 native view controls through both the catalog and their function keys. The PTY replay opens mode selection and Search through the catalog and returns from Search Help. Screen export Help offers the same format switch as F2, including after partial path entry. Ctrl+T toggles insertion in native input fields without Insert. Text and Hex edit accept Ctrl+B in place of Insert, with the same transaction and Help entry. Read block uses Ctrl+B for block placement independently. The extension catalog can open its manifest path from Help. Help in block import, block export, and Save Copy As restores the active field or review on dismissal and consumes paste while open. DOS, NE, and NetWare header Help runs the same checked navigation as physical keys. The raw base field returns to the selected decoder row. The [route inventory](reference/command-routes.md) separates shared editor operations from presentation and host actions. Every captured dialog function table with bindings must expose Ctrl+G or a tested chooser, modifier or recovery alternative. |
-| UI-011 | Partial | [T], [ST], [Input], [Commands], [Reference], [Observation]: visible deviations and unavailable commands are explicit; the observed runtime now covers primary views and dialogs, while the remaining matrix stays open. The [Screen differences] capture at candidate `edad774c` lists each remaining visible difference in Search, Decode, the PE summary and Goto. Inactive captions use HIEW's gray instead of a separate darker shade. The console caret matched HIEW's cells in Hex, Hex and Decode edit, Search and Goto before, during and after Help; `caret_returns_to_its_cell_after_help_in_edit_search_and_goto` keeps it. Search F3 Case and F10 Files, and Help from Goto, are approved as H01-01 to H01-03 in the [UX decision register](ux-deviations.md#h01-search-and-goto-keys). The owner decided the H21 and H22 entries on 2026-12-18 in [#667](https://github.com/stokaro/hiewbie/issues/667): twelve keep hiewbie's behavior, H22-02 and H22-04 now follow HIEW, and H22-07 is an approved hybrid. The owner decided the F11 catalog entries on the same day: F11-01 and F11-02 are an approved hybrid in HIEW's window, F11-03 to F11-05 follow HIEW's F5 Hidden, F6 Info, F9 Unload and F10 Load with F2 Path and F4 Rescan as accepted additions, and F11-06 no longer reproduces ([F11 decisions](ux-deviations.md#f11-catalog-comparisons)). F11 Hem and the twelve-slot bar of the catalog now follow HIEW. The owner approved F11-07 to F11-11 on 2026-12-19 as improvements: F6 Info loads a module for its registration after the same grant as a run, shows HIEW's rows with the preferred base, the last load address and the HEM SDK memory counters of the last run, shows a Hem2Hem-only module as a peer instead of a load error, and names every registered kind bit inside the frame, scrolling a box taller than the screen. The owner's refinements of the same day are in: the consent wording, separate discovery, metadata, residency and result rows, `Emulator load address:` in the portable runtime and a `DEP:` row with the runtime's real policy. The portable runtime maps modules at their preferred bases within the configured guest address space, with demand-zero guest memory ([#1041](https://github.com/stokaro/hiewbie/issues/1041)). The differences listed in [#889](https://github.com/stokaro/hiewbie/issues/889) are closed or approved; the header windows of recognized files whose header fails its checks remain in [#1037](https://github.com/stokaro/hiewbie/issues/1037). The owner decided the held-Shift and PE machine differences from #889 on 2026-12-18 ([register](ux-deviations.md#pe-machines-and-the-held-shift-layer)); The owner approved the [PE editing differences](ux-deviations.md#pe-header-and-section-editing) on the same day. The caret shape is recorded in Windows Terminal, conhost, Terminal.app and iTerm2, and in xterm under Xvfb as emulated-desktop evidence. A native Linux desktop stays unmeasured, a limit the owner accepted on 2026-12-19. The PE DOS stub panel grays a jump past the end of the file, which HIEW follows to the end ([H21-18](ux-deviations.md#h21-18), approved by the owner as an improvement), and its F3 Edit stages the DOS header list where HIEW writes it at once ([H21-20](ux-deviations.md#h21-20), approved by the owner on 2026-12-19). |
+| UI-011 | Partial | [Visible differences](#ui-011-visible-differences) |
 | UI-012 | Implemented | [T], [P], [Help observation], [Commands]: Contextual Help preserves modal state. Tests verify the PE checksum preview is unchanged on Help dismissal and the read-only ELF logical view retains its scroll position. Catalog history and Help preserve the filter or argument draft, and recalling an argument requires a separate submission. Offset and integer choosers retain their selection when Help closes. Block transfers, length changes, and macro management retain their pending operation or selected step when Help closes. Search Help lists both screen export chords. F1 then Slash opens the executable schema catalog, and Tab opens the modifier layers. The opt-in key report shows negotiated mode and decoded events. The [contextual Help audit](reference/hiew-8.63.md#contextual-help-audit) gives every label of the historical Help lists a disposition and an owner. The [key report](adr/0002-terminal-input.md#terminal-key-report) identifies rejected VT shortcuts without their content, separately from paste. The [dialog inventory](reference/native-dialog-functions.md) checks return through Help, preserving rendered cells, caret, selection, generation and bytes. The PE resource list reveals F9 Filter on its first action as observed in [#379](https://github.com/stokaro/hiewbie/issues/379). Physical modifier and caret observations remain separate in [#665](https://github.com/stokaro/hiewbie/issues/665) and [#667](https://github.com/stokaro/hiewbie/issues/667). |
 | UI-013 | Implemented | [F], [D], [A], [T]: bounded viewport, metadata reads and per-row decoding; no eager whole-file disassembly or indexing. |
 | UI-014 | Implemented | [CLI], [P]: ordinary editing has no network/service dependency. Only an extension can send a request, and only after the user allows it. |
@@ -299,6 +299,368 @@ Other Windows OEM settings remain unmeasured. On macOS, Linux and FreeBSD, `*` c
 both formats as Unicode text. The `clipboard` PTY scenario checks the text that the
 clipboard programs of the desktop get, and `screen_export` the OSC 52 sequence that a
 terminal gets in an SSH session.
+
+### UI-005 contextual commands
+
+#### Dialog and edit state
+
+The [terminal tests][T] and [Windows observations][Observation] cover command
+selection in view, edit, Search, recovery, mode, header and profile dialogs.
+The two-field search dialog has its own help and contextual
+bindings.
+Block tracking, active-mark cancellation, scoped search, Write block,
+Calculator, and the file lists have tests.
+Native Hex and Decode double-click use the shared block mark with [P] coverage.
+In browser Hex, [Chromium replay][Web test] verifies that F3, double-click, and the
+context menu open editing and retain an immediate digit.
+A stale context edit cannot apply its queued digit or save to another transaction.
+[Integer tests] and [Integer replay] cover contextual Hex bit and typed value editing.
+
+#### Modifier layers and function keys
+
+The idle Windows editor handles modifier transitions.
+The [paired H12 replay](evidence/hiew-8.63-windows-block-modifiers.json) checks
+Ctrl+Multiply and Alt+Multiply against the reference at two geometries, including
+live, fixed, and reversed marks.
+The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json) also
+pairs the window each function key opens in every state, by frame position and size,
+and the Shift, Ctrl and Alt layers inside Search, Goto, Files and History.
+[`dialog_shadows_keep_the_document_glyphs`](../crates/hiewbie/src/terminal/tests.rs)
+covers the shadow it measured.
+Each FK entry that the owner chose to follow HIEW names its regression
+([#920](https://github.com/stokaro/hiewbie/issues/920)).
+[698d2c45 · modifier release and modal focus](evidence/terminal-acceptance.md#contextual-key-checks-for-665) passed on macOS
+arm64.
+Physical keys in Terminal.app 488.9 and iTerm2 3.7.10 were [recorded on macOS 27.2.1](evidence/terminal-acceptance.md#physical-keys-on-macos).
+Physical keys in Windows Terminal 1.25 were [recorded on Windows 10 21H2](evidence/terminal-acceptance.md#physical-keys-in-windows-terminal).
+
+#### Crypt and XOR
+
+The Crypt window and the XOR string frame follow HIEW at 80×25 and 100×35 (FK-24 and
+FK-25 in the [UX decision register](ux-deviations.md#fk-function-key-sweep),
+[`crypt_window_matches_hiew_geometry`](../crates/hiewbie/src/terminal/tests.rs) and
+`xor_string_window_matches_hiew_geometry`).
+In the Crypt window F11 `Trace` runs one instruction on the registers without touching
+the file, and Plus and Minus move the start line, as the [HIEW replay](evidence/hiew-8.63-windows-crypt-trace.json) measured.
+[`crypt_trace_tests.rs`](../crates/hiewbie/src/terminal/crypt_trace_tests.rs) checks
+the footer, the arrow, the registers and the `Division by 0` alert at 80×25 and 100×35
+([#937](https://github.com/stokaro/hiewbie/issues/937)).
+Enter checks each line with HIEW's `Illegal instruction` alert, Insert adds an empty
+line at once, and the bar keeps the layer of the last key.
+Comment and blank lines
+with an instruction-number gutter are an approved improvement
+([CRY-01](ux-deviations.md#cry-01)).
+
+#### Prompts and contextual Help
+
+The name, Insert and print prompts and the Truncate and Delete block questions now
+follow HIEW (FK-13, FK-14, FK-26 to FK-28).
+[`fk_prompt_tests.rs`](../crates/hiewbie/src/terminal/fk_prompt_tests.rs) checks their
+cells at 80×25 and 100×35.
+The integer bit and value panels follow HIEW's untitled one-line windows (FK-22,
+FK-23).
+[`fk_integer_tests.rs`](../crates/hiewbie/src/terminal/fk_integer_tests.rs)
+checks their cells, caret and footers at 80×25 and 100×35.
+Help in Search, Hex edit and Files uses HIEW's frame heights (FK-38).
+[`fk_help_tests.rs`](../crates/hiewbie/src/terminal/fk_help_tests.rs) checks them at
+80×25 and 100×35.
+The [paired dialog captures](evidence/hiew-8.63-windows-paired-dialogs.json) measure
+Search typing and pattern history, the integer bit and value panels, the table chooser
+and byte chart, the license panel, the macro slot list and Tab in History at 80×25 and
+100×35.
+The bit and value panels put their cells and caret where HIEW does, and the byte chart
+and History follow HIEW after [#930](https://github.com/stokaro/hiewbie/pull/930).
+
+#### Search and pattern history
+
+Search follows HIEW for Hex typing, pattern history, a canceled direction and the
+ASCII preview ([FK-42](ux-deviations.md#fk-42) to [FK-44](ux-deviations.md#fk-44),
+[FK-51](ux-deviations.md#fk-51)).
+The owner approved hiewbie's one-digit Backspace in
+the Hex field ([FK-50](ux-deviations.md#fk-50)).
+
+#### Ctrl+F3 replacement
+
+Ctrl+F3 opens HIEW's Search window with a replacement part at the measured position,
+caret and footer ([FK-10](ux-deviations.md#fk-10),
+[`replace_window_tests.rs`](../crates/hiewbie/src/terminal/replace_window_tests.rs)).
+Its second Enter asks Y, N or A at each match in HIEW's `Replace` window, overwrites
+in place and writes once when the run ends, and F9 Review opens hiewbie's review
+([FK-52](ux-deviations.md#fk-52),
+[`replace_run_tests.rs`](../crates/hiewbie/src/terminal/replace_run_tests.rs)).
+Runs larger than the 1 MiB pending-edit limit are tracked in
+[#1010](https://github.com/stokaro/hiewbie/issues/1010)
+([FK-52](ux-deviations.md#fk-52)).
+
+#### F12 Names
+
+F12 Names follows the [measured HIEW list](reference/hiew-8.63.md#h22-names-list) at
+80×25 and 100×35 for the frame, `+;` title, rows, typed-letter search, footer availability
+and F2 to Shift+F12 (FK-39,
+[`names_list_takes_the_hiew_frame_title_rows_and_footer`](../crates/hiewbie/src/terminal/names_list_tests.rs)).
+Bookmark persistence, reconciliation and reattachment stay on the Ctrl layer as
+additions the owner approved on 2026-12-19 ([H22-11 and H22-12](ux-deviations.md#h22-11)).
+HIEW's path prompt for the Names file keys and the list details the capture did not
+measure remain in [#942](https://github.com/stokaro/hiewbie/issues/942).
+
+#### Header windows and open alerts
+
+F8 on a file without an executable header opens HIEW's MZ window over the first 40h
+bytes, and F3 there HIEW's DOS header list ([FK-19](ux-deviations.md#fk-19),
+[`fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/structure_tests.rs),
+[`fk_19_raw_mz_edit_opens_hiews_dos_list_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/pe_edit_tests.rs)).
+F3 in the ELF, Mach-O, NE, LE, LX, NetWare and DOS windows opens HIEW's header list of
+that format with its rows, name lists and editors
+([evidence](evidence/hiew-8.63-windows-header-lists.json),
+[`header_list_tests.rs`](../crates/hiewbie/src/terminal/header_list_tests.rs)).
+The pages of extension format views take the same list, with the summary on the status
+row ([EXT-01](ux-deviations.md#ext-01), approved on 2026-12-19,
+[`format_view_pages_take_hiews_header_list_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/extensions_tests.rs)).
+A TE, PE, ELF, MZ, Mach-O (thin or universal), NE, LE, LX or NetWare file whose header
+fails its checks keeps its window over the stored bytes, with `??` for missing bytes,
+failing values in red and the parser's message on the status row
+([HDR-05](ux-deviations.md#hdr-05),
+[`te_header_tests.rs`](../crates/hiewbie/src/terminal/te_header_tests.rs),
+[`pe_inspection_tests.rs`](../crates/hiewbie/src/terminal/pe_inspection_tests.rs),
+[`elf_inspection_tests.rs`](../crates/hiewbie/src/terminal/elf_inspection_tests.rs),
+[`mz_inspection_tests.rs`](../crates/hiewbie/src/terminal/mz_inspection_tests.rs),
+[`macho_inspection_tests.rs`](../crates/hiewbie/src/terminal/macho_inspection_tests.rs),
+[`ne_inspection_tests.rs`](../crates/hiewbie/src/terminal/ne_inspection_tests.rs),
+[`linear_inspection_tests.rs`](../crates/hiewbie/src/terminal/linear_inspection_tests.rs),
+[`netware_inspection_tests.rs`](../crates/hiewbie/src/terminal/netware_inspection_tests.rs)),
+and no field of such a reading reaches an editor or a save
+([`tolerant_header_tests.rs`](../crates/hiewbie/src/terminal/tolerant_header_tests.rs)).
+A PE, NE, LE or LX keeps its window behind a valid DOS stub too, OldHdr opens HIEW's
+stub panel with the parse message on the status row, and the PE window ends with
+HIEW's Overlay row.
+Opening a damaged PE, ELF, NE or Mach-O shows HIEW's alerts under HIEW's measured
+conditions, one after another with HIEW's progress windows, again after ReLoad and not
+after ReRead, with the parser's message on the status row after the last
+([HDR-06](ux-deviations.md#hdr-06) to [HDR-23](ux-deviations.md#hdr-23),
+[`open_alert_tests.rs`](../crates/hiewbie/src/terminal/open_alert_tests.rs)).
+A universal file with no readable member opens its member table alone, and a Java
+class file, which shares the magic, HIEW's MZ window
+([MACHO-03](ux-deviations.md#macho-03),
+[`a_universal_file_with_no_member_to_read_opens_its_member_table`](../crates/hiewbie/src/terminal/macho_inspection_tests.rs)).
+Enter on a damaged universal member shows HIEW's alert over the table, and a member
+hiewbie reads shows none ([MACHO-04](ux-deviations.md#macho-04) to
+[MACHO-07](ux-deviations.md#macho-07)).
+With `--dos-com`, F8 opens hiewbie's COM window in the frame and key bar of HIEW's MZ
+window, and the NES cartridge window keeps the PE window's frame.
+The owner approved
+both on 2026-12-19 ([COM-01](ux-deviations.md#com-01),
+[NES-02](ux-deviations.md#nes-02),
+[`com_window_tests.rs`](../crates/hiewbie/src/terminal/com_window_tests.rs)).
+
+### UI-008 screen comparisons
+
+#### Frames, file lists and text
+
+[T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation] and [Calculator observation] provide paired Windows evidence that
+covers Hex, raw/PE Decode, selected dialogs, single-byte Text, Help geometry,
+Calculator, and file lists.
+[Files replay] and [Files cells] cover POSIX file modes on Unix, with a separate
+Windows cell baseline.
+The [paired viewport comparison](reference/hiew-8.63.md#x86-decode-viewport) checks
+compact and wide Windows, macOS, and Linux content against the Windows reference.
+Select mode and Search frame coordinates have odd- and even-height cell regressions.
+The registered Unicode CodePg field and empty-history notice matched Windows console
+cells and attributes at 80×25 and 100×30.
+The [Text layout observations](reference/hiew-8.63.md#text-is-a-line-oriented-view-with-encoding-and-layout-settings)
+cover the 1 KiB threshold for the initial wrapping choice.
+Backed PE section padding has cell and Goto regressions.
+A delayed native F9 replacement replay checks that only the command bar changes while
+the write is pending.
+Windows x64 console, macOS ARM64 PTY, and Linux x64 PTY replays each match the Text
+scrollbar glyphs, body glyphs, and offsets in all 137 saved Windows reference frames
+at two terminal sizes.
+
+#### Decode labels and column widths
+
+Registered Windows x86-32 observations, native cell tests, and PTY and Windows ConPTY
+replays cover Ctrl+Left and Ctrl+Right opcode-column changes, wraparound from zero to
+15 bytes, and the full-width edit caret.
+Mapped PE32/PE32+ Decode import labels and the Alt+F11 numeric view have native
+regressions, with linked PE32+ reference observation.
+Mapped NE immediate far ordinal operands have checked module labels, Alt+F5 table load
+and display, and optional INI autoload.
+[Decode observation] covers the registered Windows toggle.
+
+#### Search, Decode and PE frames
+
+The [Screen differences] capture compared HIEW 8.63 with the Windows x64 build of
+candidate `edad774c` on generated raw and PE inputs at 80×25 and 100×35, with fixture
+bytes and times unchanged.
+It matched the two-field Search border, padding, shadow, caret and caption colors, the
+Decode rows and percent scrollbar under Search, zero-padded x86 rows at EOF, the PE32
+and PE32+ summaries, Import and Export caption state and ObjTbl spacing.
+Cell regressions are
+`search_dims_the_document_under_its_shadow_and_grays_inactive_captions`,
+`code_scrollbar_fills_from_the_top_like_hex`,
+`code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file`,
+`pe_summary_matches_hiew_rows_and_aligned_overlay_start`, and
+`pe_summary_grays_import_and_export_without_their_directories`.
+Palette tests cover
+inactive captions in accessible themes.
+
+#### Names, colors and strings
+
+Hex names and comments at the cursor, the Alt+M palette and the Strings frame and
+bottom status follow the measured HIEW cells at 80×25 and 100×35 (H22-02, H22-04,
+H22-07).
+`h22_hex_prints_the_name_and_comment_over_the_rows_as_hiew_does`,
+`h22_alt_m_opens_the_measured_hiew_palette` and
+`h22_strings_list_takes_the_hiew_frame_and_bottom_status_and_keeps_the_summary` check
+them.
+
+#### Held keys and decoder selection
+
+A #889 capture with separate Shift press and release records matched the held-Shift
+captions and colors in Hex, Decode and Text at 80×25 and the PE summary rows for
+machines 1C4h, AA64h and 200h.
+`held_shift_layers_match_hiew` and
+`summary_names_machines_like_hiew` keep them.
+The owner approved Shift+F3 in edit (SHIFT-01), the missing machine alert and the
+Thumb and AArch64 decoders for those machines (H21-09 to H21-11, with IA-64 decoding
+in [#914](https://github.com/stokaro/hiewbie/issues/914)), and declined the Shift+F1
+decoder list.
+Shift+F1 in Decode now switches between x86 and ARM at the same width,
+as HIEW does (SHIFT-02, `shift_f1_toggles_x86_and_arm_in_decode_like_hiew`).
+Later the same day the owner kept the Thumb row length on 64-bit images (SHIFT-03) and
+declined the `ARM` title of a 1C0h image, which now reads `a32` as in HIEW (H21-16).
+A
+Windows replay matched those title cells.
+Ctrl+F1 in Decode now visits each x86 or ARM width once and returns to the automatic
+width as HIEW does.
+Six paired Windows replays matched the title cells of every frame
+(`ctrl_f1_visits_each_width_and_returns_to_automatic_like_hiew`).
+The owner approved Thumb decoding of a 1C2h image, which HIEW decodes as ARM (H21-17).
+
+#### ARM and Thumb rows
+
+Native ARM and Thumb Decode rows now use HIEW's layout, punctuation, numbers and
+colors (`arm_and_thumb_rows_take_hiew_spelling_and_colors`).
+121 of 178 captured rows
+match.
+The owner approved the decoder differences in ARM-01, ARM-02 and ARM-04 to ARM-06 as
+improvements, and chose HIEW's resolved PC-relative operands for ARM-03.
+ARM and Thumb PC-relative operands now show their address and loaded value as HIEW
+does, in view and Decode edit, with Alt+F11 Naked, the `naked_operands` profile field
+and `--naked-operands` for the encoded form.
+`arm_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew` and its
+Thumb counterpart compare the HIEW rows at 80×25 and 100×35.
+Rows that lead to one branch target or one data address share a label key, a target
+reached by two keys shows `*`, and an ARM literal load of an address has a second key
+for it, as HIEW does on x86 and ARM at 100×35
+(`repeated_addresses_reuse_one_label_key_like_hiew`).
+The owner approved the Naked keys, edit offsets and the second loader-checked `LDR PC`
+key as improvements (ARM-07, ARM-08, ARM-09).
+Thumb rows at the file or a section start, the entry point and a followed branch
+target no longer show `IT?` (`thumb_rows_start_outside_an_it_block_at_known_starts`).
+Goto, byte-search hits and Ctrl+End in ARM and Thumb Decode take HIEW's row at 80×24
+to 80×30 and 100×35 (`arm_and_thumb_goto_put_the_target_on_hiews_row`).
+
+#### PE editing and DOS stubs
+
+The [PE editing capture](reference/hiew-8.63.md#pe-header-and-section-editing) covers
+summary F2 Flags and F3 Edit and ObjTbl F2 to F8, F11 and F12 at 80×25 and 100×35.
+Native cells and staged bytes are kept by the tests in `pe_edit_tests.rs`, and the
+owner approved the staged save path, header expansion, question wording and Escape at
+the Enter question as H21-12 to H21-15.
+ObjTbl drops `Offset out` after F8 Delete as HIEW does at 80×25 and 100×35
+(`objtbl_drops_offset_out_after_delete_like_hiew`).
+The [PE DOS stub capture](reference/hiew-8.63.md#pe-dos-stub) matched the Hex view,
+the summary and the OldHdr panel cells of 25 stubs at 80×25, including stubs that DOS
+could not load, and the panel at 100×35 (`old_header_reads_any_pe_stub_like_hiew`).
+Mapped PE32 branch targets take HIEW's nine digits after the dot
+(`pe32_decode_writes_mapped_branch_targets_with_nine_digits_like_hiew`).
+OldHdr F3 opens HIEW's 15-row DOS header list with the PE list's cells, value editor,
+alert and size calculation at 80×25 and 100×35
+([#958](https://github.com/stokaro/hiewbie/issues/958),
+`dos_stub_list_matches_hiew_cells_at_80x25_and_100x35`,
+`dos_size_rows_calculate_both_words_from_the_file_length`).
+
+#### Legacy titles and raw files
+
+NE, LE and LX Decode titles, the resident name on an NE entry row and the empty bottom
+row after F5 Entry match HIEW (`dos_ne_le_and_lx_titles_and_entry_match_hiew`).
+The owner approved the other Decode differences found in
+[#1014](https://github.com/stokaro/hiewbie/issues/1014)
+([ARM-10](ux-deviations.md#arm-10) to [LX-01](ux-deviations.md#lx-01)).
+The `hiew-8.63` profile opens a raw file in ARM by HIEW's measured rule
+([RAW-01](ux-deviations.md#raw-01),
+`hiew_arm_detection_matches_every_measured_probe`).
+
+#### Visible caret
+
+The caret drawn by Windows Terminal, conhost, Terminal.app, iTerm2 and xterm matches
+HIEW's cells ([caret evidence](evidence/terminal-acceptance.md#help-and-blinking-in-a-macos-virtual-machine)).
+A native Linux desktop is an accepted limit.
+
+### UI-011 visible differences
+
+#### Search, Goto and focus
+
+The [terminal tests][T], [ST], [Input], [Commands], [Reference] and [Observation]
+record visible deviations and unavailable commands.
+The observed runtime now covers primary views and
+dialogs, while the remaining matrix stays open.
+The [Screen differences] capture at candidate `edad774c` lists each remaining visible
+difference in Search, Decode, the PE summary and Goto.
+Inactive captions use HIEW's gray instead of a separate darker shade.
+The console caret matched HIEW's cells in Hex, Hex and Decode edit, Search and Goto
+before, during and after Help.
+`caret_returns_to_its_cell_after_help_in_edit_search_and_goto` keeps it.
+Search F3 Case and F10 Files, and Help from Goto, are approved as H01-01 to H01-03 in
+the [UX decision register](ux-deviations.md#h01-search-and-goto-keys).
+
+#### Header and annotation decisions
+
+The owner decided the H21 and H22 entries on 2026-12-18 in
+[#667](https://github.com/stokaro/hiewbie/issues/667).
+Twelve keep hiewbie's behavior,
+H22-02 and H22-04 now follow HIEW, and H22-07 is an approved hybrid.
+
+#### F11 catalog
+
+The owner decided the F11 catalog entries on 2026-12-18.
+F11-01 and F11-02 are an approved hybrid in HIEW's window, F11-03 to F11-05 follow HIEW's F5 Hidden, F6 Info,
+F9 Unload and F10 Load with F2 Path and F4 Rescan as accepted additions, and F11-06 no
+longer reproduces ([F11 decisions](ux-deviations.md#f11-catalog-comparisons)).
+F11 Hem and the twelve-slot bar of the catalog now follow HIEW.
+The owner approved F11-07 to F11-11 on 2026-12-19 as improvements.
+F6 Info loads a module for registration after the same grant as a run, shows HIEW's rows with the
+preferred base, the last load address and the HEM SDK memory counters of the last run,
+shows a Hem2Hem-only module as a peer instead of a load error, and names every
+registered kind bit inside the frame, scrolling a box taller than the screen.
+The owner also refined the consent wording and requested separate
+discovery, metadata, residency and result rows, `Emulator load address:` in the
+portable runtime and a `DEP:` row with the runtime's real policy.
+The portable runtime maps modules at their preferred bases within the configured guest
+address space, with demand-zero guest memory
+([#1041](https://github.com/stokaro/hiewbie/issues/1041)).
+
+#### Format windows and editing
+
+The differences from [#889](https://github.com/stokaro/hiewbie/issues/889) are closed
+or approved. [#1037](https://github.com/stokaro/hiewbie/issues/1037) and
+[#1066](https://github.com/stokaro/hiewbie/pull/1066) cover the windows, Help and edit
+restrictions for damaged headers.
+The owner decided the held-Shift and PE machine differences from #889 on 2026-12-18
+([register](ux-deviations.md#pe-machines-and-the-held-shift-layer)).
+The owner
+approved the [PE editing differences](ux-deviations.md#pe-header-and-section-editing)
+on the same day.
+The PE DOS stub panel grays a jump past the end of the file, which HIEW follows to the
+end ([H21-18](ux-deviations.md#h21-18), approved by the owner as an improvement), and
+its F3 Edit stages the DOS header list where HIEW writes it at once
+([H21-20](ux-deviations.md#h21-20), approved by the owner on 2026-12-19).
+
+#### Host cursor evidence
+
+The caret shape is recorded in Windows Terminal, conhost, Terminal.app and iTerm2, and
+in xterm under Xvfb as emulated-desktop evidence.
+A native Linux desktop stays unmeasured, a limit the owner accepted on 2026-12-19.
 
 ## KEY
 
