@@ -365,6 +365,33 @@
         "crates/hiewbie/src/terminal/tests.rs::crypt_help_runs_the_same_actions_as_its_footer"
       ]
     },
+    "hiew-8.63-windows-crypt-trace.json": {
+      "candidate_commit": "/windows/candidate/source_commit",
+      "reference_version": "/windows/reference",
+      "environment": "/windows",
+      "dimensions": "/windows/dimensions",
+      "fixture": "/generated_fixture",
+      "expected": [
+        "/reference",
+        "/candidate"
+      ],
+      "differences": "reference/hiew-8.63.md#h14-crypt-programs",
+      "regression": [
+        "crates/hiewbie/src/terminal/crypt_trace_tests.rs::trace_steps_the_registers_and_the_arrow_at_80x25_and_100x35",
+        "crates/hiewbie/src/terminal/crypt_trace_tests.rs::trace_label_follows_the_program_at_100_columns",
+        "crates/hiewbie/src/terminal/crypt_trace_tests.rs::plus_and_minus_move_the_start_line_at_80x25_and_100x35",
+        "crates/hiewbie/src/terminal/crypt_trace_tests.rs::the_start_line_survives_edits_and_load_resets_it",
+        "crates/hiewbie/src/terminal/crypt_trace_tests.rs::trace_reports_a_division_by_zero_in_hiews_alert",
+        "crates/hiewbie/src/terminal/crypt_trace_tests.rs::enter_refuses_an_illegal_instruction_with_hiews_alert",
+        "crates/hiewbie/src/terminal/crypt_trace_tests.rs::insert_adds_an_empty_line_and_enter_closes_its_field",
+        "crates/hiewbie/src/terminal/crypt_trace_tests.rs::the_bar_keeps_the_layer_of_the_last_key_until_the_next_key",
+        "crates/hiewbie-core/src/transform/tests.rs::check_line_accepts_instructions_comments_and_blank_lines",
+        "crates/hiewbie-core/src/transform/tests.rs::trace_runs_one_instruction_on_the_registers_without_the_file",
+        "crates/hiewbie-core/src/transform/tests.rs::trace_stops_at_the_last_instruction_and_on_an_error",
+        "crates/hiewbie-core/src/transform/tests.rs::moving_the_start_skips_comments_and_stops_at_the_ends",
+        "scripts/pty_smoke.py::crypt_transform"
+      ]
+    },
     "hiew-8.63-windows-decode-block-transfer.json": {
       "candidate_commit": {
         "commit": "01ae370d47bdc0234c27e5ef70acfcd2bb4c5970",

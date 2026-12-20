@@ -1,6 +1,7 @@
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::transform::{
-    MAX_TRANSFORM_SOURCE, TransformDirection, TransformProgram, TransformSource, TransformWidth,
+    MAX_TRANSFORM_SOURCE, TRANSFORM_REGISTERS, TransformDirection, TransformProgram,
+    TransformSource, TransformWidth, instruction_lines,
 };
 use hiewbie_core::{ByteSource, Command, Effect, Error, FileOffset, TransformAction, ViewControl};
 use serde::{Deserialize, Serialize};
@@ -30,18 +31,7 @@ impl CryptDraft {
             .into_iter()
             .find(|width| width.bytes() == self.width)
             .ok_or(Error::Unavailable("Choose a supported Crypt width"))?;
-        let source = self.source.replace("\r\n", "\n");
-        if source.len() > MAX_TRANSFORM_SOURCE {
-            return Err(Error::Unavailable("Crypt source exceeds 16 KiB"));
-        }
-        if source
-            .chars()
-            .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t'))
-        {
-            return Err(Error::Unavailable(
-                "Crypt source contains a control character",
-            ));
-        }
+        let source = validated_text(&self.source)?;
         if !source.trim().is_empty() {
             TransformProgram::parse(&source)?;
         }
@@ -55,6 +45,38 @@ impl CryptDraft {
             },
         })
     }
+}
+
+fn validated_text(input: &str) -> Result<String, Error> {
+    let source = input.replace("\r\n", "\n");
+    if source.len() > MAX_TRANSFORM_SOURCE {
+        return Err(Error::Unavailable("Crypt source exceeds 16 KiB"));
+    }
+    if source
+        .chars()
+        .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\t'))
+    {
+        return Err(Error::Unavailable(
+            "Crypt source contains a control character",
+        ));
+    }
+    Ok(source)
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CryptControl {
+    Inspect,
+    Trace,
+    Next,
+    Previous,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct TraceFrame {
+    lines: Vec<usize>,
+    arrow: usize,
+    registers: [String; 16],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Debug)]
@@ -71,6 +93,8 @@ pub(super) struct CryptPanel {
     range: Option<FileRange>,
     state: State,
     program_file: Option<String>,
+    // Keep an incomplete draft separate from the last accepted settings.
+    listing: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -84,6 +108,8 @@ pub(super) struct CryptFrame {
     output_preview: String,
     processed: usize,
     read_only: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trace: Option<TraceFrame>,
     #[serde(skip_serializing_if = "Option::is_none")]
     changed_draft: Option<CryptDraft>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -119,6 +145,7 @@ impl<S: ByteSource> Session<S> {
             range,
             state: State::Draft,
             program_file: None,
+            listing: None,
         });
         self.crypt_changed_draft = true;
         if action == TransformAction::Value && !self.crypt_settings.source.trim().is_empty() {
@@ -158,14 +185,18 @@ impl<S: ByteSource> Session<S> {
         )?;
         let panel = self.crypt_panel_mut(ticket, State::Draft)?;
         panel.state = State::Scanning;
+        panel.listing = None;
         panel.range = Some(range);
         self.status = "Running Crypt preview · Esc cancels".into();
         Ok(())
     }
 
     pub(super) fn crypt_load(&mut self, ticket: u32, input: &str) -> Result<(), Error> {
-        self.crypt_panel_mut(ticket, State::Draft)?;
-        self.crypt_settings = TransformSource::load(input)?;
+        let panel = self.crypt_panel_mut(ticket, State::Draft)?;
+        let settings = TransformSource::load(input)?;
+        panel.listing = None;
+        self.crypt_settings = settings;
+        self.editor.reset_transform();
         self.crypt_changed_draft = true;
         Ok(())
     }
@@ -194,14 +225,36 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(super) fn crypt_clear(&mut self, ticket: u32, program: bool) -> Result<(), Error> {
-        self.crypt_panel_mut(ticket, State::Draft)?;
+        let panel = self.crypt_panel_mut(ticket, State::Draft)?;
         if program {
+            panel.listing = None;
             self.crypt_settings.source.clear();
             self.editor.reset_transform();
             self.crypt_changed_draft = true;
         } else {
             self.editor.clear_transform_registers();
         }
+        Ok(())
+    }
+
+    pub(super) fn crypt_control(
+        &mut self,
+        ticket: u32,
+        command: CryptControl,
+        source: String,
+    ) -> Result<(), Error> {
+        self.crypt_panel_mut(ticket, State::Draft)?;
+        let source = validated_text(&source)?;
+        match command {
+            CryptControl::Inspect => {}
+            CryptControl::Next => self.editor.next_transform_start(&source),
+            CryptControl::Previous => self.editor.previous_transform_start(&source),
+            CryptControl::Trace => {
+                let program = TransformProgram::parse(&source)?;
+                self.editor.trace_transform(&program)?;
+            }
+        }
+        self.crypt_panel_mut(ticket, State::Draft)?.listing = Some(source);
         Ok(())
     }
 
@@ -263,6 +316,21 @@ impl<S: ByteSource> Session<S> {
 
     pub(super) fn crypt_frame(&mut self) -> Option<CryptFrame> {
         let panel = self.crypt_panel.as_mut()?;
+        let trace = (panel.state == State::Draft).then(|| {
+            let source = panel
+                .listing
+                .as_deref()
+                .unwrap_or(&self.crypt_settings.source);
+            let values = self.editor.transform_registers();
+            TraceFrame {
+                lines: instruction_lines(source).collect(),
+                arrow: self.editor.transform_start_line(source),
+                registers: TRANSFORM_REGISTERS.map(|(name, index)| {
+                    let value = values[index];
+                    format!("{name:<3}={:08X}`{:08X}", value >> 32, value & 0xFFFF_FFFF)
+                }),
+            }
+        });
         let (processed, input_bytes) = self.editor.transform_progress().unwrap_or_default();
         let output_preview = self
             .editor
@@ -290,6 +358,7 @@ impl<S: ByteSource> Session<S> {
             output_preview,
             processed,
             read_only: self.editor.is_read_only(),
+            trace,
             changed_draft: std::mem::take(&mut self.crypt_changed_draft)
                 .then(|| CryptDraft::from(&self.crypt_settings)),
             program_file: panel.program_file.take(),
@@ -343,6 +412,128 @@ mod tests {
             .read_at(FileOffset::new(0), &mut bytes)
             .unwrap();
         bytes
+    }
+
+    #[test]
+    fn crypt_trace_uses_instruction_numbers_and_never_touches_the_input() {
+        let input = [0x71, 0x72, 0x73, 0x74];
+        let mut session = session(&input, true);
+        mark(&mut session, 3);
+        session.crypt_open(7, "block", None).unwrap();
+        let source = "; note\nADD BL,1\n\nXOR AL,55 ; toggle\nLOOP 2";
+        let mut control = |command| {
+            session.crypt_control(7, command, source.into()).unwrap();
+            session.crypt_frame().unwrap().trace.unwrap()
+        };
+        let initial = control(CryptControl::Inspect);
+        assert_eq!(initial.lines, [1, 3, 4]);
+        assert_eq!(initial.arrow, 1);
+        assert_eq!(control(CryptControl::Next).arrow, 3);
+        assert_eq!(control(CryptControl::Previous).arrow, 1);
+        assert_eq!(control(CryptControl::Previous).arrow, 1);
+        let traced = control(CryptControl::Trace);
+        assert_eq!(traced.arrow, 3);
+        assert_eq!(traced.registers[1], "rbx=00000000`00000001");
+        let traced = control(CryptControl::Trace);
+        assert_eq!(traced.arrow, 4);
+        assert_eq!(traced.registers[0], "rax=00000000`00000055");
+        assert_eq!(control(CryptControl::Next).arrow, 4);
+        assert_eq!(control(CryptControl::Trace).arrow, 3);
+        assert_eq!(
+            control(CryptControl::Trace).registers[0],
+            "rax=00000000`00000000"
+        );
+        assert_eq!(session.editor.cursor(), FileOffset::new(3));
+        assert_eq!(bytes(&mut session), input);
+        assert!(!session.dirty());
+        assert!(session.crypt_output(7).is_none());
+    }
+
+    #[test]
+    fn crypt_trace_rejects_stale_requests_and_preserves_a_failed_step() {
+        let mut session = session(&[0xAA; 4], false);
+        session.editor.dispatch(Command::BeginEdit).unwrap();
+        session.crypt_open(8, "settings", None).unwrap();
+        let source = "MOV AL,55\nDIV BL";
+        for invalid in ["", "; comment\n\n", "JMP 1", "LOOP 2"] {
+            assert!(
+                session
+                    .crypt_control(8, CryptControl::Trace, invalid.into())
+                    .is_err()
+            );
+        }
+        assert!(
+            session
+                .crypt_control(9, CryptControl::Trace, source.into())
+                .is_err()
+        );
+        assert_eq!(session.editor.transform_start(), 0);
+        session
+            .crypt_control(8, CryptControl::Trace, source.into())
+            .unwrap();
+        let before = session.crypt_frame().unwrap().trace.unwrap();
+        assert_eq!(before.arrow, 1);
+        assert!(
+            session
+                .crypt_control(8, CryptControl::Trace, source.into())
+                .is_err()
+        );
+        assert_eq!(session.crypt_frame().unwrap().trace.unwrap(), before);
+        assert!(session.crypt_load(8, "bad header").is_err());
+        assert_eq!(session.crypt_frame().unwrap().trace.unwrap(), before);
+        session.crypt_clear(8, false).unwrap();
+        assert_eq!(session.editor.transform_start(), 1);
+        assert_eq!(session.editor.transform_registers(), [0; 16]);
+        session
+            .crypt_control(8, CryptControl::Trace, "MOV AL,2\nMOV AL,1".into())
+            .unwrap();
+        assert_eq!(session.editor.transform_registers()[0], 1);
+        session
+            .crypt_load(8, "[HiewCrypt 7.40]\r\n.Byte\r\n.Forward\r\nADD AL,1\r\n")
+            .unwrap();
+        assert_eq!(session.editor.transform_start(), 0);
+        assert_eq!(session.editor.transform_registers(), [0; 16]);
+        assert_eq!(session.crypt_frame().unwrap().trace.unwrap().lines, [0]);
+        assert_eq!(bytes(&mut session), [0xAA; 4]);
+        assert!(!session.dirty());
+    }
+
+    #[test]
+    fn crypt_preview_starts_at_the_arrow_and_cannot_be_stepped_during_preview() {
+        let mut session = session(&[0, 1, 2, 3], false);
+        mark(&mut session, 3);
+        session.crypt_open(3, "block", None).unwrap();
+        let source = "ADD BL,1\nMOV AL,BL\nLOOP 1";
+        session
+            .crypt_control(3, CryptControl::Next, source.into())
+            .unwrap();
+        session.crypt_run(3, draft(source), "0", "4").unwrap();
+        assert!(
+            session
+                .crypt_control(3, CryptControl::Trace, source.into())
+                .is_err()
+        );
+        run(&mut session, 3);
+        assert!(
+            session
+                .crypt_control(3, CryptControl::Previous, source.into())
+                .is_err()
+        );
+        assert_eq!(session.crypt_output(3).unwrap(), &[0, 1, 2, 3]);
+        session.crypt_cancel(false);
+        assert_eq!(session.editor.transform_start(), 1);
+        assert_eq!(session.editor.transform_registers(), [0; 16]);
+        session.crypt_clear(3, true).unwrap();
+        assert_eq!(session.editor.transform_start(), 0);
+        assert!(
+            session
+                .crypt_frame()
+                .unwrap()
+                .trace
+                .unwrap()
+                .lines
+                .is_empty()
+        );
     }
 
     #[test]

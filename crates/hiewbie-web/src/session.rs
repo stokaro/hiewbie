@@ -40,7 +40,7 @@ use crate::command_catalog::{Support, support};
 use crate::text::{LineFeed, TextEncoding, TextOptions};
 use annotations::{AnnotationFrame, AnnotationTransfer};
 use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
-use crypt::{CryptDraft, CryptFrame, CryptPanel};
+use crypt::{CryptControl, CryptDraft, CryptFrame, CryptPanel};
 use extensions::{
     ExtensionCommandFrame, ExtensionDataFrame, ExtensionEntryFrame, ExtensionResults,
     ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame, LoadedPlugin, ResidentExtension,
@@ -116,6 +116,11 @@ pub(crate) enum Request {
     CryptClear {
         ticket: u32,
         program: bool,
+    },
+    CryptControl {
+        ticket: u32,
+        command: CryptControl,
+        source: String,
     },
     CryptStep {
         ticket: u32,
@@ -2158,6 +2163,13 @@ impl<S: ByteSource> Session<S> {
                 return self.crypt_save_settings(ticket, draft);
             }
             Request::CryptClear { ticket, program } => return self.crypt_clear(ticket, program),
+            Request::CryptControl {
+                ticket,
+                command,
+                source,
+            } => {
+                return self.crypt_control(ticket, command, source);
+            }
             Request::CryptStep { ticket } => return self.crypt_step(ticket),
             Request::CryptApply { ticket } => return self.crypt_apply(ticket),
             Request::CryptCancel { close } => {

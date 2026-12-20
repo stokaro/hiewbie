@@ -17,7 +17,7 @@ tar = { version = "=0.4.47", default-features = false }
 tempfile.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [lints]
 workspace = true

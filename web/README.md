@@ -254,6 +254,10 @@ transactions available for Undo, Redo, download, or discard.
 in the current search direction for a byte that differs from the cursor byte.
 Use Backspace to return after a match. The previous pattern and its repeat
 position remain available. Ctrl+F7 opens Crypt settings in edit mode.
+In the [Crypt draft](../docs/crypt.md#browser-workflow), use **F11 Trace**
+to step the registers, and **+** or **−** to set the next instruction.
+The source field keeps its text input. The stepping buttons also work
+when the browser reserves a key.
 
 **Analyze → Find strings**, or Alt+F6, opens bounded Strings collection without copying the complete file into
 WebAssembly memory. Choose the inherited native Text profile or another

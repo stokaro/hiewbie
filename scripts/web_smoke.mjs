@@ -3919,6 +3919,46 @@ try {
     await key("*");
     await runNamed("crypt.block", "{}");
     await poll("CryBlk", async () => (await text("#dialog-title")) === "CryBlk");
+    const traceButton = ".crypt-stepping [aria-keyshortcuts=F11]";
+    const tracePosition = ".crypt-position";
+    const traceGutter = ".crypt-gutter > span";
+    const stepPosition = (expected) => poll("Crypt " + expected, async () =>
+        (await text(tracePosition)) === expected);
+    await stepPosition("No instructions");
+    assert(await evaluate(`document.querySelector("${traceButton}").disabled`));
+    const traceSource = "; start\nADD BL,1\n\nXOR AL,55 ; toggle\nLOOP 2";
+    await pasteActiveDialogText(traceSource);
+    await stepPosition("Start 1 of 3");
+    assert.equal(await evaluate(`document.querySelector("${traceGutter}").textContent`),
+        "\n  1→\n\n  2 \n  3 ");
+    // The source field owns text input. Trace becomes available in the list controls.
+    assert.equal(await key("+", false, false, true), true);
+    assert.equal(await key("-"), true);
+    await key("F11");
+    await evaluate(`document.querySelector("${traceButton}").focus()`);
+    await key("+", false, false, true);
+    await stepPosition("Start 2 of 3");
+    await key("-");
+    await stepPosition("Start 1 of 3");
+    await key("F11");
+    await stepPosition("Start 2 of 3");
+    const registerAt = (index) => evaluate(`document.querySelectorAll(".crypt-registers span")[${index}].textContent`);
+    assert.equal(await registerAt(1), "rbx=00000000`00000001");
+    await click(traceButton);
+    await stepPosition("Start 3 of 3");
+    assert.equal(await registerAt(0), "rax=00000000`00000055");
+    await key("F11");
+    await stepPosition("Start 2 of 3");
+    assert.equal(await evaluate(`document.querySelector("${traceGutter}").textContent`),
+        "\n  1 \n\n  2→\n  3 ");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(cryptFixture), cryptInput);
+    await clickFormButton("Clear program");
+    await stepPosition("No instructions");
+    assert.equal(await registerAt(0), "rax=00000000`00000000");
+    assert.equal(await registerAt(1), "rbx=00000000`00000000");
+    await evaluate('document.querySelector("#dialog-form textarea").focus()');
+    console.log("PASS: Crypt Trace stepped the registers and LOOP, moved the start past comments and blank lines, and kept the file unchanged.");
     const crySource = "\tXOR AL,55\nROL AL,1\nADD AL,10\nLOOP 1";
     const clipboardProgram = crySource.replaceAll("\n", "\r\n");
     assert.deepEqual(await pasteActiveDialogText(clipboardProgram),

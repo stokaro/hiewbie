@@ -2356,8 +2356,17 @@ try {
             Send-VtFixture 12 ($begin + '; note' + $end)
             Expect-Screen '; note'
             Send-Key Enter 13
-            Expect-Screen '3 ; note'
+            # Comment lines have no instruction number (CRY-01).
+            Expect-Screen (([string][char]0x2551) + '    ; note')
             Send-Key Escape 27
+            # F11 Trace runs XOR AL,55 on the registers only, and gray Minus
+            # returns the start line to the first instruction.
+            Send-Key F11
+            Expect-Screen ('  2' + [char]0x2192 + 'LOOP 1')
+            Expect-Screen 'rax=00000000`00000055'
+            Send-Key Subtract 45
+            Expect-Screen ('  1' + [char]0x2192 + 'XOR AL,55')
+            Assert-Unchanged
             Send-Key F2
             Expect-Screen '[ Word/Forward ]'
             Assert-Unchanged

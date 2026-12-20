@@ -1943,7 +1943,9 @@ the ordinary title without running the key's normal command. Backspace returns
 from a move made by Other. Ctrl+F7 runs Other in view mode. In edit mode it
 belongs to [CrySet](crypt.md). Alt+F3 opens CryBlk in Hex and Code view
 with a completed mark. In edit mode, F7 Crypt opens the Crypt window, or
-previews the program at the cursor once one is set.
+previews the program at the cursor once one is set. In the Crypt window F11
+Trace runs one instruction on the registers without touching the file, and
+Plus and Minus move the start line.
 
 In the browser, **Navigate → Find different byte** and the Commands palette
 provide Other when Ctrl+F7 is reserved. The browser reports the match or miss

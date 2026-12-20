@@ -161,6 +161,23 @@ fn a_truncated_mz_header_marks_missing_bytes() {
         ],
         "truncated or out-of-range structure at file offset 0x0",
     );
+    for (width, height, _, _) in SIZES {
+        let frame = screen_cells(&mut app, width, height);
+        for (label, available) in [
+            ("GoOvr", false),
+            ("Edit", false),
+            ("Image", false),
+            ("Entry", false),
+            ("NewExe", false),
+            ("GoHdr", true),
+        ] {
+            assert_eq!(
+                active(&frame, height, width, label),
+                available,
+                "{width}x{height} {label}"
+            );
+        }
+    }
     gray_keys(
         &mut app,
         &[
