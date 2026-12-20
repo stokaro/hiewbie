@@ -1247,6 +1247,32 @@ repeat rule as the terminal. The core retains the whole source range.
 Hex styles its first byte in the digits and character columns. Switching
 to Text can therefore show every matching glyph without another scan.
 
+The shared editor applies the direction and area of a dismissed Search
+prompt to the saved query. It reads a completed mark only when changing
+from File to Block. The browser worker sends those controls with each
+frame. While F7 is open the page shows the current choices in the title,
+including during nested Help. Options awaiting a worker reply apply only
+to the originating file session.
+
+Each page session keeps a pending pattern separate from the last completed
+one. A worker step that finds a match or exhausts the query sets a completion
+flag until the next frame, even when several steps run together. Only that
+frame commits the pending pattern for F7. Canceling a scan, invalid input,
+Other and reference scans cannot replace it.
+
+The browser sends a distinct boundary request for Ctrl+Home and Ctrl+End.
+Only a successful move restarts the saved search in its direction and scope.
+Text Ctrl+End fills the last page and retains the physical last byte as
+the cursor. A fresh query uses the top of that page going forward and
+logical EOF going backward. Navigation, editing or a new hit ends this
+special placement. F5 preserves repeat even at the same offset.
+
+The worker records the byte range of the last rendered Text page. When a
+match fits on that page it keeps the top row, except for a backward repeat
+or a backward search from Ctrl+End. Those hits and off-page hits are
+centered. The selected byte gives the title address. Up, Down and page
+movement start at the displayed first row until the next navigation.
+
 Browser Text decodes up to 64 KiB per page. For Unicode input the worker
 maps extended grapheme boundaries back to source units before wrapping.
 Malformed units, control characters and delimiters interrupt joins.

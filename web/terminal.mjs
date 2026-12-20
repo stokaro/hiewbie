@@ -118,9 +118,7 @@ function branchKey(event) {
 }
 
 function navigateBoundary(end) {
-    const id = end && frame?.editing && frame.mode === "Hex" && frame.insert_mode
-        ? "navigate.hex-eof" : "navigate.goto";
-    send("named", { id, arguments: id === "navigate.goto" ? { offset: end ? "0xffffffffffffffff" : "0" } : {} });
+    send("boundary", { end });
 }
 
 function hasSessionChanges(candidate = frame) {
@@ -181,7 +179,8 @@ function createSession(file = null, startupMode = "text") {
     const session = {
         id: nextSessionId++, file, frame: null, frameId: 0, ready: false, error: null,
         startupMode,
-        callbacks: new Map(), searchDraft: null, exporting: false, exportCanceled: false,
+        callbacks: new Map(), searchDraft: null, pendingSearchDraft: null, searchChange: null,
+        exporting: false, exportCanceled: false,
         pendingDownload: null, analysisRecordSelection: null, resourceStringSelection: null,
         disposeTimer: undefined,
         worker: new Worker("./worker.mjs", { type: "module" }),
@@ -1011,6 +1010,21 @@ function pixelKey(event, pixels) {
     }
 }
 
+function renderPosition() {
+    if (!frame) return;
+    const { mode, profile, cursor, editing, ascii_input: asciiInput } = frame;
+    const changed = hasSessionChanges(frame);
+    const access = editing ? "EDITMODE" : "--------";
+    const inputMode = editing ? asciiInput && mode === "Hex" ? "ASCII" : frame.insert_mode ? "INS" : "OVR" : "";
+    // Help can cover Search while the title still shows its F2 and F4 choices.
+    const prompt = dialogState?.search ?? panelStack.findLast(panel => panel.state?.search)?.state.search;
+    const { backward, block } = prompt
+        ? { backward: prompt.F2.checked, block: prompt.F4.checked }
+        : searchOptions();
+    const prefix = `${backward ? "↑" : "↓"}${block ? "B" : "F"}${editing ? "WO" : "RO"}`;
+    position.textContent = `${prefix} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+}
+
 function renderFrame(next, name, id, requestId) {
     contextMenu?.close();
     menuBar?.close();
@@ -1032,11 +1046,7 @@ function renderFrame(next, name, id, requestId) {
         paintPointerPreview();
     }
     filename.textContent = name;
-    const { mode, profile, cursor, editing, dirty, ascii_input: asciiInput } = frame;
-    const changed = hasSessionChanges(frame);
-    const access = editing ? "EDITMODE" : "--------";
-    const inputMode = editing ? asciiInput && mode === "Hex" ? "ASCII" : frame.insert_mode ? "INS" : "OVR" : "";
-    position.textContent = `↓ ${editing ? "FWO" : "FRO"} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+    renderPosition();
     // An accepted extension row can open the reference list in this frame, so
     // close the extension panel before the list opens.
     closeExtensionRequest(frame.extension_run);
@@ -1111,6 +1121,7 @@ function handleWorkerMessage(session, data) {
         break;
     case "opened":
         session.extensionDecisionsRestored = false;
+        session.searchDraft = session.pendingSearchDraft = session.searchChange = null;
         if (session === activeSession) {
             documentVersion++;
             cancelPointerGesture();
@@ -1121,6 +1132,12 @@ function handleWorkerMessage(session, data) {
     case "frame":
         session.frame = data.frame;
         session.frameId = data.frameId;
+        // A running scan can still be canceled. Keep the form and Repeat
+        // on the same completed query, including in an inactive session.
+        if (session.pendingSearchDraft && !data.frame.searching) {
+            if (data.frame.search_completed) session.searchDraft = session.pendingSearchDraft;
+            session.pendingSearchDraft = null;
+        }
         if (data.frame.saved_extension_decisions) storeExtensionDecisions(session, data.frame.saved_extension_decisions);
         if (data.frame.extension_data) storeExtensionData(session, data.frame.extension_data);
         if (!session.extensionDecisionsRestored) {
@@ -1435,7 +1452,9 @@ function dismissDialogFromBackdrop() {
     const keep = button("Keep editing", () => clearDialogDismissConfirmation());
     const discard = button("Discard draft", () => {
         clearDialogDismissConfirmation(false);
-        dismiss();
+        // Explicit discard includes Search preferences. Esc alone retains them.
+        if (owner?.search && owner === dialogState) closePanel();
+        else dismiss();
     });
     actions.append(keep, discard);
     confirmation.append(title, description, actions);
@@ -1567,7 +1586,9 @@ function closePanel(options = {}) {
     }
     popup.hidden = true;
     dialogBackdrop.hidden = true;
+    const closedSearch = dialogState?.search;
     dialogState = undefined;
+    if (closedSearch) renderPosition();
     dialogForm.onsubmit = null;
     modes = [];
     extensionMenu.inert = false;
@@ -1835,6 +1856,7 @@ function bindDataOnlyPaste(field, error, { validate = () => true, byteLimit = fi
 
 function inputPanel(title, label, initial, action, {
     options = [], validatePaste, normalizePaste, waitForResult = true, maxLength, pasteByteLimit,
+    cancel = closePanel,
 } = {}) {
     const entry = input(label, initial);
     if (maxLength !== undefined) entry.field.maxLength = maxLength;
@@ -1845,7 +1867,7 @@ function inputPanel(title, label, initial, action, {
         validate: validatePaste, byteLimit: pasteByteLimit, normalize: normalizePaste,
     });
     openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper), error,
-        button("Enter", null, "submit"), button("Esc", closePanel)]);
+        button("Enter", null, "submit"), button("Esc", cancel)]);
     entry.field.select();
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
@@ -2029,24 +2051,48 @@ async function copyAddress() {
     }
 }
 
+function searchOptions() {
+    return activeSession.searchChange ?? { backward: frame.search_backward, block: frame.search_block };
+}
+
+function changeSearchOptions(action, options) {
+    // F7 may arrive before the worker has answered Escape or Alt+F7.
+    const session = activeSession;
+    session.searchChange = options;
+    send(action, action === "search_dismiss" ? options : {}).then(() => {
+        if (session.searchChange !== options) return;
+        session.searchChange = null;
+        if (session === activeSession) renderPosition();
+    });
+}
+
 function search() {
     if (!frame || frame.searching || frame.editing) return;
-    const draft = activeSession.searchDraft ?? { input: "", hex: frame.mode !== "Text" };
+    const session = activeSession;
+    const version = documentVersion;
+    const draft = session.searchDraft ?? { input: "", hex: frame.mode !== "Text" };
+    const original = searchOptions();
     const hex = option("Hex bytes (? masks)", draft.hex);
     const instructions = option("Instructions (/ separated)", draft.instructions);
     const byByte = option("Instruction search by byte", draft.byByte);
-    const backward = option("Backward", draft.backward);
+    const backward = option("Backward", original.backward);
     const insensitive = option("Ignore ASCII case", draft.insensitive);
-    const block = option("Marked block only", draft.block);
+    const block = option("Marked block only", original.block);
+    const cancel = () => {
+        const options = { backward: backward.field.checked, block: block.field.checked };
+        if (session === activeSession && version === documentVersion
+            && (options.backward !== original.backward || options.block !== original.block)) {
+            changeSearchOptions("search_dismiss", options);
+        }
+        closePanel();
+    };
     inputPanel("Search", "Find", draft.input, (input) => {
         const nextDraft = {
             input,
             hex: hex.field.checked,
             instructions: instructions.field.checked,
             byByte: byByte.field.checked,
-            backward: backward.field.checked,
             insensitive: insensitive.field.checked,
-            block: block.field.checked,
         };
         let response;
         if (instructions.field.checked) {
@@ -2063,15 +2109,20 @@ function search() {
             });
         }
         return response.then((next) => {
-            if (next && !next.request_failed) activeSession.searchDraft = nextDraft;
+            if (next?.searching && !next.request_failed) session.pendingSearchDraft = nextDraft;
             return next;
         });
     }, {
         options: [hex, instructions, byByte, backward, insensitive, block],
+        cancel,
         validatePaste: (text) => instructions.field.checked
             ? isPrintableAscii(text)
             : !hex.field.checked || isHexSearchText(text),
     });
+    dialogState.search = { F2: backward.field, F4: block.field, Escape: dialogState.dismiss };
+    backward.field.addEventListener("change", renderPosition);
+    block.field.addEventListener("change", renderPosition);
+    renderPosition();
     dialogForm.querySelector(".dialog-actions").append(button("Repeat previous search", () => {
         closePanel();
         repeatSearch();
@@ -2535,7 +2586,9 @@ function renderIntegerReview(review) {
 }
 
 function reverseSearch() {
-    if (frame && !frame.editing && !frame.searching) send("search_reverse");
+    if (!frame || frame.editing || frame.searching) return;
+    const { backward, block } = searchOptions();
+    changeSearchOptions("search_reverse", { backward: !backward, block });
 }
 
 function findDifferentByte() {
@@ -6073,6 +6126,7 @@ function showHelp() {
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
+        "In Search, F2 switches direction and F4 switches between File and Block. Esc keeps both settings for repeat.",
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
         "Ctrl+F7 Other in view mode finds a different byte in the current direction. Navigate > Find different byte also opens this action.",
         "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
@@ -6879,6 +6933,9 @@ document.addEventListener("keydown", (event) => {
     if (!popup.hidden) {
         const navigate = dialogActionNavigation(event);
         if (navigate) action = navigate;
+        else if (layer === "normal" && dialogState?.search && ["F2", "F4", "Escape"].includes(key)) {
+            action = () => dialogState.search[key].click();
+        }
         else if (cryptPanel && dialogForm.contains(cryptPanel.source) && layer === "normal" && key === "Escape") action = () => cryptPanel.cancel.click();
         else if (cryptPanel && dialogForm.contains(cryptPanel.source) && cryptPanel.state === "draft"
             && !field && (layer === "normal" || layer === "shift" && key === "+") && (key === "+" || key === "-")) {

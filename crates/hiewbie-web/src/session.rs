@@ -168,6 +168,9 @@ pub(crate) enum Request {
     Goto {
         input: String,
     },
+    Boundary {
+        end: bool,
+    },
     Point {
         hit: PointerHit,
         anchor: Option<u64>,
@@ -330,6 +333,10 @@ pub(crate) enum Request {
     },
     SearchRepeat,
     SearchReverse,
+    SearchDismiss {
+        backward: bool,
+        block: bool,
+    },
     SearchDifferentByte,
     SearchStep,
     FileSetSearchStart {
@@ -1393,6 +1400,11 @@ pub(crate) struct Frame {
     ascii_input: bool,
     low_nibble: bool,
     searching: bool,
+    search_backward: bool,
+    search_block: bool,
+    /// Only a hit or a completed miss commits the pending F7 pattern.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    search_completed: bool,
     decoder_indexing: bool,
     replaying: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1490,6 +1502,14 @@ pub(crate) fn encode_screen_snapshot(input: &[u8]) -> Option<Vec<u8>> {
     encode_body(body.columns, body.rows.iter().map(|row| row.chars())).ok()
 }
 
+/// Text keeps a byte selected while the page can start on an earlier row.
+/// Ctrl+End also gives a fresh query separate forward and backward origins.
+#[derive(Clone, Copy)]
+struct TextPlacement {
+    cursor: FileOffset,
+    from_end: bool,
+}
+
 pub(crate) struct Session<S: ByteSource> {
     editor: Editor<S>,
     top: u64,
@@ -1503,6 +1523,9 @@ pub(crate) struct Session<S: ByteSource> {
     text_character_target: Option<TextCharacterTarget>,
     text_patch: Option<TextPatch>,
     text_horizontal: usize,
+    text_placement: Option<TextPlacement>,
+    text_rendered: std::ops::Range<u64>,
+    center_text_hit: bool,
     text_index: Option<TextIndex>,
     text_index_ticket: u32,
     status: String,
@@ -1529,6 +1552,9 @@ pub(crate) struct Session<S: ByteSource> {
     extension_link: Option<String>,
     /// Repeat found no query, so the page opens Search as HIEW 8.63 does.
     search_prompt: bool,
+    /// F4 can select Block even before the first query or completed mark.
+    search_block_draft: Option<bool>,
+    search_completed: bool,
     open_alerts: OpenAlerts,
     extension_ticket: u32,
     /// How much of a view the page shows, for the next run as well.
@@ -1583,6 +1609,9 @@ impl<S: ByteSource> Session<S> {
             text_character_target: None,
             text_patch: None,
             text_horizontal: 0,
+            text_placement: None,
+            text_rendered: 0..0,
+            center_text_hit: false,
             text_index: None,
             text_index_ticket: 0,
             status: String::new(),
@@ -1603,6 +1632,8 @@ impl<S: ByteSource> Session<S> {
             extension_action: None,
             extension_link: None,
             search_prompt: false,
+            search_block_draft: None,
+            search_completed: false,
             open_alerts: OpenAlerts::default(),
             extension_ticket: 0,
             extension_view: ViewSize::default(),
@@ -2016,12 +2047,27 @@ impl<S: ByteSource> Session<S> {
         }
         let may_need_text_context =
             matches!(request, Request::TextOptions { .. } | Request::SearchStep);
+        let navigating = matches!(
+            request,
+            Request::Goto { .. }
+                | Request::Move { .. }
+                | Request::Point { .. }
+                | Request::PointerSeek { .. }
+                | Request::PointerScroll { .. }
+        );
         if let Err(error) = self.apply(request) {
             if may_need_text_context {
                 self.handle_text_index_error(error);
             } else {
                 self.error(error);
             }
+        } else if let Some(placement) = self.text_placement
+            && (navigating
+                || self.editor.mode() != ViewMode::Text
+                || self.editor.is_editing()
+                || self.editor.cursor() != placement.cursor)
+        {
+            self.text_placement = None;
         }
     }
 
@@ -2387,6 +2433,34 @@ impl<S: ByteSource> Session<S> {
                 return self
                     .discard_extension_edit(ticket, extensions::decision_scope(session, save));
             }
+            Request::Boundary { end } => {
+                let offset = if end { self.editor.document().len() } else { 0 };
+                let text_top =
+                    if end && self.editor.mode() == ViewMode::Text && !self.editor.is_editing() {
+                        let options = self.active_text_options();
+                        Some(crate::text::move_rows(
+                            self.editor.document_mut(),
+                            offset,
+                            -1,
+                            self.rows,
+                            self.columns.saturating_sub(1),
+                            options,
+                        )?)
+                    } else {
+                        None
+                    };
+                // Goto clamps to the last byte in view and permits EOF in insert mode.
+                self.dispatch(Command::Goto(FileOffset::new(offset)))?;
+                self.editor.restart_search_at_boundary();
+                if let Some(top) = text_top {
+                    self.top = top;
+                    self.text_placement = Some(TextPlacement {
+                        cursor: self.editor.cursor(),
+                        from_end: true,
+                    });
+                }
+                return Ok(());
+            }
             Request::Goto { input } => {
                 self.capture_viewport();
                 if input.contains('$') {
@@ -2434,11 +2508,15 @@ impl<S: ByteSource> Session<S> {
                 }
                 if self.editor.mode() == ViewMode::Text {
                     let count = if page { self.rows } else { 1 };
-                    let cursor = self.editor.cursor().get();
+                    let origin = if (row || page) && self.text_placement.is_some() {
+                        self.top
+                    } else {
+                        self.editor.cursor().get()
+                    };
                     let options = self.active_text_options();
                     let next = crate::text::move_rows(
                         self.editor.document_mut(),
-                        cursor,
+                        origin,
                         direction as i8,
                         count,
                         self.columns.saturating_sub(1),
@@ -3521,7 +3599,11 @@ impl<S: ByteSource> Session<S> {
             Request::SearchRepeat => {
                 if !self.editor.is_editing() && !self.editor.is_searching() {
                     match self.editor.repeat_search() {
-                        SearchRepeat::Started => self.status = "Searching · Esc cancels".into(),
+                        SearchRepeat::Started => {
+                            self.center_text_hit =
+                                self.editor.search_direction() == SearchDirection::Backward;
+                            self.status = "Searching · Esc cancels".into();
+                        }
                         // HIEW 8.63 opens Search when there is no query to repeat.
                         SearchRepeat::NoQuery => self.search_prompt = true,
                         SearchRepeat::Exhausted => {
@@ -3532,6 +3614,7 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::SearchReverse => {
+                self.search_block_draft = None;
                 let direction = self.editor.reverse_search_direction();
                 self.status = format!(
                     "Search direction: {}",
@@ -3540,6 +3623,23 @@ impl<S: ByteSource> Session<S> {
                         SearchDirection::Backward => "Backward",
                     }
                 );
+                return Ok(());
+            }
+            Request::SearchDismiss { backward, block } => {
+                if self.editor.is_editing() || self.editor.is_searching() {
+                    return Err(hiewbie_core::Error::Unavailable(
+                        "Finish the current edit or search first",
+                    ));
+                }
+                let direction = if backward {
+                    SearchDirection::Backward
+                } else {
+                    SearchDirection::Forward
+                };
+                self.editor.dismiss_search_prompt(direction, block)?;
+                self.search_block_draft =
+                    (self.editor.search_uses_block() != block).then_some(block);
+                self.status = "Search dialog canceled".into();
                 return Ok(());
             }
             Request::SearchDifferentByte => {
@@ -3560,7 +3660,8 @@ impl<S: ByteSource> Session<S> {
             Request::SearchStep => {
                 let references = self.editor.is_searching_references();
                 let different_byte = self.editor.is_searching_different_byte();
-                self.status = match self.editor.step_search(MAX_READ_BYTES)? {
+                let progress = self.editor.step_search(MAX_READ_BYTES)?;
+                self.status = match progress {
                     Some(SearchProgress::Pending { next }) => {
                         if let Some(position) = self.editor.search_decoder_index_position() {
                             format!(
@@ -3586,7 +3687,7 @@ impl<S: ByteSource> Session<S> {
                         }
                     }
                     Some(SearchProgress::Found(hit)) => {
-                        self.position_search_hit(hit)?;
+                        self.position_search_hit(hit, !references && !different_byte)?;
                         if references && let Some(origin) = &mut self.strings_return {
                             origin.reference_order = self.editor.navigation_order();
                         }
@@ -3607,7 +3708,7 @@ impl<S: ByteSource> Session<S> {
                         }
                     }
                     Some(SearchProgress::NotFound) if different_byte => {
-                        self.position_search_hit(self.editor.cursor())?;
+                        self.position_search_hit(self.editor.cursor(), false)?;
                         "No different byte found".into()
                     }
                     Some(SearchProgress::NotFound) => "Target not found".into(),
@@ -3619,6 +3720,13 @@ impl<S: ByteSource> Session<S> {
                     }
                     None => return Ok(()),
                 };
+                // A worker turn can batch several steps before publishing.
+                self.search_completed = !references
+                    && !different_byte
+                    && matches!(
+                        progress,
+                        Some(SearchProgress::Found(_) | SearchProgress::NotFound)
+                    );
                 return Ok(());
             }
             Request::FileSetSearchStart {
@@ -4360,8 +4468,25 @@ impl<S: ByteSource> Session<S> {
                 .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
             request.scope = Some(range.offset..end);
         }
+        self.search_block_draft = None;
+        self.search_completed = false;
+        // The browser keeps the physical last byte selected on Ctrl+End.
+        // A fresh Text scan uses the visible page or EOF, independently of repeat.
+        let from_end = self
+            .text_placement
+            .is_some_and(|placement| placement.from_end);
+        self.center_text_hit = from_end && backward;
+        let origin = if from_end {
+            FileOffset::new(if backward {
+                self.editor.document().len()
+            } else {
+                self.top
+            })
+        } else {
+            self.editor.cursor()
+        };
         self.editor
-            .start_search(request.with_non_overlapping_forward_repeat());
+            .start_search_at(request.with_non_overlapping_forward_repeat(), origin);
         Ok(())
     }
 
@@ -5334,24 +5459,35 @@ impl<S: ByteSource> Session<S> {
         Ok((target, self.editor.document().revision()?))
     }
 
-    fn position_search_hit(&mut self, hit: FileOffset) -> Result<(), hiewbie_core::Error> {
+    fn position_search_hit(
+        &mut self,
+        hit: FileOffset,
+        pattern: bool,
+    ) -> Result<(), hiewbie_core::Error> {
+        self.text_placement = None;
         match self.editor.mode() {
             ViewMode::Text => {
-                let columns = self.columns.saturating_sub(1);
-                let row = crate::text::align_row(
-                    self.editor.document_mut(),
-                    hit.get(),
-                    columns,
-                    self.text_options,
-                )?;
-                self.top = crate::text::move_rows(
-                    self.editor.document_mut(),
-                    row,
-                    -1,
-                    self.rows / 2,
-                    columns,
-                    self.text_options,
-                )?;
+                self.top = if pattern
+                    && !self.center_text_hit
+                    && self.text_rendered.contains(&hit.get())
+                {
+                    self.text_rendered.start
+                } else {
+                    crate::text::move_rows(
+                        self.editor.document_mut(),
+                        hit.get(),
+                        -1,
+                        self.rows / 2,
+                        self.columns.saturating_sub(1),
+                        self.text_options,
+                    )?
+                };
+                if pattern {
+                    self.text_placement = Some(TextPlacement {
+                        cursor: hit,
+                        from_end: false,
+                    });
+                }
             }
             ViewMode::Hex => {
                 let width = self.bytes_per_row() as u64;
@@ -5510,6 +5646,7 @@ impl<S: ByteSource> Session<S> {
         }
         self.low_nibble = false;
         match command {
+            Command::Goto(_) => self.text_placement = None,
             Command::FollowReferenceHit(index) => {
                 self.reference_visible = false;
                 self.reference_return = Some(origin);
@@ -5677,6 +5814,11 @@ impl<S: ByteSource> Session<S> {
             ascii_input: self.ascii_input,
             low_nibble: self.low_nibble,
             searching: self.editor.is_searching() && self.replay.is_none(),
+            search_backward: self.editor.search_direction() == SearchDirection::Backward,
+            search_block: self
+                .search_block_draft
+                .unwrap_or_else(|| self.editor.search_uses_block()),
+            search_completed: std::mem::take(&mut self.search_completed),
             decoder_indexing: self.editor.search_decoder_index_position().is_some()
                 || strings
                     .as_ref()
@@ -5910,6 +6052,7 @@ impl<S: ByteSource> Session<S> {
             )?;
         }
         self.top = top;
+        self.text_rendered = top..rendered.end;
         Ok(rendered
             .rows
             .into_iter()
@@ -6201,6 +6344,8 @@ mod ne_fixture;
 
 #[cfg(test)]
 mod tests {
+    mod search;
+
     use super::*;
     use hiewbie_core::formats::VirtualAddress;
     use hiewbie_core::instructions::DecodeMode;

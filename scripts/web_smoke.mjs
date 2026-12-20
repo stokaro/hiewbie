@@ -2196,6 +2196,17 @@ try {
     assert((await text("#viewport")).includes("å"));
     await configureText({ encoding: "cp866" });
     assert((await text("#viewport")).includes("Ж"));
+    // Applying a profile starts the page at the selected row. An F7 hit
+    // already there keeps the page. A hit from the first page centers it.
+    const cp866Top = await text("#viewport .row");
+    assert(cp866Top.includes("TARGET-30"));
+    await clickLabel("F7 Search");
+    await submit("Ж");
+    await waitStatus(`Match at ${firstCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
+    assert.equal(await text("#viewport .search"), "Ж");
+    assert.equal(await text("#viewport .row"), cp866Top);
+    await goto("0");
+    assert(!(await text("#viewport")).includes("TARGET-30"));
     await clickLabel("F7 Search");
     await submit("Ж");
     await waitStatus(`Match at ${firstCp866Hit.toString(16).toUpperCase().padStart(16, "0")}`);
@@ -3737,6 +3748,267 @@ try {
     await checkHexHits("h09-hex.bin", "!AQA--AAAB--AZA", "41 ?? 41", [1, 6, 12]);
     await checkHexHits("h07-repeat.bin", "AAAABAAACCCAAA", "41 41", [0, 2, 5, 11], [6, 5]);
     console.log("PASS: H07 and H09 selected one Hex byte, retained the full Text hit and repeated in both directions.");
+
+    const searchForm = () => evaluate(`(() => {
+        const inputs = [...document.querySelectorAll("#dialog-form label")];
+        const checked = (name) => inputs.find(label => label.textContent.trim() === name)
+            .querySelector("input").checked;
+        return [document.querySelector("#dialog-form input").value, checked("Backward"), checked("Marked block only")];
+    })()`);
+    const searchOption = (name) => evaluate(`[...document.querySelectorAll("#dialog-form label")]
+        .find(label => label.textContent.trim() === ${JSON.stringify(name)}).querySelector("input").click()`);
+    const changeSearchInput = (value) => evaluate(`document.querySelector("#dialog-form input").value = ${JSON.stringify(value)}`);
+    // The pair search above reversed with Alt+F7 and last matched at 5.
+    assert.match(await text("#position"), /^↑FRO /);
+    await clickLabel("F7 Search");
+    assert.deepEqual(await searchForm(), ["41 41", true, false]);
+    await changeSearchInput("FF");
+    await key("F2");
+    assert.match(await text("#position"), /^↓FRO /);
+    await key("F4");
+    assert.match(await text("#position"), /^↓BRO /);
+    assert.deepEqual(await searchForm(), ["FF", false, true]);
+    await key("F1");
+    assert.equal(await text("#dialog-title"), "Help");
+    await key("Escape");
+    assert.deepEqual(await searchForm(), ["FF", false, true]);
+    await key("Escape");
+    await waitPosition("0000000000000005");
+    assert.match(await text("#position"), /^↓BRO /);
+    await clickLabel("F7 Search");
+    assert.deepEqual(await searchForm(), ["41 41", false, true]);
+    await submit("FF");
+    await poll("unmarked block refused", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("Mark a block"));
+    await key("F4");
+    await key("Escape");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 000000000000000B");
+    await waitPosition("000000000000000B");
+    assert.match(await text("#position"), /^↓FRO /);
+
+    // FK-54. File → Block and Block → File must resume the same accepted query.
+    for (const [view, marked] of [["Hex", false], ["Text", true]]) {
+        const bytes = Buffer.from("Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n");
+        const file = join(directory, "h08-cancel-" + view + ".bin");
+        await writeFile(file, bytes);
+        await selectFile("#file", file);
+        await mode("Hex");
+        await goto("2");
+        await key("*");
+        await goto("5");
+        await key("*");
+        await mode(view);
+        await goto("0");
+        const pattern = view === "Hex" ? "6E 65 20 30" : "ne 0";
+        await clickLabel("F7 Search");
+        assert.deepEqual(await searchForm(), ["", false, false]);
+        if (marked) await searchOption("Marked block only");
+        await submit(pattern);
+        await waitStatus("Match at 0000000000000002");
+        await waitPosition("0000000000000002");
+        const viewport = await text("#viewport");
+        await clickLabel("F7 Search");
+        await changeSearchInput("FF");
+        await searchOption("Marked block only");
+        assert.match(await text("#position"), marked ? /^↓FRO / : /^↓BRO /);
+        await clickFormButton("Esc");
+        await clickLabel("F7 Search");
+        assert.deepEqual(await searchForm(), [pattern, false, !marked]);
+        assert.equal(await text("#viewport"), viewport);
+        await key("Escape");
+        await key("F7", false, false, true);
+        if (!marked) {
+            await waitStatus("Target not found");
+            await waitPosition("0000000000000002");
+            await clickLabel("F7 Search");
+            await key("F4");
+            await key("Escape");
+            await key("F7", false, false, true);
+        }
+        await waitStatus("Match at 0000000000000014");
+        await waitPosition("0000000000000014");
+        await clickLabel("F7 Search");
+        await searchOption("Backward");
+        assert.match(await text("#position"), /^↑FRO /);
+        await key("Escape");
+        await key("F7", false, false, true);
+        await waitStatus("Match at 0000000000000002");
+        await waitPosition("0000000000000002");
+        assert(!/EDITMODE|\*/.test(await text("#position")));
+        assert.match(await text("#position"), /^↑FRO /);
+        assert.deepEqual(await readFile(file), bytes);
+    }
+    // An explicit backdrop discard drops every field, including F2 and F4.
+    await clickLabel("F7 Search");
+    await key("F2");
+    await key("F4");
+    await changeSearchInput("discard me");
+    await click("#dialog-backdrop");
+    await poll("discard Search draft", confirmationVisible);
+    await evaluate('[...document.querySelectorAll(".dialog-dismiss-confirmation button")].find(b => b.textContent === "Discard draft").click()');
+    assert.match(await text("#position"), /^↑FRO /);
+    await clickLabel("F7 Search");
+    assert.deepEqual(await searchForm(), ["ne 0", true, false]);
+    await key("Escape");
+
+    // A new file has no history. Esc still keeps its controls for the next F7.
+    const emptySearchFile = join(directory, "h07-no-query.bin");
+    await writeFile(emptySearchFile, "abc");
+    await setFileInput("#file", [emptySearchFile]);
+    await poll("fresh Search session", async () => (await text("#filename")) === "h07-no-query.bin"
+        && (await text("#position")).startsWith("↓FRO "));
+    const repeatWithoutQuery = async () => {
+        await key("F7", false, false, true);
+        await poll("Shift+F7 opens Search", () => evaluate('!document.querySelector("#popup").hidden && document.querySelector("#dialog-title").textContent === "Search"'));
+    };
+    await repeatWithoutQuery();
+    assert.deepEqual(await searchForm(), ["", false, false]);
+    await key("F2");
+    await key("F4");
+    await key("Escape");
+    await repeatWithoutQuery();
+    assert.deepEqual(await searchForm(), ["", true, true]);
+    await key("Escape");
+    assert.match(await text("#position"), /^↑BRO /);
+    await key("F11", true);
+    await poll("original Search session", async () => (await text("#filename")) === "h08-cancel-Text.bin");
+    await clickLabel("F7 Search");
+    assert.deepEqual(await searchForm(), ["ne 0", true, false]);
+    await key("Escape");
+    await key("F12", true);
+    await poll("retained Search session", async () => (await text("#filename")) === "h07-no-query.bin");
+    assert.match(await text("#position"), /^↑BRO /);
+    await key("F10", false, true);
+    await poll("closed extra session", async () => (await text("#filename")) === "h08-cancel-Text.bin");
+    assert.equal(await readFile(emptySearchFile, "utf8"), "abc");
+    console.log("PASS: H07 and H08 retained the accepted pattern and applied direction and area after Escape.");
+
+    // H07. F5 leaves continuation alone. Ctrl+Home and Ctrl+End restart
+    // repeat in the saved direction, wherever the physical cursor lands.
+    for (const [view, source] of [
+        ["Hex", "A--A--A--A---ABABA"], ["Text", "A0\r\nxA1\r\nxyA\r\nA3\r\nAA4\r\nend\r\n"],
+    ]) {
+        const file = join(directory, "h07-origin-" + view + ".bin");
+        await writeFile(file, source);
+        await selectFile("#file", file);
+        await mode(view);
+        const offset = (value) => value.toString(16).toUpperCase().padStart(16, "0");
+        const matchAt = async (target) => {
+            await waitStatus("Match at " + offset(target));
+            await waitPosition(offset(target));
+        };
+        const fresh = async (target, reverse = false) => {
+            await clickLabel("F7 Search");
+            if (reverse) await key("F2");
+            await submit(view === "Hex" ? "41" : "A");
+            await matchAt(target);
+        };
+        const repeat = async (target) => {
+            await key("F7", false, false, true);
+            await matchAt(target);
+        };
+        const boundary = async (control) => {
+            await key(control, true);
+            await waitPosition(offset(control === "Home" ? 0 : source.length - 1));
+        };
+        await fresh(0);
+        await repeat(view === "Hex" ? 3 : 5);
+        if (view === "Hex") {
+            await repeat(6);
+            await repeat(9);
+            await goto("2");
+            await repeat(13);
+        }
+        for (const control of ["Home", "End"]) {
+            await boundary(control);
+            await repeat(0);
+            await repeat(view === "Hex" ? 3 : 5);
+        }
+        if (view === "Text") {
+            await boundary("End");
+            await fresh(0);
+        }
+        const last = view === "Hex" ? 0x11 : 0x13;
+        await boundary("End");
+        await fresh(last, true);
+        await goto("0");
+        await repeat(view === "Hex" ? 0x0F : 0x12);
+        for (const control of ["Home", "End"]) {
+            await boundary(control);
+            await repeat(last);
+            await repeat(view === "Hex" ? 0x0F : 0x12);
+        }
+        assert.match(await text("#position"), /^↑FRO /);
+        assert(!/EDITMODE|\*/.test(await text("#position")));
+        assert.equal(await readFile(file, "utf8"), source);
+    }
+    {
+        const file = join(directory, "h07-last-page.bin");
+        const source = Array.from({ length: 200 }, (_, index) => "A" + String(index).padStart(3, "0") + "\r\n").join("");
+        await writeFile(file, source);
+        await selectFile("#file", file);
+        await mode("Text");
+        await key("End", true);
+        await waitPosition("00000000000004AF");
+        const visible = await evaluate('[...document.querySelectorAll("#viewport .row")].map(row => row.textContent.trim())');
+        assert(visible.length > 1 && visible.length < 200);
+        const first = 200 - visible.length;
+        assert.equal(visible[0], "↑A" + String(first).padStart(3, "0"));
+        assert.equal(visible.at(-1), "↓A199");
+        await clickLabel("F7 Search");
+        await submit("A");
+        const hit = (first * 6).toString(16).toUpperCase().padStart(16, "0");
+        await waitStatus("Match at " + hit);
+        await waitPosition(hit);
+        assert.equal(await readFile(file, "utf8"), source);
+    }
+    console.log("PASS: H07 restarted repeat at both boundaries and kept fresh Text origins separate from F5.");
+
+    // Paired H07 Text scroll input. Chrome and the reference can have
+    // different page heights. Read the actual body height before centering.
+    {
+        const file = join(directory, "h07-text-scroll.bin");
+        const lines = Array.from({ length: 70 }, (_, i) =>
+            "line " + String(i).padStart(2, "0") + " " + ([6, 35, 65].includes(i) ? "xyzNEEDLEtail" : "plain text") + "\r\n");
+        const source = lines.join("");
+        await writeFile(file, source);
+        await selectFile("#file", file);
+        await mode("Text");
+        const rows = await evaluate('document.querySelectorAll("#viewport .row").length');
+        assert(rows >= 14 && rows <= 34, "the middle hit must be off the first page");
+        const half = Math.floor(rows / 2);
+        const first = (line) => lines.slice(0, line).join("").length;
+        const check = async (position, top) => {
+            await waitPosition(position.toString(16).toUpperCase().padStart(16, "0"));
+            assert.equal((await text("#viewport .row")).trim(), "↑" + lines[top].trim());
+        };
+        await clickLabel("F7 Search");
+        await submit("NEEDLE");
+        await check(0x83, 0);
+        await key("ArrowDown");
+        await check(first(1), 1);
+        await key("F7", false, false, true);
+        await check(0x2CA, 35 - half);
+        await key("ArrowUp");
+        await check(first(34 - half), 34 - half);
+        await key("F7", false, false, true);
+        await check(0x525, 65 - half);
+        await key("End", true);
+        await check(source.length - 1, lines.length - rows);
+        await clickLabel("F7 Search");
+        await key("F2");
+        await submit("NEEDLE");
+        await check(0x525, 65 - half);
+        await key("PageUp");
+        await check(first(65 - half - rows), 65 - half - rows);
+        await key("F7", false, false, true);
+        await check(0x2CA, 35 - half);
+        assert.equal(await readFile(file, "utf8"), source);
+        assert.match(await text("#position"), /^↑FRO /);
+        assert(!/EDITMODE|\*/.test(await text("#position")));
+    }
+    console.log("PASS: H07 scrolled from the first displayed Text row without changing repeat.");
 
     // UX-OPS-04 uses the same scripts, byte strings and offsets as native and headless replay.
     const shared = join(directory, "shared-p0");
@@ -6869,6 +7141,7 @@ try {
     await waitStatus("Search canceled");
     assert((await text("#position")).includes("0000000000000025"));
     await clickLabel("F7 Search");
+    assert.deepEqual(await searchForm(), ["jmp 80 / ret", false, false]);
     await evaluate(`[...document.querySelectorAll("#dialog-form button")]
         .find((button) => button.textContent === "Repeat previous search").click()`);
     await waitStatus("Match at 0000000000000039");

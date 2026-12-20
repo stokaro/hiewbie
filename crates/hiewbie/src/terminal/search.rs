@@ -1333,27 +1333,18 @@ impl<S: ByteSource> Ui<S> {
                 direction: dialog.direction,
                 block_area: dialog.block_area,
             };
-            // HIEW 8.63 also repeats in the canceled direction (FK-42, which
-            // supersedes the repeat part of H07-01).
-            if draft.direction != self.editor.search_direction() {
-                self.editor.reverse_search_direction();
-            }
-            let accepted = SearchDraft {
-                direction: self.editor.search_direction(),
-                block_area: self.editor.search_uses_block(),
-            };
-            self.search_draft = (draft != accepted).then_some(draft);
+            // History still has the original area, even when the repeat
+            // can use the new block immediately.
+            self.search_draft =
+                (draft.block_area != self.editor.search_uses_block()).then_some(draft);
             self.hint(if dialog.replacement.is_some() {
                 "Replace canceled"
             } else {
                 "Search dialog canceled"
             });
-            // The repeat also searches the canceled area (#920). The draft
-            // stays, so the next Search opens with that area as well.
-            let scope = block.filter(|_| draft.block_area).map(|block| block.range);
-            if draft.block_area != accepted.block_area
-                && draft.block_area == scope.is_some()
-                && let Err(error) = self.editor.set_search_scope(scope)
+            if let Err(error) = self
+                .editor
+                .dismiss_search_prompt(draft.direction, draft.block_area)
             {
                 self.notice(error.to_string());
             }
