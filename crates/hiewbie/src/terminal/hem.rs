@@ -3604,7 +3604,11 @@ mod tests {
             .filter(|entry| entry.owner.is_some())
             .map(|entry| {
                 let anchor = entry.anchor;
-                (anchor.offset, anchor.length, entry.value.clone())
+                (
+                    anchor.offset.expect("file-backed fixture"),
+                    anchor.length,
+                    entry.value.clone(),
+                )
             })
             .collect();
         assert_eq!(

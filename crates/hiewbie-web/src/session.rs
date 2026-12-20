@@ -7495,7 +7495,12 @@ mod tests {
             .annotations()
             .entries()
             .iter()
-            .map(|entry| (entry.anchor.offset, entry.owner.as_deref()))
+            .map(|entry| {
+                (
+                    entry.anchor.offset.expect("file-backed fixture"),
+                    entry.owner.as_deref(),
+                )
+            })
             .collect();
         assert_eq!(
             owners,

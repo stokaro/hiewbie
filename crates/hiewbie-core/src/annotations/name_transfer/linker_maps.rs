@@ -324,7 +324,7 @@ Address  Size     Align Out     In      Symbol
                         (
                             anchor.domain,
                             anchor.address,
-                            anchor.offset,
+                            anchor.offset.expect("file-backed fixture"),
                             value.text().unwrap(),
                         )
                     })
@@ -443,7 +443,7 @@ Address  Size     Align Out     In      Symbol
         assert_eq!(
             preview
                 .rows()
-                .map(|(anchor, value)| (anchor.offset, value.text()))
+                .map(|(anchor, value)| (anchor.offset.expect("file-backed fixture"), value.text()))
                 .next(),
             Some((0x200, Some("entry")))
         );

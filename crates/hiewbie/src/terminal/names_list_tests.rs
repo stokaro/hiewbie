@@ -390,7 +390,12 @@ fn names_f6_shifts_the_names_from_the_selected_one_and_reports_the_count() {
         .annotations()
         .entries()
         .iter()
-        .map(|entry| (entry.anchor.offset, entry.anchor.length))
+        .map(|entry| {
+            (
+                entry.anchor.offset.expect("file-backed fixture"),
+                entry.anchor.length,
+            )
+        })
         .collect();
     assert_eq!(
         anchors,
@@ -428,8 +433,8 @@ fn names_f6_shifts_the_names_from_the_selected_one_and_reports_the_count() {
     type_text(&mut app, "-10t");
     key(&mut app, KeyCode::Enter);
     assert!(screen(&mut app, 80, 25).contains("2 names has been shifted"));
-    assert_eq!(app.editor.annotations().entries()[3].anchor.offset, 6);
-    assert_eq!(app.editor.annotations().entries()[0].anchor.offset, 0);
+    assert_eq!(app.editor.annotations().entries()[3].anchor.offset, Some(6));
+    assert_eq!(app.editor.annotations().entries()[0].anchor.offset, Some(0));
     assert_unchanged(&mut app, &source);
 }
 
@@ -490,6 +495,54 @@ fn names_f8_asks_to_save_changed_names_and_clears_them_on_every_answer() {
 }
 
 #[test]
+fn virtual_only_names_mark_the_list_and_decode_and_never_navigate_to_a_file_byte() {
+    let mut source = pe_fixture();
+    source[0x190..0x194].copy_from_slice(&0x300u32.to_le_bytes());
+    // At VA 140001000, MOV EAX, [RIP + 1FAh] reads the first zero-fill byte.
+    source[0x200..0x206].copy_from_slice(&[0x8b, 0x05, 0xfa, 0x01, 0, 0]);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut app = ui(&source);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        put(&mut app, 0x200, TextAnnotation::Name, "buffer");
+        key(&mut app, KeyCode::F(12));
+        key(&mut app, KeyCode::F(6));
+        type_text(&mut app, "200");
+        key(&mut app, KeyCode::Enter);
+        key(&mut app, KeyCode::Esc);
+        let names = screen(&mut app, width, height);
+        assert!(
+            names.contains(".00000001`40001200  [virtual] buffer"),
+            "{names}"
+        );
+        let annotations = app.editor.annotations().clone();
+        let cursor = app.editor.cursor();
+        key(&mut app, KeyCode::Enter);
+        let error = screen(&mut app, width, height);
+        assert!(
+            error.contains("Virtual-only name has no file offset"),
+            "{error}"
+        );
+        assert_eq!(app.editor.cursor(), cursor);
+        assert_eq!(app.editor.annotations(), &annotations);
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Esc);
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.top = 0x200;
+        let code = screen(&mut app, width, height);
+        assert!(
+            code.lines()
+                .any(|line| line.contains("mov") && line.contains("[virtual] buffer")),
+            "{code}"
+        );
+        app.symbolic_operands = false;
+        assert!(!screen(&mut app, width, height).contains("buffer"));
+        assert_eq!(app.editor.cursor(), cursor);
+        assert_eq!(app.editor.annotations(), &annotations);
+        assert_unchanged(&mut app, &source);
+    }
+}
+
+#[test]
 fn names_of_an_image_show_local_addresses_and_sort_and_shift_them() {
     let source = pe_fixture();
     let mut app = ui(&source);
@@ -528,8 +581,14 @@ fn names_of_an_image_show_local_addresses_and_sort_and_shift_them() {
             ".00000001`4000100C  after",
         ]
     );
-    assert_eq!(app.editor.annotations().entries()[1].anchor.offset, 0x200);
-    assert_eq!(app.editor.annotations().entries()[2].anchor.offset, 0x209);
+    assert_eq!(
+        app.editor.annotations().entries()[1].anchor.offset,
+        Some(0x200)
+    );
+    assert_eq!(
+        app.editor.annotations().entries()[2].anchor.offset,
+        Some(0x209)
+    );
     assert_unchanged(&mut app, &source);
 }
 

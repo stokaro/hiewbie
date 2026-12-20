@@ -322,7 +322,7 @@ mod tests {
             assert_eq!(
                 preview
                     .rows()
-                    .map(|(anchor, _)| anchor.offset)
+                    .map(|(anchor, _)| anchor.offset.expect("file-backed fixture"))
                     .collect::<Vec<_>>(),
                 offsets
             );

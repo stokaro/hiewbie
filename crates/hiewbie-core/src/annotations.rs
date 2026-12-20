@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
-use crate::formats::{Executable, FileRange, SliceOffset, VirtualAddress};
+use crate::formats::{AddressError, Executable, FileRange, SliceOffset, VirtualAddress};
 use crate::{ByteSource, Document, Error, FileOffset};
 
 pub mod name_transfer;
@@ -176,7 +176,10 @@ impl AnnotationValue {
 pub struct AnnotationAnchor {
     pub domain: AnnotationDomain,
     pub address: u64,
-    pub offset: u64,
+    /// Only virtual names and comments in a unique zero-fill range lack
+    /// file bytes. A sidecar must spell this out with an explicit null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub offset: Option<u64>,
     pub length: u64,
     pub slice: Option<usize>,
     #[serde(default)]
@@ -205,7 +208,7 @@ impl AnnotationAnchor {
         let anchor = Self {
             domain,
             address: address.ok_or(Error::Unavailable("No unique address in this domain"))?,
-            offset,
+            offset: Some(offset),
             length: range.len,
             slice: image.and_then(|image| image.selected_slice),
             stale: false,
@@ -218,20 +221,51 @@ impl AnnotationAnchor {
         Ok(anchor)
     }
 
-    fn end(&self) -> Option<u64> {
-        self.offset.checked_add(self.length)
+    /// A local address can point to one byte or one declared zero-fill
+    /// location. Gaps, ambiguous aliases and arithmetic errors stay errors.
+    pub(crate) fn at_virtual(
+        address: VirtualAddress,
+        image: &Executable,
+    ) -> Result<Self, AddressError> {
+        let offset = match image.unique_va_to_file(address) {
+            Ok(offset) => Some(offset.get()),
+            Err(AddressError::ZeroFill) => None,
+            Err(error) => return Err(error),
+        };
+        Ok(Self {
+            domain: AnnotationDomain::Virtual,
+            address: address.get(),
+            offset,
+            length: 1,
+            slice: image.selected_slice,
+            stale: false,
+        })
+    }
+
+    /// Recheck the selected member and the current mappings before using
+    /// a virtual-only name. A changed mapping needs explicit reattachment.
+    pub fn virtual_only(&self, image: Option<&Executable>) -> Option<VirtualAddress> {
+        if self.stale || self.offset.is_some() || self.domain != AnnotationDomain::Virtual {
+            return None;
+        }
+        let image = image.filter(|image| image.selected_slice == self.slice)?;
+        let address = VirtualAddress::new(self.address);
+        (self.length == 1 && image.va_to_file(address) == Err(AddressError::ZeroFill))
+            .then_some(address)
     }
 
     pub fn resolve(&self, len: u64, image: Option<&Executable>) -> Option<FileRange> {
-        (!self.stale && self.end()? <= len && self.matches_domain(image)).then_some(FileRange {
-            offset: FileOffset::new(self.offset),
-            len: self.length,
-        })
+        let offset = self.offset?;
+        (!self.stale && offset.checked_add(self.length)? <= len && self.matches_domain(image))
+            .then_some(FileRange {
+                offset: FileOffset::new(offset),
+                len: self.length,
+            })
     }
 
     fn matches_domain(&self, image: Option<&Executable>) -> bool {
         if self.domain == AnnotationDomain::File {
-            return self.offset == self.address && self.slice.is_none();
+            return self.offset == Some(self.address) && self.slice.is_none();
         }
         let Some(image) = image.filter(|image| image.selected_slice == self.slice) else {
             return false;
@@ -248,7 +282,7 @@ impl AnnotationAnchor {
             .map(FileOffset::get)
         };
         // Mapped annotations are single-byte points. Color ranges are physical.
-        self.length == 1 && resolve(self.address) == Some(self.offset)
+        self.length == 1 && self.offset.is_some() && resolve(self.address) == self.offset
     }
 }
 
@@ -424,7 +458,10 @@ impl Annotations {
                 let anchor = entry.anchor;
                 entry.id != 0
                     && anchor.length != 0
-                    && anchor.end().is_some()
+                    && match anchor.offset {
+                        Some(offset) => offset.checked_add(anchor.length).is_some(),
+                        None => anchor.domain == AnnotationDomain::Virtual && anchor.length == 1,
+                    }
                     && match (&entry.value, anchor.domain) {
                         (AnnotationValue::Color(_), AnnotationDomain::File) => true,
                         (AnnotationValue::Color(_), _) => false,
@@ -432,7 +469,7 @@ impl Annotations {
                     }
                     && match anchor.domain {
                         AnnotationDomain::File => {
-                            anchor.offset == anchor.address && anchor.slice.is_none()
+                            anchor.offset == Some(anchor.address) && anchor.slice.is_none()
                         }
                         AnnotationDomain::Slice => anchor.slice.is_some(),
                         AnnotationDomain::Virtual => true,
@@ -580,7 +617,7 @@ impl Annotations {
         let mut taken: BTreeSet<(u64, bool)> = kept
             .iter()
             .filter(|entry| !entry.anchor.stale && entry.value.text().is_some())
-            .map(|entry| (entry.anchor.offset, is_name(&entry.value)))
+            .filter_map(|entry| Some((entry.anchor.offset?, is_name(&entry.value))))
             .collect();
         let (first, mut skipped) = (kept.len(), 0);
         let mut colors = kept
@@ -702,11 +739,14 @@ impl Annotations {
             if anchor.stale {
                 continue;
             }
-            let Some(offset) = map.rebase(anchor.offset..anchor.offset + anchor.length) else {
+            // Virtual-only points have no physical provenance to rebase.
+            // Their next use validates them against the new image.
+            let Some(old) = anchor.offset else { continue };
+            let Some(offset) = map.rebase(old..old + anchor.length) else {
                 anchor.stale = true;
                 continue;
             };
-            anchor.offset = offset;
+            anchor.offset = Some(offset);
             if anchor.domain == AnnotationDomain::File {
                 anchor.address = offset;
             }
@@ -775,7 +815,7 @@ mod tests {
             anchor: AnnotationAnchor {
                 domain: AnnotationDomain::File,
                 address: id - 1,
-                offset: id - 1,
+                offset: Some(id - 1),
                 length: 1,
                 slice: None,
                 stale: false,
@@ -839,7 +879,11 @@ mod tests {
                 .iter()
                 .map(|entry| {
                     let text = entry.value.text().unwrap().to_owned();
-                    (entry.anchor.offset, text, entry.owner.clone())
+                    (
+                        entry.anchor.offset.expect("file-backed fixture"),
+                        text,
+                        entry.owner.clone(),
+                    )
                 })
                 .collect();
             texts.sort();
@@ -925,7 +969,7 @@ mod tests {
         let id = annotations
             .entries()
             .iter()
-            .find(|entry| entry.anchor.offset == 3)
+            .find(|entry| entry.anchor.offset == Some(3))
             .unwrap()
             .id;
         annotations
@@ -979,7 +1023,10 @@ mod tests {
             .entries()
             .iter()
             .filter_map(|entry| match &entry.value {
-                AnnotationValue::Name(text) => Some((entry.anchor.offset, text.as_str())),
+                AnnotationValue::Name(text) => Some((
+                    entry.anchor.offset.expect("file-backed fixture"),
+                    text.as_str(),
+                )),
                 _ => None,
             })
             .collect();
@@ -1024,7 +1071,7 @@ mod tests {
     fn color_marks_stay_found_when_other_entries_come_and_go() {
         let at = |offset: u64, length| AnnotationAnchor {
             address: offset,
-            offset,
+            offset: Some(offset),
             length,
             ..name(1, String::new()).anchor
         };
@@ -1032,7 +1079,7 @@ mod tests {
         let colors = |annotations: &Annotations| -> Vec<_> {
             let marks = annotations.colors();
             marks
-                .map(|(anchor, color)| (anchor.offset, color))
+                .map(|(anchor, color)| (anchor.offset.expect("file-backed fixture"), color))
                 .collect()
         };
         let mut annotations = Annotations::default();

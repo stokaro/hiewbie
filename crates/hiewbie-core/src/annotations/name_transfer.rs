@@ -229,13 +229,14 @@ impl ImportedNames {
         if delta == 0 {
             return Ok(());
         }
-        for record in &mut self.entries {
+        let mut shifted = Vec::with_capacity(self.entries.len());
+        for record in &self.entries {
             let moved = |number: u64| {
                 number
                     .checked_add_signed(delta)
                     .ok_or(failure(record.line, "The shifted address is out of range"))
             };
-            record.address = match record.address {
+            shifted.push(match record.address {
                 Address::File(number) => Address::File(moved(number)?),
                 Address::Virtual(number) => Address::Virtual(moved(number)?),
                 Address::Rva(_) | Address::Coff { .. } => {
@@ -244,7 +245,10 @@ impl ImportedNames {
                         "Linker map addresses cannot be shifted",
                     ));
                 }
-            };
+            });
+        }
+        for (record, address) in self.entries.iter_mut().zip(shifted) {
+            record.address = address;
         }
         Ok(())
     }
@@ -696,6 +700,7 @@ impl<S: ByteSource> Editor<S> {
         }
         self.refresh_analysis();
         let image = self.executable();
+        let hiew_names = imported.map_image.is_none();
         if let Some(requirement) = imported.map_image {
             requirement.validate(image)?;
         }
@@ -707,6 +712,7 @@ impl<S: ByteSource> Editor<S> {
                 resolve(
                     record.address,
                     record.section.as_ref(),
+                    hiew_names,
                     self.document().len(),
                     image,
                 )
@@ -723,6 +729,7 @@ impl<S: ByteSource> Editor<S> {
                 let anchor = resolve(
                     Address::Virtual(address),
                     None,
+                    false,
                     self.document().len(),
                     image,
                 )
@@ -829,12 +836,15 @@ impl<S: ByteSource> Editor<S> {
                 continue;
             };
             let fail = |reason| format!("Annotation {}: {reason}", entry.id);
-            let range = entry
-                .anchor
-                .resolve(self.document().len(), image)
-                .ok_or_else(|| fail("The anchor is stale or outside the selected image"))?;
+            let range = entry.anchor.resolve(self.document().len(), image);
+            if range.is_none() && entry.anchor.virtual_only(image).is_none() {
+                return Err(fail("The anchor is stale or outside the selected image"));
+            }
             let comment = matches!(entry.value, AnnotationValue::Comment(_));
             let address = if let Some((image, _)) = map_image {
+                let range = range.ok_or_else(|| {
+                    fail("A virtual-only name has no file offset for a linker map")
+                })?;
                 if format == NameFormat::DeDeMap {
                     dede_map::validate_text(text, comment).map_err(fail)?;
                 } else if matches!(format, NameFormat::LldMap | NameFormat::BorlandMap) {
@@ -867,11 +877,12 @@ impl<S: ByteSource> Editor<S> {
                     }));
                 }
                 match entry.anchor.domain {
-                    AnnotationDomain::File => Address::File(range.offset.get()),
+                    AnnotationDomain::File => Address::File(entry.anchor.address),
                     AnnotationDomain::Virtual => Address::Virtual(entry.anchor.address),
                     AnnotationDomain::Slice => {
                         let mapped = image
-                            .and_then(|image| image.unique_file_to_va(range.offset).ok())
+                            .zip(range)
+                            .and_then(|(image, range)| image.unique_file_to_va(range.offset).ok())
                             .ok_or_else(|| {
                                 fail("The slice offset has no unique virtual address")
                             })?;
@@ -956,6 +967,7 @@ fn coff_section_offset(
 fn resolve(
     address: Address,
     section: Option<&MapSection>,
+    hiew_names: bool,
     len: u64,
     image: Option<&Executable>,
 ) -> Result<AnnotationAnchor, &'static str> {
@@ -976,6 +988,10 @@ fn resolve(
             }
         };
         let va = VirtualAddress::new(flat(address.number())?);
+        if hiew_names && matches!(address, Address::Virtual(_)) {
+            return AnnotationAnchor::at_virtual(va, image)
+                .map_err(|_| "Virtual address has no unique mapping in the selected image");
+        }
         let offset = image
             .unique_va_to_file(va)
             .map_err(|_| "Virtual address has no unique backed byte in the selected image")?;
@@ -1032,6 +1048,140 @@ mod tests {
         Editor::new(Document::new(MemorySource::new(pe64())), false)
     }
 
+    fn image_with_bss() -> Editor<MemorySource> {
+        use crate::symbol_fixtures::put32;
+        let mut bytes = pe64();
+        // The last 0x100 bytes of .text and all of .bss have no file bytes.
+        bytes[0x86..0x88].copy_from_slice(&2_u16.to_le_bytes());
+        put32(&mut bytes, 0xd0, 0x3000);
+        put32(&mut bytes, 0x190, 0x700);
+        bytes[0x1b0..0x1b4].copy_from_slice(b".bss");
+        put32(&mut bytes, 0x1b8, 0x80);
+        put32(&mut bytes, 0x1bc, 0x2000);
+        put32(&mut bytes, 0x1d4, 0xc000_0080);
+        Editor::new(Document::new(MemorySource::new(bytes)), false)
+    }
+
+    #[test]
+    fn virtual_only_names_shift_to_zero_fill_and_back_without_inventing_a_byte() {
+        let mut editor = image_with_bss();
+        let input = parse(b".140001000  label\n.140001001 *note\n", NameFormat::Namet).unwrap();
+        let plan = editor.preview_name_transfer(input).unwrap();
+        editor
+            .apply_name_transfer(&plan, ImportChoice::Replace)
+            .unwrap();
+        let before = editor.annotations().clone();
+        let cursor = editor.cursor();
+        for delta in [0x600, 0x1000] {
+            assert_eq!(editor.shift_annotation_texts(delta, true, 1).unwrap(), 2);
+            let moved = editor.annotations().clone();
+            assert!(editor.annotation_range(1).is_none());
+            assert!(editor.annotation_range(2).is_none());
+            let error = editor.dispatch(Command::GotoAnnotation(1)).unwrap_err();
+            assert!(error.to_string().contains("no file offset"), "{error}");
+            assert_eq!(editor.cursor(), cursor);
+            assert_eq!(editor.annotations(), &moved);
+            assert_eq!(editor.shift_annotation_texts(-delta, true, 1).unwrap(), 2);
+            assert_eq!(editor.annotations(), &before);
+        }
+        // The second name alone would land in the gap or beyond .bss.
+        for delta in [0x6ff, 0x107f, i64::MIN, i64::MAX] {
+            assert!(editor.shift_annotation_texts(delta, true, 1).is_err());
+            assert_eq!(editor.annotations(), &before);
+        }
+        assert!(!editor.document().is_dirty());
+    }
+
+    #[test]
+    fn virtual_only_names_round_trip_in_both_hiew_formats_and_refuse_gaps() {
+        let wire = b".00000001`40001600  tail\r\n.00000001`4000207F *end\r\n";
+        let mut source = image_with_bss();
+        let mut imported = parse_namet_report(b".1400015ff  tail\n.14000207e *end\n").unwrap();
+        imported.shift(1).unwrap();
+        let plan = source.preview_name_transfer(imported).unwrap();
+        source
+            .apply_name_transfer(&plan, ImportChoice::Keep)
+            .unwrap();
+        assert_eq!(source.export_names(NameFormat::Namet).unwrap(), wire);
+        assert!(source.export_names(NameFormat::CoffMap).is_err());
+        for format in [NameFormat::Namet, NameFormat::BinaryNames] {
+            let bytes = source.export_names(format).unwrap();
+            let mut other = image_with_bss();
+            let plan = other
+                .preview_name_transfer(parse(&bytes, format).unwrap())
+                .unwrap();
+            other
+                .apply_name_transfer(&plan, ImportChoice::Replace)
+                .unwrap();
+            assert_eq!(other.annotations(), source.annotations());
+            assert_eq!(other.export_names(format).unwrap(), bytes);
+            let mut invalid = parse(&bytes, format).unwrap();
+            invalid.shift(1).unwrap();
+            assert!(other.preview_name_transfer(invalid).is_err());
+            assert_eq!(other.annotations(), source.annotations());
+        }
+        for address in [0x1_4000_1700_u64, 0x1_4000_1fff, 0x1_4000_2080] {
+            let input = format!("00000008 ok\n.{address:X} bad\n");
+            let records = parse_namet_report(input.as_bytes()).unwrap();
+            assert!(source.preview_name_transfer(records).is_err());
+            assert_eq!(source.export_names(NameFormat::Namet).unwrap(), wire);
+        }
+    }
+
+    #[test]
+    fn virtual_only_anchor_rechecks_membership_ambiguity_and_backing() {
+        let mut editor = image_with_bss();
+        editor.refresh_analysis();
+        let image = editor.executable().unwrap();
+        let address = VirtualAddress::new(0x1_4000_1600);
+        let anchor = AnnotationAnchor::at_virtual(address, image).unwrap();
+        assert_eq!(anchor.virtual_only(Some(image)), Some(address));
+        assert!(anchor.virtual_only(None).is_none());
+        let mut changed = image.clone();
+        changed.selected_slice = Some(0);
+        assert!(anchor.virtual_only(Some(&changed)).is_none());
+        let mut changed = image.clone();
+        let region = changed
+            .regions
+            .iter_mut()
+            .find(|r| r.address.get() == 0x1_4000_1000)
+            .unwrap();
+        region.file.len += 1;
+        assert!(anchor.virtual_only(Some(&changed)).is_none());
+        assert!(
+            anchor
+                .resolve(editor.document().len(), Some(&changed))
+                .is_none()
+        );
+        let mut changed = image.clone();
+        let extra = changed
+            .regions
+            .iter()
+            .find(|r| r.address.get() == 0x1_4000_1000)
+            .unwrap()
+            .clone();
+        changed.regions.push(extra);
+        assert!(anchor.virtual_only(Some(&changed)).is_none());
+        assert!(AnnotationAnchor::at_virtual(address, &changed).is_err());
+        let stale = AnnotationAnchor {
+            stale: true,
+            ..anchor
+        };
+        assert!(stale.virtual_only(Some(image)).is_none());
+    }
+
+    #[test]
+    fn overflowing_import_shift_leaves_every_record_unchanged() {
+        let mut input = parse_namet_report(b"00000005 kept\n.FFFFFFFFFFFFFFFF overflow\n").unwrap();
+        assert!(input.shift(1).is_err());
+        assert_eq!(input.entries[0].address, Address::File(5));
+        assert_eq!(input.entries[1].address, Address::Virtual(u64::MAX));
+        let mut input = parse_namet_report(b".140001000 kept\n00000000 underflow\n").unwrap();
+        assert!(input.shift(-1).is_err());
+        assert_eq!(input.entries[0].address, Address::File(0));
+        assert_eq!(input.entries[1].address, Address::Virtual(0x1_4000_1000));
+    }
+
     /// HIEW 8.63's F12 Import: a bad line or a line that lands on an entry
     /// of the same kind is reported, and the other lines still count.
     #[test]
@@ -1073,7 +1223,12 @@ mod tests {
             .annotations()
             .entries()
             .iter()
-            .map(|entry| (entry.anchor.offset, entry.value.text().unwrap().to_owned()))
+            .map(|entry| {
+                (
+                    entry.anchor.offset.expect("file-backed fixture"),
+                    entry.value.text().unwrap().to_owned(),
+                )
+            })
             .collect();
         assert_eq!(
             texts,
@@ -1149,7 +1304,11 @@ mod tests {
         assert_eq!(
             preview
                 .rows()
-                .map(|(anchor, _)| (anchor.domain, anchor.address, anchor.offset))
+                .map(|(anchor, _)| (
+                    anchor.domain,
+                    anchor.address,
+                    anchor.offset.expect("file-backed fixture")
+                ))
                 .collect::<Vec<_>>(),
             [
                 (AnnotationDomain::File, 0x204, 0x204),
@@ -1224,7 +1383,7 @@ mod tests {
         };
         assert_eq!(anchor.domain, AnnotationDomain::Virtual);
         assert_eq!(anchor.address, 0x1_4000_1000);
-        assert_eq!(anchor.offset, 0x200);
+        assert_eq!(anchor.offset, Some(0x200));
         assert_eq!(value.text(), Some("virtual_point"));
 
         let incorrect =
@@ -1267,7 +1426,11 @@ mod tests {
                 .rows()
                 .map(|(anchor, value)| {
                     assert_eq!(anchor.domain, AnnotationDomain::Virtual);
-                    (anchor.address, anchor.offset, value.text().unwrap())
+                    (
+                        anchor.address,
+                        anchor.offset.expect("file-backed fixture"),
+                        value.text().unwrap(),
+                    )
                 })
                 .collect::<Vec<_>>(),
             [
@@ -1333,7 +1496,13 @@ mod tests {
             .unwrap();
         let rows: Vec<_> = preview
             .rows()
-            .map(|(anchor, value)| (anchor.domain, anchor.offset, value.clone()))
+            .map(|(anchor, value)| {
+                (
+                    anchor.domain,
+                    anchor.offset.expect("file-backed fixture"),
+                    value.clone(),
+                )
+            })
             .collect();
         assert_eq!(
             rows,

@@ -59,7 +59,7 @@ fn resolves_borland_addresses_and_exposes_aliases_and_unbacked_names() {
                 (
                     anchor.domain,
                     anchor.address,
-                    anchor.offset,
+                    anchor.offset.expect("file-backed fixture"),
                     value.text().unwrap(),
                 )
             })
@@ -169,7 +169,7 @@ fn grouped_detailed_rows_use_logical_public_addresses() {
     assert_eq!(
         preview
             .rows()
-            .map(|(anchor, _)| (anchor.address, anchor.offset))
+            .map(|(anchor, _)| (anchor.address, anchor.offset.expect("file-backed fixture")))
             .collect::<Vec<_>>(),
         [(0x501000, 0x200)]
     );
@@ -209,7 +209,7 @@ fn exports_checked_segment_starts_and_two_public_sort_orders() {
     assert_eq!(
         review
             .rows()
-            .map(|(anchor, _)| (anchor.address, anchor.offset))
+            .map(|(anchor, _)| (anchor.address, anchor.offset.expect("file-backed fixture")))
             .collect::<Vec<_>>(),
         [(0x401020, 0x220), (0x402020, 0x420)]
     );
