@@ -1070,7 +1070,8 @@ two directories for one commit and runs the gate on them. Start it on `main`, or
 ```text
 green runs of the commit ──┬─ Rust ──> Windows executables ──> replay on build 17763 ─┐
                            ├─ Web, RISC-V, FreeBSD: tested archives ──────────────────┤
-                           └─ Fuzz, large files, restart durability: only required    ├─> verify-release
+                           ├─ Fuzz, large files, restart durability ─────────────────┤
+                           └─ Terminal applications and transports ──────────────────┼─> verify-release
 sign and notarize macOS ──────> replay on macOS 15 ───────────────────────────────────┤
 build Linux x64 and ARM64 ────> Ubuntu 22.04 guests: x64 KVM, ARM64 TCG ──────────────┤
                                 └─> ARM64 archive on an ubuntu-22.04-arm runner ──────┘
@@ -1081,6 +1082,20 @@ only completed `push` and `workflow_dispatch` runs of this repository at the exa
 commit. A job that was skipped, canceled or failed makes the run unusable; the one
 exception is the optional signing job of the Rust workflow. The existing archives are
 used as they are, so the candidate holds the bytes that were tested.
+
+The [terminal workflow](../.github/workflows/terminal-applications.yml) must
+pass on that same commit. The selector checks both architectures for each
+of four jobs. Terminal.app and iTerm2 share a job on macOS. Kitty runs on
+Linux, and Windows Terminal runs on Windows. The transport job covers tmux,
+SSH and SSH to tmux on Linux. Each job must run its replay step successfully.
+These checks qualify application input and restoration (UX-FRM-08).
+Extracted package tests qualify the distributed bytes separately.
+
+The terminal workflow filters paths on pushes to `main`. If no run exists for
+the candidate, dispatch **Terminal applications** on `main` while it points
+at the intended commit. Check the revision and all eight jobs before starting
+**Release candidate**. A run on an earlier commit cannot qualify the candidate.
+
 The FreeBSD run boots its x64 guest under KVM. The Linux job boots its x64
 guest under KVM and its ARM64 guest under TCG, then replays the ARM64 archive
 on an `ubuntu-22.04-arm` runner and uploads `hardware-replay-<triple>`, which
