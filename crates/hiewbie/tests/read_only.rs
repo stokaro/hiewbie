@@ -88,7 +88,7 @@ fn no_export_reaches_the_open_document_through_any_of_its_names() {
                 "appended output",
                 append_to_file(source, name, b"new").is_err(),
             ),
-            ("Names", write_names(source, name, b"new").is_err()),
+            ("Names", write_names(source, name, b"new", true).is_err()),
         ];
         for (export, refused) in refused {
             assert!(refused, "{export} to {}", name.display());

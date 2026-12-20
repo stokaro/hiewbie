@@ -554,6 +554,7 @@ pub(in crate::terminal) fn observe_frame(
                 | "Names with Shift held" // Release the modifier, Ctrl+G, Space
                 | "Names with Ctrl held"
                 | "Print block" // HIEW's prompt has only F9 Files; type the path
+                | "Names import path" // The same prompt for the Names file keys
                 | "Devices" // HIEW's list has no Help; F3 types a path
                 ),
                 "{context}: missing keyboard fallback"

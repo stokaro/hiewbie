@@ -170,7 +170,7 @@ Run. Local downloads require changes in the session.
 In a [dialog](reference/native-dialog-functions.md), use Ctrl+G, select a row,
 and press Space. The Mode and LineFeed choosers accept arrows and Enter,
 including selection of the next item. Release Ctrl in Display Base or Shift or Ctrl
-in Names before using Ctrl+G for This, Export, Bkmark, Recon or Attach. In device write recovery,
+in Names before using Ctrl+G for This, Export, Colors, Bkmark, Recon or Attach. In device write recovery,
 Ctrl+S retries the pending operation. The editor keeps these controls local.
 Run [`hiewbie --key-report`](adr/0002-terminal-input.md#terminal-key-report)
 to check negotiated input, including a rejected VT shortcut. The report
@@ -2168,16 +2168,24 @@ four [named colors](annotations.md#commands) saves as
 Accepting a color releases the completed block. Escape keeps the selection.
 Clear an existing name or comment and press Enter to remove only that entry.
 Names is HIEW's list, with HIEW's keys: F2 shows names, comments or both, F3
-to F5 sort, F6 shifts every name and comment, F8 clears them, F9 filters with
-`*` and `?`, F10 to F12 and Shift+F12 load and store Names and NAMET files,
-typed letters select an entry and Enter follows it. The
+to F5 sort, F6 shifts the selected name or comment and those after it, F8
+clears them, F9 filters with `*` and `?`, typed letters select an entry and
+Enter follows it. F10 Load and F11 Store read and write a binary `.names`
+file, F12 Import and Shift+F12 Export a NAMET file, each through HIEW's path
+prompt, which offers the document path and lists the directory with F9.
+F12 asks for a distance and reports the lines it skips, which the arrows
+and page keys scroll when they do not fit; Shift+F12 asks before it
+replaces a file. Opening a file without a sidecar asks about the
+`<file>.names` beside it, as the `autoload_names` [setting](settings.md)
+chooses. The
 [annotation commands](annotations.md#commands) list each key. Ctrl+F10 writes the
-[revision-bound annotation sidecar](annotations.md). Ctrl+F3 in Names explicitly
+[revision-bound annotation sidecar](annotations.md). Ctrl+F2 in Names shows every
+entry, names and comments only, or color marks only. Ctrl+F3 explicitly
 opts the current file into persisting its eight screen slots per view, Ctrl+F4
 keeps the entries of a sidecar for another revision and Ctrl+F5 moves the
 selected entry to the cursor.
-Use F1 and Space to run the selected enabled action in Names or in a Names
-import review. F1 also opens Help over a comment or transfer path, and F2
+Use F1 and Space to run the selected enabled action in Names or in a linker
+map review. F1 also opens Help over a comment, and F2
 chooses the address domain of a new comment. Escape returns to the current
 field without changing its text or caret. The name prompt follows HIEW: its
 title shows the file offset, and it has no Help or other function keys. A new

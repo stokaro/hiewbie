@@ -384,6 +384,8 @@ fn run_session(
     ui.extension_directory = crate::settings::extension_directory();
     ui.extension_grants_path = crate::settings::extension_grants_path();
     ui.extension_data_directory = crate::settings::extension_data_directory();
+    ui.autoload_names = settings.profile.autoload_names;
+    ui.names_answers = crate::settings::names_import::default_path();
     ui.hem.directory = settings
         .profile
         .hem_directory
@@ -1039,20 +1041,6 @@ fn run_session(
             ) => {
                 files.refresh(&mut ui, navigation == FileNavigation::Reread);
             }
-            UiAction::SaveAndClearNames => {
-                let result = match annotations::save(
-                    &mut ui,
-                    &mut terminal,
-                    &mut guard,
-                    &mut deferred_input,
-                )? {
-                    Ok(()) => ui.clear_names(),
-                    Err(error) => Err(error),
-                };
-                if let Err(error) = result {
-                    ui.annotation_save_message(error);
-                }
-            }
             UiAction::NavigateFile(FileNavigation::SaveState) | UiAction::SaveStateAs(_) => {
                 let chosen = match &action {
                     UiAction::SaveStateAs(path) => Some(path.as_path()),
@@ -1185,6 +1173,31 @@ fn run_session(
                     )?;
                     if let Some(Dialog::Macro(panel)) = &mut ui.dialog {
                         panel.finish_path_choice(chosen.as_deref());
+                    }
+                }
+            }
+            UiAction::BrowseNamesFile => {
+                if let Some(Dialog::Annotations(panel)) = &mut ui.dialog
+                    && let Some(prompt) = panel.file_prompt()
+                {
+                    let mut draft = prompt.draft();
+                    // HIEW 8.63 starts on the document when the typed file
+                    // does not exist in the same folder.
+                    let document = std::path::absolute(&ui.source_path).ok();
+                    if let Some(document) = document
+                        && !std::path::absolute(&draft).is_ok_and(|path| path.exists())
+                        && std::path::absolute(&draft)
+                            .is_ok_and(|path| path.parent() == document.parent())
+                    {
+                        draft = document;
+                    }
+                    ui.clear_held_modifiers();
+                    let chosen =
+                        file_picker::browse_output(&mut terminal, &mut guard, &mut ui, &draft)?;
+                    if let Some(Dialog::Annotations(panel)) = &mut ui.dialog
+                        && let Some(prompt) = panel.file_prompt()
+                    {
+                        prompt.finish_browsing(chosen.as_deref());
                     }
                 }
             }
@@ -1355,59 +1368,44 @@ fn run_session(
                 patch_export = None;
                 ui.report_patch_export("Patch export canceled; source unchanged");
             }
-            UiAction::NamesFile(name_transfer::Direction::Import, path) => {
-                let read = prepare_file(
-                    &mut terminal,
-                    &mut guard,
-                    FilePreparation::Names,
-                    None,
-                    || hiewbie::file::name_transfer::read_names(&path),
-                )?;
-                let result = read
-                    .map_err(|error| error.to_string())
-                    .and_then(|imported| {
-                        ui.editor
-                            .document()
-                            .source()
-                            .display_metadata()
-                            .map_err(|error| error.to_string())?;
-                        ui.editor.preview_name_transfer(imported)
-                    });
-                if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
-                    match result {
-                        Ok(preview) => panel.reviewed(preview),
-                        Err(error) => panel.error(error),
+            UiAction::NamesFile(request) => {
+                let read = match request.transfer {
+                    name_transfer::Transfer::Load | name_transfer::Transfer::Import => {
+                        Some(prepare_file(
+                            &mut terminal,
+                            &mut guard,
+                            FilePreparation::Names,
+                            None,
+                            || hiewbie::file::name_transfer::read_names_file(&request.path),
+                        )?)
                     }
-                }
+                    name_transfer::Transfer::Store | name_transfer::Transfer::Export => None,
+                };
+                ui.names_file(request, read);
             }
-            UiAction::NamesFile(name_transfer::Direction::Export, path) => {
-                let result = (|| {
-                    let format = hiewbie::file::name_transfer::names_file_format(&path)
-                        .map_err(|error| error.to_string())?;
-                    let bytes = ui.editor.export_names(format)?;
-                    hiewbie::file::name_transfer::write_names(
-                        ui.editor.document().source(),
+            UiAction::ImportNames(delta) => ui.import_names(delta),
+            UiAction::KeepImportedNames => ui.keep_imported_names(),
+            UiAction::SiblingNames {
+                path,
+                import,
+                remember,
+            } => {
+                if remember {
+                    ui.remember_sibling_names(import);
+                }
+                if import {
+                    annotations::import_sibling_names(
+                        &mut ui,
+                        &mut terminal,
+                        &mut guard,
+                        &mut deferred_input,
                         &path,
-                        &bytes,
-                    )
-                    .map_err(|error| error.to_string())
-                })();
-                match result {
-                    Ok(()) => {
-                        ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(0)));
-                        ui.notice("Names exported");
-                    }
-                    Err(error) => {
-                        if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
-                            panel.error(error);
-                        }
-                    }
+                    )?;
                 }
             }
             UiAction::ApplyNames(choice) => {
-                if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog
-                    && let Some(preview) = panel.apply_preview()
-                {
+                if let Some(Dialog::NameTransfer(panel)) = &mut ui.dialog {
+                    let preview = panel.apply_preview();
                     let result = ui
                         .editor
                         .document()
@@ -1423,7 +1421,6 @@ fn run_session(
                         Ok(changed) => {
                             ui.annotation_visit.dirty |= changed;
                             ui.dialog = Some(Dialog::Annotations(annotations::Panel::list(0)));
-                            ui.notice("Names imported. Ctrl-F10 saves the sidecar.");
                         }
                         Err(error) => panel.error(error),
                     }
@@ -1896,10 +1893,23 @@ enum UiAction {
     OpenMultiSearchHit(usize),
     FileInformation,
     NavigateFile(FileNavigation),
-    NamesFile(name_transfer::Direction, std::path::PathBuf),
+    /// Enter in the path prompt of a Names file key.
+    NamesFile(name_transfer::Request),
+    /// F9 in the path prompt of a Names file key.
+    BrowseNamesFile,
+    /// The Shift offsets of F12 Import: move the records of the file in the
+    /// Names window and add them.
+    ImportNames(i64),
+    /// The F12 Import count closed: add the records it counted.
+    KeepImportedNames,
+    /// The answer about a HIEW `.names` file beside a document without a
+    /// sidecar (H22-17): import it or not, and whether to remember that.
+    SiblingNames {
+        path: PathBuf,
+        import: bool,
+        remember: bool,
+    },
     ApplyNames(hiewbie_core::annotations::name_transfer::ImportChoice),
-    /// F8 in Names: save the names, then clear them.
-    SaveAndClearNames,
     /// Ctrl+F10 named a state file in the prompt.
     SaveStateAs(PathBuf),
     SaveAnnotationsAndLeave(Box<UiAction>),
@@ -2221,6 +2231,10 @@ struct Ui<S: ByteSource> {
     /// session only.
     extension_grants_path: Option<PathBuf>,
     extension_data_directory: Option<PathBuf>,
+    /// What opening a file without a sidecar does with `<file>.names`, and
+    /// where the remembered answers live; `None` keeps them for the session.
+    autoload_names: crate::settings::AutoloadNames,
+    names_answers: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
     /// Original HEM modules in the `Hem` folder, and the grants to run them.
     hem: hem::HemModules,
@@ -2365,6 +2379,8 @@ impl<S: ByteSource> Ui<S> {
             extension_resident: None,
             extension_grants_path: None,
             extension_data_directory: None,
+            autoload_names: crate::settings::AutoloadNames::Ask,
+            names_answers: None,
             extension_discovery: extensions::Discovery::default(),
             hem: hem::HemModules::default(),
             extension_follower: None,
@@ -2918,7 +2934,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Some(Dialog::Base(base)) if base.help.is_none() => Some(PROMPT_LIMIT),
                 Some(Dialog::Annotations(panel)) => panel.paste_limit(),
-                Some(Dialog::NameTransfer(panel)) => panel.paste_limit(),
+                Some(Dialog::NameTransfer(_)) => None,
                 Some(Dialog::Search(prompt)) if prompt.has_caret() => Some(prompt.paste_limit()),
                 Some(Dialog::MultiSearch(panel)) => panel.paste_limit(),
                 Some(Dialog::Replacement(panel)) => panel.paste_limit(),
@@ -2994,7 +3010,7 @@ impl<S: ByteSource> Ui<S> {
                     .err()
                     .map(str::to_owned);
             }
-            Some(Dialog::NameTransfer(panel)) => panel.paste(data),
+            Some(Dialog::NameTransfer(_)) => {}
             Some(Dialog::Annotations(panel)) => panel.paste(data),
             Some(Dialog::Base(base)) => base.paste(data),
             Some(Dialog::CommandIndex(index)) => index.paste(data),
@@ -3525,7 +3541,7 @@ impl<S: ByteSource> Ui<S> {
         }
         match self.dialog.as_ref() {
             Some(Dialog::Annotations(panel)) => panel.has_caret(),
-            Some(Dialog::NameTransfer(panel)) => panel.has_caret(),
+            Some(Dialog::NameTransfer(_)) => false,
             Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Crypt(panel)) => panel.has_caret(),
             Some(Dialog::StateFile(prompt)) => prompt.has_caret(),

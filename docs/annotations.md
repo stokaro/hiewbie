@@ -22,17 +22,19 @@ names only and `;;` with comments only, and each row shows the address and
 the text, with a semicolon before a comment. Names opens on the entry at the
 cursor. Enter follows the selected entry, closes Names and records the origin
 for Backspace. Typed letters select the first entry whose text starts with
-them, shown under the list. Delete removes the entry.
+them, shown under the list. Delete removes the entry. A color mark shows a
+two-cell swatch in its palette attribute before its color and length.
 
 | Key in Names | Action |
 | --- | --- |
 | F2 Coment | Show every entry, names only, or comments only. |
-| F3 Local, F4 Global, F5 Names | Sort by local address, by file offset or by text. F3 applies when the list shows local addresses, F4 when it shows file offsets. |
-| F6 Shift | Move every name and comment by a signed hexadecimal distance, local or file, and report the count. Nothing moves if one would leave the file. |
-| F8 Clear | Remove every name and comment. With unsaved changes Names asks whether to save first; Y saves, N and Escape clear without saving. Color marks stay. |
+| F3 Local, F4 Global, F5 Names | Sort by local address, by file offset or by text. F3 applies when the list shows local addresses, F4 when it shows file offsets. Text sorts without regard to letter case. |
+| F6 Shift | Move the selected entry and every name and comment at a higher offset, or local address, by a signed distance: hexadecimal, or decimal with `t` after the digits. Report the count. Nothing moves if one would leave the file ([H22-14](ux-deviations.md#h22-14)). |
+| F8 Clear | Remove every name and comment. With unsaved changes Names asks whether to store them first; Y opens the F11 prompt, where Enter stores and Escape does not. Every answer clears the list. Color marks stay. |
 | F9 Filter | Show the entries whose whole text matches a pattern with `*` and `?`. The bottom frame shows the pattern. |
-| F10 Load, F11 Store | Import or export a [HIEW binary Names file](#hiew-863-binary-names). F11 needs 100 columns to appear on the bar. |
-| F12 Import, Shift+F12 Export | Import or export [NAMET or MAP](#hiew-names-text-transfer). |
+| F10 Load, F11 Store | Replace the names and comments with a [HIEW binary Names file](#hiew-863-binary-names), or write one. F11 needs 100 columns to appear on the bar. |
+| F12 Import, Shift+F12 Export | Add the records of a [NAMET file](#hiew-names-text-transfer) at a distance, or write one. A linker map path opens hiewbie's map review. |
+| Ctrl+F2 Colors | Show every entry, names and comments only, or color marks only ([H22-15](ux-deviations.md#h22-15)). The top frame adds ` Names ` or ` Colors ` after the marker. |
 | Ctrl+F3 Bkmark | Save the screen bookmarks with the names, or stop saving them. |
 | Ctrl+F4 Recon | Keep the entries of a sidecar that describes another revision. |
 | Ctrl+F5 Attach | Move the selected entry to the editor cursor or completed block. |
@@ -43,10 +45,10 @@ Discard, or Stay before leaving the visit. The annotation editor is available
 from view mode. Enter commits the field to memory, and Escape cancels it.
 Clearing an existing native name or comment and pressing Enter removes
 that entry alone. An empty new field cannot delete a saved entry.
-Press F1 in Names, the name or comment field, or a transfer dialog to open
+Press F1 in Names, the comment field, or the linker map review to open
 its Help. Arrow keys select an action and Space runs it. Enter or Escape
 returns to the same selection, review, or draft. In a name, comment, or
-transfer-path field, use terminal paste or the Windows clipboard shortcuts.
+path field, use terminal paste or the Windows clipboard shortcuts.
 Pasting never submits a field or applies a transfer.
 
 A new name or comment defaults to a file offset. F2 in its entry form cycles
@@ -202,16 +204,47 @@ The native terminal owns sidecar publication and the bookmark opt-in UI.
 
 ## HIEW Names text transfer
 
-Inside Names, F12 opens import and Shift+F12 opens export with the document
-name and `.namet` in the path; F10 and F11 offer `.names`. The first typed
-character replaces the offered path. Enter reviews
-every imported name and comment at its checked file and address coordinates.
-F2 merges records into the current visit. F3 replaces all names and comments.
-Color marks and bookmarks remain available in either case. Ctrl+F10 then
-writes the revision-bound sidecar. Escape cancels the import preview.
-The [Windows replay](evidence/hiew-8.63-windows-names-help.json) checks import
-through Names Help, clipboard handling in the path field, and Merge through
-review Help.
+Inside Names, F10, F11, F12 and Shift+F12 open HIEW's path prompt. It holds
+the full document path with `.names` for F10 and F11 and `.namet` for F12
+and Shift+F12, and shows the current directory in its lower border. The
+first typed character replaces the path; after F9, which lists the
+directory, typing extends it. A relative path starts in the current
+directory. F10 and F11 offer the path entered last with either key, F12 and
+Shift+F12 their own.
+
+F10 replaces every name and comment with the records of a binary `.names`
+file. F11 writes one and replaces an existing file without asking. Both
+mark the names as saved, so F8 then clears without a question. A file that
+cannot be read or written shows the typed path and the error, as HIEW does.
+
+F12 reads NAMET text and asks for a distance, `+0` at first, that it adds
+to every file offset and virtual address. It then lists the lines it
+skipped: `Syntax` for a line it cannot read and `Collision` for a record at
+the address of a name or comment of the same kind, which keeps the existing
+entry. When the lines do not fit, the last row counts the lines below the
+shown ones, the bottom frame shows the range, and Up, Down, Page Up, Page
+Down, Home and End scroll them ([H22-16](ux-deviations.md#h22-16)). The
+other records are added, and a message reports their number.
+Shift+F12 writes NAMET text sorted by address and asks before it replaces
+an existing file. Ctrl+F10 then writes the revision-bound sidecar.
+
+Opening a file that has no sidecar but a `<file>.names` beside it, the name
+that F11 offers, asks whether to import it ([H22-17](ux-deviations.md#h22-17)):
+Y imports, N or Escape skips this time, and A or X imports or skips now and
+on later visits without asking. An import replaces the names and comments
+as F10 does and saves them in the sidecar at once; the `.names` file is not
+changed. The answers of A and X stay in the [state directory](settings.md#per-document-state).
+A device opened from the device list and the browser never ask.
+The profile key `autoload_names` can import without asking, as HIEW 8.63
+does, or never ask.
+
+A path that ends in `.map` or `.lldmap`, including `.gnu.map`,
+`.borland.map` and `.dede.map`, opens hiewbie's map review in place of the
+distance: every record at its checked file and address coordinates, F2 to
+merge them into the current visit and F3 to replace all names and comments.
+Color marks and bookmarks remain available in either case. Escape cancels
+the review. The [Windows replay](evidence/hiew-8.63-windows-names-help.json)
+checks import through Names Help and clipboard handling in the path field.
 
 | Input or output | Support and action |
 | --- | --- |
@@ -231,12 +264,13 @@ with a conversion diagnostic.
 
 Import has an 8 MiB file limit, 16,384 records of up to 1,024 source bytes each,
 and the sidecar's 160 UTF-8 byte limit per decoded name or comment.
-Duplicate identical rows collapse. Conflicting rows for the same address
-domain, address, and kind reject the entire plan and identify the conflicting
-line. Merge replaces text at the same live anchor and kind. Replace clears names and comments,
-including stale text. Reconcile a stale sidecar before either action. Output
-must be a new path. Unsupported and stale entries are reported before export
-writes any bytes.
+Duplicate identical rows collapse. In a linker map, conflicting rows for
+the same address domain, address, and kind reject the entire plan and
+identify the conflicting line; in NAMET input F12 reports them as
+collisions. Merge replaces text at the same live anchor and kind. Replace
+clears names and comments, including stale text. Reconcile a stale sidecar
+before either action. Unsupported and stale entries are reported before
+export writes any bytes. Neither key writes to the open document.
 
 Mapped addresses use the selected image and its declared base. A virtual
 record must map uniquely to a backed byte. A slice annotation exports through

@@ -239,10 +239,13 @@ observed HIEW installation reported an unavailable Help file. Hiewbie opened
 field Help and restored the draft after nested Help and clipboard input.
 The [Windows Names replay](evidence/hiew-8.63-windows-names-help.json) checks
 F1 and Space in Names and in the import review. It rejects a multiline clipboard
-path and preserves a valid path through nested Help. The licensed reference
-reported a missing Help file in Names and imported the same generated record
-with F12 at zero offset shift. Both kept the inspected file and NAMET input
-unchanged. The native PTY also verifies Merge, Replace, and explicit sidecar save.
+path; at its candidate commit the path field also had Help, which HIEW's path
+prompt now replaces ([#942](https://github.com/stokaro/hiewbie/issues/942)).
+The licensed reference reported a missing Help file in Names and imported the
+same generated record with F12 at zero offset shift. Both kept the inspected
+file and NAMET input unchanged. The native PTY also verifies the F12 import
+report, F10 and F11, Merge and Replace of a linker map, and explicit sidecar
+save.
 The [Windows Crypt replay](evidence/hiew-8.63-windows-crypt-help.json) verifies
 contextual F9 Store and Export labels, Shift+Insert in the program and export
 fields, and preservation of both drafts through Help. F1, arrows, and Space
@@ -404,8 +407,19 @@ and F2 to Shift+F12 (FK-39,
 [`names_list_takes_the_hiew_frame_title_rows_and_footer`](../crates/hiewbie/src/terminal/names_list_tests.rs)).
 Bookmark persistence, reconciliation and reattachment stay on the Ctrl layer as
 additions the owner approved on 2026-12-19 ([H22-11 and H22-12](ux-deviations.md#h22-11)).
-HIEW's path prompt for the Names file keys and the list details the capture did not
-measure remain in [#942](https://github.com/stokaro/hiewbie/issues/942).
+F10 Load, F11 Store, F12 Import and Shift+F12 Export open HIEW's path prompt.
+The [measurements](reference/hiew-8.63.md#h22-names-list) and
+[`names_file_tests.rs`](../crates/hiewbie/src/terminal/names_file_tests.rs)
+cover loading, storing, import reports and overwrite confirmation. The list
+follows the observed F8 save question, case-insensitive sorting, F6 shift
+from the selected entry (including decimal distances with `t`), and Page Up
+and Page Down ([#942](https://github.com/stokaro/hiewbie/issues/942)).
+The owner approved linker map handling, checked address arithmetic, color
+swatches and the Ctrl+F2 filter, scrolling reports, the sibling `.names`
+import prompt and the unsaved annotations question
+([H22-13 to H22-18](ux-deviations.md#h22-13)).
+Names at virtual addresses without file bytes remain in
+[H22-14](ux-deviations.md#h22-14) and [#1073](https://github.com/stokaro/hiewbie/issues/1073).
 
 #### Header windows and open alerts
 
