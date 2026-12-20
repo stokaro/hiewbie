@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Reduce private function-key sweep reports to comparable results.
 
-`windows_function_key_sweep.ps1` writes one JSON report and private frames per
-editor and state. This script keeps only the footer labels, the disabled slots
+`windows_function_key_sweep.ps1` writes one JSON report per editor and state.
+This script keeps only the footer labels, the disabled slots
 and the class of each key's effect, so the result can be committed without
 screen text. A window is identified by its frame position and size.
 """
@@ -71,6 +71,20 @@ def read_frame(path: Path, height: int) -> list[str] | None:
     return [row.rstrip("\r") for row in text.split("\n")[:height]]
 
 
+def window(facts: dict, height: int) -> str | None:
+    """Only numeric rectangles inside this console may enter an effect label."""
+    box = facts.get("opened")
+    if box is None:
+        return None
+    if not isinstance(box, list) or len(box) != 4 or any(type(n) is not int for n in box):
+        raise ValueError("Invalid window coordinates")
+    y, x, width, depth = box
+    if (min(y, x) < 0 or min(width, depth) < 2 or y + depth > height
+            or x + width > {25: 80, 35: 100}[height]):
+        raise ValueError("Window outside the measured console")
+    return f"{y},{x} {width}x{depth}"
+
+
 def classify(case: dict, before: list[str] | None, after: list[str] | None, height: int) -> str:
     """Name what a key did without recording the cells it drew."""
     if case.get("exited"):
@@ -81,18 +95,28 @@ def classify(case: dict, before: list[str] | None, after: list[str] | None, heig
         return "none"
     rows = list(case.get("changed_rows", []))
     status, footer = height - 2, height - 1
-    if before is not None and after is not None:
+    facts = case.get("geometry")
+    if facts is not None:
+        if opened := window(facts, height):
+            return f"window {opened}"
+        if facts.get("closed"):
+            return "closed"
+        document_row = facts.get("document_row", False)
+    elif before is not None and after is not None:
         opened = [box for box in windows(after) if box not in windows(before)]
         if opened:
             row, column, width, depth = min(opened)
             return f"window {row},{column} {width}x{depth}"
         if windows(before) and not windows(after):
             return "closed"
-        if status in rows and DOCUMENT_ROW.match(after[status]):
-            # A status line from the starting state was replaced by document bytes.
-            rows.remove(status)
-            if not rows:
-                return "none"
+        document_row = DOCUMENT_ROW.match(after[status])
+    else:
+        document_row = False
+    if status in rows and document_row:
+        # A status line from the starting state was replaced by document bytes.
+        rows.remove(status)
+        if not rows:
+            return "none"
     if rows == [status]:
         return "notice"
     if set(rows) <= {0}:
@@ -124,7 +148,10 @@ def held_layer(state: str, layer: str, data: dict, frames: Path | None, height: 
     """Footer slots of a held layer, and a window it opened."""
     result = footer_slots(data["footer"], data["footer_attributes"])
     result["body_unchanged"] = data["body_unchanged"]
-    if frames is not None and not data["body_unchanged"]:
+    if "geometry" in data:
+        if opened := window(data["geometry"], height):
+            result["window"] = opened
+    elif frames is not None and not data["body_unchanged"]:
         before = read_frame(frames / f"{state}-baseline.txt", height)
         after = read_frame(frames / f"{state}-held-{layer.replace('+', '-')}.txt", height)
         if before is not None and after is not None:
@@ -147,9 +174,11 @@ def editor_state(directories: list[Path], state: str, height: int) -> dict:
             footers[layer] = held_layer(state, layer, held[layer], frames, height)
     effects = {}
     for key, (case, directory) in cases.items():
-        # Each report run saves its own starting frame.
-        before = read_frame(directory / f"{state}-baseline.txt", height)
-        after = read_frame(directory / f"{state}-{key.replace('+', '-')}.txt", height)
+        before = after = None
+        # Read older reports with their own starting frame only.
+        if "geometry" not in case:
+            before = read_frame(directory / f"{state}-baseline.txt", height)
+            after = read_frame(directory / f"{state}-{key.replace('+', '-')}.txt", height)
         effects[key] = classify(case, before, after, height)
         if not case.get("source_bytes_unchanged", True):
             effects[key] += " changed-bytes"

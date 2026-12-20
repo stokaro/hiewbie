@@ -16,6 +16,11 @@ function Test-ConPty([string] $Command, [string] $Log, [int] $Status, [string] $
 }
 
 try {
+    $child = @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'Write-Output "MEMORY OK"')
+    & $runner -Executable $windowsPowerShell -Arguments $child -DiscardTrace -RequireText 'MEMORY OK'
+    if ($LASTEXITCODE -ne 0) { throw 'The in-memory trace lost its marker.' }
+    & $runner -Executable $windowsPowerShell -Arguments $child -DiscardTrace -RequireText 'NOT PRESENT'
+    if ($LASTEXITCODE -ne 1) { throw 'The in-memory trace accepted a missing marker.' }
     Test-ConPty 'Write-Output "CHILD EXIT"; exit 37' 'exit.vt' 37
     Test-ConPty 'Write-Output "INTERRUPTED"; exit -1073741510' 'interrupt.vt' -1073741510
     Test-ConPty 'Write-Output "OTHER OUTPUT"' 'missing.vt' 1 'EXPECTED MARKER'

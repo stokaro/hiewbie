@@ -10,8 +10,6 @@ param(
     [ValidateSet('text','hex','decode','hexedit','decodeedit','hexblock','decodeblock',
         'search','goto','files','history','texttabs','decodealign',
         'tables','chart','bits','macros','searchhistory')][string] $State,
-    # Private directory for the settled frames. Keep it outside the repository.
-    [Parameter(Mandatory = $true)][string] $Frames,
     [string[]] $Keys = @(),
     # Record the starting frame and the held layers, and press no chord.
     [switch] $LayersOnly,
@@ -23,8 +21,6 @@ if ($Editor -eq 'Candidate' -and !$CandidateCommit) { throw 'Supply the hiewbie 
 . (Join-Path $PSScriptRoot 'windows_prompt_console.ps1')
 $binary = (Resolve-Path -LiteralPath $Executable).Path
 $reportPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Report)
-$framePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Frames)
-[IO.Directory]::CreateDirectory($framePath) | Out-Null
 $size = [PromptConsole]::Dimensions()
 if (($size -join 'x') -notin @('80x25','100x35')) { throw 'Select 80x25 or 100x35.' }
 $banner = if ($Editor -eq 'Reference') { 'Hiew 8.63' } else { 'hiewbie' }
@@ -231,6 +227,42 @@ function Compare-Frames([string[]]$before,[string[]]$after) {
     return [ordered]@{rows=$changed; left=$left; right=$right}
 }
 
+# Keep only the rectangles used by normalize_function_key_sweep.py. Walking
+# from top left gives the same order as sorting by row and then column.
+function Get-Boxes([string[]]$lines) {
+    for ($y = 0; $y -lt $lines.Count; $y++) {
+        $line = $lines[$y]
+        for ($x = $line.IndexOf([char]0x2554); $x -ge 0; $x = $line.IndexOf([char]0x2554, $x + 1)) {
+            $right = $line.IndexOf([char]0x2557, $x)
+            if ($right -lt 0) { continue }
+            for ($bottom = $y + 1; $bottom -lt $lines.Count; $bottom++) {
+                if ($lines[$bottom][$x] -eq [char]0x255A) {
+                    $width = $right - $x + 1
+                    $height = $bottom - $y + 1
+                    "$y,$x,$width,$height"
+                    break
+                }
+            }
+        }
+    }
+}
+
+function Get-Geometry([string[]]$before,[string[]]$after) {
+    $old = @(Get-Boxes $before)
+    $new = @(Get-Boxes $after)
+    $facts = [ordered]@{
+        closed = $old.Count -gt 0 -and $new.Count -eq 0
+        document_row = $after[$size[1] - 2] -cmatch '^. [0-9A-F]{8}:'
+    }
+    foreach ($box in $new) {
+        if ($box -notin $old) {
+            $facts.opened = [int[]]($box -split ',')
+            break
+        }
+    }
+    return $facts
+}
+
 function Press-Layer($spec,[bool]$down) {
     $state = 0
     $order = if ($down) { 0..($spec.keys.Count - 1) } else { ($spec.keys.Count - 1)..0 }
@@ -259,10 +291,9 @@ while ($next -lt $layerNames.Count) {
         $before = Rows $ready
         if ($null -eq $baseline) {
             $baseline = [ordered]@{
-                title=$before[0].TrimEnd(); footer=$before[$size[1] - 1].TrimEnd()
+                footer=$before[$size[1] - 1].TrimEnd()
                 footer_attributes=Footer-Attributes; caret=[PromptConsole]::Caret()
             }
-            [IO.File]::WriteAllText((Join-Path $framePath "$State-baseline.txt"), $ready, [Text.Encoding]::UTF8)
         }
         while ($next -lt $layerNames.Count) {
             $layer = $layerNames[$next]
@@ -273,16 +304,13 @@ while ($next -lt $layerNames.Count) {
             $rows = Rows $frame
             $heldLayers[$layer] = [ordered]@{
                 footer=$rows[$size[1] - 1].TrimEnd(); footer_attributes=Footer-Attributes
+                geometry=Get-Geometry $before $rows
                 body_unchanged=($rows[0..($size[1] - 2)] -join "`n") -ceq ($before[0..($size[1] - 2)] -join "`n")
             }
-            [IO.File]::WriteAllText((Join-Path $framePath ("$State-held-" + ($layer -replace '\+','-') + '.txt')),
-                $frame, [Text.Encoding]::UTF8)
             Press-Layer $held[$layer] $false
             $released = Stable-Screen
             $heldLayers[$layer].release_restores = $released -ceq $ready
             if ($released -cne $ready) {
-                [IO.File]::WriteAllText((Join-Path $framePath ("$State-released-" + ($layer -replace '\+','-') + '.txt')),
-                    $released, [Text.Encoding]::UTF8)
                 break
             }
         }
@@ -316,7 +344,7 @@ foreach ($chord in $chords) {
         $exited = $app.HasExited
         $settled = if ($exited) { $null } else { Stable-Screen 4000 }
         $exited = $exited -or $app.HasExited
-        $entry = [ordered]@{key=$chord.name; layer=$chord.layer; exited=$exited}
+        $entry = [ordered]@{key=$chord.name; layer=$chord.layer; exited=$exited; geometry=@{}}
         if ($exited) {
             $entry.exit_code = $app.ExitCode
         } elseif ($null -eq $settled) {
@@ -328,25 +356,16 @@ foreach ($chord in $chords) {
             $entry.changed_rows = @($delta.rows)
             if ($delta.rows.Count -gt 0) {
                 $entry.changed_columns = @($delta.left, $delta.right)
-                $entry.changed_text = @($delta.rows | Where-Object { $_ -lt $size[1] - 1 } | ForEach-Object {
-                    [string]$after[$_].Substring($delta.left, $delta.right - $delta.left + 1).Trim()
-                })
             }
-            $entry.title = $after[0].TrimEnd()
-            $entry.footer = $after[$size[1] - 1].TrimEnd()
-            $entry.footer_attributes = Footer-Attributes
+            $entry.geometry = Get-Geometry $before $after
             $entry.caret = [PromptConsole]::Caret()
-            [IO.File]::WriteAllText((Join-Path $framePath ("$State-" + ($chord.name -replace '\+','-') + '.txt')),
-                $settled, [Text.Encoding]::UTF8)
         }
         if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
         Start-Sleep -Milliseconds 150
         $bytes = [IO.File]::ReadAllBytes((Join-Path $directory $file))
         $entry.source_bytes_unchanged = [Convert]::ToBase64String($bytes) -ceq [Convert]::ToBase64String($source)
-        $entry.files_in_workspace = @([IO.Directory]::GetFiles($directory) |
-            ForEach-Object { [string][IO.Path]::GetFileName($_) } | Sort-Object)
         $results.Add($entry)
-        Write-Output ("{0,-10} {1}" -f $chord.name, ($(if ($entry.exited) { 'exit' } elseif ($entry.unchanged) { 'none' } elseif ($entry.Contains('changed_text')) { ($entry.changed_text | Where-Object { $_ -match '\w{3}' } | Select-Object -First 1) } else { 'unsettled' })))
+        Write-Output ("{0,-10} {1}" -f $chord.name, ($(if ($entry.exited) { 'exit' } elseif ($entry.unchanged) { 'none' } elseif ($entry.Contains('changed_rows')) { 'changed' } else { 'unsettled' })))
     } finally {
         if ($null -ne $app) {
             if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }

@@ -9,17 +9,19 @@
   "TEST-011"
  ],
  "issues": [
-  907
+  907,
+  920
  ],
  "reference": "Registered HIEW 8.63",
  "verified_on": "2026-12-18",
  "replay_script": "../../scripts/windows_function_key_sweep.ps1",
  "normalizer": "../../scripts/normalize_function_key_sweep.py",
- "candidate_source_commit": "5bf9f907f09ce629d14deefc9a1c9402dc29e518",
- "candidate_verified_on": "2026-12-19",
+ "candidate_source_commit": "102f9a02157a1b714ca89bed6693aa8357b48626",
+ "candidate_verified_on": "2026-12-20",
  "fixed_after_capture": {
   "pull_request": 913,
-  "summary": "The first sweep ran on 767983d8. The rerun on e46a1ad0 includes #913 and confirms its fixes: the footer labels Replac, TabOff/TabOn, XorSet, NOPs, OrdLdr and 1byte/Comand; the Search title while Search is open; Shift+F7 without a query; Global unavailable without virtual addresses; dimmed shadows; jc for 72h. The Rust regressions listed in the capture index check these. The candidate side was repeated on 5bf9f907 on 2026-12-19, after the FK follow-up changes, against the same reference results."
+  "summary": "The first sweep ran on 767983d8. The rerun on e46a1ad0 includes #913 and confirms its fixes: the footer labels Replac, TabOff/TabOn, XorSet, NOPs, OrdLdr and 1byte/Comand; the Search title while Search is open; Shift+F7 without a query; Global unavailable without virtual addresses; dimmed shadows; jc for 72h. The Rust regressions listed in the capture index check these. The candidate side was repeated on 5bf9f907 on 2026-12-19, after the FK follow-up changes, against the same reference results.",
+  "candidate_replay": "Relative to 5bf9f907 the three changed effects at each size now agree for macro Help and Alt+F1/F2. Thirteen held or plain bars per size changed, including the block panel, the Search Ctrl layers, all three held pairs in Files and History and the macro list."
  },
  "environment": {
   "host": "Windows Server Core",
@@ -37,7 +39,7 @@
     35
    ]
   ],
-  "candidate_build": "cargo xwin build --package hiewbie --locked --release --target x86_64-pc-windows-msvc on macOS"
+  "candidate_build": "Windows x64 release ZIP from https://github.com/stokaro/hiewbie/actions/runs/50609652396 for #1088. The GitHub test merge and a9ad1da1 share tree c57348f0e0cf6f75a645762ebd7e955021145020."
  },
  "fixture": {
   "fixture.txt": "32 CRLF lines 'Line NN abcdefghijklmnopqrstuvwxyz 0123456789' for NN = 00..31, 1,504 bytes",
@@ -49,8 +51,8 @@
   "Start the editor in a new directory for each chord: HIEW with /Ot=0, /Oh=0 or /Oc=0, the local INI and a state path; hiewbie with --config, --mode and --kbd-flush off. Each workspace has a generated hiew.xlt, copied next to the HIEW executable, so both editors list the same tables.",
   "Reach the state: F3 for edit; keypad * at offset 0, Right twice and keypad * for a completed block; F7 for Search; F5 for Goto; F9 for Files; Ctrl+F12 to the second argument then Ctrl+Backspace for History; Ctrl+F6 in Text and Alt+F9 in Decode for the toggles; F8 and Down in Text for the table chooser and F9 from there for the byte chart; F3 and F4 in Hex for the bit editor; Ctrl+Minus for the macro list; F7, Tab, Line 05, Enter, F7 and Page Down for Search history.",
   "Record the starting frame, then hold Shift, Ctrl and Alt in turn, and the pairs Ctrl+Alt, Ctrl+Shift and Alt+Shift, and record each footer with its attributes and, when the body changed, the new window.",
-  "Press one chord, wait until the screen is stable, and record exit, changed rows and columns, title, footer, footer attributes, caret and whether fixture.txt kept its bytes.",
-  "Reduce both reports with the normalizer. Frames stay private."
+  "Press one chord, wait for a stable screen and record exit, changed row and column numbers, new or closed frame geometry, caret and fixture byte equality.",
+  "Compare the normalized candidate to the December 18 reference. Only the candidate ran again on December 20. Both sizes covered 18 states with 48 chords and seven footer layers each. Each candidate chord kept the original fixture bytes."
  ],
  "effect_classes": {
   "none": "no cell changed, or only a status hint from the starting state was cleared",
@@ -59,22 +61,31 @@
   "title": "only the title row changed",
   "footer": "only the title and footer rows changed",
   "view": "document rows changed and no new double frame appeared",
-  "window R,C WxH": "a new double frame at zero-based row R and column C, W columns by H rows"
+  "window R,C WxH": "a new double frame at zero-based row R and column C, W columns by H rows",
+  "closed": "the last double frame closed without a new one opening"
  },
  "footer_fields": "labels lists slots 1 to 10 at 80 columns and 1 to 12 at 100 columns; unavailable lists the slots drawn with attribute 37h instead of 30h. A layer shown once as same is identical in both editors.",
  "summary": {
   "80x25": {
    "chords": 864,
-   "same_effect": 653,
-   "notice_only_in_hiewbie": 196
+   "same_effect": 656,
+   "notice_only_in_hiewbie": 196,
+   "other_effect_differences": 12,
+   "same_footer": 116,
+   "footers": 126,
+   "unchanged_inputs": 864
   },
   "100x35": {
    "chords": 864,
-   "same_effect": 652,
-   "notice_only_in_hiewbie": 196
+   "same_effect": 655,
+   "notice_only_in_hiewbie": 196,
+   "other_effect_differences": 13,
+   "same_footer": 116,
+   "footers": 126,
+   "unchanged_inputs": 864
   },
   "toggles": "After Ctrl+F6 in Text HIEW labels Ctrl+F6 TabOn; after Alt+F9 in Decode it labels Alt+F9 Comand.",
-  "remaining": "On 5bf9f907 the other differences are approved hiewbie behavior (FK-01 notices, FK-05 Encode, FK-15 Shift+F3, FK-34 time order, FK-36 AltPth, H01-02 Search Files, H01-03 Goto Help, REF-01) or follow-HIEW gaps that hiewbie fixed after this run: the Block and BlkLen rows of the held Ctrl+Alt panel (FK-56), the panel in Files and History, held Ctrl+Shift and Alt+Shift in Files and History, slot 1 of the held Ctrl layer in Search, and the macro list footer availability and its Help window. Two differences from the first run were decided on 2026-12-19: FK-57 keeps hiewbie's taller bit editor Help (68x10 against 68x9) with all its rows in view, and under FK-58 hiewbie now keeps the held layer after Ctrl+F4 ReRead or Alt+F4 ReLoad until the modifier is released, as HIEW does. The view change after Alt+F4 in Hex at 100x35 did not repeat in four HIEW runs."
+  "remaining": "The decision register covers twelve repeatable effect differences and ten footer differences at each size. The thirteenth effect at 100x35 is a single view change after Hex Alt+F4 in the original HIEW sample. It did not repeat in four follow-up observations. The original observation still counts as a difference."
  },
  "decisions": {
   "fixed in #913": "the candidate matches; see fixed_after_capture",
@@ -82,43 +93,37 @@
   "F11-01": "earlier F11 catalog decisions",
   "H01-02, H01-03": "approved Search F10 Files and Goto F1 Help",
   "H22-07": "approved Strings window entry; FK-40 adds its F5 label",
-  "held Ctrl+Shift and Alt+Shift in Hex and Decode edit": "HIEW shows the Ctrl and Alt layers; hiewbie matches on 5bf9f907"
+  "held Ctrl+Shift and Alt+Shift in Hex and Decode edit": "Both editors show the Ctrl and Alt layers.",
+  "notice": "FK-01 for unavailable editor commands and FK-45 for F4 and F6 in the table chooser.",
+  "effect_differences": {
+   "text Ctrl+F8": "FK-05",
+   "texttabs Ctrl+F8": "FK-05",
+   "hex F6": "REF-01",
+   "hexedit Shift+F3": "FK-15",
+   "decodeedit Shift+F3": "FK-15",
+   "search F10": "H01-02",
+   "goto F1": "H01-03",
+   "files F5": "FK-34",
+   "history F4": "FK-36",
+   "tables F2": "FK-45",
+   "tables F7": "FK-45",
+   "bits F1": "FK-57"
+  },
+  "reference_outlier": {
+   "100x35 hex Alt+F4": "FK-58"
+  }
  },
  "footer_differences": {
-  "fixed in #913": [
-   "Ctrl slot 3 Replac",
-   "Text Ctrl slot 6 TabOff/TabOn",
-   "edit Ctrl slot 8 XorSet",
-   "Decode edit Alt slot 2 NOPs",
-   "Decode Alt slot 5 OrdLdr label",
-   "Decode Alt slot 9 1byte/Comand",
-   "Alt slot 1 Global unavailable on a raw file"
-  ],
-  "FK-02": "OpSize, GetBlk and Base in Text Ctrl, OpSize in Hex Ctrl, ReRead and Base in edit Ctrl, ReLoad and Leave in edit Alt",
-  "FK-03": "Shift slot 1 Profil in Text and Hex",
-  "FK-04": "Shift slot 1 DisAsm in Decode",
-  "FK-05": "Text Ctrl slot 8 Encode",
-  "FK-06": "Ctrl slot 9 FilArg availability with one argument",
-  "FK-07": "Ctrl slot 10 SavSta availability",
-  "FK-08": "Alt slot 10 Leave and Ctrl slots 11 and 12 PrvFil and NxtFil availability with one file",
-  "FK-09": "Ctrl slot 2 GetBlk availability without a block and in edit",
-  "FK-11": "Alt slot 12 AddNam availability at 100 columns",
-  "FK-12": "Decode Shift slot 12 AddNam at 100 columns",
-  "FK-15": "edit Shift slot 3 Insert",
-  "FK-17": "Decode Ctrl slot 6 NextRf availability",
-  "FK-18": "Decode Alt slot 5 OrdLdr availability",
-  "FK-21": "Decode edit slots 4 to 6 availability",
-  "FK-30": "Files Ctrl and Alt layers",
-  "FK-35": "History Ctrl and Alt layers",
-  "FK-36": "History slot 4 AltPth",
-  "FK-37": "Search and Goto Shift, Ctrl and Alt layers",
-  "FK-41": "Goto bar at 100 columns has ten slots in hiewbie",
-  "H01-02": "Search slot 10 Files",
-  "H01-03": "Goto slot 1 Help",
-  "FK-45": "table chooser slots 2 Native and 7 Detect, and CodePg availability on a translation table",
-  "FK-46": "held Shift, Ctrl and Alt in the table chooser, byte chart and bit editor: HIEW blanks every slot",
-  "FK-47": "held Ctrl+Alt: HIEW shows its license panel and blanks the footer in every state",
-  "FK-48": "macro list plain and Alt layers"
+  "text ctrl": "FK-05",
+  "text ctrl+shift": "FK-05",
+  "texttabs ctrl": "FK-05",
+  "texttabs ctrl+shift": "FK-05",
+  "hexedit shift": "FK-15",
+  "decodeedit shift": "FK-15",
+  "search plain": "H01-02",
+  "goto plain": "H01-03",
+  "history plain": "FK-36",
+  "tables plain": "FK-45"
  },
  "not_measured": "Text edit, which HIEW lacks; the browser bar.",
  "results": {
@@ -1820,7 +1825,7 @@
       }
      },
      "ctrl+alt": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -1846,33 +1851,6 @@
         10
        ],
        "window": "7,9 62x12"
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ],
-       "window": "8,9 62x10"
       }
      },
      "ctrl+shift": {
@@ -2094,7 +2072,7 @@
       }
      },
      "ctrl+alt": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -2120,33 +2098,6 @@
         10
        ],
        "window": "7,9 62x12"
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ],
-       "window": "8,9 62x10"
       }
      },
      "ctrl+shift": {
@@ -2349,7 +2300,7 @@
       }
      },
      "ctrl": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -2363,32 +2314,6 @@
         ""
        ],
        "unavailable": [
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
         2,
         3,
         4,
@@ -2459,7 +2384,7 @@
       }
      },
      "ctrl+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -2473,32 +2398,6 @@
         ""
        ],
        "unavailable": [
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
         2,
         3,
         4,
@@ -2970,7 +2869,7 @@
       }
      },
      "ctrl+alt": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -2996,36 +2895,10 @@
         10
        ],
        "window": "8,9 62x10"
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
       }
      },
      "ctrl+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "Store",
         "recal0",
@@ -3044,36 +2917,10 @@
         6,
         8
        ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
       }
      },
      "alt+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "Drive",
         "Drive",
@@ -3088,32 +2935,6 @@
        ],
        "unavailable": [
         5,
-        7,
-        8,
-        9,
-        10
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
         7,
         8,
         9,
@@ -3307,7 +3128,7 @@
       }
      },
      "ctrl+alt": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -3333,36 +3154,10 @@
         10
        ],
        "window": "8,9 62x10"
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
       }
      },
      "ctrl+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -3385,36 +3180,10 @@
         9,
         10
        ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
       }
      },
      "alt+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -3432,32 +3201,6 @@
         2,
         3,
         4,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
         6,
         7,
         8,
@@ -4919,11 +4662,11 @@
     }
    },
    "macros": {
-    "matching_keys": 45,
+    "matching_keys": 48,
     "keys_pressed": 48,
     "footers": {
      "plain": {
-      "reference": {
+      "same": {
        "labels": [
         "Help",
         "From 0",
@@ -4938,28 +4681,6 @@
        ],
        "unavailable": [
         2,
-        6,
-        7,
-        8,
-        9
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "Help",
-        "From 0",
-        "",
-        "Delay",
-        "Rename",
-        "",
-        "",
-        "Unload",
-        "Store",
-        "Load"
-       ],
-       "unavailable": [
-        2,
-        3,
         6,
         7,
         8,
@@ -5024,7 +4745,7 @@
       }
      },
      "alt": {
-      "reference": {
+      "same": {
        "labels": [
         "Loop",
         "FailSr",
@@ -5038,32 +4759,6 @@
         ""
        ],
        "unavailable": [
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "Loop",
-        "FailSr",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
         3,
         4,
         5,
@@ -5133,7 +4828,7 @@
       }
      },
      "alt+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "Loop",
         "FailSr",
@@ -5156,40 +4851,11 @@
         9,
         10
        ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-       ]
       }
      }
     },
     "effects": {
-     "F1": {
-      "reference": "window 6,6 68x13",
-      "candidate": "window 3,6 68x19"
-     },
+     "F1": "window 6,6 68x13",
      "F2": "none",
      "F3": "none",
      "F4": "window 11,23 34x3",
@@ -5225,14 +4891,8 @@
      "Ctrl+F10": "none",
      "Ctrl+F11": "none",
      "Ctrl+F12": "none",
-     "Alt+F1": {
-      "reference": "view",
-      "candidate": "none"
-     },
-     "Alt+F2": {
-      "reference": "view",
-      "candidate": "none"
-     },
+     "Alt+F1": "view",
+     "Alt+F2": "view",
      "Alt+F3": "none",
      "Alt+F4": "none",
      "Alt+F5": "none",
@@ -7359,7 +7019,7 @@
       }
      },
      "ctrl+alt": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -7389,37 +7049,6 @@
         12
        ],
        "window": "12,19 62x12"
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ],
-       "window": "13,19 62x10"
       }
      },
      "ctrl+shift": {
@@ -7661,7 +7290,7 @@
       }
      },
      "ctrl+alt": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -7691,37 +7320,6 @@
         12
        ],
        "window": "12,19 62x12"
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ],
-       "window": "13,19 62x10"
       }
      },
      "ctrl+shift": {
@@ -7943,7 +7541,7 @@
       }
      },
      "ctrl": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -7959,36 +7557,6 @@
         ""
        ],
        "unavailable": [
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
         2,
         3,
         4,
@@ -8069,7 +7637,7 @@
       }
      },
      "ctrl+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -8085,36 +7653,6 @@
         ""
        ],
        "unavailable": [
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
         2,
         3,
         4,
@@ -8641,7 +8179,7 @@
       }
      },
      "ctrl+alt": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -8671,40 +8209,10 @@
         12
        ],
        "window": "13,19 62x10"
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
       }
      },
      "ctrl+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "Store",
         "recal0",
@@ -8727,40 +8235,10 @@
         11,
         12
        ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
       }
      },
      "alt+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "Drive",
         "Drive",
@@ -8777,36 +8255,6 @@
        ],
        "unavailable": [
         5,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
         7,
         8,
         9,
@@ -9022,7 +8470,7 @@
       }
      },
      "ctrl+alt": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -9052,40 +8500,10 @@
         12
        ],
        "window": "13,19 62x10"
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
       }
      },
      "ctrl+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -9112,40 +8530,10 @@
         11,
         12
        ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
       }
      },
      "alt+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "",
         "",
@@ -9165,36 +8553,6 @@
         2,
         3,
         4,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
         6,
         7,
         8,
@@ -10804,11 +10162,11 @@
     }
    },
    "macros": {
-    "matching_keys": 45,
+    "matching_keys": 48,
     "keys_pressed": 48,
     "footers": {
      "plain": {
-      "reference": {
+      "same": {
        "labels": [
         "Help",
         "From 0",
@@ -10825,32 +10183,6 @@
        ],
        "unavailable": [
         2,
-        6,
-        7,
-        8,
-        9,
-        11,
-        12
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "Help",
-        "From 0",
-        "",
-        "Delay",
-        "Rename",
-        "",
-        "",
-        "Unload",
-        "Store",
-        "Load",
-        "Up",
-        "Down"
-       ],
-       "unavailable": [
-        2,
-        3,
         6,
         7,
         8,
@@ -10925,7 +10257,7 @@
       }
      },
      "alt": {
-      "reference": {
+      "same": {
        "labels": [
         "Loop",
         "FailSr",
@@ -10941,36 +10273,6 @@
         ""
        ],
        "unavailable": [
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
-      },
-      "candidate": {
-       "labels": [
-        "Loop",
-        "FailSr",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
         3,
         4,
         5,
@@ -11050,7 +10352,7 @@
       }
      },
      "alt+shift": {
-      "reference": {
+      "same": {
        "labels": [
         "Loop",
         "FailSr",
@@ -11077,44 +10379,11 @@
         11,
         12
        ]
-      },
-      "candidate": {
-       "labels": [
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        ""
-       ],
-       "unavailable": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-       ]
       }
      }
     },
     "effects": {
-     "F1": {
-      "reference": "window 11,6 88x13",
-      "candidate": "window 8,6 88x20"
-     },
+     "F1": "window 11,6 88x13",
      "F2": "none",
      "F3": "none",
      "F4": "window 16,33 34x3",
@@ -11150,14 +10419,8 @@
      "Ctrl+F10": "none",
      "Ctrl+F11": "none",
      "Ctrl+F12": "none",
-     "Alt+F1": {
-      "reference": "view",
-      "candidate": "none"
-     },
-     "Alt+F2": {
-      "reference": "view",
-      "candidate": "none"
-     },
+     "Alt+F1": "view",
+     "Alt+F2": "view",
      "Alt+F3": "none",
      "Alt+F4": "none",
      "Alt+F5": "none",
