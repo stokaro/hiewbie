@@ -22,6 +22,25 @@ impl<S: ByteSource> Editor<S> {
             .resolve(self.document.len(), self.executable())
     }
 
+    /// A label for an encoded address that has no file destination.
+    /// Do not turn the address into a checked operand or a navigation key.
+    pub fn virtual_name(&self, address: VirtualAddress) -> Option<&str> {
+        if self.is_editing() {
+            return None;
+        }
+        let image = self.executable()?;
+        self.annotations.entries().iter().rev().find_map(|entry| {
+            if entry.anchor.address == address.get()
+                && let AnnotationValue::Name(name) = &entry.value
+                && entry.anchor.virtual_only(Some(image)) == Some(address)
+            {
+                Some(name.as_str())
+            } else {
+                None
+            }
+        })
+    }
+
     /// The latest matching range takes precedence; block and cursor styling stay with the adapter.
     pub fn annotation_color(&self, offset: FileOffset) -> Option<SavedColor> {
         if self.is_editing() {
@@ -240,9 +259,9 @@ impl<S: ByteSource> Editor<S> {
     /// Move the names and comments at or after the entry `from` by `delta`
     /// bytes through the file, or by `delta` through the virtual addresses of
     /// the image when `local` is set, as the F6 Shift of the HIEW 8.63 Names
-    /// list does. Each entry keeps its address domain. Stale entries and color
-    /// marks stay where they are. Nothing moves when one entry has no byte to
-    /// move to. Returns how many moved.
+    /// list does. A local shift into zero-fill preserves a virtual address
+    /// without inventing a file offset. Stale entries and color marks stay
+    /// where they are. Validate the entire move before changing any entry.
     pub fn shift_annotation_texts(
         &mut self,
         delta: i64,
@@ -257,6 +276,9 @@ impl<S: ByteSource> Editor<S> {
             return Err(Error::Unavailable("No virtual addresses to shift"));
         }
         let place = |anchor: &AnnotationAnchor| {
+            if local && let Some(va) = anchor.virtual_only(image) {
+                return Some(va.get());
+            }
             let range = anchor.resolve(len, image)?;
             match image.filter(|_| local) {
                 Some(image) => image
@@ -277,23 +299,29 @@ impl<S: ByteSource> Editor<S> {
             let Some(position) = place(&entry.anchor).filter(|&position| position >= start) else {
                 continue;
             };
-            let target = match image.filter(|_| local) {
-                Some(image) => position
-                    .checked_add_signed(delta)
-                    .and_then(|address| image.unique_va_to_file(VirtualAddress::new(address)).ok()),
-                None => position
-                    .checked_add_signed(delta)
-                    .filter(|&offset| offset < len)
-                    .map(FileOffset::new),
+            let outside = || Error::Unavailable("A name would move outside the file");
+            let target = position.checked_add_signed(delta).ok_or_else(outside)?;
+            let offset = if let Some(image) = image.filter(|_| local) {
+                let anchor = AnnotationAnchor::at_virtual(VirtualAddress::new(target), image)
+                    .map_err(|_| outside())?;
+                let Some(offset) = anchor.offset else {
+                    moves.push((entry.id, anchor));
+                    continue;
+                };
+                offset
+            } else {
+                target
+            };
+            if offset >= len {
+                return Err(outside());
             }
-            .ok_or(Error::Unavailable("A name would move outside the file"))?;
-            let target = FileRange {
-                offset: target,
+            let range = FileRange {
+                offset: FileOffset::new(offset),
                 len: 1,
             };
             moves.push((
                 entry.id,
-                AnnotationAnchor::at(target, entry.anchor.domain, image)?,
+                AnnotationAnchor::at(range, entry.anchor.domain, image)?,
             ));
         }
         let count = moves.len();
@@ -314,6 +342,15 @@ impl<S: ByteSource> Editor<S> {
     pub(super) fn goto_annotation(&mut self, id: u64) -> Result<Effect, Error> {
         self.check_annotation_context()?;
         self.refresh_analysis();
+        if self
+            .annotations
+            .find(id)?
+            .anchor
+            .virtual_only(self.executable())
+            .is_some()
+        {
+            return Err(Error::Unavailable("Virtual-only name has no file offset"));
+        }
         let offset = self
             .annotation_range(id)
             .ok_or(Error::Unavailable(
@@ -389,7 +426,13 @@ mod tests {
         let entries = editor.annotations().entries();
         entries
             .iter()
-            .map(|entry| (entry.id, entry.anchor.offset, entry.anchor.address))
+            .map(|entry| {
+                (
+                    entry.id,
+                    entry.anchor.offset.expect("file-backed fixture"),
+                    entry.anchor.address,
+                )
+            })
             .collect()
     }
 

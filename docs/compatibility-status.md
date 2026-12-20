@@ -421,8 +421,11 @@ The owner approved linker map handling, checked address arithmetic, color
 swatches and the Ctrl+F2 filter, scrolling reports, the sibling `.names`
 import prompt and the unsaved annotations question
 ([H22-13 to H22-18](ux-deviations.md#h22-13)).
-Names at virtual addresses without file bytes remain in
-[H22-14](ux-deviations.md#h22-14) and [#1073](https://github.com/stokaro/hiewbie/issues/1073).
+F6, F10 and F12 preserve names and comments in BSS and zero-filled tails.
+The [round trips](../crates/hiewbie-core/src/annotations/name_transfer.rs)
+and [cell regressions](../crates/hiewbie/src/terminal/names_list_tests.rs)
+cover the virtual label and the refusal to navigate without a file offset
+([H22-14](ux-deviations.md#h22-14)).
 
 #### Header windows and open alerts
 

@@ -18,6 +18,7 @@ use ratatui::{
     text::Line,
     widgets::Paragraph,
 };
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::super::hem::ModuleFacts;
 use super::super::modal_keys::Binding;
@@ -348,6 +349,71 @@ fn divider(hidden: Option<usize>, width: usize) -> String {
     )
 }
 
+/// A catalog message has one row. Keep whole graphemes and make a cut visible.
+fn fit_note(note: &str, room: usize) -> String {
+    if room == 0 {
+        return String::new();
+    }
+    if Line::raw(note).width() <= room {
+        return note.to_owned();
+    }
+    let mut fitted = String::new();
+    let mut used = 0;
+    for cluster in note.graphemes(true) {
+        used += Line::raw(cluster).width();
+        if used >= room {
+            break;
+        }
+        fitted.push_str(cluster);
+    }
+    fitted.push('…');
+    fitted
+}
+
+/// Prefer the name in the selected row to a long registration title. Reserve
+/// the space for the result first, even if the filename itself must be cut.
+fn hem_note(note: &str, file: &str, title: Option<&str>, room: usize) -> String {
+    let Some(outcome) = [Some(file), title]
+        .into_iter()
+        .flatten()
+        .find_map(|name| note.strip_prefix(name)?.strip_prefix(": "))
+    else {
+        return fit_note(note, room);
+    };
+    let mut result = format!(": {outcome}");
+    if Line::raw(file).width() + Line::raw(result.as_str()).width() > room
+        && let Some(reason) = outcome.strip_suffix("; the document is unchanged")
+    {
+        result = match reason.strip_prefix("the module ") {
+            Some(action) => format!(" {action}. No changes."),
+            None => format!(": {reason}. No changes."),
+        };
+    }
+    let reserved = Line::raw(result.as_str()).width();
+    if reserved >= room {
+        return fit_note(&format!("…{result}"), room);
+    }
+    let mut label = fit_note(file, room - reserved);
+    label.push_str(&result);
+    label
+}
+
+fn message(entries: &Entries<'_>, row: Option<Row>, note: &str, room: usize) -> String {
+    if Line::raw(note).width() <= room {
+        return note.to_owned();
+    }
+    if let Some(Row::Hem(index)) = row
+        && let Some(module) = entries.hem.files.get(index)
+    {
+        let title = entries
+            .hem
+            .registration(&module.path)
+            .map(|m| m.name.as_str());
+        return hem_note(note, &module.file, title, room);
+    }
+    fit_note(note, room)
+}
+
 /// The directory in the bottom frame, cut at the left to fit.
 fn directory_label(entries: &Entries<'_>, room: usize) -> String {
     let Some(directory) = entries
@@ -429,7 +495,8 @@ pub(super) fn render(
             divider(hidden, usize::from(body.width)),
             picker
                 .error
-                .clone()
+                .as_deref()
+                .map(|note| message(entries, selected, note, usize::from(body.width)))
                 .or_else(|| detail(entries, selected))
                 .unwrap_or_default(),
             entries.hem.status(),
@@ -1259,10 +1326,25 @@ impl<S: ByteSource> Ui<S> {
 
 #[cfg(test)]
 mod tests {
-    use super::{diagnostic_lines, kinds, modes, wrap, wrap_value};
+    use super::{diagnostic_lines, fit_note, hem_note, kinds, modes, wrap, wrap_value};
     use crate::terminal::hem::ModuleFacts;
     use hiewbie_hem::abi::flag;
     use hiewbie_hem::wire::{Dep, Module};
+
+    #[test]
+    fn a_cut_note_marks_the_cut_and_keeps_the_outcome_before_the_name() {
+        assert_eq!(fit_note("wide界", 6), "wide界");
+        assert_eq!(fit_note("wide界x", 6), "wide…");
+        assert_eq!(fit_note("e\u{301}abc", 2), "e\u{301}…");
+        assert_eq!(fit_note("note", 1), "…");
+        assert_eq!(fit_note("note", 0), "");
+        assert_eq!(
+            hem_note("long.hem: done", "long.hem", None, 10),
+            "lon…: done"
+        );
+        assert_eq!(hem_note("m: file not found", "m", None, 8), "…: file…");
+        assert_eq!(hem_note("another: note", "m", None, 8), "another…");
+    }
 
     fn loaded_at(address: u32, dep: Dep) -> ModuleFacts {
         let mut facts = ModuleFacts::default();

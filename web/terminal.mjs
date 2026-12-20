@@ -3741,7 +3741,7 @@ function showAnnotationList(data) {
             labels[row.domain] + " " + row.address + " · " + row.value.kind + " · "
             + (row.owner ? "[" + row.owner + "] " : "") + annotationValueText(row.value)
             + (row.value.kind === "color" ? " · " + row.length + " bytes" : "")
-            + (row.resolved ? "" : " · Unresolved"), row.id,
+            + (row.virtual_only ? " · Virtual only (no file offset)" : row.resolved ? "" : " · Unresolved"), row.id,
         )));
         const retained = data.rows.findIndex((row) => row.id === id);
         rows.selectedIndex = retained >= 0 ? retained : data.rows.length ? 0 : -1;

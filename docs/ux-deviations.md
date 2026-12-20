@@ -173,18 +173,20 @@ The regression is [`names_transfer`](../scripts/pty_smoke.py).
 **Approved by the owner on 2026-12-19.** Press F6 with a distance that
 would move a name before offset 0 or past the end of the file, or a local
 address outside the backed sections; or import or load a record at such an
-address. HIEW 8.63 moves or adds the entry: a name before offset 0 shows
-`FFFFFFF4`. Hiewbie refuses an overflow or underflow of the distance and a
-record outside the file, and changes nothing: F6 reports
-`A name would move outside the file`, and an import or load shows the line
-and the reason. The owner decided: "Reject arithmetic overflow and
+address. HIEW 8.63 moves or adds the entry. A name before offset 0 shows
+`FFFFFFF4`. Hiewbie refuses overflow, underflow, file offsets outside
+the file, and virtual addresses in gaps or ambiguous mappings. It checks
+all entries before applying the move. The owner decided "Reject arithmetic overflow and
 underflow. Support names at valid virtual addresses without file-backed
 bytes, including BSS and zero-filled sections. Clearly mark such names and
 disable file navigation when no corresponding file offset exists. Preserve
 transactional behavior for invalid operations. Track virtual-only names as
-a separate core enhancement if necessary." Names at virtual addresses
-without file bytes are [#1073](https://github.com/stokaro/hiewbie/issues/1073);
-until it lands, hiewbie refuses them in the same way. The regressions are
+a separate core enhancement if necessary." [#1073](https://github.com/stokaro/hiewbie/issues/1073)
+keeps virtual names and comments in a unique zero-fill range, including
+BSS. Names and Decode mark them `[virtual]`. Enter reports the missing
+file offset without moving. [Sidecar version 5](annotations.md#sidecar-contract),
+NAMET and binary Names preserve them. The regressions include
+[`virtual_only_names_mark_the_list_and_decode_and_never_navigate_to_a_file_byte`](../crates/hiewbie/src/terminal/names_list_tests.rs),
 [`names_f6_shifts_the_names_from_the_selected_one_and_reports_the_count`](../crates/hiewbie/src/terminal/names_list_tests.rs)
 and
 [`names_f12_imports_after_shift_offsets_and_reports_the_skipped_lines`](../crates/hiewbie/src/terminal/names_file_tests.rs).
@@ -1530,7 +1532,9 @@ because the list holds more than HEM modules. The regression is
 row (0Fh) and leaves the others 31h, as in HIEW. Hiewbie keeps its one-line
 description of the selection in the bottom three rows of the same frame: a
 divider, the description or the last message, and the HEM loader line. The
-divider says how many entries F5 would show. The regressions are
+divider says how many entries F5 would show. A [long HEM outcome](evidence/extension-discovery.md#f11-comparison)
+uses the filename and shorter wording in that same row when needed. An
+ellipsis marks any remaining cut. The regressions are
 [`f11_01_the_catalog_uses_the_hiew_window_at_80x25_and_100x35`](../crates/hiewbie/src/terminal/f11_catalog_tests.rs)
 and [`the_extension_catalog_footer_stays_outside_the_selectable_list`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 

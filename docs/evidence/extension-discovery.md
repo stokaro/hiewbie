@@ -68,9 +68,19 @@ including attributes, in both programs. The reference kept the console
 position at (0,0). The candidate reported (79,24) or (99,34) before F11 and
 after Esc, so the one-column shift recorded at `d40d374e` did not reproduce
 here or at `8b35b903`. All 28 input files remained byte-identical. Visible
-caret appearance remains open in [#889](https://github.com/stokaro/hiewbie/issues/889).
+caret appearance is covered by the [caret comparison](../compatibility-status.md#visible-caret)
+for [#889](https://github.com/stokaro/hiewbie/issues/889).
 The [decision register](../ux-deviations.md#f11-catalog-comparisons)
 records the owner's decisions.
+
+The [F11-02 status row test](../../crates/hiewbie/src/terminal/hem_tests.rs)
+replays the two messages from [#876](https://github.com/stokaro/hiewbie/issues/876)
+at 80×25 and 100×35 with generated module registrations. The current frame
+has 62 cells for the message at both sizes. A long module title gives way
+to the filename. A refusal keeps both the reason and the fact that the
+document did not change. An ellipsis marks a cut. The test compares every
+cell outside the message with the same catalog before the note appeared.
+It exercises the terminal renderer without loading third-party modules.
 
 ### HEM module Info
 

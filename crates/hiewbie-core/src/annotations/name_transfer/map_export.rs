@@ -286,7 +286,7 @@ mod tests {
                     .map(|(anchor, value)| (
                         anchor.domain,
                         anchor.address,
-                        anchor.offset,
+                        anchor.offset.expect("file-backed fixture"),
                         value.text().unwrap(),
                     ))
                     .collect::<Vec<_>>(),
