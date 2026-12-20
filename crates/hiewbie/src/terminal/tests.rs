@@ -5460,7 +5460,69 @@ fn search_assembler_byte_step_can_match_inside_an_instruction() {
 }
 
 #[test]
-fn search_highlights_exact_match_cells_in_all_three_views() {
+fn hex_search_marks_only_the_selected_byte_but_repeats_the_entire_match() {
+    let wildcard = b"!AQA--AAAB--AZA";
+    let exact = b"...............ABCD!";
+    let overlap = b"AAAABAAACCCAAA";
+    for (width, height) in [(80, 25), (100, 35)] {
+        for (fixture, query, hits, len) in [
+            (wildcard.as_slice(), "41 ?? 41", &[1, 6, 12][..], 3),
+            (exact.as_slice(), "41424344", &[15][..], 4),
+            (overlap.as_slice(), "4141", &[0, 2, 5, 11][..], 2),
+        ] {
+            let mut app = ui(fixture);
+            key(&mut app, KeyCode::F(7));
+            if let Some((before, after)) = query.split_once("??") {
+                type_text(&mut app, before);
+                app.key(KeyEvent::new(
+                    KeyCode::Char('?'),
+                    KeyModifiers::ALT | KeyModifiers::SHIFT,
+                ));
+                type_text(&mut app, after);
+            } else {
+                type_text(&mut app, query);
+            }
+            key(&mut app, KeyCode::Enter);
+            for (index, &offset) in hits.iter().enumerate() {
+                if index != 0 {
+                    app.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+                }
+                app.advance_search();
+                let position = FileOffset::new(offset);
+                assert_eq!(app.editor.cursor(), position);
+                assert_eq!(
+                    app.editor.last_search_match(),
+                    Some(hiewbie_core::formats::FileRange {
+                        offset: position,
+                        len,
+                    }),
+                );
+                let frame = screen_cells(&mut app, width, height);
+                // The two digits and one character cell carry DOS attribute 71h.
+                let selected: Vec<_> = (1..height - 1)
+                    .flat_map(|y| (0..width).map(move |x| (x, y)))
+                    .filter(|&(x, y)| replace_window_tests::attribute(&frame, x, y) == 0x71)
+                    .collect();
+                let byte = u16::try_from(offset).unwrap();
+                let x = 13 + 3 * byte;
+                assert_eq!(
+                    selected,
+                    [(x, 1), (x + 1, 1), (62 + byte, 1)],
+                    "{query} at {width}x{height}"
+                );
+                let mut baseline = ui(fixture);
+                baseline.dispatch(Command::Goto(position));
+                let expected = screen_cells(&mut baseline, width, height);
+                let body = usize::from(width)..usize::from(width) * usize::from(height - 1);
+                assert_eq!(frame.content[body.clone()], expected.content[body]);
+                assert_unchanged(&mut app, fixture);
+            }
+        }
+    }
+}
+
+#[test]
+fn search_preserves_the_full_match_across_hex_decode_and_text() {
     let fixture = b"zzABCy";
     let mut ui = ui(fixture);
     key(&mut ui, KeyCode::F(7));
@@ -5483,7 +5545,7 @@ fn search_highlights_exact_match_cells_in_all_three_views() {
             .collect::<String>()
     };
     terminal.draw(|frame| ui.render(frame)).unwrap();
-    assert_eq!(highlighted(&terminal), "414243ABC");
+    assert_eq!(highlighted(&terminal), "41A");
 
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.mode(), ViewMode::Code);

@@ -289,21 +289,6 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn take_replace_save(&mut self) -> Option<UiAction> {
         std::mem::take(&mut self.replace_save).then_some(UiAction::Save)
     }
-
-    /// The match range a view highlights. While the run shows a window, Hex
-    /// and Decode mark only the first byte of the match, as HIEW 8.63 does.
-    pub(super) fn view_search_match(&self) -> Option<FileRange> {
-        let range = self.editor.highlighted_search_match()?;
-        if matches!(self.dialog, Some(Dialog::ReplaceRun(_)))
-            && self.editor.mode() != ViewMode::Text
-        {
-            return Some(FileRange {
-                offset: range.offset,
-                len: 1,
-            });
-        }
-        Some(range)
-    }
 }
 
 /// The pending bytes as same-length replacements within the edit size limit.

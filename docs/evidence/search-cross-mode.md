@@ -66,9 +66,11 @@ repeat. Both found 5A and 64. Ctrl+Home, F7, F6, Enter and repeat found
 F7, Tab, Enter selected only the lowercase word at 69. F7, F6, Esc
 returned to 00 in the original and 69 in hiewbie. Both exhausted at 7F.
 The owner [accepted both differences](../ux-deviations.md#h07-search-continuation)
-on December 16, 2026. Esc discards a pending direction change and the
-Text header retains the selected match address. These decisions cover
-canceling F7. They leave the measured Backspace behavior separate.
+on December 16, 2026. On December 18, [FK-42](../ux-deviations.md#fk-42)
+superseded H07-01. The current native editor keeps a direction change
+after Esc. [FK-54](../ux-deviations.md#fk-54) also applies a change of
+area to repeat. H07-02 still keeps the selected match address in the
+Text header. The measured Backspace behavior remains separate.
 
 ## Regression coverage
 

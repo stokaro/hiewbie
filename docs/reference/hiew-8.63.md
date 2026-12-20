@@ -273,7 +273,7 @@ F4 selects File or Block even before a mark exists. Confirming a Block
 search without a completed mark opens the `Block not marked` alert. GoLast
 requires a recorded match. The [marked block capture](../evidence/hiew-8.63-windows-blocks.json)
 records the first exact byte hit within a completed block. Hiewbie
-highlights the matched byte range in all three views. It accepts `??` for a
+keeps the complete range for repeat in all three views. It accepts `??` for a
 byte wildcard and `?` for a nibble mask in the Hex field. Alt+? inserts a
 whole-byte wildcard.
 
@@ -294,12 +294,20 @@ and the character preview `A?A`. Tab retained the wildcard in the character
 field and confirmation found offsets `1` and `6` in succession. Plain `?`
 in Hex left the field unchanged. After the three-byte match at `1`, the
 settled Hex frame used the ordinary selected-byte attributes on the single
-byte at `1` in each column. Hiewbie highlights all three matched bytes and
-preserves a whole-byte wildcard when converting between Hex and a compatible
-character encoding. The registered replay confirmed the wildcard result
+byte at `1` in each column. The registered replay confirmed the wildcard result
 offsets. A successful four-byte Hex search in the registered run also
-highlighted only the selected byte, with DOS attribute 71h. Hiewbie shows
-the full matched range.
+highlighted only the selected byte, with DOS attribute 71h.
+
+The [hiewbie regression](../../crates/hiewbie/src/terminal/tests.rs)
+`hex_search_marks_only_the_selected_byte_but_repeats_the_entire_match`
+checks two Hex digits and the corresponding character against the ordinary
+selection at offsets 1, 6 and 12. It also checks a four-byte match across
+the row boundary and forward repeat on overlapping pairs of `41`.
+The earlier implementation painted the full range in
+Hex. Text still highlights the matching glyphs. The ordinary Decode
+search and the separate Ctrl+F3 question have their own tests. Hiewbie
+preserves a whole-byte wildcard when converting between Hex and a compatible
+character encoding.
 
 A separate public demo replay used generated CRLF Text at 80 by 25. An
 on-screen match on body row 7 kept the first row in place. Repeats beyond
@@ -337,7 +345,10 @@ in both editors. Shift+F7 reached the next forward hit at `12h` in Text
 and Hex. Editing the replacement pattern and pressing F2 before Escape
 also kept the earlier pattern. HIEW applied the new direction. From
 a prior backward hit at `12h`, HIEW then repeated forward to `13h`.
-Hiewbie kept the accepted direction and repeated backward to `0Eh`.
+The earlier hiewbie build kept the accepted direction and repeated
+backward to `0Eh`. [FK-42](../ux-deviations.md#fk-42) now follows HIEW
+for this direction change. [FK-54](../ux-deviations.md#fk-54) covers a
+change of area before Escape.
 After either canceled prompt, HIEW's Text title returned to the first
 visible row at `00h`. Hiewbie retained the selected match offset in the
 title. The first visible row stayed fixed in both editors, and the
