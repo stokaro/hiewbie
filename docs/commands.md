@@ -1067,6 +1067,10 @@ the extension even when it begins the name. F8 reverses the active sort, and
 selecting another sort keeps its direction. F7 keeps filesystem order.
 F8 in filesystem order changes the direction of the next sorted view.
 Equal keys are ordered by name. Alt+F4 reloads from the beginning.
+Files keeps four columns on each side of its frame. If a file or directory
+name is too long, `►` replaces the separator before the size column.
+Selection, masks and Enter still use the full name.
+
 F10 edits a single filename mask while keeping directories available.
 `?` matches one character and `*` matches any number of characters.
 `{ABC}` matches one member of a set, `{A-C}` matches one member of a
