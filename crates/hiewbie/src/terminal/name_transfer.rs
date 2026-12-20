@@ -348,10 +348,13 @@ impl Panel {
             } else {
                 ""
             };
+            let location = anchor.offset.map_or_else(
+                || "[virtual]".to_owned(),
+                |offset| format!("file {offset:X}"),
+            );
             Line::raw(format!(
-                "{domain} {:016X} · file {:X} · {marker}{}",
+                "{domain} {:016X} · {location} · {marker}{}",
                 anchor.address,
-                anchor.offset,
                 escaped_text(value.text().unwrap_or_default()),
             ))
         });

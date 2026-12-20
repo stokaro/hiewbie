@@ -14,7 +14,8 @@ const FORMAT: &str = "hiewbie-annotations";
 const NATIVE_VERSION: u32 = 2;
 const PORTABLE_VERSION: u32 = 3;
 const ATTRIBUTE_VERSION: u32 = 4;
-const LATEST_VERSION: u32 = ATTRIBUTE_VERSION;
+const VIRTUAL_ONLY_VERSION: u32 = 5;
+const LATEST_VERSION: u32 = VIRTUAL_ONLY_VERSION;
 pub const MAX_SIDECAR_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -162,7 +163,9 @@ impl Sidecar {
                     return Err(invalid("version 1 sidecars support annotations only"));
                 }
             }
-            (NATIVE_VERSION, Some(_)) | (PORTABLE_VERSION, None) | (ATTRIBUTE_VERSION, _) => {}
+            (NATIVE_VERSION, Some(_))
+            | (PORTABLE_VERSION, None)
+            | (ATTRIBUTE_VERSION | VIRTUAL_ONLY_VERSION, _) => {}
             _ => return Err(invalid("unsupported annotation sidecar format or version")),
         }
         if envelope.version < ATTRIBUTE_VERSION && uses_attributes(&envelope.metadata.annotations) {
@@ -170,6 +173,13 @@ impl Sidecar {
                 "version {} sidecars store named colors only",
                 envelope.version
             )));
+        }
+        if envelope.version < VIRTUAL_ONLY_VERSION
+            && uses_virtual_only(&envelope.metadata.annotations)
+        {
+            return Err(invalid(
+                "Virtual-only annotations require sidecar version 5",
+            ));
         }
         envelope.metadata.annotations.canonicalize_colors();
         validate(&envelope.metadata, envelope.source.len)?;
@@ -183,7 +193,9 @@ impl Sidecar {
     /// named colors stays readable by versions before attribute colors.
     pub fn encode(source: SourceRevision, metadata: &Metadata) -> io::Result<Vec<u8>> {
         validate(metadata, source.len)?;
-        let version = if uses_attributes(&metadata.annotations) {
+        let version = if uses_virtual_only(&metadata.annotations) {
+            VIRTUAL_ONLY_VERSION
+        } else if uses_attributes(&metadata.annotations) {
             ATTRIBUTE_VERSION
         } else if source.id.is_some() {
             NATIVE_VERSION
@@ -200,6 +212,13 @@ impl Sidecar {
         check_length(&bytes)?;
         Ok(bytes)
     }
+}
+
+fn uses_virtual_only(annotations: &Annotations) -> bool {
+    annotations
+        .entries()
+        .iter()
+        .any(|entry| entry.anchor.offset.is_none())
 }
 
 fn uses_attributes(annotations: &Annotations) -> bool {
@@ -383,15 +402,50 @@ mod tests {
     }
 
     #[test]
+    fn virtual_only_text_requires_version_five_and_an_explicit_null_offset() {
+        for id in [true, false] {
+            let mut file: Value =
+                serde_json::from_slice(&color_file(5, id, json!("cyan"))).unwrap();
+            file["metadata"]["annotations"][0] = json!({
+                "id": 1,
+                "anchor": {"domain":"virtual","address":0x140002000_u64,"length":1,"offset":null,"slice":null},
+                "value": {"kind":"name","value":"buffer"}
+            });
+            let bytes = |file: &Value| serde_json::to_vec(file).unwrap();
+            let decoded = Sidecar::decode(&bytes(&file)).unwrap();
+            let saved = written(&decoded);
+            assert_eq!(saved["version"], 5);
+            let anchor = &saved["metadata"]["annotations"][0]["anchor"];
+            assert_eq!(anchor.get("offset"), Some(&Value::Null));
+            assert_eq!(anchor["address"], 0x140002000_u64);
+            let again = Sidecar::decode(&bytes(&saved)).unwrap();
+            assert_eq!(again.metadata.annotations, decoded.metadata.annotations);
+            for older in [if id { 2 } else { 3 }, 4] {
+                file["version"] = json!(older);
+                assert!(refused(&bytes(&file)).to_string().contains("version 5"));
+            }
+            file["version"] = json!(5);
+            for domain in ["file", "slice"] {
+                file["metadata"]["annotations"][0]["anchor"]["domain"] = json!(domain);
+                assert_eq!(refused(&bytes(&file)).kind(), io::ErrorKind::InvalidData);
+            }
+            let anchor = &mut file["metadata"]["annotations"][0]["anchor"];
+            anchor["domain"] = json!("virtual");
+            anchor.as_object_mut().unwrap().remove("offset");
+            assert_eq!(refused(&bytes(&file)).kind(), io::ErrorKind::InvalidData);
+        }
+    }
+
+    #[test]
     fn a_newer_version_is_refused_by_its_number_before_its_fields() {
         let mut file: Value = serde_json::from_slice(&color_file(4, true, json!(0x4F))).unwrap();
-        file["version"] = json!(5);
+        file["version"] = json!(6);
         file["metadata"]["future"] = json!(true);
         let error = refused(&serde_json::to_vec(&file).unwrap());
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert_eq!(
             error.to_string(),
-            "annotation sidecar version 5 is newer than this hiewbie reads (up to 4)"
+            "annotation sidecar version 6 is newer than this hiewbie reads (up to 5)"
         );
         file["format"] = json!("other-annotations");
         let error = refused(&serde_json::to_vec(&file).unwrap());

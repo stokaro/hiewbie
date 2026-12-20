@@ -369,7 +369,7 @@ enum ListAction {
 #[derive(Clone)]
 pub(super) struct NameRow {
     id: u64,
-    offset: u64,
+    offset: Option<u64>,
     /// The address as the view shows it, and whether it is mapped.
     address: (i128, bool),
     text: String,
@@ -392,7 +392,7 @@ impl<S: ByteSource> Ui<S> {
                 let selected = self
                     .name_rows()
                     .iter()
-                    .position(|row| !row.stale && row.offset == cursor)
+                    .position(|row| !row.stale && row.offset == Some(cursor))
                     .unwrap_or(0);
                 Panel::list(selected)
             }
@@ -474,10 +474,12 @@ impl<S: ByteSource> Ui<S> {
                     return None;
                 }
                 let offset = entry.anchor.offset;
-                let address = if offset < length {
-                    self.editor.presentation_address(FileOffset::new(offset))
-                } else {
-                    (i128::from(offset), false)
+                let address = match offset {
+                    Some(offset) if offset < length => {
+                        self.editor.presentation_address(FileOffset::new(offset))
+                    }
+                    Some(offset) => (i128::from(offset), false),
+                    None => (i128::from(entry.anchor.address), true),
                 };
                 Some(NameRow {
                     id: entry.id,
@@ -486,7 +488,11 @@ impl<S: ByteSource> Ui<S> {
                     text,
                     comment,
                     color,
-                    stale: self.editor.annotation_range(entry.id).is_none(),
+                    stale: self.editor.annotation_range(entry.id).is_none()
+                        && entry
+                            .anchor
+                            .virtual_only(self.editor.executable())
+                            .is_none(),
                 })
             })
             .collect();
@@ -502,13 +508,19 @@ impl<S: ByteSource> Ui<S> {
     /// Whether Names shows local addresses, so that F3 sorts and F6 shifts them.
     fn names_local(&self) -> bool {
         let length = self.editor.document().len();
-        self.editor.annotations().entries().iter().any(|entry| {
-            entry.anchor.offset < length
-                && self
-                    .editor
-                    .presentation_address(FileOffset::new(entry.anchor.offset))
-                    .1
-        })
+        self.editor
+            .annotations()
+            .entries()
+            .iter()
+            .any(|entry| match entry.anchor.offset {
+                Some(offset) => {
+                    offset < length && self.editor.presentation_address(FileOffset::new(offset)).1
+                }
+                None => entry
+                    .anchor
+                    .virtual_only(self.editor.executable())
+                    .is_some(),
+            })
     }
 
     fn annotation_bindings(&self, selected: Option<&NameRow>) -> [Binding<ListAction>; 16] {
@@ -1281,7 +1293,12 @@ impl<S: ByteSource> Ui<S> {
                         HEADER.fg(Color::Blue)
                     };
                     // HIEW 8.63 starts the row with the address marker.
-                    let text = format!("{address} {kind}{}", entry.text);
+                    let label = if entry.offset.is_none() {
+                        "[virtual] "
+                    } else {
+                        ""
+                    };
+                    let text = format!("{address} {kind}{label}{}", entry.text);
                     let at = (index - start) as u16;
                     match entry.color {
                         // H22-15: a swatch in the mark's palette attribute
@@ -1493,7 +1510,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let offset = self.editor.cursor().get();
         for entry in self.editor.annotations().entries().iter().rev() {
-            if entry.anchor.offset == offset
+            if entry.anchor.offset == Some(offset)
                 && entry
                     .anchor
                     .resolve(self.editor.document().len(), self.editor.executable())

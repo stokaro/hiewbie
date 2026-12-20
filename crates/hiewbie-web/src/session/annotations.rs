@@ -18,6 +18,7 @@ pub(super) struct AnnotationRow {
     /// The extension the comment came from.
     owner: Option<String>,
     resolved: bool,
+    virtual_only: bool,
 }
 
 #[derive(Serialize, Debug)]
@@ -51,6 +52,10 @@ impl<S: ByteSource> Session<S> {
                     value: entry.value.clone(),
                     owner: entry.owner.clone(),
                     resolved: self.editor.annotation_range(entry.id).is_some(),
+                    virtual_only: entry
+                        .anchor
+                        .virtual_only(self.editor.executable())
+                        .is_some(),
                 })
                 .collect(),
         })
@@ -204,6 +209,40 @@ mod tests {
                 return Ok(bytes);
             }
         }
+    }
+
+    #[test]
+    fn browser_virtual_only_names_keep_the_address_without_enabling_follow() {
+        use hiewbie_core::annotations::name_transfer::{ImportChoice, NameFormat, parse};
+
+        let bytes = super::super::pe_checksum_fixture::sample(0x8664);
+        let mut source = Session::new(MemorySource::new(bytes.clone()));
+        let records = parse(b".00401500  buffer\n", NameFormat::Namet).unwrap();
+        let plan = source.editor.preview_name_transfer(records).unwrap();
+        source
+            .editor
+            .apply_name_transfer(&plan, ImportChoice::Replace)
+            .unwrap();
+        source.start_annotation_transfer(None).unwrap();
+        let portable = finish(&mut source).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&portable).unwrap();
+        assert_eq!(json["version"], 5);
+        assert!(json["source"].get("id").is_none());
+        let mut session = Session::new(MemorySource::new(bytes));
+        session.start_annotation_transfer(Some(&portable)).unwrap();
+        assert!(finish(&mut session).unwrap().is_empty());
+        session.annotations_visible = true;
+        let frame = session.annotation_frame().unwrap();
+        let row = &frame.rows[0];
+        assert_eq!(row.address, "401500");
+        assert!(row.virtual_only);
+        assert!(!row.resolved);
+        let cursor = session.editor.cursor();
+        assert!(session.editor.dispatch(Command::GotoAnnotation(1)).is_err());
+        assert_eq!(session.editor.cursor(), cursor);
+        assert!(!session.dirty());
+        session.start_annotation_transfer(None).unwrap();
+        assert_eq!(finish(&mut session).unwrap(), portable);
     }
 
     #[test]

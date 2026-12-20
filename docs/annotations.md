@@ -29,7 +29,7 @@ two-cell swatch in its palette attribute before its color and length.
 | --- | --- |
 | F2 Coment | Show every entry, names only, or comments only. |
 | F3 Local, F4 Global, F5 Names | Sort by local address, by file offset or by text. F3 applies when the list shows local addresses, F4 when it shows file offsets. Text sorts without regard to letter case. |
-| F6 Shift | Move the selected entry and every name and comment at a higher offset, or local address, by a signed distance: hexadecimal, or decimal with `t` after the digits. Report the count. Nothing moves if one would leave the file ([H22-14](ux-deviations.md#h22-14)). |
+| F6 Shift | Move names and comments from the selected position by a signed distance. Use hexadecimal or append `t` for decimal. Local addresses can enter zero-fill. An overflow, underflow, invalid file offset, gap or ambiguous address cancels the entire shift ([H22-14](ux-deviations.md#h22-14)). |
 | F8 Clear | Remove every name and comment. With unsaved changes Names asks whether to store them first; Y opens the F11 prompt, where Enter stores and Escape does not. Every answer clears the list. Color marks stay. |
 | F9 Filter | Show the entries whose whole text matches a pattern with `*` and `?`. The bottom frame shows the pattern. |
 | F10 Load, F11 Store | Replace the names and comments with a [HIEW binary Names file](#hiew-863-binary-names), or write one. F11 needs 100 columns to appear on the bar. |
@@ -39,7 +39,7 @@ two-cell swatch in its palette attribute before its color and length.
 | Ctrl+F4 Recon | Keep the entries of a sidecar that describes another revision. |
 | Ctrl+F5 Attach | Move the selected entry to the editor cursor or completed block. |
 
-To change a name or comment, follow it with Enter and press Shift+F12 or `;`.
+To change a file-backed name or comment, follow it with Enter and press Shift+F12 or `;`.
 Ctrl+F10 saves the sidecar. An unsaved metadata change prompts for Save,
 Discard, or Stay before leaving the visit. The annotation editor is available
 from view mode. Enter commits the field to memory, and Escape cancels it.
@@ -82,6 +82,13 @@ latest added overlapping range takes precedence. Navigation excludes stale
 entries. Names shows each entry at the address of its byte, as the title
 does: a dot marks a local address. Stale entries are gray, including mapped
 entries outside their recorded slice while another member is active.
+
+Names marks a name or comment in BSS or a zero-filled section tail with
+`[virtual]`. The row still participates in local sorting, filtering, and
+F6 Shift. Enter reports `Virtual-only name has no file offset` and leaves
+the cursor where it was. With symbolic operands enabled, Decode marks a
+reference to such a name with the same label. The label adds no jump key.
+Shift it back to a backed address or use Ctrl+F5 to attach it to the cursor.
 
 An [extension](commands.md#analysis-extensions) can add names and comments when you press
 F4 in its results. The list shows its ID before the text. The sidecar stores that ID in
@@ -133,19 +140,23 @@ ordinary History state file remains independently configurable.
   `{"kind": "color", "value": 79}` for 4F. Version 4 keeps the native file ID
   when the source has one and omits it in browser exports. An attribute that
   a name draws (1E, 30, 1A or 1D) is read and written as that name.
-- A save writes the oldest version that holds the data: version 4 only while
-  at least one mark has an attribute without a name, otherwise version 2, or
-  version 3 for a browser export. A file with named colors therefore stays
-  readable by hiewbie versions before version 4. Those versions refuse a
-  version 4 file as an unknown version and keep it on disk unchanged; they
-  do not overwrite it. Recoloring the last attribute mark with a named color,
-  or removing it, makes the next save write version 2 or 3 again.
+- Version 5 allows a virtual name or comment to store `"offset": null`
+  and length 1. Its virtual address and selected member identify a point
+  inside one zero-fill range. A missing offset field, a null file or slice
+  offset, or a color mark without file bytes is invalid. If the mapping
+  changes, the point stays inactive until its address is valid again or
+  the user reattaches it.
+- A save writes the oldest version that holds the data. A virtual-only
+  point requires version 5. Otherwise an attribute without a color name
+  requires version 4. With neither, a native save uses version 2 and a
+  browser export uses version 3. Older builds refuse an unknown version
+  and leave the file untouched.
 - The reader checks `format` and `version` before the other fields. A version
-  newer than 4 is refused with `annotation sidecar version N is newer than
-  this hiewbie reads (up to 4)`, even when it carries fields this version does
+  newer than 5 is refused with `annotation sidecar version N is newer than
+  this hiewbie reads (up to 5)`, even when it carries fields this version does
   not know. An attribute in a version 1, 2 or 3 file is refused as invalid.
-- Annotations have positive numeric IDs, a typed anchor with a physical
-  offset and length, and text or a color. Virtual and slice addresses retain
+- Annotations have positive numeric IDs, a typed anchor with an optional
+  physical offset and a length, and text or a color. Virtual and slice addresses retain
   their distinct coordinate and selected member. The editor limits the
   sidecar to 16,384 annotations, 1,024 of them color marks, and 160 UTF-8 bytes
   per name or comment.
@@ -189,10 +200,11 @@ mode. Discard or download and close the byte transaction before transferring
 annotations. Imported metadata applies to the selected source File. Downloads
 of pending binary edits keep their separate filename and edit history.
 
-The browser imports versions 1 to 4. It uses exact length and SHA-256 for
+The browser imports versions 1 to 5. It uses exact length and SHA-256 for
 a file the user explicitly selects. The File interface supplies neither an
-inode nor a native volume ID. Browser exports use version 3, or version 4
-when a mark has a console attribute, and omit the native ID. **Mark color**
+inode nor a native volume ID. Browser exports use versions 3 through 5
+and omit the native ID. A virtual-only row is labeled as such and its
+Follow button is disabled. **Mark color**
 offers the four names and all 256 console attributes. Native hiewbie accepts a version 3 sidecar with an exact content
 match when placed next to the file. The next native sidecar save binds the
 metadata to the native identity and emits version 2. Versions 1 and 2 retain
@@ -252,7 +264,7 @@ checks import through Names Help and clipboard handling in the path field.
 | Microsoft COFF `/MAP` for PE | Import and export the public-symbol table. The preferred base and the symbol's section, offset, and flat address must agree with the selected PE. Headers, absolute symbols, and other tables are counted in the review. |
 | GNU ld `-Map` for PE | Import and export ASCII symbol rows for `pei-i386` and `pei-x86-64`. The output target and declared image base must match the selected PE. Named output sections and backed flat virtual addresses are checked. |
 | LLD `/LLDMAP` for PE | Import and export ASCII symbol rows. Import accepts `.map` or `.lldmap`. The selected PE supplies the preferred base. Output section names, RVAs, and sizes must match the image. |
-| HIEW 8.63 binary `.names` | Import and export CP437 names and comments at file offsets or uniquely backed virtual addresses. Review the decoded records before applying them. |
+| HIEW 8.63 binary `.names` | Import and export CP437 names and comments at file offsets or unique virtual addresses, including zero-fill. Review the decoded records before applying them. |
 | Other encodings for NAMET | Convert UTF-8, Windows encodings, and other OEM code pages to CP437 before import. Export reports unrepresentable annotations by ID. |
 | Borland ILINK32 5.00 for x86 PE32 | Import the ASCII segment table and public-symbol lists. Export a public-symbol report as `.borland.map`. Review alternate names for the same address before applying. |
 | DeDe 3.11 IDA MAP for x86 PE32 | Import and export the ASCII dialect documented by the archived exporter. The first PE code section and entry point must agree with the image. Use `.dede.map` for export. |
@@ -272,8 +284,10 @@ clears names and comments, including stale text. Reconcile a stale sidecar
 before either action. Unsupported and stale entries are reported before
 export writes any bytes. Neither key writes to the open document.
 
-Mapped addresses use the selected image and its declared base. A virtual
-record must map uniquely to a backed byte. A slice annotation exports through
+Mapped addresses use the selected image and its declared base. NAMET and
+binary Names preserve a unique virtual point in BSS or a zero-filled tail.
+Overflow, underflow, gaps and ambiguous mappings reject the entire operation.
+Linker map records still require a unique file byte. A slice annotation exports through
 its unique virtual address when that mapping exists. Flat virtual addresses
 are used as written. Translate them before importing a map generated for a
 different image base. LLD RVAs are interpreted at the selected PE base.

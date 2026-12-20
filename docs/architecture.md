@@ -457,7 +457,10 @@ snapshots. The [native sidecar](annotations.md) binds them to the opened
 file object and its full SHA-256. The adapter verifies the revision and
 publishes metadata separately from binary F9. At successful binary adoption
 the core uses surviving source-piece provenance to rebase physical anchors
-and retain unresolved records for review.
+and retain unresolved records for review. A virtual-only name or comment
+has no physical offset to rebase. It is active only in its selected member
+while its address identifies one declared zero-fill range. The [sidecar
+contract](annotations.md#sidecar-contract) preserves that distinction.
 
 ### Reviewed replacement
 

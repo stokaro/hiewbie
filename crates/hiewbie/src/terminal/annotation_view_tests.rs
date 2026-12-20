@@ -433,7 +433,7 @@ fn h22_palette_arrows_wrap_each_half_and_enter_keeps_any_of_the_256_attributes()
         entries[0].value,
         AnnotationValue::Color(SavedColor::Attribute(0x31))
     );
-    assert_eq!(entries[0].anchor.offset, 4);
+    assert_eq!(entries[0].anchor.offset, Some(4));
     assert_eq!(entries[0].anchor.length, 3);
     assert_eq!(app.editor.block_selection(), None);
     assert!(app.annotation_visit.dirty);

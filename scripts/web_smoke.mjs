@@ -3866,6 +3866,36 @@ try {
     assert.deepEqual(await namesRows(), []);
     await clickFormButton("Close");
     console.log("PASS: Chromium transferred names, comments, color marks and opt-in bookmarks through an exact-content sidecar, rejected a different revision, and preserved file bytes.");
+
+    // H22-14. Keep the .text zero-fill tail and clear the bad directories.
+    const tailBytes = damagedPeSample();
+    tailBytes.fill(0, 0x98 + 112, 0x98 + 112 + 16 * 8);
+    const tailImage = join(directory, "virtual-only.exe");
+    const tailSidecar = join(directory, "virtual-only.hiewbie-meta.json");
+    await writeFile(tailImage, tailBytes);
+    await writeFile(tailSidecar, JSON.stringify({
+        ...sidecar, version: 5,
+        source: { len: tailBytes.length, sha256: [...createHash("sha256").update(tailBytes).digest()] },
+        metadata: { annotations: [{
+            id: 1, anchor: { domain: "virtual", address: 0x140001500, offset: null, length: 1, slice: null },
+            value: { kind: "name", value: "buffer" },
+        }] },
+    }));
+    await selectFile("#file", tailImage);
+    await runNamed("view.set-mode", '{"mode":"hex"}');
+    await openNames();
+    await setFileInput("#dialog-form input[type=file]", [tailSidecar]);
+    await waitStatus("Annotations imported");
+    await openNames();
+    assert.deepEqual(await namesRows(), ["VA 140001500 · name · buffer · Virtual only (no file offset)"]);
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll("#dialog-form button"))
+        .find(button => button.textContent === "Go to")?.disabled`), true);
+    await evaluate(`document.querySelector("#dialog-form select[aria-label=Annotations]")
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }))`);
+    await clickFormButton("Close");
+    await waitPosition("0000000000000000");
+    assert.deepEqual(await readFile(tailImage), tailBytes);
+    console.log("PASS: Chromium labeled a zero-fill name and disabled file navigation on it.");
     const markFixture = join(directory, "colors.bin");
     const markInput = Buffer.alloc(64, 0x50); // A single-byte instruction in each x86 mode.
     await writeFile(markFixture, markInput);

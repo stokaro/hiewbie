@@ -2179,7 +2179,9 @@ Clear an existing name or comment and press Enter to remove only that entry.
 Names is HIEW's list, with HIEW's keys: F2 shows names, comments or both, F3
 to F5 sort, F6 shifts the selected name or comment and those after it, F8
 clears them, F9 filters with `*` and `?`, typed letters select an entry and
-Enter follows it. F10 Load and F11 Store read and write a binary `.names`
+Enter follows it when it has a file offset. Names and Decode mark names
+in a zero-filled range with `[virtual]`. Enter on such a row reports
+that there is no file offset. F10 Load and F11 Store read and write a binary `.names`
 file, F12 Import and Shift+F12 Export a NAMET file, each through HIEW's path
 prompt, which offers the document path and lists the directory with F9.
 F12 asks for a distance and reports the lines it skips, which the arrows

@@ -4017,6 +4017,13 @@ listed as a file offset, `00000210`, beside local addresses such as
 `.00401010`. A missing file showed
 `Couldn't open file` and the typed path in the red box.
 
+For the HIEW gap and wrap cases, see the owner's
+[H22-14 decision](../ux-deviations.md#h22-14). Hiewbie accepts a local
+name in one declared zero-fill range, including BSS, and marks it
+`[virtual]` in Names and Decode. It cannot be followed to a file byte.
+An address in a gap, an ambiguous mapping or overflow in either direction
+cancels the whole operation.
+
 Shift+F12 wrote NAMET text sorted by address with CRLF line ends, such as
 ` 00000004  alpha`, ` 00000008 *note`. An existing file brought a 30h menu
 31×6 titled ` File already exists... ` from the top left corner with
