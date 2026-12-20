@@ -10,7 +10,7 @@ mod text_patch;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use hiewbie_core::codepage::{encode_cp437, pc_glyph};
+use hiewbie_core::codepage::{cp437_case_map, cp866_case_map, encode_cp437, pc_glyph};
 use hiewbie_core::encoding;
 use hiewbie_core::extensions::{Catalog, Decision, Entry};
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
@@ -319,6 +319,8 @@ pub(crate) enum Request {
         backward: bool,
         #[serde(default)]
         insensitive: bool,
+        #[serde(default)]
+        odd: bool,
         #[serde(default)]
         block: bool,
     },
@@ -1155,6 +1157,9 @@ struct CalculatorFrame {
 struct TextFrame {
     encoding: TextEncoding,
     resolved_encoding: TextEncoding,
+    search_encoding: TextEncoding,
+    search_case: &'static str,
+    search_alignment: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     detection_evidence: Option<&'static str>,
     can_edit: bool,
@@ -1356,17 +1361,26 @@ fn logical_rows<'a>(
     rows
 }
 
+#[derive(Clone, Copy)]
+enum TextQuery {
+    Interactive { odd: bool },
+    FileSet,
+}
+
 fn encoded_search_request(
     bytes: Vec<u8>,
     insensitive: bool,
+    query: TextQuery,
+    oem_case_map: fn() -> [u8; 256],
 ) -> Result<SearchRequest, hiewbie_core::Error> {
     if !insensitive {
         return SearchRequest::bytes(bytes);
     }
-    let mut map = std::array::from_fn(|index| index as u8);
-    for byte in b'A'..=b'Z' {
-        map[usize::from(byte)] = byte.to_ascii_lowercase();
-    }
+    let map = match query {
+        TextQuery::Interactive { .. } => oem_case_map(),
+        // The separate file-set review explicitly requests ASCII case only.
+        TextQuery::FileSet => std::array::from_fn(|index| (index as u8).to_ascii_lowercase()),
+    };
     SearchRequest::mapped_bytes(bytes, Arc::new(map))
 }
 
@@ -1402,6 +1416,7 @@ pub(crate) struct Frame {
     searching: bool,
     search_backward: bool,
     search_block: bool,
+    can_go_last: bool,
     /// Only a hit or a completed miss commits the pending F7 pattern.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     search_completed: bool,
@@ -3559,12 +3574,13 @@ impl<S: ByteSource> Session<S> {
                 hex,
                 backward,
                 insensitive,
+                odd,
                 block,
             } => {
                 let request = if hex {
                     SearchRequest::hex(&HexSearchPattern::parse(&input)?)
                 } else {
-                    self.text_search_request(&input, insensitive)?
+                    self.text_search_request(&input, insensitive, TextQuery::Interactive { odd })?
                 };
                 self.start_search(request, backward, block)?;
                 self.status = "Searching · Esc cancels".into();
@@ -4054,7 +4070,7 @@ impl<S: ByteSource> Session<S> {
         let mut request = if hex {
             SearchRequest::hex(&HexSearchPattern::parse(input)?)
         } else {
-            self.text_search_request(input, insensitive)?
+            self.text_search_request(input, insensitive, TextQuery::FileSet)?
         };
         if backward {
             request.direction = SearchDirection::Backward;
@@ -4494,9 +4510,24 @@ impl<S: ByteSource> Session<S> {
         &mut self,
         input: &str,
         insensitive: bool,
+        query: TextQuery,
     ) -> Result<SearchRequest, hiewbie_core::Error> {
-        let encoding =
-            crate::text::resolved_encoding(self.text_options, self.editor.document_mut())?;
+        // Hex and Decode start a new character query in UTF-8. A file-set
+        // review always uses each document's own Text profile.
+        let encoding = if matches!(query, TextQuery::Interactive { .. })
+            && self.editor.mode() != ViewMode::Text
+        {
+            TextEncoding::Utf8
+        } else {
+            crate::text::resolved_encoding(self.text_options, self.editor.document_mut())?
+                .search_profile()
+        };
+        let odd = matches!(query, TextQuery::Interactive { odd: true });
+        if odd && !matches!(encoding, TextEncoding::Utf16Le | TextEncoding::Utf16Be) {
+            return Err(hiewbie_core::Error::InvalidPattern(
+                "Odd alignment requires UTF-16 Text",
+            ));
+        }
         let case = if insensitive {
             SearchCase::AsciiInsensitive
         } else {
@@ -4523,7 +4554,7 @@ impl<S: ByteSource> Session<S> {
                         Endian::Big => word.to_be_bytes(),
                     })
                     .collect();
-                SearchRequest::utf16(bytes, order, false, case)
+                SearchRequest::utf16(bytes, order, odd, case)
             }
             TextEncoding::Cp437 => {
                 let bytes = input
@@ -4534,14 +4565,14 @@ impl<S: ByteSource> Session<S> {
                         ))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                encoded_search_request(bytes, insensitive)
+                encoded_search_request(bytes, insensitive, query, cp437_case_map)
             }
             TextEncoding::Cp866 => {
                 let id = hiewbie_core::encoding::resolve("cp866")
                     .ok_or(hiewbie_core::Error::InvalidPattern("CP866 is unavailable"))?;
                 let bytes = hiewbie_core::encoding::encode(id, input)
                     .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
-                encoded_search_request(bytes, insensitive)
+                encoded_search_request(bytes, insensitive, query, cp866_case_map)
             }
         }
     }
@@ -4562,9 +4593,29 @@ impl<S: ByteSource> Session<S> {
                 .then(|| self.editor.document_mut().auto_text_detection().ok())
                 .flatten()
                 .map(encoding::Detection::explanation);
+        let profile = if text_view {
+            resolved_encoding.search_profile()
+        } else {
+            TextEncoding::Utf8
+        };
         TextFrame {
             encoding: selection,
             resolved_encoding,
+            search_encoding: profile,
+            search_case: match profile {
+                TextEncoding::Cp437 | TextEncoding::Cp866 => "oem",
+                TextEncoding::Native(id)
+                    if matches!(
+                        id.profile().backend,
+                        encoding::CodecBackend::MultiByte(_)
+                            | encoding::CodecBackend::EncodingRs(_)
+                    ) =>
+                {
+                    "exact"
+                }
+                _ => "ascii",
+            },
+            search_alignment: matches!(profile, TextEncoding::Utf16Le | TextEncoding::Utf16Be),
             detection_evidence,
             can_edit: resolved_encoding.edit_encoding().is_some(),
             can_patch: !self.editor.is_read_only()
@@ -5647,6 +5698,12 @@ impl<S: ByteSource> Session<S> {
         self.low_nibble = false;
         match command {
             Command::Goto(_) => self.text_placement = None,
+            Command::GotoLastSearchHit => {
+                let hit = self.editor.cursor();
+                self.center_text_hit = false;
+                self.position_search_hit(hit, true)?;
+                self.status = format!("Last match at {:016X}", hit.get());
+            }
             Command::FollowReferenceHit(index) => {
                 self.reference_visible = false;
                 self.reference_return = Some(origin);
@@ -5815,6 +5872,7 @@ impl<S: ByteSource> Session<S> {
             low_nibble: self.low_nibble,
             searching: self.editor.is_searching() && self.replay.is_none(),
             search_backward: self.editor.search_direction() == SearchDirection::Backward,
+            can_go_last: self.editor.last_search_hit().is_some(),
             search_block: self
                 .search_block_draft
                 .unwrap_or_else(|| self.editor.search_uses_block()),
@@ -6345,6 +6403,7 @@ mod ne_fixture;
 #[cfg(test)]
 mod tests {
     mod search;
+    mod search_encoding;
 
     use super::*;
     use hiewbie_core::formats::VirtualAddress;
@@ -12681,10 +12740,14 @@ mod tests {
     #[test]
     fn cp866_query_rejects_best_fit_punctuation_without_moving_or_editing() {
         let mut session = Session::new(MemorySource::new(b"before-after".to_vec()));
+        session.request(Request::Mode {
+            mode: "text".into(),
+        });
         session.text_options.encoding = TextEncoding::Cp866;
         let cursor = session.editor.cursor();
-        assert!(session.text_search_request("—", false).is_err());
-        assert!(session.text_search_request("€", false).is_err());
+        let query = TextQuery::Interactive { odd: false };
+        assert!(session.text_search_request("—", false, query).is_err());
+        assert!(session.text_search_request("€", false, query).is_err());
         assert_eq!(session.editor.cursor(), cursor);
         assert!(!session.dirty());
     }
@@ -12924,6 +12987,7 @@ mod tests {
                     hex,
                     backward,
                     insensitive: false,
+                    odd: false,
                     block: false,
                 });
                 for (index, offset) in expected.into_iter().enumerate() {

@@ -1260,6 +1260,18 @@ flag until the next frame, even when several steps run together. Only that
 frame commits the pending pattern for F7. Canceling a scan, invalid input,
 Other and reference scans cannot replace it.
 
+Interactive character input uses the resolved Text profile in Text
+and UTF-8 in Hex and Decode. The worker advertises the encoding,
+case options and alignment control for that view. Only a compatible
+character draft can prefill F7. The core supplies the same CP437 and
+CP866 byte maps to both editors. File-set review retains its separate
+ASCII case option. UTF-16 alignment counts from absolute file offset zero.
+
+GoLast uses the worker's existing `navigate.last-search-hit` command.
+The button reflects the validity of the saved match in the current
+document generation. The core checks it again on dispatch and restores
+the pattern highlight. The worker places the hit without another scan.
+
 The browser sends a distinct boundary request for Ctrl+Home and Ctrl+End.
 Only a successful move restarts the saved search in its direction and scope.
 Text Ctrl+End fills the last page and retains the physical last byte as

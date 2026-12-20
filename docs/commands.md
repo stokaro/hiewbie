@@ -242,7 +242,9 @@ Click a labeled slot in the regular editor bar to run its key binding.
 
 In Search, Area switches between File and Block. Starting a Block search
 requires a completed mark. GoLast requires a match against the current
-document bytes. Opening query history hides
+document bytes. In both editors, F5 GoLast restores the match and ignores
+unsubmitted changes to the query, direction and area. A Ctrl+F7 Other
+result leaves the last pattern hit available. Opening query history hides
 the Search keys until that history closes. In Block Export, enter the
 output filename directly. The Files slot is dim because that dialog cannot
 open a destination picker.
@@ -1770,6 +1772,12 @@ UTF-8 and UTF-16 fold ASCII letters and compare other characters exactly. CP437 
 case pairs representable in the selected page. F6 toggles even and odd absolute
 offsets for UTF-16, starting with the active Text alignment. The label shows
 the other alignment for UTF-16 and is muted for non-UTF-16 or Hex queries.
+The browser Search form offers F3 for supported character profiles and
+F6 for UTF-16LE and UTF-16BE. It labels the selected alignment with the
+Odd UTF-16 offsets checkbox. In either editor, switching to a different
+character encoding keeps the old query available for repeat without
+reinterpreting the input as a new pattern.
+
 In the paired prompt, F7 Asm opens a nested source field when the current
 decode profile has an assembler. F2 OpSize cycles x86 instruction size and F4 Select enables the
 encoding chooser. Enter appends the selected or default encoding at the

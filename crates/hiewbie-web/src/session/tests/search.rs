@@ -26,6 +26,7 @@ fn closing_search_updates_repeat_direction_and_scope_but_not_its_pattern() {
                 hex,
                 backward: false,
                 insensitive: false,
+                odd: false,
                 block,
             });
             session.request(Request::SearchStep);
@@ -101,6 +102,7 @@ fn search_form_commits_only_a_completed_pattern_scan() {
             hex: true,
             backward: false,
             insensitive: false,
+            odd: false,
             block: false,
         });
         assert!(!session.frame().search_completed);
@@ -140,6 +142,60 @@ fn search_form_commits_only_a_completed_pattern_scan() {
     assert_eq!(session.editor.document().source().as_slice(), bytes);
 }
 
+#[test]
+fn go_last_restores_the_pattern_after_other_and_rejects_stale_bytes() {
+    let source = b"AAAABAAACCCAAA";
+    let last = r#"{"action":"named","id":"navigate.last-search-hit"}"#;
+    for mode in ["hex", "text", "decode"] {
+        let mut session = Session::new(MemorySource::new(source.to_vec()));
+        session.request(Request::Mode { mode: mode.into() });
+        let generation = session.editor.document().generation();
+        assert!(!session.frame().can_go_last);
+        request(&mut session, last);
+        assert!(session.frame().request_failed);
+        session.request(Request::Search {
+            input: "41 41 41 42".into(),
+            hex: true,
+            backward: false,
+            insensitive: false,
+            odd: false,
+            block: false,
+        });
+        session.request(Request::SearchStep);
+        let hit = session.editor.last_search_match().unwrap();
+        assert_eq!((hit.offset.get(), hit.len), (1, 4));
+        session.request(Request::SearchDifferentByte);
+        session.request(Request::SearchStep);
+        assert_eq!(session.editor.cursor().get(), 4);
+        assert!(session.editor.highlighted_search_match().is_none());
+        assert!(session.frame().can_go_last);
+        request(&mut session, last);
+        let restored = session.frame();
+        assert_eq!(restored.status, "Last match at 0000000000000001");
+        assert_eq!(restored.cursor, "0000000000000001");
+        assert!(!restored.request_failed && !restored.search_completed);
+        assert_eq!(session.editor.highlighted_search_match(), Some(hit));
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        assert_eq!(session.editor.cursor().get(), 4);
+        assert_eq!(session.editor.document().generation(), generation);
+        assert!(!session.frame().dirty);
+
+        session.request(Request::Mode { mode: "hex".into() });
+        session.request(Request::Begin);
+        session.request(Request::Key { input: 'F' });
+        session.request(Request::Key { input: 'F' });
+        session.request(Request::Discard);
+        let cursor = session.editor.cursor();
+        assert!(!session.frame().can_go_last);
+        request(&mut session, last);
+        assert!(session.frame().request_failed);
+        assert_eq!(session.editor.cursor(), cursor);
+        assert!(session.editor.last_search_hit().is_none());
+        assert_eq!(session.editor.document().source().as_slice(), source);
+        assert!(!session.frame().dirty);
+    }
+}
+
 fn browser_boundary(session: &mut Session<MemorySource>, end: bool) {
     request(session, &format!(r#"{{"action":"boundary","end":{end}}}"#));
     assert!(!session.frame().request_failed);
@@ -152,6 +208,7 @@ fn search_boundary_fixture(session: &mut Session<MemorySource>, backward: bool, 
         hex,
         backward,
         insensitive: false,
+        odd: false,
         block,
     });
     session.request(Request::SearchStep);
@@ -247,6 +304,7 @@ fn text_search_scrolls_from_the_visible_page_without_moving_repeat() {
         hex: false,
         backward,
         insensitive: false,
+        odd: false,
         block: false,
     };
     let scroll = |direction, page: bool| Request::Move {

@@ -255,6 +255,25 @@ changes, click outside the form and choose **Discard draft**.
 Alt+F7 reverses the search from the file view. Each open file keeps its
 own search state.
 
+For character input, F3 toggles case matching when available. CP437
+and CP866 ignore case for letters with a matching pair in the selected
+page. UTF-8 and UTF-16 ignore ASCII case by default. Some multibyte
+profiles, including Shift-JIS, require exact input. In UTF-16 Text,
+F6 toggles **Odd UTF-16 offsets**. The first byte of a hit must have
+the chosen parity from the start of the file. Esc leaves the last
+confirmed case and alignment intact. Raw Hex always matches exact
+bytes except for masks.
+
+When you start a character search from Hex or Decode, the editor uses
+UTF-8. Returning to Text restores that view's encoding. F7 leaves the
+character field empty if a previous query used another encoding.
+Shift+F7 can still repeat that query with its original settings.
+
+In the Search form, **F5 GoLast** jumps to the last valid pattern hit
+and restores its highlight. It discards changes to the draft, including
+direction and area. Ctrl+F7 can find a different byte without replacing
+this hit. F5 outside Search still opens Goto.
+
 **Navigate -> Find in selected files** opens an explicit review of ready local
 file sessions and the query before scanning. Each file keeps its own worker,
 encoding, generation, offsets, and pending edits. Results are ordered by the

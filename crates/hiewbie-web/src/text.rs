@@ -22,6 +22,17 @@ pub(crate) enum TextEncoding {
 }
 
 impl TextEncoding {
+    /// Catalog aliases and the quick selectors must offer the same F7 controls.
+    pub(crate) fn search_profile(self) -> Self {
+        match self {
+            Self::Native(EncodingId::UTF16LE) => Self::Utf16Le,
+            Self::Native(EncodingId::UTF16BE) => Self::Utf16Be,
+            Self::Native(id) if id.as_str() == "cp437" => Self::Cp437,
+            Self::Native(id) if id.as_str() == "cp866" => Self::Cp866,
+            _ => self,
+        }
+    }
+
     pub(crate) fn edit_encoding(self) -> Option<EncodingId> {
         let id = match self {
             Self::Auto => return None,

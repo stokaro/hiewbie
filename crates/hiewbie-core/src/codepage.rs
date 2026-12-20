@@ -53,6 +53,36 @@ pub fn cp866(byte: u8) -> char {
         CP866[usize::from(byte - 0x80)]
     }
 }
+
+/// HIEW's character search compares representable case pairs in CP437.
+#[must_use]
+pub fn cp437_case_map() -> [u8; 256] {
+    oem_case_map(cp437)
+}
+
+/// The CP866 character field also compares Cyrillic case pairs.
+#[must_use]
+pub fn cp866_case_map() -> [u8; 256] {
+    oem_case_map(cp866)
+}
+
+fn oem_case_map(decode: fn(u8) -> char) -> [u8; 256] {
+    std::array::from_fn(|index| {
+        let byte = index as u8;
+        if byte.is_ascii() {
+            return byte.to_ascii_lowercase();
+        }
+        let character = decode(byte);
+        let mut lower = character.to_lowercase();
+        match (lower.next(), lower.next()) {
+            (Some(mapped), None) if mapped != character => (0..=u8::MAX)
+                .find(|&candidate| decode(candidate) == mapped)
+                .unwrap_or(byte),
+            _ => byte,
+        }
+    })
+}
+
 /// Display an OEM byte as a PC console cell, including the IBM C0 graphics.
 #[must_use]
 pub fn pc_glyph(byte: u8) -> char {

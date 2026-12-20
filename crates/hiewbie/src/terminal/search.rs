@@ -3,7 +3,7 @@ use std::fmt::Write;
 use std::sync::Arc;
 
 use hiewbie_core::assembly::MAX_SOURCE_BYTES;
-use hiewbie_core::codepage::{cp437, cp866};
+use hiewbie_core::codepage::{cp437_case_map, cp866_case_map};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::translation::TranslationTable;
@@ -212,8 +212,8 @@ impl SearchTextProfile {
             (Utf8, SearchCase::AsciiInsensitive) => Some(Arc::new(std::array::from_fn(|byte| {
                 (byte as u8).to_ascii_lowercase()
             }))),
-            (Cp437, SearchCase::AsciiInsensitive) => Some(legacy_case_map(self.encoding, cp437)),
-            (Cp866, SearchCase::AsciiInsensitive) => Some(legacy_case_map(self.encoding, cp866)),
+            (Cp437, SearchCase::AsciiInsensitive) => Some(Arc::new(cp437_case_map())),
+            (Cp866, SearchCase::AsciiInsensitive) => Some(Arc::new(cp866_case_map())),
         };
         SearchRequest::byte_units(&bytes, case_map).map_err(|error| error.to_string())
     }
@@ -224,22 +224,6 @@ const UNSUPPORTED_NATIVE_SEARCH: &str =
     "Text search is unavailable for this native encoding; use Hex";
 const UTF16_MASK: &str = "Single-byte wildcards require the Hex field for UTF-16";
 const REPLACEMENT_MASK: &str = "Replacement bytes cannot contain ?? masks";
-
-fn legacy_case_map(encoding: TextByteEncoding, decode: fn(u8) -> char) -> Arc<[u8; 256]> {
-    Arc::new(std::array::from_fn(|index| {
-        let byte = index as u8;
-        let mut lower = decode(byte).to_lowercase();
-        let Some(character) = lower.next() else {
-            return byte;
-        };
-        if lower.next().is_some() {
-            return byte;
-        }
-        encoding
-            .encode(character)
-            .map_or(byte, |encoded| encoded.bytes()[0])
-    }))
-}
 
 #[derive(Eq, PartialEq)]
 enum SearchQuery {
