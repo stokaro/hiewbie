@@ -857,7 +857,9 @@ try {
             if (current.name !== "hiewbie" && current.position) {
                 assert(!current.position.includes("EDITMODE *"),
                     `fixture transition would discard dirty session ${current.name}`);
-                await evaluate('[...document.querySelectorAll("#keys button")][8].click()');
+                assert(await evaluate('document.querySelector("#popup").hidden'),
+                    `Close the active panel before switching fixtures from ${current.name}`);
+                await cdpKey("F9", "F9");
                 await poll("the File sessions panel", async () =>
                     (await text("#dialog-title")) === "File sessions");
                 await evaluate(`[...document.querySelectorAll("#dialog-form button")]
@@ -1899,14 +1901,26 @@ try {
     assert.deepEqual(sampleGotoDraft, ["00000100", 2, 6, "backward", true]);
     await cdpKey("F1", "F1");
     await poll("Help over the changed Goto draft", async () => (await text("#dialog-title")) === "Help");
+    const helpContext = () => evaluate('[...document.querySelectorAll("#dialog-form .context-help > *")].map(node => node.textContent)');
+    const promptKeys = () => evaluate('Array.from(document.querySelectorAll("#keys button"), ' +
+        'button => [button.ariaLabel.trim(), button.disabled]).filter(([label]) => label.includes(" "))');
+    const checkPrompt = async (name) => {
+        assert.deepEqual(await helpContext(), [
+            "Current context: " + name, "F1 Help — available", "Esc returns to " + name + ".",
+        ]);
+        assert.deepEqual(await promptKeys(), []);
+    };
+    await checkPrompt("Goto");
     await modalBackdropClick();
     await poll("the changed Goto draft after Help's backdrop", async () => (await text("#dialog-title")) === "Goto");
+    assert.deepEqual(await promptKeys(), [["F1 Help", false]]);
     assert.deepEqual(await modalDraftState(), sampleGotoDraft);
     const confirmationVisible = () => evaluate(`Boolean(document.querySelector(
         '#popup .dialog-dismiss-confirmation[role="alertdialog"]')?.getClientRects().length)`);
     for (const choice of ["Escape", "Keep editing"]) {
         await modalBackdropClick();
         await poll("confirmation before discarding a changed dialog draft", confirmationVisible);
+        assert.deepEqual(await promptKeys(), []);
         assert.match(await text(".dialog-dismiss-confirmation"), /Discard dialog changes\?/);
         assert.equal(await evaluate('document.activeElement.textContent'), "Keep editing");
         for (const [arrow, label] of [
@@ -2269,6 +2283,18 @@ try {
                 await clickLabel("F7 Search");
                 if (odd) await key("F6");
                 assert.deepEqual(await flags(), [[true, false], [odd, false]]);
+                const alignment = odd ? "F6 Even" : "F6 Odd";
+                const keys = await promptKeys();
+                assert.deepEqual(keys.slice(-2), [["F5 GoLast", !odd], [alignment, false]]);
+                await cdpKey("F1", "F1");
+                const help = await helpContext();
+                assert.equal(help[0], "Current context: Search");
+                assert.equal(help[3], "F3 Case — Ignore ASCII case");
+                assert.equal(help[5], "F5 GoLast — " + (odd ? "available" : "Find a match in the current document first."));
+                assert.equal(help[6], alignment + " — available");
+                await cdpKey("Escape", "Escape");
+                assert.deepEqual(await flags(), [[true, false], [odd, false]]);
+                assert.deepEqual(await promptKeys(), keys);
                 await submit("a");
                 await hit(upper);
                 await key("F7", false, false, true);
@@ -2825,6 +2851,9 @@ try {
     assert(await evaluate(`[...document.querySelectorAll("#dialog-form label")]
         .some(label => label.textContent === "Ignore ASCII case"
             && label.querySelector("input:disabled:not(:checked)"))`));
+    await cdpKey("F1", "F1");
+    assert.equal((await helpContext())[3], "F3 Case — This encoding requires exact case.");
+    await cdpKey("Escape", "Escape");
     await submit("ｦ");
     await waitStatus("Indexing search context");
     await key("Escape");
@@ -2945,6 +2974,7 @@ try {
     })()`);
     await key("F1");
     await poll("Help nested over Calculator", async () => (await text("#dialog-title")) === "Help");
+    await checkPrompt("Calculator");
     await evaluate('document.querySelector("#terminal").style.width = "760px"');
     await delay(50);
     await key("Escape");
@@ -3902,12 +3932,27 @@ try {
     await key("F4");
     assert.match(await text("#position"), /^↓BRO /);
     assert.deepEqual(await searchForm(), ["FF", false, true]);
-    await key("F1");
+    const searchKeys = await promptKeys();
+    assert.deepEqual(searchKeys, [["F1 Help", false], ["F2 Direct", false], ["F3 Case", true],
+        ["F4 Area", false], ["F5 GoLast", false], ["F6 Odd", true]]);
+    await cdpKey("F1", "F1");
     assert.equal(await text("#dialog-title"), "Help");
-    await key("Escape");
+    assert.deepEqual(await helpContext(), [
+        "Current context: Search", "F1 Help — available", "F2 Direct — Forward",
+        "F3 Case — Choose a character query.", "F4 Area — Block", "F5 GoLast — available",
+        "F6 Odd — Choose a UTF-16 character query.", "Esc returns to Search.",
+    ]);
+    assert.deepEqual(await promptKeys(), []);
+    await cdpModifier("Shift", true);
+    assert.deepEqual(await promptKeys(), []);
+    await cdpModifier("Shift", false);
+    await cdpKey("Escape", "Escape");
+    assert.deepEqual(await promptKeys(), searchKeys);
     assert.deepEqual(await searchForm(), ["FF", false, true]);
     await key("Escape");
     await waitPosition("0000000000000005");
+    assert.deepEqual((await promptKeys()).slice(2, 5), [["F3 Edit", false], ["F4 Mode", false], ["F5 Goto", false]]);
+    console.log("PASS: Browser F1 and function keys followed Goto, Calculator and Search and restored the editor.");
     assert.match(await text("#position"), /^↓BRO /);
     await clickLabel("F7 Search");
     assert.deepEqual(await searchForm(), ["41 41", false, true]);
@@ -5290,6 +5335,9 @@ try {
         ["F3 Mark in views", "Underline the findings in the views until the document changes", false],
         ["F4 Keep in Names", "Add the findings to Names", false],
     ]);
+    assert.deepEqual((await promptKeys()).filter(([name]) => /^F[3-6] /.test(name)), [
+        ["F3 Mark in views", false], ["F4 Keep in Names", false], ["F5 Fold", false], ["F6 Unfold", true],
+    ]);
     await cdpKey("F6", "F6", 0);
     await waitStatus("Both sections are unfolded");
     await cdpKey("F5", "F5", 0);
@@ -5386,6 +5434,8 @@ try {
     await evaluate('document.querySelector("#dialog-form .extension-view > button").focus()');
     await cdpKey(" ", "Space", 0, " ");
     await poll("the stored private data", async () => (await extensionData()) === "0101");
+    await runEntry("Esc");
+    await poll("the closed extension view", () => evaluate('document.querySelector("#popup").hidden'));
     await selectFile("#file", peFixture);
     await loadPlugin("mz-header.hxe");
     await waitStatus("Extension registered");
@@ -6564,6 +6614,9 @@ try {
     assert.equal(await runNamed("analysis.select-bank", '{"slot":0,"bank":2}'), "failed");
     assert((await text('#dialog-form [role="alert"]')).includes("has banks 0 to 1"));
     await key("Escape");
+    assert.equal(await text("#dialog-title"), "Help");
+    await key("Escape");
+    assert(await evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(bankedFixture), bankedCartridge);
     console.log("PASS: Chromium went to a dotted address and switched a bank through the address map of a Wasm module.");
 
@@ -10375,6 +10428,7 @@ try {
         const rows = await text('select[aria-label="Collected strings"]');
         return rows.includes("Alpha") && !rows.includes("Even");
     });
+    assert.deepEqual(await promptKeys(), [["F1 Help", false], ["F5 Goto", false]]);
     await evaluate(`(() => {
         const rows = document.querySelector('select[aria-label="Collected strings"]');
         rows.selectedIndex = [...rows.options].findIndex((option) => option.textContent.includes("Alpha"));

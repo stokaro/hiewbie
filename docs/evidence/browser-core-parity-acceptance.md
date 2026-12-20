@@ -30,6 +30,27 @@ local File ──> per-file Worker ──> shared Editor<Document>
 | #230 | The browser function bar, contextual Help, and searchable command catalog use the same availability policy and shared command dispatcher. Goto, Search, Calculator, assembler, and catalog prompts preserve exact drafts, options, selection, and focus across nested Help; Escape removes one layer. Rejected requests stay correctable and do not enter history. Paste is bounded data only: controls, oversized input, and field-invalid syntax leave the draft and editor unchanged. Responses are tied to the originating form and session. | `command_catalog::tests::every_shared_command_has_a_browser_policy`; named-command validation and assembly-review session tests; packaged Chromium nested Help/Commands/Goto/Search/Calculator/assembler flows, correction, focus restoration, keyboard alternatives, resize, cancel, and paste rejection scenarios. |
 | #231 | Hex overwrite commits either high or low nibble immediately. Arrow keys select the nibble, Tab selects ASCII, Backspace restores an incomplete current byte or the previous complete byte, and position zero is a no-op. Undo, redo, discard, download, reopen, EOF, empty/short files, resize, and files above 4 GiB preserve exact bytes and transaction state. Main-thread rendering reuses existing rows and cells, so edits do not blank or remount the viewport. Display base, mapped/file-offset mode, offset table, bookmarks, Goto/Search/reference return, and per-file session restoration keep 64-bit positions. | `session::tests::hex_digits_commit_either_nibble_without_waiting_for_a_pair`; `hex_backspace_restores_a_pending_high_nibble_or_the_previous_byte`; `hex_nibble_input_is_bounded_for_empty_and_one_byte_documents`; bookmark/offset frame tests; packaged Chromium DOM-identity observer, independent nibble/Backspace/undo/redo/resize/exact-download/reopen, bookmarks, and high-offset session scenarios. |
 
+## Help in an active dialog
+
+The [browser replay](../../scripts/web_smoke.mjs) exercises UI-005,
+UI-006 and UI-012 in the extracted ZIP. In
+[#1125](https://github.com/stokaro/hiewbie/issues/1125) F1 identified the
+editor behind each dialog. During a Hex edit, Goto and Calculator both
+offered F3 Undo, F5 Word and F9 Update. Search in Hex offered F4 Mode
+and F5 Goto. Those labels described keys that the dialogs did not run.
+
+| Sequence | Checks |
+| --- | --- |
+| From a Hex edit, select digits in Goto or Calculator, then press F1 | Help names the dialog and omits the editor bindings. Return from Help preserves the value, selection and focus. The Goto case also checks a backward selection and the pending byte. |
+| After a Hex hit, open Search, type `FF`, toggle F2 and F4 and press F1 | The bar and Help agree on Direct, Case, Area, GoLast and Odd. Help shows Forward and Block, explains the disabled Case and Odd commands and offers GoLast. Esc restores the draft and bar. A second Esc restores the editor keys. |
+| Open Search on the H19 UTF-16 file in both byte orders | F5 needs a prior match. F6 offers Odd at even alignment and Even at odd alignment. Opening and closing Help preserves the options. Submitting the query and repeating still reaches the expected offsets. |
+
+While a dialog owns input, its controls remain accessible by Tab.
+The bar under it cannot dispatch commands. The replay closes an open
+extension view before using F9 to switch files. It also checks the
+Strings F5 shortcut and the labels and availability of registered
+extension actions.
+
 ## Hex search and repeat
 
 In the [standard browser archive](https://github.com/stokaro/hiewbie/actions/runs/50644126701)
