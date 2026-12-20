@@ -197,8 +197,25 @@ fn bound_dependency_can_follow_its_record_with_no_runtime_target() {
     let mut original = fixture::image(32, true);
     let delay_descriptor = 0x98 + 96 + 13 * 8;
     original[delay_descriptor..delay_descriptor + 8].fill(0);
+    // On the summary a bound-only table leaves F7 gray. N still lists
+    // the dependencies and R can follow the forwarder record.
+    let mut summary = ui(&original);
+    key(&mut summary, KeyCode::F(8));
+    key(&mut summary, KeyCode::F(7));
+    assert!(
+        matches!(&summary.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Overview)
+    );
+    key(&mut summary, KeyCode::Char('n'));
+    key(&mut summary, KeyCode::Down);
+    assert!(screen(&mut summary, 100, 25).contains("forward.dll"));
+    key(&mut summary, KeyCode::Char('r'));
+    assert_eq!(summary.editor.cursor().get(), (fixture::BOUND + 8) as u64);
+    assert_unchanged(&mut summary, &original);
+
+    // The full symbol list also offers the Imports filter and its diagnostics.
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::Char('n'));
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::Down);
     let output = screen(&mut ui, 100, 25);

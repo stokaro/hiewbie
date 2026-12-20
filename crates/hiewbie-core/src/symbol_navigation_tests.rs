@@ -207,9 +207,16 @@ fn symbol_inspection_is_lazy_and_cached_for_one_document_generation() {
     editor.dispatch(Command::GotoEntry).unwrap();
     editor.code_rows(1).unwrap();
     assert_eq!(reads.get(), 0);
+    assert!(editor.pe_summary_rows().is_none());
+    editor.refresh_pe_summary().unwrap();
+    let summary = reads.get();
+    assert!(summary > 0);
+    assert!(editor.symbols().is_none());
+    editor.refresh_pe_summary().unwrap();
+    assert_eq!(reads.get(), summary);
     editor.refresh_symbols();
     let parsed = reads.get();
-    assert!(parsed > 0);
+    assert!(parsed > summary);
     for _ in 0..3 {
         editor.refresh_symbols();
     }
@@ -229,6 +236,116 @@ fn symbol_inspection_is_lazy_and_cached_for_one_document_generation() {
             .iter()
             .any(|symbol| symbol.name == "Entry_symbol")
     );
+}
+
+#[test]
+fn pe_summary_cancellation_and_stale_results_leave_the_view_alone() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct StopAtDescriptor {
+        source: MemorySource,
+        canceled: Rc<AtomicBool>,
+    }
+
+    impl ByteSource for StopAtDescriptor {
+        fn len(&self) -> u64 {
+            self.source.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+            if offset.get() == 0x300 {
+                self.canceled.store(true, Ordering::Release);
+            }
+            self.source.read_at(offset, out)
+        }
+    }
+
+    let stop = Rc::new(AtomicBool::new(false));
+    let original = fixtures::pe64();
+    let mut editor = Editor::new(
+        Document::new(StopAtDescriptor {
+            source: MemorySource::new(original.clone()),
+            canceled: Rc::clone(&stop),
+        }),
+        false,
+    );
+    editor.refresh_analysis();
+    let position = editor.cursor();
+    let revision = editor.document().revision().unwrap();
+    assert!(!stop.load(Ordering::Acquire));
+    assert!(matches!(
+        editor.prepare_pe_summary(&stop),
+        Err(Error::Canceled(_))
+    ));
+    assert!(editor.pe_summary_rows().is_none());
+    assert_eq!(editor.cursor(), position);
+    assert_eq!(editor.document().revision().unwrap(), revision);
+    assert!(!editor.document().is_dirty());
+
+    let prepared = editor.prepare_pe_summary(&AtomicBool::new(false)).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x340), &[0; 8])
+        .unwrap();
+    editor.refresh_analysis();
+    assert!(editor.apply_analysis(prepared).is_err());
+    assert!(editor.pe_summary_rows().is_none());
+    assert!(editor.document().is_dirty());
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    let mut actual = vec![0; original.len()];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut actual)
+        .unwrap();
+    assert_eq!(actual, original);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn pe_summary_keys_follow_pending_slots_undo_and_discard() {
+    let original = fixtures::pe64();
+    let mut editor = editor(original.clone());
+    let check = |editor: &mut Editor<MemorySource>, imports, exports| {
+        assert!(editor.pe_summary_rows().is_none());
+        editor.refresh_analysis();
+        editor.refresh_pe_summary().unwrap();
+        let rows = editor.pe_summary_rows().unwrap().unwrap();
+        assert_eq!((rows.imports, rows.exports), (imports, exports));
+        assert!(editor.symbols().is_none());
+    };
+    check(&mut editor, true, true);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x340), &[0; 8])
+        .unwrap();
+    check(&mut editor, false, true);
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x440), &[0; 8])
+        .unwrap();
+    check(&mut editor, false, false);
+    let mut actual = vec![0; original.len()];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut actual)
+        .unwrap();
+    let mut expected = original.clone();
+    expected[0x340..0x348].fill(0);
+    expected[0x440..0x448].fill(0);
+    assert_eq!(actual, expected);
+    assert!(editor.document().is_dirty());
+    editor.dispatch(Command::Undo).unwrap();
+    check(&mut editor, false, true);
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    check(&mut editor, true, true);
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut actual)
+        .unwrap();
+    assert_eq!(actual, original);
+    assert!(!editor.document().is_dirty());
 }
 
 #[test]

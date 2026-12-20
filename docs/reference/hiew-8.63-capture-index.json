@@ -1400,7 +1400,10 @@
         "crates/hiewbie/src/terminal/tests.rs::search_dims_the_document_under_its_shadow_and_grays_inactive_captions",
         "crates/hiewbie/src/terminal/tests.rs::caret_returns_to_its_cell_after_help_in_edit_search_and_goto",
         "crates/hiewbie/src/terminal/structure_tests.rs::pe_summary_matches_hiew_rows_and_aligned_overlay_start",
-        "crates/hiewbie/src/terminal/structure_tests.rs::pe_summary_grays_import_and_export_without_their_directories"
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_summary_grays_import_and_export_without_their_directories",
+        "crates/hiewbie/src/terminal/structure_tests.rs::pe_summary_defers_directory_reads_until_f8_and_waits_for_publication",
+        "crates/hiewbie-core/src/symbol_navigation_tests.rs::pe_summary_keys_follow_pending_slots_undo_and_discard",
+        "crates/hiewbie-core/src/symbol_navigation_tests.rs::pe_summary_cancellation_and_stale_results_leave_the_view_alone"
       ]
     },
     "hiew-8.63-windows-screen-export-code-pages.json": {

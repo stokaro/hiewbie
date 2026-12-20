@@ -538,6 +538,16 @@ relocation. An aligned Thumb definition can anchor IT context. Frontends use
 shared target/record commands. The [symbol ADR](adr/0005-symbol-navigation.md)
 records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 
+The PE summary needs two facts before a user requests the symbol lists.
+Opening the image stores directory descriptors. F8 checks for an ordinary
+or delay import lookup slot and an export address in a separate, bounded
+read. The [summary probe](../crates/hiewbie-core/src/formats/pe/directories/symbol_rows.rs)
+checks up to 4,096 descriptors per import directory and 4,096 address slots.
+It reads neither names nor external libraries. The result belongs to one
+document revision and interpretation. Cancellation, edits and undo cannot
+publish stale key states. A stored entry makes a list available. Navigation
+still checks the selected record and target independently.
+
 Native format and symbol inspection use a scoped worker. Opening a document
 prepares the executable privately; F7, F9, and N prepare the symbol layer on
 demand. The portable readers check a shared cancellation flag between bounded

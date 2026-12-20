@@ -333,6 +333,7 @@ pub(crate) struct Analysis {
     pe_import_load: Option<Box<symbols::PeImportLoad>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
     pub(crate) pe_code_imports: Option<BTreeMap<VirtualAddress, Option<symbols::Symbol>>>,
+    pub(crate) pe_summary: Option<Result<formats::PeSymbolRows, String>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
     pub history: VecDeque<Location>,
@@ -389,6 +390,11 @@ fn inspect_symbols<S: ByteSource>(
 
 pub(crate) enum PreparedAnalysis {
     Current,
+    PeSummary {
+        revision: DocumentRevision,
+        interpretation: Interpretation,
+        rows: Result<formats::PeSymbolRows, String>,
+    },
     Symbols {
         revision: DocumentRevision,
         interpretation: Interpretation,
@@ -470,6 +476,7 @@ impl Analysis {
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.pe_code_imports = None;
+        self.pe_summary = None;
         self.problem = None;
         self.clear_symbols();
         self.reset_code_window();
@@ -517,6 +524,32 @@ impl Analysis {
         canceled: &AtomicBool,
     ) -> Result<PreparedAnalysis, Error> {
         self.prepare_with_cancel(document, include_symbols, Some(canceled))
+    }
+
+    pub(crate) fn prepare_pe_summary<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        canceled: &AtomicBool,
+    ) -> Result<PreparedAnalysis, Error> {
+        check_analysis_canceled(Some(canceled))?;
+        let Some(image) = self
+            .executable
+            .as_ref()
+            .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
+        else {
+            return Ok(PreparedAnalysis::Current);
+        };
+        if self.pe_summary.is_some() || !self.is_current(document) {
+            return Ok(PreparedAnalysis::Current);
+        }
+        let revision = document.revision()?;
+        let rows = image.inspect_pe_symbol_rows(document, Some(canceled));
+        check_analysis_canceled(Some(canceled))?;
+        Ok(PreparedAnalysis::PeSummary {
+            revision,
+            interpretation: self.interpretation,
+            rows: rows.map_err(|error| error.to_string()),
+        })
     }
 
     fn refresh_with_cancel<S: ByteSource>(
@@ -622,6 +655,22 @@ impl Analysis {
     ) -> Result<(), Error> {
         match prepared {
             PreparedAnalysis::Current => Ok(()),
+            PreparedAnalysis::PeSummary {
+                revision,
+                interpretation,
+                rows,
+            } => {
+                if !revision.matches(document)
+                    || self.interpretation != interpretation
+                    || !self.is_current(document)
+                {
+                    return Err(Error::Analysis(
+                        "PE summary completed for a stale document or interpretation".into(),
+                    ));
+                }
+                self.pe_summary = Some(rows);
+                Ok(())
+            }
             PreparedAnalysis::Symbols {
                 revision,
                 interpretation,
@@ -663,6 +712,7 @@ impl Analysis {
                 self.elf_branch_pointers = None;
                 self.pe_import_spans = None;
                 self.pe_code_imports = None;
+                self.pe_summary = None;
                 self.reset_code_window();
                 self.interpretation.slice = selected_slice;
                 if let Some(old) = self

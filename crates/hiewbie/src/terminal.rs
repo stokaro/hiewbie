@@ -1568,7 +1568,10 @@ fn prepare_native_analysis(
     preparation: AnalysisPreparation,
     deferred_input: &mut DeferredInputs,
 ) -> io::Result<()> {
-    let show_progress = !matches!(preparation, AnalysisPreparation::Refresh);
+    let show_progress = !matches!(
+        preparation,
+        AnalysisPreparation::Refresh | AnalysisPreparation::PeSummary
+    );
     let include_symbols = matches!(
         preparation,
         AnalysisPreparation::Page(page) if page.needs_symbols()
@@ -1584,7 +1587,10 @@ fn prepare_native_analysis(
     }
     let resumed = Cell::new(false);
     let result = save::prepare_cancellable_with_events(
-        |canceled| ui.editor.prepare_analysis(include_symbols, canceled),
+        |canceled| match preparation {
+            AnalysisPreparation::PeSummary => ui.editor.prepare_pe_summary(canceled),
+            _ => ui.editor.prepare_analysis(include_symbols, canceled),
+        },
         |timeout| guard.poll_worker_input(timeout, &resumed),
         |canceled| {
             redraw_after_worker_resume(terminal, &resumed)?;
@@ -1605,6 +1611,9 @@ fn prepare_native_analysis(
                 match preparation {
                     AnalysisPreparation::Page(page) => ui.complete_analysis_preparation(page),
                     AnalysisPreparation::Header => ui.complete_header_preparation(),
+                    AnalysisPreparation::PeSummary => {
+                        ui.complete_analysis_preparation(analysis::AnalysisPage::Overview);
+                    }
                     AnalysisPreparation::Initial | AnalysisPreparation::Refresh => {}
                 }
             }
@@ -1957,6 +1966,8 @@ enum AnalysisPreparation {
     Refresh,
     /// The header command: an extension may show a file without a header.
     Header,
+    /// Check the two symbol keys only after F8 has selected a PE header.
+    PeSummary,
     Page(analysis::AnalysisPage),
 }
 

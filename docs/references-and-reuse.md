@@ -235,7 +235,9 @@ The symbol-reader work uses published layout facts from these primary sources:
 | Apple dyld [fixup-chains.h](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h) and [MachOFile.cpp](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/common/MachOFile.cpp) | Chained table geometry, word layouts, addends and page start indexing |
 
 The [readers](../crates/hiewbie-core/src/symbols.rs), their per-format tests, and
-the shared [symbol fixtures](../tests/fixtures/symbol_images.rs) and [PE loader fixtures](../tests/fixtures/pe_loader.rs) are original
+the shared [symbol fixtures](../tests/fixtures/symbol_images.rs),
+[PE loader fixtures](../tests/fixtures/pe_loader.rs) and
+[PE summary tables](../tests/fixtures/pe_directories.rs) are original
 hiewbie code. Tests construct byte arrays or sparse byte sources from documented
 integer fields; no upstream header text, binary samples, proprietary HIEW code,
 or manual text is copied. This work introduces no new dependency or third-party

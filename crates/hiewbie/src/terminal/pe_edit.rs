@@ -1941,6 +1941,9 @@ impl<S: ByteSource> Ui<S> {
                         Some(AnalysisPreparation::Page(AnalysisPage::Overview));
                 } else {
                     self.editor.refresh_analysis();
+                    if let Err(error) = self.editor.refresh_pe_summary() {
+                        self.notice(error.to_string());
+                    }
                 }
                 true
             }

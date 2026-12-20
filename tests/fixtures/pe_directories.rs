@@ -123,6 +123,119 @@ pub fn sample(machine: u16) -> Vec<u8> {
     bytes
 }
 
+/// PE32 and PE32+ controls for F7 Import and F9 Export in the F8 summary.
+/// Every table starts in the gap before the independent resource tree.
+#[allow(
+    dead_code,
+    reason = "Shared by the terminal and Windows reference replay"
+)]
+pub fn summary_tables(bits: u8) -> Vec<(&'static str, Vec<u8>)> {
+    let (machine, table, iat_size) = match bits {
+        32 => (0x14c, 0x98 + 96, 8),
+        64 => (0x8664, 0x98 + 112, 16),
+        _ => unreachable!(),
+    };
+    let directory = |bytes: &mut [u8], index: usize, rva: u32, size: u32| {
+        dword(bytes, table + index * 8, rva);
+        dword(bytes, table + index * 8 + 4, size);
+    };
+    let mut empty = resource_store_sample(machine);
+    empty[0x340..0x349].copy_from_slice(b"probe.dll");
+    let mut base = empty.clone();
+    dword(&mut base, 0x360, 0x11a0);
+    dword(&mut base, 0x380, 0x11a0);
+    base[0x3a2..0x3a9].copy_from_slice(b"Example");
+    let mut cases = vec![("absent", base.clone())];
+    for (name, index, rva, size) in [
+        ("basic", 1, 0x1100, 40),
+        ("rvaonly", 1, 0x1100, 0),
+        ("justsize", 1, 0, 40),
+        ("emptybound", 11, 0x1100, 16),
+        ("onlyiat", 12, 0x1100, 16),
+        ("iatonly", 12, 0x1180, iat_size),
+    ] {
+        let mut bytes = base.clone();
+        directory(&mut bytes, index, rva, size);
+        cases.push((name, bytes));
+    }
+    let mut bound = base.clone();
+    directory(&mut bound, 11, 0x11c0, 32);
+    dword(&mut bound, 0x3c0, 0x1000_0000);
+    dword(&mut bound, 0x3c4, 16);
+    bound[0x3d0..0x3d9].copy_from_slice(b"probe.dll");
+    cases.push(("boundname", bound));
+
+    let mut ordinary = base.clone();
+    directory(&mut ordinary, 1, 0x1100, 40);
+    directory(&mut ordinary, 12, 0x1180, iat_size);
+    dword(&mut ordinary, 0x300, 0x1160);
+    dword(&mut ordinary, 0x30c, 0x1140);
+    dword(&mut ordinary, 0x310, 0x1180);
+    cases.push(("regular", ordinary.clone()));
+    for (name, at, value) in [
+        ("regularZeroSize", table + 12, 0),
+        ("shortdesc", table + 12, 20),
+        ("iatNoLookup", 0x300, 0),
+        ("emptyIAT", 0x380, 0),
+    ] {
+        let mut bytes = ordinary.clone();
+        dword(&mut bytes, at, value);
+        cases.push((name, bytes));
+    }
+    let mut zero = ordinary.clone();
+    zero[0x360..0x400].fill(0);
+    cases.push(("regularZeroSlot", zero));
+    ordinary.copy_within(0x300..0x314, 0x314);
+    dword(&mut ordinary, table + 12, 60);
+    dword(&mut ordinary, 0x300, 0x11d0);
+    dword(&mut ordinary, 0x310, 0x11e0);
+    cases.push(("emptyfirst", ordinary));
+
+    let mut delay = base;
+    directory(&mut delay, 13, 0x1100, 64);
+    for (at, value) in [
+        (0x300, 1),
+        (0x304, 0x1140),
+        (0x308, 0x1150),
+        (0x30c, 0x1180),
+        (0x310, 0x1160),
+    ] {
+        dword(&mut delay, at, value);
+    }
+    cases.push(("delayalone", delay.clone()));
+    directory(&mut delay, 12, 0x1180, iat_size);
+    cases.push(("delayname", delay.clone()));
+    directory(&mut delay, 12, 0, 0);
+    dword(&mut delay, 0x360, 0);
+    dword(&mut delay, 0x380, 0);
+    cases.push(("emptydelay", delay));
+
+    let mut export = empty;
+    directory(&mut export, 0, 0x1100, 0x90);
+    cases.push(("emptyexport", export.clone()));
+    for (index, word) in [0x1140, 1, 1, 1, 0x1160, 0x1168, 0x1170]
+        .into_iter()
+        .enumerate()
+    {
+        dword(&mut export, 0x30c + index * 4, word);
+    }
+    dword(&mut export, 0x360, 0x1000);
+    dword(&mut export, 0x368, 0x1178);
+    export[0x378..0x37d].copy_from_slice(b"Hello");
+    cases.push(("withExport", export.clone()));
+    let mut ordinal = export.clone();
+    for at in [0x318, 0x320, 0x324] {
+        dword(&mut ordinal, at, 0);
+    }
+    cases.push(("ordinalExport", ordinal));
+    let mut hole = export.clone();
+    dword(&mut hole, 0x360, 0);
+    cases.push(("emptyExportSlot", hole));
+    dword(&mut export, table + 4, 0);
+    cases.push(("zeroSizeExport", export));
+    cases
+}
+
 /// Independent resource payloads whose directory, file, and size orders differ.
 #[allow(
     dead_code,

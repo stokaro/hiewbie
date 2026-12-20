@@ -29,7 +29,7 @@ use crate::extensions::{
 };
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
-    StructureRef, VirtualAddress,
+    PeSymbolRows, StructureRef, VirtualAddress,
 };
 use crate::instructions::{AddressOperand, ArmRevision, CpuProfile, DecodeMode};
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
@@ -908,6 +908,33 @@ impl<S: ByteSource> Editor<S> {
     /// Read bounded symbol tables explicitly for symbol navigation.
     pub fn refresh_symbols(&mut self) {
         self.analysis.refresh_symbols(&mut self.document);
+    }
+
+    /// Check the PE header's F7 and F9 keys once per analysis revision.
+    /// This does not load names, follow targets, or replace a symbol table.
+    pub fn prepare_pe_summary(
+        &mut self,
+        canceled: &AtomicBool,
+    ) -> Result<AnalysisPreparation, Error> {
+        self.analysis
+            .prepare_pe_summary(&mut self.document, canceled)
+            .map(|prepared| AnalysisPreparation { prepared })
+    }
+
+    /// Synchronous equivalent for frontends without an input worker.
+    pub fn refresh_pe_summary(&mut self) -> Result<(), Error> {
+        let prepared = self.prepare_pe_summary(&AtomicBool::new(false))?;
+        self.apply_analysis(prepared)
+    }
+
+    /// Stored row availability or the error from this revision's F8 probe.
+    #[must_use]
+    pub fn pe_summary_rows(&self) -> Option<Result<PeSymbolRows, &str>> {
+        self.analysis
+            .pe_summary
+            .as_ref()
+            .filter(|_| self.analysis.is_current(&self.document))
+            .map(|result| result.as_ref().copied().map_err(String::as_str))
     }
 
     /// Prepare names for checked PE import operands in the visible Code rows.

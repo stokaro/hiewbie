@@ -3,7 +3,7 @@
 use hiewbie_core::FileLayoutSnapshot;
 use hiewbie_core::formats::{
     BinaryFormat, DosHeader, DosStub, Endian, Executable, FileRange, NeHeader, NeSelfLoader,
-    NetWareHeader, StructureKind, StructureRecord, StructureRef,
+    NetWareHeader, PeSymbolRows, StructureKind, StructureRecord, StructureRef,
 };
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::instructions::{ArmRevision, CpuProfile};
@@ -1064,23 +1064,23 @@ const fn unavailable(
         .disabled_if(true, reason)
 }
 
-/// Whether any listed PE data directory stores a nonzero address or size.
-fn pe_directory_declared(image: &Executable, wanted: &[usize]) -> bool {
-    image.records.iter().any(|record| {
-        matches!(record.kind, StructureKind::PeDirectory { index, address, size, .. }
-            if wanted.contains(&index) && (address != 0 || size != 0))
-    })
-}
-
 /// HIEW 8.63 PE header keys. Over a tolerant reading (HDR-05) the keys whose
 /// structures are stored and valid stay active; the directory tables need a
 /// checked image.
-fn pe_summary_bindings(image: &Executable, read_only: bool) -> [Binding<AnalysisAction>; 14] {
+fn pe_summary_bindings(
+    image: &Executable,
+    rows: Option<PeSymbolRows>,
+    read_only: bool,
+) -> [Binding<AnalysisAction>; 14] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
     let inspection = image.inspection.as_deref();
     let checked = inspection.map(|_| UNCHECKED_HEADER);
     let [flags, edit] = pe_edit::summary_bindings(read_only);
+    let symbols = checked.or_else(|| {
+        rows.is_none()
+            .then_some("The PE symbol tables could not be read")
+    });
     let flags = gray(
         flags,
         (inspection.is_some() && !pe_header::has_header_flags(image))
@@ -1107,16 +1107,15 @@ fn pe_summary_bindings(image: &Executable, read_only: bool) -> [Binding<Analysis
             Binding::new(6, "ObjTbl", Page(Regions)).documented("Inspect sections"),
             table,
         ),
-        // HIEW 8.63 grays Import and Export when their directory is all zero.
-        // Import also lists bound, address-table and delay-load records.
+        // A bound DLL or an address table alone supplies no import rows.
         gray(
             Binding::new(7, "Import", Page(Imports))
                 .documented("Inspect import records")
                 .disabled_if(
-                    !pe_directory_declared(image, &[1, 11, 12, 13]),
-                    "The image declares no imports",
+                    !rows.is_some_and(|rows| rows.imports),
+                    "No stored import entries are available",
                 ),
-            checked,
+            symbols,
         ),
         Binding::new(8, "OldHdr", Page(DosStubHeader))
             .documented("Inspect the DOS stub header")
@@ -1128,10 +1127,10 @@ fn pe_summary_bindings(image: &Executable, read_only: bool) -> [Binding<Analysis
             Binding::new(9, "Export", Page(Exports))
                 .documented("Inspect export records")
                 .disabled_if(
-                    !pe_directory_declared(image, &[0]),
-                    "The image declares no exports",
+                    !rows.is_some_and(|rows| rows.exports),
+                    "No stored export entries are available",
                 ),
-            checked,
+            symbols,
         ),
         gray(
             Binding::new(10, "Dir", Page(PeDirectories)).documented("Inspect PE data directories"),
@@ -2278,6 +2277,19 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn complete_analysis_preparation(&mut self, page: AnalysisPage) {
         self.editor.refresh_raw_dos_header();
         self.editor.refresh_header_inspection();
+        if page == AnalysisPage::Overview
+            && self.editor.executable().is_some_and(pe_header::is_pe)
+            && self.editor.pe_summary_rows().is_none()
+        {
+            if self.cooperative_analysis {
+                self.analysis_canceled_generation = None;
+                self.analysis_preparation = Some(AnalysisPreparation::PeSummary);
+                return;
+            }
+            if let Err(error) = self.editor.refresh_pe_summary() {
+                self.notice(error.to_string());
+            }
+        }
         // A universal file with no member to read has only its member table.
         let page = if page == AnalysisPage::Overview
             && self
@@ -2897,7 +2909,11 @@ impl<S: ByteSource> Ui<S> {
         if pe_header::is_pe(image) {
             return match page {
                 AnalysisPage::Overview => Some(use_bindings(
-                    &pe_summary_bindings(image, read_only),
+                    &pe_summary_bindings(
+                        image,
+                        self.editor.pe_summary_rows().and_then(Result::ok),
+                        read_only,
+                    ),
                     Bar::TwelveSlots,
                     HelpTopic::PeHeader,
                 )),

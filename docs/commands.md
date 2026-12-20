@@ -2495,6 +2495,15 @@ and TE metadata, F1 or Ctrl+G opens contextual Help. Press Space on a function
 command to run it through the same checks as its key. Entry is disabled when
 the image declares no supported entry point. Escape from Help keeps the
 current metadata page and selected row.
+On the PE summary, F7 needs an ordinary or delay import with a stored
+lookup entry. A bound DLL or an IAT directory alone leaves F7 gray. F9
+needs a nonzero export address slot, including one exported by ordinal.
+Both keys stay on the summary when gray. F10 still shows the directory
+inventory and N lists the available symbols and dependencies. A table
+with a zero size can still have checked records. For exports with no
+declared extent use R to inspect the address record. Enter cannot tell a
+target from a forwarder in that case.
+
 F7 lists parsed imports (Alt+F7 in ELF, Mach-O and TE), F9 exports, and N all
 parsed entries. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches

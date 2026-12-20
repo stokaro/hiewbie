@@ -325,7 +325,8 @@
     ],
     "not_measured": [
       "Import with only bound, address-table or delay-load directories"
-    ]
+    ],
+    "later_measurement": "See ../reference/hiew-8.63.md#pe-summary-keys for the December 20, 2026 follow-up on isolated tables."
   },
   "title_name": {
     "rule": "A name shows in full up to two cells short of the status. A longer name keeps one cell fewer and ends with a mark.",

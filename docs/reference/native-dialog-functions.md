@@ -128,7 +128,7 @@ The labels remain visible in those measured states.
 | PE structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE symbol list | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
 | PE COFF auxiliary records | H21 | `F1` / `Ctrl+G` Help |
-| PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import **Unavailable** (The image declares no imports)<br>`F8` OldHdr<br>`F9` Export **Unavailable** (The image declares no exports)<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
+| PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import **Unavailable** (No stored import entries are available)<br>`F8` OldHdr<br>`F9` Export **Unavailable** (No stored export entries are available)<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
 | PE resource records | H21 | `F1` / `Ctrl+G` Help<br>`F2` byType<br>`F3` byOffs<br>`F4` bySize<br>`F9` Store |
 | PE resource strings on entry | H21 | `F1` / `Ctrl+G` Help<br>`F9` **Unlabeled** |
 | PE resource string mask | H10, H21 | `F1` / `Ctrl+G` Help |

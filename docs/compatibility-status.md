@@ -542,6 +542,13 @@ Cell regressions are
 `code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file`,
 `pe_summary_matches_hiew_rows_and_aligned_overlay_start`, and
 `pe_summary_grays_import_and_export_without_their_directories`.
+The [F7 and F9 follow-up](reference/hiew-8.63.md#pe-summary-keys) covers
+ordinary, bound and delayed imports, isolated address tables, holes,
+ordinals and missing sizes. Sixty HIEW runs cover 46 different PE files.
+The [terminal regression](../crates/hiewbie/src/terminal/structure_tests.rs)
+checks both keys on all 46 files at both sizes. Separate
+[core tests](../crates/hiewbie-core/src/symbol_navigation_tests.rs) cover
+deferred reads, cancellation, pending edits, undo and discard.
 Palette tests cover
 inactive captions in accessible themes.
 

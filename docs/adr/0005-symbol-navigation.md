@@ -25,7 +25,16 @@ executable sample is added.
 Decode loads only ordinary and delay import tables when visible mapped x86
 operands can reference an IAT. The cached names share the symbol reader's
 limits, exclude ambiguous slots, and have the same document invalidation
-rules. PE rendering leaves exports, COFF symbols, and external files alone.
+rules. Decode leaves exports, COFF symbols, and external files alone.
+F8 checks only for [stored import and export rows](../reference/hiew-8.63.md#pe-summary-keys)
+to set the header's F7 and F9 keys. The native worker checks cancellation
+between reads and before publication. Repainting the summary uses the
+cached result. The full parser can show an ordinary import directory
+whose size is zero by checking each prefix through the terminator within
+its descriptor limit. The strict loader still requires an extent. For an
+export directory with no size, the list can show address records, but a
+forwarder cannot be distinguished from a target. Only record navigation
+is available for those entries.
 `Analysis` caches either a table or a separate `symbol_problem` for the current
 image. Repainting the same view does not repeat a failed parse. Byte edits,
 undo/discard, raw interpretation changes, and slice selection invalidate the
