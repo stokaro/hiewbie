@@ -5,6 +5,26 @@ use crate::document::MAX_EDIT_BYTES;
 pub const MAX_TRANSFORM_BYTES: usize = MAX_EDIT_BYTES;
 pub const MAX_TRANSFORM_SOURCE: usize = 16 * 1024;
 pub const MAX_TRANSFORM_LINES: usize = 256;
+
+/// Register order in the Crypt window, paired with the interpreter's x86 indices.
+pub const TRANSFORM_REGISTERS: [(&str, usize); 16] = [
+    ("rax", 0),
+    ("rbx", 3),
+    ("rcx", 1),
+    ("rdx", 2),
+    ("rsi", 6),
+    ("rdi", 7),
+    ("rbp", 5),
+    ("rsp", 4),
+    ("r8", 8),
+    ("r9", 9),
+    ("r10", 10),
+    ("r11", 11),
+    ("r12", 12),
+    ("r13", 13),
+    ("r14", 14),
+    ("r15", 15),
+];
 pub const MAX_TRANSFORM_STEPS: usize = 1_048_576;
 const STEPS_PER_SLICE: usize = 1024;
 pub const TRANSFORM_FILE_HEADER: &str = "[HiewCrypt 7.40]";
@@ -180,6 +200,13 @@ impl TransformError {
     #[must_use]
     pub fn source_line(&self, source: &str) -> Option<usize> {
         instruction_line(source, self.line?.checked_sub(1)?)
+    }
+
+    /// The message without the line and input position, as HIEW 8.63 shows
+    /// it in its alert.
+    #[must_use]
+    pub const fn reason(&self) -> &'static str {
+        self.reason
     }
 
     fn at_line(mut self, line: usize) -> Self {
@@ -418,18 +445,86 @@ impl Instruction {
         }
         Ok(Self::Binary(binary, left, right))
     }
+
+    /// Run the instruction on the registers. Return the target of a LOOP.
+    fn execute(self, registers: &mut [u64; 16]) -> Result<Option<usize>, TransformError> {
+        match self {
+            Self::Binary(op, left, right) => {
+                let value = op.execute(left.width, left.read(registers), right.read(registers));
+                left.write(registers, value);
+            }
+            Self::Xchg(left, right) => {
+                let (old_left, old_right) = (left.read(registers), right.read(registers));
+                left.write(registers, old_right);
+                right.write(registers, old_left);
+            }
+            Self::Neg(register) => {
+                register.write(registers, register.read(registers).wrapping_neg());
+            }
+            Self::Mul(operand) => registers[0] = registers[0].wrapping_mul(operand.read(registers)),
+            Self::Div(operand) => {
+                let divisor = operand.read(registers);
+                let quotient = registers[0]
+                    .checked_div(divisor)
+                    .ok_or(TransformError::new("Division by 0"))?;
+                registers[2] = registers[0] % divisor;
+                registers[0] = quotient;
+            }
+            Self::Loop(target) => return Ok(Some(target)),
+        }
+        Ok(None)
+    }
 }
 
 /// Return the zero-based source line of the zero-based instruction `index`.
 /// Blank lines and comments hold no instruction.
 #[must_use]
 pub fn instruction_line(source: &str, index: usize) -> Option<usize> {
+    instruction_lines(source).nth(index)
+}
+
+/// Source lines in the order used by LOOP and the instruction gutter.
+/// An unfinished instruction keeps its number while the user types.
+pub fn instruction_lines(source: &str) -> impl Iterator<Item = usize> + '_ {
     source
         .lines()
         .enumerate()
         .filter(|(_, line)| !instruction_text(line).is_empty())
-        .nth(index)
         .map(|(line, _)| line)
+}
+
+/// The number of instruction lines in `source`, without checking them.
+#[must_use]
+pub fn instruction_count(source: &str) -> usize {
+    instruction_lines(source).count()
+}
+
+/// Check one program line as HIEW 8.63 does when Enter stores it. Blank and
+/// comment lines hold no instruction and are valid. A LOOP target is checked
+/// against the whole program only when it runs.
+pub fn check_line(line: &str) -> Result<(), TransformError> {
+    if line.len() > MAX_TRANSFORM_SOURCE {
+        return Err(TransformError::new("Crypt source exceeds 16 KiB"));
+    }
+    match instruction_text(line) {
+        "" => Ok(()),
+        text => Instruction::parse(text).map(|_| ()),
+    }
+}
+
+/// The zero-based source line that shows the zero-based instruction `index`
+/// where the next run starts. Past the last instruction it is the line after
+/// the source, where HIEW 8.63 draws the start arrow after a deletion.
+#[must_use]
+pub fn start_line(source: &str, index: usize) -> usize {
+    instruction_line(source, index).unwrap_or_else(|| {
+        let lines = if source.is_empty() {
+            0
+        } else {
+            source.split('\n').count()
+        };
+        lines.saturating_add(index.saturating_sub(instruction_count(source)))
+    })
 }
 
 /// Parsed Crypt code. Instruction operands can only access the virtual register file.
@@ -474,6 +569,31 @@ impl TransformProgram {
             }
         }
         Ok(Self { code })
+    }
+
+    /// Run instruction `index` on `registers`, as HIEW's F11 Trace does: no
+    /// unit is loaded or stored. Return the instruction that runs next: the
+    /// LOOP target, the following instruction, or `index` itself after the
+    /// last one. `None` when `index` is past the program. On an error the
+    /// registers are unchanged.
+    pub fn trace(
+        &self,
+        index: usize,
+        registers: &mut [u64; 16],
+    ) -> Result<Option<usize>, TransformError> {
+        let Some(instruction) = self.code.get(index) else {
+            return Ok(None);
+        };
+        let mut traced = *registers;
+        let target = instruction
+            .execute(&mut traced)
+            .map_err(|error| error.at_line(index + 1))?;
+        *registers = traced;
+        Ok(Some(target.unwrap_or(if index + 1 < self.code.len() {
+            index + 1
+        } else {
+            index
+        })))
     }
 }
 
@@ -524,22 +644,17 @@ impl TransformExecution {
         })
     }
 
-    pub(crate) fn resume(
-        &mut self,
-        registers: [u64; 16],
-        previous: Option<&(TransformProgram, usize)>,
-    ) {
+    /// Continue from `registers` at the zero-based instruction `start`. A
+    /// start past the last instruction runs the first unit as at the end.
+    pub(crate) const fn resume(&mut self, registers: [u64; 16], start: usize) {
         self.registers = registers;
-        if let Some((program, line)) = previous
-            && *program == self.program
-        {
-            self.start = *line;
-            self.line = *line;
-        }
+        self.start = start;
+        self.line = start;
     }
 
-    pub(crate) fn completed_state(&self) -> ([u64; 16], (TransformProgram, usize)) {
-        (self.registers, (self.program.clone(), self.line))
+    /// The registers and the instruction where the next run starts.
+    pub(crate) const fn completed_state(&self) -> ([u64; 16], usize) {
+        (self.registers, self.line)
     }
 
     #[must_use]
@@ -589,37 +704,22 @@ impl TransformExecution {
             value[..size].copy_from_slice(&self.buffer[offset..offset + size]);
             accumulator.write(&mut self.registers, u64::from_le_bytes(value));
         }
-        let registers = &mut self.registers;
-        let mut next = None;
-        match self.program.code[self.line] {
-            Instruction::Binary(op, left, right) => {
-                let value = op.execute(left.width, left.read(registers), right.read(registers));
-                left.write(registers, value);
+        let count = self.program.code.len();
+        let next = match self.program.code.get(self.line) {
+            Some(instruction) => {
+                let target = instruction.execute(&mut self.registers)?;
+                self.line += 1;
+                target
             }
-            Instruction::Xchg(left, right) => {
-                let (old_left, old_right) = (left.read(registers), right.read(registers));
-                left.write(registers, old_right);
-                right.write(registers, old_left);
+            // HIEW 8.63 starts a run past the last instruction as if the run
+            // had reached the end: the unit goes back unchanged.
+            None => {
+                self.line = count;
+                None
             }
-            Instruction::Neg(register) => {
-                register.write(registers, register.read(registers).wrapping_neg())
-            }
-            Instruction::Mul(operand) => {
-                registers[0] = registers[0].wrapping_mul(operand.read(registers))
-            }
-            Instruction::Div(operand) => {
-                let divisor = operand.read(registers);
-                let quotient = registers[0]
-                    .checked_div(divisor)
-                    .ok_or(TransformError::new("Division by zero"))?;
-                registers[2] = registers[0] % divisor;
-                registers[0] = quotient;
-            }
-            Instruction::Loop(target) => next = Some(target),
-        }
-        self.line += 1;
-        if let Some(target) = next.or_else(|| (self.line == self.program.code.len()).then_some(0)) {
-            let value = accumulator.read(registers).to_le_bytes();
+        };
+        if let Some(target) = next.or_else(|| (self.line == count).then_some(0)) {
+            let value = accumulator.read(&self.registers).to_le_bytes();
             self.buffer[offset..offset + size].copy_from_slice(&value[..size]);
             self.done += size;
             self.line = target;

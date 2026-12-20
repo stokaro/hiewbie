@@ -501,7 +501,8 @@ pub struct Editor<S: ByteSource> {
     block_fill: Option<BlockFill>,
     transform: Option<transform::TransformJob>,
     transform_registers: [u64; 16],
-    transform_resume: Option<(crate::transform::TransformProgram, usize)>,
+    /// The zero-based instruction where the next Crypt run or Trace starts.
+    transform_start: usize,
     block_transfer: Option<PendingTransfer>,
     bookmarks: Bookmarks,
     persist_bookmarks: bool,
@@ -550,7 +551,7 @@ impl<S: ByteSource> Editor<S> {
             block_fill: None,
             transform: None,
             transform_registers: [0; 16],
-            transform_resume: None,
+            transform_start: 0,
             block_transfer: None,
             bookmarks: Bookmarks::default(),
             persist_bookmarks: false,

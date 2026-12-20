@@ -713,6 +713,13 @@ for affected commands; passing hiewbie tests does not promote a documented
 expectation into observed reference behavior. Do not retry an environment-blocked
 reference launch as part of routine code checks.
 
+Keep the UI-005, UI-008 and UI-011 rows in the [ledger](compatibility-status.md#ui)
+as links to their evidence sections. Edit the relevant workflow under its
+own heading, keeping its remaining gaps next to the evidence. Change the
+table only when a requirement changes status. This lets independent changes
+to Names, Crypt, replacement and file headers merge without editing a shared
+line. Put new terminal cases in the matching test module when one exists.
+
 Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
 contract, status ledger, UX matrix, HIEW scenario inventory, or native dialog
 inventory. It checks unique

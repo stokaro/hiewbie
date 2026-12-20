@@ -1523,9 +1523,10 @@ const DISPLAY_BASE: &[Entry] = &[
 
 const CRYPT_PROGRAM: &[Entry] = &[
     key("Enter", "Edit the selected instruction"),
-    key("Insert", "Insert an instruction after the selected one"),
+    key("Insert", "Insert an empty line after the selected one"),
     key("Delete", "Delete the selected instruction"),
     key("Up / Down", "Select an instruction"),
+    key("Plus / Minus", "Move the start line down or up"),
     key("Escape", "Keep the program and close the window"),
 ];
 const CRYPT_RANGE: &[Entry] = &[
@@ -1533,8 +1534,10 @@ const CRYPT_RANGE: &[Entry] = &[
     Entry::Text("For another range, mark it as a block and press Alt-F3."),
 ];
 const CRYPT_INSTRUCTION: &[Entry] = &[
-    key("Enter", "Store the instruction and edit the next line"),
+    key("Enter", "Check and store the line, then edit the next one"),
     key("Escape", "Close the field and keep the program"),
+    Entry::Text("After Insert, Enter stores the line and closes the field."),
+    Entry::Text("Comment and blank lines have no instruction number."),
 ];
 const CRYPT_PREVIEW: &[Entry] = &[
     key("Enter", "Apply the preview in a writable session"),

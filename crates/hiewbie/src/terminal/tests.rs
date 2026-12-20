@@ -4278,6 +4278,9 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
     assert!(!modified.lines().last().unwrap().contains("2Size"));
     control(&mut ui, KeyCode::F(2));
     ui.update_held_modifiers(KeyModifiers::NONE, false);
+    // HIEW 8.63 keeps the Ctrl layer of the last key until the next key.
+    assert_eq!(screen(&mut ui, 80, 25), modified);
+    key(&mut ui, KeyCode::Left);
     assert_eq!(screen(&mut ui, 80, 25), draft);
     key(&mut ui, KeyCode::F(1));
     ui.paste("\x1b[20~\n");
@@ -4379,12 +4382,13 @@ fn crypt_window_edits_program_lines_as_hiew() {
     assert!(screen(&mut ui, 80, 25).contains("║ loop 1░"));
     key(&mut ui, KeyCode::Esc);
 
-    // Insert adds a line after the selected one; Delete removes it.
+    // Insert adds an empty line after the selected one and edits it; Enter
+    // stores it and closes the field as in HIEW. Delete removes it.
     key(&mut ui, KeyCode::Up);
     key(&mut ui, KeyCode::Insert);
     type_text(&mut ui, "add al,bl");
     key(&mut ui, KeyCode::Enter);
-    key(&mut ui, KeyCode::Esc);
+    assert!(!ui.has_input_caret());
     assert_eq!(
         ui.crypt.source.as_str(),
         "",
@@ -4400,9 +4404,13 @@ fn crypt_window_edits_program_lines_as_hiew() {
     assert!(!deleted.contains("add al,bl"));
 
     // Pasted lines go before the selection; the field takes one line only.
+    // Comment lines have no instruction number (CRY-01).
     key(&mut ui, KeyCode::End);
     ui.paste("; one\r\n; two");
-    assert!(screen(&mut ui, 80, 25).contains("  4 ; two"));
+    let pasted = screen(&mut ui, 80, 25);
+    assert!(pasted.contains("║    ; one"), "{pasted}");
+    assert!(pasted.contains("║    ; two"), "{pasted}");
+    assert!(pasted.contains("║  3 "), "{pasted}");
     key(&mut ui, KeyCode::Enter);
     ui.paste("a\nb");
     let rejected = screen(&mut ui, 80, 25);
@@ -4696,7 +4704,7 @@ fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
         (
             "; café\r\nMOV BL,0\r\n\r\nDIV BL",
             true,
-            "Division by zero",
+            "Division by 0",
             "DIV BL",
         ),
     ] {
@@ -4736,7 +4744,7 @@ fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
         key(&mut via_help, KeyCode::Char(';'));
         key(&mut via_help, KeyCode::Enter);
         key(&mut via_help, KeyCode::Esc);
-        assert!(screen(&mut via_help, 80, 25).contains(&format!("  4 ;{instruction}")));
+        assert!(screen(&mut via_help, 80, 25).contains(&format!("║    ;{instruction}")));
         key(&mut via_help, KeyCode::F(1));
         for _ in 0..4 {
             key(&mut via_help, KeyCode::Down);
@@ -13563,6 +13571,8 @@ mod extensions_tests;
 #[path = "hem_tests.rs"]
 mod hem_tests;
 
+#[path = "crypt_trace_tests.rs"]
+mod crypt_trace_tests;
 #[path = "f11_catalog_tests.rs"]
 mod f11_catalog_tests;
 #[path = "fk_help_tests.rs"]

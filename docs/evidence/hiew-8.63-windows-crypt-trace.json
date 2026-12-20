@@ -1,0 +1,264 @@
+{
+  "schema_version": 1,
+  "scenario": "H14",
+  "requirements": [
+    "UI-005",
+    "UI-006",
+    "KEY-006",
+    "KEY-007",
+    "CRYPT-001",
+    "CRYPT-003"
+  ],
+  "windows": {
+    "build": 20348,
+    "architecture": "x86_64",
+    "input": "Win32 console key records through ConPTY",
+    "dimensions": [
+      [
+        80,
+        25
+      ],
+      [
+        100,
+        35
+      ]
+    ],
+    "reference": "licensed HIEW 8.63",
+    "candidate": {
+      "source_commit": "1dfde71ea90507adaa99feba8d663e08234f277a",
+      "change_commit": "19e54638a841de7fb7c3c7d511d76e0882d6deb5",
+      "target": "x86_64-pc-windows-msvc",
+      "arguments": [
+        "--profile",
+        "hiew-8.63",
+        "--kbd-flush",
+        "off"
+      ]
+    }
+  },
+  "generated_fixture": {
+    "source_hex": "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F"
+  },
+  "reference": {
+    "opened_with": [
+      "Hex edit Ctrl+F7 (CrySet)",
+      "Hex edit F7 (Crypt)",
+      "Alt+F3 on a block (CryBlk)"
+    ],
+    "trace": {
+      "program": [
+        "ADD BL,1",
+        "XOR AL,55",
+        "LOOP 2"
+      ],
+      "cursor_offset": 1,
+      "after_each_f11": [
+        {
+          "rax": "0",
+          "rbx": "1",
+          "start_line": 2
+        },
+        {
+          "rax": "55",
+          "rbx": "1",
+          "start_line": 3
+        },
+        {
+          "rax": "55",
+          "rbx": "1",
+          "start_line": 2
+        },
+        {
+          "rax": "0",
+          "rbx": "1",
+          "start_line": 3
+        },
+        {
+          "rax": "0",
+          "rbx": "1",
+          "start_line": 2
+        },
+        {
+          "rax": "55",
+          "rbx": "1",
+          "start_line": 3
+        }
+      ],
+      "loaded_the_unit_at_the_cursor": false,
+      "wrote_the_unit": false,
+      "cursor_moved": false,
+      "source_hex_on_disk_after_exit": "unchanged",
+      "same_in_crypt_cryset_and_cryblk": true,
+      "same_for_word_unit_and_backward_direction": true,
+      "works_at_80_columns": true,
+      "last_instruction_without_loop": "executes it and keeps the start line on it",
+      "f7_after_trace_started_at_the_start_line": true
+    },
+    "start_line_keys": {
+      "keys": [
+        "gray Plus",
+        "gray Minus",
+        "typed +",
+        "typed -"
+      ],
+      "plus": "next instruction, stops at the last",
+      "minus": "previous instruction, stops at the first",
+      "moved_the_selection": false,
+      "opened_the_instruction_field": false,
+      "in_the_instruction_field": "typed as characters; F11 does nothing"
+    },
+    "empty_program": {
+      "f11_plus_minus_changed_the_window": false,
+      "start_line": 1
+    },
+    "start_line_kept_by": [
+      "editing a line",
+      "inserting a line",
+      "deleting a line",
+      "F2 Size",
+      "F3 Direct",
+      "F5 ClrReg",
+      "Escape and reopen",
+      "F9 Store"
+    ],
+    "start_line_reset_to_1_by": [
+      "F4 Clear",
+      "F10 Load"
+    ],
+    "registers_cleared_by": [
+      "F4 Clear",
+      "F5 ClrReg",
+      "F10 Load"
+    ],
+    "after_deleting_the_start_line": {
+      "arrow_on_the_empty_trailing_line": true,
+      "f11": "nothing",
+      "plus": "nothing",
+      "minus": "last instruction",
+      "f7_run": "loaded the unit, stored it unchanged, advanced the cursor, start line 1"
+    },
+    "cryblk_after_plus": {
+      "program": [
+        "ADD BL,1",
+        "MOV AL,BL",
+        "LOOP 1"
+      ],
+      "block_hex": [
+        "2",
+        "5"
+      ],
+      "start_line": 2,
+      "block_hex_written": "00010203"
+    },
+    "footer_100x35": {
+      "draft_labels": "1Help 2Size 3Direct 4Clear 5ClrReg 6GoErr 7Exit 8 9Store 10Load 11Trace 12",
+      "slot_11_label_cells": [
+        82,
+        87
+      ],
+      "trace_attribute_empty_program": "37",
+      "trace_attribute_with_program": "30",
+      "instruction_field": "only 1Help available; 11 blank"
+    },
+    "footer_80x25": "ten slots, no F11 label",
+    "division_by_zero": {
+      "program": [
+        "MOV BL,0",
+        "DIV BL",
+        "LOOP 1"
+      ],
+      "alert_text": "Division by 0",
+      "box_80x25": {
+        "columns": [
+          16,
+          63
+        ],
+        "rows": [
+          10,
+          14
+        ]
+      },
+      "box_100x35": {
+        "columns": [
+          26,
+          73
+        ],
+        "rows": [
+          15,
+          19
+        ]
+      },
+      "attribute": "4E",
+      "close_marker_attribute": "48",
+      "shadow": "00, two columns right and one row down",
+      "footer_while_shown": "blank",
+      "next_key": "closes the alert and is consumed",
+      "start_line": "stays on the failing instruction",
+      "registers": "unchanged",
+      "goerr_available_after": false
+    },
+    "comment_and_invalid_lines": {
+      "rejected_at_enter": [
+        "; note",
+        "add bl,1 ; inc",
+        "foo"
+      ],
+      "alert": "Illegal instruction",
+      "alert_box_80x25": {
+        "columns": [
+          16,
+          63
+        ],
+        "rows": [
+          10,
+          14
+        ]
+      },
+      "alert_attribute": "4E",
+      "footer_while_shown": "blank",
+      "escape": "closes the alert; the field keeps its text and caret"
+    },
+    "insert": {
+      "program": [
+        "ADD BL,1",
+        "XOR AL,55",
+        "LOOP 2"
+      ],
+      "selected_line": 1,
+      "start_line_before": 2,
+      "added_empty_line": 2,
+      "opened_the_field": true,
+      "start_line_after": 2,
+      "register_column_below_r15": "Errors: 1",
+      "enter_after_typing_mov_cl_1": "stored line 2 and closed the field; selection on line 2"
+    },
+    "bar_layer_after_release": {
+      "typed_plus_with_shift": "blank Shift layer until the next key",
+      "ctrl_f7_open": "blank Ctrl layer until the next key",
+      "alt_f3_open": "blank Alt layer until the next key"
+    }
+  },
+  "candidate": {
+    "same_key_plans_as_reference": true,
+    "crypt_window_cells_and_attributes_matched": [
+      "Trace six presses: registers and start line at 80x25 and 100x35",
+      "empty program: F11, Plus and Minus change nothing; 11Trace 37",
+      "Plus and Minus, gray and typed, clamping and selection",
+      "Trace after the last instruction without LOOP",
+      "start line kept by editing, deleting, F2, F3, F5, Escape and reopening",
+      "F4 Clear and F10 Load reset the start line and registers",
+      "after deleting the start line: F11 and Plus do nothing, Minus returns",
+      "Division by 0 alert box, attributes and shadow; next key closes it",
+      "Word unit, Backward direction, CryBlk and F7-opened Crypt"
+    ],
+    "footer_100x35": "11Trace 30 with a program and 37 without; slots spread over the width as BAR-01 approves",
+    "cryblk_after_plus_preview_hex": "00010203",
+    "remaining_differences": {
+      "comment_and_invalid_lines": "approved as CRY-01 on 2026-12-19: comment and blank lines stay, with an instruction-number gutter; other invalid lines now raise HIEW's Illegal instruction alert at Enter (native regression, after this candidate replay)",
+      "insert": "HIEW counts the inserted empty line as an error and keeps the arrow on its line number; hiewbie treats it as a valid blank line (CRY-01). Inserting at once and closing the field at Enter follow HIEW since this candidate replay (native regression)",
+      "store_and_load_prompts": "hiewbie's path page replaces HIEW's prompt; the state after Load matches",
+      "f7_runs": "hiewbie previews before Apply (FK-24)",
+      "modifier_footer_after_typed_plus_and_ctrl_f7": "resolved after this candidate replay: the bar keeps the layer of the last key until the next key (native regression)"
+    }
+  }
+}

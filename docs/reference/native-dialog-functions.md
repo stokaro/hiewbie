@@ -85,7 +85,7 @@ The labels remain visible in those measured states.
 | Strings store prefilled path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings store history | H10, H22 | Empty binding table |
 | Save screen | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
-| Crypt program | H14 | `F1` / `Ctrl+G` Help<br>`F2` Size<br>`F3` Direct<br>`F4` Clear<br>`F5` ClrReg<br>`F6` GoErr **Unavailable** (No instruction error for the current draft)<br>`F7` Exit<br>`F9` Store<br>`F10` Load |
+| Crypt program | H14 | `F1` / `Ctrl+G` Help<br>`F2` Size<br>`F3` Direct<br>`F4` Clear<br>`F5` ClrReg<br>`F6` GoErr **Unavailable** (No instruction error for the current draft)<br>`F7` Exit<br>`F9` Store<br>`F10` Load<br>`F11` Trace |
 | Crypt instruction | H14 | `F1` / `Ctrl+G` Help |
 | Crypt preview | H14 | `F1` / `Ctrl+G` Help<br>`F9` Export |
 | Crypt export path | H14 | `F1` / `Ctrl+G` Help |

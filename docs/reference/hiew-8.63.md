@@ -995,10 +995,63 @@ unavailable without an error; Store was drawn unavailable in most states but
 F9 still opened its prompt. After two F7 runs of `ADD BL,1`, `MOV AL,BL`,
 `LOOP 1` the window showed RAX and RBX equal to 2 and the arrow on line 1.
 
+**Trace and the start line (2026-12-19):** The
+[trace replay](../evidence/hiew-8.63-windows-crypt-trace.json) used the 32-byte
+fixture 00 to 1F at 80×25 and 100×35 in Crypt, CrySet and CryBlk. F11 ran the
+instruction at the arrow on the registers only. It did not load the unit at
+the cursor into AL, wrote nothing and left the cursor; the file was unchanged
+on disk after leaving without F9. With `ADD BL,1`, `XOR AL,55`, `LOOP 2` six
+presses from line 1 showed RBX 1 with the arrow on line 2, then RAX 55 on line
+3, then line 2 for the LOOP, RAX 0 on line 3, line 2 again and RAX 55 on line 3.
+After a last instruction that was not a LOOP the arrow stayed on it. F11 worked
+at 80 columns, where the bar has no F11 label. At 100 columns `11Trace` was
+drawn 37h with an empty program and 30h with one; in the instruction field only
+F1 Help was available. With an empty program F11, Plus and Minus changed
+nothing.
+
+Plus and Minus, on the gray keypad or typed, moved the arrow to the next or
+previous instruction and stopped at the last and the first. They did not move
+the selection or open the field; in the field they were typed characters and
+F11 did nothing. The arrow kept its line number when a line was edited,
+inserted or deleted, and across F2, F3, F5, Escape and reopening, and F9. F4
+and F10 Load returned it to line 1 with cleared registers. After the line
+under the arrow was deleted, the arrow stood on the empty last line: F11 and
+Plus did nothing there, Minus moved to the last instruction, and F7 loaded the
+unit, stored it unchanged, advanced the cursor and returned the arrow to line 1.
+F7 and CryBlk started at the arrow: CryBlk on bytes 2 to 5 with `ADD BL,1`,
+`MOV AL,BL`, `LOOP 1` after one Plus wrote 00 01 02 03.
+
+With `MOV BL,0`, `DIV BL`, `LOOP 1`, the second F11 showed the red alert
+`Division by 0` in a 48×5 box, 4Eh with `[x]` 48h, at columns 16–63 and rows
+10–14 at 80×25 and columns 26–73 and rows 15–19 at 100×35, with a 00h shadow
+two columns right and one row down and a blank bar. The next key closed it and
+did nothing else. The arrow stayed on `DIV BL`, the registers were unchanged
+and GoErr stayed unavailable. The field rejected `; note`, `add bl,1 ; inc` and
+`foo` at Enter with the `Illegal instruction` alert, so HIEW programs hold no
+comment lines. That alert had the same box, colors and shadow over the field
+and a blank bar; Escape closed it, and the field kept `foo` with the caret
+after it.
+
+Insert on line 1 of three added an empty line 2 at once and opened the field
+on it; the arrow, on line 2 before, stayed on the empty line, and the register
+column showed `Errors: 1` under R15. Typing `mov cl,1` and Enter stored the
+line and closed the field with the selection on it. After a typed `+` with
+Shift, and after Ctrl+F7 or Alt+F3 opened the window, the bar kept the blank
+Shift, Ctrl or Alt layer after the release until the next key.
+
 **Implemented/tested:** hiewbie draws the same window and inserts bounded
 preview and explicit Apply ahead of the normal save, and offers cancellation
-and separate preview export. The reference also exposes a one-instruction
-trace control ([#937](https://github.com/stokaro/hiewbie/issues/937)).
+and separate preview export. F11 Trace, Plus and Minus follow the trace replay
+([`crypt_trace_tests.rs`](../../crates/hiewbie/src/terminal/crypt_trace_tests.rs),
+[#937](https://github.com/stokaro/hiewbie/issues/937)). The same key plans on
+the Windows build matched the window cells and attributes of these replays,
+including the alert; the 100-column bar spreads its slots as
+[BAR-01](../ux-deviations.md#bar-01) approves. The Enter check, Insert and
+the bar layer of the last key follow these replays too. Hiewbie keeps blank and
+comment lines with an instruction-number gutter
+([CRY-01](../ux-deviations.md#cry-01)): the arrow passes them, `LOOP n` counts
+instructions, and an inserted empty line is a valid blank line. The Store and
+Load path page and the F7 preview remain.
 The required CryBlk/Crypt/CrySet workflows, including parameters, persistence,
 and range, are listed in [Crypt programs](../crypt.md).
 
