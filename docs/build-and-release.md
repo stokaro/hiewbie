@@ -1100,10 +1100,19 @@ notices, license and lockfile.
   `universal-apple-darwin/<triple>.json` must be the `runtime.json` of a passing
   universal replay on the selected minimum macOS for this archive, and its
   `helper_sha256` must be the digest of the archive's portable HEM helper.
-- The browser archive must be a `release-candidate` build of the commit whose
-  notice inventory is satisfied. `browser-current.json` and
-  `browser-minimum.json` must be passing qualification reports for these exact
-  bytes, the second on the selected minimum Chrome.
+- The browser archive must be a `release-candidate` build of this commit with
+  `legacy_hem` enabled. The [browser contract](../build/browser-replay.json)
+  lists the required site files, notices and checks. Both Wasm modules need a
+  valid header. Each package notice must belong to exactly one package.
+  The [producer test](../scripts/test_qualify_browser_archive.py) compares
+  these lists with the packaging and replay code.
+- Both `browser-current.json` and `browser-minimum.json` must identify
+  the exact archive, build metadata, file counts and fixture scripts in
+  the checkout. The current run uses the installed Google Chrome above
+  the selected minimum with its default sandbox. The minimum run uses the
+  exact pinned version. Both run on Linux x64 and need matching HEM inputs,
+  passing editor and HEM runs and all required scenario results.
+  The gate trusts the producer to select the current installed browser.
 
 After upload, run the same command on the downloaded assets (`gh release
 download TAG --dir DIR`) to verify the published inventory. Like

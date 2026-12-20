@@ -16,6 +16,16 @@ import qualify_browser_archive as qualifier
 
 
 class BrowserCandidateTests(unittest.TestCase):
+    def test_release_verifier_requires_the_full_packaged_replay(self):
+        contract = qualifier.ROOT / "build/browser-replay.json"
+        self.assertEqual(json.loads(contract.read_text(encoding="utf-8")), {
+            "editor_assets": sorted(build_online.REQUIRED),
+            "hem_assets": sorted(build_online.LEGACY_HEM_REQUIRED),
+            "fixed_notices": sorted(qualifier.FIXED_NOTICES),
+            "editor_checks": sorted(qualifier.REPLAY_MARKERS),
+            "hem_checks": sorted(qualifier.HEM_REPLAY_MARKERS),
+        })
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
