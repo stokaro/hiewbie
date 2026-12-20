@@ -15,7 +15,37 @@ function Test-ConPty([string] $Command, [string] $Log, [int] $Status, [string] $
     if ($LASTEXITCODE -ne $Status) { throw "$Log expected status $Status, saw $LASTEXITCODE." }
 }
 
+function Test-MinimumReplayArguments {
+    # Windows PowerShell -File binds defaults before it sets PSScriptRoot.
+    # Launch the unmodified wrapper from a different directory on every host.
+    # Only the console boundary is a stand-in. It records the forwarded path.
+    $scripts = New-Item -ItemType Directory -Path (Join-Path $root 'probe scripts')
+    $default = New-Item -ItemType Directory -Path (Join-Path $root 'host-inspection')
+    $override = New-Item -ItemType Directory -Path (Join-Path $root 'explicit fixtures')
+    $replayScript = Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'windows_minimum_replay.ps1') `
+        -Destination $scripts.FullName -PassThru
+    @'
+param([string[]] $Arguments, [string] $Trace)
+$index = [Array]::IndexOf($Arguments, '-HostInspectionDirectory')
+if ($index -lt 0) { throw 'Missing TEST-006 fixture directory.' }
+[IO.File]::WriteAllText($Trace, $Arguments[$index + 1])
+exit 0
+'@ | Set-Content -LiteralPath (Join-Path $scripts.FullName 'run_conpty.ps1') -Encoding Ascii
+    foreach ($directory in $default, $override) {
+        $report = Join-Path $root ($directory.Name + '.json')
+        $options = @()
+        if ($directory -eq $override) { $options = @('-HostInspectionDirectory', $directory.FullName) }
+        & $windowsPowerShell -NoLogo -NoProfile -File $replayScript.FullName -Binary $windowsPowerShell `
+            -Inspection $replayScript.FullName -Report $report -Commit ('a' * 40) @options
+        if ($LASTEXITCODE -ne 0) { throw 'Minimum replay failed before launching ConPTY.' }
+        if ([IO.File]::ReadAllText([IO.Path]::ChangeExtension($report, '.vt')) -ne $directory.FullName) {
+            throw 'The minimum replay used the wrong TEST-006 directory.'
+        }
+    }
+}
+
 try {
+    Test-MinimumReplayArguments
     $child = @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'Write-Output "MEMORY OK"')
     & $runner -Executable $windowsPowerShell -Arguments $child -DiscardTrace -RequireText 'MEMORY OK'
     if ($LASTEXITCODE -ne 0) { throw 'The in-memory trace lost its marker.' }
