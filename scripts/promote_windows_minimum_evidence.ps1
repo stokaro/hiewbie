@@ -37,6 +37,9 @@ if ($evidence.schema_version -ne 1 -or !$evidence.build -or !$evidence.inspectio
 Assert-Identity $evidence.build.identity $evidence.identity 'Build'
 Assert-Identity $evidence.inspection.identity $evidence.identity 'Inspection'
 Assert-Identity $evidence.runtime.identity $evidence.identity 'Runtime'
+if ($prompt.host_inspection -ne 'passed') {
+    throw 'Minimum-runtime evidence lacks a passing TEST-006 host inspection.'
+}
 if ($prompt.result -ne 'passed' -or $prompt.commit -ne $evidence.identity.source_commit -or
         $prompt.target -ne $evidence.identity.target -or !$prompt.cpu.native_process -or
         $prompt.cpu.expected -ne $target.runtime.machine -or

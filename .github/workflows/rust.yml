@@ -379,6 +379,10 @@ jobs:
             exit 1
           fi
           "$artifact" --capabilities --json > target/evidence/compiled-capabilities.json
+          if [[ "$EXPECTED_HOST" != *-windows-* ]]; then
+            python3 build/host_inspection.py target/host-inspection
+            sh target/host-inspection/host-inspection.sh "$PWD/$artifact"
+          fi
       - name: Exercise native Windows prompts and lifecycle in ConPTY
         id: windows_conpty
         if: ${{ endsWith(matrix.target, '-pc-windows-msvc') }}
@@ -386,6 +390,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $editor = (Resolve-Path -LiteralPath target/release/hiewbie.exe).Path
+          python build/host_inspection.py target/host-inspection
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare TEST-006 images.' }
+          $fixtures = (Resolve-Path -LiteralPath target/host-inspection).Path
           $inspection = (Resolve-Path -LiteralPath target/evidence/inspection.json).Path
           $prompt = (Resolve-Path -LiteralPath scripts/windows_prompt_smoke.ps1).Path
           $windowsPowerShell = Join-Path $PSHOME 'powershell.exe'
@@ -410,6 +417,7 @@ jobs:
               '-NoLogo', '-NoProfile', '-File', $prompt, '-Binary', $editor, '-IsolatedConsole',
               '-ExpectedTarget', $env:EXPECTED_HOST, '-ExpectedMachine', $machine, '-Commit', $commit,
               '-Inspection', $inspection, '-Report', $report, '-TerminalBackend', 'RawConPTY',
+              '-HostInspectionDirectory', $fixtures,
               '-DeviceFixtures',
               '-VtInputDirectory', $vtInputs.FullName, '-ResizeRequestDirectory', $resizeRequests.FullName
             ) -InputFiles $inputFiles -ResizeRequests $resizeFiles -TimeoutSeconds 150 `
@@ -459,6 +467,7 @@ jobs:
           }
 
           $run = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          if ($run.host_inspection -ne 'passed') { throw 'The Windows TEST-006 report is missing.' }
           if (!($run.scenarios | Where-Object {
             $_.name -eq 'disposable-windows-device-fixtures' -and $_.status -eq 'passed'
           })) { throw 'The Windows device fixture did not report passing.' }

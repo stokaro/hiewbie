@@ -305,6 +305,16 @@ independently written MIT project code. Fixtures construct original byte arrays
 from published integer fields and instruction encodings. They contain no
 redistributed firmware, proprietary HIEW content, third-party executable, or PDB.
 
+The [TEST-006 generator](../build/host_inspection.py) builds three original
+MIT fixtures from integer fields and instruction bytes. The
+[expected CLI report](../build/host-inspection.txt) records hiewbie's own
+output on the tree of `1087555e`. LLVM 23.1.7 `llvm-readobj` independently
+identified the three architectures and the PE and ELF entry fields.
+`llvm-objdump --macho --private-headers` confirmed the ARM64 segment base
+of 100000000h, its file offset of zero and the LC_MAIN entry offset of
+100h. The [input checks](../build/test_release_host_inspection.py) pin the
+complete images and entry bytes. No external executable is distributed.
+
 The official [HIEW format list](https://www.hiew.ru/) establishes that TE/TE64 and
 Mach-O are advertised formats. It does not establish precise TE/TE64 label
 semantics or the added T/R structure controls. Hiewbie's documented common-header

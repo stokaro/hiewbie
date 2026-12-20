@@ -24,6 +24,9 @@ SCHEMA = 1
 # failing step, its page state and the browser's last output at the end.
 LOG_TAIL_LINES = 80
 REPLAY_MARKERS = {
+    "host-inspection": (
+        "PASS: TEST-006 matched the native fields, records, entry addresses and bytes for PE32, Mach-O and ELF64."
+    ),
     "crypt_trace": (
         "PASS: Crypt Trace stepped the registers and LOOP, moved the start past comments and blank lines, and kept the file unchanged."
     ),

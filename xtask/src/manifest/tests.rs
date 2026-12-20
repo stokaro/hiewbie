@@ -118,6 +118,19 @@ fn capability_and_evidence_claims_require_known_contracts() {
 }
 
 #[test]
+fn all_targets_require_the_same_host_inspection() {
+    let original = fixture();
+    for (index, target) in original.targets.iter().enumerate() {
+        let mut manifest = original.clone();
+        manifest.targets[index]
+            .runtime
+            .runtime_checks
+            .retain(|check| check != HOST_INSPECTION);
+        assert!(manifest.validate().is_err(), "{}", target.triple);
+    }
+}
+
+#[test]
 fn freebsd_requires_the_explicit_device_scenarios() {
     let mut manifest = fixture();
     manifest.validate().unwrap();

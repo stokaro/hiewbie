@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::Result;
 
+pub(crate) const HOST_INSPECTION: &str = "host-inspection";
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
@@ -597,6 +599,7 @@ impl Target {
                 "load-offline",
                 "import",
                 "navigation",
+                HOST_INSPECTION,
                 "edit",
                 "export",
                 "reimport",
@@ -610,6 +613,7 @@ impl Target {
                 "help",
                 "open",
                 "navigation",
+                HOST_INSPECTION,
                 "edit",
                 "save",
                 "reopen",
