@@ -3041,6 +3041,57 @@ fn reversing_search_keeps_scope_and_overlaps_after_a_boundary_miss() {
 }
 
 #[test]
+fn closing_search_with_the_same_area_keeps_the_accepted_block_bounds() {
+    let source = b"aa--aa--aa";
+    let mut editor = Editor::new(memory(source), false);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    // The visible mark is now 8..10, but the saved query owns 0..6.
+    for position in [8, 9] {
+        editor.dispatch(Command::Goto(offset(position))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+    }
+    let selection = editor.block_selection().unwrap();
+    assert_eq!(
+        (selection.range.offset, selection.range.len),
+        (offset(8), 2)
+    );
+    editor.dispatch(Command::Goto(offset(0))).unwrap();
+    let mut query = SearchRequest::bytes(b"aa".to_vec())
+        .unwrap()
+        .with_non_overlapping_forward_repeat();
+    query.scope = Some(offset(0)..offset(6));
+    editor.start_search(query);
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    editor
+        .dismiss_search_prompt(SearchDirection::Forward, true)
+        .unwrap();
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(4)))
+    );
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::NotFound)
+    );
+    editor
+        .dismiss_search_prompt(SearchDirection::Backward, true)
+        .unwrap();
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        editor.step_search(32).unwrap(),
+        Some(SearchProgress::Found(offset(0)))
+    );
+    assert_eq!(editor.block_selection(), Some(selection));
+    assert!(!editor.document().is_dirty());
+    assert_eq!(editor.document().source().as_slice(), source);
+}
+
+#[test]
 fn a_new_search_scope_applies_to_the_repeat() {
     use crate::formats::FileRange;
     let mut editor = Editor::new(memory(b"aa--aa--aa"), false);

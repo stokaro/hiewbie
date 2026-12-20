@@ -2590,6 +2590,27 @@ impl<S: ByteSource> Editor<S> {
         self.search.reverse(self.cursor, self.document.generation())
     }
 
+    /// Escape from the F7 prompt keeps the direction and area for repeat
+    /// (HIEW 8.63, FK-42 and FK-54). Keep the original bounds if the area
+    /// did not change. An unmarked Block can only be a prompt preference.
+    pub fn dismiss_search_prompt(
+        &mut self,
+        direction: SearchDirection,
+        block_area: bool,
+    ) -> Result<(), Error> {
+        if direction != self.search_direction() {
+            self.reverse_search_direction();
+        }
+        if block_area != self.search_uses_block() {
+            if !block_area {
+                self.set_search_scope(None)?;
+            } else if let Some(block) = self.block_selection().filter(|block| !block.is_marking) {
+                self.set_search_scope(Some(block.range))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Limit the saved query to a marked block, or widen it to the file with
     /// `None`. Returns whether a saved query changed.
     pub fn set_search_scope(&mut self, block: Option<FileRange>) -> Result<bool, Error> {

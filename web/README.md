@@ -152,10 +152,17 @@ The editor also supports these explicit Command aliases:
 | Cmd+Shift+Z | Redo a file edit | Commands → Redo |
 | Cmd+Up / Cmd+Down | Go to the first / last byte | Go to |
 
-Ctrl+Home and Ctrl+End provide the same first/last-byte navigation. Command
-editing inside a text field stays owned by that field. Other Command chords
-retain the browser or operating system's behavior; Command is not a blanket
-replacement for Ctrl.
+Ctrl+Home and Ctrl+End provide the same first/last-byte navigation.
+Either command restarts Shift+F7 at the edge of the file or marked block
+in the saved direction. F5 leaves repeat at the previous hit. In Text
+after Ctrl+End, a new forward search starts at the first visible row.
+A new backward search starts at the end of the file.
+After a Text hit the title shows its byte offset. Up, Down, Page Up and
+Page Down move the displayed page from its top row. Shift+F7 still
+continues from the saved match.
+
+Command editing inside a text field stays owned by that field. Other
+Command chords retain the browser or operating system's behavior.
 
 A browser page can only handle key events that reach it. macOS system commands,
 browser tab/window shortcuts, and hardware media keys can be intercepted before
@@ -227,8 +234,8 @@ starts a text, hex, or slash-separated instruction search. Instruction search
 uses the active x86 or AArch64 Decode profile and can advance by decoded command
 or by every byte. Use Shift+F7 or **Repeat previous search** in the
 Search dialog to resume a completed query; without one, Shift+F7 opens
-Search, as in HIEW. Esc cancels an active search and
-preserves the previous query and position. Text queries use the selected Text
+Search, as in HIEW. Esc during a scan preserves the previous completed
+query, position and repeat point. Text queries use the selected Text
 encoding; Hex queries accept spaced bytes and nibble wildcards. File and marked
 block scopes, forward/backward direction and searches that cross worker
 pages use the same core matcher.
@@ -238,6 +245,15 @@ highlights all matching glyphs. Forward repeat starts after the entire
 match. Backward repeat starts one byte before its first byte and can find
 overlapping hits. For example, searching for `41 41` in `AAAA` finds
 offsets 0 and 2 going forward, then 1 and 0 after reversing direction.
+
+In the Search form, F2 toggles **Backward** and F4 toggles **Marked
+block only**. The arrow shows the direction, and `F` or `B` beside it
+shows File or Block. Esc keeps these choices for repeat and discards
+unsubmitted pattern text. Changing to Block limits repeat to a completed
+mark. A new search with Block selected needs a mark. To discard all
+changes, click outside the form and choose **Discard draft**.
+Alt+F7 reverses the search from the file view. Each open file keeps its
+own search state.
 
 **Navigate -> Find in selected files** opens an explicit review of ready local
 file sessions and the query before scanning. Each file keeps its own worker,

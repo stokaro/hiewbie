@@ -50,6 +50,91 @@ masks, and verify source offsets, generation and retained match lengths.
 These cases cover settled selections. They do not measure how long the
 original color persists after navigation.
 
+## Search direction and area
+
+The packaged browser editor at `c7cf5ef3` in
+[#1117](https://github.com/stokaro/hiewbie/pull/1117) repeated backward
+after Alt+F7 while its title still showed a down arrow and F7 opened
+with Backward unchecked. Esc reverted a change of area. After a canceled
+instruction scan, F7 offered its pattern while repeat used the preceding
+sequence. [#1118](https://github.com/stokaro/hiewbie/issues/1118) covers
+these H07, H08 and H19 cases under [FK-42](../ux-deviations.md#fk-42)
+and [FK-54](../ux-deviations.md#fk-54).
+
+The [worker tests](../../crates/hiewbie-web/src/session/tests/search.rs) and
+[Chrome replay](../../scripts/web_smoke.mjs) use the same two lines as
+the [native tests](../../crates/hiewbie/src/terminal/tests.rs).
+In `Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n`, mark bytes 2 through 5
+inclusive. Search from zero for `ne 0` or Hex `6E 65 20 30`. Both hit
+offset 2. Open F7, change the area, replace the draft text and press Esc.
+Offsets below are decimal.
+
+| Change before Esc | Expected Shift+F7 result |
+| --- | --- |
+| File to Block | No hit after 2 in the mark. The cursor stays at 2. |
+| Block to File | The next hit is at 20, including after the scoped miss. |
+| Forward to Backward at 20 | The previous hit is at 2. |
+
+The core test keeps the original query bounds when the mark has moved
+but the area stays Block. The browser checks the arrow and area during
+F2, F4 and checkbox changes, after nested Help, after dismissal and when
+switching files. A separate case cancels an active `int3` scan after two
+hits of `jmp 80 / ret`. Reopening Search shows the completed sequence,
+and Repeat reaches 39h. These controls do not edit the file.
+
+## Search after boundary navigation
+
+For [#1119](https://github.com/stokaro/hiewbie/issues/1119), the
+[registered H07 observations](../reference/hiew-8.63.md#registered-windows-search-replay)
+distinguish repeat from a new query. Before the fix, Chrome continued
+from the previous hit after both Ctrl+Home and Ctrl+End. In Hex this
+gave 06h after 03h. In [Text](hiew-8.63-windows-search-origin.json)
+it gave 0Bh after 05h. A new forward search after Text Ctrl+End missed
+the first visible match.
+
+| Packaged browser input | Expected offsets in hex |
+| --- | --- |
+| Hex `A--A--A--A---ABABA`, F7 `41`, three repeats, F5 `2`, repeat | 00, 03, 06, 09, 0D |
+| Either boundary command, two forward repeats | 00, 03 in Hex and 00, 05 in Text |
+| Text Ctrl+End, new F7 `A` in each direction | 00 forward and 13 backward |
+| Backward hit, F5 `0`, repeat | 0F in Hex and 12 in Text |
+| Either boundary command, two backward repeats | 11, 0F in Hex and 13, 12 in Text |
+
+Chrome also checks the first and last visible rows in a 200-line file
+and starts a forward query from the first of those rows.
+Worker tests include a mark from 03h through 06h in Hex, Text and Decode.
+They also check five visible rows of a 40-line Text file, an F5 jump to
+the same byte, and insertion at EOF. The document bytes stay unchanged.
+
+## Text scrolling after a hit
+
+The [70-line H07 input](hiew-8.63-windows-search-text-scroll.json)
+contains `NEEDLE` on lines 6, 35 and 65, counted from zero. The first
+match is at 83h. Before [#1120](https://github.com/stokaro/hiewbie/issues/1120),
+the browser measured a row from the hit. Down put line 7 at the top
+instead of line 1. On the second hit, Up scrolled down to line 34.
+
+The [worker](../../crates/hiewbie-web/src/session/tests/search.rs)
+uses the same 23 body rows as the recorded console. The
+packaged test reads the height of the actual browser viewport. The
+first displayed line depends on that height. The match byte does not.
+
+| Action | Selected match | First line with 23 rows | First line with 24 rows |
+| --- | --- | --- | --- |
+| F7 `NEEDLE` | 83h | 0 | 0 |
+| Down | | 1 | 1 |
+| Shift+F7 | 2CAh | 24 | 23 |
+| Up | | 23 | 22 |
+| Shift+F7 | 525h | 54 | 53 |
+| Ctrl+End | | 47 | 46 |
+| F7, F2, Enter | 525h | 54 | 53 |
+| Page Up | | 31 | 29 |
+| Shift+F7 | 2CAh | 24 | 23 |
+
+Another worker test keeps an on-page forward hit on the last visible
+row. An explicit F5 jump to that byte restores ordinary motion. These
+checks preserve the [H07-02 title decision](../ux-deviations.md#h07-02).
+
 ## Browser routes for metadata, blocks, and Crypt
 
 The menus and the Commands palette remain available when a browser reserves a

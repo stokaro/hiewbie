@@ -442,9 +442,12 @@ runtime bank state, and code/data inference remain outside this scope.
   in Text, a new backward query starts from the end of the file, and a new
   forward query starts from the first visible row. An explicitly scoped
   request remains bounded by its captured block after a reset [S12].
-  Esc in the native Search prompt preserves the accepted pattern and
-  selected hit. The title and repeat keep the direction and area chosen
-  before Esc ([FK-42](ux-deviations.md#fk-42), [FK-54](ux-deviations.md#fk-54)).
+  In both the terminal and browser, Esc in the Search prompt preserves
+  the accepted pattern and selected hit. The title and repeat keep the
+  direction and area chosen before Esc ([FK-42](ux-deviations.md#fk-42),
+  [FK-54](ux-deviations.md#fk-54)). Leaving the area unchanged preserves
+  its captured bounds. Canceling a running scan keeps the previous
+  completed query and continuation.
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.

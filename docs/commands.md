@@ -1980,16 +1980,26 @@ glyphs. Backward byte search starts one byte before the start of the last
 hit and can find overlapping matches. Cursor movement and F5 Goto
 preserve the repeat point.
 Ctrl+Home and Ctrl+End reset repeat to the first possible match position in
-the saved direction and scope. Cancellation preserves the previous completed
-query and resume point. Searches stop at the boundary without wrapping.
+the saved direction and scope in both editors. In Text after Ctrl+End,
+a fresh F7 starts at the first visible row going forward and at the end
+of the file going backward. After a Text match, the title identifies the
+selected byte. Up, Down, Page Up and Page Down scroll from the first
+visible row and leave the repeat point intact.
+Canceling a running scan preserves the
+previous completed query and resume point. Searches stop at the boundary
+without wrapping.
 
-**Moving from HIEW 8.63 on Windows x64.** After a backward hit, F7, F2,
-Esc in the native editor makes the next repeat go forward
-([FK-42](ux-deviations.md#fk-42)). In Text, the title still identifies
+After a backward hit, F7, F2, Esc in either editor makes the next repeat
+go forward ([FK-42](ux-deviations.md#fk-42)). F4 switches between File
+and Block. The browser also offers **Backward** and **Marked block only**.
+Esc keeps direction and area for the next repeat and discards any new
+pattern text. Changing to Block limits the repeat to a completed mark.
+Changing to File allows hits outside it ([FK-54](ux-deviations.md#fk-54)).
+In Text, the title still identifies
 the match after Esc, even if the first visible line starts earlier. See the
 [paired continuation examples](evidence/search-cross-mode.md#registered-comparison).
 
-Search shows an offset and a processing panel while pending. A completed
+Native Search shows an offset and a processing panel while pending. A completed
 pattern scan with no match displays the inclusive file or block boundary in
 the title above the unchanged view. The bar is full for a forward miss and
 empty for a backward miss. A repeat that starts beyond the boundary goes
@@ -1999,8 +2009,9 @@ it and opens an acknowledgment. Dismissing it leaves the cursor and selection
 intact.
 Following an edit, repeat keeps the request and starts from the current cursor.
 The last accepted match uses blue text on a gray background in Text, both Hex
-columns, and the Decode byte column. It covers the matched byte range,
-including wildcards. Text keeps the visible lines in place when a match is
+columns, and the Decode byte column. Text and the ordinary Decode view
+show the matched range, including wildcards. Hex selects its first byte.
+Text keeps the visible lines in place when a match is
 already on screen and shows surrounding lines near the middle for an offscreen
 hit. Hex centers successful Search and Other hits even if already visible.
 Other uses the view's ordinary cursor or Text origin. When forward Other centers

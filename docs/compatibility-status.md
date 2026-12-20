@@ -1104,6 +1104,15 @@ check the two Hex columns and the retained match length, including a
 four-byte hit at offset 15. The [browser replay][Web test] checks F7,
 Shift+F7, reversal and the transition to Text and back against the
 [H07 and H09 examples](evidence/browser-core-parity-acceptance.md#hex-search-and-repeat).
+The [F7 cancellation cases](evidence/browser-core-parity-acceptance.md#search-direction-and-area)
+cover H07, H08 and H19. Native and browser prompts share the FK-42 and
+FK-54 rules for direction and area. A canceled scan preserves the
+earlier completed query in the browser form as well as in the editor.
+The [H07 navigation replay](evidence/browser-core-parity-acceptance.md#search-after-boundary-navigation)
+checks repeat after F5, Ctrl+Home and Ctrl+End and both directions of
+a fresh Text search on the last page.
+The [Text scroll replay](evidence/browser-core-parity-acceptance.md#text-scrolling-after-a-hit)
+checks the displayed first row and selected offset after each move.
 
 ### Native file-set search
 
