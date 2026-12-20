@@ -1,5 +1,5 @@
 //! Generate paired PE32 and PE32+ fixtures for the four H21 table workflows
-//! and the #889 header edits and machine names.
+//! and the #889 header edits, machine names and #1093 summary keys.
 
 #[path = "pe_directories.rs"]
 #[allow(
@@ -71,6 +71,9 @@ fn main() -> std::io::Result<()> {
     let output = std::path::PathBuf::from(output);
     std::fs::create_dir_all(&output)?;
     for (bits, machine) in [(32, 0x14c), (64, 0x8664)] {
+        for (case, bytes) in directories::summary_tables(bits) {
+            std::fs::write(output.join(format!("summary-{case}-{bits}.exe")), bytes)?;
+        }
         std::fs::write(
             output.join(format!("coverage-{bits}.exe")),
             fixture(bits, machine),

@@ -16,7 +16,7 @@ pub use dos::{DosAddress, DosHeader, DosOverlay, DosStub};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};
 pub use netware::{NetWareHeader, NetWareVersion};
 pub(crate) use pe::Directory as PeDirectory;
-pub use pe::{PeResource, PeResourceId, PeSection};
+pub use pe::{PeResource, PeResourceId, PeSection, PeSymbolRows};
 
 mod base_relocation;
 pub mod compressed;
@@ -554,6 +554,7 @@ pub struct Executable {
     pe_file_metadata: Vec<FileRange>,
     file_inventory: image_layout::FileInventory,
     pub(crate) pe_imports: pe::ImportDirectories,
+    pe_exports: pe::Directory,
     /// ARM ELF code uses little-endian instructions when a linked image declares BE8.
     pub(crate) arm_be8: bool,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,
@@ -774,6 +775,7 @@ impl Executable {
             pe_file_metadata: Vec::new(),
             file_inventory: image_layout::FileInventory::default(),
             pe_imports: pe::ImportDirectories::default(),
+            pe_exports: pe::Directory::default(),
             arm_be8: false,
             elf_dynamic: None,
             elf_programs: Vec::new(),

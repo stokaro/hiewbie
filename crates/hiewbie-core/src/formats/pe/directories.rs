@@ -9,6 +9,7 @@ mod codeview;
 mod exception;
 mod load_config;
 mod resources;
+mod symbol_rows;
 mod tls;
 
 use crate::ByteSource;
@@ -100,6 +101,7 @@ pub(super) fn inspect<S: ByteSource>(
     for index in 0..standard_count {
         let directory = descriptor(reader, image, at, index)?;
         match index {
+            0 => image.pe_exports = directory,
             1 => image.pe_imports.ordinary = directory,
             3 => exception_rva = directory.rva,
             5 => relocation_rva = directory.rva,

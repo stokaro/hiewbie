@@ -2580,30 +2580,152 @@ fn pe_summary_matches_hiew_rows_and_aligned_overlay_start() {
 }
 
 #[test]
-fn pe_summary_grays_import_and_export_without_their_directories() {
-    // HIEW 8.63 at 80x25 grays F7 Import and F9 Export when both fields of
-    // the matching data directory are zero, and enables them otherwise.
-    let table = 0x98 + 96;
-    let empty = pe_directories::resource_store_sample(0x14c);
-    let mut declared = empty.clone();
-    pe_directories::dword(&mut declared, table, 0x1100);
-    pe_directories::dword(&mut declared, table + 4, 0x28);
-    pe_directories::dword(&mut declared, table + 8, 0x1100);
-    pe_directories::dword(&mut declared, table + 12, 0x14);
-    for (image, enabled) in [(empty, false), (declared, true)] {
-        let mut ui = ui(&image);
-        key(&mut ui, KeyCode::F(8));
-        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
-        terminal.draw(|frame| ui.render(frame)).unwrap();
-        let cells = terminal.backend().buffer();
-        for (slot, caption) in [(7, "Import"), (9, "Export")] {
-            let x = (slot - 1) * 8 + 2;
-            let text: String = (x..x + 6).map(|x| cells[(x, 24)].symbol()).collect();
-            assert_eq!(text, caption);
-            let expected = if enabled { Color::Black } else { Color::Gray };
-            assert_eq!(cells[(x, 24)].fg, expected, "{caption} {enabled}");
+fn pe_summary_defers_directory_reads_until_f8_and_waits_for_publication() {
+    let original = pe_directories::summary_tables(64)
+        .into_iter()
+        .find(|(name, _)| *name == "regular")
+        .unwrap()
+        .1;
+    let mut ui = ui(&original);
+    ui.cooperative_analysis = true;
+    ui.editor.refresh_analysis();
+    assert!(ui.editor.pe_summary_rows().is_none());
+    key(&mut ui, KeyCode::F(8));
+    assert_eq!(
+        ui.analysis_preparation.take(),
+        Some(AnalysisPreparation::PeSummary)
+    );
+    assert!(ui.dialog.is_none());
+    let canceled = std::sync::atomic::AtomicBool::new(false);
+    let prepared = ui.editor.prepare_pe_summary(&canceled).unwrap();
+    assert!(ui.editor.pe_summary_rows().is_none());
+    ui.editor.apply_analysis(prepared).unwrap();
+    ui.complete_analysis_preparation(AnalysisPage::Overview);
+    assert!(ui.analysis_preparation.is_none());
+    assert!(matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Overview));
+    assert!(ui.editor.symbols().is_none());
+    key(&mut ui, KeyCode::F(7));
+    assert_eq!(
+        ui.analysis_preparation,
+        Some(AnalysisPreparation::Page(AnalysisPage::Imports))
+    );
+    assert_unchanged(&mut ui, &original);
+}
+
+#[test]
+fn pe_summary_rechecks_slots_on_return_from_a_stale_list() {
+    let original = pe_directories::summary_tables(64)
+        .into_iter()
+        .find(|(name, _)| *name == "regular")
+        .unwrap()
+        .1;
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Imports));
+    let cursor = ui.editor.cursor();
+    ui.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x360), &[0; 8])
+        .unwrap();
+    ui.editor.refresh_analysis();
+    ui.cooperative_analysis = true;
+    let canceled = std::sync::atomic::AtomicBool::new(false);
+    // Drop a finished result as the native input drain does on cancellation.
+    // The stale list stays visible until a successful retry.
+    for publish in [false, true] {
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(
+            ui.analysis_preparation.take(),
+            Some(AnalysisPreparation::PeSummary)
+        );
+        let prepared = ui.editor.prepare_pe_summary(&canceled).unwrap();
+        assert!(matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Imports));
+        assert!(ui.editor.pe_summary_rows().is_none());
+        if publish {
+            ui.editor.apply_analysis(prepared).unwrap();
+            ui.complete_analysis_preparation(AnalysisPage::Overview);
         }
-        assert_unchanged(&mut ui, &image);
+    }
+    key(&mut ui, KeyCode::F(7));
+    assert!(matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Overview));
+    assert!(ui.analysis_preparation.is_none());
+    assert_eq!(ui.editor.cursor(), cursor);
+    assert!(ui.editor.document().is_dirty());
+    let mut actual = vec![0; original.len()];
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut actual)
+        .unwrap();
+    let mut expected = original;
+    expected[0x360..0x368].fill(0);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn pe_summary_grays_import_and_export_without_their_directories() {
+    for bits in [32, 64] {
+        for (case, image) in pe_directories::summary_tables(bits) {
+            let active = match case {
+                "regular" | "regularZeroSize" | "shortdesc" | "iatNoLookup" | "emptyIAT"
+                | "emptyfirst" | "delayalone" | "delayname" => Some(AnalysisPage::Imports),
+                "withExport" | "ordinalExport" | "zeroSizeExport" => Some(AnalysisPage::Exports),
+                "absent" | "basic" | "rvaonly" | "justsize" | "emptybound" | "onlyiat"
+                | "iatonly" | "boundname" | "regularZeroSlot" | "emptydelay" | "emptyexport"
+                | "emptyExportSlot" => None,
+                _ => panic!("missing reference observation for {case}"),
+            };
+            for (width, height) in [(80, 25), (100, 35)] {
+                let mut ui = ui(&image);
+                let revision = ui.editor.document().revision().unwrap();
+                let start = ui.editor.cursor();
+                key(&mut ui, KeyCode::F(8));
+                assert!(ui.editor.symbols().is_none(), "{case}");
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                terminal.draw(|frame| ui.render(frame)).unwrap();
+                let cells = terminal.backend().buffer();
+                for (slot, caption, page) in [
+                    (7, "Import", AnalysisPage::Imports),
+                    (9, "Export", AnalysisPage::Exports),
+                ] {
+                    // BAR-01 distributes the four extra cells to the first slots.
+                    let x = (slot - 1) * 8 + if width == 80 { 2 } else { 6 };
+                    let text: String = (x..x + 6)
+                        .map(|x| cells[(x, height - 1)].symbol())
+                        .collect();
+                    let enabled = active == Some(page);
+                    assert_eq!(text, caption, "{case} PE{bits} {width}");
+                    let expected = if enabled { Color::Black } else { Color::Gray };
+                    assert_eq!(
+                        cells[(x, height - 1)].fg,
+                        expected,
+                        "{case} PE{bits} {width} {caption}"
+                    );
+                    key(&mut ui, KeyCode::F(slot as u8));
+                    if enabled {
+                        assert!(
+                            matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == page),
+                            "{case}"
+                        );
+                        let list = screen(&mut ui, width, height);
+                        let marker = match case {
+                            "ordinalExport" => "#1",
+                            "withExport" | "zeroSizeExport" => "Hello",
+                            _ => "Example",
+                        };
+                        assert!(list.contains(marker), "{case} PE{bits} {list}");
+                        key(&mut ui, KeyCode::Esc);
+                    }
+                    assert!(
+                        matches!(&ui.dialog, Some(Dialog::Analysis(d)) if d.page == AnalysisPage::Overview),
+                        "{case}"
+                    );
+                    assert_eq!(ui.editor.cursor(), start);
+                    assert_eq!(ui.editor.document().revision().unwrap(), revision);
+                    assert_unchanged(&mut ui, &image);
+                }
+            }
+        }
     }
 }
 

@@ -151,6 +151,70 @@ fn invalid_code_imports(bytes: Vec<u8>, expected: &str) {
 }
 
 #[test]
+fn zero_size_pe_tables_show_the_checked_records_without_granting_loader_targets() {
+    for bits in [32, 64] {
+        let mut bytes = fixture(bits);
+        dir(&mut bytes, bits, 0, 0x1000, 0);
+        dir(&mut bytes, bits, 1, 0x1200, 0);
+        invalid_code_imports(bytes.clone(), "incomplete PE symbol directory");
+        let (mut document, image) = loaded(bytes.clone());
+        let revision = document.revision().unwrap();
+        let rows = image.inspect_pe_symbol_rows(&mut document, None).unwrap();
+        assert!(rows.exports && rows.imports);
+        let table = super::super::inspect(&mut document, &image).unwrap();
+        let symbol = |key| table.entries.iter().find(|row| row.name == key).unwrap();
+        let import = symbol("CreateFileA");
+        assert_eq!(import.kind, SymbolKind::Import);
+        assert_eq!(import.record.offset.get(), 0x500);
+        let forwarder = symbol("Forwarded");
+        assert_eq!(forwarder.record.offset.get(), 0x248);
+        assert_eq!(forwarder.target, SymbolTarget::Unavailable);
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("no declared size"))
+        );
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("checked prefix"))
+        );
+        assert_eq!(document.revision().unwrap(), revision);
+        let mut read = vec![0; bytes.len()];
+        document.read_at(FileOffset::new(0), &mut read).unwrap();
+        assert_eq!(read, bytes);
+        assert!(!document.is_dirty());
+    }
+}
+
+#[test]
+fn pe_summary_counts_only_file_backed_rows_within_the_declared_tables() {
+    for bits in [32, 64] {
+        let mut bytes = fixture(bits);
+        // A later ordinal counts even when the first two slots are holes.
+        bytes[0x240..0x248].fill(0);
+        let (mut document, image) = loaded(bytes.clone());
+        assert!(
+            image
+                .inspect_pe_symbol_rows(&mut document, None)
+                .unwrap()
+                .exports
+        );
+        // A size of one cannot cover a descriptor. A zero size can never
+        // recover a descriptor that crosses the end of the section.
+        for (rva, size) in [(0x1200, 1), (0x17ff, 0), (u32::MAX, 0)] {
+            dir(&mut bytes, bits, 1, rva, size);
+            dir(&mut bytes, bits, 0, rva, size);
+            let (mut document, image) = loaded(bytes.clone());
+            let rows = image.inspect_pe_symbol_rows(&mut document, None).unwrap();
+            assert!(!rows.imports && !rows.exports);
+        }
+    }
+}
+
+#[test]
 fn pe32_and_pe64_keep_aliases_ordinals_forwarders_and_iat_slots_distinct() {
     for bits in [32, 64] {
         let (mut document, image) = loaded(fixture(bits));

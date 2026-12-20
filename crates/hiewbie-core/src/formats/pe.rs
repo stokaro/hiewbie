@@ -71,6 +71,15 @@ impl Executable {
     }
 }
 
+/// F7 and F9 availability in the PE summary. Neither flag authorizes navigation.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PeSymbolRows {
+    /// A stored ordinary or delay descriptor has a nonzero first lookup entry.
+    pub imports: bool,
+    /// The checked prefix of the export address table has a nonzero entry.
+    pub exports: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Directory {
     pub rva: u64,

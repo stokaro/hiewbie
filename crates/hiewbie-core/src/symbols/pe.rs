@@ -326,7 +326,13 @@ fn parse_exports<S: ByteSource>(
     table: &mut SymbolTable,
     directory: Directory,
 ) -> Result<(), FormatError> {
-    let offset = directory_offset(reader, image, directory, 40)?;
+    let offset = if directory.rva != 0 && directory.size == 0 {
+        let offset = map(reader, image, directory.rva, 40)?;
+        reader.note(table, "PE export directory has no declared size. Its stored entries cannot distinguish forwarders from targets.")?;
+        offset
+    } else {
+        directory_offset(reader, image, directory, 40)?
+    };
     let raw = reader.read::<40>(offset)?;
     let library_rva = u64::from(u32_at(&raw, 12, LE));
     let library = if library_rva == 0 {
@@ -423,6 +429,12 @@ fn push_export<S: ByteSource>(
         (
             SymbolTarget::Unavailable,
             "empty export address".to_owned(),
+            None,
+        )
+    } else if directory.size == 0 {
+        (
+            SymbolTarget::Unavailable,
+            "unknown export directory extent".to_owned(),
             None,
         )
     } else if (directory.rva..directory_end).contains(&rva) {
@@ -542,7 +554,9 @@ fn parse_imports<S: ByteSource>(
     let (offset, full_range) = match directory_offset(reader, image, directory, SIZE) {
         Ok(offset) => (offset, true),
         Err(FormatError::Invalid { .. })
-            if policy == ImportPolicy::Inspect && directory.rva != 0 && directory.size >= SIZE =>
+            if policy == ImportPolicy::Inspect
+                && directory.rva != 0
+                && (directory.size == 0 || directory.size >= SIZE) =>
         {
             let offset = map(reader, image, directory.rva, SIZE)?;
             reader.note(table, "PE ordinary import directory has an unchecked declared extent; only the checked prefix is shown.")?;
@@ -552,7 +566,9 @@ fn parse_imports<S: ByteSource>(
     };
     for index in 0..=MAX_SYMBOLS {
         let relative = index as u64 * SIZE;
-        if directory.size.saturating_sub(relative) < SIZE {
+        // A zero-size descriptor table can still be displayed. Check every
+        // prefix through the terminator and keep the loader's stricter rule.
+        if directory.size != 0 && directory.size.saturating_sub(relative) < SIZE {
             return Err(reader.invalid("unterminated PE import directory", offset + relative));
         }
         if !full_range {

@@ -1941,6 +1941,7 @@ impl<S: ByteSource> Ui<S> {
                         Some(AnalysisPreparation::Page(AnalysisPage::Overview));
                 } else {
                     self.editor.refresh_analysis();
+                    self.defer_pe_summary();
                 }
                 true
             }

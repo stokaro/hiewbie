@@ -1971,6 +1971,11 @@ has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to
 longer name keeps 14 or 34 cells and ends with `►`. Hiewbie follows the
 same rule in a cell test, `title_cuts_a_long_name_like_hiew`, and in
 the native PTY and Windows console replays, which now expect the cut name.
+On December 20, 2026 the [Windows x64 package](https://github.com/stokaro/hiewbie/actions/runs/50608077899)
+at test merge `37d230d7` matched HIEW's starting column, visible length,
+marker position and attributes for all 14 cases. The generated names were
+15, 16, 17, 22, 35, 36 and 45 cells long at both widths. The files contained
+64 bytes of 90h. Bytes and modification times stayed unchanged.
 The Windows reference was exercised in a Windows console. The candidate was also run in native macOS and Linux PTYs.
 
 In a paired replay with explicit mode selection at 80x25 and 100x35, the
@@ -2005,9 +2010,8 @@ starts one row lower. A [paired capture](../evidence/hiew-8.63-windows-screen-di
 measured these rows, the overlay rounding and the ObjTbl spacing on
 generated PE32 and PE32+ files at 80×25 and 100×35. HIEW draws F7 Import and
 F9 Export in the inactive gray when the import and export directories are
-zero. Hiewbie matches that and keeps Import active when only bound,
-address-table or delay-load directories are declared, a case that was not
-measured. The summary F2 Flags and F3 Edit and the ObjTbl editing actions
+zero. The [isolated table measurements](#pe-summary-keys) also cover bound,
+address-table and delay-load directories. The summary F2 Flags and F3 Edit and the ObjTbl editing actions
 are described [below](#pe-header-and-section-editing). The summary names 29 machines in the order of HIEW's machine
 list, from `Intel386` (14Ch), `Intel486` and `Pentium` to `AMD64` (8664h)
 and `M32R` (9041h), including `IA64` for 200h. Every other measured value
@@ -2023,6 +2027,37 @@ put the target on the first Hex row. F8 OldHdr replaces the summary with the
 row; F8 NewHdr restores the summary and Escape closes to Hex. Hiewbie matches
 these cells. The DOS stub cases are described [below](#pe-dos-stub). The Gb unit was not measured;
 hiewbie uses it from 1 GiB. [PE panel observations](../evidence/hiew-8.63-windows-pe-panels.json)
+
+<a id="pe-summary-keys"></a>
+
+**PE summary keys.** On December 20, 2026 HIEW 8.63 ran on Windows build
+20348 in raw ConPTY with keyboard flushing off. The
+[fixture generator](../../tests/fixtures/pe_workflows.rs) reproduces the
+[23 tables](../../tests/fixtures/pe_directories.rs) byte for byte for both
+PE32 and PE32+. Each session started in Hex, opened the summary with F8,
+pressed F7 for imports or F9 for exports, then pressed Esc. A black caption
+on cyan (30h) opened the list and Esc restored the summary. A gray caption
+on cyan (37h) left the summary in place and Esc closed it.
+
+| Key | Black, opens a list | Gray, stays on the summary |
+| --- | --- | --- |
+| F7 | `regular`, `regularZeroSize`, `shortdesc`, `iatNoLookup`, `emptyIAT`, `emptyfirst`, `delayalone`, `delayname` | `absent`, `basic`, `rvaonly`, `justsize`, `emptybound`, `boundname`, `onlyiat`, `iatonly`, `regularZeroSlot`, `emptydelay` |
+| F9 | `withExport`, `ordinalExport`, `zeroSizeExport` | `emptyexport`, `emptyExportSlot` |
+
+HIEW ran all 46 files at 80×25. At 100×35 both widths of `basic`,
+`boundname`, `delayalone`, `emptyexport`, `iatonly`, `regular` and
+`withExport` gave the same results. F7 opened 20 lists and F9 opened 8.
+The other 32 presses stayed on the summary. Each file kept its bytes and
+modification time. The earlier [x64 package](https://github.com/stokaro/hiewbie/actions/runs/50608077899)
+differed in caption state or transition on 26 of the 48 shared cases.
+
+The [native cell and dispatch test](../../crates/hiewbie/src/terminal/structure_tests.rs)
+checks both keys, the selected page, its contents, Esc, the cursor, bytes
+and document revision for all 46 files at both sizes. At 100 columns the
+captions start at zero-based columns 54 and 70 in hiewbie and 50 and 66
+in HIEW, as approved in [BAR-01](../ux-deviations.md#bar-01). The list
+layouts and navigation have their own H21 decisions. The extra 32 cases
+at 100×35 test hiewbie against the 80×25 key states.
 
 A separate 160x50 replay on Windows x64, macOS ARM64, and Linux x64 matched
 all 48 body rows in Text, Hex edit, Decode, and Decode edit. In Hex view, 34
