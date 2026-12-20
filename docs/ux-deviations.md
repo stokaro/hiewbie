@@ -967,11 +967,13 @@ field it was typed in, as in HIEW
 ([#1010](https://github.com/stokaro/hiewbie/issues/1010)). A run that
 replaces more than 1 MiB of bytes, hiewbie's limit for pending edits in
 memory, keeps the rest in a private file until the write
-([ADR 0017](adr/0017-pending-edit-spill.md)); until its
-[current limitations](adr/0017-pending-edit-spill.md#current-limitations) are
-lifted, such a run has no undo entry, refuses structural edits before the
-write, keeps at most 1 GiB in that file, leaves only Esc when both copies of a
-part of it are damaged, and is lost if hiewbie stops before the write.
+([ADR 0017](adr/0017-pending-edit-spill.md)). If the write fails, hiewbie
+keeps the run as one Undo step in edit mode, including the bytes on disk.
+The [per-document limits](settings.md#pending-edits-on-disk) default to
+1 GiB and 65,536 segments. The
+[current limitations](adr/0017-pending-edit-spill.md#current-limitations)
+still include structural edits before the write, loss on a crash before
+save and the lack of partial recovery if both segment copies are damaged.
 On the [paired Windows runs](reference/hiew-8.63.md#replacement-write-times),
 both editors showed the new file time at the total. Esc from the main view
 restored the opening time and F10 kept the write time. The regressions are in

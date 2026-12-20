@@ -202,9 +202,11 @@ uses the recorded byte payload.
 - A large operation, such as the Ctrl+F3 run, can pass the 1 MiB bound of
   pending overwrites in memory through `Document::overwrite_bulk`. Past the
   bound the overwrites move to a private, integrity-checked store that the
-  platform adapter supplies; memory stays bounded, structural edits wait for
-  a save or discard, and the original file changes only through an explicit
-  save ([ADR 0017](adr/0017-pending-edit-spill.md)).
+  platform adapter supplies. Undo and Redo retain references to immutable
+  segments and check them before changing the transaction. A pending
+  Ctrl+F3 run remains one command. Structural edits wait for a save or
+  discard, and the original file changes only through an explicit save
+  ([ADR 0017](adr/0017-pending-edit-spill.md)).
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
 - Long searches and analysis are cancellable, report progress, and have explicit

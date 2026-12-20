@@ -1931,20 +1931,22 @@ closing that window returns to the view before the run.
 The run writes the file once, when it ends, through the same save path as F9
 Update, with its staging and recovery record. Until then the file on disk is
 unchanged; the title shows `W` after the first Y and `U` after the write. The
-replacements are outside the edit undo. If the write fails, they stay pending
-in edit mode, where F9 retries and Esc discards them. A read-only file or a
+completed write clears the edit history. If the write fails, the replacements
+stay pending in edit mode. Ctrl+Z undoes the entire run, Ctrl+Y restores it,
+F9 retries the save and Esc discards the edits. A read-only file or a
 file opened with a pending recovery keeps the window open with the reason.
 Past 1 MiB of replaced bytes, the limit for pending edits in memory, the
 replacements move to a private file in hiewbie's state directory and the run
 goes on ([ADR 0017](adr/0017-pending-edit-spill.md)). The file on disk still
-changes only at the write when the run ends. Such a run has no undo entry; if
-its write fails, F9 retries and Esc discards it. If the private file cannot be
+changes only at the write when the run ends. The same Undo and Redo keys
+work across any number of moves to disk. If the private file cannot be
 written, the run stops as Esc does and writes what it replaced. Until the
 [current limitations](adr/0017-pending-edit-spill.md#current-limitations) of
 ADR 0017 are lifted, such a run also refuses inserts, deletions, block moves
-and fills before its write, keeps at most 1 GiB in the private file, leaves
-only Esc when both copies of a part of that file are damaged, and is lost if
-hiewbie stops before the write.
+and fills before its write. The [private file limit](settings.md#pending-edits-on-disk)
+defaults to 1 GiB. If both copies of a required segment are damaged,
+Undo, Redo or save reports the error and keeps the edits pending. Esc
+discards them. Stopping hiewbie before the write loses the pending run.
 
 The next Ctrl+F3 shows the replacement of the last run, in the ASCII or Hex
 field it was typed in, as HIEW 8.63 does; the search part opens in the same

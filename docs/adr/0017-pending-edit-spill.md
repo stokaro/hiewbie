@@ -52,23 +52,41 @@ layout. A newer value in memory, or a restored marker, hides an older value on
 disk. Save, search, the views, patch review and the recovery checkpoint all
 read through the same logical document, so they see both tiers.
 
-A large operation opts in with `Document::overwrite_bulk`. It checks and
-applies one overwrite like `overwrite`, but it keeps no undo entry and drops
-the transaction's undo and redo history. When the memory tier would pass its
-bound and a store is attached, the call first moves the memory tier to the
-disk tier and then applies the overwrite. Ordinary edits never move data to
-disk; they keep the 1 MiB bound and its error.
+A large operation opts in with `Document::overwrite_bulk`. When the memory
+tier would pass its bound, the call moves it to the attached store and then
+applies the checked overwrite. Ordinary edits keep the 1 MiB memory bound.
 
-`Editor::begin_edit_with_pending` enters edit mode with the document's pending
-overwrites instead of discarding them. A Ctrl+F3 run that stayed within the
-memory bound is staged as before, as one undoable replacement in edit mode. A
-run with data on disk enters edit mode with its pending bytes as they are,
-without an undo entry; the save writes them and Esc discards them.
+### Undo and Redo
+
+[#1075](https://github.com/stokaro/hiewbie/issues/1075) removes the history
+boundary at a move to disk. A Ctrl+F3 run starts from a clean transaction.
+Its first change opens one history entry. Later replacements share that
+entry through any number of moves. `Editor::begin_edit_with_pending` calls
+`Document::finish_bulk` to end the group before saving. A failed save
+leaves the group in edit mode. Ctrl+Z transfers the entire memory tier and
+segment index to Redo. Ctrl+Y returns them. F9 retries the save, Esc discards
+the transaction and a successful save clears both stacks.
+
+In an existing edit history each bulk call is a separate command. A move
+retains the previous index and the ranges that occupied memory. Undo reads
+those ranges from the merged segments before switching back to the previous
+index. Missing values in the ranges were baseline markers. Redo restores the
+merged index and applies the triggering overwrite. Ordinary Undo distinguishes
+an inherited value from an explicit baseline marker, so repeated Undo and
+Redo preserve the memory count.
+
+Both directions check the relevant segment copies again before changing
+either stack, including references in the inactive index. Neither direction
+appends data. A lost segment or two damaged copies fail the step without
+changing the revision, the pending bytes, the original file or the history.
+An attached store stays with its document while either stack refers to it.
+Lowering the memory bound requires an empty history, including Redo.
+Committing a new branch releases a store used only by the abandoned
+branch. A failed edit or an unchanged overwrite preserves it.
 
 While the disk tier holds data:
 
-- Ordinary overwrites and byte restores still work on top of it, and Undo
-  reaches back to the last move to disk, not further.
+- Ordinary overwrites and byte restores work on top of it.
 - Insertions, deletions, block copy and move, fills and imports are refused
   with `Save or discard the pending edits kept on disk before inserting,
   deleting or moving bytes`, because they would shift every offset on disk.
@@ -107,12 +125,17 @@ directory the editor attaches no store, and the 1 MiB bound applies as before.
 | One encoded segment | 64 KiB |
 | Decoded segment cache | one segment |
 | Work of one move to disk | the memory tier, a second index, one decoded and one open segment |
-| History of bulk overwrites | none |
+| History of a Ctrl+F3 run | One entry sharing the same memory tier and index with Redo |
+| Individual moves in an existing transaction | Prior indexes, memory ranges and triggering overwrites count toward the shared 8 MiB history budget and 4,096 commands |
 
 The memory tier moves to disk in one step. The step merges it with the disk
 segments whose offset ranges it touches and writes the result as new
 segments, so segments never overlap. Untouched segments stay where they are.
-A forward or backward run touches at most the segment at its edge.
+A forward or backward run touches at most the segment at its edge. Each
+individual move adds its previous index to the history budget. Moving
+between stacks exchanges indexes, so the total stays bounded by this
+budget plus one active index. Reconstructing a prior memory tier needs
+at most one additional temporary tier.
 
 ### Bound on disk size
 
@@ -205,8 +228,6 @@ follows; the tests are named under [Verification](#verification).
 
 The owner treats these as temporary. Each has its own issue.
 
-- Undo and redo stop at the last move to disk
-  ([#1075](https://github.com/stokaro/hiewbie/issues/1075)).
 - While data is on disk, insertions, deletions, block copy and move, fills and
   imports are refused until a save or discard
   ([#1076](https://github.com/stokaro/hiewbie/issues/1076)).
@@ -226,8 +247,8 @@ The owner treats these as temporary. Each has its own issue.
 - Memory stays bounded by the table above for any number of replacements.
 - Large operations other than the run, such as Crypt or HEM writes, keep the
   1 MiB bound until they call `overwrite_bulk`.
-- Undo cannot cross a move to disk, and structural edits wait for a save or a
-  discard while data is on disk, until the issues above lift these limits.
+- Undo and Redo cross moves to disk. Structural edits still wait for a save
+  or a discard while data is on disk.
 - Every segment costs twice its size on disk.
 - `Document::patches` reads the disk tier and can now fail.
 - The browser and device sources attach no store and keep their bounds.
@@ -252,6 +273,12 @@ The owner treats these as temporary. Each has its own issue.
   `--write-config`. The [file session test](../../crates/hiewbie/src/terminal/file_history/tests.rs)
   opens two files and returns through History. It checks the budget, bytes,
   generation and cleanup on each visit.
+- The [history tests](../../crates/hiewbie-core/src/document/spill_tests/history.rs)
+  damage or remove referenced records on both stacks, retry failed steps
+  and exercise overlapping moves with a full store. The randomized model
+  checks 2,000 operations and then unwinds and replays the surviving steps.
+  The native failed-save test uses Ctrl+Z and Ctrl+Y before F9 or Esc and
+  compares all file bytes at each boundary.
 - Core, with a store in memory: bulk overwrites past the bound read back
   exactly with at most the bound in memory; random bulk and ordinary
   overwrites, restores, undo and redo match a model; structural edits are
@@ -275,5 +302,5 @@ The owner treats these as temporary. Each has its own issue.
 - The Ctrl+F3 run: 384 replacements of 4,000 bytes, Esc past the bound, a
   store that cannot be created, a full disk after several moves
   (`fk52_full_disk_stops_the_run_and_keeps_every_replacement_so_far`), and a
-  failed save followed by F9 or Esc
+  failed save followed by Ctrl+Z, Ctrl+Y and then F9 or Esc
   ([`replace_spill_tests.rs`](../../crates/hiewbie/src/terminal/replace_spill_tests.rs)).

@@ -86,7 +86,7 @@ impl SpillLimits {
 
 /// One immutable segment in the store.
 #[derive(Clone, Debug)]
-struct Segment {
+pub(super) struct Segment {
     /// The lowest logical offset with a byte in this segment.
     first: u64,
     /// One past the highest such offset.
@@ -133,7 +133,7 @@ impl Decoded {
 pub(super) struct Spill {
     store: Box<dyn SpillStore>,
     limits: SpillLimits,
-    segments: Vec<Segment>,
+    segments: Box<[Segment]>,
     cache: Mutex<Option<Arc<Decoded>>>,
 }
 
@@ -150,7 +150,7 @@ impl Spill {
         Self {
             store,
             limits,
-            segments: Vec::new(),
+            segments: Box::default(),
             cache: Mutex::new(None),
         }
     }
@@ -219,13 +219,28 @@ impl Spill {
     /// Release every segment and the store's bytes. A store that cannot
     /// truncate keeps unreachable bytes until it is dropped.
     pub(super) fn clear(&mut self) {
-        self.segments.clear();
+        self.segments = Box::default();
         self.clear_cache();
         let _ = self.store.truncate(0);
     }
 
     pub(super) fn clear_cache(&self) {
         *self.cache.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// Validate both sides of a history step using the store as it is now.
+    /// A successful read cached before a failure must not mask a lost segment.
+    pub(super) fn verify_exchange(&self, other: &[Segment]) -> Result<(), Error> {
+        self.clear_cache();
+        for segment in self.segments.iter().chain(other) {
+            self.decode(segment)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn exchange(&mut self, other: &mut Box<[Segment]>) {
+        std::mem::swap(&mut self.segments, other);
+        self.clear_cache();
     }
 
     fn decode(&self, segment: &Segment) -> Result<Arc<Decoded>, Error> {
@@ -274,14 +289,14 @@ impl Spill {
         &mut self,
         memory: &BTreeMap<u64, u8>,
         restored: &BTreeSet<u64>,
-    ) -> Result<(), Error> {
+    ) -> Result<Box<[Segment]>, Error> {
         let start = self.store.len();
         let result = self.merge(memory, restored);
         match result {
-            Ok(segments) => {
-                self.segments = segments;
-                Ok(())
-            }
+            Ok(segments) => Ok(std::mem::replace(
+                &mut self.segments,
+                segments.into_boxed_slice(),
+            )),
             Err(error) => {
                 // If the truncation fails too, the index still never refers
                 // past `start`: the tail is unreachable, and the limits
@@ -371,9 +386,7 @@ impl Spill {
             writer.close(self, &mut next)?;
             Ok(next)
         })();
-        if result.is_err() {
-            self.segments = old;
-        }
+        self.segments = old;
         result
     }
 
@@ -422,13 +435,13 @@ impl Spill {
 
 /// The memory tier in ascending order: a value, or `None` for a byte
 /// restored to its baseline.
-struct Updates<'a> {
+pub(super) struct Updates<'a> {
     memory: std::iter::Peekable<std::collections::btree_map::Iter<'a, u64, u8>>,
     restored: std::iter::Peekable<std::collections::btree_set::Iter<'a, u64>>,
 }
 
 impl<'a> Updates<'a> {
-    fn new(memory: &'a BTreeMap<u64, u8>, restored: &'a BTreeSet<u64>) -> Self {
+    pub(super) fn new(memory: &'a BTreeMap<u64, u8>, restored: &'a BTreeSet<u64>) -> Self {
         Self {
             memory: memory.iter().peekable(),
             restored: restored.iter().peekable(),

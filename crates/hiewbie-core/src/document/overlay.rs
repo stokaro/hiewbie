@@ -6,7 +6,10 @@ use std::{
     ops::Range,
 };
 
-use super::spill::{Spill, SpillLimits, SpillStore};
+mod history;
+pub(super) use history::{Exchange, Slot};
+
+use super::spill::{Segment, Spill, SpillLimits, SpillStore};
 use crate::{Error, MAX_PENDING_BYTES};
 
 #[derive(Debug, Default)]
@@ -181,7 +184,7 @@ impl Overlay {
     }
 
     /// Move the memory tier to disk.
-    pub(super) fn spill(&mut self) -> Result<(), Error> {
+    pub(super) fn spill(&mut self) -> Result<Box<[Segment]>, Error> {
         let Self {
             memory,
             restored,
@@ -190,10 +193,10 @@ impl Overlay {
         let Some(spill) = spill else {
             return Err(Error::Unavailable("No store for pending edits on disk"));
         };
-        spill.absorb(memory, restored)?;
+        let previous = spill.absorb(memory, restored)?;
         memory.clear();
         restored.clear();
-        Ok(())
+        Ok(previous)
     }
 
     /// The first copy of each spilled segment and its length.
@@ -214,6 +217,10 @@ impl Overlay {
     pub(super) fn clear(&mut self) {
         self.memory.clear();
         self.restored.clear();
+        self.release_store();
+    }
+
+    pub(super) fn release_store(&mut self) {
         if let Some(spill) = &mut self.spill {
             spill.clear();
         }

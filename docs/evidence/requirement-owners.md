@@ -256,12 +256,14 @@ The [later HIEW inventory](../post-8.63-inventory.md) belongs to
 [#183](https://github.com/stokaro/hiewbie/issues/183).
 
 At `0f484e99`, Undo stopped at a move to disk and the storage limits were
-fixed. [Per-document limits](../settings.md#pending-edits-on-disk) came
-later in [#1077](https://github.com/stokaro/hiewbie/issues/1077).
+fixed. [Undo and Redo across moves](../adr/0017-pending-edit-spill.md#undo-and-redo)
+and [per-document limits](../settings.md#pending-edits-on-disk) came later
+in [#1075](https://github.com/stokaro/hiewbie/issues/1075) and
+[#1077](https://github.com/stokaro/hiewbie/issues/1077).
 The [remaining restrictions](../adr/0017-pending-edit-spill.md#current-limitations)
 include structural edits while data is on disk. A crash before save
-loses pending edits. If both copies of a
-segment are damaged, the editor cannot save the intact segments separately.
+loses pending edits. If both copies of a segment are damaged, the
+editor cannot save the intact segments separately.
 The ADR links each limitation to its follow-up. This report gives those
 follow-ups no implementation credit.
 

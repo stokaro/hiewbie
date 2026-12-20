@@ -3,8 +3,7 @@
 //! and writes the file once, when the run ends.
 
 use hiewbie_core::{
-    ByteSource, Document, FileOffset, LiteralReplacement, MAX_EDIT_BYTES, SearchDirection,
-    SearchRequest, ViewMode, formats::FileRange,
+    ByteSource, FileOffset, SearchDirection, SearchRequest, ViewMode, formats::FileRange,
 };
 use ratatui::{
     Frame,
@@ -241,7 +240,9 @@ impl<S: ByteSource> Ui<S> {
         };
         let replaced = run.replaced;
         if replaced > 0 {
-            match self.stage_replacements() {
+            // The run already owns one undo entry. Keep it through a failed
+            // save, including any parts that have moved to disk.
+            match self.editor.begin_edit_with_pending() {
                 Ok(()) => self.replace_save = true,
                 Err(error) => {
                     self.editor.document_mut().discard();
@@ -260,23 +261,6 @@ impl<S: ByteSource> Ui<S> {
         };
     }
 
-    /// Move the replacements into an edit transaction for the save. A failed
-    /// save then leaves them pending in edit mode, where F9 retries and Esc
-    /// discards them. Replacements within the memory bound become one undo
-    /// entry; replacements partly on disk stay where they are, without one.
-    fn stage_replacements(&mut self) -> Result<(), hiewbie_core::Error> {
-        if self.editor.document().has_spilled_edits() {
-            return self.editor.begin_edit_with_pending();
-        }
-        let replacements = literal_patches(self.editor.document())?;
-        self.editor.dispatch(Command::BeginEdit)?;
-        if let Err(error) = self.editor.replace_many_literal(&replacements) {
-            let _ = self.editor.dispatch(Command::DiscardEdit);
-            return Err(error);
-        }
-        Ok(())
-    }
-
     fn restore_start_view(&mut self, start: StartView) {
         self.dispatch(Command::Goto(start.cursor));
         match self.editor.mode() {
@@ -289,32 +273,6 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn take_replace_save(&mut self) -> Option<UiAction> {
         std::mem::take(&mut self.replace_save).then_some(UiAction::Save)
     }
-}
-
-/// The pending bytes as same-length replacements within the edit size limit.
-fn literal_patches<S: ByteSource>(
-    document: &Document<S>,
-) -> Result<Vec<LiteralReplacement>, hiewbie_core::Error> {
-    Ok(document
-        .patches()?
-        .into_iter()
-        .flat_map(|patch| {
-            let mut offset = patch.offset;
-            patch
-                .bytes
-                .chunks(MAX_EDIT_BYTES)
-                .map(|bytes| {
-                    let replacement = LiteralReplacement {
-                        offset,
-                        removed: bytes.len() as u64,
-                        bytes: bytes.to_vec(),
-                    };
-                    offset = FileOffset::new(offset.get() + bytes.len() as u64);
-                    replacement
-                })
-                .collect::<Vec<_>>()
-        })
-        .collect())
 }
 
 pub(super) fn render_prompt(frame: &mut Frame<'_>, area: Rect, prompt: Prompt) {

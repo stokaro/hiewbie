@@ -640,7 +640,7 @@ impl<S: ByteSource> Editor<S> {
     /// Enter edit mode keeping the pending overwrites that a bulk operation
     /// left outside it, such as a replacement run whose bytes are partly on
     /// disk ([`Document::overwrite_bulk`]). A save then writes them and
-    /// discarding the edit drops them. The bytes have no undo entry.
+    /// discarding the edit drops them. The run stays undoable until saved.
     pub fn begin_edit_with_pending(&mut self) -> Result<(), Error> {
         if self.read_only {
             return Err(Error::ReadOnly);
@@ -653,6 +653,7 @@ impl<S: ByteSource> Editor<S> {
                 "Pending edits that move bytes need their own edit transaction",
             ));
         }
+        self.document.finish_bulk();
         self.references.cancel();
         self.finish_block();
         if self.mode == ViewMode::Code {

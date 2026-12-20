@@ -1,5 +1,7 @@
 //! Pending overwrites kept on disk past the memory bound (ADR 0017).
 
+mod history;
+
 use std::{
     io,
     sync::{Arc, Mutex, PoisonError},
@@ -155,7 +157,7 @@ fn model_patches(original: &[u8], model: &[u8]) -> Vec<Patch> {
 }
 
 /// A forward run of bulk overwrites that replaces many times the memory bound
-/// reads back exactly, keeps at most the bound in memory, and keeps no history.
+/// reads back exactly and retains just one reversible run.
 #[test]
 fn bulk_overwrites_past_the_memory_bound_read_back_exactly() {
     let original = source(1024 * 1024);
@@ -173,7 +175,16 @@ fn bulk_overwrites_past_the_memory_bound_read_back_exactly() {
     let (segments, stored) = document.spill_usage();
     assert!(segments > 1);
     assert_eq!(stored, store.len());
+    assert_eq!(document.undo.len(), 1);
+    assert!(document.undo().unwrap());
     assert!(!document.undo().unwrap());
+    assert!(!document.is_dirty());
+    assert_eq!(document.pending_memory_entries(), 0);
+    assert_eq!(read_all(&mut document), original);
+    assert_eq!(document.spill_usage(), (0, stored));
+    assert!(document.redo().unwrap());
+    assert!(!document.redo().unwrap());
+    assert_eq!(document.spill_usage(), (segments, stored));
     assert!(document.is_dirty());
     assert_eq!(read_all(&mut document), model);
     let patches = model_patches(&original, &model);
@@ -182,18 +193,24 @@ fn bulk_overwrites_past_the_memory_bound_read_back_exactly() {
     assert_eq!(plan.ranges().len(), patches.len());
 }
 
-/// Bulk overwrites in random order, ordinary overwrites and restores on top of
-/// the disk tier, undo and redo back to the last move to disk: every read
-/// matches a model of the logical bytes.
+/// Swap one model span with its inverse without saving 2,000 full documents.
+fn replay_span(model: &mut [u8], from: &mut Vec<(usize, Vec<u8>)>, to: &mut Vec<(usize, Vec<u8>)>) {
+    if let Some((offset, mut bytes)) = from.pop() {
+        model[offset..offset + bytes.len()].swap_with_slice(&mut bytes);
+        to.push((offset, bytes));
+    }
+}
+
+/// Mixed commands include individual bulk steps, restores and history forks.
+/// Check each read, then walk both stacks through every surviving move.
 #[test]
 fn random_edits_over_the_disk_tier_match_a_model() {
     let original = source(300 * 1024);
     let (mut document, _store) = spilling(original.clone());
     let mut model = original.clone();
     let mut sequence = Sequence(0x9E37_79B9_7F4A_7C15);
-    // Undo and redo states since the last bulk overwrite.
-    let mut undo: Vec<Vec<u8>> = Vec::new();
-    let mut redo: Vec<Vec<u8>> = Vec::new();
+    let mut undo = Vec::new();
+    let mut redo = Vec::new();
     for step in 0..2000 {
         let offset = sequence.below(original.len() - 600);
         let len = 1 + sequence.below(512);
@@ -208,53 +225,42 @@ fn random_edits_over_the_disk_tier_match_a_model() {
             })
             .collect();
         match sequence.below(10) {
-            0..=5 => {
-                document.overwrite_bulk(at(offset), &bytes).unwrap();
-                model[offset..offset + len].copy_from_slice(&bytes);
-                undo.clear();
-                redo.clear();
-            }
-            6 | 7 => {
-                let before = model.clone();
-                match document.overwrite(at(offset), &bytes) {
+            action @ 0..=8 => {
+                let (result, replacement) = match action {
+                    0..=5 => {
+                        let result = document.overwrite_bulk(at(offset), &bytes);
+                        document.finish_bulk();
+                        (result, &bytes[..])
+                    }
+                    6 | 7 => (document.overwrite(at(offset), &bytes), &bytes[..]),
+                    _ => (
+                        document.restore_byte(at(offset)),
+                        &original[offset..=offset],
+                    ),
+                };
+                match result {
                     Ok(()) => {
-                        model[offset..offset + len].copy_from_slice(&bytes);
-                        if model != before {
-                            undo.push(before);
+                        let target = &mut model[offset..offset + replacement.len()];
+                        if target != replacement {
+                            undo.push((offset, target.to_vec()));
                             redo.clear();
+                            target.copy_from_slice(replacement);
                         }
                     }
-                    Err(Error::LimitExceeded { .. }) => {}
-                    Err(error) => panic!("step {step}: {error}"),
-                }
-            }
-            8 => {
-                let before = model.clone();
-                match document.restore_byte(at(offset)) {
-                    Ok(()) => {
-                        model[offset] = original[offset];
-                        if model != before {
-                            undo.push(before);
-                            redo.clear();
-                        }
-                    }
-                    Err(Error::LimitExceeded { .. }) => {}
+                    Err(Error::LimitExceeded {
+                        resource: "pending edited bytes",
+                        ..
+                    }) if action > 5 => {}
                     Err(error) => panic!("step {step}: {error}"),
                 }
             }
             _ if sequence.below(2) == 0 => {
-                let undone = document.undo().unwrap();
-                assert_eq!(undone, !undo.is_empty(), "step {step}");
-                if let Some(state) = undo.pop() {
-                    redo.push(std::mem::replace(&mut model, state));
-                }
+                assert_eq!(document.undo().unwrap(), !undo.is_empty(), "step {step}");
+                replay_span(&mut model, &mut undo, &mut redo);
             }
             _ => {
-                let redone = document.redo().unwrap();
-                assert_eq!(redone, !redo.is_empty(), "step {step}");
-                if let Some(state) = redo.pop() {
-                    undo.push(std::mem::replace(&mut model, state));
-                }
+                assert_eq!(document.redo().unwrap(), !redo.is_empty(), "step {step}");
+                replay_span(&mut model, &mut redo, &mut undo);
             }
         }
         assert!(document.pending_memory_entries() <= MEMORY, "step {step}");
@@ -274,6 +280,29 @@ fn random_edits_over_the_disk_tier_match_a_model() {
         document.patches().unwrap(),
         model_patches(&original, &model)
     );
+    let end = model.clone();
+    let count = undo.len();
+    let stored = document.spill_usage().1;
+    while !undo.is_empty() {
+        let segments = document.spill_usage().0;
+        assert!(document.undo().unwrap());
+        replay_span(&mut model, &mut undo, &mut redo);
+        assert!(document.pending_memory_entries() <= MEMORY);
+        if segments != document.spill_usage().0 {
+            assert_eq!(read_all(&mut document), model);
+        }
+    }
+    assert!(!document.undo().unwrap());
+    assert_eq!(read_all(&mut document), original);
+    assert!(!document.is_dirty());
+    for _ in 0..count {
+        assert!(document.redo().unwrap());
+        replay_span(&mut model, &mut redo, &mut undo);
+        assert!(document.pending_memory_entries() <= MEMORY);
+    }
+    assert_eq!(model, end);
+    assert_eq!(read_all(&mut document), end);
+    assert_eq!(document.spill_usage().1, stored);
 }
 
 /// Moving bytes would shift every offset on disk, so structural edits wait for
@@ -437,6 +466,9 @@ fn a_damaged_copy_is_read_from_the_other_one() {
     document.overlay.clear_spill_cache();
     assert_eq!(read_all(&mut document), expected);
     assert_eq!(document.patches().unwrap(), patches);
+    assert!(document.undo().unwrap());
+    assert!(document.redo().unwrap());
+    assert_eq!(read_all(&mut document), expected);
 }
 
 /// Damage to both copies, or bytes this document did not write, fails every
@@ -496,19 +528,16 @@ fn rebase_releases_the_store() {
     assert_eq!(read_all(&mut document), saved);
 }
 
-/// An ordinary edit after a move to disk is undoable; undo stops at the move.
-/// Restoring a spilled byte shows the original byte, and undo shows the
-/// spilled value again.
+/// Restoring a spilled byte exposes the baseline. Undo returns the original
+/// disk reference, then crosses the move and the edit that preceded the run.
 #[test]
-fn undo_stops_at_the_move_to_disk() {
+fn undo_preserves_the_edit_that_preceded_a_move_to_disk() {
     let original = source(256 * 1024);
     let (mut document, _store) = spilling(original.clone());
     document.overwrite(at(0), b"ab").unwrap();
     spill_from(&mut document, 4096, &[0x99; 4096]);
-    assert!(
-        !document.undo().unwrap(),
-        "undo cannot cross the move to disk"
-    );
+    let moved = read_all(&mut document);
+    let entries = document.pending_memory_entries();
     let mut byte = [0];
     document.read_at(at(0), &mut byte).unwrap();
     assert_eq!(byte, *b"a");
@@ -521,12 +550,28 @@ fn undo_stops_at_the_move_to_disk() {
     assert!(!document.is_byte_modified(at(4097)));
     assert!(document.undo().unwrap());
     assert!(document.undo().unwrap());
-    assert!(!document.undo().unwrap());
+    assert_eq!(document.pending_memory_entries(), entries);
     for offset in [4096, 4097] {
         document.read_at(at(offset), &mut byte).unwrap();
         assert_eq!(byte, [0x99]);
         assert!(document.is_byte_modified(at(offset)));
     }
+    let mut steps = 0;
+    while document.undo().unwrap() {
+        assert!(document.pending_memory_entries() <= MEMORY);
+        steps += 1;
+    }
+    assert!(steps > 1);
+    assert_eq!(read_all(&mut document), original);
+    assert!(!document.is_dirty());
+    assert!(document.redo().unwrap());
+    let mut first = original.clone();
+    first[..2].copy_from_slice(b"ab");
+    assert_eq!(read_all(&mut document), first);
+    for _ in 1..steps {
+        assert!(document.redo().unwrap());
+    }
+    assert_eq!(read_all(&mut document), moved);
     assert!(document.redo().unwrap());
     document.read_at(at(4096), &mut byte).unwrap();
     assert_eq!(byte[0], original[4096]);
@@ -568,6 +613,6 @@ fn a_store_is_replaced_only_while_empty() {
     spill_from(&mut document, 0, &[3; 4096]);
     assert!(matches!(
         document.attach_spill(Box::new(SharedStore::default()), limits()),
-        Err(Error::Unavailable(SPILLED_NOTICE))
+        Err(Error::Unavailable(STORE_IN_USE))
     ));
 }

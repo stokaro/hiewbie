@@ -230,9 +230,18 @@ fn fk52_failed_save_after_the_bound_keeps_the_run_for_f9_or_esc() {
         assert_eq!(std::fs::read(&path).unwrap(), source());
         assert_eq!(logical(&mut app), expected(RECORDS as u64));
 
-        // Close the total, then F9 or Esc in the edit mode.
+        // While the save is pending the whole run is one command.
         key(&mut app, KeyCode::Esc);
         assert!(app.dialog.is_none());
+        control(&mut app, KeyCode::Char('z'));
+        assert!(!app.editor.document().is_dirty());
+        assert_eq!(logical(&mut app), source());
+        assert!(!app.editor.document_mut().undo().unwrap());
+        assert_eq!(std::fs::read(&path).unwrap(), source());
+        control(&mut app, KeyCode::Char('y'));
+        assert_eq!(logical(&mut app), expected(RECORDS as u64));
+        assert!(app.editor.document().has_spilled_edits());
+        assert_eq!(std::fs::read(&path).unwrap(), source());
         if retry {
             assert_eq!(key(&mut app, KeyCode::F(9)), UiAction::Save);
             save(&mut app);
@@ -245,6 +254,8 @@ fn fk52_failed_save_after_the_bound_keeps_the_run_for_f9_or_esc() {
         assert!(!app.editor.is_editing());
         assert!(!app.editor.document().is_dirty());
         assert_eq!(app.editor.document().spill_usage(), (0, 0));
+        assert!(!app.editor.document_mut().undo().unwrap());
+        assert!(!app.editor.document_mut().redo().unwrap());
     }
 }
 

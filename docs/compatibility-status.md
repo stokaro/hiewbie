@@ -433,7 +433,8 @@ times at the end of the run and after both Esc and F10 exits.
 When pending replacements exceed 1 MiB, the editor moves them to a private
 file and saves the document once at the end of the run. The
 [spill tests](../crates/hiewbie/src/terminal/replace_spill_tests.rs)
-cover the final bytes, cancellation and write failures
+cover the final bytes, cancellation, write failures and one-step Undo
+and Redo of the pending run across moves to disk
 ([#1010](https://github.com/stokaro/hiewbie/issues/1010),
 [ADR 0017](adr/0017-pending-edit-spill.md)).
 
