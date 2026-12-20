@@ -36,6 +36,52 @@ def make_package(directory: Path, editor: int = 0xAA64, helper: int = 0x14C) -> 
     (directory / "SHA256SUMS").write_text(replay.sha256(path.read_bytes()) + "  test.zip\n")
 
 
+class WindowsHemRecords(unittest.TestCase):
+    def test_desktop_records_and_arm64_package_have_separate_evidence(self):
+        docs = replay.ROOT / "docs"
+        desktop = Path("evidence/hem/windows-qualification")
+        reports = {
+            path.parent.name: json.loads(path.read_text(encoding="utf-8"))
+            for path in (docs / desktop).glob("*/result.json")
+        }
+        viewers = {
+            "entropy-analyzer": {"entropy-analyzer": 12, "entropy-analyzer-small": 2},
+            "pinvoke-viewer": {"pinvoke-viewer": 17},
+        }
+        for module, expected in viewers.items():
+            record = reports[module]
+            self.assertEqual(record["source_commit"], "eec8ebf5")
+            self.assertIs(record["host"]["elevated"], False)
+            self.assertEqual({s["name"]: len(s["checks"]) for s in record["scenarios"]}, expected)
+
+        names = set()
+        checks = 0
+        for module, record in reports.items():
+            with self.subTest(module=module):
+                host = record["host"]
+                self.assertEqual(host["session"], "interactive desktop of a logged-on user")
+                self.assertEqual(host["architecture"], "AMD64")
+                self.assertEqual(host["build"], "19044.7943")
+                self.assertTrue(record["scenarios"])
+                for case in record["scenarios"]:
+                    self.assertNotIn(case["name"], names)
+                    names.add(case["name"])
+                    self.assertEqual(case["status"], "passed")
+                    self.assertTrue(case["checks"])
+                    for check in case["checks"]:
+                        self.assertIs(check["passed"], True, case["name"])
+                        checks += 1
+
+        ledger = (docs / "compatibility-status.md").read_text(encoding="utf-8")
+        totals = f"{len(reports)} reports, {len(names)} scenarios and {checks} checks"
+        self.assertTrue(totals in ledger, totals)
+        for path in ("capabilities.md", "compatibility-status.md"):
+            text = (docs / path).read_text(encoding="utf-8")
+            for link in ("adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay",
+                         *(f"{desktop.as_posix()}/{module}/README.md" for module in viewers)):
+                self.assertTrue(f"]({link})" in text, (path, link))
+
+
 class WindowsHemQualification(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

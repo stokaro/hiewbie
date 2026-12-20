@@ -1,10 +1,11 @@
 # Architecture and implementation plan
 
-Status: implementation contract with native editing and initial executable
-analysis. The core includes bounded format readers, instruction decoders and
-shared analysis commands. Full analysis, the browser adapter and releases remain
-incomplete. The
-[compatibility ledger](compatibility-status.md) separates evidence from scope.
+The portable core provides editing, bounded format readers, instruction
+decoders and shared analysis commands for the native editor, browser and
+headless commands. The [compatibility ledger](compatibility-status.md)
+records implementation limits. The [test report](evidence/requirement-replay.md)
+and [candidate results](build-and-release.md#release-candidates) identify
+the revisions and environments exercised.
 
 ## 1. Design objective
 

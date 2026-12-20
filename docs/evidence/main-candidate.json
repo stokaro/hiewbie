@@ -1,0 +1,238 @@
+{
+  "assets": [
+    {
+      "name": "hiewbie-0.1.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "a5388b84646ebade45eb829bf897cb9a40869732117309b7c9e6488b5d391bc9",
+      "size": 11195213,
+      "verified": {
+        "executable_sha256": "cebffbcbf052e95bd8919208fc6c3be0c676afa6c232f7a227f77c54b0f001cb",
+        "kind": "native",
+        "runtime": {
+          "class": "virtual-machine",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "os": "15.8.3"
+          }
+        },
+        "target": "aarch64-apple-darwin"
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-aarch64-pc-windows-msvc.zip",
+      "sha256": "6174f26909e278ff4e4ef58c46fd1c9346294a47d188863a5dfd6863a3740858",
+      "size": 10312207,
+      "verified": {
+        "executable_sha256": "d542492cca985e54adac8002f8c9a52c2640431c5145fb9f9408d0de6c797210",
+        "kind": "native",
+        "runtime": {
+          "class": "virtual-machine",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "build": "26200",
+            "os": "10.0"
+          }
+        },
+        "target": "aarch64-pc-windows-msvc",
+        "windows_archive": {
+          "helper_edit": "passed",
+          "helper_sha256": "607a81681a1441cda3d9e19fecc101b5ebb1664856dea758651ac428ec03e984",
+          "host_inspection": "passed",
+          "os_build": 26200,
+          "passed": true,
+          "profile": "Full",
+          "scenarios": 76
+        }
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-aarch64-unknown-freebsd.tar.gz",
+      "sha256": "b3aa20e53a71db699cf447b1a2fb8f8acb79ac96c4e905f4cce68c9846a96a62",
+      "size": 11675120,
+      "verified": {
+        "executable_sha256": "8568428a67e5bf46e1c60b738fdf8f20fe50aea743f09ca546d2bafa8770c8ef",
+        "kind": "native",
+        "runtime": {
+          "class": "emulated",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "os": "14.5"
+          }
+        },
+        "target": "aarch64-unknown-freebsd"
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "1df102e9e62ef3c722963b758e24df2b7da073c4c1d4a5a161bd70cd0bf8d9c6",
+      "size": 11753321,
+      "verified": {
+        "executable_sha256": "62def1b7d6d25f632b800ac2fcda35f577a1e9a23138b18d25fb5a89edda9740",
+        "hardware_replay": {
+          "class": "virtual-machine",
+          "runner": "ubuntu-22.04-arm",
+          "versions": {
+            "glibc": "2.35",
+            "kernel": "6.8.0",
+            "os": "22.04"
+          }
+        },
+        "kind": "native",
+        "runtime": {
+          "class": "emulated",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "glibc": "2.35",
+            "kernel": "5.15.0",
+            "os": "22.04"
+          }
+        },
+        "target": "aarch64-unknown-linux-gnu"
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-riscv64gc-unknown-linux-gnu.tar.gz",
+      "sha256": "8ef78304678d4159b63b7e818dcc123d797d96932f2abb413cfcffeddfce11b5",
+      "size": 11900156,
+      "verified": {
+        "executable_sha256": "9f762429a37f13325c116967bb3ed1cbb194855414d06eca39b3cb01eee28431",
+        "kind": "native",
+        "runtime": {
+          "class": "emulated",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "glibc": "2.39",
+            "kernel": "6.8.0",
+            "os": "24.04"
+          }
+        },
+        "target": "riscv64gc-unknown-linux-gnu"
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-web.zip",
+      "sha256": "2c186d1d48fbf71c57f64166cf35d5f6543eb4cf7e314c72ac1e143e348f63c4",
+      "size": 6076915,
+      "verified": {
+        "browsers": [
+          {
+            "family": "Google Chrome",
+            "version": "159.0.8154.58"
+          },
+          {
+            "family": "Google Chrome",
+            "version": "120.0.6099.109"
+          }
+        ],
+        "kind": "browser",
+        "notice_packages": 115,
+        "target": "wasm32-unknown-unknown"
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-x86_64-apple-darwin.tar.gz",
+      "sha256": "aa045cd3d1f9da54c4ee05f8bcdfd9660a28910a93441f503fc56520cbd8a74d",
+      "size": 11940666,
+      "verified": {
+        "executable_sha256": "e19c3a0afc9466aae69c5377848284bf525b0a485e9d4e906b0c8a395fd080f3",
+        "kind": "native",
+        "runtime": {
+          "class": "virtual-machine",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "os": "15.8.3"
+          }
+        },
+        "target": "x86_64-apple-darwin"
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "f74e94ece5b0af92f2abdfbe51c810191694a9232b0b25f3a58d271f8a055897",
+      "size": 10810888,
+      "verified": {
+        "executable_sha256": "d86618136ab887a161559d2330eaad3e0523e1dd17b1ce93234f418d155e8de2",
+        "kind": "native",
+        "runtime": {
+          "class": "virtual-machine",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "build": "17763",
+            "os": "10.0"
+          }
+        },
+        "target": "x86_64-pc-windows-msvc",
+        "windows_archive": {
+          "helper_edit": "passed",
+          "helper_sha256": "0bc19475f2dcdcc2552066ca5a069f1c4d4d66032c54feb9d03e4b9322c4f02c",
+          "host_inspection": "passed",
+          "os_build": 17763,
+          "passed": true,
+          "profile": "Windows1809Minimum",
+          "scenarios": 70
+        }
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-x86_64-unknown-freebsd.tar.gz",
+      "sha256": "582e3d0e95ec7fcc4431a33be6a8532324ba51033381e2258d183c0f9d2e3140",
+      "size": 12025329,
+      "verified": {
+        "executable_sha256": "b19160cc135274b62ddf9699a7a4ac04b41427a1cadd057597ec7a3474b190d4",
+        "kind": "native",
+        "runtime": {
+          "class": "virtual-machine",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "os": "14.5"
+          }
+        },
+        "target": "x86_64-unknown-freebsd"
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "19428089c7da4d4c214e92831f6cdea7aba62bc4e69590332e8d6c98a08a5594",
+      "size": 12067753,
+      "verified": {
+        "executable_sha256": "34487bb3bd8bce5945717786918d4bb5af59666639efd1e34039303e5629a0ff",
+        "kind": "native",
+        "runtime": {
+          "class": "virtual-machine",
+          "minimum_runtime_tested": true,
+          "versions": {
+            "glibc": "2.35",
+            "kernel": "5.15.0",
+            "os": "22.04"
+          }
+        },
+        "target": "x86_64-unknown-linux-gnu"
+      }
+    },
+    {
+      "name": "hiewbie-0.1.0-universal-apple-darwin.tar.gz",
+      "sha256": "5bdcc9e8bb2563ea2e49e2f00cea017c4939fd75df6d4bef6734bb8701672840",
+      "size": 22833718,
+      "verified": {
+        "executable_sha256": "ca6537cdeb6c5ec0aec6fb77ed3a0a84f9fbb4ad1f993c3af7cddad3fc40f4c2",
+        "inputs": [
+          "aarch64-apple-darwin",
+          "x86_64-apple-darwin"
+        ],
+        "kind": "universal",
+        "minimum_runtimes": [
+          {
+            "macos_version": "15.8.3",
+            "target": "aarch64-apple-darwin"
+          },
+          {
+            "macos_version": "15.8.3",
+            "target": "x86_64-apple-darwin"
+          }
+        ]
+      }
+    }
+  ],
+  "commit": "0f484e99d9594ddadeaf4b4800e584021334b5ef",
+  "scope": "Every required asset, its checksum, package records and minimum-runtime evidence agree for this commit. Producer evidence is trusted, not attested.",
+  "version": "0.1.0"
+}

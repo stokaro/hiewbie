@@ -11365,8 +11365,8 @@ def write_recording(
         temporary.unlink(missing_ok=True)
 
 
-def requirement_replay(binary: Path, directory: Path) -> None:
-    """Run the PTY probes cited by the per-requirement report without recording."""
+def requirement_probes() -> Iterator[tuple[Callable[..., object], dict[str, bool]]]:
+    """Share the exact PTY selection with the offline report checker."""
     for scenario in (
         arm_thumb_mode_exchange,
         crypt_transform,
@@ -11390,8 +11390,7 @@ def requirement_replay(binary: Path, directory: Path) -> None:
         unicode_text_lines,
         unix_legacy_escape,
     ):
-        scenario(binary, directory / scenario.__name__)
-        print(f"PASS: pty_smoke::{scenario.__name__}", flush=True)
+        yield scenario, {}
 
     for scenario in (
         analyze_edit_save,
@@ -11405,7 +11404,13 @@ def requirement_replay(binary: Path, directory: Path) -> None:
         string_browser,
         structural_edit,
     ):
-        scenario(binary, directory / scenario.__name__, record=False)
+        yield scenario, {"record": False}
+
+
+def requirement_replay(binary: Path, directory: Path) -> None:
+    """Run the PTY probes cited by the per-requirement report without recording."""
+    for scenario, options in requirement_probes():
+        scenario(binary, directory / scenario.__name__, **options)
         print(f"PASS: pty_smoke::{scenario.__name__}", flush=True)
 
 

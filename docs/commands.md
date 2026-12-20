@@ -4326,7 +4326,7 @@ between two numbers.
 
 ### Original HEM modules
 
-In the Windows x64 editor, F11 lists the `.hem` files of the `Hem` folder next to
+In the Windows x64 and ARM64 editors, F11 lists the `.hem` files of the `Hem` folder next to
 `hiewbie.exe` after the portable extensions, marked `(HEM)`. Enter on one runs it.
 A file that is not a 32-bit x86 DLL is refused at once. The first run of a file shows its path and SHA-256 and says that the module is
 native code: the helper loads it with your rights and does not contain it. **F5**

@@ -1,6 +1,8 @@
-"""F9 completion after tmux has rewritten the outer PTY output."""
+"""SSH and tmux coverage of the shared PTY driver and F9 completion."""
 
+from fnmatch import fnmatchcase
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,6 +13,19 @@ import ssh_tmux_smoke as replay
 
 SAVED = b"ABC|abc|\xa5BC"
 VIEW = ["hiewbie FUO", "A5 42 43", "9Files 10Quit"]
+
+
+class TransportWorkflowTests(unittest.TestCase):
+    def test_driver_changes_run_the_transport_checks_before_and_after_merge(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/terminal-applications.yml").read_text(encoding="utf-8")
+        for event in ("pull_request", "push"):
+            block = re.search(rf"^  {event}:\n((?:    .*\n)+)", workflow, re.M)
+            self.assertIsNotNone(block, event)
+            paths = re.findall(r"^      - ['\"]?([^'\"\s]+)", block[1].partition("    paths:\n")[2], re.M)
+            for source in ("scripts/pty_smoke.py", "scripts/ssh_tmux_smoke.py", "scripts/terminal_p0.py"):
+                with self.subTest(event=event, source=source):
+                    self.assertTrue(any(fnmatchcase(source, pattern) for pattern in paths))
 
 
 class TransportSaveTests(unittest.TestCase):

@@ -437,9 +437,9 @@ minimum-runtime guests execute the typed child protocol with an unqualified
 generated module, without claiming a public-module replay. The child now owns
 automatic active-execution and gateway-reply deadlines for initialization,
 entry, and teardown. The #516 runtime regressions cover every admitted failure
-class and the bounded DLL process-detach lifecycle. #517 owns the browser worker and repeated-prompt/
-cross-boundary callback qualification, and #609 owns per-module platform
-evidence, corpus expansion, and profile accounting.
+class and the bounded DLL process-detach lifecycle. #517 owns the browser worker
+and repeated-prompt/cross-boundary callback qualification. #609 recorded
+the macOS corpus, per-module results and profile counts.
 
 ### Original-module results
 
@@ -647,21 +647,32 @@ at `699c55eb` and the [30-profile replay](https://github.com/stokaro/hiewbie/pul
 are earlier checkpoints of the trace suite. See the [F11 comparison](../evidence/extension-discovery.md)
 for the scope of each frontend and helper.
 
+At `0f484e99`, the [Intel](https://github.com/stokaro/hiewbie/actions/runs/50670120963/job/156352101025)
+and [ARM64](https://github.com/stokaro/hiewbie/actions/runs/50670120963/job/156352101083)
+macOS jobs each replayed
+[70 profiles covering 37 artifacts](../evidence/hem/portable-qualified-traces.json)
+without trace drift. These hosted jobs have a different scope from the
+public-corpus matrix, the earlier Rosetta run and testing on physical
+Intel Mac hardware.
+
 | Host | Interpreter evidence | Other evidence | Status for this decision |
 | --- | --- | --- | --- |
 | macOS arm64 | retrowin32 native and Chromium 159 worker passed both modules; the maintained fork loaded, registered, repeatedly invoked, and unloaded the generated Rust fixture and locally supplied original modules through the shared typed gateway in production Rust code, then started a clean fixture successor | Unicorn native passed PeEntryPointHere; licensed HIEW 8.63 accept-case output matched both original-module runs | Research executed; production loader/lifecycle/gateway checkpoint executed locally |
 | Linux x86-64 | retrowin32 native passed both modules; the production package gate executes the child protocol | Unicorn native passed PeEntryPointHere | Research modules executed; production package and protocol startup executed; production module replay untested |
 | Windows x86 under WOW64 on x64 | The machine-readable helper record covers 14 scenarios over nine modules on Windows Server 2022 10.0.20348.5499 | Native x86 helper reference; not the portable interpreter | Executed ABI reference |
 | Browser | Chromium 159 worker passed both modules through a JavaScript-importing Wasm artifact | Wasmi validation passed; empty instantiation failed on imports | Executed browser research |
-| macOS x86-64 | The x86-64 editor and child passed all sixty-nine qualification scenarios without trace drift. All 34 included public-corpus variants pass under Rosetta 2 | No Intel Mac hardware run | Target binary executed under Rosetta; native Intel hardware untested |
-| Windows x64 portable interpreter | None | Native WOW64 result is not this route | Untested |
-| Windows arm64 | None | None | Untested |
+| macOS x86-64 | An earlier run passed 69 qualification scenarios. All 34 included public-corpus variants passed under Rosetta 2. See the hosted replay above for current trace coverage. | No physical Intel Mac run | Target binary executed under Rosetta and on a hosted Intel runner |
+| Windows x64 portable interpreter | [Generated fixture, CLI and F11](https://github.com/stokaro/hiewbie/actions/runs/50670120963/job/156352101265) at `0f484e99` | Native WOW64 evidence is separate | Generated tests passed. No public corpus replay through this interpreter. |
+| Windows arm64 portable interpreter | [Generated fixture, CLI and F11](https://github.com/stokaro/hiewbie/actions/runs/50670120963/job/156352101098) at `0f484e99` | [The ARM64 editor with the i686 Windows helper](0012-windows-hem-helper.md#packaged-windows-arm64-replay) passed XorBlock and PeEntryPointHere under #572 | Generated tests passed. No public corpus replay through this interpreter. |
 | Linux arm64 / RISC-V | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
 | FreeBSD x86-64 / arm64 | Production release guests execute the packaged child protocol | No public module replay | Package and protocol startup executed; production module replay untested |
 
 Untested portable-interpreter rows remain visible and are not silently removed
-because a dependency or hosted runner lacks support. #609 owns additional
-per-module rows; #572 separately owns Windows ARM64 qualification.
+because a dependency or hosted runner lacks support.
+[#609](https://github.com/stokaro/hiewbie/issues/609#issuecomment-7775629971)
+closed on the macOS corpus. The Windows ARM64 helper and the
+[interactive Windows desktop](0012-windows-hem-helper.md#desktop-qualification)
+have their own evidence under #572 and #574.
 
 ## Required production adapter and transaction boundary
 
@@ -758,8 +769,8 @@ preferred bases, rejects malformed loader inputs, bounds callback
 depth, recovers from teardown failures, runs both the HEM unload callback and
 Windows process detach, and packages same-target helpers on the supported Unix
 targets. #517 owns the remaining native/browser UI bridge, browser prompts,
-deeper gateway reentry, and browser measurements; #609 owns broader corpus and
-per-platform module qualification.
+deeper gateway reentry and browser measurements. #609 recorded the macOS
+corpus qualification.
 
 The generated native HEM lifecycle was also measured through the exact
 retrowin32 x86-emu CLI on macOS arm64. A cold process took 83.5 ms; 100
@@ -826,8 +837,8 @@ hashes, and retain only metadata and independently generated expected results.
 
 The implementation stories have explicit production outcomes and automated
 acceptance criteria; they are not research placeholders. #159 owns this
-completed research decision. Completing the restricted #516 runtime does not
-imply completion of #253, #517, or the broader #609 corpus qualification.
+completed research decision. The restricted #516 runtime and #609 macOS
+corpus each have independent results. #253 and #517 remain separate.
 
 ## Consequences
 

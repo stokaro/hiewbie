@@ -1,9 +1,10 @@
 # HIEW compatibility and acceptance specification
 
-Status: **Contract with partial implementation**. This document specifies the
-complete intended behavior; it is not a completion checklist. Per-requirement
-implementation, tests, and remaining differences are recorded in the
-[compatibility ledger](compatibility-status.md).
+This document defines the intended behavior. The [compatibility ledger](compatibility-status.md)
+records implementation status and differences for every requirement.
+The [test report](evidence/requirement-replay.md) names the revision,
+fixture and check for each row. [Release acceptance](build-and-release.md#10-delivery-phases-and-release-gates)
+also requires package and publication evidence.
 Project name, repository name, and executable name are **hiewbie**.
 
 ## 1. Purpose and evidence
@@ -420,7 +421,7 @@ runtime bank state, and code/data inference remain outside this scope.
 - **SEARCH-001**: Support text, byte/wildcard, and instruction searches with explicit encodings.
   Preserve the documented character-field case-insensitive versus hex-field
   exact policy, with an explicit encoding/case mapping; retain the full query
-  for repeat. In native Hex, mark the first matching byte in both columns
+  for repeat. In Hex, mark the first matching byte in both columns
   ([H06 and H09](reference/hiew-8.63.md#supplemental-windows-demo-search-replay)).
   In Text with Unicode OEM selected, use a single `Unic:` field,
   case control on Tab and Up/Down, and absolute alignment on F6.
@@ -646,13 +647,22 @@ workflows; native Intel Mac hardware remains untested. The child
 provides a hard failure and user-cancellation boundary. On native Unix
 frontends, registration is polled in bounded steps behind a visible
 stage-and-time dialog; Escape stops and waits for the child before returning to
-the catalog. Automatic parent execution remains open. The generated fixture
-qualifies two sequential dialogs in one portable child invocation and one
-nested HiewGate entry from a registered guest callback; a third gateway depth
-and a second nested callback are rejected. CI replays all twenty immutable
-artifacts after an engine-pin change and compares deterministic reached-operation
-traces. Trace drift changes qualification evidence; it does not stop a safe
-operation in a user run.
+the catalog. The [child](../crates/hiewbie-hem-portable/src/bin/hiewbie-hem-portable-host.rs)
+enforces a cumulative active-execution budget and a separate deadline for
+each gateway reply. The [parent](../crates/hiewbie/src/hem_run.rs) limits
+loading to 20 seconds and unloading to five. The
+[CLI](../crates/hiewbie/src/hem_output.rs) also limits how long the module
+may stay silent (`--hem-timeout`, 120 seconds by default). The parent has
+no cumulative execution deadline for an interactive entry.
+The generated fixture qualifies two sequential dialogs in one portable child
+invocation and one nested HiewGate entry from a registered guest callback.
+The child rejects a third gateway depth and a second nested callback.
+After an engine-pin change CI replays
+[70 profiles covering 37 artifacts](evidence/hem/portable-qualified-traces.json)
+and compares deterministic reached-operation traces. Trace drift calls
+for review of the qualification evidence. Safe operations remain available
+in a user run.
+
 For legacy file prompts, an entered existing regular file may be copied into
 one invocation read-only and a missing entered path may be granted as a bounded
 create-only output. Each file is limited to 4 MiB. The child sees only the

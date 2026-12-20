@@ -21,7 +21,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 | `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. ureq sends the [HTTP requests of extensions](#http-requests-of-extensions), and nothing else in the editor uses the network. The application depends on the local MIT-licensed `hiewbie-core`. |
 | `hiewbie-web` | The Wasm worker and its native tests use the locked Serde, Serde JSON and SHA-256 crates plus the [Text layout dependencies](#browser-text-layout). The worker uses local core and plugin crates. |
 | `hiewbie-plugin` | Wasmi 2.0.6 validates and interprets WebAssembly analysis modules. It uses `hiewbie-core` for the list of commands a view row may name and the input a manifest declares. The native editor and the browser adapter depend on this crate; the portable core does not. |
-| `hiewbie-hem-portable` | The isolated implementation boundary for interpreted x86 PE32 HEM modules. Qualified macOS packages ship its child host, while the ordinary editor library and portable core do not depend on retrowin32. |
+| `hiewbie-hem-portable` | Interprets x86 PE32 HEM modules in a child host on macOS, GNU/Linux and FreeBSD and a separate worker in the `--legacy-hem` browser archive. The ordinary editor library and portable core do not depend on retrowin32. |
 | `xtask` | Serde and Serde JSON read and validate the checked-in target manifest and per-build evidence. The core capability catalog validates backend claims; SHA-256 identifies inspected artifacts. Packaging uses a separate compression/archive dependency graph and identifies the exact locked sources and licenses shipped with the editor. |
 | `fuzz/replay` | Development-only portable invariant handlers and generated corpus, depending on the local core and `hiewbie-plugin`. Isolated libFuzzer and WASM adapters reuse this helper; no fuzz engine enters the application dependency graph. |
 
@@ -141,16 +141,20 @@ failure-only `MessageBoxA` path. The portable host still exposes only in-memory
 files explicitly copied through hiewbie's bounded grant protocol; the fork does
 not receive native filesystem access.
 
-The generated DLL regression is intentionally ignored by an ordinary host
-test because its `i686-pc-windows-msvc` artifact is not present on every host.
-The Windows native CI job builds that fixture and explicitly runs the ignored
-test through the portable runtime. After building the fixture with the same
-command locally, run it explicitly rather than accepting a silent skip:
+The ordinary host suite skips three portable tests that require the generated
+`i686-pc-windows-msvc` DLL. The [Windows job](../.github/workflows/rust.yml)
+builds the release fixture and checks registration. To repeat all three
+checks, export `HIEWBIE_PORTABLE_HEM_FIXTURE` with the absolute path of that
+DLL from the same commit, then run the following from the workspace root.
 
-```console
-HIEWBIE_PORTABLE_HEM_FIXTURE=target/i686-pc-windows-msvc/debug/hiewbie_hem_fixture.dll \
-  cargo test --locked -p hiewbie-hem-portable \
-  -- --ignored --exact tests::generated_fixture_registers_through_the_portable_runtime
+```sh
+set -e
+for test_name in generated_fixture_registers_through_the_portable_runtime \
+    generated_fixture_loads_at_its_preferred_base_only_within_the_ceiling \
+    a_hem2hem_only_fixture_loads_as_a_peer_and_is_not_invoked
+do
+    cargo test --locked -p hiewbie-hem-portable --lib -- --ignored --exact "tests::$test_name"
+done
 ```
 
 Original modules remain private, user-supplied qualification inputs. The opt-in
@@ -194,12 +198,22 @@ packet decoding. Only the two accepted byte results have also been observed in
 licensed HIEW 8.63; private runtime files, license material, and fingerprints
 stay outside the repository.
 
-The exact locked normal/build graph of the new crate has 59 unique
-package/version lines and excludes `unicorn-engine` and SDL. This is a source
-dependency of an unshipped implementation crate, not a completed distribution
-review. File-level provenance, retained notices, an alteration statement, the
-target-specific notice inventory, packaging, and release qualification remain
-open under #516. No original HEM module is vendored or redistributed.
+The [initial dependency count](adr/0011-portable-hem-runtime.md#licensing-and-provenance)
+belongs to the first implementation. For a current target, use
+`cargo tree --locked -p hiewbie-hem-portable --edges normal,build --target TRIPLE`.
+The [runtime manifest](../crates/hiewbie-hem-portable/Cargo.toml),
+[lockfile](../Cargo.lock), [source review](references-and-reuse.md) and
+[qualification traces](evidence/hem/portable-qualified-traces.json)
+identify the same revision. The portable HEM jobs check that agreement
+before replaying the profiles.
+
+The fork retains its [license](https://github.com/stokaro/retrowin32/blob/5e63ef66ca64e60d4c8d13ddc3f8801f1319d050/LICENSE)
+and [change notice](https://github.com/stokaro/retrowin32/blob/5e63ef66ca64e60d4c8d13ddc3f8801f1319d050/NOTICE-HIEWBIE.md).
+The macOS, GNU/Linux, FreeBSD and `--legacy-hem` browser inventories include
+both files for the selected fork packages. The universal macOS archive has two
+inventories. Windows uses the native HEM helper. No original HEM modules
+are vendored or redistributed. See [ADR 0011](adr/0011-portable-hem-runtime.md)
+for the limits of each runtime comparison.
 
 ## Direct native dependencies
 
@@ -629,7 +643,7 @@ are the authoritative catalog inventory.
 | Component | Exact source | Runtime role | License and provenance |
 | --- | --- | --- | --- |
 | `encoding_rs` | `=0.8.44`, crate VCS revision `8e8556af3cf976392b993a9dbe07456a5ef58469` | Explicit WHATWG Shift_JIS, EUC-JP, ISO-2022-JP, Big5-HKSCS, EUC-KR/UHC, and GB18030-2022 adapters | `(MIT OR Apache-2.0) AND BSD-3-Clause`; inspected archive manifest, `COPYRIGHT`, `LICENSE-MIT`, `LICENSE-APACHE`, `LICENSE-WHATWG` |
-| ICU UCM data | `unicode-org/icu-data` revision `6eac2f4d349d9f4a0825103bb41845d8e5ab7add` | Generated 85 single-byte maps and 10 stateless multibyte maps with strict `|0` inverses and explicit `|3` decode-only records | Unicode-3.0; original per-file headers, full upstream license, source SHA-256, and generator schema retained |
+| ICU UCM data | `unicode-org/icu-data` revision `6eac2f4d349d9f4a0825103bb41845d8e5ab7add` | Generated 85 single-byte maps and 10 stateless multibyte maps with strict `\|0` inverses and explicit `\|3` decode-only records | Unicode-3.0. The repository retains the original per-file headers, full upstream license, source SHA-256 and generator schema. |
 | Unicode codecs | Original hiewbie Rust code using scalar/UTF primitives | Strict ASCII, UTF-8, UTF-16LE/BE, UTF-32LE/BE, and explicit BOM-negotiating modes | MIT; no third-party implementation copied |
 
 `encoding_rs` enables its default `alloc` feature; optional speed/size tradeoff

@@ -7,13 +7,32 @@ import json
 from pathlib import Path
 import re
 
+from pty_smoke import requirement_probes
+from replay_packages import check_saved_result
+from replay_scenarios import (
+    LEDGER, LOCK, MATRIX, REFERENCE, REPO, TARGETS, UX_ID, check_owner_history, check_scenarios, pinned,
+)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENT = r"[A-Z][A-Z0-9]*-\d{3}"
-REFERENCE = "docs/reference/hiew-8.63.md"
+PROBE_ID = rf"{REQUIREMENT}|{UX_ID}|H\d{{2}}"
+REPLAY_ROW = re.compile(
+    rf"^\| ({PROBE_ID}) \| ([^|\n]+) \| `([\w:]+)` \| Pass \| ([^|\n]+) \|$", re.M,
+)
+REQUIREMENT_BASELINE = {
+    "UI": 16, "KEY": 8, "EDIT": 22, "ADDR": 8, "IO": 7, "ISA": 15, "ASM": 8, "FMT": 18,
+    "SEARCH": 4, "META": 3, "CALC": 2, "CRYPT": 3, "MACRO": 2, "TERM": 13, "DEV": 6,
+    "EXT": 8, "TEST": 14,
+}
+UX_BASELINE = {
+    "FRM": 9, "NAV": 6, "SRCH": 6, "TEXT": 2, "EDIT": 7, "BLK": 4, "FMT": 4,
+    "CODE": 2, "ADV": 4, "OPS": 5,
+}
 DIALOG_INVENTORY = "docs/reference/native-dialog-functions.md"
 HELP_AUDIT_COUNTS = (87, 27)
 ISSUE_LINK = re.compile(r"\[#([1-9]\d*)\]\(https://github\.com/stokaro/hiewbie/issues/\1\)")
+RELEASE_GATE = "[Separate release gate](../build-and-release.md#10-delivery-phases-and-release-gates)"
 EVIDENCE_LINK = re.compile(r"\[(Windows|Candidate|Open oracle): ([^\]]+)\]\(([^()\s]+)\)")
 
 
@@ -28,29 +47,315 @@ def unique(label: str, identifiers: list[str]) -> set[str]:
     return set(identifiers)
 
 
+def check_baseline(contract: set[str], ux: set[str]) -> None:
+    """Keep the original families even when unrelated cases increase the totals."""
+    required = {f"{group}-{n:03d}" for group, last in REQUIREMENT_BASELINE.items() for n in range(1, last + 1)}
+    scenarios = {f"UX-{group}-{n:02d}" for group, last in UX_BASELINE.items() for n in range(1, last + 1)}
+    missing = (required - contract) | (scenarios - ux)
+    if missing:
+        raise SystemExit(f"Missing baseline IDs: {', '.join(sorted(missing))}")
+
+
+def owner_evidence(number: str, evidence: str) -> set[str]:
+    """A closed story needs a pinned change or its own recorded acceptance."""
+    commits = set()
+    accepted = False
+    for label, url in re.findall(r"\[([^\]]+)\]\(([^()\s]+)\)", evidence):
+        if label == "Acceptance":
+            accepted = bool(re.fullmatch(rf"{re.escape(REPO)}issues/{number}#issuecomment-\d+", url))
+            if not accepted:
+                raise SystemExit(f"Wrong acceptance link for story #{number}.")
+        elif label.startswith("#"):
+            if not re.fullmatch(r"#[1-9]\d*", label) or url != REPO + "pull/" + label[1:]:
+                raise SystemExit(f"Wrong pull request link for story #{number}.")
+        elif label.startswith("`") or "/commit/" in url:
+            commit = url.removeprefix(REPO + "commit/")
+            if url == commit or not re.fullmatch(r"[a-f0-9]{40}", commit) or label != f"`{commit[:8]}`":
+                raise SystemExit(f"Invalid commit link for story #{number}.")
+            commits.add(commit)
+    if not commits and not accepted:
+        raise SystemExit(f"No change or acceptance evidence for story #{number}.")
+    return commits
+
+
+def owner_assignments(epic: str, follow_ups: str) -> set[tuple[str, str]]:
+    """Read the original ID-to-story table in #1 and the story-to-ID list in #664."""
+    rows = re.findall(rf"^\| `({PROBE_ID})` \| (?:[^|\n]+ \| )?(#\d+(?:, #\d+)*) \|$", epic, re.M)
+    names = unique("#1 row", [name for name, _ in rows])
+    pairs = {(number, name) for name, owners in rows
+             for number in unique(f"owner of {name}", re.findall(r"#(\d+)", owners))}
+    # The epic predates UI-016 and UX-SRCH-06. Supplements may add pairs.
+    if len(names) < 156 + 48 + 25 or len(pairs) < 704:
+        raise SystemExit("Incomplete owner table from #1.")
+
+    stories = {str(n) for n in range(665, 690)}
+    items = [(n, text) for n, text in re.findall(r"^- \[[ xX]\] #(\d+) (.+)$", follow_ups, re.M)
+             if n in stories]
+    covered = unique("#664 follow-up", [n for n, _ in items])
+    assignments = set()
+    for number, text in items:
+        ids = unique(f"requirement in #{number}", re.findall(rf"`({REQUIREMENT})`", text))
+        if not ids:
+            raise SystemExit(f"No requirements assigned to #{number} in #664.")
+        assignments.update((number, name) for name in ids)
+    if covered != stories or len(assignments) < 57:
+        raise SystemExit("Incomplete follow-up list from #664.")
+    return pairs | assignments
+
+
+def check_story_state(number: int, issues: dict[int, dict] | None, open_issues: set[int] | None,
+                      *, release_gate: bool) -> None:
+    """Only #98's separate release gate can remain open in the ownership tables."""
+    if issues is not None:
+        issue = issues.get(number)
+        if issue is None:
+            raise SystemExit(f"Unknown story #{number} in the owner index.")
+        if "state" in issue or "state_reason" in issue:
+            completed = issue.get("state") == "closed" and issue.get("state_reason") == "completed"
+            if not completed and not (release_gate and issue.get("state") == "open"):
+                raise SystemExit(f"Story #{number} lacks completed status. Review its scope and replacement evidence.")
+    if open_issues is not None and number in open_issues and not release_gate:
+        raise SystemExit(f"Story #{number} is still open.")
+
+
+def check_owners(
+    index: str, identifiers: set[str], issues: dict[int, dict] | None,
+    required: set[tuple[str, str]] | None = None, *, open_issues: set[int] | None = None,
+) -> set[str]:
+    """Keep the original stories and follow-ups even where their coverage overlaps."""
+    stories = []
+    covered = set()
+    commits = set()
+    assigned = set()
+    for row in index.splitlines():
+        if not row.startswith("| [#"):
+            continue
+        columns = row.split(" | ")
+        match = ISSUE_LINK.match(row, 2)
+        if not match or len(columns) != 3 or not row.endswith(" |") or not columns[1].strip():
+            raise SystemExit(f"Incomplete story in the owner index: {row}")
+        number = match[1]
+        release_gate = number == "98" and columns[1] == RELEASE_GATE
+        check_story_state(int(number), issues, open_issues, release_gate=release_gate)
+        stories.append(number)
+        if not release_gate:
+            commits.update(owner_evidence(number, columns[1]))
+        ids = unique(f"story #{number}", re.findall(r"`([^`]+)`", columns[2]))
+        if not ids or ids - identifiers:
+            raise SystemExit(f"Missing or unknown requirement or scenario for story #{number}.")
+        covered.update(ids)
+        assigned.update((number, name) for name in ids)
+    # #89 was never a delivery story in #1. #132 and #148 were added later.
+    original = {*range(24, 89), *range(90, 99), 132, 148}
+    expected = original | {626, 638, *range(665, 690)}
+    missing = expected - {int(n) for n in unique("story", stories)}
+    if missing:
+        raise SystemExit(f"Stories missing from the owner index: {sorted(missing)}")
+    if covered != identifiers:
+        raise SystemExit(f"Missing owners for: {sorted(identifiers - covered)}")
+    if required is not None and (lost := required - assigned):
+        labels = ", ".join(f"#{n} for {name}" for n, name in sorted(lost))
+        raise SystemExit(f"Missing owner assignments: {labels}")
+    return commits
+
+
 def markdown_anchors(text: str) -> set[str]:
     prose = re.sub(r"^```[^\n]*\n.*?^```[ \t]*$", "", text, flags=re.M | re.S)
+    prose = re.sub(r"\[([^\]\n]+)\]\([^()\s]+\)", r"\1", prose)
     headings = re.findall(r"^#{1,6} +([^\n]+)$", prose, re.M)
-    return {
+    anchors = {
         re.sub(r"[^\w -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in headings
     }
+    return anchors | set(re.findall(r'^<a id="([a-z0-9-]+)"></a>$', prose, re.M))
 
 
-def check_ui_evidence(ledger: str) -> None:
+def check_epic_links(index: str, measured: str, root: Path = ROOT, *, epic: str | None = None) -> None:
+    """Keep #1's eight obligations and 54 checkboxes alongside the ID owners."""
+    if f"[`{measured[:8]}`]({REPO}commit/{measured})" not in index.partition("\n## ")[0]:
+        raise SystemExit("The owner index must cite the measured revision.")
+    stories, _, obligations = index.partition("## Obligations outside the numbered ledger\n")
+    known = {int(match[1]) for row in stories.splitlines()
+             if row.startswith("| [#") and (match := ISSUE_LINK.match(row, 2))}
+    general, _, detail = obligations.partition("## Detailed acceptance checks\n")
+    rows = r"^\| ([^|\n]+) \| ([^|\n]+) \| ([^|\n]+) \|$"
+    topics = []
+    assignments = []
+    for name, owners, evidence in re.findall(rows, general, re.M):
+        if owners in ("Owners", "---"):
+            continue
+        # The first obligation in #1 also applies to every feature owner.
+        check_issue_owners(name, owners.replace(", all feature owners, ", ", "), known)
+        assignments.append((name, ISSUE_LINK.sub(r"#\1", owners)))
+        topics.append((name, evidence))
+    if len(unique("obligation", [name for name, _ in topics])) != 8:
+        raise SystemExit("Expected eight obligations with issue owners.")
+    if epic is not None:
+        section = epic.partition("### Obligations outside the numbered feature ledger\n")[2]
+        table = section.lstrip().partition("\n\n")[0]
+        expected_owners = re.findall(r"^\| ([^|\n]+) \| (#[^|\n]+) \|$", table, re.M)
+        if assignments != expected_owners:
+            raise SystemExit("The owner index differs from the unnumbered obligations in #1.")
+    items = [(key, evidence) for key, _, evidence in re.findall(rows, detail, re.M)
+             if re.fullmatch(r"\d+\.\d+", key)]
+    expected = [f"{section}.{item}" for section, size in enumerate((6, 8, 6, 8, 7, 7, 4, 8), 1)
+                for item in range(1, size + 1)]
+    if [key for key, _ in items] != expected:
+        raise SystemExit("Expected the 54 detailed acceptance checks in #1 order.")
+    if epic is not None:
+        # A checked item still needs its evidence. Keep the numbers aligned
+        # if a new task lands in one section or a task moves between them.
+        source = epic.partition("## Detailed specifications\n")[2]
+        observed = []
+        section = None
+        item = 0
+        for line in source.splitlines():
+            if line.startswith("## "):
+                heading = re.match(r"## (\d+)\. ", line)
+                section = heading[1] if heading else None
+                item = 0
+            elif re.match(r"- \[[ xX]\] \S", line):
+                item += 1
+                observed.append(f"{section}.{item}")
+        if observed != expected:
+            raise SystemExit("Reconcile the detailed acceptance items with the current checklist in #1.")
+    anchors = {}
+    for label, evidence in topics + items:
+        links = re.findall(r"\[[^\]]+\]\(([^()\s]+)\)", evidence)
+        if not links:
+            raise SystemExit(f"No evidence for {label}.")
+        for link in links:
+            path, _, anchor = link.partition("#")
+            target = (root / "docs/evidence" / (path or "requirement-owners.md")).resolve()
+            if not target.is_relative_to(root) or not target.is_file():
+                raise SystemExit(f"Missing local evidence for {label}: {link}")
+            if anchor:
+                if target not in anchors:
+                    anchors[target] = markdown_anchors(target.read_text(encoding="utf-8"))
+                if anchor not in anchors[target]:
+                    raise SystemExit(f"Unknown heading for {label}: {link}")
+
+
+def check_table_rows(document: str) -> None:
+    """A blank line ends a Markdown table even if the next ID still parses."""
+    # Match the ID, linked scenario, story, numbered clause or obligation.
+    item = re.compile(rf"^\| (\[?(?:{PROBE_ID})|\[#\d+|\d+\.\d+|[^|]+\| \[#\d+)(?: \||\]\()")
+    previous = ""
+    width = 0
+    for line in document.splitlines():
+        if not line.startswith("|"):
+            width = 0
+        elif re.fullmatch(r"\|(?: *:?-+:? *\|)+", line):
+            width = line.count("|")
+            if not previous.startswith("|") or previous.count("|") != width:
+                width = 0
+        else:
+            # A literal pipe even inside an inline code span starts a new
+            # cell on GitHub. Extra cells silently hide the last column.
+            entry = item.match(line)
+            if (width or entry) and len(re.findall(r"(?<!\\)\|", line)) != width:
+                first = entry[1] if entry else line.removeprefix("| ")
+                name = first.partition(" |")[0].removeprefix("[")
+                raise SystemExit(f"{name} needs a complete Markdown table row.")
+        previous = line
+
+
+def check_progress_table(document: str, rows: dict[str, str]) -> None:
+    """Recompute the four status counts, including changes that keep the same percentage."""
+    counts = Counter(rows.values())
+    done = counts["Implemented"] + counts["Verified"]
+    total = len(rows)
+    if not total:
+        raise SystemExit("Cannot check a progress table without requirements.")
+    percent = f"{100 * done / total:.1f}".removesuffix(".0")
+    expected = (
+        "| Implemented | Verified | Partial | Planned | Implemented or Verified |\n"
+        "| --- | --- | --- | --- | --- |\n"
+        f"| {counts['Implemented']} | {counts['Verified']} | {counts['Partial']} | "
+        f"{counts['Planned']} | **{done}/{total} ({percent}%)** |"
+    )
+    tables = [block for block in document.strip().split("\n\n") if block.startswith("| Implemented |")]
+    if tables != [expected]:
+        raise SystemExit(f"Expected one progress table matching the ledger rows. Use\n{expected}")
+
+
+def remaining_requirements(ledger: str, contract: set[str], *, summary: str | None = None) -> set[str]:
+    """Only Implemented and Verified count toward the feature total."""
+    identifiers = unique("status ledger", re.findall(rf"^\| ({REQUIREMENT}) \|", ledger, re.M))
+    if identifiers != contract:
+        raise SystemExit(f"Ledger coverage differs. Missing: {sorted(contract - identifiers)}. "
+                         f"Extra: {sorted(identifiers - contract)}.")
+    rows = dict(re.findall(
+        rf"^\| ({REQUIREMENT}) \| (Implemented|Verified|Partial|Planned) \| \S.* \|$", ledger, re.M,
+    ))
+    if rows.keys() != contract:
+        raise SystemExit(f"Invalid status or missing evidence: {sorted(contract - rows.keys())}")
+    if summary is not None:
+        check_progress_table(summary, rows)
+    return {name for name, state in rows.items() if state in ("Partial", "Planned")}
+
+
+def check_remaining_evidence(report: str, remaining: set[str]) -> None:
+    """Use the measured ledger, even when the new review changes a status."""
+    mentioned = {name for name, _, _, scope in REPLAY_ROW.findall(report)
+                 if re.fullmatch(REQUIREMENT, name) and scope.strip() != "—"}
+    if mentioned != remaining:
+        raise SystemExit(f"Remaining evidence differs from the measured ledger. "
+                         f"Missing: {sorted(remaining - mentioned)}. Extra: {sorted(mentioned - remaining)}.")
+
+
+def own_section(ledger: str, name: str) -> str:
     """Keep independent workflows out of a single, frequently edited table cell."""
-    for name in ("UI-005", "UI-008", "UI-011"):
-        row = re.search(
-            rf"^\| {name} \| [^|\n]+ \| \[[^|\]\n]+\]\(#([a-z0-9-]+)\) \|$",
-            ledger, re.M,
-        )
-        section = re.search(
-            rf"^(### {name} [^\n]+)\n(.*?)(?=^#{{1,3}} |\Z)", ledger, re.M | re.S,
-        )
-        if (not row or not section or row[1] not in markdown_anchors(section[1])
-                or not re.search(r"^#### .+", section[2], re.M)):
-            raise SystemExit(f"{name} must link to its own evidence section. "
-                             "Edit the workflow under its heading.")
+    row = re.search(
+        rf"^\| {name} \| [^|\n]+ \| \[[^|\]\n]+\]\(#([a-z0-9-]+)\) \|$",
+        ledger, re.M,
+    )
+    sections = re.findall(
+        rf"^(### {name} [^\n]+)\n(.*?)(?=^#{{1,3}} |\Z)", ledger, re.M | re.S,
+    )
+    if not row or len(sections) != 1 or row[1] not in markdown_anchors(sections[0][0]):
+        raise SystemExit(f"{name} must link to its own evidence section.")
+    return sections[0][1]
+
+
+def check_workflow_sections(ledger: str) -> None:
+    for name in ("UI-005", "UI-008", "UI-011", "ISA-002", "EXT-005"):
+        parts = re.split(r"^#### ([^\n]*)$", own_section(ledger, name), flags=re.M)
+        titles = [title.strip().casefold() for title in parts[1::2]]
+        if (len(titles) < 2 or not all(titles) or len(titles) != len(set(titles))
+                or not all(body.strip() for body in parts[2::2])):
+            raise SystemExit(f"{name} needs separate headings and evidence for independent workflows.")
+
+
+PACKAGE_SECTIONS = {
+    "TERM-001": ("execution-by-artifact",),
+    "TEST-006": ("identical-inputs",),
+    "TEST-014": ("open-edit-save-and-reopen", "notices-and-archive-integrity"),
+}
+
+
+def check_package_evidence(
+    ledger: str, remaining: set[str], measured: str, *,
+    history: Path | None = None, candidate_report: Path | None = None,
+) -> None:
+    """Link completed package rows to the same candidate as the regression sample."""
+    completed = PACKAGE_SECTIONS.keys() - remaining
+    if not completed and candidate_report is None:
+        return
+    sections = {name: own_section(ledger, name) for name in sorted(completed)}
+    page = read("docs/evidence/main-candidate.md")
+    anchors = markdown_anchors(page)
+    for name, section in sections.items():
+        for anchor in PACKAGE_SECTIONS[name]:
+            if (f"`{measured[:8]}`" not in section or anchor not in anchors
+                    or f"](evidence/main-candidate.md#{anchor})" not in section):
+                raise SystemExit(f"{name} needs the measured candidate's {anchor} evidence.")
+    manifest = pinned(history, measured, TARGETS) if history else read(TARGETS)
+    check_saved_result(
+        page, measured, read("docs/evidence/main-candidate.json"), json.loads(manifest),
+        lockfile=pinned(history, measured, LOCK) if history else None,
+        candidate_report=candidate_report,
+    )
 
 
 def check_evidence_link(scenario: str, link: str, reference: str) -> None:
@@ -393,7 +698,7 @@ def check_capture_index(index: dict, root: Path = ROOT) -> tuple[int, list[str]]
     return len(captures), gaps
 
 
-def load_issue_index(path: Path) -> set[int]:
+def load_issue_index(path: Path) -> dict[int, dict]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -403,21 +708,19 @@ def load_issue_index(path: Path) -> set[int]:
         for row in data
     ):
         raise SystemExit("The issue index must be a nonempty array of GitHub issue numbers")
-    return {int(number) for number in unique("issue index", [str(row["number"]) for row in data])}
+    unique("issue index", [str(row["number"]) for row in data])
+    return {row["number"]: row for row in data}
 
 
-def replay_checks(report: str, contract: set[str]) -> dict[str, str]:
-    """Collect the exact probe for each requirement, including shared probes."""
-    rows = re.findall(
-        rf"^\| ({REQUIREMENT}) \| ([^|\n]+) \| `([\w:]+)` \| Pass \| ([^|\n]+) \|$",
-        report, re.M,
-    )
-    covered = unique("replay", re.findall(rf"^\| ({REQUIREMENT}) \|", report, re.M))
+def replay_checks(report: str, expected: set[str]) -> dict[str, str]:
+    """Collect a concrete probe for each requirement, UX and reference scenario."""
+    rows = REPLAY_ROW.findall(report)
+    covered = unique("replay", re.findall(rf"^\| ({PROBE_ID}) \|", report, re.M))
     if len(covered) != len(rows):
-        raise SystemExit("Expected a complete passing replay row for every listed requirement.")
-    if covered != contract:
-        raise SystemExit(f"Replay coverage differs. Missing: {sorted(contract - covered)}. "
-                         f"Extra: {sorted(covered - contract)}.")
+        raise SystemExit("Expected a complete passing replay row for every listed ID.")
+    if covered != expected:
+        raise SystemExit(f"Replay coverage differs. Missing: {sorted(expected - covered)}. "
+                         f"Extra: {sorted(covered - expected)}.")
     checks = {}
     for name, fixture, check_name, boundary in rows:
         if not fixture.strip() or not boundary.strip():
@@ -426,27 +729,39 @@ def replay_checks(report: str, contract: set[str]) -> dict[str, str]:
     return checks
 
 
-def check_rust_list(report: str, contract: set[str], listing: str) -> int:
+def check_pty_probes(checks: dict[str, str], registered: list[str]) -> None:
+    """Look up each PTY selector without starting a terminal or counting a pass."""
+    probes = Counter(f"pty_smoke::{name}" for name in registered)
+    for name, selector in checks.items():
+        if selector.startswith("pty_smoke::") and probes[selector] != 1:
+            raise SystemExit(f"{name} needs exactly one registered PTY probe for {selector}.")
+
+
+def check_rust_list(report: str, expected: set[str], listing: str) -> int:
     """Catch missing or ambiguous selectors without treating discovery as a pass."""
     tests = Counter(re.findall(r"^([\w:]+): test$", listing, re.M))
-    checks = replay_checks(report, contract)
+    checks = replay_checks(report, expected)
     for name, selector in checks.items():
         if not selector.startswith("pty_smoke::") and tests[selector] != 1:
             raise SystemExit(f"{name} needs exactly one listed Rust test for {selector}.")
     return len({test for test in checks.values() if not test.startswith("pty_smoke::")})
 
 
-def check_replay(report: str, contract: set[str], log: str) -> tuple[str, int, int]:
-    """Cross-check a local rerun, leaving the published snapshot unchanged."""
+def check_replay(
+    report: str, expected: set[str], log: str, *, measured: str | None = None,
+) -> tuple[str, int, int]:
+    """Check a local rerun or require the original log for a published snapshot."""
     lines = log.splitlines()
     if (len(lines) < 3 or not re.fullmatch(r"[0-9a-f]{40}", lines[0])
             or lines[-1] != lines[0] or any(re.fullmatch(r"[0-9a-f]{40}", line) for line in lines[1:-1])):
         raise SystemExit("Expected one replay bounded by the same full Git revision.")
+    if measured is not None and lines[0] != measured:
+        raise SystemExit(f"Replay at {lines[0]} does not match the measured revision {measured}.")
     if any(line.startswith("test result: FAILED") or line.endswith(" ... FAILED") for line in lines):
         raise SystemExit("Replay contains failing tests.")
     results = Counter(re.findall(r"^test ([\w:]+) \.\.\. ok$", log, re.M))
     results.update(re.findall(r"^PASS: (pty_smoke::\w+)$", log, re.M))
-    selectors = replay_checks(report, contract)
+    selectors = replay_checks(report, expected)
     for name, check_name in selectors.items():
         if results[check_name] != 1:
             raise SystemExit(f"{name} needs exactly one passing result for {check_name}.")
@@ -456,33 +771,35 @@ def check_replay(report: str, contract: set[str], log: str) -> tuple[str, int, i
 
 
 def check(
-    issue_index: set[int] | None = None,
+    issues: dict[int, dict] | None = None,
     open_issues: set[int] | None = None,
     replay_log: Path | None = None,
     rust_list: Path | None = None,
+    verify_replay_links: bool = False,
+    owner_sources: list[Path] | None = None,
+    candidate_report: Path | None = None,
 ) -> None:
+    issue_index = set(issues) if issues is not None else None
     definitions = re.findall(
         rf"^- \*\*({REQUIREMENT})\*\*:|^\| ({REQUIREMENT}) \|",
         read("docs/compatibility.md"),
         re.M,
     )
     contract = unique("requirement", [bullet or row for bullet, row in definitions])
-    status = read("docs/compatibility-status.md")
-    check_ui_evidence(status)
-    ledger = unique("status ledger", re.findall(
-        rf"^\| ({REQUIREMENT}) \|", status, re.M,
-    ))
-    if ledger != contract:
-        raise SystemExit(f"Ledger coverage differs. Missing: {sorted(contract - ledger)}. "
-                         f"Extra: {sorted(ledger - contract)}.")
+    status = read(LEDGER)
+    check_table_rows(status)
+    check_table_rows(read("docs/dependencies.md"))
+    check_workflow_sections(status)
+    remaining = remaining_requirements(status, contract, summary=status)
 
-    rows = re.findall(
-        r"^\| (UX-[A-Z]+-\d{2}) \| [^|]+ \| ([^|]+) \|",
-        read(".agents/skills/hiew-ux/references/acceptance-matrix.md"),
-        re.M,
-    )
-    ux = unique("UX scenario", [name for name, _ in rows])
-    for name, references in rows:
+    matrix = read(MATRIX)
+    check_table_rows(matrix)
+    rows = re.findall(rf"^\| ({UX_ID}) \| ([^|\n]+) \| ([^|\n]+) \|", matrix, re.M)
+    ux = unique("UX scenario", [name for name, _, _ in rows])
+    check_baseline(contract, ux)
+    for name, priority, references in rows:
+        if priority not in ("P0", "P1", "P2"):
+            raise SystemExit(f"Invalid priority in {name}: {priority}")
         for reference in references.split(","):
             match = re.fullmatch(r"([A-Z][A-Z0-9]*)-(\d{3})(?:\.\.(\d{3}))?", reference.strip())
             if not match:
@@ -494,14 +811,40 @@ def check(
                                  f"Missing: {sorted(targets - contract)}.")
 
     reference = read(REFERENCE)
+    check_table_rows(reference)
     scenarios = check_ux_coverage(reference, ux, issue_index)
     questions = check_open_questions(reference, scenarios | ux, issue_index, open_issues)
     help_groups = check_help_audit(reference, scenarios | ux, issue_index)
     dialogs = check_dialog_inventory(read(DIALOG_INVENTORY), scenarios)
     captures, gaps = check_capture_index(json.loads(read(CAPTURE_INDEX)))
-    if len(contract) < 156 or len(ux) < 48:
-        raise SystemExit(f"Inventories below the original scope: {len(contract)} requirements, "
-                         f"{len(ux)} UX scenarios.")
+    report = read("docs/evidence/requirement-replay.md")
+    check_table_rows(report)
+    probes = contract | ux | scenarios
+    checks = replay_checks(report, probes)
+    check_pty_probes(checks, [fn.__name__ for fn, _ in requirement_probes()])
+    measured = check_scenarios(report, matrix, reference, history=ROOT if verify_replay_links else None)
+    check_package_evidence(status, remaining, measured, history=ROOT if verify_replay_links else None,
+                           candidate_report=candidate_report)
+    if candidate_report is not None:
+        print(f"Matched the complete candidate verifier output at {measured}.")
+    index = read("docs/evidence/requirement-owners.md")
+    check_table_rows(index)
+    epic = None
+    required = None
+    if owner_sources:
+        epic, follow_ups = (path.read_text(encoding="utf-8") for path in owner_sources)
+        required = owner_assignments(epic, follow_ups)
+    check_epic_links(index, measured, epic=epic)
+    commits = check_owners(index, probes, issues, required, open_issues=open_issues)
+    if required:
+        print(f"Matched {len(required)} owner assignments from #1 and #664 and eight unnumbered obligations.")
+    if verify_replay_links:
+        historical = remaining_requirements(pinned(ROOT, measured, LEDGER), contract, summary=report)
+        check_remaining_evidence(report, historical)
+        check_owner_history(ROOT, measured, commits)
+        print(f"Verified the scenario links and {len(commits)} owner commits at {measured}.")
+    count = len(contract) - len(remaining)
+    print(f"Current ledger: {count}/{len(contract)} Implemented or Verified ({count / len(contract):.1%}).")
     print(f"Validated {len(contract)} requirement IDs, {len(ux)} UX IDs, "
           f"{len(scenarios)} reference scenario IDs, {questions} unresolved reference questions, "
           f"{help_groups} contextual Help audit groups, {dialogs} native dialog contexts, "
@@ -509,28 +852,36 @@ def check(
     for gap in gaps:
         print(f"Capture metadata gap: {gap}")
     if rust_list is not None:
-        count = check_rust_list(
-            read("docs/evidence/requirement-replay.md"), contract, rust_list.read_text(encoding="utf-8")
-        )
+        count = check_rust_list(report, probes, rust_list.read_text(encoding="utf-8"))
         print(f"Found {count} distinct Rust probes in the test list.")
     if replay_log is not None:
         revision, rust, pty = check_replay(
-            read("docs/evidence/requirement-replay.md"), contract, replay_log.read_text(encoding="utf-8")
+            report, probes, replay_log.read_text(encoding="utf-8"),
+            measured=measured if verify_replay_links else None,
         )
-        print(f"Matched {len(contract)} requirements to {rust} Rust and {pty} PTY "
-              f"checks at {revision}.")
+        print(f"Matched {len(contract)} requirements, {len(ux)} UX scenarios and {len(scenarios)} reference "
+              f"scenarios to {rust} Rust and {pty} PTY checks at {revision}.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--issue-index", type=Path, help="GitHub issue list JSON with a number field")
     parser.add_argument("--open-issue-index", type=Path, help="GitHub open issue list JSON with a number field")
+    parser.add_argument("--owner-sources", nargs=2, type=Path, metavar=("EPIC", "FOLLOW_UPS"),
+                        help="check the assignments against the Markdown bodies of #1 and #664")
     parser.add_argument("--replay-log", type=Path, help="combined workspace and PTY log for the requirement report")
     parser.add_argument("--rust-list", type=Path, help="Cargo test list for checking the report's Rust selectors")
+    parser.add_argument("--candidate-report", type=Path,
+                        help="compare fresh verify-release JSON with the recorded result")
+    parser.add_argument("--verify-replay-links", action="store_true",
+                        help="verify scenario lines, story commits and any supplied log at the measured revision")
     options = parser.parse_args()
     check(
         load_issue_index(options.issue_index) if options.issue_index is not None else None,
-        load_issue_index(options.open_issue_index) if options.open_issue_index is not None else None,
+        set(load_issue_index(options.open_issue_index)) if options.open_issue_index is not None else None,
         options.replay_log,
         options.rust_list,
+        options.verify_replay_links,
+        options.owner_sources,
+        options.candidate_report,
     )

@@ -1,12 +1,11 @@
 # Build and release specification
 
-**Status: build, artifact evidence, signed macOS candidates, and a workflow that assembles and verifies one complete candidate are implemented; no release is published.** A pinned
-Rust workspace, native editor, `xtask`, and matrix-derived CI are present.
-[build/targets.json](../build/targets.json) records each required target's
-configured strategy and remaining blockers. Actual verification belongs to the
-identified commit's CI results. Candidate archives are retained as Actions
-artifacts; this configuration does not publish releases or establish full-platform
-qualification.
+The [main candidate](evidence/main-candidate.md) at `0f484e99` passed
+verification for all ten targets and the universal macOS package. That
+report identifies the archives, runtime classes and execution limits.
+[build/targets.json](../build/targets.json) defines the build strategies.
+CI retains candidate archives as Actions artifacts. Release publication
+and verification of the downloaded assets are separate steps.
 
 ## 1. Objective and reference baseline
 
@@ -57,9 +56,9 @@ The state column records configured checks, not successful releases.
 | Linux, x86_64 | `x86_64-unknown-linux-gnu` | Native Ubuntu 22.04 runner | Native tests and Unix PTY configured |
 | Linux, ARM64 | `aarch64-unknown-linux-gnu` | Native Ubuntu 22.04 ARM runner | Native tests and Unix PTY configured |
 | Linux, RISC-V 64 | `riscv64gc-unknown-linux-gnu` | Cross-build on Ubuntu 24.04 | Linked archive and emulated minimum-runtime qualification configured |
-| FreeBSD, x86_64 | `x86_64-unknown-freebsd` | FreeBSD VM on a Linux runner | Linked archive and emulated minimum-runtime qualification configured |
+| FreeBSD, x86_64 | `x86_64-unknown-freebsd` | FreeBSD VM on a Linux runner | Linked archive and minimum runtime in a KVM virtual machine |
 | FreeBSD, ARM64 | `aarch64-unknown-freebsd` | Cross-build inside an x86_64 FreeBSD VM | Linked archive and emulated minimum-runtime qualification configured |
-| Browser/WebAssembly | `wasm32-unknown-unknown` | Web build and static-site ZIP archive | CI checks core compilation and qualifies the exact packaged editor in current Google Chrome and the declared Chrome 120 minimum. Full cross-target release assembly remains open. |
+| Browser/WebAssembly | `wasm32-unknown-unknown` | Web build and static-site ZIP archive | CI checks core compilation and qualifies the exact packaged editor in current Google Chrome and the declared Chrome 120 minimum. |
 
 The GNU Linux triples describe the native reference runners; their native packaging
 commands do not explicitly pass `--target`. hiewbie must record target triples
@@ -153,10 +152,12 @@ both executables. Runtime verification extracts them together and requires the
 editor to report the restricted portable backend as `limited`. The GNU/Linux
 and FreeBSD minimum-runtime guests also start the helper through the editor's
 typed protocol and require a stable rejection of an unqualified generated
-module. That startup check is not a public-module replay: their per-module rows
-remain untested under #609. The Windows ARM64 job replays the unchanged
-XorBlock and PeEntryPointHere modules from the packaged archive (ADR 0012). The
-browser remains owned by #517.
+module. These guests have no per-module results for the public corpus
+from #609. The Windows ARM64 job replays XorBlock and PeEntryPointHere
+through the packaged editor and native helper (ADR 0012). The
+[browser candidate](#9-webassembly-deliverable) uses a separate worker.
+The host supplies the original modules for each test. The archives
+exclude the original files. See #517 for the wider frontend work.
 
 `cargo xtask verify-release` checks one assembled release candidate against
 the manifest; [section 10](#10-delivery-phases-and-release-gates) describes it.
@@ -213,8 +214,10 @@ hardware exists:
 - RISC-V and FreeBSD ARM64 run only under QEMU emulation.
 - The Linux ARM64 5.15 kernel floor runs only under QEMU emulation. On
   hardware, the archive runs only on the hosted VM with kernel 6.8.
-- macOS has no bare-metal evidence. Both architectures run in GitHub's hosted
-  virtual machines; there is no self-hosted Mac runner.
+- The macOS 15 minimum and Intel runs use GitHub's hosted VMs. The
+  ARM64 editor and the ARM64 slice of the universal archive also passed
+  [on a physical Mac with macOS 27.2.1](evidence/main-candidate.md#additional-tests-of-downloaded-packages)
+  on 2026-12-20. There is no self-hosted Mac runner.
 
 Native desktop coverage must include startup, version/help, terminal setup and cleanup,
 opening a fixture, navigation, editing a copy, saving and reopening the saved result.
@@ -379,8 +382,8 @@ save and reopen. A read-only memory disk verifies write denial as an ordinary
 guest user. The remaining file persistence and PTY tests run as that user.
 The workflow retains the exact
 tarball, locked notices, SHA-256, and build, ELF, and runtime reports. The
-coverage is emulated x64 and ARM64 on UFS. Hardware, other filesystems, and physical
-terminal combinations remain outside this evidence.
+checks cover UFS in an x64 virtual machine and an emulated ARM64 guest.
+Bare metal, other filesystems and physical terminals remain outside this evidence.
 The [FreeBSD restart workflow](../.github/workflows/freebsd-restart-durability.yml)
 uses the same builder image and the pinned x64 inputs, through
 [`build/freebsd/inputs.sh`](../build/freebsd/inputs.sh), to cut power to the
@@ -426,15 +429,15 @@ Clang/lld wrapper and ARM64 sysroot.
 ### Selected release intent
 
 Schema **2** of [build/targets.json](../build/targets.json) selects the following
-baselines. Selection is a requirement for future release builds, not a successful
-execution claim. Every checked-in target and supplemental artifact remains
-`evidence_status: pending`. Platform implementation stories and #98 own the
-remaining exact-artifact/minimum-runtime proof.
+baselines. Every checked-in target and supplemental artifact keeps
+`evidence_status: pending`. Actual runtime evidence belongs to a particular
+commit and package digest. [#98](https://github.com/stokaro/hiewbie/issues/98)
+requires this evidence for each release revision.
 
 | Targets | Selected runtime intent | Selected build inputs / remaining qualification |
 | --- | --- | --- |
 | Both macOS architectures | macOS **15** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=15.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
-| Windows x64 MSVC | Windows **10 1809 / build 17763**; Server 2019 is the corresponding server API generation | MSVC tools from Visual Studio 2022 or newer and Windows SDK; record the exact toolset in build evidence. Both Windows targets link the C runtime statically (`.cargo/config.toml`), so the ZIP needs no Visual C++ redistributable; inspection rejects `vcruntime`, `msvcp` and related DLL imports. Qualify the inspected artifact with the 44-scenario `Windows1809Minimum` raw-ConPTY profile; current Windows runners separately exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
+| Windows x64 MSVC | Windows **10 1809 / build 17763**, the API generation of Server 2019 | Record the Visual Studio 2022 or newer MSVC tools and Windows SDK used. Both Windows targets link the C runtime statically (`.cargo/config.toml`). Inspection rejects `vcruntime`, `msvcp` and related DLL imports. Run the 49 common scenarios in the `Windows1809Minimum` raw ConPTY profile and the 21 shared P0 launches on the [final ZIP](#10-delivery-phases-and-release-gates). Current Windows runners also exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
 | Windows ARM64 MSVC | Windows **11 25H2 / build 26200**; runtime evidence records its reported NT kernel version as **10.0** | Native ARM64 MSVC toolchain, matching SDK, full ConPTY replay, Windows Terminal smoke, imports, and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot. The [Jammy guest replay](evidence/linux-gnu-minimum.md) records package qualification for both architectures at one source revision. The release candidate boots the x64 guest under KVM and the ARM64 guest under TCG, and replays the ARM64 archive on an `ubuntu-22.04-arm` runner. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
@@ -442,7 +445,7 @@ remaining exact-artifact/minimum-runtime proof.
 | Browser/WASM | **Google Chrome 120.0.6099.109 on Linux x64**; Rust 1.100.1 default Wasm feature set plus DOM keyboard and local File/Blob import/download | The same clean-checkout release-candidate ZIP is exercised in current Chrome and pinned Chrome for Testing 120. Other browser families and host environments are not release-qualified. Full release aggregation remains #98. |
 
 hiewbie supports only hosts that their vendor still supports. The dates below come
-from the vendors' pages on **2026-12-11**. Check them again before a release claims
+from the vendors' pages on **2026-12-20**. Check them again before a release claims
 support, and move a floor that has run out.
 
 | Floor | Supported by its vendor | Until |
@@ -1205,7 +1208,15 @@ stopped when checkout got HTTP 503 from GitHub). It was dispatched on the
 there for the same commit. #925 was then squash-merged, so main holds the same changes
 under another commit. Earlier runs stopped at the RISC-V layout (48948985181), the
 reservation cleanup on build 17763 (50345424604) and the universal helper digest
-(50357389024). A candidate of a main commit is still required before a release.
+(50357389024).
+
+The [main run at `fff50707`](https://github.com/stokaro/hiewbie/actions/runs/50644035550)
+passed before terminal applications became a required producer.
+At [`0f484e99`](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef), the
+[candidate workflow](https://github.com/stokaro/hiewbie/actions/runs/50674727236) used eight
+required producers. The [archive report](evidence/main-candidate.md)
+records both the assembly checks and independent verification of the
+downloaded candidate. Every new release revision requires its own runs.
 
 ## 11. Reuse and source references
 
