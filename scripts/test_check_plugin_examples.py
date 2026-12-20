@@ -38,8 +38,31 @@ class PluginExampleInventoryTests(unittest.TestCase):
     def test_checked_in_inventory_has_unique_sorted_ids(self):
         inventory = json.loads((checker.ROOT / checker.INVENTORY).read_text(encoding="utf-8"))
         ids = [entry["id"] for entry in inventory["plugins"]]
-        self.assertEqual(len(ids), 25)
-        self.assertEqual(ids, sorted(set(ids)))
+        self.assertGreaterEqual(len(ids), 29)
+        self.assertEqual(ids, sorted(checker.scenarios()))
+        directory = (checker.ROOT / checker.INVENTORY).parent
+        self.assertEqual(sorted(directory.glob("*/*.hxe")),
+                         [directory / name / f"{name}.hxe" for name in ids])
+
+    def test_an_extra_file_cannot_hide_behind_the_canonical_module(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            inventory = root / checker.INVENTORY
+            plugin = inventory.parent / "sample"
+            plugin.mkdir(parents=True)
+            inventory.write_text(json.dumps({
+                "schema": 1, "issue": 503, "plugins": [{"id": "sample"}],
+            }), encoding="utf-8")
+            # The extra file sorts first and used to disappear in the directory map.
+            for name in ("extra.hxe", "sample.hxe"):
+                (plugin / name).write_bytes(pack_fixture(
+                    "hiewbie-extension 4\nkind=plugin\nid=sample\nname=Sample\nversion=1.0.0\n"
+                ))
+            for canonical in (True, False):
+                if not canonical:
+                    (plugin / "sample.hxe").unlink()
+                errors = checker.validate(root, {"sample": sample_scenario})
+                self.assertIn("sample: unexpected extra.hxe, expected sample.hxe", errors)
 
     def test_a_caption_names_the_commit_host_and_count_of_its_recording(self):
         commit = "3729872df2a6e69b7ef5d0dc3b04fc222b03447e"
@@ -73,9 +96,8 @@ class PluginExampleInventoryTests(unittest.TestCase):
             ["index: zip-entries recording has no metadata"],
         )
 
-    def test_checked_in_index_matches_the_recordings(self):
-        errors = checker.validate(checker.ROOT, checker.scenarios())
-        self.assertEqual([error for error in errors if error.startswith("index:")], [])
+    def test_checked_in_inventory_matches_the_modules_and_recordings(self):
+        self.assertEqual(checker.validate(checker.ROOT, checker.scenarios()), [])
 
 
 if __name__ == "__main__":

@@ -19,6 +19,13 @@ screen checks, recording hash, and GIF timing. This is native Linux PTY evidence
 it does not qualify physical keyboards, terminal applications, macOS, Windows,
 or the complete release matrix.
 
+Run `python3 -m unittest discover -s scripts -p 'test_check_plugin_examples.py'`
+on Unix to check the inventory and the validator together. The Linux x64
+CI job runs these tests offline. Every example ID must have exactly one
+`examples/plugins/ID/ID.hxe` file and one registered scenario. A second HXE
+in the same directory fails the check even if its contents are identical.
+The check reads existing assets without recording or rendering new ones.
+
 The current published set's exact source commit, binary digest and host are
 recorded in each `native-demo.json`. Regenerate all recordings after changing
 an artifact or the producer scripts; do not relabel an old capture. Whole-HXE
