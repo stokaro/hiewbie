@@ -5,10 +5,14 @@ param(
     [Parameter(Mandatory = $true)][string] $Inspection,
     [Parameter(Mandatory = $true)][string] $Report,
     [Parameter(Mandatory = $true)][string] $Commit,
-    [string] $HostInspectionDirectory = (Join-Path $PSScriptRoot '..\host-inspection')
+    [string] $HostInspectionDirectory
 )
 $ErrorActionPreference = 'Stop'
 
+# With Windows PowerShell -File, PSScriptRoot can be empty during parameter binding.
+if (!$PSBoundParameters.ContainsKey('HostInspectionDirectory')) {
+    $HostInspectionDirectory = Join-Path $PSScriptRoot '..\host-inspection'
+}
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
 $HostInspectionDirectory = (Resolve-Path -LiteralPath $HostInspectionDirectory).Path
 $Inspection = (Resolve-Path -LiteralPath $Inspection).Path
