@@ -367,6 +367,11 @@ Trace and start-line commands and rejects a stale ticket or an active preview.
 
 #### Prompts and contextual Help
 
+The [browser prompt replay](evidence/browser-core-parity-acceptance.md#help-in-an-active-dialog)
+checks the active shortcuts in Goto, Calculator and Search. F1 uses the
+modal controls, including case, alignment and the last valid hit. Escape
+restores the draft and the appropriate set of keys.
+
 The name, Insert and print prompts and the Truncate and Delete block questions now
 follow HIEW (FK-13, FK-14, FK-26 to FK-28).
 [`fk_prompt_tests.rs`](../crates/hiewbie/src/terminal/fk_prompt_tests.rs) checks their

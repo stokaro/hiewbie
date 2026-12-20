@@ -1774,7 +1774,13 @@ offsets for UTF-16, starting with the active Text alignment. The label shows
 the other alignment for UTF-16 and is muted for non-UTF-16 or Hex queries.
 The browser Search form offers F3 for supported character profiles and
 F6 for UTF-16LE and UTF-16BE. It labels the selected alignment with the
-Odd UTF-16 offsets checkbox. In either editor, switching to a different
+Odd UTF-16 offsets checkbox. Press F1 in that form to inspect F2 Direct,
+F3 Case, F4 Area, F5 GoLast and F6 Odd or Even. Help explains when a
+field is unavailable. Esc returns to the query. The bar under the
+dialog displays the shortcuts, and the controls inside the dialog
+provide their mouse and Tab alternatives.
+
+In either editor, switching to a different
 character encoding keeps the old query available for repeat without
 reinterpreting the input as a new pattern.
 

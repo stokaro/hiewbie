@@ -1393,6 +1393,7 @@ function clearDialogDismissConfirmation(restoreFocus = true) {
     dialogDismissConfirmation = undefined;
     confirmation.element.remove();
     dialogForm.inert = false;
+    updateKeys(false);
     if (restoreFocus && confirmation.active?.isConnected) {
         confirmation.active.focus({ preventScroll: true });
         if (typeof confirmation.selectionStart === "number") {
@@ -1466,6 +1467,7 @@ function dismissDialogFromBackdrop() {
     dialogForm.inert = true;
     popup.append(confirmation);
     keep.focus();
+    updateKeys(false);
 }
 
 dialogBackdrop.addEventListener("pointerdown", (event) => {
@@ -1532,7 +1534,7 @@ function openPanel(title, controls, mode = false) {
     download.inert = true;
     const active = dialogForm.querySelector('[aria-selected="true"], input:not([type="checkbox"]):not([hidden]), select, button:not(:disabled)');
     (dialogForm.querySelector('[aria-selected="true"]') ?? active)?.focus();
-    updateWorkbench();
+    updateKeys();
 }
 
 function closePanel(options = {}) {
@@ -1572,6 +1574,7 @@ function closePanel(options = {}) {
         const content = dialogForm.querySelector(".dialog-content");
         if (content) content.scrollTop = previous.scrollTop;
         renderTextPatch(frame?.text_patch);
+        updateKeys(false);
         return;
     }
     closeAssemblyReview();
@@ -1596,7 +1599,7 @@ function closePanel(options = {}) {
     download.inert = false;
     if (frame?.annotations && !exporting && !options.keepAnnotations) send("annotation_hide");
     terminal.focus();
-    updateWorkbench();
+    updateKeys();
 }
 
 function closePanelStack(options) {
@@ -2088,6 +2091,10 @@ function search() {
         const character = !hex.field.checked && !instructions.field.checked;
         insensitive.field.disabled = !character || profile.search_case === "exact";
         odd.field.disabled = !character || !profile.search_alignment;
+        insensitive.field.title = !character ? "Choose a character query."
+            : insensitive.field.disabled ? "This encoding requires exact case." : "";
+        odd.field.title = odd.field.disabled ? "Choose a UTF-16 character query." : "";
+        if (dialogState?.search) updateKeys(false);
     };
     hex.field.addEventListener("change", updateTextOptions);
     instructions.field.addEventListener("change", updateTextOptions);
@@ -2141,12 +2148,17 @@ function search() {
         send("named", { id: "navigate.last-search-hit" });
     });
     last.disabled = !frame.can_go_last;
+    if (last.disabled) last.title = "Find a match in the current document first.";
     dialogState.search = {
         F2: backward.field, F3: insensitive.field, F4: block.field, F5: last,
         F6: odd.field, Escape: dialogState.dismiss,
     };
     backward.field.addEventListener("change", renderPosition);
     block.field.addEventListener("change", renderPosition);
+    for (const { field } of [backward, block, insensitive, odd]) {
+        field.addEventListener("change", () => updateKeys(false));
+    }
+    updateKeys(false);
     renderPosition();
     dialogForm.querySelector(".dialog-actions").append(last, button("Repeat previous search", () => {
         closePanel();
@@ -4114,6 +4126,7 @@ async function showCrypt(kind) {
     renderCrypt(initial.changed_draft ? initial : { ...initial, changed_draft: next.crypt.changed_draft });
     if (next.request_failed) showError(next.status);
     if (initial.state === "draft") source.focus();
+    updateKeys(false);
 }
 
 function offerCryptDownload(blob, name) {
@@ -4371,6 +4384,7 @@ function renderHem(data) {
                     dualHex = !dualHex;
                     toggle.textContent = dualHex ? "F2 ASCII" : "F2 Hex";
                     input.focus();
+                    updateKeys(false);
                 });
                 toggle.dataset.hemDualToggle = "";
                 controls.push(toggle);
@@ -6151,10 +6165,8 @@ function showHelp() {
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
-        "In Search, F2 changes direction, F3 toggles case where supported and F4 switches between File and Block.",
-        "F5 GoLast restores the last valid pattern hit. F6 toggles even and odd offsets for UTF-16.",
         "In Search, F2 switches direction and F4 switches between File and Block. Esc keeps both settings for repeat.",
-        "F3 switches character case comparison where supported. F6 switches UTF-16 searches between even and odd byte offsets.",
+        "F3 toggles case where supported. F5 GoLast restores the last valid pattern hit. F6 switches between even and odd UTF-16 offsets.",
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
         "Ctrl+F7 Other in view mode finds a different byte in the current direction. Navigate > Find different byte also opens this action.",
         "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
@@ -6179,16 +6191,22 @@ function showHelp() {
     const list = document.createElement("div");
     const context = document.createElement("div");
     context.className = "context-help";
-    const state = frame?.editing ? `${frame.mode} edit` : frame?.searching ? "active search" : frame?.mode ?? "no document";
+    const state = !popup.hidden ? dialogTitle.textContent
+        : frame?.editing ? `${frame.mode} edit` : frame?.searching ? "active search" : frame?.mode ?? "no document";
     const heading = document.createElement("strong");
     heading.textContent = `Current context: ${state}`;
     context.append(heading);
     const prefix = { normal: "", shift: "Shift+", ctrl: "Ctrl+", alt: "Alt+", meta: "Cmd+", mixed: "Modified+" }[physicalKeyLayer];
-    for (const [index, [label, action]] of functionSlots(physicalKeyLayer).entries()) {
+    for (const [index, [label, action, detail]] of keySlots().entries()) {
         if (!label) continue;
         const line = document.createElement("div");
-        line.textContent = `${prefix}F${index + 1} ${label} — ${action ? "available" : "unavailable in this context"}`;
+        line.textContent = `${prefix}F${index + 1} ${label} — ${detail || (action ? "available" : "unavailable in this context")}`;
         context.append(line);
+    }
+    if (!popup.hidden) {
+        const back = document.createElement("div");
+        back.textContent = `Esc returns to ${state}.`;
+        context.append(back);
     }
     for (const description of descriptions) {
         const line = document.createElement("div");
@@ -6366,20 +6384,84 @@ function functionSlots(layer = "normal") {
     return slots;
 }
 
+dialogForm.addEventListener("focusin", () => {
+    if (cryptPanel && dialogForm.contains(cryptPanel.source)) updateKeys(false);
+});
+
 function keySlots(layer = physicalKeyLayer) {
-    return functionSlots(layer);
+    if (popup.hidden) return functionSlots(layer);
+    // The modal owns the keyboard. Its background bar is inert, but still
+    // visible. Help and the bar must describe the same controls as keydown.
+    const slots = Array.from({ length: 12 }, () => ["", false]);
+    if (dialogDismissConfirmation || dialogTitle.textContent === "Help"
+        || (openAlertPanel && dialogForm.contains(openAlertPanel.message))) return slots;
+    const bind = (number, label, control, value) => {
+        slots[number - 1] = [label, !control.disabled, control.disabled ? control.title : value];
+    };
+    if (extensionResultsPanel && !panelStack.length) {
+        for (const control of dialogForm.querySelectorAll("[data-extension-key]")) {
+            const key = control.dataset.extensionKey;
+            const fn = key.match(/F([1-9]|1[0-2])$/);
+            if (fn && extensionAction(layer, fn[0]) === control) {
+                const number = Number(fn[1]);
+                bind(number, control.textContent.slice(key.length + 1), control);
+            }
+        }
+    }
+    if (layer !== "normal") return slots;
+    if (!slots[0][0]) slots[0] = ["Help", true];
+    const prompt = dialogState?.search;
+    if (prompt) {
+        bind(2, "Direct", prompt.F2, prompt.F2.checked ? "Backward" : "Forward");
+        bind(3, "Case", prompt.F3, prompt.F3.checked ? prompt.F3.parentElement.textContent : "Exact case");
+        bind(4, "Area", prompt.F4, prompt.F4.checked ? "Block" : "File");
+        bind(5, "GoLast", prompt.F5);
+        bind(6, prompt.F6.checked ? "Even" : "Odd", prompt.F6);
+    } else if (popup.classList.contains("mode")) {
+        // F1 opens Help before the mode chooser handles the remaining keys.
+        for (const [index, control] of modes.entries()) {
+            if (index && index < 3) bind(index + 1, control.textContent, control);
+        }
+    } else if (integerPanel && dialogForm.contains(integerPanel.apply)) {
+        bind(9, "Apply", integerPanel.apply);
+    } else if (stringsPanel && !panelStack.length) {
+        bind(5, "Goto", stringsPanel.gotoAddress);
+    } else if (cryptPanel && dialogForm.contains(cryptPanel.source)) {
+        if (cryptPanel.state === "draft") {
+            bind(2, "Width", cryptPanel.width);
+            bind(3, "Direct", cryptPanel.direction);
+            bind(4, "Clear", cryptPanel.clear);
+            bind(5, "Reset", cryptPanel.reset);
+            bind(7, cryptPanel.run.textContent, cryptPanel.run);
+            bind(9, "Store", cryptPanel.store);
+            bind(10, "Load", cryptPanel.load);
+            if (!textControl(document.activeElement)) bind(11, "Trace", cryptPanel.trace);
+        } else if (cryptPanel.state === "ready") {
+            bind(9, "Export", cryptPanel.exportPreview);
+        }
+    } else if (extensionResultsPanel && !panelStack.length) {
+        const output = dialogForm.querySelector(".extension-output");
+        if (output && !slots[1][0]) bind(2, "Save", output);
+        if (!slots[7][0] && !extensionResultsPanel.reviewing
+            && extensionOpensFormat(frame?.extension_results?.name)) slots[7] = ["Header", true];
+    }
+    const toggle = dialogForm.querySelector("[data-hem-dual-toggle]");
+    if (toggle) bind(2, toggle.textContent.slice(3), toggle);
+    return slots;
 }
 
 function updateKeys(syncWorkbench = true) {
     extensionMenu.disabled = !frame || frame.editing || operationBusy();
     const prefix = { normal: "", shift: "Shift+", ctrl: "Ctrl+", alt: "Alt+", meta: "Cmd+", mixed: "Modified+" }[physicalKeyLayer];
     keys.dataset.layer = physicalKeyLayer;
-    keySlots().forEach(([label, action], index) => {
+    keySlots().forEach(([label, action, detail], index) => {
         const node = keys.children[index];
         node.lastChild.textContent = label;
         node.disabled = !action;
-        node.setAttribute("aria-label", `${prefix}F${index + 1} ${label}`);
-        node.title = `${prefix}F${index + 1} ${label}${action ? "" : " — Unavailable in the current context."}`;
+        const caption = `${prefix}F${index + 1} ${label}`;
+        node.setAttribute("aria-label", caption);
+        const explanation = detail || (action ? "" : "Unavailable in the current context.");
+        node.title = explanation ? caption + " — " + explanation : caption;
     });
     if (!frame && ready && !activeSession?.file && status.textContent.includes("Choose a local binary")) {
         status.textContent = emptyStatus();
@@ -6389,6 +6471,7 @@ function updateKeys(syncWorkbench = true) {
 
 for (let index = 0; index < 12; index++) {
     const node = button("", (event) => {
+        if (!popup.hidden) return;
         const deliveredLayer = keyLayer(event);
         const layer = deliveredLayer === "normal" ? physicalKeyLayer : deliveredLayer;
         const action = functionSlots(layer)[index][1];
