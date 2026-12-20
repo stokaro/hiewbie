@@ -142,25 +142,60 @@ impl<S: ByteSource> Editor<S> {
         self.transform_registers
     }
 
-    /// The zero-based line of `source` where its next run starts: the loop
-    /// target that the last applied run of the same program reached, or the
-    /// first instruction. Line 0 when `source` is not a valid program.
+    /// The zero-based instruction where the next run or Trace starts. As in
+    /// HIEW 8.63 it is a position in the program: editing the program keeps
+    /// it, and it can be past the last instruction after a deletion.
     #[must_use]
-    pub fn transform_start_line(&self, source: &str) -> usize {
-        let Ok(program) = TransformProgram::parse(source) else {
-            return 0;
-        };
-        let index = match &self.transform_resume {
-            Some((resumed, line)) if *resumed == program => *line,
-            _ => 0,
-        };
-        crate::transform::instruction_line(source, index).unwrap_or(0)
+    pub const fn transform_start(&self) -> usize {
+        self.transform_start
     }
 
-    /// Clear the registers retained from successful Crypt applications.
+    /// The zero-based line of `source` that shows the start arrow. Blank and
+    /// comment lines hold no instruction, so the arrow skips them.
+    #[must_use]
+    pub fn transform_start_line(&self, source: &str) -> usize {
+        crate::transform::start_line(source, self.transform_start)
+    }
+
+    /// Move the start to the next instruction of `source`, as Plus does in
+    /// HIEW 8.63. It stays on the last instruction and past the end.
+    pub fn next_transform_start(&mut self, source: &str) {
+        if self.transform_start + 1 < crate::transform::instruction_count(source) {
+            self.transform_start += 1;
+            self.cancel_transform();
+        }
+    }
+
+    /// Move the start to the previous instruction of `source`, as Minus does
+    /// in HIEW 8.63. It stays on the first instruction.
+    pub fn previous_transform_start(&mut self, source: &str) {
+        let last = crate::transform::instruction_count(source).saturating_sub(1);
+        let previous = self.transform_start.min(last + 1).saturating_sub(1);
+        if previous != self.transform_start {
+            self.transform_start = previous;
+            self.cancel_transform();
+        }
+    }
+
+    /// Run the instruction at the start on the retained registers, as F11
+    /// Trace does in HIEW 8.63. No input unit is read and no byte is written,
+    /// so the document and the cursor stay as they are. The start moves to
+    /// the next instruction or the LOOP target; past the program nothing
+    /// runs. A failing instruction leaves the registers and the start.
+    pub fn trace_transform(&mut self, program: &TransformProgram) -> Result<(), Error> {
+        let mut registers = self.transform_registers;
+        if let Some(next) = program.trace(self.transform_start, &mut registers)? {
+            self.cancel_transform();
+            self.transform_registers = registers;
+            self.transform_start = next;
+        }
+        Ok(())
+    }
+
+    /// Clear the registers and return the start to the first instruction.
     pub fn reset_transform(&mut self) {
         self.clear_transform_registers();
-        self.transform_resume = None;
+        self.transform_start = 0;
     }
 
     pub fn clear_transform_registers(&mut self) {
@@ -184,7 +219,7 @@ impl<S: ByteSource> Editor<S> {
                 offset += chunk.len() as u64;
             }
             let mut execution = TransformExecution::new(program, width, job.direction, input)?;
-            execution.resume(self.transform_registers, self.transform_resume.as_ref());
+            execution.resume(self.transform_registers, self.transform_start);
             job.state = TransformState::Running(Box::new(execution));
         }
         let TransformState::Running(execution) = &mut job.state else {
@@ -224,12 +259,12 @@ impl<S: ByteSource> Editor<S> {
                     "Complete the Crypt preview before applying",
                 ));
             };
-            let (registers, resume) = execution.completed_state();
+            let (registers, start) = execution.completed_state();
             let output = output.to_vec();
             let revision = self.document.generation();
             self.document.overwrite(range.offset, &output)?;
             self.transform_registers = registers;
-            self.transform_resume = Some(resume);
+            self.transform_start = start;
             if action == TransformAction::Value {
                 let next = match direction {
                     TransformDirection::Forward => range.offset.get() + range.len,

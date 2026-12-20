@@ -14,16 +14,36 @@ See the [H14 reference inventory and Windows observations](reference/hiew-8.63.m
   cursor. **Ctrl+F7 CrySet** opens the same window without a run.
 - All three commands open the HIEW window: 60 columns wide and as tall as the
   screen allows, titled with the unit and direction such as `[ Byte/Forward ]`.
-  The left column numbers the program lines, followed by an empty line for the
-  next instruction. An arrow marks the line where the next run starts. The
-  right column shows RAX to R15 as the last applied run left them.
+  The left column numbers the instructions as `LOOP` targets count them, and
+  the empty line at the end takes the next number. Comment and blank lines
+  have no number ([CRY-01](ux-deviations.md#cry-01)); without them the column
+  shows HIEW's line numbers. An arrow in its own column marks the instruction
+  where the next run starts. The right column shows RAX to R15 as the last
+  applied run left them.
 - Select a line with the arrow keys, **Home**, **End**, **PgUp** and **PgDn**.
   Typing a character or pressing **Enter** opens a one-line instruction field
-  over the list. Enter in the field stores the line and moves to the next one,
-  and Esc closes the field. **Insert** adds a line after the selected one and
-  **Delete** removes it. Plus and Minus do nothing yet; HIEW moves the start
-  line with them and traces one instruction with F11
-  ([#937](https://github.com/stokaro/hiewbie/issues/937)).
+  over the list. Enter in the field checks the line as HIEW does: a line that
+  is neither an instruction nor a comment or blank line raises the red
+  `Illegal instruction` alert, the next key only closes it, and the field keeps
+  the text. A valid line is stored and the field moves to the next line; Esc
+  closes the field. **Insert** adds an empty line after the selected one at
+  once and opens the field on it. There Enter stores the line and closes the
+  field, and Esc leaves the blank line. **Delete** removes the selected line.
+- After a key with Shift, Ctrl or Alt, such as a typed `+`, Ctrl+F7 or
+  Alt+F3, the bar keeps that layer, which is blank in this window, until the
+  next key, as in HIEW.
+- **Plus** and **Minus**, on the keypad or typed, move the arrow to the next or
+  previous instruction and stop at the first and the last. They leave the
+  selected line, and in the field they are characters.
+- **F11 Trace** runs the instruction at the arrow on the registers and moves
+  the arrow to the next instruction, or to the target of a LOOP; after a last
+  instruction that is not a LOOP it stays there. Trace neither reads the unit
+  at the cursor nor writes it, so the file, the cursor and the pending edits
+  stay as they were. It works at 80 columns too, where the bar has no F11 label; at
+  100 columns `11Trace` is unavailable until the program has an instruction.
+  A failing instruction, such as `DIV BL` with BL zero, opens the red
+  `Division by 0` alert. The next key only closes it; the arrow and the
+  registers stay.
 - Program paste in the list accepts up to 16 KiB of UTF-8, normalizes CRLF to
   LF, allows tabs, and inserts the lines before the selected one. The field
   accepts one line. Paste preserves the program on rejection.
@@ -86,9 +106,16 @@ underlying register, including the upper half after a 32-bit write.
 Each little-endian input unit is loaded into AL, AX, EAX, or RAX. Its output
 comes from the same alias. Backward traversal starts at the last complete unit
 and writes each output at its original offset. Register state carries between
-units and successful Apply operations in the current document. A repeat of the
-same program resumes at the loop target. A different program starts at line 1.
-Preview, cancel, and errors do not advance the committed interpreter state.
+units, Trace and successful Apply operations in the current document. A run
+starts at the arrow and leaves it at the loop target. As in HIEW, the arrow is
+a position in the program: editing lines, F2, F3, F5 and closing the window
+keep it, and F4 Clear and F10 Load return it to line 1. Blank lines and
+comments hold no instruction, so the arrow passes them and `LOOP n` counts
+instructions. After the line under the arrow is deleted, the arrow stays on
+the empty line past the program. There Trace and Plus do nothing, Minus returns
+to the last instruction, and a run loads the unit, stores it unchanged and
+starts the next run at line 1. Preview, cancel, and errors do not advance the
+committed interpreter state.
 Edit-mode Crypt moves to the next unit in the chosen direction after Apply.
 
 For example, the following Byte program turns input `00 55 AA 15` into
