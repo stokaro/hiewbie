@@ -16,7 +16,8 @@ import tempfile
 import threading
 import time
 
-from pty_smoke import DOWN, ESC, F1, F3, F7, F9, F10, HEIGHT, SHIFT_F7, WIDTH, PtySession
+import terminal_p0
+from pty_smoke import DOWN, ESC, F1, F3, F5, F7, F9, F10, HEIGHT, SHIFT_F7, WIDTH, PtySession
 from terminal_screen import TerminalScreen
 
 
@@ -136,6 +137,67 @@ def check_pending_resize(session: PtySession, pane: Path | None, fixture: Path) 
     session.send(b"5", "Complete the preserved low digit")
 
 
+def wrap(root, command, transport, prefix):
+    pane = None
+    if transport in ("tmux", "ssh-to-tmux"):
+        pane = root / "tmux.sock"
+        config = root / "tmux.conf"
+        config.write_text("set -g status off\n")
+        command = ["tmux", "-S", str(pane), "-f", str(config), "new-session", shlex.join(command)]
+    if transport in ("ssh", "ssh-to-tmux"):
+        command = [*prefix, shlex.join(command)]
+    outer = root / "run.sh"
+    outer.write_text(f"#!/bin/sh\nexec {shlex.join(command)}\n")
+    outer.chmod(0o700)
+    return outer, pane
+
+
+def close_pane(pane):
+    if pane is not None and pane.exists():
+        subprocess.run(["tmux", "-S", str(pane), "kill-server"], check=False, timeout=3,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class TransportWindow:
+    """Deliver legacy VT input to the outer PTY and read the actual inner pane."""
+
+    KEYS = {"f1": F1, "f3": F3, "f5": F5, "f7": F7, "shift+f7": SHIFT_F7,
+            "f9": F9, "f10": F10, "escape": ESC, "enter": b"\r"}
+
+    def __init__(self, root, command, transport, prefix):
+        wrapper, self.pane = wrap(root, command, transport, prefix)
+        self.session = PtySession(wrapper, root / "run.sh", transport, start_in_picker=True,
+                                  wait_for_startup=False, session_seconds=150)
+        self.session.__enter__()
+        self.surface = TerminalScreen(WIDTH, HEIGHT)
+        self.position = 0
+
+    def key(self, *keys):
+        data = b"".join(self.KEYS[k] if k in self.KEYS else k.encode("ascii") for k in keys)
+        self.session.send(data, "P0 input", wait_for_quiet=False, action_seconds=10)
+
+    def screen(self):
+        self.session.read_available(0.03)
+        if self.session.poll_editor() is not None:
+            raise RuntimeError("Transport closed before the P0 checks completed")
+        if self.pane is not None:
+            if not self.pane.exists():
+                return ""
+            return "\n".join(visible_lines(self.session, self.pane))
+        self.surface.feed(self.session.output[self.position:])
+        self.position = len(self.session.output)
+        return "\n".join(self.surface.lines())
+
+    def finish(self):
+        self.session.finish(check_shell=True)
+
+    def close(self):
+        try:
+            self.session.close()
+        finally:
+            close_pane(self.pane)
+
+
 def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, extended: bool = False) -> dict:
     root.mkdir()
     fixture = root / ("пример-例e\u0301.bin" if extended else "пример.bin")
@@ -162,18 +224,7 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, ext
         "[ \"$request\" = finish ]\n"
     )
     inner.chmod(0o700)
-    pane = None
-    command = [str(inner)]
-    if transport in ("tmux", "ssh-to-tmux"):
-        pane = root / "tmux.sock"
-        config = root / "tmux.conf"
-        config.write_text("set -g status off\n")
-        command = ["tmux", "-S", str(pane), "-f", str(config), "new-session", str(inner)]
-    if transport in ("ssh", "ssh-to-tmux"):
-        command = [*prefix, shlex.join(command)]
-    outer = root / "run.sh"
-    outer.write_text(f"#!/bin/sh\nexec {shlex.join(command)}\n")
-    outer.chmod(0o700)
+    outer, pane = wrap(root, [str(inner)], transport, prefix)
     try:
         with PtySession(outer, fixture, transport, start_in_picker=True,
                         wait_for_startup=False, session_seconds=45.0) as session:
@@ -197,7 +248,8 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, ext
             # Hex leaves Shift+F1 blank, as HIEW 8.63 does, so the first
             # row is DelBlk.
             session.send(DOWN + b"\r", "Open Insert without a Shift+F3 key")
-            if not any("╔ Insert " in line for line in visible_lines(session, pane)):
+            if not any("Insert 1" in line and "byte(s)" in line
+                       for line in wait_for_visible(session, pane, "byte(s)")):
                 session.fail("The Help fallback did not run Shift+F3")
             session.send(ESC, "Close Insert without changing the source")
             session.send(F7, "Open byte search")
@@ -242,13 +294,13 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, ext
         for stage in ("after-editor", "after-report"):
             if (root / "before").read_bytes() != (root / stage).read_bytes():
                 raise RuntimeError(f"{transport} did not restore the inner PTY {stage}")
-        return {"transport": transport, "protocol": "legacy VT",
+        shared = terminal_p0.replay(editor, lambda path, args: TransportWindow(path, args, transport, prefix),
+                                    parent=root.parent)
+        return {"transport": transport, "protocol": "legacy VT", "shared_p0": shared,
                 "ssh": transport != "tmux", "tmux": pane is not None,
                 "saved_byte_offset": 8, "saved_byte_hex": "A5"}
     finally:
-        if pane is not None and pane.exists():
-            subprocess.run(["tmux", "-S", str(pane), "kill-server"], check=False, timeout=3,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        close_pane(pane)
 
 
 def run(editor: Path, *, extended: bool = False) -> list[dict]:
@@ -272,7 +324,7 @@ def run(editor: Path, *, extended: bool = False) -> list[dict]:
         class SshConnection(socketserver.BaseRequestHandler):
             def handle(self) -> None:
                 subprocess.run(["/usr/sbin/sshd", "-i", "-e", "-f", str(config)],
-                               stdin=self.request, stdout=self.request, check=False, timeout=50)
+                               stdin=self.request, stdout=self.request, check=False, timeout=165)
 
         with socketserver.ThreadingTCPServer((host, 0), SshConnection) as server:
             port = server.server_address[1]
@@ -322,7 +374,7 @@ def main() -> None:
         "tmux": subprocess.check_output(["tmux", "-V"], text=True, timeout=3).strip(),
         "ssh": subprocess.check_output(["ssh", "-V"], stderr=subprocess.STDOUT, text=True, timeout=3).strip(),
         "transports": TRANSPORTS, "cases": cases, **extension,
-        "checks": ["unicode-path", "f7", "shift-f7", "alt-p", "bare-escape", "exact-saved-bytes",
+        "checks": ["shared-p0", "unicode-path", "f7", "shift-f7", "alt-p", "bare-escape", "exact-saved-bytes",
                    "legacy-help-fallback", "ctrl-b-insert-fallback", "key-report-transport-and-redaction",
                    "inner-and-outer-terminal-discipline", "primary-screen", "inner-and-outer-shell-restored"] + extra_checks,
     }))

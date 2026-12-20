@@ -20,6 +20,7 @@ import sys
 import time
 
 import kitty_terminal_smoke as scenario
+import terminal_p0
 
 # The delay lets the application deliver one key before the next one.
 KEY_DELAY = 0.05
@@ -301,11 +302,13 @@ def main() -> None:
     frame = scenario.compare_frames(binary, application)
     dimensions, default_modes, received_keys = scenario.replay(binary, application)
     suspended_dimensions, inherited_modes, _ = scenario.replay(binary, application, suspend=True)
+    shared = terminal_p0.replay(binary, application)
     options.report.parent.mkdir(parents=True, exist_ok=True)
     options.report.write_text(json.dumps({
         "schema_version": 1, "result": "passed", "source_commit": options.commit,
         "binary_sha256": binary_sha256,
         "terminal": application.name, "terminal_version": version(application),
+        "shared_p0": shared,
         "system": platform.system(), "system_release": platform.mac_ver()[0],
         "machine": platform.machine(),
         "input": "System Events",

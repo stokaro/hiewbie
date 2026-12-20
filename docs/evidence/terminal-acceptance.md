@@ -31,6 +31,35 @@ Other paths have records of their own: tmux, OpenSSH and SSH into tmux on
 [Apple Silicon](kitty-screen-publication-recovery.json). The signed macOS archive passed
 its PTY checks on both architectures of [macOS 15](../adr/0002-terminal-input.md#terminal-application-and-runtime-evidence).
 
+## P0 in terminal applications and transports
+
+The [shared P0 inputs](shared-p0.md) cover 13 UX cases. UX-FRM-08 applies
+them to the [terminal application jobs](../../.github/workflows/terminal-applications.yml).
+A passing `shared_p0` report requires 21 editor launches in each terminal.
+These include a read-only refusal, seven saved files reopened from disk
+and an unchanged file reopened after discard. The two interactive searches
+check each cursor position, including repeat after an intervening Goto.
+
+The [Unix driver](../../scripts/terminal_p0.py) keeps a single window
+or connection open across launches. A supervisor checks the terminal
+discipline after each exit. The controller reads the title, access state,
+Help and search markers from the terminal, checks bytes and modification
+times before F9, then compares the whole file and checks the new view.
+It waits for a distinct return marker before the next process can start.
+The [Windows driver](../../scripts/windows_p0_replay.ps1) checks the
+same inputs in Windows Terminal through the isolated console suite.
+The reports identify the revision, architecture and covered cases.
+Input comes from System Events, Kitty's control socket, the Windows
+console driver or a PTY. Physical keys have their own results below.
+
+On December 20, 2026 the x64 [Linux package](https://github.com/stokaro/hiewbie/commit/62ab66290ec6b63534874fa5e55e083a455b0baf)
+passed the 21 launches through each of tmux, loopback SSH and SSH to
+tmux on Debian 12 with tmux 3.3a and OpenSSH 9.2p1. The extended transport
+checks passed too. The Help fallback now checks the one-line Insert field
+with its default count and byte unit. The old check looked for the word
+Insert in the top border after the prompt had moved to the field row.
+The earlier application reports above predate these shared checks.
+
 ## Keys that reach the editor
 
 Each replay sends these keys and reads them back from `hiewbie --key-report`. An empty cell
