@@ -392,6 +392,9 @@ jobs:
           $editor = (Resolve-Path -LiteralPath target/release/hiewbie.exe).Path
           python build/host_inspection.py target/host-inspection
           if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare TEST-006 images.' }
+          python scripts/p0_replay.py --binary $editor --output target/shared-p0
+          if ($LASTEXITCODE -ne 0) { throw 'Shared P0 command replay failed.' }
+          $shared = (Resolve-Path -LiteralPath target/shared-p0).Path
           $fixtures = (Resolve-Path -LiteralPath target/host-inspection).Path
           $inspection = (Resolve-Path -LiteralPath target/evidence/inspection.json).Path
           $prompt = (Resolve-Path -LiteralPath scripts/windows_prompt_smoke.ps1).Path
@@ -418,9 +421,10 @@ jobs:
               '-ExpectedTarget', $env:EXPECTED_HOST, '-ExpectedMachine', $machine, '-Commit', $commit,
               '-Inspection', $inspection, '-Report', $report, '-TerminalBackend', 'RawConPTY',
               '-HostInspectionDirectory', $fixtures,
+              '-SharedP0Directory', $shared,
               '-DeviceFixtures',
               '-VtInputDirectory', $vtInputs.FullName, '-ResizeRequestDirectory', $resizeRequests.FullName
-            ) -InputFiles $inputFiles -ResizeRequests $resizeFiles -TimeoutSeconds 150 `
+            ) -InputFiles $inputFiles -ResizeRequests $resizeFiles -TimeoutSeconds 180 `
               -Trace (Join-Path $evidence.FullName 'prompt.vt') `
               -RequireText 'WINDOWS PROMPT SMOKE PASSED' -RejectTerminalQueries
             if ($LASTEXITCODE -ne 0) { throw 'Windows prompt regression failed.' }
@@ -705,7 +709,10 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
       - name: Exercise Unix terminal editing and cleanup
         if: ${{ matrix.pty }}
-        run: python3 -u scripts/pty_smoke.py --binary target/debug/hiewbie
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_p0_replay.py'
+          python3 -u scripts/pty_smoke.py --binary target/debug/hiewbie
+          python3 -u scripts/p0_replay.py --binary target/debug/hiewbie --pty
       - name: Inject native terminal and save failures
         if: ${{ matrix.pty && (matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-unknown-linux-gnu') }}
         run: python3 scripts/pty_lifecycle_faults.py --binary target/debug/hiewbie

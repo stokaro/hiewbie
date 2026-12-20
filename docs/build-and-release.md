@@ -311,7 +311,8 @@ and status, and each entry address. It uses Goto to follow each VA and
 checks the file offset and first eight bytes in Hex.
 
 Every manifest target requires `host-inspection`. The two Chrome reports
-must both list and pass it. Each universal macOS slice has its own
+must both list and pass it and the [shared P0 replay](evidence/shared-p0.md)
+(`shared-p0`). Each universal macOS slice has its own
 `host_inspection` result. The Windows promoter checks the result in the
 matching prompt report. The Linux ARM64 hardware replay must include the
 same check as the minimum guest. A run for a different build cannot supply

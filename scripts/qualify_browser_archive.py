@@ -24,6 +24,9 @@ SCHEMA = 1
 # failing step, its page state and the browser's last output at the end.
 LOG_TAIL_LINES = 80
 REPLAY_MARKERS = {
+    "shared-p0": (
+        "PASS: UX-OPS-04 matched shared P0 command, search, cursor, edit, discard and download outcomes."
+    ),
     "host-inspection": (
         "PASS: TEST-006 matched the native fields, records, entry addresses and bytes for PE32, Mach-O and ELF64."
     ),

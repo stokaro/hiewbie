@@ -317,6 +317,12 @@ of 100000000h, its file offset of zero and the LC_MAIN entry offset of
 100h. The [input checks](../build/test_release_host_inspection.py) pin the
 complete images and entry bytes. No external executable is distributed.
 
+The [P0 recordings](../scripts/p0_replay.py) reuse that generated PE32,
+derive PE32+ by setting the AMD64 machine, optional header size, image base
+and 64-bit fields, and retain the same entry offset. The raw byte strings
+and [search pairs](../tests/fixtures/p0_search.json) are original MIT
+test data. All adapters compare against independently specified results.
+
 The official [HIEW format list](https://www.hiew.ru/) establishes that TE/TE64 and
 Mach-O are advertised formats. It does not establish precise TE/TE64 label
 semantics or the added T/R structure controls. Hiewbie's documented common-header
