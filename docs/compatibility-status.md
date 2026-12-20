@@ -1195,10 +1195,20 @@ the checked address and navigation paths.
 
 The [held Shift replay][Held Shift replay] exercises repeat search when Shift
 arrives independently from the function key or accompanies an extended
-function number without a separate modifier event. [T] checks the matched byte range
-in Text, Hex, and Decode cells. The [encoded search replay][Encoded search replay]
+function number without a separate modifier event.
+The [Hex result check](reference/hiew-8.63.md#supplemental-windows-demo-search-replay)
+in [T] compares the first byte in both columns with a normal selection
+at 80×25 and 100×35. Exact and wildcard matches retain their full lengths.
+Text marks the matching glyphs and ordinary Decode marks the matching
+instruction bytes. The [encoded search replay][Encoded search replay]
 covers an odd-aligned UTF-16LE query, switching fields, repeating, and saving a
-single marker byte at the repeated hit. The [registered Windows replay](reference/hiew-8.63.md#registered-windows-search-replay) confirms the blue-on-gray Text match and viewport placement. The [native Text replay](evidence/native-search-placement.cast) checks both placements and unchanged bytes. Candidate cell tests verify both in-view and centered offscreen matches. Other modes and exact style lifetime still require paired measurements.
+single marker byte at the repeated hit. The [registered Windows replay](reference/hiew-8.63.md#registered-windows-search-replay)
+confirms the blue-on-gray Text match and viewport placement. The
+[native Text replay](evidence/native-search-placement.cast) checks both
+placements and unchanged bytes. Candidate cell tests verify both in-view
+and centered offscreen matches. The original Hex observations cover the
+settled result. They do not establish the lifetime of the highlight after
+further navigation or the colors of an ordinary Decode result.
 
 ## META
 

@@ -420,7 +420,9 @@ runtime bank state, and code/data inference remain outside this scope.
 - **SEARCH-001**: Support text, byte/wildcard, and instruction searches with explicit encodings.
   Preserve the documented character-field case-insensitive versus hex-field
   exact policy, with an explicit encoding/case mapping; retain the full query
-  for repeat. In Text with Unicode OEM selected, use a single `Unic:` field,
+  for repeat. In native Hex, mark the first matching byte in both columns
+  ([H06 and H09](reference/hiew-8.63.md#supplemental-windows-demo-search-replay)).
+  In Text with Unicode OEM selected, use a single `Unic:` field,
   case control on Tab and Up/Down, and absolute alignment on F6. Arbitrary
   Unicode folding is a separate capability [S12].
   Semantic instruction search respects checked mapped data boundaries. Exact
@@ -440,8 +442,9 @@ runtime bank state, and code/data inference remain outside this scope.
   in Text, a new backward query starts from the end of the file, and a new
   forward query starts from the first visible row. An explicitly scoped
   request remains bounded by its captured block after a reset [S12].
-  Canceling a replacement Search prompt preserves the accepted pattern,
-  direction, and selected hit.
+  Esc in the native Search prompt preserves the accepted pattern and
+  selected hit. The title and repeat keep the direction and area chosen
+  before Esc ([FK-42](ux-deviations.md#fk-42), [FK-54](ux-deviations.md#fk-54)).
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.

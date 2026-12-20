@@ -1192,6 +1192,21 @@ fn search_assembly_error(error: hiewbie_core::Error) -> String {
 }
 
 impl<S: ByteSource> Ui<S> {
+    /// Hex marks the first byte in both columns. Decode does so during a
+    /// replace prompt. Navigation and repeat still use the full source span.
+    pub(super) fn view_search_match(&self) -> Option<FileRange> {
+        let mut range = self.editor.highlighted_search_match()?;
+        let first_only = match self.editor.mode() {
+            ViewMode::Hex => true,
+            ViewMode::Code => matches!(self.dialog, Some(Dialog::ReplaceRun(_))),
+            ViewMode::Text => false,
+        };
+        if first_only {
+            range.len = range.len.min(1);
+        }
+        Some(range)
+    }
+
     pub(super) fn open_search_prompt(&mut self) {
         let mut text_profile = SearchTextProfile {
             encoding: TextByteEncoding::Utf8,

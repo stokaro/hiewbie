@@ -1641,7 +1641,7 @@ impl<S: ByteSource> Ui<S> {
         let scroll = self.text.horizontal().unwrap_or(0);
         let right = scroll + usize::from(body.width.saturating_sub(1));
         let marked = self.editor.block_selection().map(|block| block.range);
-        let search_match = self.editor.highlighted_search_match();
+        let search_match = self.view_search_match();
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
         let mut offset = top;
         if let Err(error) = layout.prepare_native(self.editor.document_mut(), top) {

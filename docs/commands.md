@@ -1757,6 +1757,12 @@ a separate file.
 
 ### Search
 
+In Hex, a successful search selects the first byte of the match in both
+the digits and character columns. Text highlights the matching glyphs.
+Decode highlights the matching instruction bytes. A Ctrl+F3 replacement
+question marks only the first byte in Hex and Decode. The complete match
+still determines where forward repeat resumes.
+
 F7/Ctrl+F opens the search dialog. The ASCII field uses the current Text
 encoding when opened from Text. Hex and Decode use UTF-8 for character input.
 F3 toggles exact comparison in the paired prompt’s ASCII field. By default,
