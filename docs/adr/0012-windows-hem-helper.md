@@ -769,6 +769,15 @@ the dialog, and restores both before it sends the answer; HIEW likewise restores
 what its dialogs covered. A wait message from MessageWaitOpen is still drawn.
 When the module ends, the editor restores its own modes and redraws.
 
+In Windows Terminal the queue can still contain the encoded release of
+the key that granted the loan. After changing input modes, the editor
+hands back the queued win32-input-mode sequences as native records, using
+the same bounded conversion as at exit. A release whose press the editor
+already consumed stays out of the module's input. This happens before the
+helper starts and again before each answer that resumes the loan.
+[The Windows Terminal regression](../evidence/terminal-acceptance.md#first-hem-key-in-windows-terminal)
+exercises both transfers.
+
 The editor cannot watch for Escape without taking keys from a module that reads
 them. It looks at the queue without reading it instead. IsKeyBreak reports an
 Escape that waits there and consumes it, as HIEW's check of the keyboard does.

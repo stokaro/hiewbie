@@ -48,6 +48,8 @@ if ($HemHost -or $FirstKeyFixture) {
         }
         $record.terminal | Add-Member -NotePropertyName hem_first_key `
             -NotePropertyValue @{start='F5'; virtual_key=88; byte=120} -Force
+        $record.terminal | Add-Member -NotePropertyName hem_resumed_key `
+            -NotePropertyValue @{start='Enter'; virtual_key=89; byte=121} -Force
     } finally {
         Remove-Item Env:HIEWBIE_HEM_HOST, Env:HIEWBIE_HEM_FIRST_KEY_FIXTURE, Env:HIEWBIE_TEST_HEM_KEY_REPORT -ErrorAction SilentlyContinue
     }

@@ -237,12 +237,12 @@ fn shell_line(console: &ConsoleInput) -> String {
         .to_owned()
 }
 
-/// Press and release a function key in one write, with x already waiting for
+/// Press and release a key in one write, with a letter already waiting for
 /// the next reader. Give the editor exactly the initiating press.
 fn press_with_typeahead(
     console: &ConsoleInput,
     guard: &mut TerminalGuard,
-    number: u8,
+    code: KeyCode,
 ) -> InputEvent {
     assert_eq!(
         guard.keyboard_transport(),
@@ -250,11 +250,20 @@ fn press_with_typeahead(
     );
     // win32-input-mode reports Ctrl+7 apart from Ctrl+/, so it plays slot 7.
     assert!(guard.distinguishes_control_digits());
-    let vk = 0x6f + u16::from(number);
-    let function_key = |pressed| keyboard(vk, 0x3a + u16::from(number), 0, pressed);
-    let x = |pressed| keyboard(0x58, 0x2d, u16::from(b'x'), pressed);
+    let (vk, scan, unit, letter) = match code {
+        KeyCode::F(n) => (
+            0x6f + u16::from(n),
+            0x3a + u16::from(n),
+            0,
+            (0x58, 0x2d, b'x'),
+        ),
+        KeyCode::Enter => (0x0d, 0x1c, 13, (0x59, 0x15, b'y')),
+        _ => unreachable!("unsupported test key"),
+    };
+    let key = |pressed| keyboard(vk, scan, unit, pressed);
+    let next = |pressed| keyboard(letter.0, letter.1, u16::from(letter.2), pressed);
     console
-        .push_records(&[function_key(true), function_key(false), x(true), x(false)])
+        .push_records(&[key(true), key(false), next(true), next(false)])
         .unwrap();
     // A size report of the new screen buffer and a release of a key that
     // was down before can come first.
@@ -267,7 +276,7 @@ fn press_with_typeahead(
         .expect("no key press arrived");
     assert!(
         matches!(&press.event, Some(InputEvent::Terminal(Event::Key(key)))
-            if key.code == KeyCode::F(number)),
+            if key.code == code),
         "another key came first"
     );
     // The report has the record of the press rather than VT bytes, so the
@@ -305,7 +314,7 @@ fn no_win32_input_mode_record_reaches_the_shell_after_exit() {
     ];
 
     let mut guard = TerminalGuard::enter_with_encoded_keys().unwrap();
-    press_with_typeahead(&console, &mut guard, 10);
+    press_with_typeahead(&console, &mut guard, KeyCode::F(10));
     drop(guard);
     assert_eq!(get_input_mode().unwrap(), shell_mode);
     let left = take_waiting_keys(64).unwrap().unwrap();
@@ -318,7 +327,7 @@ fn no_win32_input_mode_record_reaches_the_shell_after_exit() {
     set_input_mode(shell_mode).unwrap();
     let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut guard = TerminalGuard::enter_with_encoded_keys().unwrap();
-        press_with_typeahead(&console, &mut guard, 10);
+        press_with_typeahead(&console, &mut guard, KeyCode::F(10));
         // Each poll without time reads one more character: Esc, [ and 1.
         for _ in 0..3 {
             assert!(guard.poll_input(Duration::ZERO).unwrap().is_none());
@@ -679,11 +688,12 @@ fn exercise_hem_with_start(case: HemCase, start: StepKeys) -> String {
                                 .open(path)?;
                             writeln!(report, "{vk:04X} {byte:02X}")?;
                             assert_eq!((vk, byte), (0x58, b'x'), "first module key after F5");
-                            keys.push_back(KeyCode::Enter);
+                            let console = ConsoleInput::open()?;
+                            return Ok(Some(press_with_typeahead(&console, guard, KeyCode::Enter)));
                         }
                         StepKeys::StartWithTypeahead => {
                             let console = ConsoleInput::open()?;
-                            return Ok(Some(press_with_typeahead(&console, guard, 5)));
+                            return Ok(Some(press_with_typeahead(&console, guard, KeyCode::F(5))));
                         }
                         StepKeys::Events(codes) => keys.extend(codes),
                         StepKeys::Console(records) => {
@@ -747,7 +757,10 @@ fn windows_terminal_lends_a_native_key_to_the_hem_module() {
             item: None,
             typed: Vec::new(),
             ready: None,
-            steps: vec![("First key ", StepKeys::CheckFirstKey)],
+            steps: vec![
+                ("First key ", StepKeys::CheckFirstKey),
+                ("Next key 0059 79", StepKeys::Events(vec![KeyCode::Enter])),
+            ],
             saved: None,
         },
         StepKeys::StartWithTypeahead,

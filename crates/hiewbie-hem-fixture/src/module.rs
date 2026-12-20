@@ -437,9 +437,12 @@ fn read_first_key() -> i32 {
         return ERROR;
     };
     let (key, byte) = console_key(input);
+    message("", &format!("First key {key:04X} {byte:02X}"));
+    // The host briefly takes the console back for that message.
+    let (key, byte) = console_key(input);
     // SAFETY: this invocation owns the handle and has finished reading.
     unsafe { CloseHandle(input) };
-    message("", &format!("First key {key:04X} {byte:02X}"));
+    message("", &format!("Next key {key:04X} {byte:02X}"));
     OK
 }
 

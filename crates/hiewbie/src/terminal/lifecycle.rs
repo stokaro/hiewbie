@@ -295,6 +295,12 @@ impl TerminalGuard {
         self.input.pass_keys(pass);
     }
 
+    /// The console is ready for its next reader, a module or the shell.
+    #[cfg(windows)]
+    pub(super) fn hand_back_encoded_keys(&mut self) -> io::Result<()> {
+        self.input.hand_back_encoded_keys()
+    }
+
     /// The event of a key record that passed through a HEM module.
     #[cfg(windows)]
     pub(super) fn decode_record(
@@ -613,7 +619,7 @@ impl TerminalGuard {
             // Without VT input the console keeps a key record that arrives
             // from now on as a record, so the queue has all that it encoded.
             let handed_back = if restored.is_ok() {
-                self.input.hand_back_encoded_keys()
+                self.hand_back_encoded_keys()
             } else {
                 Ok(())
             };
