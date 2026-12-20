@@ -582,6 +582,14 @@ match, stopped with Enter or reached its last match never asked. The
 replacements were already written then, and the title read `FUO`. Hiewbie
 quits at that Esc (FK-53, approved); see [FK-53](../ux-deviations.md#fk-53).
 
+The question belongs to the run, not to `Aborted by hacker`. In Hex, an F7
+Search for `FF` in a 4 GiB zero-filled file stopped with Esc during the scan
+showed `Aborted by hacker` and returned the view to the offset before the
+search. After Esc or Enter on that message, and also with Down in between,
+the next Esc in the view quit at once without a question. A Shift+F7 repeat
+stopped the same way also left no question. Text-mode F7 was not measured.
+Hiewbie quits in all these cases too.
+
 ### Search progress, mode chooser, and cursor
 
 On an 80×25 Windows console, a forward search for hex `FF` in a generated

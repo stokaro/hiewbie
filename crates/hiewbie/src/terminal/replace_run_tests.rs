@@ -588,6 +588,62 @@ fn fk52_typing_replaces_the_shown_replacement_and_cancel_keeps_the_last_run() {
     assert_eq!(text(&frame, top + 5, field, field + 2), "░░");
 }
 
+/// The same after a run that replaced a match and wrote it: the next Ctrl+F3
+/// shows the last query and replacement with the caret at the end of the
+/// query, Enter moves it to the end of the replacement, and Enter again runs
+/// with the same bytes from the first byte in the view (HIEW 8.63, #1010).
+#[test]
+fn fk52_next_window_after_a_written_run_shows_its_replacement() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let (field, top) = fields_at(width);
+        let original = lines();
+        let (_directory, path, mut app) = file_view(&original, ViewMode::Hex);
+        start(&mut app, "Line 0", "X");
+        answer(&mut app, 'y');
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(prompt(&app), Some(replace_run::Prompt::Total(1)));
+        save(&mut app);
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none());
+        let mut expected = original.clone();
+        expected[0] = b'X';
+        assert_eq!(std::fs::read(&path).unwrap(), expected);
+
+        control(&mut app, KeyCode::F(3));
+        let (frame, caret) = draw(&mut app, width, height);
+        let rows = [
+            (top + 1, "Line 0░"),
+            (top + 3, "4C 69 6E 65 20 30 ░"),
+            (top + 5, "X░"),
+            (top + 7, "58 ░"),
+        ];
+        for (y, value) in rows {
+            let end = field + value.chars().count() as u16;
+            assert_eq!(
+                text(&frame, y, field, end),
+                value,
+                "{width}x{height} row {y}"
+            );
+        }
+        assert_eq!(caret, Some((field + 6, top + 1)), "{width}x{height}");
+        key(&mut app, KeyCode::Enter);
+        let (_, caret) = draw(&mut app, width, height);
+        assert_eq!(caret, Some((field + 1, top + 5)), "{width}x{height}");
+
+        key(&mut app, KeyCode::Enter);
+        settle(&mut app);
+        assert_eq!(prompt(&app), Some(replace_run::Prompt::Ask));
+        assert_eq!(app.editor.cursor().get(), LINE);
+        answer(&mut app, 'y');
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(prompt(&app), Some(replace_run::Prompt::Total(1)));
+        save(&mut app);
+        expected[LINE as usize] = b'X';
+        assert_eq!(std::fs::read(&path).unwrap(), expected, "{width}x{height}");
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
 /// FK-53 (approved): after a run stopped with Esc, HIEW 8.63 asks
 /// `Really quit` at the next Esc in the view; hiewbie quits as it always does.
 #[test]
@@ -595,6 +651,34 @@ fn fk53_escape_after_an_aborted_run_quits() {
     let mut app = view(ViewMode::Hex);
     abort_run(&mut app, false);
     assert_eq!(key(&mut app, KeyCode::Esc), UiAction::Exit);
+}
+
+/// The question belongs to the run. After an F7 Search stopped with Esc,
+/// HIEW 8.63 quits at the next Esc in the view, whether `Aborted by hacker`
+/// was closed with Esc or Enter and whether Down came in between; so does
+/// hiewbie.
+#[test]
+fn fk53_escape_after_an_aborted_search_quits_like_hiew() {
+    for close in [KeyCode::Esc, KeyCode::Enter] {
+        let mut app = ui(&vec![0; super::search::SEARCH_STEP_BYTES * 3]);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, "FF");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        assert!(app.editor.is_searching());
+        assert_eq!(key(&mut app, KeyCode::Esc), UiAction::Continue);
+        assert!(matches!(
+            app.dialog,
+            Some(Dialog::SearchNotice("Aborted by hacker"))
+        ));
+        assert_eq!(key(&mut app, close), UiAction::Continue);
+        assert!(app.dialog.is_none());
+        if close == KeyCode::Enter {
+            assert_eq!(key(&mut app, KeyCode::Down), UiAction::Continue);
+        }
+        assert_eq!(key(&mut app, KeyCode::Esc), UiAction::Exit);
+    }
 }
 
 /// HIEW 8.63 leaves the odd spare cell on the right of a run's notices:
