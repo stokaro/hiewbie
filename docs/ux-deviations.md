@@ -502,6 +502,16 @@ HIEW ([`crypt_trace_tests`](../crates/hiewbie/src/terminal/crypt_trace_tests.rs)
 [#937](https://github.com/stokaro/hiewbie/issues/937)). Comment and blank lines
 and the instruction-number gutter are [CRY-01](#cry-01).
 
+The [browser draft](crypt.md#browser-workflow) uses the same core operations
+for F11 Trace, Plus and Minus. A program with no instruction disables the
+controls. The arrow and LOOP use the same instruction numbers across blank
+lines and comments. The source field keeps text entry while focused. The
+browser exposes the keys as buttons for hosts that reserve a shortcut.
+The [session tests](../crates/hiewbie-web/src/session/crypt.rs) cover stale
+requests, division by zero, cursor and byte preservation, and preview from
+the chosen start. The [Chromium replay](../scripts/web_smoke.mjs) checks the
+registers and arrow across a LOOP.
+
 ### FK-25
 
 **Declined by the owner on 2026-12-18.** Hiewbie now follows HIEW ([`xor_string_window_matches_hiew_geometry`](../crates/hiewbie/src/terminal/tests.rs)). In edit, press F8 the first time or Ctrl+F8. HIEW opens the XOR

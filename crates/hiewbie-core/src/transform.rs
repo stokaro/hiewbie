@@ -5,6 +5,26 @@ use crate::document::MAX_EDIT_BYTES;
 pub const MAX_TRANSFORM_BYTES: usize = MAX_EDIT_BYTES;
 pub const MAX_TRANSFORM_SOURCE: usize = 16 * 1024;
 pub const MAX_TRANSFORM_LINES: usize = 256;
+
+/// Register order in the Crypt window, paired with the interpreter's x86 indices.
+pub const TRANSFORM_REGISTERS: [(&str, usize); 16] = [
+    ("rax", 0),
+    ("rbx", 3),
+    ("rcx", 1),
+    ("rdx", 2),
+    ("rsi", 6),
+    ("rdi", 7),
+    ("rbp", 5),
+    ("rsp", 4),
+    ("r8", 8),
+    ("r9", 9),
+    ("r10", 10),
+    ("r11", 11),
+    ("r12", 12),
+    ("r13", 13),
+    ("r14", 14),
+    ("r15", 15),
+];
 pub const MAX_TRANSFORM_STEPS: usize = 1_048_576;
 const STEPS_PER_SLICE: usize = 1024;
 pub const TRANSFORM_FILE_HEADER: &str = "[HiewCrypt 7.40]";
@@ -460,21 +480,23 @@ impl Instruction {
 /// Blank lines and comments hold no instruction.
 #[must_use]
 pub fn instruction_line(source: &str, index: usize) -> Option<usize> {
+    instruction_lines(source).nth(index)
+}
+
+/// Source lines in the order used by LOOP and the instruction gutter.
+/// An unfinished instruction keeps its number while the user types.
+pub fn instruction_lines(source: &str) -> impl Iterator<Item = usize> + '_ {
     source
         .lines()
         .enumerate()
         .filter(|(_, line)| !instruction_text(line).is_empty())
-        .nth(index)
         .map(|(line, _)| line)
 }
 
 /// The number of instruction lines in `source`, without checking them.
 #[must_use]
 pub fn instruction_count(source: &str) -> usize {
-    source
-        .lines()
-        .filter(|line| !instruction_text(line).is_empty())
-        .count()
+    instruction_lines(source).count()
 }
 
 /// Check one program line as HIEW 8.63 does when Enter stores it. Blank and
