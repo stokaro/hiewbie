@@ -161,6 +161,15 @@ previews the configured value at the cursor. **Edit → Crypt settings** opens
 the program, width, and direction controls. The F7, Ctrl+F7, and Alt+F3 routes
 are available when the browser delivers those keys.
 
+In the draft, choose **F11 Trace** to step one instruction. The registers
+and start arrow change without reading the cursor byte or staging an edit.
+Use **+** and **−** to move the arrow. The number beside each instruction
+is its LOOP target. Comment and blank lines stay unnumbered. The source
+field accepts ordinary plus and minus characters while you type. Move focus
+to the stepping controls to use the keys, or click the controls directly.
+Clear registers keeps the start. Clear program and a successful Load reset
+both the registers and the start. Preview begins at the arrow.
+
 The worker processes the same interpreter in bounded steps. Cancel returns to
 the draft with the transaction unchanged. Apply stages one undoable overwrite.
 Load selects a local UTF-8 Crypt program. Program and preview exports create

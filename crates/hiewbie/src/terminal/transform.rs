@@ -6,8 +6,8 @@ use hiewbie_core::{
     ByteSource, Error, FileOffset, TransformAction,
     formats::FileRange,
     transform::{
-        MAX_TRANSFORM_SOURCE, TransformError, TransformProgram, TransformSource, TransformWidth,
-        instruction_count,
+        MAX_TRANSFORM_SOURCE, TRANSFORM_REGISTERS, TransformError, TransformProgram,
+        TransformSource, TransformWidth, instruction_count,
     },
 };
 use ratatui::{
@@ -141,26 +141,6 @@ const fn draft_bindings(
     ]
 }
 
-/// The register column lists RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP and R8 to
-/// R15 with their index in the x86 encoding order of the interpreter.
-const REGISTERS: [(&str, usize); 16] = [
-    ("rax", 0),
-    ("rbx", 3),
-    ("rcx", 1),
-    ("rdx", 2),
-    ("rsi", 6),
-    ("rdi", 7),
-    ("rbp", 5),
-    ("rsp", 4),
-    ("r8", 8),
-    ("r9", 9),
-    ("r10", 10),
-    ("r11", 11),
-    ("r12", 12),
-    ("r13", 13),
-    ("r14", 14),
-    ("r15", 15),
-];
 /// HIEW 8.63 draws the Crypt window 64 cells wide, including its margin.
 const WINDOW_WIDTH: u16 = 64;
 /// The line number, the start marker and the instruction text.
@@ -656,16 +636,17 @@ impl Panel {
                     ACTIVE_SEARCH_FIELD,
                 );
             }
-            let register = REGISTERS
-                .get(row)
-                .map_or_else(String::new, |(name, index)| {
-                    let value = state.registers[*index];
-                    format!(
-                        " {name:<3}={:08X}`{:08X} ",
-                        value >> 32,
-                        value & 0xFFFF_FFFF
-                    )
-                });
+            let register =
+                TRANSFORM_REGISTERS
+                    .get(row)
+                    .map_or_else(String::new, |(name, index)| {
+                        let value = state.registers[*index];
+                        format!(
+                            " {name:<3}={:08X}`{:08X} ",
+                            value >> 32,
+                            value & 0xFFFF_FFFF
+                        )
+                    });
             frame.render_widget(
                 Paragraph::new(format!("│{register}")).style(PANEL),
                 Rect::new(body.x + separator, y, body.width - separator, 1),

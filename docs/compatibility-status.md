@@ -350,6 +350,8 @@ line at once, and the bar keeps the layer of the last key.
 Comment and blank lines
 with an instruction-number gutter are an approved improvement
 ([CRY-01](ux-deviations.md#cry-01)).
+The [browser adapter](../crates/hiewbie-web/src/session/crypt.rs) calls the same
+Trace and start-line commands and rejects a stale ticket or an active preview.
 
 #### Prompts and contextual Help
 
@@ -453,6 +455,13 @@ both on 2026-12-19 ([COM-01](ux-deviations.md#com-01),
 [`com_window_tests.rs`](../crates/hiewbie/src/terminal/com_window_tests.rs)).
 
 ### UI-008 screen comparisons
+
+#### Browser Crypt draft
+
+The [packaged Chromium replay][Web test] checks the start arrow, the
+instruction numbers across comments and blank lines, and the RAX and RBX
+values after F11 Trace and a LOOP. It also checks Plus and Minus with
+focus in the program field and on the stepping controls.
 
 #### Frames, file lists and text
 
@@ -598,6 +607,13 @@ HIEW's cells ([caret evidence](evidence/terminal-acceptance.md#help-and-blinking
 A native Linux desktop is an accepted limit.
 
 ### UI-011 visible differences
+
+#### Crypt controls in the browser
+
+The [Crypt panel](crypt.md#browser-workflow) exposes the [FK-24](ux-deviations.md#fk-24)
+commands as buttons as well as keys. The gutter and start arrow use the
+approved [CRY-01](ux-deviations.md#cry-01) instruction numbering. The
+terminal and browser share the register order and instruction selection.
 
 #### Search, Goto and focus
 
