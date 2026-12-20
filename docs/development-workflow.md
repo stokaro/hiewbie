@@ -38,6 +38,26 @@ cargo test --locked -p hiewbie --bin hiewbie inventory
 cargo test --locked -p hiewbie --bin hiewbie every_contract_binding_acts_in_its_context
 ```
 
+<a id="native-dialog-resize"></a>
+
+**Native dialog resize** (UX-FRM-03 and UX-FRM-04)
+
+```sh
+cargo test --locked -p hiewbie --bin hiewbie dialog_resize_and_palettes_preserve_every_context
+```
+
+The [test](../crates/hiewbie/src/terminal/dialog_resize_tests.rs) keeps a
+single terminal open for each row in the [dialog inventory](reference/native-dialog-functions.md).
+It starts at 80×25, widens to 132×50, crosses the 23×5 minimum on each axis,
+shrinks to 0×0 and returns to 80×25. Each resized screen must match a clean
+draw, including styled spaces and the visible caret. The original screen must
+return. Editor walks also compare bytes, generation, selection, cursor,
+pending nibble, mode, edit state and the 100×30 frame before and after the
+round trip. The same Classic cells go through both accessible palettes.
+Adding a Help or standalone panel row without exercising its renderer fails
+the test. This checks Ratatui cells. Use the native terminal replays below
+for host input, resize events and terminal restoration.
+
 When changing the advertised native CLI options, update the
 [startup inventory](reference/native-startup-commands.md). The
 `startup_inventory_covers_every_advertised_native_option_once` test checks

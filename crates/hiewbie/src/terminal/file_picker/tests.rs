@@ -813,7 +813,7 @@ fn mouse_selects_scrolls_opens_and_isolates_the_filter() {
 
 pub(in crate::terminal) fn record_inventory(output: &mut String) {
     use crate::terminal::tests::dialog_inventory::{
-        help_binding_index, observe_frame, record_modified_help, select_help_binding,
+        help_binding_index, observe_frame, record_modified_help, resize, select_help_binding,
     };
 
     let root = tempfile::tempdir().unwrap();
@@ -831,13 +831,10 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     let recall = KeyEvent::new(KeyCode::F(4), KeyModifiers::CONTROL);
     let help = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
     picker.key(help);
+    let context = "Files Help shortcuts with empty path slots";
+    resize::check(context, |frame| picker.render(frame));
     let active = picker.help.as_ref().unwrap();
-    record_modified_help(
-        output,
-        "Files Help shortcuts with empty path slots",
-        "H15",
-        active,
-    );
+    record_modified_help(output, context, "H15", active);
     let index = help_binding_index(active, recall);
     select_help_binding(index, |code| {
         press(&mut picker, code);
@@ -862,13 +859,10 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         picker.load_directory(child.clone(), None);
     }
     picker.key(help);
+    let context = "Files Help shortcuts with a stored path";
+    resize::check(context, |frame| picker.render(frame));
     let active = picker.help.as_ref().unwrap();
-    record_modified_help(
-        output,
-        "Files Help shortcuts with a stored path",
-        "H15",
-        active,
-    );
+    record_modified_help(output, context, "H15", active);
     let index = help_binding_index(active, recall);
     select_help_binding(index, |code| {
         press(&mut picker, code);

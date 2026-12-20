@@ -1553,7 +1553,7 @@ fn mouse_arguments_close_preserves_selection_and_history_mouse_open_uses_the_lis
 
 pub(in crate::terminal) fn record_inventory(output: &mut String) {
     use crate::terminal::tests::dialog_inventory::{
-        help_binding_index, observe_frame, record_modified_help, select_help_binding,
+        help_binding_index, observe_frame, record_modified_help, resize, select_help_binding,
     };
 
     let root = tempfile::tempdir().unwrap();
@@ -1572,13 +1572,13 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     let clear = KeyEvent::new(KeyCode::F(8), KeyModifiers::CONTROL);
     let mut history = List::new(ListKind::Recent, 0);
     history.key(&mut files, &first, help);
+    let context = "File History Help shortcuts with one visit";
+    resize::check(context, |frame| {
+        ui.render(frame);
+        history.render(frame, &files, &first);
+    });
     let active = history.help.as_ref().unwrap();
-    record_modified_help(
-        output,
-        "File History Help shortcuts with one visit",
-        "H15",
-        active,
-    );
+    record_modified_help(output, context, "H15", active);
     let index = help_binding_index(active, clear);
     select_help_binding(index, |code| {
         history.key(&mut files, &first, plain(code));
@@ -1605,13 +1605,13 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
         },
     );
     history.key(&mut files, &second, help);
+    let context = "File History Help shortcuts with two visits";
+    resize::check(context, |frame| {
+        ui.render(frame);
+        history.render(frame, &files, &second);
+    });
     let active = history.help.as_ref().unwrap();
-    record_modified_help(
-        output,
-        "File History Help shortcuts with two visits",
-        "H15",
-        active,
-    );
+    record_modified_help(output, context, "H15", active);
     let mark_all = KeyEvent::new(KeyCode::F(5), KeyModifiers::CONTROL);
     let index = help_binding_index(active, mark_all);
     select_help_binding(index, |code| {

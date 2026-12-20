@@ -484,6 +484,7 @@ fn macros(output: &mut String) {
 
 fn macro_help_rows(output: &mut String, app: &mut Ui<MemorySource>, context: &str) {
     control(app, KeyCode::Char('g'));
+    resize::editor(context, app);
     let rows = app
         .active_help()
         .unwrap()

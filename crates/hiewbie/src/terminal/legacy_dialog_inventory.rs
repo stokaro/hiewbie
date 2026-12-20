@@ -1,7 +1,7 @@
 use super::*;
 use crate::terminal::analysis::AnalysisPage;
 use crate::terminal::tests::dialog_inventory::{
-    help_binding_index, observe, record_modified_help, select_help_binding,
+    help_binding_index, observe, record_editor_help, select_help_binding,
 };
 
 /// Independent walks; each builds its own editor.
@@ -157,8 +157,7 @@ fn ne_headers(output: &mut String) {
 
     let chord = KeyEvent::new(KeyCode::F(2), KeyModifiers::CONTROL);
     control(&mut app, KeyCode::Char('g'));
-    let active = app.active_help().unwrap();
-    record_modified_help(output, "NE header Help shortcuts", "H21", active);
+    let active = record_editor_help(output, "NE header Help shortcuts", "H21", &mut app);
     let index = help_binding_index(active, chord);
     select_help_binding(index, |code| {
         key(&mut app, code);
@@ -290,8 +289,7 @@ fn netware_headers(output: &mut String) {
 
     let chord = KeyEvent::new(KeyCode::F(10), KeyModifiers::CONTROL);
     control(&mut app, KeyCode::Char('g'));
-    let active = app.active_help().unwrap();
-    record_modified_help(output, "NetWare header Help shortcuts", "H21", active);
+    let active = record_editor_help(output, "NetWare header Help shortcuts", "H21", &mut app);
     let index = help_binding_index(active, chord);
     select_help_binding(index, |code| {
         key(&mut app, code);
