@@ -141,7 +141,10 @@ fn a_universal_directory_cut_inside_a_row_marks_its_missing_bytes() {
             "truncated or out-of-range structure at file offset 0x8"
         );
     }
-    // Neither member has a header to read; Enter says so and edits nothing.
+    // Neither member has a header to read. Enter shows HIEW's alert for a
+    // member that starts too close to the end of the file (MACHO-04); after
+    // it the status row says why the member is not read, and nothing is
+    // edited.
     for (row, message) in [
         (0, "universal member 0 has no thin Mach-O header to read"),
         (1, "universal member 1 has no thin Mach-O header to read"),
@@ -150,6 +153,12 @@ fn a_universal_directory_cut_inside_a_row_marks_its_missing_bytes() {
             key(&mut app, KeyCode::Down);
         }
         key(&mut app, KeyCode::Enter);
+        let frame = screen_cells(&mut app, 80, 25);
+        assert!(
+            (0..25).any(|y| text(&frame, 0, y, 80).contains("Offset out file")),
+            "{row}"
+        );
+        key(&mut app, KeyCode::Esc);
         assert_eq!(page(&app), Some(AnalysisPage::Slices));
         let frame = screen_cells(&mut app, 80, 25);
         assert_eq!(text(&frame, 1, 23, message.len() as u16), message);
