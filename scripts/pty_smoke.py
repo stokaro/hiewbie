@@ -645,6 +645,11 @@ class PtySession:
                     self.fail(f"editor exited before {failure}")
                 return screen
 
+    def discard_hex_edit(self, label: str) -> None:
+        # A cursor-shape reset can precede the restored bytes by a quiet
+        # interval. Wait for this action to replace F10 Trunc with Quit.
+        self.send(ESC, label, expect_output=b"Quit")
+
     def save_hex_patch(self, digits: bytes, label: str, path: Path) -> None:
         # Draw edit mode before saving so the return of Quit marks adoption
         # of the published file, even if the save never draws a progress dialog.
@@ -6634,7 +6639,7 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         expect_glyphs(session, "xyCD")
         session.send(b"\tq", "Encode the new character with the selected input map")
         expect_glyphs(session, "yyCD")
-        session.send(ESC, "Discard the mapped byte")
+        session.discard_hex_edit("Discard the mapped byte")
         expect_glyphs(session, "xyCD")
         session.expect_file(original, mtime_ns=opening_mtime)
         session.send(F3 + ALT_F8 + HOME + b"\r", "Switch back to As Is in EDITMODE")
@@ -6678,7 +6683,10 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         expect_word(session, 2, 23, "0046", 2)
         session.send(b"5", "Preview the high nibble of the existing byte")
         expect_word(session, 2, 23, "0056", 3)
-        session.send(b"A" + ESC, "Cancel both digits of the last byte")
+        session.send(b"A", "Complete the final byte")
+        session.discard_hex_edit("Cancel both digits of the last byte")
+        if view(session).lines()[2][23:27] != "0046":
+            session.fail("Esc did not restore the last word")
         session.expect_file(original, mtime_ns=opening_mtime)
         session.send(F3 + b"5A", "Overwrite only the final byte")
         if view(session).lines()[2][23:27] != "005A":
@@ -6704,7 +6712,7 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         expect_word(session, 1, 13, "0051", 3)
         session.send(b"2", "Complete 52 and advance to byte one")
         expect_word(session, 1, 13, "0052", 0)
-        session.send(ESC, "Discard the replacement")
+        session.discard_hex_edit("Discard the replacement")
         if view(session).lines()[1][13:17] != "0041":
             session.fail("Esc did not restore the first word")
         session.expect_file(original, mtime_ns=opening_mtime)
