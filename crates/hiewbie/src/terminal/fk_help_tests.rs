@@ -126,7 +126,7 @@ fn xlat_help_limits_its_width_and_keeps_the_selection_through_resize() {
             let width = if wide { columns.min(100) } else { columns } - 12;
             let left = (columns - width) / 2;
             let height = if wide && columns > 100 { 8 } else { 6 };
-            let top = (lines - height + 1) / 2;
+            let top = (lines - height).div_ceil(2);
             assert_help_frame(&frame, (top, left, width, height), "[XlatTable]");
             assert_eq!(frame[(left + 2, top + 1)].bg, Color::Black);
             assert_eq!(frame[(left + width - 3, top + 1)].bg, Color::Black);
@@ -161,7 +161,7 @@ fn xlat_help_shows_both_text_commands_only_when_the_six_rows_fit() {
             let frame = help_frame(&mut app, columns, lines);
             let expanded = wide && columns > 100 && lines >= 14;
             let height = if expanded { 8 } else { 6 };
-            let top = (lines - height + 1) / 2;
+            let top = (lines - height).div_ceil(2);
             let width = if wide { columns.min(100) } else { columns } - 12;
             let left = (columns - width) / 2;
             assert_help_frame(&frame, (top, left, width, height), "[XlatTable]");
@@ -186,7 +186,7 @@ fn xlat_help_shows_both_text_commands_only_when_the_six_rows_fit() {
             } else {
                 6
             };
-            let y = (lines - height + 1) / 2 + height - 2;
+            let y = (lines - height).div_ceil(2) + height - 2;
             let x = if wide { (columns - 88) / 2 } else { 6 };
             assert_eq!(frame[(x + 2, y)].bg, Color::Black);
             let last = (x + 1..x + 25)
