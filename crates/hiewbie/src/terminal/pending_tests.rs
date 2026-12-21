@@ -3,7 +3,7 @@
 use super::*;
 use std::fs;
 
-fn visit(path: &Path, read_only: bool, enabled: bool) -> (Ui<FileSource>, FileSession) {
+pub(super) fn visit(path: &Path, read_only: bool, enabled: bool) -> (Ui<FileSource>, FileSession) {
     let mut app = ui_for_picked_file(FileSource::open(path).unwrap(), read_only);
     let mut files = FileSession::new(
         &app,
@@ -43,14 +43,14 @@ fn stage(path: &Path) {
     assert_eq!(fs::read(path).unwrap(), b"ABCD");
 }
 
-fn records(path: &Path) -> Vec<PathBuf> {
+pub(super) fn records(path: &Path) -> Vec<PathBuf> {
     fs::read_dir(path.with_file_name("pending"))
         .unwrap()
         .map(|f| f.unwrap().path())
         .collect()
 }
 
-fn review(app: &mut Ui<FileSource>, code: KeyCode) {
+pub(super) fn review(app: &mut Ui<FileSource>, code: KeyCode) {
     let UiAction::ReviewPending(choice) = key(app, code) else {
         panic!("no review")
     };

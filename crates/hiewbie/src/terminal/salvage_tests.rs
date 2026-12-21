@@ -35,7 +35,17 @@ fn flip_first(store: &FullDisk) {
     }
 }
 
-fn damaged() -> (tempfile::TempDir, PathBuf, Ui<FileSource>, FullDisk) {
+fn complete() -> Vec<u8> {
+    let mut model = recovered();
+    for (offset, byte) in model[..32].iter_mut().enumerate() {
+        if ![2, 5, 8, 11, 14].contains(&offset) {
+            *byte = 0x22;
+        }
+    }
+    model
+}
+
+fn edited() -> (tempfile::TempDir, PathBuf, Ui<FileSource>, FullDisk) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("pending.bin");
     std::fs::write(&path, original()).unwrap();
@@ -61,6 +71,11 @@ fn damaged() -> (tempfile::TempDir, PathBuf, Ui<FileSource>, FullDisk) {
     let mut ui = Ui::new(Editor::new(doc, false), "pending.bin".into());
     ui.dispatch(Command::SetMode(ViewMode::Hex));
     ui.editor.begin_edit_with_pending().unwrap();
+    (dir, path, ui, store)
+}
+
+fn damaged() -> (tempfile::TempDir, PathBuf, Ui<FileSource>, FullDisk) {
+    let (dir, path, ui, store) = edited();
     flip_first(&store);
     (dir, path, ui, store)
 }
@@ -181,13 +196,67 @@ fn cancel_or_a_small_window_retains_every_pending_edit() {
         assert_eq!(std::fs::read(&path).unwrap(), original());
     }
     flip_first(&store);
-    let mut expected = recovered();
-    for (offset, byte) in expected[..32].iter_mut().enumerate() {
-        if ![2, 5, 8, 11, 14].contains(&offset) {
-            *byte = 0x22;
+    assert_eq!(logical(&mut ui), complete());
+}
+
+#[test]
+fn only_replacing_the_original_retires_a_complete_draft_after_spill_damage() {
+    use crate::terminal::tests::pending_tests::{records, review, visit};
+
+    for replace in [false, true] {
+        let (dir, path, mut ui, store) = edited();
+        let copy = dir.path().join("copy.bin");
+        ui.pending_journal = Some(pending::Session::new(
+            path.with_file_name("pending"),
+            ui.editor.document().source(),
+        ));
+        ui.update_pending();
+        assert_eq!(records(&path).len(), 2);
+        flip_first(&store);
+
+        refused(&mut ui, SaveDestination::Original);
+        assert!(screen(&mut ui, 80, 25).contains("Ranges 1-4 of 6"));
+        key(&mut ui, KeyCode::Esc);
+        ui.update_pending();
+        assert_eq!(records(&path).len(), 2);
+        assert_eq!(std::fs::read(&path).unwrap(), original());
+
+        let target = if replace {
+            SaveDestination::Original
+        } else {
+            SaveDestination::Copy(copy.clone())
+        };
+        let consent = approved(&mut ui, target);
+        let result = stage(&mut ui, consent)
+            .commit(ui.editor.document())
+            .unwrap();
+        ui.finish_save(Ok(result));
+        ui.update_pending();
+        drop(ui);
+        drop(store);
+
+        let (mut reopened, _) = visit(&path, false, true);
+        if replace {
+            assert!(records(&path).is_empty());
+            assert!(reopened.save_display.is_none());
+            assert_eq!(logical(&mut reopened), recovered());
+            assert_eq!(std::fs::read(&path).unwrap(), recovered());
+        } else {
+            assert_eq!(std::fs::read(&copy).unwrap(), recovered());
+            assert!(screen(&mut reopened, 80, 25).contains("Recover pending edits"));
+            review(&mut reopened, KeyCode::Char('Y'));
+            // The journal still includes all 27 bytes missing in the copy.
+            assert_eq!(logical(&mut reopened), complete());
+            control(&mut reopened, KeyCode::Char('z'));
+            reopened.update_pending();
+            assert_eq!(logical(&mut reopened), original());
+            assert!(records(&path).is_empty());
+            control(&mut reopened, KeyCode::Char('y'));
+            reopened.update_pending();
+            assert_eq!(logical(&mut reopened), complete());
+            assert_eq!(std::fs::read(&path).unwrap(), original());
         }
     }
-    assert_eq!(logical(&mut ui), expected);
 }
 
 #[test]
