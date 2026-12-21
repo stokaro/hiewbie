@@ -930,6 +930,29 @@ fn duplicate_argument_activates_the_current_path_only_after_valid_startup() {
 }
 
 #[test]
+fn file_switch_keeps_the_startup_layout_and_the_temporary_hex_row_limit() {
+    let root = tempfile::tempdir().unwrap();
+    let a = fixture(root.path(), "a.bin", b"first");
+    let b = fixture(root.path(), "b.bin", b"second");
+    for wide in [false, true] {
+        let mut ui = open(&a, true);
+        ui.profile_layout.wide = wide;
+        ui.wide_rows = !wide;
+        let mut files =
+            FileSession::new(&ui, Some(&a), vec![b.clone()], true, FileStartup::default());
+        files.advance(&mut ui, FileNavigation::NextArgument);
+        assert_eq!(active_path(&ui), b);
+        assert_eq!(ui.profile_layout.wide, wide);
+        assert_eq!(ui.wide_rows, !wide);
+
+        files.advance(&mut ui, FileNavigation::NextRecent);
+        assert_eq!(active_path(&ui), a);
+        assert_eq!(ui.profile_layout.wide, wide);
+        assert_eq!(ui.wide_rows, !wide);
+    }
+}
+
+#[test]
 fn tab_preserves_history_order_and_restores_the_document_position() {
     let root = tempfile::tempdir().unwrap();
     let a = fixture(root.path(), "a.bin", &[1; 0x300]);

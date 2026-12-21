@@ -1,5 +1,6 @@
 //! HIEW 8.63's Help frames in Search, Hex edit and Decode edit (FK-38),
 //! measured at 80x25 and 100x35 in the #907 function-key sweep.
+//! Translation table Help also covers the wide layout (WIDE-03).
 
 use super::*;
 use ratatui::buffer::Buffer;
@@ -96,5 +97,126 @@ fn fk38_search_and_edit_help_use_hiews_frames_at_80x25_and_100x35() {
         assert!(ui.editor.is_editing());
         assert_eq!(bytes(&mut ui), data);
         assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+/// The reference has six side columns on either side at 80 and 100.
+/// Keep the measured 100-column frame centered on larger terminals.
+#[test]
+fn xlat_help_limits_its_width_and_keeps_the_selection_through_resize() {
+    let source = b"\xcf\xf0\xe8\xe2\xe5\xf2";
+    for wide in [false, true] {
+        let mut app = ui(source);
+        app.profile_layout.wide = wide;
+        app.dispatch(Command::SetMode(ViewMode::Text));
+        let original = screen(&mut app, 160, 35);
+        key(&mut app, KeyCode::F(8));
+        let chooser = screen(&mut app, 160, 35);
+        key(&mut app, KeyCode::F(1));
+        for (columns, lines) in [
+            (160u16, 35u16),
+            (80, 25),
+            (100, 35),
+            (101, 35),
+            (240, 35),
+            (300, 35),
+            (335, 35),
+        ] {
+            let frame = help_frame(&mut app, columns, lines);
+            let width = if wide { columns.min(100) } else { columns } - 12;
+            let left = (columns - width) / 2;
+            let top = (lines - 5) / 2;
+            assert_help_frame(&frame, (top, left, width, 6), "[XlatTable]");
+            assert_eq!(frame[(left + 2, top + 1)].bg, Color::Black);
+            assert_eq!(frame[(left + width - 3, top + 1)].bg, Color::Black);
+            assert_eq!(frame[(left + width - 2, top + 1)].bg, Color::Green);
+            assert_eq!(frame[(left + width + 2, top + 2)].bg, Color::Black);
+        }
+        key(&mut app, KeyCode::End);
+        let last = screen(&mut app, 80, 25);
+        assert!(last.contains("Detect"));
+        let _ = screen(&mut app, 23, 5);
+        assert_eq!(screen(&mut app, 80, 25), last);
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, 160, 35), chooser);
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, 160, 35), original);
+        assert_eq!(bytes(&mut app), source);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+/// A resize moves both the frame and the close mark. An old press cannot
+/// close the new frame or consume a half-entered Hex byte below it.
+#[test]
+fn xlat_help_mouse_tracks_the_centered_frame_during_hex_edit() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEventKind::{Down, Up},
+    };
+
+    let source = b"ABCD";
+    let mut app = hex_with_fixture_table(source);
+    app.wide_rows = true;
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Char('f'));
+    let edit = screen(&mut app, 160, 35);
+    alt(&mut app, KeyCode::F(8));
+    let chooser = screen(&mut app, 160, 35);
+    key(&mut app, KeyCode::F(1));
+    let old = close_control(&screen(&mut app, 100, 35));
+    assert_eq!(pointer(&mut app, Down(Left), old.0, old.1), None);
+
+    let help = screen(&mut app, 160, 35);
+    let mark = close_control(&help);
+    assert_eq!(mark, (124, 14));
+    assert_eq!(pointer(&mut app, Up(Left), old.0, old.1), None);
+    assert_eq!(screen(&mut app, 160, 35), help);
+    assert_help_frame(
+        &help_frame(&mut app, 160, 35),
+        (15, 36, 88, 6),
+        "[XlatTable]",
+    );
+    assert_eq!(pointer(&mut app, Down(Left), 6, 17), None);
+    assert_eq!(screen(&mut app, 160, 35), help);
+    assert_eq!(
+        pointer(&mut app, Down(Left), 38, 17),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(help_frame(&mut app, 160, 35)[(38, 17)].bg, Color::Black);
+    assert_eq!(pointer(&mut app, Down(Left), mark.0, mark.1), None);
+    assert_eq!(
+        pointer(&mut app, Up(Left), mark.0, mark.1),
+        Some(UiAction::Continue)
+    );
+    assert_eq!(screen(&mut app, 160, 35), chooser);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(screen(&mut app, 160, 35), edit);
+    assert_eq!(app.pending_nibble, Some(15));
+    assert!(app.editor.is_editing());
+    assert_eq!(app.editor.cursor().get(), 0);
+    assert_eq!(bytes(&mut app), source);
+    assert!(!app.editor.document().is_dirty());
+}
+
+/// The temporary Hex row command does not change the translation window.
+#[test]
+fn xlat_help_uses_the_startup_layout_after_a_hex_row_switch() {
+    for wide in [false, true] {
+        let mut app = ui(b"ABCD");
+        app.profile_layout.wide = wide;
+        app.wide_rows = wide;
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        let _ = screen(&mut app, 160, 35);
+        key(&mut app, KeyCode::F(1));
+        key(&mut app, KeyCode::End);
+        key(&mut app, KeyCode::Char(' '));
+        assert_eq!(app.wide_rows, !wide);
+        app.dispatch(Command::SetMode(ViewMode::Text));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(1));
+        let frame = help_frame(&mut app, 160, 35);
+        let width = if wide { 88 } else { 148 };
+        assert_help_frame(&frame, (15, (160 - width) / 2, width, 6), "[XlatTable]");
     }
 }

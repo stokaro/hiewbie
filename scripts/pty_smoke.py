@@ -9459,6 +9459,18 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
             session.send(F9, "Commit a single byte after resize", commit_path=path)
             expected = original[:stride] + b"\xbc" + original[stride + 1:]
             session.expect_file(expected)
+            saved = path.stat().st_mtime_ns
+            session.send(F4 + F1 + F8 + F1, "Open Text table Help after changing the Hex row limit")
+            help_view = session.wait_for_screen("[XlatTable]", "missing table Help", width=160)
+            border = next(line for line in help_view.lines() if "[XlatTable]" in line)
+            # Table Help follows the startup layout. The Hex switch only changes Hex rows.
+            left, right = (36, 123) if stride == 32 else (6, 153)
+            if border[left] != "╔" or border[right] != "╗":
+                session.fail("the Hex switch changed the width of table Help")
+            session.send(END + UP + b" ", "Open the encoding catalog from the Native Help row")
+            session.wait_for_screen("Native encodings", "the Native Help row lost its binding", width=160)
+            session.send(ESC, "Cancel the encoding catalog")
+            session.expect_file(expected, mtime_ns=saved)
             session.send(F10, "Exit the editor", expect_exit=True)
             session.finish()
             session.expect_file(expected)

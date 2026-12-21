@@ -5,6 +5,8 @@ all 17 jobs. On macOS ARM64, a second `cargo xtask verify-release`
 in a clean checkout reproduced the complete [verification result](main-candidate.json)
 from the downloaded candidate. The [earlier report](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/evidence/main-candidate.md)
 covers `0f484e99`. All measurements below use [`8026a710`](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad).
+The [native table Help change](../ux-deviations.md#wide-03) followed v0.1.0
+and is outside this package report.
 
 | Input | Value |
 | --- | --- |

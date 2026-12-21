@@ -591,6 +591,17 @@ cover full and partial rows, byte-shifted origins and the last representable
 offset. In a short byte row, End in edit selects EOF. In view it selects
 the last backed byte.
 
+#### Translation table Help
+
+The published v0.1.0 uses the [HIEW 8.63 frame width](reference/hiew-8.63.md#translation-table-help-on-wide-consoles).
+After that release, [WIDE-03](ux-deviations.md#wide-03) limits the frame
+to 88 columns in the wide layout. The [cell tests](../crates/hiewbie/src/terminal/fk_help_tests.rs)
+check the border, shadow, selection and close mark through resizes.
+The [PTY replay](../scripts/pty_smoke.py) checks UI-012 and UI-016 with
+the default layout, a saved preference and both command-line overrides.
+It opens the native catalog through the selected Help command and
+checks the file bytes and modification time after cancellation.
+
 #### Resize with a dialog open
 
 The [resize and palette test](../crates/hiewbie/src/terminal/dialog_resize_tests.rs)

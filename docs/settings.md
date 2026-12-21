@@ -128,8 +128,13 @@ warning and fall back to built-in preferences.
 `--hiew-layout` and `--wide-layout` override the selected profile for one
 run. Supply only one. To export a profile with that setting, give
 `--write-config` a destination explicitly. F1, End, Space in Hex view or
-edit switches the current session without writing preferences.
+edit switches only the Hex row limit without writing preferences.
 The [Hex viewport](commands.md#hex-viewport-movement) describes the thresholds.
+
+The same startup preference controls [translation table Help](ux-deviations.md#wide-03).
+Above 100 columns, `true` centers an 88-column frame. With `false` or
+`--hiew-layout`, the frame spans the console with six columns on either
+side. The temporary row switch leaves the Help layout unchanged.
 
 ### Pending edits on disk
 

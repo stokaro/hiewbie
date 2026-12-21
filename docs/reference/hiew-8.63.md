@@ -3078,6 +3078,42 @@ TE support (8.60). Use the manuals, contextual help and release notes together.
 Retain older formats, indirect references, instruction-pattern search, assembly
 variants, blocks, macros, transforms and extensions in the existing epic.
 
+### Translation table Help on wide consoles
+
+We ran registered HIEW 8.63 in an isolated Windows x64 console (build
+20348, Hyper-V, ConPTY) with `KbdFlush=Off`. The generated file contained
+80 identical ASCII lines, each ending in CRLF. Starting at offset zero
+in Text, we pressed F8, F1, End, Home, Esc, Esc and F10 separately.
+
+The double frame enclosed four Help rows for F4, F6, F8 and F9. The
+first row had focus. The coordinates start at zero and the frame sizes
+exclude the outer margin and shadow.
+
+| Console | Left | Top | Frame | Selected cells |
+| --- | ---: | ---: | ---: | ---: |
+| 80×25 | 6 | 10 | 68×6 | 64 |
+| 100×35 | 6 | 15 | 88×6 | 84 |
+| 160×35 | 6 | 15 | 148×6 | 144 |
+| 240×35 | 6 | 15 | 228×6 | 224 |
+| 300×35 | 6 | 15 | 288×6 | 284 |
+
+The first Esc returned to the table chooser. The second returned to the
+document. The file stayed unchanged. We recorded dimensions and state
+transitions only.
+
+In separate Windows x64 runs, the published hiewbie v0.1.0 and the
+post-release build with `--hiew-layout` matched those measurements. The
+[WIDE-03](../ux-deviations.md#wide-03) frame stops growing at 88 columns.
+We also checked hiewbie at 101 and 335 columns. The respective frame
+widths changed from 89 and 323 to 88 in the wide layout. These two sizes
+have no corresponding HIEW observation here.
+
+For each of those seven sizes, the three hiewbie runs switched the Hex
+row limit before entering Text. In all 21 cases End revealed Native and
+Detect, Home returned to the first row and two Esc presses restored the
+document. The terminal stream kept its cursor hidden while Help was
+open. The file stayed unchanged.
+
 ### Process exit before F9
 
 On December 21, 2026, we compared HIEW 8.63 and the

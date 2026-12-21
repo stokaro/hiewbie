@@ -371,7 +371,8 @@ fn run_session(
     ui.control_digits_differ = guard.distinguishes_control_digits();
     ui.apply_decode_profile(&settings.profile);
     ui.theme = settings.profile.theme;
-    ui.wide_rows = settings.profile.layout.wide;
+    ui.profile_layout = settings.profile.layout;
+    ui.wide_rows = ui.profile_layout.wide;
     ui.profile_text = settings.profile.text;
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
     ui.hem.policy_warning = settings
@@ -2187,6 +2188,8 @@ struct Ui<S: ByteSource> {
     mode_viewports: mode_view::ModeViewports,
     binary_edit_origin: Option<(FileOffset, u64)>,
     bytes_per_row: usize,
+    profile_layout: crate::settings::Layout,
+    // F1, End, Space in Hex changes only the byte limit for this session.
     wide_rows: bool,
     visible_rows: usize,
     viewport_area: Rect,
@@ -2350,6 +2353,7 @@ impl<S: ByteSource> Ui<S> {
             mode_viewports: mode_view::ModeViewports::default(),
             binary_edit_origin: None,
             bytes_per_row: 16,
+            profile_layout: crate::settings::Layout::default(),
             wide_rows: crate::settings::Layout::default().wide,
             visible_rows: 21,
             viewport_area: Rect::new(0, 0, 80, 25),

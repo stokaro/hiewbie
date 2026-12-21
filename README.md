@@ -44,6 +44,10 @@ named checks. The [decision register](docs/ux-deviations.md) describes
 intentional differences. The [package report](docs/evidence/main-candidate.md)
 records which archives ran on each target and the limits of those tests.
 
+In Text mode, press **F8 → F2** to browse the
+[encoding catalog](docs/commands.md#native-encoding-catalog). Type a
+name or code page such as `1251` to narrow the list.
+
 In Hex mode, wide terminals show up to 32 bytes per row.
 Use `--hiew-layout` for the 16-byte limit. For writable regular files,
 [private drafts](docs/settings.md#pending-edits-on-disk) are enabled by default.

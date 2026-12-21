@@ -148,8 +148,8 @@ Options:
       --ini PATH      Read selected HIEW INI fields (/INI=PATH also accepted)
       --profile NAME  Select a saved or built-in profile
       --theme NAME    classic, high-contrast, or monochrome
-      --wide-layout   Fit up to 32 bytes per Hex row (default)
-      --hiew-layout   Limit Hex rows to 16 bytes for this run
+      --wide-layout   Up to 32 bytes per Hex row, compact table Help (default)
+      --hiew-layout   Up to 16 bytes per Hex row and original table Help
       --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
       --naked-operands MODE  on starts Decode with Alt+F11 Naked operands
       --state PATH    Read and save isolated document positions (/SAV=PATH also accepted)

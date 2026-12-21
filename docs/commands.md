@@ -1618,12 +1618,18 @@ a backed byte when one exists.
 
 #### Native encoding catalog
 
-**F8 → F2 Native** opens the shared offline catalog. Type a canonical name,
-alias, numeric code page, or family to filter it. Arrows and Page Up/Down move
-the selection; the preview shows original bytes and decoded text before Enter
-applies the view. Esc leaves the previous profile and document intact. Within
-the native catalog, F2 toggles a favorite, F3 filters favorites, and F5 filters
-recent profiles. Favorites and recents are session-local. In Text, Alt+F8
+In Text, **F8 → F2 Native** opens the shared offline catalog.
+If `[XlatTable]` Help is already open, press Esc then F2, or press
+End, Up and Space to run the Native row directly. Above 100 columns,
+the [wide layout](ux-deviations.md#wide-03) centers Help in an 88-column
+frame. Use `--hiew-layout` to keep the original width.
+
+Filter the catalog by name, alias, numeric code page or family. Arrows and
+Page Up/Down move the selection. The preview shows original bytes and
+decoded text before Enter applies the view. Esc leaves the previous
+profile and document intact. Within the native catalog, F2 toggles a
+favorite, F3 filters favorites, and F5 filters recent profiles.
+Favorites and recents are session-local. In Text, Alt+F8
 opens the same quick list as F8. Ctrl+F8 opens the extended list.
 
 The [generated support matrix](encoding-support.md) lists every profile,
