@@ -1252,7 +1252,10 @@ Color, availability and command labels remain separate decisions.
 
 ## WIDE-01
 
-**Pending.** [#896](https://github.com/stokaro/hiewbie/issues/896).
+**Approved by the owner on 2026-12-21.** For [#896](https://github.com/stokaro/hiewbie/issues/896),
+use up to 32 bytes per Hex row by default when all three fields fit.
+`--hiew-layout` keeps the HIEW limit of 16 bytes.
+
 Start Hex at offset zero on repeated ASCII `ABCDEFGHIJKLMNOPQRSTUVWXYZ012345`.
 Press Down, then F3. These text sketches abbreviate the middle bytes.
 Brackets mark the high digit under the edit caret.
@@ -1272,18 +1275,20 @@ hiewbie     00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
 In the paired Windows x64 console check the character column started
 at 62 with 16 bytes or 110 with 32 bytes, counting from zero. The first
 digit stayed at column 13. Esc preserved the file and timestamp. Only the
-Hex stride changes, including Up and Down. The limit is 32 by default and
-16 with [the compatibility option](settings.md#hex-row-width). Long
-addresses retain their full field. BAR-01 is independent of this decision.
+Hex row width changes, including the distance traveled by Up and Down.
+The [profile setting](settings.md#hex-row-width) can also restore the
+16-byte limit. Long addresses retain their full field. BAR-01 is independent
+of this decision.
 The [cell tests](../crates/hiewbie/src/terminal/wide_layout_tests.rs)
 check the last mouse target and both sides of each threshold.
 
 ## WIDE-02
 
-**Pending.** In Hex view and edit, F1 then End includes a Settings section
-for [#896](https://github.com/stokaro/hiewbie/issues/896). HIEW 8.63 has
-no such row. In hiewbie Space on that row changes the limit for this run
-and returns to the same physical byte, including an incomplete input digit.
+**Approved by the owner on 2026-12-21.** In Hex view and edit, F1 then End
+shows a Settings section for [#896](https://github.com/stokaro/hiewbie/issues/896).
+HIEW 8.63 has no such row. In hiewbie Space on that row changes the limit
+for this run and returns to the same physical byte, including an incomplete
+input digit.
 Esc leaves the limit alone. Existing Help commands and frame dimensions
 stay in place. The [paired Windows test](evidence/binary-table-editing.md#changing-row-width-during-an-edit)
 uses the original Help file and checks the pending digit after both
