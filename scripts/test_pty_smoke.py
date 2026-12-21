@@ -50,7 +50,7 @@ if command in (b"c", b"w"):
         temporary.write_bytes(b"ABCDABCD")
         temporary.replace("extract.bin")
     command = os.read(0, 1)
-if command == b"d":
+if command == b"u":
     os.write(1, b"\\x1b[2;14H0052\\x1b[25;75HTrunc")
     assert os.read(0, 1) == b"\\x1b"
     os.write(1, b"\\x1b[0 q")
@@ -305,7 +305,7 @@ class PtyLifecycleTests(unittest.TestCase):
 
     def test_hex_discard_waits_for_the_restored_cells_after_cursor_reset(self) -> None:
         with self.session() as session:
-            session.send(b"d", "draw a Unicode OEM edit", expect_output=b"Trunc")
+            session.send(b"u", "draw a Unicode OEM edit", expect_output=b"Trunc")
             session.discard_hex_edit("discard the Unicode word")
             screen = TerminalScreen(80, 25)
             screen.feed(session.output)
