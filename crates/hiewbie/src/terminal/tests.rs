@@ -23,6 +23,8 @@ mod pe_navigation;
 mod address_presentation;
 #[path = "annotation_view_tests.rs"]
 mod annotation_views;
+#[path = "binary_table_tests.rs"]
+mod binary_tables;
 #[path = "decode_navigation_tests.rs"]
 mod decode_navigation;
 #[path = "elf_header_tests.rs"]
@@ -6385,9 +6387,7 @@ fn text_alt_f8_opens_the_same_table_as_f8() {
     assert!(!alt.editor.document().is_dirty());
 }
 
-#[test]
-fn binary_table_selection_applies_xlt_display_and_input_maps_independently() {
-    let source = b"ABCD";
+fn hex_with_fixture_table(source: &[u8]) -> Ui<MemorySource> {
     let mut ui = ui(source);
     let mut xlt = vec![0; 16 + 784];
     xlt[..9].copy_from_slice(b"HiewXlat\0");
@@ -6404,6 +6404,13 @@ fn binary_table_selection_applies_xlt_display_and_input_maps_independently() {
         .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
             .unwrap()
             .into()));
+    ui
+}
+
+#[test]
+fn binary_table_selection_applies_xlt_display_and_input_maps_independently() {
+    let source = b"ABCD";
+    let mut ui = hex_with_fixture_table(source);
     let alt_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
     let original = screen(&mut ui, 80, 25);
     assert!(original.lines().nth(1).unwrap().ends_with("ABCD"));
@@ -12073,9 +12080,7 @@ fn invalid_utf8_conversion_keeps_the_exact_hex_query() {
     assert_eq!(bytes(&mut ui), source);
 }
 
-#[test]
-fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
-    let fixture = b"!\x80-\x80";
+fn text_at_first_xlt_hit(fixture: &[u8]) -> Ui<MemorySource> {
     let mut ui = ui(fixture);
     let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40".to_vec();
     for (name, glyph) in [(b"Map Q", b'Q'), (b"Map Z", b'Z')] {
@@ -12100,7 +12105,13 @@ fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    ui
+}
 
+#[test]
+fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
+    let fixture = b"!\x80-\x80";
+    let mut ui = text_at_first_xlt_hit(fixture);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);

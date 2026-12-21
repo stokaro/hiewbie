@@ -791,7 +791,10 @@ impl<S: ByteSource> Ui<S> {
             let mut separator = low_separator;
             if layout.words {
                 let (high, high_style, high_separator) = cell(index + 1);
-                spans.push(digit_span(high, high_style));
+                // HIEW pads a final half-word with zeros in the number only.
+                // Keep the glyph, mouse targets and edits tied to real bytes.
+                let high_digits = high.or(low.map(|_| 0));
+                spans.push(digit_span(high_digits, high_style));
                 if separator == BYTE_BODY {
                     separator = high_separator;
                 }

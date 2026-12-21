@@ -1690,16 +1690,22 @@ headers. The Hex character column applies XLT display mappings per byte.
 Utf-8 keeps one cell per byte. A complete scalar occupies its first cell when
 it fits, and continuation or malformed bytes appear as dots. A scalar that
 needs more than one cell or cannot display on its own appears as `?`.
-Unicode OEM groups full little-endian words at the selected alignment. Its
-numeric digits retain their physical-byte targets, including in edit mode.
+Unicode OEM groups little-endian words at the selected alignment. Like HIEW,
+Hex shows a final unpaired `46` as `0046`. The two leading zeros are display
+padding. They do not select a byte or change the file length. The character
+column keeps the incomplete-word marker `?`. The remaining digits retain
+their physical-byte targets, including in edit mode.
 At a requested unaligned offset outside a complete word, Hex can still show
 the raw byte. Decode keeps its decoded instructions and offsets.
+See the recorded differences in [caret position](ux-deviations.md#h25-01)
+and [Utf-8 glyphs](ux-deviations.md#h25-02).
 
 Alt+F8 during Hex or Decode editing lists As Is and installed XLT tables.
 Selecting a table keeps the active edit and the pending digit. Esc closes the
 chooser without applying its draft. Hex character entry applies the selected
 XLT input map to one byte. Choosing a table itself writes no bytes, and F9
-saves accepted edits through the ordinary transaction.
+saves accepted edits through the ordinary transaction. The
+[edit chooser observation](ux-deviations.md#h03-01) covers Enter in Hex.
 
 The Unicode OEM profile interprets the source as UTF-16LE and converts each
 scalar to bytes in the selected numeric code page. Text draws those bytes as
@@ -1860,6 +1866,8 @@ case map. Enter from Hex compares the bytes directly. The XLT prompt leaves
 F3 blank. Switching fields keeps
 the raw pattern, including when multiple bytes display as the same glyph.
 The retained search keeps its encoding, case comparison, and alignment.
+After Ctrl+Home or Ctrl+End, a forward repeat of a Block search starts at
+the first byte of that block ([H07-03](ux-deviations.md#h07-03)).
 Query history records accepted matches and misses. A canceled or failed scan
 leaves the history unchanged. F7 reopens the last completed query in the
 field that submitted it when the profile and scope still match. The draft

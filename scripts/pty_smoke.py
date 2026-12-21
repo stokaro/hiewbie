@@ -6569,6 +6569,27 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(expected)
 
+    # H25. The two leading zeros in the last word have no backing byte.
+    path = directory / "words.bin"
+    original = bytes.fromhex("4100 e900 4200 3401 1004 00d8 ffff 4300 4400 4500 46")
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex Unicode OEM partial word",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(ALT_F8 + END + UP + b"\r", "Select Unicode OEM/Even")
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen.feed(session.output)
+        if screen.lines()[2][13:32] != "0044 0045 0046     ":
+            session.fail("the last word needs a zero high byte only in the digit column")
+        session.send(F5 + b"14\r" + F3 + b"5A", "Overwrite only the final byte")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F9, "Save the byte without its display padding", commit_path=path)
+        expected = original[:-1] + b"\x5a"
+        session.expect_file(expected)
+        session.send(F10, "Exit after the save", expect_exit=True)
+        session.finish()
+        session.expect_file(expected)
+
 
 def hex_eof_append_and_reedit(binary: Path, directory: Path) -> None:
     directory.mkdir()

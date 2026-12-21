@@ -239,6 +239,10 @@ All requirements in this section are proposed engineering contracts.
 - **EDIT-020**: Display patch ranges and support exporting a reproducible patch description.
 - **EDIT-021**: Define file-size-changing edits independently from executable relocation.
 - **EDIT-022**: Treat malformed encodings as bytes; rendering must not destroy original data.
+  In native Hex with Unicode OEM aligned, show the missing high byte of a
+  final word as two zero digits. This adds no byte or mouse target. Keep
+  [caret placement](ux-deviations.md#h25-01), [Utf-8 display](ux-deviations.md#h25-02)
+  and [the XLT edit chooser](ux-deviations.md#h03-01) separately reviewable.
 
 ## 4. Addressing and large files
 
@@ -421,7 +425,10 @@ runtime bank state, and code/data inference remain outside this scope.
 - **SEARCH-001**: Support text, byte/wildcard, and instruction searches with explicit encodings.
   Preserve the documented character-field case-insensitive versus hex-field
   exact policy, with an explicit encoding/case mapping; retain the full query
-  for repeat. In Hex, mark the first matching byte in both columns
+  for repeat. When the user switches XLT tables, keep the selected hit
+  ([H07-06](ux-deviations.md#h07-06)) and the stored query's comparison
+  ([H07-07](ux-deviations.md#h07-07)).
+  In Hex, mark the first matching byte in both columns
   ([H06 and H09](reference/hiew-8.63.md#supplemental-windows-demo-search-replay)).
   In Text with Unicode OEM selected, use a single `Unic:` field,
   case control on Tab and Up/Down, and absolute alignment on F6.
@@ -445,14 +452,15 @@ runtime bank state, and code/data inference remain outside this scope.
   in Text, a new backward query starts from the end of the file, and a new
   forward query starts from the first visible row. An explicitly scoped
   request remains bounded by its captured block after a reset [S12].
+  The owner approved this rule for a forward repeat after Ctrl+Home or
+  Ctrl+End ([H07-03](ux-deviations.md#h07-03)).
   In both the terminal and browser, Esc in the Search prompt preserves
   the accepted pattern and selected hit. The title and repeat keep the
   direction and area chosen before Esc ([FK-42](ux-deviations.md#fk-42),
   [FK-54](ux-deviations.md#fk-54)). Leaving the area unchanged preserves
   its captured bounds. Canceling a running scan keeps the previous
-  completed query and continuation. For the recorded differences after
-  an edge reset, a changed mark or cancellation during a scan, see
-  [H07-03](ux-deviations.md#h07-03), [H07-04](ux-deviations.md#h07-04)
+  completed query and continuation. For a changed mark or cancellation
+  during a scan, see [H07-04](ux-deviations.md#h07-04)
   and [H07-05](ux-deviations.md#h07-05).
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.

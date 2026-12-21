@@ -848,6 +848,15 @@ hiewbie's Text editing extension, including rejection of an encoded
 overwrite at malformed source bytes. This covers the measured transitions
 for `EDIT-022`, `KEY-005`, and `TERM-010`.
 
+The [binary table replay](evidence/hiew-8.63-windows-binary-tables.json)
+records a last word of `0046` in HIEW and two spaces before `46` at
+`448375dc`. The [native Hex regressions](../crates/hiewbie/src/terminal/binary_table_tests.rs)
+now check zero padding, alignment, clicks, overwrite and cancellation.
+The [PTY scenario](../scripts/pty_smoke.py) `hex_translation_tables`
+verifies that saving the last byte keeps the exact file length.
+[Three other observations](ux-deviations.md#binary-display-tables)
+cover the edit caret, Utf-8 glyphs and Enter in the edit chooser.
+
 For `UI-004` and `UI-007`, the native PercentBar regression checks empty,
 short, and long files at 80×25 and 100×35. It verifies proportional targets,
 page arrows, endpoints, and return offsets without changing source bytes.

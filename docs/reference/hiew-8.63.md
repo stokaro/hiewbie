@@ -370,7 +370,8 @@ With a completed block from `03` through `06`, backward repeat after either
 chord found `06`. The forward run found `00` outside the mark after a reset
 while the title still indicated Block. Hiewbie keeps the captured block
 scope in both directions as required by
-[#50](https://github.com/stokaro/hiewbie/issues/50).
+[#50](https://github.com/stokaro/hiewbie/issues/50). Forward repeat at
+`03` after Ctrl+Home or Ctrl+End is [approved](../ux-deviations.md#h07-03).
 
 In `AAAABAAACCCAAA`, a registered Hex search for `41 41` found `00`, `02`,
 `05`, and `0B` going forward. A registered Text search for `AA` found the
@@ -2770,8 +2771,9 @@ follows this prefill behavior for XLT and losslessly representable As Is
 queries. Explicit Page Down history recall in hiewbie checks the recorded
 translation table. HIEW moved the selected offset to the start of the visible
 Text data and the next Shift+F7 missed after the table change. Hiewbie keeps
-its selected offset and repeats with the original query's case map, as
-required by the retained search contract.
+its [selected offset](../ux-deviations.md#h07-06) and
+[repeats with the original query's case map](../ux-deviations.md#h07-07),
+as required by the retained search contract.
 
 Windows Console captures at 80×25 and 100×30 with zero, two, and fifteen
 generated XLT records establish the F8 picker cells. The centered 26-column
@@ -2979,12 +2981,16 @@ the next capture to an odd row after F6 changed alignment. The licensed XLT
 replay mapped display bytes `41 42` to `xy` and typing `q` replaced only
 source byte `41` with `42` when the XLT was already active on entering edit.
 Alt+F8 opened the edit list, but Enter in that list did not dismiss it in the
-injected-console replay. Hiewbie applies the highlighted single-byte table
-and closes the chooser. It displays valid three- and four-byte UTF-8 scalars
+injected-console replay. Hiewbie [applies the highlighted single-byte table](../ux-deviations.md#h03-01)
+and closes the chooser. It displays [valid UTF-8 scalars](../ux-deviations.md#h25-02)
 that fit one cell, and displays `?` when a scalar does not fit. It addresses
-word digits by physical byte, including when beginning a nibble edit. HIEW
-zero-padded the incomplete final word in the even view. Hiewbie leaves the
-missing digits blank. The [paired Windows replay](../evidence/hiew-8.63-windows-binary-tables.json)
+word digits [by physical byte](../ux-deviations.md#h25-01), including when
+beginning a nibble edit. HIEW zero-padded the incomplete final word in the
+even view. At `448375dc`, hiewbie left the missing digits blank. The
+[current Hex tests](../../crates/hiewbie/src/terminal/binary_table_tests.rs)
+check `0046` in that position. The [PTY test](../../scripts/pty_smoke.py)
+replaces the last byte with `5A`, saves and checks all 21 bytes. The
+[paired Windows replay](../evidence/hiew-8.63-windows-binary-tables.json)
 records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes. The
 [table shortcut replay](../evidence/hiew-8.63-windows-table-shortcut.json)
 records that Alt+F8 opens the same Select table list in Hex, Decode, and Text
