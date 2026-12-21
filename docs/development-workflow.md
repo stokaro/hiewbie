@@ -652,6 +652,13 @@ clipboard and removes its temporary files. It writes the report after
 the console checks and cleanup succeed. Keep the report with the tested
 ZIP and the minimum report for `verify-release`.
 
+The native Windows job also runs
+`./scripts/windows_wide_layout_replay.ps1 -Binary target/release/hiewbie.exe`.
+It opens two separate 160×35 ConPTY sessions, checks both row limits, changes
+the setting during a Hex edit and verifies the caret and every saved byte.
+The Unix PTY suite repeats the layout check with a live resize, stored
+preferences and command-line overrides.
+
 The resize handshake changes the same ConPTY from 80×25 to 100×35, then 64×20,
 and back to 80×25 while Search retains its field and caret. A successful full host
 run consumes all thirteen input fixtures and all three resize requests. The host

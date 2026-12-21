@@ -517,6 +517,17 @@ both on 2026-12-19 ([COM-01](ux-deviations.md#com-01),
 
 ### UI-008 screen comparisons
 
+#### Wide Hex rows
+
+The [Windows comparison](reference/hiew-8.63.md#hex-viewport) and
+[row sketches](ux-deviations.md#wide-01) cover 80×25 and 160×35.
+The [shared geometry](../crates/hiewbie-core/src/hex_layout.rs) fits
+the complete character column. [Native cell checks](../crates/hiewbie/src/terminal/wide_layout_tests.rs)
+exercise raw bytes, PE32+, offsets above 4 GiB, Text and Decode through
+300 columns. The [profile and command-line options](settings.md#hex-row-width)
+follow UI-016. The Unix PTY and [Windows ConPTY](../scripts/windows_wide_layout_replay.ps1)
+replays switch layouts during editing and compare the saved bytes.
+
 #### Resize with a dialog open
 
 The [resize and palette test](../crates/hiewbie/src/terminal/dialog_resize_tests.rs)

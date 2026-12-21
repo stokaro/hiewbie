@@ -840,6 +840,22 @@ keybinding configuration, macro execution, and the scenario driver. A validated
 JumpTable lives with the Decode state. It assigns viewport labels and maps
 keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
+
+The browser and native Hex views call `hiewbie_core::hex_row_bytes` with
+the usable pane width. Each candidate row reserves six cells for margins
+and separators, four cells per byte and the address field. Native Hex uses
+the fixed eight or seventeen address cells chosen by the HIEW renderer.
+The browser checks every visible mapped address against the remaining
+space. Its 240-column bound limits the screen serialized by the worker.
+The terminal already owns a cell buffer for the full window. It keeps Text
+rows bounded at 512 columns, clips Decode to the available cells and uses
+the actual width for the function bar and mouse targets.
+
+Only the native session keeps an optional 16-byte ceiling. Files and History
+inherit the same ceiling. A change reflows the current viewport without
+dispatching an editor command or replacing a document, its pending edit,
+selection, search result, navigation history or bookmarks.
+
 For x86 Decode positioning, the editor decodes forward from a bounded
 lookbehind sized by the full viewport height and maximum instruction width.
 This keeps context before the retained rows, including the start of compact

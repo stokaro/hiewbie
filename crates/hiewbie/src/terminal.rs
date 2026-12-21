@@ -370,6 +370,7 @@ fn run_session(
     ui.control_digits_differ = guard.distinguishes_control_digits();
     ui.apply_decode_profile(&settings.profile);
     ui.theme = settings.profile.theme;
+    ui.wide_rows = settings.profile.layout.wide;
     ui.profile_text = settings.profile.text;
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
     ui.hem.policy_warning = settings
@@ -2162,6 +2163,7 @@ struct Ui<S: ByteSource> {
     mode_viewports: mode_view::ModeViewports,
     binary_edit_origin: Option<(FileOffset, u64)>,
     bytes_per_row: usize,
+    wide_rows: bool,
     visible_rows: usize,
     viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
@@ -2323,6 +2325,7 @@ impl<S: ByteSource> Ui<S> {
             mode_viewports: mode_view::ModeViewports::default(),
             binary_edit_origin: None,
             bytes_per_row: 16,
+            wide_rows: crate::settings::Layout::default().wide,
             visible_rows: 21,
             viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
@@ -4368,6 +4371,7 @@ impl<S: ByteSource> Ui<S> {
                     _ => match help.action(key) {
                         help::HelpAction::Continue => self.dialog = Some(Dialog::Help(help)),
                         help::HelpAction::Close => {}
+                        help::HelpAction::ToggleHexRows => self.wide_rows = !self.wide_rows,
                         help::HelpAction::Run(command) => return self.key(command),
                     },
                 }

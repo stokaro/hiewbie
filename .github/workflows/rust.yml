@@ -413,6 +413,8 @@ jobs:
           try {
             ./scripts/test_run_conpty.ps1
             if ($LASTEXITCODE -ne 0) { throw 'Windows ConPTY host regression failed.' }
+            ./scripts/windows_wide_layout_replay.ps1 -Binary $editor
+            if ($LASTEXITCODE -ne 0) { throw 'Windows wide Hex replay failed.' }
             $hostStatus = 'passed'
 
             $vtInputs = New-Item -ItemType Directory -Path (Join-Path $temporary.FullName 'input')

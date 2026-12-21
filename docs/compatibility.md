@@ -96,6 +96,11 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   types, padding, shadows, field positions, and native caret in the comparison.
   Preserve the dense 80x25 layout. Above 80 columns, distribute the visible
   function-key slots over the full terminal width ([BAR-01](ux-deviations.md#bar-01)).
+  Hex can use 32 bytes per row when the complete address, bytes and
+  characters fit. Preserve the 16-byte limit with `--hiew-layout` or a
+  saved profile. Keep the current byte and any pending digit on resize
+  or a session layout change ([WIDE-01](ux-deviations.md#wide-01),
+  [WIDE-02](ux-deviations.md#wide-02)).
   Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
@@ -118,6 +123,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
 - **UI-014**: Work offline; ordinary inspection and editing must not require a service.
 - **UI-015**: Restore terminal state after normal exit, errors, and recoverable failures.
 - **UI-016**: Store versioned local preferences and per-document session state separately. Define profile and CLI precedence, validation fallback, and bounded atomic persistence.
+  The profile's [Hex row width](settings.md#hex-row-width) follows the
+  same rules and applies to subsequent documents in that session.
 
 ### 2.1 Initial binding inventory
 

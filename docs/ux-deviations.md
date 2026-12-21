@@ -1244,6 +1244,44 @@ Both layouts have ten eight-cell slots at 80 columns. Approval covers the
 shared wide bar and matching click boundaries, including PE and NES.
 Color, availability and command labels remain separate decisions.
 
+## WIDE-01
+
+**Pending.** [#896](https://github.com/stokaro/hiewbie/issues/896).
+Start Hex at offset zero on repeated ASCII `ABCDEFGHIJKLMNOPQRSTUVWXYZ012345`.
+Press Down, then F3. These text sketches abbreviate the middle bytes.
+Brackets mark the high digit under the edit caret.
+
+```text
+80x25
+HIEW 8.63   00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
+hiewbie     00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
+
+160x35
+HIEW 8.63   00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
+hiewbie     00000020: [4]1 42 ... 34 35   ABCDEFGHIJKLMNOPQRSTUVWXYZ012345
+--hiew-layout
+hiewbie     00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
+```
+
+In the paired Windows x64 console check the character column started
+at 62 with 16 bytes or 110 with 32 bytes, counting from zero. The first
+digit stayed at column 13. Esc preserved the file and timestamp. Only the
+Hex stride changes, including Up and Down. The limit is 32 by default and
+16 with [the compatibility option](settings.md#hex-row-width). Long
+addresses retain their full field. BAR-01 is independent of this decision.
+The [cell tests](../crates/hiewbie/src/terminal/wide_layout_tests.rs)
+check the last mouse target and both sides of each threshold.
+
+## WIDE-02
+
+**Pending.** In Hex view and edit, F1 then End includes a Settings section
+for [#896](https://github.com/stokaro/hiewbie/issues/896). HIEW 8.63 has
+no such row. In hiewbie Space on that row changes the limit for this run
+and returns to the same physical byte, including an incomplete input digit.
+Esc leaves the limit alone. Existing Help commands and frame dimensions
+stay in place. The [Windows replay](../scripts/windows_wide_layout_replay.ps1)
+and [Unix PTY replay](../scripts/pty_smoke.py) check the edited file.
+
 ## CRY-01
 
 **Approved by the owner on 2026-12-19** in

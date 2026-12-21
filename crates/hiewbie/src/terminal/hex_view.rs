@@ -29,7 +29,7 @@ pub(super) struct HexLayout {
 }
 
 impl HexLayout {
-    pub(super) fn new(width: u16, len: u64, pe64: bool) -> Self {
+    pub(super) fn new(width: u16, len: u64, pe64: bool, wide_rows: bool) -> Self {
         // PE32+ and large raw files keep the full value in the title. Expand
         // the row address when the complete line and two trailing cells fit.
         let address_width = if width >= 89 && (pe64 || len.saturating_sub(1) > u64::from(u32::MAX))
@@ -38,10 +38,8 @@ impl HexLayout {
         } else {
             8
         };
-        let bytes_per_row = [16, 8, 4, 2, 1]
-            .into_iter()
-            .find(|count| address_width + 4 * count + 6 <= usize::from(width))
-            .unwrap_or(1);
+        let bytes_per_row =
+            hiewbie_core::hex_row_bytes(usize::from(width), address_width, wide_rows, |_, _| true);
         Self {
             address_width,
             bytes_per_row,
@@ -312,7 +310,7 @@ impl<S: ByteSource> Ui<S> {
                 && [0, length.saturating_sub(1)]
                     .into_iter()
                     .any(|address| wide_display_address(base.apply(address))));
-        HexLayout::new(width, length, wide)
+        HexLayout::new(width, length, wide, self.wide_rows)
     }
 
     // The title always presents the full address. PE Hex editing uses file

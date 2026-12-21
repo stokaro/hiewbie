@@ -1512,6 +1512,20 @@ or a save applies it to the transaction.
 
 ### Hex viewport movement
 
+Hex fits 32 bytes per row in a pane at least 142 columns wide. PE32+ and
+other long addresses take 151 columns because the two eight-digit halves
+have a separator. Below the threshold the limit is 16. At 80×25, the usual
+16 bytes and 23 data rows remain. Narrower panes step down to 8, 4, 2 or 1
+byte. Up and Down move by the displayed row width.
+
+Use `hiewbie --hiew-layout --mode hex file.bin` for the 16-byte maximum.
+Use `--wide-layout` to override a saved limit for one run. In Hex view or
+edit, F1 then End shows **Settings**. Space switches the limit for the
+current session and closes Help. Esc closes Help without changing it.
+Switching or resizing keeps the physical byte, active digit, pending
+edits, marks, search results and return positions. For a permanent choice,
+set [`layout.wide` in the active profile](settings.md#hex-row-width).
+
 In Hex view, Ctrl+Left and Ctrl+Right move the viewport one byte while
 Ctrl+Page Up and Ctrl+Page Down move it one row. The cursor stays on its
 byte while visible and moves with the viewport when it would leave the

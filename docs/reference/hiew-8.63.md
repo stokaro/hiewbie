@@ -655,6 +655,12 @@ startup. The physical modifier cases are tracked under
 [unresolved reference questions](#unresolved-reference-questions).
 [Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
 
+A separate Windows x64 check used the same generated pattern at 80×25
+and 160×35. HIEW 8.63 kept the second row at `10h` and the character
+column at 62 in both. Down then F3 put the editing caret at column 13
+on the second data row. Esc preserved the bytes and timestamp.
+[WIDE-01](../ux-deviations.md#wide-01) records the hiewbie comparison.
+
 On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
 viewport by one byte. Ctrl+Page Up and Ctrl+Page Down moved it by one
 full row, preserving the column alignment after a byte shift. The cursor

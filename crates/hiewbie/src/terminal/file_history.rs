@@ -606,6 +606,7 @@ impl FileSession {
         next.editor.set_jump_table(ui.editor.jump_table());
         next.code_colors = ui.code_colors;
         next.theme = ui.theme;
+        next.wide_rows = ui.wide_rows;
         next.profile_text = ui.profile_text;
         next.profile_startup = ui.profile_startup;
         next.state_enabled = ui.state_enabled;

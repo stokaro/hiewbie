@@ -427,6 +427,7 @@ pub(super) struct Help {
     /// The keys of an extension, after its notes.
     named: Vec<NamedKey>,
     function_rows: Vec<HelpBinding>,
+    wide_rows: Option<bool>,
     jump_table: JumpTable,
     pointer: ListPointer,
     selected: usize,
@@ -438,6 +439,7 @@ pub(super) enum HelpAction {
     Continue,
     Close,
     Run(KeyEvent),
+    ToggleHexRows,
 }
 
 impl Help {
@@ -448,6 +450,7 @@ impl Help {
             commands: Vec::new(),
             named: Vec::new(),
             function_rows: Vec::new(),
+            wide_rows: None,
             jump_table: JumpTable::default(),
             pointer: ListPointer::default(),
             selected: 0,
@@ -473,6 +476,27 @@ impl Help {
     pub(super) fn with_jump_table(mut self, jump_table: JumpTable) -> Self {
         self.jump_table = jump_table;
         self
+    }
+
+    /// Only top-level Hex Help can change the layout of the current session.
+    pub(super) fn with_hex_rows(mut self, wide: bool) -> Self {
+        if matches!(
+            self.topic,
+            HelpTopic::View(ViewMode::Hex) | HelpTopic::Edit(ViewMode::Hex)
+        ) {
+            self.wide_rows = Some(wide);
+        }
+        self
+    }
+
+    fn layout_settings(&self) -> Option<[Entry; 3]> {
+        self.wide_rows.map(|wide| {
+            [
+                section(25, "Settings"),
+                Entry::Text("Profile layout.wide or --wide-layout / --hiew-layout"),
+                Entry::HexRows(wide),
+            ]
+        })
     }
 
     pub(super) fn with_bindings<Action>(mut self, bindings: &[Binding<Action>]) -> Self {
@@ -501,13 +525,18 @@ impl Help {
         let end = (!self.notes.is_empty()).then_some(section(2, "Keys"));
         let named = (0..self.named.len()).map(Entry::Named);
         let commands = self.commands.iter().copied().map(Entry::Binding);
-        notes.chain(end).chain(named).chain(commands).chain(
-            self.topic
-                .sections()
-                .into_iter()
-                .flatten()
-                .map(|entry| entry.with_function_binding(&self.function_rows)),
-        )
+        notes
+            .chain(end)
+            .chain(named)
+            .chain(commands)
+            .chain(
+                self.topic
+                    .sections()
+                    .into_iter()
+                    .flatten()
+                    .map(|entry| entry.with_function_binding(&self.function_rows)),
+            )
+            .chain(self.layout_settings().into_iter().flatten())
     }
 
     #[cfg(test)]
@@ -521,7 +550,7 @@ impl Help {
         })
     }
 
-    fn len(&self) -> usize {
+    fn reference_len(&self) -> usize {
         self.notes.len()
             + usize::from(!self.notes.is_empty())
             + self.named.len()
@@ -534,11 +563,15 @@ impl Help {
                 .sum::<usize>()
     }
 
+    fn len(&self) -> usize {
+        self.reference_len() + self.layout_settings().map_or(0, |rows| rows.len())
+    }
+
     /// An active Help consumes input unless the user runs a documented binding.
     pub(super) fn route_key(help: &mut Option<Self>, key: KeyEvent) -> Option<KeyEvent> {
         let Some(active) = help else { return Some(key) };
         match active.action(key) {
-            HelpAction::Continue => None,
+            HelpAction::Continue | HelpAction::ToggleHexRows => None,
             HelpAction::Close => {
                 *help = None;
                 None
@@ -554,6 +587,9 @@ impl Help {
         if key.code == KeyCode::Char(' ')
             && key.modifiers.is_empty()
             && let Some((command, available)) = match self.entries().nth(self.selected) {
+                Some(Entry::HexRows(_)) if key.kind == KeyEventKind::Press => {
+                    return HelpAction::ToggleHexRows;
+                }
                 Some(Entry::Binding(binding)) => Some((binding.key, binding.available)),
                 Some(Entry::Named(index)) => {
                     let named = &self.named[index];
@@ -645,7 +681,7 @@ impl Help {
             // HIEW 8.63 opens the macro list Help in a 13-row frame (#920);
             // the further rows scroll.
             HelpTopic::MacroList => 15,
-            _ => len as u16 + 4,
+            _ => self.reference_len() as u16 + 4,
         };
         let height = preferred_height.min(area.height.saturating_sub(4));
         // Center on the lower middle row for an even console height.
@@ -720,6 +756,7 @@ impl Help {
 
 #[derive(Clone, Copy)]
 enum Entry {
+    HexRows(bool),
     Key(&'static str, &'static str),
     JumpTargets,
     JumpReturn,
@@ -772,6 +809,14 @@ impl Entry {
 
     fn text(self, jump_table: JumpTable) -> String {
         match self {
+            Self::HexRows(wide) => {
+                let mode = if wide {
+                    "Wide (up to 32)"
+                } else {
+                    "HIEW (up to 16)"
+                };
+                format!("Hex rows          - {mode}   Space to switch")
+            }
             Self::Key(binding, description) => format!("{binding:<17} - {description}"),
             Self::JumpTargets => {
                 let keys = if jump_table == JumpTable::default() {

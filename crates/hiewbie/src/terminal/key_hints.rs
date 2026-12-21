@@ -776,6 +776,7 @@ impl<S: ByteSource> Ui<S> {
                         })
                     });
                 let help = super::Help::new(topic)
+                    .with_hex_rows(self.wide_rows)
                     .with_jump_table(self.editor.jump_table())
                     .with_function_rows(bindings)
                     .with_extra_commands(aliases);

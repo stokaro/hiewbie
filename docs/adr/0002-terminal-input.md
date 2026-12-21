@@ -22,7 +22,8 @@ filesystem accepts arbitrary byte names.
 
 Hex is a blue/cyan, keyboard-driven byte grid. At 80 columns it shows
 16 bytes per row, their fixed-width ASCII representation, a 64-bit file offset,
-mode, view/edit state, readonly capability, and dirty state. Narrow layouts
+mode, view/edit state, readonly capability, and dirty state. Wider panes can
+fit [32 bytes per row](../commands.md#hex-viewport-movement). Narrow layouts
 reduce row width. Extremely small terminals show a resize message. Text uses
 line endings, optional wrapping, and the selected encoding, retaining source
 byte spans for navigation and editing. Code adds bounded instruction rows with

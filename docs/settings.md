@@ -43,7 +43,8 @@ hiewbie --config ./settings.json input.bin
    a different saved or built-in profile. A saved profile with the same name as
    a built-in takes precedence. An explicit profile selection over an INI uses
    the named profile.
-4. `--theme`, `--kbd-flush`, `--naked-operands`, `--mode`, and the
+4. `--theme`, `--wide-layout`, `--hiew-layout`, `--kbd-flush`,
+   `--naked-operands`, `--mode`, and the
    documented legacy startup options apply to the current launch. An
    explicit mode or position takes precedence over a previously saved
    document position. Without an explicit mode or position, a valid saved
@@ -70,7 +71,7 @@ without replacing an invalid configuration.
 
 The root object has `version`, `active`, `spill`, `hem` and `profiles`. Each editor
 profile is self-contained. `spill` and `hem` apply across profiles. Omitted
-fields use built-in defaults, so older files keep the same behavior. Profile names have
+fields use built-in defaults, including adaptive Hex rows. Profile names have
 up to 32 ASCII letters, digits, hyphens, underscores, or periods.
 
 ```json
@@ -99,6 +100,7 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
   "profiles": {
     "reading": {
       "theme": "high-contrast",
+      "layout": {"wide": true},
       "startup": "hex",
       "raw_decoder": "x86-16",
       "text": {"encoding": "utf-8", "newline": "lf", "wrap": true, "tabs": false},
@@ -114,6 +116,20 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
   }
 }
 ```
+
+### Hex row width
+
+The version 1 profile field `layout.wide` is a JSON boolean. Omitting it
+or setting it to `true` lets Hex use up to 32 bytes per row when both
+columns fit. Set `"layout": {"wide": false}` inside the selected profile
+to cap rows at 16. Invalid values produce the standard configuration
+warning and fall back to built-in preferences.
+
+`--hiew-layout` and `--wide-layout` override the selected profile for one
+run. Supply only one. To export a profile with that setting, give
+`--write-config` a destination explicitly. F1, End, Space in Hex view or
+edit switches the current session without writing preferences.
+The [Hex viewport](commands.md#hex-viewport-movement) describes the thresholds.
 
 ### Pending edits on disk
 

@@ -5763,28 +5763,19 @@ impl<S: ByteSource> Session<S> {
         }
         let address_width = self.hex_address_width();
         let length = self.editor.document().len();
-        [32, 16, 8, 4, 2, 1]
-            .into_iter()
-            .find(|&width| {
-                // One edge cell, the address and its spacing, three cells per
-                // hexadecimal byte, and one ASCII cell per byte must all fit.
-                let fixed = 6 + 4 * width;
-                if address_width + fixed > self.columns {
-                    return false;
+        hiewbie_core::hex_row_bytes(self.columns, address_width, true, |width, available| {
+            let top = self.first_hex_offset(width);
+            (0..self.rows).all(|row| {
+                let Some(offset) = top.checked_add((row * width) as u64) else {
+                    return true;
+                };
+                if offset >= length {
+                    return true;
                 }
-                let top = self.first_hex_offset(width);
-                (0..self.rows).all(|row| {
-                    let Some(offset) = top.checked_add((row * width) as u64) else {
-                        return true;
-                    };
-                    if offset >= length {
-                        return true;
-                    }
-                    let (address, _) = self.editor.presentation_address(FileOffset::new(offset));
-                    format_address(address, address_width).len() + fixed <= self.columns
-                })
+                let (address, _) = self.editor.presentation_address(FileOffset::new(offset));
+                format_address(address, address_width).len() <= available
             })
-            .unwrap_or(1)
+        })
     }
 
     fn hex_address_width(&self) -> usize {
