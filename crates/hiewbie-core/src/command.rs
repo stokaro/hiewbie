@@ -31,7 +31,9 @@ use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
     PeSymbolRows, StructureRef, VirtualAddress,
 };
-use crate::instructions::{AddressOperand, ArmRevision, CpuProfile, DecodeMode};
+use crate::instructions::{
+    AddressOperand, ArmRevision, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES,
+};
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
 use crate::references::{
@@ -2386,14 +2388,12 @@ impl<S: ByteSource> Editor<S> {
         if preceding == 0 {
             return Ok(Some(target));
         }
-        // Decoding up to one page of maximum-width rows gives the retained
-        // rows context even when the target is centered in compact padding.
-        let lookbehind = (viewport_rows * mode.max_instruction_len()) as u64;
         if mode.is_x86() {
-            let start = target.get().saturating_sub(lookbehind);
-            let (offsets, _) = self.rows_before(start, target, preceding)?;
-            return Ok(Some(offsets.front().copied().unwrap_or(target)));
+            return self
+                .x86_viewport_origin(target, preceding, viewport_rows)
+                .map(Some);
         }
+        let lookbehind = (viewport_rows * mode.max_instruction_len()) as u64;
         // Whole words keep A32 rows on the target. A Thumb run that ends in
         // a 32-bit instruction holding the target leaves the target at the top.
         let start = target.get() - lookbehind.min(target.get()) / 4 * 4;
@@ -2403,6 +2403,20 @@ impl<S: ByteSource> Editor<S> {
         } else {
             target
         }))
+    }
+
+    // Use the same full-page context for centering and for one Up step.
+    // On ambiguous data, the last row can span the old top byte.
+    fn x86_viewport_origin(
+        &mut self,
+        target: FileOffset,
+        preceding: usize,
+        viewport_rows: usize,
+    ) -> Result<FileOffset, Error> {
+        let lookbehind = (viewport_rows * MAX_INSTRUCTION_BYTES) as u64;
+        let start = target.get().saturating_sub(lookbehind);
+        let (offsets, _) = self.rows_before(start, target, preceding)?;
+        Ok(offsets.front().copied().unwrap_or(target))
     }
 
     /// Return the last `count` row offsets decoded from `start` toward
@@ -5468,17 +5482,20 @@ impl<S: ByteSource> Editor<S> {
         let window = self.analysis.numbered_window.filter(|window| {
             window.generation == self.document.generation() && window.group_padding
         });
+        let mut scroll_height = None;
         if count != 0
-            && let Some((start, end)) = window.and_then(|value| value.selected_row)
+            && let Some(viewport) = window
+            && let Some((start, end)) = viewport.selected_row
             && start <= self.cursor
             && self.cursor.get() < end
         {
-            if count == -1
-                && let Some(previous) = window.and_then(|value| value.previous_row)
-            {
-                self.analysis.walk.clear();
-                self.cursor = previous;
-                return Ok(());
+            if count == -1 {
+                if let Some(previous) = viewport.previous_row {
+                    self.analysis.walk.clear();
+                    self.cursor = previous;
+                    return Ok(());
+                }
+                scroll_height = Some(viewport.limit);
             }
             self.cursor = start;
         }
@@ -5540,10 +5557,16 @@ impl<S: ByteSource> Editor<S> {
                 if let Some((previous, _)) = self.analysis.walk.pop_back() {
                     self.cursor = previous;
                 }
+            } else if let Some(height) = scroll_height
+                && file_view
+                && self.analysis.hiew_x86
+                && self.decode_context().mode.is_some_and(DecodeMode::is_x86)
+            {
+                self.cursor = self.x86_viewport_origin(self.cursor, 1, height)?;
+                self.analysis.walk.clear();
             } else {
-                // Reverse x86 decoding is ambiguous without an observed boundary.
-                // Preserve explicit byte/alignment movement instead of inventing
-                // an instruction start; forward traversal records exact starts.
+                // Without a rendered HIEW x86 row or a known step, retain
+                // explicit byte/alignment movement.
                 self.analysis.walk.clear();
                 let step = self
                     .decode_context()

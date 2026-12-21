@@ -11907,6 +11907,29 @@ mod tests {
     }
 
     #[test]
+    fn decode_up_uses_the_rendered_row_count_at_the_top_of_the_browser_view() {
+        let mut session = Session::new(MemorySource::new([0xcd, 0x21].repeat(900)));
+        request(
+            &mut session,
+            r#"{"action":"resize","columns":120,"rows":28}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"goto","input":"6D1"}"#);
+        let before = session.frame();
+        assert_eq!(before.cursor, "00000000000006D1");
+        assert!(before.lines[0][1].text.contains("000006D1:"));
+        request(
+            &mut session,
+            r#"{"action":"move","direction":-1,"row":true,"page":false}"#,
+        );
+        let after = session.frame();
+        assert_eq!(after.cursor, "00000000000006CF");
+        assert!(after.lines[0][1].text.contains("000006CF:"));
+        assert_eq!(after.lines[1][1].text, before.lines[0][1].text);
+        assert!(!after.dirty);
+    }
+
+    #[test]
     fn browser_assembly_uses_the_shared_instruction_span() {
         let mut session = Session::new(MemorySource::new(vec![0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3]));
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);

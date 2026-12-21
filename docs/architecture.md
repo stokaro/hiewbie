@@ -870,8 +870,15 @@ For x86 Decode positioning, the editor decodes forward from a bounded
 lookbehind sized by the full viewport height and maximum instruction width.
 This keeps context before the retained rows, including the start of compact
 padding within that window. The native viewport chooses how many rows to
-retain before the cursor for a centered target or the final page. Up can use
-a previously rendered row boundary without guessing a reverse instruction.
+retain before the cursor for a centered target or the final page.
+Up first uses a preceding row in the rendered window, then a remembered
+forward step. When neither exists at the top of an x86 Decode view, the
+editor uses the same forward pass and retains just the last row that
+starts before the top byte. The window must belong to the document's
+current generation and contain the selected row. The same rule applies
+in the browser, which displays the selected instruction at the top.
+The lookbehind covers at most 256 × 15 bytes. A row can extend across
+the old origin. This is a positioning heuristic for variable-length code.
 An accepted x86 Decode reference also gives the native mode switch a
 one-time Hex placement. It uses the current Hex row width and height, keeps
 the physical cursor, and can survive an immediate Text visit through the

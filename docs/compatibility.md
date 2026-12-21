@@ -79,6 +79,10 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   the middle row without changing its physical offset. Centered x86
   navigation resolves preceding rows from a full viewport of maximum-width
   instructions, including compact padding within that bounded context.
+  Up within the page selects the previous displayed row. At the top of
+  an x86 Decode page, retrace an available forward step or use the same
+  bounded context to reveal one preceding row. Preserve the observed
+  change of alignment when that row spans the old top byte.
   Following a numbered code target in the HIEW x86 profile starts the
   viewport at the destination. Branch return restores the originating
   viewport and selected byte.

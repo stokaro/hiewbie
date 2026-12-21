@@ -1355,6 +1355,81 @@ fn unavailable_machine_and_malformed_headers_keep_raw_editing_available() {
 }
 
 #[test]
+fn decode_up_reconstructs_the_row_before_the_top_of_the_viewport() {
+    // At 120x30, HIEW reaches 6D1h over this run of two-byte rows.
+    // In a 23-row body its bounded forward decode starts on the other phase.
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        for (height, top, expected, second) in [
+            (28, 0x6d1, 0x6cf, 0x6d1),
+            (23, 0x6dc, 0x6db, 0x6dd),
+            (33, 0x6c8, 0x6c7, 0x6c9),
+        ] {
+            let source = [0xcd, 0x21].repeat(900);
+            let mut editor = raw(source.clone(), mode).with_hiew_x86_decode();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let start = FileOffset::new(top);
+            editor.dispatch(Command::Goto(start)).unwrap();
+            editor.code_viewport(start, height).unwrap();
+            editor.dispatch(Command::MoveCode(-1)).unwrap();
+            assert_eq!(editor.cursor().get(), expected, "{mode:?} at {height} rows");
+            let rows = editor.code_viewport(editor.cursor(), height).unwrap();
+            assert_eq!(rows[1].offset.get(), second);
+            assert!(!editor.is_editing());
+            assert!(!editor.document().is_dirty());
+            let mut unchanged = vec![0; source.len()];
+            editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut unchanged)
+                .unwrap();
+            assert_eq!(unchanged, source);
+        }
+    }
+}
+
+#[test]
+fn decode_up_retains_grouped_padding_and_clamps_at_the_first_instruction() {
+    for pad in [0x90, 0xcc] {
+        let mut editor = raw(vec![pad; 1800], DecodeMode::X86_32).with_hiew_x86_decode();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x5bd)))
+            .unwrap();
+        for expected in [0x5ae, 0x59f, 0x590] {
+            editor.code_viewport(editor.cursor(), 23).unwrap();
+            editor.dispatch(Command::MoveCode(-1)).unwrap();
+            assert_eq!(editor.cursor().get(), expected);
+        }
+    }
+    let mut editor = raw(vec![0xb8, 1, 0, 0, 0, 0xc3], DecodeMode::X86_16).with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(5))).unwrap();
+    for expected in [3, 0, 0] {
+        editor.code_viewport(editor.cursor(), 23).unwrap();
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), expected);
+    }
+}
+
+#[test]
+fn decode_up_prefers_the_observed_forward_step_on_ambiguous_bytes() {
+    let mut editor = raw([0xcd, 0x21].repeat(900), DecodeMode::X86_16).with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let start = FileOffset::new(0x6da);
+    editor.dispatch(Command::Goto(start)).unwrap();
+    editor.code_viewport(start, 23).unwrap();
+    editor.dispatch(Command::MoveCode(1)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x6dc);
+    editor.code_viewport(editor.cursor(), 23).unwrap();
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor(), start);
+
+    // Plain disassembly retains the byte fallback without a displayed row.
+    editor.code_rows(1).unwrap();
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x6d9);
+}
+
+#[test]
 fn instruction_walk_retraces_known_boundaries_and_has_a_bounded_fallback() {
     let mut editor = raw(vec![0xb8, 1, 0, 0, 0, 0x90, 0xc3], DecodeMode::X86_32);
     for (count, expected) in [(1, 5), (1, 6), (-1, 5), (-1, 0)] {
@@ -3710,6 +3785,17 @@ fn code_view_at_a_large_offset_only_reads_bounded_instruction_windows() {
     assert_eq!(rows[0].offset.get(), 1 << 40);
     assert_eq!(rows[19].instruction.address.get(), (1 << 40) + 19);
     assert!(editor.document().source().read_bytes <= 20 * 15);
+
+    let mut editor = editor.with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    for height in [1, MAX_CODE_ROWS] {
+        let start = editor.cursor();
+        editor.code_viewport(start, height).unwrap();
+        let before = editor.document().source().read_bytes;
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), start.get() - 15);
+        assert!(editor.document().source().read_bytes - before <= height * 15);
+    }
 }
 
 #[test]
