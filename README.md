@@ -85,8 +85,13 @@ cargo run --release --locked --package hiewbie -- path/to/file.bin
 ```
 
 The command is `target/release/hiewbie` (`hiewbie.exe` on Windows). A file path
-alone opens Text at byte zero. Use `--mode hex` to start in Hex. Read-only and
-noninteractive inspection are also available:
+alone opens Text at byte zero. Use `hiewbie --mode hex file.bin` to open Hex.
+At 142 columns, ordinary files show 32 bytes per row. Long addresses need
+151 columns. In Hex, press F1, End, Space to switch between 16 and 32 bytes
+for this session. Use `--hiew-layout` for the 16-byte maximum or
+`--wide-layout` to override a [saved preference](docs/settings.md#hex-row-width).
+
+You can also inspect a file read-only or run a command without opening the editor.
 
 ```sh
 cargo run --locked --package hiewbie -- --read-only path/to/file.bin

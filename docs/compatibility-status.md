@@ -539,6 +539,10 @@ exercise raw bytes, PE32+, offsets above 4 GiB, Text and Decode through
 300 columns. The [profile and command-line options](settings.md#hex-row-width)
 follow UI-016. The Unix PTY and [Windows ConPTY](../scripts/windows_wide_layout_replay.ps1)
 replays switch layouts during editing and compare the saved bytes.
+The [row-end checks](evidence/binary-table-editing.md#end-in-hex-view-and-edit)
+cover full and partial rows, byte-shifted origins and the last representable
+offset. In a short byte row, End in edit selects EOF. In view it selects
+the last backed byte.
 
 #### Resize with a dialog open
 
@@ -879,6 +883,13 @@ an unpaired byte have been corrected. The [native regressions](../crates/hiewbie
 check the cells, caret, mouse targets and transaction. The
 [PTY scenario](../scripts/pty_smoke.py) `hex_translation_tables` checks
 cancellation, file length, exact contents and reopening.
+
+The [Unicode OEM character checks](evidence/binary-table-editing.md#unicode-oem-character-input)
+cover Tab, arrows, End, F3, Backspace and one-step undo. The numeric
+column keeps the physical nibble. A complete character occupies a pair.
+An unpaired final byte remains one byte on overwrite. The
+[spill regression](../crates/hiewbie-core/src/document/spill_tests/mapping.rs)
+restores both halves after their source offsets have become nonconsecutive.
 
 | Approved difference | HIEW 8.63 | Required hiewbie result |
 | --- | --- | --- |

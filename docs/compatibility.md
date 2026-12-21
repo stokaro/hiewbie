@@ -250,7 +250,11 @@ All requirements in this section are proposed engineering contracts.
   [selected physical byte](ux-deviations.md#h25-01). Follow each nibble in
   file order. Show a [missing high byte](ux-deviations.md#h25-03) as two
   zero digits. Padding has no selection target. Overwriting the last byte
-  preserves file length. In [Utf-8](ux-deviations.md#h25-02) keep one
+  preserves file length. In the aligned Unicode OEM character column, treat
+  a complete pair as one cell for movement, overwrite, restore and undo.
+  At a partial word, overwrite only the existing low byte. Entering a new
+  character at the next blank cell explicitly appends a word at the chosen
+  alignment. In [Utf-8](ux-deviations.md#h25-02) keep one
   cell per byte across row and viewport boundaries. In
   [EDITMODE](ux-deviations.md#h03-01), confirming an XLT immediately
   changes the display and the translation of subsequent input. Preserve

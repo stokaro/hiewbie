@@ -62,6 +62,100 @@ remains `?`. The native test also checks the position after stepping back
 from EOF. Esc discards the edit. The separate EOF append test still writes
 a byte when the user types at EOF.
 
+## End in Hex view and edit
+
+On December 21, 2026, we ran registered HIEW 8.63 and the
+[earlier Windows x64 package](https://github.com/stokaro/hiewbie/commit/b380a6ea5d7aebb2ad726523fb103c4434202805)
+in separate ConPTY sessions on Windows Server 2022. Each run started
+with a new file of repeated `41` bytes. We compared the editing caret,
+the length, every changed offset, the tail and the modification time
+after exit. The earlier package selected the final byte in nine cases
+where End during editing should have reached EOF. The
+[corrected editor](https://github.com/stokaro/hiewbie/commit/1667cee53967c4b57baac282294a0d75a70dc07b)
+matched the 24 reference runs with `--hiew-layout`. These checks used
+a locally built x64 executable on Windows.
+
+| Start and keys | Result in HIEW 8.63 and hiewbie with 16-byte rows |
+| --- | --- |
+| Five bytes, End, F3, `58`, F9 | Replace offset 4. The file is `41 41 41 41 58`. |
+| Five bytes, F3, End, `58`, F9 | End selects column 28. The two digits move to 29 and 31. Append `58` at offset 5. |
+| Five bytes, F3, Tab, End, `X`, F9 | Append the same byte at offset 5. |
+| Five bytes, F3, End, `58`, Esc | Keep all five original bytes. |
+| Sixteen bytes, either order of End and F3, `58`, F9 | Change only the byte at `0Fh`. |
+| 1,536 bytes, F5, `5FD`, Enter, Ctrl+Right, F3, End, `58`, F9 | The shifted row starts at `5F1h`. End selects column 58 and the write appends at `600h`. |
+| 1,537 bytes, same keys | Change only the existing byte at `600h`. |
+
+At 80×25 the two key orders covered lengths 1, 5, 15, 16, 17, 31, 32
+and 33. From length 17 onward we selected `10h` first. The last case
+therefore exercises a full second row with another byte below it. The
+shifted checks used 160×35 and lengths 1,535 through 1,537.
+
+Fourteen additional hiewbie runs used 32-byte rows at 160×35. With
+16 bytes, End before F3 selects `0Fh`. End after F3 selects `10h`.
+At 32 and 33 bytes, either sequence targets `1Fh`. For a shifted view
+at `5FDh`, End in view follows the normal grid to `5FFh`, bounded by
+the last byte. In edit it follows the displayed row to `600h`, bounded
+by EOF. The [row tests](../../crates/hiewbie/src/terminal/wide_layout_tests.rs)
+also exercise a source of length `u64::MAX` across a resize. The
+[PTY replay](../../scripts/pty_smoke.py) uses a real 16-byte file in
+both layouts and checks the saved contents after exit.
+
+## Unicode OEM character input
+
+In Windows x64 ConPTY at 80×25, repeat `41 04` to the required length
+and choose Alt+F8, End, Up, Enter. For odd alignment also press F6
+before Enter. Start each sequence on a fresh file. Use F9 to save and
+Esc to exit. In the six-byte case, after F3 and Tab the earlier package
+wrote `58 59 41 04 41 04` for `X`, `Y`. The caret stayed in the first
+character cell for the first key. The corrected editor and HIEW agree
+on the following results in the character column.
+
+| Input after F3 and Tab | Caret columns and file after exit |
+| --- | --- |
+| `X`, `Y` | 54 → 55 → 56. Save `58 00 59 00 41 04`. |
+| `X`, Left, F3 | 54 → 55 → 54 → 55. Restore both bytes. Save the original six bytes. |
+| `X`, `Y`, Backspace, `Z` | 54 → 55 → 56 → 55 → 56. Save `58 00 5A 00 41 04`. |
+| End, `X`, Backspace | 54 → 57 → 58 → 57. Remove the new pair. Save the original six bytes. |
+| `X`, `Y` on seven bytes with odd alignment | 54 → 55 → 56. Save `41 58 00 59 00 04 41`. |
+| `X`, `Y`, Esc in place of F9 | Discard both pending pairs. Keep the six bytes and modification time. |
+
+With the byte table active, F3, End, `58`, `59`, Backspace twice
+returns to six bytes. After a single `58`, Left then F3 removes that
+last addition and selects its predecessor. F3 and Backspace cannot
+remove an earlier addition while a later byte follows it.
+
+The 96 paired input checks included 16 byte-table controls and 12
+row-end checks using repeated `41 00`. Final file contents agreed in
+71 cases. The other cases exercise the following boundaries. Agreement
+on a final file does not establish an identical intermediate caret.
+
+- [H25-01](../ux-deviations.md#h25-01) applies when Tab returns to the
+  digits. After `X`, Tab, `5A`, hiewbie saves `58 00 5A 04 41 04`.
+  HIEW writes the high byte of the second word instead. With odd alignment
+  and F5 to offset 2, Tab selects the word at 1 in hiewbie and at 3 in
+  HIEW. Down on an 18-byte input can then reach offset 17 in hiewbie.
+- [H25-03](../ux-deviations.md#h25-03) protects a trailing low byte.
+  On five bytes, End, `X` in the character column writes `58` at offset
+  4. HIEW adds a zero. Hiewbie stays at five bytes. Only typing again
+  in the next blank cell appends the alignment zero and the new pair.
+  Backspace retracts all three appended bytes. On six complete bytes,
+  End in the numeric column then `5A` appends one physical byte in
+  hiewbie. HIEW appends `00 5A`.
+- Two controls exercised preexisting hiewbie contracts outside word
+  overwrite. Insert, `X` inserts one byte at offset zero in hiewbie.
+  HIEW overwrote the first pair with `58 00`. A console key record
+  carrying U+00E9 produced `E9 00` in both. U+0416 produced `3F 00` in
+  the reference environment. Hiewbie rejected the lossy conversion and
+  kept the original file. These controls describe the tested input path
+  and code page only.
+
+The [terminal tests](../../crates/hiewbie/src/terminal/binary_table_tests.rs)
+check the caret, both alignments, a short last word, undo and redo,
+reflow and cancellation. The [core tests](../../crates/hiewbie-core/src/document/spill_tests/mapping.rs)
+restore a pair whose source bytes are no longer adjacent. The
+`hex_translation_tables` and `hex_eof_append_and_reedit` PTY cases check
+the bytes on disk independently of the rendered cells.
+
 ## Utf-8 byte cells
 
 Choose Alt+F8, End, Enter on this 25-byte Hex fixture.
@@ -123,6 +217,27 @@ at starting widths 142, 160, 240 and 300. All six interior splits of
 the width changed through 142, 141, 300, 80 and 142 columns.
 The [cell tests](../../crates/hiewbie/src/terminal/binary_table_tests.rs)
 check the two row lengths, the pending digit, clicks on padding and Esc.
+
+### Changing row width during an edit
+
+We used the same 1,536-byte pattern as above in Windows x64 ConPTY
+at 142×25 and 160×35. HIEW 8.63 had its supplied Help file. The
+[hiewbie build](https://github.com/stokaro/hiewbie/commit/f36929cf216733fe0da40d4204bf2878a0eb39fe)
+started with `--hiew-layout`. Down, F3 and `6` left byte `10h`
+displayed as `61`, with the low digit pending at column 14 in the
+second data row. We opened HexEdit Help with F1 and pressed End.
+Each result below starts from a fresh file. Columns start at zero.
+
+| Keys after End | HIEW 8.63 | hiewbie |
+| --- | --- | --- |
+| Esc, 2, F9 | Esc returned to column 14 in the second row. F9 saved `62h`. | The same digit, row and byte were saved. The row width stayed at 16. |
+| Space, 2, F9 | Help stayed open through F9. Exiting without saving preserved `51h`. | Space returned to column 62 of the first row at 32 bytes per row. F9 saved `62h`. |
+
+Across all eight launches the only byte that could change was `10h`.
+The length and modification time stayed unchanged after exit. The
+[packaged x64 editor](https://github.com/stokaro/hiewbie/actions/runs/50733016035/job/156551110281)
+also reproduced all four hiewbie outcomes. See
+[WIDE-02](../ux-deviations.md#wide-02) for the separate Help decision.
 
 ## XLT selection in EDITMODE
 

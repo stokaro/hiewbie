@@ -979,6 +979,20 @@ For a final unpaired byte, only the numeric renderer supplies the two
 leading zero digits. They have no mouse target and add no byte to the
 document or to the character conversion. The EOF append position still
 requires explicit input.
+
+In the Unicode OEM character column, each cell names a little-endian word.
+The [editor commands](../crates/hiewbie-core/src/command/hex_word.rs)
+carry the alignment so a macro replays the same operation without the
+display table. An overwrite changes at most the bytes present in the cell.
+Restoring a complete word checks both source origins before staging a
+single undo entry, even across a deletion or a spill boundary.
+
+Hex overwrite distinguishes a cell typed at EOF from an explicit insertion.
+The literal piece records that distinction. Restoring a final typed cell
+can remove just that append, including the alignment zero when the user
+typed a new word after an incomplete one. A split, shift or copy clears
+this permission. F9 establishes the next source baseline.
+
 In edit mode, the table chooser lists only single-byte tables. Confirming
 an XLT switches the output map and the input map for subsequent characters
 together. A mapped character goes through the existing one-byte write

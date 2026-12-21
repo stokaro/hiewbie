@@ -656,6 +656,9 @@ The native Windows job also runs
 `./scripts/windows_wide_layout_replay.ps1 -Binary target/release/hiewbie.exe`.
 It opens two separate 160×35 ConPTY sessions, checks both row limits, changes
 the setting during a Hex edit and verifies the caret and every saved byte.
+Each console also compares End before and after F3 on a 16-byte file,
+enters two Unicode OEM characters, and removes an explicit append after
+overwriting an unpaired byte.
 The Unix PTY suite repeats the layout check with a live resize, stored
 preferences and command-line overrides.
 

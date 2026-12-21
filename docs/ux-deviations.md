@@ -346,6 +346,8 @@ Esc restores `41 00` in both. The caret identifies the nibble that the
 next digit will change, even when physical order takes it left on screen.
 See `h25_first_edit_digit_points_to_the_low_byte_of_the_word` and
 `h25_high_byte_edit_advances_to_the_next_physical_byte_at_either_alignment`.
+The [character-column checks](evidence/binary-table-editing.md#unicode-oem-character-input)
+also follow Tab back to a physical byte after editing a complete pair.
 
 ### H25-02
 
@@ -370,6 +372,10 @@ Keep the two leading zeros for display only. They supply neither a
 selection target nor an implicit write. Explicit input at EOF keeps its
 ordinary append semantics. See `h25_partial_word_pads_only_the_missing_high_byte`
 and `h25_word_padding_follows_the_alignment_and_stops_at_eof`.
+End selects the existing byte of a partial word. Tab and `X` there replace
+that byte alone. A separate `Y` in the next blank character cell appends
+`00 59 00`. Backspace retracts [the entire addition](evidence/binary-table-editing.md#unicode-oem-character-input),
+including the alignment zero.
 
 ### H03-01
 
@@ -1279,7 +1285,9 @@ for [#896](https://github.com/stokaro/hiewbie/issues/896). HIEW 8.63 has
 no such row. In hiewbie Space on that row changes the limit for this run
 and returns to the same physical byte, including an incomplete input digit.
 Esc leaves the limit alone. Existing Help commands and frame dimensions
-stay in place. The [Windows replay](../scripts/windows_wide_layout_replay.ps1)
+stay in place. The [paired Windows test](evidence/binary-table-editing.md#changing-row-width-during-an-edit)
+uses the original Help file and checks the pending digit after both
+choices. The [Windows replay](../scripts/windows_wide_layout_replay.ps1)
 and [Unix PTY replay](../scripts/pty_smoke.py) check the edited file.
 
 ## CRY-01

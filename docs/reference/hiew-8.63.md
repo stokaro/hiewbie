@@ -666,6 +666,13 @@ digit moved from column 13 to 22 between widths 88 and 89. After Down
 selected `10h`, F3 and Esc kept that byte selected while the address
 switched to the file offset and back to the mapped value.
 
+With the supplied HIEW 8.63 Help file present, F1 opened the Hex topic
+in view and the HexEdit topic during editing. End and Space left Help
+open in both topics. At 80×25, after F3 and the first digit `5` on
+byte `41h`, F1, End, Space and Esc returned to the pending low digit
+at column 14 of the first data row. The [paired Help check](../evidence/binary-table-editing.md#changing-row-width-during-an-edit)
+also covers a pending digit on the second row at two wider sizes.
+
 On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
 viewport by one byte. Ctrl+Page Up and Ctrl+Page Down moved it by one
 full row, preserving the column alignment after a byte shift. The cursor
@@ -691,6 +698,13 @@ opens the last page with the last byte visible. F5 aligns and centers its
 destination even if the byte was already visible. Esc after entering Hex
 edit restores the opening cursor and viewport, including a byte-shifted
 origin. A completed save starts a new edit baseline.
+
+In the [row-end replay](../evidence/binary-table-editing.md#end-in-hex-view-and-edit)
+on Windows x64, HIEW 8.63 selected the last backed byte with End in view.
+F3 followed by End instead reached the blank EOF position on a short byte
+row. Both selected the last byte of a full row. F3 on the final byte typed
+at EOF removed it and selected its predecessor. Backspace from EOF removed
+that byte and stayed at the new EOF.
 
 The Hex scrollbar fills from the top. The measured cell count uses a whole
 percent at the end of one row beyond the visible page, then scales it to the
@@ -3007,6 +3021,12 @@ restored the full file in both editors. HIEW rendered an unpaired `46` as
 `0046`. The two blanks at `448375dc` are fixed. HIEW appended `5A` when
 the operator edited the partial word with those digits. Hiewbie
 [overwrites only the existing byte](../ux-deviations.md#h25-03).
+
+After Tab the unit in the [Unicode OEM character column](../evidence/binary-table-editing.md#unicode-oem-character-input)
+was a word. Typing `X`, `Y` over `41 04 41 04` wrote `58 00 59 00` and
+advanced one cell per character. F3 restored the word under the caret.
+Backspace from the position following `Y` also restored it, keeping the
+caret on the restored character.
 
 Both editors used the XLT input map when selected before F3. Inside
 EDITMODE, Enter via Win32 records or the ConPTY input pipe left the
