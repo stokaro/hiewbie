@@ -8,7 +8,7 @@ use std::{
 use crate::address_map::{AddressMap, ContributedAddressSpace, MapChoice};
 use crate::analysis::{
     Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, PreparedAnalysis,
-    analysis_error,
+    RowEnd, analysis_error,
 };
 
 use crate::annotations::{
@@ -2347,8 +2347,14 @@ impl<S: ByteSource> Editor<S> {
         if start >= end || end.get() > self.document.len() {
             return Err(Error::Block("Invalid disassembly export range"));
         }
-        self.analysis
-            .rows(&mut self.document, start, limit, false, true, Some(end))
+        self.analysis.rows(
+            &mut self.document,
+            start,
+            limit,
+            false,
+            true,
+            Some(RowEnd::at(end)),
+        )
     }
 
     /// Decode the displayed window, including compact x86 padding rows, and
@@ -2397,7 +2403,7 @@ impl<S: ByteSource> Editor<S> {
         // Whole words keep A32 rows on the target. A Thumb run that ends in
         // a 32-bit instruction holding the target leaves the target at the top.
         let start = target.get() - lookbehind.min(target.get()) / 4 * 4;
-        let (offsets, end) = self.rows_before(start, target, preceding)?;
+        let (offsets, end) = self.rows_before(start, RowEnd::at(target), preceding)?;
         Ok(Some(if end == target.get() {
             offsets.front().copied().unwrap_or(target)
         } else {
@@ -2415,7 +2421,24 @@ impl<S: ByteSource> Editor<S> {
     ) -> Result<FileOffset, Error> {
         let lookbehind = (viewport_rows * MAX_INSTRUCTION_BYTES) as u64;
         let start = target.get().saturating_sub(lookbehind);
-        let (offsets, _) = self.rows_before(start, target, preceding)?;
+        // Share the lookbehind across batches of one-byte rows. Read the
+        // logical document again on every command so pending edits apply.
+        let mut before = Vec::new();
+        if self.analysis.hiew_x86 && start < target.get() && !self.is_editing() {
+            before.resize((target.get() - start) as usize, 0);
+            let count = self.document.read_at(FileOffset::new(start), &mut before)?;
+            if count != before.len() {
+                before.clear();
+            }
+        }
+        let (offsets, _) = self.rows_before(
+            start,
+            RowEnd {
+                offset: target,
+                before: &before,
+            },
+            preceding,
+        )?;
         Ok(offsets.front().copied().unwrap_or(target))
     }
 
@@ -2425,9 +2448,10 @@ impl<S: ByteSource> Editor<S> {
     fn rows_before(
         &mut self,
         mut start: u64,
-        target: FileOffset,
+        end: RowEnd<'_>,
         count: usize,
     ) -> Result<(VecDeque<FileOffset>, u64), Error> {
+        let target = end.offset;
         let mut offsets = VecDeque::with_capacity(count);
         while start < target.get() {
             let limit = ((target.get() - start) as usize).min(MAX_CODE_ROWS);
@@ -2437,7 +2461,7 @@ impl<S: ByteSource> Editor<S> {
                 limit,
                 true,
                 true,
-                Some(target),
+                Some(end),
             )?;
             let Some(last) = rows.last() else {
                 break;

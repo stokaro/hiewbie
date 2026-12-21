@@ -1411,6 +1411,98 @@ fn decode_up_retains_grouped_padding_and_clamps_at_the_first_instruction() {
 }
 
 #[test]
+fn decode_up_reads_one_bounded_lookbehind_across_row_batches() {
+    #[derive(Debug, Default)]
+    struct CountingSource {
+        reads: Vec<(u64, usize)>,
+        failed: std::cell::Cell<bool>,
+    }
+    impl ByteSource for CountingSource {
+        fn len(&self) -> u64 {
+            u64::MAX
+        }
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+            if self.failed.get() {
+                return Err(std::io::Error::other("source changed"));
+            }
+            self.reads.push((offset.get(), out.len()));
+            out.fill(0x55); // PUSH, one byte, no compact padding.
+            Ok(out.len())
+        }
+    }
+
+    let document = Document::new(CountingSource::default());
+    let mut editor = Editor::new(document, true).with_hiew_x86_decode();
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let top = 1u64 << 40;
+    editor
+        .dispatch(Command::Goto(FileOffset::new(top)))
+        .unwrap();
+    for height in [28, MAX_CODE_ROWS] {
+        let start = editor.cursor();
+        editor.code_viewport(start, height).unwrap();
+        let before = editor.document().source().reads.len();
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), start.get() - 1);
+        let reads = &editor.document().source().reads[before..];
+        let span = height * 15;
+        assert!(
+            reads.len() <= 15,
+            "Up on {height} rows made {} source reads",
+            reads.len()
+        );
+        assert_eq!(reads[0], (start.get() - span as u64, span));
+        // Only the last 14 starts can need bytes past the old top.
+        assert!(
+            reads[1..]
+                .iter()
+                .all(|&(at, len)| at + 15 > start.get() && len <= 15)
+        );
+    }
+
+    let start = editor.cursor();
+    editor.code_viewport(start, 28).unwrap();
+    editor.document().source().failed.set(true);
+    assert!(matches!(
+        editor.dispatch(Command::MoveCode(-1)),
+        Err(Error::Io(_))
+    ));
+    assert_eq!(editor.cursor(), start);
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn decode_up_reads_pending_bytes_again_after_undo_and_redo() {
+    let source = [0xcd, 0x21].repeat(900);
+    let mut editor = raw(source.clone(), DecodeMode::X86_16).with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let top = FileOffset::new(0x6dc);
+    let first = FileOffset::new(top.get() - 23 * 15);
+    let step = |editor: &mut Editor<MemorySource>, expected, dirty| {
+        let generation = editor.document().generation();
+        editor.dispatch(Command::Goto(top)).unwrap();
+        editor.code_viewport(top, 23).unwrap();
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), expected);
+        assert_eq!(editor.document().generation(), generation);
+        assert_eq!(editor.document().is_dirty(), dirty);
+        assert_eq!(editor.document().source().as_slice(), source);
+    };
+    step(&mut editor, 0x6db, false);
+    // One-byte PUSH at the start of the walk changes the alignment.
+    editor.document_mut().overwrite(first, &[0x55]).unwrap();
+    step(&mut editor, 0x6da, true);
+    assert!(editor.document_mut().undo().unwrap());
+    step(&mut editor, 0x6db, false);
+    assert!(editor.document_mut().redo().unwrap());
+    step(&mut editor, 0x6da, true);
+}
+
+#[test]
 fn decode_up_prefers_the_observed_forward_step_on_ambiguous_bytes() {
     let mut editor = raw([0xcd, 0x21].repeat(900), DecodeMode::X86_16).with_hiew_x86_decode();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();

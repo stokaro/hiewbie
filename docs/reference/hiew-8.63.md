@@ -2600,7 +2600,13 @@ The counts include repeated sequences and exclude movement within the
 page. A macOS ARM64 PTY replay also checked 389 shifts of all 27 retained
 addresses for each executable and unchanged bytes and modification time.
 The [native tests](../../crates/hiewbie/src/terminal/tests.rs) reproduce
-the PE32+ tail and raw rows with generated data. The [PTY test](../../scripts/pty_smoke.py)
+the PE32+ tail and raw rows with generated data. The [core tests](../../crates/hiewbie-core/src/analysis_tests.rs)
+also count source reads during Up. A page of 28 rows can require decoding
+420 single-byte instructions. One read supplies the lookbehind on a
+contiguous source. At most 14 final instruction starts can need additional
+bytes beyond it. The tests repeat the walk with an overwrite, Undo and
+Redo to check that each command sees the current document.
+The [PTY test](../../scripts/pty_smoke.py)
 replays the three-byte case in `decode_eof_context`. The [web session
 test](../../crates/hiewbie-web/src/session.rs) checks the selected byte
 and two visible rows. A different start in a repeated pattern can give

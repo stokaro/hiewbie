@@ -877,8 +877,13 @@ editor uses the same forward pass and retains just the last row that
 starts before the top byte. The window must belong to the document's
 current generation and contain the selected row. The same rule applies
 in the browser, which displays the selected instruction at the top.
-The lookbehind covers at most 256 × 15 bytes. A row can extend across
-the old origin. This is a positioning heuristic for variable-length code.
+The lookbehind covers at most 256 × 15 bytes. In HIEW x86 file view
+the editor reads these logical bytes once per command, including pending
+edits, and shares them across row batches. This avoids reopening the source
+path for each instruction on a backward step. A decode window that extends
+past the old origin still uses the normal mapping limits and document
+reader. No bytes are retained for the next key. This is a positioning
+heuristic for variable-length code.
 An accepted x86 Decode reference also gives the native mode switch a
 one-time Hex placement. It uses the current Hex row width and height, keeps
 the physical cursor, and can survive an immediate Text visit through the

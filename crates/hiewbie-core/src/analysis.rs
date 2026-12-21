@@ -40,6 +40,29 @@ pub(crate) struct CodeWindow {
     pub previous_row: Option<FileOffset>,
 }
 
+/// Exclusive limit on instruction starts. A viewport walk may supply the
+/// contiguous logical bytes immediately before it for this command only.
+#[derive(Clone, Copy)]
+pub(crate) struct RowEnd<'a> {
+    pub offset: FileOffset,
+    pub before: &'a [u8],
+}
+
+impl<'a> RowEnd<'a> {
+    pub fn at(offset: FileOffset) -> Self {
+        Self {
+            offset,
+            before: &[],
+        }
+    }
+
+    fn bytes_at(self, offset: FileOffset, len: usize) -> Option<&'a [u8]> {
+        let back = usize::try_from(self.offset.get().checked_sub(offset.get())?).ok()?;
+        let index = self.before.len().checked_sub(back)?;
+        self.before.get(index..)?.get(..len)
+    }
+}
+
 /// Effective decoder selection, kept distinct from a file's declared machine.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DecodeContext {
@@ -2497,8 +2520,9 @@ impl Analysis {
         limit: usize,
         group_padding: bool,
         file_view: bool,
-        stop_before: Option<FileOffset>,
+        end: Option<RowEnd<'_>>,
     ) -> Result<Vec<CodeRow>, Error> {
+        let stop_before = end.map(|bound| bound.offset);
         if limit > MAX_CODE_ROWS {
             return Err(Error::LimitExceeded {
                 resource: "code viewport rows",
@@ -2645,7 +2669,15 @@ impl Analysis {
             if let Some((_, ip)) = segment_ip {
                 read_len = read_len.min((0x10000 - ip) as usize);
             }
-            let count = document.read_at(offset, &mut buffer[..read_len])?;
+            // A row can span the old top. In that case the decoder still
+            // needs its usual full input, subject to the mapping limits above.
+            let count = if let Some(bytes) = end.and_then(|bound| bound.bytes_at(offset, read_len))
+            {
+                buffer[..read_len].copy_from_slice(bytes);
+                read_len
+            } else {
+                document.read_at(offset, &mut buffer[..read_len])?
+            };
             let decode_address = segment_ip.map_or(address, |(_, ip)| VirtualAddress::new(ip));
             if count == 0 {
                 break;
