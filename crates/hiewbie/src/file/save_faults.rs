@@ -26,6 +26,7 @@ pub(super) enum Fault {
     StageResize,
     StageSync,
     RecordSync,
+    PendingPublish,
     DirectorySync,
     MetadataApply,
     MetadataSync,
@@ -50,7 +51,7 @@ impl Fault {
         match self {
             Self::StageCreate | Self::Cleanup => io::ErrorKind::PermissionDenied,
             Self::SparseUnsupported => io::ErrorKind::Unsupported,
-            Self::PartialWrite => io::ErrorKind::StorageFull,
+            Self::PartialWrite | Self::PendingPublish => io::ErrorKind::StorageFull,
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
             Self::CancelBeforeRename => io::ErrorKind::Interrupted,

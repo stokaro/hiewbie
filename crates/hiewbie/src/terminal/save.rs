@@ -106,6 +106,10 @@ impl CopyPrompt {
 }
 
 pub(super) enum SaveDisplay {
+    Pending {
+        len: u64,
+        shown: bool,
+    },
     CopyPath(Box<CopyPrompt>),
     Damage(Box<DamageDialog>),
     DeviceChoice {
@@ -164,6 +168,24 @@ impl SaveDisplay {
 impl<S: ByteSource> Ui<S> {
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        if let Some(SaveDisplay::Pending { shown, .. }) = &self.save_display {
+            use super::pending::Choice;
+            if key.kind != KeyEventKind::Press {
+                return UiAction::Continue;
+            }
+            return if cancel {
+                UiAction::ReviewPending(Choice::Skip)
+            } else if *shown && confirms_with_y(key) {
+                UiAction::ReviewPending(Choice::Resume)
+            } else if *shown
+                && matches!(key.code, KeyCode::Char('n' | 'N'))
+                && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            {
+                UiAction::ReviewPending(Choice::Discard)
+            } else {
+                UiAction::Continue
+            };
+        }
         if let Some(SaveDisplay::Damage(prompt)) = self.save_display.as_mut() {
             if cancel || matches!(key.code, KeyCode::Char('n' | 'N')) {
                 self.save_display = None;

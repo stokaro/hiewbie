@@ -501,6 +501,25 @@ editor state and insertion preference. An explicit read-only session keeps
 prevents replacement has a separate save restriction and can use Save Copy As.
 [Windows access-token replay](evidence/hiew-8.63-windows-access-tokens.json)
 
+### Recovering unsaved edits
+
+When a previous process stopped before a save, the next writable visit
+to the same file can show **Recover pending edits**. Hiewbie checks the
+file revision and the private draft before asking. Resize to at least
+54×10 for the full question. No choice in this window writes the file.
+
+| Key | Result |
+| --- | --- |
+| Y | Open the draft in Hex edit mode. Ctrl+Z undoes the entire recovered change and Ctrl+Y reapplies it. F9 saves. Esc in edit mode discards. |
+| N | Delete the draft and view the unchanged file. |
+| Esc | Keep the draft for later and disable journaling for this visit. |
+
+The [journal setting](settings.md#pending-edits-on-disk) controls whether
+the native editor retains pending bytes between processes. A damaged,
+busy or mismatched journal is left alone. Its diagnostic explains why
+recovery is unavailable. An interrupted F9 with a save record follows
+the existing read-only save recovery path first.
+
 ### Size-changing edits
 
 In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Insertion
@@ -2019,7 +2038,8 @@ Insertions, moves and all intact edits stay in place. Left and Right
 page through the ranges. Resize to at least 54×13 to see a full page.
 Only Y on the last page confirms the indicated replacement or copy.
 Esc or N cancels the save and keeps the edits. Esc back in edit mode
-discards them. Stopping hiewbie before the write loses the pending run.
+discards them. If the editor stops before the write, the last journaled
+changes can be [recovered on reopen](#recovering-unsaved-edits).
 
 The next Ctrl+F3 shows the replacement of the last run, in the ASCII or Hex
 field it was typed in, as HIEW 8.63 does; the search part opens in the same

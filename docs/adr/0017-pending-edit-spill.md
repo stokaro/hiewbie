@@ -5,6 +5,8 @@
   Implemented with [#1010](https://github.com/stokaro/hiewbie/issues/1010).
   [#1076](https://github.com/stokaro/hiewbie/issues/1076) extends the same
   store to ordinary commands and structural edits.
+  The new recovery interactions have separate decisions in
+  [SPILL-01](../ux-deviations.md#spill-01) and [SPILL-02](../ux-deviations.md#spill-02).
 - Related requirements: UI-005 (the Ctrl+F3 run, FK-52); EDIT-002, EDIT-003,
   EDIT-008, EDIT-009 and EDIT-017 for the pending transaction, its save and
   its recovery; IO-002 for the memory bound.
@@ -213,8 +215,59 @@ Recovery records never refer to the store. As before, the save writes a
 checkpoint with the changed ranges and then a record with the complete staged
 bytes; both read the logical document, so they copy the bytes from the disk
 tier. A checkpoint with more than 65,536 changed ranges holds the whole
-document, as before. The store is never reopened. Pending edits are lost on a
-crash before the save, as pending edits in memory are.
+document, as before. The store is never reopened. An unresolved save record
+keeps the normal read-only restriction and takes priority over a draft.
+
+### Pre-save journal
+
+For [#1080](https://github.com/stokaro/hiewbie/issues/1080) the native
+terminal checkpoints completed revisions of writable regular files before
+displaying the new bytes. The [profile-independent switch](../settings.md#pending-edits-on-disk)
+is `spill.journal`. It defaults to true. False skips both inspection and
+writing. A failed configuration read also disables the journal in case
+the file contained an opt-out. The device, browser, headless and read-only
+paths do not start a journal.
+
+**Storage.** A clean visit creates no data. A first change creates a
+private `pending` directory alongside `spill` under the same state root.
+The files use the same permission checks as the store. A digest of the
+absolute native path selects the manifest. The editor checks the open
+source's volume and file identity, length, timestamps, access attributes
+and platform revision fields. Even a replacement with identical bytes
+has a different file identity. The editor checks the revision again
+before accepting a draft. It never writes to the original during recovery.
+
+**Format.** A checksummed manifest of at most 8 KiB names one private,
+single-link data file by its generated basename and identity. The body
+holds the piece layout, literal or imported data, memory entries including
+restored markers and one verified copy of each live disk record. It refers
+to original extents by offset. A copied or clipped window refers to its
+record by index, preserving sharing and the two tier limits. Parsing checks
+piece counts, offsets, source extents, logical length, record order, lengths,
+window bounds and references to prior records. Restoring rebuilds both
+copies in a new private store. It keeps an unnamed snapshot for imported
+and literal data. Errors abandon any appended records before publishing
+the layout or changing history.
+
+**Publication.** An exclusive lock protects the current manifest. The
+writer syncs the data first. Then it syncs a new locked manifest and
+publishes it atomically, retaining both locks during replacement. The
+first publication refuses an existing entry. A subsequent publication
+checks the prior file identities and manifest contents. Directory sync
+follows on Unix. A suffix records the most recent contiguous overwrite
+when the previous generation and layout match. An interrupted append
+leaves the earlier committed length and digest authoritative. Once the
+suffix would exceed 2 MiB, or after a change of tier, layout, Undo or Redo,
+the editor publishes a fresh image before retiring the previous one.
+
+**Reopen.** A matching, complete draft opens a [choice](../commands.md#recovering-unsaved-edits).
+Y verifies the data again and restores one undoable Hex transaction.
+F9 commits it through the ordinary save path. N removes the draft.
+Esc preserves it and skips journaling for this visit. A successful
+replacement, an explicit edit discard or a full Undo retires the held
+draft. Redo journals the pending bytes again. Save Copy As keeps the
+transaction and the journal. A busy, damaged or foreign journal is left
+alone and the editor reports why it cannot use it.
 
 ### Corrupted or foreign data
 
@@ -280,17 +333,31 @@ follows; the tests are named under [Verification](#verification).
   tier, for F9 or Esc.
 - Interrupted writes: an interrupted append is the case above. A process that
   dies during the save leaves the original or the complete new file and a
-  recovery record with the exact bytes, as in ADR 0001. A process that dies
-  before the save loses the pending edits (see below).
+  recovery record with the exact bytes, as in ADR 0001. Before the save,
+  the last complete pre-save journal remains available on reopen.
+- If an update fails, the terminal reports it. The failure leaves the
+  editing transaction available for save or discard. A failed append or
+  publication cannot replace the last complete draft with a partial one.
 - Corruption of one copy loses nothing. When both fail, the normal save
   refuses publication. The user can retry or explicitly save intact edits.
 
 ## Current limitations
 
-The owner treats these as temporary. Each has its own issue.
-
-- Pending edits are lost on a crash or kill before the save, in memory and on
-  disk alike ([#1080](https://github.com/stokaro/hiewbie/issues/1080)).
+- The draft covers the last published revision. A process killed during
+  staging can lose the current input. No recovery is promised for edits
+  made while the journal is disabled, full or inaccessible. This is a
+  process-interruption guarantee. Device power loss is outside this test.
+- Drafts can contain sensitive bytes, including prior values in a suffix
+  and data outside a clipped window in a shared record. They are private
+  files without encryption. A body can reach 2 GiB independently of
+  `spill.bytes`. Replacing a body needs space for both images temporarily.
+  Opening a draft reads it to verify the digest. Accepting it rereads the
+  data and needs space for the private snapshot and the rebuilt store.
+  A lower store budget can refuse the draft without deleting it.
+- One path identifies a draft. Opening another name of a hard-linked file
+  does not pick it up. A kill between creating data and publishing its
+  manifest or before removing retired data can leave an unreferenced
+  private file. The editor never treats loose data as a draft.
 
 ## Consequences
 
@@ -318,6 +385,21 @@ The owner treats these as temporary. Each has its own issue.
   every layer, and the number of layers grows with every move.
 
 ## Verification
+
+- The [core journal tests](../../crates/hiewbie-core/src/document/spill_tests/pending.rs)
+  cover both tiers, suffixes, shifts, shared windows, exact disk limits,
+  invalid data, a short write, Undo, Redo and a fill over 4 GiB.
+  The [native tests](../../crates/hiewbie/src/file/recovery/pending/tests.rs)
+  kill a live writer before F9, check the lock, recover and save exact
+  bytes, and reject damage and changed revisions. A storage-full fault
+  immediately before publication preserves the earlier committed prefix
+  and every live change for retry. The
+  [terminal checks](../../crates/hiewbie/src/terminal/pending_tests.rs)
+  include History, explicit refusal, minimum size and opt-out.
+  The [PTY replay](../../scripts/pty_smoke.py) uses SIGKILL on an editor
+  after overwriting and inserting before F9. The
+  [Windows test](../../scripts/windows_pending_replay.ps1) runs three
+  separate consoles and checks bytes, timestamp and draft cleanup.
 
 - The [core recovery tests](../../crates/hiewbie-core/src/document/spill_tests/salvage.rs)
   cover clipped and shifted windows, newer bytes, truncation, transient

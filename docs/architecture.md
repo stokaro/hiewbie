@@ -210,6 +210,11 @@ uses the recorded byte payload.
   The read-only review leaves the pending transaction available for retry.
   Only an explicit save can change the original file
   ([ADR 0017](adr/0017-pending-edit-spill.md)).
+- The native editor can [journal unsaved edits](adr/0017-pending-edit-spill.md#pre-save-journal)
+  before displaying a changed document. The core encodes the piece layout
+  and both overwrite tiers. The native adapter owns the private directory,
+  open-file revision, lock and atomic publication. Accepting a draft creates
+  one undoable Hex edit. The command that writes the original is still F9.
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
 - Long searches and analysis are cancellable, report progress, and have explicit

@@ -9001,6 +9001,88 @@ def universal_signature_review(binary: Path, directory: Path, *, record: bool) -
     return events
 
 
+def pending_edits_after_kill(binary: Path, directory: Path) -> None:
+    """Kill before F9, review, skip, discard, and explicitly save a recovered edit."""
+    directory.mkdir()
+    original = b"ABCD"
+    draft = b"XqBCD"
+    source = directory / "draft.bin"
+    source.write_bytes(original)
+    stamp = source.stat().st_mtime_ns
+    env = {"XDG_STATE_HOME": str(directory / "state"), "XDG_CONFIG_HOME": str(directory / "config")}
+    records = directory / "state" / "hiewbie" / "pending"
+
+    def visit(name: str, *options: str) -> PtySession:
+        return PtySession(binary, source, name, editor_environment=env, editor_options=("--mode", "hex", *options))
+
+    def kill_before_save() -> None:
+        with visit("kill before saving") as session:
+            session.send(F3 + b"58" + b"\x02" + b"71", "Replace A by X, then insert q")
+            session.wait_for_screen("58 71 42 43-44", "missing staged bytes before SIGKILL")
+            session.expect_file(original, mtime_ns=stamp)
+            session.crash_editor()
+        if len(list(records.glob("*.pending"))) != 1:
+            raise SmokeFailure("expected exactly one pre-save recovery manifest")
+
+    def empty() -> None:
+        if records.exists() and any(records.iterdir()):
+            raise SmokeFailure("unexpected pending edit files")
+
+    kill_before_save()
+    with visit("skip the draft") as session:
+        session.wait_for_screen("Recover pending edits", "missing recovery prompt")
+        session.send(ESC, "Keep the draft for later")
+        session.send(F3 + b"FE" + ESC, "Discard an unrelated edit in this visit")
+        session.send(F10, "Exit after skipping", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=stamp)
+    with visit("discard a recovered edit") as session:
+        session.wait_for_screen("Recovered length: 5 bytes", "missing draft length")
+        session.send(b"y", "Open the saved draft as pending Hex bytes")
+        session.wait_for_screen("58 71 42 43-44", "wrong restored bytes")
+        session.expect_file(original, mtime_ns=stamp)
+        session.send(ESC, "Discard recovered changes")
+        session.send(F10, "Exit without saving", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=stamp)
+    empty()
+
+    kill_before_save()
+    with visit("decline crash recovery") as session:
+        session.wait_for_screen("N deletes the draft", "missing explicit discard")
+        session.send(b"n", "Delete only the draft")
+        session.send(F10, "Exit after discard", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=stamp)
+    empty()
+
+    profile = directory / "off.json"
+    profile.write_bytes(b'{"version":1,"active":"classic","profiles":{},"spill":{"journal":false}}')
+    with visit("journal disabled", "--config", profile.name) as session:
+        session.send(F3 + b"59", "Replace while journaling is disabled")
+        session.wait_for_screen("59 42 43 44", "failed staged overwrite with opt-out")
+        session.crash_editor()
+        session.expect_file(original, mtime_ns=stamp)
+    empty()
+
+    kill_before_save()
+    with visit("save a recovered edit") as session:
+        session.wait_for_screen("Recover pending edits", "missing prompt after second kill")
+        session.send(b"Y", "Recover the exact changed layout")
+        session.wait_for_screen("58 71 42 43-44", "recovered layout differs")
+        session.expect_file(original, mtime_ns=stamp)
+        session.send(F9, "Commit recovered changes", commit_path=source)
+        session.expect_file(draft)
+        session.send(F10, "Exit after save", expect_exit=True)
+        session.finish()
+    empty()
+    with visit("reopen after saving") as session:
+        session.wait_for_screen("58 71 42 43-44", "wrong committed data")
+        session.send(F10, "No second offer", expect_exit=True)
+        session.finish()
+        session.expect_file(draft)
+
+
 def wide_hex_rows(binary: Path, directory: Path) -> None:
     """A 32-byte row, profile overrides, and a pending byte through a resize."""
     from terminal_screen import TerminalScreen
@@ -11835,6 +11917,8 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            # Even a killed editor must leave its draft inside the fixture tree.
+            os.environ["XDG_STATE_HOME"] = str(root / "state")
             if options.legacy_header_help_fixtures is not None:
                 legacy_header_help(binary, root / "legacy-header-help", options.legacy_header_help_fixtures)
                 return 0
@@ -12127,6 +12211,7 @@ def main() -> int:
             print("PASS: raw Text export preserves malformed UTF-8 and UTF-16, NULs, and source timestamps")
             cancel_sparse_scans(binary, root / "scan-cancel")
             discard_resize(binary, root / "discard")
+            pending_edits_after_kill(binary, root / "pending-edits")
             wide_hex_rows(binary, root / "wide-hex")
             print("PASS: narrow and wide resize, Hex row settings, byte save and discard at 80x25")
             read_only(binary, root / "readonly")

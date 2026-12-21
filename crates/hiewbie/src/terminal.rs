@@ -54,6 +54,7 @@ mod pe_exports;
 mod pe_header;
 mod pe_imports;
 mod pe_resources;
+mod pending;
 mod portable_header;
 mod references;
 mod render;
@@ -398,7 +399,7 @@ fn run_session(
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     if let Some(directory) = crate::settings::spill_directory() {
-        files.configure_spill(&mut ui, directory, settings.spill)?;
+        files.configure_spill(&mut ui, directory, settings.spill, settings.pending_journal)?;
     }
     let mut state_path = settings.state_path;
     if let Some(path) = &state_path {
@@ -448,6 +449,7 @@ fn run_session(
             return Err(io::Error::other(format!("startup macro: {error}")));
         }
         ui.file_choices = files.choices(&ui);
+        ui.update_pending();
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
         }
@@ -1171,6 +1173,7 @@ fn run_session(
                 )?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
+            UiAction::ReviewPending(choice) => ui.review_pending(choice),
             UiAction::BrowseMacroFile => {
                 if let Some(Dialog::Macro(panel)) = &ui.dialog
                     && let Some(draft) = panel.path_draft()
@@ -1940,6 +1943,7 @@ enum UiAction {
     ApproveMetadata(hiewbie::file::UnverifiedMetadata),
     SaveDense(SaveDestination),
     SaveIntact(SaveDestination),
+    ReviewPending(pending::Choice),
     CancelSave,
     BrowseBlockOutput,
     BrowseStateFile,
@@ -2273,6 +2277,7 @@ struct Ui<S: ByteSource> {
     recovery_on_open: bool,
     replacement_notice: Option<&'static str>,
     save_display: Option<SaveDisplay>,
+    pending_journal: Option<pending::Session>,
     export_in_progress: bool,
     import_in_progress: bool,
     patch_export_in_progress: bool,
@@ -2417,6 +2422,7 @@ impl<S: ByteSource> Ui<S> {
             recovery_on_open: false,
             replacement_notice: None,
             save_display: None,
+            pending_journal: None,
             export_in_progress: false,
             import_in_progress: false,
             patch_export_in_progress: false,

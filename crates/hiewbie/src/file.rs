@@ -26,6 +26,7 @@ pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousBlockSource};
 pub use patch_export::PatchExport;
 pub use publication::{Publication, PublicationPhase};
+pub use recovery::pending::PendingJournal;
 pub use recovery::{OriginalPlace, Recovery, RecoveryState, ReservedOriginal, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination, TextExportDestination};

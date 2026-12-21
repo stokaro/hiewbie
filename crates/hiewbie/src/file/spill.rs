@@ -101,7 +101,7 @@ impl SpillStore for SpillFile {
 static SWEPT: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 /// Create the private directory if needed and an unnamed private file in it.
-fn create(directory: &Path) -> io::Result<File> {
+pub(super) fn create(directory: &Path) -> io::Result<File> {
     if let Some(parent) = directory.parent() {
         fs::create_dir_all(parent)?;
     }

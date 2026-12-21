@@ -455,6 +455,15 @@ check the reviewed output, cancellation, a changed revision and the full
 contents of a separate copy. [SPILL-01](ux-deviations.md#spill-01) tracks
 the additional confirmation separately from H05's ordinary F9 path.
 
+For [#1080](https://github.com/stokaro/hiewbie/issues/1080), EDIT-002,
+EDIT-009 and EDIT-017 share the native [pre-save journal](adr/0017-pending-edit-spill.md#pre-save-journal).
+[Process tests](../crates/hiewbie/src/file/recovery/pending/tests.rs)
+kill a writer before F9 with pending edits in memory, on disk and after
+structural changes. [Terminal tests](../crates/hiewbie/src/terminal/pending_tests.rs)
+and the [PTY replay](../scripts/pty_smoke.py) cover explicit recovery,
+discard, opt-out and exact saved bytes. [SPILL-02](ux-deviations.md#spill-02)
+tracks the added offer. The historical H05 observations remain unchanged.
+
 #### F12 Names
 
 F12 Names follows the [measured HIEW list](reference/hiew-8.63.md#h22-names-list) at

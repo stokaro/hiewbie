@@ -673,6 +673,31 @@ impl<S: ByteSource> Editor<S> {
         Ok(())
     }
 
+    /// Begin an edit with a verified crash journal. The recovered document
+    /// is one undoable command, and only a separate save changes the file.
+    pub fn resume_pending(
+        &mut self,
+        snapshot: Arc<dyn crate::EditSnapshot>,
+        base_len: u64,
+        expected_len: u64,
+    ) -> Result<(), Error> {
+        if self.read_only {
+            return Err(Error::ReadOnly);
+        }
+        if self.is_editing() {
+            return Err(Error::EditingInProgress);
+        }
+        self.document
+            .restore_pending(snapshot, base_len, expected_len)?;
+        self.references.cancel();
+        self.finish_block();
+        self.set_mode(ViewMode::Hex);
+        self.insert_mode = false;
+        self.edit_session = Some(Arc::new(()));
+        self.structure_changed();
+        Ok(())
+    }
+
     /// Stage a reviewed ISO-2022-JP patch. Start an edit transaction when
     /// necessary and leave it open only after a successful change.
     pub fn stage_iso_text_patch(

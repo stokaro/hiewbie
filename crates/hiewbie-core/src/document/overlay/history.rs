@@ -65,9 +65,36 @@ struct Step {
 }
 
 #[derive(Debug, Default)]
-struct Tier {
+pub(in crate::document) struct Tier {
     memory: BTreeMap<u64, u8>,
     restored: BTreeSet<u64>,
+}
+
+impl Tier {
+    pub(in crate::document) fn len(&self) -> usize {
+        self.memory.len() + self.restored.len()
+    }
+
+    pub(in crate::document) fn set(&mut self, at: u64, slot: Slot) {
+        match slot {
+            Slot::Byte(value) => {
+                self.memory.insert(at, value);
+                self.restored.remove(&at);
+            }
+            Slot::Restored => {
+                self.memory.remove(&at);
+                self.restored.insert(at);
+            }
+            Slot::Inherit => {
+                self.memory.remove(&at);
+                self.restored.remove(&at);
+            }
+        }
+    }
+
+    pub(in crate::document) fn restored(&self) -> impl Iterator<Item = u64> + '_ {
+        self.restored.iter().copied()
+    }
 }
 
 /// A run from a clean baseline lends its single map and index to Redo
@@ -81,6 +108,16 @@ pub(in crate::document) struct Exchange {
 }
 
 impl Exchange {
+    /// Like a bulk run from a clean document, recovery lends its only map
+    /// and index to Redo when undone. It is already one complete command.
+    pub(in crate::document) fn recovered(index: Box<[Segment]>, tier: Tier) -> Self {
+        Self {
+            index,
+            tier,
+            ..Self::default()
+        }
+    }
+
     pub(in crate::document) fn run() -> Self {
         Self {
             open: true,

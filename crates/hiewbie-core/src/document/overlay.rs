@@ -7,7 +7,7 @@ use std::{
 };
 
 mod history;
-pub(super) use history::{Exchange, Slot};
+pub(super) use history::{Exchange, Slot, Tier};
 
 use super::spill::{Mapping, Segment, Spill, SpillLimits, SpillStore};
 use crate::{Error, MAX_PENDING_BYTES};
@@ -175,6 +175,20 @@ impl Overlay {
 
     pub(super) fn newer(&self) -> impl Iterator<Item = u64> + '_ {
         super::spill::Updates::new(&self.memory, &self.restored).map(|(offset, _)| offset)
+    }
+
+    pub(super) fn checkpoint(&self, out: &mut impl std::io::Write) -> Result<(), Error> {
+        out.write_all(&(self.memory_len() as u32).to_le_bytes())?;
+        for (offset, value) in super::spill::Updates::new(&self.memory, &self.restored) {
+            out.write_all(&offset.to_le_bytes())?;
+            out.write_all(&value.map_or([2, 0], |byte| [1, byte]))?;
+        }
+        if let Some(spill) = &self.spill {
+            spill.checkpoint(out)?;
+        } else {
+            out.write_all(&0_u32.to_le_bytes())?;
+        }
+        Ok(())
     }
 
     /// Visit every pending value in `range` in ascending order.

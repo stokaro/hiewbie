@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{Error, MAX_EDIT_BYTES, MAX_PENDING_BYTES};
 
+mod checkpoint;
 mod mapping;
 mod salvage;
 pub(super) use mapping::Mapping;
@@ -287,6 +288,13 @@ impl Spill {
                 return Ok(Arc::clone(decoded));
             }
         }
+        let (_, decoded) = self.read_record(segment)?;
+        let decoded = Arc::new(decoded);
+        *self.cache.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&decoded));
+        Ok(decoded)
+    }
+
+    fn read_record(&self, segment: &Segment) -> Result<(Vec<u8>, Decoded), Error> {
         let mut encoded = vec![0; segment.len as usize];
         let mut failure = None;
         // The first copy that reads, matches its digest and parses wins. When
@@ -307,9 +315,7 @@ impl Spill {
                 failure.get_or_insert_with(integrity);
                 continue;
             };
-            let decoded = Arc::new(decoded);
-            *self.cache.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&decoded));
-            return Ok(decoded);
+            return Ok((encoded, decoded));
         }
         Err(failure.unwrap_or_else(integrity))
     }

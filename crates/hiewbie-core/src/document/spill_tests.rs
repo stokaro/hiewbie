@@ -3,6 +3,7 @@
 mod commands;
 mod history;
 mod mapping;
+mod pending;
 mod salvage;
 mod windows;
 

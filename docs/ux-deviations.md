@@ -1310,6 +1310,22 @@ the pages. Esc cancels and preserves the pending transaction. Y on the
 last page writes the intact edits to the chosen destination. This decision
 covers only the additional review after a failed integrity check.
 
+## SPILL-02
+
+**Pending.** [#1080](https://github.com/stokaro/hiewbie/issues/1080).
+H05 records the ordinary HIEW 8.63 edit and save. It provides no evidence
+about a process killed before F9. Hiewbie proposes a private
+[pre-save journal](adr/0017-pending-edit-spill.md#pre-save-journal),
+enabled by default with a `spill.journal` opt-out. A normal open with
+no draft follows the existing path.
+
+After an interrupted edit the next writable visit can show
+`Recover pending edits`. Y restores one pending Hex edit, N deletes
+the draft, and Esc leaves it for another visit. Accepting the draft
+leaves the original file untouched. Only an explicit save writes it.
+The [terminal tests](../crates/hiewbie/src/terminal/pending_tests.rs)
+check the offer, the minimum size, ignored keys and later visits.
+
 ## CRY-01
 
 **Approved by the owner on 2026-12-19** in

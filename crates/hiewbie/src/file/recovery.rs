@@ -24,6 +24,7 @@ use std::{
 };
 
 pub(super) mod checkpoint;
+pub(super) mod pending;
 mod reservation;
 
 pub use reservation::{OriginalPlace, ReservedOriginal};
@@ -146,7 +147,7 @@ impl From<FileId> for hiewbie_core::annotations::sidecar::FileIdentity {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Revision {
     id: FileId,

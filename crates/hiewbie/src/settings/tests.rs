@@ -218,7 +218,9 @@ fn spill_limits_round_trip_and_default_independently() {
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(saved["spill"]["bytes"], bytes);
         assert_eq!(saved["spill"]["segments"], segments);
+        assert_eq!(saved["spill"]["journal"], true);
         let settings = Settings::resolve(&options);
+        assert!(settings.pending_journal);
         assert!(settings.warnings.is_empty());
         assert_eq!(settings.spill.bytes, bytes);
         assert_eq!(settings.spill.segments, segments);
@@ -227,6 +229,35 @@ fn spill_limits_round_trip_and_default_independently() {
             hiewbie_core::MAX_PENDING_BYTES
         );
     }
+}
+
+#[test]
+fn pending_journal_opt_out_survives_write_and_config_errors_disable_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let options = Options {
+        config: Some(path.clone()),
+        ..Default::default()
+    };
+    assert!(!Settings::resolve(&options).pending_journal);
+    std::fs::write(
+        &path,
+        r#"{"version":1,"active":"classic","profiles":{},"spill":{"journal":false}}"#,
+    )
+    .unwrap();
+    assert!(!Settings::resolve(&options).pending_journal);
+    Settings::write(&options, &path).unwrap();
+    let settings = Settings::resolve(&options);
+    assert!(!settings.pending_journal);
+    assert!(settings.warnings.is_empty());
+    std::fs::write(
+        &path,
+        r#"{"version":1,"active":"classic","profiles":{},"spill":{"journal":"no"}}"#,
+    )
+    .unwrap();
+    let settings = Settings::resolve(&options);
+    assert!(!settings.pending_journal);
+    assert!(!settings.warnings.is_empty());
 }
 
 #[test]

@@ -764,8 +764,9 @@ Each snapshot owns an unnamed or automatically deleted temporary file.
 The native session budgets 256 MiB for active imports and snapshots retained
 by the current layout or undo/redo. Copying a snapshot-backed piece shares
 its backing file. Dropping its last reference releases the budget. The
-temporary file follows normal handle cleanup on process exit. Crash
-recovery of unsaved edits remains open.
+temporary file follows normal handle cleanup on process exit. A completed
+import belongs to the [pre-save journal](0017-pending-edit-spill.md#pre-save-journal)
+when enabled. An import still being staged has no document revision to recover.
 
 Overwrite preserves the original destination byte identities for F3 restore.
 Insertion gives the new bytes no source origin. Move preserves the origin

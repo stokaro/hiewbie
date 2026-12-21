@@ -662,6 +662,13 @@ overwriting an unpaired byte.
 The Unix PTY suite repeats the layout check with a live resize, stored
 preferences and command-line overrides.
 
+Run `./scripts/windows_pending_replay.ps1 -Binary target/release/hiewbie.exe`
+for the pre-save crash check. Three isolated 80×25 consoles stage the
+edit, leave the draft for later, then recover and save it. Only the
+first child is killed. The check compares the original bytes and time
+before F9, the five resulting bytes and the empty journal directory.
+The Unix PTY suite also exercises rejection, edit discard and opt-out.
+
 The resize handshake changes the same ConPTY from 80×25 to 100×35, then 64×20,
 and back to 80×25 while Search retains its field and caret. A successful full host
 run consumes all thirteen input fixtures and all three resize requests. The host

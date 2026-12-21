@@ -257,6 +257,7 @@ The labels remain visible in those measured states.
 | Save Copy As path history | H05, H10 | Empty binding table |
 | Metadata replacement confirmation | H05 | Empty binding table |
 | Dense save confirmation | H05 | Empty binding table |
+| Recover pending edits | H05 | Empty binding table |
 | Damaged edit ranges | H05 | Empty binding table |
 | Intact edit replacement | H05 | Empty binding table |
 | Intact edit copy | H05 | Empty binding table |
