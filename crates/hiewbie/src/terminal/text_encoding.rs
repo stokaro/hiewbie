@@ -1123,6 +1123,7 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         HelpTopic::TextTable {
                             compact: self.profile_layout.wide,
+                            text_mode: picker.kind == PickerKind::Text,
                         }
                     };
                     picker.help = Some(

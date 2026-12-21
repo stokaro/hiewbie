@@ -134,7 +134,9 @@ The [Hex viewport](commands.md#hex-viewport-movement) describes the thresholds.
 The same startup preference controls [translation table Help](ux-deviations.md#wide-03).
 Above 100 columns, `true` centers an 88-column frame. With `false` or
 `--hiew-layout`, the frame spans the console with six columns on either
-side. The temporary row switch leaves the Help layout unchanged.
+side. In the wide layout above 100 columns, Text table Help shows
+[all six commands](ux-deviations.md#wide-04) together when at least
+14 rows are available. The temporary row switch leaves Help unchanged.
 
 ### Pending edits on disk
 

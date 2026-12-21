@@ -595,7 +595,9 @@ the last backed byte.
 
 The published v0.1.0 uses the [HIEW 8.63 frame width](reference/hiew-8.63.md#translation-table-help-on-wide-consoles).
 After that release, [WIDE-03](ux-deviations.md#wide-03) limits the frame
-to 88 columns in the wide layout. The [cell tests](../crates/hiewbie/src/terminal/fk_help_tests.rs)
+to 88 columns in the wide layout. Above 100 columns and from 14 rows,
+[WIDE-04](ux-deviations.md#wide-04) shows F2 Native and F7 Detect on
+the first page of Text table Help. The [cell tests](../crates/hiewbie/src/terminal/fk_help_tests.rs)
 check the border, shadow, selection and close mark through resizes.
 The [PTY replay](../scripts/pty_smoke.py) checks UI-012 and UI-016 with
 the default layout, a saved preference and both command-line overrides.

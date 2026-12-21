@@ -3109,10 +3109,13 @@ widths changed from 89 and 323 to 88 in the wide layout. These two sizes
 have no corresponding HIEW observation here.
 
 For each of those seven sizes, the three hiewbie runs switched the Hex
-row limit before entering Text. In all 21 cases End revealed Native and
-Detect, Home returned to the first row and two Esc presses restored the
-document. The terminal stream kept its cursor hidden while Help was
-open. The file stayed unchanged.
+row limit before entering Text. With [WIDE-04](../ux-deviations.md#wide-04)
+at 101, 160, 240, 300 and 335 columns by 35 rows, the default frame was
+88×8 with six commands. F2 Native and F7 Detect were visible immediately.
+The published editor and the classic layout showed four commands first.
+In all 21 cases End showed Native and Detect, Home returned to the first row
+and two Esc presses restored the document. The terminal stream kept
+its cursor hidden while Help was open. The file stayed unchanged.
 
 ### Process exit before F9
 

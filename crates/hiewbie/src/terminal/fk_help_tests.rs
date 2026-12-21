@@ -1,6 +1,6 @@
 //! HIEW 8.63's Help frames in Search, Hex edit and Decode edit (FK-38),
 //! measured at 80x25 and 100x35 in the #907 function-key sweep.
-//! Translation table Help also covers the wide layout (WIDE-03).
+//! Translation table Help also covers the wide layout (WIDE-03 and WIDE-04).
 
 use super::*;
 use ratatui::buffer::Buffer;
@@ -125,8 +125,9 @@ fn xlat_help_limits_its_width_and_keeps_the_selection_through_resize() {
             let frame = help_frame(&mut app, columns, lines);
             let width = if wide { columns.min(100) } else { columns } - 12;
             let left = (columns - width) / 2;
-            let top = (lines - 5) / 2;
-            assert_help_frame(&frame, (top, left, width, 6), "[XlatTable]");
+            let height = if wide && columns > 100 { 8 } else { 6 };
+            let top = (lines - height + 1) / 2;
+            assert_help_frame(&frame, (top, left, width, height), "[XlatTable]");
             assert_eq!(frame[(left + 2, top + 1)].bg, Color::Black);
             assert_eq!(frame[(left + width - 3, top + 1)].bg, Color::Black);
             assert_eq!(frame[(left + width - 2, top + 1)].bg, Color::Green);
@@ -143,6 +144,82 @@ fn xlat_help_limits_its_width_and_keeps_the_selection_through_resize() {
         assert_eq!(screen(&mut app, 160, 35), original);
         assert_eq!(bytes(&mut app), source);
         assert!(!app.editor.document().is_dirty());
+    }
+}
+
+/// WIDE-04 makes both native commands visible together. Shrinking the
+/// terminal keeps the selected command, even when it must scroll.
+#[test]
+fn xlat_help_shows_both_text_commands_only_when_the_six_rows_fit() {
+    for wide in [false, true] {
+        let mut app = ui(b"ABCD");
+        app.profile_layout.wide = wide;
+        app.dispatch(Command::SetMode(ViewMode::Text));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(1));
+        for (columns, lines) in [(100, 14), (101, 13), (101, 14), (160, 35), (160, 13)] {
+            let frame = help_frame(&mut app, columns, lines);
+            let expanded = wide && columns > 100 && lines >= 14;
+            let height = if expanded { 8 } else { 6 };
+            let top = (lines - height + 1) / 2;
+            let width = if wide { columns.min(100) } else { columns } - 12;
+            let left = (columns - width) / 2;
+            assert_help_frame(&frame, (top, left, width, height), "[XlatTable]");
+            let content = |row| {
+                (left + 1..left + width - 1)
+                    .map(|column| frame[(column, top + row)].symbol())
+                    .collect::<String>()
+            };
+            for (row, key) in [(1, "F4"), (2, "F6"), (3, "F8"), (4, "F9")] {
+                assert!(content(row).trim_start().starts_with(key));
+            }
+            if expanded {
+                assert!(content(5).trim_start().starts_with("F2") && content(5).contains("Native"));
+                assert!(content(6).trim_start().starts_with("F7") && content(6).contains("Detect"));
+            }
+        }
+        key(&mut app, KeyCode::End);
+        for (columns, lines) in [(101, 14), (100, 14), (160, 13), (160, 35)] {
+            let frame = help_frame(&mut app, columns, lines);
+            let height = if wide && columns > 100 && lines >= 14 {
+                8
+            } else {
+                6
+            };
+            let y = (lines - height + 1) / 2 + height - 2;
+            let x = if wide { (columns - 88) / 2 } else { 6 };
+            assert_eq!(frame[(x + 2, y)].bg, Color::Black);
+            let last = (x + 1..x + 25)
+                .map(|column| frame[(column, y)].symbol())
+                .collect::<String>();
+            assert!(last.contains("Detect"), "{last}");
+        }
+        key(&mut app, KeyCode::Up);
+        key(&mut app, KeyCode::Char(' '));
+        assert!(screen(&mut app, 160, 35).contains("Native encodings"));
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none());
+        assert_eq!(bytes(&mut app), b"ABCD");
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn xlat_help_keeps_four_visible_rows_in_hex_and_decode() {
+    for mode in [ViewMode::Hex, ViewMode::Code] {
+        let mut app = hex_with_fixture_table(b"ABCD");
+        app.dispatch(Command::SetMode(mode));
+        let original = screen(&mut app, 160, 35);
+        alt(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(1));
+        assert_help_frame(
+            &help_frame(&mut app, 160, 35),
+            (15, 36, 88, 6),
+            "[XlatTable]",
+        );
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, 160, 35), original);
     }
 }
 
@@ -216,7 +293,11 @@ fn xlat_help_uses_the_startup_layout_after_a_hex_row_switch() {
         key(&mut app, KeyCode::F(8));
         key(&mut app, KeyCode::F(1));
         let frame = help_frame(&mut app, 160, 35);
-        let width = if wide { 88 } else { 148 };
-        assert_help_frame(&frame, (15, (160 - width) / 2, width, 6), "[XlatTable]");
+        let expected = if wide {
+            (14, 36, 88, 8)
+        } else {
+            (15, 6, 148, 6)
+        };
+        assert_help_frame(&frame, expected, "[XlatTable]");
     }
 }

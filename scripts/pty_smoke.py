@@ -9462,11 +9462,22 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
             saved = path.stat().st_mtime_ns
             session.send(F4 + F1 + F8 + F1, "Open Text table Help after changing the Hex row limit")
             help_view = session.wait_for_screen("[XlatTable]", "missing table Help", width=160)
-            border = next(line for line in help_view.lines() if "[XlatTable]" in line)
+            lines = help_view.lines()
+            top = next(i for i, line in enumerate(lines) if "[XlatTable]" in line)
+            border = lines[top]
             # Table Help follows the startup layout. The Hex switch only changes Hex rows.
             left, right = (36, 123) if stride == 32 else (6, 153)
             if border[left] != "╔" or border[right] != "╗":
                 session.fail("the Hex switch changed the width of table Help")
+            expected_keys = ["F4", "F6", "F8", "F9"]
+            if stride == 32:
+                expected_keys += ["F2", "F7"]
+            bottom = top + len(expected_keys) + 1
+            if lines[bottom][left] != "╚" or any(
+                not line[left + 1:right].lstrip().startswith(key)
+                for key, line in zip(expected_keys, lines[top + 1:bottom])
+            ):
+                session.fail("the visible table Help commands do not match the startup layout")
             session.send(END + UP + b" ", "Open the encoding catalog from the Native Help row")
             session.wait_for_screen("Native encodings", "the Native Help row lost its binding", width=160)
             session.send(ESC, "Cancel the encoding catalog")

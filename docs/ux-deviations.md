@@ -1000,8 +1000,8 @@ the native encodings) and `Detect` (8,6 68×8). F4 and F6 are unavailable in
 both on `As Is`; HIEW ignores them and hiewbie writes a notice. On a table
 from the translation file HIEW keeps `CodePg` unavailable; hiewbie made it
 available. F1 opens Help at 10,6 68×6 in HIEW; hiewbie opened it at 9,6 68×8.
-The [later width decision](#wide-03) leaves this 80-column comparison
-and the 100-column frame unchanged.
+The [later width](#wide-03) and [height](#wide-04) decisions leave
+this 80-column comparison and the 100-column frame unchanged.
 
 ### FK-46
 
@@ -1345,6 +1345,33 @@ The [cell tests](../crates/hiewbie/src/terminal/fk_help_tests.rs) also
 exercise 101 and 335 columns, the moving close mark, input focus and
 a pending Hex digit. The [PTY test](../scripts/pty_smoke.py) reaches
 Native through Help after switching the Hex row limit.
+
+## WIDE-04
+
+**Approved by the owner on 2026-12-22.** In Text, use F8 then F1.
+In the wide layout, show all six table Help commands together if the
+terminal has more than 100 columns and at least 14 rows. The last two
+commands are F2 Native and F7 Detect, approved under [FK-45](#fk-45).
+The extra rows make these commands visible without scrolling.
+
+| Text table Help | HIEW 8.63 | hiewbie v0.1.0 | Wide layout after v0.1.0 | `--hiew-layout` |
+| --- | --- | --- | --- | --- |
+| 80×25 | 68×6 | 68×6 | 68×6 | 68×6 |
+| 100×35 | 88×6 | 88×6 | 88×6 | 88×6 |
+| 160×35 | 148×6 | 148×6 | 88×8 | 148×6 |
+| 300×35 | 288×6 | 288×6 | 88×8 | 288×6 |
+
+These are frame dimensions in cells. The [width limit](#wide-03) also
+applies to Hex and Decode, whose Help keeps its four visible commands.
+The [Windows comparison](reference/hiew-8.63.md#translation-table-help-on-wide-consoles)
+records the reference measurements separately from hiewbie.
+
+The [resize tests](../crates/hiewbie/src/terminal/fk_help_tests.rs)
+cover the 100/101-column and 13/14-row boundaries. Narrowing or shortening
+the window keeps the selected command visible. A shorter frame scrolls
+to reveal the last rows. The [PTY test](../scripts/pty_smoke.py) uses
+End, Up and Space to run Native in either layout. Esc cancels the catalog
+without changing the file.
 
 ## SPILL-01
 

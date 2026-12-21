@@ -1622,7 +1622,9 @@ In Text, **F8 → F2 Native** opens the shared offline catalog.
 If `[XlatTable]` Help is already open, press Esc then F2, or press
 End, Up and Space to run the Native row directly. Above 100 columns,
 the [wide layout](ux-deviations.md#wide-03) centers Help in an 88-column
-frame. Use `--hiew-layout` to keep the original width.
+frame. With at least 14 terminal rows, [all six commands](ux-deviations.md#wide-04)
+are visible together, including F2 Native and F7 Detect. Use `--hiew-layout`
+to keep the original width and four visible commands.
 
 Filter the catalog by name, alias, numeric code page or family. Arrows and
 Page Up/Down move the selection. The preview shows original bytes and

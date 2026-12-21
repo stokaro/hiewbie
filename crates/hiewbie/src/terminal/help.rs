@@ -96,6 +96,7 @@ pub(super) enum HelpTopic {
     TextChart,
     TextTable {
         compact: bool,
+        text_mode: bool,
     },
     TextEncoding,
     Assembly,
@@ -677,8 +678,12 @@ impl Help {
             HelpTopic::Edit(ViewMode::Code) | HelpTopic::Search | HelpTopic::UnicodeSearch => 19,
             HelpTopic::Edit(ViewMode::Hex) => 22,
             HelpTopic::Files { .. } => 31,
-            // HIEW 8.63 lists the four table chooser keys in a 68x6 frame
-            // (FK-45). Native and Detect follow them and scroll into view.
+            // Keep the four reference rows (FK-45) unless both Text-only
+            // commands fit below them in the wide layout.
+            HelpTopic::TextTable {
+                compact: true,
+                text_mode: true,
+            } if area.width > 100 && area.height >= 14 => 10,
             HelpTopic::TextTable { .. } => 8,
             // HIEW 8.63 opens the macro list Help in a 13-row frame (#920);
             // the further rows scroll.
@@ -695,7 +700,7 @@ impl Help {
         );
         // Keep the 100-column table Help frame centered on wide screens.
         let columns = match self.topic {
-            HelpTopic::TextTable { compact: true } => area.width.min(100),
+            HelpTopic::TextTable { compact: true, .. } => area.width.min(100),
             _ => area.width,
         };
         let width = columns.saturating_sub(8);

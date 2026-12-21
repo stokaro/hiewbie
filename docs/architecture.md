@@ -1120,6 +1120,9 @@ switching files. Translation table Help uses the startup layout. A Hex
 Help action changes only the session's row limit. On each redraw the
 dialog derives the title, selection, close mark and mouse targets from
 the same centered frame ([WIDE-03](ux-deviations.md#wide-03)).
+The Text table chooser can expose two more commands than Hex and Decode.
+Recompute the [visible row count](ux-deviations.md#wide-04) before
+scrolling the selection into view and updating the mouse targets.
 
 The PE import name and DLL masks and the PE, NE, LE, and LX export masks use
 the same native wildcard field for caret, Help, history, and bounded ASCII
