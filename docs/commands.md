@@ -1872,8 +1872,11 @@ decode profile has an assembler. F2 OpSize cycles x86 instruction size and
 F4 Select enables the encoding chooser.
 
 In **Decode**, press F7, F7, type `*ret*` and press Enter once. This starts
-an instruction mask search immediately. Shift+F7 continues past the whole
-matched instruction or sequence. Open F7 Asm again to edit the last mask.
+an instruction mask search immediately. Shift+F7 resumes at the next
+Decode row after the start of a forward match. Two sequences can overlap.
+At the last row, Shift+F7 leaves the hit selected without an alert.
+Use F2 in Search before entering Asm to [search backward](ux-deviations.md#h19-01).
+Open F7 Asm again to edit the last mask.
 The first typed character replaces the prefill. Escape closes Asm without
 submitting the draft.
 
@@ -1883,7 +1886,12 @@ submitting the draft.
   An initial `!` reverses the match of that item in a mask such as `!ret*`.
   A bare `!nop` has no wildcard and goes to the assembler.
 - Write `nop/ret*` to require consecutive instructions. Spaces next to the
-  slash count in a mask. A final slash ends the sequence. An empty interior
+  slash count in a mask. When the only wildcards are the two outer
+  asterisks, HIEW looks for one literal substring. For example, `*/ret*`
+  looks for the literal text `/ret`. Use `*/ret*/` or `?*/ret*` to require
+  a row followed by a return. Consecutive x86 NOPs or INT3s share a
+  Decode row in groups of up to 15 identical bytes.
+  A final slash ends the sequence. An empty interior
   item cannot match. A set without a closing brace or with an invalid range
   cannot produce a positive match.
 - Use one space between operation and operands. Keep the displayed number

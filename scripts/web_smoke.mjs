@@ -7465,6 +7465,9 @@ try {
         await waitStatus("Match at " + position);
         await waitPosition(position);
     }
+    await key("F7", false, false, true);
+    await waitStatus("Match at 000000000000000F");
+    await waitPosition("000000000000000F");
     await goto("0");
     await searchInstructions("nop/ret*");
     await waitStatus("Match at 0000000000000000");

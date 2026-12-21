@@ -3621,6 +3621,11 @@ impl<S: ByteSource> Session<S> {
                         }
                         // HIEW 8.63 opens Search when there is no query to repeat.
                         SearchRepeat::NoQuery => self.search_prompt = true,
+                        SearchRepeat::AtLastRow => {
+                            if let Some(hit) = self.editor.last_search_match() {
+                                self.status = format!("Match at {:016X}", hit.offset.get());
+                            }
+                        }
                         SearchRepeat::Exhausted => {
                             self.status = "No further match; search does not wrap".into();
                         }
@@ -12084,6 +12089,12 @@ mod tests {
                 assert_eq!(session.frame().status, "Search canceled");
             }
         }
+        let status = session.frame().status;
+        request(&mut session, r#"{"action":"search_repeat"}"#);
+        assert!(!session.editor.is_searching());
+        assert_eq!(session.frame().status, status);
+        assert_eq!(session.frame().cursor, "000000000000000F");
+        assert_eq!(session.editor.last_search_match().unwrap().len, 1);
         request(
             &mut session,
             r#"{"action":"instruction_search","input":"nop/ret*","backward":true}"#,

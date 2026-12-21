@@ -2789,18 +2789,8 @@ impl Analysis {
                     })
                 });
             }
-            let first = buffer[0];
-            if group_padding
-                && context.endian == Endian::Little
-                && mode.is_x86()
-                && matches!(first, 0x90 | 0xcc)
-            {
-                let length = buffer[..count]
-                    .iter()
-                    .take_while(|byte| **byte == first)
-                    .count();
-                instruction.length = length;
-                instruction.bytes[..length].fill(first);
+            if group_padding && context.endian == Endian::Little && mode.is_x86() {
+                instruction.group_x86_padding(&buffer[..count]);
             }
             let raw_x86_slot = self.interpretation.base.is_some()
                 && x86_flat_span_fits(mode, address, instruction.length);

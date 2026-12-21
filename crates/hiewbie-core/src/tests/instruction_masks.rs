@@ -129,6 +129,22 @@ fn h19_mask_uses_the_whole_hiew_instruction_including_return_separator() {
     }
     assert_eq!(hits("retn*;*"), [(1, 1), (3, 3), (15, 1)]);
     assert_eq!(hits("*ret*/"), hits("*ret*"));
+
+    // An otherwise literal *text* is one substring, even across a slash.
+    for literal in ["*/*", "*/ret*", "*op/re*", "*nop/ret*"] {
+        assert!(hits(literal).is_empty(), "{literal}");
+    }
+    for sequence in ["*/ret?*", "*op/re?*", "*{no}op/ret*", "*/ret*/"] {
+        assert_eq!(
+            hits(sequence),
+            [(0, 2), (2, 4), (6, 2), (8, 4), (14, 2)],
+            "{sequence}"
+        );
+    }
+    assert_eq!(
+        hits("*/*ret*"),
+        [(0, 2), (2, 4), (6, 2), (8, 4), (12, 2), (14, 2)]
+    );
     assert_eq!(
         hits("!ret*"),
         [(0, 1), (2, 1), (6, 1), (8, 1), (12, 1), (13, 1), (14, 1)]
@@ -219,6 +235,91 @@ fn h19_mask_steps_by_byte_or_command_and_skips_truncated_encodings() {
         )
         .is_empty()
     );
+}
+
+#[test]
+fn h19_mask_sequences_can_overlap_at_the_next_decoded_row() {
+    let source = [0xc2, 3, 0, 0xc3, 0xcb, 0xcf, 0x90];
+    for (direction, expected) in [
+        (SearchDirection::Forward, [(0, 4), (3, 2), (4, 2)]),
+        (SearchDirection::Backward, [(4, 2), (3, 2), (0, 4)]),
+    ] {
+        assert_eq!(
+            run(
+                &source,
+                DecodeMode::X86_16,
+                "*ret*/*ret*",
+                InstructionSearchStep::Command,
+                direction,
+                0..7
+            ),
+            expected,
+        );
+    }
+    let source = [0x90, 0x40, 0x90, 0x40, 0x90, 0x40, 0x90, 0xc3];
+    assert_eq!(
+        run(
+            &source,
+            DecodeMode::X86_16,
+            "nop/inc*/nop",
+            InstructionSearchStep::Command,
+            SearchDirection::Forward,
+            0..8
+        ),
+        [(0, 3), (2, 3), (4, 3)]
+    );
+}
+
+#[test]
+fn h19_masks_consume_grouped_x86_padding_like_decode() {
+    for pad in [0x90, 0xcc] {
+        let mut source = [pad; 37];
+        source[36] = 0xc3;
+        let scan = |query, scope| {
+            run(
+                &source,
+                DecodeMode::X86_16,
+                query,
+                InstructionSearchStep::Command,
+                SearchDirection::Forward,
+                scope,
+            )
+        };
+        assert_eq!(scan("*", 0..37), [(0, 15), (15, 15), (30, 6), (36, 1)]);
+        assert_eq!(scan("*", 0..17), [(0, 15), (15, 2)]);
+        assert_eq!(scan("?*/ret*", 0..37), [(30, 7)]);
+        assert_eq!(scan("*", 31..36), [(31, 5)]);
+    }
+    let source = [0x90, 0x90, 0xc3];
+    for (pattern, expected) in [("n?p/n?p", &[][..]), ("nop/ret*", &[(0, 3)][..])] {
+        assert_eq!(
+            run(
+                &source,
+                DecodeMode::X86_16,
+                pattern,
+                InstructionSearchStep::Command,
+                SearchDirection::Forward,
+                0..3
+            ),
+            expected
+        );
+    }
+    // A caller asking for the assembler encoding still sees each physical 90.
+    let mut editor = raw_code_editor(&source, DecodeMode::X86_16);
+    let literal = editor
+        .instruction_pattern_request("nop", DecodeMode::X86_16, InstructionSearchStep::Command)
+        .unwrap();
+    editor.start_search(literal);
+    for expected in [0, 1] {
+        if expected != 0 {
+            assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        }
+        assert_eq!(
+            finish_instruction_search(&mut editor),
+            Some(SearchProgress::Found(offset(expected)))
+        );
+        assert_eq!(editor.last_search_match().unwrap().len, 1);
+    }
 }
 
 #[test]

@@ -1953,13 +1953,23 @@ impl<S: ByteSource> Editor<S> {
                 "instruction search source is too large",
             ));
         }
-        // A trailing slash terminates the sequence. An interior empty mask
-        // cannot match an instruction and must not silently join its neighbors.
-        let parts = source
-            .trim()
-            .split_terminator('/')
-            .map(crate::wildcard::CharacterMask::new)
-            .collect();
+        let source = source.trim();
+        // H19 treats *literal* as a single substring even when it contains
+        // a slash. A third wildcard or a final slash enables sequences.
+        let literal = source
+            .strip_prefix('*')
+            .and_then(|tail| tail.strip_suffix('*'))
+            .is_some_and(|inner| !inner.contains(['*', '?', '{']));
+        let parts = if literal {
+            vec![crate::wildcard::CharacterMask::new(source)]
+        } else {
+            // A trailing slash terminates the sequence. Interior empty
+            // items must not silently join their neighbors.
+            source
+                .split_terminator('/')
+                .map(crate::wildcard::CharacterMask::new)
+                .collect()
+        };
         let mappings = self.instruction_search_mappings();
         self.search_template_address(mode, true, &mappings)?;
         let labels = if mode.is_x86()

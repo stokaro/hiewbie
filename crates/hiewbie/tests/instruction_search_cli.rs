@@ -65,6 +65,26 @@ fn h19_instruction_masks_report_physical_spans_and_honor_both_range_edges() {
     assert_eq!(matches(&source, &args), "No match\n");
     assert_eq!(fs::read(&source).unwrap(), bytes);
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), stamp);
+
+    for (fixture, query, expected) in [
+        (
+            vec![0x40, 0x41, 0x42, 0x43, 0x44, 0xc3],
+            "inc*/inc*",
+            "Match FO 0000000000000000+2\nMatch FO 0000000000000001+2\nMatch FO 0000000000000002+2\nMatch FO 0000000000000003+2\n",
+        ),
+        (
+            vec![0x90; 36],
+            "*",
+            "Match FO 0000000000000000+15\nMatch FO 000000000000000F+15\nMatch FO 000000000000001E+6\n",
+        ),
+    ] {
+        fs::write(&source, &fixture).unwrap();
+        let stamp = fs::metadata(&source).unwrap().modified().unwrap();
+        args[4] = query;
+        assert_eq!(matches(&source, &args[..7]), expected);
+        assert_eq!(fs::read(&source).unwrap(), fixture);
+        assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), stamp);
+    }
 }
 
 #[test]

@@ -5251,6 +5251,93 @@ fn h19_decode_asm_mask_searches_immediately_and_repeats_variable_width_hits() {
 }
 
 #[test]
+fn h19_decode_masks_keep_the_displayed_direction_on_enter_and_repeat() {
+    let source: Vec<u8> = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/h19-instruction-masks.json"
+    ))
+    .unwrap();
+    for (direction, expected) in [
+        ("Forward", [(9, 3), (13, 1)]),
+        ("Backward", [(7, 1), (3, 3)]),
+    ] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+        ui.dispatch(Command::Goto(FileOffset::new(8)));
+        key(&mut ui, KeyCode::F(7));
+        if direction == "Backward" {
+            key(&mut ui, KeyCode::F(2));
+        }
+        assert!(screen(&mut ui, 80, 25).contains(direction));
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, "*ret*");
+        key(&mut ui, KeyCode::Enter);
+        for (index, (start, width)) in expected.into_iter().enumerate() {
+            if index != 0 {
+                ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+            }
+            ui.advance_search();
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(start));
+            let hit = ui.editor.last_search_match().unwrap();
+            assert_eq!((hit.offset.get(), hit.len), (start, width));
+        }
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn h19_mask_repeat_at_the_last_row_is_quiet_but_a_scan_can_still_miss() {
+    for (source, query, first, len, alert) in [
+        (&[0x90, 0xc3][..], "*ret*", 1, 1, false),
+        (&[0x90, 0xc2, 3, 0][..], "*ret*", 1, 3, false),
+        (&[0x90, 0xc3, 0x90][..], "*ret*", 1, 1, true),
+        (&[0x90, 0xc3][..], "nop/ret*", 0, 2, true),
+    ] {
+        let mut ui = ui(source);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, query);
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(first));
+        assert_eq!(ui.editor.last_search_match().unwrap().len, len);
+        for _ in 0..2 {
+            ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+            ui.advance_search();
+            assert!(!ui.editor.is_searching());
+            assert_eq!(
+                screen(&mut ui, 80, 25).contains("Target not found"),
+                alert,
+                "{source:?} {query}"
+            );
+            if alert {
+                let boundary = source.len() - 1;
+                let frame = screen(&mut ui, 80, 25);
+                assert!(
+                    frame
+                        .lines()
+                        .next()
+                        .unwrap()
+                        .contains(&format!("{boundary:08X}│"))
+                );
+                key(&mut ui, KeyCode::Esc);
+            }
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(first));
+        }
+        key(&mut ui, KeyCode::F(7));
+        assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn h19_mask_prefill_scope_cancellation_and_history_stay_in_decode() {
     let source = [0x90, 0xc3, 0x90, 0xc2, 3, 0, 0x90, 0xc3];
     let mut ui = ui(&source);

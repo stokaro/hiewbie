@@ -1667,12 +1667,27 @@ try {
             if ($offset -eq 1) { Send-Key Enter 13 } else { Send-Key F7 0 $shift }
             Expect-Screen ($offset.ToString('X8') + [char]0x2502) 'Illegal instruction'
         }
+        Send-Key F7 0 $shift
+        Expect-Screen ('0000000F' + [char]0x2502) 'Target not found'
         Send-Key F7; Send-Key F7
         Expect-Screen '*ret*'
         Send-Key N 110
         Expect-Screen 'CodeSize' '*ret*'
         Send-Key Escape 27; Send-Key Escape 27
         Expect-Screen ('0000000F' + [char]0x2502) 'CodeSize'
+        # H19-01. A backward mask keeps the direction displayed in Search.
+        Send-Key F5; Send-Key D8 56; Send-Key Enter 13
+        Expect-Screen ('00000008' + [char]0x2502)
+        Send-Key F7; Send-Key F2
+        Expect-Screen 'Backward'
+        Send-Key F7
+        Expect-Screen 'CodeSize'
+        Send-Key Multiply 42; Send-Key R 114; Send-Key E 101; Send-Key T 116; Send-Key Multiply 42
+        Expect-Screen '*ret*'
+        Send-Key Enter 13
+        Expect-Screen ('00000007' + [char]0x2502) 'Target not found'
+        Send-Key F7 0 $shift
+        Expect-Screen ('00000003' + [char]0x2502) 'Target not found'
         Assert-Unchanged
     } -HexOptions '--arch x86-16 --raw --kbd-flush off'
 

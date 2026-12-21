@@ -6,8 +6,8 @@ use crate::assembly::{SelectedInstructionEncoding, X86BranchTemplate};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
-    ArmRevision, CpuProfile, DecodeMode, DecodeStatus, InstructionProfile, MAX_INSTRUCTION_BYTES,
-    decode_in_profile,
+    ArmRevision, CpuProfile, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
+    MAX_INSTRUCTION_BYTES, decode_in_profile,
 };
 use crate::symbols::ArmMappingKind;
 use crate::wildcard::CharacterMask;
@@ -478,7 +478,14 @@ impl InstructionSearchData {
 #[derive(Clone, Debug)]
 enum InstructionParts {
     Encoded(Arc<[SelectedInstructionEncoding]>),
-    Masks(Arc<[CharacterMask]>, MaskLabels),
+    Masks(Arc<[CharacterMask]>, MaskState),
+}
+
+#[derive(Clone, Debug)]
+struct MaskState {
+    labels: MaskLabels,
+    // A repeat may overlap the previous sequence, but never its first row.
+    first_len: usize,
 }
 
 impl InstructionParts {
@@ -588,7 +595,13 @@ impl SearchRequest {
             return Err(Error::InvalidPattern("the instruction pattern is empty"));
         }
         Ok(Self::instruction_pattern(plan, 0, |parts| {
-            InstructionParts::Masks(parts, labels)
+            InstructionParts::Masks(
+                parts,
+                MaskState {
+                    labels,
+                    first_len: 0,
+                },
+            )
         }))
     }
 
@@ -627,11 +640,24 @@ impl SearchRequest {
         self
     }
 
+    fn mask_state(&self) -> Option<&MaskState> {
+        if let SearchPattern::Instructions(pattern) = &self.pattern
+            && let InstructionParts::Masks(_, state) = &pattern.parts
+        {
+            Some(state)
+        } else {
+            None
+        }
+    }
+
     fn repeat_after(&self, hit: FileRange) -> Option<FileOffset> {
         let start = hit.offset.get();
         match self.direction {
             SearchDirection::Forward if self.non_overlapping_forward_repeat => {
-                start.checked_add(hit.len)
+                let stride = self
+                    .mask_state()
+                    .map_or(hit.len, |mask| mask.first_len as u64);
+                start.checked_add(stride)
             }
             SearchDirection::Forward => start.checked_add(1),
             SearchDirection::Backward if self.repeats_before_instruction() => {
@@ -801,7 +827,7 @@ impl SearchStream {
         let progress = search.step(document, budget)?;
         self.last_match = search.match_range();
         if let Some(hit) = self.last_match {
-            search.retain_mask_labels(&mut self.request);
+            search.retain_mask_state(&mut self.request);
             self.search = self.request.repeat_after(hit).and_then(|next| {
                 (next.get() < document.len()).then(|| {
                     let mut search = Search::from_request(&self.request, next, self.generation);
@@ -995,6 +1021,17 @@ impl InstructionPattern {
         limit
     }
 
+    fn decode_row(&self, bytes: &[u8], address: VirtualAddress) -> Option<DecodedInstruction> {
+        let mut instruction = decode_in_profile(bytes, address, self.profile, self.endian)?;
+        if matches!(self.parts, InstructionParts::Masks(..))
+            && self.profile.mode.is_x86()
+            && self.endian == Endian::Little
+        {
+            instruction.group_x86_padding(bytes);
+        }
+        Some(instruction)
+    }
+
     fn match_part<S: ByteSource>(
         &mut self,
         reader: &mut InstructionRead<'_, S>,
@@ -1047,7 +1084,7 @@ impl InstructionPattern {
         {
             return Ok(PartMatch::Miss);
         }
-        let Some(decoded) = decode_in_profile(actual, address, self.profile, self.endian) else {
+        let Some(decoded) = self.decode_row(actual, address) else {
             return Ok(PartMatch::Miss);
         };
         if decoded.status != DecodeStatus::Decoded || !(1..=width).contains(&decoded.length) {
@@ -1055,10 +1092,13 @@ impl InstructionPattern {
         }
         let matches = match &mut self.parts {
             InstructionParts::Encoded(_) => decoded.length == width,
-            InstructionParts::Masks(parts, labels) => {
+            InstructionParts::Masks(parts, state) => {
+                if part == 0 {
+                    state.first_len = decoded.length;
+                }
                 let mut text = decoded.mask_text(self.profile.mode, self.raw_base.is_none());
                 if self.profile.mode.is_x86() && decoded.direct_branch.is_some() {
-                    labels.append(
+                    state.labels.append(
                         text.to_mut(),
                         &decoded,
                         self.raw_base,
@@ -1109,7 +1149,8 @@ impl InstructionPattern {
         let Some(bytes) = reader.read(offset, count)? else {
             return Ok(None);
         };
-        let length = decode_in_profile(bytes, address, self.profile, self.endian)
+        let length = self
+            .decode_row(bytes, address)
             .map_or(self.profile.mode.alignment(), |instruction| {
                 instruction.length
             })
@@ -1600,15 +1641,14 @@ impl Search {
         Some(FileRange { offset, len })
     }
 
-    // Only an accepted scan advances the assignment of Decode target keys.
-    // A canceled repeat leaves the retained labels untouched.
-    fn retain_mask_labels(&self, request: &mut SearchRequest) {
+    // A canceled repeat must not change the previous hit's stride or labels.
+    fn retain_mask_state(&self, request: &mut SearchRequest) {
         if let SearchMatcher::Instructions(matcher) = &self.matcher
-            && let InstructionParts::Masks(_, labels) = &matcher.pattern.parts
+            && let InstructionParts::Masks(_, state) = &matcher.pattern.parts
             && let SearchPattern::Instructions(pattern) = &mut request.pattern
             && let InstructionParts::Masks(_, saved) = &mut pattern.parts
         {
-            saved.clone_from(labels);
+            saved.clone_from(state);
         }
     }
 
@@ -2031,6 +2071,15 @@ impl SearchSession {
             Some(cursor)
         };
         let Some(start) = next_start.filter(|offset| offset.get() < len) else {
+            if retained.generation == generation
+                && retained.request.direction == SearchDirection::Forward
+                && retained.request.mask_state().is_some()
+                && matches!(retained.resume, SearchResume::After(_))
+            {
+                // In H19, F7 remains available immediately when Decode cannot
+                // step off the last row. No scan ran and no miss was reported.
+                return SearchRepeat::AtLastRow;
+            }
             return SearchRepeat::Exhausted;
         };
         let exclude_start = retained.generation == generation
@@ -2075,7 +2124,7 @@ impl SearchSession {
             | SearchProgress::NotFound
             | SearchProgress::DifferentByteMiss { .. } => {
                 if matches!(progress, SearchProgress::Found(_)) {
-                    search.retain_mask_labels(&mut request);
+                    search.retain_mask_state(&mut request);
                 }
                 self.ready = Some(ReadySearch {
                     request,
@@ -2163,4 +2212,6 @@ pub enum SearchRepeat {
     Started,
     NoQuery,
     Exhausted,
+    /// Repeating a Decode mask at the last row leaves the hit in place.
+    AtLastRow,
 }

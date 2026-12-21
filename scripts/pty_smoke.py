@@ -2561,8 +2561,10 @@ def recover_interrupted_save(binary: Path, directory: Path) -> None:
     journal.write_bytes(record)
 
     with PtySession(binary, source, "startup recognizes the interrupted save") as session:
-        if b"Save recovery record found" not in session.output:
-            session.fail("restart did not report the recovery record")
+        # The first quiet startup frame may still be Analyze.
+        session.wait_for_screen(
+            "Save recovery record found", "restart did not report the recovery record"
+        )
         session.send(F3, "Refuse editing the unresolved source", expect_output=b"reopen.")
         session.send(ESC, "Leave the source unchanged", expect_exit=True)
         session.finish()
@@ -3499,7 +3501,7 @@ def search_assembly_workflow(binary: Path, directory: Path) -> None:
 
 
 def instruction_mask_search(binary: Path, directory: Path) -> None:
-    """H19. Decode submits the mask on Enter and repeats past the full hit."""
+    """H19. Decode submits a mask on Enter and repeats in the chosen direction."""
     directory.mkdir()
     path = directory / "asm-mask.bin"
     original = bytes.fromhex("90 C3 90 C2 03 00 90 CB 90 CA 04 00 90 CF 90 C3")
@@ -3517,12 +3519,31 @@ def instruction_mask_search(binary: Path, directory: Path) -> None:
             frame = session.wait_for_screen(title, f"missing return at {hit:X}")
             if title not in frame.lines()[0] or frame.contains("Illegal instruction"):
                 session.fail("the mask stayed in the assembler or selected the wrong return")
+        session.send(SHIFT_F7, "Repeat at the final Decode row", require_output=False)
         session.send(F7 + F7, "Reopen the completed mask")
         session.wait_for_screen("*ret*", "F7 Asm lost the previous mask")
         session.send(b"n?p", "Replace the prefilled mask")
         if session.wait_for_screen("n?p", "the new draft was not visible").contains("*ret*"):
             session.fail("typing appended to the previous mask")
         session.send(ESC + ESC, "Discard the draft")
+        # H19-01. Use the same start in both directions. The three-byte
+        # return at 03h must not be split into separate candidate bytes.
+        for backward, hits in ((False, (9, 13)), (True, (7, 3))):
+            session.send(F5 + b"8\r", "Go to 08h")
+            session.wait_for_screen("00000008│", "missing search origin")
+            session.send(F7, "Open Search")
+            if backward:
+                session.send(F2, "Reverse the mask direction")
+            session.wait_for_screen("Backward" if backward else "Forward", "wrong direction")
+            session.send(F7, "Open Asm", expect_output=b"CodeSize")
+            session.send(b"*ret*", "Replace the draft with the return mask")
+            session.wait_for_screen("*ret*", "missing return mask")
+            for key, offset in zip((b"\r", SHIFT_F7), hits):
+                session.send(key, "Find the return in the requested direction")
+                title = f"{offset:08X}│"
+                frame = session.wait_for_screen(title, "missing directional return")
+                if title not in frame.lines()[0] or frame.contains("Target not found"):
+                    session.fail("the mask did not honor the selected direction")
         session.send(F10, "Exit after search", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=stamp)

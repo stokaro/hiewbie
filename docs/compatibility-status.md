@@ -2056,6 +2056,10 @@ including a return separator and branch target marker. The core records the
 actual source span even when the next match has a different length. The
 [reference controls](reference/hiew-8.63.md#decode-mask-input) distinguish
 Ctrl+Enter from plain Enter and Decode from Hex on the same input.
+Repeat permits overlapping sequences and stops quietly at the final row.
+[H19-01](ux-deviations.md#h19-01) records the approved direction rule.
+From 08h the backward mask selects 07h then 03h. The forward control
+selects 09h then 0Dh in both editors.
 
 For `SEARCH-001` and `SEARCH-002`, the [native instruction-search replay][P]
 assembles an x86-32 slash sequence, checks three hits with different stored
