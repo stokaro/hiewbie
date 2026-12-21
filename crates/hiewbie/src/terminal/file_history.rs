@@ -181,10 +181,12 @@ pub(super) struct FileSession {
 struct SpillStorage {
     directory: PathBuf,
     limits: hiewbie_core::SpillLimits,
+    journal: bool,
 }
 
 impl SpillStorage {
     fn attach(&self, ui: &mut Ui<FileSource>) -> io::Result<()> {
+        let journal = self.journal && !ui.editor.is_read_only();
         let document = ui.editor.document_mut();
         if document.source().device_capabilities().is_none() {
             // Each document gets a private store, opened lazily on the first move.
@@ -192,6 +194,12 @@ impl SpillStorage {
             document
                 .attach_spill(Box::new(store), self.limits)
                 .map_err(io::Error::other)?;
+            if journal {
+                ui.pending_journal = Some(super::pending::Session::new(
+                    self.directory.with_file_name("pending"),
+                    document.source(),
+                ));
+            }
         }
         Ok(())
     }
@@ -203,8 +211,13 @@ impl FileSession {
         ui: &mut Ui<FileSource>,
         directory: PathBuf,
         limits: hiewbie_core::SpillLimits,
+        journal: bool,
     ) -> io::Result<()> {
-        let storage = SpillStorage { directory, limits };
+        let storage = SpillStorage {
+            directory,
+            limits,
+            journal,
+        };
         storage.attach(ui)?;
         self.spill = Some(storage);
         Ok(())

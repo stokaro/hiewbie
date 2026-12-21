@@ -292,6 +292,36 @@ fn save_decisions(output: &mut String) {
             .contains("Y saves a dense copy")
     );
     key(&mut app, KeyCode::Esc);
+    app.save_display = Some(SaveDisplay::Pending {
+        len: 8,
+        shown: false,
+    });
+    assert!(
+        observe(output, &mut app, "Recover pending edits", "H05", 1)
+            .contains("N deletes the draft")
+    );
+    app.save_display = None;
+    let review = replace_spill_tests::salvage::review_fixture();
+    app.save_display = Some(SaveDisplay::damage(
+        SaveDestination::Original,
+        review.clone(),
+    ));
+    assert!(observe(output, &mut app, "Damaged edit ranges", "H05", 1).contains("Ranges 1-4 of 6"));
+    key(&mut app, KeyCode::Right);
+    assert!(
+        observe(output, &mut app, "Intact edit replacement", "H05", 1).contains("Y replaces file")
+    );
+    key(&mut app, KeyCode::Esc);
+    app.save_display = Some(SaveDisplay::damage(
+        SaveDestination::Copy("fixture-copy.bin".into()),
+        review,
+    ));
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::Right);
+    assert!(
+        observe(output, &mut app, "Intact edit copy", "H05", 1).contains("Y saves intact edits")
+    );
+    key(&mut app, KeyCode::Esc);
     app.save_display = Some(SaveDisplay::DeviceChoice {
         target: "generated device target".into(),
         revision,

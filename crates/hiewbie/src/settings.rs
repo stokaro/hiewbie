@@ -602,6 +602,7 @@ pub(crate) struct Settings {
     pub(crate) profile: Profile,
     pub(crate) hem: ResourcePolicy,
     pub(crate) spill: hiewbie_core::SpillLimits,
+    pub(crate) pending_journal: bool,
     pub(crate) jump_table: JumpTable,
     pub(crate) aliases: Vec<Alias>,
     pub(crate) state_path: Option<PathBuf>,
@@ -686,6 +687,9 @@ fn resolve(
             }
         }
     }
+    // An unreadable or invalid configuration may contain a journal opt-out.
+    // Do not write persistent draft bytes on a configuration fallback.
+    settings.pending_journal = config.spill.journal && settings.warnings.is_empty();
     let mut active = options
         .profile
         .as_deref()

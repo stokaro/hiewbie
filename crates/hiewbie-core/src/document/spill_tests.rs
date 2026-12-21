@@ -3,6 +3,8 @@
 mod commands;
 mod history;
 mod mapping;
+mod pending;
+mod salvage;
 mod windows;
 
 use std::{
@@ -20,6 +22,7 @@ use crate::{
 #[derive(Debug, Default)]
 struct StoreState {
     bytes: Vec<u8>,
+    unavailable: Option<u64>,
     /// Appends fail once the store would pass this length.
     fail_past: Option<usize>,
 }
@@ -58,6 +61,9 @@ impl SpillStore for SharedStore {
 
     fn read_exact_at(&self, offset: u64, out: &mut [u8]) -> io::Result<()> {
         let state = self.state();
+        if state.unavailable == Some(offset) {
+            return Err(io::Error::from(io::ErrorKind::WouldBlock));
+        }
         let start = usize::try_from(offset).map_err(io::Error::other)?;
         let bytes = state
             .bytes

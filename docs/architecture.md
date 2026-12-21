@@ -205,8 +205,18 @@ uses the recorded byte payload.
   views change together on insert, delete, copy, move, fill or import.
   Undo and Redo check the referenced records before changing the transaction.
   A Ctrl+F3 run remains one command, as does each reviewed batch of writes.
+  If both copies fail, a [reviewed save](adr/0017-pending-edit-spill.md#saving-the-intact-edits)
+  keeps the underlying layout bytes only in the approved logical ranges.
+  The read-only review leaves the pending transaction available for retry.
   Only an explicit save can change the original file
   ([ADR 0017](adr/0017-pending-edit-spill.md)).
+- The native editor can [journal unsaved edits](adr/0017-pending-edit-spill.md#pre-save-journal)
+  before displaying a changed document. The core encodes the piece layout
+  and both overwrite tiers. The native adapter owns the private directory,
+  open-file revision, lock and atomic publication. Accepting a draft creates
+  one undoable Hex edit. The command that writes the original is still F9.
+  The terminal requires a visible question and fresh input for a draft
+  decision or a partial save. A previous frame cannot authorize either.
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
 - Long searches and analysis are cancellable, report progress, and have explicit

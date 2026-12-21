@@ -314,6 +314,12 @@ impl TerminalGuard {
         self.keyboard_flush = enabled;
     }
 
+    /// Discard ordinary presses already in the terminal queue once, without
+    /// changing the profile's typeahead policy for subsequent input.
+    pub(super) fn require_fresh_key(&mut self) {
+        self.discard_typeahead = true;
+    }
+
     pub(super) fn poll_input(&mut self, timeout: Duration) -> io::Result<Option<InputEvent>> {
         if self.discard_typeahead {
             for _ in 0..128 {

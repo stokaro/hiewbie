@@ -7,7 +7,7 @@ use std::{
 };
 
 mod history;
-pub(super) use history::{Exchange, Slot};
+pub(super) use history::{Exchange, Slot, Tier};
 
 use super::spill::{Mapping, Segment, Spill, SpillLimits, SpillStore};
 use crate::{Error, MAX_PENDING_BYTES};
@@ -132,16 +132,61 @@ impl Overlay {
 
     /// Apply the pending values over baseline bytes read at `offset`.
     pub(super) fn apply_read(&self, offset: u64, out: &mut [u8]) -> Result<(), Error> {
+        self.apply_visible(offset, out, &[])
+    }
+
+    pub(super) fn apply_visible(
+        &self,
+        offset: u64,
+        out: &mut [u8],
+        omitted: &[u64],
+    ) -> Result<(), Error> {
         let end = offset + out.len() as u64;
         if let Some(spill) = self.spill.as_ref().filter(|spill| !spill.is_empty()) {
-            spill.for_each(offset..end, |position, byte| {
-                if !self.restored.contains(&position) {
-                    out[(position - offset) as usize] = byte;
-                }
-            })?;
+            let hidden = |range: Range<u64>| {
+                let len = range.end - range.start;
+                let count =
+                    self.memory.range(range.clone()).count() + self.restored.range(range).count();
+                count as u64 == len
+            };
+            spill.visit_visible(
+                spill.view(),
+                offset..end,
+                omitted,
+                hidden,
+                |position, byte| {
+                    if !self.restored.contains(&position) {
+                        out[(position - offset) as usize] = byte;
+                    }
+                },
+            )?;
         }
         for (&position, &byte) in self.memory.range(offset..end) {
             out[(position - offset) as usize] = byte;
+        }
+        Ok(())
+    }
+
+    pub(super) fn damage(&self) -> Result<Vec<Range<u64>>, Error> {
+        self.spill
+            .as_ref()
+            .map_or_else(|| Ok(Vec::new()), Spill::damage)
+    }
+
+    pub(super) fn newer(&self) -> impl Iterator<Item = u64> + '_ {
+        super::spill::Updates::new(&self.memory, &self.restored).map(|(offset, _)| offset)
+    }
+
+    pub(super) fn checkpoint(&self, out: &mut impl std::io::Write) -> Result<(), Error> {
+        out.write_all(&(self.memory_len() as u32).to_le_bytes())?;
+        for (offset, value) in super::spill::Updates::new(&self.memory, &self.restored) {
+            out.write_all(&offset.to_le_bytes())?;
+            out.write_all(&value.map_or([2, 0], |byte| [1, byte]))?;
+        }
+        if let Some(spill) = &self.spill {
+            spill.checkpoint(out)?;
+        } else {
+            out.write_all(&0_u32.to_le_bytes())?;
         }
         Ok(())
     }

@@ -54,6 +54,7 @@ mod pe_exports;
 mod pe_header;
 mod pe_imports;
 mod pe_resources;
+mod pending;
 mod portable_header;
 mod references;
 mod render;
@@ -398,7 +399,7 @@ fn run_session(
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     if let Some(directory) = crate::settings::spill_directory() {
-        files.configure_spill(&mut ui, directory, settings.spill)?;
+        files.configure_spill(&mut ui, directory, settings.spill, settings.pending_journal)?;
     }
     let mut state_path = settings.state_path;
     if let Some(path) = &state_path {
@@ -448,6 +449,7 @@ fn run_session(
             return Err(io::Error::other(format!("startup macro: {error}")));
         }
         ui.file_choices = files.choices(&ui);
+        ui.update_pending();
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
         }
@@ -712,6 +714,9 @@ fn run_session(
         if std::mem::take(&mut ui.hem.repaint) {
             terminal.clear()?;
         }
+        if ui.prepare_recovery_review(&mut deferred_input, &mut scan_events) {
+            guard.require_fresh_key();
+        }
         let completed = terminal.draw(|frame| ui.render(frame))?;
         if ui.passes_screens() {
             // HIEW writes each screen through its WriteConsoleOutputW import,
@@ -963,6 +968,7 @@ fn run_session(
                 continue 'draw;
             }
         }
+        let allow_dense = matches!(action, UiAction::SaveDense(_));
         match action {
             UiAction::Exit => {
                 if !settings.profile.restore_mtime || ui.reopen_required || ui.editor.is_read_only()
@@ -1158,18 +1164,19 @@ fn run_session(
                     None,
                 )?;
             }
-            UiAction::SaveDense(destination) => {
+            UiAction::SaveDense(destination) | UiAction::SaveIntact(destination) => {
                 ui.clear_held_modifiers();
                 save = prepare_save(
                     &mut ui,
                     &mut terminal,
                     &mut guard,
                     destination,
-                    true,
+                    allow_dense,
                     save_feedback.as_ref(),
                 )?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
+            UiAction::ReviewPending(choice) => ui.review_pending(choice),
             UiAction::BrowseMacroFile => {
                 if let Some(Dialog::Macro(panel)) = &ui.dialog
                     && let Some(draft) = panel.path_draft()
@@ -1938,6 +1945,8 @@ enum UiAction {
     SaveCopy(std::path::PathBuf),
     ApproveMetadata(hiewbie::file::UnverifiedMetadata),
     SaveDense(SaveDestination),
+    SaveIntact(SaveDestination),
+    ReviewPending(pending::Choice),
     CancelSave,
     BrowseBlockOutput,
     BrowseStateFile,
@@ -2271,6 +2280,7 @@ struct Ui<S: ByteSource> {
     recovery_on_open: bool,
     replacement_notice: Option<&'static str>,
     save_display: Option<SaveDisplay>,
+    pending_journal: Option<pending::Session>,
     export_in_progress: bool,
     import_in_progress: bool,
     patch_export_in_progress: bool,
@@ -2415,6 +2425,7 @@ impl<S: ByteSource> Ui<S> {
             recovery_on_open: false,
             replacement_notice: None,
             save_display: None,
+            pending_journal: None,
             export_in_progress: false,
             import_in_progress: false,
             patch_export_in_progress: false,

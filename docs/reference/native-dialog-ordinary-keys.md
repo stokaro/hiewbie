@@ -234,6 +234,10 @@ working directory. Each dialog's regressions cover its Enter action.
 | Save Copy As path history | changes the panel | no effect |
 | Metadata replacement confirmation | closes | no effect |
 | Dense save confirmation | closes | no effect |
+| Recover pending edits | runs ReviewPending | no effect |
+| Damaged edit ranges | closes | no effect |
+| Intact edit replacement | closes | no effect |
+| Intact edit copy | closes | no effect |
 | Device write confirmation | closes | no effect |
 | Device write recovery | no effect | no effect |
 | Save recovery checkpoint | runs CancelSave | no effect |

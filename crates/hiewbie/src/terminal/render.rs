@@ -434,6 +434,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         let area = frame.area();
+        self.hide_recovery_review();
         self.refresh_open_catalog();
         // A dialog belongs to the document page, so a narrow screen shows that
         // page while one is open.
@@ -451,6 +452,9 @@ impl<S: ByteSource> Ui<S> {
             self.render_resident_extension(frame, resident);
         } else {
             self.clear_resident_pointer();
+        }
+        if self.screen_export.is_some() || self.license_panel_visible() {
+            self.hide_recovery_review();
         }
         if let Some(prompt) = &mut self.screen_export {
             prompt.render(frame, frame.area(), &self.screen_history);
@@ -751,9 +755,30 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));
-        if let Some(save) = &self.save_display {
+        if let Some(save) = &mut self.save_display {
             use super::SaveDisplay;
             let lines = match save {
+                SaveDisplay::Pending { len, shown } => {
+                    *shown = area.width >= 54 && area.height >= 10;
+                    let lines = if *shown {
+                        vec![
+                            Line::raw("Found unsaved edits for this file revision."),
+                            Line::raw(format!("Recovered length: {len} bytes")),
+                            Line::raw("Y opens Hex edit mode. F9 saves to disk."),
+                            Line::raw("N deletes the draft. Esc keeps it for later."),
+                            Line::raw("Esc also disables recovery for this visit."),
+                        ]
+                    } else {
+                        vec![Line::raw("Resize to 54x10"), Line::raw("Esc keeps draft")]
+                    };
+                    render_write_notice(frame, area, " Recover pending edits ", lines);
+                    return;
+                }
+                SaveDisplay::Damage(prompt) => {
+                    let lines = prompt.lines(area);
+                    render_write_notice(frame, area, " Damaged pending edits ", lines);
+                    return;
+                }
                 SaveDisplay::CopyPath(prompt) => {
                     let body = dialog_surface(frame, area, 64, 7, " Save Copy As ", PANEL);
                     if body.height > 0 && body.width > 6 {
@@ -857,7 +882,7 @@ impl<S: ByteSource> Ui<S> {
                     {
                         lines.push(Line::raw(format!(
                             "{label} {}/{}: {:#X}..{:#X}",
-                            range + 1,
+                            *range + 1,
                             total,
                             span.start,
                             span.end,

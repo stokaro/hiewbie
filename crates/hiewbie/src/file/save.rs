@@ -16,7 +16,9 @@ use super::{
     FileSource, Fingerprint, Publication, SaveError, UnverifiedMetadata, check_temporary_identity,
     checked_file_read_len, read_file_at, resolved_entry, save_io,
 };
-use hiewbie_core::{ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{
+    ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES, SpillReview,
+};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, Metadata},
@@ -107,6 +109,7 @@ enum SaveCheckpoint {
 /// A sibling temporary file owned until the edit is canceled or committed.
 pub struct SaveJob {
     revision: DocumentRevision,
+    review: Option<SpillReview>,
     path: PathBuf,
     temporary: tempfile::NamedTempFile,
     target: SaveTarget,
@@ -115,6 +118,30 @@ pub struct SaveJob {
     buffer: Vec<u8>,
     copied: u64,
     total: u64,
+}
+
+fn check_damage(
+    document: &Document<FileSource>,
+    review: Option<&SpillReview>,
+) -> Result<(), SaveError> {
+    if let Some(review) = review {
+        review.verify(document)?;
+    } else if let Some(damage) = document.review_spill()? {
+        return Err(SaveError::SpillDamage(damage));
+    }
+    Ok(())
+}
+
+pub(super) fn read_output(
+    document: &mut Document<FileSource>,
+    review: Option<&SpillReview>,
+    offset: FileOffset,
+    out: &mut [u8],
+) -> Result<usize, SaveError> {
+    Ok(match review {
+        Some(review) => review.read_at(document, offset, out)?,
+        None => document.read_at(offset, out)?,
+    })
 }
 
 impl SaveJob {
@@ -136,11 +163,25 @@ impl SaveJob {
         allow_dense: bool,
         approved: impl FnOnce(UnverifiedMetadata) -> bool,
     ) -> Result<SaveStart, SaveError> {
+        Self::begin_reviewed(document, allow_dense, approved, None)
+    }
+
+    /// Only pass a review after confirming all its ranges. Metadata and
+    /// dense-storage permissions are independent of this decision.
+    pub fn begin_reviewed(
+        document: &Document<FileSource>,
+        allow_dense: bool,
+        approved: impl FnOnce(UnverifiedMetadata) -> bool,
+        review: Option<SpillReview>,
+    ) -> Result<SaveStart, SaveError> {
         let source = document.source();
         let metadata = source.check_save_policy()?;
         let path = source.path().to_path_buf();
         let regular = source.regular()?;
         if !document.is_dirty() {
+            if let Some(review) = &review {
+                review.verify(document)?;
+            }
             let mut refreshed = save_io(
                 "refreshing the clean edit session",
                 regular
@@ -174,7 +215,7 @@ impl SaveJob {
                 None => save_io("reading the opening modification time", metadata.modified())?,
             },
         };
-        Self::stage(document, path, target, &metadata, allow_dense).map(SaveStart::Staging)
+        Self::stage(document, path, target, &metadata, allow_dense, review).map(SaveStart::Staging)
     }
 
     /// Stage a private recovery copy to a new file. An existing entry is
@@ -183,6 +224,16 @@ impl SaveJob {
         document: &Document<FileSource>,
         path: &Path,
         allow_dense: bool,
+    ) -> Result<Self, SaveError> {
+        Self::begin_reviewed_copy(document, path, allow_dense, None)
+    }
+
+    /// A separately confirmed recovery copy never replaces the source.
+    pub fn begin_reviewed_copy(
+        document: &Document<FileSource>,
+        path: &Path,
+        allow_dense: bool,
+        review: Option<SpillReview>,
     ) -> Result<Self, SaveError> {
         let path = save_io(
             "resolving the recovery copy path",
@@ -210,6 +261,7 @@ impl SaveJob {
             SaveTarget::Copy(baseline),
             &metadata,
             allow_dense,
+            review,
         )
     }
 
@@ -219,8 +271,10 @@ impl SaveJob {
         target: SaveTarget,
         metadata: &Metadata,
         allow_dense: bool,
+        review: Option<SpillReview>,
     ) -> Result<Self, SaveError> {
         let revision = document.revision()?;
+        check_damage(document, review.as_ref())?;
         let parent = path.parent().ok_or(SaveError::Unsupported(
             "the destination path has no parent directory",
         ))?;
@@ -248,13 +302,14 @@ impl SaveJob {
         }
         let checkpoint = if matches!(target, SaveTarget::Replacement { .. }) {
             Some(SaveCheckpoint::Writing(Box::new(
-                checkpoint::Writer::begin(document, &temporary, sparse)?,
+                checkpoint::Writer::begin(document, &temporary, sparse, review.is_some())?,
             )))
         } else {
             None
         };
         Ok(Self {
             revision,
+            review,
             path,
             temporary,
             target,
@@ -335,7 +390,7 @@ impl SaveJob {
     pub fn stage_step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
         self.validate(document)?;
         if let Some(SaveCheckpoint::Writing(writer)) = &mut self.checkpoint {
-            return writer.step(document, &mut self.buffer);
+            return writer.step(document, self.review.as_ref(), &mut self.buffer);
         }
         if self.checkpoint.is_none() && !self.is_copy() {
             return Err(SaveError::Unsupported(
@@ -347,10 +402,15 @@ impl SaveJob {
         }
         let offset = FileOffset::new(self.copied);
         let count = match &mut self.target {
-            SaveTarget::Replacement { .. } => document.read_at(offset, &mut self.buffer)?,
-            SaveTarget::Copy(baseline) => {
-                document.read_at_from(baseline, offset, &mut self.buffer)?
+            SaveTarget::Replacement { .. } => {
+                read_output(document, self.review.as_ref(), offset, &mut self.buffer)?
             }
+            SaveTarget::Copy(baseline) => match &self.review {
+                Some(review) => {
+                    review.read_at_from(document, baseline, offset, &mut self.buffer)?
+                }
+                None => document.read_at_from(baseline, offset, &mut self.buffer)?,
+            },
         };
         if count == 0 {
             return Err(io::Error::new(
@@ -405,6 +465,8 @@ impl SaveJob {
                 "the temporary save file has not been fully staged",
             ));
         }
+        check_damage(document, self.review.as_ref())?;
+        publication.check_canceled()?;
         let Self {
             path,
             temporary,

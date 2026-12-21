@@ -1295,6 +1295,47 @@ uses the original Help file and checks the pending digit after both
 choices. The [Windows replay](../scripts/windows_wide_layout_replay.ps1)
 and [Unix PTY replay](../scripts/pty_smoke.py) check the edited file.
 
+## SPILL-01
+
+**Approved by the owner on 2026-12-21.** For [#1079](https://github.com/stokaro/hiewbie/issues/1079),
+require review of every affected range and explicit confirmation before
+saving intact edits to the original file or a separate copy.
+
+H05 records F9 saving the edited byte and returning to view in HIEW 8.63.
+That observation covers an ordinary save. Hiewbie's two-copy store is an
+implementation detail and the fault injection has no measured HIEW equivalent.
+An ordinary save in hiewbie still follows the observed path.
+
+When both copies fail, F9 or Save Copy As instead opens
+`Damaged pending edits`. The [range review](adr/0017-pending-edit-spill.md#saving-the-intact-edits)
+lists the bytes that keep their baseline values. Right advances through
+the pages. Esc cancels and preserves the pending transaction. Y on the
+last page writes the intact edits to the chosen destination. Only a fresh
+keypress while the full page is visible can confirm. This decision
+covers only the additional review after a failed integrity check.
+
+## SPILL-02
+
+**Approved by the owner on 2026-12-21.** For [#1080](https://github.com/stokaro/hiewbie/issues/1080),
+enable a private [pre-save journal](adr/0017-pending-edit-spill.md#pre-save-journal)
+by default for writable regular files. Drafts can contain original and
+edited bytes in plain form. Set [`spill.journal`](settings.md#pending-edits-on-disk)
+to `false` to disable the journal.
+
+In the [paired Windows test](reference/hiew-8.63.md#process-exit-before-f9),
+terminating HIEW 8.63 after a completed overwrite but before F9 left
+the original bytes on disk. The next open showed the original bytes
+without offering the edit. Hiewbie follows the same path when there
+is no draft.
+
+After an interrupted edit the next writable visit can show
+`Recover pending edits`. Y restores one pending Hex edit, N deletes
+the draft, and Esc leaves it for another visit. Y and N require a fresh
+keypress while the question is visible. Accepting the draft
+leaves the original file untouched. Only an explicit save writes it.
+The [terminal tests](../crates/hiewbie/src/terminal/pending_tests.rs)
+check the offer, the minimum size, ignored keys and later visits.
+
 ## CRY-01
 
 **Approved by the owner on 2026-12-19** in

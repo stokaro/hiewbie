@@ -13,10 +13,15 @@ param(
     [string[]] $Arguments = @(),
     [string] $Output,
     [switch] $CaptureClipboard,
+    # Test pre-save recovery of the child launched here. Normal replays
+    # always send the usual exit keys below.
+    [switch] $KillAfterActions,
     # The title text that shows the program has drawn its first screen.
     [string] $ReadyText = 'Hiew 8.63',
     [ValidateRange(50, 2000)][int] $SettleMilliseconds = 180,
-    [ValidateRange(1, 30)][int] $StartupTimeoutSeconds = 10
+    [ValidateRange(1, 30)][int] $StartupTimeoutSeconds = 10,
+    # Optional console typeahead before a candidate can draw its first prompt.
+    [string[]] $StartupKeys = @()
 )
 $ErrorActionPreference = 'Stop'
 
@@ -381,6 +386,7 @@ try {
     }) -join ' ')
     $startInfo.WorkingDirectory = (Get-Location).Path
     $startInfo.UseShellExecute = $false
+    foreach ($key in $StartupKeys) { Send-ReferenceKey $key }
     $process = [Diagnostics.Process]::Start($startInfo)
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -413,6 +419,12 @@ try {
         }
         $screen = Wait-SettledScreen $screen
         $frames.Add((Snapshot $action $screen))
+    }
+    if ($KillAfterActions) {
+        if ($process.HasExited) { throw 'Child exited before the crash boundary.' }
+        $forcedTermination = $true
+        $process.Kill()
+        $process.WaitForExit()
     }
     if ($CaptureClipboard -and $Output) {
         # Capture while the clipboard owner is alive. Its text may disappear

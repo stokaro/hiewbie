@@ -9,7 +9,7 @@ use hiewbie::file::{
     FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
     UnverifiedMetadata,
 };
-use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ViewMode};
+use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, SpillReview, ViewMode};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::field::COMMAND_ARGUMENT_LIMIT;
@@ -19,28 +19,47 @@ use super::{
     FileAccess, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char,
 };
 
+mod salvage;
+use salvage::DamageDialog;
+
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum SaveDestination {
     Original,
     Acknowledged(UnverifiedMetadata),
     Copy(PathBuf),
+    Reviewed(Box<(Self, SpillReview)>),
 }
 
 impl SaveDestination {
+    fn target(&self) -> (&Self, Option<&SpillReview>) {
+        match self {
+            Self::Reviewed(approved) => (&approved.0, Some(&approved.1)),
+            _ => (self, None),
+        }
+    }
+
+    fn is_copy(&self) -> bool {
+        matches!(self.target().0, Self::Copy(_))
+    }
+
     pub(super) fn prepare(
         &self,
         document: &Document<FileSource>,
         allow_dense: bool,
     ) -> Result<SaveStart, SaveError> {
-        match self {
-            Self::Original | Self::Acknowledged(_) => {
-                SaveJob::begin_with_metadata_check(document, allow_dense, |risk| {
-                    *self == Self::Acknowledged(risk)
-                })
-            }
+        let (target, review) = self.target();
+        match target {
+            Self::Original | Self::Acknowledged(_) => SaveJob::begin_reviewed(
+                document,
+                allow_dense,
+                |risk| *target == Self::Acknowledged(risk),
+                review.cloned(),
+            ),
             Self::Copy(path) => {
-                SaveJob::begin_copy(document, path, allow_dense).map(SaveStart::Staging)
+                SaveJob::begin_reviewed_copy(document, path, allow_dense, review.cloned())
+                    .map(SaveStart::Staging)
             }
+            Self::Reviewed(_) => Err(SaveError::Unsupported("Review the pending edits again.")),
         }
     }
 }
@@ -87,7 +106,12 @@ impl CopyPrompt {
 }
 
 pub(super) enum SaveDisplay {
+    Pending {
+        len: u64,
+        shown: bool,
+    },
     CopyPath(Box<CopyPrompt>),
+    Damage(Box<DamageDialog>),
     DeviceChoice {
         target: String,
         revision: DocumentRevision,
@@ -128,6 +152,10 @@ pub(super) fn confirms_with_y(key: KeyEvent) -> bool {
 const DEVICE_RECOVERY_KEYS: &[Binding<()>] = &[Binding::new(9, "Retry", ())];
 
 impl SaveDisplay {
+    pub(super) fn damage(destination: SaveDestination, review: SpillReview) -> Self {
+        Self::Damage(Box::new(DamageDialog::new(destination, review)))
+    }
+
     pub(super) fn functions(&self) -> &'static [Binding<()>] {
         match self {
             Self::CopyPath(prompt) if prompt.has_caret() => HELP_KEYS,
@@ -138,8 +166,74 @@ impl SaveDisplay {
 }
 
 impl<S: ByteSource> Ui<S> {
+    /// Visibility belongs to a single frame. A tiny terminal, another
+    /// overlay or an early return can hide a previously complete question.
+    pub(super) fn hide_recovery_review(&mut self) {
+        match &mut self.save_display {
+            Some(SaveDisplay::Pending { shown, .. }) => *shown = false,
+            Some(SaveDisplay::Damage(prompt)) => prompt.shown = false,
+            _ => {}
+        }
+    }
+
+    /// Old input may have been intended for the file behind a new prompt.
+    /// Never let that input discard a draft or approve a partial save.
+    pub(super) fn prepare_recovery_review(
+        &mut self,
+        deferred: &mut DeferredInputs,
+        scanned: &mut VecDeque<Event>,
+    ) -> bool {
+        let needs_draw = match &self.save_display {
+            Some(SaveDisplay::Pending { shown, .. }) => !shown,
+            Some(SaveDisplay::Damage(prompt)) => !prompt.shown,
+            _ => false,
+        };
+        if needs_draw {
+            self.cancel_macro();
+            self.hem.clear_console_input();
+            let cancel = |key: KeyEvent| key.code == KeyCode::Esc || is_control_char(key, 'c');
+            deferred
+                .entries
+                .retain(|entry| matches!(entry, DeferredInput::Key(key) if cancel(*key)));
+            deferred.paste_bytes = 0;
+            scanned.retain(|event| !matches!(event, Event::Key(key) if !cancel(*key)));
+        }
+        needs_draw
+    }
+
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        if let Some(SaveDisplay::Pending { shown, .. }) = &self.save_display {
+            use super::pending::Choice;
+            if key.kind != KeyEventKind::Press {
+                return UiAction::Continue;
+            }
+            return if cancel {
+                UiAction::ReviewPending(Choice::Skip)
+            } else if *shown && confirms_with_y(key) {
+                UiAction::ReviewPending(Choice::Resume)
+            } else if *shown
+                && matches!(key.code, KeyCode::Char('n' | 'N'))
+                && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+            {
+                UiAction::ReviewPending(Choice::Discard)
+            } else {
+                UiAction::Continue
+            };
+        }
+        if let Some(SaveDisplay::Damage(prompt)) = self.save_display.as_mut() {
+            if cancel || matches!(key.code, KeyCode::Char('n' | 'N')) {
+                self.save_display = None;
+                self.pending_copy_prompt = None;
+                self.notice("Save canceled. Pending edits retained.");
+            } else if prompt.confirms(key) {
+                let Some(SaveDisplay::Damage(prompt)) = self.save_display.take() else {
+                    return UiAction::Continue;
+                };
+                return UiAction::SaveIntact(prompt.approved());
+            }
+            return UiAction::Continue;
+        }
         if let Some(SaveDisplay::CopyPath(prompt)) = self.save_display.as_mut() {
             let Some(key) = Help::route_key(&mut prompt.help, key) else {
                 return UiAction::Continue;
@@ -271,7 +365,7 @@ impl<S: ByteSource> Ui<S> {
                     self.report_copy_error("The document changed. Review the save again.");
                     return UiAction::Continue;
                 }
-                if !matches!(destination, SaveDestination::Copy(_)) {
+                if !destination.is_copy() {
                     match self.dispatch(hiewbie_core::Command::Save) {
                         UiAction::Save => UiAction::SaveDense(destination),
                         action => action,
@@ -307,6 +401,9 @@ impl Ui<FileSource> {
             Ok(SaveStart::Staging(job)) => {
                 self.show_save_progress(&job);
                 return Some(job);
+            }
+            Err(SaveError::SpillDamage(review)) => {
+                self.save_display = Some(SaveDisplay::damage(destination, review));
             }
             Err(SaveError::MetadataApprovalRequired(risk)) => {
                 match self.editor.document().revision() {
@@ -798,6 +895,51 @@ mod tests {
 
     fn entries(deferred: &mut DeferredInputs) -> Vec<DeferredInput> {
         std::iter::from_fn(|| deferred.pop_front()).collect()
+    }
+
+    #[test]
+    fn a_new_recovery_question_rejects_worker_and_scan_typeahead_but_keeps_cancel() {
+        use hiewbie_core::{Editor, MemorySource};
+
+        let doc = Document::new(MemorySource::new(vec![0]));
+        let mut ui = Ui::new(Editor::new(doc, false), "fixture.bin".into());
+        let mut deferred = DeferredInputs::default();
+        let escape = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+        for event in [
+            Event::Key(key('n')),
+            Event::Paste("y".into()),
+            Event::Key(escape),
+            Event::Key(key('y')),
+        ] {
+            deferred.defer(InputEvent::Terminal(event));
+        }
+        let resize = Event::Resize(80, 25);
+        let mut scanned = VecDeque::from([
+            Event::Key(key('y')),
+            resize.clone(),
+            Event::Key(key('n')),
+            Event::Key(escape),
+        ]);
+        assert!(!ui.prepare_recovery_review(&mut deferred, &mut scanned));
+        assert_eq!(
+            (deferred.entries.len(), deferred.paste_bytes, scanned.len()),
+            (4, 1, 4)
+        );
+        ui.save_display = Some(SaveDisplay::Pending {
+            len: 1,
+            shown: false,
+        });
+        assert!(ui.prepare_recovery_review(&mut deferred, &mut scanned));
+        assert_eq!(entries(&mut deferred), [DeferredInput::Key(escape)]);
+        assert_eq!(deferred.paste_bytes, 0);
+        assert_eq!(scanned, [resize, Event::Key(escape)]);
+        ui.save_display = Some(SaveDisplay::Pending {
+            len: 1,
+            shown: true,
+        });
+        deferred.defer(InputEvent::Terminal(Event::Key(key('y'))));
+        assert!(!ui.prepare_recovery_review(&mut deferred, &mut scanned));
+        assert_eq!(entries(&mut deferred), [DeferredInput::Key(key('y'))]);
     }
 
     /// A paste typed ahead of a worker keeps its place among the keys (#1031).

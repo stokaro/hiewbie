@@ -78,7 +78,7 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
 {
   "version": 1,
   "active": "reading",
-  "spill": {"bytes": 1073741824, "segments": 65536},
+  "spill": {"bytes": 1073741824, "segments": 65536, "journal": true},
   "hem": {
     "portable": {
       "module_bytes": 33554432,
@@ -134,7 +134,7 @@ The [Hex viewport](commands.md#hex-viewport-movement) describes the thresholds.
 ### Pending edits on disk
 
 The native editor applies these limits separately to each regular file,
-including files opened from Files or History. Both keys are optional
+including files opened from Files or History. The two limits are optional
 integers. For example, `"spill": {"bytes": 67108864}` limits each store to
 64 MiB and keeps the default segment limit.
 
@@ -142,6 +142,17 @@ integers. For example, `"spill": {"bytes": 67108864}` limits each store to
 | --- | ---: | ---: | --- |
 | `spill.bytes` | 1,073,741,824 | 4,194,304–2,147,483,648 | Bytes written to the private store, including headers, both copies and superseded segments |
 | `spill.segments` | 65,536 | 32–131,072 | Segments in the active index for a document |
+| `spill.journal` | `true` | `true` or `false` | Keep a private [draft for crash recovery](commands.md#recovering-unsaved-edits) before saving |
+
+Set `"spill": {"journal": false}` to avoid writing persistent copies of
+pending edits. The setting applies to every profile and leaves old drafts
+alone. A missing explicitly selected configuration, an unreadable file or
+an invalid configuration also disables this feature for the session.
+The journal is independent of remembered positions and of `--state`.
+When enabled, its files can contain edited and imported bytes in plain
+form, including earlier values in the same transaction. The 2 GiB limit
+on each draft is separate from the two limits above. See
+[storage and cleanup](adr/0017-pending-edit-spill.md#pre-save-journal).
 
 The memory tier holds at most 1 MiB of pending entries. Ordinary overwrites,
 Ctrl+F3 and reviewed edits use the same store. Large structural edits can
@@ -351,6 +362,12 @@ analysis, annotations, a file set or an extension run are replayed in arrival
 order when that work ends. That queue keeps 32 entries and 32 KiB of pasted
 text; a longer paste reaches its field as a rejection.
 
+The [draft offer](commands.md#recovering-unsaved-edits) and the
+[damaged range review](ux-deviations.md#spill-01) require a fresh
+answer even with `KbdFlush=Off`. Input queued for the previous frame
+cannot delete a draft, restore edits or approve a partial save. Esc can
+still cancel. The ordinary typeahead setting remains in effect elsewhere.
+
 ## Per-document state
 
 `--state PATH` or `/SAV=PATH` selects a separate version 1 JSON file for
@@ -371,8 +388,10 @@ is resolved in the current folder shown under the field. F9 lists that folder,
 and Enter in the list puts the full path into the field. Enter writes the
 state there without a message and Esc cancels. The configured file is still
 written on exit. An existing file is replaced only when
-it already holds hiewbie state. State stores no source bytes, pending edits,
-or preferences. Only bounded UTF-8 paths can be persisted. The file retains up
+it already holds hiewbie state. This session file stores no source bytes,
+pending edits or preferences. The [draft journal](#pending-edits-on-disk)
+uses its own directory. Only bounded UTF-8 paths can be persisted in
+the session file. It retains up
 to 64 visits and 64 KiB, preferring recent visits.
 
 Remembered answers about a `<file>.names` beside a document go to

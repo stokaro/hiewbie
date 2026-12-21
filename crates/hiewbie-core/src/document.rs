@@ -3,6 +3,10 @@ use std::{io, mem::size_of, sync::Arc};
 mod layout;
 mod mapping;
 mod overlay;
+mod pending;
+pub use pending::MAX_PENDING_DELTA_BYTES;
+mod salvage;
+pub use salvage::SpillReview;
 #[path = "patch.rs"]
 pub mod patch;
 mod spill;
@@ -238,6 +242,8 @@ pub struct Document<S: ByteSource> {
     redo: Vec<Edit>,
     history_bytes: usize,
     generation: u64,
+    /// A single contiguous overwrite from the immediately preceding revision.
+    recent_overwrite: Option<std::ops::Range<u64>>,
     pub(crate) decoder_checkpoints: crate::encoding::DecoderCheckpoints,
     auto_text_detection: Option<crate::encoding::ScopedDetection>,
 }
@@ -287,6 +293,7 @@ impl<S: ByteSource> Document<S> {
             redo: Vec::new(),
             history_bytes: 0,
             generation: 0,
+            recent_overwrite: None,
             decoder_checkpoints: crate::encoding::DecoderCheckpoints::default(),
             auto_text_detection: None,
         }
@@ -494,6 +501,7 @@ impl<S: ByteSource> Document<S> {
     }
 
     fn commit_overwrite(&mut self, offset: u64, staged: StagedOverwrite) -> Result<(), Error> {
+        let changed = offset..offset + staged.after.len() as u64;
         if staged.memory_len > self.overlay.memory_limit() && self.overlay.can_spill() {
             let mut step = Exchange::step(&self.overlay, offset, staged.after)?;
             let history_bytes = self.reserve_history(step.payload_bytes())?;
@@ -507,7 +515,9 @@ impl<S: ByteSource> Document<S> {
             offset,
             before: staged.before,
             after: staged.after,
-        }))
+        }))?;
+        self.recent_overwrite = Some(changed);
+        Ok(())
     }
 
     /// Apply a step of a large operation, moving pending bytes to the attached
@@ -546,6 +556,8 @@ impl<S: ByteSource> Document<S> {
         } else {
             self.record(Edit::Exchange(Box::new(Exchange::run())), 0, generation);
         }
+        // A move changes every slot's tier, even outside the last write.
+        self.recent_overwrite = (!spill).then(|| offset.get()..offset.get() + bytes.len() as u64);
         Ok(())
     }
 
@@ -1086,6 +1098,7 @@ impl<S: ByteSource> Document<S> {
             self.apply_edit(&mut edit, false);
             self.redo.push(edit);
         }
+        self.recent_overwrite = None;
         self.generation = generation;
         Ok(true)
     }
@@ -1108,6 +1121,7 @@ impl<S: ByteSource> Document<S> {
             self.apply_edit(&mut edit, true);
             self.undo.push(edit);
         }
+        self.recent_overwrite = None;
         self.generation = generation;
         Ok(true)
     }
@@ -1203,6 +1217,7 @@ impl<S: ByteSource> Document<S> {
     }
 
     fn record(&mut self, edit: Edit, history_bytes: usize, generation: u64) {
+        self.recent_overwrite = None;
         self.undo.push(edit);
         // Only a committed branch can retire the last dormant index. During
         // batch staging the original stacks are held by the caller.
@@ -1358,6 +1373,7 @@ impl<S: ByteSource> Document<S> {
         self.undo = previous_undo;
         self.redo = previous_redo;
         self.history_bytes = previous_history_bytes;
+        self.recent_overwrite = None;
         self.generation = previous_generation;
     }
 
@@ -1399,6 +1415,7 @@ impl<S: ByteSource> Document<S> {
         // Discard and rebasing must remain available even in the exhausted
         // state. Searches always reject MAX, so saturation cannot revive one.
         self.generation = self.generation.saturating_add(1);
+        self.recent_overwrite = None;
     }
 
     fn clear_transaction(&mut self) {

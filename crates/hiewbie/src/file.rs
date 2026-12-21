@@ -26,6 +26,7 @@ pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousBlockSource};
 pub use patch_export::PatchExport;
 pub use publication::{Publication, PublicationPhase};
+pub use recovery::pending::PendingJournal;
 pub use recovery::{OriginalPlace, Recovery, RecoveryState, ReservedOriginal, recovery_pending};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination, TextExportDestination};
@@ -629,6 +630,7 @@ pub enum SaveError {
     Document(hiewbie_core::Error),
     Unsupported(&'static str),
     MetadataApprovalRequired(UnverifiedMetadata),
+    SpillDamage(hiewbie_core::SpillReview),
     SparseUnavailable {
         dense_bytes: u64,
     },
@@ -650,6 +652,16 @@ impl fmt::Display for SaveError {
             Self::Document(error) => error.fmt(formatter),
             Self::Unsupported(reason) => write!(formatter, "save refused: {reason}"),
             Self::MetadataApprovalRequired(risk) => formatter.write_str(risk.warning()),
+            Self::SpillDamage(review) => {
+                write!(
+                    formatter,
+                    "save refused: both copies of pending edits failed at"
+                )?;
+                for range in review.ranges() {
+                    write!(formatter, " {:#X}..={:#X}", range.start, range.end - 1)?;
+                }
+                Ok(())
+            }
             Self::SparseUnavailable { dense_bytes } => write!(
                 formatter,
                 "sparse staging is unavailable. A dense copy would require up to {dense_bytes} bytes"
@@ -690,6 +702,7 @@ impl std::error::Error for SaveError {
             Self::RecoveryRetained(error) => Some(error.as_ref()),
             Self::Canceled
             | Self::Unsupported(_)
+            | Self::SpillDamage(_)
             | Self::MetadataApprovalRequired(_)
             | Self::SparseUnavailable { .. } => None,
         }

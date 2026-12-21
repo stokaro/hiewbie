@@ -447,6 +447,29 @@ check reviewed HEM writes over 1 MiB, failed saves and exact bytes on reopen.
 The [interruption test](../crates/hiewbie/src/file/recovery/tests.rs) kills
 a process during save and checks the recovered copy and untouched original.
 
+For [#1079](https://github.com/stokaro/hiewbie/issues/1079), EDIT-009 and
+EDIT-017 retain a failed transaction when both copies of a pending record
+are damaged. [Core tests](../crates/hiewbie-core/src/document/spill_tests/salvage.rs)
+verify which logical windows need baseline bytes. [Terminal tests](../crates/hiewbie/src/terminal/salvage_tests.rs)
+check the reviewed output, cancellation, a changed revision and the full
+contents of a separate copy. [SPILL-01](ux-deviations.md#spill-01) tracks
+the additional confirmation separately from H05's ordinary F9 path.
+
+For [#1080](https://github.com/stokaro/hiewbie/issues/1080), EDIT-002,
+EDIT-009 and EDIT-017 share the native [pre-save journal](adr/0017-pending-edit-spill.md#pre-save-journal).
+[Process tests](../crates/hiewbie/src/file/recovery/pending/tests.rs)
+kill a writer before F9 with pending edits in memory, on disk and after
+structural changes. [Terminal tests](../crates/hiewbie/src/terminal/pending_tests.rs)
+and the [PTY replay](../scripts/pty_smoke.py) cover explicit recovery,
+discard, opt-out and exact saved bytes. The PTY sends N and Y followed
+by F9 before the question appears and checks the original file and
+the entire draft. A separate process kill checks a Unicode OEM append
+after a partial word. On a return through History, Backspace retracts
+that append, Undo and Redo reverse the retraction and F9 changes just
+the last original byte. Hidden questions also refuse a decision after a
+resize. [SPILL-02](ux-deviations.md#spill-02)
+tracks the added offer. The historical H05 observations remain unchanged.
+
 #### F12 Names
 
 F12 Names follows the [measured HIEW list](reference/hiew-8.63.md#h22-names-list) at

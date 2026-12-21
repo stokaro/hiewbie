@@ -13720,6 +13720,8 @@ pub(super) mod fk_help_tests;
 mod fk_integer_tests;
 #[path = "fk_prompt_tests.rs"]
 mod fk_prompt_tests;
+#[path = "pending_tests.rs"]
+mod pending_tests;
 #[path = "pixel_view_tests.rs"]
 mod pixel_view_tests;
 #[path = "replace_run_tests.rs"]

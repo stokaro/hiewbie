@@ -8,6 +8,9 @@ use hiewbie_core::{MAX_EDIT_BYTES, MAX_PENDING_BYTES, SearchRequest, SpillLimits
 use std::io;
 use std::sync::{Arc, Mutex};
 
+#[path = "salvage_tests.rs"]
+pub(super) mod salvage;
+
 /// Records of a 4,000-byte pattern and a 96-byte gap. Replacing all 384
 /// patterns changes 1,536,000 bytes, half again the 1 MiB bound.
 const RECORD: usize = 4096;

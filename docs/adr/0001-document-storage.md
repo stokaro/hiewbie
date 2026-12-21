@@ -495,12 +495,13 @@ A corrupt record or payload is refused. The lock prevents
 a second hiewbie process from copying or clearing while a save is committing.
 
 Cancellation during staging drops the temporary files and retains the
-in-memory transaction. The recovery boundary is the publication of the early
-checkpoint:
+in-memory transaction. Publishing the early checkpoint makes the save
+recoverable through the CLI. The independent [pre-save journal](0017-pending-edit-spill.md#pre-save-journal)
+can restore a draft in the native editor before that point.
 
 | Save boundary | Durable state | Available recovery |
 | --- | --- | --- |
-| Before F9, and while F9 records and syncs the early checkpoint | None; edits exist only in the session | Escape cancels F9 and keeps the transaction, and Alt+S can then write a copy. A process stop loses the edits. It can leave a `.hiewbie-save-` partial stage and a `.hiewbie-checkpoint-` scratch file. Neither is a record: `--recovery` finds nothing, and a later save is unaffected. |
+| Before F9, and while F9 records and syncs the early checkpoint | Last published draft, if any | Escape cancels F9 and keeps the transaction. Alt+S can then write a copy. A process stop loses changes beyond the draft. Reopen the unchanged file to review the draft. Scratch files beginning with `.hiewbie-save-` or `.hiewbie-checkpoint-` are invisible to `--recovery` and leave a later save unaffected. |
 | After the checkpoint is published, during complete staging | Checkpoint record and partial stage | `--recovery`, `--recover-copy` and `--clear-recovery`. A copy that needs unchanged source ranges requires the verified original revision; a moved, replaced or rewritten source refuses it. |
 | After complete staging is recorded | Record with the staged identity, length and digest | The same commands. The copy no longer reads the original, which may be missing or replaced by a directory. |
 
@@ -764,8 +765,9 @@ Each snapshot owns an unnamed or automatically deleted temporary file.
 The native session budgets 256 MiB for active imports and snapshots retained
 by the current layout or undo/redo. Copying a snapshot-backed piece shares
 its backing file. Dropping its last reference releases the budget. The
-temporary file follows normal handle cleanup on process exit. Crash
-recovery of unsaved edits remains open.
+temporary file follows normal handle cleanup on process exit. A completed
+import belongs to the [pre-save journal](0017-pending-edit-spill.md#pre-save-journal)
+when enabled. An import still being staged has no document revision to recover.
 
 Overwrite preserves the original destination byte identities for F3 restore.
 Insertion gives the new bytes no source origin. Move preserves the origin

@@ -15,7 +15,7 @@ pub(super) struct Mapped {
     pub(super) before: Arc<Layout>,
     pub(super) after: Arc<Layout>,
     pub(super) exchange: Exchange,
-    literal_bytes: usize,
+    pub(super) literal_bytes: usize,
 }
 
 impl Mapped {
@@ -77,7 +77,7 @@ impl<S: ByteSource> Document<S> {
             || (entries > capacity && removed > capacity as u64)
     }
 
-    fn mapped(
+    pub(super) fn mapped(
         &mut self,
         build: impl FnOnce(&mut Self, &mut Mapping) -> Result<(Arc<Layout>, usize), Error>,
     ) -> Result<(), Error> {

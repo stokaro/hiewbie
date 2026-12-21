@@ -227,6 +227,11 @@ All requirements in this section are proposed engineering contracts.
 - **EDIT-007**: Define overlapping copy/move behavior and cover it with independent fixtures.
 - **EDIT-008**: Reject out-of-range operations before any document or filesystem mutation.
 - **EDIT-009**: Make logical edit transactions atomic; define persistence guarantees per storage backend.
+  The [native pre-save journal](adr/0017-pending-edit-spill.md#pre-save-journal)
+  binds pending regular-file changes to the opened revision. Recovery
+  requires explicit acceptance, restores one undoable edit and leaves
+  the original unchanged until a separate save. A damaged or mismatched
+  draft cannot enter the document.
   A browser save commits only after the complete checked logical byte stream has
   been materialized. Cancellation or failure leaves the prior source and open
   transaction intact. Browser persistence never mutates the selected `File`;

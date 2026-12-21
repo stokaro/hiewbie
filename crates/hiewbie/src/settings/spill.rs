@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize, de::Error};
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Spill {
+    pub(super) journal: bool,
     #[serde(deserialize_with = "read_bytes")]
     bytes: usize,
     #[serde(deserialize_with = "read_segments")]
@@ -15,6 +16,7 @@ pub(super) struct Spill {
 impl Default for Spill {
     fn default() -> Self {
         Self {
+            journal: true,
             bytes: MAX_SPILL_BYTES,
             segments: MAX_SPILL_SEGMENTS,
         }

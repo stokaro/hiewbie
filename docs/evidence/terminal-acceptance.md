@@ -85,6 +85,25 @@ Help rows. Before those separate routes were connected, the observer reached
 259 rows. The [test procedure](../development-workflow.md#native-dialog-resize)
 lists the size transitions, restoration checks and document assertions.
 
+The later [damaged-edit review](../ux-deviations.md#spill-01) adds three
+contexts for the range list and both destinations. On macOS ARM64 the
+same resize and palette walk passed all 275 contexts. The [save replay](../../crates/hiewbie/src/terminal/salvage_tests.rs)
+also verifies that the final page fits at 54×13 and that a smaller
+window cannot authorize a partial write.
+
+The [pre-save recovery offer](../ux-deviations.md#spill-02) raises the
+native total to 276 contexts. The macOS ARM64 resize and palette walk
+passed all 276. At 54×10 the [review tests](../../crates/hiewbie/src/terminal/pending_tests.rs)
+check the last instruction and the accepted keys. Narrower windows block
+both recovery and deletion. The [PTY test](../../scripts/pty_smoke.py)
+kills a real editor before F9, reopens the unchanged file, skips or
+discards the draft and separately saves and reopens the exact five bytes.
+The [Windows replay](../../scripts/windows_pending_replay.ps1) passed
+on x64 in a Windows Server 2022 Hyper-V container. It uses three separate
+80×25 ConPTY sessions, with a forced exit only before F9, followed by
+skip, explicit acceptance, Undo, Redo and save. Both terminal replays
+use generated data. They measure hiewbie's recovery behavior.
+
 The comparison uses actual Ratatui cells after each resize. It includes
 styles, spaces and visible caret coordinates. Every Classic cell goes
 through both accessible palettes to check glyphs and visibility. The

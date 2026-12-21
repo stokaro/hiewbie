@@ -2932,6 +2932,33 @@ TE support (8.60). Use the manuals, contextual help and release notes together.
 Retain older formats, indirect references, instruction-pattern search, assembly
 variants, blocks, macros, transforms and extensions in the existing epic.
 
+### Process exit before F9
+
+On December 21, 2026, we compared HIEW 8.63 and the
+[hiewbie Windows x64 package](https://github.com/stokaro/hiewbie/actions/runs/50727446149/job/156533473349)
+from [8649255a](https://github.com/stokaro/hiewbie/commit/8649255a6396ad2ac30e40d40b5cb332a2bcdf40).
+The Windows Server 2022 ConPTY runs used fresh four-byte `ABCD` files
+at 80×25, 100×35 and 160×35. Each file opened in Hex at zero. Hiewbie
+used the `hiew-8.63` profile with keyboard flushing off. Each program
+had its own local state path. We checked the following five launches
+per program and size. The ordinary save had a separate file.
+
+| Action | HIEW 8.63 | hiewbie |
+| --- | --- | --- |
+| F3, 5, 8, F9 | Left edit mode with `XBCD` on disk | Same |
+| F3, 5, 8, terminate the process before F9 | Previewed `XBCD`, file stayed `ABCD` | Same |
+| Reopen and press Esc | Hex showed `ABCD` without a recovery prompt | A four-byte draft was offered. Esc kept it for another visit. |
+| Reopen again | F3 still showed `ABCD`. Esc discarded the empty edit. | Y opened `XBCD` as a pending edit. F9 saved it. |
+| Reopen, F3, Esc | `ABCD` | `XBCD` |
+
+During the initial edit both carets moved from column 13 to 14 to 16
+on the first data row. We waited for the changed byte on screen before
+terminating only the editor process. The source bytes and modification
+time were unchanged immediately afterward. These observations cover
+one completed overwrite in memory. Hiewbie tests also cover recovery
+of edits on disk. They make no claim about power loss or a two-copy
+storage fault in HIEW. See [SPILL-02](../ux-deviations.md#spill-02).
+
 ## Differential scenario inventory
 
 The author sources identify the documented HIEW 8.63 behavior. The UX rows
