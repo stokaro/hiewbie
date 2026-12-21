@@ -4,8 +4,8 @@ use std::io::{self, Write};
 use std::ops::Range;
 
 use hiewbie_core::{
-    ByteSource, Command, Editor, FileOffset, InstructionSearchPart, InstructionSearchStep,
-    MAX_READ_BYTES, SearchDirection, SearchProgress, SearchRepeat, parse_virtual_address,
+    ByteSource, Command, Editor, FileOffset, InstructionSearchStep, MAX_READ_BYTES,
+    SearchDirection, SearchProgress, SearchRepeat, parse_virtual_address,
 };
 
 pub(super) const MAX_MATCHES: usize = 64;
@@ -50,7 +50,6 @@ pub(super) fn write<S: ByteSource>(
     output: &mut impl Write,
 ) -> io::Result<()> {
     let Query { pattern, options } = query;
-    let parts = InstructionSearchPart::parse_sequence(&pattern).map_err(io::Error::other)?;
     let len = editor.document().len();
     let start = options.range.as_ref().map_or(0, |range| range.start.get());
     let end = options.range.as_ref().map_or(len, |range| range.end.get());
@@ -78,7 +77,7 @@ pub(super) fn write<S: ByteSource>(
         InstructionSearchStep::Command
     };
     let mut request = editor
-        .instruction_search_request(&parts, mode, step)
+        .instruction_pattern_request(&pattern, mode, step)
         .map_err(io::Error::other)?;
     if options.backward {
         request.direction = SearchDirection::Backward;

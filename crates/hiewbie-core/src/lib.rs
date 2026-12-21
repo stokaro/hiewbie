@@ -40,6 +40,7 @@ pub mod strings;
 pub mod symbols;
 pub mod transform;
 pub mod translation;
+pub mod wildcard;
 
 pub use analysis::{
     CodeRow, DecodeContext, LoadedValue, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY, PointerKey,

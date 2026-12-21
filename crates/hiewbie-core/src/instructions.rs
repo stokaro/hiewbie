@@ -13,6 +13,7 @@ use crate::formats::{Endian, VirtualAddress};
 mod arm;
 mod contributed;
 mod cpu;
+pub mod spelling;
 pub(crate) use arm::{
     ThumbItState, arm32_span_fits, decode_reference_candidate, decode_thumb_with_it,
     literal_load_width, thumb_encoded_width,

@@ -27,6 +27,47 @@ fn matches(path: &Path, args: &[&str]) -> String {
 }
 
 #[test]
+fn h19_instruction_masks_report_physical_spans_and_honor_both_range_edges() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("masks.bin");
+    let bytes: Vec<u8> = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/h19-instruction-masks.json"
+    ))
+    .unwrap();
+    fs::write(&source, &bytes).unwrap();
+    let stamp = fs::metadata(&source).unwrap().modified().unwrap();
+    let mut args = vec![
+        "--raw",
+        "--arch",
+        "x86-16",
+        "--search-instructions",
+        "*ret*",
+        "--search-limit",
+        "8",
+        "--search-range",
+        "1:9",
+    ];
+    assert_eq!(
+        matches(&source, &args),
+        "Match FO 0000000000000001+1\nMatch FO 0000000000000003+3\nMatch FO 0000000000000007+1\n"
+    );
+    args[4] = "nop/ret*";
+    assert_eq!(
+        matches(&source, &args),
+        "Match FO 0000000000000002+4\nMatch FO 0000000000000006+2\n"
+    );
+    args.push("--search-backward");
+    assert_eq!(
+        matches(&source, &args),
+        "Match FO 0000000000000006+2\nMatch FO 0000000000000002+4\n"
+    );
+    args[8] = "2:5";
+    assert_eq!(matches(&source, &args), "No match\n");
+    assert_eq!(fs::read(&source).unwrap(), bytes);
+    assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), stamp);
+}
+
+#[test]
 fn instruction_search_cli_repeats_relative_sequences_in_both_directions() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("semantic-search.bin");

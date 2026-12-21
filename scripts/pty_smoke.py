@@ -3498,6 +3498,36 @@ def search_assembly_workflow(binary: Path, directory: Path) -> None:
         session.expect_file(original[:3] + b"\x77" + original[4:])
 
 
+def instruction_mask_search(binary: Path, directory: Path) -> None:
+    """H19. Decode submits the mask on Enter and repeats past the full hit."""
+    directory.mkdir()
+    path = directory / "asm-mask.bin"
+    original = bytes.fromhex("90 C3 90 C2 03 00 90 CB 90 CA 04 00 90 CF 90 C3")
+    path.write_bytes(original)
+    stamp = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode instruction masks",
+                    editor_options=("--mode", "decode", "--raw", "--arch", "x86-16")) as session:
+        session.send(F7 + F7, "Open F7 Asm from Decode", expect_output=b"CodeSize")
+        for char in b"*ret*":
+            session.send(bytes([char]), "Type one mask character")
+        session.wait_for_screen("*ret*", "the complete mask was not visible")
+        for index, hit in enumerate((1, 3, 7, 9, 13, 15)):
+            session.send(SHIFT_F7 if index else b"\r", "Find the next return")
+            title = f"{hit:08X}│"
+            frame = session.wait_for_screen(title, f"missing return at {hit:X}")
+            if title not in frame.lines()[0] or frame.contains("Illegal instruction"):
+                session.fail("the mask stayed in the assembler or selected the wrong return")
+        session.send(F7 + F7, "Reopen the completed mask")
+        session.wait_for_screen("*ret*", "F7 Asm lost the previous mask")
+        session.send(b"n?p", "Replace the prefilled mask")
+        if session.wait_for_screen("n?p", "the new draft was not visible").contains("*ret*"):
+            session.fail("typing appended to the previous mask")
+        session.send(ESC + ESC, "Discard the draft")
+        session.send(F10, "Exit after search", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=stamp)
+
+
 def semantic_instruction_search(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "semantic-search.bin"
@@ -12156,6 +12186,8 @@ def main() -> int:
             print("PASS: Text search keeps its exact continuation across Goto, scrolling, draft cancellation, and boundary resets")
             search_assembly_workflow(binary, root / "search-assembly")
             print("PASS: Search assembler appends to Hex and finds the assembled instruction range")
+            instruction_mask_search(binary, root / "instruction-masks")
+            print("PASS: Decode instruction masks, variable-width repeat, and canceled prefill preserve the file")
             semantic_instruction_search(binary, root / "semantic-search")
             print("PASS: relative instruction sequence, repeat, cancellation, and history in a native PTY")
             decode_opcode_column(binary, root / "decode-opcode-column")

@@ -75,6 +75,16 @@ pub(super) struct SearchAssembly {
 }
 
 impl SearchAssembly {
+    fn from_mask(source: &str, mode: DecodeMode, step: InstructionSearchStep) -> Self {
+        Self {
+            source: AssemblyField::prefilled(source),
+            mode,
+            select: false,
+            choices: None,
+            step,
+        }
+    }
+
     fn has_caret(&self) -> bool {
         self.choices.is_none() && !self.source.browsing_history()
     }
@@ -233,6 +243,11 @@ enum SearchQuery {
         bytes: Vec<Option<u8>>,
         table: Arc<TranslationTable>,
     },
+    InstructionMask {
+        source: String,
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+    },
     Instructions {
         parts: Vec<SelectedInstructionSearchPart>,
         mode: DecodeMode,
@@ -275,6 +290,7 @@ impl SearchHistoryEntry {
             SearchQuery::Text(text, _) => display_characters(text),
             SearchQuery::Hex(pattern) => pattern.to_string(),
             SearchQuery::Mapped { bytes, .. } => format!("Table  {}", format_hex(bytes)),
+            SearchQuery::InstructionMask { source, .. } => format!("Asm    {source}"),
             SearchQuery::Instructions { parts, mode, step } => {
                 let source = parts
                     .iter()
@@ -536,6 +552,25 @@ impl SearchDialog {
         }
     }
 
+    fn submitted_mask(&self, key: KeyEvent, mode: ViewMode) -> Option<SearchQuery> {
+        if mode != ViewMode::Code
+            || self.replacement.is_some()
+            || self.error.is_some()
+            || (key.code, key.modifiers) != (KeyCode::Enter, KeyModifiers::NONE)
+        {
+            return None;
+        }
+        let input = self.assembly.as_ref().filter(|input| input.has_caret())?;
+        let source = input.source.text();
+        InstructionSearchPart::is_mask(&source, input.mode).then_some(
+            SearchQuery::InstructionMask {
+                source,
+                mode: input.mode,
+                step: input.step,
+            },
+        )
+    }
+
     fn request<S: ByteSource>(
         &self,
         editor: &mut Editor<S>,
@@ -565,7 +600,19 @@ impl SearchDialog {
                 ),
             }
         };
+        self.request_for(query, editor, scope)
+    }
+
+    fn request_for<S: ByteSource>(
+        &self,
+        query: SearchQuery,
+        editor: &mut Editor<S>,
+        scope: Option<FileRange>,
+    ) -> Result<(SearchRequest, SearchHistoryEntry), String> {
         let mut request = match &query {
+            SearchQuery::InstructionMask { source, mode, step } => editor
+                .instruction_mask_request(source, *mode, *step)
+                .map_err(|error| error.to_string())?,
             SearchQuery::Text(text, profile) => profile.request(text)?,
             SearchQuery::Hex(pattern) => SearchRequest::hex(pattern),
             SearchQuery::Mapped { bytes, table } => {
@@ -701,7 +748,7 @@ impl SearchDialog {
             (SearchQuery::Hex(pattern), SearchField::Hex) => return pattern.to_string(),
             (SearchQuery::Hex(pattern), SearchField::Text) => pattern.whole_bytes(),
             (SearchQuery::Mapped { bytes, .. }, _) => Some(bytes.clone()),
-            (SearchQuery::Instructions { .. }, _) => None,
+            (SearchQuery::Instructions { .. } | SearchQuery::InstructionMask { .. }, _) => None,
         };
         let converted = bytes.and_then(|bytes| match self.field {
             SearchField::Hex => Some(format_hex(&bytes)),
@@ -798,6 +845,11 @@ impl SearchDialog {
         editor: &mut Editor<S>,
     ) {
         let direction = self.direction;
+        if matches!(entry.query, SearchQuery::InstructionMask { .. }) {
+            // F7 opens a blank Hex draft. The last mask belongs to F7 Asm.
+            self.block_area = entry.scope.is_some() && entry.scope == current_block;
+            return;
+        }
         if let SearchQuery::Mapped { bytes, .. } = &entry.query {
             if self.field != SearchField::Text
                 || (entry.scope.is_some() && entry.scope != current_block)
@@ -862,6 +914,12 @@ impl SearchDialog {
                 input.bytes.set(bytes.clone());
                 self.input.reset(Vec::new(), 0);
                 self.field = SearchField::Text;
+            }
+            SearchQuery::InstructionMask { source, mode, step } => {
+                if editor.mode() != ViewMode::Code || self.replacement.is_some() {
+                    return Err("Open Search in Decode to recall this instruction mask".into());
+                }
+                self.assembly = Some(SearchAssembly::from_mask(source, *mode, *step));
             }
             SearchQuery::Instructions { parts, mode, step } => {
                 if self.legacy_unicode {
@@ -1303,6 +1361,19 @@ impl<S: ByteSource> Ui<S> {
             if help.is_some() {
                 dialog.help = help;
             }
+        } else if let Some(query) = dialog.submitted_mask(key, self.editor.mode()) {
+            if dialog.block_area && block.is_none() {
+                self.dialog = Some(Dialog::SearchNotice("Block not marked"));
+                return super::UiAction::Continue;
+            }
+            let scope = block.filter(|_| dialog.block_area).map(|block| block.range);
+            match dialog.request_for(query, &mut self.editor, scope) {
+                Ok((request, entry)) => {
+                    self.begin_search(request, entry);
+                    return super::UiAction::Continue;
+                }
+                Err(error) => dialog.error = Some(escaped_text(&error)),
+            }
         } else if dialog.assembly.is_some() {
             self.search_assembly_key(&mut dialog, key);
         } else if dialog.history.is_some() {
@@ -1374,14 +1445,29 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Ok(SearchFunction::Assembly) => {
                     let mode = self.editor.decode_context().mode;
+                    let previous = self.search_history.latest().filter(|_| {
+                        self.editor.mode() == ViewMode::Code && dialog.replacement.is_none()
+                    });
                     // HIEW appends the instruction to the part with the caret.
                     let open = |fields: &mut SearchDialog| {
-                        fields.assembly = mode.map(|mode| SearchAssembly {
-                            source: AssemblyField::new(""),
-                            mode: fields.instruction_mode.unwrap_or(mode),
-                            select: false,
-                            choices: None,
-                            step: fields.instruction_step,
+                        fields.assembly = mode.map(|mode| {
+                            if let Some(SearchQuery::InstructionMask {
+                                source,
+                                mode: previous_mode,
+                                step,
+                            }) = previous.map(|entry| &entry.query)
+                                && (mode == *previous_mode
+                                    || mode.is_x86() && previous_mode.is_x86())
+                            {
+                                return SearchAssembly::from_mask(source, *previous_mode, *step);
+                            }
+                            SearchAssembly {
+                                source: AssemblyField::new(""),
+                                mode: fields.instruction_mode.unwrap_or(mode),
+                                select: false,
+                                choices: None,
+                                step: fields.instruction_step,
+                            }
                         });
                         fields.error = None;
                     };
@@ -1431,22 +1517,7 @@ impl<S: ByteSource> Ui<S> {
                     block.filter(|_| dialog.block_area).map(|block| block.range),
                 ) {
                     Ok((request, entry)) => {
-                        self.search_draft = None;
-                        self.pending_search_history = Some(entry);
-                        let cursor = self.editor.cursor();
-                        // Ctrl+End displays the last Text page. A new
-                        // backward query still includes the whole page.
-                        let origin = if request.direction == SearchDirection::Backward
-                            && self.text_navigation()
-                            && self.text.end_search_anchor == Some(cursor)
-                        {
-                            FileOffset::new(self.editor.document().len())
-                        } else {
-                            cursor
-                        };
-                        self.editor.start_search_at(request, origin);
-                        self.scan_position = None;
-                        self.hint("Searching; Esc cancels");
+                        self.begin_search(request, entry);
                         return super::UiAction::Continue;
                     }
                     Err(error) => dialog.error = Some(escaped_text(&error)),
@@ -1492,6 +1563,25 @@ impl<S: ByteSource> Ui<S> {
         }
         self.dialog = Some(Dialog::Search(dialog));
         super::UiAction::Continue
+    }
+
+    fn begin_search(&mut self, request: SearchRequest, entry: SearchHistoryEntry) {
+        self.search_draft = None;
+        self.pending_search_history = Some(entry);
+        let cursor = self.editor.cursor();
+        // Ctrl+End displays the last Text page. A new
+        // backward query still includes the whole page.
+        let origin = if request.direction == SearchDirection::Backward
+            && self.text_navigation()
+            && self.text.end_search_anchor == Some(cursor)
+        {
+            FileOffset::new(self.editor.document().len())
+        } else {
+            cursor
+        };
+        self.editor.start_search_at(request, origin);
+        self.scan_position = None;
+        self.hint("Searching; Esc cancels");
     }
 
     /// Enter in HIEW's replace window. The first Enter checks the search
@@ -1615,7 +1705,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
-        let confirm = (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE);
+        // Windows VT can deliver Ctrl+Enter as LF (Ctrl+J).
+        let confirm = matches!(
+            (key.code, key.modifiers),
+            (KeyCode::Enter, KeyModifiers::NONE | KeyModifiers::CONTROL)
+        ) || is_control_char(key, 'j');
         if let Some(choices) = &mut input.choices {
             if cancel {
                 input.choices = None;
@@ -1857,6 +1951,9 @@ impl<S: ByteSource> Ui<S> {
                 Ok(Some(SearchProgress::Found(_) | SearchProgress::NotFound))
             ) && let Some(entry) = entry
             {
+                if let SearchQuery::InstructionMask { source, .. } = &entry.query {
+                    self.search_assembly_history.remember(source.clone());
+                }
                 self.search_history.remember(entry);
             }
         }

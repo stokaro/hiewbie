@@ -27,11 +27,11 @@ use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BlockPlacement, BlockTransfer,
     BookmarkCommand, BookmarkMark, BookmarkViewport, ByteSource, Command, CommandScript,
     CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, EncodedCharacter, FileOffset,
-    HexSearchPattern, InstructionSearchPart, InstructionSearchStep, IntegerTarget, IntegerWidth,
-    LiteralReplacement, MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage,
-    PeChecksumProgress, PeChecksumProposal, PeChecksumRun, ReferenceDomain, ReferenceList,
-    ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
-    SearchProgress, SearchRepeat, SearchRequest, SearchStream, ViewMode, resolve_command,
+    HexSearchPattern, InstructionSearchStep, IntegerTarget, IntegerWidth, LiteralReplacement,
+    MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress,
+    PeChecksumProposal, PeChecksumRun, ReferenceDomain, ReferenceList, ReferenceListProgress,
+    ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress,
+    SearchRepeat, SearchRequest, SearchStream, ViewMode, resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -3598,9 +3598,8 @@ impl<S: ByteSource> Session<S> {
                         "Select an x86 or AArch64 decode profile first".into(),
                     )
                 })?;
-                let parts = InstructionSearchPart::parse_sequence(&input)?;
-                let request = self.editor.instruction_search_request(
-                    &parts,
+                let request = self.editor.instruction_pattern_request(
+                    &input,
                     mode,
                     if by_byte {
                         InstructionSearchStep::Byte
@@ -12056,6 +12055,51 @@ mod tests {
             bytes,
             [2, 0, 0, 0x14, 0x1f, 0x20, 3, 0xd5, 0xe0, 3, 0x1f, 0xaa]
         );
+    }
+
+    #[test]
+    fn h19_browser_masks_repeat_the_exact_span_and_retain_it_after_cancel() {
+        let bytes: Vec<u8> = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/h19-instruction-masks.json"
+        ))
+        .unwrap();
+        let mut session = Session::new(MemorySource::new(bytes.clone()));
+        request(
+            &mut session,
+            r#"{"action":"instruction_search","input":"*ret*"}"#,
+        );
+        for (start, width) in [(1, 1), (3, 3), (7, 1), (9, 3), (13, 1), (15, 1)] {
+            if start != 1 {
+                request(&mut session, r#"{"action":"search_repeat"}"#);
+            }
+            request(&mut session, r#"{"action":"search_step"}"#);
+            assert_eq!(session.frame().cursor, format!("{start:016X}"));
+            assert_eq!(session.editor.last_search_match().unwrap().len, width);
+            if start == 3 {
+                request(
+                    &mut session,
+                    r#"{"action":"instruction_search","input":"*mov*"}"#,
+                );
+                request(&mut session, r#"{"action":"search_cancel"}"#);
+                assert_eq!(session.frame().status, "Search canceled");
+            }
+        }
+        request(
+            &mut session,
+            r#"{"action":"instruction_search","input":"nop/ret*","backward":true}"#,
+        );
+        request(&mut session, r#"{"action":"search_step"}"#);
+        assert_eq!(session.frame().cursor, "000000000000000E");
+        assert_eq!(session.editor.last_search_match().unwrap().len, 2);
+        assert!(!session.frame().dirty);
+        let mut actual = vec![0; bytes.len()];
+        assert_eq!(session.editor.document().len(), bytes.len() as u64);
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, bytes);
     }
 
     #[test]

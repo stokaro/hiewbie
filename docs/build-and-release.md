@@ -437,7 +437,7 @@ requires this evidence for each release revision.
 | Targets | Selected runtime intent | Selected build inputs / remaining qualification |
 | --- | --- | --- |
 | Both macOS architectures | macOS **15** | Rust 1.100.1, Apple clang and macOS SDK; `MACOSX_DEPLOYMENT_TARGET=15.0` is applied by `xtask build` and derived CI settings. Exact Xcode/SDK versions belong to build evidence. |
-| Windows x64 MSVC | Windows **10 1809 / build 17763**, the API generation of Server 2019 | Record the Visual Studio 2022 or newer MSVC tools and Windows SDK used. Both Windows targets link the C runtime statically (`.cargo/config.toml`). Inspection rejects `vcruntime`, `msvcp` and related DLL imports. Run the 49 common scenarios in the `Windows1809Minimum` raw ConPTY profile and the 21 shared P0 launches on the [final ZIP](#10-delivery-phases-and-release-gates). Current Windows runners also exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
+| Windows x64 MSVC | Windows **10 1809 / build 17763**, the API generation of Server 2019 | Record the Visual Studio 2022 or newer MSVC tools and Windows SDK used. Both Windows targets link the C runtime statically (`.cargo/config.toml`). Inspection rejects `vcruntime`, `msvcp` and related DLL imports. Run the 50 common scenarios, including Decode instruction-mask search, in the `Windows1809Minimum` raw ConPTY profile and the 21 shared P0 launches on the [final ZIP](#10-delivery-phases-and-release-gates). Current Windows runners also exercise bracketed paste because build 17763 consumes that framing before the application receives it. |
 | Windows ARM64 MSVC | Windows **11 25H2 / build 26200**; runtime evidence records its reported NT kernel version as **10.0** | Native ARM64 MSVC toolchain, matching SDK, full ConPTY replay, Windows Terminal smoke, imports, and minimum-runtime evidence. |
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot. The [Jammy guest replay](evidence/linux-gnu-minimum.md) records package qualification for both architectures at one source revision. The release candidate boots the x64 guest under KVM and the ARM64 guest under TCG, and replays the ARM64 archive on an `ubuntu-22.04-arm` runner. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
@@ -1089,7 +1089,7 @@ notices, license and lockfile.
 - Each Windows ZIP also requires a passing `windows-archive/<triple>.json`
   from the [extracted replay](../scripts/windows_archive_replay.ps1).
   It identifies the source commit, version, ZIP, editor, helper, native
-  machine and minimum Windows build. The verifier requires the 49 common
+  machine and minimum Windows build. The verifier requires the 50 common
   prompt scenarios by name, six more VT scenarios on ARM64, the 21 shared
   P0 launches, the image checks and the helper edit. Repeating a scenario
   does not cover a missing one.

@@ -3,6 +3,8 @@ use std::{cell::Cell, io, mem::size_of, rc::Rc};
 use crate::extensions::{AnalysisManifest, Descriptor, Edited, ProposedEdit};
 use crate::*;
 
+mod instruction_masks;
+
 fn offset(value: u64) -> FileOffset {
     FileOffset::new(value)
 }

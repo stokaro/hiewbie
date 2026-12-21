@@ -10,11 +10,15 @@ use crate::instructions::{
     decode_in_profile,
 };
 use crate::symbols::ArmMappingKind;
+use crate::wildcard::CharacterMask;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
 mod encoded;
 mod hex;
+mod labels;
 mod stateful;
+
+pub(crate) use labels::MaskLabels;
 
 pub use hex::HexSearchPattern;
 use hex::MaskedMatcher;
@@ -54,6 +58,13 @@ pub struct InstructionSearchPart {
 }
 
 impl InstructionSearchPart {
+    /// Decode's Asm field interprets wildcard syntax as a whole-instruction
+    /// mask unless the caller explicitly requests assembly.
+    pub fn is_mask(source: &str, mode: DecodeMode) -> bool {
+        // Braces also delimit ordinary AArch64 vector register lists.
+        source.contains(['*', '?']) || mode.is_x86() && source.contains('{')
+    }
+
     /// Parse slash-separated assembly source using the first encoding of each item.
     pub fn parse_sequence(input: &str) -> Result<Vec<Self>, Error> {
         if input.len() > MAX_SEARCH_PATTERN_BYTES {
@@ -260,8 +271,8 @@ impl SearchPattern {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct InstructionPatternPlan {
-    pub parts: Vec<SelectedInstructionEncoding>,
+pub(crate) struct InstructionPatternPlan<T = SelectedInstructionEncoding> {
+    pub parts: Vec<T>,
     pub revision: InstructionSearchRevision,
     pub mode: DecodeMode,
     pub endian: Endian,
@@ -465,8 +476,23 @@ impl InstructionSearchData {
 }
 
 #[derive(Clone, Debug)]
+enum InstructionParts {
+    Encoded(Arc<[SelectedInstructionEncoding]>),
+    Masks(Arc<[CharacterMask]>, MaskLabels),
+}
+
+impl InstructionParts {
+    fn len(&self) -> usize {
+        match self {
+            Self::Encoded(parts) => parts.len(),
+            Self::Masks(parts, _) => parts.len(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 struct InstructionPattern {
-    parts: Vec<SelectedInstructionEncoding>,
+    parts: InstructionParts,
     revision: InstructionSearchRevision,
     profile: InstructionProfile,
     endian: Endian,
@@ -547,9 +573,33 @@ impl SearchRequest {
                 return Err(pattern_limit());
             }
         }
-        Ok(Self::with_pattern(
+        Ok(Self::instruction_pattern(
+            plan,
+            width,
+            InstructionParts::Encoded,
+        ))
+    }
+
+    pub(crate) fn instruction_masks(
+        plan: InstructionPatternPlan<CharacterMask>,
+        labels: MaskLabels,
+    ) -> Result<Self, Error> {
+        if plan.parts.is_empty() {
+            return Err(Error::InvalidPattern("the instruction pattern is empty"));
+        }
+        Ok(Self::instruction_pattern(plan, 0, |parts| {
+            InstructionParts::Masks(parts, labels)
+        }))
+    }
+
+    fn instruction_pattern<T>(
+        plan: InstructionPatternPlan<T>,
+        width: usize,
+        compile: impl FnOnce(Arc<[T]>) -> InstructionParts,
+    ) -> Self {
+        Self::with_pattern(
             SearchPattern::Instructions(Box::new(InstructionPattern {
-                parts: plan.parts,
+                parts: compile(plan.parts.into()),
                 profile: InstructionProfile {
                     mode: plan.mode,
                     hiew_x86: plan.revision.context.hiew_x86,
@@ -566,7 +616,7 @@ impl SearchRequest {
             })),
             SearchFold::Exact,
         )
-        .with_non_overlapping_forward_repeat())
+        .with_non_overlapping_forward_repeat()
     }
 
     /// Resume a forward repeat after the entire match. Backward repeat still
@@ -716,7 +766,7 @@ impl SearchStream {
         }
     }
 
-    /// Fixed byte width, or zero for a variable-width text query.
+    /// Fixed byte width, or zero for variable-width text or instruction masks.
     #[must_use]
     pub const fn match_len(&self) -> u64 {
         self.width
@@ -751,6 +801,7 @@ impl SearchStream {
         let progress = search.step(document, budget)?;
         self.last_match = search.match_range();
         if let Some(hit) = self.last_match {
+            search.retain_mask_labels(&mut self.request);
             self.search = self.request.repeat_after(hit).and_then(|next| {
                 (next.get() < document.len()).then(|| {
                     let mut search = Search::from_request(&self.request, next, self.generation);
@@ -844,6 +895,7 @@ struct InstructionMatcher {
     standalone_elf: Option<Box<Analysis>>,
     exclude_start: bool,
     position: Option<InstructionPosition>,
+    hit_len: u64,
     buffer: InstructionBuffer,
 }
 
@@ -899,6 +951,12 @@ impl<S: ByteSource> InstructionRead<'_, S> {
     }
 }
 
+enum PartMatch {
+    Pending,
+    Miss,
+    Hit(usize),
+}
+
 impl InstructionPattern {
     fn span_index(&self, offset: u64) -> usize {
         self.spans.partition_point(|span| span.file.start <= offset)
@@ -938,45 +996,83 @@ impl InstructionPattern {
     }
 
     fn match_part<S: ByteSource>(
-        &self,
+        &mut self,
         reader: &mut InstructionRead<'_, S>,
         candidate: u64,
         offset: u64,
-        part: &SelectedInstructionEncoding,
-    ) -> Result<Option<bool>, Error> {
+        end: u64,
+        part: usize,
+    ) -> Result<PartMatch, Error> {
         let Some(start_address) = self.address_at(candidate) else {
-            return Ok(Some(false));
+            return Ok(PartMatch::Miss);
         };
         let alignment = self.profile.mode.alignment() as u64;
         if self.step == InstructionSearchStep::Command
             && !start_address.get().is_multiple_of(alignment)
         {
-            return Ok(Some(false));
+            return Ok(PartMatch::Miss);
         }
-        let width = part.bytes().len();
         let Some(address) = start_address
             .get()
             .checked_add(offset - candidate)
             .map(VirtualAddress::new)
         else {
-            return Ok(Some(false));
+            return Ok(PartMatch::Miss);
         };
-        if (offset != candidate && self.address_at(offset) != Some(address))
-            || self.contiguous_len(offset, address, width) != width
-        {
-            return Ok(Some(false));
+        if offset >= end || (offset != candidate && self.address_at(offset) != Some(address)) {
+            return Ok(PartMatch::Miss);
         }
+        // Never decode through a scope edge, data region, gap, or alias. A
+        // mask can consume fewer bytes than the available instruction window.
+        let width = match &self.parts {
+            InstructionParts::Encoded(parts) => {
+                let width = parts[part].bytes().len();
+                if width as u64 > end - offset
+                    || self.contiguous_len(offset, address, width) != width
+                {
+                    return Ok(PartMatch::Miss);
+                }
+                width
+            }
+            InstructionParts::Masks(..) => {
+                let limit = (end - offset).min(self.profile.mode.max_instruction_len() as u64);
+                self.contiguous_len(offset, address, limit as usize)
+            }
+        };
         let Some(actual) = reader.read(offset, width)? else {
-            return Ok(None);
+            return Ok(PartMatch::Pending);
         };
-        if !part.matches(address, actual) {
-            return Ok(Some(false));
+        if let InstructionParts::Encoded(parts) = &self.parts
+            && !parts[part].matches(address, actual)
+        {
+            return Ok(PartMatch::Miss);
         }
-        Ok(Some(
-            decode_in_profile(actual, address, self.profile, self.endian).is_some_and(|decoded| {
-                decoded.status == DecodeStatus::Decoded && decoded.length == width
-            }),
-        ))
+        let Some(decoded) = decode_in_profile(actual, address, self.profile, self.endian) else {
+            return Ok(PartMatch::Miss);
+        };
+        if decoded.status != DecodeStatus::Decoded || !(1..=width).contains(&decoded.length) {
+            return Ok(PartMatch::Miss);
+        }
+        let matches = match &mut self.parts {
+            InstructionParts::Encoded(_) => decoded.length == width,
+            InstructionParts::Masks(parts, labels) => {
+                let mut text = decoded.mask_text(self.profile.mode, self.raw_base.is_none());
+                if self.profile.mode.is_x86() && decoded.direct_branch.is_some() {
+                    labels.append(
+                        text.to_mut(),
+                        &decoded,
+                        self.raw_base,
+                        reader.document.len(),
+                    );
+                }
+                parts[part].matches(&text)
+            }
+        };
+        Ok(if matches {
+            PartMatch::Hit(decoded.length)
+        } else {
+            PartMatch::Miss
+        })
     }
 
     fn forward_step<S: ByteSource>(
@@ -1077,7 +1173,7 @@ impl InstructionMatcher {
     ) -> Result<SearchProgress, Error> {
         let forward = direction == SearchDirection::Forward;
         let Range { start: first, end } = scope;
-        let pattern = &self.pattern;
+        let pattern = &mut self.pattern;
         let position = self.position.get_or_insert_with(|| {
             let candidate = if forward {
                 start.get().clamp(first, end)
@@ -1105,7 +1201,7 @@ impl InstructionMatcher {
         for _ in 0..budget {
             let candidate = position.candidate;
             let fits = candidate
-                .checked_add(pattern.width as u64)
+                .checked_add(pattern.width.max(pattern.parts.len()) as u64)
                 .is_some_and(|stop| stop <= end);
             if candidate < first || (forward && !fits) {
                 return Ok(SearchProgress::NotFound);
@@ -1116,21 +1212,23 @@ impl InstructionMatcher {
                         position.phase = pattern.advance_phase(candidate, forward, first);
                         continue;
                     }
-                    let compiled = &pattern.parts[part];
-                    match pattern.match_part(&mut reader, candidate, offset, compiled)? {
-                        Some(true) if part + 1 == pattern.parts.len() => {
-                            return Ok(SearchProgress::Found(FileOffset::new(candidate)));
-                        }
-                        Some(true) => {
+                    match pattern.match_part(&mut reader, candidate, offset, end, part)? {
+                        PartMatch::Hit(len) => {
+                            // match_part bounded the complete instruction by end.
+                            let next = offset + len as u64;
+                            if part + 1 == pattern.parts.len() {
+                                self.hit_len = next - candidate;
+                                return Ok(SearchProgress::Found(FileOffset::new(candidate)));
+                            }
                             position.phase = InstructionPhase::Match {
                                 part: part + 1,
-                                offset: offset + compiled.bytes().len() as u64,
+                                offset: next,
                             };
                         }
-                        Some(false) => {
+                        PartMatch::Miss => {
                             position.phase = pattern.advance_phase(candidate, forward, first)
                         }
-                        None => break,
+                        PartMatch::Pending => break,
                     }
                 }
                 InstructionPhase::Advance { offset } => {
@@ -1219,6 +1317,7 @@ impl Search {
                     standalone_elf: None,
                     exclude_start: false,
                     position: None,
+                    hit_len: 0,
                     buffer: InstructionBuffer::default(),
                 }))
             }
@@ -1493,13 +1592,24 @@ impl Search {
         let SearchProgress::Found(offset) = self.result? else {
             return None;
         };
-        if let SearchMatcher::Stateful(matcher) = &self.matcher {
-            return matcher.hit();
+        let len = match &self.matcher {
+            SearchMatcher::Stateful(matcher) => return matcher.hit(),
+            SearchMatcher::Instructions(matcher) => matcher.hit_len,
+            _ => self.width,
+        };
+        Some(FileRange { offset, len })
+    }
+
+    // Only an accepted scan advances the assignment of Decode target keys.
+    // A canceled repeat leaves the retained labels untouched.
+    fn retain_mask_labels(&self, request: &mut SearchRequest) {
+        if let SearchMatcher::Instructions(matcher) = &self.matcher
+            && let InstructionParts::Masks(_, labels) = &matcher.pattern.parts
+            && let SearchPattern::Instructions(pattern) = &mut request.pattern
+            && let InstructionParts::Masks(_, saved) = &mut pattern.parts
+        {
+            saved.clone_from(labels);
         }
-        Some(FileRange {
-            offset,
-            len: self.width,
-        })
     }
 
     fn finish(&mut self, result: SearchProgress) -> SearchProgress {
@@ -1952,7 +2062,7 @@ impl SearchSession {
             }
             return Ok(Some(ready.progress));
         }
-        let Some((request, mut search, repeat)) = self.pending.take() else {
+        let Some((mut request, mut search, repeat)) = self.pending.take() else {
             return Ok(None);
         };
         if let Some(revision) = request.instruction_revision() {
@@ -1964,6 +2074,9 @@ impl SearchSession {
             SearchProgress::Found(_)
             | SearchProgress::NotFound
             | SearchProgress::DifferentByteMiss { .. } => {
+                if matches!(progress, SearchProgress::Found(_)) {
+                    search.retain_mask_labels(&mut request);
+                }
                 self.ready = Some(ReadySearch {
                     request,
                     origin: search.start,

@@ -683,6 +683,12 @@ timeout, and descendant cleanup:
 ./scripts/test_run_conpty.ps1
 ```
 
+The shared Windows prompt suite includes `asm-mask.bin` for H19. It enters
+`*ret*` one key at a time in x86-16 Decode, checks the six selected offsets
+in the title, reopens Asm, cancels a new draft and verifies the entire file.
+The Unix PTY equivalent is `instruction_mask_search` in
+[`pty_smoke.py`](../scripts/pty_smoke.py).
+
 The prompt suite also replays x86-32 instruction search at 80×25. It enters a
 slash sequence, repeats through branches with different relative displacements,
 cancels a scan of a 128 MiB generated file, and checks that repeat and history

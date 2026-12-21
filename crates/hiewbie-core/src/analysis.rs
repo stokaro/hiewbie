@@ -101,7 +101,7 @@ pub struct PointerKey {
 /// What a label key leads to. Rows that lead to the same place share a key,
 /// except a pointer slot that an x86 branch reads, which names its own row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum LabelKey {
+pub(crate) enum LabelKey {
     Branch(BranchTarget, Option<u16>),
     Data(VirtualAddress),
     Pointer(VirtualAddress),
@@ -110,7 +110,7 @@ enum LabelKey {
 
 /// Give `key` the number of an earlier row that leads to the same place, or
 /// the next number while keys remain.
-fn label_number(keys: &mut Vec<LabelKey>, key: LabelKey, limit: usize) -> Option<usize> {
+pub(crate) fn label_number(keys: &mut Vec<LabelKey>, key: LabelKey, limit: usize) -> Option<usize> {
     if key != LabelKey::Own
         && let Some(index) = keys.iter().position(|known| *known == key)
     {
@@ -336,6 +336,7 @@ pub(crate) struct Analysis {
     pub(crate) pe_summary: Option<Result<formats::PeSymbolRows, String>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
+    pub mask_labels: crate::search::MaskLabels,
     pub history: VecDeque<Location>,
     pub walk: VecDeque<(FileOffset, FileOffset)>,
     thumb_boundaries: BTreeMap<FileOffset, (VirtualAddress, ThumbItState)>,

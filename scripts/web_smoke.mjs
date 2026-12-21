@@ -7450,6 +7450,30 @@ try {
     await waitPosition("0000000000000054");
     console.log("PASS: Chromium matched an AVX alias across ignored predicate bits, skipped the signaling form, and kept numeric searches exact.");
 
+    const maskSource = Buffer.from(JSON.parse(await readFile(
+        new URL("../tests/fixtures/h19-instruction-masks.json", import.meta.url), "utf8")));
+    const maskFile = join(directory, "h19-masks.bin");
+    await writeFile(maskFile, maskSource);
+    await selectFile("#file", maskFile);
+    await poll("the return mask fixture", async () => (await text("#filename")) === "h19-masks.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-16"}');
+    await mode("Decode");
+    await searchInstructions("*ret*");
+    for (const hit of ["01", "03", "07", "09", "0D", "0F"]) {
+        if (hit !== "01") await key("F7", false, false, true);
+        const position = hit.padStart(16, "0");
+        await waitStatus("Match at " + position);
+        await waitPosition(position);
+    }
+    await goto("0");
+    await searchInstructions("nop/ret*");
+    await waitStatus("Match at 0000000000000000");
+    await key("F7", false, false, true);
+    await waitStatus("Match at 0000000000000002");
+    assert(!(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(maskFile), maskSource);
+    console.log("PASS: Chromium matched H19 instruction masks and repeated variable-width sequences.");
+
     const alternateSource = Buffer.from(JSON.parse(await readFile(
         new URL("../tests/fixtures/h19-search.json", import.meta.url), "utf8")));
     const alternateFile = join(directory, "h19-search.bin");
