@@ -42,6 +42,46 @@ fn ordinary_overwrites_and_restores_cross_the_memory_limit() {
 }
 
 #[test]
+fn hex_word_restore_reads_both_shifted_sources_and_undoes_in_one_step() {
+    let mut model = vec![0; MEMORY + 4];
+    model[MEMORY - 1..MEMORY + 2].copy_from_slice(b"ABC");
+    let (mut document, store) = spilling(model.clone());
+    document.overwrite(at(0), &vec![1; MEMORY]).unwrap();
+    model[..MEMORY].fill(1);
+    document.overwrite(at(MEMORY), b"xyz").unwrap();
+    model[MEMORY..MEMORY + 3].copy_from_slice(b"xyz");
+    assert!(document.has_spilled_edits());
+    // One word now crosses two nonconsecutive source ranges. A pattern
+    // covers the low byte, and a pending overwrite covers the high byte.
+    document.delete(at(MEMORY), 1).unwrap();
+    model.remove(MEMORY);
+    let start = at(MEMORY - 1);
+    document
+        .stage_pattern(
+            FileRange {
+                offset: start,
+                len: 1,
+            },
+            crate::BlockPattern::new(b"P").unwrap(),
+        )
+        .unwrap();
+    model[MEMORY - 1] = b'P';
+    state(&mut document, &model);
+    let before = document.generation();
+    document.restore_word(start).unwrap();
+    assert_eq!(document.generation(), before + 1);
+    let mut restored = model.clone();
+    restored[MEMORY - 1..=MEMORY].copy_from_slice(b"AC");
+    state(&mut document, &restored);
+    let size = store.len();
+    assert!(document.undo().unwrap());
+    state(&mut document, &model);
+    assert!(document.redo().unwrap());
+    state(&mut document, &restored);
+    assert_eq!(store.len(), size);
+}
+
+#[test]
 fn reviewed_ranges_cross_the_bound_as_one_atomic_change() {
     let original = source(MEMORY * 3);
     let (mut document, store) = spilling(original.clone());

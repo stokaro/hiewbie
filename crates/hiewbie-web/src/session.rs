@@ -11407,6 +11407,51 @@ mod tests {
     }
 
     #[test]
+    fn named_hex_cells_replay_the_same_bytes_without_a_native_table() {
+        let source = b"_A\x04B\x04";
+        let mut session = Session::new(MemorySource::new(source.to_vec()));
+        for action in [
+            r#"{"action":"named","id":"edit.begin"}"#,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":2}}"#,
+            r#"{"action":"named","id":"edit.write-hex-word","arguments":{"odd":true,"value":88}}"#,
+            r#"{"action":"named","id":"edit.write-hex-word","arguments":{"odd":true,"value":89}}"#,
+        ] {
+            request(&mut session, action);
+        }
+        assert_eq!(session.editor.cursor(), FileOffset::new(5));
+        let mut bytes = [0; 5];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(&bytes, b"_X\0Y\0");
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.append-hex-byte","arguments":{"byte":90}}"#,
+        );
+        assert_eq!(session.editor.document().len(), 6);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.restore-byte"}"#,
+        );
+        assert_eq!(session.editor.document().len(), 5);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.restore-hex-word","arguments":{"odd":true,"previous":false}}"#,
+        );
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(&bytes, b"_X\0B\x04");
+        request(&mut session, r#"{"action":"discard"}"#);
+        assert_eq!(session.editor.document().source().as_slice(), source);
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn named_xor_pattern_uses_the_portable_browser_transaction() {
         let mut session = Session::new(MemorySource::new(b"ABCD".to_vec()));
         request(&mut session, r#"{"action":"named","id":"edit.begin"}"#);

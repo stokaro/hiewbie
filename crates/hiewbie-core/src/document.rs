@@ -680,9 +680,48 @@ impl<S: ByteSource> Document<S> {
             Origin::Literal {
                 bytes: Arc::from(bytes),
                 start: 0,
+                hex_append: false,
             },
             bytes.len(),
         )
+    }
+
+    pub(crate) fn append_hex_cell(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.splice(
+            FileOffset::new(self.len),
+            0,
+            bytes.len() as u64,
+            Origin::Literal {
+                bytes: Arc::from(bytes),
+                start: 0,
+                hex_append: true,
+            },
+            bytes.len(),
+        )
+    }
+
+    /// Only retract a whole typed cell that is still at the end. A word
+    /// appended after an unpaired byte includes its own alignment byte.
+    pub(crate) fn retract_hex_cell(&mut self, at: u64, width: u64) -> Result<bool, Error> {
+        let Some(last) = self.layout.pieces.last() else {
+            return Ok(false);
+        };
+        let Origin::Literal {
+            bytes,
+            start: 0,
+            hex_append: true,
+        } = &last.origin
+        else {
+            return Ok(false);
+        };
+        if self.len.checked_sub(at) != Some(width)
+            || self.len - last.start != bytes.len() as u64
+            || !(at == last.start || (width == 2 && bytes.len() == 3))
+        {
+            return Ok(false);
+        }
+        self.truncate(FileOffset::new(last.start))?;
+        Ok(true)
     }
 
     /// Atomically apply non-overlapping reviewed replacements as one undo/redo
@@ -946,6 +985,29 @@ impl<S: ByteSource> Document<S> {
         )
     }
 
+    /// Restore a complete character as one history entry, even when a
+    /// structural change left its bytes in different source extents.
+    pub(crate) fn restore_word(&mut self, offset: FileOffset) -> Result<(), Error> {
+        self.check_range(offset, 2)?;
+        let at = offset.get();
+        let source = |pos| self.layout.source_offset(pos).ok_or(Error::NoSourceOrigin);
+        let low = source(at)?;
+        let high = source(at + 1)?;
+        let mut original = [0; 2];
+        Self::read_source_exact(&mut self.source, low, &mut original[..1])?;
+        Self::read_source_exact(&mut self.source, high, &mut original[1..])?;
+        if !self.layout.is_modified(at) && !self.layout.is_modified(at + 1) {
+            return self.overwrite(offset, &original);
+        }
+        let layout = self.layout.splice(at, 1, 1, Origin::Source(low))?.splice(
+            at + 1,
+            1,
+            1,
+            Origin::Source(high),
+        )?;
+        self.commit_splice(at, 2, 2, layout, 0)
+    }
+
     pub(crate) fn retain_high_digit_and_restore_previous(
         &mut self,
         offset: FileOffset,
@@ -1199,7 +1261,7 @@ impl<S: ByteSource> Document<S> {
                         *out = *byte;
                     }
                 }
-                Origin::Literal { bytes, start } => {
+                Origin::Literal { bytes, start, .. } => {
                     let at = start + relative as usize;
                     target.copy_from_slice(&bytes[at..at + count]);
                 }

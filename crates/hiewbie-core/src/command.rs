@@ -155,6 +155,7 @@ mod catalog;
 mod cursor_offsets;
 mod extension_marks;
 mod header_field_edit;
+mod hex_word;
 mod image_lines;
 mod integer_edit;
 mod nes;
@@ -249,6 +250,15 @@ pub enum Command {
     BeginEdit,
     DiscardEdit,
     WriteByte(u8),
+    AppendHexByte(u8),
+    WriteHexWord {
+        odd: bool,
+        value: u16,
+    },
+    RestoreHexWord {
+        odd: bool,
+        previous: bool,
+    },
     XorPattern {
         pattern: BlockPattern,
         high_digit: Option<u8>,
@@ -3368,6 +3378,9 @@ impl<S: ByteSource> Editor<S> {
                 // HIEW 8.63 leaves the cursor on the NOPs it wrote.
                 self.cursor = cursor;
             }
+            Command::AppendHexByte(byte) => self.append_hex_byte(byte)?,
+            Command::WriteHexWord { odd, value } => self.write_hex_word(odd, value)?,
+            Command::RestoreHexWord { odd, previous } => self.restore_hex_word(odd, previous)?,
             Command::WriteByte(byte) => {
                 self.require_editing()?;
                 if self.insert_mode {
@@ -3474,11 +3487,15 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::RestoreByte => {
                 self.require_editing()?;
-                self.document.restore_byte(self.cursor)?;
+                if !self.retract_hex_cell(self.cursor.get(), 1, false)? {
+                    self.document.restore_byte(self.cursor)?;
+                }
             }
             Command::RestorePreviousByte => {
                 self.require_editing()?;
-                if let Some(previous) = self.cursor.get().checked_sub(1) {
+                if let Some(previous) = self.cursor.get().checked_sub(1)
+                    && !self.retract_hex_cell(previous, 1, true)?
+                {
                     let offset = FileOffset::new(previous);
                     self.document.restore_byte(offset)?;
                     self.cursor = offset;

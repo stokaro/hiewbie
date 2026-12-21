@@ -6724,6 +6724,57 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         session.expect_file(expected)
     reopen(path, expected, "52 00 E9 00")
 
+    # A character covers a word, but the Hex digits still select bytes.
+    for width, col in ((80, 54), (160, 94)):
+        path = directory / f"word-input-{width}.bin"
+        original = b"A\x04A\x04A\x04"
+        expected = b"X\0Y\0A\x04"
+        path.write_bytes(original)
+        stamp = path.stat().st_mtime_ns
+        with PtySession(binary, path, f"Unicode OEM character entry at {width}",
+                        editor_options=("--mode", "hex", "--offset", "0")) as session:
+            if width != WIDTH:
+                session.resize(width, HEIGHT)
+            session.send(ALT_F8 + END + UP + b"\r" + F3 + b"\tX", "Replace the first word")
+            frame = session.wait_for_screen("0058 0441 0441", "first word was split", width=width)
+            if frame.cursor() != (1, col + 1) or frame.lines()[1][13:27] != "0058 0441 0441":
+                session.fail("one character did not replace one word and advance one cell")
+            session.send(b"Y" + BACKSPACE, "Restore the previous complete word")
+            session.wait_for_screen("0058 0441 0441", "Backspace restored only half a word", width=width)
+            session.send(LEFT + F3, "Restore the first word with F3")
+            session.wait_for_screen("0441 0441 0441", "F3 left a dirty half-word", width=width)
+            session.send(HOME + b"XY\x1a", "Undo one complete character")
+            session.wait_for_screen("0058 0441 0441", "Undo split a character", width=width)
+            session.send(b"\x19", "Redo one complete character")
+            session.wait_for_screen("0058 0059 0441", "Redo split a character", width=width)
+            session.discard_hex_edit("Cancel the word edits")
+            session.expect_file(original, mtime_ns=stamp)
+            session.send(F3 + b"\tXY", "Repeat the edit from the first byte")
+            session.expect_file(original, mtime_ns=stamp)
+            session.send(F9, "Commit the character pair", commit_path=path)
+            session.expect_file(expected)
+            session.send(F10, "Exit the saved file", expect_exit=True)
+            session.finish()
+            session.expect_file(expected)
+        reopen(path, expected, "58 00 59 00-41 04")
+
+    for original, expected in ((b"A\x04B", b"A\x04X"), (b"A\x04B\x04", b"A\x04B\x04X\0")):
+        path = directory / f"word-end-{len(original)}.bin"
+        path.write_bytes(original)
+        stamp = path.stat().st_mtime_ns
+        with PtySession(binary, path, "Unicode OEM character at End",
+                        editor_options=("--mode", "hex", "--offset", "0")) as session:
+            session.send(ALT_F8 + END + UP + b"\r" + F3 + b"\t" + END + b"X",
+                         "Edit the partial word or append at an empty word")
+            session.send(b"Y" + BACKSPACE, "Append a second character and retract only that append")
+            session.expect_file(original, mtime_ns=stamp)
+            session.send(F9, "Commit exactly the selected bytes", commit_path=path)
+            session.expect_file(expected)
+            session.send(F10, "Exit the saved file", expect_exit=True)
+            session.finish()
+            session.expect_file(expected)
+
+
 
 def hex_eof_append_and_reedit(binary: Path, directory: Path) -> None:
     directory.mkdir()
@@ -9010,6 +9061,45 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
             session.expect_file(expected)
         if profile.read_bytes() != settings:
             raise SmokeFailure("session layout changed the saved profile")
+    hex_end_on_partial_rows(binary, directory)
+
+
+def hex_end_on_partial_rows(binary: Path, directory: Path) -> None:
+    """The same 16 bytes fill a classic row and leave a wide row half full."""
+    from terminal_screen import TerminalScreen
+
+    original = b"A" * 16
+    for name, width, options, keys, offset in (
+        ("narrow", 80, (), F3 + END, 15),
+        ("classic", 160, ("--hiew-layout",), F3 + END, 15),
+        ("wide", 160, (), F3 + END, 16),
+        ("view", 160, (), END + F3, 15),
+    ):
+        path = directory / f"end-{name}.bin"
+        path.write_bytes(original)
+        stamp = path.stat().st_mtime_ns
+        args = ("--mode", "hex", "--offset", "0", *options)
+        with PtySession(binary, path, f"End on a Hex row ({name})", editor_options=args) as session:
+            if width != WIDTH:
+                session.resize(width, HEIGHT)
+            session.send(keys, "Select the row end before or after entering edit mode")
+            screen = TerminalScreen(width, HEIGHT)
+            screen.feed(session.output)
+            if screen.cursor() != (1, 13 + 3 * offset):
+                session.fail("End selected the wrong digit on the last row")
+            session.send(b"58" + ESC, "Cancel the change at the row end")
+            session.expect_file(original, mtime_ns=stamp)
+            session.send(keys + b"58", "Repeat the edit at the row end")
+            if offset == len(original):
+                session.send(b"59" + BACKSPACE, "Remove only the last appended byte")
+                session.send(b"\x1a\x19", "Undo and redo the removal")
+            session.expect_file(original, mtime_ns=stamp)
+            session.send(F9, "Commit the row end edit", commit_path=path)
+            expected = original[:offset] + b"X"
+            session.expect_file(expected)
+            session.send(F10, "Exit after the save", expect_exit=True)
+            session.finish()
+            session.expect_file(expected)
 
 
 def discard_resize(binary: Path, directory: Path) -> None:

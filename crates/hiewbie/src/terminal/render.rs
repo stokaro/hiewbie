@@ -1281,6 +1281,13 @@ impl<S: ByteSource> Ui<S> {
         }
         if self.editor.mode() == ViewMode::Hex {
             self.align_unicode_hex_viewport(cursor);
+            if self.visible_rows > 1
+                && cursor < u64::MAX
+                && self.hex_eof_after_partial_word()
+                && cursor - self.top + 1 == self.visible_rows as u64 * per_row
+            {
+                self.top += per_row;
+            }
         }
     }
 

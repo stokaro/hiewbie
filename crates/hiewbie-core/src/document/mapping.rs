@@ -193,6 +193,7 @@ impl<S: ByteSource> Document<S> {
                 Origin::Literal {
                     bytes: Arc::from(item.bytes.as_slice()),
                     start: 0,
+                    hex_append: false,
                 },
             )?);
             debug_assert_eq!(after.len(), len);

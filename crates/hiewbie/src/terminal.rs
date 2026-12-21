@@ -3482,6 +3482,11 @@ impl<S: ByteSource> Ui<S> {
         {
             return action;
         }
+        if matches!(key.code, KeyCode::Left | KeyCode::Right)
+            && let Some(odd) = self.hex_character_alignment()
+        {
+            return self.move_hex_character(odd, key.code == KeyCode::Right);
+        }
 
         match key.code {
             KeyCode::Esc => self.cancel_or_exit(),
@@ -3830,6 +3835,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn restore_edit_byte(&mut self, previous: bool) -> UiAction {
+        if let Some(odd) = self.hex_character_alignment() {
+            return self.dispatch(Command::RestoreHexWord { odd, previous });
+        }
         if !previous
             && self.editor.mode() != ViewMode::Text
             && !self.editor.is_inserting()
@@ -3850,9 +3858,15 @@ impl<S: ByteSource> Ui<S> {
             (true, None) => Command::RestorePreviousByte,
             (false, _) => Command::RestoreByte,
         };
+        let length = self.editor.document().len();
         match self.editor.dispatch(command) {
             Ok(_) => {
                 self.clear_hex_entry();
+                if self.editor.document().len() < length {
+                    self.reset_structural_view();
+                    self.hint("Append removed. F9 saves. Esc discards.");
+                    return UiAction::Continue;
+                }
                 if previous {
                     self.hint(if at_start {
                         "No previous byte at start of file"
@@ -3945,6 +3959,9 @@ impl<S: ByteSource> Ui<S> {
                 if self.editor.mode() == ViewMode::Text {
                     return self.enter_text_character(character);
                 }
+                if let Some(odd) = self.hex_character_alignment() {
+                    return self.enter_hex_word(odd, character);
+                }
                 let Some(byte) = self.text.encoding.hex_table().encode_byte(character) else {
                     self.notice("The current table cannot encode this character as one byte");
                     return UiAction::Continue;
@@ -3964,7 +3981,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn append_hex_edit_byte(&mut self, byte: u8, low_caret: bool) -> UiAction {
-        let command = Command::InsertFill { length: 1, byte };
+        let command = if self.editor.mode() == ViewMode::Hex {
+            Command::AppendHexByte(byte)
+        } else {
+            Command::InsertFill { length: 1, byte }
+        };
         if let Err(error) = self.dispatch_checked(command) {
             self.notice(error.to_string());
             return UiAction::Continue;

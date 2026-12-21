@@ -124,6 +124,15 @@ impl<S: ByteSource> Ui<S> {
         let cursor = self.editor.cursor().get();
         let stride = self.bytes_per_row as u64;
         let length = self.editor.document().len();
+        // A character can be selected from either digit pair. A partial
+        // target word has only a low byte, even if we started on a high one.
+        let cursor = if self.hex_eof_after_partial_word() {
+            cursor.saturating_add(1)
+        } else if let Some(odd) = self.hex_character_alignment() {
+            cursor.saturating_sub(u64::from(cursor % 2 != u64::from(odd)))
+        } else {
+            cursor
+        };
         let target = if forward {
             cursor.checked_add(stride).filter(|&target| {
                 target < length || (self.editor.is_inserting() && target == length)
@@ -151,7 +160,21 @@ impl<S: ByteSource> Ui<S> {
         }
         let origin = if editing { self.top } else { 0 };
         let row = cursor - cursor.saturating_sub(origin) % stride;
-        let target = if end { row + (stride - 1) } else { row };
+        // A byte-shifted last row can extend past u64::MAX.
+        let target = if end {
+            row.saturating_add(stride - 1)
+        } else {
+            row
+        };
+        // In edit mode End can select the blank EOF cell on a short row.
+        // A missing high byte on a partial word is only padding (H25-03).
+        let length = self.editor.document().len();
+        if editing && end && target >= length {
+            let padding = self.hex_word_rows(self.bytes_per_row) && length % 2 != row % 2;
+            if !padding {
+                return self.dispatch(Command::GotoHexEof);
+            }
+        }
         self.dispatch(Command::Goto(FileOffset::new(target)))
     }
 
@@ -298,6 +321,54 @@ impl<S: ByteSource> Ui<S> {
                 self.top = aligned;
             }
         }
+    }
+
+    fn hex_word_rows(&self, stride: usize) -> bool {
+        stride >= 2
+            && matches!(self.text.encoding.hex_table(),
+                HexTable::Unicode { odd, .. } if self.top % 2 == u64::from(odd))
+    }
+
+    pub(super) fn hex_character_alignment(&self) -> Option<bool> {
+        (self.editor.mode() == hiewbie_core::ViewMode::Hex
+            && self.editor.is_editing()
+            && !self.editor.is_inserting()
+            && self.entry_column == EntryColumn::Ascii
+            && self.hex_word_rows(self.bytes_per_row))
+        .then_some(!self.top.is_multiple_of(2))
+    }
+
+    pub(super) fn hex_eof_after_partial_word(&self) -> bool {
+        self.hex_character_alignment().is_some_and(|odd| {
+            let length = self.editor.document().len();
+            self.editor.cursor().get() == length && length % 2 != u64::from(odd)
+        })
+    }
+
+    pub(super) fn move_hex_character(&mut self, odd: bool, forward: bool) -> UiAction {
+        match self.editor.adjacent_hex_word(odd, forward) {
+            Ok(at) if at.get() == self.editor.document().len() => {
+                self.dispatch(Command::GotoHexEof)
+            }
+            Ok(at) => self.dispatch(Command::Goto(at)),
+            Err(error) => {
+                self.notice(error.to_string());
+                UiAction::Continue
+            }
+        }
+    }
+
+    pub(super) fn enter_hex_word(&mut self, odd: bool, character: char) -> UiAction {
+        let value = u16::try_from(u32::from(character)).ok().filter(|&word| {
+            !super::unsafe_terminal_character(character)
+                && self.text.encoding.hex_table().word_glyph(word) == character
+        });
+        let Some(value) = value else {
+            self.notice("The current table cannot represent this character in one word");
+            return UiAction::Continue;
+        };
+        self.hint("Character staged. F9 saves. Esc discards.");
+        self.dispatch(Command::WriteHexWord { odd, value })
     }
 
     pub(super) fn hex_layout(&self, width: u16) -> HexLayout {
@@ -626,8 +697,8 @@ impl<S: ByteSource> Ui<S> {
         let mut layout = HexLayout { ..*layout };
         let context = match self.text.encoding.hex_table() {
             HexTable::Utf8 => 3,
-            HexTable::Unicode { odd, .. } => {
-                layout.words = layout.bytes_per_row >= 2 && self.top % 2 == u64::from(odd);
+            HexTable::Unicode { .. } => {
+                layout.words = self.hex_word_rows(layout.bytes_per_row);
                 0
             }
             _ => 0,
@@ -674,11 +745,15 @@ impl<S: ByteSource> Ui<S> {
         let first = prefix.min(bytes.len());
         let count = (bytes.len() - first).min(wanted);
         let at_eof = self.editor.cursor().get() == length;
+        // The character after an unpaired byte occupies the next cell.
+        // Its visual position does not move the physical EOF or create a hit.
+        let gap = usize::from(self.hex_eof_after_partial_word() && length < u64::MAX);
         if self.editing_caret_visible() {
             let relative = self.editor.cursor().get().saturating_sub(self.top);
             if relative < count as u64 || (at_eof && relative == count as u64) {
-                let index = relative as usize % layout.bytes_per_row;
-                let row = relative as usize / layout.bytes_per_row;
+                let position = relative as usize + gap;
+                let index = position % layout.bytes_per_row;
+                let row = position / layout.bytes_per_row;
                 let column = match self.entry_column {
                     EntryColumn::Ascii => layout.character_column(index),
                     EntryColumn::Hex => {
@@ -711,8 +786,11 @@ impl<S: ByteSource> Ui<S> {
                 .map(|glyphs| &glyphs[first + index..first + index + bytes.len()]);
             rows.push(self.hex_line(offset, bytes, &layout, glyphs));
         }
-        if at_eof && count.is_multiple_of(layout.bytes_per_row) && rows.len() < self.visible_rows {
-            rows.push(self.hex_line(self.top + count as u64, &[], &layout, None));
+        if at_eof
+            && (count + gap).is_multiple_of(layout.bytes_per_row)
+            && rows.len() < self.visible_rows
+        {
+            rows.push(self.hex_line(self.top + (count + gap) as u64, &[], &layout, None));
         }
         frame.render_widget(Paragraph::new(rows).style(BYTE_BODY), body);
         // The Hex bar scales the last offset of one extra display row.

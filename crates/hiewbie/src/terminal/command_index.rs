@@ -335,6 +335,16 @@ impl<S: ByteSource> Ui<S> {
             "edit.write-character" if current_view != ViewMode::Text => {
                 Some("Available in Text edit")
             }
+            "edit.append-hex-byte" | "edit.write-hex-word" | "edit.restore-hex-word"
+                if current_view != ViewMode::Hex || self.editor.is_inserting() =>
+            {
+                Some("Available in Hex overwrite")
+            }
+            "edit.append-hex-byte"
+                if editing && self.editor.cursor().get() != self.editor.document().len() =>
+            {
+                Some("Select EOF in Hex overwrite")
+            }
             "edit.toggle-insert" if current_view == ViewMode::Text && !editing => {
                 Some("Begin Text editing before enabling insertion")
             }
@@ -345,6 +355,9 @@ impl<S: ByteSource> Ui<S> {
                 Some("The document is read-only")
             }
             "edit.write-byte"
+            | "edit.append-hex-byte"
+            | "edit.write-hex-word"
+            | "edit.restore-hex-word"
             | "edit.write-character"
             | "edit.restore-byte"
             | "edit.restore-previous-byte"

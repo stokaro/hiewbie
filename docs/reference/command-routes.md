@@ -62,6 +62,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `bookmark.recall` | — | editor |
 | `bookmark.select` | — | editor |
 | `bookmark.store` | — | editor |
+| `edit.append-hex-byte` | — | editor |
 | `edit.begin` | F3 | editor |
 | `edit.delete-bytes` | — | editor |
 | `edit.discard` | — | editor |
@@ -70,6 +71,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `edit.redo` | — | editor |
 | `edit.replay-assembly` | — | editor |
 | `edit.restore-byte` | F3 | editor |
+| `edit.restore-hex-word` | — | editor |
 | `edit.restore-previous-byte` | — | editor |
 | `edit.restore-previous-byte-with-high-digit` | — | editor |
 | `edit.toggle-insert` | — | editor |
@@ -78,6 +80,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `edit.write-byte` | — | editor |
 | `edit.write-character` | — | character |
 | `edit.write-header-field` | — | editor |
+| `edit.write-hex-word` | — | editor |
 | `edit.write-integer` | — | editor |
 | `edit.xor-pattern` | — | editor |
 | `extensions.run` | — | editor |

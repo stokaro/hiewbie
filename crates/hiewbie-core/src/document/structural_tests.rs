@@ -245,6 +245,95 @@ fn invalid_structural_ranges_preserve_redo_and_document_generation() {
 }
 
 #[test]
+fn hex_append_restoration_never_truncates_other_insertions_or_a_split_cell() {
+    let mut doc = Document::new(MemorySource::new(b"AB".to_vec()));
+    doc.insert(at(2), b"X\0").unwrap();
+    assert!(!doc.retract_hex_cell(2, 2).unwrap());
+    doc.append_hex_cell(b"Y\0").unwrap();
+    let before = doc.generation();
+    assert!(!doc.retract_hex_cell(5, 1).unwrap());
+    assert!(!doc.retract_hex_cell(2, 2).unwrap());
+    assert_eq!(doc.generation(), before);
+    doc.insert_fill(at(0), 1, b'~').unwrap();
+    assert!(!doc.retract_hex_cell(5, 2).unwrap());
+    assert_eq!(contents(&mut doc), b"~ABX\0Y\0");
+    doc.undo().unwrap();
+    doc.delete(at(5), 1).unwrap();
+    assert!(!doc.retract_hex_cell(4, 1).unwrap());
+    assert_eq!(contents(&mut doc), b"ABX\0Y");
+    doc.undo().unwrap();
+    assert!(doc.retract_hex_cell(4, 2).unwrap());
+    assert!(!doc.retract_hex_cell(2, 2).unwrap());
+    assert_eq!(contents(&mut doc), b"ABX\0");
+    doc.undo().unwrap();
+    assert_eq!(contents(&mut doc), b"ABX\0Y\0");
+    doc.redo().unwrap();
+    assert_eq!(contents(&mut doc), b"ABX\0");
+}
+
+#[test]
+fn hex_word_entry_rejects_an_unrepresentable_half_word_or_invalid_context() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(b"A".to_vec())), false);
+    let word = Command::WriteHexWord {
+        odd: false,
+        value: 0x0102,
+    };
+    assert!(matches!(editor.dispatch(word), Err(Error::NotEditing)));
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let before = editor.document().generation();
+    for rejected in [
+        word,
+        Command::AppendHexByte(33),
+        Command::WriteHexWord {
+            odd: true,
+            value: 0x0058,
+        },
+        Command::RestoreHexWord {
+            odd: true,
+            previous: false,
+        },
+    ] {
+        assert!(editor.dispatch(rejected).is_err());
+        assert_eq!(editor.cursor(), at(0));
+        assert_eq!(editor.document().generation(), before);
+        assert_eq!(contents(editor.document_mut()), b"A");
+    }
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    editor
+        .dispatch(Command::SetMode(crate::ViewMode::Text))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    assert!(
+        editor
+            .dispatch(Command::WriteHexWord {
+                odd: false,
+                value: 33
+            })
+            .is_err()
+    );
+    assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn hex_word_append_overflow_preserves_a_sparse_source_and_cursor() {
+    for len in [u64::MAX - 1, u64::MAX] {
+        let mut editor = Editor::new(Document::new(SparseSource { len, reads: 0 }), false);
+        editor.dispatch(Command::GotoHexEof).unwrap();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        assert!(matches!(
+            editor.dispatch(Command::WriteHexWord {
+                odd: false,
+                value: 88
+            }),
+            Err(Error::OutOfBounds { .. })
+        ));
+        assert_eq!(editor.cursor(), at(len));
+        assert_eq!(editor.document().len(), len);
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn failed_shifted_source_restore_preserves_pending_bytes_cursor_and_redo() {
     struct InterruptedSource {
         bytes: MemorySource,
@@ -283,6 +372,17 @@ fn failed_shifted_source_restore_preserves_pending_bytes_cursor_and_redo() {
     editor.dispatch(Command::Goto(at(2))).unwrap();
     let version = editor.document().generation();
     unavailable.set(true);
+    // The aligned word at one has a readable first byte. Failure at the
+    // second must preserve the whole word, the undo chain and the cursor.
+    let result = editor.dispatch(Command::RestoreHexWord {
+        odd: true,
+        previous: false,
+    });
+    assert!(
+        matches!(result, Err(Error::Io(error)) if error.kind() == io::ErrorKind::UnexpectedEof)
+    );
+    assert_eq!(editor.cursor(), at(2));
+    assert_eq!(editor.document().generation(), version);
     let result = editor.dispatch(Command::RestoreByte);
     assert!(
         matches!(result, Err(Error::Io(error)) if error.kind() == io::ErrorKind::UnexpectedEof)

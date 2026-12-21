@@ -68,6 +68,109 @@ fn raw_pe32_plus_and_large_rows_fit_through_every_step() {
 }
 
 #[test]
+fn end_selects_the_append_position_only_while_editing_a_partial_byte_row() {
+    for (width, wide, stride) in [(80, true, 16), (160, false, 16), (142, true, 32)] {
+        for len in [1_usize, 5, 15, 16, 17, 31, 32, 33, 63, 64, 65] {
+            let source = vec![b'A'; len];
+            let start = (len - 1) / stride * stride;
+            for editing in [false, true] {
+                let mut app = ui(&source);
+                app.wide_rows = wide;
+                app.dispatch(Command::Goto(FileOffset::new(start as u64)));
+                let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+                term.draw(|frame| app.render(frame)).unwrap();
+                if editing {
+                    key(&mut app, KeyCode::F(3));
+                }
+                key(&mut app, KeyCode::End);
+                if !editing {
+                    key(&mut app, KeyCode::F(3));
+                }
+                let append = editing && !len.is_multiple_of(stride);
+                let offset = if append { len } else { len - 1 };
+                assert_eq!(
+                    app.editor.cursor().get(),
+                    offset as u64,
+                    "{width} {len} {editing}"
+                );
+                let column = 13 + 3 * (offset % stride) as u16;
+                let row = 1 + (offset / stride) as u16;
+                term.draw(|frame| app.render(frame)).unwrap();
+                term.backend_mut().assert_cursor_position((column, row));
+                assert_eq!(
+                    term.backend().buffer()[(column, row)].symbol(),
+                    if append { " " } else { "4" }
+                );
+                assert_unchanged_editing(&mut app, &source);
+                key(&mut app, KeyCode::Char('5'));
+                term.draw(|frame| app.render(frame)).unwrap();
+                term.backend_mut().assert_cursor_position((column + 1, row));
+                key(&mut app, KeyCode::Char('8'));
+                let mut expected = source[..offset].to_vec();
+                expected.push(b'X');
+                assert_eq!(bytes(&mut app), expected);
+                assert_eq!(app.editor.cursor().get(), expected.len() as u64);
+                key(&mut app, KeyCode::Esc);
+                assert_unchanged(&mut app, &source);
+            }
+        }
+    }
+}
+
+#[test]
+fn end_on_a_shifted_final_row_reaches_eof_after_resize_without_wrapping() {
+    for (first, next, wide) in [
+        (160, 160, true),
+        (160, 80, true),
+        (80, 160, true),
+        (160, 160, false),
+    ] {
+        let last = u64::MAX - 1;
+        let largest_read = Rc::new(Cell::new(0));
+        let source = LargeSource {
+            len: u64::MAX,
+            largest_read: Rc::clone(&largest_read),
+        };
+        let mut app = Ui::new(Editor::new(Document::new(source), false), "last row".into());
+        app.wide_rows = wide;
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        app.dispatch(Command::Goto(FileOffset::new(last - 1)));
+        screen(&mut app, first, 25);
+        control(&mut app, KeyCode::Right);
+        screen(&mut app, first, 25);
+        assert_eq!(app.top % 16, 1);
+        key(&mut app, KeyCode::F(3));
+        screen(&mut app, next, 25);
+        assert!(app.editor.is_editing());
+        key(&mut app, KeyCode::End);
+        assert_eq!(app.editor.cursor().get(), u64::MAX);
+        screen(&mut app, next, 25);
+        key(&mut app, KeyCode::Left);
+        key(&mut app, KeyCode::Left);
+        assert_eq!(app.editor.cursor().get(), last);
+        type_text(&mut app, "58");
+        let mut tail = [0; 2];
+        let mut read_tail = |app: &mut Ui<LargeSource>| {
+            assert_eq!(
+                app.editor
+                    .document_mut()
+                    .read_at(FileOffset::new(last - 1), &mut tail)
+                    .unwrap(),
+                2
+            );
+            tail
+        };
+        assert_eq!(read_tail(&mut app), *b"AX");
+        assert_eq!(app.editor.document().len(), u64::MAX);
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(app.editor.cursor().get(), last - 1);
+        assert_eq!(read_tail(&mut app), *b"AA");
+        assert!(!app.editor.document().is_dirty());
+        assert!(largest_read.get() <= hiewbie_core::MAX_READ_BYTES);
+    }
+}
+
+#[test]
 fn wide_rows_do_not_clip_text_code_or_the_function_bar() {
     for long in [false, true] {
         let bytes = if long { pe_fixture() } else { vec![b'A'; 2048] };
