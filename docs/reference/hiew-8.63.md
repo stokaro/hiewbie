@@ -726,6 +726,12 @@ startup. The physical modifier cases are tracked under
 [unresolved reference questions](#unresolved-reference-questions).
 [Paired Windows observations](../evidence/hiew-8.63-windows-hex.json)
 
+On December 21, 2026, HIEW 8.63 in a Windows console at 80×25 and
+100×35 returned from the edit underline directly to two highlighted
+digits. The console reported the caret hidden on the first observed
+view after Esc or F9, including when a low digit was still pending.
+See the [key sequence and sampling limits](../evidence/terminal-acceptance.md#return-from-hex-edit).
+
 A separate Windows x64 check used the same generated pattern at 80×25
 and 160×35. HIEW 8.63 kept the second row at `10h` and the character
 column at 62 in both. Down then F3 put the editing caret at column 13

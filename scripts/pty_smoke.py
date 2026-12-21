@@ -7301,8 +7301,63 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def hex_exit_caret(binary: Path, directory: Path) -> None:
+    """Check the VT stream, including the interval before the next complete screen."""
+    original = b"\x6f\x01AB" + b"!" * 124
+    for name, width, height, options in (
+        ("narrow", 80, 25, ()),
+        ("tall", 100, 35, ()),
+        ("wide", 160, 25, ()),
+        ("classic", 160, 25, ("--hiew-layout",)),
+    ):
+        path = directory / f"{name}.bin"
+        path.write_bytes(original)
+        stamp = path.stat().st_mtime_ns
+        args = ("--mode", "hex", "--offset", "0", *options)
+        with PtySession(binary, path, f"Hex exit caret ({name})", editor_options=args,
+                        cursor_status=(2, True)) as session:
+            if width != WIDTH:
+                session.resize(width, height)
+
+            def leave(key: bytes, selected: bytes, expected: bytes) -> None:
+                start = len(session.output)
+                reset = b"\x1b[2 q"  # The inherited steady block would cover one digit.
+                hide = b"\x1b[?25l"
+                byte = b"\x1b[38;5;4;48;5;7m" + selected
+                session.send(key, f"Return to the whole byte {selected!r}",
+                             commit_path=path if key == F9 else None, expect_output=b"Quit")
+                session.wait_for_markers(start, (reset, hide, byte),
+                                         lambda code: f"Hex exit omitted {code!r}")
+                output = session.output[start:]
+                if (output.index(reset) < max(output.index(hide), output.index(byte))
+                        or b"\x1b[?25h" in output):
+                    session.fail("the terminal exposed a block on one digit before Hex view")
+                session.expect_file(expected, mtime_ns=stamp if key == ESC else None)
+
+            def edit(digits: bytes, x: int) -> None:
+                start = len(session.output)
+                session.send(F3 + digits, f"Edit up to column {x}", expect_output=b"EDITMODE")
+                session.wait_for_markers(
+                    start, (b"\x1b[4 q", b"\x1b[?25h", f"\x1b[2;{x + 1}H".encode()),
+                    lambda code: f"Hex edit omitted {code!r}",
+                )
+
+            edit(b"", 13)
+            leave(ESC, b"6F", original)
+            edit(b"5", 14)
+            leave(ESC, b"6F", original)
+            edit(b"52", 16)
+            leave(F9, b"01", b"R" + original[1:])
+            edit(b"4", 17)
+            leave(F9, b"41", b"RA" + original[2:])
+            session.send(F10, "Exit after repeated editing", expect_exit=True)
+            session.finish(check_shell=True)
+            session.expect_file(b"RA" + original[2:])
+
+
 def inherited_cursor(binary: Path, directory: Path) -> None:
     path, mtime = fixture(directory)
+    hex_exit_caret(binary, directory)
     with PtySession(binary, path, "restore a hidden bar cursor", cursor_status=(6, False)) as session:
         session.send(F7, "Open Search with the active underline", expect_output=b"\x1b[4 q")
         session.send(ESC, "Close Search and restore the inherited bar", expect_output=b"\x1b[6 q")

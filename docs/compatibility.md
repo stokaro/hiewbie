@@ -101,6 +101,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   saved profile. Keep the current byte and any pending digit on resize
   or a session layout change ([WIDE-01](ux-deviations.md#wide-01),
   [WIDE-02](ux-deviations.md#wide-02)).
+  On return from native Hex edit, highlight both digits of the selected
+  byte together. Never expose the terminal's block cursor over either
+  digit while waiting for the view to be drawn.
   Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.

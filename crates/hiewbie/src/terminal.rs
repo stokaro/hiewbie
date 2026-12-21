@@ -483,9 +483,9 @@ fn run_session(
             continue 'draw;
         }
         if matches!(ui.save_display, Some(SaveDisplay::SyncingCheckpoint)) {
-            guard.set_input_caret(false)?;
             if save_feedback.is_none() {
                 terminal.draw(|frame| render::render_syncing_checkpoint(frame, None, false))?;
+                guard.set_input_caret(false)?;
             }
             let document = ui.editor.document();
             let resumed = Cell::new(false);
@@ -511,7 +511,6 @@ fn run_session(
         }
         if let Some(SaveDisplay::Finishing(write)) = ui.save_display {
             ui.clear_held_modifiers();
-            guard.set_input_caret(false)?;
             if save_feedback.is_none() {
                 terminal.draw(|frame| {
                     render::render_finishing_write(
@@ -521,6 +520,7 @@ fn run_session(
                         hiewbie::file::PublicationPhase::Preparing,
                     )
                 })?;
+                guard.set_input_caret(false)?;
             }
             let redraw_after_resume = Cell::new(false);
             let result = save::commit_with_events(
@@ -605,9 +605,9 @@ fn run_session(
             use staging::Progress;
 
             let initial = job.progress();
-            guard.set_input_caret(false)?;
             if save_feedback.is_none() {
                 terminal.draw(|frame| render::render_staging(frame, None, initial, false))?;
+                guard.set_input_caret(false)?;
             }
             let resumed = Cell::new(false);
             let result = staging::with_events(
@@ -705,7 +705,12 @@ fn run_session(
             continue 'draw;
         }
         let input_caret = ui.has_input_caret();
-        guard.set_input_caret(input_caret)?;
+        // Set the underline before showing the cursor. Keep it on the old
+        // frame until the replacement frame has hidden the cursor, even when
+        // a save or a metadata refresh runs between the two frames.
+        if input_caret {
+            guard.set_input_caret(true)?;
+        }
         if !input_caret && (ui.screen_export.is_some() || ui.license_hides_caret()) {
             // The capture and the Ctrl+Alt panel can overlay a dialog that
             // also draws its own cursor.
@@ -718,6 +723,9 @@ fn run_session(
             guard.require_fresh_key();
         }
         let completed = terminal.draw(|frame| ui.render(frame))?;
+        if !input_caret {
+            guard.set_input_caret(false)?;
+        }
         if ui.passes_screens() {
             // HIEW writes each screen through its WriteConsoleOutputW import,
             // which a module such as CURSOR replaces; the editor's screens
@@ -1557,9 +1565,9 @@ fn prepare_file<T: Send>(
     feedback: Option<&SaveFeedback>,
     work: impl FnOnce() -> Result<T, SaveError> + Send,
 ) -> io::Result<Result<T, SaveError>> {
-    guard.set_input_caret(false)?;
     if feedback.is_none() {
         terminal.draw(|frame| render::render_file_preparation(frame, None, preparation, false))?;
+        guard.set_input_caret(false)?;
     }
     let resumed = Cell::new(false);
     let result = save::prepare_with_events(
@@ -1598,12 +1606,19 @@ fn prepare_native_analysis(
     } else {
         FilePreparation::Analysis
     };
-    guard.set_input_caret(false)?;
     if show_progress {
         terminal.draw(|frame| render::render_file_preparation(frame, None, display, false))?;
+        guard.set_input_caret(false)?;
     }
     let resumed = Cell::new(false);
-    let result = save::prepare_cancellable_with_events(
+    let completion =
+        if preparation == AnalysisPreparation::Refresh && ui.editor.mode() == ViewMode::Hex {
+            save::Completion::Drain
+        } else {
+            save::Completion::AwaitCancel
+        };
+    let (result, _) = save::prepare_cancellable_with_cancel_event(
+        completion,
         |canceled| match preparation {
             AnalysisPreparation::PeSummary => ui.editor.prepare_pe_summary(canceled),
             _ => ui.editor.prepare_analysis(include_symbols, canceled),

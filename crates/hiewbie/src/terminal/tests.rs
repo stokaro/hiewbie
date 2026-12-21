@@ -1547,6 +1547,7 @@ fn analysis_preparation_defers_keys_and_suppresses_a_canceled_result() {
     let mut deferred = save::DeferredInputs::default();
     let mut canceled_frames = Vec::new();
     let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
+        save::Completion::AwaitCancel,
         move |canceled| -> Result<u8, hiewbie_core::Error> {
             blocked.recv_timeout(Duration::from_secs(5)).unwrap();
             assert!(canceled.load(std::sync::atomic::Ordering::Acquire));
@@ -1592,6 +1593,7 @@ fn analysis_final_drain_catches_delayed_escape_after_buffered_input() {
     ]);
     let mut deferred = save::DeferredInputs::default();
     let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
+        save::Completion::AwaitCancel,
         move |_| -> Result<u8, hiewbie_core::Error> {
             ready_tx.send(()).unwrap();
             Ok(7)

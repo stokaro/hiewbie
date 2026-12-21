@@ -379,6 +379,37 @@ must read 59h and 79h on its next loan. The session also checks the
 original file bytes and both console modes. The numeric first result is
 in `windows-terminal.hem-key.txt` alongside the terminal report.
 
+## Return from Hex edit
+
+On December 21, 2026, the reference probe sent console key records to
+HIEW 8.63 on Windows x64 under Hyper-V at 80×25 and 100×35. The generated
+128-byte input starts with `6F 01 41 42` and ends with 124 copies of `21`.
+Start in Hex at offset zero. Run these steps in order. Columns are
+zero-based on the first data row.
+
+| Keys | Last edit column | First two bytes in view | Highlight |
+| --- | ---: | --- | --- |
+| F3, Esc | 13 | `6F 01` | `6F` |
+| F3, 5, Esc | 14 | `6F 01` | `6F` |
+| F3, 5, 2, F9 | 16 | `52 01` | `01` |
+| F3, 4, F9 | 17 | `52 41` | `41` |
+
+Each return had 20 console samples over 300 ms. The edit cursor occupied
+12% of the cell height. The first observed change hid it and applied
+attribute `71h` to both selected digits together. No sample showed a block
+over one digit. Sampling can miss shorter states and cannot measure how a
+desktop terminal draws the cursor.
+
+On native macOS arm64, [the PTY replay](../../scripts/pty_smoke.py)
+(`hex_exit_caret` in `inherited_cursor`) checks the same sequence and
+both layouts at 160×25. It supplies a terminal with a steady block cursor.
+On [8942eacd](https://github.com/stokaro/hiewbie/commit/8942eacd966ebc5b7ea66809330ece9906f355ce)
+the block returned before the byte and the cursor hide command. The replay
+checks the order in the output stream even if a single read contains the
+entire transition. It also checks the caret on reentry, both discarded
+edits against the original bytes and timestamp, both saves against all
+128 bytes and the final file after exit. See #30 and #667.
+
 ## Caret in Windows Terminal and conhost
 
 On December 18, 2026 the x86_64 package that CI built from

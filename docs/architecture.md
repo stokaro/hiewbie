@@ -1137,6 +1137,12 @@ also releases modes before job-control suspension and reenters them on resume.
 On supported Unix terminals, the guard honors the modes reported by the
 startup probe. It leaves an inherited alternate buffer active and restores
 mouse reporting or coordinate settings that it temporarily replaces.
+The native input underline belongs to the displayed frame. Select it before
+showing the cursor. On return to Hex view, flush the selected byte and hide
+the cursor before restoring its inherited shape. A worker that leaves the
+edit frame on screen also leaves its caret in place. The automatic Hex
+metadata refresh drains queued events without waiting for a later key after
+the worker finishes. Explicit analysis still accepts delayed cancellation.
 While a file or scan worker is pending, its event loop polls through the same
 guard and redraws the terminal after resume. Termination signals let the session
 unwind before exiting. Never require

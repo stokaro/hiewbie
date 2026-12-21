@@ -689,20 +689,35 @@ pub(super) fn prepare_cancellable_with_events<T: Send, E: From<io::Error> + Send
     redraw: impl FnMut(bool) -> io::Result<()>,
     deferred: &mut DeferredInputs,
 ) -> io::Result<Option<Result<T, E>>> {
-    Ok(prepare_cancellable_with_cancel_event(prepare, next_event, redraw, deferred)?.0)
+    let (result, _) = prepare_cancellable_with_cancel_event(
+        Completion::AwaitCancel,
+        prepare,
+        next_event,
+        redraw,
+        deferred,
+    )?;
+    Ok(result)
 }
 
 type CancellablePreparation<T, E> = (Option<Result<T, E>>, Option<KeyEvent>);
 
+#[derive(Clone, Copy)]
+pub(super) enum Completion {
+    /// Honor delayed cancellation of an explicit operation.
+    AwaitCancel,
+    /// Drain pending input without waiting for the next command to arrive.
+    Drain,
+}
+
 /// Like [`prepare_cancellable_with_events`], while retaining the key that
 /// requested cancellation so the caller can honor its surrounding UI action.
 pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> + Send>(
+    completion: Completion,
     prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
     mut redraw: impl FnMut(bool) -> io::Result<()>,
     deferred: &mut DeferredInputs,
 ) -> io::Result<CancellablePreparation<T, E>> {
-    const FINISHING_CANCEL_GRACE: Duration = Duration::from_millis(40);
     let canceled = AtomicBool::new(false);
     let mut canceled_by = None;
     let result = file_write_with_events_inner(
@@ -727,7 +742,7 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
             }
             Ok(())
         },
-        FINISHING_CANCEL_GRACE,
+        completion,
     )?;
     Ok((
         (!canceled.load(Ordering::Acquire)).then_some(result),
@@ -833,16 +848,17 @@ pub(super) fn file_write_with_events<T: Send, E: From<io::Error> + Send, V>(
     next_event: impl FnMut(Duration) -> io::Result<Option<V>>,
     update: impl FnMut(Option<V>, bool) -> io::Result<()>,
 ) -> io::Result<Result<T, E>> {
-    file_write_with_events_inner(write, next_event, update, Duration::ZERO)
+    file_write_with_events_inner(write, next_event, update, Completion::Drain)
 }
 
 fn file_write_with_events_inner<T: Send, E: From<io::Error> + Send, V>(
     write: impl FnOnce() -> Result<T, E> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<V>>,
     mut update: impl FnMut(Option<V>, bool) -> io::Result<()>,
-    finishing_grace: Duration,
+    completion: Completion,
 ) -> io::Result<Result<T, E>> {
     const CHECK_INTERVAL: Duration = Duration::from_millis(16);
+    const FINISHING_CANCEL_GRACE: Duration = Duration::from_millis(40);
 
     thread::scope(|scope| {
         let worker = match thread::Builder::new()
@@ -852,8 +868,15 @@ fn file_write_with_events_inner<T: Send, E: From<io::Error> + Send, V>(
             Ok(worker) => worker,
             Err(error) => return Ok(Err(error.into())),
         };
+        // A small save can cross several worker boundaries. Give quick
+        // completions a short first poll, then back off for long writes.
+        let (mut interval, finishing_grace) = match completion {
+            Completion::Drain => (Duration::from_millis(1), Duration::ZERO),
+            Completion::AwaitCancel => (CHECK_INTERVAL, FINISHING_CANCEL_GRACE),
+        };
         while !worker.is_finished() {
-            let event = next_event(CHECK_INTERVAL)?;
+            let event = next_event(interval)?;
+            interval = (interval * 2).min(CHECK_INTERVAL);
             update(event, !worker.is_finished())?;
         }
         // Collect pending events before handing control back. A continuous
@@ -895,6 +918,38 @@ mod tests {
 
     fn entries(deferred: &mut DeferredInputs) -> Vec<DeferredInput> {
         std::iter::from_fn(|| deferred.pop_front()).collect()
+    }
+
+    #[test]
+    fn implicit_refresh_drains_queued_keys_without_waiting_for_more() {
+        let mut deferred = DeferredInputs::default();
+        let mut polls = Vec::new();
+        let mut queued = [key('x'), key('y')].into_iter();
+        let (result, canceled_by) = prepare_cancellable_with_cancel_event(
+            Completion::Drain,
+            |_| Ok::<_, io::Error>(7),
+            |timeout| {
+                polls.push(timeout);
+                if timeout.is_zero() {
+                    return Ok(queued
+                        .next()
+                        .map(|key| InputEvent::Terminal(Event::Key(key))));
+                }
+                thread::sleep(timeout);
+                Ok(None)
+            },
+            |_| panic!("a quiet refresh requested a progress frame"),
+            &mut deferred,
+        )
+        .unwrap();
+        assert_eq!(result.unwrap().unwrap(), 7);
+        assert_eq!(canceled_by, None);
+        assert_eq!(
+            entries(&mut deferred),
+            [DeferredInput::Key(key('x')), DeferredInput::Key(key('y'))]
+        );
+        assert!(polls.ends_with(&[Duration::ZERO; 3]));
+        assert!(polls[0] <= Duration::from_millis(1));
     }
 
     #[test]
