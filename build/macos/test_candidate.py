@@ -295,6 +295,29 @@ class CandidateTests(unittest.TestCase):
         self.assertTrue(evidence["runtime"]["minimum_runtime_tested"])
         self.assertIn("terminal-cleanup", evidence["runtime"]["checks"])
 
+    def test_universal_readme_points_to_the_versioned_release_for_verification(self):
+        # The same immutable archive is tested first and can be published later.
+        archive = self.root / "hiewbie-1.2.3-universal-apple-darwin.tar.gz"
+        (self.root / "payload").mkdir()
+        (self.root / "source.json").write_text(json.dumps({
+            "version": "1.2.3", "artifact": archive.name, "commit": REVISION,
+        }))
+        for name in ("hiewbie", "hiewbie-hem-portable-host"):
+            (self.root / name).write_bytes(name.encode())
+        with (mock.patch.object(candidate, "commit", return_value=REVISION),
+              mock.patch.object(candidate, "signed_identity", return_value={}),
+              mock.patch.object(candidate, "check_signed_slices")):
+            candidate.universal_package(self.root)
+        files = candidate.archive_files(archive)
+        readme = files["README.txt"][0]
+        self.assertIn(b"Requires macOS 15 or later.", readme)
+        self.assertIn(b"https://github.com/stokaro/hiewbie/releases/tag/v1.2.3", readme)
+        self.assertIn(b"SHA256SUMS", readme)
+        self.assertNotIn(b"remains unqualified", readme)
+        metadata = json.loads(files["package.json"][0])
+        self.assertFalse(metadata["minimum_runtime_verified"])
+        self.assertEqual(metadata["files"]["README.txt"]["sha256"], hashlib.sha256(readme).hexdigest())
+
     def test_universal_job_allows_the_full_pty_timeout_and_evidence_upload(self):
         workflow = (candidate.ROOT / ".github/workflows/macos-release.yml").read_text(encoding="utf-8")
         job = workflow.split("\n  verify-universal:\n", 1)[1]
