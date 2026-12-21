@@ -4,7 +4,7 @@
   },
   "name": "hiewbie-wasm-plugin-tools",
   "overrides": {
-    "minimatch": "11.0.19",
+    "minimatch": "11.0.20",
     "tar": "8.1.12"
   },
   "private": true
