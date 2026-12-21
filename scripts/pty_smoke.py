@@ -6627,13 +6627,18 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         return screen
 
     def expect_glyphs(session: PtySession, glyphs: str) -> None:
-        if not view(session).lines()[1][62:].startswith(glyphs):
-            session.fail(f"expected Hex glyphs {glyphs!r} in the character column")
+        # Tab can draw the character caret before the following overwrite
+        # has reached the recovery journal and the Hex row.
+        session.wait_until(
+            lambda rows, _: rows[1][62:].startswith(glyphs),
+            f"expected Hex glyphs {glyphs!r} in the character column",
+        )
 
     def expect_word(session: PtySession, row: int, column: int, word: str, digit: int) -> None:
-        frame = view(session)
-        if frame.lines()[row][column:column + 4] != word or frame.cursor() != (row, column + digit):
-            session.fail(f"expected {word} with the caret on digit {digit} at {row},{column}")
+        session.wait_until(
+            lambda rows, caret: rows[row][column:column + 4] == word and caret == (row, column + digit),
+            f"expected {word} with the caret on digit {digit} at {row},{column}",
+        )
 
     def reopen(path: Path, expected: bytes, digits: str) -> None:
         stamp = path.stat().st_mtime_ns
