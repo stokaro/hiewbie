@@ -522,6 +522,13 @@ busy or mismatched journal is left alone. Its diagnostic explains why
 recovery is unavailable. An interrupted F9 with a save record follows
 the existing read-only save recovery path first.
 
+The draft restores bytes and the boundaries of complete characters typed
+at Hex EOF. The display table comes from the current visit. To resume with
+Unicode OEM, press Esc at the offer, choose the table in view and return
+to the file through History. Press Y at the new offer. Backspace in the
+character column after the final appended word removes that word and
+its alignment zero together.
+
 ### Size-changing edits
 
 In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Insertion
@@ -591,10 +598,11 @@ original fingerprint. The command refuses an existing output and an unverifiable
 original. See the [storage ADR](adr/0001-document-storage.md#recovery-copy) for the
 source checks and commit behavior.
 
-Until F9 has synced its recovery checkpoint, while it shows "Recording" or
-"Syncing recovery checkpoint", the edits exist only in the session. Escape
-cancels the save and keeps them, and Alt+S can then write a copy. If the
-process stops in that interval, nothing is recoverable. Leftover
+While F9 shows "Recording" or "Syncing recovery checkpoint", Escape
+cancels the save and keeps the edits. Alt+S can then write a copy. If the
+process stops before publishing the checkpoint, reopen the unchanged file
+to review the last [pending draft](#recovering-unsaved-edits), if available.
+Changes beyond that draft are lost. Leftover
 `.hiewbie-save-*` and `.hiewbie-checkpoint-*` files are not recovery records
 and can be deleted when no save is running.
 

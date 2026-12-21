@@ -463,7 +463,10 @@ structural changes. [Terminal tests](../crates/hiewbie/src/terminal/pending_test
 and the [PTY replay](../scripts/pty_smoke.py) cover explicit recovery,
 discard, opt-out and exact saved bytes. The PTY sends N and Y followed
 by F9 before the question appears and checks the original file and
-the entire draft. Hidden questions also refuse a decision after a
+the entire draft. A separate process kill checks a Unicode OEM append
+after a partial word. On a return through History, Backspace retracts
+that append, Undo and Redo reverse the retraction and F9 changes just
+the last original byte. Hidden questions also refuse a decision after a
 resize. [SPILL-02](ux-deviations.md#spill-02)
 tracks the added offer. The historical H05 observations remain unchanged.
 

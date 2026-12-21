@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use super::{
-    ByteSource, Document, EditSnapshot, Error, FileOffset, Layout, MAGIC, MAX_PENDING_DELTA_BYTES,
-    MAX_READ_BYTES, NONE, Origin, Slot,
+    ByteSource, Document, EditSnapshot, Error, FileOffset, HEX_APPEND, Layout, MAGIC,
+    MAX_PENDING_DELTA_BYTES, MAX_READ_BYTES, NONE, Origin, Slot, is_hex_cell,
 };
 use crate::{
     MAX_BLOCK_PATTERN_BYTES, MAX_EDIT_BYTES,
@@ -131,6 +131,18 @@ impl Input {
                         source: self.source(len, source_len)?,
                         bytes: Arc::from(self.bytes(width)?),
                         phase,
+                    }
+                }
+                HEX_APPEND if len <= 3 => {
+                    let cell = self.bytes(len as usize)?;
+                    if !is_hex_cell(cell) {
+                        return Err(invalid());
+                    }
+                    literal_bytes += cell.len();
+                    Origin::Literal {
+                        bytes: Arc::from(cell),
+                        start: 0,
+                        hex_append: true,
                     }
                 }
                 _ => return Err(invalid()),

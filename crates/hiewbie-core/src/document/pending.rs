@@ -17,6 +17,13 @@ pub(super) use restore::Input;
 
 const MAGIC: &[u8; 8] = b"HBPEND01";
 const NONE: u64 = u64::MAX;
+const HEX_APPEND: u8 = 5;
+
+// A byte, a word, or the alignment zero followed by a word. Other literals
+// remain snapshots and are never retractable with F3 or Backspace.
+fn is_hex_cell(bytes: &[u8]) -> bool {
+    matches!(bytes, [_] | [_, _] | [0, _, _])
+}
 
 /// After this much incremental data the next update writes a fresh image.
 /// Each overwritten byte uses a slot tag and a value.
@@ -106,7 +113,22 @@ fn write_origin(out: &mut impl Write, origin: &Origin, len: u64) -> io::Result<(
             out.write_all(&offset.to_le_bytes())
         }
         Origin::Fill(byte) => out.write_all(&[2, *byte]),
-        Origin::Literal { bytes, start } => {
+        Origin::Literal {
+            bytes,
+            start,
+            hex_append: true,
+        } => {
+            if *start != 0 || bytes.len() as u64 != len || !is_hex_cell(bytes) {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            out.write_all(&[HEX_APPEND])?;
+            out.write_all(bytes)
+        }
+        Origin::Literal {
+            bytes,
+            start,
+            hex_append: false,
+        } => {
             out.write_all(&[3])?;
             out.write_all(&NONE.to_le_bytes())?;
             out.write_all(&bytes[*start..*start + len as usize])

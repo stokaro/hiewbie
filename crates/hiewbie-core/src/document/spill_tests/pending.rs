@@ -149,6 +149,105 @@ fn a_fill_larger_than_four_gibibytes_has_a_small_image() {
 }
 
 #[test]
+fn recovered_hex_cells_keep_their_boundary_and_retraction_order() {
+    let source = b"AB";
+    let (mut original, _) = spilling(source.to_vec());
+    // An ordinary insertion precedes a typed byte, an aligned word, and a word
+    // appended after an unpaired byte. Only the typed cells can be retracted.
+    original.insert(at(2), b"i").unwrap();
+    original.append_hex_cell(b"X").unwrap();
+    original.append_hex_cell(b"Y\0").unwrap();
+    original.append_hex_cell(b"\0Z\0").unwrap();
+    let data = capture(&original);
+    let base = data.len();
+    let (doc, _) = spilling(source.to_vec());
+    let mut editor = Editor::new(doc, false);
+    editor
+        .resume_pending(Arc::new(Image(data)), base as u64, 9)
+        .unwrap();
+    assert_eq!(read_all(editor.document_mut()), b"ABiXY\0\0Z\0");
+    assert!(editor.is_editing());
+    for (odd, remaining) in [(true, &b"ABiXY\0"[..]), (false, b"ABiX")] {
+        editor.dispatch(Command::GotoHexEof).unwrap();
+        editor
+            .dispatch(Command::RestoreHexWord {
+                odd,
+                previous: true,
+            })
+            .unwrap();
+        assert_eq!(editor.cursor(), at(remaining.len()));
+        assert_eq!(read_all(editor.document_mut()), remaining);
+    }
+    editor.dispatch(Command::RestorePreviousByte).unwrap();
+    assert_eq!(editor.cursor(), at(3));
+    assert_eq!(read_all(editor.document_mut()), b"ABi");
+    assert!(matches!(
+        editor.dispatch(Command::RestorePreviousByte),
+        Err(Error::NoSourceOrigin)
+    ));
+    assert_eq!(editor.cursor(), at(3));
+    for before in [&b"ABiX"[..], b"ABiXY\0", b"ABiXY\0\0Z\0", source] {
+        editor.dispatch(Command::Undo).unwrap();
+        assert_eq!(read_all(editor.document_mut()), before);
+    }
+    for after in [&b"ABiXY\0\0Z\0"[..], b"ABiXY\0", b"ABiX", b"ABi"] {
+        editor.dispatch(Command::Redo).unwrap();
+        assert_eq!(read_all(editor.document_mut()), after);
+    }
+    assert_eq!(editor.document().source().as_slice(), source);
+}
+
+#[test]
+fn a_recovered_typed_byte_can_be_restored_in_place_after_a_delta() {
+    let (mut doc, _) = spilling(b"AB".to_vec());
+    doc.append_hex_cell(b"P").unwrap();
+    let mut data = capture(&doc);
+    let base = data.len() as u64;
+    let before = doc.revision().unwrap();
+    doc.overwrite(at(2), b"X").unwrap();
+    data.extend(doc.pending_delta(&before).unwrap());
+    let (next, _) = spilling(b"AB".to_vec());
+    let mut editor = Editor::new(next, false);
+    editor
+        .resume_pending(Arc::new(Image(data)), base, 3)
+        .unwrap();
+    assert_eq!(read_all(editor.document_mut()), b"ABX");
+    editor.dispatch(Command::Goto(at(2))).unwrap();
+    editor.dispatch(Command::RestoreByte).unwrap();
+    assert_eq!(editor.cursor(), at(1));
+    assert_eq!(read_all(editor.document_mut()), b"AB");
+    assert_eq!(editor.document().source().as_slice(), b"AB");
+}
+
+#[test]
+fn malformed_typed_cells_leave_the_document_and_store_untouched() {
+    let (mut original, _) = spilling(Vec::new());
+    original.append_hex_cell(b"\0X\0").unwrap();
+    let image = capture(&original);
+    // The first piece follows the magic, original length and piece count.
+    let length = 8 + 8 + 4;
+    let data = length + 8 + 1;
+    let (mut next, store) = spilling(Vec::new());
+    let revision = next.revision().unwrap();
+    for (width, first) in [(0_u64, 0), (3, 1), (4, 0), (u64::MAX, 0)] {
+        let mut bad = image.clone();
+        bad[length..length + 8].copy_from_slice(&width.to_le_bytes());
+        bad[data] = first;
+        if width == 4 {
+            bad.insert(data + 3, 0);
+        }
+        let size = bad.len() as u64;
+        assert!(
+            next.restore_pending(Arc::new(Image(bad)), size, width)
+                .is_err()
+        );
+        assert!(revision.matches(&next));
+        assert_eq!(store.len(), 0);
+        assert!(!next.is_dirty());
+    }
+}
+
+#[test]
 fn damaged_or_unbounded_records_cannot_change_a_clean_document() {
     let original = vec![0; MEMORY + 12];
     let (mut doc, _) = spilling(original.clone());

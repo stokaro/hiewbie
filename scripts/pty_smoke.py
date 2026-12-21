@@ -9016,10 +9016,13 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
     env = {"XDG_STATE_HOME": str(directory / "state"), "XDG_CONFIG_HOME": str(directory / "config")}
     records = directory / "state" / "hiewbie" / "pending"
 
-    def visit(name: str, *options: str, startup_input: bytes = b"") -> PtySession:
+    def visit(
+        name: str, *options: str, startup_input: bytes = b"", additional_files: tuple[str, ...] = ()
+    ) -> PtySession:
         return PtySession(
             binary, source, name, editor_environment=env,
             editor_options=("--mode", "hex", *options), startup_input=startup_input,
+            additional_files=additional_files,
         )
 
     def kill_before_save() -> None:
@@ -9113,6 +9116,46 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
         session.send(F10, "No second offer", expect_exit=True)
         session.finish()
         session.expect_file(draft)
+
+    # The committed file now ends in an unpaired byte. Replacing it must
+    # keep the original size, even if a later append survives a crash.
+    stamp = source.stat().st_mtime_ns
+    words = ALT_F8 + END + UP + b"\r"
+    with visit("append after a short word") as session:
+        session.send(words + F3 + b"\t" + END + b"XY", "Overwrite D and append one aligned word")
+        session.wait_for_screen("7158 4342 0058 0059", "missing aligned append before kill")
+        session.expect_file(draft, mtime_ns=stamp)
+        session.crash_editor()
+    # EDITMODE only offers byte tables. Choose Unicode in view, then come
+    # back through History to recover the draft with this visit's table.
+    other = directory / "other.bin"
+    other.write_bytes(b"XX")
+    with visit("recover an appended word", additional_files=(other.name,)) as session:
+        session.wait_for_screen("Recover pending edits", "missing append recovery offer")
+        session.send(ESC, "Keep the draft for the next visit")
+        session.send(words, "Select Unicode OEM on the unchanged file")
+        session.wait_for_screen("7158 4342 0044", "the source word changed before recovery")
+        session.send(b"\x1b[24;5~", "Visit the second file", expect_output=b"other.bin")
+        session.send(b"\x1b[23;5~", "Return to the first file through History")
+        session.wait_for_screen("Recover pending edits", "missing return offer")
+        session.send(b"Y", "Recover the overwritten byte and the new word")
+        session.wait_for_screen("7158 4342 0058 0059", "recovered word bytes differ")
+        session.send(b"\t" + END + BACKSPACE, "Retract only the appended word and alignment")
+        frame = session.wait_for_screen("7158 4342 0058", "lost the existing partial word")
+        if frame.cursor() != (1, 57) or frame.lines()[1][28:32] != "    ":
+            session.fail("the recovered append did not retract as a whole cell")
+        session.send(b"\x1a", "Undo one retraction")
+        session.wait_for_screen("7158 4342 0058 0059", "undo did not restore the complete word")
+        session.send(b"\x19", "Redo one retraction")
+        session.expect_file(draft, mtime_ns=stamp)
+        session.send(F9, "Commit only the changed final byte", commit_path=source)
+        session.expect_file(b"XqBCX")
+        session.send(F10, "Exit after the recovered word edit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"XqBCX")
+    if other.read_bytes() != b"XX":
+        raise SmokeFailure("recovering the returned visit changed the other file")
+    empty()
 
 
 def wide_hex_rows(binary: Path, directory: Path) -> None:

@@ -246,8 +246,13 @@ record by index, preserving sharing and the two tier limits. Parsing checks
 piece counts, offsets, source extents, logical length, record order, lengths,
 window bounds and references to prior records. Restoring rebuilds both
 copies in a new private store. It keeps an unnamed snapshot for imported
-and literal data. Errors abandon any appended records before publishing
-the layout or changing history.
+and ordinary literal data. A complete cell typed at Hex EOF carries its
+own tag. It holds a byte, a word, or an alignment zero followed by a word.
+The reader checks the length and that zero before keeping the cell in
+memory. This lets Backspace and F3 retract a final typed cell after a
+restart. An ordinary insertion or a split piece stays ineligible.
+Errors abandon any appended records before publishing the layout or
+changing history.
 
 **Publication.** An exclusive lock protects the current manifest. The
 writer syncs the data first. Then it syncs a new locked manifest and
@@ -397,6 +402,8 @@ follows; the tests are named under [Verification](#verification).
 - The [core journal tests](../../crates/hiewbie-core/src/document/spill_tests/pending.rs)
   cover both tiers, suffixes, shifts, shared windows, exact disk limits,
   invalid data, a short write, Undo, Redo and a fill over 4 GiB.
+  They also restore a byte with a later digit change and retract a
+  sequence of appended cells up to an ordinary insertion.
   The [native tests](../../crates/hiewbie/src/file/recovery/pending/tests.rs)
   kill a live writer before F9, check the lock, recover and save exact
   bytes, and reject damage and changed revisions. A storage-full fault
@@ -409,7 +416,9 @@ follows; the tests are named under [Verification](#verification).
   after overwriting and inserting before F9. Input sent with the initial
   terminal reply can edit a clean file. An early N or Y followed by F9
   leaves the recovery offer open and preserves both the draft and the
-  source. The
+  source. A second crash after typing past a partial Unicode OEM word
+  checks that Backspace removes the whole append. Undo and Redo reverse
+  that action. F9 saves only the overwrite of the final byte. The
   [Windows test](../../scripts/windows_pending_replay.ps1) runs six
   separate consoles. It checks startup keys with and without a draft,
   exact bytes, the timestamp and draft cleanup.
