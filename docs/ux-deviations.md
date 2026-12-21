@@ -486,6 +486,24 @@ A fresh query uses the new map. The
 and `h07_switching_xlt_preserves_the_hit_and_original_case_map_until_a_new_search`
 distinguish a hit from a miss with the same title offset.
 
+## H19 Instruction masks
+
+### H19-01
+
+**Approved by the owner on 2026-12-21.** Start in x86-16 Decode at
+08h in the [return fixture](../tests/fixtures/h19-instruction-masks.json).
+Press F7, F2, F7, type `*ret*`, press Enter and then Shift+F7. Both
+editors show `Backward` before submission. [HIEW 8.63](reference/hiew-8.63.md#decode-mask-input)
+finds 09h and 0Dh, the same hits as in the forward control. Hiewbie
+keeps the displayed direction and finds 07h and 03h. This lets users
+search earlier instructions as required by [#79](https://github.com/stokaro/hiewbie/issues/79).
+The decision covers only backward Decode masks, including repeat.
+The [native regression](../crates/hiewbie/src/terminal/tests.rs)
+`h19_decode_masks_keep_the_displayed_direction_on_enter_and_repeat`
+checks both directions and each match length. The
+[terminal replays](evidence/code-assembly-search-acceptance.md#decode-instruction-masks)
+check the physical offsets and unchanged source.
+
 ## H01 Search and Goto keys
 
 The [paired screen comparison](evidence/hiew-8.63-windows-screen-differences.json)

@@ -101,7 +101,7 @@ pub struct PointerKey {
 /// What a label key leads to. Rows that lead to the same place share a key,
 /// except a pointer slot that an x86 branch reads, which names its own row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum LabelKey {
+pub(crate) enum LabelKey {
     Branch(BranchTarget, Option<u16>),
     Data(VirtualAddress),
     Pointer(VirtualAddress),
@@ -110,7 +110,7 @@ enum LabelKey {
 
 /// Give `key` the number of an earlier row that leads to the same place, or
 /// the next number while keys remain.
-fn label_number(keys: &mut Vec<LabelKey>, key: LabelKey, limit: usize) -> Option<usize> {
+pub(crate) fn label_number(keys: &mut Vec<LabelKey>, key: LabelKey, limit: usize) -> Option<usize> {
     if key != LabelKey::Own
         && let Some(index) = keys.iter().position(|known| *known == key)
     {
@@ -336,6 +336,7 @@ pub(crate) struct Analysis {
     pub(crate) pe_summary: Option<Result<formats::PeSymbolRows, String>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
+    pub mask_labels: crate::search::MaskLabels,
     pub history: VecDeque<Location>,
     pub walk: VecDeque<(FileOffset, FileOffset)>,
     thumb_boundaries: BTreeMap<FileOffset, (VirtualAddress, ThumbItState)>,
@@ -2788,18 +2789,8 @@ impl Analysis {
                     })
                 });
             }
-            let first = buffer[0];
-            if group_padding
-                && context.endian == Endian::Little
-                && mode.is_x86()
-                && matches!(first, 0x90 | 0xcc)
-            {
-                let length = buffer[..count]
-                    .iter()
-                    .take_while(|byte| **byte == first)
-                    .count();
-                instruction.length = length;
-                instruction.bytes[..length].fill(first);
+            if group_padding && context.endian == Endian::Little && mode.is_x86() {
+                instruction.group_x86_padding(&buffer[..count]);
             }
             let raw_x86_slot = self.interpretation.base.is_some()
                 && x86_flat_span_fits(mode, address, instruction.length);

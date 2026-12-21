@@ -1803,7 +1803,8 @@ const XOR_ASSEMBLY: &[Entry] = &[
 ];
 
 const SEARCH_ASSEMBLY: &[Entry] = &[
-    key("Enter", "Append the instruction bytes to the Hex query"),
+    key("Enter", "Append bytes or run a Decode mask such as *ret*"),
+    key("Ctrl+Enter", "Force assembly of a scaled operand"),
     key("Escape", "Return to Search without changing the query"),
     key("PageDown", "Recall a search instruction"),
 ];

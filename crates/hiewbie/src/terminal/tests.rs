@@ -5226,6 +5226,273 @@ fn search_assembler_uses_the_selected_encoding_and_keeps_appending() {
 }
 
 #[test]
+fn h19_decode_asm_mask_searches_immediately_and_repeats_variable_width_hits() {
+    let source: Vec<u8> = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/h19-instruction-masks.json"
+    ))
+    .unwrap();
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "*ret*");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none(), "{}", screen(&mut ui, 80, 25));
+    for (hit, len) in [(1, 1), (3, 3), (7, 1), (9, 3), (13, 1), (15, 1)] {
+        if hit != 1 {
+            ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+        }
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(hit));
+        assert_eq!(ui.editor.last_search_match().unwrap().len, len);
+    }
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn h19_decode_masks_keep_the_displayed_direction_on_enter_and_repeat() {
+    let source: Vec<u8> = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/h19-instruction-masks.json"
+    ))
+    .unwrap();
+    for (direction, expected) in [
+        ("Forward", [(9, 3), (13, 1)]),
+        ("Backward", [(7, 1), (3, 3)]),
+    ] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+        ui.dispatch(Command::Goto(FileOffset::new(8)));
+        key(&mut ui, KeyCode::F(7));
+        if direction == "Backward" {
+            key(&mut ui, KeyCode::F(2));
+        }
+        assert!(screen(&mut ui, 80, 25).contains(direction));
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, "*ret*");
+        key(&mut ui, KeyCode::Enter);
+        for (index, (start, width)) in expected.into_iter().enumerate() {
+            if index != 0 {
+                ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+            }
+            ui.advance_search();
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(start));
+            let hit = ui.editor.last_search_match().unwrap();
+            assert_eq!((hit.offset.get(), hit.len), (start, width));
+        }
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn h19_mask_repeat_at_the_last_row_is_quiet_but_a_scan_can_still_miss() {
+    for (source, query, first, len, alert) in [
+        (&[0x90, 0xc3][..], "*ret*", 1, 1, false),
+        (&[0x90, 0xc2, 3, 0][..], "*ret*", 1, 3, false),
+        (&[0x90, 0xc3, 0x90][..], "*ret*", 1, 1, true),
+        (&[0x90, 0xc3][..], "nop/ret*", 0, 2, true),
+    ] {
+        let mut ui = ui(source);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, query);
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(first));
+        assert_eq!(ui.editor.last_search_match().unwrap().len, len);
+        for _ in 0..2 {
+            ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+            ui.advance_search();
+            assert!(!ui.editor.is_searching());
+            assert_eq!(
+                screen(&mut ui, 80, 25).contains("Target not found"),
+                alert,
+                "{source:?} {query}"
+            );
+            if alert {
+                let boundary = source.len() - 1;
+                let frame = screen(&mut ui, 80, 25);
+                assert!(
+                    frame
+                        .lines()
+                        .next()
+                        .unwrap()
+                        .contains(&format!("{boundary:08X}│"))
+                );
+                key(&mut ui, KeyCode::Esc);
+            }
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.cursor(), FileOffset::new(first));
+        }
+        key(&mut ui, KeyCode::F(7));
+        assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn h19_mask_prefill_scope_cancellation_and_history_stay_in_decode() {
+    let source = [0x90, 0xc3, 0x90, 0xc2, 3, 0, 0x90, 0xc3];
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "90");
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(4));
+    ui.paste("*ret*");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    key(&mut ui, KeyCode::F(7));
+    assert!(
+        matches!(&ui.dialog,Some(Dialog::Search(search)) if search.input().is_empty() && search.assembly.is_none())
+    );
+    key(&mut ui, KeyCode::F(7));
+    assert!(screen(&mut ui, 100, 35).contains("*ret*"));
+    type_text(&mut ui, "n?p");
+    assert!(screen(&mut ui, 100, 35).contains("n?p"));
+    assert!(!screen(&mut ui, 100, 35).contains("*ret*"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(ui.editor.last_search_match().unwrap().len, 3);
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "nop/ret*");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    assert_eq!(ui.editor.cursor(), FileOffset::new(6));
+    assert_eq!(ui.editor.last_search_match().unwrap().len, 2);
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn h19_hex_and_forced_assembly_keep_the_existing_byte_preview() {
+    let source = [0x90, 0x8b, 4, 0x48, 0xc3];
+    for (mode, confirm) in [
+        (
+            ViewMode::Hex,
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+        ),
+        (
+            ViewMode::Code,
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::CONTROL),
+        ),
+        (
+            ViewMode::Code,
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL),
+        ),
+    ] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(mode));
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, "*ret*");
+        ui.key(confirm);
+        assert!(screen(&mut ui, 80, 25).contains("Illegal instruction"));
+        assert!(!ui.editor.is_searching());
+        assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+        key(&mut ui, KeyCode::Esc);
+        ui.key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+        type_text(&mut ui, "mov eax,[eax+ecx*2]");
+        ui.key(confirm);
+        assert!(
+            matches!(&ui.dialog,Some(Dialog::Search(search)) if search.input()=="8B 04 48 " && search.assembly.is_some()),
+            "{}",
+            screen(&mut ui, 80, 25)
+        );
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+        assert_eq!(ui.editor.last_search_match().unwrap().len, 3);
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn h19_aarch64_register_lists_remain_assembly_in_decode() {
+    // ld1 {v0.8b}, [x0], 8 from the checked AArch64 assembly corpus.
+    let bytes = [0, 0x70, 0xdf, 0x0c];
+    let mut ui = ui(&bytes);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "ld1 {v0.8b}, [x0], 8");
+    key(&mut ui, KeyCode::Enter);
+    assert!(
+        matches!(&ui.dialog,Some(Dialog::Search(search)) if search.input()=="00 70 DF 0C " && search.assembly.is_some()),
+        "{}",
+        screen(&mut ui, 80, 25)
+    );
+    assert!(!ui.editor.is_searching());
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn h19_mask_requires_a_marked_block_and_does_not_consume_a_partial_return() {
+    let source = [0x90, 0xc3, 0x90, 0xc2, 3, 0, 0x90, 0xc3];
+    let mut ui = ui(&source);
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    let search = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::F(7));
+        key(ui, KeyCode::F(4));
+        key(ui, KeyCode::F(7));
+        type_text(ui, "*ret*");
+        key(ui, KeyCode::Enter);
+    };
+    search(&mut ui);
+    assert!(screen(&mut ui, 80, 25).contains("Block not marked"));
+    assert!(!ui.editor.is_searching());
+    key(&mut ui, KeyCode::Esc);
+    for position in [2, 4] {
+        ui.dispatch(Command::Goto(FileOffset::new(position)));
+        key(&mut ui, KeyCode::Char('*'));
+    }
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    search(&mut ui);
+    ui.advance_search();
+    assert!(screen(&mut ui, 80, 25).contains("Target not found"));
+    assert!(ui.editor.last_search_match().is_none());
+    assert_eq!(bytes(&mut ui), source);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn h19_mask_by_byte_finds_an_embedded_return_and_by_command_skips_it() {
+    for (step, hit) in [(false, 6), (true, 1)] {
+        let source = [0xb8, 0xc3, 0, 0, 0, 0x90, 0xc3];
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        key(&mut ui, KeyCode::F(7));
+        key(&mut ui, KeyCode::F(7));
+        if step {
+            key(&mut ui, KeyCode::F(6));
+        }
+        type_text(&mut ui, "*ret*");
+        key(&mut ui, KeyCode::Enter);
+        ui.advance_search();
+        assert_eq!(ui.editor.cursor(), FileOffset::new(hit));
+        assert_eq!(bytes(&mut ui), source);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn search_assembler_keeps_relative_instruction_semantics_and_exposes_byte_step() {
     let encode = |address| {
         hiewbie_core::assembly::assemble(

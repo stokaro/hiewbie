@@ -1868,8 +1868,45 @@ character encoding keeps the old query available for repeat without
 reinterpreting the input as a new pattern.
 
 In the paired prompt, F7 Asm opens a nested source field when the current
-decode profile has an assembler. F2 OpSize cycles x86 instruction size and F4 Select enables the
-encoding chooser. Enter appends the selected or default encoding at the
+decode profile has an assembler. F2 OpSize cycles x86 instruction size and
+F4 Select enables the encoding chooser.
+
+In **Decode**, press F7, F7, type `*ret*` and press Enter once. This starts
+an instruction mask search immediately. Shift+F7 resumes at the next
+Decode row after the start of a forward match. Two sequences can overlap.
+At the last row, Shift+F7 leaves the hit selected without an alert.
+Use F2 in Search before entering Asm to [search backward](ux-deviations.md#h19-01).
+Open F7 Asm again to edit the last mask.
+The first typed character replaces the prefill. Escape closes Asm without
+submitting the draft.
+
+- Match the whole instruction with ASCII case ignored. `*` consumes any
+  number of characters, including zero. `?` consumes one. `{abc}` and
+  `{a-c}` accept one listed character. `{!abc}` excludes the listed characters.
+  An initial `!` reverses the match of that item in a mask such as `!ret*`.
+  A bare `!nop` has no wildcard and goes to the assembler.
+- Write `nop/ret*` to require consecutive instructions. Spaces next to the
+  slash count in a mask. When the only wildcards are the two outer
+  asterisks, HIEW looks for one literal substring. For example, `*/ret*`
+  looks for the literal text `/ret`. Use `*/ret*/` or `?*/ret*` to require
+  a row followed by a return. Consecutive x86 NOPs or INT3s share a
+  Decode row in groups of up to 15 identical bytes.
+  A final slash ends the sequence. An empty interior
+  item cannot match. A set without a closing brace or with an invalid range
+  cannot produce a positive match.
+- Use one space between operation and operands. Keep the displayed number
+  width, commas, printable-byte comments and return separator in mind.
+  `mov ax,*` finds both encodings of `mov ax,bx`. `retn 3*` allows the
+  trailing separator. `ret?` alone does not. A branch mask can include
+  its target indicator. Keys already visible in Decode are reused and new
+  destinations receive the next available keys as the scan progresses.
+- A mask replaces the outer draft for this search. Ctrl+Enter forces
+  assembly, including for a scale such as `mov eax,[eax+ecx*2]`. Ctrl+J
+  delivers the same command in terminals that send LF. In Hex, Enter
+  always uses the assembler. Byte replacement keeps its encoded input.
+  AArch64 vector register lists in braces remain assembly source.
+
+For ordinary assembly, Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
 Escape returns to Search and keeps any bytes already appended.
 In hiewbie, a query built entirely with Asm can search a slash-separated
@@ -2166,7 +2203,12 @@ For headless instruction search, run `hiewbie --search-instructions "jmp 80 / re
 --raw --arch x86-32 code.bin`. The command prints each match as `Match FO
 <hex file offset>+<decimal byte length>` or `No match` if the scan completes
 without one. It leaves the file unchanged. It uses the active x86-16/32/64 or
-AArch64 assembly profile and the first encoding of each slash-separated item.
+AArch64 profile. The command line and the browser's Instructions field
+accept assembly source and [instruction masks](evidence/code-assembly-search-acceptance.md#decode-instruction-masks).
+They prefer the first encoding of valid assembly, including scaled addressing.
+For example, `hiewbie --search-instructions '*ret*' --search-limit 6 --raw --arch x86-16 code.bin`
+prints the actual byte width of each return. Quote masks to keep the shell
+from expanding them.
 For a mapped file, `--entry` or `--offset` can set a file-backed starting address.
 
 `--search-by-byte` tries every byte. `--search-backward` reverses direction.

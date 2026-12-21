@@ -593,6 +593,7 @@ impl<S: ByteSource> Editor<S> {
     /// Configure Decode navigation without changing the current position or history.
     pub fn set_jump_table(&mut self, table: JumpTable) {
         self.analysis.jump_table = table;
+        self.analysis.mask_labels = crate::search::MaskLabels::new(table);
     }
 
     #[must_use]
@@ -1935,6 +1936,77 @@ impl<S: ByteSource> Editor<S> {
         .map_err(Error::Assembly)
     }
 
+    /// Search the H19 spelling of decoded instructions without assembling a
+    /// wildcard as machine code. A slash separates adjacent instructions.
+    pub fn instruction_mask_request(
+        &mut self,
+        source: &str,
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+    ) -> Result<SearchRequest, Error> {
+        self.refresh_flat_assembly()?;
+        if !mode.is_x86() && mode != DecodeMode::Aarch64 {
+            return Err(Error::Assembly(AssemblyError::UnsupportedProfile));
+        }
+        if source.len() > MAX_SEARCH_PATTERN_BYTES {
+            return Err(Error::InvalidPattern(
+                "instruction search source is too large",
+            ));
+        }
+        let source = source.trim();
+        // H19 treats *literal* as a single substring even when it contains
+        // a slash. A third wildcard or a final slash enables sequences.
+        let literal = source
+            .strip_prefix('*')
+            .and_then(|tail| tail.strip_suffix('*'))
+            .is_some_and(|inner| !inner.contains(['*', '?', '{']));
+        let parts = if literal {
+            vec![crate::wildcard::CharacterMask::new(source)]
+        } else {
+            // A trailing slash terminates the sequence. Interior empty
+            // items must not silently join their neighbors.
+            source
+                .split_terminator('/')
+                .map(crate::wildcard::CharacterMask::new)
+                .collect()
+        };
+        let mappings = self.instruction_search_mappings();
+        self.search_template_address(mode, true, &mappings)?;
+        let labels = if mode.is_x86()
+            && self.decode_context().mode == Some(mode)
+            && self.analysis.numbered_window.is_some_and(|window| {
+                window.generation == self.document.generation() && window.selected_row.is_some()
+            }) {
+            self.analysis.mask_labels.clone()
+        } else {
+            crate::search::MaskLabels::new(self.jump_table())
+        };
+        SearchRequest::instruction_masks(
+            self.instruction_search_plan(parts, mode, step, mappings)?,
+            labels,
+        )
+    }
+
+    /// Accept an instruction pattern from a source-only frontend. Retain the
+    /// encoding semantics of valid assembly, including scaled addressing.
+    pub fn instruction_pattern_request(
+        &mut self,
+        source: &str,
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+    ) -> Result<SearchRequest, Error> {
+        let compiled = InstructionSearchPart::parse_sequence(source)
+            .and_then(|parts| self.instruction_search_request(&parts, mode, step));
+        match compiled {
+            Err(Error::Assembly(_) | Error::InvalidPattern(_))
+                if InstructionSearchPart::is_mask(source, mode) =>
+            {
+                self.instruction_mask_request(source, mode, step)
+            }
+            result => result,
+        }
+    }
+
     /// Compile a forced-assembly search that keeps instruction semantics.
     ///
     /// Static encodings compare directly. PC-relative encodings are regenerated
@@ -2088,6 +2160,21 @@ impl<S: ByteSource> Editor<S> {
             compiled_parts.push(encoding);
         }
 
+        Ok((
+            self.instruction_search_plan(compiled_parts, mode, step, mappings)?,
+            preview,
+            address,
+        ))
+    }
+
+    fn instruction_search_plan<T>(
+        &self,
+        parts: Vec<T>,
+        mode: DecodeMode,
+        step: InstructionSearchStep,
+        mappings: Vec<InstructionSearchMapping>,
+    ) -> Result<InstructionPatternPlan<T>, Error> {
+        let context = self.decode_context();
         let (raw_base, data) = if let Some(image) = self.executable() {
             let data =
                 if mode == DecodeMode::Aarch64 && self.analysis.uses_arm_instruction_mappings() {
@@ -2106,25 +2193,21 @@ impl<S: ByteSource> Editor<S> {
             )
         };
 
-        Ok((
-            InstructionPatternPlan {
-                parts: compiled_parts,
-                revision: InstructionSearchRevision {
-                    document: self.document.revision()?,
-                    context: self.instruction_search_context(),
-                },
-                mode,
-                endian: context.endian,
-                cpu: context.cpu,
-                arm_revision: context.arm_revision,
-                mappings,
-                data,
-                raw_base,
-                step,
+        Ok(InstructionPatternPlan {
+            parts,
+            revision: InstructionSearchRevision {
+                document: self.document.revision()?,
+                context: self.instruction_search_context(),
             },
-            preview,
-            address,
-        ))
+            mode,
+            endian: context.endian,
+            cpu: context.cpu,
+            arm_revision: context.arm_revision,
+            mappings,
+            data,
+            raw_base,
+            step,
+        })
     }
 
     fn instruction_search_mappings(&self) -> Vec<InstructionSearchMapping> {
@@ -2380,6 +2463,9 @@ impl<S: ByteSource> Editor<S> {
             previous_row = Some(row.offset);
             None
         });
+        self.analysis
+            .mask_labels
+            .capture(self.analysis.jump_table, &rows);
         self.analysis.numbered_window = Some(CodeWindow {
             start,
             limit,

@@ -1653,6 +1653,44 @@ try {
         Assert-Unchanged
     } -HexOptions '--arch x86-32 --raw --read-only'
 
+    # H19. An instruction address also appears in the body, so check the
+    # separator that follows the selected physical offset in the title.
+    $maskBytes = [byte[]](0x90,0xC3,0x90,0xC2,3,0,0x90,0xCB,0x90,0xCA,4,0,0x90,0xCF,0x90,0xC3)
+    Exercise 'asm-mask.bin' $maskBytes {
+        Send-Key Enter 13
+        Expect-Screen 'retn'
+        Send-Key F7; Send-Key F7
+        Expect-Screen 'CodeSize'
+        Send-Key Multiply 42; Send-Key R 114; Send-Key E 101; Send-Key T 116; Send-Key Multiply 42
+        Expect-Screen '*ret*'
+        foreach ($offset in @(1,3,7,9,13,15)) {
+            if ($offset -eq 1) { Send-Key Enter 13 } else { Send-Key F7 0 $shift }
+            Expect-Screen ($offset.ToString('X8') + [char]0x2502) 'Illegal instruction'
+        }
+        Send-Key F7 0 $shift
+        Expect-Screen ('0000000F' + [char]0x2502) 'Target not found'
+        Send-Key F7; Send-Key F7
+        Expect-Screen '*ret*'
+        Send-Key N 110
+        Expect-Screen 'CodeSize' '*ret*'
+        Send-Key Escape 27; Send-Key Escape 27
+        Expect-Screen ('0000000F' + [char]0x2502) 'CodeSize'
+        # H19-01. A backward mask keeps the direction displayed in Search.
+        Send-Key F5; Send-Key D8 56; Send-Key Enter 13
+        Expect-Screen ('00000008' + [char]0x2502)
+        Send-Key F7; Send-Key F2
+        Expect-Screen 'Backward'
+        Send-Key F7
+        Expect-Screen 'CodeSize'
+        Send-Key Multiply 42; Send-Key R 114; Send-Key E 101; Send-Key T 116; Send-Key Multiply 42
+        Expect-Screen '*ret*'
+        Send-Key Enter 13
+        Expect-Screen ('00000007' + [char]0x2502) 'Target not found'
+        Send-Key F7 0 $shift
+        Expect-Screen ('00000003' + [char]0x2502) 'Target not found'
+        Assert-Unchanged
+    } -HexOptions '--arch x86-16 --raw --kbd-flush off'
+
     # All three branches reach 80h with different stored displacements.
     $semanticBytes = [byte[]](0..62 | ForEach-Object { 0x90 })
     ([byte[]](0xe9,0x6a,0,0,0,0xc3)).CopyTo($semanticBytes, 0x11)

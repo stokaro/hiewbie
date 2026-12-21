@@ -1,0 +1,509 @@
+use super::*;
+use crate::formats::{Endian, FileRange, VirtualAddress};
+use crate::instructions::DecodeMode;
+use crate::search::{
+    InstructionPatternPlan, InstructionSearchContext, InstructionSearchData,
+    InstructionSearchMapping, InstructionSearchRevision,
+};
+use crate::wildcard::CharacterMask;
+
+fn returns() -> Vec<u8> {
+    serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/h19-instruction-masks.json"
+    ))
+    .unwrap()
+}
+
+fn run(
+    source: &[u8],
+    mode: DecodeMode,
+    query: &str,
+    step: InstructionSearchStep,
+    direction: SearchDirection,
+    scope: std::ops::Range<u64>,
+) -> Vec<(u64, u64)> {
+    let mut editor = raw_code_editor(source, mode);
+    let mut request = editor
+        .instruction_pattern_request(query, mode, step)
+        .unwrap();
+    request.direction = direction;
+    request.scope = Some(offset(scope.start)..offset(scope.end));
+    let mut stream = SearchStream::new(
+        request,
+        editor.document().len(),
+        editor.document().generation(),
+    );
+    assert_eq!(stream.match_len(), 0, "variable width for {query}");
+    let mut hits = Vec::new();
+    for _ in 0..8192 {
+        // Every multi-byte decode and every slash sequence has to resume.
+        match stream.step(editor.document_mut(), 1).unwrap() {
+            SearchProgress::Pending { .. } => assert_eq!(stream.last_match_range(), None),
+            SearchProgress::Found(start) => {
+                let found = stream.last_match_range().unwrap();
+                assert_eq!(start, found.offset);
+                assert!(scope.start <= start.get() && found.end().unwrap().get() <= scope.end);
+                hits.push((start.get(), found.len));
+            }
+            SearchProgress::DifferentByteMiss { .. } => panic!("unexpected byte search"),
+            SearchProgress::NotFound => {
+                assert_eq!(stream.last_match_range(), None);
+                assert_eq!(editor.cursor(), offset(0));
+                assert_eq!(logical(editor.document_mut()), source);
+                assert!(!editor.document().is_dirty());
+                return hits;
+            }
+        }
+    }
+    panic!("search for {query} stalled");
+}
+
+#[test]
+fn h19_mask_sequences_obey_inclusive_block_edges_in_both_directions() {
+    let source = returns();
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+            for direction in [SearchDirection::Forward, SearchDirection::Backward] {
+                for (query, expected) in [
+                    (
+                        "*RET*",
+                        &[(1, 1), (3, 3), (7, 1), (9, 3), (13, 1), (15, 1)][..],
+                    ),
+                    ("nop/ret*", &[(0, 2), (2, 4), (6, 2), (8, 4), (14, 2)]),
+                    ("*retn*/*nop*", &[(1, 2), (3, 4)]),
+                    ("ret?*", &[(1, 1), (3, 3), (7, 1), (9, 3), (15, 1)]),
+                ] {
+                    for range in [0..16, 2..6, 2..5, 3..6, 0..0] {
+                        let mut want: Vec<_> = expected
+                            .iter()
+                            .copied()
+                            .filter(|&(off, len)| range.start <= off && off + len <= range.end)
+                            .collect();
+                        if direction == SearchDirection::Backward {
+                            want.reverse();
+                        }
+                        assert_eq!(
+                            run(&source, mode, query, step, direction, range.clone()),
+                            want,
+                            "{mode:?} {step:?} {direction:?} {query} {range:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn h19_mask_uses_the_whole_hiew_instruction_including_return_separator() {
+    let source = returns();
+    let hits = |query| {
+        run(
+            &source,
+            DecodeMode::X86_16,
+            query,
+            InstructionSearchStep::Command,
+            SearchDirection::Forward,
+            0..16,
+        )
+    };
+    for query in [
+        "*ret",
+        "*retn",
+        "ret?",
+        "retn*3",
+        "nop//ret*",
+        "re{}*",
+        "re{z-a}*",
+    ] {
+        assert!(hits(query).is_empty(), "{query}");
+    }
+    for query in [
+        "retn 3*",
+        "retn*3*",
+        "re{t-u}n?3*",
+        "ret{!f} 3*",
+        "**RETN*3**",
+    ] {
+        assert_eq!(hits(query), [(3, 3)], "{query}");
+    }
+    assert_eq!(hits("retn*;*"), [(1, 1), (3, 3), (15, 1)]);
+    assert_eq!(hits("*ret*/"), hits("*ret*"));
+
+    // An otherwise literal *text* is one substring, even across a slash.
+    for literal in ["*/*", "*/ret*", "*op/re*", "*nop/ret*"] {
+        assert!(hits(literal).is_empty(), "{literal}");
+    }
+    for sequence in ["*/ret?*", "*op/re?*", "*{no}op/ret*", "*/ret*/"] {
+        assert_eq!(
+            hits(sequence),
+            [(0, 2), (2, 4), (6, 2), (8, 4), (14, 2)],
+            "{sequence}"
+        );
+    }
+    assert_eq!(
+        hits("*/*ret*"),
+        [(0, 2), (2, 4), (6, 2), (8, 4), (12, 2), (14, 2)]
+    );
+    assert_eq!(
+        hits("!ret*"),
+        [(0, 1), (2, 1), (6, 1), (8, 1), (12, 1), (13, 1), (14, 1)]
+    );
+    assert_eq!(hits("*^*"), hits("*ret*"));
+    assert_eq!(hits("{nm}op"), hits("n?p"));
+    assert_eq!(
+        hits("n?p"),
+        [(0, 1), (2, 1), (6, 1), (8, 1), (12, 1), (14, 1)]
+    );
+    assert!(!InstructionSearchPart::is_mask("!nop", DecodeMode::X86_16));
+    assert!(InstructionSearchPart::is_mask("!n?p", DecodeMode::X86_16));
+}
+
+#[test]
+fn h19_mask_uses_hiew_operand_width_and_both_register_encodings() {
+    let source = [
+        0x90, 0xb8, 3, 0, 0x90, 0xb8, 0x44, 0x12, 0x90, 0x8b, 0xc3, 0x90, 0x89, 0xd8, 0x90, 0x50,
+        0x90, 0x58, 0x90, 0x40, 0x90, 0xc3,
+    ];
+    let hits = |query| {
+        run(
+            &source,
+            DecodeMode::X86_16,
+            query,
+            InstructionSearchStep::Command,
+            SearchDirection::Forward,
+            0..source.len() as u64,
+        )
+    };
+    assert_eq!(hits("mov ax,*"), [(1, 3), (5, 3), (9, 2), (12, 2)]);
+    assert_eq!(hits("mov?ax,*"), hits("mov ax,*"));
+    assert_eq!(hits("mov ax,01244*"), [(5, 3)]);
+    assert_eq!(hits("*ax,bx"), [(9, 2), (12, 2)]);
+    assert_eq!(hits("mov*3"), [(1, 3)]);
+    assert_eq!(hits("push ?x"), [(15, 1)]);
+    for query in [
+        "movax,*",
+        "mov  ax,*",
+        "mov ax,1244*",
+        "*1244",
+        "*ax, bx",
+        "mov*03*",
+    ] {
+        assert!(hits(query).is_empty(), "{query}");
+    }
+}
+
+#[test]
+fn h19_mask_steps_by_byte_or_command_and_skips_truncated_encodings() {
+    let bytes = [0xb8, 0xc3, 0, 0, 0, 0x90, 0xc3, 0xc2, 3];
+    for (step, want) in [
+        (InstructionSearchStep::Command, &[(6, 1)][..]),
+        (InstructionSearchStep::Byte, &[(1, 1), (6, 1)]),
+    ] {
+        assert_eq!(
+            run(
+                &bytes,
+                DecodeMode::X86_32,
+                "*ret*",
+                step,
+                SearchDirection::Forward,
+                0..9
+            ),
+            want
+        );
+    }
+    let bytes = [0xc0, 3, 0x5f, 0xd6, 0xc0, 3, 0x5f, 0xd6, 0xc0];
+    assert_eq!(
+        run(
+            &bytes,
+            DecodeMode::Aarch64,
+            "ret*",
+            InstructionSearchStep::Command,
+            SearchDirection::Backward,
+            0..9
+        ),
+        [(4, 4), (0, 4)]
+    );
+    assert!(
+        run(
+            &bytes,
+            DecodeMode::Aarch64,
+            "ret*/ret*",
+            InstructionSearchStep::Command,
+            SearchDirection::Forward,
+            0..7
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn h19_mask_sequences_can_overlap_at_the_next_decoded_row() {
+    let source = [0xc2, 3, 0, 0xc3, 0xcb, 0xcf, 0x90];
+    for (direction, expected) in [
+        (SearchDirection::Forward, [(0, 4), (3, 2), (4, 2)]),
+        (SearchDirection::Backward, [(4, 2), (3, 2), (0, 4)]),
+    ] {
+        assert_eq!(
+            run(
+                &source,
+                DecodeMode::X86_16,
+                "*ret*/*ret*",
+                InstructionSearchStep::Command,
+                direction,
+                0..7
+            ),
+            expected,
+        );
+    }
+    let source = [0x90, 0x40, 0x90, 0x40, 0x90, 0x40, 0x90, 0xc3];
+    assert_eq!(
+        run(
+            &source,
+            DecodeMode::X86_16,
+            "nop/inc*/nop",
+            InstructionSearchStep::Command,
+            SearchDirection::Forward,
+            0..8
+        ),
+        [(0, 3), (2, 3), (4, 3)]
+    );
+}
+
+#[test]
+fn h19_masks_consume_grouped_x86_padding_like_decode() {
+    for pad in [0x90, 0xcc] {
+        let mut source = [pad; 37];
+        source[36] = 0xc3;
+        let scan = |query, scope| {
+            run(
+                &source,
+                DecodeMode::X86_16,
+                query,
+                InstructionSearchStep::Command,
+                SearchDirection::Forward,
+                scope,
+            )
+        };
+        assert_eq!(scan("*", 0..37), [(0, 15), (15, 15), (30, 6), (36, 1)]);
+        assert_eq!(scan("*", 0..17), [(0, 15), (15, 2)]);
+        assert_eq!(scan("?*/ret*", 0..37), [(30, 7)]);
+        assert_eq!(scan("*", 31..36), [(31, 5)]);
+    }
+    let source = [0x90, 0x90, 0xc3];
+    for (pattern, expected) in [("n?p/n?p", &[][..]), ("nop/ret*", &[(0, 3)][..])] {
+        assert_eq!(
+            run(
+                &source,
+                DecodeMode::X86_16,
+                pattern,
+                InstructionSearchStep::Command,
+                SearchDirection::Forward,
+                0..3
+            ),
+            expected
+        );
+    }
+    // A caller asking for the assembler encoding still sees each physical 90.
+    let mut editor = raw_code_editor(&source, DecodeMode::X86_16);
+    let literal = editor
+        .instruction_pattern_request("nop", DecodeMode::X86_16, InstructionSearchStep::Command)
+        .unwrap();
+    editor.start_search(literal);
+    for expected in [0, 1] {
+        if expected != 0 {
+            assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        }
+        assert_eq!(
+            finish_instruction_search(&mut editor),
+            Some(SearchProgress::Found(offset(expected)))
+        );
+        assert_eq!(editor.last_search_match().unwrap().len, 1);
+    }
+}
+
+#[test]
+fn h19_mask_preserves_target_numbers_across_scan_steps_and_repeats() {
+    // At 01h and 09h HIEW prints jmps 000000007 --↓1 and jz 00000000C --↓2.
+    let bytes = [
+        0x90, 0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3, 0x90, 0x74, 1, 0x90, 0xc3, 0x90,
+    ];
+    let matches = |source: &[u8], query| {
+        run(
+            source,
+            DecodeMode::X86_16,
+            query,
+            InstructionSearchStep::Command,
+            SearchDirection::Forward,
+            0..source.len() as u64,
+        )
+    };
+    assert_eq!(matches(&bytes, "*--?1"), [(1, 2)]);
+    assert_eq!(matches(&bytes, "*--?2"), [(9, 2)]);
+    assert_eq!(matches(&bytes, "j*--??"), [(1, 2), (9, 2)]);
+    assert!(matches(&bytes, "ret*/ nop").is_empty());
+    assert_eq!(matches(&bytes, "ret*/nop"), [(7, 2), (12, 2)]);
+    let shared = [0x90, 0xeb, 5, 0x90, 0xeb, 2, 0x90, 0x90, 0xcc];
+    assert_eq!(matches(&shared, "*--?1"), [(1, 2), (4, 2)]);
+    assert!(matches(&shared, "*--?2").is_empty());
+    let outside = [0x90, 0xeb, 0x40, 0x90, 0xeb, 0xfa, 0x90, 0xc3];
+    assert_eq!(matches(&outside, "*--X"), [(1, 2)]);
+    assert_eq!(matches(&outside, "*--?1"), [(4, 2)]);
+
+    let mode = DecodeMode::X86_16;
+    let mut editor = raw_code_editor(&bytes, mode);
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0)))
+        .unwrap();
+    let rows = editor.code_rows(16).unwrap();
+    assert_eq!(
+        rows.iter()
+            .filter_map(|row| row.branch_label)
+            .collect::<String>(),
+        "12"
+    );
+    for (query, expected) in [
+        ("jmps 000000007*", Some(1)),
+        ("j*000000007", None),
+        ("*--?2", Some(9)),
+    ] {
+        let request = editor
+            .instruction_mask_request(query, mode, InstructionSearchStep::Command)
+            .unwrap();
+        editor.start_search_at(request, offset(if query == "*--?2" { 9 } else { 0 }));
+        assert_eq!(
+            finish_instruction_search(&mut editor),
+            Some(
+                expected.map_or(SearchProgress::NotFound, |position| SearchProgress::Found(
+                    offset(position)
+                ))
+            )
+        );
+    }
+    assert_eq!(logical(editor.document_mut()), bytes);
+}
+
+#[test]
+fn h19_mask_sequences_require_unique_address_and_file_backing_without_data() {
+    let mapping = |start, len, address| InstructionSearchMapping {
+        file: FileRange {
+            offset: offset(start),
+            len,
+        },
+        address: VirtualAddress::new(address),
+        executable: true,
+    };
+    let scan = |mappings, data| {
+        let mut document = memory(&[0x90, 0xc2, 3, 0]);
+        let request = SearchRequest::instruction_masks(
+            InstructionPatternPlan {
+                parts: vec![CharacterMask::new("n?p"), CharacterMask::new("*ret*")],
+                revision: InstructionSearchRevision {
+                    document: document.revision().unwrap(),
+                    context: InstructionSearchContext {
+                        interpretation_revision: 0,
+                        hiew_x86: false,
+                    },
+                },
+                mode: DecodeMode::X86_32,
+                endian: Endian::Little,
+                cpu: None,
+                arm_revision: None,
+                mappings,
+                data: InstructionSearchData::checked(data, false),
+                raw_base: None,
+                step: InstructionSearchStep::Command,
+            },
+            Default::default(),
+        )
+        .unwrap();
+        let mut search = Search::from_request(&request, offset(0), document.generation());
+        for _ in 0..32 {
+            if !matches!(
+                search.step(&mut document, 1).unwrap(),
+                SearchProgress::Pending { .. }
+            ) {
+                return search.match_range();
+            }
+        }
+        panic!("no mapping progress")
+    };
+    let mapped = vec![mapping(0, 1, 0x1000), mapping(1, 3, 0x1001)];
+    assert_eq!(
+        scan(mapped.clone(), vec![]),
+        Some(FileRange {
+            offset: offset(0),
+            len: 4
+        })
+    );
+    for gap in [1, 2, 3] {
+        assert_eq!(
+            scan(
+                mapped.clone(),
+                vec![FileRange {
+                    offset: offset(gap),
+                    len: 1
+                }]
+            ),
+            None
+        );
+    }
+    for mappings in [
+        vec![mapping(0, 1, 0x1000), mapping(1, 3, 0x2000)],
+        vec![mapping(0, 2, 0x1000), mapping(3, 1, 0x1003)],
+        vec![mapping(0, 4, 0x1000), mapping(2, 1, 0x2000)],
+        vec![mapping(0, 4, 0x1000), mapping(5, 1, 0x1002)],
+    ] {
+        assert_eq!(scan(mappings, vec![]), None);
+    }
+}
+
+#[test]
+fn h19_mask_rejects_stale_profiles_and_preserves_a_completed_query_on_cancel() {
+    let mut editor = raw_code_editor(&returns(), DecodeMode::X86_32);
+    let request = |editor: &mut Editor<MemorySource>, s: &str| {
+        editor.instruction_mask_request(s, DecodeMode::X86_32, InstructionSearchStep::Command)
+    };
+    assert!(matches!(
+        request(&mut editor, &"*".repeat(MAX_SEARCH_PATTERN_BYTES + 1)),
+        Err(Error::InvalidPattern(_))
+    ));
+    assert!(matches!(
+        request(&mut editor, ""),
+        Err(Error::InvalidPattern(_))
+    ));
+    assert!(matches!(
+        editor.instruction_mask_request("*", DecodeMode::Arm, InstructionSearchStep::Byte),
+        Err(Error::Assembly(assembly::AssemblyError::UnsupportedProfile))
+    ));
+    let first = request(&mut editor, "*ret*").unwrap();
+    editor.start_search(first);
+    assert_eq!(
+        finish_instruction_search(&mut editor),
+        Some(SearchProgress::Found(offset(1)))
+    );
+    let previous = editor.last_search_match();
+    let interrupted = request(&mut editor, "*nop*/ret*").unwrap();
+    editor.start_search(interrupted);
+    assert!(matches!(
+        editor.step_search(1).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    editor.interrupt_search();
+    assert_eq!(editor.last_search_match(), previous);
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(
+        finish_instruction_search(&mut editor),
+        Some(SearchProgress::Found(offset(3)))
+    );
+    assert_eq!(editor.last_search_match().unwrap().len, 3);
+    let stale = request(&mut editor, "*ret*").unwrap();
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0x2000)))
+        .unwrap();
+    editor.start_search(stale);
+    assert!(editor.step_search(64).is_err());
+    assert_eq!(editor.cursor(), offset(3));
+    assert_eq!(logical(editor.document_mut()), returns());
+    assert!(!editor.document().is_dirty());
+}

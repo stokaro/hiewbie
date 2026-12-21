@@ -44,6 +44,58 @@ The [assembly review trace](assembly-review-acceptance.md) records those
 comparisons and the remaining differences. Other prompt combinations and
 the broader grammar retain their separate acceptance scopes.
 
+## Decode instruction masks
+
+[#1142](https://github.com/stokaro/hiewbie/issues/1142) exposed a missing
+part of [#79](https://github.com/stokaro/hiewbie/issues/79) and this
+acceptance trace for [#210](https://github.com/stokaro/hiewbie/issues/210).
+In the [earlier source](https://github.com/stokaro/hiewbie/commit/0f5e8377571522dd48a00fe924cf964d4ef1af79)
+F7 Asm sent every source item to the assembler. A native macOS PTY
+reproduced the error at offset zero, as did the x64 Windows build of
+the same tree. The [Windows reference](../reference/hiew-8.63.md#decode-mask-input)
+records the key delivery controls and independently measured results.
+
+Use the [generated return sequence](../../tests/fixtures/h19-instruction-masks.json)
+in x86-16 Decode. It concatenates single-byte NOPs with near and far
+returns, two little-endian immediates and IRET. The fixture and operand
+arrays are original test data under the project license.
+
+| Key sequence | Expected physical match in hiewbie | Length in bytes |
+| --- | --- | --- |
+| F7, F7, `*ret*`, Enter | 01h | 1 |
+| Shift+F7 | 03h | 3 |
+| Shift+F7 | 07h | 1 |
+| Shift+F7 | 09h | 3 |
+| Shift+F7 | 0Dh | 1 |
+| Shift+F7 | 0Fh | 1 |
+
+At 0Fh, another Shift+F7 keeps the hit. F7 opens Search immediately.
+From 08h, repeat the test with and without F2 between the two F7 presses.
+
+| Direction | HIEW 8.63, Enter then Shift+F7 | Hiewbie, Enter then Shift+F7 |
+| --- | --- | --- |
+| Forward | 09h then 0Dh | 09h then 0Dh |
+| Backward | 09h then 0Dh | 07h then 03h, [approved H19-01](../ux-deviations.md#h19-01) |
+
+Each mask item consumes a complete Decode row. A sequence can overlap
+the preceding match. On `C2 03 00 C3 CB CF 90`, `*ret*/*ret*` returns
+offset and length pairs (0, 4), (3, 2) and (4, 2), including under a
+one-byte read budget. A run of 36 NOPs or INT3s occupies three rows
+of 15, 15 and 6 bytes. A shorter scope clips the final row.
+
+An assembly source still binds the selected encoding at each candidate
+address. In particular, hiewbie retains its existing compiled slash
+sequences without wildcards. The [command reference](../commands.md#search)
+describes the two paths and Ctrl+Enter.
+
+| Layer | Reproducible checks |
+| --- | --- |
+| [Core](../../crates/hiewbie-core/src/tests/instruction_masks.rs) | One-byte read budgets, operands and numeric width, sets, negation, branch keys, variable-length sequences, ByCmd and ByByte, both directions, block edges, gaps, aliases, data regions, truncated inputs, cancellation, stale settings, x86-16/32/64 and AArch64. |
+| [Native dialog](../../crates/hiewbie/src/terminal/tests.rs) | The `h19_` tests check immediate submission, prefill, a canceled draft, block scope, a prior Hex draft, the terminal row, both directions, Ctrl+Enter and Ctrl+J, scaled operands, and AArch64 register lists. |
+| [Headless](../../crates/hiewbie/tests/instruction_search_cli.rs) | Exact offset and width output in both directions. The original bytes and timestamp survive. |
+| [Browser session](../../crates/hiewbie-web/src/session.rs) and [Chromium replay](../../scripts/web_smoke.mjs) | The shared request covers repeat and a canceled scan. The packaged editor checks all six hits and a slash sequence. |
+| [Unix PTY](../../scripts/pty_smoke.py) and [Windows consoles](../../scripts/windows_prompt_smoke.ps1) | `instruction_mask_search` and `asm-mask.bin` type the complete mask, read the selected offset from the title, check the silent repeat, reopen the draft, cancel, search backward and check the unchanged file. Both Windows archive profiles require the named scenario. |
+
 ## Finishing revision gates
 
 The finishing pull request records the exact source revision and actual result

@@ -457,6 +457,14 @@ runtime bank state, and code/data inference remain outside this scope.
   The [browser character controls](evidence/browser-core-parity-acceptance.md#character-case-and-utf-16-alignment)
   cover CP437 and CP866 case pairs and both UTF-16 byte orders. Arbitrary
   Unicode folding is a separate capability [S12].
+  In Decode, F7 Asm accepts [H19 instruction masks](evidence/code-assembly-search-acceptance.md#decode-instruction-masks).
+  Enter runs a mask directly. Ctrl+Enter forces assembly. Every item in
+  a slash sequence matches one complete Decode row. Repeat a forward
+  mask from the next row after the start of the hit, allowing overlap.
+  Keep the selected direction for [backward masks](ux-deviations.md#h19-01).
+  Retain the actual byte length of each match across repeat, direction
+  changes and completed blocks. Skip undecodable bytes and preserve the
+  original file.
   Semantic instruction search respects checked mapped data boundaries. Exact
   byte search can include those ranges.
   Semantic scans skip unmapped and ambiguous intervals in both directions

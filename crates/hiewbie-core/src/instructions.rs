@@ -13,6 +13,7 @@ use crate::formats::{Endian, VirtualAddress};
 mod arm;
 mod contributed;
 mod cpu;
+pub mod spelling;
 pub(crate) use arm::{
     ThumbItState, arm32_span_fits, decode_reference_candidate, decode_thumb_with_it,
     literal_load_width, thumb_encoded_width,
@@ -269,6 +270,20 @@ pub struct DecodedInstruction {
 }
 
 impl DecodedInstruction {
+    /// In x86 Decode, adjacent NOP or INT3 padding shares a single row.
+    /// The caller supplies only the bytes available in this mapping and scope.
+    pub(crate) fn group_x86_padding(&mut self, data: &[u8]) {
+        let Some(&pad @ (0x90 | 0xcc)) = data.first() else {
+            return;
+        };
+        self.length = data
+            .iter()
+            .take(self.bytes.len())
+            .take_while(|&&byte| byte == pad)
+            .count();
+        self.bytes[..self.length].fill(pad);
+    }
+
     /// Plain text for reports and unstyled rows. Assembly uses `text` alone.
     #[must_use]
     pub fn display_text(&self) -> std::borrow::Cow<'_, str> {

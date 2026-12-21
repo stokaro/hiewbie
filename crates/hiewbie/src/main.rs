@@ -87,7 +87,7 @@ Options:
       --section-page N  Select a zero-based page of decoded bytes (decimal)
       --disassemble   Print at most 32 code rows without requiring a terminal
       --assemble INSTRUCTION  Print encoding candidates at the selected address
-      --search-instructions PATTERN  Find a slash-separated assembly sequence
+      --search-instructions PATTERN  Find instructions by source or Decode mask
       --search-backward  Search instructions from right to left
       --search-by-byte   Try each byte instead of decoded instruction starts
       --search-range START:END  Restrict the search to a half-open file range

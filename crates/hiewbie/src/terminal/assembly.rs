@@ -147,6 +147,12 @@ impl AssemblyField {
         self.text.set(Vec::new());
     }
 
+    pub(super) fn prefilled(text: &str) -> Self {
+        let mut field = Self::new(text);
+        field.text.replace_on_next_input();
+        field
+    }
+
     pub(super) fn browsing_history(&self) -> bool {
         self.history.is_some()
     }

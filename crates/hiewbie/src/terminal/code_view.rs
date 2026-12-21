@@ -1,4 +1,6 @@
-use std::borrow::Cow;
+use hiewbie_core::instructions::spelling::{
+    OperandKind, PROCEDURE_SEPARATOR, X86Spelling, hiew_raw_target,
+};
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{
@@ -12,10 +14,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::hex_view::{
-    BYTE_BODY, address_digits, byte_percentbar_fill, display_address, pc_glyph,
-    wide_display_address,
-};
+use super::hex_view::{BYTE_BODY, byte_percentbar_fill, display_address, wide_display_address};
 use super::render::{MARK, SEARCH_HIT, dos_style, set_body_caret};
 use super::{EntryColumn, Ui, UiAction, escaped_text};
 use crate::hiew_ini::CodeColors;
@@ -264,7 +263,7 @@ impl<S: ByteSource> Ui<S> {
                 operand_label,
             );
             if context.mode.is_some_and(DecodeMode::is_x86) && ends_procedure(&row.instruction) {
-                instruction.extend([Span::raw(" ; "), Span::raw(format!("{}-", "-^".repeat(15)))]);
+                instruction.extend([Span::raw(" ; "), Span::raw(PROCEDURE_SEPARATOR)]);
             }
             let width = instruction.iter().map(Span::width).sum::<usize>();
             // HIEW 8.63 keeps the ARM and Thumb columns and cuts a long row at
@@ -574,26 +573,9 @@ fn instruction_spans(
         }
         return spans;
     }
-    let text = instruction.text.as_str();
-    let mnemonic = text.strip_prefix("lock ").unwrap_or(text);
-    let lock = if mnemonic == text { "" } else { "lock " };
-    // HIEW 8.63 shows a size-prefixed far return as plain `retf`.
-    let mnemonic = ["data16 ", "data32 ", "data64 "]
-        .into_iter()
-        .find_map(|prefix| {
-            mnemonic
-                .strip_prefix(prefix)
-                .filter(|text| text.starts_with("push ") || text.starts_with("ret far"))
-        })
-        .unwrap_or(mnemonic);
-    let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
-    let name = match name {
-        "pcmpestrm64" => "pcmpestrm",
-        "pcmpestri64" => "pcmpestri",
-        "vpcmpestrm64" => "vpcmpestrm",
-        "vpcmpestri64" => "vpcmpestri",
-        _ => name,
-    };
+    let spelling = X86Spelling::new(instruction, mode);
+    let name = spelling.name;
+    let lock = spelling.lock;
     let label = match operand_label {
         Some(OperandLabel::Ne(label)) => {
             let name = match name {
@@ -611,149 +593,17 @@ fn instruction_spans(
         Some(OperandLabel::Virtual(name)) => Some(virtual_label(name)),
         None => None,
     };
-    let long_mode = mode == Some(DecodeMode::X86_64);
-    if matches!(name, "rep" | "repe" | "repne")
-        && let Some((operation, _)) = operands.split_once(' ')
-        && (long_mode && string_io(operation)
-            || matches!(
-                operation,
-                "movsb"
-                    | "movsw"
-                    | "movsd"
-                    | "movsq"
-                    | "cmpsb"
-                    | "cmpsw"
-                    | "cmpsd"
-                    | "cmpsq"
-                    | "scasb"
-                    | "scasw"
-                    | "scasd"
-                    | "scasq"
-            ))
-    {
-        let prefix = if name == "repne" { name } else { "rep" };
-        return vec![Span::raw(format!("{prefix} {operation}"))];
+    if let Some(repeated) = spelling.repeated {
+        return vec![Span::raw(repeated)];
     }
-    let bytes = instruction.bytes();
-    let width = instruction.x86_immediate_bytes;
-    // The observed scalar and vector forms display the encoded immediate width.
-    let exact_immediate = matches!(
-        name,
-        "add"
-            | "or"
-            | "adc"
-            | "sbb"
-            | "and"
-            | "sub"
-            | "xor"
-            | "cmp"
-            | "push"
-            | "imul"
-            | "mov"
-            | "test"
-            | "vpshufd"
-            | "pclmulqdq"
-            | "vpclmulqdq"
-            | "pcmpestrm"
-            | "pcmpestri"
-            | "pcmpistrm"
-            | "pcmpistri"
-            | "vpcmpestrm"
-            | "vpcmpestri"
-            | "vpcmpistrm"
-            | "vpcmpistri"
-            | "pinsrb"
-            | "pinsrw"
-            | "pinsrd"
-            | "pinsrq"
-            | "insertps"
-            | "pextrb"
-            | "pextrw"
-            | "pextrd"
-            | "pextrq"
-            | "extractps"
-            | "vpinsrb"
-            | "vpinsrw"
-            | "vpinsrd"
-            | "vpinsrq"
-            | "vinsertps"
-            | "vpextrb"
-            | "vpextrw"
-            | "vpextrd"
-            | "vpextrq"
-            | "vextractps"
-            | "roundps"
-            | "roundpd"
-            | "roundss"
-            | "roundsd"
-            | "palignr"
-            | "dpps"
-            | "dppd"
-            | "mpsadbw"
-    ) || is_packed_shift(name);
-    let immediate = if exact_immediate && matches!(width, 1 | 2 | 4 | 8) {
-        bytes.len().checked_sub(width).map(|start| &bytes[start..])
-    } else {
-        None
-    };
-    // HIEW 8.63 never prints `ptr`: a memory size the backend states
-    // becomes the short prefix in every mode.
-    let qualify_memory = x87_memory_size(name, &mut operands).unwrap_or(true);
-    // Far indirect branches use their own mnemonics.
-    let (name, mut operands) = match (name, operands.strip_prefix("far ")) {
-        ("call", Some(rest)) => ("callf", rest),
-        ("jmp", Some(rest)) => ("jmpf", rest),
-        _ => (name, operands),
-    };
-    let memory_size = qualify_memory.then_some(operands).and_then(|memory| {
-        [
-            ("byte ptr ", "b,"),
-            ("word ptr ", "w,"),
-            ("dword ptr ", "d,"),
-            ("fword ptr ", "f,"),
-            ("qword ptr ", "q,"),
-            ("tbyte ptr ", "t,"),
-        ]
-        .into_iter()
-        .find_map(|(intel, hiew)| {
-            memory.strip_prefix(intel).map(|remaining| {
-                operands = remaining;
-                hiew
-            })
-        })
-    });
-    let stack = if instruction.cpu_note.is_some() {
-        // The selected profile already supplies the exact stack operand.
-        None
-    } else {
-        x87_stack_spelling(name, bytes)
-    };
-    let (name, operands) = stack.unwrap_or_else(|| match name {
-        "int3" => ("int", "3"),
-        "int1" => ("#ICE1", ""),
-        "ret" => operands
-            .strip_prefix("far")
-            .map_or(("retn", operands), |rest| ("retf", rest.trim_start())),
-        "je" => ("jz", operands),
-        "jb" => ("jc", operands),
-        name if long_mode && string_io(name) => (name, ""),
-        "vmrun" | "vmload" | "vmsave" | "skinit" | "invlpga" => (name, ""),
-        "jne" => ("jnz", operands),
-        "cmove" => ("cmovz", operands),
-        "aam" | "aad" if operands == "0xa" => (name, ""),
-        "jmp" if instruction.bytes().first() == Some(&0xEB) => ("jmps", operands),
-        _ => (vex_mnemonic(name, bytes), operands),
-    });
-    let lane_operands = lane_operands(name, operands, mode, bytes);
-    let operands = lane_operands.as_ref();
-    let returns = ends_procedure_name(name);
+    let returns = spelling.ends_procedure();
     let mnemonic_style = if returns {
         BYTE_BODY.fg(Color::Cyan)
     } else {
         BYTE_BODY
     };
     let mut spans = vec![Span::styled(
-        if operands.is_empty() {
+        if !spelling.has_operands() {
             format!("{lock}{name}")
         } else if layout.compact || instruction.cpu_note.is_some() {
             format!("{lock}{name} ")
@@ -797,84 +647,27 @@ fn instruction_spans(
             ),
         };
         spans.push(Span::styled(address, dos_style(colors.number)));
-    } else if let Some((label, before, after)) = label.and_then(|label| {
-        let open = operands.find('[')?;
-        let close = operands.find(']')? + 1;
-        let start = operands[..open].rfind(',').map_or(0, |comma| comma + 1);
-        let after = operands[close..]
-            .find(',')
-            .map_or("", |comma| &operands[close + comma..]);
-        Some((label, &operands[..start], after))
-    }) {
-        spans.extend(operand_spans(before, name, mode, 0, false, None, colors));
-        spans.push(Span::styled(label, dos_style(colors.name)));
-        spans.extend(operand_spans(
-            after, name, mode, 0, false, immediate, colors,
-        ));
-    } else if name == "enter"
-        && let [.., low, high, level] = *bytes
-    {
-        // Both fields are unsigned. The comment shows the frame size at its
-        // field width when it is printable, and otherwise the nesting level.
-        let size = u16::from_le_bytes([low, high]);
-        spans.push(Span::styled(
-            field_number(u64::from(size), 4),
-            dos_style(colors.number),
-        ));
-        spans.push(Span::raw(","));
-        spans.push(Span::styled(
-            field_number(u64::from(level), 2),
-            dos_style(colors.number),
-        ));
-        if size >= 0x20 {
-            append_immediate_comment(&mut spans, [high, low].into_iter());
-        } else if level >= 0x20 {
-            append_immediate_comment(&mut spans, std::iter::once(level));
-        }
-    } else if name == "extrq"
-        && width == 1
-        && let Some(immediates) = bytes.last_chunk::<2>()
-        && let Some((register, _)) = operands.split_once(',')
-    {
-        spans.extend(operand_spans(register, name, mode, 0, false, None, colors));
-        for &byte in immediates {
-            spans.push(Span::raw(","));
-            append_encoded_number(&mut spans, &[byte], colors);
-        }
-        // The first non-control byte supplies the glyph, even when printed as a small negative.
-        if let Some(&byte) = immediates.iter().find(|&&byte| byte >= 0x20) {
-            append_immediate_comment(&mut spans, std::iter::once(byte));
-        }
     } else {
-        if let Some(size) = memory_size {
-            spans.push(Span::styled(size, dos_style(colors.memory)));
-        }
-        if let Some(AddressOperand::Literal(address)) = row.operand
-            && let Some((register, _)) = operands.split_once(',')
-        {
-            spans.extend(operand_spans(register, name, mode, 0, false, None, colors));
-            spans.push(Span::raw(","));
-            spans.push(Span::styled(
-                absolute_operand(address.get(), mode == Some(DecodeMode::X86_16)),
-                dos_style(colors.number),
-            ));
-        } else {
-            let descriptor_uses_32_bit_address = matches!(name, "invept" | "invvpid")
-                && long_mode
-                && bytes
-                    .iter()
-                    .take_while(|&&byte| byte != 0x0f)
-                    .any(|&byte| byte == 0x67);
-            spans.extend(operand_spans(
-                operands,
-                name,
-                mode,
-                instruction.x86_displacement_bytes,
-                descriptor_uses_32_bit_address,
-                immediate,
-                colors,
-            ));
-        }
+        let literal = match row.operand {
+            Some(AddressOperand::Literal(address)) => Some(address.get()),
+            _ => None,
+        };
+        spelling.write_operands(label.as_deref(), literal, |kind, value| {
+            let style = match kind {
+                OperandKind::Punctuation => Style::default(),
+                OperandKind::Text => BYTE_BODY,
+                OperandKind::Register => BYTE_BODY.fg(Color::Reset),
+                OperandKind::Number => dos_style(colors.number),
+                OperandKind::Name => dos_style(colors.name),
+                OperandKind::Memory => dos_style(colors.memory),
+                OperandKind::Comment => BYTE_BODY.fg(Color::White),
+            };
+            let value = match kind {
+                OperandKind::Text | OperandKind::Register => escaped_text(value),
+                _ => value.to_owned(),
+            };
+            spans.push(Span::styled(value, style));
+        });
     }
     if returns {
         // HIEW draws a return's operands and comment in the plain row color.
@@ -886,33 +679,6 @@ fn instruction_spans(
         append_branch_indicator(&mut spans, row, layout.max_labeled_width);
     }
     spans
-}
-
-/// The value HIEW 8.63 shows for a raw-file branch whose destination is
-/// outside the file. It computes destinations in 32 bits: a 16-bit short
-/// branch is not wrapped at 64 KiB, and a 64-bit destination keeps its low 32
-/// bits. Near 16-bit branches wrap at 64 KiB in both programs.
-fn hiew_raw_target(instruction: &DecodedInstruction, mode: Option<DecodeMode>, target: u64) -> u64 {
-    match mode {
-        Some(DecodeMode::X86_64) => target & 0xffff_ffff,
-        Some(DecodeMode::X86_16) => match instruction.bytes() {
-            [.., 0x70..=0x7f | 0xe0..=0xe3 | 0xeb, displacement] => {
-                let next = instruction
-                    .address
-                    .get()
-                    .wrapping_add(instruction.length as u64);
-                next.wrapping_add_signed(i64::from(*displacement as i8)) & 0xffff_ffff
-            }
-            _ => target,
-        },
-        _ => target,
-    }
-}
-
-/// The returns after which HIEW 8.63 draws its procedure separator: near and
-/// far returns, with or without an immediate, and IRET.
-fn ends_procedure_name(name: &str) -> bool {
-    matches!(name, "retn" | "retf" | "iret" | "iretd" | "iretq")
 }
 
 /// Whether a decoded x86 row ends a procedure, judged on the backend text.
@@ -1104,437 +870,5 @@ fn fit_operand(spans: &mut Vec<Span<'static>>, width: usize) {
         spans.truncate(index + 1);
         spans.push(Span::raw("…"));
         break;
-    }
-}
-
-fn x87_memory_size(name: &str, operands: &mut &str) -> Option<bool> {
-    if !operands.contains('[') {
-        return None;
-    }
-    let show_size = match name {
-        "fldenv" | "fldcw" | "fnstenv" | "fstenv" | "fnstcw" | "fstcw" | "frstor" | "fnsave"
-        | "fsave" | "fnstsw" | "fstsw" => false,
-        "fisttp" if operands.starts_with("word ptr ") => false,
-        "fld" | "fst" | "fstp" | "fild" | "fist" | "fistp" | "fisttp" | "fbld" | "fbstp"
-        | "fadd" | "fmul" | "fcom" | "fcomp" | "fsub" | "fsubr" | "fdiv" | "fdivr" | "fiadd"
-        | "fimul" | "ficom" | "ficomp" | "fisub" | "fisubr" | "fidiv" | "fidivr" => true,
-        _ => return None,
-    };
-    for register in ["st,", "st(0),"] {
-        *operands = operands.strip_prefix(register).unwrap_or(operands);
-    }
-    for register in [",st", ",st(0)"] {
-        *operands = operands.strip_suffix(register).unwrap_or(operands);
-    }
-    if !show_size && let Some((_, address)) = operands.split_once(" ptr ") {
-        *operands = address;
-    }
-    Some(show_size)
-}
-
-fn x87_stack_spelling<'a>(name: &'a str, bytes: &[u8]) -> Option<(&'a str, &'static str)> {
-    let &[.., escape @ 0xd8..=0xdf, modrm @ 0xc0..=0xff] = bytes else {
-        return None;
-    };
-    let mnemonic = match (escape, modrm & 0xf8, name) {
-        (0xd8, 0xd0 | 0xd8, "fcom" | "fcomp")
-        | (0xd9, 0xc0, "fld")
-        | (0xd9, 0xc8, "fxch")
-        | (0xdd, 0xd0 | 0xd8 | 0xe0 | 0xe8, "fst" | "fstp" | "fucom" | "fucomp") => name,
-        // These are reference-view labels for alternate encodings.
-        (0xd9, 0xd8, "fstpnce") => "fstp1",
-        (0xdc, 0xd0, "fcom") => "fcom2",
-        (0xdc, 0xd8, "fcomp") => "fcomp3",
-        (0xdd, 0xc8, "fxch") => "fxch4",
-        (0xde, 0xd0, "fcomp") => "fcomp5",
-        (0xdf, 0xc8, "fxch") => "fxch7",
-        (0xdf, 0xd0, "fstp") => "fstp8",
-        (0xdf, 0xd8, "fstp") => "fstp9",
-        _ => return None,
-    };
-    const STACK: [&str; 8] = [
-        "st(0)", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)",
-    ];
-    Some((mnemonic, STACK[usize::from(modrm & 7)]))
-}
-
-fn string_io(name: &str) -> bool {
-    matches!(name, "insb" | "insw" | "insd" | "outsb" | "outsw" | "outsd")
-}
-
-/// An unsigned field as HIEW prints it: decimal up to nine, otherwise
-/// hexadecimal padded to the field's digits after a leading zero.
-fn field_number(value: u64, digits: usize) -> String {
-    if value <= 9 {
-        value.to_string()
-    } else {
-        format!("0{value:0>digits$X}")
-    }
-}
-
-fn hex_literal(digits: &str) -> String {
-    if digits.len() == 1 && digits.as_bytes()[0].is_ascii_digit() {
-        digits.to_owned()
-    } else {
-        format!("0{}", digits.to_ascii_uppercase())
-    }
-}
-
-fn absolute_operand(address: u64, short: bool) -> String {
-    if address < 10 {
-        address.to_string()
-    } else if address > u64::from(u32::MAX) {
-        address_digits(address, true)
-    } else if short && address <= u64::from(u16::MAX) {
-        format!("{address:05X}")
-    } else {
-        format!("{address:09X}")
-    }
-}
-
-fn memory_operand(source: &str, mode: Option<DecodeMode>, displacement_bytes: usize) -> String {
-    if let Some(digits) = source.strip_prefix("0x")
-        && let Ok(address) = u64::from_str_radix(digits, 16)
-    {
-        let short = displacement_bytes == 2
-            || (displacement_bytes == 0 && mode == Some(DecodeMode::X86_16));
-        return format!("[{}]", absolute_operand(address, short));
-    }
-    let mut result = String::new();
-    let mut negative = false;
-    let mut implicit_zero = displacement_bytes != 0;
-    for term in source.split_inclusive(['+', '-']) {
-        let sign = term.ends_with('-');
-        let term = term.trim_end_matches(['+', '-']);
-        if let Some(displacement) = term.strip_prefix("0x") {
-            implicit_zero = false;
-            let sign = if negative { "-" } else { "" };
-            let digits = displacement.to_ascii_uppercase();
-            if digits.len() == 1 && digits.as_bytes()[0].is_ascii_digit() {
-                result.push_str(&format!("[{sign}{digits}]"));
-            } else {
-                let width = displacement_bytes * 2;
-                result.push_str(&format!("[{sign}0{digits:0>width$}]"));
-            }
-        } else if let Some((register, scale)) = term.split_once('*') {
-            result.push_str(&format!("[{register}]*{scale}"));
-        } else {
-            result.push_str(&format!("[{term}]"));
-        }
-        negative = sign;
-    }
-    if implicit_zero {
-        result.push_str("[0]");
-    }
-    result
-}
-
-fn is_packed_shift(mnemonic: &str) -> bool {
-    matches!(
-        mnemonic.strip_prefix('v').unwrap_or(mnemonic),
-        "psllw"
-            | "pslld"
-            | "psllq"
-            | "pslldq"
-            | "psraw"
-            | "psrad"
-            | "psrlw"
-            | "psrld"
-            | "psrlq"
-            | "psrldq"
-    )
-}
-
-fn signed_memory_address(
-    operand: &str,
-    mnemonic: &str,
-    mode: Option<DecodeMode>,
-    displacement_bytes: usize,
-    descriptor_uses_32_bit_address: bool,
-) -> Option<String> {
-    let signed_address = matches!(
-        mnemonic,
-        "pcmpestrm"
-            | "pcmpestri"
-            | "pcmpistrm"
-            | "pcmpistri"
-            | "vpcmpestrm"
-            | "vpcmpestri"
-            | "vpcmpistrm"
-            | "vpcmpistri"
-            | "crc32"
-            | "invept"
-            | "invvpid"
-    ) || is_packed_shift(mnemonic);
-    if mode != Some(DecodeMode::X86_64) || displacement_bytes != 4 || !signed_address {
-        return None;
-    }
-    let value = u64::from_str_radix(operand.strip_prefix("0x")?, 16).ok()?;
-    let value = if descriptor_uses_32_bit_address {
-        u32::try_from(value).ok()? as i32
-    } else {
-        i32::try_from(value as i64).ok()?
-    };
-    // The reference displays the negative address in signed form for these operands.
-    (value < 0).then(|| format!("[-{:09X}]", value.unsigned_abs()))
-}
-
-fn operand_spans(
-    operands: &str,
-    mnemonic: &str,
-    mode: Option<DecodeMode>,
-    displacement_bytes: usize,
-    descriptor_uses_32_bit_address: bool,
-    immediate: Option<&[u8]>,
-    colors: CodeColors,
-) -> Vec<Span<'static>> {
-    let mut spans = Vec::new();
-    let mut source = operands;
-    while !source.is_empty() {
-        if let Some((memory, size)) = sized_memory_operand(source, mnemonic) {
-            if !size.is_empty() {
-                spans.push(Span::styled(size, dos_style(colors.memory)));
-            }
-            source = memory;
-        }
-        let segment = ["cs:", "ds:", "es:", "fs:", "gs:", "ss:"]
-            .into_iter()
-            .find(|segment| source.starts_with(segment))
-            .unwrap_or("");
-        if let Some(memory) = source[segment.len()..].strip_prefix('[')
-            && let Some(end) = memory.find(']')
-        {
-            let operand = &memory[..end];
-            let address = signed_memory_address(
-                operand,
-                mnemonic,
-                mode,
-                displacement_bytes,
-                descriptor_uses_32_bit_address,
-            )
-            .unwrap_or_else(|| memory_operand(operand, mode, displacement_bytes));
-            spans.push(Span::styled(
-                format!("{segment}{address}"),
-                dos_style(colors.memory),
-            ));
-            source = &memory[end + 1..];
-        } else if let Some((register, remaining)) = punctuated_register(source) {
-            spans.push(Span::styled(
-                register.to_owned(),
-                BYTE_BODY.fg(Color::Reset),
-            ));
-            source = remaining;
-        } else if let Some(remaining) = source.strip_prefix("0x") {
-            let end = remaining
-                .find(|value: char| !value.is_ascii_hexdigit())
-                .unwrap_or(remaining.len());
-            let number = &remaining[..end];
-            if end == remaining.len()
-                && let Some(bytes) = immediate
-            {
-                append_encoded_immediate(&mut spans, bytes, colors);
-                break;
-            }
-            spans.push(Span::styled(hex_literal(number), dos_style(colors.number)));
-            if end == remaining.len()
-                && let Ok(value) = u64::from_str_radix(number, 16)
-                && value >= 0x20
-            {
-                let bytes = value.to_be_bytes();
-                let first = bytes.iter().position(|byte| *byte != 0).unwrap_or(0);
-                append_immediate_comment(&mut spans, bytes[first..].iter().copied());
-            }
-            source = &remaining[end..];
-        } else {
-            let end = source
-                .find(|value: char| !value.is_ascii_alphanumeric())
-                .unwrap_or(source.len());
-            let value = source.chars().next().unwrap();
-            let length = if end == 0 { value.len_utf8() } else { end };
-            let style = if value.is_ascii_digit() {
-                dos_style(colors.number)
-            } else if value.is_ascii_alphabetic() {
-                BYTE_BODY.fg(Color::Reset)
-            } else {
-                BYTE_BODY
-            };
-            spans.push(Span::styled(escaped_text(&source[..length]), style));
-            source = &source[length..];
-        }
-    }
-    spans
-}
-
-// Match the observed instruction column while keeping the architectural
-// mnemonic available to the assembly editor and headless callers.
-fn vex_mnemonic<'a>(name: &'a str, bytes: &[u8]) -> &'a str {
-    let alternate = match name {
-        "vpaddb" => "vpsubq",
-        "vpsubb" => "vpaddb",
-        "vpsubw" => "vpsubb",
-        "vpsubd" => "vpsubw",
-        "vpsubq" => "vpsubd",
-        _ => return name,
-    };
-    let lead = bytes
-        .iter()
-        .copied()
-        .find(|byte| !matches!(byte, 0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x67));
-    if matches!(lead, Some(0xc4 | 0xc5)) {
-        alternate
-    } else {
-        name
-    }
-}
-
-// These spellings are confined to the native Code view. Assembly and
-// headless callers keep the architectural register names.
-fn lane_operands<'a>(
-    mnemonic: &str,
-    operands: &'a str,
-    mode: Option<DecodeMode>,
-    bytes: &[u8],
-) -> Cow<'a, str> {
-    if mode == Some(DecodeMode::X86_32)
-        && matches!(mnemonic, "vblendvps" | "vblendvpd" | "vpblendvb")
-        && let Some(&immediate) = bytes.last()
-        && immediate >= 0x80
-        && let Some((sources, register)) = operands.rsplit_once(',')
-        && let Some(vector) = register.get(..3)
-    {
-        return Cow::Owned(format!("{sources},{vector}{}", immediate >> 4));
-    }
-    if mode != Some(DecodeMode::X86_64) {
-        return Cow::Borrowed(operands);
-    }
-    let position = match mnemonic {
-        "pextrb" | "pextrw" | "extractps" | "vpextrb" | "vpextrw" | "vextractps" => 0,
-        "vpinsrb" => 2,
-        _ => return Cow::Borrowed(operands),
-    };
-    let mut prefix = bytes
-        .iter()
-        .copied()
-        .skip_while(|byte| matches!(byte, 0x26 | 0x2e | 0x36 | 0x3e | 0x64 | 0x65 | 0x66 | 0x67));
-    let wide = match prefix.next() {
-        Some(0xc4) => prefix.nth(1).is_some_and(|flags| flags & 0x80 != 0),
-        Some(0x48..=0x4f) => true,
-        _ => false,
-    };
-    if !wide {
-        return Cow::Borrowed(operands);
-    }
-
-    let start = if position == 0 {
-        0
-    } else {
-        let Some((end, _)) = operands.match_indices(',').nth(position - 1) else {
-            return Cow::Borrowed(operands);
-        };
-        end + 1
-    };
-    let Some((register, remainder)) = operands[start..].split_once(',') else {
-        return Cow::Borrowed(operands);
-    };
-    let Some(register) = wide_lane_register(register) else {
-        return Cow::Borrowed(operands);
-    };
-    Cow::Owned(format!("{}{register},{remainder}", &operands[..start]))
-}
-
-fn wide_lane_register(register: &str) -> Option<&str> {
-    match register {
-        "eax" => Some("rax"),
-        "ecx" => Some("rcx"),
-        "edx" => Some("rdx"),
-        "ebx" => Some("rbx"),
-        "esp" => Some("rsp"),
-        "ebp" => Some("rbp"),
-        "esi" => Some("rsi"),
-        "edi" => Some("rdi"),
-        "r8d" | "r9d" | "r10d" | "r11d" | "r12d" | "r13d" | "r14d" | "r15d" => {
-            register.strip_suffix('d')
-        }
-        _ => None,
-    }
-}
-
-/// The memory size of a later operand. HIEW 8.63 never prints `ptr`: a stated
-/// size becomes the short prefix, and the BOUND bounds pair has none.
-fn sized_memory_operand<'a>(source: &'a str, mnemonic: &str) -> Option<(&'a str, &'static str)> {
-    const SIZES: [(&str, &str); 6] = [
-        ("byte ptr ", "b,"),
-        ("word ptr ", "w,"),
-        ("dword ptr ", "d,"),
-        ("fword ptr ", "f,"),
-        ("qword ptr ", "q,"),
-        ("tbyte ptr ", "t,"),
-    ];
-    match mnemonic {
-        "vcvtpd2ps" | "vcvtpd2dq" | "vcvttpd2dq" => source
-            .strip_prefix("xmmword ptr ")
-            .or_else(|| source.strip_prefix("ymmword ptr "))
-            .map(|memory| (memory, "")),
-        "bound" => SIZES
-            .into_iter()
-            .find_map(|(prefix, _)| source.strip_prefix(prefix).map(|memory| (memory, ""))),
-        _ => SIZES
-            .into_iter()
-            .find_map(|(prefix, size)| source.strip_prefix(prefix).map(|memory| (memory, size))),
-    }
-}
-
-fn append_encoded_immediate(spans: &mut Vec<Span<'static>>, bytes: &[u8], colors: CodeColors) {
-    append_encoded_number(spans, bytes, colors);
-    if bytes.iter().any(|&byte| byte >= 0x20) {
-        append_immediate_comment(spans, bytes.iter().rev().copied());
-    }
-}
-
-fn append_encoded_number(spans: &mut Vec<Span<'static>>, bytes: &[u8], colors: CodeColors) {
-    let mut buffer = [0; 8];
-    buffer[..bytes.len()].copy_from_slice(bytes);
-    let value = u64::from_le_bytes(buffer);
-    let shift = 64 - bytes.len() * 8;
-    let signed = ((value << shift) as i64) >> shift;
-    let literal = if (-9..=9).contains(&signed) {
-        signed.to_string()
-    } else if value > u64::from(u32::MAX) {
-        format!("{:08X}`{:08X}", value >> 32, value as u32)
-    } else {
-        let digits = bytes.len().min(4) * 2;
-        format!("0{value:0>digits$X}")
-    };
-    // Split qwords can begin with A-F. HIEW uses the name color for those cells.
-    let color = if matches!(literal.as_bytes().first(), Some(b'A'..=b'F')) {
-        colors.name
-    } else {
-        colors.number
-    };
-    spans.push(Span::styled(literal, dos_style(color)));
-}
-
-fn append_immediate_comment(spans: &mut Vec<Span<'static>>, bytes: impl Iterator<Item = u8>) {
-    let text: String = bytes.map(pc_glyph).collect();
-    spans.push(Span::raw(" ;"));
-    spans.push(Span::styled(
-        format!("'{text}'"),
-        BYTE_BODY.fg(Color::White),
-    ));
-}
-
-fn punctuated_register(source: &str) -> Option<(&str, &str)> {
-    for register in ["mm?", "CR?"] {
-        if let Some(tail) = source.strip_prefix(register) {
-            return Some((register, tail));
-        }
-    }
-    let tail = source.strip_prefix("st")?;
-    if matches!(tail.as_bytes(), [b'(', b'0'..=b'7', b')', ..]) {
-        Some(source.split_at(5))
-    } else if tail.is_empty() || tail.starts_with(',') {
-        Some(("st(0)", tail))
-    } else {
-        None
     }
 }

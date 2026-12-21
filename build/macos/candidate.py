@@ -362,7 +362,9 @@ def universal_package(out):
         "Remove: delete both copies.\n"
         "Run hiewbie --help for usage. Developer ID signed and notarized.\n"
         "Apple does not support stapling a CLI; first-launch ticket lookup may require a network connection.\n"
-        "Requires macOS 15 or later. This is a signing candidate; the complete release matrix remains unqualified.\n"
+        "Requires macOS 15 or later.\n"
+        "For a published release, compare the archive with SHA256SUMS at\n"
+        f'https://github.com/stokaro/hiewbie/releases/tag/v{source["version"]}\n'
     )
     files = {
         str(path.relative_to(payload)): {"sha256": digest(path), "size": path.stat().st_size}

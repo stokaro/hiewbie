@@ -32,7 +32,7 @@ pub(super) const COMMON: &str = "
     workflow.bin files-history-unicode-path fs-main.bin settings-on.bin settings-off.bin
     fill-paste.bin hist-alt.bin block-edit.bin decode-copy.bin noop-move.bin native-mouse.bin
     search-help.bin find-recall.bin asm-x86.bin asm-hist.bin wb-hist.bin put-pick.bin oem-blk.bin
-    asm-mem.bin asm-rip.bin asm-nop.bin asm-arm.bin asm-drop.bin asm-ro.bin asm-search.bin
+    asm-mem.bin asm-rip.bin asm-nop.bin asm-arm.bin asm-drop.bin asm-ro.bin asm-mask.bin asm-search.bin
     asm-near.bin opcode.bin catalog.bin display-base.bin hex-high.bin code-low.bin code-tab.bin
     macro-help.bin decoder-base.bin text-insert.txt code-page.txt filter.bin manifest.bin
     integer-bits.bin integer.bin base-footer.bin strings-store.bin screen.bin";
