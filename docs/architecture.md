@@ -215,6 +215,8 @@ uses the recorded byte payload.
   and both overwrite tiers. The native adapter owns the private directory,
   open-file revision, lock and atomic publication. Accepting a draft creates
   one undoable Hex edit. The command that writes the original is still F9.
+  The terminal requires a visible question and fresh input for a draft
+  decision or a partial save. A previous frame cannot authorize either.
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
 - Long searches and analysis are cancellable, report progress, and have explicit

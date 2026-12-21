@@ -461,7 +461,10 @@ EDIT-009 and EDIT-017 share the native [pre-save journal](adr/0017-pending-edit-
 kill a writer before F9 with pending edits in memory, on disk and after
 structural changes. [Terminal tests](../crates/hiewbie/src/terminal/pending_tests.rs)
 and the [PTY replay](../scripts/pty_smoke.py) cover explicit recovery,
-discard, opt-out and exact saved bytes. [SPILL-02](ux-deviations.md#spill-02)
+discard, opt-out and exact saved bytes. The PTY sends N and Y followed
+by F9 before the question appears and checks the original file and
+the entire draft. Hidden questions also refuse a decision after a
+resize. [SPILL-02](ux-deviations.md#spill-02)
 tracks the added offer. The historical H05 observations remain unchanged.
 
 #### F12 Names

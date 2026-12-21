@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string] $Binary,
-    [ValidateSet('Stage', 'Skip', 'Save')][string] $Phase,
+    [ValidateSet('Stage', 'EarlyDiscard', 'EarlySave', 'Skip', 'Save', 'Control')][string] $Phase,
     [string] $Root
 )
 $ErrorActionPreference = 'Stop'
@@ -15,7 +15,7 @@ if (!$Phase) {
         $path = Join-Path $directory.FullName 'original.bin'
         [IO.File]::WriteAllBytes($path, [Text.Encoding]::ASCII.GetBytes('ABCD'))
         $stamp = [IO.File]::GetLastWriteTimeUtc($path)
-        foreach ($step in @('Stage', 'Skip', 'Save')) {
+        foreach ($step in @('Stage', 'EarlyDiscard', 'EarlySave', 'Skip', 'Save', 'Control')) {
             $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $PSCommandPath,
                 '-Binary', $Binary, '-Phase', $step, '-Root', $directory.FullName)
             & (Join-Path $PSScriptRoot 'run_conpty.ps1') -Executable $shell -Arguments $arguments `
@@ -24,7 +24,7 @@ if (!$Phase) {
             $actual = [BitConverter]::ToString([IO.File]::ReadAllBytes($path))
             $journal = Join-Path $directory.FullName 'hiewbie\pending'
             $records = @(Get-ChildItem -LiteralPath $journal -Force)
-            if ($step -eq 'Save') {
+            if ($step -in @('Save', 'Control')) {
                 if ($actual -cne '58-71-42-43-44' -or $records.Count -ne 0) {
                     throw 'Wrong recovered bytes, length or cleanup after F9.'
                 }
@@ -33,7 +33,7 @@ if (!$Phase) {
                 throw "Source or pending draft changed at $step."
             }
         }
-        Write-Output 'PASS: kill before F9, skip, resume, Undo/Redo, exact recovered file and cleanup.'
+        Write-Output 'PASS: kill before F9, typeahead, skip, resume, Undo/Redo, exact recovered file and cleanup.'
     } finally {
         Remove-Item -LiteralPath $directory.FullName -Recurse -Force
     }
@@ -45,7 +45,7 @@ $env:APPDATA = $Root
 $probe = @{
     Binary = $Binary
     Fixture = (Join-Path $Root 'original.bin')
-    Arguments = @('--mode', 'hex', '--offset', '0')
+    Arguments = @('--mode', 'hex', '--offset', '0', '--kbd-flush', 'off')
     ReadyText = 'Recover pending edits'
 }
 switch ($Phase) {
@@ -54,7 +54,21 @@ switch ($Phase) {
         $probe.Actions = @('F3', '5', '8', 'Ctrl+B', '7', '1', 'WaitFor=58 71 42 43-44')
         $probe.KillAfterActions = $true
     }
+    'EarlyDiscard' {
+        $probe.StartupKeys = @('N')
+        $probe.Actions = @('WaitFor=N deletes the draft', 'Escape', 'WaitFor=Quit')
+    }
+    'EarlySave' {
+        $probe.StartupKeys = @('Y', 'F9')
+        $probe.Actions = @('WaitFor=N deletes the draft', 'Escape', 'WaitFor=Quit')
+    }
     'Skip' { $probe.Actions = @('Escape', 'WaitFor=Quit') }
+    'Control' {
+        # Without a draft, the same console still delivers ordinary typeahead.
+        $probe.ReadyText = '59 71 42 43-44'
+        $probe.StartupKeys = @('F3', '5', '9')
+        $probe.Actions = @('Escape', 'WaitFor=Quit')
+    }
     'Save' {
         $probe.Actions = @('Y', 'WaitFor=58 71 42 43-44', 'Ctrl+Z', 'WaitFor=41 42 43 44',
             'Ctrl+Y', 'WaitFor=58 71 42 43-44', 'F9', 'WaitFor=Quit')

@@ -252,6 +252,7 @@ class PtySession:
         wait_for_startup: bool = True,
         editor_environment: dict[str, str] | None = None,
         session_seconds: float = SESSION_SECONDS,
+        startup_input: bytes = b"",
         late_input: bytes = b"",
     ) -> None:
         self.binary = binary
@@ -276,6 +277,9 @@ class PtySession:
         self.wait_for_startup = wait_for_startup
         self.editor_environment = editor_environment
         self.keyboard_query_answered = False
+        # Send typeahead with the first terminal reply, before the editor can
+        # draw a file-specific prompt. No timer or scheduling race is needed.
+        self.startup_input = startup_input
         # What the terminal sent before it saw the end of the session.
         self.late_input = late_input
         self.master: int | None = None
@@ -437,7 +441,7 @@ class PtySession:
                     if f"\x1b[?{number}$p".encode() not in self.output:
                         self.fail(f"missing inherited private mode query for {number}")
                     reply = f"\x1b[?{number};1$y".encode() + reply
-                os.write(self.master, reply)
+                os.write(self.master, reply + self.startup_input)
         return read
 
     def wait_started(self) -> None:
@@ -9012,8 +9016,11 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
     env = {"XDG_STATE_HOME": str(directory / "state"), "XDG_CONFIG_HOME": str(directory / "config")}
     records = directory / "state" / "hiewbie" / "pending"
 
-    def visit(name: str, *options: str) -> PtySession:
-        return PtySession(binary, source, name, editor_environment=env, editor_options=("--mode", "hex", *options))
+    def visit(name: str, *options: str, startup_input: bytes = b"") -> PtySession:
+        return PtySession(
+            binary, source, name, editor_environment=env,
+            editor_options=("--mode", "hex", *options), startup_input=startup_input,
+        )
 
     def kill_before_save() -> None:
         with visit("kill before saving") as session:
@@ -9028,9 +9035,34 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
         if records.exists() and any(records.iterdir()):
             raise SmokeFailure("unexpected pending edit files")
 
+    with visit("ordinary typeahead", "--kbd-flush", "off", startup_input=F3 + b"58") as session:
+        session.wait_for_screen("58 42 43 44", "typeahead was lost without a recovery prompt")
+        session.send(ESC, "Discard the ordinary edit")
+        session.send(F10, "Exit after discard", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=stamp)
+    empty()
+
     kill_before_save()
+    before = {item.name: item.read_bytes() for item in records.iterdir()}
+    for early in (b"n", b"y" + F9):
+        with visit("typeahead before recovery", "--kbd-flush", "off", startup_input=early) as session:
+            if not session.keyboard_query_answered:
+                session.fail("the terminal did not receive the startup query")
+            session.wait_for_screen("Recover pending edits", "queued input answered the recovery question")
+            session.expect_file(original, mtime_ns=stamp)
+            session.send(ESC, "Keep the pending edit")
+            session.send(F10, "Exit after a fresh Esc", expect_exit=True)
+            session.finish()
+            session.expect_file(original, mtime_ns=stamp)
+        if {item.name: item.read_bytes() for item in records.iterdir()} != before:
+            raise SmokeFailure("queued input changed the draft")
     with visit("skip the draft") as session:
         session.wait_for_screen("Recover pending edits", "missing recovery prompt")
+        session.resize(22, 4)
+        session.send(b"n", "No discard while the question is hidden", require_output=False)
+        session.resize(WIDTH, HEIGHT)
+        session.wait_for_screen("N deletes the draft", "missing review after resize")
         session.send(ESC, "Keep the draft for later")
         session.send(F3 + b"FE" + ESC, "Discard an unrelated edit in this visit")
         session.send(F10, "Exit after skipping", expect_exit=True)

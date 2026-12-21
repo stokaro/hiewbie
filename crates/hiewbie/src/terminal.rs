@@ -714,6 +714,9 @@ fn run_session(
         if std::mem::take(&mut ui.hem.repaint) {
             terminal.clear()?;
         }
+        if ui.prepare_recovery_review(&mut deferred_input, &mut scan_events) {
+            guard.require_fresh_key();
+        }
         let completed = terminal.draw(|frame| ui.render(frame))?;
         if ui.passes_screens() {
             // HIEW writes each screen through its WriteConsoleOutputW import,

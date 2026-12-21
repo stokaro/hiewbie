@@ -506,7 +506,9 @@ prevents replacement has a separate save restriction and can use Save Copy As.
 When a previous process stopped before a save, the next writable visit
 to the same file can show **Recover pending edits**. Hiewbie checks the
 file revision and the private draft before asking. Resize to at least
-54×10 for the full question. No choice in this window writes the file.
+54×10 for the full question. Press Y or N while the question is visible.
+Keys queued before it appeared cannot answer it. No choice in this
+window writes the file.
 
 | Key | Result |
 | --- | --- |
@@ -2036,7 +2038,9 @@ The ranges use inclusive Hex offsets in the current layout. These bytes
 keep their original values, including any gaps in a sparse segment.
 Insertions, moves and all intact edits stay in place. Left and Right
 page through the ranges. Resize to at least 54×13 to see a full page.
-Only Y on the last page confirms the indicated replacement or copy.
+Only a fresh Y after the full last page appears confirms the indicated
+replacement or copy. Hiding that page suspends confirmation until it
+appears again.
 Esc or N cancels the save and keeps the edits. Esc back in edit mode
 discards them. If the editor stops before the write, the last journaled
 changes can be [recovered on reopen](#recovering-unsaved-edits).

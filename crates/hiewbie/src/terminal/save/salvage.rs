@@ -12,7 +12,7 @@ pub(in crate::terminal) struct DamageDialog {
     target: SaveDestination,
     review: SpillReview,
     first: usize,
-    shown: bool,
+    pub(super) shown: bool,
 }
 
 impl DamageDialog {

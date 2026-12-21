@@ -112,6 +112,31 @@ fn pending_review_requires_a_visible_choice_and_keeps_bytes_unsaved() {
 }
 
 #[test]
+fn a_hidden_recovery_prompt_forgets_the_previous_visible_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("draft.bin");
+    stage(&path);
+    let (mut app, _) = visit(&path, false, true);
+    for (width, height) in [(1, 1), (80, 4), (22, 25), (53, 10), (54, 9)] {
+        assert!(screen(&mut app, 80, 25).contains("N deletes the draft"));
+        let hidden = screen(&mut app, width, height);
+        assert!(!hidden.contains("N deletes the draft"));
+        for choice in ['n', 'y'] {
+            assert_eq!(key(&mut app, KeyCode::Char(choice)), UiAction::Continue);
+        }
+        assert_eq!(records(&path).len(), 2);
+        assert_eq!(fs::read(&path).unwrap(), b"ABCD");
+    }
+    app.held_modifiers = KeyModifiers::CONTROL | KeyModifiers::ALT;
+    screen(&mut app, 80, 25);
+    app.held_modifiers = KeyModifiers::NONE;
+    assert_eq!(key(&mut app, KeyCode::Char('n')), UiAction::Continue);
+    assert!(screen(&mut app, 54, 10).contains("N deletes the draft"));
+    review(&mut app, KeyCode::Char('n'));
+    assert!(records(&path).is_empty());
+}
+
+#[test]
 fn another_visit_cannot_replace_the_draft_or_complete_a_partial_digit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("first.bin");

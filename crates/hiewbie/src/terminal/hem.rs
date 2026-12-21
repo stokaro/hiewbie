@@ -235,6 +235,11 @@ fn unavailable_reason() -> Option<String> {
 }
 
 impl HemModules {
+    /// A module's queued keys cannot answer a new recovery question.
+    pub(super) fn clear_console_input(&mut self) {
+        self.console_input.clear();
+    }
+
     /// Reads the folder and the grants once, or again after a rescan.
     pub(super) fn scan(&mut self, again: bool) {
         if self.scanned && !again {
@@ -1380,6 +1385,14 @@ impl<S: ByteSource> Ui<S> {
     /// `ReadConsoleInputA`: a resident one, or one whose dialog is open.
     #[cfg(windows)]
     pub(super) fn passes_keys(&self) -> bool {
+        // A recovery decision needs a fresh key from the user. Passing
+        // raw records to a module would also bypass the typeahead filter.
+        if matches!(
+            self.save_display,
+            Some(super::SaveDisplay::Pending { .. } | super::SaveDisplay::Damage(_))
+        ) {
+            return false;
+        }
         self.hem.passes_keys() || self.has_waiting_run(wire::HOOK_READ_INPUT_A)
     }
 
@@ -3188,6 +3201,23 @@ mod tests {
             rows.iter()
                 .all(|row| ratatui::text::Span::raw(row.as_str()).width() <= 12)
         );
+    }
+
+    #[test]
+    fn queued_module_input_cannot_discard_a_draft() {
+        let document = Document::new(MemorySource::new(vec![0]));
+        let mut ui = Ui::new(Editor::new(document, false), "fixture.bin".into());
+        ui.hem.console_input.push_back(KeyRecord {
+            pressed: true,
+            virtual_key: 0x4e,
+            ..KeyRecord::default()
+        });
+        ui.save_display = Some(super::super::SaveDisplay::Pending {
+            len: 1,
+            shown: false,
+        });
+        assert!(ui.prepare_recovery_review(&mut Default::default(), &mut Default::default()));
+        assert_eq!(ui.take_hem_console_key(), None);
     }
 
     #[test]

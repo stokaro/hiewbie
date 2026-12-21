@@ -19,7 +19,9 @@ param(
     # The title text that shows the program has drawn its first screen.
     [string] $ReadyText = 'Hiew 8.63',
     [ValidateRange(50, 2000)][int] $SettleMilliseconds = 180,
-    [ValidateRange(1, 30)][int] $StartupTimeoutSeconds = 10
+    [ValidateRange(1, 30)][int] $StartupTimeoutSeconds = 10,
+    # Optional console typeahead before a candidate can draw its first prompt.
+    [string[]] $StartupKeys = @()
 )
 $ErrorActionPreference = 'Stop'
 
@@ -384,6 +386,7 @@ try {
     }) -join ' ')
     $startInfo.WorkingDirectory = (Get-Location).Path
     $startInfo.UseShellExecute = $false
+    foreach ($key in $StartupKeys) { Send-ReferenceKey $key }
     $process = [Diagnostics.Process]::Start($startInfo)
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {

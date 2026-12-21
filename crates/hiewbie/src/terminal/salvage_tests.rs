@@ -105,6 +105,12 @@ fn approved(ui: &mut Ui<FileSource>, target: SaveDestination) -> SaveDestination
     assert_eq!(key(ui, KeyCode::Right), UiAction::Continue);
     // No implicit confirmation from a second queued key before redraw.
     assert_eq!(key(ui, KeyCode::Char('y')), UiAction::Continue);
+    let mut queued = std::collections::VecDeque::from([Event::Key(KeyEvent::new(
+        KeyCode::Char('y'),
+        KeyModifiers::NONE,
+    ))]);
+    assert!(ui.prepare_recovery_review(&mut Default::default(), &mut queued));
+    assert!(queued.is_empty());
     let last = screen(ui, 54, 13);
     for span in [
         "Ranges 5-6 of 6",
@@ -132,6 +138,24 @@ fn stage(ui: &mut Ui<FileSource>, target: SaveDestination) -> SaveJob {
         job.step(ui.editor.document_mut()).unwrap();
     }
     job
+}
+
+#[test]
+fn a_hidden_final_page_cannot_approve_a_partial_save() {
+    let (_dir, path, mut ui, _store) = damaged();
+    refused(&mut ui, SaveDestination::Original);
+    assert!(screen(&mut ui, 80, 25).contains("Ranges 1-4 of 6"));
+    assert_eq!(key(&mut ui, KeyCode::Right), UiAction::Continue);
+    for (width, height) in [(1, 1), (80, 4), (22, 25), (53, 13), (54, 12)] {
+        assert!(screen(&mut ui, 54, 13).contains("Y replaces file"));
+        let hidden = screen(&mut ui, width, height);
+        assert!(!hidden.contains("Y replaces file"));
+        assert_eq!(key(&mut ui, KeyCode::Char('Y')), UiAction::Continue);
+        assert!(ui.editor.document().is_dirty());
+        assert_eq!(std::fs::read(&path).unwrap(), original());
+    }
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.save_display.is_none());
 }
 
 #[test]

@@ -434,6 +434,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         let area = frame.area();
+        self.hide_recovery_review();
         self.refresh_open_catalog();
         // A dialog belongs to the document page, so a narrow screen shows that
         // page while one is open.
@@ -451,6 +452,9 @@ impl<S: ByteSource> Ui<S> {
             self.render_resident_extension(frame, resident);
         } else {
             self.clear_resident_pointer();
+        }
+        if self.screen_export.is_some() || self.license_panel_visible() {
+            self.hide_recovery_review();
         }
         if let Some(prompt) = &mut self.screen_export {
             prompt.render(frame, frame.area(), &self.screen_history);

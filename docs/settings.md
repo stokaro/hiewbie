@@ -362,6 +362,12 @@ analysis, annotations, a file set or an extension run are replayed in arrival
 order when that work ends. That queue keeps 32 entries and 32 KiB of pasted
 text; a longer paste reaches its field as a rejection.
 
+The [draft offer](commands.md#recovering-unsaved-edits) and the
+[damaged range review](ux-deviations.md#spill-01) require a fresh
+answer even with `KbdFlush=Off`. Input queued for the previous frame
+cannot delete a draft, restore edits or approve a partial save. Esc can
+still cancel. The ordinary typeahead setting remains in effect elsewhere.
+
 ## Per-document state
 
 `--state PATH` or `/SAV=PATH` selects a separate version 1 JSON file for

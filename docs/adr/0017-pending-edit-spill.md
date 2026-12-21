@@ -269,6 +269,14 @@ draft. Redo journals the pending bytes again. Save Copy As keeps the
 transaction and the journal. A busy, damaged or foreign journal is left
 alone and the editor reports why it cannot use it.
 
+**Input.** Each new draft offer and page of the damage review clears
+ordinary typeahead, including input deferred by workers. The terminal
+cancels macro playback and discards queued module keystrokes. On Windows,
+the editor reads these answers directly from the console, outside HEM
+key hooks. Esc and Ctrl+C can still cancel. The editor resets the
+visibility check on each frame. Y cannot restore or approve, and N
+cannot delete a draft, while the question is clipped or covered.
+
 ### Corrupted or foreign data
 
 Each segment is written twice, one copy after the other, and the index keeps
@@ -398,9 +406,13 @@ follows; the tests are named under [Verification](#verification).
   cover History, explicit refusal, minimum size and opt-out. A second
   editor cannot overwrite the first draft or recover an incomplete digit.
   The [PTY replay](../../scripts/pty_smoke.py) uses SIGKILL on an editor
-  after overwriting and inserting before F9. The
-  [Windows test](../../scripts/windows_pending_replay.ps1) runs three
-  separate consoles and checks bytes, timestamp and draft cleanup.
+  after overwriting and inserting before F9. Input sent with the initial
+  terminal reply can edit a clean file. An early N or Y followed by F9
+  leaves the recovery offer open and preserves both the draft and the
+  source. The
+  [Windows test](../../scripts/windows_pending_replay.ps1) runs six
+  separate consoles. It checks startup keys with and without a draft,
+  exact bytes, the timestamp and draft cleanup.
   The [paired observations](../reference/hiew-8.63.md#process-exit-before-f9)
   compare ordinary saves and an interrupted edit across 30 Windows launches.
 

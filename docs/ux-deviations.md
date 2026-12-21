@@ -1307,7 +1307,8 @@ When both copies fail, F9 or Save Copy As instead opens
 `Damaged pending edits`. The [range review](adr/0017-pending-edit-spill.md#saving-the-intact-edits)
 lists the bytes that keep their baseline values. Right advances through
 the pages. Esc cancels and preserves the pending transaction. Y on the
-last page writes the intact edits to the chosen destination. This decision
+last page writes the intact edits to the chosen destination. Only a fresh
+keypress while the full page is visible can confirm. This decision
 covers only the additional review after a failed integrity check.
 
 ## SPILL-02
@@ -1323,7 +1324,8 @@ no draft follows the existing path.
 
 After an interrupted edit the next writable visit can show
 `Recover pending edits`. Y restores one pending Hex edit, N deletes
-the draft, and Esc leaves it for another visit. Accepting the draft
+the draft, and Esc leaves it for another visit. Y and N require a fresh
+keypress while the question is visible. Accepting the draft
 leaves the original file untouched. Only an explicit save writes it.
 The [terminal tests](../crates/hiewbie/src/terminal/pending_tests.rs)
 check the offer, the minimum size, ignored keys and later visits.

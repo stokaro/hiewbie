@@ -166,6 +166,41 @@ impl SaveDisplay {
 }
 
 impl<S: ByteSource> Ui<S> {
+    /// Visibility belongs to a single frame. A tiny terminal, another
+    /// overlay or an early return can hide a previously complete question.
+    pub(super) fn hide_recovery_review(&mut self) {
+        match &mut self.save_display {
+            Some(SaveDisplay::Pending { shown, .. }) => *shown = false,
+            Some(SaveDisplay::Damage(prompt)) => prompt.shown = false,
+            _ => {}
+        }
+    }
+
+    /// Old input may have been intended for the file behind a new prompt.
+    /// Never let that input discard a draft or approve a partial save.
+    pub(super) fn prepare_recovery_review(
+        &mut self,
+        deferred: &mut DeferredInputs,
+        scanned: &mut VecDeque<Event>,
+    ) -> bool {
+        let needs_draw = match &self.save_display {
+            Some(SaveDisplay::Pending { shown, .. }) => !shown,
+            Some(SaveDisplay::Damage(prompt)) => !prompt.shown,
+            _ => false,
+        };
+        if needs_draw {
+            self.cancel_macro();
+            self.hem.clear_console_input();
+            let cancel = |key: KeyEvent| key.code == KeyCode::Esc || is_control_char(key, 'c');
+            deferred
+                .entries
+                .retain(|entry| matches!(entry, DeferredInput::Key(key) if cancel(*key)));
+            deferred.paste_bytes = 0;
+            scanned.retain(|event| !matches!(event, Event::Key(key) if !cancel(*key)));
+        }
+        needs_draw
+    }
+
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
         if let Some(SaveDisplay::Pending { shown, .. }) = &self.save_display {
@@ -860,6 +895,51 @@ mod tests {
 
     fn entries(deferred: &mut DeferredInputs) -> Vec<DeferredInput> {
         std::iter::from_fn(|| deferred.pop_front()).collect()
+    }
+
+    #[test]
+    fn a_new_recovery_question_rejects_worker_and_scan_typeahead_but_keeps_cancel() {
+        use hiewbie_core::{Editor, MemorySource};
+
+        let doc = Document::new(MemorySource::new(vec![0]));
+        let mut ui = Ui::new(Editor::new(doc, false), "fixture.bin".into());
+        let mut deferred = DeferredInputs::default();
+        let escape = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+        for event in [
+            Event::Key(key('n')),
+            Event::Paste("y".into()),
+            Event::Key(escape),
+            Event::Key(key('y')),
+        ] {
+            deferred.defer(InputEvent::Terminal(event));
+        }
+        let resize = Event::Resize(80, 25);
+        let mut scanned = VecDeque::from([
+            Event::Key(key('y')),
+            resize.clone(),
+            Event::Key(key('n')),
+            Event::Key(escape),
+        ]);
+        assert!(!ui.prepare_recovery_review(&mut deferred, &mut scanned));
+        assert_eq!(
+            (deferred.entries.len(), deferred.paste_bytes, scanned.len()),
+            (4, 1, 4)
+        );
+        ui.save_display = Some(SaveDisplay::Pending {
+            len: 1,
+            shown: false,
+        });
+        assert!(ui.prepare_recovery_review(&mut deferred, &mut scanned));
+        assert_eq!(entries(&mut deferred), [DeferredInput::Key(escape)]);
+        assert_eq!(deferred.paste_bytes, 0);
+        assert_eq!(scanned, [resize, Event::Key(escape)]);
+        ui.save_display = Some(SaveDisplay::Pending {
+            len: 1,
+            shown: true,
+        });
+        deferred.defer(InputEvent::Terminal(Event::Key(key('y'))));
+        assert!(!ui.prepare_recovery_review(&mut deferred, &mut scanned));
+        assert_eq!(entries(&mut deferred), [DeferredInput::Key(key('y'))]);
     }
 
     /// A paste typed ahead of a worker keeps its place among the keys (#1031).
