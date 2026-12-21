@@ -333,7 +333,18 @@ fn a_full_disk_at_publication_preserves_the_prior_commit_and_all_live_edits() {
             assert!(journal.discard_offered(editor.document().source()).is_err());
             assert_eq!(logical(&mut editor), expected);
             assert_eq!(fs::read(&source).unwrap(), b"ABCD");
+            let body = journal
+                .body_path(&journal.active.as_ref().unwrap().header)
+                .unwrap();
             journal.clear().unwrap();
+            assert!(!journal.path.try_exists().unwrap());
+            assert!(!body.try_exists().unwrap());
+            // A recovered insertion uses a delete-on-close snapshot on Windows.
+            // Clearing the journal must leave that live edit readable.
+            assert_eq!(logical(&mut editor), expected);
+            editor.dispatch(hiewbie_core::Command::DiscardEdit).unwrap();
+            assert_eq!(logical(&mut editor), b"ABCD");
+            assert_eq!(fs::read(&source).unwrap(), b"ABCD");
             assert_eq!(fs::read_dir(root.join("spill")).unwrap().count(), 0);
         }
     }
