@@ -51,7 +51,9 @@ $probe = @{
 switch ($Phase) {
     'Stage' {
         $probe.ReadyText = 'hiewbie'
-        $probe.Actions = @('F3', '5', '8', 'Ctrl+B', '7', '1', 'WaitFor=58 71 42 43-44')
+        # A regular insertion must survive retraction of a later typed byte.
+        $probe.Actions = @('F3', '5', '8', 'Ctrl+B', '7', '1', 'Ctrl+B', 'End', '5', 'A',
+            'WaitFor=58 71 42 43-44 5A')
         $probe.KillAfterActions = $true
     }
     'EarlyDiscard' {
@@ -70,8 +72,9 @@ switch ($Phase) {
         $probe.Actions = @('Escape', 'WaitFor=Quit')
     }
     'Save' {
-        $probe.Actions = @('Y', 'WaitFor=58 71 42 43-44', 'Ctrl+Z', 'WaitFor=41 42 43 44',
-            'Ctrl+Y', 'WaitFor=58 71 42 43-44', 'F9', 'WaitFor=Quit')
+        $probe.Actions = @('Y', 'WaitFor=58 71 42 43-44 5A', 'Ctrl+Z', 'WaitFor=41 42 43 44',
+            'Ctrl+Y', 'WaitFor=58 71 42 43-44 5A', 'End', 'Backspace', 'Ctrl+Z',
+            'WaitFor=58 71 42 43-44 5A', 'Ctrl+Y', 'F9', 'WaitFor=Quit')
     }
 }
 $report = & (Join-Path $PSScriptRoot 'hiew_reference_probe.ps1') @probe | ConvertFrom-Json
@@ -80,4 +83,11 @@ if ($Phase -eq 'Stage') {
     if (!$report.forced_termination -or $report.exit_code -eq 0) { throw 'Editor survived the kill.' }
 } elseif ($report.forced_termination -or $report.exit_code -ne 0) {
     throw 'Recovery session did not exit normally.'
+} elseif ($Phase -eq 'Save') {
+    $restored = $report.frames[8]
+    if ($restored.action -ne 'Backspace' -or !$restored.cursor_visible -or
+            ($restored.cursor -join ',') -ne '28,1' -or
+            $restored.screen.Split([char]10)[1].Substring(13, 17) -cne '58 71 42 43-44   ') {
+        throw 'Backspace did not retract the recovered EOF byte and keep the insertion.'
+    }
 }

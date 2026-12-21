@@ -421,7 +421,8 @@ follows; the tests are named under [Verification](#verification).
   that action. F9 saves only the overwrite of the final byte. The
   [Windows test](../../scripts/windows_pending_replay.ps1) runs six
   separate consoles. It checks startup keys with and without a draft,
-  exact bytes, the timestamp and draft cleanup.
+  Backspace after a typed byte with a later digit change, Undo and Redo,
+  the exact saved bytes, the timestamp and draft cleanup.
   The [paired observations](../reference/hiew-8.63.md#process-exit-before-f9)
   compare ordinary saves and an interrupted edit across 30 Windows launches.
 
