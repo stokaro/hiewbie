@@ -1297,7 +1297,10 @@ and [Unix PTY replay](../scripts/pty_smoke.py) check the edited file.
 
 ## SPILL-01
 
-**Pending.** [#1079](https://github.com/stokaro/hiewbie/issues/1079).
+**Approved by the owner on 2026-12-21.** For [#1079](https://github.com/stokaro/hiewbie/issues/1079),
+require review of every affected range and explicit confirmation before
+saving intact edits to the original file or a separate copy.
+
 H05 records F9 saving the edited byte and returning to view in HIEW 8.63.
 That observation covers an ordinary save. Hiewbie's two-copy store is an
 implementation detail and the fault injection has no measured HIEW equivalent.
@@ -1313,14 +1316,17 @@ covers only the additional review after a failed integrity check.
 
 ## SPILL-02
 
-**Pending.** [#1080](https://github.com/stokaro/hiewbie/issues/1080).
+**Approved by the owner on 2026-12-21.** For [#1080](https://github.com/stokaro/hiewbie/issues/1080),
+enable a private [pre-save journal](adr/0017-pending-edit-spill.md#pre-save-journal)
+by default for writable regular files. Drafts can contain original and
+edited bytes in plain form. Set [`spill.journal`](settings.md#pending-edits-on-disk)
+to `false` to disable the journal.
+
 In the [paired Windows test](reference/hiew-8.63.md#process-exit-before-f9),
 terminating HIEW 8.63 after a completed overwrite but before F9 left
 the original bytes on disk. The next open showed the original bytes
-without offering the edit. Hiewbie proposes a private
-[pre-save journal](adr/0017-pending-edit-spill.md#pre-save-journal),
-enabled by default with a `spill.journal` opt-out. A normal open with
-no draft follows the existing path.
+without offering the edit. Hiewbie follows the same path when there
+is no draft.
 
 After an interrupted edit the next writable visit can show
 `Recover pending edits`. Y restores one pending Hex edit, N deletes
