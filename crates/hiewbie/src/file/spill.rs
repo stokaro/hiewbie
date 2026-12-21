@@ -278,6 +278,41 @@ pub(super) fn spill_edits<S: hiewbie_core::ByteSource>(
     assert!(document.has_spilled_edits());
 }
 
+/// Exercise both halves of a copied disk segment and data kept in memory.
+#[cfg(test)]
+pub(super) fn shift_spilled_edits<S: ByteSource>(document: &mut hiewbie_core::Document<S>) {
+    use hiewbie_core::{BlockPlacement, BlockTransfer, formats::FileRange};
+    document.finish_bulk();
+    document.insert(FileOffset::new(37), b"insert").unwrap();
+    document.delete(FileOffset::new(4094), 9).unwrap();
+    let block = FileRange {
+        offset: FileOffset::new(33),
+        len: 71_001,
+    };
+    document
+        .transfer_block(
+            block,
+            FileOffset::new(94_000),
+            BlockTransfer::Copy,
+            BlockPlacement::Insert,
+        )
+        .unwrap();
+    document
+        .overwrite(FileOffset::new(94_004), b"CHANGE")
+        .unwrap();
+}
+
+#[cfg(test)]
+pub(super) fn shifted_expected() -> Vec<u8> {
+    let mut expected = spill_expected();
+    expected.splice(37..37, b"insert".iter().copied());
+    expected.drain(4094..4103);
+    let copy = expected[33..71_034].to_vec();
+    expected.splice(94_000..94_000, copy);
+    expected[94_004..94_010].copy_from_slice(b"CHANGE");
+    expected
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,7 +320,80 @@ mod tests {
         FileSource, recovery_pending, save_document,
         save_faults::{Fault, with_fault},
     };
-    use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
+    use hiewbie_core::{
+        ByteSource, Command, Document, Editor, FileOffset, MAX_READ_BYTES, ViewMode,
+    };
+
+    #[test]
+    fn adjacent_hem_writes_cross_one_mib_in_one_review_and_save() {
+        use hiewbie_hem::{
+            abi::status,
+            wire::{CHUNK, Reply, Request},
+        };
+        use hiewbie_hem_editor::{Gateway, Served};
+        for direct in [false, true] {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("source.bin");
+            let source = vec![0x5a; hiewbie_core::MAX_PENDING_BYTES + 157];
+            fs::write(&path, &source).unwrap();
+            let mut document = Document::new(FileSource::open(&path).unwrap());
+            document
+                .attach_spill(
+                    Box::new(SpillFile::new(directory.path().join("spill"))),
+                    hiewbie_core::SpillLimits::default(),
+                )
+                .unwrap();
+            let mut editor = Editor::new(document, false);
+            editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            let mut gateway = Gateway::new(&mut editor, "source.bin");
+            let mut expected = source.clone();
+            let end = source.len() - 13;
+            expected[7..end].fill(0xc3);
+            expected[CHUNK - 2..CHUNK + 3].fill(0xf1);
+            if direct {
+                gateway
+                    .stage_document_output(&editor, expected.clone())
+                    .unwrap();
+            } else {
+                let mut serve = |request| {
+                    assert!(matches!(
+                        gateway.serve(&mut editor, request),
+                        Served::Reply(Reply::Status(status::OK))
+                    ))
+                };
+                serve(Request::OpenForWrite);
+                for (i, chunk) in expected[7..end].chunks(CHUNK).enumerate() {
+                    serve(Request::Write {
+                        offset: (7 + i * CHUNK) as u64,
+                        bytes: vec![0xc3; chunk.len()],
+                    });
+                }
+                serve(Request::Write {
+                    offset: (CHUNK - 2) as u64,
+                    bytes: vec![0xf1; 5],
+                });
+            }
+            let proposal = gateway.proposal(&mut editor).unwrap().unwrap();
+            assert!(!editor.document().is_dirty());
+            assert_eq!(read_all(editor.document_mut()), source);
+            assert_eq!(proposal.changed_bytes(), (end - 7) as u64);
+            editor.apply_extension_edit(&proposal).unwrap();
+            assert!(editor.document().has_spilled_edits());
+            assert!(editor.document().pending_memory_entries() <= hiewbie_core::MAX_PENDING_BYTES);
+            assert_eq!(read_all(editor.document_mut()), expected);
+            editor.dispatch(Command::Undo).unwrap();
+            assert!(!editor.document().is_dirty());
+            assert_eq!(read_all(editor.document_mut()), source);
+            editor.dispatch(Command::Redo).unwrap();
+            assert_eq!(read_all(editor.document_mut()), expected);
+            assert_eq!(fs::read(&path).unwrap(), source);
+            let saved = save_document(editor.document_mut()).unwrap();
+            editor.document_mut().rebase(saved);
+            assert_eq!(fs::read(&path).unwrap(), expected);
+            assert_eq!(fs::metadata(&path).unwrap().len(), source.len() as u64);
+            assert_eq!(editor.document().spill_usage(), (0, 0));
+        }
+    }
 
     fn read_all<S: ByteSource>(document: &mut Document<S>) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -309,6 +417,37 @@ mod tests {
         let mut document = Document::new(FileSource::open(&path).unwrap());
         spill_edits(&mut document, spill.clone());
         (directory, path, spill, document)
+    }
+
+    #[test]
+    fn shifted_spilled_edits_survive_failed_save_undo_redo_and_reopen() {
+        let (_directory, path, spill, mut document) = spilled_document();
+        shift_spilled_edits(&mut document);
+        let expected = shifted_expected();
+        let size = document.spill_usage().1;
+        with_fault(Fault::StageSync, || {
+            save_document(&mut document).unwrap_err()
+        });
+        assert_eq!(fs::read(&path).unwrap(), spill_source());
+        assert!(!recovery_pending(&path).unwrap());
+        assert_eq!(read_all(&mut document), expected);
+        for _ in 0..4 {
+            assert!(document.undo().unwrap());
+        }
+        assert_eq!(read_all(&mut document), spill_expected());
+        for _ in 0..4 {
+            assert!(document.redo().unwrap());
+        }
+        assert_eq!(document.spill_usage().1, size);
+        assert_eq!(read_all(&mut document), expected);
+        let saved = save_document(&mut document).unwrap();
+        document.rebase(saved);
+        assert!(!document.is_dirty());
+        assert_eq!(fs::read_dir(spill).unwrap().count(), 0);
+        let mut reopened = Document::new(FileSource::open(&path).unwrap());
+        assert_eq!(reopened.len(), expected.len() as u64);
+        assert_eq!(read_all(&mut reopened), expected);
+        assert_eq!(fs::read(&path).unwrap(), expected);
     }
 
     #[test]

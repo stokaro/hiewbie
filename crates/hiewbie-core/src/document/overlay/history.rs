@@ -56,6 +56,9 @@ impl Overlay {
 #[derive(Debug)]
 struct Step {
     ranges: Box<[Range<u64>]>,
+    /// When a structural change shifts offsets, reconstruct the previous
+    /// memory entries from their unshifted, immutable view.
+    basis: Option<Box<[Segment]>>,
     offset: u64,
     after: Vec<Option<u8>>,
     charge: usize,
@@ -122,6 +125,7 @@ impl Exchange {
         Ok(Self {
             step: Some(Step {
                 ranges: ranges.into_boxed_slice(),
+                basis: None,
                 offset,
                 after,
                 charge,
@@ -132,6 +136,22 @@ impl Exchange {
 
     pub(in crate::document) fn payload_bytes(&self) -> usize {
         self.step.as_ref().map_or(0, |step| step.charge)
+    }
+
+    pub(in crate::document) fn mapped(
+        overlay: &Overlay,
+        index: Box<[Segment]>,
+        basis: Option<Box<[Segment]>>,
+    ) -> Result<Self, Error> {
+        let mut exchange = Self::step(overlay, 0, Vec::new())?;
+        if let Some(step) = &mut exchange.step {
+            step.charge = step
+                .charge
+                .saturating_add(basis.as_deref().map_or(0, size_of_val));
+            step.basis = basis;
+        }
+        exchange.index = index;
+        Ok(exchange)
     }
 
     pub(in crate::document) fn needs_store(&self) -> bool {
@@ -162,15 +182,22 @@ impl Exchange {
     ) -> Result<(), Error> {
         if let Some(spill) = &overlay.spill {
             spill.verify_exchange(&self.index)?;
+            if let Some(basis) = self.step.as_ref().and_then(|step| step.basis.as_deref()) {
+                spill.verify_view(basis)?;
+            }
             if !forward && let Some(step) = &self.step {
                 let mut tier = Tier::default();
                 for range in &step.ranges {
                     let mut next = range.start;
-                    spill.for_each(range.clone(), |offset, byte| {
-                        tier.restored.extend(next..offset);
-                        tier.memory.insert(offset, byte);
-                        next = offset + 1;
-                    })?;
+                    spill.visit(
+                        step.basis.as_deref().unwrap_or_else(|| spill.view()),
+                        range.clone(),
+                        |offset, byte| {
+                            tier.restored.extend(next..offset);
+                            tier.memory.insert(offset, byte);
+                            next = offset + 1;
+                        },
+                    )?;
                     tier.restored.extend(next..range.end);
                 }
                 self.tier = tier;

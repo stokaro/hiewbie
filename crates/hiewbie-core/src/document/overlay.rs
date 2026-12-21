@@ -9,7 +9,7 @@ use std::{
 mod history;
 pub(super) use history::{Exchange, Slot};
 
-use super::spill::{Segment, Spill, SpillLimits, SpillStore};
+use super::spill::{Mapping, Segment, Spill, SpillLimits, SpillStore};
 use crate::{Error, MAX_PENDING_BYTES};
 
 #[derive(Debug, Default)]
@@ -45,6 +45,24 @@ impl Overlay {
 
     pub(super) const fn can_spill(&self) -> bool {
         self.spill.is_some()
+    }
+
+    pub(super) fn disk(&mut self) -> Result<&mut Spill, Error> {
+        self.spill
+            .as_mut()
+            .ok_or(Error::Unavailable("No store for pending edits on disk"))
+    }
+
+    pub(super) fn mapping(&mut self) -> Result<Mapping, Error> {
+        let Self {
+            memory,
+            restored,
+            spill,
+        } = self;
+        spill
+            .as_mut()
+            .ok_or(Error::Unavailable("No store for pending edits on disk"))?
+            .mapping(memory, restored)
     }
 
     pub(super) fn spill_segments(&self) -> usize {
@@ -171,8 +189,7 @@ impl Overlay {
             .map_or(true, |()| any)
     }
 
-    /// The memory tier, for structural edits. They are refused while the
-    /// disk tier holds data, so the memory tier is then the whole overlay.
+    /// Only small in-memory splices move the map's entries directly.
     pub(super) fn memory(&self) -> &BTreeMap<u64, u8> {
         debug_assert!(!self.is_spilled());
         &self.memory

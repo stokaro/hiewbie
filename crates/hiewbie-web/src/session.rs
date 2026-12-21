@@ -5763,28 +5763,19 @@ impl<S: ByteSource> Session<S> {
         }
         let address_width = self.hex_address_width();
         let length = self.editor.document().len();
-        [32, 16, 8, 4, 2, 1]
-            .into_iter()
-            .find(|&width| {
-                // One edge cell, the address and its spacing, three cells per
-                // hexadecimal byte, and one ASCII cell per byte must all fit.
-                let fixed = 6 + 4 * width;
-                if address_width + fixed > self.columns {
-                    return false;
+        hiewbie_core::hex_row_bytes(self.columns, address_width, true, |width, available| {
+            let top = self.first_hex_offset(width);
+            (0..self.rows).all(|row| {
+                let Some(offset) = top.checked_add((row * width) as u64) else {
+                    return true;
+                };
+                if offset >= length {
+                    return true;
                 }
-                let top = self.first_hex_offset(width);
-                (0..self.rows).all(|row| {
-                    let Some(offset) = top.checked_add((row * width) as u64) else {
-                        return true;
-                    };
-                    if offset >= length {
-                        return true;
-                    }
-                    let (address, _) = self.editor.presentation_address(FileOffset::new(offset));
-                    format_address(address, address_width).len() + fixed <= self.columns
-                })
+                let (address, _) = self.editor.presentation_address(FileOffset::new(offset));
+                format_address(address, address_width).len() <= available
             })
-            .unwrap_or(1)
+        })
     }
 
     fn hex_address_width(&self) -> usize {
@@ -11413,6 +11404,51 @@ mod tests {
         request(&mut session, r#"{"action":"named","id":"edit.redo"}"#);
         assert_eq!(session.export().unwrap(), patch);
         assert_eq!(session.editor.document().source().as_slice(), b"ABCD");
+    }
+
+    #[test]
+    fn named_hex_cells_replay_the_same_bytes_without_a_native_table() {
+        let source = b"_A\x04B\x04";
+        let mut session = Session::new(MemorySource::new(source.to_vec()));
+        for action in [
+            r#"{"action":"named","id":"edit.begin"}"#,
+            r#"{"action":"named","id":"navigate.goto","arguments":{"offset":2}}"#,
+            r#"{"action":"named","id":"edit.write-hex-word","arguments":{"odd":true,"value":88}}"#,
+            r#"{"action":"named","id":"edit.write-hex-word","arguments":{"odd":true,"value":89}}"#,
+        ] {
+            request(&mut session, action);
+        }
+        assert_eq!(session.editor.cursor(), FileOffset::new(5));
+        let mut bytes = [0; 5];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(&bytes, b"_X\0Y\0");
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.append-hex-byte","arguments":{"byte":90}}"#,
+        );
+        assert_eq!(session.editor.document().len(), 6);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.restore-byte"}"#,
+        );
+        assert_eq!(session.editor.document().len(), 5);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.restore-hex-word","arguments":{"odd":true,"previous":false}}"#,
+        );
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(&bytes, b"_X\0B\x04");
+        request(&mut session, r#"{"action":"discard"}"#);
+        assert_eq!(session.editor.document().source().as_slice(), source);
+        assert!(!session.dirty());
     }
 
     #[test]

@@ -865,6 +865,15 @@ fn shared_commands_enforce_edit_state_read_only_and_cursor_rules() {
     for command in [
         Command::BeginEdit,
         Command::WriteByte(0),
+        Command::AppendHexByte(0x58),
+        Command::WriteHexWord {
+            odd: false,
+            value: 0x58,
+        },
+        Command::RestoreHexWord {
+            odd: false,
+            previous: true,
+        },
         Command::WriteCharacter {
             encoded: crate::EncodedCharacter::new(b"Z").unwrap(),
             replaced: 1,
@@ -928,6 +937,15 @@ fn every_command() -> Vec<Command> {
         Command::BeginEdit,
         Command::DiscardEdit,
         Command::WriteByte(0),
+        Command::AppendHexByte(0x58),
+        Command::WriteHexWord {
+            odd: false,
+            value: 0x58,
+        },
+        Command::RestoreHexWord {
+            odd: false,
+            previous: true,
+        },
         Command::WriteCharacter {
             encoded: crate::EncodedCharacter::new(b"Z").unwrap(),
             replaced: 1,
@@ -4520,12 +4538,44 @@ fn a_device_refuses_an_edit_that_could_change_its_length() {
         }
     }
 
-    let device = Editor::new(Document::new(FixedSource), false);
+    let mut device = Editor::new(Document::new(FixedSource), false);
     assert_eq!(device.extension_edit_blocker(&edits("edit")), None);
     assert_eq!(
         device.extension_edit_blocker(&edits("resize")),
         Some("a device keeps its length")
     );
+    device.dispatch(Command::BeginEdit).unwrap();
+    device.dispatch(Command::GotoHexEof).unwrap();
+    for command in [
+        Command::AppendHexByte(0x58),
+        Command::WriteHexWord {
+            odd: false,
+            value: 0x58,
+        },
+    ] {
+        assert!(matches!(
+            device.dispatch(command),
+            Err(Error::Unavailable(_))
+        ));
+        assert_eq!(device.cursor(), offset(512));
+        assert!(!device.document().is_dirty());
+    }
+    device.dispatch(Command::Goto(offset(510))).unwrap();
+    device
+        .dispatch(Command::WriteHexWord {
+            odd: false,
+            value: 0x58,
+        })
+        .unwrap();
+    assert_eq!(device.document().len(), 512);
+    assert_eq!(device.cursor(), offset(512));
+    device
+        .dispatch(Command::RestoreHexWord {
+            odd: false,
+            previous: true,
+        })
+        .unwrap();
+    assert!(!device.document().is_dirty());
 }
 
 #[test]

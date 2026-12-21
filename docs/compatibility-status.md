@@ -438,6 +438,15 @@ and Redo of the pending run across moves to disk
 ([#1010](https://github.com/stokaro/hiewbie/issues/1010),
 [ADR 0017](adr/0017-pending-edit-spill.md)).
 
+For [#1076](https://github.com/stokaro/hiewbie/issues/1076), native regular
+files keep structural commands available when pending overwrites are on disk.
+The [byte model](../crates/hiewbie-core/src/document/spill_tests/mapping.rs)
+checks logical extents through Undo and Redo. [Command tests](../crates/hiewbie-core/src/document/spill_tests/commands.rs)
+cover Crypt, block fill and snapshot import. [Native save tests](../crates/hiewbie/src/file/spill.rs)
+check reviewed HEM writes over 1 MiB, failed saves and exact bytes on reopen.
+The [interruption test](../crates/hiewbie/src/file/recovery/tests.rs) kills
+a process during save and checks the recovered copy and untouched original.
+
 #### F12 Names
 
 F12 Names follows the [measured HIEW list](reference/hiew-8.63.md#h22-names-list) at
@@ -516,6 +525,24 @@ both on 2026-12-19 ([COM-01](ux-deviations.md#com-01),
 [`com_window_tests.rs`](../crates/hiewbie/src/terminal/com_window_tests.rs)).
 
 ### UI-008 screen comparisons
+
+#### Wide Hex rows
+
+The [Windows comparison](reference/hiew-8.63.md#hex-viewport) and
+[row sketches](ux-deviations.md#wide-01) cover 80×25 and 160×35.
+The [width checks](evidence/binary-table-editing.md#wide-hex-rows) compare
+the two address fields and edit carets in 14 Windows layouts and check
+Unicode OEM and UTF-8 across the new row boundary on macOS.
+The [shared geometry](../crates/hiewbie-core/src/hex_layout.rs) fits
+the complete character column. [Native cell checks](../crates/hiewbie/src/terminal/wide_layout_tests.rs)
+exercise raw bytes, PE32+, offsets above 4 GiB, Text and Decode through
+300 columns. The [profile and command-line options](settings.md#hex-row-width)
+follow UI-016. The Unix PTY and [Windows ConPTY](../scripts/windows_wide_layout_replay.ps1)
+replays switch layouts during editing and compare the saved bytes.
+The [row-end checks](evidence/binary-table-editing.md#end-in-hex-view-and-edit)
+cover full and partial rows, byte-shifted origins and the last representable
+offset. In a short byte row, End in edit selects EOF. In view it selects
+the last backed byte.
 
 #### Resize with a dialog open
 
@@ -856,6 +883,13 @@ an unpaired byte have been corrected. The [native regressions](../crates/hiewbie
 check the cells, caret, mouse targets and transaction. The
 [PTY scenario](../scripts/pty_smoke.py) `hex_translation_tables` checks
 cancellation, file length, exact contents and reopening.
+
+The [Unicode OEM character checks](evidence/binary-table-editing.md#unicode-oem-character-input)
+cover Tab, arrows, End, F3, Backspace and one-step undo. The numeric
+column keeps the physical nibble. A complete character occupies a pair.
+An unpaired final byte remains one byte on overwrite. The
+[spill regression](../crates/hiewbie-core/src/document/spill_tests/mapping.rs)
+restores both halves after their source offsets have become nonconsecutive.
 
 | Approved difference | HIEW 8.63 | Required hiewbie result |
 | --- | --- | --- |

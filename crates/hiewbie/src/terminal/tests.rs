@@ -77,6 +77,8 @@ mod symbols;
 mod te_header;
 #[path = "tolerant_header_tests.rs"]
 mod tolerant_header;
+#[path = "wide_layout_tests.rs"]
+mod wide_layout;
 
 #[path = "../../../../tests/fixtures/macho_dyld.rs"]
 mod dyld;
@@ -3612,6 +3614,9 @@ fn help_restores_the_pending_edit_caret_and_keeps_search_modal() {
     assert!(!ui.has_input_caret());
     assert!(screen(&mut ui, 132, 50).contains("[HexEdit]"));
     key(&mut ui, KeyCode::End);
+    assert!(screen(&mut ui, 55, 12).contains("Hex rows"));
+    // The Settings section follows the existing edit help.
+    key(&mut ui, KeyCode::PageUp);
     assert!(screen(&mut ui, 55, 12).contains("Backspace"));
     key(&mut ui, KeyCode::Enter);
     assert!(ui.has_input_caret());
@@ -8685,8 +8690,16 @@ fn pe_padding_uses_the_displayed_va_until_the_raw_section_ends() {
             .contains("PE+.00000001`40001020│")
     );
     assert!(hex.contains(".00000001`40001020:  52 "));
-    assert!(hex.contains(".00000001`400011F0:"));
+    // The final mapped byte is at the end of the last complete row.
+    assert!(hex.contains(".00000001`400011E0:"));
     assert!(hex.contains(" 00000000`00000400:  55 "));
+    assert_eq!(screen_cells(&mut ui, 160, 50)[(150, 16)].symbol(), "T");
+    ui.wide_rows = false;
+    let classic = screen(&mut ui, 160, 50);
+    assert!(classic.contains(".00000001`400011F0:"));
+    assert!(classic.contains(" 00000000`00000400:  55 "));
+    assert_eq!(screen_cells(&mut ui, 160, 50)[(86, 32)].symbol(), "T");
+    ui.wide_rows = true;
 
     key(&mut ui, KeyCode::F(3));
     let edit = screen(&mut ui, 160, 50);

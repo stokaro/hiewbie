@@ -1,6 +1,7 @@
 use std::{io, mem::size_of, sync::Arc};
 
 mod layout;
+mod mapping;
 mod overlay;
 #[path = "patch.rs"]
 pub mod patch;
@@ -14,6 +15,7 @@ pub(crate) use transfer::BlockTransferJob;
 #[cfg(test)]
 mod transfer_tests;
 use layout::{Layout, Origin, pattern_phase};
+use mapping::Mapped;
 use overlay::{Exchange, Overlay, Slot};
 pub use spill::{MAX_SPILL_BYTES, MAX_SPILL_SEGMENTS, SPILL_SIGNATURE, SpillLimits, SpillStore};
 
@@ -166,6 +168,7 @@ impl Splice {
 enum Edit {
     Overwrite(Overwrite),
     Exchange(Box<Exchange>),
+    Mapped(Box<Mapped>),
     Splice(Splice),
     Move(Box<[Splice; 2]>),
     Batch(Box<[Edit]>),
@@ -173,14 +176,15 @@ enum Edit {
 
 impl Edit {
     fn needs_store(&self) -> bool {
-        // Literal batches stage ordinary overwrites and splices only.
-        matches!(self, Self::Exchange(exchange) if exchange.needs_store())
+        matches!(self, Self::Mapped(_))
+            || matches!(self, Self::Exchange(exchange) if exchange.needs_store())
     }
 
     fn payload_bytes(&self) -> usize {
         match self {
             Self::Overwrite(edit) => edit.payload_bytes(),
             Self::Exchange(edit) => edit.payload_bytes(),
+            Self::Mapped(edit) => edit.payload_bytes(),
             Self::Splice(edit) => edit.payload_bytes(),
             Self::Move(edits) => edits[0]
                 .payload_bytes()
@@ -194,6 +198,7 @@ impl Edit {
     fn changes_layout(&self) -> bool {
         match self {
             Self::Overwrite(_) | Self::Exchange(_) => false,
+            Self::Mapped(edit) => edit.changes_layout(),
             Self::Splice(_) | Self::Move(_) => true,
             Self::Batch(edits) => edits.iter().any(Self::changes_layout),
         }
@@ -202,6 +207,7 @@ impl Edit {
     fn prepare(&mut self, overlay: &Overlay, forward: bool) -> Result<(), Error> {
         match self {
             Self::Exchange(edit) => edit.prepare(overlay, forward),
+            Self::Mapped(edit) => edit.exchange.prepare(overlay, forward),
             Self::Overwrite(edit) => {
                 overlay.verify_range(edit.offset..edit.offset + edit.after.len() as u64)
             }
@@ -217,7 +223,7 @@ impl Edit {
 ///
 /// A piece layout maps logical offsets to source bytes or inserted data. The
 /// sparse overlay stores differing overwrites at logical offsets, in memory
-/// and, past the memory bound of a bulk operation, in an attached
+/// and, when needed for a bounded transaction, in an attached
 /// [`SpillStore`]. Structural undo/redo keeps shared piece layouts and moves
 /// surviving overwrite entries. Validation and resource checks precede
 /// transaction mutation.
@@ -484,9 +490,21 @@ impl<S: ByteSource> Document<S> {
         if !staged.changed {
             return Ok(());
         }
+        self.commit_overwrite(offset.get(), staged)
+    }
+
+    fn commit_overwrite(&mut self, offset: u64, staged: StagedOverwrite) -> Result<(), Error> {
+        if staged.memory_len > self.overlay.memory_limit() && self.overlay.can_spill() {
+            let mut step = Exchange::step(&self.overlay, offset, staged.after)?;
+            let history_bytes = self.reserve_history(step.payload_bytes())?;
+            let generation = self.next_generation()?;
+            step.move_to_disk(&mut self.overlay)?;
+            self.record(Edit::Exchange(Box::new(step)), history_bytes, generation);
+            return Ok(());
+        }
         self.check_memory(staged.memory_len)?;
         self.commit_edit(Edit::Overwrite(Overwrite {
-            offset: offset.get(),
+            offset,
             before: staged.before,
             after: staged.after,
         }))
@@ -511,19 +529,7 @@ impl<S: ByteSource> Document<S> {
         let continuing = self.redo.is_empty()
             && matches!(self.undo.last(), Some(Edit::Exchange(run)) if run.is_open());
         if !self.undo.is_empty() && !continuing {
-            if !spill {
-                return self.commit_edit(Edit::Overwrite(Overwrite {
-                    offset: offset.get(),
-                    before: staged.before,
-                    after: staged.after,
-                }));
-            }
-            let mut step = Exchange::step(&self.overlay, offset.get(), staged.after)?;
-            let history_bytes = self.reserve_history(step.payload_bytes())?;
-            let generation = self.next_generation()?;
-            step.move_to_disk(&mut self.overlay)?;
-            self.record(Edit::Exchange(Box::new(step)), history_bytes, generation);
-            return Ok(());
+            return self.commit_overwrite(offset.get(), staged);
         }
         let generation = self.next_generation()?;
         if spill {
@@ -597,8 +603,8 @@ impl<S: ByteSource> Document<S> {
         Ok(())
     }
 
-    /// Keep pending overwrites in `store` once a bulk operation passes the
-    /// memory bound ([`Self::overwrite_bulk`]). The store must be private
+    /// Keep pending overwrites in `store` when an edit exceeds the memory
+    /// bound or remaps a large pending range. The store must be private
     /// to this document. It replaces an earlier store; this fails while the
     /// earlier one holds pending bytes or is referenced by Undo or Redo.
     /// A lower memory limit requires an empty history.
@@ -640,13 +646,6 @@ impl<S: ByteSource> Document<S> {
         (self.overlay.spill_segments(), self.overlay.spilled_bytes())
     }
 
-    fn refuse_structural_while_spilled(&self) -> Result<(), Error> {
-        if self.overlay.is_spilled() {
-            return Err(Error::Unavailable(SPILLED_NOTICE));
-        }
-        Ok(())
-    }
-
     fn clear_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
@@ -681,9 +680,48 @@ impl<S: ByteSource> Document<S> {
             Origin::Literal {
                 bytes: Arc::from(bytes),
                 start: 0,
+                hex_append: false,
             },
             bytes.len(),
         )
+    }
+
+    pub(crate) fn append_hex_cell(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.splice(
+            FileOffset::new(self.len),
+            0,
+            bytes.len() as u64,
+            Origin::Literal {
+                bytes: Arc::from(bytes),
+                start: 0,
+                hex_append: true,
+            },
+            bytes.len(),
+        )
+    }
+
+    /// Only retract a whole typed cell that is still at the end. A word
+    /// appended after an unpaired byte includes its own alignment byte.
+    pub(crate) fn retract_hex_cell(&mut self, at: u64, width: u64) -> Result<bool, Error> {
+        let Some(last) = self.layout.pieces.last() else {
+            return Ok(false);
+        };
+        let Origin::Literal {
+            bytes,
+            start: 0,
+            hex_append: true,
+        } = &last.origin
+        else {
+            return Ok(false);
+        };
+        if self.len.checked_sub(at) != Some(width)
+            || self.len - last.start != bytes.len() as u64
+            || !(at == last.start || (width == 2 && bytes.len() == 3))
+        {
+            return Ok(false);
+        }
+        self.truncate(FileOffset::new(last.start))?;
+        Ok(true)
     }
 
     /// Atomically apply non-overlapping reviewed replacements as one undo/redo
@@ -739,6 +777,9 @@ impl<S: ByteSource> Document<S> {
                     length: replacement.bytes.len() as u64,
                     document_len: self.len,
                 })?;
+        }
+        if self.map_batch(&order) {
+            return self.replace_mapped(&order, final_len);
         }
         let previous_undo = std::mem::take(&mut self.undo);
         let previous_redo = std::mem::take(&mut self.redo);
@@ -891,7 +932,9 @@ impl<S: ByteSource> Document<S> {
         after: Layout,
         literal_bytes: usize,
     ) -> Result<(), Error> {
-        self.refuse_structural_while_spilled()?;
+        if self.map_splice(removed_len) {
+            return self.splice_mapped(at, removed_len, inserted_len, after, literal_bytes, None);
+        }
         let removed_patches = self.patches_in(at..at + removed_len)?;
         self.commit_edit(Edit::Splice(Splice {
             offset: at,
@@ -926,18 +969,43 @@ impl<S: ByteSource> Document<S> {
         let Some(_) = self.overlay.get(offset.get())? else {
             return Ok(());
         };
-        self.check_memory(
-            self.overlay
-                .memory_len()
-                .saturating_add_signed(self.overlay.memory_delta(offset.get(), None)),
-        )?;
         // Ensure the original byte remains readable before exposing it again.
         Self::read_source_exact(&mut self.source, source, &mut [0])?;
-        self.commit_edit(Edit::Overwrite(Overwrite {
-            offset: offset.get(),
-            before: vec![self.overlay.slot(offset.get())],
-            after: vec![None],
-        }))
+        self.commit_overwrite(
+            offset.get(),
+            StagedOverwrite {
+                memory_len: self
+                    .overlay
+                    .memory_len()
+                    .saturating_add_signed(self.overlay.memory_delta(offset.get(), None)),
+                before: vec![self.overlay.slot(offset.get())],
+                after: vec![None],
+                changed: true,
+            },
+        )
+    }
+
+    /// Restore a complete character as one history entry, even when a
+    /// structural change left its bytes in different source extents.
+    pub(crate) fn restore_word(&mut self, offset: FileOffset) -> Result<(), Error> {
+        self.check_range(offset, 2)?;
+        let at = offset.get();
+        let source = |pos| self.layout.source_offset(pos).ok_or(Error::NoSourceOrigin);
+        let low = source(at)?;
+        let high = source(at + 1)?;
+        let mut original = [0; 2];
+        Self::read_source_exact(&mut self.source, low, &mut original[..1])?;
+        Self::read_source_exact(&mut self.source, high, &mut original[1..])?;
+        if !self.layout.is_modified(at) && !self.layout.is_modified(at + 1) {
+            return self.overwrite(offset, &original);
+        }
+        let layout = self.layout.splice(at, 1, 1, Origin::Source(low))?.splice(
+            at + 1,
+            1,
+            1,
+            Origin::Source(high),
+        )?;
+        self.commit_splice(at, 2, 2, layout, 0)
     }
 
     pub(crate) fn retain_high_digit_and_restore_previous(
@@ -966,8 +1034,20 @@ impl<S: ByteSource> Document<S> {
 
         // The preceding byte may have a replacement piece. Restore its source
         // origin and change the adjacent overlay as one same-length edit.
-        self.refuse_structural_while_spilled()?;
         let layout = self.layout.splice(previous, 1, 1, Origin::Source(source))?;
+        if self.map_splice(2)
+            || (self.overlay.can_spill()
+                && self.overlay.memory_len() == self.overlay.memory_limit())
+        {
+            return self.splice_mapped(
+                previous,
+                2,
+                2,
+                layout,
+                0,
+                (replacement != baseline[0]).then_some((offset.get(), replacement)),
+            );
+        }
         let removed_patches = self.patches_in(previous..previous + 2)?;
         let inserted_patches: Vec<_> = (replacement != baseline[0])
             .then_some((offset.get(), replacement))
@@ -1096,9 +1176,6 @@ impl<S: ByteSource> Document<S> {
                 "This source supports in-place overwrites only",
             ));
         }
-        if edit.changes_layout() {
-            self.refuse_structural_while_spilled()?;
-        }
         let history_bytes = self.reserve_history(edit.payload_bytes())?;
         let generation = self.next_generation()?;
         self.apply_edit(&mut edit, true);
@@ -1184,7 +1261,7 @@ impl<S: ByteSource> Document<S> {
                         *out = *byte;
                     }
                 }
-                Origin::Literal { bytes, start } => {
+                Origin::Literal { bytes, start, .. } => {
                     let at = start + relative as usize;
                     target.copy_from_slice(&bytes[at..at + count]);
                 }
@@ -1232,6 +1309,11 @@ impl<S: ByteSource> Document<S> {
     fn apply_edit(&mut self, edit: &mut Edit, forward: bool) {
         match edit {
             Edit::Exchange(exchange) => exchange.apply(&mut self.overlay, forward),
+            Edit::Mapped(edit) => {
+                edit.exchange.apply(&mut self.overlay, forward);
+                self.layout = Arc::clone(if forward { &edit.after } else { &edit.before });
+                self.len = self.layout.len();
+            }
             Edit::Overwrite(edit) if forward => {
                 for (index, &value) in edit.after.iter().enumerate() {
                     self.overlay.set(edit.offset + index as u64, value);
@@ -1337,5 +1419,3 @@ struct StagedOverwrite {
 }
 
 const STORE_IN_USE: &str = "The pending edits or their history still use this store";
-const SPILLED_NOTICE: &str =
-    "Save or discard the pending edits kept on disk before inserting, deleting or moving bytes";

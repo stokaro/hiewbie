@@ -14,6 +14,9 @@ pub(super) enum Origin {
     Literal {
         bytes: Arc<[u8]>,
         start: usize,
+        // A complete cell typed at Hex EOF can be restored by shortening
+        // the transaction. An explicit insertion has no saved origin.
+        hex_append: bool,
     },
     Pattern {
         bytes: Arc<[u8]>,
@@ -33,9 +36,14 @@ impl Origin {
             Self::Source(offset) => Self::Source(offset + by),
             Self::CopiedSource(offset) => Self::CopiedSource(offset + by),
             Self::Fill(byte) => Self::Fill(*byte),
-            Self::Literal { bytes, start } => Self::Literal {
+            Self::Literal {
+                bytes,
+                start,
+                hex_append,
+            } => Self::Literal {
                 bytes: Arc::clone(bytes),
                 start: start + by as usize,
+                hex_append: *hex_append && by == 0,
             },
             Self::Pattern {
                 bytes,
@@ -81,10 +89,12 @@ impl Origin {
                 Self::Literal {
                     bytes: a,
                     start: left,
+                    ..
                 },
                 Self::Literal {
                     bytes: b,
                     start: right,
+                    ..
                 },
             ) => Arc::ptr_eq(a, b) && left + len as usize == *right,
             (
@@ -265,6 +275,12 @@ impl Layout {
                 break;
             }
             let mut origin = piece.origin.advance(start - piece.start);
+            // A copied, split or shifted piece is no longer the typed cell.
+            if let Origin::Literal { hex_append, .. } = &mut origin
+                && (copying || self.len() != start || end != piece.end)
+            {
+                *hex_append = false;
+            }
             if copying {
                 match &mut origin {
                     Origin::Source(offset) => origin = Origin::CopiedSource(*offset),

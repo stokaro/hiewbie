@@ -43,7 +43,8 @@ hiewbie --config ./settings.json input.bin
    a different saved or built-in profile. A saved profile with the same name as
    a built-in takes precedence. An explicit profile selection over an INI uses
    the named profile.
-4. `--theme`, `--kbd-flush`, `--naked-operands`, `--mode`, and the
+4. `--theme`, `--wide-layout`, `--hiew-layout`, `--kbd-flush`,
+   `--naked-operands`, `--mode`, and the
    documented legacy startup options apply to the current launch. An
    explicit mode or position takes precedence over a previously saved
    document position. Without an explicit mode or position, a valid saved
@@ -70,7 +71,7 @@ without replacing an invalid configuration.
 
 The root object has `version`, `active`, `spill`, `hem` and `profiles`. Each editor
 profile is self-contained. `spill` and `hem` apply across profiles. Omitted
-fields use built-in defaults, so older files keep the same behavior. Profile names have
+fields use built-in defaults, including adaptive Hex rows. Profile names have
 up to 32 ASCII letters, digits, hyphens, underscores, or periods.
 
 ```json
@@ -99,6 +100,7 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
   "profiles": {
     "reading": {
       "theme": "high-contrast",
+      "layout": {"wide": true},
       "startup": "hex",
       "raw_decoder": "x86-16",
       "text": {"encoding": "utf-8", "newline": "lf", "wrap": true, "tabs": false},
@@ -115,6 +117,20 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
 }
 ```
 
+### Hex row width
+
+The version 1 profile field `layout.wide` is a JSON boolean. Omitting it
+or setting it to `true` lets Hex use up to 32 bytes per row when both
+columns fit. Set `"layout": {"wide": false}` inside the selected profile
+to cap rows at 16. Invalid values produce the standard configuration
+warning and fall back to built-in preferences.
+
+`--hiew-layout` and `--wide-layout` override the selected profile for one
+run. Supply only one. To export a profile with that setting, give
+`--write-config` a destination explicitly. F1, End, Space in Hex view or
+edit switches the current session without writing preferences.
+The [Hex viewport](commands.md#hex-viewport-movement) describes the thresholds.
+
 ### Pending edits on disk
 
 The native editor applies these limits separately to each regular file,
@@ -127,11 +143,14 @@ integers. For example, `"spill": {"bytes": 67108864}` limits each store to
 | `spill.bytes` | 1,073,741,824 | 4,194,304–2,147,483,648 | Bytes written to the private store, including headers, both copies and superseded segments |
 | `spill.segments` | 65,536 | 32–131,072 | Segments in the active index for a document |
 
-The memory tier still holds at most 1 MiB of pending entries. A Ctrl+F3
-run that needs more room creates its store on demand. A sparse run can
-reach the segment limit before the byte limit. If a move would exceed
-either budget, the editor stops with the earlier replacements intact.
-The usual final save still applies. The status row keeps the key and limit
+The memory tier holds at most 1 MiB of pending entries. Ordinary overwrites,
+Ctrl+F3 and reviewed edits use the same store. Large structural edits can
+move entries to disk earlier to keep the history bounded. A block copy can
+share a record with its source. Each logical span counts toward the segment
+limit even when the record occupies no additional disk space.
+
+If either limit is reached, the editor keeps earlier edits intact. For
+Ctrl+F3 the usual final save still applies. The status row keeps the key and limit
 visible after a successful write, for example
 `Replacement stopped: spill.segments limit 32`. Dismiss the abort notice
 to see the number of replacements. A failed save shows the save error

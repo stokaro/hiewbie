@@ -593,6 +593,60 @@ mod tests {
     }
 
     #[test]
+    fn hex_word_commands_record_the_alignment_and_replay_one_cell_at_a_time() {
+        let source = b"_A\x04B\x04C";
+        let mut writer = editor(source);
+        writer.begin_recording().unwrap();
+        let steps = [
+            Command::Goto(FileOffset::new(2)),
+            Command::BeginEdit,
+            Command::WriteHexWord {
+                odd: true,
+                value: 0x0058,
+            },
+            Command::WriteHexWord {
+                odd: true,
+                value: 0x0059,
+            },
+            Command::RestoreHexWord {
+                odd: true,
+                previous: true,
+            },
+            Command::RestoreHexWord {
+                odd: true,
+                previous: false,
+            },
+            Command::WriteHexWord {
+                odd: true,
+                value: 0x005a,
+            },
+        ];
+        for step in steps {
+            writer.dispatch(step).unwrap();
+        }
+        let encoded = serde_json::to_vec(&writer.finish_recording().unwrap()).unwrap();
+        let replay = CommandScript::decode(&encoded).unwrap().prepare().unwrap();
+        assert_eq!(replay, steps);
+        let mut reader = editor(source);
+        for command in replay {
+            reader.dispatch(command).unwrap();
+        }
+        for editor in [&mut writer, &mut reader] {
+            let mut actual = [0; 6];
+            assert_eq!(editor.cursor(), FileOffset::new(6));
+            assert_eq!(editor.document().len(), 6);
+            assert_eq!(
+                editor
+                    .document_mut()
+                    .read_at(FileOffset::new(0), &mut actual)
+                    .unwrap(),
+                6
+            );
+            assert_eq!(&actual, b"_X\0B\x04Z");
+        }
+    }
+
+    #[test]
     fn records_outer_commands_and_rejects_a_changed_input_before_replay() {
         let mut writer = editor(b"abcd");
         writer.begin_recording().unwrap();

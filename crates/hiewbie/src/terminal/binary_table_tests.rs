@@ -102,6 +102,306 @@ fn h25_word_padding_follows_the_alignment_and_stops_at_eof() {
 }
 
 #[test]
+fn h25_end_skips_padding_but_can_reach_an_empty_word_after_a_complete_pair() {
+    for odd in [false, true] {
+        for width in [80, 160] {
+            for complete in [false, true] {
+                let mut source = vec![b'_'; usize::from(odd)];
+                source.extend_from_slice(b"A\0A\0A");
+                if complete {
+                    source.push(0);
+                }
+                let mut app = unicode_hex(&source, odd);
+                let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+                term.draw(|frame| app.render(frame)).unwrap();
+                key(&mut app, KeyCode::F(3));
+                key(&mut app, KeyCode::End);
+                term.draw(|frame| app.render(frame)).unwrap();
+                let x = if complete { 30 } else { 25 };
+                term.backend_mut().assert_cursor_position((x, 1));
+                let target = usize::from(odd) + if complete { 6 } else { 4 };
+                assert_eq!(app.editor.cursor().get(), target as u64);
+                assert_unchanged_editing(&mut app, &source);
+                key(&mut app, KeyCode::Char('5'));
+                term.draw(|frame| app.render(frame)).unwrap();
+                term.backend_mut().assert_cursor_position((x + 1, 1));
+                key(&mut app, KeyCode::Char('A'));
+                let mut expected = source[..target].to_vec();
+                expected.push(0x5a);
+                assert_eq!(bytes(&mut app), expected);
+                assert_eq!(app.editor.document().len(), expected.len() as u64);
+                key(&mut app, KeyCode::Esc);
+                assert_unchanged(&mut app, &source);
+            }
+        }
+    }
+}
+
+#[test]
+fn h25_character_entry_writes_one_whole_word_per_cell_at_each_alignment() {
+    for odd in [false, true] {
+        let start = usize::from(odd);
+        let source = b"A\x04A\x04A\x04A";
+        let source = &source[..start + 6];
+        for (width, column) in [(80, 54), (142, 94), (160, 94)] {
+            let mut app = unicode_hex(source, odd);
+            let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+            term.draw(|frame| app.render(frame)).unwrap();
+            key(&mut app, KeyCode::F(3));
+            key(&mut app, KeyCode::Tab);
+            let mut expected = source.to_vec();
+            for (i, ch) in ['X', 'Y'].into_iter().enumerate() {
+                let position = start + i * 2;
+                key(&mut app, KeyCode::Char(ch));
+                expected[position..position + 2].copy_from_slice(&[ch as u8, 0]);
+                assert_eq!(bytes(&mut app), expected);
+                assert_eq!(app.editor.cursor().get(), (position + 2) as u64);
+                term.draw(|frame| app.render(frame)).unwrap();
+                term.backend_mut()
+                    .assert_cursor_position((column + i as u16 + 1, 1));
+                assert_eq!(
+                    term.backend().buffer()[(column + i as u16, 1)].symbol(),
+                    ch.to_string()
+                );
+            }
+            control(&mut app, KeyCode::Char('z'));
+            assert_eq!(
+                bytes(&mut app)[start..],
+                [
+                    b'X',
+                    0,
+                    source[start + 2],
+                    source[start + 3],
+                    source[start + 4],
+                    source[start + 5]
+                ]
+            );
+            control(&mut app, KeyCode::Char('y'));
+            assert_eq!(bytes(&mut app), expected);
+            key(&mut app, KeyCode::Esc);
+            assert_unchanged(&mut app, source);
+        }
+    }
+}
+
+#[test]
+fn h25_word_arrows_and_restoration_follow_the_character_under_the_caret() {
+    let source = b"A\x04A\x04A\x04";
+    let mut app = unicode_hex(source, false);
+    app.dispatch(Command::Goto(FileOffset::new(1)));
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Tab);
+    key(&mut app, KeyCode::Char('X'));
+    assert_eq!(bytes(&mut app), b"X\0A\x04A\x04");
+    key(&mut app, KeyCode::Right);
+    assert_eq!(app.editor.cursor().get(), 4);
+    key(&mut app, KeyCode::Left);
+    key(&mut app, KeyCode::Char('Y'));
+    assert_eq!(bytes(&mut app), b"X\0Y\0A\x04");
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(bytes(&mut app), b"X\0A\x04A\x04");
+    assert_eq!(app.editor.cursor().get(), 2);
+    control(&mut app, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut app), b"X\0Y\0A\x04");
+    control(&mut app, KeyCode::Char('y'));
+    key(&mut app, KeyCode::Home);
+    key(&mut app, KeyCode::F(3));
+    assert_unchanged_editing(&mut app, source);
+    assert_eq!(app.editor.cursor().get(), 2);
+    key(&mut app, KeyCode::Tab);
+    assert_edit_cell(&mut app, 2, 20, 1, "4");
+    key(&mut app, KeyCode::Char('5'));
+    key(&mut app, KeyCode::Char('A'));
+    assert_eq!(bytes(&mut app), b"A\x04Z\x04A\x04");
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn h25_character_end_distinguishes_a_partial_word_a_blank_cell_and_a_full_row() {
+    for (width, stride) in [(80, 16), (160, 32)] {
+        for len in [5, 6, stride] {
+            let source = vec![b'A'; len];
+            let mut app = unicode_hex(&source, false);
+            let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+            term.draw(|frame| app.render(frame)).unwrap();
+            key(&mut app, KeyCode::F(3));
+            key(&mut app, KeyCode::Tab);
+            key(&mut app, KeyCode::End);
+            key(&mut app, KeyCode::Char('X'));
+            let target = if len == stride { stride - 2 } else { len & !1 };
+            let mut expected = source[..target].to_vec();
+            expected.push(b'X');
+            if len % 2 == 0 {
+                expected.push(0);
+            }
+            assert_eq!(bytes(&mut app), expected);
+            assert_eq!(app.editor.document().len(), expected.len() as u64);
+            assert_eq!(app.editor.cursor().get(), expected.len() as u64);
+            control(&mut app, KeyCode::Char('z'));
+            assert_unchanged_editing(&mut app, &source);
+            control(&mut app, KeyCode::Char('y'));
+            assert_eq!(bytes(&mut app), expected);
+            key(&mut app, KeyCode::Esc);
+            assert_unchanged(&mut app, &source);
+        }
+    }
+}
+
+#[test]
+fn h25_restoring_the_last_character_only_retires_a_complete_typed_append() {
+    for odd in [false, true] {
+        let start = usize::from(odd);
+        let source = &b"A\x04A\x04A\x04A"[..6 + start];
+        let mut app = unicode_hex(source, odd);
+        screen(&mut app, 80, 25);
+        key(&mut app, KeyCode::F(3));
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::End);
+        type_text(&mut app, "XY");
+        let first = [source, b"X\0"].concat();
+        let both = [source, b"X\0Y\0"].concat();
+        assert_eq!(bytes(&mut app), both);
+        key(&mut app, KeyCode::Left);
+        // Backspace here targets X, which has no source. The Y after
+        // it must survive. F3 targets the last character, Y.
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(bytes(&mut app), both);
+        assert_eq!(app.editor.cursor().get(), first.len() as u64);
+        key(&mut app, KeyCode::F(3));
+        assert_eq!(bytes(&mut app), first);
+        assert_eq!(app.editor.cursor().get(), source.len() as u64);
+        control(&mut app, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut app), both);
+        control(&mut app, KeyCode::Char('y'));
+        key(&mut app, KeyCode::End);
+        key(&mut app, KeyCode::Backspace);
+        assert_unchanged_editing(&mut app, source);
+        assert_eq!(app.editor.cursor().get(), source.len() as u64);
+    }
+}
+
+#[test]
+fn h25_only_explicit_input_in_the_next_blank_cell_can_append_after_a_short_word() {
+    let source = b"A\x04A\x04A";
+    let mut app = unicode_hex(source, false);
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Tab);
+    key(&mut app, KeyCode::End);
+    key(&mut app, KeyCode::Char('X'));
+    assert_eq!(bytes(&mut app), b"A\x04A\x04X");
+    assert_edit_cell(&mut app, 5, 57, 1, " ");
+    key(&mut app, KeyCode::Char('Y'));
+    assert_eq!(bytes(&mut app), b"A\x04A\x04X\0Y\0");
+    assert_edit_cell(&mut app, 8, 58, 1, " ");
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(bytes(&mut app), b"A\x04A\x04X");
+    assert_edit_cell(&mut app, 5, 57, 1, " ");
+    key(&mut app, KeyCode::Backspace);
+    assert_unchanged_editing(&mut app, source);
+    assert_edit_cell(&mut app, 4, 56, 1, "?");
+}
+
+#[test]
+fn hex_end_backspace_restores_a_typed_append_in_either_column() {
+    for ascii in [false, true] {
+        let mut app = ui(b"ABCDEF");
+        key(&mut app, KeyCode::F(3));
+        key(&mut app, KeyCode::End);
+        if ascii {
+            key(&mut app, KeyCode::Tab);
+        }
+        type_text(&mut app, if ascii { "XY" } else { "5859" });
+        assert_eq!(bytes(&mut app), b"ABCDEFXY");
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(bytes(&mut app), b"ABCDEFX");
+        assert_eq!(app.editor.cursor().get(), 7);
+        key(&mut app, KeyCode::Backspace);
+        assert_unchanged_editing(&mut app, b"ABCDEF");
+        assert_eq!(app.editor.cursor().get(), 6);
+        control(&mut app, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut app), b"ABCDEFX");
+        key(&mut app, KeyCode::Esc);
+        assert_unchanged(&mut app, b"ABCDEF");
+    }
+}
+
+#[test]
+fn h25_vertical_character_motion_tracks_the_word_even_from_its_high_byte() {
+    for odd in [false, true] {
+        let start = usize::from(odd);
+        for (width, stride, column) in [(80, 16, 54), (160, 32, 94)] {
+            let source = vec![b'A'; start + stride + 1];
+            let mut app = unicode_hex(&source, odd);
+            app.dispatch(Command::Goto(FileOffset::new((start + 1) as u64)));
+            let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+            term.draw(|frame| app.render(frame)).unwrap();
+            key(&mut app, KeyCode::F(3));
+            key(&mut app, KeyCode::Tab);
+            key(&mut app, KeyCode::Down);
+            assert_eq!(app.editor.cursor().get(), (start + stride) as u64);
+            term.draw(|frame| app.render(frame)).unwrap();
+            term.backend_mut().assert_cursor_position((column, 2));
+            key(&mut app, KeyCode::Char('X'));
+            let mut expected = source.clone();
+            expected[start + stride] = b'X';
+            assert_eq!(bytes(&mut app), expected);
+            key(&mut app, KeyCode::Up);
+            term.draw(|frame| app.render(frame)).unwrap();
+            term.backend_mut().assert_cursor_position((column + 1, 1));
+            key(&mut app, KeyCode::Esc);
+            assert_unchanged(&mut app, &source);
+        }
+    }
+}
+
+#[test]
+fn h25_blank_character_cell_after_the_last_partial_word_stays_visible_on_resize() {
+    for (width, stride, column) in [(80, 16, 54), (142, 32, 94)] {
+        let source = vec![b'A'; 23 * stride - 1];
+        let mut app = unicode_hex(&source, false);
+        app.dispatch(Command::Goto(FileOffset::new((source.len() - 1) as u64)));
+        let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+        term.draw(|frame| app.render(frame)).unwrap();
+        key(&mut app, KeyCode::F(3));
+        key(&mut app, KeyCode::Tab);
+        key(&mut app, KeyCode::Char('X'));
+        term.draw(|frame| app.render(frame)).unwrap();
+        term.backend_mut().assert_cursor_position((column, 23));
+        assert_eq!(app.editor.cursor().get(), source.len() as u64);
+        assert_eq!(app.top, stride as u64);
+        assert_eq!(app.editor.document().len(), source.len() as u64);
+        screen(&mut app, if width == 80 { 160 } else { 80 }, 25);
+        key(&mut app, KeyCode::Char('Y'));
+        assert_eq!(&bytes(&mut app)[source.len() - 1..], b"X\0Y\0");
+        key(&mut app, KeyCode::Backspace);
+        key(&mut app, KeyCode::Backspace);
+        assert_unchanged_editing(&mut app, &source);
+    }
+}
+
+#[test]
+fn h25_character_entry_requires_a_round_trip_and_keeps_explicit_insert_byte_based() {
+    let source = b"A\x04A\x04";
+    let mut app = unicode_hex(source, false);
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Tab);
+    for rejected in ['Ж', '🙂', '\u{0301}'] {
+        key(&mut app, KeyCode::Char(rejected));
+        assert_unchanged_editing(&mut app, source);
+        assert_eq!(app.editor.cursor().get(), 0);
+    }
+    key(&mut app, KeyCode::Char('é'));
+    assert_eq!(bytes(&mut app), b"\xe9\0A\x04");
+    key(&mut app, KeyCode::Insert);
+    key(&mut app, KeyCode::Char('X'));
+    assert_eq!(bytes(&mut app), b"\xe9\0XA\x04");
+    assert_eq!(app.editor.cursor().get(), 3);
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
 fn h25_first_edit_digit_points_to_the_low_byte_of_the_word() {
     let mut app = unicode_hex(WORDS, false);
     key(&mut app, KeyCode::F(3));
@@ -150,6 +450,58 @@ fn h25_high_byte_edit_advances_to_the_next_physical_byte_at_either_alignment() {
 }
 
 #[test]
+fn h25_resizing_at_the_last_word_keeps_the_digit_and_never_extends_a_partial_word() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let mut source = b"A\0".repeat(16);
+    source.push(b'F');
+    let mut app = unicode_hex(&source, false);
+    let cell = |app: &mut Ui<MemorySource>, width, offset, x, y, digit: &str| {
+        let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+        term.draw(|frame| app.render(frame)).unwrap();
+        assert_eq!(app.editor.cursor().get(), offset);
+        assert!(term.backend().cursor_visible());
+        term.backend_mut().assert_cursor_position((x, y));
+        assert_eq!(term.backend().buffer()[(x, y)].symbol(), digit);
+    };
+    screen(&mut app, 160, 25);
+    app.dispatch(Command::Goto(FileOffset::new(30)));
+    key(&mut app, KeyCode::F(3));
+    cell(&mut app, 160, 30, 90, 1, "4");
+    key(&mut app, KeyCode::Char('5'));
+    cell(&mut app, 142, 30, 91, 1, "1");
+    cell(&mut app, 141, 30, 51, 2, "1");
+    cell(&mut app, 300, 30, 91, 1, "1");
+    assert_unchanged_editing(&mut app, &source);
+    key(&mut app, KeyCode::Char('A'));
+    cell(&mut app, 160, 31, 88, 1, "0");
+    let mut first = source.clone();
+    first[30] = b'Z';
+    assert_eq!(bytes(&mut app), first);
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, &source);
+
+    app.dispatch(Command::Goto(FileOffset::new(32)));
+    key(&mut app, KeyCode::F(3));
+    cell(&mut app, 142, 32, 15, 2, "4");
+    key(&mut app, KeyCode::Char('5'));
+    for (width, y) in [(142, 2), (141, 3), (240, 2)] {
+        cell(&mut app, width, 32, 16, y, "6");
+        for x in [13, 14] {
+            assert_eq!(pointer(&mut app, Down(Left), x, y), None);
+        }
+    }
+    key(&mut app, KeyCode::Char('A'));
+    let mut expected = source.clone();
+    expected[32] = b'Z';
+    assert_eq!(app.editor.document().len(), 33);
+    assert_eq!(bytes(&mut app), expected);
+    assert!(screen(&mut app, 160, 25).contains("00000020:  005A"));
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, &source);
+}
+
+#[test]
 fn h25_utf8_glyphs_keep_a_cell_for_each_byte_of_the_paired_input() {
     let data = b"A\xd0\x96B\xc3\xa9C\xe2\x82\xacD\xf0\x9f\x99\x82\xc3\xa9E\xffF\xc2G\x80H\xc2";
     let mut app = ui(data);
@@ -166,11 +518,17 @@ fn h25_utf8_glyphs_keep_a_cell_for_each_byte_of_the_paired_input() {
 
 #[test]
 fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_bytes() {
+    for (width, stride, first_character) in [(80, 16, 62), (142, 32, 110)] {
+        check_utf8_row_boundary(width, stride, first_character);
+    }
+}
+
+fn check_utf8_row_boundary(width: u16, stride: usize, first_character: usize) {
     for (scalar, display) in [('é', "é"), ('€', "€"), ('🙂', "?")] {
         let mut encoded = [0; 4];
         let seq = scalar.encode_utf8(&mut encoded).as_bytes();
         for split in 1..seq.len() {
-            let mut data = vec![b'a'; 16 - split];
+            let mut data = vec![b'a'; stride - split];
             data.extend_from_slice(seq);
             data.push(b'Z');
             let mut app = ui(&data);
@@ -178,12 +536,19 @@ fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_by
             key(&mut app, KeyCode::End);
             key(&mut app, KeyCode::Enter);
             let rows = |app: &mut Ui<MemorySource>| {
-                let view = screen(app, 80, 25);
+                let view = screen(app, width, 25);
                 let mut lines = view.lines().skip(1);
-                let mut cells = || lines.next().unwrap().chars().skip(62).collect::<String>();
+                let mut cells = || {
+                    lines
+                        .next()
+                        .unwrap()
+                        .chars()
+                        .skip(first_character)
+                        .collect::<String>()
+                };
                 (cells(), cells())
             };
-            let lead = "a".repeat(16 - split);
+            let lead = "a".repeat(stride - split);
             let tail = ".".repeat(seq.len() - split) + "Z";
             let original = (
                 format!("{lead}{display}{}", ".".repeat(split - 1)),
@@ -191,7 +556,7 @@ fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_by
             );
             assert_eq!(rows(&mut app), original);
 
-            app.dispatch(Command::Goto(FileOffset::new(16)));
+            app.dispatch(Command::Goto(FileOffset::new(stride as u64)));
             key(&mut app, KeyCode::F(3));
             key(&mut app, KeyCode::Char('4'));
             // Staging a non-continuation redraws the lead in the preceding
@@ -203,7 +568,7 @@ fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_by
             key(&mut app, KeyCode::Char('2'));
             assert_eq!(rows(&mut app).1, "B".to_owned() + &tail[1..]);
             let mut expected = data.clone();
-            expected[16] = b'B';
+            expected[stride] = b'B';
             assert_eq!(bytes(&mut app), expected);
             key(&mut app, KeyCode::Esc);
             assert_eq!(rows(&mut app), original);

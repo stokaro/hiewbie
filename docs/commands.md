@@ -18,6 +18,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `edit.begin` | None | Enter edit mode unless readonly |
 | `edit.discard` | None | Discard the active overlay/history and leave edit mode |
 | `edit.write-byte` | `u8` | Write at the cursor using the explicit Hex insert/overwrite state and advance |
+| `edit.append-hex-byte` | `u8` byte | Append at the blank Hex overwrite position and select the new byte |
+| `edit.write-hex-word` | Boolean `odd`, `u16` value | Write one aligned little-endian character in Hex overwrite and advance |
 | `edit.xor-pattern` | Array of 1–20 bytes and optional pending high digit | XOR the same number of bytes at the cursor as one overwrite and advance |
 | `edit.toggle-insert` | None | Switch between overwrite and insert in Hex edit |
 | `edit.insert-fill` | `u64` length, `u8` byte | Insert repeated bytes at the Hex or Code cursor |
@@ -27,7 +29,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `edit.nop-instruction` | None | Replace the selected instruction with aligned NOPs in Code edit with no block |
 | `edit.open-integer` | Byte/Word/Dword bits or Dword/Qword value | Read the exact field using the native Hex editor default of little endian |
 | `edit.write-integer` | File offset, width, byte order, and value bits | Write the checked field as one command without moving the cursor |
-| `edit.restore-byte` | None | Restore the source byte at the cursor, leaving the cursor in place |
+| `edit.restore-byte` | None | Restore the source byte in place or retract a final byte typed at Hex EOF |
+| `edit.restore-hex-word` | Booleans `odd` and `previous` | Restore the current or previous Hex character as one edit |
 | `edit.restore-previous-byte` | None | Restore the preceding source byte and move there; no-op at offset zero |
 | `edit.undo` | None | Undo one pending command |
 | `edit.redo` | None | Reapply one undone command |
@@ -249,7 +252,7 @@ the Search keys until that history closes. In Block Export, enter the
 output filename directly. The Files slot is dim because that dialog cannot
 open a destination picker.
 
-In Hex and Decode overwrite, F3 restores the current source byte and advances.
+In Hex and Decode byte overwrite, F3 restores the current source byte and advances.
 Backspace restores the previous byte and preserves the active digit. At offset
 zero it preserves the selection and any previewed high digit. At other offsets
 it keeps a typed high digit, restores the previous source byte and moves to
@@ -500,10 +503,11 @@ prevents replacement has a separate save restriction and can use Save Copy As.
 
 ### Size-changing edits
 
-In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Typing then
-inserts a byte, Delete removes the byte at the cursor, and Ctrl+End reaches the
+In Hex edit, Insert or Ctrl+B toggles the visible `INSERT` state. Insertion
+stays byte-based even in the Unicode OEM character column. Typing inserts a
+byte, Delete removes the byte at the cursor, and Ctrl+End reaches the
 insertion position at EOF. In Hex and Decode overwrite, Right from the last
-digit reaches EOF. Typing there appends one byte. A first hex digit initially
+digit reaches EOF. A hexadecimal byte typed there appends one byte. The first digit
 supplies a zero low digit, and editing that low digit is a separate undoable
 change. In Hex, Tab keeps an appended byte and switches input columns at its
 address. F9 preserves EOF in Hex and uses saved bytes as the next edit source.
@@ -1456,11 +1460,12 @@ DECSCUSR underline and user-default reset requests. Terminal emulators
 control their presentation. Caret position and visibility are controlled
 independently.
 
-Hex fits 16 bytes in each full-width row, with groups of four and a CP437
-display column. The selected byte is marked in both columns during viewing.
+At 80 columns, Hex fits 16 bytes in each row, with groups of four and a
+CP437 display column. [Wide rows](#hex-viewport-movement) fit up to 32 bytes.
+The selected byte is marked in both columns during viewing.
 The edit caret sits on the active digit or character and pending changes appear
-in bright yellow. The character column changes presentation only. Search and
-ASCII overwrite retain their existing input byte semantics.
+in bright yellow. Selecting a table changes how the character column displays
+and accepts input. Hex digits always address physical bytes.
 
 PE, ELF, Mach-O, and TE Hex viewing and their Text and Decode titles use mapped
 virtual addresses where available, as HIEW 8.63 does. The title labels the
@@ -1512,6 +1517,20 @@ or a save applies it to the transaction.
 
 ### Hex viewport movement
 
+Hex fits 32 bytes per row in a pane at least 142 columns wide. PE32+ and
+other long addresses take 151 columns because the two eight-digit halves
+have a separator. Below the threshold the limit is 16. At 80×25, the usual
+16 bytes and 23 data rows remain. Narrower panes step down to 8, 4, 2 or 1
+byte. Up and Down move by the displayed row width.
+
+Use `hiewbie --hiew-layout --mode hex file.bin` for the 16-byte maximum.
+Use `--wide-layout` to override a saved limit for one run. In Hex view or
+edit, F1 then End shows **Settings**. Space switches the limit for the
+current session and closes Help. Esc closes Help without changing it.
+Switching or resizing keeps the physical byte, active digit, pending
+edits, marks, search results and return positions. For a permanent choice,
+set [`layout.wide` in the active profile](settings.md#hex-row-width).
+
 In Hex view, Ctrl+Left and Ctrl+Right move the viewport one byte while
 Ctrl+Page Up and Ctrl+Page Down move it one row. The cursor stays on its
 byte while visible and moves with the viewport when it would leave the
@@ -1525,20 +1544,31 @@ column. In view, Up and Down require a byte in the target row and column.
 Home realigns a shifted viewport, or moves to the first byte of an aligned
 row. End selects the last byte of the aligned row. F5 centers its destination
 and Ctrl+End displays the last page. During Hex edit, Home and End use the
-displayed row, Page Up and Page Down leave the position in place, and Esc
-restores the cursor and viewport from the start of editing.
+displayed row, including a one-byte shift. On a short row, End in byte edit
+selects the blank position at EOF. For example, with 16 bytes in a 32-byte
+row, F3, End, `58`, F9 appends `58` at `10h`. End, F3, `58`, F9 replaces
+the last byte at `0Fh`. Both sequences replace that byte on a 16-byte row.
+Page Up and Page Down leave the edit position in place. Esc restores the
+cursor and viewport from the start of editing.
 
 During Hex overwrite, Left and Right traverse both digits of a byte in the
 hexadecimal column. Up and Down preserve the active digit. Moving away with
 a changed high digit applies it with the existing low digit. Tab switches to
-the character column, where Left and Right move one byte. Switching back to the
-hexadecimal column selects the high digit.
+the character column, where Left and Right move one cell. That is one byte
+in a byte table and one word in aligned Unicode OEM. Switching back to the
+hexadecimal column selects the high digit of the active physical byte.
 
-F3 in native Hex overwrite restores the byte from the transaction's source
-and advances the caret by one byte after success. The shared
-`edit.restore-byte` command restores the byte at its current position and
-leaves the cursor there. A failed source read preserves the caret and the
+F3 in native Hex byte overwrite restores the byte from the transaction's
+source and advances the caret by one byte after success. The shared
+`edit.restore-byte` command restores an existing source byte at its current
+position and leaves the cursor there. A failed source read preserves the caret and the
 pending digit.
+
+At EOF, Backspace can retract the last byte or character typed there in
+Hex overwrite. F3 on that last addition retracts it and selects the preceding
+cell. Both actions are undoable. They never truncate a middle byte, a
+separate Insert operation or a block. After F9 the saved bytes become
+ordinary source bytes.
 
 Hex and Decode ignore non-hex characters in the byte column. A partially
 entered byte keeps its preview and caret until another digit, a supported
@@ -1700,6 +1730,17 @@ of `41 00`, F3 places the caret on the `4` in `0041`. Typing `5` shows
 `0051`. Typing `2` shows `0052` and places the caret on the first zero,
 the next byte's high nibble. F9 saves `52 00`. Esc instead restores
 `41 00`. At an unpaired `46`, typing `5A` and saving replaces only `46`.
+
+In the Unicode OEM character column, F3, Tab, `X`, `Y` on `41 04 41 04`
+stages `58 00 59 00`. Each character advances the caret by one cell.
+F3 restores the current character and Backspace restores the previous one.
+Each write or restore is one undo step. End selects a trailing incomplete
+word if there is one. Typing `X` there replaces just the low byte. End
+after a complete word on a short row selects a blank cell. Typing in a
+blank cell explicitly appends a character. If the preceding word lacks a
+high byte, the append supplies a zero before the new character to preserve
+alignment. Backspace removes the whole append including that zero.
+
 At a requested unaligned offset outside a complete word, Hex can still show
 the raw byte. Decode keeps its decoded instructions and offsets.
 See the approved differences in [caret position](ux-deviations.md#h25-01),
@@ -1960,10 +2001,14 @@ changes only at the write when the run ends. The same Undo and Redo keys
 work across any number of moves to disk. If the private file cannot be
 written, the run stops as Esc does and writes what it replaced. After a
 successful write the status row keeps the reason for the stop until the
-abort window closes. Dismiss that window to see the total. Until the
-[current limitations](adr/0017-pending-edit-spill.md#current-limitations) of
-ADR 0017 are lifted, such a run also refuses inserts, deletions, block moves
-and fills before its write. The [private file limit](settings.md#pending-edits-on-disk)
+abort window closes. Dismiss that window to see the total.
+
+If a failed save leaves the run in edit mode, insert, delete and truncate
+still work on the pending bytes. The same document supports block copies,
+moves, fills and imports wherever their usual commands are available.
+Crypt and reviewed HEM writes can cross the memory bound. Each keeps its
+own command limits and confirmation rules. Undo and Redo restore the logical
+offsets as well as the bytes. The [private file limit](settings.md#pending-edits-on-disk)
 defaults to 1 GiB. If both copies of a required segment are damaged,
 Undo, Redo or save reports the error and keeps the edits pending. Esc
 discards them. Stopping hiewbie before the write loses the pending run.
@@ -3772,8 +3817,10 @@ encoding does not have is refused with a message. The
 [examples](../examples/key-maps/README.md) have Russian and Ukrainian layouts
 and box drawing characters.
 
-The character column takes the characters that it shows: CP437 unless F8 selects
-UTF-8, which takes only ASCII there, or a table.
+The Hex character column accepts CP437 by default. Alt+F8 can select an XLT
+input map, Utf-8 with ASCII input, or Unicode OEM. In a Unicode OEM word,
+the character must fit one visible cell and round-trip through the current
+table. If only a low byte exists, the value must also fit that byte.
 
 ### Installed extensions
 

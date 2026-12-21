@@ -346,6 +346,8 @@ Esc restores `41 00` in both. The caret identifies the nibble that the
 next digit will change, even when physical order takes it left on screen.
 See `h25_first_edit_digit_points_to_the_low_byte_of_the_word` and
 `h25_high_byte_edit_advances_to_the_next_physical_byte_at_either_alignment`.
+The [character-column checks](evidence/binary-table-editing.md#unicode-oem-character-input)
+also follow Tab back to a physical byte after editing a complete pair.
 
 ### H25-02
 
@@ -370,6 +372,10 @@ Keep the two leading zeros for display only. They supply neither a
 selection target nor an implicit write. Explicit input at EOF keeps its
 ordinary append semantics. See `h25_partial_word_pads_only_the_missing_high_byte`
 and `h25_word_padding_follows_the_alignment_and_stops_at_eof`.
+End selects the existing byte of a partial word. Tab and `X` there replace
+that byte alone. A separate `Y` in the next blank character cell appends
+`00 59 00`. Backspace retracts [the entire addition](evidence/binary-table-editing.md#unicode-oem-character-input),
+including the alignment zero.
 
 ### H03-01
 
@@ -1243,6 +1249,51 @@ moves some click boundaries. The paired bars were shown privately.
 Both layouts have ten eight-cell slots at 80 columns. Approval covers the
 shared wide bar and matching click boundaries, including PE and NES.
 Color, availability and command labels remain separate decisions.
+
+## WIDE-01
+
+**Approved by the owner on 2026-12-21.** For [#896](https://github.com/stokaro/hiewbie/issues/896),
+use up to 32 bytes per Hex row by default when all three fields fit.
+`--hiew-layout` keeps the HIEW limit of 16 bytes.
+
+Start Hex at offset zero on repeated ASCII `ABCDEFGHIJKLMNOPQRSTUVWXYZ012345`.
+Press Down, then F3. These text sketches abbreviate the middle bytes.
+Brackets mark the high digit under the edit caret.
+
+```text
+80x25
+HIEW 8.63   00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
+hiewbie     00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
+
+160x35
+HIEW 8.63   00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
+hiewbie     00000020: [4]1 42 ... 34 35   ABCDEFGHIJKLMNOPQRSTUVWXYZ012345
+--hiew-layout
+hiewbie     00000010: [5]1 52 ... 34 35   QRSTUVWXYZ012345
+```
+
+In the paired Windows x64 console check the character column started
+at 62 with 16 bytes or 110 with 32 bytes, counting from zero. The first
+digit stayed at column 13. Esc preserved the file and timestamp. Only the
+Hex row width changes, including the distance traveled by Up and Down.
+The [profile setting](settings.md#hex-row-width) can also restore the
+16-byte limit. Long addresses retain their full field. BAR-01 is independent
+of this decision.
+The [cell tests](../crates/hiewbie/src/terminal/wide_layout_tests.rs)
+check the last mouse target and both sides of each threshold.
+
+## WIDE-02
+
+**Approved by the owner on 2026-12-21.** In Hex view and edit, F1 then End
+shows a Settings section for [#896](https://github.com/stokaro/hiewbie/issues/896).
+HIEW 8.63 has no such row. In hiewbie Space on that row changes the limit
+for this run and returns to the same physical byte, including an incomplete
+input digit.
+Esc leaves the limit alone. Existing Help commands and frame dimensions
+stay in place. The [paired Windows test](evidence/binary-table-editing.md#changing-row-width-during-an-edit)
+uses the original Help file and checks the pending digit after both
+choices. The [Windows replay](../scripts/windows_wide_layout_replay.ps1)
+and [Unix PTY replay](../scripts/pty_smoke.py) check the edited file.
 
 ## CRY-01
 

@@ -72,6 +72,64 @@ fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
 }
 
 #[test]
+fn wide_rows_default_on_and_follow_the_selected_profile_and_cli() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("settings.json");
+    let read = |wide| {
+        resolve(
+            &Options {
+                wide,
+                ..Default::default()
+            },
+            Some(config.clone()),
+            None,
+        )
+        .0
+    };
+    std::fs::write(&config, VALID).unwrap();
+    assert!(read(None).profile.layout.wide);
+    for (stored, value) in [("false", false), ("true", true)] {
+        let json = VALID.replace(
+            "\"kbd_flush\": true",
+            &format!("\"layout\": {{\"wide\": {stored}}}"),
+        );
+        std::fs::write(&config, &json).unwrap();
+        let session = read(None);
+        assert!(session.warnings.is_empty());
+        assert_eq!(session.profile.layout.wide, value);
+        assert_eq!(read(Some(!value)).profile.layout.wide, !value);
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), json);
+        let output = dir.path().join(stored);
+        Settings::write(
+            &Options {
+                config: Some(config.clone()),
+                wide: Some(!value),
+                ..Default::default()
+            },
+            &output,
+        )
+        .unwrap();
+        let prefs = Preferences::parse(&std::fs::read(output).unwrap()).unwrap();
+        let saved = prefs.select("reading").unwrap();
+        assert_eq!(saved.layout.wide, !value);
+        assert_eq!(saved.theme, Theme::Monochrome);
+    }
+    for invalid in [
+        r#"{"wide":"yes"}"#,
+        r#"{"wide":false,"wide":true}"#,
+        r#"{"width":16}"#,
+    ] {
+        let json = VALID.replace("\"kbd_flush\": true", &format!("\"layout\": {invalid}"));
+        std::fs::write(&config, &json).unwrap();
+        let session = read(None);
+        assert!(session.warnings[0].contains("Invalid configuration"));
+        assert!(session.profile.layout.wide);
+        assert!(!read(Some(false)).profile.layout.wide);
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), json);
+    }
+}
+
+#[test]
 fn autoload_names_accepts_its_three_values_only() {
     for (value, expected) in [
         ("ask", AutoloadNames::Ask),

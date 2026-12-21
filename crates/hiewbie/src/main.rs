@@ -148,6 +148,8 @@ Options:
       --ini PATH      Read selected HIEW INI fields (/INI=PATH also accepted)
       --profile NAME  Select a saved or built-in profile
       --theme NAME    classic, high-contrast, or monochrome
+      --wide-layout   Fit up to 32 bytes per Hex row (default)
+      --hiew-layout   Limit Hex rows to 16 bytes for this run
       --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
       --naked-operands MODE  on starts Decode with Alt+F11 Naked operands
       --state PATH    Read and save isolated document positions (/SAV=PATH also accepted)
@@ -832,6 +834,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--clear-recovery") => {
                     set_once(&mut recovery, RecoveryAction::Clear, "recovery action")?;
+                    continue;
+                }
+                Some(flag @ ("--hiew-layout" | "--wide-layout")) => {
+                    set_once(&mut preferences.wide, flag == "--wide-layout", "Hex layout")?;
                     continue;
                 }
                 Some("--macro") => {
@@ -2735,6 +2741,26 @@ mod tests {
                 "{arguments:?}"
             );
         }
+    }
+
+    #[test]
+    fn hex_layout_is_a_single_interactive_profile_override() {
+        for (flag, expected) in [("--hiew-layout", false), ("--wide-layout", true)] {
+            let Invocation::Run(run) = args(&[flag, "data.bin"]).unwrap() else {
+                panic!("expected an interactive editor");
+            };
+            assert_eq!(run.preferences.wide, Some(expected));
+            let Invocation::WriteConfig(config) =
+                args(&[flag, "--write-config", "preferences.json"]).unwrap()
+            else {
+                panic!("expected a profile export");
+            };
+            assert_eq!(config.wide, Some(expected));
+            assert!(args(&[flag, flag, "data.bin"]).is_err());
+            assert!(args(&[flag, "--dump", "data.bin"]).is_err());
+        }
+        assert!(args(&["--wide-layout", "--hiew-layout", "data.bin"]).is_err());
+        assert!(args(&["--hiew-layout=true", "data.bin"]).is_err());
     }
 
     #[test]

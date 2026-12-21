@@ -33,6 +33,7 @@ pub(crate) struct Options {
     pub(crate) state: Option<PathBuf>,
     pub(crate) profile: Option<String>,
     pub(crate) theme: Option<Theme>,
+    pub(crate) wide: Option<bool>,
     pub(crate) flush: Option<bool>,
     pub(crate) naked: Option<bool>,
     pub(crate) write: Option<PathBuf>,
@@ -316,10 +317,23 @@ pub(crate) enum AutoloadNames {
     Never,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Layout {
+    pub(crate) wide: bool,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self { wide: true }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Profile {
     pub(crate) theme: Theme,
+    pub(crate) layout: Layout,
     pub(crate) startup: Option<StartupView>,
     pub(crate) raw_decoder: Decoder,
     /// HIEW 8.63's `ArmCodeDetection`: start an unrecognized file in A32 when
@@ -346,6 +360,7 @@ impl Default for Profile {
     fn default() -> Self {
         Self {
             theme: Theme::Classic,
+            layout: Layout::default(),
             startup: None,
             raw_decoder: Decoder::Auto,
             arm_code_detection: false,
@@ -713,6 +728,9 @@ fn resolve(
     }
     if let Some(theme) = options.theme {
         settings.profile.theme = theme;
+    }
+    if let Some(wide) = options.wide {
+        settings.profile.layout.wide = wide;
     }
     if let Some(flush) = options.flush {
         settings.profile.kbd_flush = flush;

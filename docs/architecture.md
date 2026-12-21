@@ -199,13 +199,13 @@ uses the recorded byte payload.
   reads the captured range and generation in bounded chunks before publishing
   one edit. See the [storage ADR](adr/0001-document-storage.md) for the retained
   provenance, invalidation policy, and current resource limits.
-- A large operation, such as the Ctrl+F3 run, can pass the 1 MiB bound of
-  pending overwrites in memory through `Document::overwrite_bulk`. Past the
-  bound the overwrites move to a private, integrity-checked store that the
-  platform adapter supplies. Undo and Redo retain references to immutable
-  segments and check them before changing the transaction. A pending
-  Ctrl+F3 run remains one command. Structural edits wait for a save or
-  discard, and the original file changes only through an explicit save
+- Native regular files can keep pending overwrites beyond the 1 MiB memory
+  bound in a private, integrity-checked store. A segment view maps a logical
+  span to part of an immutable record. The piece layout and the ordered
+  views change together on insert, delete, copy, move, fill or import.
+  Undo and Redo check the referenced records before changing the transaction.
+  A Ctrl+F3 run remains one command, as does each reviewed batch of writes.
+  Only an explicit save can change the original file
   ([ADR 0017](adr/0017-pending-edit-spill.md)).
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
@@ -840,6 +840,22 @@ keybinding configuration, macro execution, and the scenario driver. A validated
 JumpTable lives with the Decode state. It assigns viewport labels and maps
 keystrokes to the stable branch-follow or return command. The native adapter
 reads the selected INI once and supplies the table to each opened document.
+
+The browser and native Hex views call `hiewbie_core::hex_row_bytes` with
+the usable pane width. Each candidate row reserves six cells for margins
+and separators, four cells per byte and the address field. Native Hex uses
+the fixed eight or seventeen address cells chosen by the HIEW renderer.
+The browser checks every visible mapped address against the remaining
+space. Its 240-column bound limits the screen serialized by the worker.
+The terminal already owns a cell buffer for the full window. It keeps Text
+rows bounded at 512 columns, clips Decode to the available cells and uses
+the actual width for the function bar and mouse targets.
+
+Only the native session keeps an optional 16-byte ceiling. Files and History
+inherit the same ceiling. A change reflows the current viewport without
+dispatching an editor command or replacing a document, its pending edit,
+selection, search result, navigation history or bookmarks.
+
 For x86 Decode positioning, the editor decodes forward from a bounded
 lookbehind sized by the full viewport height and maximum instruction width.
 This keeps context before the retained rows, including the start of compact
@@ -963,6 +979,20 @@ For a final unpaired byte, only the numeric renderer supplies the two
 leading zero digits. They have no mouse target and add no byte to the
 document or to the character conversion. The EOF append position still
 requires explicit input.
+
+In the Unicode OEM character column, each cell names a little-endian word.
+The [editor commands](../crates/hiewbie-core/src/command/hex_word.rs)
+carry the alignment so a macro replays the same operation without the
+display table. An overwrite changes at most the bytes present in the cell.
+Restoring a complete word checks both source origins before staging a
+single undo entry, even across a deletion or a spill boundary.
+
+Hex overwrite distinguishes a cell typed at EOF from an explicit insertion.
+The literal piece records that distinction. Restoring a final typed cell
+can remove just that append, including the alignment zero when the user
+typed a new word after an incomplete one. A split, shift or copy clears
+this permission. F9 establishes the next source baseline.
+
 In edit mode, the table chooser lists only single-byte tables. Confirming
 an XLT switches the output map and the input map for subsequent characters
 together. A mapped character goes through the existing one-byte write
@@ -1542,6 +1572,6 @@ decoders, concrete experiments, limits and the remaining text-assembly gate.
 The [symbol decision](adr/0005-symbol-navigation.md) adds lazy bounded table
 interpretation and target/record navigation without a new dependency.
 The [pending-edit spill decision](adr/0017-pending-edit-spill.md) keeps the
-pending overwrites of large operations on disk past the memory bound.
+pending overwrites beyond the memory bound and maps them across structural edits.
 M0, M1 and M2 remain partial until their full exit criteria and affected platform
 coverage are satisfied.

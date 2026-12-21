@@ -88,8 +88,11 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
             document.overwrite(FileOffset::new(0), b"REPLACED").unwrap();
             Fault::CheckpointSealed
         }
-        "spilled-before-replace" => {
+        "spilled-before-replace" | "spilled-shifted-before-replace" => {
             crate::file::spill::spill_edits(&mut document, directory.join("state").join("spill"));
+            if boundary == "spilled-shifted-before-replace" {
+                crate::file::spill::shift_spilled_edits(&mut document);
+            }
             Fault::Replace
         }
         "after-checkpoint" => Fault::CheckpointSealed,
@@ -133,7 +136,7 @@ fn pause_save(directory: &Path, boundary: &str) -> ! {
         }
         other => panic!("unknown interruption boundary {other}"),
     };
-    if !boundary.starts_with("checkpoint-") && boundary != "spilled-before-replace" {
+    if !boundary.starts_with("checkpoint-") && !boundary.starts_with("spilled-") {
         document.insert_fill(FileOffset::new(2), 2, b'!').unwrap();
     }
     pause_at(fault, directory.join("ready"));
@@ -505,10 +508,25 @@ fn interrupt_process(directory: &Path, boundary: &str) {
 /// spill file.
 #[test]
 fn an_interrupted_save_of_spilled_edits_recovers_the_exact_bytes() {
+    check_spilled_recovery(
+        "spilled-before-replace",
+        crate::file::spill::spill_expected(),
+    );
+}
+
+#[test]
+fn an_interrupted_save_of_shifted_spilled_edits_recovers_every_byte() {
+    check_spilled_recovery(
+        "spilled-shifted-before-replace",
+        crate::file::spill::shifted_expected(),
+    );
+}
+
+fn check_spilled_recovery(boundary: &str, expected: Vec<u8>) {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("source.bin");
     fs::write(&source, crate::file::spill::spill_source()).unwrap();
-    interrupt_process(directory.path(), "spilled-before-replace");
+    interrupt_process(directory.path(), boundary);
     let spill = directory.path().join("state").join("spill");
     assert_eq!(fs::read_dir(spill).unwrap().count(), 0);
     assert_eq!(
@@ -519,10 +537,8 @@ fn an_interrupted_save_of_spilled_edits_recovers_the_exact_bytes() {
     assert_eq!(recovery.state().unwrap(), RecoveryState::Prepared);
     let output = directory.path().join("recovered.bin");
     recovery.copy(&output).unwrap();
-    assert_eq!(
-        fs::read(output).unwrap(),
-        crate::file::spill::spill_expected()
-    );
+    assert_eq!(fs::metadata(&output).unwrap().len(), expected.len() as u64);
+    assert_eq!(fs::read(output).unwrap(), expected);
     assert_eq!(
         fs::read(&source).unwrap(),
         crate::file::spill::spill_source()

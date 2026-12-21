@@ -98,17 +98,20 @@ fn save(app: &mut Ui<FileSource>) {
 }
 
 fn logical(app: &mut Ui<FileSource>) -> Vec<u8> {
-    let mut bytes = vec![0; RECORD * RECORDS];
+    let len = app.editor.document().len() as usize;
+    let mut bytes = vec![0; len];
     let mut done = 0;
     while done < bytes.len() {
-        done += app
+        let count = app
             .editor
             .document_mut()
             .read_at(
                 FileOffset::new(done as u64),
-                &mut bytes[done..(done + hiewbie_core::MAX_READ_BYTES).min(RECORD * RECORDS)],
+                &mut bytes[done..(done + hiewbie_core::MAX_READ_BYTES).min(len)],
             )
             .unwrap();
+        assert!(count > 0);
+        done += count;
     }
     bytes
 }
@@ -298,6 +301,41 @@ fn fk52_failed_save_after_the_bound_keeps_the_run_for_f9_or_esc() {
         assert!(!app.editor.document_mut().undo().unwrap());
         assert!(!app.editor.document_mut().redo().unwrap());
     }
+}
+
+#[test]
+fn insert_and_truncate_after_failed_run_preserve_the_replacements_and_undo_order() {
+    let (_directory, path, mut app) = spill_view();
+    start_all(&mut app);
+    drive(&mut app, |_| false);
+    assert_eq!(app.take_replace_save(), Some(UiAction::Save));
+    app.finish_save(Err(SaveError::Io(std::io::Error::other("injected"))));
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::Home);
+    assert_eq!(app.editor.cursor(), FileOffset::new(0));
+    let replaced = expected(RECORDS as u64);
+    let mut shifted = replaced.clone();
+    shifted.insert(0, b'X');
+    control(&mut app, KeyCode::Char('b'));
+    key(&mut app, KeyCode::Char('5'));
+    key(&mut app, KeyCode::Char('8'));
+    assert_eq!(app.editor.document().len(), shifted.len() as u64);
+    assert_eq!(logical(&mut app), shifted);
+    control(&mut app, KeyCode::Char('z'));
+    assert_eq!(logical(&mut app), replaced);
+    control(&mut app, KeyCode::Char('y'));
+    assert_eq!(logical(&mut app), shifted);
+    assert_eq!(app.editor.cursor(), FileOffset::new(1));
+    key(&mut app, KeyCode::F(10));
+    key(&mut app, KeyCode::Char('y'));
+    assert_eq!(logical(&mut app), b"X");
+    control(&mut app, KeyCode::Char('z'));
+    assert_eq!(logical(&mut app), shifted);
+    assert_eq!(std::fs::read(&path).unwrap(), source());
+    assert_eq!(key(&mut app, KeyCode::F(9)), UiAction::Save);
+    save(&mut app);
+    assert_eq!(std::fs::read(&path).unwrap(), shifted);
+    assert_eq!(app.editor.document().spill_usage(), (0, 0));
 }
 
 /// A store in memory with `room` bytes. An append past it writes what fits

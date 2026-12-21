@@ -13,7 +13,7 @@ use hiewbie_core::extensions::{Edited, ProposedEdit};
 use hiewbie_core::formats::{BinaryFormat, FileRange, Rva, VirtualAddress};
 use hiewbie_core::{
     ByteSource, Command, DocumentRevision, Editor, Error, FileOffset, LiteralReplacement,
-    MAX_READ_BYTES,
+    MAX_EDIT_BYTES, MAX_READ_BYTES,
 };
 use hiewbie_hem::abi::{self, find, names, status};
 use hiewbie_hem::wire::{self, Reply, Request};
@@ -518,16 +518,19 @@ impl Gateway {
                 .zip(after[prefix..].iter().rev())
                 .take_while(|(a, b)| a == b)
                 .count();
+            let mut ranges = Vec::new();
+            append_range(
+                &mut ranges,
+                prefix as u64,
+                (before.len() - prefix - suffix) as u64,
+                &after[prefix..after.len() - suffix],
+            );
             return ProposedEdit::new(
                 editor.document_mut(),
                 FileOffset::new(0),
                 revision,
                 Vec::new(),
-                Edited::Ranges(vec![LiteralReplacement {
-                    offset: FileOffset::new(prefix as u64),
-                    removed: (before.len() - prefix - suffix) as u64,
-                    bytes: after[prefix..after.len() - suffix].to_vec(),
-                }]),
+                Edited::Ranges(ranges),
             )
             .map_err(|error| error.to_string());
         }
@@ -565,11 +568,12 @@ impl Gateway {
                 .read(editor, start, length)
                 .map_err(|error| error.to_string())?;
             for run in differences(&old, &new) {
-                ranges.push(LiteralReplacement {
-                    offset: FileOffset::new(start + run.start as u64),
-                    removed: run.len() as u64,
-                    bytes: new[run].to_vec(),
-                });
+                append_range(
+                    &mut ranges,
+                    start + run.start as u64,
+                    run.len() as u64,
+                    &new[run],
+                );
             }
         }
         if ranges.is_empty() {
@@ -585,6 +589,29 @@ impl Gateway {
             Edited::Ranges(ranges),
         )
         .map_err(|error| error.to_string())
+    }
+}
+
+/// Adjacent writes may form a run larger than one document read. Keep all
+/// pieces in the same revision check, review and undoable command. A size
+/// change retains its single splice and its existing literal insertion bound.
+fn append_range(ranges: &mut Vec<LiteralReplacement>, offset: u64, removed: u64, bytes: &[u8]) {
+    if removed != bytes.len() as u64 {
+        ranges.push(LiteralReplacement {
+            offset: FileOffset::new(offset),
+            removed,
+            bytes: bytes.to_vec(),
+        });
+        return;
+    }
+    let mut at = offset;
+    for chunk in bytes.chunks(MAX_EDIT_BYTES.min(MAX_READ_BYTES)) {
+        ranges.push(LiteralReplacement {
+            offset: FileOffset::new(at),
+            removed: chunk.len() as u64,
+            bytes: chunk.to_vec(),
+        });
+        at += chunk.len() as u64;
     }
 }
 

@@ -25,6 +25,7 @@ mod error;
 pub mod extensions;
 pub mod format_view;
 pub mod formats;
+mod hex_layout;
 pub mod instructions;
 mod jump_table;
 mod navigation;
@@ -67,6 +68,7 @@ pub use document::{
     MAX_SPILL_SEGMENTS, MemorySource, Patch, SPILL_SIGNATURE, SpillLimits, SpillStore,
 };
 pub use error::Error;
+pub use hex_layout::hex_row_bytes;
 pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
 pub use patch::{MAX_PATCH_RANGES, PatchEncoder, PatchPlan, PatchProgress, PatchRange, PatchStage};
