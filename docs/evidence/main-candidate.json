@@ -2,10 +2,10 @@
   "assets": [
     {
       "name": "hiewbie-0.1.0-aarch64-apple-darwin.tar.gz",
-      "sha256": "a5388b84646ebade45eb829bf897cb9a40869732117309b7c9e6488b5d391bc9",
-      "size": 11195213,
+      "sha256": "267ba792bd6329109ca5a3ed4a48062a29ffe2096023be24b36330d398b9b9bd",
+      "size": 11287268,
       "verified": {
-        "executable_sha256": "cebffbcbf052e95bd8919208fc6c3be0c676afa6c232f7a227f77c54b0f001cb",
+        "executable_sha256": "c72a0ff72ad86248a6d40548be7916a0ff652e1d990e429b858437540648ef85",
         "kind": "native",
         "runtime": {
           "class": "virtual-machine",
@@ -19,10 +19,10 @@
     },
     {
       "name": "hiewbie-0.1.0-aarch64-pc-windows-msvc.zip",
-      "sha256": "6174f26909e278ff4e4ef58c46fd1c9346294a47d188863a5dfd6863a3740858",
-      "size": 10312207,
+      "sha256": "e08e2bb3705b9755a4ef3e5df737126d963710bed168bc1eea3ac6b164da922e",
+      "size": 10404418,
       "verified": {
-        "executable_sha256": "d542492cca985e54adac8002f8c9a52c2640431c5145fb9f9408d0de6c797210",
+        "executable_sha256": "2e5fee428d17543b540d5141daa48b602abc641511b3bdc3001ffe2f899ab3c7",
         "kind": "native",
         "runtime": {
           "class": "virtual-machine",
@@ -35,21 +35,21 @@
         "target": "aarch64-pc-windows-msvc",
         "windows_archive": {
           "helper_edit": "passed",
-          "helper_sha256": "607a81681a1441cda3d9e19fecc101b5ebb1664856dea758651ac428ec03e984",
+          "helper_sha256": "2d17526e8f3a2c7cc992653fd5a338399c37db6536c52debce661f859da24ecf",
           "host_inspection": "passed",
           "os_build": 26200,
           "passed": true,
           "profile": "Full",
-          "scenarios": 76
+          "scenarios": 77
         }
       }
     },
     {
       "name": "hiewbie-0.1.0-aarch64-unknown-freebsd.tar.gz",
-      "sha256": "b3aa20e53a71db699cf447b1a2fb8f8acb79ac96c4e905f4cce68c9846a96a62",
-      "size": 11675120,
+      "sha256": "29db47e747ff087557297c9f00129fc98ecdfd139d7d9817fed4ab36fee2244e",
+      "size": 11775059,
       "verified": {
-        "executable_sha256": "8568428a67e5bf46e1c60b738fdf8f20fe50aea743f09ca546d2bafa8770c8ef",
+        "executable_sha256": "e037ee575a419752cd9dfb083addab8e702825a7e170f057e30d56ea1988db51",
         "kind": "native",
         "runtime": {
           "class": "emulated",
@@ -63,10 +63,10 @@
     },
     {
       "name": "hiewbie-0.1.0-aarch64-unknown-linux-gnu.tar.gz",
-      "sha256": "1df102e9e62ef3c722963b758e24df2b7da073c4c1d4a5a161bd70cd0bf8d9c6",
-      "size": 11753321,
+      "sha256": "c407102940f4059b4c9d1afe720e7d9b8f2d3b7feb50973324d9a472eb999e1d",
+      "size": 11859350,
       "verified": {
-        "executable_sha256": "62def1b7d6d25f632b800ac2fcda35f577a1e9a23138b18d25fb5a89edda9740",
+        "executable_sha256": "2a36d4131417f18f2617c685cb3daa308ad41e44ca616f517eff8dbac4827431",
         "hardware_replay": {
           "class": "virtual-machine",
           "runner": "ubuntu-22.04-arm",
@@ -91,10 +91,10 @@
     },
     {
       "name": "hiewbie-0.1.0-riscv64gc-unknown-linux-gnu.tar.gz",
-      "sha256": "8ef78304678d4159b63b7e818dcc123d797d96932f2abb413cfcffeddfce11b5",
-      "size": 11900156,
+      "sha256": "5036f3c4e5fdce0c630dd663491d844dd8d9f18ef0d45c6dd880ba0af136d766",
+      "size": 11995275,
       "verified": {
-        "executable_sha256": "9f762429a37f13325c116967bb3ed1cbb194855414d06eca39b3cb01eee28431",
+        "executable_sha256": "7ae5fb916b08f3deca993d498382c8ca2e4c5ee578035cceccfb9ff8d3c16a9b",
         "kind": "native",
         "runtime": {
           "class": "emulated",
@@ -110,8 +110,8 @@
     },
     {
       "name": "hiewbie-0.1.0-web.zip",
-      "sha256": "2c186d1d48fbf71c57f64166cf35d5f6543eb4cf7e314c72ac1e143e348f63c4",
-      "size": 6076915,
+      "sha256": "013e065ff1c37775f77f0032f114f02a887f11ceb5a750ec446192da257f4b9e",
+      "size": 6109149,
       "verified": {
         "browsers": [
           {
@@ -130,10 +130,10 @@
     },
     {
       "name": "hiewbie-0.1.0-x86_64-apple-darwin.tar.gz",
-      "sha256": "aa045cd3d1f9da54c4ee05f8bcdfd9660a28910a93441f503fc56520cbd8a74d",
-      "size": 11940666,
+      "sha256": "0c3ffa6bfad5e1034cb29ea12e18cadf9f04c75c480e68905f398cadef869151",
+      "size": 12040033,
       "verified": {
-        "executable_sha256": "e19c3a0afc9466aae69c5377848284bf525b0a485e9d4e906b0c8a395fd080f3",
+        "executable_sha256": "3c5e0b46e87206ca99fc7401d473aff5e57daaa79f06d63c377b214e3156b5c1",
         "kind": "native",
         "runtime": {
           "class": "virtual-machine",
@@ -147,10 +147,10 @@
     },
     {
       "name": "hiewbie-0.1.0-x86_64-pc-windows-msvc.zip",
-      "sha256": "f74e94ece5b0af92f2abdfbe51c810191694a9232b0b25f3a58d271f8a055897",
-      "size": 10810888,
+      "sha256": "530938fcdfac0ff7152e83ecf6b027b3c6c0b891e2383f1cc5bd6d5980d7dbfe",
+      "size": 10915044,
       "verified": {
-        "executable_sha256": "d86618136ab887a161559d2330eaad3e0523e1dd17b1ce93234f418d155e8de2",
+        "executable_sha256": "4dc006bbe98afb3b73ad9d5d4c14b5d72c49e7e37affda43c731cb2c2ad28776",
         "kind": "native",
         "runtime": {
           "class": "virtual-machine",
@@ -163,21 +163,21 @@
         "target": "x86_64-pc-windows-msvc",
         "windows_archive": {
           "helper_edit": "passed",
-          "helper_sha256": "0bc19475f2dcdcc2552066ca5a069f1c4d4d66032c54feb9d03e4b9322c4f02c",
+          "helper_sha256": "fa1fc64d1222fdb14cea28d45d6eccd8203cbb19697ff17b9cbb67a2caba1c92",
           "host_inspection": "passed",
           "os_build": 17763,
           "passed": true,
           "profile": "Windows1809Minimum",
-          "scenarios": 70
+          "scenarios": 71
         }
       }
     },
     {
       "name": "hiewbie-0.1.0-x86_64-unknown-freebsd.tar.gz",
-      "sha256": "582e3d0e95ec7fcc4431a33be6a8532324ba51033381e2258d183c0f9d2e3140",
-      "size": 12025329,
+      "sha256": "699abefde03458b30935d73b2c778e5cf21fbe8477e3b74be7bc25c699e5635b",
+      "size": 12128417,
       "verified": {
-        "executable_sha256": "b19160cc135274b62ddf9699a7a4ac04b41427a1cadd057597ec7a3474b190d4",
+        "executable_sha256": "fc959633b4996ddc56fe9d091c738b17cd032f5ee66037f3c946845e55fd984d",
         "kind": "native",
         "runtime": {
           "class": "virtual-machine",
@@ -191,10 +191,10 @@
     },
     {
       "name": "hiewbie-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
-      "sha256": "19428089c7da4d4c214e92831f6cdea7aba62bc4e69590332e8d6c98a08a5594",
-      "size": 12067753,
+      "sha256": "a36801e03abcfedb4b5d17b5304798b5696746e7a8bfc69107c4a40e241dae69",
+      "size": 12170541,
       "verified": {
-        "executable_sha256": "34487bb3bd8bce5945717786918d4bb5af59666639efd1e34039303e5629a0ff",
+        "executable_sha256": "627f7dedd86327a42a0aff0ef65af49fe584bbd345180ba02e4fc1fac811ca60",
         "kind": "native",
         "runtime": {
           "class": "virtual-machine",
@@ -210,10 +210,10 @@
     },
     {
       "name": "hiewbie-0.1.0-universal-apple-darwin.tar.gz",
-      "sha256": "5bdcc9e8bb2563ea2e49e2f00cea017c4939fd75df6d4bef6734bb8701672840",
-      "size": 22833718,
+      "sha256": "b5fb1b2ad59b281983c5d63fd582ca57680a23c5289f4ae07d26deec2a285ad7",
+      "size": 23031051,
       "verified": {
-        "executable_sha256": "ca6537cdeb6c5ec0aec6fb77ed3a0a84f9fbb4ad1f993c3af7cddad3fc40f4c2",
+        "executable_sha256": "b593153fa12f378d02f4b5678fd64cef25e4eab33b6b57cdf19ebff8e663307c",
         "inputs": [
           "aarch64-apple-darwin",
           "x86_64-apple-darwin"
@@ -232,7 +232,7 @@
       }
     }
   ],
-  "commit": "0f484e99d9594ddadeaf4b4800e584021334b5ef",
+  "commit": "8026a7105601316471c00008841a01293283a4ad",
   "scope": "Every required asset, its checksum, package records and minimum-runtime evidence agree for this commit. Producer evidence is trusted, not attested.",
   "version": "0.1.0"
 }

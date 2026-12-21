@@ -385,8 +385,14 @@ Running the corpus itself needs the downloaded modules and a disposable
 Windows container; see [Run the corpus](hem-corpus.md#run-the-corpus).
 
 If `CARGO_TARGET_DIR` is set, pass the executable from that directory. The PTY
-script uses Python's standard library and generated temporary fixtures. Its
-`--record PATH` option records the successful edit workflow as asciinema v2;
+script uses Python's standard library and generated temporary fixtures.
+It sets `XDG_CONFIG_HOME` and `XDG_STATE_HOME` to separate paths in the
+temporary directory. This keeps locally installed extensions out of the
+F11 menu and isolates recovery drafts. To replay the unmodified v0.1.0
+harness, set `XDG_CONFIG_HOME` to an empty temporary directory before
+running it.
+
+Use `--record PATH` to capture a successful edit in asciinema v2 format.
 `--record-analysis PATH` records the generated PE header/entry/Code/branch/return
 workflow followed by dotted-VA navigation and an exact one-byte save. The
 `--record-symbols PATH` option records generated PE import-slot, export-target
@@ -437,7 +443,6 @@ wheel movement, Type staging and cancellation, nested Help and filter history,
 and a stale close release after resize. It checks unchanged source bytes and
 mtime before an explicit one-byte save at the mouse-selected string. The same
 scenario runs in the full native Unix PTY suite without recording.
-The full PTY suite runs in the existing native Unix CI jobs even without
 The full PTY suite runs in the existing native Unix CI jobs even without
 recording options. The fixtures are generated. The terminal recordings cover
 [editing](evidence/native-editor.cast),
@@ -662,6 +667,22 @@ overwriting an unpaired byte.
 The Unix PTY suite repeats the layout check with a live resize, stored
 preferences and command-line overrides.
 
+For the [display table and byte regressions](evidence/binary-table-editing.md),
+run the following supplemental check from Windows PowerShell. Use the
+extracted editor in place of the local binary to verify a downloaded ZIP.
+
+```powershell
+./scripts/windows_tables_replay.ps1 -Binary target/release/hiewbie.exe
+```
+
+Each of the 80×25, 100×35 and 160×35 consoles runs eight cases. The
+script creates its own XLT tables and checks the screen cells, caret
+and complete file contents. A canceled or read-only case must also keep
+the original modification time. The cases cover Unicode OEM byte order,
+an incomplete word, a split UTF-8 character, XLT selection during
+editing and two controls for Text repeat after a table change.
+The traces stay in memory. This replay exercises hiewbie alone.
+
 Run `./scripts/windows_pending_replay.ps1 -Binary target/release/hiewbie.exe`
 for the pre-save crash check. Six isolated 80×25 consoles stage an
 overwrite, an insertion and an append, exercise early N and Y followed
@@ -685,9 +706,21 @@ timeout, and descendant cleanup:
 
 The shared Windows prompt suite includes `asm-mask.bin` for H19. It enters
 `*ret*` one key at a time in x86-16 Decode, checks the six selected offsets
-in the title, reopens Asm, cancels a new draft and verifies the entire file.
-The Unix PTY equivalent is `instruction_mask_search` in
-[`pty_smoke.py`](../scripts/pty_smoke.py).
+in the title, repeats at EOF, reopens Asm, cancels a new draft, checks
+the backward results from 08h and verifies the entire file. The Unix PTY
+equivalent is `instruction_mask_search` in [`pty_smoke.py`](../scripts/pty_smoke.py).
+
+For the [113 forward searches](evidence/code-assembly-search-acceptance.md#forward-mask-observations),
+run the core regression and supply the editor extracted from the package
+to the independent CLI replay. On Unix, add `--pty` to exercise the same
+inputs in Decode at 80×25 and 100×35. The PTY replay reads the selected
+offset from the title, checks for a missing-target alert on each miss and
+reopens Asm after a stationary repeat at EOF.
+
+```sh
+cargo test --locked -p hiewbie-core --lib h19_forward_replay
+python3 scripts/replay_h19_masks.py --binary /path/to/hiewbie
+```
 
 The prompt suite also replays x86-32 instruction search at 80×25. It enters a
 slash sequence, repeats through branches with different relative displacements,
@@ -835,6 +868,40 @@ line. The Windows helper, portable runtime, module comparisons and browser
 also have separate subsections. Put new terminal cases in the matching
 test module when one exists.
 
+### Keeping related parity changes separate
+
+Give each workflow its own heading in the [ledger](compatibility-status.md)
+and link it from the requirement row. Put a new observation beside the
+workflow it tests. Keep the table row stable while the status and its scope
+stay the same. This lets two changes to different parts of a broad
+requirement land independently.
+
+For dependent pull requests, target the lower branch until it merges.
+Record both heads before merging. GitHub's
+[asynchronous merge](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously)
+includes open requests below the selected one, so select the bottom
+request first and supply its tested head SHA. After a squash, fetch the
+updated branch and check its new base before attempting a manual merge.
+Merging the old branch into the squash can replay the lower change.
+
+For example, after [#1138](https://github.com/stokaro/hiewbie/pull/1138)
+merged, GitHub moved [#1140](https://github.com/stokaro/hiewbie/pull/1140)
+to `main`. Both file trees and the complete change from lower to upper
+head stayed identical. With all four commits available locally, check
+that case with
+
+```sh
+set -e
+git merge-base --is-ancestor "$new_base" "$new_head"
+git diff --exit-code "$old_base" "$new_base"
+git diff --exit-code "$old_head" "$new_head"
+git diff --check "$new_base" "$new_head"
+```
+
+If either tree changed, review the differences against the new base and
+rerun affected tests. In all cases check the issue links and wait for CI
+on the updated head. Keep historical evidence pinned to its original commit.
+
 ### Checking the parity inventory
 
 Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
@@ -955,6 +1022,16 @@ In the checkout containing the report, pass the file to
 `python3 scripts/check_parity_inventory.py --verify-replay-links --candidate-report FILE`.
 The full JSON result must match. This comparison checks the evidence
 record. Only `verify-release` checks the actual archives.
+For a published version, [download and verify the release](build-and-release.md#checking-the-published-release).
+Pass the result, the GitHub release metadata and the independently resolved
+tag commit to the inventory. Keep the candidate and release downloads in
+separate directories so that a missing upload cannot pass by accident.
+
+Test [tag publication](build-and-release.md#automatic-publication-on-a-version-tag)
+with `python3 -m unittest discover -s scripts -p 'test_publish_release.py' -v`.
+These tests use generated files and a local stand-in for the GitHub CLI.
+They exercise a partial upload, a changed draft or tag, repeated runs and
+the independent read-only download. They require no release credentials.
 
 The portable HEM job also checks for a passing
 result for each of its four exact Kiewtai filters with the fixture and host
@@ -988,9 +1065,18 @@ also accounts for the tests that the ordinary suite skipped. On macOS ARM64,
 the two sparse tests above and seven HEM checks accounted for all nine.
 Use the [generated DLL and module checks](dependencies.md#selected-portable-hem-dependency)
 and the native [live transaction replay](../experiments/hem-loader/README.md#live-document-and-transaction-replay)
-to reproduce the seven. Match each ignored Rust test name with one passing
-result on the same commit before claiming complete coverage of the skipped
-tests. Keep private inputs and logs outside the checkout.
+to reproduce the seven. Capture these additional runs in a separate log
+with `git rev-parse HEAD` as its first and last lines, just as above.
+Keep private inputs and logs outside the checkout.
+
+```sh
+python3 scripts/check_parity_inventory.py --replay-log "$log" --ignored-log "$extra"
+```
+
+The checker matches the ignored names to the Cargo summaries in the
+workspace log. Each needs exactly one pass across the two logs.
+The revisions must agree. Add `--verify-replay-links` to require the
+revision named in the published report.
 
 For a new published snapshot, use the full commit from the passing log for
 the measured revision. Run `python3 scripts/replay_scenarios.py FULL_COMMIT`

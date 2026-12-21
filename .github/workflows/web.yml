@@ -30,6 +30,10 @@ jobs:
         run: |
           cargo clippy --locked --package hiewbie-web --package hiewbie-hem-browser --target wasm32-unknown-unknown -- -D warnings
           python3 scripts/build_web.py --channel release-candidate --legacy-hem
+          cargo test --locked -p hiewbie-core --example inspect_web_modules
+          site=$(mktemp -d "$RUNNER_TEMP/web-modules.XXXXXXXX")
+          unzip -q dist/hiewbie-web.zip hiewbie_web.wasm hiewbie_hem_browser.wasm -d "$site"
+          cargo run --locked -p hiewbie-core --example inspect_web_modules -- "$site"
           python3 scripts/build_web.py --channel release-candidate --output dist/hiewbie-web-standard.zip
       - name: Replay Wasm extensions in the standard package without HEM
         run: |

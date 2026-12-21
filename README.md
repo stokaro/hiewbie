@@ -3,7 +3,7 @@
 <p align="center"><strong>An open-source, cross-platform hex editor and disassembler.</strong></p>
 
 <p align="center">
-  <a href="Cargo.toml"><img alt="Source version 0.1.0" src="https://img.shields.io/badge/source-v0.1.0-orange?style=plastic"></a>
+  <a href="https://github.com/stokaro/hiewbie/releases/tag/v0.1.0"><img alt="Download hiewbie v0.1.0" src="https://img.shields.io/badge/release-v0.1.0-blue?style=plastic"></a>
   <a href="https://github.com/stokaro/hiewbie/actions/workflows/rust.yml"><img alt="Rust CI" src="https://img.shields.io/github/actions/workflow/status/stokaro/hiewbie/rust.yml?branch=main&amp;label=CI&amp;logo=github&amp;style=plastic"></a>
   <a href="#required-release-platforms"><img alt="Build targets: macOS, Linux, Windows, FreeBSD" src="https://img.shields.io/badge/build%20targets-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20FreeBSD-blue?style=plastic"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=plastic"></a>
@@ -17,6 +17,11 @@ and branches, and edit bytes or instructions.
 Our goal is to support everything HIEW can do and go further while preserving
 the commands and workflows HIEW users know. hiewbie is an independent project
 written in Rust and released under the [MIT License](LICENSE).
+
+**[Download hiewbie v0.1.0](https://github.com/stokaro/hiewbie/releases/tag/v0.1.0)** for macOS, Windows,
+Linux, FreeBSD or the browser. The [verified checksums](docs/evidence/main-candidate.md#archive-checksums)
+cover all eleven archives. For native use, keep the extracted editor and
+helper together.
 
 **[Open Hiewbie in your browser](https://online.hiewbie.com/).** Inspect a local
 file or try the built-in ELF example. File bytes stay on your device, and edits
@@ -39,6 +44,12 @@ named checks. The [decision register](docs/ux-deviations.md) describes
 intentional differences. The [package report](docs/evidence/main-candidate.md)
 records which archives ran on each target and the limits of those tests.
 
+In Hex mode, wide terminals show up to 32 bytes per row.
+Use `--hiew-layout` for the 16-byte limit. For writable regular files,
+[private drafts](docs/settings.md#pending-edits-on-disk) are enabled by default.
+Drafts can contain file bytes in plain form. Set `spill.journal` to `false`
+to turn them off.
+
 ## Compatibility and extensibility roadmap
 
 Full HIEW feature parity includes advanced workflows and extension
@@ -56,20 +67,22 @@ defines the broader goal.
 - **hiewbie's own cross-platform plugin system.** Provide an extension API
   for new commands, analysis capabilities, views, and file formats.
 
-Today the four tracks stand as follows. The Windows x64 build runs original
-x86 HEM modules from F11 or `--run-hem` through a separate 32-bit helper
-process, after the user grants each module by its hash. The macOS arm64 and
-x86_64 packages carry a separate restricted interpreter helper; the editor
-selects it automatically. Its identity-bound profiles cover PeEntryPointHere
-1.05, XorBlock 1.00, four dosprog modules, Kiewtai 0.5, and the SDK Sample1
-1.20/Sample2 1.01 pair. Six public-corpus workflows pass end to end on macOS
-arm64. Linux, FreeBSD, other native targets, and the browser cannot load
-original HEM modules yet. The HEM-compatible
-source API is not designed yet. hiewbie's own plugins run in the native editor
-and the browser: WebAssembly modules that analyze files, show views and
-formats, add commands and resident views, and propose edits that the user
-reviews.
-[Current extension capabilities](docs/capabilities.md#extension-capabilities)
+The [Windows x64 and ARM64 packages](docs/commands.md#original-hem-modules)
+use a separate 32-bit helper for F11 and `--run-hem`. The module runs
+with your Windows permissions. Only approve modules you trust.
+On macOS, GNU/Linux and FreeBSD, the editor uses a restricted interpreter
+in a separate helper process. [Qualification](docs/hem-corpus-results.md)
+covers specific module versions and workflows.
+
+The [release web ZIP](web/README.md#editor-controls) includes the restricted
+HEM worker. It needs cross-origin isolation. Tests cover PeEntryPointHere
+1.05 and XorBlock 1.00. The [capability matrix](docs/capabilities.md#extension-capabilities)
+explains the limits on each platform. Supply your own original modules.
+
+A source-compatible API for rebuilding HEM modules remains a roadmap item.
+Hiewbie's own plugins run in the native editor and the browser. They can
+analyze files, show views and formats, add commands and resident views,
+and propose edits for review.
 
 ## Build and run
 
@@ -426,7 +439,7 @@ and its minimum-runtime evidence. `cargo xtask notices` writes the dependency
 notices that native and browser packages carry. `cargo xtask verify-release`
 checks every required asset, checksum, package, universal slice and runtime
 record. See the [candidate results](docs/evidence/main-candidate.md)
-and the separate [publication checks](https://github.com/stokaro/hiewbie/issues/98).
+and the [published download checks](docs/evidence/main-candidate.md#published-files).
 [Build and artifact commands](docs/build-and-release.md#4-portable-orchestration-and-repository-structure)
 
 Stable workspace tests replay generated seeds against parser, symbol, decoder,

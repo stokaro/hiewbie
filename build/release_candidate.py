@@ -2,7 +2,8 @@
 """Find the tested artifacts of one commit and lay them out for verify-release.
 
 `runs` selects a green run of every workflow that main needs and refuses a run
-with a job that did not pass. `windows` packages the promoted Windows inputs
+with a job that did not pass. `wait-windows-engine` checks the Windows
+container service before each x64 replay. `windows` packages the promoted inputs
 before the final ZIP replays. `assemble` copies the tested archives and their
 evidence to the names that `cargo xtask verify-release` reads. The release
 gate decides whether the candidate is complete.
@@ -15,6 +16,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -336,9 +338,37 @@ def assemble(commit, downloads, out):
     ))
 
 
+def wait_windows_engine(context):
+    """The hosted runner can start a step before the Docker pipe is ready."""
+    deadline = time.monotonic() + 60
+    error = "no reply"
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            result = subprocess.run(
+                ["docker", "--context", context, "version", "--format", "{{.Server.Os}}"],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=min(5, remaining),
+            )
+        except subprocess.TimeoutExpired:
+            error = "Docker version request timed out"
+        else:
+            if result.returncode == 0:
+                if result.stdout.strip() != "windows":
+                    raise SystemExit("Expected a Windows Docker engine for the Hyper-V replay.")
+                return
+            error = result.stderr.strip() or f"Docker exited with {result.returncode}"
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        print("Waiting for the Windows Docker engine.", flush=True)
+        time.sleep(min(2, remaining))
+    raise SystemExit(f"Windows Docker engine unavailable after 60 seconds: {error}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
+    engine = commands.add_parser("wait-windows-engine")
+    engine.add_argument("--context", required=True)
     runs = commands.add_parser("runs")
     runs.add_argument("--repository", required=True)
     runs.add_argument("--commit", required=True)
@@ -348,6 +378,9 @@ def main():
         layout.add_argument("--out", type=Path, required=True)
         layout.add_argument("--commit", required=True)
     args = parser.parse_args()
+    if args.operation == "wait-windows-engine":
+        wait_windows_engine(args.context)
+        return
     if args.operation != "runs":
         operation = windows if args.operation == "windows" else assemble
         operation(args.commit, args.downloads.resolve(), args.out.resolve())

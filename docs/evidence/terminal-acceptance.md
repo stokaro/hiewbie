@@ -71,9 +71,10 @@ Windows Terminal 1.23.20211.0 on x64 and 1.25.3131.0 on ARM64 each passed
 
 At [`0f484e99`](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef), all eight
 [Terminal applications](https://github.com/stokaro/hiewbie/actions/runs/50670193071) jobs passed. The reports accounted for the
-same 294 P0 launches. The [candidate workflow](main-candidate.md#producer-runs)
-required this result for the measured commit. Each new commit needs its
-own [terminal run](../build-and-release.md#release-candidates).
+same 294 P0 launches. The [release run](https://github.com/stokaro/hiewbie/actions/runs/50880198795)
+at [`8026a710`](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad) repeated all 294.
+The [candidate workflow](main-candidate.md#producer-runs) requires a
+[terminal run](../build-and-release.md#release-candidates) for each revision.
 
 ## Dialog resize and palettes
 

@@ -1,11 +1,12 @@
 # Build and release specification
 
-The [main candidate](evidence/main-candidate.md) at `0f484e99` passed
-verification for all ten targets and the universal macOS package. That
-report identifies the archives, runtime classes and execution limits.
-[build/targets.json](../build/targets.json) defines the build strategies.
-CI retains candidate archives as Actions artifacts. Release publication
-and verification of the downloaded assets are separate steps.
+The [release report](evidence/main-candidate.md) identifies the ten targets,
+both universal macOS slices, runtime classes and execution limits for
+[v0.1.0](https://github.com/stokaro/hiewbie/releases/tag/v0.1.0) at `8026a710`. The [target manifest](../build/targets.json)
+defines the build strategies. A manual run retains a candidate as an
+Actions artifact. [A new version tag](#automatic-publication-on-a-version-tag)
+publishes the verified archives to GitHub Releases and starts the
+[download check](#checking-the-published-release).
 
 ## 1. Objective and reference baseline
 
@@ -442,15 +443,16 @@ requires this evidence for each release revision.
 | Linux x64 / ARM64 GNU | Ubuntu **22.04**, kernel **5.15**, glibc **2.35** | Matching GNU development sysroot. The [Jammy guest replay](evidence/linux-gnu-minimum.md) records package qualification for both architectures at one source revision. The release candidate boots the x64 guest under KVM and the ARM64 guest under TCG, and replays the ARM64 archive on an `ubuntu-22.04-arm` runner. |
 | Linux RISC-V GNU | Ubuntu **24.04**, kernel **6.8**, glibc **2.39** | Pinned GNU cross-linker and matching RISC-V sysroot. Per-commit QEMU evidence comes from the RISC-V workflow in section 5. |
 | Both FreeBSD architectures | FreeBSD **14.5-RELEASE** | Architecture-specific sysroots and QEMU guests in section 5: KVM for x64, TCG for ARM64. Rust 1.100.1 for both CPUs. |
-| Browser/WASM | **Google Chrome 120.0.6099.109 on Linux x64**; Rust 1.100.1 default Wasm feature set plus DOM keyboard and local File/Blob import/download | The same clean-checkout release-candidate ZIP is exercised in current Chrome and pinned Chrome for Testing 120. Other browser families and host environments are not release-qualified. Full release aggregation remains #98. |
+| Browser/WASM | **Google Chrome 120.0.6099.109 on Linux x64**; Rust 1.100.1 default Wasm feature set plus DOM keyboard and local File/Blob import/download | The same clean-checkout release-candidate ZIP is exercised in current Chrome and pinned Chrome for Testing 120. Other browser families and host environments are not release-qualified. See the [verified release](evidence/main-candidate.md#published-files). |
 
-hiewbie supports only hosts that their vendor still supports. The dates below come
-from the vendors' pages on **2026-12-20**. Check them again before a release claims
-support, and move a floor that has run out.
+hiewbie supports only hosts that their vendor still supports. The vendor
+sources below were checked on **2026-12-21**. Recheck them for each release
+and move any floor that has expired. The [package report](evidence/main-candidate.md#execution-by-artifact)
+identifies the versions that actually ran the editor.
 
 | Floor | Supported by its vendor | Until |
 | --- | --- | --- |
-| macOS 15 | All editions. Apple publishes no end date; [its list of security releases][Apple security] has macOS 15.8.3 of 2026-11-09. | Not announced |
+| macOS 15 | Apple released [macOS Sequoia 15.8.4](https://support.apple.com/en-us/150145) on 2026-12-14. See the [security release history][Apple security]. | Not announced |
 | Windows build 17763 | [Windows 10 Enterprise LTSC 2019][LTSC 2019] and [Windows Server 2019][Server 2019]. Other editions of Windows 10 1809 are out of support. | 2029-01-09 |
 | Windows 11 build 26200 | [Windows 11 25H2][Windows 11 releases]: Home and Pro, then Enterprise and Education | 2027-10-12, 2028-10-10 |
 | Ubuntu 22.04 | [Standard security maintenance][Ubuntu releases] | 2027-05 |
@@ -493,8 +495,8 @@ versions and immutable input identities before claiming artifact evidence.
 ### Capabilities and download metadata
 
 `cargo xtask targets` validates and emits the one operational target manifest.
-CI, packaging and any future download metadata consume that output; no download
-is advertised while no release archive exists. Validation preserves all ten
+CI and packaging use that output. Match each [published archive](https://github.com/stokaro/hiewbie/releases/tag/v0.1.0)
+to the manifest at its tag. Validation preserves all ten
 required targets, Windows ZIP / Unix tar.gz formats, and the required universal
 macOS archive with both inputs. The specification's required matrix is retained
 as a regression contract.
@@ -525,9 +527,9 @@ artifact** and never calls `ldd`.
 | Artifact | Current inspection hook | Scope and limits |
 | --- | --- | --- |
 | GNU Linux / FreeBSD ELF64 | `readelf` or `llvm-readelf` | Machine/type/OSABI, interpreter, DT_NEEDED and GLIBC version requirements. Linux and FreeBSD cannot qualify each other merely because the CPU matches. Static, sectionless or other-libc cases without recoverable ABI evidence remain unsupported. |
-| Thin macOS Mach-O | `otool -l` | Executable kind, CPU, macOS platform/deployment commands and dylib dependencies. iOS/tvOS/watchOS, conflicting deployment commands, and a higher deployment floor cannot qualify. The macOS candidate workflow combines inspected inputs with `lipo`; minimum-runtime universal qualification remains #94. |
+| Thin macOS Mach-O | `otool -l` | Executable kind, CPU, macOS platform/deployment commands and dylib dependencies. iOS/tvOS/watchOS, conflicting deployment commands, and a higher deployment floor cannot qualify. The macOS candidate workflow combines inspected inputs with `lipo` and runs both universal slices on the selected minimum. |
 | Windows PE32+ | `llvm-readobj --file-headers --coff-imports` | Executable kind, machine, subsystem version and DLL imports. DLLs do not qualify as the CLI. PE metadata cannot itself prove MSVC provenance or minimum Windows API availability. |
-| WASM | Header recognition only | The web build packages the browser editor independently. The feature/import inspection hook required for release evidence remains #96. |
+| WASM | [Module inspector](#browser-module-inspection) for the extracted web ZIP | Validates both complete modules against the selected WebAssembly features and worker imports. The native metadata command on its own recognizes only the header. |
 
 Tool output is bounded to **2 MiB** and each invocation to **20 seconds**. Errors
 and timeouts terminate the child. Missing tools, unsupported metadata and target
@@ -571,9 +573,10 @@ result never becomes success. A newer-runner result can be attached while the
 state remains `inspected`, but cannot set `minimum_runtime_tested: true`. That
 flag requires every selected version component at the selected major/minor
 floor (patch suffixes are allowed) and the selected feature set. Thus running
-with glibc 2.40 does not prove the 2.35 minimum. Browser runtime records have an
-explicit browser class/version; full promotion remains blocked until #96
-supplies the currently missing Wasm inspection hook.
+with glibc 2.40 does not prove the 2.35 minimum. The web archive uses
+its [own inspection and runtime records](#browser-module-inspection).
+The Chrome runs identify both the exact browser versions and the tested
+archive. The native metadata command cannot promote a browser result.
 
 A concrete pending envelope can be produced from an actual inspection without
 inventing build or runtime results:
@@ -785,10 +788,10 @@ Artifacts are named `hiewbie-macos-<triple>` and `hiewbie-universal-macos` in
 Actions; each contains the tarball, sidecar checksum, and evidence. The universal
 native checks run once on each macOS floor runner with `--minimum-runtime`
 and produce separate `universal-runtime-<triple>` artifacts that contain
-`runtime-<triple>-minimum`. The
-workflow has read-only repository permissions and **does not create or publish a
-GitHub Release**. Windows, Linux, FreeBSD, Web, and a complete candidate that
-passes `verify-release` remain independent requirements.
+`runtime-<triple>-minimum`. The macOS signing workflow has read-only
+repository permissions. The [publication job](#automatic-publication-on-a-version-tag)
+also requires Windows, Linux, FreeBSD, Web and a complete candidate that
+passes `verify-release`.
 
 Run the signing regressions without Apple credentials or macOS:
 
@@ -903,6 +906,30 @@ that replay; browser web security and CSP enforcement remain enabled. The
 defines the shared native/browser comparison and unsupported environments.
 #294 tracks browser command reachability, and #98 tracks aggregation of this
 qualified browser artifact with the complete required release matrix.
+
+### Browser module inspection
+
+After checking the archive inventory, inspect both modules from the same
+ZIP used by the two Chrome runs. The [web workflow](../.github/workflows/web.yml)
+does this in the packaging step. To replay it locally, use the checkout
+containing the [inspector](../crates/hiewbie-core/examples/inspect_web_modules.rs).
+Use the verified web ZIP as `$archive` and an empty directory as `$site`.
+
+```sh
+unzip -q "$archive" hiewbie_web.wasm hiewbie_hem_browser.wasm -d "$site"
+cargo test --locked -p hiewbie-core --example inspect_web_modules
+cargo run --locked -p hiewbie-core --example inspect_web_modules -- "$site"
+```
+
+The inspector prints the module names, SHA-256 digests and import counts.
+It reads up to 64 MiB per module and rejects larger files. It validates
+the complete code against WebAssembly MVP plus the six features listed
+in the target manifest. It requires the exact function names, namespace,
+parameter types and return types supplied by the [editor worker](../web/worker.mjs)
+and [HEM worker](../web/hem-worker.mjs). Unexpected, duplicate or missing
+imports fail the check. Repeat on the downloaded release and compare both
+digests with the candidate. Keep the two Chrome replays for actual worker
+execution, DOM events, file operations and downloads.
 
 ### Hosted development editor
 
@@ -1124,6 +1151,50 @@ attestation. Archive readers bound entry counts and
 expanded size, accept only regular files and reject paths that leave the
 archive.
 
+### Checking the published release
+
+Start in a clean checkout of the tagged commit. Set `evidence` to the
+absolute path of the candidate's evidence directory. Keep the download
+separate from the original archives. Resolve the tag independently because
+the release metadata can name a branch.
+
+```sh
+set -e
+repo=stokaro/hiewbie
+tag=v0.1.0
+work=$(mktemp -d)
+commit=$(gh api "repos/$repo/commits/$tag" --jq .sha)
+test "$commit" = "$(git rev-parse HEAD)"
+gh release download "$tag" --repo "$repo" --dir "$work/assets"
+gh api "repos/$repo/releases/tags/$tag" > "$work/release.json"
+cargo xtask verify-release --commit "$commit" --assets "$work/assets" \
+    --evidence "$evidence" > "$work/downloaded.json"
+```
+
+In the checkout containing the [report](evidence/main-candidate.md) for
+that commit, keep the same shell variables and run
+
+```sh
+python3 scripts/check_parity_inventory.py --verify-replay-links \
+    --candidate-report "$work/downloaded.json" \
+    --published-release "$work/release.json" "$commit"
+archive="$work/assets/hiewbie-${tag#v}-web.zip"
+site="$work/modules"
+mkdir "$site"
+unzip -q "$archive" hiewbie_web.wasm hiewbie_hem_browser.wasm -d "$site"
+cargo run --locked -p hiewbie-core --example inspect_web_modules -- "$site"
+```
+
+Compare the two printed module digests with the [browser inspection](evidence/main-candidate.md#browser-module-inspection).
+The inventory compares the full verification result with the saved report.
+It requires a stable release with a publication timestamp. It checks the
+release URL, tag, resolved commit and each uploaded asset's name, size,
+digest and download URL.
+The checksum block in the report
+must preserve the exact bytes of `SHA256SUMS`, including order and final
+newline. The inventory reads local files. It relies on the preceding
+download and verification for the archive contents.
+
 ### Release candidates
 
 The [release candidate workflow](../.github/workflows/release-candidate.yml) produces the
@@ -1177,7 +1248,13 @@ their own directories. The assembler reads the qualified archives and evidence
 from those directories, including when a producer run has only one artifact.
 
 The Windows x64 executable runs the console scenarios again in a Hyper-V
-isolated Windows Server 2019 container. The hosted ARM64 runner already has
+isolated Windows Server 2019 container. Before creating either x64 container,
+the workflow [checks the Windows Docker engine](../build/release_candidate.py)
+in the hosted runner's context. A runner can begin work before the engine
+opens its named pipe. Only the read-only version request can repeat, for
+up to 60 seconds. A non-Windows server or an unavailable engine fails
+the job. Container creation, the executable replay and the ZIP replay
+still run once. The hosted ARM64 runner already has
 the selected build, so its first replay can supply the minimum evidence.
 Promotion removes transient paths from the build inputs. Because those
 inputs appear in `package.json`, the release workflow builds both final
@@ -1198,8 +1275,9 @@ then retains `hem-originals-aarch64-pc-windows-msvc` with only `report.json`.
 This job runs outside signing and publication. A missing package, a different
 commit, an unrecognized VM or a failed replay blocks qualification.
 
-The verified candidate is the `hiewbie-release-candidate` artifact with the assets, the
-evidence and the report of the gate. The workflow does not create a GitHub release.
+The verified `hiewbie-release-candidate` artifact contains the assets,
+runtime evidence and the gate's JSON report. A manual run stops here.
+A new version tag also starts [publication](#automatic-publication-on-a-version-tag).
 
 [Run 50378645827](https://github.com/stokaro/hiewbie/actions/runs/50378645827) of
 commit `f47dfe24` is the first candidate that the gate accepted (attempt 2; attempt 1
@@ -1214,9 +1292,43 @@ The [main run at `fff50707`](https://github.com/stokaro/hiewbie/actions/runs/506
 passed before terminal applications became a required producer.
 At [`0f484e99`](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef), the
 [candidate workflow](https://github.com/stokaro/hiewbie/actions/runs/50674727236) used eight
-required producers. The [archive report](evidence/main-candidate.md)
-records both the assembly checks and independent verification of the
-downloaded candidate. Every new release revision requires its own runs.
+required producers. The [release workflow](https://github.com/stokaro/hiewbie/actions/runs/50889067572)
+used eight fresh runs at `8026a710`. The [archive report](evidence/main-candidate.md)
+covers candidate assembly and verification of the published files. Every
+new release revision requires its own runs.
+
+### Automatic publication on a version tag
+
+After all required workflows pass on the release commit, push a new stable
+tag `vMAJOR.MINOR.PATCH` matching the version in `Cargo.toml`. A pull request
+runs the tests. A manual run qualifies a candidate without publishing it.
+The new-tag path in the [release workflow](../.github/workflows/release-candidate.yml)
+qualifies the tagged commit and publishes that run's verified files.
+
+1. The assembly job passes the immutable artifact ID and the SHA-256 of
+   `verification.json` to the two downstream jobs. Both download that same
+   artifact. The tag must still resolve to the checked-out commit.
+2. Only the publication job receives `contents: write`. The
+   [publisher](../scripts/publish_release.py) checks the source, version,
+   report, manifest and every file before creating a draft for the existing
+   tag. It uploads the required archives and `SHA256SUMS`, downloads the
+   draft assets and compares every length and digest. It checks the draft
+   and tag again before making the release public.
+3. A separate read-only runner downloads the public assets into an empty
+   directory. It checks the release metadata and bytes, repeats
+   `cargo xtask verify-release` using the original evidence and requires a
+   byte-for-byte match with the assembly report.
+
+If the connection drops, rerun the failed job in the same tag run. An
+unchanged draft owned by the workflow with the same report digest can
+receive missing files. An existing public release must already match.
+The publisher stops on an edited draft, a changed tag or an unexpected
+asset. It never replaces or deletes an asset. If the read-only check fails,
+the release is already public. Inspect the failure and rerun that check
+against the original package set.
+
+[Version 0.1.0](evidence/main-candidate.md#published-files) predates this
+automation. Its published archives came from the verified main candidate.
 
 ## 11. Reuse and source references
 

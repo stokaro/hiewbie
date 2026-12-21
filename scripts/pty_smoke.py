@@ -6033,6 +6033,62 @@ def text_translation_table(binary: Path, directory: Path) -> None:
         session.expect_file(original, mtime_ns=mtime)
 
 
+def text_repeat_after_xlt(binary: Path, directory: Path) -> None:
+    """H07-06 and H07-07 keep the hit and the comparison rules until a new F7."""
+    def table(name: bytes, glyphs: bytes, fold: bool) -> bytes:
+        output = bytearray(range(256))
+        output[0x80:0x82] = glyphs
+        input_map = bytearray(range(256))
+        input_map[glyphs[0]], input_map[glyphs[1]] = 0x80, 0x81
+        case = bytearray(range(256))
+        if fold:
+            case[0x80] = case[0x81] = 0x90
+        return name.ljust(16, b"\0") + output + input_map + case
+
+    directory.mkdir()
+    data = b"!\x80-\x81"
+    header = b"HiewXlat\0" + bytes(5) + bytes((5, 0x40))
+    for fold_z in (False, True):
+        sample = directory / ("folded" if fold_z else "distinct")
+        sample.mkdir()
+        source = sample / "test.bin"
+        source.write_bytes(data)
+        stamp = source.stat().st_mtime_ns
+        tables = table(b"Map Q", b"Qq", True) + table(b"Map Z", b"Zz", fold_z)
+        (sample / "hiew.xlt").write_bytes(header + tables)
+        with PtySession(binary, source, "Repeat after a display table change",
+                        editor_options=("--mode", "text")) as session:
+            session.send(F8 + HOME + DOWN + b"\r", "Select Map Q")
+            session.wait_for_screen("!Q-q", "Map Q was not applied")
+            session.send(F7 + b"Q\r", "Find Q")
+            session.wait_for_screen("00000001│", "The first Q was not found")
+            session.send(F8 + DOWN + b"\r", "Switch to Map Z")
+            changed = session.wait_for_screen("!Z-z", "Map Z was not applied")
+
+            if "00000001│" not in changed.lines()[0]:
+                session.fail("Switching the table lost the first hit")
+            session.send(SHIFT_F7, "Repeat with the Map Q case rule")
+            hit = session.wait_for_screen("00000003│", "The Map Q repeat lost its case rule")
+            if hit.contains("Target not found"):
+                session.fail("The last byte was a miss instead of a hit")
+            session.send(b"\x1b[1;5H", "Return to the first byte")
+            session.wait_for_screen("00000000│", "The old search left a dialog open")
+            session.send(F7 + b"Z\r", "Start a new search using Map Z")
+            session.wait_for_screen("00000001│", "A new search did not use Map Z")
+            session.send(SHIFT_F7, "Repeat with the Map Z case rule")
+            # A miss and a hit at EOF both show 03h. Check the dialog too.
+            expected = "00000003│" if fold_z else "Target not found"
+            result = session.wait_for_screen(expected, "Wrong case after new search")
+
+            if "00000003│" not in result.lines()[0] or result.contains("Target not found") == fold_z:
+                session.fail("A fresh search reused the old case rule")
+            if not fold_z:
+                session.send(ESC, "Dismiss the expected miss")
+            session.send(F10, "Exit without changing the source", expect_exit=True)
+            session.finish()
+            session.expect_file(data, mtime_ns=stamp)
+
+
 def text_code_page(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "odd.txt"
@@ -6639,6 +6695,62 @@ def xor_edit_patterns(binary: Path, directory: Path) -> None:
             session.expect_file(expected)
             session.send(F10, "Exit", expect_exit=True)
             session.finish()
+
+
+def utf8_edit_across_hex_rows(binary: Path, directory: Path) -> None:
+    """H25-02. Edit the continuation at 20h through a change in row width."""
+    from terminal_screen import TerminalScreen
+
+    def check(width: int, glyph: str, digits: str, column: int | None = None) -> None:
+        screen = TerminalScreen(width, HEIGHT)
+        screen.feed(session.output)
+        stride = 32 if width == 160 else 16
+        row = 32 // stride + 1
+        start = 14 + 3 * stride
+        lines = screen.lines()
+        if (lines[row - 1][start:start + stride] != "A" * (stride - 1) + glyph
+                or lines[row][start:start + 2] != ".Z"
+                or "00000020:" not in lines[row] or lines[row][13:18] != digits + " 5A"):
+            session.fail(f"wrong UTF-8 lead, continuation or next byte at {width} columns")
+        if column is not None and screen.cursor() != (row, column):
+            session.fail("the caret left the edited byte or moved to the wrong digit")
+
+    directory.mkdir()
+    path = directory / "split.bin"
+    original = b"A" * 31 + b"\xc3\xa9Z"
+    expected = b"A" * 31 + b"\xc3\xb1Z"
+    path.write_bytes(original)
+    stamp = path.stat().st_mtime_ns
+    options = ("--mode", "hex", "--offset", "0")
+    with PtySession(binary, path, "Edit a UTF-8 continuation", editor_options=options) as session:
+        session.resize(160, HEIGHT)
+        session.send(ALT_F8 + END + b"\r" + DOWN + F3, "Edit the first byte on row two")
+        check(160, "é", "A9", 13)
+        session.send(b"B", "Preview B9 on the next row")
+        check(160, "ù", "B9", 14)
+        session.resize(80, HEIGHT)
+        check(80, "ù", "B9", 14)
+        session.send(b"1", "Finish B1 and advance to Z")
+        check(80, "ñ", "B1", 16)
+        session.resize(160, HEIGHT)
+        check(160, "ñ", "B1", 16)
+        session.discard_hex_edit("Restore both rows")
+        check(160, "é", "A9")
+        session.expect_file(original, mtime_ns=stamp)
+        session.send(F3 + b"B1", "Repeat the replacement at 20h")
+        check(160, "ñ", "B1", 16)
+        session.expect_file(original, mtime_ns=stamp)
+        session.send(F9, "Commit only B1", commit_path=path)
+        session.send(F10, "Exit after the save", expect_exit=True)
+        session.finish()
+        session.expect_file(expected)
+    stamp = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Reopen in narrow Hex", editor_options=options) as session:
+        session.send(ALT_F8 + END + b"\r", "Display the saved character")
+        check(80, "ñ", "B1")
+        session.send(F10, "Exit without changing the saved bytes", expect_exit=True)
+        session.finish()
+        session.expect_file(expected, mtime_ns=stamp)
 
 
 def hex_translation_tables(binary: Path, directory: Path) -> None:
@@ -12126,6 +12238,8 @@ def main() -> int:
         # keeps the Unicode basename visible in the initial 80-column frame.
         with tempfile.TemporaryDirectory(prefix="hiewbie-pty-", dir="/tmp") as temporary:
             root = Path(temporary)
+            # Keep installed extensions out of the F11 catalog used by key-map tests.
+            os.environ["XDG_CONFIG_HOME"] = str(root / "config")
             # Even a killed editor must leave its draft inside the fixture tree.
             os.environ["XDG_STATE_HOME"] = str(root / "state")
             if options.legacy_header_help_fixtures is not None:
@@ -12237,6 +12351,7 @@ def main() -> int:
             hex_backspace_pending_digit(binary, root / "backspace-nibble")
             hex_pending_digit_at_row_boundary(binary, root / "hex-row-nibble")
             hex_translation_tables(binary, root / "hex-translation-tables")
+            utf8_edit_across_hex_rows(binary, root / "hex-utf8-rows")
             print("PASS: Hex Alt+F8, UTF-8 cells, XLT cancellation and exact translated save")
             print("PASS: pending Hex digit across a row, Help, source restore, and a refused save")
             search_single_digit(binary, root / "search-digit")
@@ -12381,7 +12496,8 @@ def main() -> int:
             distant_iso_patch_cancel(binary, root / "distant-iso-patch")
             print("PASS: native ISO-2022-JP replacement, insertion, deletion and high-offset cancellation")
             text_translation_table(binary, root / "text-translation-table")
-            print("PASS: XLT display, search, exact translated export, and unchanged source file")
+            text_repeat_after_xlt(binary, root / "text-xlt-repeat")
+            print("PASS: XLT display, search and repeat, exact translated export, and unchanged source file")
             text_code_page(binary, root / "text-code-page")
             print("PASS: Text CodePg staging, invalid input, exact UTF-16 offset, and unchanged file")
             tall_text_viewport(binary, root / "tall-text-viewport")

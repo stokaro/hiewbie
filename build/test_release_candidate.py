@@ -2,8 +2,10 @@ import hashlib
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import release_candidate as candidate
 
@@ -327,6 +329,42 @@ class AssemblyTests(unittest.TestCase):
             self.assemble()
 
 
+class WindowsEngineTests(unittest.TestCase):
+    def test_waits_for_a_windows_server_without_creating_containers(self):
+        responses = [
+            subprocess.CompletedProcess([], 1, "", "open //./pipe/docker_engine: file not found"),
+            subprocess.TimeoutExpired("docker", 5),
+            subprocess.CompletedProcess([], 0, "windows\r\n", ""),
+        ]
+        with mock.patch.object(subprocess, "run", side_effect=responses) as run_check:
+            with mock.patch("time.sleep") as delay:
+                candidate.wait_windows_engine("runner")
+        self.assertEqual(delay.call_count, 2)
+        self.assertEqual(run_check.call_count, 3)
+        for call in run_check.call_args_list:
+            self.assertEqual(call.args[0], ["docker", "--context", "runner", "version",
+                                            "--format", "{{.Server.Os}}"])
+            self.assertLessEqual(call.kwargs["timeout"], 5)
+
+    def test_wrong_platform_stops_immediately(self):
+        for os_name in ("linux", ""):
+            with self.subTest(os=os_name), mock.patch.object(
+                subprocess, "run", return_value=subprocess.CompletedProcess([], 0, os_name, "")
+            ) as check:
+                with self.assertRaisesRegex(SystemExit, "Windows"):
+                    candidate.wait_windows_engine("runner")
+                check.assert_called_once()
+
+    def test_an_unavailable_server_stops_at_the_deadline(self):
+        with mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+            [], 1, "", "engine unavailable"
+        )) as check, mock.patch("time.monotonic", side_effect=[0, 0, 60]), mock.patch("time.sleep") as delay:
+            with self.assertRaisesRegex(SystemExit, "engine unavailable"):
+                candidate.wait_windows_engine("runner")
+        check.assert_called_once()
+        delay.assert_not_called()
+
+
 class WorkflowTests(unittest.TestCase):
     """The artifact names are the interface between the workflows."""
 
@@ -383,6 +421,15 @@ class WorkflowTests(unittest.TestCase):
         targets = {row["triple"] for row in candidate.manifest()["targets"]
                    if row["required"] and row["runtime"]["system"] == "windows"}
         self.assertEqual(set(re.findall(r"^          - target: (\S+)$", replay, re.M)), targets)
+
+    def test_both_17763_replays_require_the_windows_engine(self):
+        workflow = (WORKFLOWS / "release-candidate.yml").read_text()
+        minimum, archive = workflow.split("\n  windows_replay:\n")
+        for step in (minimum.split("Replay the x64 executable on build 17763")[1],
+                     archive.split("if ($x64) {")[-1]):
+            self.assertEqual(step.count("wait-windows-engine"), 1)
+            self.assertLess(step.index("wait-windows-engine"), step.index("docker create"))
+            self.assertIn("if ($LASTEXITCODE -ne 0)", step.split("wait-windows-engine")[1].split("docker create")[0])
 
     def test_every_gated_workflow_runs_on_main(self):
         for workflow in candidate.WORKFLOWS:

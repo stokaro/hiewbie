@@ -211,6 +211,29 @@ class PtyLifecycleTests(unittest.TestCase):
         # Python accepts the harness's `-- <fixture>` arguments without a shell.
         return pty_smoke.PtySession(Path(sys.executable), script, self.id(), editor_options=())
 
+    def test_replay_does_not_inherit_the_callers_extension_catalog(self) -> None:
+        config = self.directory / "config"
+        extension = config / "hiewbie/extensions/block-sum.hxe"
+        extension.parent.mkdir(parents=True)
+        example = Path(__file__).resolve().parents[1] / "examples/plugins/block-sum/block-sum.hxe"
+        extension.write_bytes(example.read_bytes())
+
+        def check_profile(_binary: Path, root: Path) -> None:
+            current = Path(os.environ["XDG_CONFIG_HOME"])
+            self.assertEqual(current.parent, root)
+            self.assertNotEqual(current, Path(os.environ["XDG_STATE_HOME"]))
+            self.assertFalse((current / "hiewbie/extensions").exists())
+
+        argv = ["pty_smoke.py", "--binary", sys.executable, "--only-requirements"]
+        with (
+            mock.patch.dict(os.environ, XDG_CONFIG_HOME=str(config)),
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(pty_smoke, "requirement_replay", side_effect=check_profile) as replay,
+        ):
+            self.assertEqual(pty_smoke.main(), 0)
+            replay.assert_called_once()
+        self.assertEqual(extension.read_bytes(), example.read_bytes())
+
     def process_info(self) -> dict:
         return json.loads((self.directory / "process.json").read_text())
 

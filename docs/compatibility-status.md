@@ -1,8 +1,8 @@
 # Compatibility implementation ledger
 
 This ledger retains every requirement ID from [compatibility.md](compatibility.md).
-It covers native byte editing, executable analysis and selected symbol tables. Full
-HIEW 8.63 parity remains the permanent baseline goal. Later releases are
+It covers native byte editing, executable analysis and selected symbol tables. The [HIEW 8.63 report](evidence/requirement-replay.md)
+identifies the workflows that define this baseline. Later releases are
 tracked as best effort additions that may intentionally differ where only
 announcement-level evidence exists. **Implemented**
 means the stated initial behavior exists with the linked regression evidence;
@@ -23,17 +23,19 @@ Later `$`, calculator, paste, and reference follow-up work is tracked in the
 The [per-requirement replay](evidence/requirement-replay.md) pairs each
 of the 157 requirements, 49 UX scenarios and 25 reference workflows
 with an input and a named local check at a recorded revision. It links
-the scenarios to the reference inventory and lists the evidence needed
-for each Partial row in that snapshot.
+the scenarios to the reference inventory, including the limits of each
+comparison.
 The [owner index](evidence/requirement-owners.md) links the implementation,
 regression and release stories, including all 25 follow-ups from
 [#664](https://github.com/stokaro/hiewbie/issues/664).
 
-The [six remaining rows in that snapshot](evidence/requirement-replay.md#hiew-863-requirement-replay)
-now have [screen evidence](evidence/requirement-owners.md#contextual-commands-and-screen-review)
-or [package evidence](evidence/main-candidate.md) for the recorded revision.
-Publication and verification of the released files
-remain separate [release checks](build-and-release.md#10-delivery-phases-and-release-gates).
+The [screen review](evidence/requirement-owners.md#contextual-commands-and-screen-review)
+accounts for UI-005, UI-008 and UI-011. The [package report](evidence/main-candidate.md)
+covers TERM-001, TEST-006 and TEST-014 for [`8026a710`](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad).
+The [release](https://github.com/stokaro/hiewbie/releases/tag/v0.1.0) passed a separate
+[download and verification](evidence/main-candidate.md#published-files).
+The 157 rows measure implementation coverage. A passing sample does
+not establish identical behavior on every input or host.
 
 Current fixtures are generated in the linked tests: byte vectors, PE/ELF/Mach-O/TE
 images, instruction encodings, temporary files, Unicode paths, sparse sources,
@@ -549,6 +551,28 @@ both on 2026-12-19 ([COM-01](ux-deviations.md#com-01),
 
 ### UI-008 screen comparisons
 
+#### Return from Hex edit
+
+At [`8026a710`](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad), Esc and F9 restored the selection
+on both digits before the terminal restored the block cursor shape.
+The [reference and replay](evidence/terminal-acceptance.md#return-from-hex-edit)
+start with `6F 01 41 42` and 124 copies of `21`. Two cancellations
+preserved the file and its timestamp. The two saves changed its first
+bytes to `52 01` and `52 41` in order. The
+[`inherited_cursor` test](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/scripts/pty_smoke.py)
+checks command order even within one PTY read. The
+[package checks](evidence/main-candidate.md#additional-tests-of-downloaded-packages)
+also cover reentry, the 16-byte layout and wide rows.
+
+#### Scrolling up from the first x86 row
+
+The [reference runs](reference/hiew-8.63.md#scrolling-up-in-x86-decode)
+compare the first two addresses after Ctrl+End and repeated Up.
+The [Windows ZIP](evidence/main-candidate.md#scrolling-up-in-decode)
+matched 778 shifts on two PE32+ inputs and 498 shifts on generated
+raw files. Repeated byte patterns can admit different instruction
+boundaries. The controls include shifts where HIEW itself realigned.
+
 #### Wide Hex rows
 
 The [Windows comparison](reference/hiew-8.63.md#hex-viewport) and
@@ -859,8 +883,8 @@ A native Linux desktop stays unmeasured, a limit the owner accepted on 2026-12-1
 | --- | --- | --- |
 | EDIT-001 | Implemented | [C], [N]: persisted source, logical piece layout, and sparse overwrite entries are authoritative. |
 | EDIT-002 | Implemented | [C], [N], [P]: pending changes do not write until explicit save. |
-| EDIT-003 | Implemented | [C], [N], [P]: discard restores original bytes and does not rewrite mtime. |
-| EDIT-004 | Implemented | [C], [N], [T], [Web test]: successful save rebases and clears transaction/history. Browser F9 materializes the exact logical bytes into a worker-owned Blob source, returns to view without downloading, visibly retains a modified-session marker, and lets later edits build on the saved bytes; the separate Download copy action leaves the selected `File` unchanged. |
+| EDIT-003 | Implemented | [C], [N], [P]: discard restores original bytes and does not rewrite mtime. [Esc after Hex editing](#return-from-hex-edit). |
+| EDIT-004 | Implemented | [C], [N], [T], [Web test]: successful save rebases and clears transaction/history. Browser F9 materializes the exact logical bytes into a worker-owned Blob source, returns to view without downloading, visibly retains a modified-session marker, and lets later edits build on the saved bytes; the separate Download copy action leaves the selected `File` unchanged. [F9 after Hex editing](#return-from-hex-edit). |
 | EDIT-005 | Implemented | [C], [A], [T], [Windows prompt replay], [Web test]: bounded overwrite/restore command undo/redo refreshes Code and remains distinct from source-byte restoration. [Patch preview] and [Assembly replay] verify one undo boundary per textual patch. [Structural confirmation observation] records Insert, DelBlk, and Trunc in Hex and Decode at both measured console sizes, including zero, middle, EOF, pending, cancel, confirm, and read-only outcomes. [Structural tests], [P], and the native Windows replay cover the corresponding staged transactions, discard, Undo/Redo, save, and exact reopened bytes. Packaged Chromium stages insert/delete and a checked block transfer, then verifies one-step Undo/Redo and exact output. A test runs every registered command at the start, the middle, the last byte and the end of three documents, in each view, with and without an open edit: an accepted edit is exactly one Undo and Redo step, and a rejected command keeps the bytes and the history. [Fuzz] checks sequences of inserts, deletions, fills, transfers, XOR patterns, integer writes and extension edits against an independent byte model. |
 | EDIT-006 | Implemented | [C], [T], [Block export], [Block observation], [Web test]: overwrite, raw and XLT block export, [Text block export replay] for explicit UTF-8 conversion, and [Structural replay] for insert/delete/truncate. [Block transfer tests] and [Block transfer replay] cover copy and move; Chromium exposes explicit insert/overwrite transfer placement through bounded worker checks. [Block fill observation] and [Block fill replay] cover repeating patterns and staged save. The [Hex and Decode XOR reference](reference/hiew-8.63.md#xor-a-pattern-in-hex-and-decode-edit) records F8/Ctrl+F8, exact overwrite, pending undo, and pattern retention across file visits. [Block import tests] cover native raw file ranges and spooled 16 MiB insertion. [Printed block observation] records Hex and Decode dumps. [P] verifies Shift+F4 Hex printing and importing a fixed mark from the previous file. [Block import tests] reject a replaced captured source before publication. [Output rows at 17c3c269](evidence/block-output-rows.md) cover exact binary Utf-8 bytes and the generated PairedXLT candidate. [Registered display and output checks](evidence/block-output-rows.md#registered-comparison-with-pairedxlt) resolve both H13 questions at offsets zero and one. |
 | EDIT-007 | Implemented | [Block transfer observation], [Block transfer tests], [Block transfer replay]: overlapping copy and move use starting bytes, explicit original coordinates, checked placement, atomic undo, and shared snapshot backing for copied or moved imported bytes. |
@@ -1277,7 +1301,7 @@ references.
 assembly. Decode preserves the legacy C4 and C5 Decode boundaries.
 
 The [macOS ARM64 replay](evidence/requirement-replay.md#isa) at
-[`0f484e99`](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef)
+[`8026a710`](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad)
 passed the following checks.
 
 - [`decode_avx_arithmetic_rows_match_observed_instruction_cells`](../crates/hiewbie/src/terminal/tests.rs)
@@ -1590,13 +1614,13 @@ their previous tty settings, including a nondefault inner discipline.
 | TERM-009 | Implemented | [T], [P], [Web test]: recognized paste is bounded field data in supported prompts. Control bytes, invalid field data, and oversized input do not modify the field or dispatch commands. Windows clipboard shortcuts read only for the active prompt. Native Code assembly, nested fill assembly, and Hex or CP437 fill-pattern input use the same control-data boundary. [P] checks that a pasted instruction edits only the fill draft until explicitly submitted. Native copy, block import and export, and patch paths have bounded paste and per-field history. PTY replays assert that pasted commands cannot submit confirmations and that recalling a field does not write output. CodePg, the strings filter, manifest paths, and Dword/Qword values use the same boundary and per-field histories. [T] and [P] verify recall without confirmation and rejection of pasted terminal controls in these fields. [Windows prompt replay] covers explicit clipboard reads in the same four dialogs, with exact saved bytes and recovery of the primary console. Macro load, save, and rename use the same field editor with separate success-only histories. [T] verifies nested Help, caret, and pending Hex state. [P] checks successful-path recall and the refusal to replace an existing recording. Windows x64 ConPTY also sends raw bracketed paste through the input pipe with mouse capture active. The Search field accepts valid text and rejects Enter, F10, and input larger than the transport cap without changing the draft. A [paired H10 replay](evidence/hiew-8.63-windows-prompt-history.json) verifies Calculator and filename-mask history selection and cancellation. The native PTY also rejects control input in both fields, non-ASCII Calculator paste, and oversized filename masks without losing the draft, caret, result, or applied filter. The [Files Help replay](evidence/files-filter-help-acceptance.json) covers a masked draft behind contextual Help and confirms that no command or paste changes the file list. The [paired assembly and block prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) verifies trimming, Shift+Insert, and the original clipboard and history differences. Windows x64 ConPTY rejects pasted control input in the assembler and the Read and Write block path fields. The replay checks unpublished drafts, exact export bytes, and an import at the cursor with an active mark. The macOS PTY verifies that both drafts remain usable and source bytes stay unchanged after rejected paste. The [paired fill prompt replay](evidence/hiew-8.63-windows-fill-prompts.json) covers empty and populated pattern history, prefill, nested assembler history, trimming, Shift+Insert, and the Ctrl+V difference. The macOS PTY verifies rejected paste and exact bytes before and after F9. The [native document paste replay](evidence/native-document-paste-acceptance.json) verifies the pending high digit, caret, and exact bytes before and after explicit F9 in macOS PTY Hex and Decode and Windows x64 ConPTY Hex. The [prompt paste replay](evidence/prompt-paste-boundaries.json) covers native raw base clipboard and bracketed paste, plus browser structural edit, instruction search, file-set Find and Replace, block import, and Strings. It also covers Crypt program and range paste and browser fixed-width integer paste. It checks draft preservation on rejection, automatic Crypt value length, and exact results after explicit acceptance. The [macro prompt replay](evidence/macro-help-acceptance.json) verifies rejected and accepted bracketed paste in load, save, and rename on macOS, with a Windows Ctrl+V save path and separate Enter confirmation. A generated paste matrix covers all 44 prompt states in the native dialog inventory. Each state receives terminal controls, a line feed, a carriage return, a C1 control, and 1 MiB of text through terminal paste and through explicit clipboard activation, plus an unavailable clipboard. The test checks the field row, caret column, dialog, document generation, and bytes after each attempt. Message-box rejections must return to the same field after Esc. Integer bits has no paste route; Ctrl+V there reaches ordinary dispatch without effect. Both terminal transports deliver paste through the same entry point, so the PTY and ConPTY cases above cover the transport side. A paste typed while a background preparation runs is replayed after the keys typed before it, within a bounded queue ([#1031](https://github.com/stokaro/hiewbie/issues/1031), [`paste_typed_ahead_of_a_preparation_reaches_the_prompt_its_keys_open`](../crates/hiewbie/src/terminal/tests.rs) and the macOS PTY macro load step). Terminal.app, iTerm2, Kitty and Windows Terminal paste into their own windows ([terminal acceptance record]). |
 | TERM-010 | Implemented | [T], [CLI], [ACLI], [N]: native/Unicode paths and escaping of metadata, decoder text and errors; Native UTF-8, UTF-16 and numeric legacy output preserve byte spans. At `0825f47a` the [Text width corpus](evidence/text-width-corpus.md) passed native and browser `h25_` tests for accented text, wide glyphs, tabs, fixed blocks, resize and reopen. Windows x64 `d40d374e` and the alias regression at `e2e42efb` agree on both 852/1250 conversions. The [paired Windows comparison](evidence/hiew-8.63-windows-unicode-codepg-852.json) for [#674](https://github.com/stokaro/hiewbie/issues/674) matches 8.63 on all 15 samples, including both aliases and invalid input. |
 | TERM-011 | Implemented | [T], [P], [Web test], [Windows prompt replay]: tiny/narrow/large cells and real PTY resize. [Decode navigation tests](../crates/hiewbie/src/terminal/decode_navigation_tests.rs) cover the [opcode column](commands.md#resize-the-decode-opcode-column), mapped Mach-O x86-64 LEA and JMP shortcuts, zero-fill rejection, return and mouse selection across widths (ISA-012, KEY-004, [#657](https://github.com/stokaro/hiewbie/issues/657)). Mouse presses and drags are invalidated across resize. Browser clicks and drags validate the rendered hit layout and survive cursor-only repaints. Browser context targets validate the exact rendered frame. Native Windows mouse records use checked targets. |
-| TERM-012 | Implemented | [P], [PH], [Input]: raw/alternate/paste/cursor cleanup and native caret output covered in Unix PTY. Configured shape reset, caret visibility, and nibble/field coordinates have [Cursor replay] evidence. Unix PTY verifies mouse acquisition and opt-out, job-control suspension and redraw, and cleanup on SIGHUP, SIGINT, and SIGTERM. Windows x64 ConPTY verifies inherited input and output flags, primary screen and cursor restoration on exit, error, and delivered control events, including sequential sessions with inherited VT output disabled. The bracketed-paste replay verifies that mouse and VT input coexist and restores the exact inherited flags. Windows ARM64 ConPTY verifies the same prompt and lifecycle fixtures. [Windows x64 minimum] additionally verifies the selected build 17763 baseline, where ConPTY consumes bracketed framing before the application, through every remaining prompt scenario and three real resizes. Linux x64 xterm 379 verifies inherited visible and hidden bar restoration in both terminal replies and rendered pixels. It also verifies seven inherited DEC mode states after exit, including an alternate mouse protocol replaced temporarily. [P] replays inherited mode restoration at suspend, resume, and SIGTERM. The [Kitty suspend replay](evidence/kitty-native-suspend-resume.json) verifies the primary screen and nondefault terminal discipline during suspension and after exit, plus the same pending digit and filename draft after resize and resume. Kitty and iTerm2 report the same cursor shape, visibility and modes before the start, during suspension and after the exit, from their default and from other states. Terminal.app reports none, so its replay checks the screen, the tty settings and the next command ([terminal acceptance record]). |
+| TERM-012 | Implemented | [P], [PH], [Input]: raw/alternate/paste/cursor cleanup and native caret output covered in Unix PTY. Configured shape reset, caret visibility, and nibble/field coordinates have [Cursor replay] evidence. Unix PTY verifies mouse acquisition and opt-out, job-control suspension and redraw, and cleanup on SIGHUP, SIGINT, and SIGTERM. Windows x64 ConPTY verifies inherited input and output flags, primary screen and cursor restoration on exit, error, and delivered control events, including sequential sessions with inherited VT output disabled. The bracketed-paste replay verifies that mouse and VT input coexist and restores the exact inherited flags. Windows ARM64 ConPTY verifies the same prompt and lifecycle fixtures. [Windows x64 minimum] additionally verifies the selected build 17763 baseline, where ConPTY consumes bracketed framing before the application, through every remaining prompt scenario and three real resizes. Linux x64 xterm 379 verifies inherited visible and hidden bar restoration in both terminal replies and rendered pixels. It also verifies seven inherited DEC mode states after exit, including an alternate mouse protocol replaced temporarily. [P] replays inherited mode restoration at suspend, resume, and SIGTERM. The [Kitty suspend replay](evidence/kitty-native-suspend-resume.json) verifies the primary screen and nondefault terminal discipline during suspension and after exit, plus the same pending digit and filename draft after resize and resume. Kitty and iTerm2 report the same cursor shape, visibility and modes before the start, during suspension and after the exit, from their default and from other states. Terminal.app reports none, so its replay checks the screen, the tty settings and the next command ([terminal acceptance record]). [Cursor restoration after Hex editing](#return-from-hex-edit). |
 | TERM-013 | Implemented | [Input], [P], [CLI]: Opt-in `--key-report` reports protocol, decoded events, original Win32 shortcut records, exact Unix shortcut bytes, and VT shortcut bytes reconstructed from Windows console packets. ConPTY verifies Alt+F3 and Alt+P byte reports and redaction of plain typing and paste. PTY coverage includes Kitty edges and repeat, fragmented CSI-u, bare and adjacent Esc, and legacy fallback. Ordinary typing, paste, Kitty associated text, and non-ASCII Option/Alt characters are omitted. The [Option and Alt privacy replay](evidence/native-key-report-text-privacy.json) verifies the text and byte redaction and checks mode restoration in Kitty. |
 
 ### TERM-001 target execution
 
 The [Build] matrix has six native jobs that run shared fixtures. The
-[main candidate at `0f484e99`](evidence/main-candidate.md#execution-by-artifact)
+[main candidate at `8026a710`](evidence/main-candidate.md#execution-by-artifact)
 passed the [release candidate workflow] for all ten targets and both
 slices of the universal macOS archive. Each packaged terminal executable
 ran under its target OS without Wine.
@@ -1709,7 +1733,7 @@ with a clean successor, and helper teardown.
 
 The
 [packaged ARM64 protocol](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay)
-also passed at `0f484e99`. The
+also passed at `8026a710`. The
 [candidate record](evidence/main-candidate.md#notices-and-archive-integrity)
 distinguishes the producer archive from the repacked ZIP and compares the two
 executables. Neither run tested an interactive Windows desktop.
@@ -1915,7 +1939,7 @@ names, metadata, recording identities and file digests.
 The [ten-target execution record](evidence/hxe-785.json) covers the original
 25 examples. It predates `banked-map`, `chip8-decoder`, `header-fields` and
 `tile-pixels`. The [F11 comparison](evidence/extension-discovery.md)
-separates the catalog from original module execution. Release-wide acceptance stays with #98.
+separates the catalog from original module execution. The [release report](evidence/main-candidate.md) covers the full set of packages.
 
 ## TEST
 
@@ -1941,7 +1965,7 @@ separates the catalog from original module execution. Release-wide acceptance st
 [F], [D], [A] and [ACLI] check interpretation of executable images.
 [#1089](https://github.com/stokaro/hiewbie/issues/1089) added the
 [same generated files](build-and-release.md#identical-images-on-every-host)
-to package qualification. At `0f484e99` all
+to package qualification. At `8026a710` all
 [16 results](evidence/main-candidate.md#identical-inputs) passed for
 x86 PE32, ARM64 Mach-O and x86-64 ELF. These results include both
 universal slices and the additional Linux ARM64, Windows ZIP and
@@ -1951,8 +1975,10 @@ the VM and emulation limits.
 
 ### TEST-014 packaged editor checks
 
-The [main candidate](evidence/main-candidate.md) at `0f484e99` passed
-`verify-release` in CI and again after download. All eleven packages
+The [main candidate](evidence/main-candidate.md) at `8026a710` passed
+`verify-release` in CI and again after download. A fresh copy of the
+[published release](evidence/main-candidate.md#published-files) produced
+the same verification report. All eleven packages
 passed [launch, edit and reopen](evidence/main-candidate.md#open-edit-save-and-reopen)
 and [notice checks](evidence/main-candidate.md#notices-and-archive-integrity).
 These include the final Windows ZIPs and both macOS universal slices.
@@ -1972,8 +1998,8 @@ including universal images. Tests cover immediate nibble edits without
 viewport remounting, structural edits, checked block transfers, exact
 logical-copy streaming and independent portable-patch verification.
 
-[#98](https://github.com/stokaro/hiewbie/issues/98) owns the separate
-post-publication check of the assets downloaded from a release.
+[#98](https://github.com/stokaro/hiewbie/issues/98) records the separate
+[verification of the downloaded release](evidence/main-candidate.md#published-files).
 
 [RISC-V qualifier]: build-and-release.md#linux-risc-v-release-candidate
 [FreeBSD qualifier]: build-and-release.md#freebsd-release-candidates

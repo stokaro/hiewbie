@@ -1,44 +1,38 @@
 # HIEW 8.63 requirement replay
 
-This is a regression sample for [#664](https://github.com/stokaro/hiewbie/issues/664)
-on native macOS arm64, December 20, 2026. Each row names one passing
-probe and its input. The [ledger](../compatibility-status.md) defines
-the full requirement and its other evidence. **Pass** covers the named
-probe only. The final column records the scope still open for Partial
-requirements at this revision.
-
-The [measured revision](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef)
-had six Partial rows before the screen and package reviews.
+The [measured revision](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad)
+passed the native macOS ARM64 regression sample on December 21, 2026.
+The [ledger](../compatibility-status.md) defines each requirement.
+**Pass** applies to the named input and check in that row. The
+[owner index](requirement-owners.md) links the rest of the evidence for
+[#1](https://github.com/stokaro/hiewbie/issues/1) and [#664](https://github.com/stokaro/hiewbie/issues/664).
 
 | Implemented | Verified | Partial | Planned | Implemented or Verified |
 | --- | --- | --- | --- | --- |
-| 150 | 1 | 6 | 0 | **151/157 (96.2%)** |
+| 156 | 1 | 0 | 0 | **157/157 (100%)** |
 
 The [starting ledger](https://github.com/stokaro/hiewbie/blob/e91d0dc023b3f4113d6a47c30d6401c8b66a4a07/docs/compatibility-status.md)
-had 97/157 (61.8%). The [previous report](https://github.com/stokaro/hiewbie/blob/62ab66290ec6b63534874fa5e55e083a455b0baf/docs/evidence/requirement-replay.md)
-records the December 16 run at 146/157 (93.0%).
-
-The [owner index](requirement-owners.md) connects each requirement,
-UX case and reference scenario to the work in #1 and #664. Its
+had 97/157 (61.8%). The [December 20 replay](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/evidence/requirement-replay.md)
+recorded 151/157 (96.2%) at `0f484e99`. The
 [screen review](requirement-owners.md#contextual-commands-and-screen-review)
-reconciles UI-005, UI-008 and UI-011. The [package report](main-candidate.md)
-supplies the runtime evidence for TERM-001, TEST-006 and TEST-014.
-The [current ledger](../compatibility-status.md#implementation-coverage)
-counts these six reviews in its implementation coverage. Verification of a
-published release remains with [#98](https://github.com/stokaro/hiewbie/issues/98).
+accounts for UI-005, UI-008 and UI-011. The [package report](main-candidate.md)
+covers TERM-001, TEST-006 and TEST-014. These counts describe the
+requirements in the ledger. Runtime coverage and verification of the
+published files have their own results in the package report.
 
 ## Reading the results
 
-- The workspace gate passed 3,589 Rust tests and 695,512 deterministic cases.
+- The workspace gate passed 3,731 Rust tests and 695,512 deterministic cases.
   All nine tests ignored by that command passed in separate runs on the
   same revision. The two sparse tests ran in release mode. Three portable
   runtime tests used the i686 fixture DLL from the
-  [ARM64 Windows job](https://github.com/stokaro/hiewbie/actions/runs/50670120963/job/156352101098).
+  [ARM64 Windows job](https://github.com/stokaro/hiewbie/actions/runs/50879759824/job/157048438090).
   Three [module and helper tests](../dependencies.md) used PeEntryPointHere,
   XorBlock and the two public SDK samples. The
   [live transaction test](../../experiments/hem-loader/README.md#live-document-and-transaction-replay)
   used six generated PE32 programs with the pinned interpreter at `7c92430`.
-  Each ignored test had exactly one passing result. EXT-005 samples
+  The [inventory check](../../scripts/check_parity_inventory.py)
+  matched each ignored test to exactly one pass on this commit. EXT-005 samples
   declining Best effort consent for an unknown validated module, including
   the absence of a grant ([#830](https://github.com/stokaro/hiewbie/issues/830)).
 - 134 distinct Rust tests and 31 [PTY scenarios](../../scripts/pty_smoke.py)
@@ -70,11 +64,17 @@ published release remains with [#98](https://github.com/stokaro/hiewbie/issues/9
 - ISA-005 through ISA-008 cover evaluation and explicit availability.
   EXT-007 credits the [loader investigation](../adr/0011-portable-hem-runtime.md)
   already in the ledger. These rows grant no new decoder or module support.
+- The complete [PTY suite](../../scripts/pty_smoke.py) passed 143 checks,
+  including terminal restoration and the [whole-byte selection](terminal-acceptance.md#return-from-hex-edit)
+  after a Hex edit. The [Decode scroll check](../reference/hiew-8.63.md#scrolling-up-in-x86-decode)
+  compares successive instruction addresses after Ctrl+End and Up.
+  The [P0 recordings](shared-p0.md) cover
+  all 13 priority cases in headless and native terminal runs.
 - Follow the [replay instructions](../development-workflow.md#replaying-the-requirement-report)
-  for a fresh revision. A dash means the ledger had no remaining Partial
-  case for that ID. [#98](https://github.com/stokaro/hiewbie/issues/98)
-  still owns release qualification across all ten targets, including both
-  universal macOS slices, minimum runtimes and downloaded published assets.
+  for a fresh revision. A dash in the requirement tables means that
+  the ledger recorded no remaining Partial or Planned scope for that ID.
+  The [package report](main-candidate.md) covers the ten targets, both
+  universal macOS slices, minimum runtimes and downloaded assets.
 
 ## [UI](../compatibility-status.md#ui)
 
@@ -84,13 +84,13 @@ published release remains with [#98](https://github.com/stokaro/hiewbie/issues/9
 | UI-002 | **Native UI** · Function keys in the active table | `terminal::modal_keys::tests::plain_function_keys_resolve_only_the_active_table` | Pass | — |
 | UI-003 | **PTY** · Base list, edit and address transitions | `pty_smoke::display_base_workflow` | Pass | — |
 | UI-004 | **PTY** · Nested jumps and return to the saved viewport | `pty_smoke::navigation_return` | Pass | — |
-| UI-005 | **Native UI** · Commands with state-dependent meanings | `terminal::tests::plain_commands_route_context_collisions_and_keep_unavailable_rows_visible` | Pass | [Review](requirement-owners.md#contextual-commands-and-screen-review) of contextual keys, command windows and PE footers |
+| UI-005 | **Native UI** · Commands with state-dependent meanings | `terminal::tests::plain_commands_route_context_collisions_and_keep_unavailable_rows_visible` | Pass | — |
 | UI-006 | **Native UI** · Active document and modifier bindings | `terminal::tests::document_help_and_modifier_menu_use_the_active_function_bindings` | Pass | — |
 | UI-007 | **Native UI** · Command index versus document shortcuts | `terminal::tests::command_index_runs_the_same_document_controls_as_function_keys` | Pass | — |
-| UI-008 | **Native UI** · Assembly prompt geometry, caret and alternatives | `terminal::tests::assembly_tests::assembler_matches_observed_prompt_geometry_caret_and_candidate_rows` | Pass | [Review](requirement-owners.md#contextual-commands-and-screen-review) of frames, file names and caret appearance |
+| UI-008 | **Native UI** · Assembly prompt geometry, caret and alternatives | `terminal::tests::assembly_tests::assembler_matches_observed_prompt_geometry_caret_and_candidate_rows` | Pass | — |
 | UI-009 | **Native UI** · Accessible palette glyphs and contrast | `terminal::palette::tests::accessible_roles_preserve_glyphs_and_measured_contrast` | Pass | — |
 | UI-010 | **PTY** · Command lookup without a physical function key | `pty_smoke::named_command_index` | Pass | — |
-| UI-011 | **Native UI** · Approved BAR-01 geometry at six widths from 80 to 160 columns | `terminal::tests::function_bar_distributes_complete_slots_on_wide_terminals` | Pass | [Review](requirement-owners.md#contextual-commands-and-screen-review) of command differences and accepted limits |
+| UI-011 | **Native UI** · Approved BAR-01 geometry at six widths from 80 to 160 columns | `terminal::tests::function_bar_distributes_complete_slots_on_wide_terminals` | Pass | — |
 | UI-012 | **PTY** · Native key diagnostics | `pty_smoke::terminal_key_report` | Pass | — |
 | UI-013 | **Native UI** · Large sparse offset and bounded viewport | `terminal::tests::large_offsets_and_large_windows_only_read_a_bounded_viewport` | Pass | — |
 | UI-014 | **PTY** · Local file opened and edited without a service | `pty_smoke::edit_save` | Pass | — |
@@ -261,7 +261,7 @@ published release remains with [#98](https://github.com/stokaro/hiewbie/issues/9
 
 | ID | Surface and input | Automated check | Result | Remaining evidence |
 | --- | --- | --- | --- | --- |
-| TERM-001 | **xtask** · Missing or duplicate required host targets | `manifest::tests::missing_duplicate_or_optional_required_targets_fail` | Pass | [#98](https://github.com/stokaro/hiewbie/issues/98) [Launch every package](main-candidate.md#execution-by-artifact) |
+| TERM-001 | **xtask** · Missing or duplicate required host targets | `manifest::tests::missing_duplicate_or_optional_required_targets_fail` | Pass | — |
 | TERM-002 | **PTY** · Enhanced modifier sequence in a PTY | `pty_smoke::kitty_modifier_help` | Pass | — |
 | TERM-003 | **PTY** · Application key sequences in a Unix PTY | `pty_smoke::terminal_application_keys` | Pass | — |
 | TERM-004 | **PTY** · Delivered modifier events and nested Help | `pty_smoke::modifier_help` | Pass | — |
@@ -308,7 +308,7 @@ published release remains with [#98](https://github.com/stokaro/hiewbie/issues/9
 | TEST-003 | **CLI** · ELF target patch and exact reopen | `elf_target_patch_undo_redo_save_and_reopen_preserve_every_other_byte` | Pass | — |
 | TEST-004 | **PTY** · Rejected assembly and reviewed replacement | `pty_smoke::instruction_patch` | Pass | — |
 | TEST-005 | **Core** · Relative distances at distinct program counters | `command::assembly_patch::tests::relative_patch_boundaries_use_the_reviewed_pc` | Pass | — |
-| TEST-006 | **CLI** · ARM64 Mach-O and ELF decode versus raw mode | `arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding` | Pass | [#98](https://github.com/stokaro/hiewbie/issues/98) [Same PE, ELF and Mach-O files on all hosts](main-candidate.md#identical-inputs) |
+| TEST-006 | **CLI** · ARM64 Mach-O and ELF decode versus raw mode | `arm64_macho_elf_and_raw_mode_share_scalable_vector_decoding` | Pass | — |
 | TEST-007 | **Native storage** · Sparse source above 4 GiB with a 16 MiB insertion | `unix::sparse_save_streams_a_sixteen_mib_insert_above_four_gib` | Pass | — |
 | TEST-008 | **PTY** · Boundary-spanning queries | `pty_smoke::search_chunk_boundaries` | Pass | — |
 | TEST-009 | **Core** · Sparse overlapping copy and move | `document::patch::tests::all_copy_and_move_overlap_relations_round_trip_with_sparse_edits` | Pass | — |
@@ -316,7 +316,7 @@ published release remains with [#98](https://github.com/stokaro/hiewbie/issues/9
 | TEST-011 | **PTY** · Modified keys and Help | `pty_smoke::modifier_help` | Pass | — |
 | TEST-012 | **Core** · Unknown and truncated x86 instructions | `instructions::tests::unknown_and_truncated_x86_keep_raw_bytes_and_progress` | Pass | — |
 | TEST-013 | **Native storage** · External change after staging | `source_change_after_staging_prevents_replacement` | Pass | — |
-| TEST-014 | **xtask** · Notice inventory completeness | `package::notices::tests::notice_sets_must_match_their_inventory` | Pass | [#98](https://github.com/stokaro/hiewbie/issues/98) [Candidate](main-candidate.md#notices-and-archive-integrity) and published package verification |
+| TEST-014 | **xtask** · Notice inventory completeness | `package::notices::tests::notice_sets_must_match_their_inventory` | Pass | — |
 
 ## UX regression sample
 
@@ -425,14 +425,14 @@ dates and hosts. The [reference inventory](../reference/hiew-8.63.md#unresolved-
 had no unresolved questions. The [UX decision register](../ux-deviations.md)
 distinguishes accepted differences from matching behavior.
 
-After this pinned run, the [byte and table controls](binary-table-editing.md)
-extended H03, H07 and H25 through edit, cancel, save and reopen. The
+The [byte and table controls](binary-table-editing.md) cover H03,
+H07 and H25 through edit, cancel, save and reopen. The
 [search regressions](requirement-owners.md#what-a-passing-repeat-test-means)
-cover the subsequent H07 decisions on block replacement and interrupted
-scans. These later results leave the original measurements below intact.
-
-The pinned rows preserve what was documented at the time. For the
-subsequent evidence review, see [the current inventory](../reference/hiew-8.63.md#differential-scenario-inventory),
+cover replacement blocks, interrupted scans and a change of translation
+table after a hit. The [instruction search replay](code-assembly-search-acceptance.md#decode-instruction-masks)
+records all six H19 mask hits and the forced-assembly control.
+For the other comparisons, see
+[the reference inventory](../reference/hiew-8.63.md#differential-scenario-inventory),
 [the common P0 inputs](shared-p0.md) for H24 and UX-OPS-04,
 [recovery in the terminal](terminal-acceptance.md#recovery-with-terminal-modes-active)
 for UX-FRM-07, [application and transport results](terminal-acceptance.md#p0-in-terminal-applications-and-transports)
@@ -442,52 +442,52 @@ for H25, UX-FRM-03 and UX-FRM-04.
 
 | Scenario | Priority | Requirements | Evidence and observations |
 | --- | --- | --- | --- |
-| [UX-FRM-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L44) | P0 | UI-003, UI-011 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2947) |
-| [UX-FRM-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L45) | P0 | UI-002, UI-005, UI-006 | [H10](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2920) |
-| [UX-FRM-03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L46) | P1 | UI-008, TERM-011, TEST-011 | [H25](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2935) |
-| [UX-FRM-04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L47) | P1 | UI-009 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2948) |
-| [UX-FRM-05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L48) | P1 | UI-006, UI-010, TERM-005, TERM-006, TERM-008 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2949) |
-| [UX-FRM-06](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L49) | P1 | UI-012, TERM-009, TERM-013 | [H10](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2920), [H13](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2923) |
-| [UX-FRM-07](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L50) | P2 | UI-015, TERM-012, TEST-011 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2950) |
-| [UX-FRM-08](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L51) | P2 | TERM-002..006, TERM-010 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2951) |
-| [UX-FRM-09](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L52) | P0 | UI-008, UI-009, UI-011 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2952) |
-| [UX-NAV-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L58) | P0 | UI-001, UI-004 | [H01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2911) |
-| [UX-NAV-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L59) | P0 | KEY-003, ADDR-001..005 | [H16](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2926) |
-| [UX-NAV-03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L60) | P1 | UI-004, KEY-004 | [H11](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2921) |
-| [UX-NAV-04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L61) | P1 | KEY-004, KEY-007 | [H07](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2917), [H11](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2921), [H18](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2928), [H22](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2932) |
-| [UX-NAV-05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L62) | P1 | UI-005, UI-008, UI-016, KEY-004, KEY-006 | [H04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2914), [H10](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2920), [H15](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2925) |
-| [UX-NAV-06](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L63) | P2 | UI-003, KEY-004, ADDR-007, ADDR-008 | [H17](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2927) |
-| [UX-SRCH-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L69) | P0 | SEARCH-001, UI-005 | [H06](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2916), [H09](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2919), [H10](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2920) |
-| [UX-SRCH-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L70) | P0 | SEARCH-001, TERM-010 | [H06](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2916) |
-| [UX-SRCH-03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L71) | P0 | SEARCH-002, KEY-004 | [H07](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2917) |
-| [UX-SRCH-04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L72) | P1 | SEARCH-001, SEARCH-002 | [H08](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2918), [H09](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2919) |
-| [UX-SRCH-05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L73) | P1 | SEARCH-002, IO-005, IO-006, TEST-008 | [H08](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2918) |
-| [UX-SRCH-06](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L74) | P1 | SEARCH-003, IO-002, IO-006 | [H22](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2932) |
-| [UX-TEXT-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L75) | P1 | UI-004, EDIT-022, TERM-010 | [H25](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2935) |
-| [UX-TEXT-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L76) | P1 | EDIT-002..006, EDIT-022, TERM-010 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2955) |
-| [UX-EDIT-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L82) | P0 | KEY-005, TEST-002, TEST-003 | [H03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2913), [H04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2914) |
-| [UX-EDIT-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L83) | P0 | KEY-007, TEST-002 | [H02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2912) |
-| [UX-EDIT-03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L84) | P0 | KEY-005, TEST-003, TEST-013 | [H05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2915) |
-| [UX-EDIT-04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L85) | P1 | KEY-005, ASM-001..006, ASM-008, TEST-004, TEST-005 | [H20](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2930) |
-| [UX-EDIT-05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L86) | P1 | KEY-005 | [H05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2915) |
-| [UX-EDIT-06](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L87) | P1 | KEY-005, TEST-002, TEST-003 | [H05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2915) |
-| [UX-EDIT-07](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L88) | P1 | EDIT-003, EDIT-016..018, TEST-013 | [H05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2915) |
-| [UX-BLK-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L89) | P0 | UI-005, TEST-009 | [H12](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2922) |
-| [UX-BLK-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L90) | P1 | EDIT-005..009, TEST-009 | [H14](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2924) |
-| [UX-BLK-03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L91) | P1 | EDIT-006, EDIT-008, EDIT-012, EDIT-015, TEST-013 | [H13](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2923) |
-| [UX-BLK-04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L92) | P2 | UI-005, EDIT-006, IO-006, CRYPT-001..003 | [H14](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2924) |
-| [UX-FMT-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L98) | P0 | UI-005, FMT-003, FMT-013, TEST-006 | [H16](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2926), [H21](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2931) |
-| [UX-FMT-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L99) | P1 | ADDR-006, FMT-004..006, TEST-006 | [H21](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2931) |
-| [UX-FMT-03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L100) | P2 | FMT-002, FMT-007..009, FMT-011, UI-011 | [H21](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2931) |
-| [UX-FMT-04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L101) | P1 | FMT-012, FMT-015, TEST-010, TEST-012 | [H21](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2931) |
-| [UX-CODE-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L102) | P1 | ISA-012, ISA-013, KEY-004 | [H18](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2928) |
-| [UX-CODE-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L103) | P2 | SEARCH-001, SEARCH-002, ASM-001, ASM-002, ASM-007, ISA-010, ISA-011 | [H19](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2929) |
-| [UX-ADV-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L104) | P1 | META-001..003, ADDR-003 | [H22](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2932) |
-| [UX-ADV-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L105) | P1 | UI-005, CALC-001, CALC-002 | [H23](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2933) |
-| [UX-ADV-03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L106) | P2 | KEY-008, MACRO-001..002 | [H24](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2934) |
-| [UX-ADV-04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L107) | P2 | EXT-001..008, DEV-001..006 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2946) |
-| [UX-OPS-01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L113) | P1 | UI-011, UI-014, UI-016 | [H01](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2911), [H15](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2925), [H24](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2934) |
-| [UX-OPS-02](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L114) | P1 | UI-009, UI-016, TERM-010 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2953) |
-| [UX-OPS-03](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L115) | P1 | UI-013, IO-001, IO-003, TEST-007 | [H25](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2935) |
-| [UX-OPS-04](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L116) | P2 | KEY-002, TEST-001, TEST-011 | [H24](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2934) |
-| [UX-OPS-05](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L117) | P2 | TEST-014 | [Additional case](https://github.com/stokaro/hiewbie/blob/0f484e99d9594ddadeaf4b4800e584021334b5ef/docs/reference/hiew-8.63.md?plain=1#L2954) |
+| [UX-FRM-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L44) | P0 | UI-003, UI-011 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3158) |
+| [UX-FRM-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L45) | P0 | UI-002, UI-005, UI-006 | [H10](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3131) |
+| [UX-FRM-03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L46) | P1 | UI-008, TERM-011, TEST-011 | [H25](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3146) |
+| [UX-FRM-04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L47) | P1 | UI-009 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3159) |
+| [UX-FRM-05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L48) | P1 | UI-006, UI-010, TERM-005, TERM-006, TERM-008 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3160) |
+| [UX-FRM-06](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L49) | P1 | UI-012, TERM-009, TERM-013 | [H10](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3131), [H13](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3134) |
+| [UX-FRM-07](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L50) | P2 | UI-015, TERM-012, TEST-011 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3161) |
+| [UX-FRM-08](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L51) | P2 | TERM-002..006, TERM-010 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3162) |
+| [UX-FRM-09](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L52) | P0 | UI-008, UI-009, UI-011 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3163) |
+| [UX-NAV-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L58) | P0 | UI-001, UI-004 | [H01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3122) |
+| [UX-NAV-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L59) | P0 | KEY-003, ADDR-001..005 | [H16](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3137) |
+| [UX-NAV-03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L60) | P1 | UI-004, KEY-004 | [H11](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3132) |
+| [UX-NAV-04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L61) | P1 | KEY-004, KEY-007 | [H07](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3128), [H11](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3132), [H18](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3139), [H22](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3143) |
+| [UX-NAV-05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L62) | P1 | UI-005, UI-008, UI-016, KEY-004, KEY-006 | [H04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3125), [H10](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3131), [H15](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3136) |
+| [UX-NAV-06](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L63) | P2 | UI-003, KEY-004, ADDR-007, ADDR-008 | [H17](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3138) |
+| [UX-SRCH-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L69) | P0 | SEARCH-001, UI-005 | [H06](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3127), [H09](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3130), [H10](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3131) |
+| [UX-SRCH-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L70) | P0 | SEARCH-001, TERM-010 | [H06](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3127) |
+| [UX-SRCH-03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L71) | P0 | SEARCH-002, KEY-004 | [H07](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3128) |
+| [UX-SRCH-04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L72) | P1 | SEARCH-001, SEARCH-002 | [H08](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3129), [H09](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3130) |
+| [UX-SRCH-05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L73) | P1 | SEARCH-002, IO-005, IO-006, TEST-008 | [H08](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3129) |
+| [UX-SRCH-06](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L74) | P1 | SEARCH-003, IO-002, IO-006 | [H22](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3143) |
+| [UX-TEXT-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L75) | P1 | UI-004, EDIT-022, TERM-010 | [H25](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3146) |
+| [UX-TEXT-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L76) | P1 | EDIT-002..006, EDIT-022, TERM-010 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3166) |
+| [UX-EDIT-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L82) | P0 | KEY-005, TEST-002, TEST-003 | [H03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3124), [H04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3125) |
+| [UX-EDIT-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L83) | P0 | KEY-007, TEST-002 | [H02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3123) |
+| [UX-EDIT-03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L84) | P0 | KEY-005, TEST-003, TEST-013 | [H05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3126) |
+| [UX-EDIT-04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L85) | P1 | KEY-005, ASM-001..006, ASM-008, TEST-004, TEST-005 | [H20](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3141) |
+| [UX-EDIT-05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L86) | P1 | KEY-005 | [H05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3126) |
+| [UX-EDIT-06](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L87) | P1 | KEY-005, TEST-002, TEST-003 | [H05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3126) |
+| [UX-EDIT-07](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L88) | P1 | EDIT-003, EDIT-016..018, TEST-013 | [H05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3126) |
+| [UX-BLK-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L89) | P0 | UI-005, TEST-009 | [H12](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3133) |
+| [UX-BLK-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L90) | P1 | EDIT-005..009, TEST-009 | [H14](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3135) |
+| [UX-BLK-03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L91) | P1 | EDIT-006, EDIT-008, EDIT-012, EDIT-015, TEST-013 | [H13](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3134) |
+| [UX-BLK-04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L92) | P2 | UI-005, EDIT-006, IO-006, CRYPT-001..003 | [H14](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3135) |
+| [UX-FMT-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L98) | P0 | UI-005, FMT-003, FMT-013, TEST-006 | [H16](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3137), [H21](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3142) |
+| [UX-FMT-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L99) | P1 | ADDR-006, FMT-004..006, TEST-006 | [H21](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3142) |
+| [UX-FMT-03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L100) | P2 | FMT-002, FMT-007..009, FMT-011, UI-011 | [H21](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3142) |
+| [UX-FMT-04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L101) | P1 | FMT-012, FMT-015, TEST-010, TEST-012 | [H21](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3142) |
+| [UX-CODE-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L102) | P1 | ISA-012, ISA-013, KEY-004 | [H18](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3139) |
+| [UX-CODE-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L103) | P2 | SEARCH-001, SEARCH-002, ASM-001, ASM-002, ASM-007, ISA-010, ISA-011 | [H19](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3140) |
+| [UX-ADV-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L104) | P1 | META-001..003, ADDR-003 | [H22](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3143) |
+| [UX-ADV-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L105) | P1 | UI-005, CALC-001, CALC-002 | [H23](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3144) |
+| [UX-ADV-03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L106) | P2 | KEY-008, MACRO-001..002 | [H24](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3145) |
+| [UX-ADV-04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L107) | P2 | EXT-001..008, DEV-001..006 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3157) |
+| [UX-OPS-01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L113) | P1 | UI-011, UI-014, UI-016 | [H01](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3122), [H15](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3136), [H24](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3145) |
+| [UX-OPS-02](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L114) | P1 | UI-009, UI-016, TERM-010 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3164) |
+| [UX-OPS-03](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L115) | P1 | UI-013, IO-001, IO-003, TEST-007 | [H25](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3146) |
+| [UX-OPS-04](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L116) | P2 | KEY-002, TEST-001, TEST-011 | [H24](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3145) |
+| [UX-OPS-05](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/.agents/skills/hiew-ux/references/acceptance-matrix.md?plain=1#L117) | P2 | TEST-014 | [Additional case](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/reference/hiew-8.63.md?plain=1#L3165) |
