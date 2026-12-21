@@ -1313,8 +1313,10 @@ covers only the additional review after a failed integrity check.
 ## SPILL-02
 
 **Pending.** [#1080](https://github.com/stokaro/hiewbie/issues/1080).
-H05 records the ordinary HIEW 8.63 edit and save. It provides no evidence
-about a process killed before F9. Hiewbie proposes a private
+In the [paired Windows test](reference/hiew-8.63.md#process-exit-before-f9),
+terminating HIEW 8.63 after a completed overwrite but before F9 left
+the original bytes on disk. The next open showed the original bytes
+without offering the edit. Hiewbie proposes a private
 [pre-save journal](adr/0017-pending-edit-spill.md#pre-save-journal),
 enabled by default with a `spill.journal` opt-out. A normal open with
 no draft follows the existing path.

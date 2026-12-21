@@ -395,11 +395,14 @@ follows; the tests are named under [Verification](#verification).
   immediately before publication preserves the earlier committed prefix
   and every live change for retry. The
   [terminal checks](../../crates/hiewbie/src/terminal/pending_tests.rs)
-  include History, explicit refusal, minimum size and opt-out.
+  cover History, explicit refusal, minimum size and opt-out. A second
+  editor cannot overwrite the first draft or recover an incomplete digit.
   The [PTY replay](../../scripts/pty_smoke.py) uses SIGKILL on an editor
   after overwriting and inserting before F9. The
   [Windows test](../../scripts/windows_pending_replay.ps1) runs three
   separate consoles and checks bytes, timestamp and draft cleanup.
+  The [paired observations](../reference/hiew-8.63.md#process-exit-before-f9)
+  compare ordinary saves and an interrupted edit across 30 Windows launches.
 
 - The [core recovery tests](../../crates/hiewbie-core/src/document/spill_tests/salvage.rs)
   cover clipped and shifted windows, newer bytes, truncation, transient

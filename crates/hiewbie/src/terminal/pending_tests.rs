@@ -112,6 +112,59 @@ fn pending_review_requires_a_visible_choice_and_keeps_bytes_unsaved() {
 }
 
 #[test]
+fn another_visit_cannot_replace_the_draft_or_complete_a_partial_digit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("first.bin");
+    let original = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ012345".repeat(4);
+    fs::write(&path, &original).unwrap();
+    let (mut writer, _) = visit(&path, false, true);
+    writer.dispatch(Command::SetMode(ViewMode::Hex));
+    screen(&mut writer, 160, 35);
+    writer.dispatch(Command::Goto(FileOffset::new(31)));
+    key(&mut writer, KeyCode::F(3));
+    key(&mut writer, KeyCode::Char('5'));
+    writer.update_pending();
+    assert!(!path.with_file_name("pending").exists());
+    key(&mut writer, KeyCode::Char('2'));
+    writer.update_pending();
+    let mut expected = original.clone();
+    expected[31] = b'R';
+    assert_eq!(bytes(&mut writer), expected);
+    key(&mut writer, KeyCode::Char('5'));
+    writer.update_pending();
+    for (width, stride) in [(160, 32), (141, 16), (160, 32)] {
+        screen(&mut writer, width, 35);
+        assert_eq!(writer.bytes_per_row, stride);
+        assert_eq!(writer.editor.cursor().get(), 32);
+        assert_eq!(writer.pending_nibble, Some(5));
+    }
+
+    let (mut other, _) = visit(&path, false, true);
+    assert!(
+        other
+            .message
+            .contains("Another editor owns the pending journal")
+    );
+    assert!(other.pending_journal.is_none());
+    other.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut other, KeyCode::F(3));
+    type_text(&mut other, "FF");
+    other.update_pending();
+    key(&mut other, KeyCode::Esc);
+    other.update_pending();
+    drop(other);
+    drop(writer);
+
+    let (mut next, _) = visit(&path, false, true);
+    next.wide_rows = false;
+    assert!(screen(&mut next, 160, 35).contains("Recover pending edits"));
+    review(&mut next, KeyCode::Char('y'));
+    assert_eq!(next.pending_nibble, None);
+    assert_eq!(bytes(&mut next), expected);
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn a_new_visit_checks_its_own_draft_while_read_only_and_opt_out_ignore_it() {
     let dir = tempfile::tempdir().unwrap();
     let first = dir.path().join("first.bin");
