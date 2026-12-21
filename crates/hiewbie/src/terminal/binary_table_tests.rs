@@ -150,6 +150,58 @@ fn h25_high_byte_edit_advances_to_the_next_physical_byte_at_either_alignment() {
 }
 
 #[test]
+fn h25_resizing_at_the_last_word_keeps_the_digit_and_never_extends_a_partial_word() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let mut source = b"A\0".repeat(16);
+    source.push(b'F');
+    let mut app = unicode_hex(&source, false);
+    let cell = |app: &mut Ui<MemorySource>, width, offset, x, y, digit: &str| {
+        let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+        term.draw(|frame| app.render(frame)).unwrap();
+        assert_eq!(app.editor.cursor().get(), offset);
+        assert!(term.backend().cursor_visible());
+        term.backend_mut().assert_cursor_position((x, y));
+        assert_eq!(term.backend().buffer()[(x, y)].symbol(), digit);
+    };
+    screen(&mut app, 160, 25);
+    app.dispatch(Command::Goto(FileOffset::new(30)));
+    key(&mut app, KeyCode::F(3));
+    cell(&mut app, 160, 30, 90, 1, "4");
+    key(&mut app, KeyCode::Char('5'));
+    cell(&mut app, 142, 30, 91, 1, "1");
+    cell(&mut app, 141, 30, 51, 2, "1");
+    cell(&mut app, 300, 30, 91, 1, "1");
+    assert_unchanged_editing(&mut app, &source);
+    key(&mut app, KeyCode::Char('A'));
+    cell(&mut app, 160, 31, 88, 1, "0");
+    let mut first = source.clone();
+    first[30] = b'Z';
+    assert_eq!(bytes(&mut app), first);
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, &source);
+
+    app.dispatch(Command::Goto(FileOffset::new(32)));
+    key(&mut app, KeyCode::F(3));
+    cell(&mut app, 142, 32, 15, 2, "4");
+    key(&mut app, KeyCode::Char('5'));
+    for (width, y) in [(142, 2), (141, 3), (240, 2)] {
+        cell(&mut app, width, 32, 16, y, "6");
+        for x in [13, 14] {
+            assert_eq!(pointer(&mut app, Down(Left), x, y), None);
+        }
+    }
+    key(&mut app, KeyCode::Char('A'));
+    let mut expected = source.clone();
+    expected[32] = b'Z';
+    assert_eq!(app.editor.document().len(), 33);
+    assert_eq!(bytes(&mut app), expected);
+    assert!(screen(&mut app, 160, 25).contains("00000020:  005A"));
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, &source);
+}
+
+#[test]
 fn h25_utf8_glyphs_keep_a_cell_for_each_byte_of_the_paired_input() {
     let data = b"A\xd0\x96B\xc3\xa9C\xe2\x82\xacD\xf0\x9f\x99\x82\xc3\xa9E\xffF\xc2G\x80H\xc2";
     let mut app = ui(data);
@@ -166,11 +218,17 @@ fn h25_utf8_glyphs_keep_a_cell_for_each_byte_of_the_paired_input() {
 
 #[test]
 fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_bytes() {
+    for (width, stride, first_character) in [(80, 16, 62), (142, 32, 110)] {
+        check_utf8_row_boundary(width, stride, first_character);
+    }
+}
+
+fn check_utf8_row_boundary(width: u16, stride: usize, first_character: usize) {
     for (scalar, display) in [('é', "é"), ('€', "€"), ('🙂', "?")] {
         let mut encoded = [0; 4];
         let seq = scalar.encode_utf8(&mut encoded).as_bytes();
         for split in 1..seq.len() {
-            let mut data = vec![b'a'; 16 - split];
+            let mut data = vec![b'a'; stride - split];
             data.extend_from_slice(seq);
             data.push(b'Z');
             let mut app = ui(&data);
@@ -178,12 +236,19 @@ fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_by
             key(&mut app, KeyCode::End);
             key(&mut app, KeyCode::Enter);
             let rows = |app: &mut Ui<MemorySource>| {
-                let view = screen(app, 80, 25);
+                let view = screen(app, width, 25);
                 let mut lines = view.lines().skip(1);
-                let mut cells = || lines.next().unwrap().chars().skip(62).collect::<String>();
+                let mut cells = || {
+                    lines
+                        .next()
+                        .unwrap()
+                        .chars()
+                        .skip(first_character)
+                        .collect::<String>()
+                };
                 (cells(), cells())
             };
-            let lead = "a".repeat(16 - split);
+            let lead = "a".repeat(stride - split);
             let tail = ".".repeat(seq.len() - split) + "Z";
             let original = (
                 format!("{lead}{display}{}", ".".repeat(split - 1)),
@@ -191,7 +256,7 @@ fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_by
             );
             assert_eq!(rows(&mut app), original);
 
-            app.dispatch(Command::Goto(FileOffset::new(16)));
+            app.dispatch(Command::Goto(FileOffset::new(stride as u64)));
             key(&mut app, KeyCode::F(3));
             key(&mut app, KeyCode::Char('4'));
             // Staging a non-continuation redraws the lead in the preceding
@@ -203,7 +268,7 @@ fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_by
             key(&mut app, KeyCode::Char('2'));
             assert_eq!(rows(&mut app).1, "B".to_owned() + &tail[1..]);
             let mut expected = data.clone();
-            expected[16] = b'B';
+            expected[stride] = b'B';
             assert_eq!(bytes(&mut app), expected);
             key(&mut app, KeyCode::Esc);
             assert_eq!(rows(&mut app), original);

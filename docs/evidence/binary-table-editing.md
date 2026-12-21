@@ -85,6 +85,45 @@ and a truncated lead each use a dot. Native tests split two-, three-, and
 four-byte sequences at every interior boundary and edit the second row.
 The preview updates the lead cell on the first row. Esc restores both rows.
 
+## Wide Hex rows
+
+On December 21, 2026, we ran the same four steps in HIEW 8.63 and
+[hiewbie at f36929cf](https://github.com/stokaro/hiewbie/commit/f36929cf216733fe0da40d4204bf2878a0eb39fe).
+Open Hex at zero, press Down, enter edit mode with F3, then cancel with
+Esc. Each Windows Server 2022 x64 ConPTY session had 35 rows. The raw
+input repeated `ABCDEFGHIJKLMNOPQRSTUVWXYZ012345` 48 times. The
+generated 2,048-byte PE32+ input had an image base of `00400000h`.
+Each pair in the table gives **bytes per row / first character column**.
+The caret column is the first digit after F3 in both programs.
+
+| Input | Columns tested | HIEW 8.63 | hiewbie with `--hiew-layout` | hiewbie with wide rows | Caret column |
+| --- | --- | --- | --- | --- | --- |
+| Raw | 80, 141 | 16 / 62 | 16 / 62 | 16 / 62 | 13 |
+| Raw | 142, 160, 240, 300 | 16 / 62 | 16 / 62 | 32 / 110 | 13 |
+| PE32+ | 80, 88 | 16 / 62 | 16 / 62 | 16 / 62 | 13 |
+| PE32+ | 89, 150 | 16 / 71 | 16 / 71 | 16 / 71 | 22 |
+| PE32+ | 151, 160, 240, 300 | 16 / 71 | 16 / 71 | 32 / 119 | 22 |
+
+Down selected file offset `10h` or `20h`. On PE32+ the low eight
+address digits on the second row changed from `00400010` to `00000010`
+or from `00400020` to `00000020` on F3. Esc restored the mapped address.
+All 42 launches preserved the original bytes and modification time.
+We repeated the 28 hiewbie cases with the [Windows x64 package](https://github.com/stokaro/hiewbie/actions/runs/50716695310/job/156499430479).
+The addresses, columns, edit caret and file checks matched the development
+build. See [WIDE-01](../ux-deviations.md#wide-01) for the decision status.
+
+The following checks cover hiewbie alone. In a macOS ARM64 PTY, a
+33-byte input held 16 little-endian `0041` words and the single byte
+`46`. After the first digit of an edit at `1Eh`, resizing to 80 columns
+and back kept the low digit on the same physical byte. Esc discarded
+the edit. Editing `20h` across a resize to 141 columns and saving `5A`
+changed only the last byte. The file stayed 33 bytes long. This passed
+at starting widths 142, 160, 240 and 300. All six interior splits of
+`é`, `€` and `🙂` across offset `20h` also kept their byte cells as
+the width changed through 142, 141, 300, 80 and 142 columns.
+The [cell tests](../../crates/hiewbie/src/terminal/binary_table_tests.rs)
+check the two row lengths, the pending digit, clicks on padding and Esc.
+
 ## XLT selection in EDITMODE
 
 Open `41 42 43 44` (`ABCD`) in Hex. Generate one XLT 5.40 record named

@@ -530,6 +530,9 @@ both on 2026-12-19 ([COM-01](ux-deviations.md#com-01),
 
 The [Windows comparison](reference/hiew-8.63.md#hex-viewport) and
 [row sketches](ux-deviations.md#wide-01) cover 80×25 and 160×35.
+The [width checks](evidence/binary-table-editing.md#wide-hex-rows) compare
+the two address fields and edit carets in 14 Windows layouts and check
+Unicode OEM and UTF-8 across the new row boundary on macOS.
 The [shared geometry](../crates/hiewbie-core/src/hex_layout.rs) fits
 the complete character column. [Native cell checks](../crates/hiewbie/src/terminal/wide_layout_tests.rs)
 exercise raw bytes, PE32+, offsets above 4 GiB, Text and Decode through

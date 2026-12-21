@@ -660,6 +660,11 @@ and 160×35. HIEW 8.63 kept the second row at `10h` and the character
 column at 62 in both. Down then F3 put the editing caret at column 13
 on the second data row. Esc preserved the bytes and timestamp.
 [WIDE-01](../ux-deviations.md#wide-01) records the hiewbie comparison.
+The [35-row replay](../evidence/binary-table-editing.md#wide-hex-rows)
+confirmed 16 bytes per HIEW row up to 300 columns. In PE32+ the first
+digit moved from column 13 to 22 between widths 88 and 89. After Down
+selected `10h`, F3 and Esc kept that byte selected while the address
+switched to the file offset and back to the mapped value.
 
 On a generated 8,960-byte file, Ctrl+Left and Ctrl+Right moved the Hex
 viewport by one byte. Ctrl+Page Up and Ctrl+Page Down moved it by one
