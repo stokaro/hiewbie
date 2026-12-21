@@ -239,10 +239,16 @@ All requirements in this section are proposed engineering contracts.
 - **EDIT-020**: Display patch ranges and support exporting a reproducible patch description.
 - **EDIT-021**: Define file-size-changing edits independently from executable relocation.
 - **EDIT-022**: Treat malformed encodings as bytes; rendering must not destroy original data.
-  In native Hex with Unicode OEM aligned, show the missing high byte of a
-  final word as two zero digits. This adds no byte or mouse target. Keep
-  [caret placement](ux-deviations.md#h25-01), [Utf-8 display](ux-deviations.md#h25-02)
-  and [the XLT edit chooser](ux-deviations.md#h03-01) separately reviewable.
+  In native Hex with Unicode OEM aligned, start F3 at the
+  [selected physical byte](ux-deviations.md#h25-01). Follow each nibble in
+  file order. Show a [missing high byte](ux-deviations.md#h25-03) as two
+  zero digits. Padding has no selection target. Overwriting the last byte
+  preserves file length. In [Utf-8](ux-deviations.md#h25-02) keep one
+  cell per byte across row and viewport boundaries. In
+  [EDITMODE](ux-deviations.md#h03-01), confirming an XLT immediately
+  changes the display and the translation of subsequent input. Preserve
+  staged bytes and the pending nibble. Esc in the chooser cancels the
+  selection. Esc in the editor discards the transaction.
 
 ## 4. Addressing and large files
 
@@ -457,11 +463,15 @@ runtime bank state, and code/data inference remain outside this scope.
   In both the terminal and browser, Esc in the Search prompt preserves
   the accepted pattern and selected hit. The title and repeat keep the
   direction and area chosen before Esc ([FK-42](ux-deviations.md#fk-42),
-  [FK-54](ux-deviations.md#fk-54)). Leaving the area unchanged preserves
-  its captured bounds. Canceling a running scan keeps the previous
-  completed query and continuation. For a changed mark or cancellation
-  during a scan, see [H07-04](ux-deviations.md#h07-04)
-  and [H07-05](ux-deviations.md#h07-05).
+  [FK-54](ux-deviations.md#fk-54)). A Block repeat keeps its saved
+  bounds while the mark is cleared or still moving. Completing a different
+  mark restarts repeat at its directional boundary
+  ([H07-04](ux-deviations.md#h07-04)). File searches remain unrestricted.
+  Esc during a running byte or mask scan saves its request, direction,
+  scope and original start for repeat ([H07-05](ux-deviations.md#h07-05)).
+  The cursor, last accepted hit, F7 prefill and history stay unchanged.
+  Canceling a repeat retries from the same point. An internal discard,
+  failed scan or canceled instruction search preserves the previous request.
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.

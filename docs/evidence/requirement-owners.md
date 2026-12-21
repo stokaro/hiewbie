@@ -162,26 +162,28 @@ media only.
 
 ### What a passing repeat test means
 
-[SEARCH-002](../compatibility.md#7-search-annotations-and-advanced-parity)
-follows the captured bounds and
-cancel rules in [#50](https://github.com/stokaro/hiewbie/issues/50) and
-[#213](https://github.com/stokaro/hiewbie/issues/213). Three recorded
-8.63 results differ from those requirements. The table distinguishes
-the [registered observation](../reference/hiew-8.63.md#registered-windows-search-replay)
-and [Windows measurements](hiew-8.63-windows-search-spans.json) from
-the regressions at the measured revision.
+The [registered replay](../reference/hiew-8.63.md#registered-windows-search-replay)
+and [Windows span results](hiew-8.63-windows-search-spans.json) explain
+three decisions for [SEARCH-002](../compatibility.md#7-search-annotations-and-advanced-parity),
+[#50](https://github.com/stokaro/hiewbie/issues/50) and
+[#213](https://github.com/stokaro/hiewbie/issues/213). The
+[native regressions](../../crates/hiewbie/src/terminal/search_scope_tests.rs)
+and [worker tests](../../crates/hiewbie-web/src/session/tests/search.rs)
+cover the current contract. They postdate the measured revision.
 
-| Action | HIEW 8.63 on Windows x64 | hiewbie requirement and regression |
+| Action | HIEW 8.63 on Windows x64 | Current hiewbie rule |
 | --- | --- | --- |
-| Search forward in 03h through 06h, reset with Ctrl+Home or Ctrl+End and repeat | The next hit was 00h even though the title showed Block. | Repeat stays inside the block and finds 03h. [`browser_boundaries_restart_repeat_in_the_saved_direction_and_area`](../../crates/hiewbie-web/src/session/tests/search.rs) also checks backward repeat at 06h in all three modes. |
-| Move the mark after a scoped hit, then repeat without changing the Search area | Repeat used the new mark and found 1FFFFh in the masked fixture. | The original bounds stay in force. [`scoped_search_keeps_the_completed_block_and_its_original_bounds_for_repeat`](../../crates/hiewbie/src/terminal/tests.rs) checks removal and the cancellation test below checks replacement of the mark. |
-| Stop a running backward scan with Esc after an earlier forward hit | In the 256 MiB fixture the next repeat missed at the backward boundary. | The previous accepted scan resumes. [`canceling_a_chunked_search_keeps_the_captured_mask_and_block`](../../crates/hiewbie/src/terminal/tests.rs) checks the selected hit, direction, next match, miss boundary and unchanged document generation on a generated input. |
+| Forward repeat in 03h through 06h after Ctrl+Home or Ctrl+End | Hit at 00h with Block still displayed | [Approved](../ux-deviations.md#h07-03) to stay inside the mark and find 03h. Backward repeat finds 06h in both. |
+| Replace the mark after a scoped hit | Masked repeat found 1FFFFh in the new mark | [Follow HIEW](../ux-deviations.md#h07-04). Find 1FFFFh, then miss at 20002h. Clearing alone retains the range. |
+| Stop a backward scan with Esc after an earlier forward hit | Repeat missed at the backward boundary of the 256 MiB fixture | [Follow HIEW](../ux-deviations.md#h07-05). Retry the interrupted mask backward without adding a history entry or accepting a provisional hit. |
 
-The owner approved keeping the block for [forward repeat after a file-edge reset](../ux-deviations.md#h07-03).
-The register tracks [changes to the mark](../ux-deviations.md#h07-04) and
-[active cancellation](../ux-deviations.md#h07-05) separately. The
-[additional native tests](../../crates/hiewbie/src/terminal/search_scope_tests.rs)
-use the generated inputs above. They postdate the measured revision.
+On December 21, 2026 an independent macOS ARM64 PTY run of the
+[optimized build](https://github.com/stokaro/hiewbie/commit/bf1ad60dfe35712dccd51c4e3adc13ad85f5cdc0)
+read the generated inputs from the span record. The two boundary resets
+returned to 03h. The replacement reached 1FFFFh, exhausted at 20002h
+and restored 1FFFFh on dismissal. The interrupted mask restarted from
+0FFFFFFFh, missed at 00h and restored 0FFFFFFFh on dismissal. The entire
+files and their timestamps matched before and after each run.
 
 Esc **in the prompt** has its own rules. [FK-42](../ux-deviations.md#fk-42)
 and [FK-54](../ux-deviations.md#fk-54) apply a change in direction or area
@@ -189,16 +191,19 @@ to the next repeat. They do not address cancellation during the scan.
 
 ### Display tables after the measured revision
 
-HIEW in the [Windows table replay](hiew-8.63-windows-binary-tables.json)
-and hiewbie in the [current regressions](../../crates/hiewbie/src/terminal/binary_table_tests.rs)
-agree on the last word `0046` after the padding fix. They differ on the
-[initial cursor](../ux-deviations.md#h25-01), [Utf-8 glyphs](../ux-deviations.md#h25-02)
-and [XLT selection during edit](../ux-deviations.md#h03-01). In a
-separate generated Text input, changing XLT kept
-[the selected hit at 01h](../ux-deviations.md#h07-06) and Shift+F7
-[repeated the byte at 03h](../ux-deviations.md#h07-07). The historical
-[Text observation](../reference/hiew-8.63.md#preserve-contextual-and-version-specific-scope)
-reports a reset and a miss without the numeric offsets.
+The [Windows controls and native replays](binary-table-editing.md)
+extend the [original measurements](hiew-8.63-windows-binary-tables.json).
+HIEW and hiewbie now both display `0046` for the final half-word.
+The owner approved [physical-byte editing](../ux-deviations.md#h25-01),
+[display-only padding](../ux-deviations.md#h25-03),
+[Utf-8 lead cells](../ux-deviations.md#h25-02) and
+[immediate XLT selection in EDITMODE](../ux-deviations.md#h03-01).
+The [native tests](../../crates/hiewbie/src/terminal/binary_table_tests.rs)
+and [PTY replay](../../scripts/pty_smoke.py) cover the corresponding
+transactions and exact output. The Text control uses separate mappings
+to isolate [the selected hit at 01h](../ux-deviations.md#h07-06)
+from [repeat with the original case map at 03h](../ux-deviations.md#h07-07).
+These are approved differences within the existing requirements.
 
 ### Original HEM modules on Windows
 

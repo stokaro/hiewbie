@@ -96,8 +96,12 @@ Offsets below are decimal.
 | Block to File | The next hit is at 20, including after the scoped miss. |
 | Forward to Backward at 20 | The previous hit is at 2. |
 
-The core test keeps the original query bounds when the mark has moved
-but the area stays Block. The browser checks the arrow and area during
+Closing the form with the same area preserves the saved bounds. The
+[worker regressions](../../crates/hiewbie-web/src/session/tests/search.rs)
+check that fixing a different mark restarts a Block repeat in that range
+and leaves a File repeat unrestricted. Stopping a byte scan retains its
+request for repeat without committing a provisional hit to the form.
+The browser checks the arrow and area during
 F2, F4 and checkbox changes, after nested Help, after dismissal and when
 switching files. A separate case cancels an active `int3` scan after two
 hits of `jmp 80 / ret`. Reopening Search shows the completed sequence,

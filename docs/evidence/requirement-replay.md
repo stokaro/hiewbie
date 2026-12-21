@@ -425,6 +425,12 @@ dates and hosts. The [reference inventory](../reference/hiew-8.63.md#unresolved-
 had no unresolved questions. The [UX decision register](../ux-deviations.md)
 distinguishes accepted differences from matching behavior.
 
+After this pinned run, the [byte and table controls](binary-table-editing.md)
+extended H03, H07 and H25 through edit, cancel, save and reopen. The
+[search regressions](requirement-owners.md#what-a-passing-repeat-test-means)
+cover the subsequent H07 decisions on block replacement and interrupted
+scans. These later results leave the original measurements below intact.
+
 The pinned rows preserve what was documented at the time. For the
 subsequent evidence review, see [the current inventory](../reference/hiew-8.63.md#differential-scenario-inventory),
 [the common P0 inputs](shared-p0.md) for H24 and UX-OPS-04,

@@ -54,14 +54,32 @@ code units. The gate runs three trials each for a 4,096-byte Hex mask with
 4,095 wildcards and an absent final byte, and a 4,096-byte encoded Text query
 with a long matching prefix and an absent final code unit. Each trial starts a
 new scan after a completed short search. It measures the first progress frame
-and the cancellation notice against the existing budgets, then verifies
-the restored cursor and visible body, repeat of the short query at its next
-exact byte offset, and the unchanged source file.
+and the cancellation notice against the existing budgets. Shift+F7 retries
+the interrupted long query under the [H07-05 rule](../ux-deviations.md#h07-05).
+The same budgets apply to the retry. Both cancellations must restore the
+cursor and visible body. F7 and Enter then resubmit the completed short
+query from the beginning. Its first hit is 02h and its next hit is 0Ah.
+The source file must remain unchanged.
 
 The [retained macOS ARM64 run](native-repetitive-search-cancellation.json)
 passed both tiers on APFS. The largest observed cancellation time was 55 ms
 across the twelve trials. Every trial preserved the visible body and cursor,
 found the next expected offset on repeat, and left the source unchanged.
+This historical run predates H07-05. Its `repeated_hit_after_cancel`
+belongs to the earlier behavior. Current runs record separate retry
+latencies and `repeated_hit_after_resubmit`.
+
+On December 21, 2026 the revised repetitive fixture ran against the
+[optimized ARM64 editor](https://github.com/stokaro/hiewbie/commit/bf1ad60dfe35712dccd51c4e3adc13ad85f5cdc0)
+on macOS. Three trials per pattern and size exercised twelve initial
+scans and twelve retries. The table gives the slowest cancellation in
+each group. All twelve resubmissions found 02h and then 0Ah. The file
+identity, timestamp and contents stayed unchanged.
+
+| File size | Initial scan | Shift+F7 retry |
+| --- | --- | --- |
+| 64 MiB | 53.909 ms | 57.885 ms |
+| 512 MiB | 56.868 ms | 54.054 ms |
 
 The separate copy and move cases review a 16 MiB range crossing 4 GiB, exercise
 Undo and Redo, verify the untouched source before F9, save, reopen, compare every

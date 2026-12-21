@@ -1688,23 +1688,30 @@ Alt+F8 also opens the table chooser in Hex and Decode. In a view, the
 selection is shared with Text. F8 in Hex and Decode continues to open executable
 headers. The Hex character column applies XLT display mappings per byte.
 Utf-8 keeps one cell per byte. A complete scalar occupies its first cell when
-it fits, and continuation or malformed bytes appear as dots. A scalar that
-needs more than one cell or cannot display on its own appears as `?`.
+it fits, even if its continuation bytes fall on the next row. Continuation
+or malformed bytes appear as dots. A scalar that needs more than one cell
+or cannot display on its own appears as `?`.
 Unicode OEM groups little-endian words at the selected alignment. Like HIEW,
 Hex shows a final unpaired `46` as `0046`. The two leading zeros are display
 padding. They do not select a byte or change the file length. The character
 column keeps the incomplete-word marker `?`. The remaining digits retain
-their physical-byte targets, including in edit mode.
+their physical-byte targets, including in edit mode. At the first byte
+of `41 00`, F3 places the caret on the `4` in `0041`. Typing `5` shows
+`0051`. Typing `2` shows `0052` and places the caret on the first zero,
+the next byte's high nibble. F9 saves `52 00`. Esc instead restores
+`41 00`. At an unpaired `46`, typing `5A` and saving replaces only `46`.
 At a requested unaligned offset outside a complete word, Hex can still show
 the raw byte. Decode keeps its decoded instructions and offsets.
-See the recorded differences in [caret position](ux-deviations.md#h25-01)
-and [Utf-8 glyphs](ux-deviations.md#h25-02).
+See the approved differences in [caret position](ux-deviations.md#h25-01),
+[incomplete words](ux-deviations.md#h25-03) and
+[Utf-8 glyphs](ux-deviations.md#h25-02).
 
 Alt+F8 during Hex or Decode editing lists As Is and installed XLT tables.
-Selecting a table keeps the active edit and the pending digit. Esc closes the
-chooser without applying its draft. Hex character entry applies the selected
-XLT input map to one byte. Choosing a table itself writes no bytes, and F9
-saves accepted edits through the ordinary transaction. The
+Enter applies the output map immediately and keeps the active edit and
+pending digit. Esc closes the chooser without applying its draft. After
+Tab, Hex character entry uses the confirmed input map for each new byte.
+Earlier edits keep their bytes. F9 saves the transaction. Esc in the
+editor discards it and keeps the confirmed display table. The
 [edit chooser observation](ux-deviations.md#h03-01) covers Enter in Hex.
 
 The Unicode OEM profile interprets the source as UTF-16LE and converts each
@@ -1866,6 +1873,9 @@ case map. Enter from Hex compares the bytes directly. The XLT prompt leaves
 F3 blank. Switching fields keeps
 the raw pattern, including when multiple bytes display as the same glyph.
 The retained search keeps its encoding, case comparison, and alignment.
+Changing an XLT in Text keeps the selected byte and the case map used by
+Shift+F7. A new search uses the current table. See
+[H07-06](ux-deviations.md#h07-06) and [H07-07](ux-deviations.md#h07-07).
 After Ctrl+Home or Ctrl+End, a forward repeat of a Block search starts at
 the first byte of that block ([H07-03](ux-deviations.md#h07-03)).
 Query history records accepted matches and misses. A canceled or failed scan
@@ -2011,9 +2021,12 @@ a fresh F7 starts at the first visible row going forward and at the end
 of the file going backward. After a Text match, the title identifies the
 selected byte. Up, Down, Page Up and Page Down scroll from the first
 visible row and leave the repeat point intact.
-Canceling a running scan preserves the
-previous completed query and resume point. Searches stop at the boundary
-without wrapping.
+Esc during a running byte or masked search stops the scan without accepting
+a hit or adding a history entry. After dismissing the notice, Shift+F7
+retries that same query in its original direction and area from its
+original start. F7 still prefills the last completed query. Canceling an
+instruction scan keeps the earlier repeat request. Searches stop at the
+boundary without wrapping. See [H07-05](ux-deviations.md#h07-05).
 
 After a backward hit, F7, F2, Esc in either editor makes the next repeat
 go forward ([FK-42](ux-deviations.md#fk-42)). F4 switches between File
@@ -2049,8 +2062,11 @@ a file resets it.
 F4 switches between the file and a completed block. A match must fit entirely
 inside the selected range. In the browser, Marked block only also applies to
 Instructions. Enter exact Hex bytes to choose an alternate encoding there.
-Repeat uses the range captured at confirmation even
-if the visible mark later changes. The engine allows up to 4,096 pattern bytes.
+Clearing the mark keeps the saved range for repeat. Finish a different
+mark to restart a Block repeat inside the new bounds, from the beginning
+for forward search and the end for backward search. File repeat ignores
+the new mark. See [H07-04](ux-deviations.md#h07-04).
+The engine allows up to 4,096 pattern bytes.
 A literal step reads at most 64 KiB, plus at most one byte for UTF-16 case
 comparison across a read boundary. Its prefix matcher is linear in the input
 length. Masked matching uses a table of at most 128 KiB and at most 512 bytes of
