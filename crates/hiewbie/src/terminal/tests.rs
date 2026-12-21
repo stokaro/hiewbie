@@ -8060,6 +8060,98 @@ fn text_goto_centers_the_requested_row_and_switches_modes_at_the_viewport_origin
 }
 
 #[test]
+fn decode_up_scrolls_over_the_top_row_without_losing_instruction_boundaries() {
+    let source = [0x83, 0xc0, 0x01].repeat(600);
+    for (width, height, origin) in [(80, 25, 0x6c6), (100, 35, 0x6a8), (120, 30, 0x6b7)] {
+        let mut app = ui(&source);
+        app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        screen(&mut app, width, height);
+        control(&mut app, KeyCode::End);
+        let mut frame = screen(&mut app, width, height);
+        assert_eq!(app.top, origin);
+        assert_eq!(app.editor.cursor().get(), 0x707);
+        for _ in 0..height - 4 {
+            key(&mut app, KeyCode::Up);
+            frame = screen(&mut app, width, height);
+        }
+        assert_eq!(app.editor.cursor().get(), origin);
+        for step in 1..=8 {
+            let previous = frame;
+            key(&mut app, KeyCode::Up);
+            frame = screen(&mut app, width, height);
+            let top = origin - 3 * step;
+            assert_eq!(app.top, top);
+            assert_eq!(app.editor.cursor().get(), top);
+            assert!(
+                frame
+                    .lines()
+                    .nth(1)
+                    .unwrap()
+                    .contains(&format!("{top:08X}: 83C001"))
+            );
+            // Exclude the scrollbar from the instruction comparison.
+            for (old, new) in previous
+                .lines()
+                .skip(1)
+                .zip(frame.lines().skip(2))
+                .take(usize::from(height - 3))
+            {
+                assert_eq!(
+                    old.chars().skip(1).collect::<String>(),
+                    new.chars().skip(1).collect::<String>()
+                );
+            }
+        }
+        key(&mut app, KeyCode::Down);
+        screen(&mut app, width, height);
+        assert_eq!(app.editor.cursor().get(), origin - 21);
+        assert_eq!(app.top, origin - 24);
+        assert_eq!(bytes(&mut app), source);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn decode_up_keeps_the_pe64_row_addresses_after_ctrl_end() {
+    // A nonrepeating boundary before the zero tail fixes its alignment.
+    let mut image = pe_fixture();
+    image[0x190..0x194].copy_from_slice(&0x200_u32.to_le_bytes());
+    image[0x200..0x3a4].fill(0xc3);
+    let mut app = ui(&image);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    screen(&mut app, 120, 30);
+    control(&mut app, KeyCode::End);
+    screen(&mut app, 120, 30);
+    assert_eq!(app.top, 0x3ca);
+    for _ in 0..26 {
+        key(&mut app, KeyCode::Up);
+        screen(&mut app, 120, 30);
+    }
+    assert_eq!(app.editor.cursor().get(), 0x3ca);
+    for top in (0x3a4u16..0x3ca)
+        .step_by(2)
+        .rev()
+        .chain([0x3a3, 0x3a2])
+        .map(u64::from)
+    {
+        let old = app.top;
+        key(&mut app, KeyCode::Up);
+        let frame = screen(&mut app, 120, 30);
+        assert_eq!(app.top, top);
+        assert_eq!(app.editor.cursor().get(), top);
+        for (row, offset) in frame.lines().skip(1).zip([top, old]) {
+            assert!(
+                row.contains(&format!(".00000001`{:08X}:", 0x4000_0e00 + offset)),
+                "{row}"
+            );
+        }
+    }
+    assert_eq!(bytes(&mut app), image);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
 fn decode_end_places_the_exact_byte_in_the_last_page() {
     use crate::startup::{FileStartup, InitialPosition};
 

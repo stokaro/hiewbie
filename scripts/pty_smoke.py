@@ -1911,6 +1911,29 @@ def decode_eof_context(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(source, mtime_ns=mtime)
 
+    source = bytes.fromhex("83 C0 01") * 600
+    path.write_bytes(source)
+    mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Decode Up at the top row",
+                    editor_options=("--mode", "code", "--arch", "x86-16", "--raw")) as session:
+        session.send(b"\x1b[1;5F", "Reach the last byte")
+        session.wait_until(lambda rows, _: "000006C6:" in rows[1], "wrong last Decode page")
+        session.send(UP * 21, "Reach the first visible instruction")
+        session.wait_until(lambda rows, _: "000006C6" in rows[0], "Up did not reach the top")
+        for top in (0x6C3, 0x6C0, 0x6BD):
+            session.send(UP, "Reveal one preceding instruction")
+            session.wait_until(
+                lambda rows, _, top=top: (
+                    f"{top:08X}" in rows[0]
+                    and all(f"{top + 3 * i:08X}: 83C001" in row
+                            for i, row in enumerate(rows[1:-1]))
+                ),
+                f"Decode Up lost instruction alignment at {top:X}h",
+            )
+        session.send(ESC, "Exit Decode", expect_exit=True)
+        session.finish()
+        session.expect_file(source, mtime_ns=mtime)
+
 
 def decode_x86(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()

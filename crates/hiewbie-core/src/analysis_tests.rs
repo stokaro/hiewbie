@@ -1355,6 +1355,186 @@ fn unavailable_machine_and_malformed_headers_keep_raw_editing_available() {
 }
 
 #[test]
+fn decode_up_reconstructs_the_row_before_the_top_of_the_viewport() {
+    // At 120x30, HIEW reaches 6D1h over this run of two-byte rows.
+    // In a 23-row body its bounded forward decode starts on the other phase.
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        for (height, top, expected, second) in [
+            (28, 0x6d1, 0x6cf, 0x6d1),
+            (23, 0x6dc, 0x6db, 0x6dd),
+            (33, 0x6c8, 0x6c7, 0x6c9),
+        ] {
+            let source = [0xcd, 0x21].repeat(900);
+            let mut editor = raw(source.clone(), mode).with_hiew_x86_decode();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let start = FileOffset::new(top);
+            editor.dispatch(Command::Goto(start)).unwrap();
+            editor.code_viewport(start, height).unwrap();
+            editor.dispatch(Command::MoveCode(-1)).unwrap();
+            assert_eq!(editor.cursor().get(), expected, "{mode:?} at {height} rows");
+            let rows = editor.code_viewport(editor.cursor(), height).unwrap();
+            assert_eq!(rows[1].offset.get(), second);
+            assert!(!editor.is_editing());
+            assert!(!editor.document().is_dirty());
+            let mut unchanged = vec![0; source.len()];
+            editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut unchanged)
+                .unwrap();
+            assert_eq!(unchanged, source);
+        }
+    }
+}
+
+#[test]
+fn decode_up_retains_grouped_padding_and_clamps_at_the_first_instruction() {
+    for pad in [0x90, 0xcc] {
+        let mut editor = raw(vec![pad; 1800], DecodeMode::X86_32).with_hiew_x86_decode();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x5bd)))
+            .unwrap();
+        for expected in [0x5ae, 0x59f, 0x590] {
+            editor.code_viewport(editor.cursor(), 23).unwrap();
+            editor.dispatch(Command::MoveCode(-1)).unwrap();
+            assert_eq!(editor.cursor().get(), expected);
+        }
+    }
+    let mut editor = raw(vec![0xb8, 1, 0, 0, 0, 0xc3], DecodeMode::X86_16).with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(5))).unwrap();
+    for expected in [3, 0, 0] {
+        editor.code_viewport(editor.cursor(), 23).unwrap();
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), expected);
+    }
+}
+
+#[test]
+fn decode_up_reads_one_bounded_lookbehind_across_row_batches() {
+    #[derive(Debug, Default)]
+    struct CountingSource {
+        reads: Vec<(u64, usize)>,
+        failed: std::cell::Cell<bool>,
+    }
+    impl ByteSource for CountingSource {
+        fn len(&self) -> u64 {
+            u64::MAX
+        }
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+            if self.failed.get() {
+                return Err(std::io::Error::other("source changed"));
+            }
+            self.reads.push((offset.get(), out.len()));
+            // Single-byte PUSH except for INT 55h at offsets 64 and 65.
+            out.fill(0x55);
+            if offset.get() <= 64
+                && let Some(byte) = out.get_mut((64 - offset.get()) as usize)
+            {
+                *byte = 0xcd;
+            }
+            Ok(out.len())
+        }
+    }
+
+    let document = Document::new(CountingSource::default());
+    let mut editor = Editor::new(document, true).with_hiew_x86_decode();
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let top = 1u64 << 40;
+    editor
+        .dispatch(Command::Goto(FileOffset::new(top)))
+        .unwrap();
+    for height in [28, MAX_CODE_ROWS] {
+        let start = editor.cursor();
+        editor.code_viewport(start, height).unwrap();
+        let before = editor.document().source().reads.len();
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), start.get() - 1);
+        let reads = &editor.document().source().reads[before..];
+        let span = height * 15;
+        assert!(
+            reads.len() <= 15,
+            "Up on {height} rows made {} source reads",
+            reads.len()
+        );
+        assert_eq!(reads[0], (start.get() - span as u64, span));
+        // Only the last 14 starts can need bytes past the old top.
+        assert!(
+            reads[1..]
+                .iter()
+                .all(|&(at, len)| at + 15 > start.get() && len <= 15)
+        );
+    }
+
+    // A failed read must keep the actual byte, even inside the first row.
+    let start = FileOffset::new(64);
+    let inside = FileOffset::new(65);
+    editor.dispatch(Command::Goto(inside)).unwrap();
+    let rows = editor.code_viewport(start, 28).unwrap();
+    assert_eq!(rows[0].instruction.length, 2);
+    editor.document().source().failed.set(true);
+    assert!(matches!(
+        editor.dispatch(Command::MoveCode(-1)),
+        Err(Error::Io(_))
+    ));
+    assert_eq!(editor.cursor(), inside);
+    assert!(!editor.document().is_dirty());
+    editor.document().source().failed.set(false);
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor().get(), 63);
+}
+
+#[test]
+fn decode_up_reads_pending_bytes_again_after_undo_and_redo() {
+    let source = [0xcd, 0x21].repeat(900);
+    let mut editor = raw(source.clone(), DecodeMode::X86_16).with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let top = FileOffset::new(0x6dc);
+    let first = FileOffset::new(top.get() - 23 * 15);
+    let step = |editor: &mut Editor<MemorySource>, expected, dirty| {
+        let generation = editor.document().generation();
+        editor.dispatch(Command::Goto(top)).unwrap();
+        editor.code_viewport(top, 23).unwrap();
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), expected);
+        assert_eq!(editor.document().generation(), generation);
+        assert_eq!(editor.document().is_dirty(), dirty);
+        assert_eq!(editor.document().source().as_slice(), source);
+    };
+    step(&mut editor, 0x6db, false);
+    // One-byte PUSH at the start of the walk changes the alignment.
+    editor.document_mut().overwrite(first, &[0x55]).unwrap();
+    step(&mut editor, 0x6da, true);
+    assert!(editor.document_mut().undo().unwrap());
+    step(&mut editor, 0x6db, false);
+    assert!(editor.document_mut().redo().unwrap());
+    step(&mut editor, 0x6da, true);
+}
+
+#[test]
+fn decode_up_prefers_the_observed_forward_step_on_ambiguous_bytes() {
+    let mut editor = raw([0xcd, 0x21].repeat(900), DecodeMode::X86_16).with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let start = FileOffset::new(0x6da);
+    editor.dispatch(Command::Goto(start)).unwrap();
+    editor.code_viewport(start, 23).unwrap();
+    editor.dispatch(Command::MoveCode(1)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x6dc);
+    editor.code_viewport(editor.cursor(), 23).unwrap();
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor(), start);
+
+    // Plain disassembly retains the byte fallback without a displayed row.
+    editor.code_rows(1).unwrap();
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x6d9);
+}
+
+#[test]
 fn instruction_walk_retraces_known_boundaries_and_has_a_bounded_fallback() {
     let mut editor = raw(vec![0xb8, 1, 0, 0, 0, 0x90, 0xc3], DecodeMode::X86_32);
     for (count, expected) in [(1, 5), (1, 6), (-1, 5), (-1, 0)] {
@@ -3710,6 +3890,17 @@ fn code_view_at_a_large_offset_only_reads_bounded_instruction_windows() {
     assert_eq!(rows[0].offset.get(), 1 << 40);
     assert_eq!(rows[19].instruction.address.get(), (1 << 40) + 19);
     assert!(editor.document().source().read_bytes <= 20 * 15);
+
+    let mut editor = editor.with_hiew_x86_decode();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    for height in [1, MAX_CODE_ROWS] {
+        let start = editor.cursor();
+        editor.code_viewport(start, height).unwrap();
+        let before = editor.document().source().read_bytes;
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor().get(), start.get() - 15);
+        assert!(editor.document().source().read_bytes - before <= height * 15);
+    }
 }
 
 #[test]

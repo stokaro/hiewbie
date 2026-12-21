@@ -3303,9 +3303,15 @@ reference hits. The configured
 branch key still follows a physical branch origin after an ordinary byte edit.
 Backspace uses the general history and cycles through current Decode references. Windows contain at most 256 rows.
 Code navigation and movement histories are bounded
-to 256 entries. Backward movement retraces known boundaries; without history it
-falls back to the preceding byte or ISA minimum alignment, which need not be a
-true instruction boundary. `/` explicitly resynchronizes at the current byte.
+to 256 entries. Up selects the preceding displayed row or retraces a
+known forward step. At the top of an x86 Decode view with no remembered
+step, it decodes forward from up to 15 bytes per visible row before the
+current row and takes the last earlier start. On ambiguous input, changing
+the window height can change the instruction boundaries, as in
+[HIEW 8.63](reference/hiew-8.63.md#scrolling-up-in-x86-decode).
+Without a displayed x86 window or a known step, movement falls back to
+one byte or the ISA's minimum alignment. Use `/` to resynchronize at the
+current byte.
 Targets that need an unknown segment selector, runtime register values, or a
 runtime loader binding remain unresolved.
 In Code edit mode, digits enter byte values, Backspace cancels a pending digit

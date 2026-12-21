@@ -8,7 +8,7 @@ use std::{
 use crate::address_map::{AddressMap, ContributedAddressSpace, MapChoice};
 use crate::analysis::{
     Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, PreparedAnalysis,
-    analysis_error,
+    RowEnd, analysis_error,
 };
 
 use crate::annotations::{
@@ -31,7 +31,9 @@ use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
     PeSymbolRows, StructureRef, VirtualAddress,
 };
-use crate::instructions::{AddressOperand, ArmRevision, CpuProfile, DecodeMode};
+use crate::instructions::{
+    AddressOperand, ArmRevision, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES,
+};
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
 use crate::references::{
@@ -2345,8 +2347,14 @@ impl<S: ByteSource> Editor<S> {
         if start >= end || end.get() > self.document.len() {
             return Err(Error::Block("Invalid disassembly export range"));
         }
-        self.analysis
-            .rows(&mut self.document, start, limit, false, true, Some(end))
+        self.analysis.rows(
+            &mut self.document,
+            start,
+            limit,
+            false,
+            true,
+            Some(RowEnd::at(end)),
+        )
     }
 
     /// Decode the displayed window, including compact x86 padding rows, and
@@ -2386,23 +2394,46 @@ impl<S: ByteSource> Editor<S> {
         if preceding == 0 {
             return Ok(Some(target));
         }
-        // Decoding up to one page of maximum-width rows gives the retained
-        // rows context even when the target is centered in compact padding.
+        // Decode from a full page of context even for a centered target.
         let lookbehind = (viewport_rows * mode.max_instruction_len()) as u64;
         if mode.is_x86() {
             let start = target.get().saturating_sub(lookbehind);
-            let (offsets, _) = self.rows_before(start, target, preceding)?;
+            let (offsets, _) = self.rows_before(start, RowEnd::at(target), preceding)?;
             return Ok(Some(offsets.front().copied().unwrap_or(target)));
         }
         // Whole words keep A32 rows on the target. A Thumb run that ends in
         // a 32-bit instruction holding the target leaves the target at the top.
         let start = target.get() - lookbehind.min(target.get()) / 4 * 4;
-        let (offsets, end) = self.rows_before(start, target, preceding)?;
+        let (offsets, end) = self.rows_before(start, RowEnd::at(target), preceding)?;
         Ok(Some(if end == target.get() {
             offsets.front().copied().unwrap_or(target)
         } else {
             target
         }))
+    }
+
+    // Only Up at the top of an x86 file view needs to repeat this walk
+    // on every keystroke. Centering and Ctrl+End keep instruction-sized reads.
+    fn previous_x86_row(
+        &mut self,
+        top: FileOffset,
+        viewport_rows: usize,
+    ) -> Result<FileOffset, Error> {
+        let lookbehind = (viewport_rows * MAX_INSTRUCTION_BYTES) as u64;
+        let start = top.get().saturating_sub(lookbehind);
+        // Share the logical bytes across batches for this command only.
+        let mut before = vec![0; (top.get() - start) as usize];
+        if !before.is_empty()
+            && self.document.read_at(FileOffset::new(start), &mut before)? != before.len()
+        {
+            before.clear();
+        }
+        let end = RowEnd {
+            offset: top,
+            before: &before,
+        };
+        let (offsets, _) = self.rows_before(start, end, 1)?;
+        Ok(offsets.front().copied().unwrap_or(top))
     }
 
     /// Return the last `count` row offsets decoded from `start` toward
@@ -2411,9 +2442,10 @@ impl<S: ByteSource> Editor<S> {
     fn rows_before(
         &mut self,
         mut start: u64,
-        target: FileOffset,
+        end: RowEnd<'_>,
         count: usize,
     ) -> Result<(VecDeque<FileOffset>, u64), Error> {
+        let target = end.offset;
         let mut offsets = VecDeque::with_capacity(count);
         while start < target.get() {
             let limit = ((target.get() - start) as usize).min(MAX_CODE_ROWS);
@@ -2423,7 +2455,7 @@ impl<S: ByteSource> Editor<S> {
                 limit,
                 true,
                 true,
-                Some(target),
+                Some(end),
             )?;
             let Some(last) = rows.last() else {
                 break;
@@ -5468,22 +5500,29 @@ impl<S: ByteSource> Editor<S> {
         let window = self.analysis.numbered_window.filter(|window| {
             window.generation == self.document.generation() && window.group_padding
         });
+        let mut scroll = None;
         if count != 0
-            && let Some((start, end)) = window.and_then(|value| value.selected_row)
+            && let Some(viewport) = window
+            && let Some((start, end)) = viewport.selected_row
             && start <= self.cursor
             && self.cursor.get() < end
         {
-            if count == -1
-                && let Some(previous) = window.and_then(|value| value.previous_row)
-            {
-                self.analysis.walk.clear();
-                self.cursor = previous;
-                return Ok(());
+            if count == -1 {
+                if let Some(previous) = viewport.previous_row {
+                    self.analysis.walk.clear();
+                    self.cursor = previous;
+                    return Ok(());
+                }
+                // The selected byte may be inside the row. Commit the new
+                // position only after the preceding row was read successfully.
+                scroll = Some((start, viewport.limit));
+            } else {
+                self.cursor = start;
             }
-            self.cursor = start;
         }
         let file_view = !self.is_editing();
         for _ in 0..count.unsigned_abs() {
+            let origin = scroll.map_or(self.cursor, |(start, _)| start);
             if count > 0 {
                 let rows = self.analysis.rows(
                     &mut self.document,
@@ -5535,22 +5574,28 @@ impl<S: ByteSource> Editor<S> {
                 .analysis
                 .walk
                 .back()
-                .is_some_and(|(_, to)| *to == self.cursor)
+                .is_some_and(|(_, to)| *to == origin)
             {
                 if let Some((previous, _)) = self.analysis.walk.pop_back() {
                     self.cursor = previous;
                 }
+            } else if let Some((top, height)) = scroll
+                && file_view
+                && self.analysis.hiew_x86
+                && self.decode_context().mode.is_some_and(DecodeMode::is_x86)
+            {
+                self.cursor = self.previous_x86_row(top, height)?;
+                self.analysis.walk.clear();
             } else {
-                // Reverse x86 decoding is ambiguous without an observed boundary.
-                // Preserve explicit byte/alignment movement instead of inventing
-                // an instruction start; forward traversal records exact starts.
+                // Without a rendered HIEW x86 row or a known step, retain
+                // explicit byte/alignment movement.
                 self.analysis.walk.clear();
                 let step = self
                     .decode_context()
                     .mode
                     .map_or(1, |mode| self.analysis.step_alignment(mode))
                     as u64;
-                self.cursor = FileOffset::new(self.cursor.get().saturating_sub(step));
+                self.cursor = FileOffset::new(origin.get().saturating_sub(step));
             }
         }
         Ok(())
