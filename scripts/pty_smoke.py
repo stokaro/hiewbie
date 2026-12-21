@@ -6525,11 +6525,28 @@ def xor_edit_patterns(binary: Path, directory: Path) -> None:
 def hex_translation_tables(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
-    def expect_glyphs(session: PtySession, glyphs: str) -> None:
+    def view(session: PtySession) -> TerminalScreen:
         screen = TerminalScreen(WIDTH, HEIGHT)
         screen.feed(session.output)
-        if not screen.lines()[1][62:].startswith(glyphs):
+        return screen
+
+    def expect_glyphs(session: PtySession, glyphs: str) -> None:
+        if not view(session).lines()[1][62:].startswith(glyphs):
             session.fail(f"expected Hex glyphs {glyphs!r} in the character column")
+
+    def expect_word(session: PtySession, row: int, column: int, word: str, digit: int) -> None:
+        frame = view(session)
+        if frame.lines()[row][column:column + 4] != word or frame.cursor() != (row, column + digit):
+            session.fail(f"expected {word} with the caret on digit {digit} at {row},{column}")
+
+    def reopen(path: Path, expected: bytes, digits: str) -> None:
+        stamp = path.stat().st_mtime_ns
+        with PtySession(binary, path, "Reopen translated save as raw bytes",
+                        editor_options=("--mode", "hex", "--offset", "0")) as session:
+            session.wait_for_screen(digits, "wrong bytes after reopening the saved file")
+            session.send(F10, "Exit the reopened file", expect_exit=True)
+            session.finish()
+            session.expect_file(expected, mtime_ns=stamp)
 
     directory.mkdir()
     path = directory / "table.bin"
@@ -6569,7 +6586,49 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(expected)
 
-    # H25. The two leading zeros in the last word have no backing byte.
+    # H03-01. Change the mapping inside a transaction. Canceling the edit
+    # restores its bytes, while the confirmed display table stays active.
+    path = directory / "xlt-edit.bin"
+    original = b"ABCD"
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex XLT inside EDITMODE",
+                    editor_options=("--mode", "hex", "--ini", ini.name)) as session:
+        session.send(F3 + ALT_F8 + HOME + DOWN + b"\r", "Confirm XLT during the edit")
+        expect_glyphs(session, "xyCD")
+        session.send(b"\tq", "Encode the new character with the selected input map")
+        expect_glyphs(session, "yyCD")
+        session.send(ESC, "Discard the mapped byte")
+        expect_glyphs(session, "xyCD")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F3 + ALT_F8 + HOME + b"\r", "Switch back to As Is in EDITMODE")
+        expect_glyphs(session, "ABCD")
+        session.send(ALT_F8 + DOWN + b"\r", "Apply the XLT again before saving")
+        session.send(b"\tq", "Overwrite only the first byte")
+        expect_glyphs(session, "yyCD")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F9, "Commit one translated byte", commit_path=path)
+        session.send(F10, "Exit the saved XLT edit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"BBCD")
+    reopen(path, b"BBCD", "42 42 43 44")
+
+    # H25-02. The C3 at the end of row one needs the A9 on row two.
+    path = directory / "utf8.bin"
+    original = bytes.fromhex("41 d096 42 c3a9 43 e282ac 44 f09f9982 c3 a9 45 ff 46 c2 47 80 48 c2")
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "UTF-8 across Hex rows",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(ALT_F8 + END + b"\r", "Select Utf-8 with a split sequence")
+        rows = [line[62:78].rstrip() for line in view(session).lines()[1:3]]
+        if rows != ["AЖ.Bé.C€..D?...é", ".E.F.G.H."]:
+            session.fail("the UTF-8 lead cell, fallback or continuation moved a byte")
+        session.send(F10, "Exit after viewing the original bytes", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=opening_mtime)
+
+    # H25-03. The two leading zeros in the last word have no backing byte.
     path = directory / "words.bin"
     original = bytes.fromhex("4100 e900 4200 3401 1004 00d8 ffff 4300 4400 4500 46")
     path.write_bytes(original)
@@ -6577,11 +6636,17 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "Hex Unicode OEM partial word",
                     editor_options=("--mode", "hex")) as session:
         session.send(ALT_F8 + END + UP + b"\r", "Select Unicode OEM/Even")
-        screen = TerminalScreen(WIDTH, HEIGHT)
-        screen.feed(session.output)
-        if screen.lines()[2][13:32] != "0044 0045 0046     ":
+        if view(session).lines()[2][13:32] != "0044 0045 0046     ":
             session.fail("the last word needs a zero high byte only in the digit column")
-        session.send(F5 + b"14\r" + F3 + b"5A", "Overwrite only the final byte")
+        session.send(F5 + b"14\r" + F3, "Edit the last physical byte")
+        expect_word(session, 2, 23, "0046", 2)
+        session.send(b"5", "Preview the high nibble of the existing byte")
+        expect_word(session, 2, 23, "0056", 3)
+        session.send(b"A" + ESC, "Cancel both digits of the last byte")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F3 + b"5A", "Overwrite only the final byte")
+        if view(session).lines()[2][23:27] != "005A":
+            session.fail("the last word gained an editable high byte")
         session.expect_file(original, mtime_ns=opening_mtime)
         session.send(F9, "Save the byte without its display padding", commit_path=path)
         expected = original[:-1] + b"\x5a"
@@ -6589,6 +6654,31 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         session.send(F10, "Exit after the save", expect_exit=True)
         session.finish()
         session.expect_file(expected)
+    reopen(path, expected, "44 00 45 00-5A")
+
+    # H25-01. Little-endian display order does not change write order.
+    path = directory / "selected.bin"
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Unicode OEM physical byte progression",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(ALT_F8 + END + UP + b"\r" + F3, "Start editing byte zero")
+        expect_word(session, 1, 13, "0041", 2)
+        session.send(b"5", "Preview the first digit of byte zero")
+        expect_word(session, 1, 13, "0051", 3)
+        session.send(b"2", "Complete 52 and advance to byte one")
+        expect_word(session, 1, 13, "0052", 0)
+        session.send(ESC, "Discard the replacement")
+        if view(session).lines()[1][13:17] != "0041":
+            session.fail("Esc did not restore the first word")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F3 + b"52", "Repeat the same replacement")
+        session.send(F9, "Save byte zero", commit_path=path)
+        expected = b"\x52" + original[1:]
+        session.send(F10, "Exit after the save", expect_exit=True)
+        session.finish()
+        session.expect_file(expected)
+    reopen(path, expected, "52 00 E9 00")
 
 
 def hex_eof_append_and_reedit(binary: Path, directory: Path) -> None:
