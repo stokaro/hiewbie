@@ -9,7 +9,7 @@ use hiewbie::file::{
     FileSource, Publication, PublicationPhase, SaveCommit, SaveError, SaveJob, SaveStart,
     UnverifiedMetadata,
 };
-use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, ViewMode};
+use hiewbie_core::{ByteSource, Command, Document, DocumentRevision, SpillReview, ViewMode};
 use ratatui::crossterm::event::{Event, KeyEventKind};
 
 use super::field::COMMAND_ARGUMENT_LIMIT;
@@ -19,28 +19,47 @@ use super::{
     FileAccess, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, is_control_char,
 };
 
+mod salvage;
+use salvage::DamageDialog;
+
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum SaveDestination {
     Original,
     Acknowledged(UnverifiedMetadata),
     Copy(PathBuf),
+    Reviewed(Box<(Self, SpillReview)>),
 }
 
 impl SaveDestination {
+    fn target(&self) -> (&Self, Option<&SpillReview>) {
+        match self {
+            Self::Reviewed(approved) => (&approved.0, Some(&approved.1)),
+            _ => (self, None),
+        }
+    }
+
+    fn is_copy(&self) -> bool {
+        matches!(self.target().0, Self::Copy(_))
+    }
+
     pub(super) fn prepare(
         &self,
         document: &Document<FileSource>,
         allow_dense: bool,
     ) -> Result<SaveStart, SaveError> {
-        match self {
-            Self::Original | Self::Acknowledged(_) => {
-                SaveJob::begin_with_metadata_check(document, allow_dense, |risk| {
-                    *self == Self::Acknowledged(risk)
-                })
-            }
+        let (target, review) = self.target();
+        match target {
+            Self::Original | Self::Acknowledged(_) => SaveJob::begin_reviewed(
+                document,
+                allow_dense,
+                |risk| *target == Self::Acknowledged(risk),
+                review.cloned(),
+            ),
             Self::Copy(path) => {
-                SaveJob::begin_copy(document, path, allow_dense).map(SaveStart::Staging)
+                SaveJob::begin_reviewed_copy(document, path, allow_dense, review.cloned())
+                    .map(SaveStart::Staging)
             }
+            Self::Reviewed(_) => Err(SaveError::Unsupported("Review the pending edits again.")),
         }
     }
 }
@@ -88,6 +107,7 @@ impl CopyPrompt {
 
 pub(super) enum SaveDisplay {
     CopyPath(Box<CopyPrompt>),
+    Damage(Box<DamageDialog>),
     DeviceChoice {
         target: String,
         revision: DocumentRevision,
@@ -128,6 +148,10 @@ pub(super) fn confirms_with_y(key: KeyEvent) -> bool {
 const DEVICE_RECOVERY_KEYS: &[Binding<()>] = &[Binding::new(9, "Retry", ())];
 
 impl SaveDisplay {
+    pub(super) fn damage(destination: SaveDestination, review: SpillReview) -> Self {
+        Self::Damage(Box::new(DamageDialog::new(destination, review)))
+    }
+
     pub(super) fn functions(&self) -> &'static [Binding<()>] {
         match self {
             Self::CopyPath(prompt) if prompt.has_caret() => HELP_KEYS,
@@ -140,6 +164,19 @@ impl SaveDisplay {
 impl<S: ByteSource> Ui<S> {
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
+        if let Some(SaveDisplay::Damage(prompt)) = self.save_display.as_mut() {
+            if cancel || matches!(key.code, KeyCode::Char('n' | 'N')) {
+                self.save_display = None;
+                self.pending_copy_prompt = None;
+                self.notice("Save canceled. Pending edits retained.");
+            } else if prompt.confirms(key) {
+                let Some(SaveDisplay::Damage(prompt)) = self.save_display.take() else {
+                    return UiAction::Continue;
+                };
+                return UiAction::SaveIntact(prompt.approved());
+            }
+            return UiAction::Continue;
+        }
         if let Some(SaveDisplay::CopyPath(prompt)) = self.save_display.as_mut() {
             let Some(key) = Help::route_key(&mut prompt.help, key) else {
                 return UiAction::Continue;
@@ -271,7 +308,7 @@ impl<S: ByteSource> Ui<S> {
                     self.report_copy_error("The document changed. Review the save again.");
                     return UiAction::Continue;
                 }
-                if !matches!(destination, SaveDestination::Copy(_)) {
+                if !destination.is_copy() {
                     match self.dispatch(hiewbie_core::Command::Save) {
                         UiAction::Save => UiAction::SaveDense(destination),
                         action => action,
@@ -307,6 +344,9 @@ impl Ui<FileSource> {
             Ok(SaveStart::Staging(job)) => {
                 self.show_save_progress(&job);
                 return Some(job);
+            }
+            Err(SaveError::SpillDamage(review)) => {
+                self.save_display = Some(SaveDisplay::damage(destination, review));
             }
             Err(SaveError::MetadataApprovalRequired(risk)) => {
                 match self.editor.document().revision() {

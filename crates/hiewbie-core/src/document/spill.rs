@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use crate::{Error, MAX_EDIT_BYTES, MAX_PENDING_BYTES};
 
 mod mapping;
+mod salvage;
 pub(super) use mapping::Mapping;
 
 /// Default bound on the bytes one document writes to its store, including
@@ -222,6 +223,17 @@ impl Spill {
         &self,
         segments: &[Segment],
         range: Range<u64>,
+        f: impl FnMut(u64, u8),
+    ) -> Result<(), Error> {
+        self.visit_visible(segments, range, &[], |_| false, f)
+    }
+
+    pub(super) fn visit_visible(
+        &self,
+        segments: &[Segment],
+        range: Range<u64>,
+        omitted: &[u64],
+        hidden: impl Fn(Range<u64>) -> bool,
         mut f: impl FnMut(u64, u8),
     ) -> Result<(), Error> {
         let first = segments.partition_point(|segment| segment.end <= range.start);
@@ -229,7 +241,14 @@ impl Spill {
             if segment.first >= range.end {
                 break;
             }
-            segment.visit(self.decode(segment)?.as_ref(), range.clone(), &mut f);
+            if omitted.binary_search(&segment.first).is_ok() {
+                continue;
+            }
+            match self.decode(segment) {
+                Ok(decoded) => segment.visit(&decoded, range.clone(), &mut f),
+                Err(_) if hidden(segment.first.max(range.start)..segment.end.min(range.end)) => {}
+                Err(error) => return Err(error),
+            }
         }
         Ok(())
     }
@@ -271,10 +290,14 @@ impl Spill {
         let mut encoded = vec![0; segment.len as usize];
         let mut failure = None;
         // The first copy that reads, matches its digest and parses wins. When
-        // neither does, the first copy's failure is reported.
+        // neither does, a transient read failure takes precedence over
+        // damage. A retry may recover that copy without dropping any bytes.
         for copy in [segment.at, segment.at + u64::from(segment.len)] {
             if let Err(error) = self.store.read_exact_at(copy, &mut encoded) {
-                failure.get_or_insert(Error::from(error));
+                let error = Error::from(error);
+                if failure.is_none() || !salvage::is_damage(&error) {
+                    failure = Some(error);
+                }
                 continue;
             }
             let decoded = (<[u8; 32]>::from(Sha256::digest(&encoded)) == segment.digest)

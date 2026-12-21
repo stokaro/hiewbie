@@ -284,12 +284,11 @@ fixed. [Undo and Redo across moves](../adr/0017-pending-edit-spill.md#undo-and-r
 and [per-document limits](../settings.md#pending-edits-on-disk) came later
 in [#1075](https://github.com/stokaro/hiewbie/issues/1075) and
 [#1077](https://github.com/stokaro/hiewbie/issues/1077).
-The [remaining restrictions](../adr/0017-pending-edit-spill.md#current-limitations)
-include structural edits while data is on disk. A crash before save
-loses pending edits. If both copies of a segment are damaged, the
-editor cannot save the intact segments separately.
-The ADR links each limitation to its follow-up. This report gives those
-follow-ups no implementation credit.
+That revision also restricted structural edits while data was on disk,
+lost pending edits in a crash before saving and had no way to save the
+intact segments after both copies of one failed. [ADR 0017](../adr/0017-pending-edit-spill.md)
+tracks the follow-ups separately. This report gives those later changes
+no implementation credit.
 
 ## Original stories and their two added children
 

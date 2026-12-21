@@ -85,6 +85,12 @@ Help rows. Before those separate routes were connected, the observer reached
 259 rows. The [test procedure](../development-workflow.md#native-dialog-resize)
 lists the size transitions, restoration checks and document assertions.
 
+The later [damaged-edit review](../ux-deviations.md#spill-01) adds three
+contexts for the range list and both destinations. On macOS ARM64 the
+same resize and palette walk passed all 275 contexts. The [save replay](../../crates/hiewbie/src/terminal/salvage_tests.rs)
+also verifies that the final page fits at 54×13 and that a smaller
+window cannot authorize a partial write.
+
 The comparison uses actual Ratatui cells after each resize. It includes
 styles, spaces and visible caret coordinates. Every Classic cell goes
 through both accessible palettes to check glyphs and visibility. The

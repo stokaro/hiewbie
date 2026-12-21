@@ -1295,6 +1295,21 @@ uses the original Help file and checks the pending digit after both
 choices. The [Windows replay](../scripts/windows_wide_layout_replay.ps1)
 and [Unix PTY replay](../scripts/pty_smoke.py) check the edited file.
 
+## SPILL-01
+
+**Pending.** [#1079](https://github.com/stokaro/hiewbie/issues/1079).
+H05 records F9 saving the edited byte and returning to view in HIEW 8.63.
+That observation covers an ordinary save. Hiewbie's two-copy store is an
+implementation detail and the fault injection has no measured HIEW equivalent.
+An ordinary save in hiewbie still follows the observed path.
+
+When both copies fail, F9 or Save Copy As instead opens
+`Damaged pending edits`. The [range review](adr/0017-pending-edit-spill.md#saving-the-intact-edits)
+lists the bytes that keep their baseline values. Right advances through
+the pages. Esc cancels and preserves the pending transaction. Y on the
+last page writes the intact edits to the chosen destination. This decision
+covers only the additional review after a failed integrity check.
+
 ## CRY-01
 
 **Approved by the owner on 2026-12-19** in

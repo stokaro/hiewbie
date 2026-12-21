@@ -751,9 +751,14 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));
-        if let Some(save) = &self.save_display {
+        if let Some(save) = &mut self.save_display {
             use super::SaveDisplay;
             let lines = match save {
+                SaveDisplay::Damage(prompt) => {
+                    let lines = prompt.lines(area);
+                    render_write_notice(frame, area, " Damaged pending edits ", lines);
+                    return;
+                }
                 SaveDisplay::CopyPath(prompt) => {
                     let body = dialog_surface(frame, area, 64, 7, " Save Copy As ", PANEL);
                     if body.height > 0 && body.width > 6 {
@@ -857,7 +862,7 @@ impl<S: ByteSource> Ui<S> {
                     {
                         lines.push(Line::raw(format!(
                             "{label} {}/{}: {:#X}..{:#X}",
-                            range + 1,
+                            *range + 1,
                             total,
                             span.start,
                             span.end,

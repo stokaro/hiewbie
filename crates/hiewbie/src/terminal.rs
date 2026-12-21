@@ -963,6 +963,7 @@ fn run_session(
                 continue 'draw;
             }
         }
+        let allow_dense = matches!(action, UiAction::SaveDense(_));
         match action {
             UiAction::Exit => {
                 if !settings.profile.restore_mtime || ui.reopen_required || ui.editor.is_read_only()
@@ -1158,14 +1159,14 @@ fn run_session(
                     None,
                 )?;
             }
-            UiAction::SaveDense(destination) => {
+            UiAction::SaveDense(destination) | UiAction::SaveIntact(destination) => {
                 ui.clear_held_modifiers();
                 save = prepare_save(
                     &mut ui,
                     &mut terminal,
                     &mut guard,
                     destination,
-                    true,
+                    allow_dense,
                     save_feedback.as_ref(),
                 )?;
             }
@@ -1938,6 +1939,7 @@ enum UiAction {
     SaveCopy(std::path::PathBuf),
     ApproveMetadata(hiewbie::file::UnverifiedMetadata),
     SaveDense(SaveDestination),
+    SaveIntact(SaveDestination),
     CancelSave,
     BrowseBlockOutput,
     BrowseStateFile,

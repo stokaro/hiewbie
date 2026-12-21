@@ -447,6 +447,14 @@ check reviewed HEM writes over 1 MiB, failed saves and exact bytes on reopen.
 The [interruption test](../crates/hiewbie/src/file/recovery/tests.rs) kills
 a process during save and checks the recovered copy and untouched original.
 
+For [#1079](https://github.com/stokaro/hiewbie/issues/1079), EDIT-009 and
+EDIT-017 retain a failed transaction when both copies of a pending record
+are damaged. [Core tests](../crates/hiewbie-core/src/document/spill_tests/salvage.rs)
+verify which logical windows need baseline bytes. [Terminal tests](../crates/hiewbie/src/terminal/salvage_tests.rs)
+check the reviewed output, cancellation, a changed revision and the full
+contents of a separate copy. [SPILL-01](ux-deviations.md#spill-01) tracks
+the additional confirmation separately from H05's ordinary F9 path.
+
 #### F12 Names
 
 F12 Names follows the [measured HIEW list](reference/hiew-8.63.md#h22-names-list) at

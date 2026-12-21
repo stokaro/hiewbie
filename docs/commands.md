@@ -2010,7 +2010,15 @@ Crypt and reviewed HEM writes can cross the memory bound. Each keeps its
 own command limits and confirmation rules. Undo and Redo restore the logical
 offsets as well as the bytes. The [private file limit](settings.md#pending-edits-on-disk)
 defaults to 1 GiB. If both copies of a required segment are damaged,
-Undo, Redo or save reports the error and keeps the edits pending. Esc
+Undo, Redo or save reports the error and keeps the edits pending.
+
+F9 or Save Copy As then shows [Damaged pending edits](ux-deviations.md#spill-01).
+The ranges use inclusive Hex offsets in the current layout. These bytes
+keep their original values, including any gaps in a sparse segment.
+Insertions, moves and all intact edits stay in place. Left and Right
+page through the ranges. Resize to at least 54×13 to see a full page.
+Only Y on the last page confirms the indicated replacement or copy.
+Esc or N cancels the save and keeps the edits. Esc back in edit mode
 discards them. Stopping hiewbie before the write loses the pending run.
 
 The next Ctrl+F3 shows the replacement of the last run, in the ASCII or Hex

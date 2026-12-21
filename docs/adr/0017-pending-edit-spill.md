@@ -225,11 +225,38 @@ When the first copy fails, the read uses the second one, so damage to one
 copy loses nothing. Data that this document did not write cannot match an
 index entry.
 
-When both copies of a segment fail, every read of its range fails with
-`spilled pending edits failed their integrity check`. The other segments and
-the memory tier stay readable and pending. The save stops before it publishes
-anything, so the original file is not changed, but the pending edits can only
-be discarded (see [Current limitations](#current-limitations)).
+When both copies fail, a read that needs the lost record fails. A newer
+pending byte or a byte explicitly restored to its baseline still reads
+correctly. Before saving, the native editor checks each distinct active
+record without trusting the display cache. A temporary I/O error stops the
+save for a retry, even if the other copy fails its integrity check.
+
+### Saving the intact edits
+
+For [#1079](https://github.com/stokaro/hiewbie/issues/1079), an integrity
+failure or short read on both copies refuses the ordinary save. A
+[review](../../crates/hiewbie-core/src/document/salvage.rs) lists the
+affected logical windows after copies, moves and clipping. Each range
+keeps its underlying piece bytes. A damaged sparse window can contain
+unchanged gaps. Newer values and explicit restores split the ranges so
+no byte from memory is reported as lost. No damaged payload determines
+a range. The index supplies the endpoints. There are at most as many
+ranges as live windows plus memory entries.
+
+The [confirmation](../ux-deviations.md#spill-01) shows four inclusive
+Hex ranges per page. Only the last page accepts a fresh Y press and only
+after a full draw. Replacement and Save Copy As have distinct prompts.
+Approval belongs to that destination, revision and set of windows.
+Metadata and dense staging retain their independent checks. The editor
+verifies the review again before staging and before publication. A repair,
+another fault or a new edit invalidates the earlier decision.
+
+Only the staged read omits the named records. For replacement, the
+checkpoint streams the same complete reviewed image as the stage. It
+does not use a patch plan requiring the missing values. Cancellation or
+failure retains the pending bytes and history. Saving a copy preserves
+the original transaction. Only successful replacement adopts the new
+baseline. The browser and device paths have no spill store.
 
 ### The original file
 
@@ -255,8 +282,8 @@ follows; the tests are named under [Verification](#verification).
   dies during the save leaves the original or the complete new file and a
   recovery record with the exact bytes, as in ADR 0001. A process that dies
   before the save loses the pending edits (see below).
-- Corruption: one damaged copy of a segment loses nothing. Damage to both
-  copies keeps the original file safe but leaves only discard.
+- Corruption of one copy loses nothing. When both fail, the normal save
+  refuses publication. The user can retry or explicitly save intact edits.
 
 ## Current limitations
 
@@ -264,9 +291,6 @@ The owner treats these as temporary. Each has its own issue.
 
 - Pending edits are lost on a crash or kill before the save, in memory and on
   disk alike ([#1080](https://github.com/stokaro/hiewbie/issues/1080)).
-- When both copies of a segment are damaged, the intact segments cannot be
-  saved on their own; the pending edits can only be discarded
-  ([#1079](https://github.com/stokaro/hiewbie/issues/1079)).
 
 ## Consequences
 
@@ -294,6 +318,12 @@ The owner treats these as temporary. Each has its own issue.
   every layer, and the number of layers grows with every move.
 
 ## Verification
+
+- The [core recovery tests](../../crates/hiewbie-core/src/document/spill_tests/salvage.rs)
+  cover clipped and shifted windows, newer bytes, truncation, transient
+  errors, cache invalidation and stale approvals. The [terminal tests](../../crates/hiewbie/src/terminal/salvage_tests.rs)
+  check all six ranges across two pages, resize, cancellation, exact
+  replacement and copy bytes, file sizes and changes during staging.
 
 - [Settings tests](../../crates/hiewbie/src/settings/tests.rs) check both
   defaults, each range, invalid types, diagnostics and a round trip through

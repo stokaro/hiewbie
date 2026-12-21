@@ -3,6 +3,8 @@ use std::{io, mem::size_of, sync::Arc};
 mod layout;
 mod mapping;
 mod overlay;
+mod salvage;
+pub use salvage::SpillReview;
 #[path = "patch.rs"]
 pub mod patch;
 mod spill;

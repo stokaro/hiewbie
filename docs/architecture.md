@@ -205,6 +205,9 @@ uses the recorded byte payload.
   views change together on insert, delete, copy, move, fill or import.
   Undo and Redo check the referenced records before changing the transaction.
   A Ctrl+F3 run remains one command, as does each reviewed batch of writes.
+  If both copies fail, a [reviewed save](adr/0017-pending-edit-spill.md#saving-the-intact-edits)
+  keeps the underlying layout bytes only in the approved logical ranges.
+  The read-only review leaves the pending transaction available for retry.
   Only an explicit save can change the original file
   ([ADR 0017](adr/0017-pending-edit-spill.md)).
 - Define snapshots and generation IDs so background results cannot overwrite

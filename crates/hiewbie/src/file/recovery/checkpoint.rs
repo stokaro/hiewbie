@@ -97,6 +97,7 @@ impl Writer {
         document: &Document<FileSource>,
         stage: &tempfile::NamedTempFile,
         sparse: bool,
+        reviewed: bool,
     ) -> Result<Self, SaveError> {
         let journal = journal_path(document.source().path())?;
         let directory = journal
@@ -108,8 +109,15 @@ impl Writer {
                 .map(str::to_owned)
                 .ok_or_else(|| invalid("invalid generated recovery file name"))
         };
-        let ranges = PatchPlan::new(document).map_or_else(
-            |_| vec![[[0, document.source().len()], [0, document.len()]]],
+        // A reviewed partial output can differ from every ordinary document
+        // read. Use the complete reviewed image for crash recovery too.
+        let plan = if reviewed {
+            None
+        } else {
+            PatchPlan::new(document).ok()
+        };
+        let ranges = plan.map_or_else(
+            || vec![[[0, document.source().len()], [0, document.len()]]],
             |plan| {
                 plan.ranges()
                     .iter()
@@ -185,6 +193,7 @@ impl Writer {
     pub(in crate::file) fn step(
         &mut self,
         document: &mut Document<FileSource>,
+        review: Option<&hiewbie_core::SpillReview>,
         buffer: &mut [u8],
     ) -> Result<(), SaveError> {
         let header_count = (self.prefix.len() - self.prefix_written).min(buffer.len());
@@ -207,7 +216,13 @@ impl Writer {
             }
             let count = (len - self.within_range).min(budget as u64) as usize;
             let bytes = &mut buffer[..count];
-            if document.read_at(FileOffset::new(offset + self.within_range), bytes)? != count {
+            if save::read_output(
+                document,
+                review,
+                FileOffset::new(offset + self.within_range),
+                bytes,
+            )? != count
+            {
                 return Err(invalid("could not read the full pending edit range").into());
             }
             save::write_chunk(
