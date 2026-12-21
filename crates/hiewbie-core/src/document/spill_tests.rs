@@ -1,6 +1,9 @@
 //! Pending overwrites kept on disk past the memory bound (ADR 0017).
 
+mod commands;
 mod history;
+mod mapping;
+mod windows;
 
 use std::{
     io,
@@ -247,10 +250,6 @@ fn random_edits_over_the_disk_tier_match_a_model() {
                             target.copy_from_slice(replacement);
                         }
                     }
-                    Err(Error::LimitExceeded {
-                        resource: "pending edited bytes",
-                        ..
-                    }) if action > 5 => {}
                     Err(error) => panic!("step {step}: {error}"),
                 }
             }
@@ -305,51 +304,21 @@ fn random_edits_over_the_disk_tier_match_a_model() {
     assert_eq!(document.spill_usage().1, stored);
 }
 
-/// Moving bytes would shift every offset on disk, so structural edits wait for
-/// a save or a discard. The refusal changes nothing.
+/// Pending edits move to their new logical offsets. Discard drops both
+/// active and dormant windows, including those held by Redo.
 #[test]
-fn structural_edits_wait_while_edits_are_on_disk() {
+fn discard_after_shifted_spilled_edits_releases_both_tiers() {
     let original = source(256 * 1024);
     let (mut document, store) = spilling(original.clone());
     spill_from(&mut document, 0, &[0xEE; 2048]);
-    let expected = read_all(&mut document);
-    let generation = document.generation();
-    let refused = |result: Result<(), Error>| {
-        assert!(
-            matches!(result, Err(Error::Unavailable(notice)) if notice == SPILLED_NOTICE),
-            "{result:?}"
-        );
-    };
-    refused(document.insert(at(10), b"xyz"));
-    refused(document.delete(at(10), 3));
-    refused(document.truncate(at(100)));
-    refused(document.insert_fill(at(10), 4, 0));
-    refused(
-        document
-            .replace_many_literal(&[LiteralReplacement {
-                offset: at(10),
-                removed: 1,
-                bytes: b"ab".to_vec(),
-            }])
-            .map(|_| ()),
-    );
-    refused(
-        document
-            .transfer_block(
-                FileRange {
-                    offset: at(0),
-                    len: 16,
-                },
-                at(64),
-                BlockTransfer::Copy,
-                BlockPlacement::Overwrite,
-            )
-            .map(|_| ()),
-    );
-    assert_eq!(document.generation(), generation);
+    let mut expected = read_all(&mut document);
+    document.insert(at(10), b"xyz").unwrap();
+    expected.splice(10..10, b"xyz".iter().copied());
     assert_eq!(read_all(&mut document), expected);
-
-    // Discard empties both tiers and the store; structural edits work again.
+    document.truncate(at(100)).unwrap();
+    assert_eq!(read_all(&mut document), &expected[..100]);
+    assert!(document.undo().unwrap());
+    assert_eq!(read_all(&mut document), expected);
     document.discard();
     assert!(!document.is_dirty());
     assert!(!document.has_spilled_edits());

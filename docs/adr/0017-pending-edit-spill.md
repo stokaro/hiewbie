@@ -3,8 +3,8 @@
 - Status: Accepted. The owner approved it on 2026-12-19, with the
   limitations in [Current limitations](#current-limitations) as temporary.
   Implemented with [#1010](https://github.com/stokaro/hiewbie/issues/1010).
-  The Ctrl+F3 run is the first user. Other large operations can use the same
-  document call.
+  [#1076](https://github.com/stokaro/hiewbie/issues/1076) extends the same
+  store to ordinary commands and structural edits.
 - Related requirements: UI-005 (the Ctrl+F3 run, FK-52); EDIT-002, EDIT-003,
   EDIT-008, EDIT-009 and EDIT-017 for the pending transaction, its save and
   its recovery; IO-002 for the memory bound.
@@ -52,9 +52,42 @@ layout. A newer value in memory, or a restored marker, hides an older value on
 disk. Save, search, the views, patch review and the recovery checkpoint all
 read through the same logical document, so they see both tiers.
 
-A large operation opts in with `Document::overwrite_bulk`. When the memory
-tier would pass its bound, the call moves it to the attached store and then
-applies the checked overwrite. Ordinary edits keep the 1 MiB memory bound.
+When an overwrite or byte restore would exceed the memory bound, the document
+moves the current tier to the store before applying the checked change.
+`Document::overwrite_bulk` additionally groups a run from a clean transaction.
+Each Crypt preview retains the existing 64 KiB input limit. Applying the
+preview uses the same bounded overwrite as typing in Hex.
+
+### Mapping structural changes
+
+The index distinguishes a record's original coordinates from its current
+logical span. Each view holds a start, an exclusive end and the record offset
+of its first byte. Both stored copies keep their original headers and digest.
+A read clips the logical request to the view, translates to record coordinates
+and maps the returned bytes back to the requested positions. Clipping a sparse
+record trims gaps at both ends and drops a view with no remaining bytes.
+
+An insertion keeps the prefix and shifts the suffix. A deletion omits the
+removed span. A copy takes its source from the original index, so overlapping
+destinations cannot overwrite unread input. A move also excludes the source
+from the surviving spans. A pattern or imported snapshot replaces the covered
+bytes in the piece layout. The same rules apply when the bytes cross 4 GiB.
+
+Small edits in memory keep the existing sparse patch path. A large splice or
+transfer can select the indexed path earlier if moving its patch vectors
+would put pressure on history or exceed the memory bound. With disk data
+present, pending memory values and restored markers first merge into a
+private, unshifted index. A candidate index then references the appropriate
+windows. Without memory changes a structural edit can share the original
+records without appending data. Multiple windows can refer to one record.
+
+Reviewed replacements that need the store validate all source ranges against
+the starting revision. The document constructs the layout from right to left
+and writes the candidate index in ascending logical order. Adjacent equal-size
+HEM writes use chunks of at most 64 KiB within the original permission grant,
+one review and one history entry. Length-changing literals keep their insertion
+limit. A failed read, append or budget check leaves the original transaction
+and Redo available. Truncation removes the unpublished tail when possible.
 
 ### Undo and Redo
 
@@ -84,14 +117,11 @@ Lowering the memory bound requires an empty history, including Redo.
 Committing a new branch releases a store used only by the abandoned
 branch. A failed edit or an unchanged overwrite preserves it.
 
-While the disk tier holds data:
-
-- Ordinary overwrites and byte restores work on top of it.
-- Insertions, deletions, block copy and move, fills and imports are refused
-  with `Save or discard the pending edits kept on disk before inserting,
-  deleting or moving bytes`, because they would shift every offset on disk.
-- Discard, a successful save and every other end of the transaction empty
-  both tiers.
+An indexed structural command retains the original layout and index.
+If it merged memory entries, it also retains their unshifted view. Undo
+reconstructs those entries before exchanging the layout and index. Redo
+reuses the shifted view. Discard, a successful save and other ends of the
+transaction release both tiers.
 
 ### Where the store lives
 
@@ -121,12 +151,13 @@ directory the editor attaches no store, and the 1 MiB bound applies as before.
 | Part | Bound |
 | --- | ---: |
 | Memory tier: pending values and restored markers | 1 MiB entries, the existing bound |
-| Index of disk segments, about 64 bytes each | 65,536 by default (4 MiB), at most 131,072 (8 MiB) in native settings |
+| Index of logical segment views, up to 72 bytes each | 65,536 by default (4.5 MiB), at most 131,072 (9 MiB) in native settings |
 | One encoded segment | 64 KiB |
 | Decoded segment cache | one segment |
 | Work of one move to disk | the memory tier, a second index, one decoded and one open segment |
+| Building a structural change | active, merged and candidate indexes, one open record, bounded read and decode buffers |
 | History of a Ctrl+F3 run | One entry sharing the same memory tier and index with Redo |
-| Individual moves in an existing transaction | Prior indexes, memory ranges and triggering overwrites count toward the shared 8 MiB history budget and 4,096 commands |
+| Individual moves in an existing transaction | Retained indexes including unshifted views, memory ranges, layouts, literals and triggering overwrites count toward the shared 8 MiB history budget and 4,096 commands |
 
 The memory tier moves to disk in one step. The step merges it with the disk
 segments whose offset ranges it touches and writes the result as new
@@ -231,12 +262,6 @@ follows; the tests are named under [Verification](#verification).
 
 The owner treats these as temporary. Each has its own issue.
 
-- While data is on disk, insertions, deletions, block copy and move, fills and
-  imports are refused until a save or discard
-  ([#1076](https://github.com/stokaro/hiewbie/issues/1076)).
-- Only the Ctrl+F3 run uses the disk tier. Crypt, HEM writes and block fill
-  still stop at the 1 MiB bound
-  ([#1076](https://github.com/stokaro/hiewbie/issues/1076)).
 - Pending edits are lost on a crash or kill before the save, in memory and on
   disk alike ([#1080](https://github.com/stokaro/hiewbie/issues/1080)).
 - When both copies of a segment are damaged, the intact segments cannot be
@@ -248,10 +273,9 @@ The owner treats these as temporary. Each has its own issue.
 - A Ctrl+F3 run is no longer limited to 1 MiB of replaced bytes; HIEW's final
   bytes and its total are reached through one save.
 - Memory stays bounded by the table above for any number of replacements.
-- Large operations other than the run, such as Crypt or HEM writes, keep the
-  1 MiB bound until they call `overwrite_bulk`.
-- Undo and Redo cross moves to disk. Structural edits still wait for a save
-  or a discard while data is on disk.
+- Overwrites, Crypt, HEM writes, block operations and structural edits
+  share the store. A fragmented edit can reach the index or history bound
+  even with unused disk space. Undo and Redo cross changes to either tier.
 - Every segment costs twice its size on disk.
 - `Document::patches` reads the disk tier and can now fail.
 - The browser and device sources attach no store and keep their bounds.
@@ -282,10 +306,17 @@ The owner treats these as temporary. Each has its own issue.
   checks 2,000 operations and then unwinds and replays the surviving steps.
   The native failed-save test uses Ctrl+Z and Ctrl+Y before F9 or Esc and
   compares all file bytes at each boundary.
-- Core, with a store in memory: bulk overwrites past the bound read back
-  exactly with at most the bound in memory; random bulk and ordinary
-  overwrites, restores, undo and redo match a model; structural edits are
-  refused while data is on disk; a store that fills up partway through a move
+- The [model](../../crates/hiewbie-core/src/document/spill_tests/mapping.rs)
+  checks 144 mixed structural operations, including overlaps, and compares
+  every byte through Undo and Redo. [Segment tests](../../crates/hiewbie-core/src/document/spill_tests/windows.rs)
+  exercise sparse gaps, high offsets, damaged inactive records and rollback.
+  [Command tests](../../crates/hiewbie-core/src/document/spill_tests/commands.rs)
+  exercise Crypt, block fill, import and cancellation. The native tests also
+  check two HEM write paths over 1 MiB, a failed save after moving bytes,
+  exact reopen and recovery from an interrupted save of a shifted document.
+- In the core, bulk overwrites beyond the bound read back exactly. Random
+  bulk and ordinary overwrites, restores, Undo and Redo match a model.
+  A store that fills up partway through a move
   changes nothing (`a_failed_store_write_changes_nothing`); both disk limits
   fail with their resource; a damaged copy is read from the other one
   (`a_damaged_copy_is_read_from_the_other_one`); damage to both copies and

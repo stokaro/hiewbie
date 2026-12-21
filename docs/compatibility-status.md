@@ -438,6 +438,15 @@ and Redo of the pending run across moves to disk
 ([#1010](https://github.com/stokaro/hiewbie/issues/1010),
 [ADR 0017](adr/0017-pending-edit-spill.md)).
 
+For [#1076](https://github.com/stokaro/hiewbie/issues/1076), native regular
+files keep structural commands available when pending overwrites are on disk.
+The [byte model](../crates/hiewbie-core/src/document/spill_tests/mapping.rs)
+checks logical extents through Undo and Redo. [Command tests](../crates/hiewbie-core/src/document/spill_tests/commands.rs)
+cover Crypt, block fill and snapshot import. [Native save tests](../crates/hiewbie/src/file/spill.rs)
+check reviewed HEM writes over 1 MiB, failed saves and exact bytes on reopen.
+The [interruption test](../crates/hiewbie/src/file/recovery/tests.rs) kills
+a process during save and checks the recovered copy and untouched original.
+
 #### F12 Names
 
 F12 Names follows the [measured HIEW list](reference/hiew-8.63.md#h22-names-list) at

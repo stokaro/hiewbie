@@ -18,6 +18,9 @@ use sha2::{Digest, Sha256};
 
 use crate::{Error, MAX_EDIT_BYTES, MAX_PENDING_BYTES};
 
+mod mapping;
+pub(super) use mapping::Mapping;
+
 /// Default bound on the bytes one document writes to its store, including
 /// both copies of each segment and segments that a later move to disk
 /// replaced.
@@ -96,6 +99,9 @@ pub(super) struct Segment {
     first: u64,
     /// One past the highest such offset.
     end: u64,
+    /// Offset in the immutable record corresponding to `first`. A splice
+    /// can clip or relocate this view without rewriting either copy.
+    source: u64,
     /// The first copy; the second one follows at `at + len`.
     at: u64,
     len: u32,
@@ -197,26 +203,33 @@ impl Spill {
         };
         let decoded = self.decode(segment)?;
         let mut found = None;
-        decoded.for_each(&(offset..offset.saturating_add(1)), &mut |_, byte| {
-            found = Some(byte);
-        });
+        segment.visit(
+            &decoded,
+            offset..offset.saturating_add(1),
+            &mut |_, byte| {
+                found = Some(byte);
+            },
+        );
         Ok(found)
     }
 
     /// Visit the spilled bytes in `range` in ascending order.
-    pub(super) fn for_each(
+    pub(super) fn for_each(&self, range: Range<u64>, f: impl FnMut(u64, u8)) -> Result<(), Error> {
+        self.visit(&self.segments, range, f)
+    }
+
+    pub(super) fn visit(
         &self,
+        segments: &[Segment],
         range: Range<u64>,
         mut f: impl FnMut(u64, u8),
     ) -> Result<(), Error> {
-        let first = self
-            .segments
-            .partition_point(|segment| segment.end <= range.start);
-        for segment in &self.segments[first..] {
+        let first = segments.partition_point(|segment| segment.end <= range.start);
+        for segment in &segments[first..] {
             if segment.first >= range.end {
                 break;
             }
-            self.decode(segment)?.for_each(&range, &mut f);
+            segment.visit(self.decode(segment)?.as_ref(), range.clone(), &mut f);
         }
         Ok(())
     }
@@ -342,7 +355,7 @@ impl Spill {
                 }
                 let decoded = self.decode(segment)?;
                 let mut failure = None;
-                decoded.for_each(&(segment.first..segment.end), &mut |offset, byte| {
+                segment.visit(&decoded, segment.first..segment.end, &mut |offset, byte| {
                     if failure.is_some() {
                         return;
                     }
@@ -430,6 +443,7 @@ impl Spill {
         next.push(Segment {
             first,
             end,
+            source: first,
             at,
             len: u32::try_from(encoded.len()).map_err(|_| integrity())?,
             digest: Sha256::digest(encoded).into(),
@@ -557,10 +571,13 @@ fn parse(encoded: &[u8], segment: &Segment) -> Option<Decoded> {
             .and_then(|bytes| bytes.try_into().ok())
             .map(u32::from_le_bytes)
     };
+    let first = u64_at(8)?;
+    let end = u64_at(16)?;
     if field(0, 8)? != SPILL_SIGNATURE
-        || u64_at(8)? != segment.first
-        || u64_at(16)? != segment.end
+        || first >= end
         || segment.first >= segment.end
+        || segment.source < first
+        || segment.source.checked_add(segment.end - segment.first)? > end
     {
         return None;
     }
@@ -569,28 +586,28 @@ fn parse(encoded: &[u8], segment: &Segment) -> Option<Decoded> {
     let mut runs = Vec::with_capacity((run_count as usize).min(encoded.len() / RUN_HEADER_BYTES));
     let mut data = Vec::with_capacity((count as usize).min(encoded.len()));
     let mut at = HEADER_BYTES;
-    let mut previous_end = segment.first;
+    let mut previous_end = first;
     for index in 0..run_count {
         let offset = u64_at(at)?;
         let len = u32_at(at + 8)?;
-        let end = offset.checked_add(u64::from(len))?;
+        let run_end = offset.checked_add(u64::from(len))?;
         if len == 0
             || offset < previous_end
             || (index > 0 && offset == previous_end)
-            || end > segment.end
+            || run_end > end
         {
             return None;
         }
-        if index == 0 && offset != segment.first {
+        if index == 0 && offset != first {
             return None;
         }
         let bytes = field(at + RUN_HEADER_BYTES, len as usize)?;
         runs.push((offset, u32::try_from(data.len()).ok()?, len));
         data.extend_from_slice(bytes);
         at += RUN_HEADER_BYTES + len as usize;
-        previous_end = end;
+        previous_end = run_end;
     }
-    if at != encoded.len() || previous_end != segment.end || data.len() != count as usize {
+    if at != encoded.len() || previous_end != end || data.len() != count as usize {
         return None;
     }
     Some(Decoded {

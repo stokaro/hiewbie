@@ -99,7 +99,6 @@ impl<S: ByteSource> Document<S> {
         placement: BlockPlacement,
     ) -> Result<Option<BlockTransferJob>, Error> {
         self.check_range(source.offset, source.len)?;
-        self.refuse_structural_while_spilled()?;
         let overwriting = placement == BlockPlacement::Overwrite;
         self.check_range(destination, if overwriting { source.len } else { 0 })?;
 
@@ -143,17 +142,25 @@ impl<S: ByteSource> Document<S> {
         transfer: BlockTransfer,
         placement: BlockPlacement,
     ) -> Result<FileOffset, Error> {
-        self.refuse_structural_while_spilled()?;
+        let mapped = self.map_transfer(source.len);
         let start = source.offset.get();
         let end = start + source.len;
         let at = destination.get();
         let copying = transfer == BlockTransfer::Copy;
         let snapshot = &self.layout;
-        let source_patches = self.patches_in(start..end)?;
+        let source_patches = if mapped {
+            Vec::new()
+        } else {
+            self.patches_in(start..end)?
+        };
         let mut final_at = at;
         let (edit, patch_count) = if placement == BlockPlacement::Overwrite {
             let destination_end = at + source.len;
-            let replaced = self.patches_in(at..destination_end)?;
+            let replaced = if mapped {
+                Vec::new()
+            } else {
+                self.patches_in(at..destination_end)?
+            };
             let placed = Arc::new(snapshot.splice_snapshot(
                 at,
                 source.len,
@@ -184,7 +191,7 @@ impl<S: ByteSource> Document<S> {
                 if vacated.start < at {
                     final_at -= vacated.end - vacated.start;
                 }
-                let cleared = self.removal(placed, vacated)?;
+                let cleared = self.removal(placed, vacated, mapped)?;
                 retained -= cleared.removed_patches.len();
                 (Edit::Move(Box::new([placement, cleared])), retained)
             }
@@ -208,7 +215,7 @@ impl<S: ByteSource> Document<S> {
             if at > end {
                 final_at -= source.len;
             }
-            let removal = self.removal(Arc::clone(snapshot), start..end)?;
+            let removal = self.removal(Arc::clone(snapshot), start..end, mapped)?;
             let shortened = &removal.after;
             let after = shortened.splice_snapshot(final_at, 0, snapshot, start..end, false)?;
             let placement = Splice {
@@ -226,6 +233,20 @@ impl<S: ByteSource> Document<S> {
                 self.overlay.memory_len(),
             )
         };
+        if mapped {
+            let after = match edit {
+                Edit::Splice(edit) => edit.after,
+                Edit::Move(edits) => Arc::clone(&edits[1].after),
+                _ => return Err(Error::Unavailable("Missing block transfer layout")),
+            };
+            let removed = if placement == BlockPlacement::Overwrite {
+                source.len
+            } else {
+                0
+            };
+            self.transfer_mapped(start..end, at..at + removed, copying, after)?;
+            return Ok(FileOffset::new(final_at));
+        }
         if patch_count > MAX_PENDING_BYTES {
             return Err(Error::LimitExceeded {
                 resource: "pending edited bytes",
@@ -251,7 +272,12 @@ impl<S: ByteSource> Document<S> {
         Ok(patches)
     }
 
-    fn removal(&self, before: Arc<super::Layout>, range: Range<u64>) -> Result<Splice, Error> {
+    fn removal(
+        &self,
+        before: Arc<super::Layout>,
+        range: Range<u64>,
+        mapped: bool,
+    ) -> Result<Splice, Error> {
         let offset = range.start;
         let removed_len = range.end - offset;
         let after = Arc::new(before.splice(offset, removed_len, 0, Origin::Fill(0))?);
@@ -261,7 +287,11 @@ impl<S: ByteSource> Document<S> {
             inserted_len: 0,
             before,
             after,
-            removed_patches: self.patches_in(range)?,
+            removed_patches: if mapped {
+                Vec::new()
+            } else {
+                self.patches_in(range)?
+            },
             inserted_patches: Vec::new(),
             literal_bytes: 0,
         })

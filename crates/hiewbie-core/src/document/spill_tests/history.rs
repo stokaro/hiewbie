@@ -243,7 +243,7 @@ fn failed_batch_preserves_dormant_segments_until_a_real_branch_commits() {
     assert!(stored > 0);
     assert!(document.undo().unwrap());
     let revision = document.revision().unwrap();
-    // The high range succeeds before the low range exceeds the memory limit.
+    // Exceed the memory bound with Redo still referencing the old index.
     let batch = [
         LiteralReplacement {
             offset: at(0),
@@ -256,13 +256,12 @@ fn failed_batch_preserves_dormant_segments_until_a_real_branch_commits() {
             bytes: vec![4; MEMORY],
         },
     ];
+    store.state().fail_past = Some(stored as usize + 32);
     assert!(matches!(
         document.replace_many_literal(&batch),
-        Err(Error::LimitExceeded {
-            resource: "pending edited bytes",
-            ..
-        })
+        Err(Error::Io(_))
     ));
+    store.state().fail_past = None;
     document.overwrite_bulk(at(0), &[0]).unwrap();
     assert!(revision.matches(&document));
     assert_eq!(store.len(), stored);

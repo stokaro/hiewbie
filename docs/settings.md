@@ -143,11 +143,14 @@ integers. For example, `"spill": {"bytes": 67108864}` limits each store to
 | `spill.bytes` | 1,073,741,824 | 4,194,304–2,147,483,648 | Bytes written to the private store, including headers, both copies and superseded segments |
 | `spill.segments` | 65,536 | 32–131,072 | Segments in the active index for a document |
 
-The memory tier still holds at most 1 MiB of pending entries. A Ctrl+F3
-run that needs more room creates its store on demand. A sparse run can
-reach the segment limit before the byte limit. If a move would exceed
-either budget, the editor stops with the earlier replacements intact.
-The usual final save still applies. The status row keeps the key and limit
+The memory tier holds at most 1 MiB of pending entries. Ordinary overwrites,
+Ctrl+F3 and reviewed edits use the same store. Large structural edits can
+move entries to disk earlier to keep the history bounded. A block copy can
+share a record with its source. Each logical span counts toward the segment
+limit even when the record occupies no additional disk space.
+
+If either limit is reached, the editor keeps earlier edits intact. For
+Ctrl+F3 the usual final save still applies. The status row keeps the key and limit
 visible after a successful write, for example
 `Replacement stopped: spill.segments limit 32`. Dismiss the abort notice
 to see the number of replacements. A failed save shows the save error

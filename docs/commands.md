@@ -1974,10 +1974,14 @@ changes only at the write when the run ends. The same Undo and Redo keys
 work across any number of moves to disk. If the private file cannot be
 written, the run stops as Esc does and writes what it replaced. After a
 successful write the status row keeps the reason for the stop until the
-abort window closes. Dismiss that window to see the total. Until the
-[current limitations](adr/0017-pending-edit-spill.md#current-limitations) of
-ADR 0017 are lifted, such a run also refuses inserts, deletions, block moves
-and fills before its write. The [private file limit](settings.md#pending-edits-on-disk)
+abort window closes. Dismiss that window to see the total.
+
+If a failed save leaves the run in edit mode, insert, delete and truncate
+still work on the pending bytes. The same document supports block copies,
+moves, fills and imports wherever their usual commands are available.
+Crypt and reviewed HEM writes can cross the memory bound. Each keeps its
+own command limits and confirmation rules. Undo and Redo restore the logical
+offsets as well as the bytes. The [private file limit](settings.md#pending-edits-on-disk)
 defaults to 1 GiB. If both copies of a required segment are damaged,
 Undo, Redo or save reports the error and keeps the edits pending. Esc
 discards them. Stopping hiewbie before the write loses the pending run.
