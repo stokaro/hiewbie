@@ -4370,6 +4370,7 @@ pub(super) fn run(
     }
     let resumed = Cell::new(false);
     let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
+        save::Completion::AwaitCancel,
         |canceled| {
             run.run(&mut ui.editor, canceled, &mut |news| {
                 let mut latest = latest.lock().unwrap_or_else(PoisonError::into_inner);
