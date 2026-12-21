@@ -1426,7 +1426,13 @@ fn decode_up_reads_one_bounded_lookbehind_across_row_batches() {
                 return Err(std::io::Error::other("source changed"));
             }
             self.reads.push((offset.get(), out.len()));
-            out.fill(0x55); // PUSH, one byte, no compact padding.
+            // Single-byte PUSH except for INT 55h at offsets 64 and 65.
+            out.fill(0x55);
+            if offset.get() <= 64
+                && let Some(byte) = out.get_mut((64 - offset.get()) as usize)
+            {
+                *byte = 0xcd;
+            }
             Ok(out.len())
         }
     }
@@ -1464,15 +1470,22 @@ fn decode_up_reads_one_bounded_lookbehind_across_row_batches() {
         );
     }
 
-    let start = editor.cursor();
-    editor.code_viewport(start, 28).unwrap();
+    // A failed read must keep the actual byte, even inside the first row.
+    let start = FileOffset::new(64);
+    let inside = FileOffset::new(65);
+    editor.dispatch(Command::Goto(inside)).unwrap();
+    let rows = editor.code_viewport(start, 28).unwrap();
+    assert_eq!(rows[0].instruction.length, 2);
     editor.document().source().failed.set(true);
     assert!(matches!(
         editor.dispatch(Command::MoveCode(-1)),
         Err(Error::Io(_))
     ));
-    assert_eq!(editor.cursor(), start);
+    assert_eq!(editor.cursor(), inside);
     assert!(!editor.document().is_dirty());
+    editor.document().source().failed.set(false);
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor().get(), 63);
 }
 
 #[test]
