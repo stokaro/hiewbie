@@ -2504,7 +2504,7 @@ impl<S: ByteSource> Editor<S> {
         self.search.repeat(self.cursor, &self.document, context)
     }
 
-    /// Take the interpretation, transient bookmarks, and accepted byte search of a clean visit.
+    /// Take the interpretation, transient bookmarks, and retained byte search of a clean visit.
     pub fn take_file_visit_state(&mut self) -> Option<FileVisitState> {
         if self.is_editing() || self.document.is_dirty() {
             return None;
@@ -2662,6 +2662,15 @@ impl<S: ByteSource> Editor<S> {
         self.search.restart_at_boundary(self.document.generation());
     }
 
+    /// Stop a running search with Esc. Repeat retries an interrupted byte
+    /// or mask request. Other scan kinds preserve the previous request.
+    pub fn interrupt_search(&mut self) {
+        self.search.remember_interrupted(&self.document);
+        self.cancel_search();
+    }
+
+    /// Discard work on an error, teardown or internal cancellation without
+    /// changing the request retained for repeat.
     pub fn cancel_search(&mut self) {
         self.navigation.different_byte_origin = None;
         self.search.cancel();
@@ -3502,19 +3511,19 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::ToggleBlock => {
                 self.require_block_view()?;
-                self.block = match self.block {
+                self.set_block_mark(match self.block {
                     None => Some(BlockMark::Tracking(self.block_cursor())),
                     Some(mark @ BlockMark::Tracking(_)) => Some(mark.finish(self.block_cursor())),
                     Some(BlockMark::Fixed { .. }) => None,
-                };
+                });
             }
             Command::ClearBlock => self.block = None,
             Command::SelectWholeBlock => {
                 self.require_block_view()?;
-                self.block = Some(BlockMark::Fixed {
+                self.set_block_mark(Some(BlockMark::Fixed {
                     anchor: FileOffset::new(0),
                     edge: FileOffset::new(self.document.len() - 1),
-                });
+                }));
             }
             Command::SelectFileBlock(range) => {
                 self.require_block_view()?;
@@ -3526,10 +3535,10 @@ impl<S: ByteSource> Editor<S> {
                         document_len: self.document.len(),
                     });
                 }
-                self.block = Some(BlockMark::Fixed {
+                self.set_block_mark(Some(BlockMark::Fixed {
                     anchor: range.offset,
                     edge: FileOffset::new(end - 1),
-                });
+                }));
                 self.analysis.symbol_mode = None;
                 self.analysis.walk.clear();
                 self.cursor = range.offset;
@@ -3539,7 +3548,7 @@ impl<S: ByteSource> Editor<S> {
                 let block = self
                     .block
                     .ok_or(Error::Block("Mark a block with * first"))?;
-                self.block = Some(block.resize(self.block_cursor()));
+                self.set_block_mark(Some(block.resize(self.block_cursor())));
             }
             Command::GotoBlockBoundary(boundary) => {
                 self.require_block_view()?;
@@ -4312,7 +4321,18 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn finish_block(&mut self) {
-        self.block = self.block.map(|mark| mark.finish(self.block_cursor()));
+        self.set_block_mark(self.block.map(|mark| mark.finish(self.block_cursor())));
+    }
+
+    fn set_block_mark(&mut self, mark: Option<BlockMark>) {
+        if self.block == mark {
+            return;
+        }
+        self.block = mark;
+        if let Some(block) = self.block_selection().filter(|block| !block.is_marking) {
+            self.search
+                .replace_block(block.range, self.document.generation());
+        }
     }
 
     // An inclusive byte mark ends at the last actual byte when the view moves

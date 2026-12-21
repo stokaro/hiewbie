@@ -3092,6 +3092,59 @@ fn closing_search_with_the_same_area_keeps_the_accepted_block_bounds() {
 }
 
 #[test]
+fn repeat_uses_a_new_fixed_block_from_its_directional_boundary() {
+    let data = b"ABAB---ABAB---ABAB";
+    let block = |start, len| {
+        Command::SelectFileBlock(formats::FileRange {
+            offset: offset(start),
+            len,
+        })
+    };
+    for (direction, origin, first, second, next_start, next_hit) in [
+        (SearchDirection::Forward, 7, 7, 9, 0, 0),
+        (SearchDirection::Backward, 10, 9, 7, 14, 16),
+    ] {
+        let mut editor = Editor::new(memory(data), false);
+        editor.dispatch(block(7, 4)).unwrap();
+        let mut request = SearchRequest::bytes(b"AB".to_vec()).unwrap();
+        request.direction = direction;
+        request.scope = Some(offset(7)..offset(11));
+        editor.start_search_at(request, offset(origin));
+        let hit = |at| Some(SearchProgress::Found(offset(at)));
+        assert_eq!(editor.step_search(32).unwrap(), hit(first));
+
+        // Clearing and reselecting the same bounds keeps the resume point.
+        editor.dispatch(Command::ClearBlock).unwrap();
+        editor.dispatch(block(7, 4)).unwrap();
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(editor.step_search(32).unwrap(), hit(second));
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::NotFound)
+        );
+        assert_eq!(editor.repeat_search(), SearchRepeat::Exhausted);
+
+        // A single marked byte cannot admit a two-byte match even if it
+        // starts on a matching A. A new complete mark revives repeat.
+        editor.dispatch(block(next_start, 1)).unwrap();
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::NotFound)
+        );
+        assert_eq!(editor.search_miss_boundary(), Some(offset(next_start)));
+        editor.dispatch(block(next_start, 4)).unwrap();
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(editor.step_search(32).unwrap(), hit(next_hit));
+        assert_eq!(editor.search_direction(), direction);
+        assert_eq!(editor.last_search_hit(), Some(offset(next_hit)));
+        assert_eq!(editor.document().generation(), 0);
+        assert_eq!(logical(editor.document_mut()), data);
+    }
+}
+
+#[test]
 fn a_new_search_scope_applies_to_the_repeat() {
     use crate::formats::FileRange;
     let mut editor = Editor::new(memory(b"aa--aa--aa"), false);
@@ -3383,6 +3436,85 @@ fn different_byte_search_backward_from_eof_skips_zero_bytes() {
         );
         assert_eq!(editor.cursor(), offset(hit.unwrap_or(2)));
         assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn interrupt_search_preserves_the_original_request_without_accepting_provisional_results() {
+    let data = b"a--X----X--a";
+    for budget in [0, 1, 64] {
+        let mut editor = Editor::new(memory(data), false);
+        editor.start_search(SearchRequest::bytes(b"a".to_vec()).unwrap());
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::Found(offset(0)))
+        );
+        let mut query = SearchRequest::hex(&HexSearchPattern::parse("5?").unwrap());
+        query.direction = SearchDirection::Backward;
+        query.scope = Some(offset(1)..offset(8));
+        editor.start_search_at(query, offset(data.len() as u64));
+        let staged = editor.scan_search(budget).unwrap();
+        if budget == 64 {
+            assert_eq!(staged, Some(SearchProgress::Found(offset(3))));
+        } else {
+            assert!(matches!(staged, Some(SearchProgress::Pending { .. })));
+        }
+        editor.interrupt_search();
+        assert!(!editor.is_searching());
+        assert_eq!(editor.accept_search_result().unwrap(), None);
+        assert_eq!(editor.cursor(), offset(0));
+        assert_eq!(editor.last_search_hit(), Some(offset(0)));
+        assert_eq!(editor.search_direction(), SearchDirection::Backward);
+        assert!(editor.search_uses_block());
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::Found(offset(3)))
+        );
+
+        // Interrupting a repeat must not skip the next candidate, publish
+        // a provisional miss or replace the accepted hit.
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.scan_search(32).unwrap(),
+            Some(SearchProgress::NotFound)
+        );
+        editor.interrupt_search();
+        assert_eq!(editor.search_miss_boundary(), None);
+        assert_eq!(editor.last_search_hit(), Some(offset(3)));
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::NotFound)
+        );
+        assert_eq!(editor.search_miss_boundary(), Some(offset(1)));
+        assert_eq!(editor.document().generation(), 0);
+        assert_eq!(logical(editor.document_mut()), data);
+    }
+}
+
+#[test]
+fn first_interrupted_search_can_repeat_but_stale_work_cannot() {
+    for budget in [1, 32] {
+        let mut editor = Editor::new(memory(b"xxa--a"), false);
+        editor.start_search_at(SearchRequest::bytes(b"a".to_vec()).unwrap(), offset(3));
+        editor.scan_search(budget).unwrap();
+        editor.interrupt_search();
+        assert_eq!(editor.last_search_hit(), None);
+        assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+        assert_eq!(
+            editor.step_search(32).unwrap(),
+            Some(SearchProgress::Found(offset(5)))
+        );
+
+        let mut editor = Editor::new(memory(b"xxa--a"), false);
+        editor.start_search(SearchRequest::bytes(b"a".to_vec()).unwrap());
+        editor.scan_search(budget).unwrap();
+        editor.document_mut().overwrite(offset(2), b"b").unwrap();
+        editor.interrupt_search();
+        assert_eq!(editor.accept_search_result().unwrap(), None);
+        assert_eq!(editor.repeat_search(), SearchRepeat::NoQuery);
+        assert_eq!(editor.last_search_hit(), None);
     }
 }
 

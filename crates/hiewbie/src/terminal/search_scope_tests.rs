@@ -64,7 +64,7 @@ fn forward_repeat_after_either_file_edge_keeps_the_block() {
 }
 
 #[test]
-fn replacing_the_mark_keeps_the_original_masked_search_bounds() {
+fn replacing_the_mark_restarts_the_masked_search_inside_the_new_block() {
     let mut source = vec![b'x'; 0x3_0000];
     for (offset, hit) in [(0xfffe, b"AQA"), (0x1_0020, b"A!A"), (0x1_ffff, b"AZA")] {
         source[offset..offset + 3].copy_from_slice(hit);
@@ -81,15 +81,15 @@ fn replacing_the_mark_keeps_the_original_masked_search_bounds() {
     mark(&mut app, 0x1_ffff, 0x2_0002);
     let mark = app.editor.block_selection();
     repeat(&mut app);
-    check_hit(&mut app, 0x1_0020);
+    check_hit(&mut app, 0x1_ffff);
     repeat(&mut app);
     assert!(matches!(app.dialog, Some(Dialog::SearchMiss(_))));
     assert_eq!(
         app.editor.search_miss_boundary(),
-        Some(FileOffset::new(0x1_0022))
+        Some(FileOffset::new(0x2_0002))
     );
     key(&mut app, KeyCode::Esc);
-    check_hit(&mut app, 0x1_0020);
+    check_hit(&mut app, 0x1_ffff);
     assert_eq!(app.editor.block_selection(), mark);
     assert_eq!(bytes(&mut app), source);
 }
@@ -119,7 +119,7 @@ impl ByteSource for SparseSearch {
 }
 
 #[test]
-fn cancel_during_backward_scan_resumes_the_prior_forward_hit() {
+fn cancel_during_backward_scan_repeats_the_interrupted_mask_from_its_origin() {
     let mut app = Ui::new(
         Editor::new(Document::new(SparseSearch), false),
         "cancel.bin".into(),
@@ -141,8 +141,18 @@ fn cancel_during_backward_scan_resumes_the_prior_forward_hit() {
     assert!(screen(&mut app, 80, 25).contains("Aborted by hacker"));
     key(&mut app, KeyCode::Esc);
     assert_eq!(app.editor.cursor(), end);
-    assert_eq!(app.editor.search_direction(), SearchDirection::Forward);
-    repeat(&mut app);
-    check_hit(&mut app, 3);
+    assert_eq!(app.editor.search_direction(), SearchDirection::Backward);
+    assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(0)));
+    app.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    // The full-size fixture starts at its last byte again. The smaller
+    // chunked regression checks exhaustion without a 256 MiB debug scan.
+    assert_eq!(
+        app.editor.step_search(1024).unwrap(),
+        Some(hiewbie_core::SearchProgress::Pending {
+            next: FileOffset::new(SparseSearch.len() - 1024),
+        })
+    );
+    assert_eq!(app.editor.cursor(), end);
+    assert_eq!(app.editor.document().generation(), 0);
     assert!(!app.editor.document().is_dirty());
 }

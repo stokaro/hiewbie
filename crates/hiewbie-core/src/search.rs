@@ -616,6 +616,13 @@ impl SearchRequest {
         matches!(self.pattern, SearchPattern::DifferentByte(_))
     }
 
+    fn is_byte_pattern(&self) -> bool {
+        matches!(
+            self.pattern,
+            SearchPattern::Literal(_) | SearchPattern::Masked(_)
+        )
+    }
+
     fn instruction_revision(&self) -> Option<&InstructionSearchRevision> {
         match &self.pattern {
             SearchPattern::Instructions(pattern) => Some(&pattern.revision),
@@ -1542,11 +1549,11 @@ fn check_search_revision<S: ByteSource>(
     Ok(())
 }
 
-/// Completed query and pending scan owned by the document editor. A canceled
-/// or failed scan leaves the previously completed query and its resume point.
+/// The request for repeat and the last accepted hit are independent. Esc
+/// during a scan keeps the request without accepting its provisional hit.
 #[derive(Debug, Default)]
 pub(crate) struct SearchSession {
-    completed: Option<CompletedSearch>,
+    retained: Option<RetainedSearch>,
     pending: Option<(SearchRequest, Search, bool)>,
     ready: Option<ReadySearch>,
     last_hit: Option<SearchHit>,
@@ -1557,6 +1564,7 @@ pub(crate) struct SearchSession {
 #[derive(Debug)]
 struct ReadySearch {
     request: SearchRequest,
+    origin: FileOffset,
     progress: SearchProgress,
     range: Option<FileRange>,
     revision: DocumentRevision,
@@ -1571,13 +1579,13 @@ struct SearchHit {
 }
 
 #[derive(Debug)]
-struct CompletedSearch {
+struct RetainedSearch {
     request: SearchRequest,
     resume: SearchResume,
     generation: u64,
 }
 
-impl CompletedSearch {
+impl RetainedSearch {
     /// After a new direction or area, an exhausted query repeats from its
     /// last hit or the cursor; a stale one repeats from the cursor.
     fn resume_after_change(&mut self, cursor: FileOffset, generation: u64) {
@@ -1596,7 +1604,7 @@ impl CompletedSearch {
 
 #[derive(Debug)]
 pub(crate) struct ByteSearchVisit {
-    completed: CompletedSearch,
+    retained: RetainedSearch,
     last_hit: Option<SearchHit>,
     hide_match_highlight: bool,
 }
@@ -1619,35 +1627,32 @@ impl SearchSession {
         cursor: FileOffset,
         generation: u64,
     ) -> Option<ByteSearchVisit> {
-        let mut completed = self.completed.take()?;
-        if !matches!(
-            &completed.request.pattern,
-            SearchPattern::Literal(_) | SearchPattern::Masked(_)
-        ) {
+        let mut retained = self.retained.take()?;
+        if !retained.request.is_byte_pattern() {
             return None;
         }
-        if completed.generation != generation {
-            completed.resume = SearchResume::At(cursor);
+        if retained.generation != generation {
+            retained.resume = SearchResume::At(cursor);
         }
         let last_hit = self
             .last_hit
             .take()
             .filter(|hit| hit.generation == generation && hit.instruction_revision.is_none());
         Some(ByteSearchVisit {
-            completed,
+            retained,
             last_hit,
             hide_match_highlight: self.hide_match_highlight,
         })
     }
 
     pub(crate) fn restore_byte_visit(&mut self, mut visit: ByteSearchVisit, generation: u64) {
-        visit.completed.generation = generation;
+        visit.retained.generation = generation;
         if let Some(hit) = &mut visit.last_hit {
             hit.generation = generation;
         }
         *self = Self {
-            direction: visit.completed.request.direction,
-            completed: Some(visit.completed),
+            direction: visit.retained.request.direction,
+            retained: Some(visit.retained),
             last_hit: visit.last_hit,
             hide_match_highlight: visit.hide_match_highlight,
             ..Self::default()
@@ -1740,7 +1745,7 @@ impl SearchSession {
             .or_else(|| self.ready.as_ref().map(|ready| &ready.request))
             .filter(|request| !request.is_different_byte() && request.is_current(document, context))
             .or_else(|| {
-                self.completed
+                self.retained
                     .as_ref()
                     .map(|search| &search.request)
                     .filter(|request| request.is_current(document, context))
@@ -1753,7 +1758,7 @@ impl SearchSession {
         document: &Document<S>,
         context: InstructionSearchContext,
     ) -> Option<FileOffset> {
-        let search = self.completed.as_ref()?;
+        let search = self.retained.as_ref()?;
         if search.generation != document.generation()
             || !search.request.is_current(document, context)
             || !matches!(search.resume, SearchResume::Exhausted(_))
@@ -1774,9 +1779,9 @@ impl SearchSession {
 
     pub(crate) fn reverse(&mut self, cursor: FileOffset, generation: u64) -> SearchDirection {
         self.direction = self.direction.reversed();
-        if let Some(completed) = &mut self.completed {
-            completed.request.direction = self.direction;
-            completed.resume_after_change(cursor, generation);
+        if let Some(retained) = &mut self.retained {
+            retained.request.direction = self.direction;
+            retained.resume_after_change(cursor, generation);
         }
         self.direction
     }
@@ -1788,15 +1793,15 @@ impl SearchSession {
         cursor: FileOffset,
         generation: u64,
     ) -> bool {
-        let Some(completed) = self
-            .completed
+        let Some(retained) = self
+            .retained
             .as_mut()
-            .filter(|completed| completed.request.scope != scope)
+            .filter(|retained| retained.request.scope != scope)
         else {
             return false;
         };
-        completed.request.scope = scope;
-        completed.resume_after_change(cursor, generation);
+        retained.request.scope = scope;
+        retained.resume_after_change(cursor, generation);
         true
     }
 
@@ -1805,17 +1810,65 @@ impl SearchSession {
         self.ready = None;
     }
 
+    /// H07-04. Only a new fixed mark changes a Block query. Removing the
+    /// mark, moving a live endpoint or marking during a File search does not.
+    pub(crate) fn replace_block(&mut self, range: FileRange, generation: u64) {
+        let Some(saved) = &mut self.retained else {
+            return;
+        };
+        let Some(scope) = &mut saved.request.scope else {
+            return;
+        };
+        // The editor only supplies selections backed by the current file.
+        if let Ok(end) = range.end()
+            && *scope != (range.offset..end)
+        {
+            *scope = range.offset..end;
+            saved.resume = SearchResume::Boundary;
+            saved.generation = generation;
+        }
+    }
+
+    /// H07-05. A worker may have finished while Esc was being delivered.
+    /// In either case save only the request and its original start. A repeat
+    /// already has a resume point. Instruction and Other searches keep
+    /// their own cancellation and overlap rules.
+    pub(crate) fn remember_interrupted<S: ByteSource>(&mut self, document: &Document<S>) {
+        let generation = document.generation();
+        let (request, mut origin) = match (self.pending.take(), self.ready.take()) {
+            (Some((request, search, false)), _) if search.generation == generation => {
+                (request, search.start)
+            }
+            (_, Some(ready)) if !ready.repeat && ready.revision.matches(document) => {
+                (ready.request, ready.origin)
+            }
+            _ => return,
+        };
+        if !request.is_byte_pattern() {
+            return;
+        }
+        if request.direction == SearchDirection::Backward && origin.get() == document.len() {
+            origin = FileOffset::new(document.len().saturating_sub(1));
+        }
+        self.direction = request.direction;
+        self.retained = Some(RetainedSearch {
+            request,
+            resume: SearchResume::At(origin),
+            generation,
+        });
+    }
+
     pub(crate) fn reset(&mut self, cursor: FileOffset, generation: u64) {
-        if let Some(completed) = &mut self.completed {
-            completed.resume = SearchResume::At(cursor);
-            completed.generation = generation;
+        if let Some(retained) = &mut self.retained {
+            retained.resume = SearchResume::At(cursor);
+            retained.generation = generation;
         }
     }
 
     pub(crate) fn restart_at_boundary(&mut self, generation: u64) {
-        if let Some(completed) = &mut self.completed {
-            completed.resume = SearchResume::Boundary;
-            completed.generation = generation;
+        if let Some(retained) = &mut self.retained {
+            retained.resume = SearchResume::Boundary;
+            retained.generation = generation;
         }
     }
 
@@ -1845,25 +1898,23 @@ impl SearchSession {
         document: &Document<S>,
         context: InstructionSearchContext,
     ) -> SearchRepeat {
-        let Some(completed) = &self.completed else {
+        let Some(retained) = &self.retained else {
             return SearchRepeat::NoQuery;
         };
-        if !completed.request.is_current(document, context) {
-            self.completed = None;
+        if !retained.request.is_current(document, context) {
+            self.retained = None;
             return SearchRepeat::NoQuery;
         }
         let generation = document.generation();
         let len = document.len();
-        let next_start = if completed.generation == generation {
-            match completed.resume {
+        let next_start = if retained.generation == generation {
+            match retained.resume {
                 SearchResume::At(start) => Some(start),
-                SearchResume::Boundary => {
-                    Some(FileOffset::new(match completed.request.direction {
-                        SearchDirection::Forward => 0,
-                        SearchDirection::Backward => len.saturating_sub(1),
-                    }))
-                }
-                SearchResume::After(hit) => completed.request.repeat_after(hit),
+                SearchResume::Boundary => Some(FileOffset::new(match retained.request.direction {
+                    SearchDirection::Forward => 0,
+                    SearchDirection::Backward => len.saturating_sub(1),
+                })),
+                SearchResume::After(hit) => retained.request.repeat_after(hit),
                 SearchResume::Exhausted(_) => None,
             }
         } else {
@@ -1872,11 +1923,11 @@ impl SearchSession {
         let Some(start) = next_start.filter(|offset| offset.get() < len) else {
             return SearchRepeat::Exhausted;
         };
-        let exclude_start = completed.generation == generation
-            && matches!(completed.resume, SearchResume::After(_))
-            && completed.request.repeats_before_instruction();
+        let exclude_start = retained.generation == generation
+            && matches!(retained.resume, SearchResume::After(_))
+            && retained.request.repeats_before_instruction();
         self.begin(
-            completed.request.clone(),
+            retained.request.clone(),
             start,
             generation,
             true,
@@ -1915,6 +1966,7 @@ impl SearchSession {
             | SearchProgress::DifferentByteMiss { .. } => {
                 self.ready = Some(ReadySearch {
                     request,
+                    origin: search.start,
                     progress,
                     range: search.match_range(),
                     revision: document.revision()?,
@@ -1932,6 +1984,7 @@ impl SearchSession {
     ) -> Result<Option<SearchProgress>, Error> {
         let Some(ReadySearch {
             request,
+            origin: _,
             progress,
             range,
             revision,
@@ -1970,7 +2023,7 @@ impl SearchSession {
         let resume = if let Some(range) = range {
             SearchResume::After(range)
         } else {
-            let previous_hit = self.completed.as_ref().and_then(|previous| {
+            let previous_hit = self.retained.as_ref().and_then(|previous| {
                 if repeat
                     && previous.generation == generation
                     && let SearchResume::After(hit) = previous.resume
@@ -1983,7 +2036,7 @@ impl SearchSession {
             SearchResume::Exhausted(previous_hit)
         };
         self.direction = request.direction;
-        self.completed = Some(CompletedSearch {
+        self.retained = Some(RetainedSearch {
             request,
             resume,
             generation,

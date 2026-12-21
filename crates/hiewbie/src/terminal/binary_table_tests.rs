@@ -287,7 +287,7 @@ fn h03_edit_chooser_cancel_keeps_the_map_and_confirm_changes_only_future_input()
 #[test]
 fn h07_switching_xlt_keeps_the_selected_hit_and_repeats_the_original_bytes() {
     let data = b"!\x80-\x80";
-    let mut app = text_at_first_xlt_hit(data);
+    let mut app = text_at_first_xlt_hit(data, [false, false]);
     let revision = app.editor.document().revision().unwrap();
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::Down);
@@ -299,4 +299,50 @@ fn h07_switching_xlt_keeps_the_selected_hit_and_repeats_the_original_bytes() {
     assert_eq!(app.editor.last_search_match().unwrap().len, 1);
     assert!(revision.matches(app.editor.document()));
     assert_unchanged(&mut app, data);
+}
+
+#[test]
+fn h07_switching_xlt_preserves_the_hit_and_original_case_map_until_a_new_search() {
+    let data = b"!\x80-\x81";
+    for fold_z in [true, false] {
+        let mut app = text_at_first_xlt_hit(data, [true, fold_z]);
+        let revision = app.editor.document().revision().unwrap();
+        assert!(screen(&mut app, 80, 25).contains("!Q-q"));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Enter);
+        let switched = screen(&mut app, 80, 25);
+        assert!(switched.contains("!Z-z"));
+        assert!(switched.lines().next().unwrap().contains("00000001│"));
+        assert_eq!(app.editor.cursor().get(), 1);
+        assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(1)));
+
+        // A miss at the final byte has the same title offset as a hit.
+        // Require an accepted match and the absence of the miss dialog.
+        let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+        app.key(repeat);
+        app.advance_search();
+        assert!(app.dialog.is_none());
+        assert_eq!(app.editor.cursor().get(), 3);
+        assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(3)));
+        assert_eq!(app.editor.last_search_match().unwrap().len, 1);
+
+        control(&mut app, KeyCode::Home);
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, "Z");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        assert_eq!(app.editor.cursor().get(), 1);
+        app.key(repeat);
+        app.advance_search();
+        if fold_z {
+            assert!(app.dialog.is_none());
+            assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(3)));
+        } else {
+            assert!(matches!(app.dialog, Some(Dialog::SearchMiss(_))));
+            key(&mut app, KeyCode::Esc);
+        }
+        assert!(revision.matches(app.editor.document()));
+        assert_unchanged(&mut app, data);
+    }
 }

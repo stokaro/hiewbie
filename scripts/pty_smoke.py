@@ -3710,6 +3710,37 @@ def search_chunk_boundaries(binary: Path, directory: Path) -> None:
             session.expect_file(data, mtime_ns=mtime_ns)
 
 
+    # H07-04. A new mark supersedes the block captured at the first hit.
+    # Leave the cursor at the far end of each mark before requesting repeat
+    # so a stale frame cannot satisfy the expected hit at its beginning.
+    path = directory / "new-mark.bin"
+    path.write_bytes(literal)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Block repeat after replacing the mark",
+                    editor_options=("--mode", "hex")) as session:
+        def mark(start: bytes, end: bytes) -> None:
+            for bound in (start, end):
+                session.send(F5 + PAGE_UP + bound + b"\r*", "Mark a physical block endpoint")
+
+        mark(b"FFFE", b"10022")
+        session.send(b"[" + F7 + F4 + b"41 \x1b? 41\r", "Find AQA inside the first mark")
+        session.wait_for_screen("0000FFFE│", "missed the first cross-chunk match")
+        session.send(b"*", "Clear the original mark")
+        mark(b"1FFFF", b"20002")
+        session.wait_for_screen("00020002│", "the replacement mark did not reach its last byte")
+        session.send(SHIFT_F7, "Repeat from the start of the replacement mark")
+        hit = session.wait_for_screen("0001FFFF│", "repeat did not find AZA in the new mark")
+        if hit.contains("Target not found"):
+            session.fail("the new mark reported a miss instead of AZA")
+        session.send(SHIFT_F7, "Exhaust the replacement mark")
+        miss = session.wait_for_screen("Target not found", "repeat escaped the new mark")
+        if "00020002│" not in miss.lines()[0]:
+            session.fail("the miss title did not use the end of the new mark")
+        session.send(ESC + F10, "Dismiss the miss and exit", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(literal), mtime_ns=mtime_ns)
+
+
 def search_miss_boundary(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "search-miss.bin"
@@ -3859,6 +3890,11 @@ def cancel_sparse_scans(binary: Path, directory: Path) -> None:
             if label != "strings":
                 session.send(ESC, "Dismiss the cancellation notice")
             if has_query_history:
+                # H07-05. The previous 00 would match immediately. Repeat
+                # must instead scan for the interrupted, absent pattern.
+                wait_for_progress(SHIFT_F7)
+                session.send(ESC, "Stop the retried pattern", expect_output=b"Aborted by hacker")
+                session.send(ESC, "Dismiss the second cancellation notice")
                 session.send(F7, "Open Search after cancellation")
                 session.send(PAGE_DOWN, "Open completed query history", require_output=False)
                 # History lists bare patterns inside the Search frame, as in HIEW 8.63 (FK-44).

@@ -3825,7 +3825,7 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::SearchCancel => {
-                self.editor.cancel_search();
+                self.editor.interrupt_search();
                 self.status = "Search canceled".into();
                 return Ok(());
             }
