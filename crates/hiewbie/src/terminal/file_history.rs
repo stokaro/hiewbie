@@ -166,6 +166,7 @@ pub(super) struct FileChoices {
 }
 
 pub(super) struct FileSession {
+    spill: Option<SpillStorage>,
     recent: Vec<Visit>,
     arguments: Vec<Argument>,
     argument_index: Option<usize>,
@@ -177,7 +178,38 @@ pub(super) struct FileSession {
     keep_state: bool,
 }
 
+struct SpillStorage {
+    directory: PathBuf,
+    limits: hiewbie_core::SpillLimits,
+}
+
+impl SpillStorage {
+    fn attach(&self, ui: &mut Ui<FileSource>) -> io::Result<()> {
+        let document = ui.editor.document_mut();
+        if document.source().device_capabilities().is_none() {
+            // Each document gets a private store, opened lazily on the first move.
+            let store = hiewbie::file::SpillFile::new(self.directory.clone());
+            document
+                .attach_spill(Box::new(store), self.limits)
+                .map_err(io::Error::other)?;
+        }
+        Ok(())
+    }
+}
+
 impl FileSession {
+    pub(super) fn configure_spill(
+        &mut self,
+        ui: &mut Ui<FileSource>,
+        directory: PathBuf,
+        limits: hiewbie_core::SpillLimits,
+    ) -> io::Result<()> {
+        let storage = SpillStorage { directory, limits };
+        storage.attach(ui)?;
+        self.spill = Some(storage);
+        Ok(())
+    }
+
     pub(super) fn is_read_only(&self) -> bool {
         self.read_only
     }
@@ -205,6 +237,7 @@ impl FileSession {
             width.max(Line::raw(entry.label.as_str()).width())
         });
         Self {
+            spill: None,
             recent: (!is_device)
                 .then(|| Visit {
                     path: active_path(ui).to_path_buf(),
@@ -501,6 +534,11 @@ impl FileSession {
         let startup_applied = previous.is_some_and(|index| self.recent[index].startup_applied);
         let apply_startup = self.requires_argument_startup(previous, argument);
         let mut next = ui_for_picked_file(source, self.read_only);
+        if let Some(storage) = &self.spill {
+            storage
+                .attach(&mut next)
+                .map_err(|error| error.to_string())?;
+        }
         let result = if apply_startup {
             self.startup.apply_interactive(&mut next.editor)
         } else if startup_applied || argument.is_some() {

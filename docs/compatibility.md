@@ -1,9 +1,10 @@
 # HIEW compatibility and acceptance specification
 
-Status: **Contract with partial implementation**. This document specifies the
-complete intended behavior; it is not a completion checklist. Per-requirement
-implementation, tests, and remaining differences are recorded in the
-[compatibility ledger](compatibility-status.md).
+This document defines the intended behavior. The [compatibility ledger](compatibility-status.md)
+records implementation status and differences for every requirement.
+The [test report](evidence/requirement-replay.md) names the revision,
+fixture and check for each row. [Release acceptance](build-and-release.md#10-delivery-phases-and-release-gates)
+also requires package and publication evidence.
 Project name, repository name, and executable name are **hiewbie**.
 
 ## 1. Purpose and evidence
@@ -238,6 +239,16 @@ All requirements in this section are proposed engineering contracts.
 - **EDIT-020**: Display patch ranges and support exporting a reproducible patch description.
 - **EDIT-021**: Define file-size-changing edits independently from executable relocation.
 - **EDIT-022**: Treat malformed encodings as bytes; rendering must not destroy original data.
+  In native Hex with Unicode OEM aligned, start F3 at the
+  [selected physical byte](ux-deviations.md#h25-01). Follow each nibble in
+  file order. Show a [missing high byte](ux-deviations.md#h25-03) as two
+  zero digits. Padding has no selection target. Overwriting the last byte
+  preserves file length. In [Utf-8](ux-deviations.md#h25-02) keep one
+  cell per byte across row and viewport boundaries. In
+  [EDITMODE](ux-deviations.md#h03-01), confirming an XLT immediately
+  changes the display and the translation of subsequent input. Preserve
+  staged bytes and the pending nibble. Esc in the chooser cancels the
+  selection. Esc in the editor discards the transaction.
 
 ## 4. Addressing and large files
 
@@ -420,7 +431,10 @@ runtime bank state, and code/data inference remain outside this scope.
 - **SEARCH-001**: Support text, byte/wildcard, and instruction searches with explicit encodings.
   Preserve the documented character-field case-insensitive versus hex-field
   exact policy, with an explicit encoding/case mapping; retain the full query
-  for repeat. In native Hex, mark the first matching byte in both columns
+  for repeat. When the user switches XLT tables, keep the selected hit
+  ([H07-06](ux-deviations.md#h07-06)) and the stored query's comparison
+  ([H07-07](ux-deviations.md#h07-07)).
+  In Hex, mark the first matching byte in both columns
   ([H06 and H09](reference/hiew-8.63.md#supplemental-windows-demo-search-replay)).
   In Text with Unicode OEM selected, use a single `Unic:` field,
   case control on Tab and Up/Down, and absolute alignment on F6.
@@ -444,12 +458,20 @@ runtime bank state, and code/data inference remain outside this scope.
   in Text, a new backward query starts from the end of the file, and a new
   forward query starts from the first visible row. An explicitly scoped
   request remains bounded by its captured block after a reset [S12].
+  The owner approved this rule for a forward repeat after Ctrl+Home or
+  Ctrl+End ([H07-03](ux-deviations.md#h07-03)).
   In both the terminal and browser, Esc in the Search prompt preserves
   the accepted pattern and selected hit. The title and repeat keep the
   direction and area chosen before Esc ([FK-42](ux-deviations.md#fk-42),
-  [FK-54](ux-deviations.md#fk-54)). Leaving the area unchanged preserves
-  its captured bounds. Canceling a running scan keeps the previous
-  completed query and continuation.
+  [FK-54](ux-deviations.md#fk-54)). A Block repeat keeps its saved
+  bounds while the mark is cleared or still moving. Completing a different
+  mark restarts repeat at its directional boundary
+  ([H07-04](ux-deviations.md#h07-04)). File searches remain unrestricted.
+  Esc during a running byte or mask scan saves its request, direction,
+  scope and original start for repeat ([H07-05](ux-deviations.md#h07-05)).
+  The cursor, last accepted hit, F7 prefill and history stay unchanged.
+  Canceling a repeat retries from the same point. An internal discard,
+  failed scan or canceled instruction search preserves the previous request.
   The native miss alert shows the scanned boundary and retains the original
   viewport. Dismissing it restores the ordinary title and cursor position.
   Other scans independently of the retained pattern and its block bounds.
@@ -646,13 +668,22 @@ workflows; native Intel Mac hardware remains untested. The child
 provides a hard failure and user-cancellation boundary. On native Unix
 frontends, registration is polled in bounded steps behind a visible
 stage-and-time dialog; Escape stops and waits for the child before returning to
-the catalog. Automatic parent execution remains open. The generated fixture
-qualifies two sequential dialogs in one portable child invocation and one
-nested HiewGate entry from a registered guest callback; a third gateway depth
-and a second nested callback are rejected. CI replays all twenty immutable
-artifacts after an engine-pin change and compares deterministic reached-operation
-traces. Trace drift changes qualification evidence; it does not stop a safe
-operation in a user run.
+the catalog. The [child](../crates/hiewbie-hem-portable/src/bin/hiewbie-hem-portable-host.rs)
+enforces a cumulative active-execution budget and a separate deadline for
+each gateway reply. The [parent](../crates/hiewbie/src/hem_run.rs) limits
+loading to 20 seconds and unloading to five. The
+[CLI](../crates/hiewbie/src/hem_output.rs) also limits how long the module
+may stay silent (`--hem-timeout`, 120 seconds by default). The parent has
+no cumulative execution deadline for an interactive entry.
+The generated fixture qualifies two sequential dialogs in one portable child
+invocation and one nested HiewGate entry from a registered guest callback.
+The child rejects a third gateway depth and a second nested callback.
+After an engine-pin change CI replays
+[70 profiles covering 37 artifacts](evidence/hem/portable-qualified-traces.json)
+and compares deterministic reached-operation traces. Trace drift calls
+for review of the qualification evidence. Safe operations remain available
+in a user run.
+
 For legacy file prompts, an entered existing regular file may be copied into
 one invocation read-only and a missing entered path may be granted as a bounded
 create-only output. Each file is limited to 4 MiB. The child sees only the

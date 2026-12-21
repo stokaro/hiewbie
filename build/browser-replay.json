@@ -1,0 +1,49 @@
+{
+  "editor_assets": [
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    "actions.mjs",
+    "assets/OFL-IBM-Plex.txt",
+    "assets/OFL-Instrument-Sans.txt",
+    "assets/favicon.svg",
+    "assets/ibm-plex-mono-400-latin.woff2",
+    "assets/ibm-plex-mono-400-symbols.woff2",
+    "assets/instrument-sans-var-latin.woff2",
+    "build-info.json",
+    "context-menu.mjs",
+    "edit-spool.mjs",
+    "hiewbie_web.wasm",
+    "index.html",
+    "notices/dependencies.txt",
+    "shell.mjs",
+    "terminal.css",
+    "terminal.mjs",
+    "worker.mjs"
+  ],
+  "hem_assets": [
+    "hem-worker.mjs",
+    "hiewbie_hem_browser.wasm"
+  ],
+  "fixed_notices": [
+    "notices/dependencies.txt",
+    "notices/inventory.json",
+    "notices/native-encodings/ICU-LICENSE.txt",
+    "notices/native-encodings/manifest.json",
+    "notices/native-encodings/source-notices.txt",
+    "notices/rust/COPYRIGHT-library.html"
+  ],
+  "editor_checks": [
+    "crypt_trace",
+    "file_set_workflow",
+    "host-inspection",
+    "portable_plugin",
+    "portable_workflow",
+    "shared-p0",
+    "static_only"
+  ],
+  "hem_checks": [
+    "hem_plugin_recovery",
+    "legacy_hem"
+  ]
+}

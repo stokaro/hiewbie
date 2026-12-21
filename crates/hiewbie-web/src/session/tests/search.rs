@@ -128,18 +128,61 @@ fn search_form_commits_only_a_completed_pattern_scan() {
     assert!(session.frame().request_failed);
     session.request(Request::SearchCancel);
     let canceled = session.frame();
-    assert!(!canceled.search_completed && !canceled.search_backward && !canceled.search_block);
+    assert!(!canceled.search_completed && canceled.search_backward && !canceled.search_block);
     assert_eq!(session.editor.highlighted_search_match(), Some(saved));
     session.request(Request::SearchRepeat);
     session.request(Request::SearchStep);
-    assert_eq!(session.editor.cursor(), FileOffset::new(1));
+    assert_eq!(session.frame().status, "Target not found");
+    assert_eq!(session.editor.cursor(), FileOffset::new(0));
     session.request(Request::SearchDifferentByte);
     session.request(Request::SearchStep);
     assert!(!session.frame().search_completed);
     session.request(Request::SearchReverse);
     let reversed = session.frame();
-    assert!(reversed.search_backward && !reversed.dirty && !reversed.editing);
+    assert!(!reversed.search_backward && !reversed.dirty && !reversed.editing);
     assert_eq!(session.editor.document().source().as_slice(), bytes);
+}
+
+#[test]
+fn repeat_restarts_in_a_replacement_mark_but_file_search_stays_unrestricted() {
+    for scoped in [false, true] {
+        let data = b"AQA---A!A---AZA---A";
+        let mut session = Session::new(MemorySource::new(data.to_vec()));
+        session.request(Request::Mode { mode: "hex".into() });
+        for offset in ["0", "8"] {
+            session.request(Request::Goto {
+                input: offset.into(),
+            });
+            session.request(Request::MarkBlock);
+        }
+        session.request(Request::Goto { input: "0".into() });
+        session.request(Request::Search {
+            input: "41 ?? 41".into(),
+            hex: true,
+            backward: false,
+            insensitive: false,
+            odd: false,
+            block: scoped,
+        });
+        session.request(Request::SearchStep);
+        assert_eq!(session.editor.last_search_hit(), Some(FileOffset::new(0)));
+        session.request(Request::MarkBlock);
+        for offset in ["C", "F"] {
+            session.request(Request::Goto {
+                input: offset.into(),
+            });
+            session.request(Request::MarkBlock);
+        }
+        let mark = session.editor.block_selection().unwrap();
+        assert_eq!(mark.range.offset.get(), 12);
+        session.request(Request::SearchRepeat);
+        session.request(Request::SearchStep);
+        assert_eq!(session.editor.cursor().get(), if scoped { 12 } else { 6 });
+        assert_eq!(session.editor.block_selection(), Some(mark));
+        assert_eq!(session.frame().search_block, scoped);
+        assert_eq!(session.editor.document().source().as_slice(), data);
+        assert!(!session.frame().dirty);
+    }
 }
 
 #[test]

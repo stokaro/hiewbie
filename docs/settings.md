@@ -68,16 +68,16 @@ without replacing an invalid configuration.
 
 ## Native configuration version 1
 
-The root object has `version`, `active`, `hem`, and `profiles`. Each editor
-profile is self-contained. `hem` holds host-independent policy rather than a
-visual profile. Omitted fields use built-in defaults, so configuration files
-written before this field existed keep the same behavior. Profile names have
+The root object has `version`, `active`, `spill`, `hem` and `profiles`. Each editor
+profile is self-contained. `spill` and `hem` apply across profiles. Omitted
+fields use built-in defaults, so older files keep the same behavior. Profile names have
 up to 32 ASCII letters, digits, hyphens, underscores, or periods.
 
 ```json
 {
   "version": 1,
   "active": "reading",
+  "spill": {"bytes": 1073741824, "segments": 65536},
   "hem": {
     "portable": {
       "module_bytes": 33554432,
@@ -114,6 +114,34 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
   }
 }
 ```
+
+### Pending edits on disk
+
+The native editor applies these limits separately to each regular file,
+including files opened from Files or History. Both keys are optional
+integers. For example, `"spill": {"bytes": 67108864}` limits each store to
+64 MiB and keeps the default segment limit.
+
+| Key | Default | Inclusive range | What counts |
+| --- | ---: | ---: | --- |
+| `spill.bytes` | 1,073,741,824 | 4,194,304–2,147,483,648 | Bytes written to the private store, including headers, both copies and superseded segments |
+| `spill.segments` | 65,536 | 32–131,072 | Segments in the active index for a document |
+
+The memory tier still holds at most 1 MiB of pending entries. A Ctrl+F3
+run that needs more room creates its store on demand. A sparse run can
+reach the segment limit before the byte limit. If a move would exceed
+either budget, the editor stops with the earlier replacements intact.
+The usual final save still applies. The status row keeps the key and limit
+visible after a successful write, for example
+`Replacement stopped: spill.segments limit 32`. Dismiss the abort notice
+to see the number of replacements. A failed save shows the save error
+and keeps the edits pending.
+See [ADR 0017](adr/0017-pending-edit-spill.md#bound-on-disk-size) for
+what happens on write failure. Device and browser sessions have no such store.
+
+An invalid value reports the key and its allowed range at startup. The
+editor falls back to built-in settings. `--write-config` refuses to overwrite
+an invalid file. Restart after correcting the file.
 
 ### Portable HEM resources
 

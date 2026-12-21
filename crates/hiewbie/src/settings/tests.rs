@@ -135,6 +135,83 @@ fn imported_relative_hem_path_is_resolved_beside_the_ini() {
 }
 
 #[test]
+fn spill_limits_round_trip_and_default_independently() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let options = Options {
+        config: Some(path.clone()),
+        ..Default::default()
+    };
+    for (fields, bytes, segments) in [
+        ("", 1 << 30, 65_536),
+        (r#""spill": {},"#, 1 << 30, 65_536),
+        (r#""spill": {"bytes": 4194304},"#, 4 << 20, 65_536),
+        (r#""spill": {"segments": 32},"#, 1 << 30, 32),
+        (
+            r#""spill": {"bytes": 2147483648, "segments": 131072},"#,
+            2 << 30,
+            131_072,
+        ),
+    ] {
+        let input = format!(r#"{{"version":1,"active":"classic",{fields}"profiles":{{}}}}"#);
+        std::fs::write(&path, input).unwrap();
+        Settings::write(&options, &path).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["spill"]["bytes"], bytes);
+        assert_eq!(saved["spill"]["segments"], segments);
+        let settings = Settings::resolve(&options);
+        assert!(settings.warnings.is_empty());
+        assert_eq!(settings.spill.bytes, bytes);
+        assert_eq!(settings.spill.segments, segments);
+        assert_eq!(
+            settings.spill.memory_entries,
+            hiewbie_core::MAX_PENDING_BYTES
+        );
+    }
+}
+
+#[test]
+fn invalid_spill_limits_identify_the_field_and_preserve_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let options = Options {
+        config: Some(path.clone()),
+        ..Default::default()
+    };
+    for (field, invalid) in [
+        ("bytes", "4194303"),
+        ("bytes", "2147483649"),
+        ("segments", "31"),
+        ("segments", "131073"),
+        ("bytes", "-1"),
+        ("bytes", "null"),
+        ("segments", "3.5"),
+        ("segments", r#""32""#),
+        ("bytes", "18446744073709551616"),
+    ] {
+        let input = format!(
+            r#"{{"version":1,"active":"classic","spill":{{"{field}":{invalid}}},"profiles":{{}}}}"#
+        );
+        std::fs::write(&path, &input).unwrap();
+        let settings = Settings::resolve(&options);
+        assert_eq!(settings.spill, hiewbie_core::SpillLimits::default());
+        let message = format!("spill.{field}");
+        assert!(
+            settings.warnings[0].contains(&message),
+            "{:?}",
+            settings.warnings
+        );
+        assert!(
+            Settings::write(&options, &path)
+                .unwrap_err()
+                .contains(&message)
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), input);
+    }
+}
+
+#[test]
 fn portable_hem_resources_round_trip_and_validate_artifact_overrides() {
     let identity = "abababababababababababababababababababababababababababababababab";
     let configured = VALID.replace(

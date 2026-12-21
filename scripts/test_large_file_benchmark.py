@@ -58,7 +58,8 @@ class LargeFileBenchmarkTests(unittest.TestCase):
         }
         report["interactions"]["repetitive_search"] = {
             "timings": {
-                name: [{"search_progress_seconds": 0.1, "cancel_seconds": cancel}
+                name: [{"search_progress_seconds": 0.1, "cancel_seconds": cancel,
+                        "retry_search_progress_seconds": 0.2, "retry_cancel_seconds": 0.3}
                        for cancel in (0.1, 0.2, last)]
                 for name, last in (("masked_hex", 1.1), ("utf16le_text", 0.3))
             }
@@ -83,6 +84,13 @@ class LargeFileBenchmarkTests(unittest.TestCase):
         self.assertTrue(any("repetitive_search.masked_hex.cancel_seconds" in item for item in failures))
         self.assertTrue(any("transfer.copy" in item for item in failures))
         self.assertTrue(any("peak descendant RSS" in item for item in failures))
+
+        retries = report["interactions"]["repetitive_search"]["timings"]
+        retries["masked_hex"][0]["retry_cancel_seconds"] = 1.01
+        del retries["utf16le_text"][2]["retry_search_progress_seconds"]
+        failures = benchmark.violations(report, budgets)
+        self.assertTrue(any("repetitive_search.masked_hex.retry_cancel_seconds" in item for item in failures))
+        self.assertTrue(any("repetitive_search.utf16le_text.retry_search_progress_seconds" in item for item in failures))
 
     def test_old_core_report_cannot_qualify_decode(self):
         report = self.root / "core.json"

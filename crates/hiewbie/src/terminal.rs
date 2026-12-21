@@ -396,6 +396,9 @@ fn run_session(
     ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
+    if let Some(directory) = crate::settings::spill_directory() {
+        files.configure_spill(&mut ui, directory, settings.spill)?;
+    }
     let mut state_path = settings.state_path;
     if let Some(path) = &state_path {
         match files.load_state(&mut ui, path) {
@@ -1809,13 +1812,7 @@ pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<File
         );
     }
     let pending = hiewbie::file::recovery_pending(source.path()).unwrap_or(false);
-    let mut document = Document::new(source);
-    // Large operations keep pending edits past the memory bound in a private
-    // file. Nothing is created until one does (ADR 0017).
-    if let Some(directory) = crate::settings::spill_directory() {
-        let store = Box::new(hiewbie::file::SpillFile::new(directory));
-        let _ = document.attach_spill(store, hiewbie_core::SpillLimits::default());
-    }
+    let document = Document::new(source);
     (Editor::new(document, read_only || pending), pending)
 }
 

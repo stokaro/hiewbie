@@ -1815,7 +1815,7 @@ impl<S: ByteSource> Ui<S> {
             self.abort_replace_run();
             return;
         }
-        self.editor.cancel_search();
+        self.editor.interrupt_search();
         self.pending_search_history = None;
         self.scan_position = None;
         if !references || !self.return_from_string_reference() {

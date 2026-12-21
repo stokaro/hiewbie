@@ -14,10 +14,26 @@ alone. A [versioned Hiew 8.63 comparison][Reference] and selected Windows runtim
 Later `$`, calculator, paste, and reference follow-up work is tracked in the
 [post-8.63 inventory](post-8.63-inventory.md) without promoting any broad row.
 
-The [per-requirement replay](evidence/requirement-replay.md) pairs every
-ID with a fixture and named local check at a recorded revision. It links
-the 49 UX scenarios to the reference inventory and lists the evidence
-still needed for each Partial row in that snapshot.
+## Implementation coverage
+
+| Implemented | Verified | Partial | Planned | Implemented or Verified |
+| --- | --- | --- | --- | --- |
+| 156 | 1 | 0 | 0 | **157/157 (100%)** |
+
+The [per-requirement replay](evidence/requirement-replay.md) pairs each
+of the 157 requirements, 49 UX scenarios and 25 reference workflows
+with an input and a named local check at a recorded revision. It links
+the scenarios to the reference inventory and lists the evidence needed
+for each Partial row in that snapshot.
+The [owner index](evidence/requirement-owners.md) links the implementation,
+regression and release stories, including all 25 follow-ups from
+[#664](https://github.com/stokaro/hiewbie/issues/664).
+
+The [six remaining rows in that snapshot](evidence/requirement-replay.md#hiew-863-requirement-replay)
+now have [screen evidence](evidence/requirement-owners.md#contextual-commands-and-screen-review)
+or [package evidence](evidence/main-candidate.md) for the recorded revision.
+Publication and verification of the released files
+remain separate [release checks](build-and-release.md#10-delivery-phases-and-release-gates).
 
 Current fixtures are generated in the linked tests: byte vectors, PE/ELF/Mach-O/TE
 images, instruction encodings, temporary files, Unicode paths, sparse sources,
@@ -27,12 +43,13 @@ separate evidence. The implementation PR and CI record actual commands, test
 totals and available native-host results for each identified commit.
 
 The [build strategy][Build] retains six native CI targets. The
-[RISC-V qualifier] and [FreeBSD qualifier] exercise their extracted native
-tarballs under RISC-V, x64, and ARM64 emulation.
+[RISC-V qualifier] and [FreeBSD qualifier] exercise their extracted
+tarballs in QEMU. FreeBSD x64 uses KVM, while Linux RISC-V and FreeBSD
+ARM64 use CPU emulation.
 The packaged [browser editor][Web editor] has a [Chromium replay][Web test]
-with local import, shared commands, and an exact patched download. Full release
-packaging remains open. M0-M2 remain partial; M3-M6
-and the parent epic remain open.
+with local import, shared commands, and an exact patched download. The
+[release gate](https://github.com/stokaro/hiewbie/issues/98) requires
+verification of both the candidate and the downloaded published assets.
 
 The [capability catalog][Capabilities] reports compiled implementation scope
 separately from the [per-artifact evidence contract][Runtime]. ISA-005–ISA-008
@@ -43,16 +60,15 @@ separate bounded coverage-guided campaigns, not a format-conformance claim.
 
 The [#210 acceptance trace](evidence/code-assembly-search-acceptance.md) closes
 its finite Code viewport, x86/AArch64 assembly, reversible patch, and semantic
-instruction-search criteria. UI, ASM, SEARCH, and ISA rows below retain their
-broader partial status where they name additional dialogs, the complete HIEW
-grammar, wider instruction extensions, or cross-platform release qualification.
+instruction-search criteria. See the UI, ASM, SEARCH and ISA rows below for
+additional dialogs, grammar, instruction extensions and the limits of each.
 
 The [#223–#231 browser acceptance trace](evidence/browser-core-parity-acceptance.md)
 closes its finite Text/search/Calculator, executable-inspection, multi-file,
-contextual-prompt, and Hex-nibble workflow criteria. The broader UI, SEARCH,
-format, platform, browser-version, and release rows below remain partial where
-they require other dialogs, native XLT integration, structural edits, additional
-formats, or the complete target matrix.
+contextual-prompt, and Hex-nibble workflow criteria. The UI, SEARCH, EDIT and
+FMT rows cover later dialog, XLT, structural edit and format work.
+[Browser version tests](evidence/browser-version-qualification.md) qualify a
+specific archive and pair of browsers.
 
 The [browser workbench][Web editor] adds desktop application and context menus
 to the shared action handlers (UI-005, UI-007, UI-010, KEY-002). Menu opening
@@ -74,13 +90,13 @@ compatibility or release requirements below.
 | UI-002 | Implemented | [T], [P], [Commands], [Reference], [Observation]: separate F4 choice/Enter cycle, edit restores, Shift+F7 and Code/header/profile bindings. Visible function slots fill the bar above 80 columns. [Function bar replay] exercises a resized bar and dispatch from the rendered Hem slot. The macOS bar and Help use the `C-n` shortcut caption for Hem. Cmd+Up and Cmd+Down reach Ctrl+Home and Ctrl+End in the macOS document view and edit states. The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json) pairs all 48 function-key chords (F1 to F12 alone and with Shift, Ctrl or Alt) and the held Shift, Ctrl and Alt bars with their unavailable slots against HIEW 8.63 in Text, Hex and Decode view and edit, Hex and Decode with a block, Search, Goto, Files and History at 80×25 and 100×35. Text edit is a hiewbie addition with no HIEW state to pair. The labels, Search title, repeat without a query, Global availability, shadows and `jc` it found are fixed. The repeated sweep and the [paired dialog captures](evidence/hiew-8.63-windows-paired-dialogs.json) add the held Ctrl+Alt, Ctrl+Shift and Alt+Shift pairs in every state, 72h in 16-bit Decode, which matches, and Search after Esc. The browser bar names the Decode scan step that Alt+F9 selects next, `1byte` or `Comand`, and Shift+F7 without a query opens Search, as in HIEW ([Web test]). The candidate side was repeated on `5bf9f907`: 653 of 864 chords have the same effect at 80×25 and 652 at 100×35. Shift+F7 after a canceled area, the Search history rows and the block rows of the held Ctrl+Alt panel follow HIEW ([FK-54](ux-deviations.md#fk-54) to [FK-56](ux-deviations.md#fk-56)). The held Ctrl+Alt panel in Files and History, held Ctrl+Shift and Alt+Shift there, slot 1 of the held Ctrl layer in Search, the macro list footer and its Help window, and the held layer after ReRead and ReLoad follow HIEW too ([FK-30](ux-deviations.md#fk-30), [FK-35](ux-deviations.md#fk-35), [FK-37](ux-deviations.md#fk-37), [FK-47](ux-deviations.md#fk-47), [FK-48](ux-deviations.md#fk-48), [FK-58](ux-deviations.md#fk-58)); the bit editor Help keeps hiewbie's eight rows ([FK-57](ux-deviations.md#fk-57)). Ctrl+0 to Ctrl+8 macro replay starts at the cursor, as in HIEW ([MAC-05](ux-deviations.md#mac-05)). Each [FK entry](ux-deviations.md#fk-function-key-sweep) that the owner chose to follow HIEW names its regression ([#920](https://github.com/stokaro/hiewbie/issues/920)); the other differences of the rerun are approved hiewbie behavior, such as the [FK-01](ux-deviations.md#fk-01) notices and [REF-01](ux-deviations.md#ref-01). [698d2c45 · held-layer footers](evidence/terminal-acceptance.md#contextual-key-checks-for-665) passed on macOS arm64. Physical keys in Terminal.app 488.9 and iTerm2 3.7.10 were [recorded on macOS 27.2.1](evidence/terminal-acceptance.md#physical-keys-on-macos). Physical keys in Windows Terminal 1.25 were [recorded on Windows 10 21H2](evidence/terminal-acceptance.md#physical-keys-in-windows-terminal). |
 | UI-003 | Implemented | [T], [ACLI], [Hex observation]: Raw/PE Hex title and access states, VA/file-offset display, and changed-byte colors have paired Windows evidence. [Base observations] cover signed title addresses and the switch to displaced physical row labels. With Base cleared, the Text title can show mapped PE addresses. [Paired LE/LX observations](evidence/hiew-8.63-windows-linear-headers.json) cover checked Hex and Decode titles after Entry, ObjTbl, and named export jumps. Decode switches from 16-bit to 32-bit at the LE or LX signature in the measured x86 images. The [compact Decode viewport](commands.md#resize-the-decode-opcode-column) keeps the complete cursor address, architecture, selected byte, and mnemonic at 23×5 in the generated regression and macOS PTY replay. Choosing a universal Mach-O member in Decode anchors its first row at that member, with native coverage at 23×5, 80×25, and 100×35. The [address presentation tests](evidence/base-address-domains.md) at `71d0ba9a` passed at 80×25 and 100×35 on raw, PE32, PE32+ and universal Mach-O data, including decoder overrides and physical offsets above 4 GiB. The Decode cancellation PTY restores the entry byte and viewport after clean and dirty edits. |
 | UI-004 | Implemented | [A], [T]: the cursor survives all three views. Branch return restores position and interpretation. Screen bookmarks restore mode-specific viewport state [Bookmark observation]. [Hex](reference/hiew-8.63.md#hex-viewport) and [Text](reference/hiew-8.63.md#text-is-a-line-oriented-view-with-encoding-and-layout-settings) support the observed Ctrl+Left/Right and Ctrl+Page Up/Down viewport shifts. Text paging and Ctrl+End have regressions for short and long rows, wrap mode, and EOF. A paired Windows replay matches all Text body rows and offsets in 30 navigation frames on three mixed-delimiter files. Backward movement beyond a read window honors UTF-8 and UTF-16 grapheme widths, clipped tabs, CRLF, and terminal resizing. Hex paging, F5 centering, end boundaries, and edit viewport restoration have paired reference coverage. Text F5 placement uses a bounded half-page of context and retains the original viewport for Backspace. A paired Windows replay covers exact byte and viewport restoration after switching through Text, bounded line alignment in wrapped and unwrapped views, and using the visible row as the search origin. The [paired x86 Decode replay](reference/hiew-8.63.md#x86-decode-viewport) covers the last page, Page Down, centered Goto/Search/Other, byte selection inside an instruction, and Backspace viewport restoration. Paired Windows Decode replays also cover first-row placement for numbered x86 branches and restoration of the previous row and selected byte. Eight paired Hex-to-Decode transitions cover the first-page boundary, including the same byte at two terminal sizes. Registered Windows and native regressions cover the five-column backward tab rule at 80 and 100 columns and the F5 context change at a wrapped tab boundary. [Mode switches, page boundaries and centered reference placement](evidence/navigation-mode-acceptance.md) passed on `9437a18a` with generated PE and raw inputs, core tests, PTY replay and packaged Chromium. |
-| UI-005 | Partial | [Contextual commands](#ui-005-contextual-commands) |
+| UI-005 | Implemented | [Contextual commands](#ui-005-contextual-commands) |
 | UI-006 | Implemented | [T], [Commands], [Hex observation]: the native document bars, executable index, and document Help use the same bindings as physical F-keys in Text, Hex, and Code view and edit states. Tests check Wrap and Unwrap labels, block and read-only availability, and argument navigation. Help uses the observed blank bar and wide slots. History and the argument list have their own bars. Windows and enhanced terminals that report standalone modifiers drive a temporary bar. The [paired Windows modifier replay](evidence/hiew-8.63-windows-document-modifiers.json) checks Ctrl, Shift, Alt, Ctrl+Alt, the Ctrl+Shift and Alt+Shift view layers, and Shift+F7 across Text, Hex, and Decode at two sizes. Mode, line feed, Calculator, encoding, assembler, integer, and export dialogs share local function bindings with their bars. Files, History, Search, Strings, and the PE summary and section table derive Help rows from the effective function bindings. The PE summary exposes Alt+F9 through Help and shows when TLS navigation is unavailable. Patch review Help opens export and preserves a separate destination and overwrite dialog. [P] runs Files reload and the Files/History transitions using ordinary keys. The Windows x64 ConPTY prompt replay covers Search direction and Area through Help and rejects an unmarked Block search. Fill derives its assembler action and unsupported-profile feedback from the same table as its function bar. The Text table pickers and Code assembler resolve their existing Help rows against their active function bindings and run eligible actions with Space. The CodePg replay enters the staged code page through Help, hides the caret behind nested Help, and restores its exact position on return. Bit and numeric Help run the active Not, Undo, and Update bindings. Unit, native PTY, and Windows x64 ConPTY tests verify exact bytes and staging before save. The Windows VT trace also shows the CodePg caret hidden in Help and restored to its prior cell. The [Windows numeric observation](reference/hiew-8.63.md#bit-and-fixed-width-integer-entry) covers the bit and integer outcomes at two sizes. The [numeric prompt replay](evidence/hiew-8.63-windows-numeric-prompts.json) checks that Goto, Insert, and structural confirmation keep the document commands inactive. The generated [native dialog inventory](reference/native-dialog-functions.md) checks the rendered function bar, Help rows, and availability in every inventoried dialog state, and the [document function inventory](reference/native-document-functions.md) checks every modifier layer in the 21 Text, Hex, and Code states against direct key presses; see the notes below the table. |
 | UI-007 | Implemented | [T], [P], [Web test], [Windows prompt replay], [Mouse command model], [Mouse observation]: all currently implemented operations are keyboard-accessible. Native mouse clicks and wheel navigation in Text, Hex, and Decode are supplementary. Exact rendered targets cover bytes, instruction rows, scrollbars, Files, History, arguments, mode, Base, Strings, Help, input and numeric close controls, and the function bar. Completed drags select inclusive Hex and Decode blocks; Ctrl+drag shifts Hex and Text through existing commands. Matching press/release, resize, modal, and edit-state checks retire ambiguous gestures. The Windows native-console replay injects click, wheel, middle-button, and drag records and verifies exact saved bytes. The browser adapter uses checked frame targets for click, drag, wheel, middle-button return, and Hex input-column selection. [Strings mouse tests] and [Strings mouse replay] retain their deeper list and Type coverage. The licensed HIEW 8.63 runtime observation covers exact Hex and Decode hits, Text's inert reference click, wheel and scrollbar navigation, middle-button return, block transitions, Ctrl-drag, mode/Help/Files ownership, and the capture toggle. Hiewbie-specific Text clicks, direct block drag, Decode instruction-text block targets, and safe Ctrl-drag initiation are explicit. The [offset picker pointer replay](evidence/hiew-8.63-windows-offset-pointer.json) covers PE32 and PE32+ selection, activation, dismissal, and return in OffTbl, GoCurs, and Jump. |
-| UI-008 | Partial | [Screen comparisons](#ui-008-screen-comparisons) |
+| UI-008 | Implemented | [Screen comparisons](#ui-008-screen-comparisons) |
 | UI-009 | Implemented | [Settings profiles](settings.md) preserve the classic theme and add high-contrast RGB and monochrome. Palette tests measure the semantic role pairs and verify glyphs and emphasis. Native PTY tests compare marked, dirty, read-only, diagnostic, and exact saved-byte behavior across palettes. |
 | UI-010 | Implemented | [T], [Commands]: Ctrl alternatives, keyboard header/profile dialogs, and the modifier-layer menu cover intercepted chords. The searchable native catalog runs shared command IDs with validated arguments. Cell tests compare 15 native view controls through both the catalog and their function keys. The PTY replay opens mode selection and Search through the catalog and returns from Search Help. Screen export Help offers the same format switch as F2, including after partial path entry. Ctrl+T toggles insertion in native input fields without Insert. Text and Hex edit accept Ctrl+B in place of Insert, with the same transaction and Help entry. Read block uses Ctrl+B for block placement independently. The extension catalog can open its manifest path from Help. Help in block import, block export, and Save Copy As restores the active field or review on dismissal and consumes paste while open. DOS, NE, and NetWare header Help runs the same checked navigation as physical keys. The raw base field returns to the selected decoder row. The [route inventory](reference/command-routes.md) separates shared editor operations from presentation and host actions. Every captured dialog function table with bindings must expose Ctrl+G or a tested chooser, modifier or recovery alternative. |
-| UI-011 | Partial | [Visible differences](#ui-011-visible-differences) |
+| UI-011 | Implemented | [Visible differences](#ui-011-visible-differences) |
 | UI-012 | Implemented | [T], [P], [Help observation], [Commands]: Contextual Help preserves modal state. Tests verify the PE checksum preview is unchanged on Help dismissal and the read-only ELF logical view retains its scroll position. Catalog history and Help preserve the filter or argument draft, and recalling an argument requires a separate submission. Offset and integer choosers retain their selection when Help closes. Block transfers, length changes, and macro management retain their pending operation or selected step when Help closes. Search Help lists both screen export chords. F1 then Slash opens the executable schema catalog, and Tab opens the modifier layers. The opt-in key report shows negotiated mode and decoded events. The [contextual Help audit](reference/hiew-8.63.md#contextual-help-audit) gives every label of the historical Help lists a disposition and an owner. The [key report](adr/0002-terminal-input.md#terminal-key-report) identifies rejected VT shortcuts without their content, separately from paste. The [dialog inventory](reference/native-dialog-functions.md) checks return through Help, preserving rendered cells, caret, selection, generation and bytes. The PE resource list reveals F9 Filter on its first action as observed in [#379](https://github.com/stokaro/hiewbie/issues/379). Physical modifier and caret observations remain separate in [#665](https://github.com/stokaro/hiewbie/issues/665) and [#667](https://github.com/stokaro/hiewbie/issues/667). |
 | UI-013 | Implemented | [F], [D], [A], [T]: bounded viewport, metadata reads and per-row decoding; no eager whole-file disassembly or indexing. |
 | UI-014 | Implemented | [CLI], [P]: ordinary editing has no network/service dependency. Only an extension can send a request, and only after the user allows it. |
@@ -309,6 +325,10 @@ terminal gets in an SSH session.
 
 #### Dialog and edit state
 
+The [review at `0f484e99`](evidence/requirement-owners.md#contextual-commands-and-screen-review)
+combines the state-dependent dispatch tests with the paired modifier
+and window comparisons below.
+
 The [terminal tests][T] and [Windows observations][Observation] cover command
 selection in view, edit, Search, recovery, mode, header and profile dialogs.
 The two-field search dialog has its own help and contextual
@@ -413,7 +433,8 @@ times at the end of the run and after both Esc and F10 exits.
 When pending replacements exceed 1 MiB, the editor moves them to a private
 file and saves the document once at the end of the run. The
 [spill tests](../crates/hiewbie/src/terminal/replace_spill_tests.rs)
-cover the final bytes, cancellation and write failures
+cover the final bytes, cancellation, write failures and one-step Undo
+and Redo of the pending run across moves to disk
 ([#1010](https://github.com/stokaro/hiewbie/issues/1010),
 [ADR 0017](adr/0017-pending-edit-spill.md)).
 
@@ -521,6 +542,18 @@ values after F11 Trace and a LOOP. It also checks Plus and Minus with
 focus in the program field and on the stepping controls.
 
 #### Frames, file lists and text
+
+The [screen review at `0f484e99`](evidence/requirement-owners.md#contextual-commands-and-screen-review)
+links the native regressions to the measured frames and the limits
+of each caret observation.
+
+On a settled native Hex search, both digits and the character of the
+selected byte have the [observed color](reference/hiew-8.63.md#search-fields-direction-and-continuation).
+The [H09 regression](evidence/requirement-replay.md#reference-scenario-regression-sample)
+checks the selected cells, the full stored match and the next two hits.
+It also checks an exact match across rows. The
+[cross-mode results](evidence/search-cross-mode.md) distinguish Text
+and Decode and record which transitions the observations cover.
 
 [T], [P], [Hex observation], [Decode observation], [Dialog observation], [Text observation], [Help observation] and [Calculator observation] provide paired Windows evidence that
 covers Hex, raw/PE Decode, selected dialogs, single-byte Text, Help geometry,
@@ -694,10 +727,10 @@ terminal and browser share the register order and instruction selection.
 
 The [terminal tests][T], [ST], [Input], [Commands], [Reference] and [Observation]
 record visible deviations and unavailable commands.
-The observed runtime now covers primary views and
-dialogs, while the remaining matrix stays open.
-The [Screen differences] capture at candidate `edad774c` lists each remaining visible
-difference in Search, Decode, the PE summary and Goto.
+The [decision review at `0f484e99`](evidence/requirement-owners.md#contextual-commands-and-screen-review)
+also covers color marks, Auto encoding and the F11 outcome.
+The [Screen differences] capture at candidate `edad774c` records the visible
+differences at that revision in Search, Decode, the PE summary and Goto.
 Inactive captions use HIEW's gray instead of a separate darker shade.
 The console caret matched HIEW's cells in Hex, Hex and Decode edit, Search and Goto
 before, during and after Help.
@@ -815,6 +848,22 @@ hiewbie's Text editing extension, including rejection of an encoded
 overwrite at malformed source bytes. This covers the measured transitions
 for `EDIT-022`, `KEY-005`, and `TERM-010`.
 
+The [binary table comparison](evidence/binary-table-editing.md) extends
+the [original replay](evidence/hiew-8.63-windows-binary-tables.json).
+These native Hex decisions are implemented and approved for `UI-006`,
+`KEY-005`, `EDIT-022` and `TERM-010`. The earlier blank digits before
+an unpaired byte have been corrected. The [native regressions](../crates/hiewbie/src/terminal/binary_table_tests.rs)
+check the cells, caret, mouse targets and transaction. The
+[PTY scenario](../scripts/pty_smoke.py) `hex_translation_tables` checks
+cancellation, file length, exact contents and reopening.
+
+| Approved difference | HIEW 8.63 | Required hiewbie result |
+| --- | --- | --- |
+| [H25-01](ux-deviations.md#h25-01) · Unicode OEM editing | F3 at `41 00` starts on the left of `0041`. Typing `52` and saving writes `41 52`. | Caret columns 15 → 16 → 13 follow the physical nibbles. Save `52 00`. |
+| [H25-03](ux-deviations.md#h25-03) · Incomplete word | Editing `0046` with `5A` appends a byte. | Show `0046`, replace `46` with `5A`, keep 21 bytes. |
+| [H25-02](ux-deviations.md#h25-02) · Utf-8 | The sample loses `Ж` and `€`. | Render single-cell scalars at their lead bytes. Keep continuation cells across rows. |
+| [H03-01](ux-deviations.md#h03-01) · XLT inside EDITMODE | The chooser stays open with Win32 keys, ConPTY Enter, macro playback and mouse selection. | Enter immediately shows `xyCD`. Tab, `q`, F9 writes `BBCD`. |
+
 For `UI-004` and `UI-007`, the native PercentBar regression checks empty,
 short, and long files at 80×25 and 100×35. It verifies proportional targets,
 page arrows, endpoints, and return offsets without changing source bytes.
@@ -866,7 +915,9 @@ all 40 PercentBar clicks and return actions left the Text or Hex frame
 unchanged at 80×25 and 100×35. Across 12 masked Hex and UTF-16LE Text
 searches on files of 64 and 512 MiB, the longest cancellation was under 64 ms
 against the one-second budget. Each canceled search preserved the previous
-result, exact repeat offset, source bytes, and timestamp.
+result, exact repeat offset, source bytes, and timestamp. These measurements
+predate [H07-05](ux-deviations.md#h07-05). The [current benchmark](evidence/large-file-resource-budgets.md)
+checks cancellation of the retry separately from resubmitting the short pattern.
 The [Windows clock replay](evidence/windows-files-local-timestamps.json)
 repeated 72 timestamp checks on the same revision, covering both sides of
 seasonal transitions in four zones at 80×25 and 100×35. The displayed times,
@@ -881,7 +932,7 @@ portable frontend and core.
 | Encoded Text | [Windows OEM and ANSI aliases](evidence/hiew-8.63-windows-unicode-codepg-aliases.json), [malformed edits](evidence/hiew-8.63-windows-malformed-text-edit.json), and [filename handling](evidence/hiew-8.63-windows-filename-masks.json) pair with the [native replay][P] for exact raw export, edit cancellation, combining and wide glyphs, and backward movement across the read window. The [column and path replay](evidence/text-width-corpus.md) adds packaged Chromium and a Windows 852/1250 candidate. |
 | Mixed navigation | [Mapped PE](evidence/hiew-8.63-windows-mixed-navigation.json), [Decode context](evidence/hiew-8.63-windows-decode-context.json), [PE address forms](evidence/hiew-8.63-windows-pe-goto-alignment.json), [file visits](evidence/hiew-8.63-windows-file-visits.json), and [PercentBar](evidence/hiew-8.63-windows-percentbar.json) show exact position, independent bookmarks, Goto and search return. The [native replay][P] also changes a universal Mach-O member and checks which returns and search state survive a file switch. A generated mapped Mach-O regression compares the restored Decode viewport and address and recalls separate Hex and Decode slots. Hiewbie diagnoses an invalid JumpTable and uses the default labels. |
 | Files and History | The [historical paired lifecycle replay](evidence/hiew-8.63-windows-files-lifecycle.json) covers missing and replacement paths and an external path replacement with a pending edit. The [current Windows clock replay](evidence/windows-files-local-timestamps.json) verifies 72 local timestamp displays across four zones, both sides of daylight transitions, and preserved source bytes and modification times. The [native replay][P] covers directory continuation, stored paths, and cancel/retry. Hiewbie preserves native filename spelling and keeps the prior document available after a Files refusal. |
-| Byte and encoded search | [Search spans and cancellation](evidence/hiew-8.63-windows-search-spans.json), [repeat origins and canceled drafts](evidence/hiew-8.63-windows-search-origin.json), [Text search navigation](evidence/hiew-8.63-windows-search-text-scroll.json), and [worst-case cancellation measurements](evidence/native-repetitive-search-cancellation.json) cover direction, overlap, scope, chunk boundaries, and retained continuation. Hiewbie preserves the accepted direction when a Search draft is canceled. Native tests retain exact Hex input after a failed encoding conversion. |
+| Byte and encoded search | [Search spans and cancellation](evidence/hiew-8.63-windows-search-spans.json), [repeat origins and canceled drafts](evidence/hiew-8.63-windows-search-origin.json), [Text search navigation](evidence/hiew-8.63-windows-search-text-scroll.json), and [worst-case cancellation measurements](evidence/native-repetitive-search-cancellation.json) cover direction, overlap, scope, chunk boundaries, and retained continuation. Esc in a Search draft applies the chosen direction and area. [Esc during a byte scan](ux-deviations.md#h07-05) retains the interrupted request for repeat. Native tests retain exact Hex input after a failed encoding conversion. |
 
 ### Native encoding engine (#169)
 
@@ -999,8 +1050,8 @@ Arm core profiles add notes for A64 PAuth and BTI hints on the Armv8.0-A
 Cortex-A53, Cortex-A53 erratum 843419 at ADRP page offsets, Cortex-A710
 erratum 2054223 on TSB CSYNC and Cortex-A9 erratum 751480 on conditional
 LDREX, under ISA-003, ISA-004 and ISA-010.
-These static interpretations leave the whole-ISA and reference parity
-requirements open.
+These notes describe particular encodings and processors. The versioned
+inventories below define the required Decode and assembly coverage.
 
 The [ARM profile acceptance report](evidence/arm-profile-acceptance.md)
 records the owner decision for #680, the ARMv6 and Armv8.0-A Decode inventories,
@@ -1017,7 +1068,7 @@ by length and bytes and the 67h prefix for an explicit 32-bit address in
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | ISA-001 | Implemented | [D], [A], [ACLI]: iced-x86 1.22.0 decodes 16/32/64-bit modes with automatic raw x86-32, manual overrides, and a native Decode viewport [Decode observation]. [Assembly] supplies bounded x86 input, preview, and patching in native and browser Decode edit ([acceptance trace](evidence/code-assembly-search-acceptance.md)). The [H20 matrix](evidence/x86-8.63-family-matrix.md) checks aliases, literal order, syntax and exact bytes with the [accepted H20 decisions](ux-deviations.md#h20-x86-assembly). |
-| ISA-002 | Implemented | [D], [x86 Decode coverage]: 58 portable corpus rows, 31 additional 16-bit rows, and 181 additional 32/64-bit rows cover scalar, system, x87, and vector instructions with iced-x86 1.22.0. Interactive Decode reproduces the observed legacy, VEX, XOP, and EVEX boundaries. Another 464 licensed Windows rows verify ModR/M group boundaries and LOCK priority across x86-16/32/64, with a matching aligned F6 regression. The scalar shift and rotate corpus checks 504 additional rows across all three modes, including the SAL selector, memory sizes, and explicit segment names. Another 234 licensed Windows rows verify scalar immediate cells and annotations in the three x86 views. A further 514 rows verify AVX operands, VEX and system boundaries, and neighboring legacy forms. The F6 regression covers VEX opcode and CLWB ModR/M rejection boundaries. A further 2,022 licensed Windows x87 rows cover register selectors, representative memory operands, and WAIT boundaries in 16/32/64-bit views. Another 990 licensed Windows rows cover every 3DNow! selector in all three modes, memory and prefix boundaries, and the full-width reserved-selector diagnostic. Aligned F6 skips the entire rejected row. Another 672 licensed Windows rows cover the 0F 01 and 0F AE register selectors, displaced memory operands, and selected prefixes in all three modes. An aligned F6 regression verifies the first unconsumed byte after a rejected system row. The SSE and AVX predicate corpus covers all named compare predicates, reserved high bits, and PCLMUL selector spelling with a RIP-relative F6 regression. The AVX lane-control corpus checks 477 paired Windows rows across x86-16/32/64, including VEX rejection boundaries and VEXTRACTF128 width-bit handling. The AVX move and conversion corpus checks another 735 licensed Windows rows, with native memory-operand styling and aligned F6 coverage for rejected moves and register mask extraction. The arithmetic and AES corpus checks another 1,176 licensed Windows rows for VEX prefix boundaries, packed integer display spellings, and aligned F6. The SSE and VEX lane operand corpus checks 786 licensed Windows rows for insert, extract, blend, prefix diagnostics, and aligned F6 through the older PEXTRW encoding. The FMA3 corpus covers all 60 mnemonics and the observed rejection boundary for invalid VEX mandatory prefixes and six adjacent opcode selectors, with an aligned F6 regression. Native and WASM replay verify byte spans and diagnostics. Native tests and Node WASM replay check the same portable corpus, legacy-only diagnostics, and architectural branch widths. [Assembly]: baseline VEX AVX text assembly for 32/64-bit is available. The SHA corpus checks 396 Windows reference rows for all seven Intel SHA opcodes and adjacent selectors. Portable Decode accepts the complete unprefixed SHA forms. The transaction corpus checks 120 Windows reference rows and portable XBEGIN abort targets across x86 modes. A complete extension inventory remains open. Another 336 licensed Windows rows cover SSE4.2 string-compare operands and invalid prefix boundaries. A further 537 rows cover BMI1 and BMI2, TZCNT, LZCNT, POPCNT, and their rejected prefix boundaries. Another 618 licensed Windows rows cover MMX, SSE2, and AVX packed shifts, their rejection boundaries, and displayed operands. An aligned F6 regression covers the first unconsumed byte after a rejected YMM shift. Another 777 licensed Windows rows cover the Group 9 selector matrix, prefix order, and operands. Aligned F6 verifies the Group 9 rejection span and checked RIP-relative references. An additional 519 Windows rows qualify XOP and POP boundaries, ADCX/ADOX and neighboring encodings, FSGSBASE and PKU, and their REX and legacy-prefix controls. The 230-row CRC32 and MOVBE corpus covers shared-opcode rejection boundaries, memory operands, and long-mode MOVBE display, with a portable RIP-relative and aligned F6 control. A further 381 licensed Windows rows cover the shared SSE4a and VMX opcodes, including prefix precedence, EXTRQ operands, and immediate cells. Shared tests check portable INSERTQ, RIP-relative VMREAD, and the EXTRQ boundary in aligned and bytewise F6. Another 963 Windows rows cover the legacy SSSE3 packed and SSE4.1 immediate selectors, prefix rejection, and operand display. Aligned F6 verifies the first unconsumed byte after a rejected ROUNDPS in all three modes. A further 1,296 licensed Windows rows cover the legacy SSE4.1 register map, PCMPGTQ, AES-NI and PCLMULQDQ, with shared tests for prefix boundaries, MOVNTDQA operands, and aligned F6. The 393-row AVX control corpus covers vector zeroing, both MXCSR memory operations, rejected VEX fields and group selectors, and aligned and bytewise F6. The 489-row AVX memory corpus covers broadcast and masked transfers, VEX field priority, and exact aligned F6 boundaries and RIP-relative data references. Shared native and WASM conformance covers x86 row and target invalidation after edits, Undo, changes to raw base and bitness, and explicit resynchronization. The HIEW prefetch and long NOP matrix checks a single r/m operand, register and LOCK rejection boundaries, and aligned F6 navigation. The special-register transfer corpus checks 441 licensed Windows rows for control, debug, and historical test registers, including exact LOCK and reserved-opcode boundaries. Shared Decode and F6 checks preserve the next instruction in all three modes. The translation invalidation corpus checks 198 Windows Decode rows for INVEPT, INVVPID, and INVPCID, including the prefix and exact recovery boundaries used by aligned F6. [Raw row observation]: 165 Windows rows of whole 80×25 raw-file screens check returns, F1, undecodable VEX rows, ENTER comments, and memory sizes in every operand; the group corpus is also checked on screen. The [H20 comparison](evidence/x86-8.63-family-matrix.md) checks 16-bit VEX assembly and preserves the legacy C4 and C5 Decode boundaries. |
+| ISA-002 | Implemented | [x86 extensions](#isa-002-x86-extensions) |
 | ISA-003 | Implemented | [D], [A], [Analysis]: separate ARM/Thumb modes, ARMv6 known-answer fixtures, and direct mode exchange. Classic Thumb call prefixes and suffixes preserve the following independent halfword in Decode and aligned F6. Valid paired calls retain their four-byte span and checked ARM or Thumb target. A32 and Thumb source rows that cross the 32-bit address limit preserve their bytes with a diagnostic. Tests distinguish a crossing Thumb-2 or classic BL from a two-byte Thumb branch ending at the limit, including exact positive and negative F6 results. Thumb IT follows 16- and 32-bit instruction boundaries across viewports with bounded recovery and an explicit unknown-context notice. The condition and every nonzero mask are checked at aligned and detached starts in both storage orders. PC writes are limited to the final IT slot, and CPS and SETEND are rejected in every slot. ARM and Thumb support BE32 storage and infer little-endian instruction storage in linked ARM ELF32 BE8 images. Checked ARM ELF32 mapping symbols select per-row ARM, Thumb or data and bound Thumb IT recovery. A checked branch carries its target mode into executable bytes outside the symbol section. Linked LE, BE32, and BE8 tests verify Follow, the exact F6 source, and Return. Relocatable ELF32 function symbols and Mach-O Thumb definitions keep their instruction state with their physical section targets. A checked Thumb symbol can seed IT context and Return restores the prior mode. LLVM-generated fixtures cover named A32 hints and 83 A32 media, system, and preload encodings in both storage orders, including SRS mode fields and conditional BXJ. Explicit [ARMv6 and ARMv6T2 integer profiles](arm-revision-coverage.md) distinguish representative revision boundaries and retain raw rejected bytes. Native and WASM replay cover Thumb-2 bit fields, unsigned difference and accumulate, shifts, and SRS in both storage orders. Modified immediates have checked selectors and revision-aware operands, with all 4,096 immediate encodings covered in both orders. Shifted register forms check PC and SP roles, PKH fixed bits, IT context and aligned F6 in both instruction byte orders. Wide Thumb single transfers validate operand and addressing restrictions, distinguish PLD, PLDW, PLI and reserved hints, and retain the sign on a zero offset. Decode and aligned reference scans retain the full width of unknown Thumb-2 rows. The system fixture distinguishes ARMv6 CP15 synchronization, ARMv6T2 no-op hints, and later exclusive forms in A32, T32, and both storage orders. A Thumb-2 multiply and divide selector corpus checks invalid operands, exchange and rounding variants, full row width, and ARMv6T2 revision boundaries. The Thumb-2 register corpus checks shift, extend, parallel arithmetic, reversal, and other register encodings. Thumb-2 plain immediate fixtures cover reserved fields, revision-specific SP operands, and checked ADR results in Decode and F6. Unrestricted A32 and T32 render Armv8-A CRC variants and the qualified profiles retain their bytes with a revision diagnostic. A full 16-bit special-register selector corpus verifies ADD, CMP, MOV, and BX/BLX in all three profiles, with static BX PC branch and reference coverage. Unrestricted Decode covers the same-length three-register Advanced SIMD class in A32 and T32, including FP16, SHA and rounding multiply. The selector matrix checks both byte orders, revision rejection and Thumb IT. A32 and T32 Advanced SIMD structure loads and stores cover whole registers, lane transfers, replicated loads, and writeback. The miscellaneous two-register class covers shuffles, narrowing and widening, conversions, and AES and SHA. The immediate matrix covers encoded integer masks and FP32 constants, same- and mixed-width shifts, and FP16/FP32 fixed-point conversions. Mixed-width arithmetic and lane multiplication cover signed, unsigned, saturated, polynomial, and FP16 operations. Extract, table lookup, and lane duplicate forms have independent operand and register-boundary fixtures. Thumb reports an invalid row for NEON encodings forbidden in an IT block. A32 and T32 literal byte, halfword, signed, and dual-register loads retain their exact PC-relative memory operands and reject invalid register pairs. A32 word and byte transfers check PC operand roles and writeback conflicts while preserving rejected instruction bytes in both storage orders. A32 halfword, signed, and dual-register transfers also check fixed offset fields, data pairs, and register overlaps. Unprivileged extra transfers recognize their ARMv6T2 version boundary. A32 and both Thumb UDF widths have known-answer fixtures for revision limits, IT conditions, and aligned F6 boundaries. A32 and T32 exception-return fixtures check RFE fixed fields and base registers, the ARMv6T2 SUBS alias, and final-slot IT restrictions. A32 and T32 SIMD and VFP core-register transfers cover typed lane moves, register pairs, broadcasts, and selected control registers. A32 data-processing immediate, immediate-shift, and register-shifted forms validate fixed fields and PC operands across the 16 classic ALU operations. A32 ADR and flag-setting ADD/SUB use distinct spellings. [A32 bit fields and wide moves](arm-revision-coverage.md#a32-bit-fields-and-wide-moves) verify all bit-field ranges, the ARMv6T2 boundary, and full-width rejection of PC operands. The linked ELF32 corpus checks F6 after both rejected forms, editing, and Undo. [Generic coprocessor encodings](arm-revision-coverage.md#system-instruction-revision-boundaries) cover A32 and ARMv6T2 register and memory forms, CP14/CP15 transfers, and full-width rejection. Both storage orders verify the exact F6 source for a PC-relative LDC and its removal after an invalid edit. The [classic Thumb allocation replay](arm-revision-coverage.md#armv6-baseline-inventory) checks all standalone halfwords in both byte orders. A32 swap and word-exclusive validation preserves all four bytes on rejected operands. Linked ELF32 LE, BE32, and BE8 exercise classic Thumb ADD PC, PC, its exact F6 source, Return, and reference invalidation on a revision change. A32 register branch exchange checks the twelve fixed bits and PC operands across all conditions, with checked BX PC and complete invalid spans. Thumb-2 BXJ distinguishes the ARMv6T2 and Armv8-A SP rules. A32 and T32 PSR validation preserves rejected words, checks mask and SP restrictions, and verifies all 4,096 A32 MSR immediate encodings for either PSR in both storage orders. T32 system rows retain their IT conditions. Unrestricted banked MRS/MSR decode distinguishes the full selector in A32 and T32. Native and WASM replay cover all allocated and unallocated banks, register restrictions, raw spans, the ARMv6 profile boundaries, and aligned F6. A32 multiply validation covers scalar, long, halfword, and DSP operand roles and the ARMv6T2 MLS boundary. A linked LE/BE32/BE8 replay covers raw rejected words, mixed code and data, checked F6, edit, and Undo. [A32 media and Thumb-2 scalar replay](arm-revision-coverage.md#a32-media-and-thumb-2-scalar-arithmetic) checks packing and parallel selectors, fixed fields, the ARMv6T2 RBIT boundary, and IT recovery. Invalid encodings retain their original instruction width. [A32 and T32 SRS replay](arm-revision-coverage.md#return-state-stores-and-jazelle-branch-exchange) covers all encoded stack destinations, fixed fields, writeback, truncation, and Thumb IT. [CPS, BKPT, and wide Thumb hints](arm-revision-coverage.md#system-instruction-revision-boundaries) include the complete CPS field matrix, both storage orders, raw diagnostic spans, adjacent branches, and IT conditions. A32 PLDW and PLI decode in unrestricted mode and keep all four bytes when rejected by a qualified profile. The portable replay checks signed literal PLI addresses and the LE, BE32, and BE8 F6 results before and after a profile change. A32 and T32 exclusive and acquire/release transfers validate fixed fields, register roles, and revision limits before rendering. Shared and Chromium regressions verify four-byte rejection and Thumb IT across both storage orders. Thumb-2 LDRD and STRD check data pairs, writeback and revision-dependent SP roles, preserve the encoded sign of zero, and retain four-byte rejected rows. The linked literal-load replay checks exact F6 bytes in LE, BE32, and BE8 after an edit, Undo, and a revision change. [A32 multiple transfers](arm-revision-coverage.md#multiple-transfers-and-narrow-system-instructions) preserve increment-before mnemonics and enforce listed-base writeback by revision, including exception return. A32 and T32 SMC and HVC preserve their immediate fields and qualified profile boundaries. Tests cover reserved fields, Thumb IT restrictions, and linked ELF32 reference recovery and Undo in LE, BE32, and BE8. [ARMv6 operand evidence](arm-revision-coverage.md#armv6-baseline-inventory) covers CP15 operation limits, signed zero, and linked ELF32 reference checks in LE, BE32, and BE8. Thumb CP14 and CP15 register transfers distinguish the unrestricted Armv8-A SP operand from ARMv6T2 rejection, including IT state and the exact F6 source of a neighboring branch. [Native and WASM replay at `776ccd20`](evidence/arm-profile-acceptance.md#isa-003) passed the ARM ELF32 mode transitions. |
 | ISA-004 | Implemented | [D], [A], [ACLI]: [AArch64 Decode coverage]: checked branches and PC-relative operands, A64 instruction order separate from data order, plus versioned scalar, BTI, Armv8.3 PAuth, selected Armv9.5 PAuth_LR and SVE/SVE2/SME forms. The baseline operand fixture checks logical immediates, move-wide instructions, register extensions, SIMD register offsets, scalar fixed-point fields, and reserved neighbors. A full register-offset selector matrix covers integer and SIMD&FP scale and extension fields, including explicitly encoded byte shifts. Prefetch tests cover SLC hints, the immediate IR alias, numeric operands, and the neighboring RPRFM allocation. System tests cover all HINT selectors, timed waits, DSB nXS, all 1,024 PSTATE and flag selectors against Arm DDI0602 2025-03, and 120 MRRS and MSRR cases for 128-bit register transfers. The paired system instruction corpus checks 120 named TLBIP selectors, generic SYSP, reserved register selectors, truncation, and F6 boundaries. BC.cond tests cover every condition, checked address limits and F6, while DRPS requires runtime debug state. Apple clang arm64e output and generated Mach-O validate authenticated calls and returns. Signing-site addresses use checked subtraction and remain separate from runtime return targets. The SVE fixture includes 151 predicated integer and floating-point examples across all supported element widths. The SVE control fixture covers 452 move-prefix and vector-length encodings and 28 reserved selectors, with exact text and truncation checks. A data movement fixture checks all INDEX forms, scalar and indexed broadcasts, predicated copies, insertions, and element extracts against 1,848 LLVM encodings and 12 reserved selectors. The count fixture checks scalar and vector element-count and predicate-count arithmetic across 1,552 LLVM encodings and 165 reserved selectors. A logical and address fixture covers unpredicated masks, register logic, and vector address generation in 1,036 allocated encodings and 88 unallocated controls. A separate fixture qualifies 116 contiguous single-vector scalar-address memory encodings, including widening loads, narrowing stores, and fault and cache variants. A further 160 encodings cover SVE multi-vector contiguous structures, SVE broadcasts and quadword replication, and F64MM octoword replication. Another 170 encodings cover SVE1 gather, first-fault gather, and scatter with 32-bit and 64-bit vector address lanes. Another 122 encodings cover prefetch, whole-register transfers, and SVE2 vector-base non-temporal loads and stores. A further 238 encodings cover SVE indexed floating-point, integer, complex and widening multiply, plus dot products and BF16 forms. The SME fixture adds 216 outer product, tile transfer, zeroing, and streaming-length encodings across SME and selected SME2/2.1 forms. The ZT0 fixture checks lookup and transfer operands across SME2, SME2.1, and SME_LUTv2 in 213 encodings plus 19 reserved controls. The FEAT_LUT vector-table and SVE2 match and histogram fixture adds 256 LLVM-assembled rows and 17 reserved controls. The ordered-memory corpus covers 536 LSE, LSE128, and RCpc encodings and neighboring boundaries, including register pairs, writeback, and SIMD operands. The Advanced SIMD structure corpus checks 1,134 vector-list, lane, and replicate forms plus 48 reserved boundaries. An SVE and SVE2 predicate corpus checks 391 encodings for logic, aliases, initialization, counts, and scalar ranges, plus seven fixed-bit rejection cases. The SVE permutation corpus checks 268 encodings and 14 neighboring boundaries across SVE, F64MM, SVE2, and SVE2.2. The SVE2 bitwise and narrowing corpus checks 252 encodings and 12 unallocated fields, including every XAR rotation and all BitPerm widths. The SVE2 integer corpus checks 2,383 encodings and 283 reserved controls for 87 widening, narrowing, accumulate, carry, and immediate shift mnemonics. The scalar system and range-prefetch corpus checks 372 encodings across full-width MRS/MSR operands, named system registers, PSTATE and optional RPRFM. The Arm memory-tagging corpus checks 70 MTE and MTE2 arithmetic and transfer encodings, including SP/XZR distinctions and pair writeback. The cryptographic corpus checks 285 Advanced SIMD, SVE crypto, SVE_AES2, and CRC32 encodings and 36 neighboring controls. Native and Node WASM tests use the same known-answer corpora. A 470-row scalar register corpus qualifies CSSC, CPA, logical shift boundaries and scalar operand text. A 480-row scalar floating-point corpus covers FCMP and FCMPE reserved bits and ignored Rm fields, BFCVT, FRINT32/64 precision limits, and mixed-width FPRCVT. A 108-row LSUI pair corpus covers X and Q data registers, signed displacement and writeback limits, non-temporal transfers, and constrained register overlaps. A 167-row LSUI atomic corpus covers compare-and-swap, atomic updates, store aliases, exclusive registers, reserved fields, and adjacent LSE and THE encodings. A 1,053-row Advanced SIMD arrangement corpus checks same-length and miscellaneous scalar and vector operands, BF16 narrowing, FRINT32X and FRINT64X, and FAMINMAX. A 504-row Advanced SIMD immediate corpus checks modified-immediate selectors, FP16/FP64 FMOV, and signed and unsigned widening shifts. [AArch64 Assembly] covers selected little-endian instruction families. Advanced SIMD indexed dot and widening multiply fixtures check lane and register fields, reserved arrangements, and truncated words. SVE comparison and reduction fixtures check wide versus same-size vector operands, both immediate signedness rules, FP comparisons, and scalar and quadword reductions. A 1,212-row SVE floating-point corpus checks register and immediate arithmetic, rounding, mixed-width conversions, merging and zeroing predicates, and reserved fields. The A64 exception and UDF fixtures distinguish known trap encodings, reserved neighbors, and truncated words. Predicated and unpredicated SVE bitwise shifts cover immediate counts, same-width and wide vector counts, and reserved neighbors. A64 source words that cross the 64-bit address limit keep their raw bytes and no typed targets. All 237 Arm DDI0602 2025-03 SYS aliases preserve their encoded register fields and supply no static references. A64 MOPS decodes all 120 pinned copy and set variants and preserves reserved words and constrained register operands. All 36 FEAT_FP8 conversion forms in the pinned Arm reference retain exact Advanced SIMD arrangements and SVE2/SME2 register groups, with reserved selectors and aligned and bytewise F6 covered in shared tests. SVE and Advanced SIMD matrix multiply fixtures cover F32MM, F64MM, I8MM, and BF16 operands and neighboring selectors. A 255-row SVE vector arithmetic fixture covers integer and polynomial multiply, dot products, complex integer arithmetic, and BF16 widening accumulate and subtract forms, with reserved selectors and aligned and bytewise F6 checks. Another 755 rows cover SVE immediate arithmetic, complex addition, and FP16/FP8 vector dot and widening multiply, including 116 reserved selectors and the same reference checks. Automatic AArch64 ELF applies checked $x/$d code and data ranges. PMUv3 and GICv3 transfers cover 138 named selectors, access directions, and native and WASM replay. The [Armv8.0-A baseline inventory](aarch64-decode-coverage.md#armv80-a-baseline-inventory) maps the required classes to fixtures and optional extensions. The Advanced SIMD copy matrix checks scalar and vector lanes and reserved widths, with exact Follow and F6 boundaries. [Native and WASM replay at `776ccd20`](evidence/arm-profile-acceptance.md#isa-004) passed the A64 Decode and LLVM assembly fixtures. |
 | ISA-005 | Implemented | [Capabilities], [Capability tests]: separate evaluated MIPS32/64 roadmap, decoder/assembly/license/target constraints and minimal future experiments. Both production decoders and assemblers remain explicitly unavailable. |
@@ -1031,6 +1082,151 @@ by length and bytes and the 67h prefix for an explicit 32-bit address in
 | ISA-013 | Implemented | [PE/ELF acceptance], [A], [T], [Analysis], [Symbols], [Reference observations]: raw x86 near branches and selected mapped memory and literal operands, including Mach-O import slots, are searchable in bounded steps. Checked Mach-O LC_DATA_IN_CODE spans suppress instruction hits in both scan modes and retain verified ranges when other entries fail. A32, Thumb, and AArch64 direct branches and selected PC-relative operands use the same scan. Thumb PC-relative PLD and PLI expose their encoded address with revision-aware hint behavior. The AArch64 scan includes the register and immediate FEAT_CMPBR forms and rejects their reserved conditions. AArch64 literal PRFM exposes its exact PC-relative memory address and source bytes for all 32 hint values. A32 and T32 literal byte, halfword, signed, and dual-register loads report PC-relative data addresses. Aligned A32 immediate word and byte stores using PC as the base report their exact memory addresses and source bytes. Aligned immediate A32 halfword and dual-register stores also report PC-relative data uses and preserve original source bytes in both storage orders. Shared tests follow exact LDRD source bytes and return to the query origin in both instruction byte orders. Mixed ARM ELF tests cover automatic mode changes, marked data, and bounded continuation. The Code return key restores proven Thumb IT conditions while cycling through aligned F6 hits. Bytewise scans do not establish IT state. Editing or undoing retires the saved states. Thumb Decode queries match relocated state-bearing pointers only for complete, file-backed target instructions and retain the original record and word. Hex searches keep exact numeric addresses. PE/TE full-width base relocations and linked ELF RELATIVE and RELR sections yield exact Hex source bytes and physical record provenance. On-demand ELF PT_DYNAMIC RELATIVE/RELR and Mach-O classic and supported chained rebases preserve the file slot and loader record. Authenticated local arm64e chained rebases match checked preferred file targets and preserve the encoded fixup bytes in the Hex result. ELF loader writes suppress reference candidates that overlap even a single byte, including non-pointer writes and writes that cross file backing. Unknown write widths and unreadable tables report incomplete coverage while proven independent results remain available. Mach-O pointer rebases cannot publish a destination when a dyld bind or indirect import symbol claims the same bytes. Tests cover sectionless ELF, sparse fat Mach-O, dyld metadata reloaded across member switches, explicit addends, cancel/restart, repeat and return, incomplete metadata, and conflicting binds. DOS MZ scans the current 16-bit code segment for near branches, far immediates, and absolute CS-relative near and far indirect calls and jumps. It checks stable near offsets and relocated far selectors. A query to either the backed pointer slot or the resolved destination finds the referring instruction. Explicit DOS COM scans its backed program bytes and finds absolute CS-relative near destinations and complete near and far slots. NE matches near branches by segment-table ordinal and 16-bit offset, and finds checked far immediate branches and CS-relative near and far pointer operands. Internal far pointers and same-segment offset fixups preserve distinct relocation source records. Shared tests cover instruction, slot, and destination navigation and revalidation on edit and undo. Bounded result pages report reference kind and exact source bytes in the native editor, browser, and replay output. Raw pointer candidates are opt-in. Raw scans bound instruction and pointer sources by the representable 64-bit address range. Explicit-base x86-32 and x86-64 slot references use complete spans and preserve the Alt+F9 scan step, hit and return state. Code and data hits with distinct starts survive overlap and page boundaries, including branches that start within an earlier relocation hit. The browser uses the shared F6 search and Ctrl+F6 continuation in Hex and Decode. Both the native terminal and browser report loader preparation bytes before showing the advancing scan offset. Cell and browser session tests verify visible progress and cancellation. The [native PTY recording](evidence/reference-metadata-progress.cast) captures the F6 counter and cancellation at 80×25. Terminal, browser, and JSON report shared candidate-start assumptions. Mixed ARM/Thumb ELF queries show the applicable profiles and symbol bounds for the chosen range, with data-only scopes distinguished from code sources. Regressions cover both strides, selections inside an existing marked range, and explicit profile overrides. Damaged and oversized ARM ELF mapping tables report incomplete coverage, suppress instructions outside verified spans, and preserve independent backed relocations. Native and browser replays distinguish the failure from a complete scan with an explicit profile. ELF fixtures cover contiguous x86 and AArch64 candidates across adjacent mappings, rejected physical and virtual aliases, and Thumb IT continuity. A32, Thumb, and AArch64 branches share Decode's complete destination checks. Mapped x86 near call/jump slots and ARM/Thumb literal branches require whole backed pointers. Raw ARM and Thumb use the same checked 32-bit literal slot span for F6 and Decode navigation. Searches by resolved code destination use the same static pointer checks as branch follow. ELF F6 and list scans now share one budgeted DT_REL, DT_RELA, DT_JMPREL, and DT_RELR preparation phase. Partial reads can be canceled and restarted, and checked data slots and the per-image branch index are published together after relocation conflict checks. Each step probes at most 256 indirect candidates and preserves code and data hit order across yields. The adjacent ordinary PC-relative operands remain searchable. Mach-O preparation yields while reading load commands, classic dyld streams, stored or chained pointer words, indirect symbol indices, nlist records, and symbol names. It limits record work and clears unfinished state on cancellation. A malformed chained segment discards its partial pointers, and unreadable indirect symbols reject the affected inventory. PE and TE base writes are compared in the RVA domain to suppress conflicting pointer hits. A damaged TE relocation table retains independent image mappings and debug records. A checked Thumb code query preserves the state-bearing bytes and relocation record. PE IAT slots are excluded from preferred-pointer references. F6 and reference-list preparation share a resumable read of the ordinary and delayed import tables, including legacy PE32 delay imports. Partial slot inventories are discarded on cancellation. LE/LX F6 shares the checked slot and destination logic with Follow. Complete local 32-bit offset and self-relative fixups and stored chain links keep separate Hex source bytes and record provenance. A matching cross-page pair yields one hit with the origin record. Disagreeing pairs and partial writes suppress affected instruction hits. Version 4 NetWare F6 finds unchanged near branches and checked host code-base fixups from code or initialized data. Loader writes suppress affected branch targets in both Follow and F6. Runtime loader symbol resolution and whole-program inference are outside the static scan. Mach-O x86 scans exclude branch hits to verified inline data and retain checked PC-relative data and pointer-slot hits. Tests cover a linked image, a relocatable object, an annotation edit and undo. Both AArch64 ELF scan strides exclude $d data as instructions, retain independent relocations, and report incomplete mapping coverage. [A32 literal preload](arm-revision-coverage.md#a32-preload) has checked PC-relative Decode and F6 results with LE, BE32, and BE8 replay, a virtual-only destination, and exact stored source bytes. The Mach-O chained rebase scan retains checked local slots when a neighboring bind has an unreadable name. The encoded bind still participates in conflict checks. ARM64 format 14 uses the selected segment to check preferred reference targets, including authenticated slots, and rejects aliasing across a segment boundary. Legacy ARM64e threaded bind streams provide independently checked local rebases to the same budgeted search, including selected fat64 members above 4 GiB. [Static navigation at `50029506`](evidence/static-reference-acceptance.md#isa-013) passed the six-profile selection, Mach-O member changes and terminal cancellation checks. |
 | ISA-014 | Implemented | [A], [T]: current logical bytes drive re-decoding after edits and undo. Generation and profile changes invalidate active, ready, and repeat reference state and result pages, including when a previous profile is restored. Profile changes and resynchronization clear saved viewport labels. Explicit architecture, revision, instruction byte order, and raw mapping changes invalidate branch, operand, and F6 return positions in both history paths. Goto and byte search retain their own origins. The reference-list query position stays available under the new interpretation. |
 | ISA-015 | Implemented | [A], [T], [Commands]: Code-view / resynchronizes at the selected byte; instruction navigation retraces known boundaries or uses a bounded byte/alignment fallback. |
+
+### ISA-002 x86 extensions
+
+The [frozen inventory](x86-decode-coverage.md) covers the families and
+modes required by [#211](https://github.com/stokaro/hiewbie/issues/211).
+The [family matrix](evidence/x86-8.63-family-matrix.md) for
+[#681](https://github.com/stokaro/hiewbie/issues/681) records Decode and
+interactive assembly separately, including rejected forms. The baseline
+leaves newer extensions outside the specified families unqualified.
+
+#### Decode fixtures and edited bytes
+
+The [instruction tests][D] and [x86 Decode coverage] report cover 58 portable
+corpus rows, 31 additional 16-bit rows and 181 additional 32/64-bit rows.
+They exercise scalar, system, x87 and vector instructions with iced-x86
+1.22.0. Interactive Decode reproduces the observed legacy, VEX, XOP and
+EVEX boundaries.
+
+Native and WASM replay verify byte spans and diagnostics. Native tests and Node
+WASM replay check the same portable corpus, legacy-only diagnostics, and
+architectural branch widths. Shared native and WASM conformance covers x86 row
+and target invalidation after edits, Undo, changes to raw base and bitness, and
+explicit resynchronization.
+
+The [Raw row observation] includes 165 Windows rows of whole 80×25 raw-file
+screens. They check returns, F1, undecodable VEX rows, ENTER comments, and
+memory sizes in every operand. The same screen checks apply to the group
+corpus.
+
+#### Scalar operands and legacy selectors
+
+464 licensed Windows rows verify ModR/M group boundaries and LOCK priority
+across x86-16/32/64, with a matching aligned F6 regression. The scalar shift
+and rotate corpus checks 504 additional rows across all three modes, including
+the SAL selector, memory sizes, and explicit segment names. 234 licensed
+Windows rows verify scalar immediate cells and annotations in the three x86
+views.
+
+2,022 licensed Windows x87 rows cover register selectors, representative memory
+operands, and WAIT boundaries in 16/32/64-bit views. 990 licensed Windows rows
+cover every 3DNow! selector in all three modes, memory and prefix boundaries,
+and the full-width reserved-selector diagnostic. Aligned F6 skips the entire
+rejected row.
+
+The HIEW prefetch and long NOP matrix checks a single r/m operand, register and
+LOCK rejection boundaries, and aligned F6 navigation.
+
+#### System instructions and register transfers
+
+672 licensed Windows rows cover the 0F 01 and 0F AE register selectors,
+displaced memory operands, and selected prefixes in all three modes. An aligned
+F6 regression verifies the first unconsumed byte after a rejected system row.
+The transaction corpus checks 120 Windows reference rows and portable XBEGIN
+abort targets across x86 modes.
+
+777 licensed Windows rows cover the Group 9 selector matrix, prefix order, and
+operands. Aligned F6 verifies the Group 9 rejection span and checked
+RIP-relative references.
+
+The special-register transfer corpus checks 441 licensed Windows rows for
+control, debug, and historical test registers, including exact LOCK and
+reserved-opcode boundaries. Shared Decode and F6 checks preserve the next
+instruction in all three modes. The translation invalidation corpus checks 198
+Windows Decode rows for INVEPT, INVVPID, and INVPCID, including the prefix and
+exact recovery boundaries used by aligned F6.
+
+#### Shared opcodes and prefix checks
+
+The SHA corpus checks 396 Windows reference rows for all seven Intel SHA
+opcodes and adjacent selectors. Portable Decode accepts the complete unprefixed
+SHA forms. 336 licensed Windows rows cover SSE4.2 string-compare operands and
+invalid prefix boundaries.
+
+537 rows cover BMI1 and BMI2, TZCNT, LZCNT, POPCNT, and their rejected prefix
+boundaries. 519 Windows rows qualify XOP and POP boundaries, ADCX/ADOX and
+neighboring encodings, FSGSBASE and PKU, and their REX and legacy-prefix
+controls. The 230-row CRC32 and MOVBE corpus covers shared-opcode rejection
+boundaries, memory operands, and long-mode MOVBE display, with a portable
+RIP-relative and aligned F6 control.
+
+381 licensed Windows rows cover the shared SSE4a and VMX opcodes, including
+prefix precedence, EXTRQ operands, and immediate cells. Shared tests check
+portable INSERTQ, RIP-relative VMREAD, and the EXTRQ boundary in aligned and
+bytewise F6.
+
+#### Vector predicates, lanes and arithmetic
+
+The SSE and AVX predicate corpus covers all named compare predicates, reserved
+high bits, and PCLMUL selector spelling with a RIP-relative F6 regression. The
+AVX lane-control corpus checks 477 paired Windows rows across x86-16/32/64,
+including VEX rejection boundaries and VEXTRACTF128 width-bit handling. The AVX
+move and conversion corpus checks another 735 licensed Windows rows, with
+native memory-operand styling and aligned F6 coverage for rejected moves and
+register mask extraction.
+
+The arithmetic and AES corpus checks another 1,176 licensed Windows rows for
+VEX prefix boundaries, packed integer display spellings, and aligned F6. The
+SSE and VEX lane operand corpus checks 786 licensed Windows rows for insert,
+extract, blend, prefix diagnostics, and aligned F6 through the older PEXTRW
+encoding. The FMA3 corpus covers all 60 mnemonics and the observed rejection
+boundary for invalid VEX mandatory prefixes and six adjacent opcode selectors,
+with an aligned F6 regression.
+
+#### Packed shifts and SSE controls
+
+618 licensed Windows rows cover MMX, SSE2, and AVX packed shifts, their
+rejection boundaries, and displayed operands. An aligned F6 regression covers
+the first unconsumed byte after a rejected YMM shift.
+
+963 Windows rows cover the legacy SSSE3 packed and SSE4.1 immediate selectors,
+prefix rejection, and operand display. Aligned F6 verifies the first unconsumed
+byte after a rejected ROUNDPS in all three modes. 1,296 licensed Windows rows
+cover the legacy SSE4.1 register map, PCMPGTQ, AES-NI and PCLMULQDQ, with
+shared tests for prefix boundaries, MOVNTDQA operands, and aligned F6.
+
+#### VEX boundaries and AVX memory operations
+
+514 rows verify AVX operands, VEX and system boundaries, and neighboring legacy
+forms. The F6 regression covers VEX opcode and CLWB ModR/M rejection
+boundaries.
+
+The 393-row AVX control corpus covers vector zeroing, both MXCSR memory
+operations, rejected VEX fields and group selectors, and aligned and bytewise
+F6. The 489-row AVX memory corpus covers broadcast and masked transfers, VEX
+field priority, and exact aligned F6 boundaries and RIP-relative data
+references.
+
+#### Interactive assembly in all three modes
+
+[Assembly] supports baseline VEX AVX text input in 32- and 64-bit modes. The
+[H20 comparison](evidence/x86-8.63-family-matrix.md) also covers 16-bit VEX
+assembly. Decode preserves the legacy C4 and C5 Decode boundaries.
+
+The [macOS ARM64 replay](evidence/requirement-replay.md#isa) at
+[`0f484e99`](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef)
+passed the following checks.
+
+- [`decode_avx_arithmetic_rows_match_observed_instruction_cells`](../crates/hiewbie/src/terminal/tests.rs)
+  compared the displayed instructions with the
+  [Windows 8.63 arithmetic fixture](../tests/fixtures/x86-avx-arithmetic-hiew-8.63.tsv).
+- [`h20_x86_family_text_examples`](../crates/hiewbie-core/src/assembly/tests.rs)
+  checked emitted bytes by family and mode.
+- [`h20_x86_aliases_and_vex_patch_exactly_one_selected_span`](../crates/hiewbie/src/terminal/assembly_tests.rs)
+  checked the bytes, cursor and Undo, including the 67h prefix in
+  [H20-02](ux-deviations.md#h20-02).
 
 ## ASM
 
@@ -1074,7 +1270,6 @@ for [#998](https://github.com/stokaro/hiewbie/issues/998) and
 | FMT-011 | Implemented | [Analysis], [TE], [Records]: TE/TE64, [DOS] MZ, [NE] and [NetWare] NLM/LAN/DSK inspection are available. [LE/LX](format-records.md#linear-executables-le-and-lx) have checked header and page mappings. [Generated H21 fixtures and native replay at 2a4d4f8c](evidence/legacy-header-workflows.md) passed. The 11 generated variants retain independent capability limits, exact entry and return, unavailable actions and raw fallback, including TE and TE64. Loader execution is outside the data inspection contract. |
 | FMT-012 | Implemented | [A], [T], [ACLI]: failed/unsupported detection retains raw access and a diagnostic; --headers fails clearly while --dump remains available. Malformed Mach-O symbol tables, relocations, thread states, and process entry declarations retain checked mappings and independent records. Short, wrong-width, and invalid-extent Mach-O segment commands keep complete stored fields and independent mappings. Connected file or virtual aliases are withheld. Shared replay checks exact raw navigation, entry, edit and Undo, and incomplete F6 results in both widths and byte orders. ELF preserves readable invalid load descriptors and disjoint mappings while suppressing connected overlapping claims. |
 | FMT-013 | Implemented | [PE/ELF acceptance], [Universal signature review], [F], [S], [T], [ST], [Structure commands], [Structures UI], [ELF navigation], [Compressed ELF tests], [ELF CLI], [Structures CLI]: fields, symbols, and format records retain exact backing ranges. PE32 and PE32+ retain all ten stored fields for every accepted section, including the eight raw name bytes and the COFF table descriptors. ELF identification, header and table sizes, flags, and extended count markers are browsable in both widths and byte orders. Mach-O thin and universal magic and 64-bit reserved words retain distinct global file spans. Segment names and the two names stored in each section header have distinct 16-byte fields in file order. ELF retains complete fields for every displayed program/section record and for checked PT_LOAD regions after the record limit. Mach-O retains every numeric and raw section field through the structure record limit. Mach-O dynamic symbol tables expose checked whole-table ranges, exact offset/count descriptors, complete module entry spans, and separate exact TOC and external-reference field targets in both widths and byte orders. A rejected entry retains its diagnostic without dropping independent links or raw spans. Mach-O raw payload and signature descriptors expose exact file offsets, sizes or stored hint counts, encryption fields, and note owner bytes. Universal signature review retains each affected member's architecture, global member span, load-command range, blob range, and checked CodeDirectory coverage. Readable fields survive rejected payload ranges. Auxiliary metadata remains bounded, and the universal directory has a separate field allowance. Metadata and target navigation remain separate. |
-
 | FMT-014 | Implemented | [F], [A], [Mach-O], [TE], [Records], [ELF parser], [ELF navigation]: zero-fill, overlays and disk padding never acquire invented bytes; SG_HIGHVM prefixes, TE backing semantics, [DOS] overlay boundaries and ELF NOBITS/compressed/TLS distinctions have known-answer tests. The [image range map](format-records.md#inspecting-file-and-virtual-ranges) exposes checked physical spans and declared zero-fill in the terminal and headless output. PE tail rows distinguish certificate, file-only debug and COFF metadata from unclaimed overlay bytes and stored padding. Checked section COFF relocation and line-number declarations expose raw file spans and retain local diagnostics for damaged descriptors. A damaged section or file metadata extent leaves checked spans and raw unclassified bytes visible in native and headless range views. Tests export the exact surviving bytes from a truncated PE section in both widths. Damaged ELF loads retain in-file raw claims and make the range inventory incomplete. ELF and Mach-O distinguish checked out-of-map file data from the unclaimed tail and identify incomplete inventories. The CLI streams a physical row by its index across all pages. The terminal and CLI share document-revision and image-selection checks across edits, Undo, and universal-member changes. Unknown optional format payloads and nested Mach-O filesets remain intentionally unclassified. [Range acceptance at `3360bcab`](evidence/image-range-acceptance.md) passed 30 shared terminal and CLI expectations, virtual boundary refusals, paging, insert, Undo and member changes. |
 | FMT-015 | Implemented | [PE/ELF acceptance], [Universal signature review], [F], [S], [ACLI], [SCLI], [Records], [Fuzz]: current readers bound reads, parsed tables, counts, names, fields, records, notes and retained text, including combined fat-member/container metadata. Generated symbol/TE/relocation/thread and Mach-O dysymtab seeds, sparse sources, malformed counts, truncated and overlapping tables, invalid strings, and coverage-guided adapters exercise budget and raw-fallback invariants. Universal signature fixtures cover fat32, fat64, malformed coverage, unsigned members, structural mapping changes, and a sparse member above 4 GiB without allocating its gap. Long affected-member lists are bounded and paged without dropping outcomes. LC_DYSYMTAB reports semantic entry exhaustion separately from retained raw table rows. A malformed COFF owner retains its raw record and following checked symbols when its count establishes the next boundary. |
 | FMT-016 | Implemented | [PE/ELF acceptance], [Universal signature review], [A], [T], [README]: navigating and editing backing bytes is explicitly separate from executable rebuilding; no structural rebuild action exists yet. [Records] documents stale metadata selection and checks section, symbol, and range offsets across logical edits and native saves. Universal signature assessment reparses the persisted universal directory and remains independent of the selected member. It preserves the transaction across open/close, edit, Undo, Redo, and save/reopen. LC_DYSYMTAB navigation tests keep raw records and checked destinations distinct, reject an unavailable destination without changing cursor or history, and invalidate semantic rows after edit, Undo, and universal-member switch. |
@@ -1098,7 +1293,7 @@ bytes without publishing partial logical output.
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
 | SEARCH-001 | Implemented | [C], [T], [P], [Web test], [Reference]: Exact bytes, Hex nibble masks, UTF-8 with ASCII case folding, and user XLT input and case maps in native Text. Core tests compare bounded forward and backward masks with independent sliding windows. Native and browser replays cover the shared Hex syntax and exact offsets. CP437 and CP866 case comparison, UTF-16LE/BE with F6 alignment, and source-byte field round trips have native regressions. [Registered Windows search replay](reference/hiew-8.63.md#registered-windows-search-replay) confirms Alt+? with a whole-byte wildcard in both fields and across Tab. Native regressions and the [wildcard field replay](evidence/native-search-wildcard-fields.cast) preserve that wildcard through character conversion and case-aware repeat. History retains the pattern, and a literal question mark remains distinct. The [registered Windows replay](reference/hiew-8.63.md#registered-windows-search-replay) confirms the F7 panel and appending encoded bytes to the native Hex query. A registered Windows replay and native PTY confirm that a final Hex digit `4` previews and searches for `40`. Nine paired Windows frames confirm Hex byte spacing and caret movement past separator cells. The Unicode OEM Search prompt matched glyphs, colors, and caret coordinates in 25 paired Windows frames at three sizes. Native regressions cover the single field, case and alignment controls, and byte-query history. An active x86 instruction search preserves the selected branch opcode and displacement width as it moves between candidate addresses. Headless regression covers a raw gap between executable PE sections and a near match inside short-branch range. Semantic ByCmd and ByByte skip annotated Mach-O inline data and linked AArch64 ELF `$d` bytes. Native and WASM cases cover both directions and bounded ELF preparation and cancellation. The packaged browser and macOS PTY replay cover the same Hex search action. Search can start outside the executable mapping while using a checked template address. Native regressions preserve branch encoding choice, direction and scope. [Paired Windows H19 evidence](reference/hiew-8.63.md#registered-windows-search-replay) compares an unmapped ELF byte with the executable instruction match. The [cross-mode replay](evidence/search-cross-mode.md) checks both MOV encodings, picker position, Hex prefill and Unicode OEM case and alignment. The browser now honors the marked range for instruction searches. |
-| SEARCH-002 | Implemented | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Tests cover retained profile and block scope plus UTF-16 words split across chunks in both directions. [Search controls replay] covers Alt+F7 direction reversal and Ctrl+F7 Other without replacing the saved pattern continuation. The paired registered Windows replay and native regressions cover Other crossing a mark, GoLast retaining its pattern hit, forward navigation to EOF from a nonzero byte, forward `None` from zero or blank EOF, backward `None`, centering Hex hits already visible or outside the current page at 80×25 and 100×35, and restoring the original viewport after centering at the same Hex byte. The zero-miss regression preserves the viewport, captured pattern, and navigation history. Native tests preserve accepted query history after cancellation. A paired Windows replay and native regressions cover XLT F7 prefill under a different single-byte table and exact matching from Hex. Explicit history recall still checks the recorded table. Shift+F7 retains the recorded case map. The sparse PTY checks cancellation and history after both exact and masked scans. The [registered Windows search replay](reference/hiew-8.63.md#registered-windows-search-replay) confirms continuation across Goto and a miss, direction-aware Other, and the unmarked Block alert. Completed forward/backward misses display the inclusive file or block boundary while preserving viewport and cursor. An immediate exhausted repeat from the last hit at EOF keeps the ordinary title. Native cell and PTY regressions cover the alert and dismissal. Registered Hex and Text forward repeat skip overlapping hits, while Hex backward repeat allows them. The native regression checks both directions, a direction change, exact and masked Hex patterns, and Text. Both endpoint keys restart repeat in its active direction. Hiewbie retains block scope in both directions after a reset. F7 restores compatible completed hits and misses in the accepted field. First entry replaces the prefill, and cancellation preserves the prior query and continuation. The Unicode OEM regression repeats an Even query and verifies exact comparison at an Odd offset while preserving the previous query and position on cancellation. The [packaged Chromium replay][Web test] exercises Other through the Navigate menu, catalog, and Ctrl+F7, with scoped repeat preserved, backward search, return, EOF and cancellation. The [H07 decisions](ux-deviations.md#h07-search-continuation) for [#671](https://github.com/stokaro/hiewbie/issues/671) keep the selected Text match address when F7 is canceled. FK-42 supersedes H07-01: as in HIEW, a canceled Search keeps its direction and area for the title and the next Search, and its direction for the repeat. The [paired replay](evidence/search-cross-mode.md) checks the next hit in all three modes. |
+| SEARCH-002 | Implemented | [C], [T], [P], [Reference]: forward/backward, repeat from the last hit, explicit resets and cancellation; F4 selects whole file or a completed block. [Block observation] records the first original hit. Tests cover retained profile and block scope plus UTF-16 words split across chunks in both directions. [Search controls replay] covers Alt+F7 direction reversal and Ctrl+F7 Other without replacing the saved pattern continuation. The paired registered Windows replay and native regressions cover Other crossing a mark, GoLast retaining its pattern hit, forward navigation to EOF from a nonzero byte, forward `None` from zero or blank EOF, backward `None`, centering Hex hits already visible or outside the current page at 80×25 and 100×35, and restoring the original viewport after centering at the same Hex byte. The zero-miss regression preserves the viewport, captured pattern, and navigation history. Native tests preserve accepted query history after cancellation. A paired Windows replay and native regressions cover XLT F7 prefill under a different single-byte table and exact matching from Hex. Explicit history recall still checks the recorded table. The [controlled XLT switch](evidence/binary-table-editing.md#text-search-across-a-table-change) verifies the approved selected offset and original case map on Shift+F7. The sparse PTY checks cancellation and history after both exact and masked scans. The [registered Windows search replay](reference/hiew-8.63.md#registered-windows-search-replay) confirms continuation across Goto and a miss, direction-aware Other, and the unmarked Block alert. Completed forward/backward misses display the inclusive file or block boundary while preserving viewport and cursor. An immediate exhausted repeat from the last hit at EOF keeps the ordinary title. Native cell and PTY regressions cover the alert and dismissal. Registered Hex and Text forward repeat skip overlapping hits, while Hex backward repeat allows them. The native regression checks both directions, a direction change, exact and masked Hex patterns, and Text. Both endpoint keys restart repeat in its active direction. Hiewbie retains block scope in both directions after a reset. F7 restores compatible completed hits and misses in the accepted field. First entry replaces the prefill. Esc in the prompt preserves the accepted pattern. A [new fixed block](ux-deviations.md#h07-04) redirects a scoped repeat. After [Esc during a byte scan](ux-deviations.md#h07-05), repeat uses the interrupted request. The Unicode OEM regression repeats an Even query and verifies exact comparison at an Odd offset while preserving the previous query and position on cancellation. The [packaged Chromium replay][Web test] exercises Other through the Navigate menu, catalog, and Ctrl+F7, with scoped repeat preserved, backward search, return, EOF and cancellation. The [H07 decisions](ux-deviations.md#h07-search-continuation) for [#671](https://github.com/stokaro/hiewbie/issues/671) keep the selected Text match address when F7 is canceled. FK-42 supersedes H07-01: as in HIEW, a canceled Search keeps its direction and area for the title and the next Search, and its direction for the repeat. The [paired replay](evidence/search-cross-mode.md) checks the next hit in all three modes. |
 | SEARCH-003 | Implemented | [Strings tests], [Strings UI], [Strings replay], [Web test]: bounded ASCII/CP437/CP866/UTF-8/UTF-16 collection, scoped exact spans, wildcard filtering, goto and return, and shared instruction reference search. The browser exposes File, Selection, and Image scopes, both character policies, a 512-row page cap, ticketed bounded steps, cancellation, stale-result rejection, exact 64-bit spans, and separate byte-span and reference actions. Packaged Chromium verifies collection, checked reference navigation, one-key restoration of the selected list context, cancellation, and unchanged source bytes. [Encoded strings replay] verifies inherited Text alignment and exact file navigation. [Strings tests] cover XLT display mapping and Windows-code-page glyph conversion. [Strings mouse tests] and [Strings mouse replay] cover native result navigation, staged Type choices, and modal cancellation through the same key handlers. The [paired H22 replay](evidence/hiew-8.63-windows-strings.json) verifies the native mixed ASCII and aligned UTF-16LE masks, F6 cycle, exact source spans, cancellation and Store bytes. Chromium verifies the same combined mode and physical offsets. The [H22 boundary replay](evidence/strings-boundaries.md) covers hit 520 at 10000h in both frontends, the successful Store default and the exact boundary bytes. The owner accepted the selected filtered row on return and a single trailing marker for a terminated run in [#672](https://github.com/stokaro/hiewbie/issues/672). In [#667](https://github.com/stokaro/hiewbie/issues/667) the owner approved the Store history and failed-path behavior (H22-09, H22-10) and a hybrid list in the [decision register](ux-deviations.md#h22-strings): HIEW's frame and bottom status with hiewbie's summary row (H22-07, `h22_strings_list_takes_the_hiew_frame_and_bottom_status_and_keeps_the_summary`). |
 | SEARCH-004 | Implemented | [Native file-set search](#native-file-set-search) reviews paths and options, reports per-file failures, and opens revision-checked hits in a read-only visit. Core-engine comparison and PTY regressions cover search, errors, cancel, and edit preservation. [Reviewed replacement](#native-reviewed-replacement) provides native per-file publication, recovery copies, and Ctrl+F3. The [browser file-set acceptance](evidence/browser-file-set-parity-acceptance.md) uses isolated workers and the same bounded matcher, revalidates generation and exact source bytes before navigation or editing, returns to the original pending transaction, applies each reviewed file as one undoable batch, rejects duplicate tickets, exports separate exact copies, and leaves selected `File` objects unchanged. The original HIEW has no browser workflow; generated fixtures and shared native semantics are the explicit oracle. |
 
@@ -1111,8 +1306,8 @@ Shift+F7, reversal and the transition to Text and back against the
 [H07 and H09 examples](evidence/browser-core-parity-acceptance.md#hex-search-and-repeat).
 The [F7 cancellation cases](evidence/browser-core-parity-acceptance.md#search-direction-and-area)
 cover H07, H08 and H19. Native and browser prompts share the FK-42 and
-FK-54 rules for direction and area. A canceled scan preserves the
-earlier completed query in the browser form as well as in the editor.
+FK-54 rules for direction and area. Stopping a byte scan leaves the
+completed query in the form. Repeat retries the interrupted request.
 The [H07 navigation replay](evidence/browser-core-parity-acceptance.md#search-after-boundary-navigation)
 checks repeat after F5, Ctrl+Home and Ctrl+End and both directions of
 a fresh Text search on the last page.
@@ -1323,7 +1518,7 @@ their previous tty settings, including a nondefault inner discipline.
 
 | Requirement | Status | Evidence and remaining difference |
 | --- | --- | --- |
-| TERM-001 | Partial | [Build]: six native CI jobs run shared fixtures. The [release candidate workflow] runs each package's minimum at the runtime class its manifest row selects, and `verify-release` rejects a weaker record: the signed macOS packages in GitHub's macOS 15 virtual machines, Windows in virtual machines on builds 17763 and 26200, the Linux and FreeBSD x64 guests under KVM on GitHub's x64 runners, and the Linux ARM64 5.15 guest under QEMU TCG with a second run of the same archive on an `ubuntu-22.04-arm` runner. GitHub's ARM64 runners have no KVM, and no hosted runner exists for RISC-V or FreeBSD ARM64. The owner accepted three limits on 2026-12-19, until hardware exists: the [RISC-V qualifier] and the ARM64 [FreeBSD qualifier] run only under QEMU emulation; the Linux ARM64 5.15 kernel floor runs only under emulation, and on hardware only on the hosted VM with kernel 6.8; macOS has no bare-metal evidence. [Windows x64 minimum] is an earlier native raw-ConPTY replay on Windows build 17763; the candidate repeats it with 49 scenarios. [Candidate run 50378645827] of commit f47dfe24, the head of #925, passed with the Linux and FreeBSD x64 guests still under TCG. No candidate of a main commit has passed yet. |
+| TERM-001 | Implemented | [Target execution on all ten targets and the universal macOS package](#term-001-target-execution) |
 | TERM-002 | Implemented | [Input], [P]: The macOS Kitty probe confirmed standalone modifier edges. The [Kitty application replay](adr/0002-terminal-input.md#kitty-application-replay) verifies generated keyboard events, dialog resize, exact saved bytes, and terminal restoration on native Apple Silicon. macOS PTY covers Cmd+Up and Cmd+Down on legacy VT. iTerm2 3.7.9 activates the optional hiewbie profile for the foreground editor and restores the previous profile on exit. A default-profile trial with the Codex Kitty flags did not deliver Cmd arrows. The user confirmed Cmd-arrow navigation after approving a temporary mapping in a separate iTerm2 session. Terminal.app, iTerm2 and Kitty pass the same replay in their own windows; the [terminal acceptance record] has the versions and the keys that arrive. The keys come from the system or the application, not from a physical keyboard. |
 | TERM-003 | Implemented | [P], [T]: Unix PTY exercises Code, headers, branch navigation, and editing. A Windows Server Core console replay injects native modifier records and checks the bar and license. Windows Terminal on x64 and ARM64 runs 46 scenarios in a window, and Kitty on Linux x64 and ARM64 its replay, as the [terminal acceptance record] lists. |
 | TERM-004 | Implemented | [Input], [Linux transport replay](evidence/linux-ssh-tmux-transport.json): x64 and ARM64 use only delivered terminal keys across tmux, loopback SSH, and SSH into tmux. F1, Tab, and Enter invoke Shift+F1 from Help. The opt-in diagnostic reports legacy VT and the active transport. |
@@ -1336,6 +1531,31 @@ their previous tty settings, including a nondefault inner discipline.
 | TERM-011 | Implemented | [T], [P], [Web test], [Windows prompt replay]: tiny/narrow/large cells and real PTY resize. [Decode navigation tests](../crates/hiewbie/src/terminal/decode_navigation_tests.rs) cover the [opcode column](commands.md#resize-the-decode-opcode-column), mapped Mach-O x86-64 LEA and JMP shortcuts, zero-fill rejection, return and mouse selection across widths (ISA-012, KEY-004, [#657](https://github.com/stokaro/hiewbie/issues/657)). Mouse presses and drags are invalidated across resize. Browser clicks and drags validate the rendered hit layout and survive cursor-only repaints. Browser context targets validate the exact rendered frame. Native Windows mouse records use checked targets. |
 | TERM-012 | Implemented | [P], [PH], [Input]: raw/alternate/paste/cursor cleanup and native caret output covered in Unix PTY. Configured shape reset, caret visibility, and nibble/field coordinates have [Cursor replay] evidence. Unix PTY verifies mouse acquisition and opt-out, job-control suspension and redraw, and cleanup on SIGHUP, SIGINT, and SIGTERM. Windows x64 ConPTY verifies inherited input and output flags, primary screen and cursor restoration on exit, error, and delivered control events, including sequential sessions with inherited VT output disabled. The bracketed-paste replay verifies that mouse and VT input coexist and restores the exact inherited flags. Windows ARM64 ConPTY verifies the same prompt and lifecycle fixtures. [Windows x64 minimum] additionally verifies the selected build 17763 baseline, where ConPTY consumes bracketed framing before the application, through every remaining prompt scenario and three real resizes. Linux x64 xterm 379 verifies inherited visible and hidden bar restoration in both terminal replies and rendered pixels. It also verifies seven inherited DEC mode states after exit, including an alternate mouse protocol replaced temporarily. [P] replays inherited mode restoration at suspend, resume, and SIGTERM. The [Kitty suspend replay](evidence/kitty-native-suspend-resume.json) verifies the primary screen and nondefault terminal discipline during suspension and after exit, plus the same pending digit and filename draft after resize and resume. Kitty and iTerm2 report the same cursor shape, visibility and modes before the start, during suspension and after the exit, from their default and from other states. Terminal.app reports none, so its replay checks the screen, the tty settings and the next command ([terminal acceptance record]). |
 | TERM-013 | Implemented | [Input], [P], [CLI]: Opt-in `--key-report` reports protocol, decoded events, original Win32 shortcut records, exact Unix shortcut bytes, and VT shortcut bytes reconstructed from Windows console packets. ConPTY verifies Alt+F3 and Alt+P byte reports and redaction of plain typing and paste. PTY coverage includes Kitty edges and repeat, fragmented CSI-u, bare and adjacent Esc, and legacy fallback. Ordinary typing, paste, Kitty associated text, and non-ASCII Option/Alt characters are omitted. The [Option and Alt privacy replay](evidence/native-key-report-text-privacy.json) verifies the text and byte redaction and checks mode restoration in Kitty. |
+
+### TERM-001 target execution
+
+The [Build] matrix has six native jobs that run shared fixtures. The
+[main candidate at `0f484e99`](evidence/main-candidate.md#execution-by-artifact)
+passed the [release candidate workflow] for all ten targets and both
+slices of the universal macOS archive. Each packaged terminal executable
+ran under its target OS without Wine.
+
+The [runtime classes](build-and-release.md#5-compilation-and-runtime-validation)
+distinguish the Windows VMs at builds 17763 and 26200, the signed macOS
+packages on macOS 15 VMs, and the Linux and FreeBSD x64 guests under
+KVM. The owner accepted three limits on December 19, 2026 until hardware
+is available. The [RISC-V qualifier] and the ARM64 [FreeBSD qualifier]
+use emulation only. Linux ARM64 tests its 5.15 kernel floor under QEMU
+TCG and repeats the same archive on a hosted Ubuntu 22.04 ARM64 VM
+with a newer kernel. Both signed packages also passed
+[ARM64 checks on a physical Mac](evidence/main-candidate.md#additional-tests-of-downloaded-packages).
+The Intel runs and the macOS 15 minimum used VMs.
+
+The [Windows x64 minimum] report is an earlier raw ConPTY replay on
+build 17763. The candidate runs the 49 common scenarios plus 21 shared
+launches on that build. [Candidate run 50378645827] at `f47dfe24` in
+[#925](https://github.com/stokaro/hiewbie/pull/925) used TCG for Linux
+and FreeBSD x64. The main run above supersedes that result.
 
 ## DEV
 
@@ -1387,10 +1607,190 @@ does not claim enforcement until #517 supplies that path.
 | EXT-002 | Implemented | [Extensions]: atomic block overwrite, read-only enforcement, undo, redo, and bounded reads use the shared core. [Wasm analysis] modules receive a bounded copy of logical bytes, or read the open document in pieces of at most 64 KiB that the instruction budget bounds. A change of the document ends the reads of a run (`a_document_module_reads_pending_bytes_of_one_revision`). Within a run it reads the bytes that it has replaced, if their number stays the same (`a_document_module_reads_the_bytes_it_has_replaced`). One module can show a field, mark it, lead to its bytes and correct them (`one_module_shows_marks_visits_and_corrects_a_field`). An [edit proposal][Edit extensions] is bound to the revision it read and stages one undoable edit. With `capability=resize` it can replace up to 256 ranges with more or fewer bytes as one command, and the review says that what follows moves (`a_confirmed_resize_replaces_ranges_as_one_undoable_command`, `browser_resizes_the_document_after_consent`); read-only, stale and rejected proposals change no bytes, dirty state or history. A canceled, failed, timed-out or late analysis keeps the marked block, cursor, mode and bytes, and the next run succeeds. An accepted row command runs exactly once; a canceled one does not run, and a changed document, a range outside the file, or an unsuitable view refuses it before anything moves (`row_commands_are_checked_before_anything_moves`). [Stale proposal regression](evidence/portable-extension-runs.md#formats-and-edits) checks retained redo and a subsequent accepted edit. |
 | EXT-003 | Implemented | [Extensions]: schema 4 single-file HXE metadata grammar, validation, lifetime and limits are documented. [Wasm analysis]: the embedded plugin declarations, the edit and resize capabilities, private data, names, the sections and addresses of the open file, derived output, long runs, services, requests, programs, links, the file time, arguments, format signatures, plugin ABIs 1 and 2, guest feature list, report grammar, and resource limits are documented. [Fuzz] checks manifests, key maps, reports and host calls against independent models and runs arbitrary modules. The packaged editor runs the same module files in the FreeBSD and Ubuntu release guests ([build contract](build-and-release.md)). [Extension coverage] compares the interface with what HEM modules need. The [host acceptance record](evidence/extension-host-acceptance.md) has the evidence for each criterion of #82 and what it leaves out. |
 | EXT-004 | Implemented | [Extensions]: native F11/Ctrl+N and browser Hem access, local registration, keyboard and mouse selection, and contextual errors. [Wasm analysis]: native and browser runs are cancelable and show a findings list and the module's view; a long run can show rows before it is done, and they stay when the user or a limit stops it (`a_stopped_analysis_keeps_what_it_showed`, `browser_keeps_what_a_stopped_analysis_showed`); the native view scrolls sideways and Tab switches between the view and the findings. In both frontends an extension can follow the cursor: it runs again after each move, marks its findings in a layer of its own, and leaves nothing behind when it is stopped, unloaded or fails (`an_extension_follows_the_cursor_until_it_is_stopped_or_unloaded`, `browser_extension_follows_the_cursor_until_stopped`). Both frontends pass keys to a module that accepts them; a canceled or failed answer keeps the rows (`a_failed_or_canceled_view_event_keeps_the_rows_and_stops_the_keys`, `browser_stops_the_keys_after_a_canceled_or_late_view_event`). A module can name function keys with a label, a description and a disabled state, which the bar and the help show (`the_function_keys_of_a_view_are_in_the_bar_and_in_the_help`, `browser_runs_the_function_keys_of_a_view`). Such a key can ask for a value over the view before the module gets it (`a_function_key_asks_for_a_value_over_the_view`, `browser_passes_a_value_with_a_function_key`). The browser selects one `.hxe`; native and browser loaders parse, hash and load the same complete artifact bytes. Native F11 loads the [extension directory][Installed extensions], lists manifests that failed, and supports F5 rescan and F8 unload. The native catalog places its informational footer below a divider and outside the keyboard and mouse targets (`the_extension_catalog_footer_stays_outside_the_selectable_list`). The [paired F11 comparison](evidence/extension-discovery.md) records 80×25 and 100×35 observations. The `1a55457a` discovery replay checks all three catalog routes, selection and return. Existing visual differences remain under #667. |
-| EXT-005 | Implemented | [F11 evidence](evidence/extension-discovery.md) at `1a55457a` checks the helper-absent case and artifact admission. The [corpus report](hem-corpus-results.md) includes the CURSOR fix at `5e01a543`. The [author specification](https://www.hiew.ru/hem.html) describes native DLL initialization and the gateway. The [portable HEM research](../experiments/hem-loader/README.md) separately executes generated packed ABI fixtures and unchanged PeEntryPointHere and XorBlock DLLs through a recorded gateway subset on native interpreters and Chromium workers. The accepted narrow decision retains a complete service matrix, the dynamic XorBlock Win32 import matrix, one asynchronous prompt per original-module invocation with accept/cancel/abort/timeout outcomes, and an in-guest callback ABI fixture. The isolated `hiewbie-hem-portable` crate pins the hiewbie-owned retrowin32 fork. Its child host keeps guest state outside the editor process and speaks the same owned request/reply protocol as the Windows helper. The macOS, GNU/Linux, and FreeBSD packages carry a same-target host, and normal F11 and `--run-hem` startup select it. Their release guests verify the helper architecture, capability status, and child protocol with an unqualified generated module. The Windows native CI job additionally builds the generated 32-bit ABI fixture and runs its attach, `Hem_Load`, retained entry, HEM unload, `DLL_PROCESS_DETACH`, typed gateway, callback, and clean-successor scenarios through the portable runtime. Portable admission is identity independent: every validated PE32 x86 HEM image gets the same restricted HEM gateway, safe Win32 shim union, resource ceilings, and host-authority denials. Thirty-seven exact public artifacts separately carry qualification evidence and appear as **Qualified** in F11; other validated images are offered as **Best effort** in native Unix F11 and headless `--run-hem` under the same restricted policy. F11 requires artifact-specific consent. Invalid images and missing helpers remain unavailable. [#609](https://github.com/stokaro/hiewbie/issues/609) tracks additional qualification. An exact Kiewtai run can select an unrecorded GIF parser, proving that qualification evidence does not block a safe user scenario. Generated unqualified probes verify that safe reads and proposed edits work while ambient file, network, process, device, console, GUI, unknown-shim, and dynamic-dependency authority fails visibly without changing the document. The current logical document may be copied into one portable invocation under its exact `GetData` path as a bounded private snapshot; a read-only editor grants only reads, while direct writes and truncation in an editable run return as one revision-bound proposal for review and undo without changing the host path. Explicit text-dialog paths may carry bounded read-only input or create-only output copies. A module may also create up to eight 4 MiB private sibling files under simple names or the open-document name plus a safe suffix; the parent checks every destination before publication. The child never opens the host filesystem, and publication is complete and no-clobber after success. CI replays all thirty-four qualified artifacts and compares deterministic reached-operation traces when the interpreter pin changes; new safe calls create evidence drift to review and do not block a user's run. Useful module evidence remains platform-specific: thirty-four public-corpus variants pass end to end on macOS arm64 and with x86-64 binaries under Rosetta 2 on Apple silicon, including a real HEM-to-HEM provider call in one guest and the packed PE-Hints workflow. Intel Mac hardware, Linux, and FreeBSD per-module rows remain untested. Direct or chained licensed-HIEW evidence covers every passing workflow except PE-Tail's document-snapshot scenario, which remains independent-model evidence until paired HIEW replay. The [MBYTES2 live clipboard replay](evidence/hem/mbytes2-live-clipboard.md) matches exact Byte-to-C text on the same generated block while HIEW is running. The [SVD CopyAs 1.00 paired replay](evidence/hem/svd-copyas-hiew-863.json) matches the marked-block C-byte clipboard text and six visible menu prefixes on the same generated input, with unchanged source bytes. The [SVD Hashes 1.02 paired replay](evidence/hem/svd-hashes-hiew-863.json) matches all four full-file and marked-block digests on the same public artifact and generated inputs, with unchanged source bytes. The [KBD_CYR console-hook replay](evidence/hem/kbd-cyr-portable.md) matches the native helper's `66` to `A0` key transformation, while the licensed HIEW 8.63 Hex-edit run separately confirms the saved `A0` byte. The [CURSOR screen-hook replay](evidence/hem/cursor-portable.md) matches the native helper's three exact cursor-row attribute spans, with the licensed HIEW 8.63 frame as independent visible evidence. The [SVD Keyhelp 1.02 paired replay](evidence/hem/svd-keyhelp-hiew-863.json) and [Taviso hiewkey 0.1 paired replay](evidence/hem/taviso-hiewkey-hiew-863.json) each select Ctrl+Backspace in licensed HIEW 8.63 and open file history on the same generated input; the portable guest returns the matching key record through the bounded owned protocol and leaves document bytes unchanged. The PE-SPLIT qualified replay matches all six files from the licensed HIEW 8.63 run on the same generated input and leaves the source unchanged. The PE-WIN9X replay changes only the two expected PE32 version bytes and matches the licensed HIEW result on the same generated input. The PE_TAIL offset-704 dialog identifies the first section tail with the same text recorded from licensed HIEW 8.63 and the native helper; its separate document-snapshot scenario is still unpaired. The [PE_TIME portable replay](evidence/hem/pe-time-portable-hiew-863.md) matches the HIEW/helper dialogs and the [paired HIEW 8.63 file-time oracle](evidence/hem/pe-time-mtime-hiew-863.json): the unchanged generated input receives its PE link time as its modification time; canceled and read-only portable runs leave it unchanged. The [PE_RWE paired replay](evidence/hem/pe-rwe-hiew-863.json) confirms exactly four changed PE section characteristic bytes and the confirmation and success dialogs; the portable editor returns a reviewed copy while HIEW writes the original file directly. The [PE_TAILS paired replay](evidence/hem/pe-tails-hiew-863.json) confirms seven changed virtual-size bytes across four sections and the confirmation and success dialogs on the same generated input. The [PE_HINTS paired replay](evidence/hem/pe-hints-portable.md) confirms the two dialogs and verifies the import-hint indices from each host's export table; native Windows and the portable emulator write different index values. LOCATE passes its generated-input saved-offset and comment checks. The [PE_OVL portable qualification](evidence/hem/pe-ovl-portable.md) compares Goto, Save, and Strip with the [paired HIEW 8.63 record](evidence/hem/pe-ovl-hiew-863.json) on the same generated input; the portable backend stages Strip for review instead of changing the source immediately. The [PE_ASLR paired replay](evidence/hem/pe-aslr-portable.md) confirms the COFF Relocations Stripped flag change at file offset `96`, both dialogs, and clean teardown on accepted, canceled, and read-only paths. PE-Hints reaches bounded `LoadLibraryExA`, isolated file locking, and a zero-size allocation probe during unpacking; GUI `MessageBoxA` and every unapproved Win32 service remain denied. The generated production fixture supplies every generated Menu line through a bounded host-to-guest `_cdecl` callback while the shared Rust gateway is suspended. Its first line reenters the same HiewGate once, and one portable-child invocation shows two sequential host-owned dialogs through both the headless adapter and native F11 without changing the document. A third gateway depth and a second nested guest callback are rejected. Before PE mapping, the portable child bounds path count, each image read, aggregate raw image bytes, and then repeats the limits at the runtime boundary. It gives initialization, each entry, and teardown a 120-second cumulative active-execution budget and gives each typed gateway reply a separate 600-second deadline; expiry reports a stable diagnostic, ends only the child, and permits a clean successor. Runtime regressions retire failed instances across guest-memory, host-authority, gateway-I/O, gateway-call, reentry, scheduler, interpreter, teardown, and malformed-loader failures, then prove a clean successor. The opt-in browser worker has a packaged Chrome replay of PeEntryPointHere and XorBlock with reviewed Undo/Redo edits; broader module, browser-version, and callback patterns remain unqualified under #517; per-module platform evidence remains scoped to its recorded qualification. Production loading ships on Windows x64 and ARM64: a 32-bit helper process hosts the DLL for F11 and `--run-hem` ([ADR 0012](adr/0012-windows-hem-helper.md), `hem_cli`, `hem_tests`). The x64 records were compared with licensed HIEW 8.63 ([evidence](evidence/hem/windows-helper-reference.json)); native ARM64 CI runs the generated fixture through F11, CLI, and the packaged editor. `--capabilities` reports the backend as limited only when the corresponding helper is present. The [packaged Windows ARM64 replay at `84373d01`](https://github.com/stokaro/hiewbie/actions/runs/49938749785/job/153940669871) runs the unchanged XorBlock and PeEntryPointHere modules through the extracted ARM64 editor's CLI and F11 in a GitHub-hosted Windows ARM64 VM; it checks consent, denial, cancellation, reviewed bytes that match the licensed HIEW 8.63 result on the same input, separate saves after Undo and Redo, a helper failure with a clean successor, and helper teardown. Modules that need an interactive desktop (#574) remain unverified. |
+| EXT-005 | Implemented | [Original HEM workflows](#ext-005-original-hem-workflows) |
 | EXT-006 | Implemented | The capability report distinguishes portable manifests from Windows HEM DLL support. The roadmap tracks HEM source/API compatibility separately. The compatible rebuild API remains open. [Extensions], [HEM probe] |
 | EXT-007 | Verified | The investigation recorded a defer decision with x64 native and x86 WOW64 loader evidence. [ADR 0011](adr/0011-portable-hem-runtime.md) accepts the narrow portable-runtime direction, ships one identity-independent restricted policy plus a separate exact-artifact qualification registry and same-target helpers in qualified Unix packages, retains explicit untested per-module matrix rows, and assigns the remaining production follow-ups. [ADR 0012](adr/0012-windows-hem-helper.md) records the implementation decision for Windows x64, a 32-bit helper process and gateway. The optional browser worker has two packaged Chrome scenarios under #517; broader browser and per-module platform qualification remain open. |
 | EXT-008 | Implemented | [Extensions], [P], [Web test], [browser file-set acceptance](evidence/browser-file-set-parity-acceptance.md): terminal and browser load portable manifests and stage shared changes. Packaged Chromium exercises portable extensions before and after the capability panel; an archive with the opt-in HEM worker reports limited original-HEM support, while an archive without it reports unavailable. |
+
+### EXT-005 original HEM workflows
+
+[F11 evidence](evidence/extension-discovery.md) at `1a55457a` checks the
+helper-absent case and artifact admission. The
+[corpus report](hem-corpus-results.md) includes the CURSOR fix at `5e01a543`.
+
+The [author specification](https://www.hiew.ru/hem.html) describes native DLL
+initialization and the gateway. The
+[portable HEM research](../experiments/hem-loader/README.md) separately executes
+generated packed ABI fixtures and unchanged PeEntryPointHere and XorBlock DLLs
+through a recorded gateway subset on native interpreters and Chromium workers.
+The original research decision retains a complete service matrix, the dynamic
+XorBlock Win32 import matrix, one asynchronous prompt per original-module
+invocation with accept/cancel/abort/timeout outcomes, and an in-guest callback
+ABI fixture.
+
+#### Windows helper and desktop
+
+Production loading ships on Windows x64 and ARM64. A 32-bit helper process hosts
+the DLL for F11 and `--run-hem` ([ADR 0012](adr/0012-windows-hem-helper.md),
+`hem_cli`, `hem_tests`). The x64 records were compared with licensed HIEW 8.63
+([evidence](evidence/hem/windows-helper-reference.json)). Native ARM64 CI runs
+the generated fixture through F11, CLI, and the packaged editor.
+`--capabilities` reports the backend as limited only when the corresponding
+helper is present.
+
+The
+[packaged Windows ARM64 replay at `84373d01`](https://github.com/stokaro/hiewbie/actions/runs/49938749785/job/153940669871)
+runs the unchanged XorBlock and PeEntryPointHere modules through the extracted
+ARM64 editor's CLI and F11 in a GitHub-hosted Windows ARM64 VM. It checks
+consent, denial, cancellation, reviewed bytes that match the licensed HIEW 8.63
+result on the same input, separate saves after Undo and Redo, a helper failure
+with a clean successor, and helper teardown.
+
+The
+[packaged ARM64 protocol](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay)
+also passed at `0f484e99`. The
+[candidate record](evidence/main-candidate.md#notices-and-archive-integrity)
+distinguishes the producer archive from the repacked ZIP and compares the two
+executables. Neither run tested an interactive Windows desktop.
+
+The [desktop ledger](evidence/hem/windows-qualification/README.md) contains
+18 reports, 36 scenarios and 393 checks. All passed on Windows 10 IoT Enterprise
+LTSC 2021, 21H2 build 19044.7943, on x64 at `eec8ebf5` and `4b54accb`.
+[#574](https://github.com/stokaro/hiewbie/issues/574) covers
+[EntropyAnalyzer](evidence/hem/windows-qualification/entropy-analyzer/README.md)
+and [PInvoker](evidence/hem/windows-qualification/pinvoke-viewer/README.md) at
+`eec8ebf5`. Those two reports record three scenarios in a non-elevated session.
+The archived results apply to the modules, hosts and builds they identify.
+
+#### Portable runtime and qualification
+
+The isolated `hiewbie-hem-portable` crate pins the hiewbie-owned retrowin32
+fork. Its child host keeps guest state outside the editor process and speaks the
+same owned request/reply protocol as the Windows helper. The macOS, GNU/Linux,
+and FreeBSD packages carry a same-target host, and normal F11 and `--run-hem`
+startup select it. Their release guests verify the helper architecture,
+capability status, and child protocol with an unqualified generated module.
+
+Each
+[Windows interpreter test job](adr/0011-portable-hem-runtime.md#host-matrix)
+also builds the generated 32-bit ABI fixture and runs its attach, `Hem_Load`,
+retained entry, HEM unload, `DLL_PROCESS_DETACH`, typed gateway, callback, and
+clean-successor scenarios through the portable runtime.
+
+Portable admission is identity independent. Every validated PE32 x86 HEM image
+gets the same restricted HEM gateway, safe Win32 shim union, resource ceilings,
+and host-authority denials. Thirty-seven exact public artifacts separately carry
+qualification evidence and appear as **Qualified** in F11. Other validated
+images are offered as **Best effort** in native Unix F11 and headless
+`--run-hem` under the same restricted policy. F11 requires artifact-specific
+consent. Invalid images and missing helpers remain unavailable.
+
+CI replays
+[70 profiles covering 37 artifacts](evidence/hem/portable-qualified-traces.json)
+when the interpreter pin changes. It compares deterministic reached-operation
+traces. New safe calls create evidence drift for review. An exact Kiewtai run
+can select an unrecorded GIF parser, proving that qualification evidence does
+not block a safe user scenario.
+
+Generated unqualified probes verify that safe reads and proposed edits work
+while ambient file, network, process, device, console, GUI, unknown-shim, and
+dynamic-dependency authority fails visibly without changing the document.
+
+The current logical document may be copied into one portable invocation under
+its exact `GetData` path as a bounded private snapshot. A read-only editor
+grants only reads, while direct writes and truncation in an editable run return
+as one revision-bound proposal for review and undo without changing the host
+path. Explicit text-dialog paths may carry bounded read-only input or
+create-only output copies. A module may also create up to eight 4 MiB private
+sibling files under simple names or the open-document name plus a safe suffix.
+The parent checks every destination before publication. The child never opens
+the host filesystem, and publication is complete and no-clobber after success.
+
+The generated production fixture supplies every generated Menu line through a
+bounded host-to-guest `_cdecl` callback while the shared Rust gateway is
+suspended. Its first line reenters the same HiewGate once, and one
+portable-child invocation shows two sequential host-owned dialogs through both
+the headless adapter and native F11 without changing the document. A third
+gateway depth and a second nested guest callback are rejected.
+
+Before PE mapping, the portable child bounds path count, each image read,
+aggregate raw image bytes, and then repeats the limits at the runtime boundary.
+It gives initialization, each entry, and teardown a 120-second cumulative
+active-execution budget and gives each typed gateway reply a separate 600-second
+deadline. Expiry reports a stable diagnostic, ends only the child, and permits a
+clean successor. Runtime regressions retire failed instances across
+guest-memory, host-authority, gateway-I/O, gateway-call, reentry, scheduler,
+interpreter, teardown, and malformed-loader failures, then prove a clean
+successor.
+
+#### Original module comparisons
+
+[#609](https://github.com/stokaro/hiewbie/issues/609#issuecomment-7775629971)
+qualified the macOS corpus. Thirty-four public-corpus variants pass end to end
+on macOS arm64 and with x86-64 binaries under Rosetta 2 on Apple silicon,
+including a real HEM-to-HEM provider call in one guest and the packed PE-Hints
+workflow. Physical Intel Mac hardware, Linux, and FreeBSD per-module rows remain
+untested. Direct or chained licensed-HIEW evidence covers every passing workflow
+except PE-Tail's document-snapshot scenario, which remains independent-model
+evidence until paired HIEW replay.
+
+- The [MBYTES2 live clipboard replay](evidence/hem/mbytes2-live-clipboard.md)
+  matches exact Byte-to-C text on the same generated block while HIEW is
+  running.
+- The [SVD CopyAs 1.00 paired replay](evidence/hem/svd-copyas-hiew-863.json)
+  matches the marked-block C-byte clipboard text and six visible menu prefixes
+  on the same generated input, with unchanged source bytes.
+- The [SVD Hashes 1.02 paired replay](evidence/hem/svd-hashes-hiew-863.json)
+  matches all four full-file and marked-block digests on the same public
+  artifact and generated inputs, with unchanged source bytes.
+- The [KBD_CYR console-hook replay](evidence/hem/kbd-cyr-portable.md) matches
+  the native helper's `66` to `A0` key transformation, while the licensed HIEW
+  8.63 Hex-edit run separately confirms the saved `A0` byte.
+- The [CURSOR screen-hook replay](evidence/hem/cursor-portable.md) matches the
+  native helper's three exact cursor-row attribute spans, with the licensed HIEW
+  8.63 frame as independent visible evidence.
+- The [SVD Keyhelp 1.02 paired replay](evidence/hem/svd-keyhelp-hiew-863.json)
+  and
+  [Taviso hiewkey 0.1 paired replay](evidence/hem/taviso-hiewkey-hiew-863.json)
+  each select Ctrl+Backspace in licensed HIEW 8.63 and open file history on the
+  same generated input. The portable guest returns the matching key record
+  through the bounded owned protocol and leaves document bytes unchanged.
+- The PE-SPLIT qualified replay matches all six files from the licensed HIEW
+  8.63 run on the same generated input and leaves the source unchanged.
+- The PE-WIN9X replay changes only the two expected PE32 version bytes and
+  matches the licensed HIEW result on the same generated input.
+- The PE_TAIL offset-704 dialog identifies the first section tail with the same
+  text recorded from licensed HIEW 8.63 and the native helper. Its separate
+  document-snapshot scenario is still unpaired.
+- The [PE_TIME portable replay](evidence/hem/pe-time-portable-hiew-863.md)
+  matches the HIEW/helper dialogs and the
+  [paired HIEW 8.63 file-time oracle](evidence/hem/pe-time-mtime-hiew-863.json).
+  The unchanged generated input receives its PE link time as its modification
+  time. Canceled and read-only portable runs leave it unchanged.
+- The [PE_RWE paired replay](evidence/hem/pe-rwe-hiew-863.json) confirms exactly
+  four changed PE section characteristic bytes and the confirmation and success
+  dialogs. The portable editor returns a reviewed copy while HIEW writes the
+  original file directly.
+- The [PE_TAILS paired replay](evidence/hem/pe-tails-hiew-863.json) confirms
+  seven changed virtual-size bytes across four sections and the confirmation and
+  success dialogs on the same generated input.
+- The [PE_HINTS paired replay](evidence/hem/pe-hints-portable.md) confirms the
+  two dialogs and verifies the import-hint indices from each host's export
+  table. Native Windows and the portable emulator write different index values.
+- LOCATE passes its generated-input saved-offset and comment checks.
+- The [PE_OVL portable qualification](evidence/hem/pe-ovl-portable.md) compares
+  Goto, Save, and Strip with the
+  [paired HIEW 8.63 record](evidence/hem/pe-ovl-hiew-863.json) on the same
+  generated input. The portable backend stages Strip for review instead of
+  changing the source immediately.
+- The [PE_ASLR paired replay](evidence/hem/pe-aslr-portable.md) confirms the
+  COFF Relocations Stripped flag change at file offset `96`, both dialogs, and
+  clean teardown on accepted, canceled, and read-only paths.
+- PE-Hints reaches bounded `LoadLibraryExA`, isolated file locking, and a
+  zero-size allocation probe during unpacking. GUI `MessageBoxA` and every
+  unapproved Win32 service remain denied.
+
+#### Browser and terminal coverage
 
 The opt-in browser package has a dedicated restricted HEM
 worker. Its packaged Chrome replay checks the exact PeEntryPointHere 1.05 and
@@ -1416,6 +1816,8 @@ checks the visible stage, elapsed-time dialog, Escape, unchanged document and
 return to F11, while
 `canceling_a_loading_session_stops_the_child_without_waiting_for_it` checks the
 process boundary itself. Native Windows keeps lending the console during load.
+
+### Portable HXE examples
 
 The #503 integration contributes commands from all 24 non-service examples;
 #603 packages all 25 as schema 4 `.hxe` artifacts. `base64-decoder` is a service exercised by
@@ -1463,15 +1865,54 @@ separates the catalog from original module execution. Release-wide acceptance st
 | TEST-003 | Implemented | [N], [P]: exact persisted byte changes; reopen via file reads. |
 | TEST-004 | Implemented | [Patch preview] and [Assembly UI] exercise invalid and oversized encodings with exact unchanged bytes, dirty state, or undo history checks. |
 | TEST-005 | Implemented | [Review cases] passed exact branches at four PCs per profile, including reviewed spans and Undo/Redo. [Assembly replay] and [Windows prompt replay] cover save and reopen. Tested at `98737ece`. |
-| TEST-006 | Partial | [F], [D], [A], [ACLI] and the [identical images check](build-and-release.md#identical-images-on-every-host) cover PE32 x86, ARM64 Mach-O and ELF64 x86-64. [#1089](https://github.com/stokaro/hiewbie/issues/1089) adds the same generated inputs to all package replays. The [RISC-V qualifier] and [FreeBSD qualifier] retain their existing Decode checks. The owner accepted the [runtime limits](build-and-release.md#5-compilation-and-runtime-validation) on 2026-12-19 until hardware exists. A complete main candidate still needs to pass the check on all ten targets and both universal slices under [#98](https://github.com/stokaro/hiewbie/issues/98). |
+| TEST-006 | Implemented | [Identical host inputs on each target and both universal slices](#test-006-identical-host-inputs) |
 | TEST-007 | Implemented | [N], [C], [F], [A], [T], [Large-file budgets]: real Unix sparse files, synthetic 1 TiB format sources, and large-offset code windows. The [RISC-V qualifier] navigates a sparse file beyond 4 GiB in the terminal. Focused Unix regressions cover 16 MiB insertion/deletion and shifted overwrite with exact sparse replacement. The fast and scheduled native resource tiers add measured Goto and viewport latency, bounded RSS, 16 MiB copy/move across 4 GiB, Undo/Redo, save, exact reopen, and physical-allocation limits. |
-| TEST-008 | Implemented | [C], [T], [Large-file budgets]: chunk-boundary literal matches in both directions, bounded source work, published progress, responsive cancellation, and [native PTY search replay][Search replay]. Fast and scheduled fixtures enforce search-progress and one-second Escape budgets. [Retained native measurements](evidence/native-repetitive-search-cancellation.json) cover 4,096-byte masked Hex and UTF-16LE Text searches on 64 and 512 MiB repetitive inputs, plus restored view, prior-query continuation, and unchanged source bytes. |
+| TEST-008 | Implemented | [C], [T], [Large-file budgets]: chunk-boundary literal matches in both directions, bounded source work, published progress, responsive cancellation, and [native PTY search replay][Search replay]. Fast and scheduled fixtures enforce search-progress and one-second Escape budgets. [Retained native measurements](evidence/native-repetitive-search-cancellation.json) cover 4,096-byte masked Hex and UTF-16LE Text searches on 64 and 512 MiB repetitive inputs, plus restored view and unchanged source bytes. Current trials time the interrupted query and its retry separately. They repeat the short query after resubmitting its F7 prefill. |
 | TEST-009 | Implemented | [C], [T], [Block export], [Block replay], [Windows prompt replay], [Web test]: overlapping overwrites and history, reversed marks, fixed range search, export cancellation, exact raw output and append. The translated export test covers bounded chunks, pending edits, and preservation of existing bytes outside the destination range. [Structural tests] and [Structural replay] cover EOF, shifted patches, provenance and exact structural saves. The native PTY checks F3 and Backspace on pending and saved insertions against the Windows reference observation. [Block transfer tests] cover overlapping transfers, no-op history, checked ranges, and source faults. Packaged Chromium checks insertion, deletion, explicit block-copy placement, Undo/Redo, exact length-changing download, unchanged input, and independent `.hbp` reconstruction. [Block fill replay] and core tests cover canceled checks, faults, history, and exact save. [Block import tests] cover exact 16 MiB undo/redo/save, alias rejection, conflicts, and late cancellation. [Block export] streams a 16 MiB repeating fill through Undo/Redo, cancelable raw export, and exact save. Native Windows covers structural delete plus overlapping Decode copy and no-op move. [P] covers the broader Decode transfer matrix, previous-file import, and successful sparse transfers crossing 4 GiB. The [operation matrix at 17c3c269](evidence/block-output-rows.md) links the independent byte model, EOF, no-op and failure tests, both successful sparse reopens, native XOR outside a reversed mark, and packaged Chromium downloads. |
 | TEST-010 | Implemented | [F], [D], [A], [ACLI], [Fuzz]: generated malformed/truncated formats, arithmetic overflow, overlaps, zero-fill and unmapped VAs; native/WASM corpus replay and separately budgeted coverage-guided CI. No exhaustive or complete-conformance claim. |
 | TEST-011 | Implemented | [P], [T], [Cursor replay], [Dialog observation]: F-keys, Ctrl, paste, resize, cleanup, and native cursor focus. `pty_smoke::legacy_function_key_layers` sends all 48 plain, Shift, Alt and Ctrl function-key sequences of a legacy VT through a Unix PTY, checks each decoded key and its bytes in the key report, and checks the restored terminal modes. The Windows [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json) presses the same 48 chords as Win32 key records in a raw ConPTY in eighteen editor states at 80×25 and 100×35, one editor process per chord. [Modifier coverage](adr/0002-terminal-input.md#modifier-input-and-fallback) includes a legacy PTY and a Windows console replay. Unix PTY exercises external job control, termination, and resizing during file replacement. Windows x64 ConPTY covers Search resizing and Ctrl+C/Ctrl+Break while Search is open. The [detached ConPTY host] also runs the native prompt and screen-copy scenarios and the render, input, and replacement fault regression from redirected Windows streams. [Windows x64 minimum] records a native build 17763 run with 33 passed scenarios, no skipped result, and three consumed resize requests. Terminal.app, iTerm2, Kitty and Windows Terminal run their replays in windows ([terminal acceptance record]). [698d2c45 · enhanced PTY, pending bytes, and shell restoration](evidence/terminal-acceptance.md#contextual-key-checks-for-665) passed on macOS arm64. Physical keys in Terminal.app 488.9 and iTerm2 3.7.10 were [recorded on macOS 27.2.1](evidence/terminal-acceptance.md#physical-keys-on-macos). Physical keys in Windows Terminal 1.25 were [recorded on Windows 10 21H2](evidence/terminal-acceptance.md#physical-keys-in-windows-terminal). Every Windows replay fails if a key press waits for the shell after exit, and in Windows Terminal cmd.exe reads the key typed after F10 ([input after exit](evidence/terminal-acceptance.md#input-after-exit-in-windows-terminal)). |
 | TEST-012 | Implemented | [A], [T], [ACLI]: malformed formats, unknown machines and unavailable decoding retain raw inspection/editing; explicit profile override can decode raw bytes. |
 | TEST-013 | Implemented | [N], [T], [Storage]: Child-process termination verifies recovery and corruption rejection around replacement, and injected I/O failures exercise exact retries across commit boundaries. An interposed libc `read` delay exercises the synchronous viewport on macOS and Linux hosts. Generated ACL fixtures cover Linux POSIX entries, ordered macOS ACEs, inherited staging permissions, and late ACL conflicts. The FreeBSD guest includes UFS fixtures for user xattrs, both ACL brands, and ownership refusal. NTFS fixtures cover named streams, DACL and inheritance, integrity-label refusal, sharing violations, and late conflicts. [Linux ext4, XFS and Btrfs VMs and FreeBSD UFS and ZFS VMs][Restart] lose power at each save boundary, at the fallback publication boundaries, and after recovery; volatile device-cache loss and other filesystems and mount options are not measured. The [fault matrix](evidence/save-recovery-boundaries.md) includes the `16e573c5` ext4 workflow results, the `8b502cb1` local ext4, XFS and Btrfs results, the `d6e00e66` and `1e96dee9` FreeBSD UFS and ZFS workflow results, the `2ab14ccc` Linux and FreeBSD workflow results for the fallback cleanup, the `6d10e9d0` FreeBSD UFS results with a renumbered disk, and the `f98e78b3` simulated device and two-interruption tests. APFS and NTFS had no guest. On 2026-12-19 the owner accepted these unmeasured cases as a [documented limit](adr/0001-document-storage.md#accepted-limit) of this requirement ([#901](https://github.com/stokaro/hiewbie/issues/901)). See [EDIT-018](adr/0001-document-storage.md#hidden-metadata-and-separate-output) for hidden metadata. |
-| TEST-014 | Partial | [Web test], [browser acceptance](evidence/browser-core-parity-acceptance.md), [browser version qualification](evidence/browser-version-qualification.md): the exact release-candidate ZIP is qualified in current Google Chrome and the declared Chrome 120.0.6099.109 Linux x64 minimum with dependency notices, startup, modes, Goto, branch/return, keyboard alternatives, focus, paste, resize, exact downloads/reopen, unchanged inputs, static-only requests, and shared format/ISA/edit/transaction fixtures. The replay also covers isolated multi-file workers, file-set search and reviewed replacement, Text profiles, encoded/masked search, Calculator, PE/ELF/thin and universal Mach-O inspection, immediate Hex nibble edits without viewport remounting, structural edits, checked block transfer, exact logical-copy streaming, and independently verified portable-patch export. The [RISC-V qualifier] and [FreeBSD qualifier] run inspected executables from their tarballs, verify exact edits and cleanup, and verify locked notices. The [release candidate workflow] collects every required artifact of one commit and runs `verify-release`. [Candidate run 50378645827] of commit f47dfe24 launched and edited each of its 11 packaged artifacts and passed the gate, which regenerates every package with its notices. A candidate of a main commit and verification of a published release remain under #98. |
+| TEST-014 | Implemented | [Packaged editor checks for all eleven candidate archives](#test-014-packaged-editor-checks) |
+
+### TEST-006 identical host inputs
+
+[F], [D], [A] and [ACLI] check interpretation of executable images.
+[#1089](https://github.com/stokaro/hiewbie/issues/1089) added the
+[same generated files](build-and-release.md#identical-images-on-every-host)
+to package qualification. At `0f484e99` all
+[16 results](evidence/main-candidate.md#identical-inputs) passed for
+x86 PE32, ARM64 Mach-O and x86-64 ELF. These results include both
+universal slices and the additional Linux ARM64, Windows ZIP and
+browser runs. The [RISC-V qualifier] and [FreeBSD qualifier] also run
+their Decode checks. [TERM-001](#term-001-target-execution) identifies
+the VM and emulation limits.
+
+### TEST-014 packaged editor checks
+
+The [main candidate](evidence/main-candidate.md) at `0f484e99` passed
+`verify-release` in CI and again after download. All eleven packages
+passed [launch, edit and reopen](evidence/main-candidate.md#open-edit-save-and-reopen)
+and [notice checks](evidence/main-candidate.md#notices-and-archive-integrity).
+These include the final Windows ZIPs and both macOS universal slices.
+The [RISC-V qualifier] and [FreeBSD qualifier] exercise the inspected
+executables from their archives. [Candidate run 50378645827] is the
+earlier branch result.
+
+The [Web test], [browser acceptance](evidence/browser-core-parity-acceptance.md)
+and [browser version qualification](evidence/browser-version-qualification.md)
+exercise the same ZIP in current Chrome and Chrome 120.0.6099.109 on
+Linux x64. They cover startup, modes, Goto, branch and return, keyboard
+alternatives, focus, paste, resize, exact downloads and reopen, unchanged
+inputs and static-only requests. The browser also exercises isolated
+file workers, file-set search and reviewed replacement, Text profiles,
+encoded and masked searches, Calculator and PE, ELF and Mach-O files,
+including universal images. Tests cover immediate nibble edits without
+viewport remounting, structural edits, checked block transfers, exact
+logical-copy streaming and independent portable-patch verification.
+
+[#98](https://github.com/stokaro/hiewbie/issues/98) owns the separate
+post-publication check of the assets downloaded from a release.
 
 [RISC-V qualifier]: build-and-release.md#linux-risc-v-release-candidate
 [FreeBSD qualifier]: build-and-release.md#freebsd-release-candidates
@@ -1479,7 +1920,6 @@ separates the catalog from original module execution. Release-wide acceptance st
 [Registered history observation]: evidence/hiew-8.63-windows-navigation-history.json
 [Navigation return tests]: ../crates/hiewbie-core/src/navigation_tests.rs
 [Navigation return replay]: evidence/native-navigation-return.cast
-[Windows prompt replay]: ../scripts/windows_prompt_smoke.ps1
 [Printed block observation]: reference/hiew-8.63.md#printed-blocks-and-previous-file-imports
 [Structural confirmation observation]: reference/hiew-8.63.md#structural-edit-confirmations
 
@@ -1492,7 +1932,9 @@ For `UI-005`, `UI-010`, and `KEY-002`, the [native tests][T] compare catalog
 availability and numeric writes with the function keys and editor dispatch.
 The generated [PTY scenario][P] cancels a named bit editor and completes
 the pending Hex byte before saving.
-General block/device behavior and paired original-runtime evidence remain open.
+This integer replay covers ordinary files. See the [block transfer
+tests][Block transfer tests] and the [device replays](#dev) for separate
+coverage. It does not establish a paired original-runtime comparison.
 
 For `ASM-004`, `ASM-005`, `EDIT-008`, and `EDIT-009`, the [Chromium replay][Web test]
 checks that reviewing an encoding leaves the edit clean, oversized encodings
@@ -1543,10 +1985,13 @@ backward query from the last page or a backward repeat.
 For `SEARCH-001/002`, the [paired Windows span replay](evidence/hiew-8.63-windows-search-spans.json)
 checks exact overlap, wildcard spans crossing 64 KiB boundaries, both clipped
 block endpoints, Unicode OEM alignment, and Escape during an active scan.
-Hiewbie keeps the accepted block and continuation after a mark change or
-cancellation. Unix PTY regression coverage also checks the boundary hits.
-Terminal unit tests cover cancellation with a captured mask and block, and
-preserve the exact Hex query when UTF-8 conversion would be invalid.
+Hiewbie follows the registered editor on
+[replacing the mark](ux-deviations.md#h07-04) and
+[stopping a backward scan](ux-deviations.md#h07-05). Native PTY tests
+check 1FFFFh inside the replacement block, a subsequent miss at 20002h,
+and repetition of interrupted exact and masked scans on a sparse file.
+Terminal unit tests preserve the exact Hex query when UTF-8 conversion
+would be invalid.
 
 For `SEARCH-001` and `SEARCH-002`, the [native instruction-search replay][P]
 assembles an x86-32 slash sequence, checks three hits with different stored

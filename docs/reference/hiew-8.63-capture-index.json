@@ -155,9 +155,17 @@
         "/unicode_oem",
         "/xlt"
       ],
-      "differences": "reference/hiew-8.63.md#unresolved-reference-questions",
+      "differences": "reference/hiew-8.63.md#binary-table-observations",
       "regression": [
         "scripts/pty_smoke.py::hex_translation_tables",
+        "crates/hiewbie/src/terminal/binary_table_tests.rs::h25_first_edit_digit_points_to_the_low_byte_of_the_word",
+        "crates/hiewbie/src/terminal/binary_table_tests.rs::h25_high_byte_edit_advances_to_the_next_physical_byte_at_either_alignment",
+        "crates/hiewbie/src/terminal/binary_table_tests.rs::h25_partial_word_pads_only_the_missing_high_byte",
+        "crates/hiewbie/src/terminal/binary_table_tests.rs::h25_word_padding_follows_the_alignment_and_stops_at_eof",
+        "crates/hiewbie/src/terminal/binary_table_tests.rs::h25_utf8_glyphs_keep_a_cell_for_each_byte_of_the_paired_input",
+        "crates/hiewbie/src/terminal/binary_table_tests.rs::h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_bytes",
+        "crates/hiewbie/src/terminal/binary_table_tests.rs::h03_selecting_xlt_during_edit_returns_to_the_active_transaction",
+        "crates/hiewbie/src/terminal/binary_table_tests.rs::h03_edit_chooser_cancel_keeps_the_map_and_confirm_changes_only_future_input",
         "crates/hiewbie/src/terminal/tests.rs::binary_table_selection_applies_xlt_display_and_input_maps_independently",
         "crates/hiewbie/src/terminal/tests.rs::binary_unicode_table_projects_words_without_changing_physical_hex_edits"
       ]
@@ -1462,7 +1470,14 @@
       "differences": "reference/hiew-8.63.md#registered-windows-search-replay",
       "regression": [
         "scripts/pty_smoke.py::search_chunk_boundaries",
-        "crates/hiewbie/src/terminal/tests.rs::canceling_a_chunked_search_keeps_the_captured_mask_and_block",
+        "scripts/pty_smoke.py::cancel_sparse_scans",
+        "crates/hiewbie-core/src/tests.rs::repeat_uses_a_new_fixed_block_from_its_directional_boundary",
+        "crates/hiewbie-core/src/tests.rs::interrupt_search_preserves_the_original_request_without_accepting_provisional_results",
+        "crates/hiewbie-core/src/tests.rs::first_interrupted_search_can_repeat_but_stale_work_cannot",
+        "crates/hiewbie-web/src/session/tests/search.rs::repeat_restarts_in_a_replacement_mark_but_file_search_stays_unrestricted",
+        "crates/hiewbie/src/terminal/tests.rs::repeat_after_cancel_uses_the_interrupted_mask_direction_and_area",
+        "crates/hiewbie/src/terminal/search_scope_tests.rs::replacing_the_mark_restarts_the_masked_search_inside_the_new_block",
+        "crates/hiewbie/src/terminal/search_scope_tests.rs::cancel_during_backward_scan_repeats_the_interrupted_mask_from_its_origin",
         "crates/hiewbie/src/terminal/tests.rs::search_history_only_remembers_accepted_queries"
       ]
     },

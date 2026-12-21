@@ -23,6 +23,8 @@ mod pe_navigation;
 mod address_presentation;
 #[path = "annotation_view_tests.rs"]
 mod annotation_views;
+#[path = "binary_table_tests.rs"]
+mod binary_tables;
 #[path = "decode_navigation_tests.rs"]
 mod decode_navigation;
 #[path = "elf_header_tests.rs"]
@@ -65,6 +67,8 @@ mod pe_inspection;
 mod pe_loader;
 #[path = "../../../../tests/fixtures/pe_loader.rs"]
 mod pe_loader_fixture;
+#[path = "search_scope_tests.rs"]
+mod search_scope;
 #[path = "structure_tests.rs"]
 mod structures;
 #[path = "symbol_tests.rs"]
@@ -6383,9 +6387,7 @@ fn text_alt_f8_opens_the_same_table_as_f8() {
     assert!(!alt.editor.document().is_dirty());
 }
 
-#[test]
-fn binary_table_selection_applies_xlt_display_and_input_maps_independently() {
-    let source = b"ABCD";
+fn hex_with_fixture_table(source: &[u8]) -> Ui<MemorySource> {
     let mut ui = ui(source);
     let mut xlt = vec![0; 16 + 784];
     xlt[..9].copy_from_slice(b"HiewXlat\0");
@@ -6402,6 +6404,13 @@ fn binary_table_selection_applies_xlt_display_and_input_maps_independently() {
         .set_tables(Ok(hiewbie_core::translation::parse_xlt(&xlt)
             .unwrap()
             .into()));
+    ui
+}
+
+#[test]
+fn binary_table_selection_applies_xlt_display_and_input_maps_independently() {
+    let source = b"ABCD";
+    let mut ui = hex_with_fixture_table(source);
     let alt_f8 = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
     let original = screen(&mut ui, 80, 25);
     assert!(original.lines().nth(1).unwrap().ends_with("ABCD"));
@@ -11975,9 +11984,12 @@ fn search_history_only_remembers_accepted_queries() {
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Esc);
 
+    // Esc retains the interrupted request for repeat without adding a
+    // provisional result to history or moving the cursor.
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
-    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(3)));
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "5A");
     key(&mut ui, KeyCode::Enter);
@@ -11988,13 +12000,13 @@ fn search_history_only_remembers_accepted_queries() {
     key(&mut ui, KeyCode::PageDown);
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 80, 25).contains("Hex: 5A"));
-    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(3));
     assert_eq!(bytes(&mut ui), fixture);
     assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]
-fn canceling_a_chunked_search_keeps_the_captured_mask_and_block() {
+fn repeat_after_cancel_uses_the_interrupted_mask_direction_and_area() {
     let cross_chunk = SEARCH_STEP_BYTES + 2;
     let outside = 2 * SEARCH_STEP_BYTES + 2;
     let mut source = vec![b'x'; 3 * SEARCH_STEP_BYTES];
@@ -12028,8 +12040,8 @@ fn canceling_a_chunked_search_keeps_the_captured_mask_and_block() {
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.editor.cursor(), end);
     assert_eq!(ui.editor.highlighted_search_match(), Some(first));
-    assert_eq!(ui.editor.search_direction(), SearchDirection::Forward);
-    assert!(ui.editor.search_uses_block());
+    assert_eq!(ui.editor.search_direction(), SearchDirection::Backward);
+    assert!(!ui.editor.search_uses_block());
     key(&mut ui, KeyCode::Esc);
 
     ui.dispatch(Command::SelectFileBlock(FileRange {
@@ -12039,17 +12051,26 @@ fn canceling_a_chunked_search_keeps_the_captured_mask_and_block() {
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
     assert!(ui.editor.is_searching());
-    ui.advance_search();
-    assert_eq!(ui.editor.cursor().get(), cross_chunk as u64);
-    assert_eq!(ui.editor.highlighted_search_match().unwrap().len, 3);
-    control(&mut ui, KeyCode::Char('r'));
-    ui.advance_search();
+    for _ in 0..4 {
+        if ui.editor.is_searching() {
+            ui.advance_search();
+        }
+    }
     assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))));
-    assert_eq!(
-        ui.editor.search_miss_boundary().unwrap().get(),
-        captured.len - 1
+    assert_eq!(ui.editor.search_miss_boundary().unwrap().get(), 0);
+    assert!(!ui.editor.search_uses_block());
+    assert!(
+        screen(&mut ui, 80, 25)
+            .lines()
+            .next()
+            .unwrap()
+            .contains("00000000│")
     );
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(ui.editor.cursor().get(), outside as u64);
+    assert_eq!(ui.editor.last_search_match(), Some(first));
     assert_eq!(ui.editor.document().generation(), 0);
+    assert_unchanged(&mut ui, &source);
 }
 
 #[test]
@@ -12071,12 +12092,13 @@ fn invalid_utf8_conversion_keeps_the_exact_hex_query() {
     assert_eq!(bytes(&mut ui), source);
 }
 
-#[test]
-fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
-    let fixture = b"!\x80-\x80";
+fn text_at_first_xlt_hit(fixture: &[u8], fold_case: [bool; 2]) -> Ui<MemorySource> {
     let mut ui = ui(fixture);
     let mut xlt = b"HiewXlat\0\0\0\0\0\0\x05\x40".to_vec();
-    for (name, glyph) in [(b"Map Q", b'Q'), (b"Map Z", b'Z')] {
+    for ((name, glyph), fold) in [(b"Map Q", b'Q'), (b"Map Z", b'Z')]
+        .into_iter()
+        .zip(fold_case)
+    {
         let output = xlt.len() + 16;
         xlt.extend(name);
         xlt.resize(output, 0);
@@ -12084,10 +12106,18 @@ fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
             xlt.extend(0..=u8::MAX);
         }
         xlt[output + 0x80] = glyph;
+        xlt[output + 0x81] = glyph.to_ascii_lowercase();
         xlt[output + 256 + usize::from(glyph)] = 0x80;
+        xlt[output + 256 + usize::from(glyph.to_ascii_lowercase())] = 0x81;
+        if fold {
+            xlt[output + 512 + 0x80..=output + 512 + 0x81].fill(0x90);
+        }
     }
     let tables = hiewbie_core::translation::parse_xlt(&xlt).unwrap();
-    assert_eq!(tables[0].search_case(), tables[1].search_case());
+    assert_eq!(
+        tables[0].search_case() == tables[1].search_case(),
+        fold_case[0] == fold_case[1]
+    );
     ui.text.encoding.set_tables(Ok(tables.into()));
     ui.dispatch(Command::SetMode(ViewMode::Text));
     key(&mut ui, KeyCode::F(8));
@@ -12098,7 +12128,13 @@ fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(1));
+    ui
+}
 
+#[test]
+fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
+    let fixture = b"!\x80-\x80";
+    let mut ui = text_at_first_xlt_hit(fixture, [false, false]);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);

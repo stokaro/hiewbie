@@ -290,21 +290,22 @@ and both plugin ABIs that the editor accepts.
 unavailable entry; each native frontend replaces it with the backend that it
 can actually start. The Windows build uses its native helper: F11 runs a module
 from the `Hem` folder next to `hiewbie.exe`, and
-[`--run-hem`](commands.md#original-hem-modules-on-windows) runs one without a
+[`--run-hem`](commands.md#original-hem-modules) runs one without a
 terminal, both through the 32-bit helper that the x64 and ARM64 archives carry
 ([ADR 0012](adr/0012-windows-hem-helper.md)). The Windows entry tells four
 things apart. Compiled support is the entry itself. The helper's presence sets
 its status: `limited` when `hiewbie-hem-host.exe` is next to `hiewbie.exe` (or
 `HIEWBIE_HEM_HOST` names one), `unavailable` with the reason otherwise.
 Execution needs a grant for each module's SHA-256, and the native code then
-runs with the user's rights outside any sandbox. Coverage lists what tests run
-and what stays unverified, such as modules that need a desktop
-([#574](https://github.com/stokaro/hiewbie/issues/574)). A recording or a
-passing workflow on one host does not imply the others. The macOS, GNU/Linux,
+runs with the user's rights outside any sandbox. Coverage distinguishes
+the [packaged ARM64 replay](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay)
+from the [interactive Windows desktop](evidence/hem/windows-qualification/README.md).
+Only the named workflows on the recorded hosts are verified. The macOS, GNU/Linux,
 and FreeBSD packages carry a same-target `hiewbie-hem-portable-host` next to
-the editor. Its
-presence likewise changes the entry to `limited`. Its qualification registry
-holds evidence for 37 exact public artifacts in 70 scenarios. They cover PeEntryPointHere
+the editor. Its presence likewise changes the entry to `limited`. Its
+qualification registry lists
+[70 profiles covering 37 artifacts](evidence/hem/portable-qualified-traces.json).
+They cover PeEntryPointHere
 1.05, XorBlock 1.00, SubBlock 1.00, AddBlock 1.00, FileWalker 1.12,
 mbytes2csrc 1.00, CheckSumAdjust 1.33, LibView 1.01, ElTorito 1.00, 19 dosprog
 modules including BASE64, Kiewtai 0.5, the SDK Sample1
@@ -339,7 +340,7 @@ The native Windows helper does not use those interpreter limits.
 
 | Direction | Intended outcome and current boundary |
 | --- | --- |
-| Windows HEM binary compatibility | Run existing modules without recompilation through a compatible Windows host and gateway. The Windows x64 and ARM64 builds ship a 32-bit helper process ([ADR 0012](adr/0012-windows-hem-helper.md)); F11 and `--run-hem` run the generated fixture on both. Qualified original modules on Windows ARM64 ([#572](https://github.com/stokaro/hiewbie/issues/572)) and modules that need an interactive desktop ([#574](https://github.com/stokaro/hiewbie/issues/574)) remain unverified. |
+| Windows HEM binary compatibility | Windows x64 and ARM64 builds run the generated fixture through F11 and `--run-hem` with a 32-bit helper ([ADR 0012](adr/0012-windows-hem-helper.md)). [#572](https://github.com/stokaro/hiewbie/issues/572) verified the original XorBlock and PeEntryPointHere modules on Windows ARM64. [#574](https://github.com/stokaro/hiewbie/issues/574) verified [EntropyAnalyzer](evidence/hem/windows-qualification/entropy-analyzer/README.md) and [PInvoker](evidence/hem/windows-qualification/pinvoke-viewer/README.md) on an interactive x64 desktop. |
 | Portable HEM runtime | Run original PE32 x86 modules on other hosts and in the browser through a restricted interpreter ([ADR 0011](adr/0011-portable-hem-runtime.md)). The macOS, GNU/Linux, and FreeBSD packages ship a same-target child host and integrate it with F11 and `--run-hem`. One identity-independent bounded policy admits validated images; 37 exact artifacts have separate qualification evidence across 70 scenarios. F11 and headless execution label other validated artifacts as best effort. All 31 included public-corpus variants pass end to end on macOS arm64 and with x86-64 binaries under Rosetta 2 on Apple silicon; SECTOR is excluded and Intel Mac hardware remains untested. GNU/Linux and FreeBSD package rows currently qualify only child startup and the typed protocol. [#516](https://github.com/stokaro/hiewbie/issues/516) delivered the restricted runtime and packaging boundary; [#517](https://github.com/stokaro/hiewbie/issues/517) owns the remaining browser and frontend qualification. |
 | HEM source/API compatibility | Preserve HEM-facing calls and behavior where possible so modules can be rebuilt for macOS, Linux, and FreeBSD with platform-specific changes as needed. The compatible API and host are not designed yet. |
 | hiewbie's own cross-platform plugin system | Support new commands, analysis, views, and formats. Delivered in the native editor and the browser: schema 4 single-file HXE operations and key maps, WebAssembly plugins with formats, findings kept as names, private data and services, and commands with ABI 2 resident views. Remaining capability and platform rows are tracked by EXT-001, EXT-003 and EXT-004 in the [ledger](compatibility-status.md#ext). |

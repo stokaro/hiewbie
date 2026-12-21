@@ -31,10 +31,13 @@ manually deployed `main` commit.
   <a href="docs/assets/nes-void-lancer-demo.mp4">Explore an NES cartridge (MP4, 4:52)</a>
 </p>
 
-**Current status.** hiewbie already supports binary editing, disassembly,
-executable inspection, and instruction patching. Full HIEW compatibility
-remains in progress. See the [compatibility ledger](docs/compatibility-status.md)
-for implemented features and remaining gaps.
+**Current status.** hiewbie supports binary editing, disassembly, executable
+inspection, and instruction patching. The [compatibility ledger](docs/compatibility-status.md)
+records the scope and limits of each feature. The [HIEW 8.63 test report](docs/evidence/requirement-replay.md)
+links all 157 requirements, 49 UX cases and 25 reference scenarios to
+named checks. The [decision register](docs/ux-deviations.md) describes
+intentional differences. The [package report](docs/evidence/main-candidate.md)
+records which archives ran on each target and the limits of those tests.
 
 ## Compatibility and extensibility roadmap
 
@@ -381,12 +384,13 @@ establish a minimum-OS runtime result. Native CI is
 configured for macOS, Windows, and Linux on x64/ARM64. The
 [Linux RISC-V](docs/build-and-release.md#linux-risc-v-release-candidate) and
 [FreeBSD x64 and ARM64](docs/build-and-release.md#freebsd-release-candidates)
-qualifiers build portable tarballs and exercise their executables in QEMU.
+qualifiers build portable tarballs. FreeBSD x64 runs in a KVM virtual
+machine. FreeBSD ARM64 and Linux RISC-V run under QEMU emulation.
 The [macOS candidate workflow](docs/build-and-release.md#signed-macos-candidates)
 handles signing and notarization for thin and universal archives. The
 [browser workflow](.github/workflows/web.yml) builds a static-site archive
-and exercises it in Chromium. Each candidate or test covers its recorded
-environment. Full release qualification across the matrix remains open.
+and exercises it in Chromium. The [runtime matrix](docs/build-and-release.md#5-compilation-and-runtime-validation)
+identifies each minimum environment and the approved limits of its evidence.
 
 | Platform | Required architectures / delivery |
 | --- | --- |
@@ -415,8 +419,9 @@ Unix tarball or Windows ZIP from matching inspection evidence and
 `cargo xtask verify-package` checks the archive against the exact artifact
 and its minimum-runtime evidence. `cargo xtask notices` writes the dependency
 notices that native and browser packages carry. `cargo xtask verify-release`
-checks a complete release candidate: every asset, checksum, package, universal
-slice and runtime record. No candidate has all of that evidence yet.
+checks every required asset, checksum, package, universal slice and runtime
+record. See the [candidate results](docs/evidence/main-candidate.md)
+and the separate [publication checks](https://github.com/stokaro/hiewbie/issues/98).
 [Build and artifact commands](docs/build-and-release.md#4-portable-orchestration-and-repository-structure)
 
 Stable workspace tests replay generated seeds against parser, symbol, decoder,

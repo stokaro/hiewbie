@@ -9,6 +9,7 @@
 //! Like `validate-evidence`, it trusts producer logs; it is not an attestation.
 
 mod archive;
+mod browser;
 mod windows;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,7 +27,7 @@ use crate::Result;
 use crate::evidence::{self, EvidenceState, tests_selected_minimum};
 use crate::inspection::{ArtifactIdentity, hex_identifier, open_artifact};
 use crate::manifest::{
-    HardwareReplay, Manifest, RuntimeClass, SupplementalArtifact, System, Target, version,
+    HardwareReplay, Manifest, RuntimeClass, SupplementalArtifact, System, Target,
 };
 
 pub const CHECKSUMS: &str = "SHA256SUMS";
@@ -67,7 +68,9 @@ enum Asset<'a> {
 /// reports the returned summary.
 pub fn run(root: &Path, manifest: &Manifest, request: &Request<'_>) -> Result<Value> {
     require_checkout(root, request.commit)?;
-    verify(manifest, request, &mut |package: NativePackage<'_>| {
+    verify(root, manifest, request, &mut |package: NativePackage<
+        '_,
+    >| {
         let directory = tempfile::tempdir()?;
         let name = if package.target.runtime.system == System::Windows {
             "hiewbie.exe"
@@ -121,6 +124,7 @@ fn require_checkout(root: &Path, commit: &str) -> Result<()> {
 }
 
 pub fn verify(
+    root: &Path,
     manifest: &Manifest,
     request: &Request<'_>,
     native: &mut dyn FnMut(NativePackage<'_>) -> Result<()>,
@@ -155,7 +159,7 @@ pub fn verify(
                 identities.insert(target.triple.clone(), identity);
                 detail
             }
-            Asset::Browser(target) => verify_browser(target, &candidate, request)?,
+            Asset::Browser(target) => browser::verify(root, target, &candidate, request)?,
             Asset::Universal(supplement) => {
                 verify_universal(manifest, supplement, &candidate, request, &identities)?
             }
@@ -852,187 +856,6 @@ fn macho_cpu(machine: &str) -> Option<u32> {
         "x86_64" => Some(0x0100_0007),
         _ => None,
     }
-}
-
-#[derive(Deserialize)]
-struct BrowserBuild {
-    commit: String,
-    channel: String,
-}
-
-#[derive(Deserialize)]
-struct NoticeInventory {
-    application: String,
-    target: String,
-    registry_packages: Vec<NoticePackage>,
-}
-
-#[derive(Deserialize)]
-struct NoticePackage {
-    package: String,
-    version: String,
-    notices: Vec<String>,
-}
-
-/// A report written by `scripts/qualify_browser_archive.py`.
-#[derive(Deserialize)]
-struct BrowserReport {
-    schema: u32,
-    artifact: BrowserArtifact,
-    fixture: BrowserFixture,
-    browser: Option<BrowserIdentity>,
-    result: BrowserResult,
-}
-
-#[derive(Deserialize)]
-struct BrowserArtifact {
-    sha256: String,
-    size: u64,
-    build: BrowserBuild,
-}
-
-#[derive(Deserialize)]
-struct BrowserFixture {
-    required_checks: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct BrowserIdentity {
-    family: String,
-    version: String,
-}
-
-#[derive(Deserialize)]
-struct BrowserResult {
-    status: String,
-    exit_code: Option<i64>,
-    checks: BTreeMap<String, bool>,
-}
-
-fn verify_browser(
-    target: &Target,
-    candidate: &Candidate<'_>,
-    request: &Request<'_>,
-) -> Result<Value> {
-    let name = candidate.name;
-    let files = archive::read_zip(candidate.bytes)?;
-    let member = |path: &str| -> Result<&[u8]> {
-        files
-            .get(path)
-            .map(|entry| entry.bytes.as_slice())
-            .filter(|bytes| !bytes.is_empty())
-            .ok_or_else(|| format!("browser archive {name} lacks {path}").into())
-    };
-    if !member("hiewbie_web.wasm")?.starts_with(b"\0asm\x01\0\0\0") {
-        return Err(format!("browser archive {name} has no WebAssembly module").into());
-    }
-    let build: BrowserBuild =
-        serde_json::from_slice(member("build-info.json")?).map_err(|error| {
-            format!("browser archive {name} has an invalid build-info.json: {error}")
-        })?;
-    if build.commit != request.commit {
-        return Err(format!(
-            "browser archive {name} was built from {}, expected {}",
-            build.commit, request.commit
-        )
-        .into());
-    }
-    if build.channel != BROWSER_CHANNEL {
-        return Err(format!(
-            "browser archive {name} is a {} build, not a {BROWSER_CHANNEL}",
-            build.channel
-        )
-        .into());
-    }
-    for path in [
-        "LICENSE",
-        "THIRD_PARTY_NOTICES.md",
-        "notices/dependencies.txt",
-    ] {
-        member(path)?;
-    }
-    let inventory: NoticeInventory = serde_json::from_slice(member("notices/inventory.json")?)
-        .map_err(|error| format!("browser notice inventory is invalid: {error}"))?;
-    if inventory.application != "hiewbie-web" || inventory.target != target.triple {
-        return Err("browser notice inventory describes another graph".into());
-    }
-    for package in &inventory.registry_packages {
-        if package.notices.is_empty() {
-            return Err(format!(
-                "browser archive retains no notice for {} {}",
-                package.package, package.version
-            )
-            .into());
-        }
-        for notice in &package.notices {
-            member(notice)?;
-        }
-    }
-    let minimum = target
-        .runtime
-        .minimum_versions
-        .get("chrome")
-        .ok_or("the browser target selects a minimum Chrome version")?;
-    let mut tested = Vec::new();
-    for file in [CURRENT_BROWSER, MINIMUM_BROWSER] {
-        let path = request.evidence.join(file);
-        if !path.is_file() {
-            return Err(format!("release evidence lacks {file}").into());
-        }
-        let report: BrowserReport = serde_json::from_slice(&read_bounded(&path, MAX_RECORD)?)
-            .map_err(|error| format!("{file} is invalid: {error}"))?;
-        if report.schema != 1 || report.artifact.build.commit != request.commit {
-            return Err(format!(
-                "{file} is stale: it names commit {}",
-                report.artifact.build.commit
-            )
-            .into());
-        }
-        if report.artifact.sha256 != candidate.digest
-            || report.artifact.size != candidate.bytes.len() as u64
-        {
-            return Err(format!("{file} qualified another browser archive").into());
-        }
-        let browser = report
-            .browser
-            .as_ref()
-            .filter(|_| {
-                report.result.status == "passed"
-                    && report.result.exit_code == Some(0)
-                    && [crate::manifest::HOST_INSPECTION, "shared-p0"]
-                        .iter()
-                        .all(|required| {
-                            report
-                                .fixture
-                                .required_checks
-                                .iter()
-                                .any(|name| name == required)
-                        })
-                    && report
-                        .fixture
-                        .required_checks
-                        .iter()
-                        .all(|check| report.result.checks.get(check) == Some(&true))
-            })
-            .ok_or_else(|| format!("{file} has no passing browser replay"))?;
-        let (Some(actual), Some(floor)) = (version(&browser.version), version(minimum)) else {
-            return Err(format!("{file} reports an invalid browser version").into());
-        };
-        if (file == MINIMUM_BROWSER && browser.version != *minimum) || actual < floor {
-            return Err(format!(
-                "{file} tested {} {}, not the selected minimum {minimum}",
-                browser.family, browser.version
-            )
-            .into());
-        }
-        tested.push(json!({"family": browser.family, "version": browser.version}));
-    }
-    Ok(json!({
-        "kind": "browser",
-        "target": target.triple,
-        "notice_packages": inventory.registry_packages.len(),
-        "browsers": tested,
-    }))
 }
 
 fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {

@@ -50,6 +50,13 @@ if command in (b"c", b"w"):
         temporary.write_bytes(b"ABCDABCD")
         temporary.replace("extract.bin")
     command = os.read(0, 1)
+if command == b"u":
+    os.write(1, b"\\x1b[2;14H0052\\x1b[25;75HTrunc")
+    assert os.read(0, 1) == b"\\x1b"
+    os.write(1, b"\\x1b[0 q")
+    time.sleep(0.5)
+    os.write(1, b"\\x1b[2;16H41\\x1b[25;75HQuit ")
+    command = os.read(0, 1)
 if command == b"v":
     os.write(1, b"Input visible")
     time.sleep(0.4)
@@ -295,6 +302,17 @@ class PtyLifecycleTests(unittest.TestCase):
                 self.assertIn(b"Quit", session.output[start:])
                 session.send(b"q", "exit after the slow commit", expect_exit=True)
                 session.finish()
+
+    def test_hex_discard_waits_for_the_restored_cells_after_cursor_reset(self) -> None:
+        with self.session() as session:
+            session.send(b"u", "draw a Unicode OEM edit", expect_output=b"Trunc")
+            session.discard_hex_edit("discard the Unicode word")
+            screen = TerminalScreen(80, 25)
+            screen.feed(session.output)
+            self.assertEqual(screen.lines()[1][13:17], "0041")
+            self.assertEqual(screen.lines()[24][74:78], "Quit")
+            session.send(b"q", "leave the viewer", expect_exit=True)
+            session.finish()
 
     def test_action_waits_for_preview_after_an_earlier_redraw(self) -> None:
         with self.session() as session:

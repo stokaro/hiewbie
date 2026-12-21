@@ -374,26 +374,31 @@ def measure_repetitive_search(binary: Path, directory: Path, length: int) -> dic
 
                 session.send(F7 + PAGE_UP, "Open and clear the long-search field")
                 session.send(bracketed_paste(pattern), "Enter a maximum-length no-hit query")
-                start = time.monotonic()
-                session.send(b"\r", "Start the long search", expect_output=b"Processing...",
-                             wait_for_quiet=False, action_seconds=3.0)
-                progress = time.monotonic() - start
+                # H07-05. Repeat retries the interrupted request. Both scans
+                # must show progress and honor the same cancellation budget.
+                trial = {}
+                for keys, prefix in ((b"\r", ""), (SHIFT_F7, "retry_")):
+                    start = time.monotonic()
+                    session.send(keys, "Scan for the long pattern", expect_output=b"Processing...",
+                                 wait_for_quiet=False, action_seconds=3.0)
+                    trial[prefix + "search_progress_seconds"] = round(time.monotonic() - start, 6)
+                    start = time.monotonic()
+                    session.send(ESC, "Cancel while the long search is active",
+                                 expect_output=b"Aborted by hacker", wait_for_quiet=False)
+                    trial[prefix + "cancel_seconds"] = round(time.monotonic() - start, 6)
+                    session.send(ESC, "Dismiss the canceled search")
+                    restored = screen()
+                    if "00000002" not in restored[0] or restored[1:-2] != completed[1:-2]:
+                        session.fail("canceling the long query changed the saved cursor or body rows")
 
-                start = time.monotonic()
-                session.send(ESC, "Cancel while the long search is active",
-                             expect_output=b"Aborted by hacker", wait_for_quiet=False)
-                cancel = time.monotonic() - start
-                session.send(ESC, "Dismiss the canceled search")
-                restored = screen()
-                if "00000002" not in restored[0] or restored[1:-2] != completed[1:-2]:
-                    session.fail("canceling the long query changed the saved cursor or body rows")
-
-                session.send(SHIFT_F7, "Repeat the prior short query")
-                wait_for_offset("0000000A", "canceling the long query lost the prior query continuation")
-                timings[label].append({
-                    "search_progress_seconds": round(progress, 6),
-                    "cancel_seconds": round(cancel, 6),
-                })
+                # F7 still offers the last completed pattern. Submit it
+                # again and verify its original continuation independently.
+                session.send(F5 + b"0\r", "Return to the beginning before reopening Search")
+                session.send(F7 + b"\r", "Resubmit the completed short query")
+                wait_for_offset("00000002", "the short query was lost after canceling the long scan")
+                session.send(SHIFT_F7, "Repeat the resubmitted query")
+                wait_for_offset("0000000A", "the short query did not continue from its first hit")
+                timings[label].append(trial)
             session.send(F10, "Exit the read-only search fixture", expect_exit=True)
             session.finish()
     after = path.stat()
@@ -406,7 +411,7 @@ def measure_repetitive_search(binary: Path, directory: Path, length: int) -> dic
         "input": "UTF-16LE BOM and ZAAAZ followed by repeated A code units",
         "timings": timings,
         "prior_hit": 2,
-        "repeated_hit_after_cancel": 10,
+        "repeated_hit_after_resubmit": 10,
         "source_unchanged": True,
     }
 
@@ -467,10 +472,13 @@ def violations(report: dict[str, object], budgets: dict[str, object]) -> list[st
         if not isinstance(samples, list) or len(samples) != REPETITIVE_SEARCH_TRIALS:
             failures.append(f"repetitive_search.{name} measurements are missing")
             continue
-        for metric in ("search_progress_seconds", "cancel_seconds"):
+        for metric in ("search_progress_seconds", "cancel_seconds",
+                       "retry_search_progress_seconds", "retry_cancel_seconds"):
             values = [sample.get(metric) if isinstance(sample, dict) else None for sample in samples]
-            limit = budgets.get(metric)
-            if not isinstance(limit, (int, float)) or not all(isinstance(value, (int, float)) for value in values):
+            limit = budgets.get(metric.removeprefix("retry_"))
+            if not isinstance(limit, (int, float)) or not all(
+                type(value) in (int, float) and value >= 0 for value in values
+            ):
                 failures.append(f"repetitive_search.{name}.{metric} measurement or budget is missing")
             elif max(values) > limit:
                 failures.append(f"repetitive_search.{name}.{metric}={max(values)} exceeds {limit}")

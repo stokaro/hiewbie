@@ -140,7 +140,7 @@ fn fat(slices: &[(u32, &[u8])]) -> Vec<u8> {
 
 /// A complete candidate for every required manifest asset.
 struct Fixture {
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
     assets: PathBuf,
     evidence: PathBuf,
     manifest: Manifest,
@@ -153,8 +153,12 @@ impl Fixture {
         let evidence = directory.path().join("evidence");
         fs::create_dir_all(&assets).unwrap();
         fs::create_dir_all(&evidence).unwrap();
+        let scripts = directory.path().join("scripts");
+        fs::create_dir_all(&scripts).unwrap();
+        fs::write(scripts.join("web_smoke.mjs"), b"editor fixture").unwrap();
+        fs::write(scripts.join("hem_browser_smoke.mjs"), b"module fixture").unwrap();
         let fixture = Self {
-            _directory: directory,
+            directory,
             assets,
             evidence,
             manifest: manifest(),
@@ -458,12 +462,18 @@ impl Fixture {
     }
 
     fn browser_files(target: &Target) -> Files {
-        let _ = target;
-        Files::from([
+        let mut files = Files::from([
             ("hiewbie_web.wasm".into(), b"\0asm\x01\0\0\0module".to_vec()),
             (
+                "hiewbie_hem_browser.wasm".into(),
+                b"\0asm\x01\0\0\0hem".to_vec(),
+            ),
+            (
                 "build-info.json".into(),
-                serde_json::to_vec(&json!({"commit": COMMIT, "channel": BROWSER_CHANNEL})).unwrap(),
+                serde_json::to_vec(&json!({
+                    "commit": COMMIT, "channel": BROWSER_CHANNEL, "legacy_hem": true
+                }))
+                .unwrap(),
             ),
             ("LICENSE".into(), b"MIT".to_vec()),
             ("THIRD_PARTY_NOTICES.md".into(), b"notices".to_vec()),
@@ -475,10 +485,11 @@ impl Fixture {
                 "notices/inventory.json".into(),
                 serde_json::to_vec(&json!({
                     "application": "hiewbie-web",
-                    "target": "wasm32-unknown-unknown",
+                    "target": target.triple,
                     "registry_packages": [{
                         "package": "wasm-bindgen",
                         "version": "0.2.0",
+                        "locked_source": "registry+example",
                         "notices": ["notices/wasm-bindgen-0.2.0/LICENSE-MIT"],
                     }],
                 }))
@@ -488,7 +499,17 @@ impl Fixture {
                 "notices/wasm-bindgen-0.2.0/LICENSE-MIT".into(),
                 b"MIT".to_vec(),
             ),
-        ])
+        ]);
+        let contract: Value =
+            serde_json::from_str(include_str!("../../../build/browser-replay.json")).unwrap();
+        for key in ["editor_assets", "hem_assets", "fixed_notices"] {
+            for name in contract[key].as_array().unwrap() {
+                files
+                    .entry(name.as_str().unwrap().to_owned())
+                    .or_insert_with(|| b"asset".to_vec());
+            }
+        }
+        files
     }
 
     fn write_browser(&self, target: &Target) {
@@ -498,6 +519,19 @@ impl Fixture {
     fn write_browser_files(&self, target: &Target, files: &Files) {
         let archive = stored_zip(files);
         let minimum = &target.runtime.minimum_versions["chrome"];
+        let build: Value = serde_json::from_slice(&files["build-info.json"]).unwrap();
+        let checks = [
+            "portable_workflow",
+            "static_only",
+            "host-inspection",
+            "shared-p0",
+            "portable_plugin",
+            "crypt_trace",
+            "file_set_workflow",
+            "hem_plugin_recovery",
+            "legacy_hem",
+        ];
+        let outcomes: BTreeMap<_, _> = checks.iter().map(|name| (name, true)).collect();
         for (file, version) in [
             (CURRENT_BROWSER, "143.0.7499.40"),
             (MINIMUM_BROWSER, minimum.as_str()),
@@ -510,18 +544,45 @@ impl Fixture {
                         "name": "hiewbie-web.zip",
                         "sha256": sha256(&archive),
                         "size": archive.len(),
-                        "build": {"commit": COMMIT, "channel": BROWSER_CHANNEL},
+                        "build": build,
+                        "asset_count": files.len(),
+                        "notice_count": files.keys().filter(|name| name.starts_with("notices/")).count(),
+                        "notice_packages": 1,
                     },
                     "fixture": {
-                        "required_checks": ["portable_workflow", "static_only", "host-inspection", "shared-p0"],
+                        "id": "packaged-browser-replay-v1",
+                        "path": "scripts/web_smoke.mjs",
+                        "sha256": sha256(b"editor fixture"),
+                        "required_checks": checks,
                     },
-                    "browser": {"family": "Google Chrome", "version": version},
+                    "hem_fixture": {
+                        "id": "packaged-original-hem-replay-v1",
+                        "path": "scripts/hem_browser_smoke.mjs",
+                        "sha256": sha256(b"module fixture"),
+                        "required_checks": ["legacy_hem", "hem_plugin_recovery"],
+                    },
+                    "environment": {"system": "Linux", "machine": "x86_64"},
+                    "hem_evidence": {
+                        "PeEntryPointHere 1.05": {"sha256": sha256(b"pe"), "size": 2},
+                        "XorBlock 1.00": {"sha256": sha256(b"xor"), "size": 3},
+                        "HIEWBIE_HEM_PE_INPUT": {"sha256": sha256(b"input"), "size": 5},
+                        "HIEWBIE_HEM_XOR_INPUT": {"sha256": sha256(b"raw"), "size": 3},
+                    },
+                    "browser": {
+                        "family": "Google Chrome", "version": version,
+                        "process_sandbox": if file == CURRENT_BROWSER {
+                            "browser-default"
+                        } else {
+                            "disabled-for-unprivileged-runner"
+                        }
+                    },
                     "result": {
                         "status": "passed",
                         "exit_code": 0,
-                        "checks": {
-                            "portable_workflow": true, "static_only": true, "host-inspection": true,
-                            "shared-p0": true,
+                        "checks": outcomes,
+                        "replays": {
+                            "editor": {"status": "passed", "exit_code": 0},
+                            "legacy_hem": {"status": "passed", "exit_code": 0},
                         },
                     },
                 }),
@@ -558,6 +619,7 @@ impl Fixture {
     fn verify(&self) -> Result<(Value, Vec<String>)> {
         let mut checked = Vec::new();
         let summary = verify(
+            self.directory.path(),
             &self.manifest,
             &Request {
                 commit: COMMIT,
@@ -897,6 +959,7 @@ fn skipped_or_stale_native_evidence_cannot_qualify_a_package() {
 fn the_deep_package_check_decides_after_the_records_agree() {
     let fixture = Fixture::new();
     let error = verify(
+        fixture.directory.path(),
         &fixture.manifest,
         &Request {
             commit: COMMIT,
@@ -1216,6 +1279,197 @@ fn browser_archives_need_their_commit_and_both_passing_reports() {
     let fixture = Fixture::new();
     fs::remove_file(fixture.evidence.join(CURRENT_BROWSER)).unwrap();
     assert!(fixture.error().contains("lacks browser-current.json"));
+}
+
+#[test]
+fn current_chrome_needs_its_own_run_on_the_declared_host() {
+    let fixture = Fixture::new();
+    let current = fixture.evidence.join(CURRENT_BROWSER);
+    let minimum = fixture.evidence.join(MINIMUM_BROWSER);
+    fs::copy(&minimum, &current).unwrap();
+    assert!(fixture.error().contains(CURRENT_BROWSER));
+    fixture.edit_json(&current, |report| {
+        report["browser"]["process_sandbox"] = json!("browser-default");
+    });
+    assert!(fixture.error().contains(CURRENT_BROWSER));
+
+    for file in [CURRENT_BROWSER, MINIMUM_BROWSER] {
+        for (field, value) in [
+            ("/environment/system", "Darwin"),
+            ("/environment/machine", "aarch64"),
+            ("/browser/family", "Other"),
+            ("/browser/process_sandbox", "unknown"),
+            ("/artifact/build/channel", "development"),
+        ] {
+            reject_browser_change(file, |report| {
+                *report.pointer_mut(field).unwrap() = json!(value);
+            });
+        }
+        reject_browser_change(file, |report| {
+            report["artifact"]["build"]["legacy_hem"] = json!(false);
+        });
+    }
+    reject_browser_change(CURRENT_BROWSER, |report| {
+        report["browser"]["process_sandbox"] = json!("disabled-for-unprivileged-runner");
+    });
+}
+
+fn reject_browser_change(file: &str, change: impl FnOnce(&mut Value)) {
+    let fixture = Fixture::new();
+    fixture.edit_json(&fixture.evidence.join(file), change);
+    assert!(fixture.error().contains(file));
+}
+
+#[test]
+fn both_browser_reports_must_identify_the_checkout_fixtures() {
+    for file in [CURRENT_BROWSER, MINIMUM_BROWSER] {
+        for key in ["fixture", "hem_fixture"] {
+            for field in ["path", "id", "sha256"] {
+                reject_browser_change(file, |report| {
+                    report[key][field] = json!(sha256(b"unrelated input"));
+                });
+            }
+        }
+        reject_browser_change(file, |report| {
+            report.as_object_mut().unwrap().remove("hem_fixture");
+        });
+        reject_browser_change(file, |report| {
+            report["hem_evidence"]
+                .as_object_mut()
+                .unwrap()
+                .remove("XorBlock 1.00");
+        });
+        reject_browser_change(file, |report| {
+            report["hem_evidence"]["HIEWBIE_HEM_PE_INPUT"]["size"] = json!(0);
+        });
+    }
+    reject_browser_change(MINIMUM_BROWSER, |report| {
+        report["hem_evidence"]["HIEWBIE_HEM_XOR_INPUT"]["sha256"] = json!(sha256(b"new"));
+    });
+}
+
+#[test]
+fn a_browser_summary_cannot_hide_a_failed_or_missing_replay() {
+    for file in [CURRENT_BROWSER, MINIMUM_BROWSER] {
+        for key in ["editor", "legacy_hem"] {
+            reject_browser_change(file, |report| {
+                report["result"]["replays"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(key);
+            });
+            reject_browser_change(file, |report| {
+                report["result"]["replays"][key]["status"] = json!("timed_out");
+            });
+            reject_browser_change(file, |report| {
+                report["result"]["replays"][key]["exit_code"] = json!(1);
+            });
+        }
+    }
+}
+
+#[test]
+fn a_shortened_browser_checklist_does_not_count_as_a_pass() {
+    for file in [CURRENT_BROWSER, MINIMUM_BROWSER] {
+        for check in [
+            "crypt_trace",
+            "file_set_workflow",
+            "portable_plugin",
+            "portable_workflow",
+            "static_only",
+            "legacy_hem",
+            "hem_plugin_recovery",
+        ] {
+            reject_browser_change(file, |report| {
+                report["fixture"]["required_checks"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|n| n != check);
+                report["result"]["checks"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(check);
+            });
+        }
+        reject_browser_change(file, |report| {
+            report["hem_fixture"]["required_checks"] = json!(["legacy_hem", "legacy_hem"]);
+        });
+        reject_browser_change(file, |report| {
+            report["result"]["checks"]["additional"] = json!(false);
+        });
+    }
+}
+
+/// Recompute both reports and the checksum list to exercise the content check.
+fn browser_archive_error(change: impl FnOnce(&mut Files)) -> String {
+    let fixture = Fixture::new();
+    let target = fixture.manifest.target("wasm32-unknown-unknown").unwrap();
+    let mut files = Fixture::browser_files(target);
+    change(&mut files);
+    fixture.write_browser_files(target, &files);
+    fixture.refresh_checksums();
+    fixture.error()
+}
+
+#[test]
+fn release_browser_needs_a_complete_editor_and_hem_worker() {
+    for path in [
+        "index.html",
+        "worker.mjs",
+        "hem-worker.mjs",
+        "hiewbie_hem_browser.wasm",
+        "assets/OFL-IBM-Plex.txt",
+        "notices/native-encodings/ICU-LICENSE.txt",
+    ] {
+        let error = browser_archive_error(|files| {
+            files.remove(path).unwrap();
+        });
+        assert!(error.contains(path));
+    }
+    for path in ["hiewbie_web.wasm", "hiewbie_hem_browser.wasm"] {
+        let error = browser_archive_error(|files| {
+            files.insert(path.to_owned(), b"broken".to_vec());
+        });
+        assert!(error.contains(path));
+    }
+    let error = browser_archive_error(|files| {
+        let build = files.get_mut("build-info.json").unwrap();
+        let mut record: Value = serde_json::from_slice(build).unwrap();
+        record["legacy_hem"] = json!(false);
+        *build = serde_json::to_vec(&record).unwrap();
+    });
+    assert!(error.contains("legacy_hem"));
+}
+
+#[test]
+fn browser_notices_are_complete_unique_and_attached_to_the_inventory() {
+    for replacement in [
+        "LICENSE",
+        "notices/dependencies.txt",
+        "notices/wasm-bindgen-0.2.0/LICENSE-MIT",
+    ] {
+        let error = browser_archive_error(|files| {
+            let inventory = files.get_mut("notices/inventory.json").unwrap();
+            let mut record: Value = serde_json::from_slice(inventory).unwrap();
+            record["registry_packages"][0]["notices"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(replacement));
+            *inventory = serde_json::to_vec(&record).unwrap();
+        });
+        assert!(error.contains("notice"));
+    }
+    let error = browser_archive_error(|files| {
+        files.insert("notices/extra".to_owned(), b"outside inventory".to_vec());
+    });
+    assert!(error.contains("unlisted browser notice"));
+    for field in ["asset_count", "notice_count", "notice_packages"] {
+        for file in [CURRENT_BROWSER, MINIMUM_BROWSER] {
+            reject_browser_change(file, |report| {
+                report["artifact"][field] = json!(0);
+            });
+        }
+    }
 }
 
 #[test]

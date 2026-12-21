@@ -4193,6 +4193,37 @@ try {
         assert(!/EDITMODE|\*/.test(await text("#position")));
         assert.equal(await readFile(file, "utf8"), source);
     }
+    // H07-04. The replacement mark contains only the third hit. Starting
+    // from its far end also distinguishes a fresh hit from a stale frame.
+    {
+        const file = join(directory, "h07-replace-mark.bin");
+        const source = "AQA---A!A---AZA---A";
+        await writeFile(file, source);
+        await selectFile("#file", file);
+        await mode("Hex");
+        const mark = async (start, end) => {
+            for (const bound of [start, end]) {
+                await goto(bound);
+                await key("*");
+            }
+        };
+        await mark("0", "8");
+        await goto("0");
+        await clickLabel("F7 Search");
+        await searchOption("Marked block only");
+        await submit("41 ?? 41");
+        await waitStatus("Match at 0000000000000000");
+        await key("*");
+        await mark("C", "F");
+        await waitPosition("000000000000000F");
+        await key("F7", false, false, true);
+        await waitStatus("Match at 000000000000000C");
+        await waitPosition("000000000000000C");
+        await key("F7", false, false, true);
+        await waitStatus("Target not found");
+        await waitPosition("000000000000000C");
+        assert.equal(await readFile(file, "utf8"), source);
+    }
     {
         const file = join(directory, "h07-last-page.bin");
         const source = Array.from({ length: 200 }, (_, index) => "A" + String(index).padStart(3, "0") + "\r\n").join("");
@@ -11459,6 +11490,13 @@ try {
                 status: document.querySelector("#status").textContent,
             })`))}`);
         });
+    await key("Escape");
+    await waitStatus("Search canceled");
+    await waitPosition("0000000000000000");
+    // H07-05. Retry the interrupted byte query in this session without
+    // publishing a match or replacing the completed F7 form.
+    await key("F7", false, false, true);
+    await waitStatus("Searching");
     await key("Escape");
     await waitStatus("Search canceled");
     await waitPosition("0000000000000000");

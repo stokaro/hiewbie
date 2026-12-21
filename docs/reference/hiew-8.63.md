@@ -264,8 +264,9 @@ in HIEW. F6 switches even or odd alignment for UTF-16. The Hex field compares
 specified nibbles exactly. F2 changes direction and F5 follows the last hit. Shift+F7 uses saved continuation independent of
 cursor movement and F5 Goto. Ctrl+Home/End restart repeat at the boundary
 in the saved direction.
-Cancel preserves the last accepted query. Native and core tests exercise
-these rules and the no-wrap boundary policy. Alt+F7 reverses direction.
+Esc in the prompt preserves the accepted pattern. Esc during a running
+byte scan keeps the interrupted request for repeat. Native and core tests
+exercise these rules and the no-wrap boundary policy. Alt+F7 reverses direction.
 Ctrl+F7 uses the cursor byte as the comparison value and scans the file in
 the current direction. The previous pattern and its block bounds remain intact.
 
@@ -370,7 +371,8 @@ With a completed block from `03` through `06`, backward repeat after either
 chord found `06`. The forward run found `00` outside the mark after a reset
 while the title still indicated Block. Hiewbie keeps the captured block
 scope in both directions as required by
-[#50](https://github.com/stokaro/hiewbie/issues/50).
+[#50](https://github.com/stokaro/hiewbie/issues/50). Forward repeat at
+`03` after Ctrl+Home or Ctrl+End is [approved](../ux-deviations.md#h07-03).
 
 In `AAAABAAACCCAAA`, a registered Hex search for `41 41` found `00`, `02`,
 `05`, and `0B` going forward. A registered Text search for `AA` found the
@@ -408,15 +410,19 @@ verified forward and backward repeat on overlapping exact Hex hits and on
 masked hits straddling 64 KiB boundaries. Both editors required the entire
 match to fit in the marked block. Unicode OEM found separate even and odd
 UTF-16 hits at the expected file offsets. When the mark changed after a
-scoped hit, HIEW used the new mark on repeat. Hiewbie retained the block
-captured with the accepted query so changing a mark cannot silently change
-the repeat scope.
+scoped hit, HIEW used the new mark on repeat. The historical candidate
+retained the original block and found 10020h. The owner chose
+[the HIEW rule](../ux-deviations.md#h07-04). The
+[PTY replay](../../scripts/pty_smoke.py) now checks the new hit at
+1FFFFh and the next miss at 20002h.
 
 Both editors displayed a cancellation notice after Escape during a backward
-scan of 256 MiB. Hiewbie restored the previously accepted forward search and
-its repeat found the next hit at offset `03`. In HIEW, repeat after cancellation
-ended with a miss at the backward file boundary. All generated inputs kept
-their original bytes and timestamps.
+scan of 256 MiB. The earlier hiewbie candidate restored the accepted forward
+search and found the next hit at 03h. HIEW retried backward and missed at 00h.
+All generated inputs kept their original bytes and timestamps. The
+[current native tests](../../crates/hiewbie/src/terminal/search_scope_tests.rs)
+require the [interrupted backward request](../ux-deviations.md#h07-05)
+to restart from its original offset.
 
 In a file of 1,100 equal bytes, forward Other moved Hex from `100h` to
 `44Bh`, with the first row at `390h`, and Text to logical EOF at `44Ch`.
@@ -453,7 +459,7 @@ samples for the title position, first row address, alert visibility, and
 progress shading. All 32 files retained their original bytes and timestamps.
 
 F4 switched to Block before any mark existed and confirmation produced
-`Block not marked`. A canceled replacement query left the previous pattern
+`Block not marked`. Dismissing a replacement prompt left the previous pattern
 and continuation active. HIEW reopened Search with the last completed query
 and its active field. A completed miss also prefilled the next prompt. The
 first typed digit replaced a carried Hex query, while moving the caret first
@@ -1315,12 +1321,16 @@ and physical modifier-state rendering unverified.
 
 Hiewbie keeps the paired CP437 behavior, detects UTF-8 Text from a bounded
 4 KiB prefix, and identifies UTF-16LE/BE by its BOM. These paths preserve raw
-offsets for Goto, Search, and view changes. The prefix-based choice of CR/LF,
-CR, or LF and recognition after
-a long first line are hiewbie behavior. The packaged HIEW configuration
-documents the available delimiters. Exact original classification, scrollbar
-behavior outside the measured corpus, and some tab-sensitive backward row
-boundaries remain open.
+offsets for Goto, Search, and view changes. The packaged HIEW configuration
+lists the available delimiters. The paired files above establish which
+delimiter wins when CR/LF, CR and LF all occur near the start. Recognition
+after a long first line is hiewbie behavior.
+
+The [later comparison](../compatibility-status.md#native-text-and-hex-follow-up-213)
+covers 212 long-line frames, 76 PercentBar transitions and the backward
+tab cases described below. The five-column rule applies to backward
+movement. Rendering uses tab stops. The comparisons leave classification
+and scrollbar behavior outside the measured inputs unverified.
 
 #### Supplemental public demo replay
 
@@ -2765,9 +2775,12 @@ map of the new table still applied to newly typed characters. Hiewbie
 follows this prefill behavior for XLT and losslessly representable As Is
 queries. Explicit Page Down history recall in hiewbie checks the recorded
 translation table. HIEW moved the selected offset to the start of the visible
-Text data and the next Shift+F7 missed after the table change. Hiewbie keeps
-its selected offset and repeats with the original query's case map, as
-required by the retained search contract.
+Text data. The [controlled repeat](../evidence/binary-table-editing.md#text-search-across-a-table-change)
+distinguishes changing the glyphs from changing the comparison map.
+With two bytes equivalent under the first map, HIEW found the second
+byte after a glyph-only switch and missed when the new map distinguished
+them. Hiewbie keeps the [selected offset](../ux-deviations.md#h07-06)
+and [repeats with the original case map](../ux-deviations.md#h07-07).
 
 Windows Console captures at 80×25 and 100×30 with zero, two, and fifteen
 generated XLT records establish the F8 picker cells. The centered 26-column
@@ -2910,11 +2923,11 @@ I = `hiew8.ini`.
 | --- | --- | --- | --- | --- | --- |
 | H01 | Start in explicit Text/Hex/Code; distinguish Enter's cycle from F4 selection; record cursor/scroll and selector UI. | H `[Text]`, `[Hex]`, `[Code]`; E 528-558 | UX-NAV-01, UX-OPS-01 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: modes and initial controls](../evidence/hiew-8.63-windows-observation.json), [Candidate: argument startup](../evidence/native-argument-startup.cast), [Windows: local paired replay](../evidence/hiew-8.63-windows-local-reference-replay.json), [Windows: screen differences](../evidence/hiew-8.63-windows-screen-differences.json) |
 | H02 | Change a byte, cancel editing, compare every byte and record resulting mode/cursor. | H `[HexEdit]` | UX-EDIT-02 | [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: Hex edit and discard](../evidence/hiew-8.63-windows-hex.json), [Windows: local paired replay](../evidence/hiew-8.63-windows-local-reference-replay.json) |
-| H03 | Repeatedly edit a byte and a second byte; F3 restores the selected original byte, Backspace the preceding one; save and compare exact bytes. Observe partial-nibble and offset-zero cases. | H 323, 328, 337 | UX-EDIT-01 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: incomplete Hex bytes](#incomplete-hex-bytes), [Candidate: editing and restore](../evidence/native-editor.cast) |
+| H03 | Repeatedly edit a byte and a second byte; F3 restores the selected original byte, Backspace the preceding one; save and compare exact bytes. Observe partial-nibble and offset-zero cases. | H 323, 328, 337 | UX-EDIT-01 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: incomplete Hex bytes](#incomplete-hex-bytes), [Candidate: editing and restore](../evidence/native-editor.cast), [Windows: XLT selection during edit](../evidence/binary-table-editing.md#xlt-selection-in-editmode) |
 | H04 | Tab switches edit entry field; view Tab selects a historical file. Record cursor/nibble position. | H 253, 320 | UX-EDIT-01, UX-NAV-05 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: editing fields](../evidence/hiew-8.63-windows-hex.json), [Windows: file visits](../evidence/hiew-8.63-windows-file-visits.json) |
 | H05 | Exercise view/edit F9 and F10 separately; record save transition, truncation confirmation and timestamps. | H 252, 268-269, 328-329; I 102-103 | UX-EDIT-03, UX-EDIT-05, UX-EDIT-06, UX-EDIT-07 | [#213](https://github.com/stokaro/hiewbie/issues/213), [#215](https://github.com/stokaro/hiewbie/issues/215) | [Windows: truncate and exit](../evidence/hiew-8.63-windows-structural-edits.json), [Candidate: save timestamps](../evidence/native-save-timestamp.cast), [Windows: local paired replay](../evidence/hiew-8.63-windows-local-reference-replay.json) |
 | H06 | Search mixed-case ASCII/Russian data from character and hex fields; capture active encoding and hit offsets. | E 255-258, 516-521; R 265-267 | UX-SRCH-01, UX-SRCH-02 | [#212](https://github.com/stokaro/hiewbie/issues/212), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: search encodings](#registered-windows-search-replay), [Candidate: encoded search](../evidence/native-encoded-search.cast) |
-| H07 | Move the cursor after a search hit and repeat. Compare F5 with continuation resets from Ctrl+Home/End and a new F7 request. | R 271-274 | UX-SRCH-03, UX-NAV-04 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: repeat origin and offsets](../evidence/hiew-8.63-windows-search-origin.json), [Candidate: logical repeat](../evidence/search-repeat.cast) |
+| H07 | Move the cursor after a search hit and repeat. Compare F5 with continuation resets from Ctrl+Home/End and a new F7 request. | R 271-274 | UX-SRCH-03, UX-NAV-04 | [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: repeat origin and offsets](../evidence/hiew-8.63-windows-search-origin.json), [Candidate: logical repeat](../evidence/search-repeat.cast), [Windows: Text XLT repeat](../evidence/binary-table-editing.md#text-search-across-a-table-change) |
 | H08 | Exercise search direction, selection scope and multiple input files; discover end-of-search behavior. | H 21-29, 277; E 262-263, 294-300 | UX-SRCH-04, UX-SRCH-05 | [#52](https://github.com/stokaro/hiewbie/issues/52), [#213](https://github.com/stokaro/hiewbie/issues/213), [#314](https://github.com/stokaro/hiewbie/issues/314) | [Windows: block and boundary cases](../evidence/hiew-8.63-windows-search-spans.json), [Candidate: packaged file-set acceptance](../evidence/browser-file-set-parity-acceptance.md) |
 | H09 | Search an arbitrary-byte wildcard between exact bytes; record insertion and matching semantics. | H 28; E 298-300 | UX-SRCH-01, UX-SRCH-04 | [#50](https://github.com/stokaro/hiewbie/issues/50), [#213](https://github.com/stokaro/hiewbie/issues/213) | [Windows: Alt+? and literal input](#registered-windows-search-replay), [Candidate: wildcard fields](../evidence/native-search-wildcard-fields.cast) |
 | H10 | Input dialog clearing/history/insertion/cancel; record whether representation switches preserve one query. | H `[StringEdit]`, `[FindEdit]` | UX-FRM-02, UX-FRM-06, UX-SRCH-01, UX-NAV-05 | [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: overwrite and caret](../evidence/hiew-8.63-windows-search-overwrite.json), [Windows: prompt history](../evidence/hiew-8.63-windows-prompt-history.json), [Windows: PE symbol masks](../evidence/hiew-8.63-windows-symbol-mask-help.json), [Windows: numeric prompts](../evidence/hiew-8.63-windows-numeric-prompts.json), [Windows: fill prompts](../evidence/hiew-8.63-windows-fill-prompts.json), [Candidate: History alternate path](../evidence/history-alternate-acceptance.json), [Candidate: data-only Fill paste](../evidence/fill-paste-acceptance.json), [Candidate: Files and filename-mask Help](../evidence/files-filter-help-acceptance.json), [Candidate: History Search and Strings Help](../evidence/legacy-modal-help-acceptance.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json), [Windows: screen differences](../evidence/hiew-8.63-windows-screen-differences.json) |
@@ -2931,8 +2944,8 @@ I = `hiew8.ini`.
 | H21 | Browse generated PE/ELF/Mach-O and legacy headers, tables and byte ranges; include malformed input. | H header sections `[HeaderMZ]`, `[HeaderNE]`, `[HeaderLX]`, `[HeaderPE]`, `[HeaderELF]`, `[HeaderMacho]`, `[HeaderNLM]` | UX-FMT-01, UX-FMT-02, UX-FMT-03, UX-FMT-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#66](https://github.com/stokaro/hiewbie/issues/66), [#67](https://github.com/stokaro/hiewbie/issues/67), [#68](https://github.com/stokaro/hiewbie/issues/68), [#70](https://github.com/stokaro/hiewbie/issues/70), [#218](https://github.com/stokaro/hiewbie/issues/218), [#219](https://github.com/stokaro/hiewbie/issues/219), [#222](https://github.com/stokaro/hiewbie/issues/222), [#379](https://github.com/stokaro/hiewbie/issues/379), [#381](https://github.com/stokaro/hiewbie/issues/381), [#382](https://github.com/stokaro/hiewbie/issues/382) | [Windows: PE header workflows](../evidence/hiew-8.63-windows-pe-workflows.json), [Windows: PE summary and section return](../evidence/hiew-8.63-windows-pe-summary.json), [Candidate: format structures](../evidence/format-structures.cast), [Windows: DOS overlays](../evidence/hiew-8.63-windows-dos-mz.json), [Windows: structured legacy header edits](../evidence/hiew-8.63-windows-header-editing.json), [Windows: NE headers and callbacks](../evidence/hiew-8.63-windows-ne-headers.json), [Windows: LE/LX header workflows](../evidence/hiew-8.63-windows-linear-headers.json), [Windows: NetWare header workflows](../evidence/hiew-8.63-windows-netware-headers.json), [Windows: resource string Help](../evidence/hiew-8.63-windows-pe-resource-string-help.json), [Candidate: legacy header Help](../evidence/legacy-header-help-acceptance.json), [Windows: TE/ELF/Mach-O headers](../evidence/hiew-8.63-windows-header-workflows.json), [Windows: screen differences](../evidence/hiew-8.63-windows-screen-differences.json) |
 | H22 | Extract strings by encoding/length/scope; distinguish string goto from reference search; persist annotations separately. | E 432-470; H 881-906 | UX-SRCH-06, UX-ADV-01, UX-NAV-04 | [#24](https://github.com/stokaro/hiewbie/issues/24), [#51](https://github.com/stokaro/hiewbie/issues/51), [#54](https://github.com/stokaro/hiewbie/issues/54), [#362](https://github.com/stokaro/hiewbie/issues/362) | [Candidate: extracted strings](../evidence/native-strings.cast), [Candidate: encoded strings](../evidence/native-encoded-strings.cast), [Windows: mixed types and Store](../evidence/hiew-8.63-windows-strings.json), [Windows: Strings Store prompt](../evidence/hiew-8.63-windows-strings-store-prompt.json) |
 | H23 | Evaluate 64-bit expressions and typed dereferences; measure overflow, division and invalid-address handling. | H `[Calculator]` | UX-ADV-02 | [#56](https://github.com/stokaro/hiewbie/issues/56), [#212](https://github.com/stokaro/hiewbie/issues/212) | [Windows: Calculator cases](../evidence/hiew-8.63-windows-calculator.json), [Candidate: Calculator and pending edit](../evidence/calculator.cast) |
-| H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 | UX-ADV-03, UX-OPS-01, UX-OPS-04 | [#58](https://github.com/stokaro/hiewbie/issues/58), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: macro files](#h24-macro-files), [Windows: screen export code pages](../evidence/hiew-8.63-windows-screen-export-code-pages.json), [Candidate: screen export](../evidence/native-screen.cast), [Candidate: browser frame export](../evidence/browser-screen-frame.json), [Candidate: Windows publication recovery](../evidence/windows-screen-publication-recovery.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json), [Candidate: terminal applications](../evidence/terminal-acceptance.md) |
-| H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 | UX-FRM-03, UX-OPS-03, UX-TEXT-01 | [#40](https://github.com/stokaro/hiewbie/issues/40), [#47](https://github.com/stokaro/hiewbie/issues/47), [#213](https://github.com/stokaro/hiewbie/issues/213), [#674](https://github.com/stokaro/hiewbie/issues/674) | [Windows: Text viewport and reflow](../evidence/hiew-8.63-windows-text.json), [Windows: CRLF row and page navigation](../evidence/hiew-8.63-windows-text-delimiters.json), [Windows: mixed line endings](../evidence/hiew-8.63-windows-mixed-text-delimiters.json), [Windows: long tabbed rows](../evidence/native-text-hex-current-qualification.json), [Candidate: native encodings](../evidence/encodings/native-encodings.cast), [Candidate: Kitty resize](../evidence/kitty-native-terminal-modes.json), [Candidate: terminal applications](../evidence/terminal-acceptance.md), [Windows: CodePg 852/1250](../evidence/hiew-8.63-windows-unicode-codepg-852.json), [Candidate: Text widths and code pages](../evidence/text-width-corpus.md), [Windows: screen differences](../evidence/hiew-8.63-windows-screen-differences.json) |
+| H24 | Record/save/replay a macro, use startup macro/config/state options, capture the screen and compare fixture bytes. | E 391-429, 500-504, 528-558; H 205, 254, 361 | UX-ADV-03, UX-OPS-01, UX-OPS-04 | [#58](https://github.com/stokaro/hiewbie/issues/58), [#216](https://github.com/stokaro/hiewbie/issues/216), [#1097](https://github.com/stokaro/hiewbie/issues/1097) | [Windows: macro files](#h24-macro-files), [Windows: screen export code pages](../evidence/hiew-8.63-windows-screen-export-code-pages.json), [Candidate: screen export](../evidence/native-screen.cast), [Candidate: browser frame export](../evidence/browser-screen-frame.json), [Candidate: Windows publication recovery](../evidence/windows-screen-publication-recovery.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json), [Candidate: terminal applications](../evidence/terminal-acceptance.md), [Candidate: shared P0 vectors](../evidence/shared-p0.md#p0-coverage) |
+| H25 | Empty/truncated/large files, odd Unicode offsets, line endings/tabs/wrapping and resizing; measure resource bounds. | E 382-388, 659; H 25, 871-875; I 19-44 | UX-FRM-03, UX-OPS-03, UX-TEXT-01 | [#40](https://github.com/stokaro/hiewbie/issues/40), [#47](https://github.com/stokaro/hiewbie/issues/47), [#213](https://github.com/stokaro/hiewbie/issues/213), [#674](https://github.com/stokaro/hiewbie/issues/674), [#1105](https://github.com/stokaro/hiewbie/issues/1105) | [Windows: Text viewport and reflow](../evidence/hiew-8.63-windows-text.json), [Windows: CRLF row and page navigation](../evidence/hiew-8.63-windows-text-delimiters.json), [Windows: mixed line endings](../evidence/hiew-8.63-windows-mixed-text-delimiters.json), [Windows: long tabbed rows](../evidence/native-text-hex-current-qualification.json), [Candidate: native encodings](../evidence/encodings/native-encodings.cast), [Candidate: Kitty resize](../evidence/kitty-native-terminal-modes.json), [Candidate: terminal applications](../evidence/terminal-acceptance.md), [Windows: CodePg 852/1250](../evidence/hiew-8.63-windows-unicode-codepg-852.json), [Candidate: Text widths and code pages](../evidence/text-width-corpus.md), [Windows: screen differences](../evidence/hiew-8.63-windows-screen-differences.json), [Candidate: all dialog sizes](../evidence/terminal-acceptance.md#dialog-resize-and-palettes), [Windows: Byte alignment and Unicode OEM edits](../evidence/binary-table-editing.md#unicode-oem-byte-order) |
 
 ### Additional reference and qualification cases
 
@@ -2945,13 +2958,13 @@ work and the owners of the remaining verification.
 | --- | --- | --- | --- |
 | UX-ADV-04 | Portable WASM is a hiewbie extension boundary. The research record covers the proposed host interface. The device ledger tracks native platform-specific access, and extension admission and Windows HEM compatibility have separate acceptance criteria. Registered Windows runs replay 37 scenarios of the Windows HEM helper record in HIEW 8.63 with the same modules, inputs and answers. Inputs afterward, written files, cursor offsets and module texts agree in 36, after the helper reports SDK 0.52 as HIEW does. HIEW has no read-only session to compare with `--read-only` ([ADR 0012](../adr/0012-windows-hem-helper.md#comparison-with-hiew-863)). | [#82](https://github.com/stokaro/hiewbie/issues/82), [#83](https://github.com/stokaro/hiewbie/issues/83), [#85](https://github.com/stokaro/hiewbie/issues/85), [#159](https://github.com/stokaro/hiewbie/issues/159), [#570](https://github.com/stokaro/hiewbie/issues/570) | [Candidate: extension research](../evidence/wasm-plugin-research.json), [Windows: HEM modules in HIEW and the helper](../evidence/hem/windows-hiew-comparison.json), [Open oracle: contextual and version-specific boundaries](#preserve-contextual-and-version-specific-scope) |
 | UX-FRM-01 | The paired Windows runs verify FRO, FRI, FWO, and FUO across view, edit, discard, save, reopen, and edit refusal. The native PTY also asserts the overwrite title transitions, exact saved bytes, and explicit read-only refusal. | [#24](https://github.com/stokaro/hiewbie/issues/24) | [Windows: access tokens and read-only controls](../evidence/hiew-8.63-windows-access-tokens.json), [Candidate: native editing](../evidence/native-editor.cast) |
-| UX-FRM-04 | Windows records representative Classic color roles. [Candidate palette tests](../settings.md#verification) measure semantic color pairs, glyphs, and emphasis. The native PTY repeats marking, byte edits, rejected Goto, and read-only refusal with Classic, High Contrast, and Monochrome. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#34](https://github.com/stokaro/hiewbie/issues/34) | [Windows: representative Classic cells](../evidence/hiew-8.63-windows-observation.json), [Candidate: editing styles](../evidence/native-editor.cast) |
+| UX-FRM-04 | Windows records representative Classic color roles. [Candidate palette tests](../settings.md#verification) measure semantic color pairs, glyphs, and emphasis. The native PTY repeats marking, byte edits, rejected Goto, and read-only refusal with Classic, High Contrast, and Monochrome. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#34](https://github.com/stokaro/hiewbie/issues/34), [#1105](https://github.com/stokaro/hiewbie/issues/1105) | [Windows: representative Classic cells](../evidence/hiew-8.63-windows-observation.json), [Candidate: editing styles](../evidence/native-editor.cast), [Candidate: dialog palette checks](../evidence/terminal-acceptance.md#dialog-resize-and-palettes) |
 | UX-FRM-05 | Paired Windows ConPTY cases cover held modifiers and release in Text, Hex, and Decode. The candidate replays cover long function bars and Kitty transport, and the [document function inventory](native-document-functions.md) runs every modifier layer in Text, Hex, and Code. Physical chords and terminal interception are recorded in Terminal.app, iTerm2 and Windows Terminal; focus loss with a modifier held was observed in iTerm2 only. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Windows: document modifier layers](../evidence/hiew-8.63-windows-document-modifiers.json), [Candidate: function bar](../evidence/native-function-bar.cast), [Candidate: Kitty keyboard modes](../evidence/kitty-native-terminal-modes.json), [Candidate: physical keys on macOS](../evidence/macos-physical-keys-665.json), [Candidate: physical keys in Windows Terminal](../evidence/windows-terminal-keys-885.json) |
-| UX-FRM-07 | The listed captures cover selected Kitty lifecycle and Windows ConPTY paths. The full acquired-mode and failure-path matrix remains a terminal qualification requirement. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Candidate: Kitty suspend and resume](../evidence/kitty-native-suspend-resume.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json), [Candidate: Windows ConPTY lifecycle](../evidence/windows-x64-conpty-1809.json) |
-| UX-FRM-08 | The Linux transport replay covers SSH and tmux on x64 and ARM64, including active-dialog resize, pending Hex input after a failed export, and restoration from nondefault tty settings. The macOS and Windows terminal variants and the full P0 replay have separate qualification criteria. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216) | [Candidate: Linux SSH and tmux](../evidence/linux-ssh-tmux-transport.json), [Candidate: Windows ConPTY](../evidence/windows-x64-conpty-1809.json) |
+| UX-FRM-07 | Unix PTY and Windows console tests exercise render and save failures with terminal modes active. Windows and macOS also exercise input failure. The linked procedures distinguish inherited modes, restoration and the subsequent shell command. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216), [#38](https://github.com/stokaro/hiewbie/issues/38), [#39](https://github.com/stokaro/hiewbie/issues/39) | [Candidate: Kitty suspend and resume](../evidence/kitty-native-suspend-resume.json), [Candidate: Kitty publication recovery](../evidence/kitty-screen-publication-recovery.json), [Candidate: Windows ConPTY lifecycle](../evidence/windows-x64-conpty-1809.json), [Candidate: terminal failure tests](../evidence/terminal-acceptance.md#recovery-with-terminal-modes-active) |
+| UX-FRM-08 | The P0 vector set runs in Terminal.app, iTerm2, Kitty, Windows Terminal, tmux, SSH and SSH to tmux on both architectures. The transport tests also cover active-dialog resize, pending Hex input after a failed export and restoration of nondefault terminal settings. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216), [#1103](https://github.com/stokaro/hiewbie/issues/1103), [#1107](https://github.com/stokaro/hiewbie/issues/1107) | [Candidate: Linux SSH and tmux](../evidence/linux-ssh-tmux-transport.json), [Candidate: Windows ConPTY](../evidence/windows-x64-conpty-1809.json), [Candidate: shared P0 in terminal applications](../evidence/terminal-acceptance.md#p0-in-terminal-applications-and-transports) |
 | UX-FRM-09 | Reference comparisons cover representative windows and caret coordinates. The native caret shape is recorded in Windows Terminal, conhost, Terminal.app, iTerm2 and XTerm under Xvfb: a steady thin underline in the console-reported cell in Hex edit, Decode edit, Search and Goto, none under Help, and the same cell after it closes. A native Linux desktop stays unmeasured, a limit the owner accepted on 2026-12-19. The remaining screen states require their own platform capture. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#40](https://github.com/stokaro/hiewbie/issues/40), [#889](https://github.com/stokaro/hiewbie/issues/889) | [Windows: dialog geometry](../evidence/hiew-8.63-windows-dialogs.json), [Windows: Help](../evidence/hiew-8.63-windows-help.json), [Windows: PE tables](../evidence/hiew-8.63-windows-pe-workflows.json), [Windows: console caret and dialog bounds](../evidence/hiew-8.63-windows-dialogs.json), [Windows: console caret around Help](../evidence/hiew-8.63-windows-screen-differences.json), [Candidate: caret in Windows Terminal and conhost](../evidence/terminal-acceptance.md#caret-in-windows-terminal-and-conhost), [Candidate: caret in Terminal.app and iTerm2](../evidence/terminal-acceptance.md#caret-in-terminalapp-and-iterm2), [Candidate: Help and blinking in a macOS virtual machine](../evidence/terminal-acceptance.md#help-and-blinking-in-a-macos-virtual-machine), [Candidate: caret in xterm under Xvfb](../evidence/terminal-acceptance.md#caret-in-xterm-under-xvfb) |
 | UX-OPS-02 | The reference procedure and startup replay cover selected controls. Settings precedence, invalid values, and format round-tripping have separate hiewbie acceptance checks. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#34](https://github.com/stokaro/hiewbie/issues/34) | [Open oracle: reference startup procedure](#repeatable-reference-capture), [Candidate: argument startup](../evidence/native-argument-startup.cast) |
-| UX-OPS-05 | The Linux and browser records qualify named artifacts and environments. Run the package lifecycle and edit/reopen checks on each remaining required release target. | [#98](https://github.com/stokaro/hiewbie/issues/98) | [Candidate: Linux GNU minimum](../evidence/linux-gnu-minimum.md), [Candidate: browser minimums](../evidence/browser-version-qualification.md) |
+| UX-OPS-05 | The main candidate passed the packaged edit and reopen checks on all ten targets and both universal macOS slices. The reports distinguish the native, VM, emulated and browser runs. Publication requires a separate download check. | [#98](https://github.com/stokaro/hiewbie/issues/98) | [Candidate: packaged edits](../evidence/main-candidate.md#open-edit-save-and-reopen), [Candidate: Linux GNU minimum](../evidence/linux-gnu-minimum.md), [Candidate: browser minimums](../evidence/browser-version-qualification.md) |
 | UX-TEXT-02 | The Windows record covers malformed bytes and the candidate covers character editing. The width corpus covers native and browser viewports. The paired CodePg checks cover 437/1252, 866/1251 and 852/1250. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#169](https://github.com/stokaro/hiewbie/issues/169), [#213](https://github.com/stokaro/hiewbie/issues/213), [#674](https://github.com/stokaro/hiewbie/issues/674) | [Windows: malformed Text edit](../evidence/hiew-8.63-windows-malformed-text-edit.json), [Candidate: Text character edit](../evidence/text-character-edit.cast), [Windows: CodePg 852/1250](../evidence/hiew-8.63-windows-unicode-codepg-852.json), [Candidate: Text widths and code pages](../evidence/text-width-corpus.md) |
 
 ### Unresolved reference questions
@@ -2967,26 +2980,35 @@ inventory after their tested scope ships.
 
 ### Binary table observations
 
-In registered Windows HIEW at 80×25, Utf-8 retained the Hex byte numbers and
-used dots for continuation bytes. A two-byte accent split across adjacent
-rows began in the final cell of the first row, with the dot on the next
-row. Unicode OEM displayed little-endian words in groups of four and moved
-the next capture to an odd row after F6 changed alignment. The licensed XLT
-replay mapped display bytes `41 42` to `xy` and typing `q` replaced only
-source byte `41` with `42` when the XLT was already active on entering edit.
-Alt+F8 opened the edit list, but Enter in that list did not dismiss it in the
-injected-console replay. Hiewbie applies the highlighted single-byte table
-and closes the chooser. It displays valid three- and four-byte UTF-8 scalars
-that fit one cell, and displays `?` when a scalar does not fit. It addresses
-word digits by physical byte, including when beginning a nibble edit. HIEW
-zero-padded the incomplete final word in the even view. Hiewbie leaves the
-missing digits blank. The [paired Windows replay](../evidence/hiew-8.63-windows-binary-tables.json)
-records Unicode word rows, UTF-8 byte cells, and the saved XLT bytes. The
-[table shortcut replay](../evidence/hiew-8.63-windows-table-shortcut.json)
-records that Alt+F8 opens the same Select table list in Hex, Decode, and Text
-view and F8 in Text; in Hex and Decode edit the list has no title and offers
-only As Is. A UTF-8 selection made in Hex, Decode, or Text view carries over
-to Text.
+The [original paired replay](../evidence/hiew-8.63-windows-binary-tables.json)
+and the [follow-up with independent input controls](../evidence/binary-table-editing.md)
+establish four approved Hex differences. The registered Windows reference
+and hiewbie kept the same Hex digits for the Utf-8 sample. The final accent
+began in the last cell of row one and continued with a dot on row two.
+The [Utf-8 decision](../ux-deviations.md#h25-02) preserves readable Unicode
+at each lead byte in hiewbie.
+
+Unicode OEM showed little-endian words in groups of four. F6 changed the
+alignment to an odd starting offset. With even alignment, F3 on the first
+byte of `41 00` and input `52` produced `41 52` in HIEW. Hiewbie edits
+[the selected byte](../ux-deviations.md#h25-01) and writes `52 00`. Esc
+restored the full file in both editors. HIEW rendered an unpaired `46` as
+`0046`. The two blanks at `448375dc` are fixed. HIEW appended `5A` when
+the operator edited the partial word with those digits. Hiewbie
+[overwrites only the existing byte](../ux-deviations.md#h25-03).
+
+Both editors used the XLT input map when selected before F3. Inside
+EDITMODE, Enter via Win32 records or the ConPTY input pipe left the
+highlighted list open in HIEW. Macro playback and mouse selection in
+HIEW reproduced the same difference between view and edit. Hiewbie
+[confirms the XLT immediately](../ux-deviations.md#h03-01). The
+[native regressions](../../crates/hiewbie/src/terminal/binary_table_tests.rs)
+and [PTY replay](../../scripts/pty_smoke.py) cover these decisions.
+
+The [table shortcut replay](../evidence/hiew-8.63-windows-table-shortcut.json)
+records Alt+F8 in Hex, Decode and Text view, plus F8 in Text. Without an
+installed XLT, the untitled Hex and Decode edit lists offer only As Is.
+A Utf-8 selection in any view carries over to Text.
 
 ### Contextual Help audit
 
@@ -4157,7 +4179,7 @@ followed by F8 it quit without a question.
 | --- | --- | --- |
 | `H03` and `H25` | Incomplete nibbles, offset-zero Backspace, source-byte restore, and a rejected second digit have dedicated observations or candidate regressions. The [native PTY qualification](../evidence/native-text-hex-current-qualification.json) verifies the selected digit, visible replacement, and exact file bytes after refusing a save across a Hex row boundary. It also checks wrapped and unwrapped Text across the read window. | [#213](https://github.com/stokaro/hiewbie/issues/213) owns these viewport and edit-boundary cases. |
 | `H05` | The [paired Windows replay](../evidence/hiew-8.63-windows-local-reference-replay.json) verifies exact save and exit timestamps. The [paired file lifecycle replay](../evidence/hiew-8.63-windows-files-lifecycle.json) covers multiple time zones and changed or missing paths during file visits. Hiewbie stages a confirmed truncation until F9. | [#213](https://github.com/stokaro/hiewbie/issues/213) owns file visits and timestamp continuity. [#215](https://github.com/stokaro/hiewbie/issues/215) owns native persistence, cancellation, and recovery after the confirmed write. |
-| `H07` | The [paired replay](../evidence/hiew-8.63-windows-search-origin.json) records Text and Hex offsets after movement, Goto, Ctrl+Home/End, and canceling a replacement query. The [native PTY](../../scripts/pty_smoke.py) verifies the visible Text rows and retained query through those transitions. | [#213](https://github.com/stokaro/hiewbie/issues/213) owns the [scoped search, overlap, encoding, and cancellation cases](../compatibility-status.md#native-text-and-hex-follow-up-213). Hiewbie retains the accepted direction and selected hit when a replacement dialog is canceled. |
+| `H07` | The [paired replay](../evidence/hiew-8.63-windows-search-origin.json) records Text and Hex offsets after movement, Goto, Ctrl+Home/End, and canceling a replacement query. The [native PTY](../../scripts/pty_smoke.py) verifies the visible Text rows and retained query through those transitions. | [#213](https://github.com/stokaro/hiewbie/issues/213) owns the [scoped search, overlap, encoding, and cancellation cases](../compatibility-status.md#native-text-and-hex-follow-up-213). Esc in the prompt keeps the selected hit and the draft's direction and area. [Active interruption](../ux-deviations.md#h07-05) keeps the running byte query for repeat. |
 | `H16` | The [paired alignment replay](../evidence/hiew-8.63-windows-pe-goto-alignment.json) covers header RVA, section RVA, full VA, and a short unmapped RVA from two backed sections. Both editors reject that RVA and keep the original position. Hiewbie adds the explicit `..` form. | The measured behavior is linked to [#213](https://github.com/stokaro/hiewbie/issues/213). The replay covers PE32 and PE32+ at `1000h` section alignment. |
 
 ## Repeatable reference capture

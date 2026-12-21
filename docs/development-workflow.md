@@ -305,6 +305,9 @@ Each transport must show a replaced file before F10. The driver checks
 the exact bytes then and again after returning to the shell. Run
 `python3 -m unittest discover -s scripts -p 'test_ssh_tmux_smoke.py'`
 to check that a delayed redraw or an unchanged file cannot pass.
+SSH and tmux import the PTY driver. Changes to `scripts/pty_smoke.py`
+therefore trigger the terminal application matrix on pull requests
+and on pushes to main.
 
 For UX-FRM-08 the [terminal jobs](../.github/workflows/terminal-applications.yml)
 run the same [P0 sessions](evidence/shared-p0.md) in Terminal.app, iTerm2,
@@ -795,18 +798,45 @@ for affected commands; passing hiewbie tests does not promote a documented
 expectation into observed reference behavior. Do not retry an environment-blocked
 reference launch as part of routine code checks.
 
-Keep the UI-005, UI-008 and UI-011 rows in the [ledger](compatibility-status.md#ui)
-as links to their evidence sections. Edit the relevant workflow under its
-own heading, keeping its remaining gaps next to the evidence. Change the
+Keep the [UI-005, UI-008 and UI-011 rows](compatibility-status.md#ui),
+[ISA-002](compatibility-status.md#isa-002-x86-extensions) and
+[EXT-005](compatibility-status.md#ext-005-original-hem-workflows)
+as links to their evidence sections. Give each independent workflow or
+instruction family a distinct heading. Keep any gaps next to the evidence. Change the
 table only when a requirement changes status. This lets independent changes
 to Names, Crypt, replacement and file headers merge without editing a shared
-line. Put new terminal cases in the matching test module when one exists.
+line. The Windows helper, portable runtime, module comparisons and browser
+also have separate subsections. Put new terminal cases in the matching
+test module when one exists.
+
+### Checking the parity inventory
 
 Run `python3 scripts/check_parity_inventory.py` after changing the compatibility
 contract, status ledger, UX matrix, HIEW scenario inventory, or native dialog
 inventory. It checks unique
-IDs, ledger coverage of the contract, and UX requirement references. Every
-H01–H25 entry links to an existing UX row, an implementation issue, and local
+IDs, ledger coverage of the contract, and UX requirement references.
+The [current totals](compatibility-status.md#implementation-coverage) come from
+the status rows in that file. The table at the top of the
+[replay](evidence/requirement-replay.md) describes the measured revision.
+Use `--verify-replay-links` to check that table against its own ledger in
+Git. A mismatch prints the expected table, including all four status counts.
+Keep each requirement and replay row under a table header and separator.
+A blank line ends the table and an unescaped pipe can hide evidence.
+All 157 baseline requirements and 49 UX scenarios must remain present by ID,
+including UI-016 and UX-SRCH-06. Each of these rows and each of H01–H25 needs
+an input, a named automated check, its result and the limits of the check.
+Each UX case also keeps its priority, requirement group and all its
+reference links at the measured revision. Generated
+[Markdown line links](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-a-permanent-link-to-a-code-snippet#linking-to-markdown)
+open the source text so the line numbers identify the exact rows.
+The owner index must include
+the original stories, their two added children, the settings work and
+the 25 follow-ups, with at least one owner for every requirement and
+scenario. A completed story links its commit or its own acceptance comment.
+The [owner index](evidence/requirement-owners.md) must cite the same
+revision as the replay. Keep the eight broader obligations and all
+54 detailed items from #1 in order. Each item must link to local evidence.
+Every H01–H25 entry links to an existing UX row, an implementation issue, and local
 evidence or an open reference case. Every UX row must appear in H01–H25 or in
 an additional qualification case with a scope, an issue owner, and evidence.
 Each unresolved reference question links one of those scenarios to an
@@ -831,12 +861,28 @@ with each new capture.
 When changing ownership, verify issue scope and status against GitHub. Include
 both open and closed issues to check that each issue exists. Include an open
 issue index to verify that each unresolved question still has an active owner.
+The open list also checks completion claims in the owner index. Include
+`state` and `state_reason` from the GitHub REST API to verify that the
+closed stories were completed. An issue number alone checks existence.
+Review replacement evidence separately for a duplicate or an issue closed
+as unplanned. The release gate in #98 can remain open until the
+published archives pass verification.
+Pass the Markdown bodies of #1 and #664 with `--owner-sources` to check
+each ID against all its assigned stories. This also compares all eight
+unnumbered obligations and their owners with #1. It checks the number and
+order of the detailed items in each section, whether checked or unchecked.
+Review the wording against the linked evidence before marking a task done.
+The checker allows additional stories for an ID and can use previously
+exported files offline.
 
 ```sh
 set -eo pipefail
-gh api --paginate 'repos/stokaro/hiewbie/issues?state=all&per_page=100' --jq '.[] | select(.pull_request == null) | {number}' | jq -s '.' > issues.json
+gh api --paginate 'repos/stokaro/hiewbie/issues?state=all&per_page=100' --jq '.[] | select(.pull_request == null) | {number, state, state_reason}' | jq -s '.' > issues.json
 gh api --paginate 'repos/stokaro/hiewbie/issues?state=open&per_page=100' --jq '.[] | select(.pull_request == null) | {number}' | jq -s '.' > open-issues.json
-python3 scripts/check_parity_inventory.py --issue-index issues.json --open-issue-index open-issues.json
+gh issue view 1 -R stokaro/hiewbie --json body --jq .body > epic.md
+gh issue view 664 -R stokaro/hiewbie --json body --jq .body > follow-ups.md
+python3 scripts/check_parity_inventory.py --issue-index issues.json \
+    --open-issue-index open-issues.json --owner-sources epic.md follow-ups.md
 ```
 
 Run `python3 -m unittest discover -s scripts -p 'test_check_parity_inventory.py'`
@@ -844,15 +890,53 @@ to exercise the checker with invalid links, missing owners, and duplicate rows.
 
 ### Replaying the requirement report
 
+The offline inventory checks each `pty_smoke::` name against the functions
+selected by `--only-requirements`. Each must occur exactly once in that
+selection, even when several report rows name the same probe.
 The macOS arm64 job checks that every Rust probe in the report still has
 exactly one matching test. Run `cargo test --workspace --locked --tests -- --list`
 and pass its stdout to `python3 scripts/check_parity_inventory.py --rust-list FILE`.
-This checks discovery only. The portable HEM job also checks for a passing
+This checks discovery only. With the measured commit in local history, add
+`--verify-replay-links` to check every scenario line number against that
+commit and confirm that all cited story commits belong to its history.
+Every owner link in the eight unnumbered obligations must identify
+a distinct story in the index for that obligation. The checker also
+requires the 54 detailed acceptance rows and their local evidence links.
+The checker prints progress from the current ledger. The remaining evidence
+column instead describes the ledger at the measured revision. Use a dash
+(`—`) for Implemented and Verified rows and explain each Partial or
+Planned row. The history check compares these sets by ID.
+The macOS arm64 job checks out history for this check. Plain offline
+validation works in a source archive or a shallow checkout.
+
+Completed TERM-001, TEST-006 and TEST-014 rows link to separate sections
+in the ledger. For each of these rows the inventory checks the measured
+revision, the linked evidence and the candidate's archive list. The
+printed checksums must match the [verifier output](evidence/main-candidate.json)
+and cover every required target and supplemental package exactly once.
+Keep the complete output and its SHA-256 in the [report](evidence/main-candidate.md).
+The inventory checks the output digest, native targets, minimum runtime
+classes and versions. It checks each Windows ZIP on the selected build,
+the separate ARM64 Linux hardware replay, each universal macOS input
+and distinct current and minimum Google Chrome results. With
+`--verify-replay-links` it uses the manifest and checks the `Cargo.lock`
+digest at the measured revision. Offline it uses the local manifest.
+
+To compare a fresh result, run [`verify-release`](build-and-release.md#10-delivery-phases-and-release-gates)
+on the [same candidate](evidence/main-candidate.md) in a clean checkout
+of its source commit. Redirect stdout to a file outside that checkout.
+In the checkout containing the report, pass the file to
+`python3 scripts/check_parity_inventory.py --verify-replay-links --candidate-report FILE`.
+The full JSON result must match. This comparison checks the evidence
+record. Only `verify-release` checks the actual archives.
+
+The portable HEM job also checks for a passing
 result for each of its four exact Kiewtai filters with the fixture and host
 present. After a test rename, update the caller and rerun the report before
 changing its recorded revision.
 
-The [per-ID report](evidence/requirement-replay.md) samples each requirement
+The [per-ID report](evidence/requirement-replay.md) samples each requirement,
+UX scenario and reference workflow
 on a named revision. On a Unix host with a sparse filesystem, run from
 a clean checkout. The PTY subset uses temporary generated files and the
 native debug executable. The two large-file tests run in release mode.
@@ -872,6 +956,24 @@ log=$(mktemp)
 ) > "$log" 2>&1
 python3 scripts/check_parity_inventory.py --replay-log "$log"
 ```
+
+The [measured replay](evidence/requirement-replay.md#reading-the-results)
+also accounts for the tests that the ordinary suite skipped. On macOS ARM64,
+the two sparse tests above and seven HEM checks accounted for all nine.
+Use the [generated DLL and module checks](dependencies.md#selected-portable-hem-dependency)
+and the native [live transaction replay](../experiments/hem-loader/README.md#live-document-and-transaction-replay)
+to reproduce the seven. Match each ignored Rust test name with one passing
+result on the same commit before claiming complete coverage of the skipped
+tests. Keep private inputs and logs outside the checkout.
+
+For a new published snapshot, use the full commit from the passing log for
+the measured revision. Run `python3 scripts/replay_scenarios.py FULL_COMMIT`
+to print the 49 Markdown rows for the UX section. Review them against the
+matrix and reference, update the [owners](evidence/requirement-owners.md)
+and results, and rerun with both `--verify-replay-links` and
+`--replay-log "$log"`. Together these options require the log revision to
+match the measured revision in the report. Later edits can move lines
+in the working tree without moving the links in the published snapshot.
 
 The optional check requires matching revision lines, a row for every ID,
 and exactly one passing result for each distinct named check. A shared

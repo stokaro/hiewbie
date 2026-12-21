@@ -1,0 +1,348 @@
+//! H03, H06 and H25. Generated inputs from the Windows binary table replay.
+
+use super::*;
+
+const WORDS: &[u8] = b"A\0\xe9\0B\0\x34\x01\x10\x04\0\xd8\xff\xffC\0D\0E\0F";
+
+fn unicode_hex(data: &[u8], odd: bool) -> Ui<MemorySource> {
+    let mut app = ui(data);
+    app.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT));
+    key(&mut app, KeyCode::Down);
+    if odd {
+        key(&mut app, KeyCode::F(6));
+    }
+    key(&mut app, KeyCode::Enter);
+    app
+}
+
+fn assert_edit_cell(app: &mut Ui<MemorySource>, offset: u64, x: u16, y: u16, digit: &str) {
+    assert!(app.editor.is_editing());
+    assert_eq!(app.editor.cursor().get(), offset);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut term = Terminal::new(TestBackend::new(width, height)).unwrap();
+        term.draw(|frame| app.render(frame)).unwrap();
+        assert!(term.backend().cursor_visible());
+        term.backend_mut().assert_cursor_position((x, y));
+        assert_eq!(term.backend().buffer()[(x, y)].symbol(), digit);
+    }
+}
+
+#[test]
+fn h25_partial_word_pads_only_the_missing_high_byte() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    let mut app = unicode_hex(WORDS, false);
+    for (width, height) in [(80, 25), (100, 35), (80, 25)] {
+        let view = screen(&mut app, width, height);
+        let row = view.lines().nth(2).unwrap();
+        assert!(row.contains(" 00000010:  0044 0045 0046     "), "{row}");
+        assert_unchanged(&mut app, WORDS);
+    }
+    // A click on padding cannot start an edit at an imaginary offset.
+    for x in [23, 24] {
+        assert_eq!(pointer(&mut app, Down(Left), x, 2), None);
+    }
+    assert_eq!(app.editor.cursor().get(), 0);
+    pointer(&mut app, Down(Left), 25, 2).unwrap();
+    assert_eq!(app.editor.cursor().get(), 20);
+    key(&mut app, KeyCode::F(3));
+    assert_edit_cell(&mut app, 20, 25, 2, "4");
+    for x in [23, 24] {
+        assert_eq!(pointer(&mut app, Down(Left), x, 2), None);
+    }
+    key(&mut app, KeyCode::Char('5'));
+    assert_edit_cell(&mut app, 20, 26, 2, "6");
+    assert!(screen(&mut app, 80, 25).contains("0044 0045 0056"));
+    assert_eq!(bytes(&mut app), WORDS);
+    assert!(!app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Char('A'));
+    let mut expected = WORDS.to_vec();
+    expected[20] = 0x5a;
+    assert!(screen(&mut app, 80, 25).contains("0044 0045 005A"));
+    assert_eq!(app.editor.document().len(), 21);
+    assert_eq!(bytes(&mut app), expected);
+    assert!(app.editor.document().is_dirty());
+    // The usual EOF position is distinct from a new, stored high byte.
+    assert_eq!(app.editor.cursor().get(), 21);
+    key(&mut app, KeyCode::Left);
+    assert_edit_cell(&mut app, 20, 26, 2, "A");
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, WORDS);
+    assert_eq!(app.editor.cursor().get(), 20);
+}
+
+#[test]
+fn h25_word_padding_follows_the_alignment_and_stops_at_eof() {
+    for odd in [false, true] {
+        let source: &[u8] = if odd { b"_A" } else { b"A" };
+        let mut app = unicode_hex(source, odd);
+        let view = screen(&mut app, 80, 25);
+        let first = view.lines().nth(1).unwrap();
+        assert_eq!(
+            first.chars().skip(13).take(9).collect::<String>(),
+            "0041     "
+        );
+        assert_eq!(app.editor.cursor().get(), u64::from(odd));
+        assert_unchanged(&mut app, source);
+        key(&mut app, KeyCode::F(3));
+        assert_edit_cell(&mut app, u64::from(odd), 15, 1, "4");
+        key(&mut app, KeyCode::Char('6'));
+        assert_edit_cell(&mut app, u64::from(odd), 16, 1, "1");
+        assert_eq!(key(&mut app, KeyCode::F(9)), UiAction::Save);
+        let mut expected = source.to_vec();
+        expected[usize::from(odd)] = b'a';
+        assert_eq!(bytes(&mut app), expected);
+        assert_eq!(app.editor.document().len(), source.len() as u64);
+        key(&mut app, KeyCode::Esc);
+        assert_unchanged(&mut app, source);
+    }
+    let mut empty = unicode_hex(b"", false);
+    assert!(!screen(&mut empty, 80, 25).contains(":  0000"));
+    assert_unchanged(&mut empty, b"");
+}
+
+#[test]
+fn h25_first_edit_digit_points_to_the_low_byte_of_the_word() {
+    let mut app = unicode_hex(WORDS, false);
+    key(&mut app, KeyCode::F(3));
+    assert_edit_cell(&mut app, 0, 15, 1, "4");
+    assert!(screen(&mut app, 80, 25).contains("0041 00E9"));
+    key(&mut app, KeyCode::Char('5'));
+    assert_edit_cell(&mut app, 0, 16, 1, "1");
+    assert!(screen(&mut app, 80, 25).contains("0051 00E9"));
+    assert_eq!(bytes(&mut app), WORDS);
+    assert!(!app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Char('2'));
+    assert_edit_cell(&mut app, 1, 13, 1, "0");
+    assert!(screen(&mut app, 80, 25).contains("0052 00E9"));
+    let mut expected = WORDS.to_vec();
+    expected[0] = 0x52;
+    assert_eq!(bytes(&mut app), expected);
+    assert!(app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, WORDS);
+    assert_eq!(app.editor.cursor().get(), 0);
+    assert!(!caret_visible(&mut app, 80, 25));
+}
+
+#[test]
+fn h25_high_byte_edit_advances_to_the_next_physical_byte_at_either_alignment() {
+    for odd in [false, true] {
+        let mut app = unicode_hex(WORDS, odd);
+        let start = 1 + u64::from(odd);
+        app.dispatch(Command::Goto(FileOffset::new(start)));
+        key(&mut app, KeyCode::F(3));
+        assert_edit_cell(&mut app, start, 13, 1, if odd { "E" } else { "0" });
+        key(&mut app, KeyCode::Char('3'));
+        assert_edit_cell(&mut app, start, 14, 1, if odd { "9" } else { "0" });
+        assert_eq!(bytes(&mut app), WORDS);
+        key(&mut app, KeyCode::Char('7'));
+        assert_edit_cell(&mut app, start + 1, 20, 1, if odd { "0" } else { "E" });
+        let mut expected = WORDS.to_vec();
+        expected[start as usize] = 0x37;
+        assert_eq!(bytes(&mut app), expected);
+        key(&mut app, KeyCode::Left);
+        assert_edit_cell(&mut app, start, 14, 1, "7");
+        key(&mut app, KeyCode::Esc);
+        assert_unchanged(&mut app, WORDS);
+        assert_eq!(app.editor.cursor().get(), start);
+    }
+}
+
+#[test]
+fn h25_utf8_glyphs_keep_a_cell_for_each_byte_of_the_paired_input() {
+    let data = b"A\xd0\x96B\xc3\xa9C\xe2\x82\xacD\xf0\x9f\x99\x82\xc3\xa9E\xffF\xc2G\x80H\xc2";
+    let mut app = ui(data);
+    app.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT));
+    key(&mut app, KeyCode::End);
+    key(&mut app, KeyCode::Enter);
+    let view = screen(&mut app, 80, 25);
+    for (row, glyphs) in [(1, "AЖ.Bé.C€..D?...é"), (2, ".E.F.G.H.")] {
+        let line = view.lines().nth(row).unwrap();
+        assert_eq!(line.chars().skip(62).collect::<String>(), glyphs);
+    }
+    assert_unchanged(&mut app, data);
+}
+
+#[test]
+fn h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_bytes() {
+    for (scalar, display) in [('é', "é"), ('€', "€"), ('🙂', "?")] {
+        let mut encoded = [0; 4];
+        let seq = scalar.encode_utf8(&mut encoded).as_bytes();
+        for split in 1..seq.len() {
+            let mut data = vec![b'a'; 16 - split];
+            data.extend_from_slice(seq);
+            data.push(b'Z');
+            let mut app = ui(&data);
+            app.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT));
+            key(&mut app, KeyCode::End);
+            key(&mut app, KeyCode::Enter);
+            let rows = |app: &mut Ui<MemorySource>| {
+                let view = screen(app, 80, 25);
+                let mut lines = view.lines().skip(1);
+                let mut cells = || lines.next().unwrap().chars().skip(62).collect::<String>();
+                (cells(), cells())
+            };
+            let lead = "a".repeat(16 - split);
+            let tail = ".".repeat(seq.len() - split) + "Z";
+            let original = (
+                format!("{lead}{display}{}", ".".repeat(split - 1)),
+                tail.clone(),
+            );
+            assert_eq!(rows(&mut app), original);
+
+            app.dispatch(Command::Goto(FileOffset::new(16)));
+            key(&mut app, KeyCode::F(3));
+            key(&mut app, KeyCode::Char('4'));
+            // Staging a non-continuation redraws the lead in the preceding
+            // row. The address, encoded bytes and following cells stay put.
+            let preview = rows(&mut app);
+            assert_eq!(preview.0, lead.clone() + &".".repeat(split));
+            assert_eq!(preview.1[1..], tail[1..]);
+            assert_unchanged_editing(&mut app, &data);
+            key(&mut app, KeyCode::Char('2'));
+            assert_eq!(rows(&mut app).1, "B".to_owned() + &tail[1..]);
+            let mut expected = data.clone();
+            expected[16] = b'B';
+            assert_eq!(bytes(&mut app), expected);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(rows(&mut app), original);
+            assert_unchanged(&mut app, &data);
+        }
+    }
+}
+
+#[test]
+fn h03_selecting_xlt_during_edit_returns_to_the_active_transaction() {
+    let mut app = hex_with_fixture_table(b"ABCD");
+    key(&mut app, KeyCode::F(3));
+    app.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_unchanged_editing(&mut app, b"ABCD");
+    assert_edit_cell(&mut app, 0, 13, 1, "4");
+    assert!(
+        screen(&mut app, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("xyCD")
+    );
+    key(&mut app, KeyCode::Tab);
+    assert_edit_cell(&mut app, 0, 62, 1, "x");
+    key(&mut app, KeyCode::Char('q'));
+    assert_edit_cell(&mut app, 1, 63, 1, "y");
+    assert!(
+        screen(&mut app, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("yyCD")
+    );
+    assert_eq!(bytes(&mut app), b"BBCD");
+    assert!(app.editor.document().is_dirty());
+    assert_eq!(key(&mut app, KeyCode::F(9)), UiAction::Save);
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, b"ABCD");
+    assert!(
+        screen(&mut app, 80, 25)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("xyCD")
+    );
+}
+
+#[test]
+fn h03_edit_chooser_cancel_keeps_the_map_and_confirm_changes_only_future_input() {
+    let mut app = hex_with_fixture_table(b"ABCD");
+    let choose = KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT);
+    key(&mut app, KeyCode::F(3));
+    app.key(choose);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged_editing(&mut app, b"ABCD");
+    key(&mut app, KeyCode::Tab);
+    key(&mut app, KeyCode::Char('q'));
+    assert_eq!(bytes(&mut app), b"qBCD");
+    app.key(choose);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_edit_cell(&mut app, 1, 63, 1, "y");
+    assert_eq!(bytes(&mut app), b"qBCD");
+    key(&mut app, KeyCode::Char('q'));
+    key(&mut app, KeyCode::Char('q'));
+    assert_eq!(bytes(&mut app), b"qBBD");
+    app.key(choose);
+    key(&mut app, KeyCode::Home);
+    key(&mut app, KeyCode::Enter);
+    assert_edit_cell(&mut app, 3, 65, 1, "D");
+    key(&mut app, KeyCode::Char('q'));
+    assert_eq!(bytes(&mut app), b"qBBq");
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, b"ABCD");
+}
+
+#[test]
+fn h07_switching_xlt_keeps_the_selected_hit_and_repeats_the_original_bytes() {
+    let data = b"!\x80-\x80";
+    let mut app = text_at_first_xlt_hit(data, [false, false]);
+    let revision = app.editor.document().revision().unwrap();
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), 1);
+    app.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    app.advance_search();
+    assert_eq!(app.editor.cursor().get(), 3);
+    assert_eq!(app.editor.last_search_match().unwrap().len, 1);
+    assert!(revision.matches(app.editor.document()));
+    assert_unchanged(&mut app, data);
+}
+
+#[test]
+fn h07_switching_xlt_preserves_the_hit_and_original_case_map_until_a_new_search() {
+    let data = b"!\x80-\x81";
+    for fold_z in [true, false] {
+        let mut app = text_at_first_xlt_hit(data, [true, fold_z]);
+        let revision = app.editor.document().revision().unwrap();
+        assert!(screen(&mut app, 80, 25).contains("!Q-q"));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::Enter);
+        let switched = screen(&mut app, 80, 25);
+        assert!(switched.contains("!Z-z"));
+        assert!(switched.lines().next().unwrap().contains("00000001│"));
+        assert_eq!(app.editor.cursor().get(), 1);
+        assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(1)));
+
+        // A miss at the final byte has the same title offset as a hit.
+        // Require an accepted match and the absence of the miss dialog.
+        let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
+        app.key(repeat);
+        app.advance_search();
+        assert!(app.dialog.is_none());
+        assert_eq!(app.editor.cursor().get(), 3);
+        assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(3)));
+        assert_eq!(app.editor.last_search_match().unwrap().len, 1);
+
+        control(&mut app, KeyCode::Home);
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, "Z");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        assert_eq!(app.editor.cursor().get(), 1);
+        app.key(repeat);
+        app.advance_search();
+        if fold_z {
+            assert!(app.dialog.is_none());
+            assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(3)));
+        } else {
+            assert!(matches!(app.dialog, Some(Dialog::SearchMiss(_))));
+            key(&mut app, KeyCode::Esc);
+        }
+        assert!(revision.matches(app.editor.document()));
+        assert_unchanged(&mut app, data);
+    }
+}

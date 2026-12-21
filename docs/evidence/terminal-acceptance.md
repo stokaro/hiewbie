@@ -60,6 +60,58 @@ with its default count and byte unit. The old check looked for the word
 Insert in the top border after the prompt had moved to the field row.
 The earlier application reports above predate these shared checks.
 
+The [eight jobs in the first complete replay](https://github.com/stokaro/hiewbie/actions/runs/50634152192)
+passed at `433440dd`, the test merge of [#1104](https://github.com/stokaro/hiewbie/pull/1104).
+It has the same Git tree as `88486535`. The reports identify 294 successful
+launches across 14 application or transport and CPU combinations. On both
+architectures, the 21 launches covered the same 13 P0 cases in Terminal.app
+2.14, iTerm2 3.7.10, Kitty 0.51.1, tmux 3.3a, OpenSSH 9.2p1 and SSH to tmux.
+Windows Terminal 1.23.20211.0 on x64 and 1.25.3131.0 on ARM64 each passed
+74 console scenarios, including those 21 launches, plus both HEM key checks.
+
+At [`0f484e99`](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef), all eight
+[Terminal applications](https://github.com/stokaro/hiewbie/actions/runs/50670193071) jobs passed. The reports accounted for the
+same 294 P0 launches. The [candidate workflow](main-candidate.md#producer-runs)
+required this result for the measured commit. Each new commit needs its
+own [terminal run](../build-and-release.md#release-candidates).
+
+## Dialog resize and palettes
+
+The [inventory walk](../../crates/hiewbie/src/terminal/dialog_resize_tests.rs)
+in [#1106](https://github.com/stokaro/hiewbie/pull/1106) passed on macOS ARM64
+at `f13e91e1`. All 272 rows reached the renderer, including four macro Help
+rows, five executable header Help rows and four standalone Files and History
+Help rows. Before those separate routes were connected, the observer reached
+259 rows. The [test procedure](../development-workflow.md#native-dialog-resize)
+lists the size transitions, restoration checks and document assertions.
+
+The comparison uses actual Ratatui cells after each resize. It includes
+styles, spaces and visible caret coordinates. Every Classic cell goes
+through both accessible palettes to check glyphs and visibility. The
+[role tests](../../crates/hiewbie/src/terminal/palette.rs) measure contrast
+and check emphasis for focus, selection, the marked block, pending bytes,
+unavailable commands and errors. The [native PTY](../settings.md#verification)
+uses actual theme settings and compares saved bytes. These are hiewbie checks
+for UX-FRM-03 and UX-FRM-04. The [Windows observation](hiew-8.63-windows-observation.json)
+covers representative HIEW cells.
+
+## Recovery with terminal modes active
+
+For UX-FRM-07, the [fault replay](../../scripts/pty_lifecycle_faults.py)
+runs the editor inside a disposable Unix PTY. It checks the diagnostic,
+termios, cursor, screen buffer, bracketed paste, focus, mouse tracking,
+Kitty keyboard mode and a shell command after exit. Failed replacement
+must preserve bytes and modification time. A render failure during the
+last write must let the worker finish. The [Windows regression](../../crates/hiewbie/src/terminal/windows_session_tests.rs)
+checks frame, input and replacement failures with an attached console
+and a subsequent shell command.
+
+The [native jobs](../../.github/workflows/rust.yml) run the PTY faults on
+macOS ARM64 and Linux x64, with read failure and EOF on macOS. The Windows
+jobs use raw ConPTY on x64 and ARM64. The
+[lifecycle contract](../adr/0002-terminal-input.md#terminal-lifecycle)
+describes signal handling and the limits of recovery after a forced exit.
+
 ## Keys that reach the editor
 
 Each replay sends these keys and reads them back from `hiewbie --key-report`. An empty cell

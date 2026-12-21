@@ -645,6 +645,11 @@ class PtySession:
                     self.fail(f"editor exited before {failure}")
                 return screen
 
+    def discard_hex_edit(self, label: str) -> None:
+        # A cursor-shape reset can precede the restored bytes by a quiet
+        # interval. Wait for this action to replace F10 Trunc with Quit.
+        self.send(ESC, label, expect_output=b"Quit")
+
     def save_hex_patch(self, digits: bytes, label: str, path: Path) -> None:
         # Draw edit mode before saving so the return of Quit marks adoption
         # of the published file, even if the save never draws a progress dialog.
@@ -3710,6 +3715,37 @@ def search_chunk_boundaries(binary: Path, directory: Path) -> None:
             session.expect_file(data, mtime_ns=mtime_ns)
 
 
+    # H07-04. A new mark supersedes the block captured at the first hit.
+    # Leave the cursor at the far end of each mark before requesting repeat
+    # so a stale frame cannot satisfy the expected hit at its beginning.
+    path = directory / "new-mark.bin"
+    path.write_bytes(literal)
+    mtime_ns = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Block repeat after replacing the mark",
+                    editor_options=("--mode", "hex")) as session:
+        def mark(start: bytes, end: bytes) -> None:
+            for bound in (start, end):
+                session.send(F5 + PAGE_UP + bound + b"\r*", "Mark a physical block endpoint")
+
+        mark(b"FFFE", b"10022")
+        session.send(b"[" + F7 + F4 + b"41 \x1b? 41\r", "Find AQA inside the first mark")
+        session.wait_for_screen("0000FFFE│", "missed the first cross-chunk match")
+        session.send(b"*", "Clear the original mark")
+        mark(b"1FFFF", b"20002")
+        session.wait_for_screen("00020002│", "the replacement mark did not reach its last byte")
+        session.send(SHIFT_F7, "Repeat from the start of the replacement mark")
+        hit = session.wait_for_screen("0001FFFF│", "repeat did not find AZA in the new mark")
+        if hit.contains("Target not found"):
+            session.fail("the new mark reported a miss instead of AZA")
+        session.send(SHIFT_F7, "Exhaust the replacement mark")
+        miss = session.wait_for_screen("Target not found", "repeat escaped the new mark")
+        if "00020002│" not in miss.lines()[0]:
+            session.fail("the miss title did not use the end of the new mark")
+        session.send(ESC + F10, "Dismiss the miss and exit", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(literal), mtime_ns=mtime_ns)
+
+
 def search_miss_boundary(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "search-miss.bin"
@@ -3859,6 +3895,11 @@ def cancel_sparse_scans(binary: Path, directory: Path) -> None:
             if label != "strings":
                 session.send(ESC, "Dismiss the cancellation notice")
             if has_query_history:
+                # H07-05. The previous 00 would match immediately. Repeat
+                # must instead scan for the interrupted, absent pattern.
+                wait_for_progress(SHIFT_F7)
+                session.send(ESC, "Stop the retried pattern", expect_output=b"Aborted by hacker")
+                session.send(ESC, "Dismiss the second cancellation notice")
                 session.send(F7, "Open Search after cancellation")
                 session.send(PAGE_DOWN, "Open completed query history", require_output=False)
                 # History lists bare patterns inside the Search frame, as in HIEW 8.63 (FK-44).
@@ -6525,11 +6566,28 @@ def xor_edit_patterns(binary: Path, directory: Path) -> None:
 def hex_translation_tables(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
-    def expect_glyphs(session: PtySession, glyphs: str) -> None:
+    def view(session: PtySession) -> TerminalScreen:
         screen = TerminalScreen(WIDTH, HEIGHT)
         screen.feed(session.output)
-        if not screen.lines()[1][62:].startswith(glyphs):
+        return screen
+
+    def expect_glyphs(session: PtySession, glyphs: str) -> None:
+        if not view(session).lines()[1][62:].startswith(glyphs):
             session.fail(f"expected Hex glyphs {glyphs!r} in the character column")
+
+    def expect_word(session: PtySession, row: int, column: int, word: str, digit: int) -> None:
+        frame = view(session)
+        if frame.lines()[row][column:column + 4] != word or frame.cursor() != (row, column + digit):
+            session.fail(f"expected {word} with the caret on digit {digit} at {row},{column}")
+
+    def reopen(path: Path, expected: bytes, digits: str) -> None:
+        stamp = path.stat().st_mtime_ns
+        with PtySession(binary, path, "Reopen translated save as raw bytes",
+                        editor_options=("--mode", "hex", "--offset", "0")) as session:
+            session.wait_for_screen(digits, "wrong bytes after reopening the saved file")
+            session.send(F10, "Exit the reopened file", expect_exit=True)
+            session.finish()
+            session.expect_file(expected, mtime_ns=stamp)
 
     directory.mkdir()
     path = directory / "table.bin"
@@ -6568,6 +6626,103 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         session.send(F10, "Exit after the save", expect_exit=True)
         session.finish()
         session.expect_file(expected)
+
+    # H03-01. Change the mapping inside a transaction. Canceling the edit
+    # restores its bytes, while the confirmed display table stays active.
+    path = directory / "xlt-edit.bin"
+    original = b"ABCD"
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex XLT inside EDITMODE",
+                    editor_options=("--mode", "hex", "--ini", ini.name)) as session:
+        session.send(F3 + ALT_F8 + HOME + DOWN + b"\r", "Confirm XLT during the edit")
+        expect_glyphs(session, "xyCD")
+        session.send(b"\tq", "Encode the new character with the selected input map")
+        expect_glyphs(session, "yyCD")
+        session.discard_hex_edit("Discard the mapped byte")
+        expect_glyphs(session, "xyCD")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F3 + ALT_F8 + HOME + b"\r", "Switch back to As Is in EDITMODE")
+        expect_glyphs(session, "ABCD")
+        session.send(ALT_F8 + DOWN + b"\r", "Apply the XLT again before saving")
+        session.send(b"\tq", "Overwrite only the first byte")
+        expect_glyphs(session, "yyCD")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F9, "Commit one translated byte", commit_path=path)
+        session.send(F10, "Exit the saved XLT edit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"BBCD")
+    reopen(path, b"BBCD", "42 42 43 44")
+
+    # H25-02. The C3 at the end of row one needs the A9 on row two.
+    path = directory / "utf8.bin"
+    original = bytes.fromhex("41 d096 42 c3a9 43 e282ac 44 f09f9982 c3 a9 45 ff 46 c2 47 80 48 c2")
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "UTF-8 across Hex rows",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(ALT_F8 + END + b"\r", "Select Utf-8 with a split sequence")
+        rows = [line[62:78].rstrip() for line in view(session).lines()[1:3]]
+        if rows != ["AЖ.Bé.C€..D?...é", ".E.F.G.H."]:
+            session.fail("the UTF-8 lead cell, fallback or continuation moved a byte")
+        session.send(F10, "Exit after viewing the original bytes", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=opening_mtime)
+
+    # H25-03. The two leading zeros in the last word have no backing byte.
+    path = directory / "words.bin"
+    original = bytes.fromhex("4100 e900 4200 3401 1004 00d8 ffff 4300 4400 4500 46")
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Hex Unicode OEM partial word",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(ALT_F8 + END + UP + b"\r", "Select Unicode OEM/Even")
+        if view(session).lines()[2][13:32] != "0044 0045 0046     ":
+            session.fail("the last word needs a zero high byte only in the digit column")
+        session.send(F5 + b"14\r" + F3, "Edit the last physical byte")
+        expect_word(session, 2, 23, "0046", 2)
+        session.send(b"5", "Preview the high nibble of the existing byte")
+        expect_word(session, 2, 23, "0056", 3)
+        session.send(b"A", "Complete the final byte")
+        session.discard_hex_edit("Cancel both digits of the last byte")
+        if view(session).lines()[2][23:27] != "0046":
+            session.fail("Esc did not restore the last word")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F3 + b"5A", "Overwrite only the final byte")
+        if view(session).lines()[2][23:27] != "005A":
+            session.fail("the last word gained an editable high byte")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F9, "Save the byte without its display padding", commit_path=path)
+        expected = original[:-1] + b"\x5a"
+        session.expect_file(expected)
+        session.send(F10, "Exit after the save", expect_exit=True)
+        session.finish()
+        session.expect_file(expected)
+    reopen(path, expected, "44 00 45 00-5A")
+
+    # H25-01. Little-endian display order does not change write order.
+    path = directory / "selected.bin"
+    path.write_bytes(original)
+    opening_mtime = path.stat().st_mtime_ns
+    with PtySession(binary, path, "Unicode OEM physical byte progression",
+                    editor_options=("--mode", "hex")) as session:
+        session.send(ALT_F8 + END + UP + b"\r" + F3, "Start editing byte zero")
+        expect_word(session, 1, 13, "0041", 2)
+        session.send(b"5", "Preview the first digit of byte zero")
+        expect_word(session, 1, 13, "0051", 3)
+        session.send(b"2", "Complete 52 and advance to byte one")
+        expect_word(session, 1, 13, "0052", 0)
+        session.discard_hex_edit("Discard the replacement")
+        if view(session).lines()[1][13:17] != "0041":
+            session.fail("Esc did not restore the first word")
+        session.expect_file(original, mtime_ns=opening_mtime)
+        session.send(F3 + b"52", "Repeat the same replacement")
+        session.send(F9, "Save byte zero", commit_path=path)
+        expected = b"\x52" + original[1:]
+        session.send(F10, "Exit after the save", expect_exit=True)
+        session.finish()
+        session.expect_file(expected)
+    reopen(path, expected, "52 00 E9 00")
 
 
 def hex_eof_append_and_reedit(binary: Path, directory: Path) -> None:
@@ -11365,8 +11520,8 @@ def write_recording(
         temporary.unlink(missing_ok=True)
 
 
-def requirement_replay(binary: Path, directory: Path) -> None:
-    """Run the PTY probes cited by the per-requirement report without recording."""
+def requirement_probes() -> Iterator[tuple[Callable[..., object], dict[str, bool]]]:
+    """Share the exact PTY selection with the offline report checker."""
     for scenario in (
         arm_thumb_mode_exchange,
         crypt_transform,
@@ -11390,8 +11545,7 @@ def requirement_replay(binary: Path, directory: Path) -> None:
         unicode_text_lines,
         unix_legacy_escape,
     ):
-        scenario(binary, directory / scenario.__name__)
-        print(f"PASS: pty_smoke::{scenario.__name__}", flush=True)
+        yield scenario, {}
 
     for scenario in (
         analyze_edit_save,
@@ -11405,7 +11559,13 @@ def requirement_replay(binary: Path, directory: Path) -> None:
         string_browser,
         structural_edit,
     ):
-        scenario(binary, directory / scenario.__name__, record=False)
+        yield scenario, {"record": False}
+
+
+def requirement_replay(binary: Path, directory: Path) -> None:
+    """Run the PTY probes cited by the per-requirement report without recording."""
+    for scenario, options in requirement_probes():
+        scenario(binary, directory / scenario.__name__, **options)
         print(f"PASS: pty_smoke::{scenario.__name__}", flush=True)
 
 

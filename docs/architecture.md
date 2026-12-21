@@ -1,10 +1,11 @@
 # Architecture and implementation plan
 
-Status: implementation contract with native editing and initial executable
-analysis. The core includes bounded format readers, instruction decoders and
-shared analysis commands. Full analysis, the browser adapter and releases remain
-incomplete. The
-[compatibility ledger](compatibility-status.md) separates evidence from scope.
+The portable core provides editing, bounded format readers, instruction
+decoders and shared analysis commands for the native editor, browser and
+headless commands. The [compatibility ledger](compatibility-status.md)
+records implementation limits. The [test report](evidence/requirement-replay.md)
+and [candidate results](build-and-release.md#release-candidates) identify
+the revisions and environments exercised.
 
 ## 1. Design objective
 
@@ -201,9 +202,11 @@ uses the recorded byte payload.
 - A large operation, such as the Ctrl+F3 run, can pass the 1 MiB bound of
   pending overwrites in memory through `Document::overwrite_bulk`. Past the
   bound the overwrites move to a private, integrity-checked store that the
-  platform adapter supplies; memory stays bounded, structural edits wait for
-  a save or discard, and the original file changes only through an explicit
-  save ([ADR 0017](adr/0017-pending-edit-spill.md)).
+  platform adapter supplies. Undo and Redo retain references to immutable
+  segments and check them before changing the transaction. A pending
+  Ctrl+F3 run remains one command. Structural edits wait for a save or
+  discard, and the original file changes only through an explicit save
+  ([ADR 0017](adr/0017-pending-edit-spill.md)).
 - Define snapshots and generation IDs so background results cannot overwrite
   newer edits. Invalidate relevant analysis when bytes or mappings change.
 - Long searches and analysis are cancellable, report progress, and have explicit
@@ -211,11 +214,16 @@ uses the recorded byte payload.
 - An editor block holds a file anchor and a tracked or fixed endpoint. Both
   marked bytes belong to the range. The selection needs constant storage and
   is independent of analysis profiles and document generations. Block search
-  captures the fixed range when the user confirms the query.
+  captures the fixed range when the user confirms the query. A replacement
+  takes effect when the editor fixes both endpoints of a different range.
+  It restarts the Block repeat from the corresponding directional boundary.
+  Clearing the selection or moving a tracking endpoint leaves repeat alone.
 - The editor owns the search request and resume point. A pending scan reads a
   single document generation in bounded steps. A completed scan updates the
-  resume point, and a canceled scan leaves the previous completed request
-  available. Frontends encode text entry and display progress. The core owns
+  resume point. On Esc, the core retains an interrupted byte or mask request
+  and its origin for repeat. Canceling a repeat keeps its prior resume point.
+  An internal discard or failed read keeps the earlier request.
+  Frontends encode text entry and display progress. The core owns
   any immutable byte case map alongside the encoded query. Applying a
   case map to the pattern and each read preserves raw match offsets.
   Instruction search caps logical reads and decoder work per step. It
@@ -949,9 +957,18 @@ table for presentation. UTF-8 decoding reads up to three context bytes on
 each side of the visible window within the existing maximum read. It keeps
 one cell and one paint state per physical byte. Unicode OEM displays
 little-endian words, with each pair's numeric spans mapped back to their own
-physical bytes. In edit mode, the table chooser lists only single-byte
-tables. A mapped character goes through the existing one-byte write command.
-Selecting a table changes presentation state without staging a document patch.
+physical bytes. The caret uses that same byte index and the current nibble
+phase. Completing a byte can therefore move the caret left on screen.
+For a final unpaired byte, only the numeric renderer supplies the two
+leading zero digits. They have no mouse target and add no byte to the
+document or to the character conversion. The EOF append position still
+requires explicit input.
+In edit mode, the table chooser lists only single-byte tables. Confirming
+an XLT switches the output map and the input map for subsequent characters
+together. A mapped character goes through the existing one-byte write
+command. The switch leaves the transaction, pending nibble and earlier
+patches intact. Canceling the chooser leaves both maps alone. See the
+[binary table decisions](ux-deviations.md#binary-display-tables).
 Generic UTF-16/32 negotiate a file BOM and otherwise use big endian; explicit
 profiles never switch byte order. Decoding and display selection do not mutate
 the document. UTF-8 export preserves a decoded BOM and rejects malformed or
@@ -1116,8 +1133,9 @@ Native byte search, reference search, and string collection read on scoped
 workers. The UI processes resize and acknowledges cancellation during pending
 file I/O. Short slices expose accumulated string results and let buffered
 commands run in order. A completed search stays provisional until those events
-are handled. Cancellation keeps the previous cursor, repeat point, and query
-history. Search adds a query to history when its match or miss is accepted.
+are handled. Cancellation preserves the cursor, last accepted hit and query
+history. The repeat request can change even when Esc discards a provisional
+match or miss. Search adds a query to history only after acceptance.
 Reference results also require the original interpretation. The cached viewport redraws
 scan progress without issuing more source reads.
 
@@ -1248,8 +1266,10 @@ Hex styles its first byte in the digits and character columns. Switching
 to Text can therefore show every matching glyph without another scan.
 
 The shared editor applies the direction and area of a dismissed Search
-prompt to the saved query. It reads a completed mark only when changing
-from File to Block. The browser worker sends those controls with each
+prompt to the saved query. Changing from File to Block reads the completed
+mark. Closing the prompt without switching areas preserves the current
+repeat bounds. Finishing a different mark updates them independently.
+The browser worker sends those controls with each
 frame. While F7 is open the page shows the current choices in the title,
 including during nested Help. Options awaiting a worker reply apply only
 to the originating file session.
@@ -1258,7 +1278,8 @@ Each page session keeps a pending pattern separate from the last completed
 one. A worker step that finds a match or exhausts the query sets a completion
 flag until the next frame, even when several steps run together. Only that
 frame commits the pending pattern for F7. Canceling a scan, invalid input,
-Other and reference scans cannot replace it.
+Other and reference scans cannot replace it. The worker's repeat command
+uses the core request independently of this form prefill.
 
 Interactive character input uses the resolved Text profile in Text
 and UTF-8 in Hex and Decode. The worker advertises the encoding,

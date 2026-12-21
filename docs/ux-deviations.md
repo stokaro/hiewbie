@@ -326,6 +326,67 @@ failed submission editable under
 dismissed the sampled missing-parent draft. The regression is
 [`strings_store_requires_plain_press_and_keeps_failed_write_editable`](../crates/hiewbie/src/terminal/strings_tests.rs).
 
+## Binary display tables
+
+The [December 21 comparison](evidence/binary-table-editing.md) extends the
+[original replay](evidence/hiew-8.63-windows-binary-tables.json). It separates
+display, input, and persistence. The [native tests](../crates/hiewbie/src/terminal/binary_table_tests.rs)
+check the caret, the visible cells, and the transaction. The
+[PTY test](../scripts/pty_smoke.py) `hex_translation_tables` also saves
+and reopens each edited file. These four decisions apply to native Hex.
+
+### H25-01
+
+**Approved by the owner on 2026-12-21.** In Unicode OEM/Even, select
+offset 00h in `41 00` and press F3. HIEW starts at column 13 of `0041`.
+Typing `5` then `2` shows `5041` then `5241`. F9 writes `41 52`.
+Hiewbie starts on the selected byte at column 15, shows `0051` at 16,
+then `0052` at 13 as the caret advances to byte one. F9 writes `52 00`.
+Esc restores `41 00` in both. The caret identifies the nibble that the
+next digit will change, even when physical order takes it left on screen.
+See `h25_first_edit_digit_points_to_the_low_byte_of_the_word` and
+`h25_high_byte_edit_advances_to_the_next_physical_byte_at_either_alignment`.
+
+### H25-02
+
+**Approved by the owner on 2026-12-21.** Choose Alt+F8, End, Enter on
+the [Utf-8 fixture](evidence/binary-table-editing.md#utf-8-byte-cells).
+HIEW showed `A?.Bé.C...D....é` in the first sixteen character cells.
+Keep `AЖ.Bé.C€..D?...é` in hiewbie. A valid scalar that fits one cell
+appears at its lead byte. Use `?` for a valid scalar that cannot stand
+alone in one cell. Dots preserve continuation and malformed byte positions.
+The final accent uses both rows. Its continuation occupies the first cell
+of row two in both editors. See
+`h25_utf8_glyphs_keep_a_cell_for_each_byte_of_the_paired_input` and
+`h25_utf8_cross_row_edit_updates_the_lead_cell_and_cancels_without_shifting_bytes`.
+
+### H25-03
+
+**Approved by the owner on 2026-12-21.** In Unicode OEM/Even the unpaired
+last byte `46` at 14h displays as `0046` in both editors. Press F3,
+`5`, `A`, F9. HIEW saves `46 5A` at the end and grows from 21 to 22 bytes.
+Hiewbie overwrites the existing byte with `5A` and stays at 21 bytes.
+Keep the two leading zeros for display only. They supply neither a
+selection target nor an implicit write. Explicit input at EOF keeps its
+ordinary append semantics. See `h25_partial_word_pads_only_the_missing_high_byte`
+and `h25_word_padding_follows_the_alignment_and_stops_at_eof`.
+
+### H03-01
+
+**Approved by the owner on 2026-12-21.** With `ABCD` open, use F3,
+Alt+F8, Down, Enter to select the generated XLT. The
+[controlled Windows comparison](evidence/binary-table-editing.md#xlt-selection-in-editmode)
+confirmed that the list stayed open in HIEW. The result also held with
+ConPTY input, HIEW's own macro playback, and a mouse double-click.
+Choosing the same table before F3 worked in both editors.
+
+In hiewbie, close the list and show `xyCD` immediately. Preserve the active
+edit. Tab and `q` stage `BBCD` and F9 writes those four bytes. HIEW kept
+`ABCD` on this path. Esc in hiewbie's chooser leaves the prior map active.
+Esc in the editor discards the byte change. See
+`h03_selecting_xlt_during_edit_returns_to_the_active_transaction` and
+`h03_edit_chooser_cancel_keeps_the_map_and_confirm_changes_only_future_input`.
+
 ## H07 Search continuation
 
 The [Windows x64 comparison](evidence/search-cross-mode.md) uses registered
@@ -333,7 +394,11 @@ The [Windows x64 comparison](evidence/search-cross-mode.md) uses registered
 [the editor](../crates/hiewbie-core/src/command.rs). The
 [native regressions](../crates/hiewbie/src/terminal/tests.rs) from
 [#812](https://github.com/stokaro/hiewbie/pull/812) cover repeat and cancel.
-These decisions apply only to canceling F7.
+H07-01 and H07-02 apply only to canceling the F7 prompt. H07-03 through
+H07-05 record separate, preexisting requirements of
+[SEARCH-002](compatibility.md#7-search-annotations-and-advanced-parity).
+Their [native regressions](../crates/hiewbie/src/terminal/search_scope_tests.rs)
+check the title offset, hit and unchanged document revision.
 
 ### H07-01
 
@@ -355,6 +420,65 @@ original and the selected hit at 1Ch in hiewbie. The first visible line and
 next hit at 2Ch agree. The [Unicode OEM case](evidence/search-cross-mode.md)
 also distinguishes the selected offset from the line origin. Keep the
 match address visible so the title identifies the byte used for repeat.
+
+### H07-03
+
+**Approved by the owner on 2026-12-21.** Keep the [#50](https://github.com/stokaro/hiewbie/issues/50)
+block bounds for forward repeat after Ctrl+Home or Ctrl+End.
+Mark 03h through 06h in
+`A--A--A--A---ABABA`, find `41` forward in Block and repeat to 06h.
+Press Ctrl+Home or Ctrl+End and Shift+F7. In the
+[registered replay](reference/hiew-8.63.md#registered-windows-search-replay)
+HIEW found 00h while still showing Block. Hiewbie finds 03h, the first
+match inside the captured bounds. Backward repeat finds 06h in both.
+The regression is `forward_repeat_after_either_file_edge_keeps_the_block`.
+
+### H07-04
+
+**Declined by the owner on 2026-12-21.** Follow HIEW when replacing a
+mark. Find `41 ?? 41` in FFFEh through 10022h. After the hit at FFFEh,
+mark 1FFFFh through 20002h and press Shift+F7. The
+[registered replay](evidence/hiew-8.63-windows-search-spans.json)
+found 1FFFFh. Hiewbie previously found 10020h in the old range.
+The [new regression](../crates/hiewbie/src/terminal/search_scope_tests.rs)
+`replacing_the_mark_restarts_the_masked_search_inside_the_new_block`
+requires 1FFFFh, then a miss at 20002h. Clearing a mark without finishing a
+replacement still preserves the captured bounds.
+
+### H07-05
+
+**Declined by the owner on 2026-12-21.** Follow HIEW when Esc interrupts
+a running byte search. Accept a forward `41` hit at 00h, go to the
+last byte of the [256 MiB input](evidence/hiew-8.63-windows-search-spans.json)
+and start `5A ?? 5A` backward. Stop it with Esc, dismiss the notice and
+press Shift+F7. Hiewbie used to find 03h by repeating the previous
+forward search. Both now retry the interrupted request backward and miss
+at 00h. See `cancel_during_backward_scan_repeats_the_interrupted_mask_from_its_origin`.
+Esc in the prompt still follows [FK-42](#fk-42) and [FK-54](#fk-54).
+The decision leaves instruction and Other searches unchanged.
+
+### H07-06
+
+**Approved by the owner on 2026-12-21.** In Text, find `Q` in the
+[generated input](evidence/binary-table-editing.md#text-search-across-a-table-change)
+`21 80 2D 81`, then use F8 to change Map Q to Map Z. Both editors
+show `!Z-z`. HIEW shows 00h at the start of the displayed data. Keep
+the selected hit at 01h in hiewbie so that the title still identifies
+the byte that matched. The [native regression](../crates/hiewbie/src/terminal/binary_table_tests.rs)
+`h07_switching_xlt_preserves_the_hit_and_original_case_map_until_a_new_search`
+checks both the title and the physical hit.
+
+### H07-07
+
+**Approved by the owner on 2026-12-21.** After [H07-06](#h07-06), press
+Shift+F7. If both maps fold `80` and `81` to the same value, both editors
+find 03h. If only Map Q folds them, HIEW reports a miss at 03h.
+Keep the [#50](https://github.com/stokaro/hiewbie/issues/50) rule in
+hiewbie. Repeat uses the original bytes and case map and finds 03h.
+A fresh query uses the new map. The
+[controlled replay](evidence/binary-table-editing.md#text-search-across-a-table-change)
+and `h07_switching_xlt_preserves_the_hit_and_original_case_map_until_a_new_search`
+distinguish a hit from a miss with the same title offset.
 
 ## H01 Search and Goto keys
 
@@ -967,11 +1091,13 @@ field it was typed in, as in HIEW
 ([#1010](https://github.com/stokaro/hiewbie/issues/1010)). A run that
 replaces more than 1 MiB of bytes, hiewbie's limit for pending edits in
 memory, keeps the rest in a private file until the write
-([ADR 0017](adr/0017-pending-edit-spill.md)); until its
-[current limitations](adr/0017-pending-edit-spill.md#current-limitations) are
-lifted, such a run has no undo entry, refuses structural edits before the
-write, keeps at most 1 GiB in that file, leaves only Esc when both copies of a
-part of it are damaged, and is lost if hiewbie stops before the write.
+([ADR 0017](adr/0017-pending-edit-spill.md)). If the write fails, hiewbie
+keeps the run as one Undo step in edit mode, including the bytes on disk.
+The [per-document limits](settings.md#pending-edits-on-disk) default to
+1 GiB and 65,536 segments. The
+[current limitations](adr/0017-pending-edit-spill.md#current-limitations)
+still include structural edits before the write, loss on a crash before
+save and the lack of partial recovery if both segment copies are damaged.
 On the [paired Windows runs](reference/hiew-8.63.md#replacement-write-times),
 both editors showed the new file time at the total. Esc from the main view
 restored the opening time and F10 kept the write time. The regressions are in
