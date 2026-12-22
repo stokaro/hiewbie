@@ -676,6 +676,9 @@ the setting during a Hex edit and verifies the caret and every saved byte.
 Each console also compares End before and after F3 on a 16-byte file,
 enters two Unicode OEM characters, and removes an explicit append after
 overwriting an unpaired byte.
+A `Caret=<column>:<row>` step waits until the caret is visible at that cell,
+because a key that only moves the caret leaves the text unchanged. The error
+names the expected and the found position.
 The Unix PTY suite repeats the layout check with a live resize, stored
 preferences and command-line overrides.
 
