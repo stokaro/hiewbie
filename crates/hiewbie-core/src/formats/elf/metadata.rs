@@ -53,6 +53,14 @@ impl Contents {
     }
 
     pub(crate) fn string(&self, at: u32, max: usize) -> Result<&[u8], FormatError> {
+        match self.string_prefix(at, max)? {
+            (name, false) => Ok(name),
+            (_, true) => Err(FormatError::Unsupported("decoded ELF name is too long")),
+        }
+    }
+
+    /// Up to `max` bytes of a string, and whether the string is longer.
+    pub(crate) fn string_prefix(&self, at: u32, max: usize) -> Result<(&[u8], bool), FormatError> {
         let Self::Logical(decoded) = self else {
             return Err(FormatError::Unsupported(
                 "string requires a decoded ELF view",
@@ -60,7 +68,7 @@ impl Contents {
         };
         let bytes = decoded.bytes();
         if bytes.is_empty() && at == 0 {
-            return Ok(bytes);
+            return Ok((bytes, false));
         }
         if bytes.first() != Some(&0) || bytes.last() != Some(&0) {
             return Err(FormatError::Unsupported(
@@ -73,13 +81,11 @@ impl Contents {
             .ok_or(FormatError::Unsupported(
                 "decoded ELF string index is out of range",
             ))?;
-        let end = tail
-            .iter()
-            .position(|&byte| byte == 0)
-            .ok_or(FormatError::Unsupported(
-                "decoded ELF name is too long or unterminated",
-            ))?;
-        Ok(&tail[..end])
+        // The table ends with NUL, so a string without one here goes on.
+        Ok(match tail.iter().position(|&byte| byte == 0) {
+            Some(end) => (&tail[..end], false),
+            None => (&tail[..max.min(tail.len())], true),
+        })
     }
 
     pub(crate) fn record(

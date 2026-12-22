@@ -16,6 +16,7 @@ fn reader(document: &mut Document<MemorySource>, slice: FileRange) -> Reader<'_,
         slice,
         read_bytes: 0,
         text_bytes: 0,
+        windows: None,
         canceled: None,
     }
 }
@@ -62,13 +63,9 @@ fn symbol_names_require_bounded_termination_and_limit_decoded_retained_text() {
         len: document.len(),
     };
     let mut reader = reader(&mut document, slice);
-    assert!(matches!(
-        reader.c_string(0, slice.len),
-        Err(FormatError::Limit {
-            resource: "symbol name bytes",
-            ..
-        })
-    ));
+    let cut = reader.c_string(0, slice.len).unwrap();
+    assert_eq!(cut.len(), MAX_SYMBOL_NAME_BYTES);
+    assert!(cut.ends_with("xx..."));
     assert!(matches!(
         reader.c_string(0, 8),
         Err(FormatError::Invalid { .. })

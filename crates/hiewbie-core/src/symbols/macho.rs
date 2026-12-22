@@ -2,8 +2,8 @@
 //! Nlist definitions are not a substitute for dyld's export and binding metadata.
 
 use super::{
-    MAX_SYMBOLS, MachOSymbolRow, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at,
-    u32_at, u64_at,
+    MAX_SYMBOLS, MachOSymbolRow, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, row,
+    u16_at, u32_at, u64_at,
 };
 use crate::formats::{
     Executable, FormatError, Machine, PointerRelocation, RelocatedValue, VirtualAddress,
@@ -180,24 +180,29 @@ fn nlist<S: ByteSource>(
             u64::from(u32_at(&bytes, 8, image.endian))
         };
         // Every stored entry keeps a SymTbl row, STABS and unnamed entries included.
-        let row = result.macho_rows.len();
-        if row >= MAX_SYMBOLS {
+        let stored_row = result.macho_rows.len();
+        if stored_row >= MAX_SYMBOLS {
             return Err(FormatError::Limit {
                 resource: "Mach-O nlist rows",
                 limit: MAX_SYMBOLS,
             });
         }
+        let (name, name_problem) = if name_index == 0 {
+            (String::new(), None)
+        } else {
+            match row(string(reader, symtab, name_index, strings_end, at))? {
+                Ok(name) => (name, None),
+                // HIEW 8.63 writes the string index in place of the name.
+                Err(error) => (format!("nstrx_{name_index:07X}"), Some(error)),
+            }
+        };
         result.macho_rows.push(MachOSymbolRow {
             index,
             kind: flags,
             section,
             description,
             value,
-            name: if name_index != 0 && name_index < symtab.strings_size {
-                string(reader, symtab, name_index, strings_end, at)?
-            } else {
-                String::new()
-            },
+            name: name.clone(),
             record: reader.range(at, width)?,
             symbol: None,
         });
@@ -208,14 +213,6 @@ fn nlist<S: ByteSource>(
             )?;
             continue;
         }
-        if name_index == 0 {
-            reader.note(
-                result,
-                "Unnamed Mach-O nlist entries are omitted from the symbol view.",
-            )?;
-            continue;
-        }
-        let name = string(reader, symtab, name_index, strings_end, at)?;
         if name.is_empty() {
             reader.note(
                 result,
@@ -225,7 +222,10 @@ fn nlist<S: ByteSource>(
         }
         let symbol_type = flags & N_TYPE;
         if matches!(symbol_type, N_UNDF | N_ABS | N_INDR | N_PBUD) && section != 0 {
-            return Err(reader.invalid("Mach-O non-section symbol has a section ordinal", at + 5));
+            reader.note(
+                result,
+                "Some Mach-O symbols without a section have a section ordinal.",
+            )?;
         }
         let external = flags & N_EXT != 0;
         let private = flags & N_PEXT != 0;
@@ -266,28 +266,32 @@ fn nlist<S: ByteSource>(
                 };
                 if external {
                     symbol.kind = SymbolKind::Import;
-                    import_library(reader, metadata, description, at, &mut symbol)?;
+                    let library = import_library(reader, metadata, description, at, &mut symbol);
+                    note_problem(&mut symbol, row(library)?);
                 }
             }
             N_SECT => {
                 symbol.kind = definition;
-                let section_info = section
+                let target = section
                     .checked_sub(1)
                     .and_then(|ordinal| metadata.sections.get(usize::from(ordinal)))
                     .ok_or_else(|| {
                         reader.invalid("Mach-O symbol section ordinal is invalid", at + 5)
-                    })?;
-                section_target(
-                    reader,
-                    image,
-                    metadata,
-                    section_info,
-                    section,
-                    value,
-                    description,
-                    at,
-                    &mut symbol,
-                )?;
+                    })
+                    .and_then(|info| {
+                        section_target(
+                            reader,
+                            image,
+                            metadata,
+                            info,
+                            section,
+                            value,
+                            description,
+                            at,
+                            &mut symbol,
+                        )
+                    });
+                note_problem(&mut symbol, row(target)?);
             }
             N_ABS => {
                 symbol.kind = definition;
@@ -295,8 +299,12 @@ fn nlist<S: ByteSource>(
             }
             N_INDR => {
                 symbol.kind = definition;
-                let alias = string(reader, symtab, value, strings_end, at + 8)?;
-                symbol.detail = format!("indirect alias to {alias}; target resolution unavailable");
+                symbol.detail = match row(string(reader, symtab, value, strings_end, at + 8))? {
+                    Ok(alias) => {
+                        format!("indirect alias to {alias}; target resolution unavailable")
+                    }
+                    Err(error) => format!("indirect alias; its name is unavailable: {error}"),
+                };
             }
             _ => {
                 symbol.detail =
@@ -320,10 +328,30 @@ fn nlist<S: ByteSource>(
         } else if matches!(symbol_type, N_SECT | N_ABS | N_INDR) && description & 0x80 != 0 {
             symbol.detail.push_str("; weak definition");
         }
-        result.macho_rows[row].symbol = Some(result.entries.len());
+        if let Some(error) = name_problem {
+            symbol
+                .detail
+                .push_str(&format!("; name unavailable: {error}"));
+            reader.note(
+                result,
+                "Mach-O symbols whose name cannot be read are shown by their string index.",
+            )?;
+        }
+        result.macho_rows[stored_row].symbol = Some(result.entries.len());
         reader.push(result, symbol)?;
     }
     Ok(())
+}
+
+/// Keep a symbol whose place cannot be read, without a target.
+fn note_problem(symbol: &mut Symbol, outcome: Result<(), FormatError>) {
+    if let Err(error) = outcome {
+        symbol.target = SymbolTarget::Unavailable;
+        if !symbol.detail.is_empty() {
+            symbol.detail.push_str("; ");
+        }
+        symbol.detail.push_str(&format!("no target: {error}"));
+    }
 }
 
 fn string<S: ByteSource>(

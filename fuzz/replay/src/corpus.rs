@@ -661,9 +661,11 @@ pub fn seeds() -> Vec<Seed> {
     huge[0x3c..0x40].fill(0xff);
     add(Target::FormatsSymbols, "huge-pe-count-and-offset", huge);
     let mut lossy = symbol_fixture::pe64();
+    lossy.resize(0xc00, 0);
+    put32(&mut lossy, 0x190, 0xa00);
+    put32(&mut lossy, 0x198, 0xa00);
     put32(&mut lossy, 0x450, 0x1400);
-    lossy[0x600..0x790].fill(0xff);
-    lossy[0x790] = 0;
+    lossy[0x600..0xb78].fill(0xff);
     add(Target::FormatsSymbols, "lossy-export-name", lossy);
     let instructions = [
         0x90, 0xeb, 0xfe, 0x66, 0x0f, 0x0b, 0xff, 0xc3, 0x00, 0x00, 0xa0, 0xe1, 0x00, 0xbf, 0x1f,
@@ -1070,7 +1072,7 @@ mod tests {
         let mut document = Document::new(MemorySource::new(seed.bytes));
         let image = formats::inspect(&mut document, None).unwrap().unwrap();
         let symbols = symbols::inspect(&mut document, &image).unwrap();
-        let expected = "\u{fffd}".repeat(400);
+        let expected = "\u{fffd}".repeat(1400);
         assert!(expected.len() > symbols::MAX_SYMBOL_NAME_BYTES);
         assert!(symbols.entries.iter().any(|symbol| symbol.name == expected));
     }

@@ -243,6 +243,41 @@ fn pe_dll_windows_fit_their_longest_name_and_a_choice_clears_the_masks() {
     assert_unchanged(&mut ui, &image);
 }
 
+/// HIEW 8.69 fixes a crash in the DLL list with long names (#195).
+#[test]
+fn a_dll_name_longer_than_the_screen_is_cut_in_both_windows() {
+    let mut image = fixture::with_three_ordinary_imports(32);
+    let section = image.len();
+    image.resize(section + 0x2000, 0);
+    let size = (image.len() - 0x200) as u32;
+    let header = 0x98 + 224;
+    fixture::dword(&mut image, header + 8, size);
+    fixture::dword(&mut image, header + 16, size);
+    fixture::dword(&mut image, 0x98 + 56, 0x1_0000);
+    image[section..section + 6000].fill(b'L');
+    let descriptor = fixture::ORDINARY + 40;
+    fixture::dword(&mut image, descriptor + 12, fixture::rva(section));
+    let mut ui = ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(7)]);
+    for (width, height) in [(80, 25), (60, 20), (335, 55)] {
+        let view = screen(&mut ui, width, height);
+        assert!(view.contains(&"L".repeat(10)), "{view}");
+    }
+    key(&mut ui, KeyCode::F(7));
+    for (width, height) in [(80, 25), (60, 20), (335, 55)] {
+        let view = screen(&mut ui, width, height);
+        assert!(view.contains("═ Import DLLs ═"), "{view}");
+        assert!(view.contains(&"L".repeat(10)), "{view}");
+    }
+    press(&mut ui, &[KeyCode::Down, KeyCode::Enter]);
+    let view = screen(&mut ui, 80, 25);
+    assert!(
+        view.contains(&"L".repeat(10)) && !view.contains("alpha.dll"),
+        "{view}"
+    );
+    assert_unchanged(&mut ui, &image);
+}
+
 #[test]
 fn pe_export_list_matches_the_hiew_columns() {
     for (bits, zulu, route) in [
@@ -265,6 +300,43 @@ fn pe_export_list_matches_the_hiew_columns() {
         assert_eq!(rows[1], format!("{zulu:<67}║"));
         assert_eq!(rows[2], format!("{route:<67}║"));
         assert_eq!(rows[18], format!("╚{}*{}╝", "═".repeat(32), "═".repeat(33)));
+        assert_unchanged(&mut ui, &image);
+    }
+}
+
+/// HIEW 8.63 fills the address of an export that has no byte in the file with F.
+/// Info shows where it is.
+#[test]
+fn an_export_without_file_bytes_has_the_address_of_hiew() {
+    for (bits, none, header) in [
+        (32, ".FFFFFFFF", ".00400100"),
+        (64, ".FFFFFFFF`FFFFFFFF", ".00000000`00400100"),
+    ] {
+        let mut image = fixture::with_sorted_exports(bits, true);
+        let optional = 0x98;
+        let section = optional + if bits == 64 { 240 } else { 224 };
+        fixture::dword(&mut image, optional + 56, 0x9000);
+        fixture::dword(&mut image, section + 8, 0x8000);
+        for (index, rva) in [(0, 0x5000), (2, 0x100), (3, 0x00f0_0000)] {
+            fixture::dword(&mut image, 0x740 + index * 4, rva);
+        }
+        let mut ui = ui(&image);
+        press(&mut ui, &[KeyCode::F(8), KeyCode::F(9)]);
+        let rows = frame_rows(&mut ui, (80, 25), (6, 3, 68, 19));
+        for (row, text) in [
+            (1, format!("║     1  {none} zulu")),
+            (3, format!("║     3  {header} alpha")),
+            (4, format!("║     4  {none} delta")),
+        ] {
+            assert_eq!(rows[row], format!("{text:<67}║"));
+        }
+        key(&mut ui, KeyCode::F(6));
+        assert!(screen(&mut ui, 80, 25).contains("VA 405000"));
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(dialog(&ui).selected, 0);
+        assert_eq!(ui.editor.cursor().get(), 0);
+        assert!(!ui.message.is_empty());
         assert_unchanged(&mut ui, &image);
     }
 }

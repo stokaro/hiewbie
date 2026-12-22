@@ -494,6 +494,106 @@ fn symbol_tables_use_the_hiew_layout() {
     );
 }
 
+/// A Mach-O image with one section and the given symbol names. `None` stores
+/// a string index outside the string table.
+fn macho_with_symbols(wide: bool, names: &[Option<&[u8]>]) -> Vec<u8> {
+    let mut strings = vec![0];
+    let mut symbols = Vec::new();
+    let mut image = Vec::new();
+    let word = |out: &mut Vec<u8>, value: u32| {
+        out.extend_from_slice(&value.to_le_bytes());
+    };
+    let pointer = |out: &mut Vec<u8>, value: u32| {
+        out.extend_from_slice(&value.to_le_bytes());
+        if wide {
+            out.extend_from_slice(&[0; 4]);
+        }
+    };
+    for (index, name) in names.iter().enumerate() {
+        let at = name.map_or(0xf0_0000, |_| strings.len() as u32);
+        if let Some(name) = name {
+            strings.extend_from_slice(name);
+            strings.push(0);
+        }
+        word(&mut symbols, at);
+        symbols.extend_from_slice(&[0x0f, 1, 0, 0]);
+        pointer(&mut symbols, 0x1800 + index as u32);
+    }
+    let segment = if wide { 152 } else { 124 };
+    let (magic, machine) = if wide {
+        (0xfeed_facf, 0x100_0007)
+    } else {
+        (0xfeed_face, 7)
+    };
+    for value in [magic, machine, 3, 2, 2, segment + 24, 1] {
+        word(&mut image, value);
+    }
+    if wide {
+        word(&mut image, 0);
+    }
+    word(&mut image, if wide { 0x19 } else { 1 });
+    word(&mut image, segment);
+    image.extend_from_slice(b"__TEXT\0\0\0\0\0\0\0\0\0\0");
+    for value in [0x1000, 0x1000, 0, 0x1000] {
+        pointer(&mut image, value);
+    }
+    for value in [7, 5, 1, 0] {
+        word(&mut image, value);
+    }
+    image.extend_from_slice(b"__text\0\0\0\0\0\0\0\0\0\0__TEXT\0\0\0\0\0\0\0\0\0\0");
+    pointer(&mut image, 0x1800);
+    pointer(&mut image, 0x100);
+    for value in [0x800, 0, 0, 0, 0x8000_0400, 0, 0] {
+        word(&mut image, value);
+    }
+    if wide {
+        word(&mut image, 0);
+    }
+    let count = names.len() as u32;
+    let table = 0x1000 + symbols.len() as u32;
+    for value in [2, 24, 0x1000, count, table, strings.len() as u32] {
+        word(&mut image, value);
+    }
+    image.resize(0x1000, 0);
+    image.extend(symbols);
+    image.extend(strings);
+    image
+}
+
+/// #195: HIEW 8.63 ends a long Mach-O name with `>` one column before the
+/// border, names a bad string index `nstrx_` and keeps the other rows.
+#[test]
+fn macho_symbol_rows_keep_long_and_unreadable_names_like_hiew() {
+    let long = [&b"__ZN"[..], &[b'L'; 1500]].concat();
+    for (wide, name) in [
+        (false, "00001801 __ZNLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL> "),
+        (true, "00000000`00001801 __ZNLLLLLLLLLLLLLLLLLLLLLLL> "),
+    ] {
+        let zeros = if wide { "00000000`" } else { "" };
+        for (second, row) in [
+            (Some(long.as_slice()), name.to_owned()),
+            (None, format!("{zeros}00001801 nstrx_0F00000")),
+        ] {
+            let image = macho_with_symbols(wide, &[Some(b"_alpha"), second, Some(b"_gamma")]);
+            let mut app = ui(&image);
+            app.dispatch(Command::SetMode(ViewMode::Hex));
+            key(&mut app, KeyCode::F(8));
+            key(&mut app, KeyCode::F(7));
+            let line = |text: &str| format!("║{text:<66}║");
+            assert_eq!(
+                table_frame(&mut app, 6, 10, 68),
+                [
+                    format!("╔═ #### Tp Sec Desc    Value {}╗", "═".repeat(38)),
+                    line(&format!("     0 0F   1 0000 {zeros}00001800 _alpha")),
+                    line(&format!("     1 0F   1 0000 {row}")),
+                    line(&format!("     2 0F   1 0000 {zeros}00001802 _gamma")),
+                    format!("╚{}╝", "═".repeat(66)),
+                ]
+            );
+        }
+    }
+}
+
 #[test]
 fn symbol_table_enter_follows_symbols_and_skips_other_entries() {
     let mut app = ui(&fixture("elf32-linked"));
@@ -580,11 +680,16 @@ fn hdr_27_symbol_table_mask_keeps_the_selected_entry_and_follows_it() {
 
 #[test]
 fn symbol_table_and_library_windows_say_why_the_symbols_cannot_be_read() {
-    // The second entry becomes local after `sh_info` counted one local entry.
+    // The section header gives the symbol table a wrong entry size.
     let mut image = fixture("elf32-linked");
-    assert_eq!(image[0x380 + 0x10 + 12] >> 4, 1);
-    image[0x380 + 0x20 + 12] &= 0x0f;
-    let problem = "ELF local symbols disagree with sh_info at file offset 0x3A0";
+    let sections = u32::from_le_bytes(image[0x20..0x24].try_into().unwrap()) as usize;
+    let header = (sections..image.len())
+        .step_by(40)
+        .find(|&at| image[at + 4..at + 8] == [2, 0, 0, 0])
+        .unwrap();
+    assert_eq!(image[header + 36], 16);
+    image[header + 36] = 15;
+    let problem = &format!("invalid ELF symbol table entry size at file offset 0x{header:X}");
     let mut app = ui(&image);
     app.dispatch(Command::SetMode(ViewMode::Hex));
     key(&mut app, KeyCode::F(8));
@@ -592,7 +697,7 @@ fn symbol_table_and_library_windows_say_why_the_symbols_cannot_be_read() {
     for slot in [8, 7] {
         key(&mut app, KeyCode::F(slot));
         let shown = screen(&mut app, 80, 25);
-        assert!(shown.contains(problem), "{shown}");
+        assert!(shown.contains(problem.as_str()), "{shown}");
         assert!(!shown.contains("[No interpreter]"), "{shown}");
         if slot == 8 {
             // The mask has nothing to filter.

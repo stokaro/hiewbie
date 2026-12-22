@@ -826,3 +826,38 @@ fn malformed_and_unsupported_sources_return_specific_errors() {
         Err(AssemblyError::UnsupportedProfile)
     );
 }
+
+/// The assembler fixes that HIEW 8.70 and 8.75 announce (#195).
+#[test]
+fn default_encodings_have_no_spare_prefix_or_base_register() {
+    for (mode, source, expected) in [
+        // 8.75: the default form of PUSH and POP with FS and GS.
+        (X86_16, "push fs", "0F A0"),
+        (X86_16, "pop gs", "0F A9"),
+        (X86_32, "push fs", "0F A0"),
+        (X86_32, "pop fs", "0F A1"),
+        (X86_32, "push gs", "0F A8"),
+        (X86_32, "pop gs", "0F A9"),
+        (X86_64, "push fs", "0F A0"),
+        (X86_64, "pop gs", "0F A9"),
+        // 8.70: opcode group 83 without an added [ebp].
+        (X86_32, "add esp,8", "83 C4 08"),
+        (X86_32, "sub d,[ecx],1", "83 29 01"),
+        (X86_32, "cmp d,[ecx][edx],1", "83 3C 11 01"),
+        (X86_32, "and d,[ecx*4][01234],7", "83 24 8D 34 12 00 00 07"),
+        (X86_32, "or d,[01234],1", "83 0D 34 12 00 00 01"),
+        // 8.70: FPU opcodes without a 66 prefix.
+        (X86_16, "fld d,[bx]", "D9 07"),
+        (X86_16, "fnstcw w,[bx]", "D9 3F"),
+        (X86_32, "fld d,[ecx]", "D9 01"),
+        (X86_32, "fld t,[ecx]", "DB 29"),
+        (X86_32, "fstp q,[ecx]", "DD 19"),
+        (X86_32, "fiadd w,[ecx]", "DE 01"),
+        (X86_32, "fild w,[ecx]", "DF 01"),
+        (X86_32, "fldcw w,[ecx]", "D9 29"),
+        (X86_32, "fnstsw w,[ecx]", "DD 39"),
+    ] {
+        let forms = at(source, mode, 0x1000).unwrap_or_else(|e| panic!("{source} {mode}: {e}"));
+        assert_eq!(forms[0], bytes(expected), "{source} {mode}: {forms:?}");
+    }
+}

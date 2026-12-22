@@ -1,5 +1,5 @@
 use super::{
-    Checkpoint, Data, MAX_PAYLOAD_BYTES, Segment, library, preferred_base, read_part, row,
+    Checkpoint, Data, MAX_IMPORT_TEXT_BYTES, Segment, library, preferred_base, read_part, row,
     signed_bits,
 };
 use crate::formats::{
@@ -413,11 +413,11 @@ impl ChainLoad {
                     self.reported_record_problem = true;
                 }
                 if plan.imports.symbols_format == ZLIB_SYMBOLS_FORMAT {
-                    if self.expanded_name_text + name_len > MAX_PAYLOAD_BYTES {
+                    if self.expanded_name_text + name_len > MAX_IMPORT_TEXT_BYTES {
                         import.name = None;
                         name_problem = Some(FormatError::Limit {
                             resource: "Mach-O expanded import name text",
-                            limit: MAX_PAYLOAD_BYTES,
+                            limit: MAX_IMPORT_TEXT_BYTES,
                         });
                         // Keep subsequent encoded name offsets and raw slots.
                         self.expanded_names = None;
@@ -433,10 +433,10 @@ impl ChainLoad {
                     reader.note(output, &format!("{}: {problem}", data.label))?;
                     self.reported_name_problem = true;
                 }
-                if self.import_text > MAX_PAYLOAD_BYTES {
+                if self.import_text > MAX_IMPORT_TEXT_BYTES {
                     return Err(FormatError::Limit {
                         resource: "Mach-O chained import name text",
-                        limit: MAX_PAYLOAD_BYTES,
+                        limit: MAX_IMPORT_TEXT_BYTES,
                     });
                 }
                 self.imports.push(import);
@@ -619,7 +619,7 @@ fn inflate_names(
     loop {
         let start = codec.total_in() as usize;
         let end = (start + MAX_READ_BYTES).min(source.len());
-        let bound = (MAX_PAYLOAD_BYTES - expanded.len() + 1).min(buffer.len());
+        let bound = (MAX_IMPORT_TEXT_BYTES - expanded.len() + 1).min(buffer.len());
         let status = codec
             .decompress(
                 &source[start..end],
@@ -628,10 +628,10 @@ fn inflate_names(
             )
             .map_err(|_| reader.invalid("corrupt Mach-O zlib symbol pool or checksum", at))?;
         let written = codec.total_out() as usize - expanded.len();
-        if written > MAX_PAYLOAD_BYTES - expanded.len() {
+        if written > MAX_IMPORT_TEXT_BYTES - expanded.len() {
             return Err(FormatError::Limit {
                 resource: "Mach-O expanded symbol pool bytes",
-                limit: MAX_PAYLOAD_BYTES,
+                limit: MAX_IMPORT_TEXT_BYTES,
             });
         }
         expanded.extend_from_slice(&buffer[..written]);

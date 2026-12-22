@@ -3742,6 +3742,40 @@ forwarder. F7 and F9 on the summary open the lists
 - Both lists scroll only when the selection leaves the frame. PgDn turns a page
   and selects its last row, PgUp its first.
 
+**Damaged and long rows.** On 2026-12-22 the same setup opened generated files
+with one damaged row, long names and 20,000 rows
+([#1188](https://github.com/stokaro/hiewbie/issues/1188),
+[#1189](https://github.com/stokaro/hiewbie/issues/1189)).
+
+- An export whose name pointer does not map, points to an empty string or to one
+  without an end has a blank name. The other rows stay.
+- An export without bytes in the file, after the image or in the zero-filled tail
+  of a section, has the address `.FFFFFFFF`, or `.FFFFFFFF`FFFFFFFF` in a PE32+
+  file. An address in the headers is shown as it is. Hiewbie keeps the stored
+  address in `Info`.
+- An import whose name does not map gives the alert `Import: Invalid data` when
+  the file opens. The list shows it as `0 <n/a>│a.dll` with the other rows, and
+  Enter goes to its slot.
+- When the lookup table does not map, HIEW takes the names from the import
+  address table. A descriptor whose DLL name does not map ends the list.
+  Hiewbie keeps the DLLs after it and marks the damaged one with
+  `<names unavailable>`.
+- SymTbl of an ELF file shows `*BADPTR*` for an entry whose name index is out of
+  range, and cuts a long name at 24 columns without a mark. SymTbl of a Mach-O
+  file shows `nstrx_0F00000` for string index 0F00000h and a section ordinal of
+  9 as stored, and a name that does not fit ends in `>` one column before the
+  border. Enter does nothing in it. The 32-bit table has the title and columns
+  of the 64-bit one.
+- All these lists show 20,000 rows. Hiewbie cuts one stored name at 4,096 bytes
+  and lists up to 524,288 rows.
+
+Hiewbie shows the same rows. The
+[export and import tests](../../crates/hiewbie-core/src/symbols/pe_tests.rs), the
+[ELF tests](../../crates/hiewbie-core/src/symbols/elf_tests.rs), the
+[Mach-O tests](../../crates/hiewbie-core/src/symbols/macho_tests.rs) and the
+[symbol table screens](../../crates/hiewbie/src/terminal/header_reference_tests.rs)
+keep them.
+
 A cell comparison of 15 replays of these keys, on files without MSVC names and
 aliases, found the same lists and DLL windows in hiewbie. Only two rows with
 equal numbers changed places after F3. The status row keeps the bytes of the

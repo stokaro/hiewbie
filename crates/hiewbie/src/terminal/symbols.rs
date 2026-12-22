@@ -1,7 +1,7 @@
 //! The symbol lists: the PE import and export lists of HIEW 8.63, and
 //! hiewbie's list of every parsed symbol in the same frame.
 
-use hiewbie_core::formats::{BinaryFormat, Executable};
+use hiewbie_core::formats::{AddressError, BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::symbols::{
     PeExportEntry, PeImportDescriptor, PeImportKind, Symbol, SymbolTable, SymbolTarget,
 };
@@ -145,10 +145,12 @@ impl<S: ByteSource> Ui<S> {
         }
         // A mask that matches nothing needs no reason.
         (rows == 0 && !masked).then(|| {
-            table.coverage_note().map_or_else(
-                || "The parsed tables have no entries".to_owned(),
-                |note| format!("No entries. {note}"),
-            )
+            table
+                .empty_list_note(dialog.page.symbol_kind())
+                .map_or_else(
+                    || "The parsed tables have no entries".to_owned(),
+                    |note| format!("No entries. {note}"),
+                )
         })
     }
 
@@ -277,7 +279,13 @@ fn render_exports(
     let rows: Vec<(&PeExportEntry, &Symbol)> = list.entries(table).collect();
     let text = |row: usize| {
         let (entry, symbol) = rows[row];
-        let address = base.wrapping_add(entry.rva.get());
+        // HIEW 8.63 fills the address of an export without file bytes with F.
+        // Info keeps the stored address.
+        let address = VirtualAddress::new(base.wrapping_add(entry.rva.get()));
+        let address = match image.va_to_file(address) {
+            Ok(_) | Err(AddressError::Ambiguous) => address.get(),
+            Err(_) => u64::MAX,
+        };
         let address = if wide {
             wide_hex(address)
         } else {

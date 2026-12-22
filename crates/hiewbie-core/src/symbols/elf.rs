@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     ArmMapping, ArmMappingKind, BinaryFormat, ElfSymbolRow, Endian, Executable, FormatError,
-    MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
-    VirtualAddress, merged_spans, u16_at, u32_at, u64_at,
+    MAX_SYMBOL_NAME_BYTES, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind,
+    SymbolTable, SymbolTarget, VirtualAddress, cut_name, merged_spans, row, u16_at, u32_at, u64_at,
 };
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::elf::metadata::{Contents, Metadata};
@@ -20,6 +20,9 @@ mod dynamic;
 pub(crate) use dynamic::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
 
 use arm_mapping::Marker;
+
+/// HIEW 8.63 shows an entry whose name cannot be read this way.
+const UNREADABLE_NAME: &str = "*BADPTR*";
 
 const SHT_SYMTAB: u32 = 2;
 const SHT_STRTAB: u32 = 3;
@@ -98,7 +101,7 @@ impl TargetSections<'_> {
             return Ok(SectionEncoding::Plain);
         }
         if let Some(contents) = &self.decoded_names {
-            let bytes = contents.string(name as u32, super::MAX_SYMBOL_NAME_BYTES)?;
+            let (bytes, _) = contents.string_prefix(name as u32, MAX_SYMBOL_NAME_BYTES)?;
             return Ok(if bytes.starts_with(b".zdebug") {
                 SectionEncoding::LegacyCompressed
             } else {
@@ -531,10 +534,10 @@ fn parse_table<S: ByteSource>(
         None => targets.contents(reader, section)?,
     };
     if u64::from(section.info) > count || (count != 0 && section.info == 0) {
-        return Err(reader.invalid(
-            "ELF first non-local symbol index is out of range",
-            section.header,
-        ));
+        reader.note(
+            result,
+            "The ELF index of the first non-local symbol is out of range.",
+        )?;
     }
     let indices = if let Some(indices) = indices {
         let store = targets.contents(reader, indices)?;
@@ -561,12 +564,6 @@ fn parse_table<S: ByteSource>(
             reader.invalid("ELF symbols require a linked string table", section.header)
         })?;
     let strings = targets.contents(reader, strings)?;
-    if let Contents::Stored { offset, len } = strings
-        && len != 0
-        && (reader.read::<1>(offset)?[0] != 0 || reader.read::<1>(offset + len - 1)?[0] != 0)
-    {
-        return Err(reader.invalid("ELF string table must start and end with NUL", offset));
-    }
     for index in 0..count {
         let relative = index * section.entry_size;
         let (record, logical_record) = contents.record(relative, entry_size, reader.slice)?;
@@ -597,16 +594,16 @@ fn parse_table<S: ByteSource>(
         });
         if logical_record.is_none() && targets.loader_records.contains(&record.offset) {
             // The loader already supplied this symbol; the row still needs its name.
-            if u64::from(entry.name) < strings.len() {
-                result.elf_rows[stored_row].name = entry_name(reader, &strings, entry.name)?;
-            }
+            result.elf_rows[stored_row].name = match row(entry_name(reader, &strings, entry.name))?
+            {
+                Ok(name) => name,
+                Err(_) => UNREADABLE_NAME.to_owned(),
+            };
             continue;
         }
         let extended_index = indices
             .as_deref()
             .map_or(0, |bytes| u32_at(bytes, index as usize * 4, image.endian));
-        let section_index = symbol_section_index(entry.section, extended_index, sections.len())
-            .map_err(|message| reader.invalid(message, at))?;
         if index == 0 {
             if entry.name != 0
                 || entry.value != 0
@@ -616,12 +613,15 @@ fn parse_table<S: ByteSource>(
                 || entry.other != 0
                 || entry.section != 0
             {
-                return Err(reader.invalid("ELF reserved symbol zero is not empty", at));
+                reader.note(result, "The reserved ELF symbol zero is not empty.")?;
             }
             continue;
         }
         if (index < u64::from(section.info)) != (entry.binding == 0) {
-            return Err(reader.invalid("ELF local symbols disagree with sh_info", at));
+            reader.note(
+                result,
+                "Local ELF symbols disagree with the count in their section header.",
+            )?;
         }
         if entry.name == 0 {
             reader.note(
@@ -630,10 +630,10 @@ fn parse_table<S: ByteSource>(
             )?;
             continue;
         }
-        if u64::from(entry.name) >= strings.len() {
-            return Err(reader.invalid("ELF symbol name is outside its string table", at));
-        }
-        let name = entry_name(reader, &strings, entry.name)?;
+        let (name, name_problem) = match row(entry_name(reader, &strings, entry.name))? {
+            Ok(name) => (name, None),
+            Err(error) => (UNREADABLE_NAME.to_owned(), Some(error)),
+        };
         result.elf_rows[stored_row].name.clone_from(&name);
         let visible = matches!(entry.other & 3, 0 | 3);
         let external = matches!(entry.binding, 1 | 2);
@@ -650,23 +650,36 @@ fn parse_table<S: ByteSource>(
                 "ELF OS/processor-specific symbol attributes are shown numerically; their binding/type extensions are not resolved.",
             )?;
         }
-        let (target, interpretation) =
-            target(reader, image, targets, section_index, entry, file_type)?;
+        let (section_index, placed) =
+            match symbol_section_index(entry.section, extended_index, sections.len()) {
+                Ok(index) => {
+                    let placed = target(reader, image, targets, index, entry, file_type);
+                    (index, row(placed)?.map_err(|error| error.to_string()))
+                }
+                Err(message) => (None, Err(message.to_owned())),
+            };
+        let (target, interpretation) = match placed {
+            Ok((target, interpretation)) => (target, interpretation.to_owned()),
+            Err(problem) => (SymbolTarget::Unavailable, problem),
+        };
         if section.kind == SHT_SYMTAB
             && ArmMapping::applies_to(image)
             && let Some(marker_kind) = Marker::kind(image.machine, &name)
         {
-            let section_index = section_index
-                .ok_or_else(|| reader.invalid("ELF mapping symbol does not name a section", at))?;
-            let mapped = &sections[section_index];
-            if mapped.kind != SHT_NOBITS && (file_type == 1 || mapped.flags & SHF_ALLOC != 0) {
-                targets.arm_markers.push(Marker::new(
-                    image,
-                    section_index,
-                    entry,
-                    marker_kind,
-                    target,
-                ));
+            if let Some(section_index) = section_index {
+                let mapped = &sections[section_index];
+                if mapped.kind != SHT_NOBITS && (file_type == 1 || mapped.flags & SHF_ALLOC != 0) {
+                    targets.arm_markers.push(Marker::new(
+                        image,
+                        section_index,
+                        entry,
+                        marker_kind,
+                        target,
+                    ));
+                }
+            } else {
+                // Without its section a marker cannot separate code from data.
+                result.arm_mappings_incomplete = true;
             }
         }
         let table_name = if section.kind == SHT_DYNSYM {
@@ -683,6 +696,16 @@ fn parse_table<S: ByteSource>(
             entry.value,
             section_index.unwrap_or(usize::from(entry.section)),
         );
+        if let Some(problem) = name_problem {
+            use std::fmt::Write as _;
+            let _ = write!(detail, "; name unavailable: {problem}");
+            // The entry may have been a mapping symbol.
+            result.arm_mappings_incomplete |= ArmMapping::applies_to(image);
+            reader.note(
+                result,
+                "ELF symbols whose name cannot be read are shown as *BADPTR*.",
+            )?;
+        }
         if let Some(location) = logical_record {
             use std::fmt::Write as _;
             let _ = write!(
@@ -733,11 +756,19 @@ fn entry_name<S: ByteSource>(
 ) -> Result<String, FormatError> {
     Ok(match strings {
         Contents::Stored { offset, len } => {
-            reader.c_string(*offset + u64::from(name), *offset + *len)?
+            let at = *offset + u64::from(name);
+            if u64::from(name) >= *len {
+                return Err(reader.invalid("ELF symbol name is outside its string table", at));
+            }
+            reader.c_string(at, *offset + *len)?
         }
         Contents::Logical(_) => {
-            String::from_utf8_lossy(strings.string(name, super::MAX_SYMBOL_NAME_BYTES)?)
-                .into_owned()
+            let (bytes, longer) = strings.string_prefix(name, MAX_SYMBOL_NAME_BYTES)?;
+            let mut bytes = bytes.to_vec();
+            if longer {
+                cut_name(&mut bytes);
+            }
+            String::from_utf8_lossy(&bytes).into_owned()
         }
     })
 }

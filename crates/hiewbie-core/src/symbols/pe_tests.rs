@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::formats::{self, AddressError};
-use crate::symbols::{PeRawImport, PeRawImportCell, PeRawImportEntry};
+use crate::symbols::{MAX_SYMBOL_TEXT_BYTES, PeRawImport, PeRawImportCell, PeRawImportEntry};
 use crate::{Document, FileOffset, MemorySource};
 
 const OPTIONAL: usize = 0x98;
@@ -137,10 +137,19 @@ fn inspect(bytes: Vec<u8>) -> Result<SymbolTable, FormatError> {
     super::super::inspect(&mut document, &image)
 }
 
-fn invalid(bytes: Vec<u8>, expected: &str) {
-    let error = inspect(bytes).unwrap_err();
-    assert!(matches!(error, FormatError::Invalid { .. }), "{error}");
-    assert!(error.to_string().contains(expected), "{error}");
+/// The export directory cannot be read. A note says why, the imports stay.
+fn invalid_exports(bytes: Vec<u8>, expected: &str) {
+    let table = inspect(bytes).unwrap();
+    assert!(table.pe_exports().is_empty());
+    assert!(
+        table
+            .entries
+            .iter()
+            .all(|symbol| symbol.kind != SymbolKind::Export)
+    );
+    let note = table.empty_list_note(Some(SymbolKind::Export)).unwrap();
+    assert!(note.starts_with("PE export directory: "), "{note}");
+    assert!(note.contains(expected), "{note}");
 }
 
 fn invalid_code_imports(bytes: Vec<u8>, expected: &str) {
@@ -413,34 +422,132 @@ fn export_counts_ordinals_and_rva_ranges_are_checked_before_allocation() {
     for field in [0x214, 0x218] {
         let mut bytes = fixture(64);
         put32(&mut bytes, field, MAX_SYMBOLS as u32 + 1);
-        assert!(matches!(
-            inspect(bytes),
-            Err(FormatError::Limit {
-                resource: "symbol table entries",
-                ..
-            })
-        ));
+        invalid_exports(bytes, "symbol table entries");
     }
     let mut bytes = fixture(32);
-    put16(&mut bytes, 0x270, 5);
-    invalid(bytes, "ordinal is outside");
-    let mut bytes = fixture(32);
     put32(&mut bytes, 0x210, u32::MAX);
-    invalid(bytes, "ordinal overflow");
+    invalid_exports(bytes, "ordinal overflow");
     let mut bytes = fixture(64);
     dir(&mut bytes, 64, 1, 0xffff_fff0, 40);
     invalid_code_imports(bytes, "RVA span exceeds 32 bits");
-    let mut bytes = fixture(32);
-    put32(&mut bytes, 0x250, u32::MAX);
-    invalid(bytes, "virtual address exceeds 32 bits");
 }
 
 #[test]
-fn export_names_cannot_read_past_their_own_ranges() {
+fn one_damaged_export_keeps_the_other_rows() {
+    // A name whose ordinal does not exist has no row.
     let mut bytes = fixture(32);
-    put32(&mut bytes, 0x260, 0x17ff);
-    bytes[0x9ff] = b'A';
-    invalid(bytes, "unterminated symbol name");
+    put16(&mut bytes, 0x270, 5);
+    let table = inspect(bytes).unwrap();
+    let names: Vec<_> = table.entries[..4].iter().map(|row| &row.name).collect();
+    assert_eq!(names, ["Alpha", "Forwarded", "Zulu", "#8"]);
+    assert!(
+        table
+            .notes
+            .iter()
+            .any(|note| note.contains("ordinal outside the address table"))
+    );
+
+    // An address outside the address space has no target.
+    let mut bytes = fixture(32);
+    put32(&mut bytes, 0x250, u32::MAX);
+    let table = inspect(bytes).unwrap();
+    assert_eq!(table.entries[3].name, "Zulu");
+    assert_eq!(table.entries[3].target, SymbolTarget::Unavailable);
+    assert!(
+        table.entries[3]
+            .detail
+            .contains("virtual address exceeds 32 bits")
+    );
+    assert_ne!(table.entries[0].target, SymbolTarget::Unavailable);
+
+    // The library name is only a label.
+    let mut bytes = fixture(32);
+    put32(&mut bytes, 0x20c, u32::MAX);
+    let table = inspect(bytes).unwrap();
+    assert_eq!(table.pe_exports().len(), 5);
+    assert_eq!(table.entries[0].library, None);
+}
+
+#[test]
+fn an_export_name_that_cannot_be_read_leaves_a_blank_row_and_no_code_label() {
+    // Unterminated, unmapped and empty names, as in HIEW 8.63.
+    for (rva, reason) in [
+        (0x17ff, "unterminated symbol name"),
+        (0x9000, "unmapped"),
+        (0x1085, "empty PE symbol name"),
+    ] {
+        let mut bytes = fixture(32);
+        put32(&mut bytes, 0x26c, rva);
+        bytes[0x9ff] = b'A';
+        let (mut document, image) = loaded(bytes);
+        let table = super::super::inspect(&mut document, &image).unwrap();
+        let exports = table.pe_exports();
+        assert_eq!(exports.len(), 5);
+        assert!(!exports[3].has_name && exports[3].unreadable_name);
+        assert!(exports[4].symbol_index == 4 && !exports[4].unreadable_name);
+        let row = &table.entries[3];
+        assert_eq!((row.name.as_str(), row.ordinal), ("#11", Some(11)));
+        assert_eq!(
+            row.target,
+            SymbolTarget::Virtual(VirtualAddress::new(base(32) + 0x1620))
+        );
+        assert!(row.detail.contains(reason), "{}", row.detail);
+
+        let mut reader = super::super::relocation_reader(&mut document, &image).unwrap();
+        let labels = code_exports(&mut reader, &image).unwrap();
+        let labels: Vec<_> = labels
+            .iter()
+            .map(|(offset, label)| (offset.get(), label.name.as_str()))
+            .collect();
+        assert_eq!(labels, [(0x800, "Alpha"), (0x810, "#8")]);
+    }
+}
+
+#[test]
+fn an_import_name_that_cannot_be_read_keeps_the_other_slots() {
+    for bits in [32, 64] {
+        let width = u64::from(bits / 8);
+        let mut bytes = fixture(bits);
+        set_thunk(&mut bytes, bits, 0x500, 0x9000);
+        let (mut document, image) = loaded(bytes);
+        let table = super::super::inspect(&mut document, &image).unwrap();
+        let import = &table.entries[5];
+        assert_eq!(
+            (import.name.as_str(), import.kind),
+            ("<n/a>", SymbolKind::Import)
+        );
+        assert!(import.detail.contains("name unavailable"));
+        let slot = VirtualAddress::new(base(bits) + 0x1340);
+        assert_eq!(import.target, SymbolTarget::ImportSlot(slot));
+        assert_eq!(table.entries[6].name, "#65244");
+
+        // Code has a label for the readable slot only.
+        let mut reader = super::super::relocation_reader(&mut document, &image).unwrap();
+        let slots = code_imports(&mut reader, &image).unwrap();
+        assert!(slots[&slot].is_none());
+        let next = VirtualAddress::new(slot.get() + width);
+        assert_eq!(slots[&next].as_ref().unwrap().name, "#65244");
+    }
+}
+
+#[test]
+fn an_unmapped_lookup_table_falls_back_to_the_unbound_address_table() {
+    for bits in [32, 64] {
+        let mut bytes = fixture(bits);
+        put32(&mut bytes, 0x400, 0x9000);
+        let table = inspect(bytes.clone()).unwrap();
+        assert_eq!(table.entries[5].name, "CreateFileA");
+        assert_eq!(table.entries[5].record.offset, FileOffset::new(0x540));
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("unmapped lookup table"))
+        );
+        // A bound address table stores addresses, not names.
+        put32(&mut bytes, 0x404, 1);
+        invalid_code_imports(bytes, "unmapped");
+    }
 }
 
 #[test]
@@ -460,32 +567,26 @@ fn names_stop_before_an_interior_mapping_overlap() {
         if valid {
             assert_eq!(result.unwrap().entries[0].name, "A");
         } else {
-            assert!(
-                result
-                    .unwrap_err()
-                    .to_string()
-                    .contains("unterminated symbol name")
-            );
+            let row = &result.unwrap().entries[0];
+            assert_eq!(row.name, "#7");
+            assert!(row.detail.contains("unterminated symbol name"));
         }
     }
 }
 
 #[test]
-fn name_budget_accepts_its_boundary_and_rejects_the_next_byte() {
+fn name_budget_accepts_its_boundary_and_cuts_a_longer_name() {
     let mut bytes = fixture(64);
-    resize_section(&mut bytes, 64, 0x1000);
-    put32(&mut bytes, 0x260, 0x1400);
-    bytes[0x600..0xa00].fill(b'A');
-    bytes[0xa00] = 0;
-    assert_eq!(inspect(bytes.clone()).unwrap().entries[0].name.len(), 1024);
-    bytes[0xa00] = b'A';
-    assert!(matches!(
-        inspect(bytes),
-        Err(FormatError::Limit {
-            resource: "symbol name bytes",
-            ..
-        })
-    ));
+    resize_section(&mut bytes, 64, 0x3000);
+    put32(&mut bytes, 0x260, 0x2000);
+    let end = 0x1200 + MAX_SYMBOL_NAME_BYTES;
+    bytes[0x1200..end].fill(b'A');
+    let name = inspect(bytes.clone()).unwrap().entries[0].name.clone();
+    assert_eq!(name, "A".repeat(MAX_SYMBOL_NAME_BYTES));
+    bytes[end] = b'A';
+    let name = inspect(bytes).unwrap().entries[0].name.clone();
+    assert_eq!(name.len(), MAX_SYMBOL_NAME_BYTES);
+    assert!(name.ends_with("AA..."));
 }
 
 #[test]
@@ -554,69 +655,99 @@ fn records_remain_global_when_a_pe_is_inspected_in_a_nonzero_slice() {
 
 #[test]
 fn alias_expansion_cannot_exceed_the_retained_text_budget() {
+    const ALIASES: usize = MAX_SYMBOL_TEXT_BYTES / MAX_SYMBOL_NAME_BYTES + 1;
     let mut bytes = fixture(64);
-    resize_section(&mut bytes, 64, 0x10000);
+    resize_section(&mut bytes, 64, 0x4_0000);
     dir(&mut bytes, 64, 0, 0x1000, 0x100);
     dir(&mut bytes, 64, 1, 0, 0);
     put32(&mut bytes, 0x20c, 0);
     put32(&mut bytes, 0x214, 1);
-    put32(&mut bytes, 0x218, 5000);
+    put32(&mut bytes, 0x218, ALIASES as u32);
     put32(&mut bytes, 0x220, 0x2000);
-    put32(&mut bytes, 0x224, 0x7000);
-    for index in 0..5000 {
-        put32(&mut bytes, 0x1200 + index * 4, 0xa000);
-        put16(&mut bytes, 0x6200 + index * 2, 0);
+    put32(&mut bytes, 0x224, 0x2_4000);
+    for index in 0..ALIASES {
+        put32(&mut bytes, 0x1200 + index * 4, 0x3_8000);
+        put16(&mut bytes, 0x2_3200 + index * 2, 0);
     }
-    bytes[0x9200..0x9600].fill(b'A');
-    bytes[0x9600] = 0;
-    assert!(matches!(
-        inspect(bytes),
-        Err(FormatError::Limit {
-            resource: "symbol text bytes",
-            ..
-        })
-    ));
+    bytes[0x3_7200..0x3_7200 + MAX_SYMBOL_NAME_BYTES].fill(b'A');
+    invalid_exports(bytes, "symbol text bytes");
 }
 
 #[test]
 fn named_aliases_and_ordinal_only_exports_share_the_row_budget() {
     let mut bytes = fixture(64);
-    resize_section(&mut bytes, 64, 0x20000);
+    resize_section(&mut bytes, 64, 0x34_0000);
     dir(&mut bytes, 64, 0, 0x1000, 0x100);
     dir(&mut bytes, 64, 1, 0, 0);
     put32(&mut bytes, 0x20c, 0);
     put32(&mut bytes, 0x214, 2);
     put32(&mut bytes, 0x218, MAX_SYMBOLS as u32);
     put32(&mut bytes, 0x220, 0x2000);
-    put32(&mut bytes, 0x224, 0x12000);
+    put32(&mut bytes, 0x224, 0x21_0000);
     for index in 0..MAX_SYMBOLS {
-        put32(&mut bytes, 0x1200 + index * 4, 0x1a000);
-        put16(&mut bytes, 0x11200 + index * 2, 0);
+        put32(&mut bytes, 0x1200 + index * 4, 0x32_0000);
+        put16(&mut bytes, 0x20_f200 + index * 2, 0);
     }
-    text(&mut bytes, 0x19200, b"A");
-    assert!(matches!(
-        inspect(bytes),
-        Err(FormatError::Limit {
-            resource: "symbols",
-            ..
-        })
-    ));
+    text(&mut bytes, 0x31_f200, b"A");
+    invalid_exports(bytes, "symbols exceeds limit");
+}
+
+#[test]
+fn an_export_list_holds_every_ordinal() {
+    struct Counted(MemorySource, usize);
+    impl ByteSource for Counted {
+        fn len(&self) -> u64 {
+            self.0.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, bytes: &mut [u8]) -> std::io::Result<usize> {
+            self.1 += 1;
+            self.0.read_at(offset, bytes)
+        }
+    }
+
+    // The ordinal table stores 16-bit indexes, so 65,536 names are possible.
+    const COUNT: usize = 0x1_0000;
+    let mut bytes = fixture(32);
+    resize_section(&mut bytes, 32, 0x10_0000);
+    dir(&mut bytes, 32, 1, 0, 0);
+    put32(&mut bytes, 0x214, COUNT as u32);
+    put32(&mut bytes, 0x218, COUNT as u32);
+    put32(&mut bytes, 0x21c, 0x1_0000);
+    put32(&mut bytes, 0x220, 0x5_0000);
+    put32(&mut bytes, 0x224, 0x9_0000);
+    for index in 0..COUNT {
+        put32(&mut bytes, 0xf200 + index * 4, 0x1600);
+        put32(&mut bytes, 0x4_f200 + index * 4, 0x1086);
+        put16(&mut bytes, 0x8_f200 + index * 2, index as u16);
+    }
+    let mut document = Document::new(Counted(MemorySource::new(bytes), 0));
+    let image = crate::formats::inspect(&mut document, None)
+        .unwrap()
+        .unwrap();
+    let opening = document.source().1;
+    let table = super::super::inspect(&mut document, &image).unwrap();
+    assert_eq!(table.pe_exports().len(), COUNT);
+    assert_eq!(table.entries[COUNT - 1].ordinal, Some(COUNT as u64 + 6));
+    // A native source checks the file on every read.
+    let reads = document.source().1 - opening;
+    assert!(reads < 1000, "{reads}");
 }
 
 #[test]
 fn repeated_bound_descriptors_cannot_exceed_symbol_budgets() {
+    const DLLS: usize = MAX_SYMBOL_TEXT_BYTES / MAX_SYMBOL_NAME_BYTES + 8;
     let mut bytes = fixture(64);
-    resize_section(&mut bytes, 64, 0x30000);
+    resize_section(&mut bytes, 64, 0xc_0000);
     bytes[0x200..].fill(0);
     dir(&mut bytes, 64, 0, 0, 0);
-    dir(&mut bytes, 64, 1, 0x1000, 8193 * 20);
-    for index in 0..8192 {
+    dir(&mut bytes, 64, 1, 0x1000, (DLLS as u32 + 1) * 20);
+    for index in 0..DLLS {
         let at = 0x200 + index * 20;
         put32(&mut bytes, at + 4, 1);
-        put32(&mut bytes, at + 12, 0x30000);
+        put32(&mut bytes, at + 12, 0xb_0000);
     }
-    bytes[0x2f200..0x2f600].fill(b'A');
-    bytes[0x2f600] = 0;
+    bytes[0xa_f200..0xa_f200 + MAX_SYMBOL_NAME_BYTES].fill(b'A');
     assert!(matches!(
         inspect(bytes),
         Err(FormatError::Limit {
@@ -819,7 +950,7 @@ fn raw_import_rows_are_bounded() {
     let size = (bytes.len() - 0x200) as u32;
     put32(&mut bytes, section + 8, size);
     put32(&mut bytes, section + 16, size);
-    put32(&mut bytes, OPTIONAL + 56, 0x10_0000);
+    put32(&mut bytes, OPTIONAL + 56, 0x100_0000);
     dir(&mut bytes, 32, 1, loader_fixture::rva(table), count * 20);
     for index in 0..count as usize {
         put32(&mut bytes, table + index * 20 + 4, 1);

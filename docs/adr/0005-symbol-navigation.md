@@ -409,19 +409,31 @@ strings additionally stop at their declared table/directory or mapping boundary.
 
 | Resource | Limit for one symbol request |
 | --- | --- |
-| Cumulative bytes requested, including repeated reads | 8 MiB |
-| Displayed entries | 16,384 across all kinds |
-| Raw bytes in one name | 1,024 before the required NUL |
-| Retained UTF-8 text | 4 MiB across names, libraries, details, notes, and charged dependency metadata |
+| Cumulative bytes requested, including repeated reads | 128 MiB |
+| Displayed entries | 524,288 across all kinds |
+| Raw bytes in one name | 4,096; a longer name is cut and ends in `...` |
+| Retained UTF-8 text | 128 MiB across names, libraries, details, notes, and charged dependency metadata |
 | Distinct coverage notes | 32 |
 | ELF section headers | 131,072, subject to the cumulative read budget |
 | Mach-O load commands/sections | 4,096 per applicable bounded traversal |
-| ELF raw symbol records | 16,384 cumulatively across symbol sections |
-| Mach-O nlist records and export trie visits | 16,384 each |
-| One Mach-O dyld payload and its retained chained import name text | 512 KiB each |
-| PE export address/name arrays | 16,384 entries per array; aliases share the output-row budget |
-| PE import descriptors / thunks | 16,384 non-null entries per bounded traversal, plus a terminating read |
+| ELF raw symbol records | 524,288 cumulatively across symbol sections |
+| Mach-O nlist records and export trie visits | 524,288 each |
+| One Mach-O dyld payload | 16 MiB |
+| Retained chained import name text of one payload | 512 KiB |
+| PE export address/name arrays | 524,288 entries per array; aliases share the output-row budget |
+| PE import descriptors / thunks | 524,288 non-null entries per bounded traversal, plus a terminating read |
 | Headless displayed rows | 64 after filtering, with the omitted count and coverage notes |
+
+A damaged row does not hide the rows around it
+([#1188](https://github.com/stokaro/hiewbie/issues/1188)). An export or an ELF
+or Mach-O symbol whose name cannot be read keeps its ordinal, value and target,
+and an import keeps its address-table slot. The names HIEW 8.63 shows for them
+stand in the row: nothing for an export, `<n/a>` for an import, `*BADPTR*` for
+ELF and `nstrx_` with the string index for Mach-O. A coverage note names the
+problem. Only read failures, exhausted limits and cancellation end a table.
+Whole tables are read through at most 64 file windows of 64 KiB, because a
+native source checks the file on every read. The first 256 requests stay
+exact, so a small table costs only its own bytes.
 
 These are application limits rather than claims that larger valid files are
 malformed. Malformed data, unsupported interpretation, unmapped addresses, and

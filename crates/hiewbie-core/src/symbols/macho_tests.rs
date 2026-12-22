@@ -454,31 +454,64 @@ fn zero_length_loader_payloads_do_not_create_symbol_rows() {
 }
 
 #[test]
-fn malformed_nlist_strings_counts_and_section_associations_fail() {
+fn one_damaged_nlist_entry_keeps_the_other_symbols() {
     for bits in [32, 64] {
-        for mutation in 0..8 {
+        let mut large = fixture(bits, Endian::Big);
+        put32(
+            &mut large.bytes,
+            large.symtab + 12,
+            super::super::MAX_SYMBOLS as u32 + 1,
+            Endian::Big,
+        );
+        assert!(inspect(large.bytes).is_err());
+        let (_, intact) = inspect(fixture(bits, Endian::Big).bytes).unwrap();
+        // The name, the row of the damaged symbol, and what its details say.
+        for (mutation, name, detail) in [
+            (0, "nstrx_FFFFFFFF", "name unavailable"),
+            (1, "_entry", "section ordinal is invalid"),
+            (2, "_entry", "section ordinal is invalid"),
+            (3, "_puts", "two-level library ordinal"),
+            (4, "_entry", "outside its declared section"),
+            (5, "_alias", "its name is unavailable"),
+        ] {
             let mut fixture = fixture(bits, Endian::Big);
             match mutation {
                 0 => put32(&mut fixture.bytes, fixture.symbols, u32::MAX, Endian::Big),
-                1 => put32(&mut fixture.bytes, fixture.symtab + 20, 3, Endian::Big),
-                2 => put32(
-                    &mut fixture.bytes,
-                    fixture.symtab + 12,
-                    super::super::MAX_SYMBOLS as u32 + 1,
-                    Endian::Big,
-                ),
-                3 => fixture.bytes[fixture.symbols + 5] = 0,
-                4 => fixture.bytes[fixture.symbols + 5] = 6,
-                5 => fixture.bytes[fixture.symbols + 3 * fixture.width + 5] = 1,
-                6 => fixture.value(0, fixture.addresses[0] + 33),
-                7 => fixture.value(6, u64::from(u32::MAX)),
-                _ => unreachable!(),
+                1 => fixture.bytes[fixture.symbols + 5] = 0,
+                2 => fixture.bytes[fixture.symbols + 5] = 6,
+                3 => fixture.bytes[fixture.symbols + 3 * fixture.width + 5] = 1,
+                4 => fixture.value(0, fixture.addresses[0] + 33),
+                _ => fixture.value(6, u64::from(u32::MAX)),
             }
-            assert!(
-                inspect(fixture.bytes).is_err(),
-                "bits={bits}, mutation={mutation}"
-            );
+            let (_, table) = inspect(fixture.bytes).unwrap();
+            assert_eq!(table.entries.len(), intact.entries.len());
+            let damaged = named(&table, name);
+            assert!(damaged.detail.contains(detail), "{}", damaged.detail);
+            if matches!(mutation, 1 | 2 | 4) {
+                assert_eq!(damaged.target, SymbolTarget::Unavailable);
+            } else if mutation == 0 {
+                // Only the name is lost.
+                assert_eq!(damaged.target, named(&intact, "_entry").target);
+            }
+            for (row, expected) in table.entries.iter().zip(&intact.entries) {
+                if row.name != name {
+                    assert_eq!((&row.name, row.target), (&expected.name, expected.target));
+                }
+            }
         }
+
+        // A string table that ends early costs the names behind its end.
+        let mut fixture = fixture(bits, Endian::Big);
+        put32(&mut fixture.bytes, fixture.symtab + 20, 3, Endian::Big);
+        let (_, table) = inspect(fixture.bytes).unwrap();
+        assert_eq!(table.entries.len(), intact.entries.len());
+        assert!(
+            table
+                .macho_rows()
+                .iter()
+                .filter(|row| !row.name.is_empty())
+                .all(|row| row.name.starts_with("nstrx_"))
+        );
     }
 }
 
@@ -521,7 +554,14 @@ fn malformed_section_extents_library_names_and_ordinals_fail() {
         }
         // A section's file offset that disagrees with its VA remains visible as
         // an unresolved definition; it cannot silently point into the header.
-        if mutation == 2 {
+        if mutation == 5 {
+            // Only the library of that import is unknown.
+            let (_, table) = inspect(fixture.bytes).unwrap();
+            let import = named(&table, "_puts");
+            assert_eq!(import.library, None);
+            assert!(import.detail.contains("outside the dylib list"));
+            assert_ne!(named(&table, "_entry").target, SymbolTarget::Unavailable);
+        } else if mutation == 2 {
             let (_, table) = inspect(fixture.bytes).unwrap();
             assert_eq!(named(&table, "_entry").target, SymbolTarget::Unavailable);
         } else {
@@ -531,7 +571,7 @@ fn malformed_section_extents_library_names_and_ordinals_fail() {
 }
 
 #[test]
-fn symbol_name_limit_is_enforced_before_retaining_a_large_string() {
+fn a_symbol_name_beyond_the_limit_is_cut() {
     let mut fixture = fixture(64, Endian::Little);
     let offset = fixture.bytes.len();
     fixture.bytes.push(0);
@@ -553,17 +593,14 @@ fn symbol_name_limit_is_enforced_before_retaining_a_large_string() {
         (super::super::MAX_SYMBOL_NAME_BYTES + 3) as u32,
         Endian::Little,
     );
-    assert!(matches!(
-        inspect(fixture.bytes),
-        Err(FormatError::Limit {
-            resource: "symbol name bytes",
-            ..
-        })
-    ));
+    let (_, table) = inspect(fixture.bytes).unwrap();
+    let name = &table.entries[0].name;
+    assert_eq!(name.len(), super::super::MAX_SYMBOL_NAME_BYTES);
+    assert!(name.ends_with("xx..."));
 }
 
 #[test]
-fn duplicate_symtab_and_out_of_slice_linkedit_ranges_fail() {
+fn duplicate_symtab_fails_and_out_of_slice_linkedit_ranges_are_noted() {
     let endian = Endian::Little;
     let fixture = fixture_with(64, endian, &[], &[command(LC_SYMTAB, 24, endian)]);
     assert!(inspect(fixture.bytes).is_err());
@@ -571,7 +608,16 @@ fn duplicate_symtab_and_out_of_slice_linkedit_ranges_fail() {
         let mut fixture = fixture_with(64, endian, &[], &[command(kind, 16, endian)]);
         put32(&mut fixture.bytes, fixture.extra[0] + 8, u32::MAX, endian);
         put32(&mut fixture.bytes, fixture.extra[0] + 12, 1, endian);
-        assert!(inspect(fixture.bytes).is_err());
+        let (_, table) = inspect(fixture.bytes).unwrap();
+        assert_ne!(named(&table, "_entry").target, SymbolTarget::Unavailable);
+        assert!(
+            table
+                .notes
+                .iter()
+                .any(|note| note.contains("outside the selected file slice")),
+            "{:?}",
+            table.notes
+        );
     }
 }
 
@@ -1827,7 +1873,7 @@ fn chained_zlib_names_keep_checked_slots_when_decoded_names_exceed_bounds() {
             "Opaque chained symbol pool",
         ),
         (
-            2048,
+            super::super::MAX_SYMBOL_NAME_BYTES + 2,
             "overlong or unterminated Mach-O expanded symbol name",
             "Zlib chained symbol pool",
         ),

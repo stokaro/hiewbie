@@ -17,7 +17,9 @@ use crate::symbols::{
     MAX_SYMBOL_NAME_BYTES, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
 };
 
-const MAX_PAYLOAD_BYTES: usize = 512 * 1024;
+const MAX_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
+/// The import names of chained fixups, which can be stored compressed.
+const MAX_IMPORT_TEXT_BYTES: usize = 512 * 1024;
 
 #[derive(Debug)]
 pub(super) struct Segment {

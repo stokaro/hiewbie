@@ -37,8 +37,9 @@ jobs:
     name: Qualify ${{ matrix.target }} archive in FreeBSD 14.5
     runs-on: ubuntu-26.04
     # The release build of the editor and its test programs takes about 10
-    # minutes before the guest boots.
-    timeout-minutes: 35
+    # minutes before the guest boots. The whole job takes 23 to 32 minutes, and
+    # slow downloads for the toolchain image add several more.
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
