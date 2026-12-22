@@ -149,21 +149,37 @@ ordinary History state file remains independently configurable.
   offset, or a color mark without file bytes is invalid. If the mapping
   changes, the point stays inactive until its address is valid again or
   the user reattaches it.
-- A save writes the oldest version that holds the data. A virtual-only
+- Version 6 adds the optional `names_file`, the binary `.names` file that
+  F10 Load or F11 Store used last. `{"relative": "names/app.names"}` is a
+  file in the folder of the document or below, with `/` between the parts,
+  so the folder can move with its files. `{"absolute": "/srv/app.names"}` is
+  any other file. `<file>.names` is not stored, because both keys propose it
+  anyway. The path must end in `.names`, have no control characters and no
+  more than 4096 bytes, and a relative path has no `.` or `..` part. A
+  sidecar with another path is invalid. A path that is not UTF-8 or has
+  another extension is not stored.
+- The stored path only fills the field of F10 and F11 on the next visit.
+  Nothing is read from the file until Enter, and the names come from the
+  sidecar. F10 reports a missing or renamed file. A path of another system,
+  such as a drive letter on Unix, is kept but not proposed. A new path alone
+  does not ask to be saved on exit; Ctrl+F10 saves it.
+- A save writes the oldest version that holds the data. A `names_file`
+  requires version 6. Otherwise a virtual-only
   point requires version 5. Otherwise an attribute without a color name
   requires version 4. With neither, a native save uses version 2 and a
   browser export uses version 3. Older builds refuse an unknown version
   and leave the file untouched.
 - The reader checks `format` and `version` before the other fields. A version
-  newer than 5 is refused with `annotation sidecar version N is newer than
-  this hiewbie reads (up to 5)`, even when it carries fields this version does
+  newer than 6 is refused with `annotation sidecar version N is newer than
+  this hiewbie reads (up to 6)`, even when it carries fields this version does
   not know. An attribute in a version 1, 2 or 3 file is refused as invalid.
 - Annotations have positive numeric IDs, a typed anchor with an optional
   physical offset and a length, and text or a color. Virtual and slice addresses retain
   their distinct coordinate and selected member. The editor limits the
   sidecar to 16,384 annotations, 1,024 of them color marks, and 160 UTF-8 bytes
   per name or comment.
-- A revision mismatch quarantines entries and withholds saved bookmarks.
+- A revision mismatch quarantines entries and withholds saved bookmarks
+  and the Names file path.
   F4 and Y authorize saving the reviewed data for the current revision.
   Entries stay stale until individually reattached with R or removed.
   Choosing F4 never changes the binary or guesses a replacement address.
@@ -203,16 +219,17 @@ mode. Discard or download and close the byte transaction before transferring
 annotations. Imported metadata applies to the selected source File. Downloads
 of pending binary edits keep their separate filename and edit history.
 
-The browser imports versions 1 to 5. It uses exact length and SHA-256 for
+The browser imports versions 1 to 6. It uses exact length and SHA-256 for
 a file the user explicitly selects. The File interface supplies neither an
-inode nor a native volume ID. Browser exports use versions 3 through 5
+inode nor a native volume ID. Browser exports use versions 3 through 6
 and omit the native ID. A virtual-only row is labeled as such and its
 Follow button is disabled. **Mark color**
 offers the four names and all 256 console attributes. Native hiewbie accepts a version 3 sidecar with an exact content
 match when placed next to the file. The next native sidecar save binds the
 metadata to the native identity and emits version 2. Versions 1 and 2 retain
 both the native file ID and digest checks in the native editor. A native Text
-profile carried by an imported sidecar survives browser re-export. The browser
+profile and a Names file path carried by an imported sidecar survive browser
+re-export. The browser
 uses its own display settings.
 
 The native terminal owns sidecar publication and the bookmark opt-in UI.
@@ -245,13 +262,37 @@ an existing file. Ctrl+F10 then writes the revision-bound sidecar.
 
 Opening a file that has no sidecar but a `<file>.names` beside it, the name
 that F11 offers, asks whether to import it ([H22-17](ux-deviations.md#h22-17)):
-Y imports, N or Escape skips this time, and A or X imports or skips now and
-on later visits without asking. An import replaces the names and comments
-as F10 does and saves them in the sidecar at once; the `.names` file is not
-changed. The answers of A and X stay in the [state directory](settings.md#per-document-state).
-A device opened from the device list and the browser never ask.
+Y imports, N or Escape skips the file until the next visit. An import
+replaces the names and comments as F10 does and saves them in the sidecar at
+once; the `.names` file is not changed. A device opened from the device list and the browser never ask.
 The profile key `autoload_names` can import without asking, as HIEW 8.63
 does, or never ask.
+
+### Linker map beside a PE file
+
+HIEW 8.63 reads no map when it opens a file. Hiewix 1.00 announced
+automatic loading of a `.map` for PE without further details. Hiewbie asks
+`Import names from <file>.map` ([H22-20](ux-deviations.md#h22-20)). The
+profile key `autoload_map` controls it: `ask` is the default, `always`
+imports without asking, and `never`, the value of the `hiew-8.63` profile,
+leaves the map alone.
+
+- The file is `<file>.map`: `app.map` for `app.exe`, as Microsoft LINK and LLD
+  name it. Any dialect that F12 reads is accepted by its content.
+- Only a file with a PE signature is considered. A sidecar comes first, then
+  `<file>.names`. The map follows when no `.names` file exists or when the
+  profile sets `autoload_names` to `never`.
+- A Microsoft or LLD COFF map states the link time. When it differs from the
+  time stamp in the PE header, the map is from another build and is refused.
+  The `Repro mode` time of LLD says nothing and is not compared. The other
+  dialects state no time; their base and sections must agree with the image.
+- At a shared address the first name of the map is used. F12 Import shows
+  the others for a choice. The message counts the rows left out.
+- The size, line and record limits of F12 apply. A refused or damaged map is
+  reported and changes nothing.
+- The import changes annotations only and saves the sidecar. Neither the map
+  nor the document is written. After a rebuild the sidecar is stale, and the
+  map is not read again until the sidecar is reconciled or removed.
 
 A path that ends in `.map` or `.lldmap`, including `.gnu.map`,
 `.borland.map` and `.dede.map`, opens hiewbie's map review in place of the
@@ -278,11 +319,14 @@ names and comments before applying them. A UTF-8 byte order mark is rejected
 with a conversion diagnostic.
 
 Import has an 8 MiB file limit, 16,384 records of up to 1,024 source bytes each,
-and the sidecar's 160 UTF-8 byte limit per decoded name or comment.
-Duplicate identical rows collapse. In a linker map, conflicting rows for
-the same address domain, address, and kind reject the entire plan and
-identify the conflicting line; in NAMET input F12 reports them as
-collisions. Merge replaces text at the same live anchor and kind. Replace
+and the sidecar's 160 UTF-8 byte limit per decoded name or comment. A row of
+a COFF, GNU ld or LLD map can have 8,192 bytes, because decorated C++ names
+are long.
+Duplicate identical rows collapse. In NAMET input F12 reports other rows for
+the same address and kind as collisions. In a linker map they become aliases:
+`/OPT:ICF` and ordinary aliases put several symbols at one address. The review
+lists them after the records, and Space selects one name for the address. A
+name longer than 160 bytes is listed with that reason and left out. Merge replaces text at the same live anchor and kind. Replace
 clears names and comments, including stale text. Reconcile a stale sidecar
 before either action. Unsupported and stale entries are reported before
 export writes any bytes. Neither key writes to the open document.
@@ -290,7 +334,9 @@ export writes any bytes. Neither key writes to the open document.
 Mapped addresses use the selected image and its declared base. NAMET and
 binary Names preserve a unique virtual point in BSS or a zero-filled tail.
 Overflow, underflow, gaps and ambiguous mappings reject the entire operation.
-Linker map records still require a unique file byte. A slice annotation exports through
+A COFF, GNU ld or LLD symbol in the zero-filled part of the section that the
+map names becomes a virtual point too. Other linker map records require a
+unique file byte, and one that disagrees with the image rejects the map. A slice annotation exports through
 its unique virtual address when that mapping exists. Flat virtual addresses
 are used as written. Translate them before importing a map generated for a
 different image base. LLD RVAs are interpreted at the selected PE base.
@@ -299,8 +345,7 @@ GNU ld and LLD link maps carry different address domains. GNU ld emits flat
 virtual addresses. Its script assignments and input-section summaries are
 counted as omitted rows. LLD `/LLDMAP` emits RVAs underneath output and input
 sections. The importer checks those ranges before mapping any symbols.
-Symbols without a uniquely backed byte stop the review. The review counts
-linker metadata rows separately from names.
+The review counts linker metadata rows separately from names.
 
 Borland ILINK32 lists flat virtual starts for its logical segments. Each
 public-symbol address contains a logical segment number and an offset within
@@ -496,10 +541,12 @@ of the integrated revision.
 | `annotation_rebase_uses_surviving_provenance_after_save_only` | Generated byte edits, discard, saved physical anchors, split ranges, and bookmark rebasing. |
 | `annotation_domains_distinguish_the_same_virtual_address_in_two_members` | Generated two-member Mach-O, raw/virtual/slice addresses, and member restoration. |
 | `bookmark_snapshot_round_trips_slots_and_viewport_for_each_view` | Three sets of eight numbered slots, holes, cursor and viewport restore. |
-| Core `annotations::sidecar::tests` | Versions 1 to 3 with each named color read unchanged and write back as version 2 or 3; version 4 attribute round trips with and without the file ID; named attributes back to the old version; attributes refused in old versions; version 5 refused by its number. File IDs on the sidecar's volume, on another volume and with another index. |
+| Core `annotations::sidecar::tests` | Versions 1 to 3 with each named color read unchanged and write back as version 2 or 3; version 4 attribute round trips with and without the file ID; named attributes back to the old version; attributes refused in old versions; a newer version refused by its number. Version 6 with Unicode, relative and absolute Names file paths, and refused paths. File IDs on the sidecar's volume, on another volume and with another index. |
 | Native `file::annotations::tests` | V1 migration, rename, replacement, truncation, source checks, conflicts, malformed and oversized data, exact bytes and timestamp. V3 content matching and rebinding to native identity. V4 save and load of an attribute, and the return to V2. V1, V2 and V4 sidecars with a rewritten volume number load current and save the actual number; a same-path copy and, on Linux, a file linked from `/dev/shm` stay stale. |
 | Browser `session::annotations::tests` | Bounded content hashing, exact metadata and bookmark round trip, cancellation, mismatched source, and rejection during a pending edit. Attribute classes and a V4 export and import. |
 | Packaged Chromium `scripts/web_smoke.mjs` | Browser forms, the four named colors and attribute 4F, navigation, download/import, revision mismatch, and exact source preservation. |
+| Core `linker_maps_keep_the_other_names_when_a_row_needs_a_choice_or_does_not_fit` and `a_coff_map_tells_whether_it_belongs_to_another_build` | Shared addresses, zero-fill symbols and long names in COFF, GNU ld and LLD maps; maps that disagree with the image; the link time of a COFF map. |
+| `names_association` in the Unix PTY suite | A Names file path with Unicode in the sidecar, a moved folder, a missing file, a replaced document, and the linker map beside a PE file: left alone, imported, and refused for another build. |
 | `revision_bound_annotations` in the Unix PTY suite | Generated binary, keyboard routes, names, comments, named and attribute color marks, a version 4 save, opt-in bookmark restore, explicit stale reconciliation, F9 rebase, and malformed-metadata raw opening. |
 
 Run the workspace gate with `cargo xtask check`. The PTY scenario verifies

@@ -3,14 +3,14 @@
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 use hiewbie_core::ByteSource;
 use hiewbie_core::annotations::sidecar::{
     FileIdentity, MAX_SIDECAR_BYTES, Sidecar, SourceRevision,
 };
-pub use hiewbie_core::annotations::sidecar::{Metadata, TextProfile};
+pub use hiewbie_core::annotations::sidecar::{Metadata, NamesFile, TextProfile};
 use sha2::{Digest, Sha256};
 
 use super::{FileSource, open_regular, recovery::FileId};
@@ -145,6 +145,49 @@ fn publish(
     })
 }
 
+/// The path of a Names file as the sidecar of `document` stores it, or `None`
+/// for `<file>.names`, which F10 and F11 propose anyway, and for a path that
+/// a sidecar cannot hold.
+pub fn names_file(document: &Path, names: &Path) -> Option<NamesFile> {
+    let document = std::path::absolute(document).ok()?;
+    let names = std::path::absolute(names).ok()?;
+    if names == document.with_extension("names") {
+        return None;
+    }
+    let stored = match names.strip_prefix(document.parent()?) {
+        Ok(inside) => {
+            let parts: Option<Vec<_>> = inside
+                .components()
+                .map(|part| match part {
+                    Component::Normal(part) => part.to_str(),
+                    _ => None,
+                })
+                .collect();
+            NamesFile::Relative(parts?.join("/"))
+        }
+        Err(_) => NamesFile::Absolute(names.to_str()?.to_owned()),
+    };
+    stored.is_valid().then_some(stored)
+}
+
+/// The Names file that a sidecar of `document` stores. `None` when this
+/// system reads the stored path differently, such as a Windows drive on Unix.
+pub fn names_path(document: &Path, names: &NamesFile) -> Option<PathBuf> {
+    match names {
+        NamesFile::Relative(inside) => {
+            let mut path = std::path::absolute(document).ok()?.parent()?.to_owned();
+            for part in inside.split('/') {
+                let part = Path::new(part);
+                part.components()
+                    .all(|part| matches!(part, Component::Normal(_)))
+                    .then(|| path.push(part))?;
+            }
+            Some(path)
+        }
+        NamesFile::Absolute(path) => Path::new(path).is_absolute().then(|| path.into()),
+    }
+}
+
 pub fn sidecar_path(source: &Path) -> PathBuf {
     with_suffix(source, ".hiewbie-meta.json")
 }
@@ -258,7 +301,56 @@ mod tests {
                 code_page: 1,
                 native_encoding: None,
             }),
+            names_file: None,
         }
+    }
+
+    #[test]
+    fn a_names_file_path_is_relative_inside_the_folder_and_absolute_outside() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("проект");
+        let document = folder.join("app.exe");
+        let relative = |path: &str| Some(NamesFile::Relative(path.into()));
+        for (names, stored) in [
+            (folder.join("app-2.names"), relative("app-2.names")),
+            (
+                folder.join("имена").join("общие.names"),
+                relative("имена/общие.names"),
+            ),
+            (
+                dir.path().join("общие.names"),
+                Some(NamesFile::Absolute(
+                    dir.path().join("общие.names").to_str().unwrap().into(),
+                )),
+            ),
+            // F10 and F11 propose this one anyway.
+            (folder.join("app.names"), None),
+            (folder.join("app.txt"), None),
+            (folder.join(".names").join("x"), None),
+        ] {
+            assert_eq!(names_file(&document, &names), stored, "{names:?}");
+            if let Some(stored) = stored {
+                assert_eq!(names_path(&document, &stored), Some(names));
+            }
+        }
+        // The folder can move with its files.
+        let moved = dir.path().join("копия").join("app.exe");
+        assert_eq!(
+            names_path(&moved, &relative("имена/общие.names").unwrap()),
+            Some(dir.path().join("копия").join("имена").join("общие.names"))
+        );
+        // A path of another system is not proposed.
+        let foreign = if cfg!(windows) {
+            "/srv/x.names"
+        } else {
+            r"C:\work\x.names"
+        };
+        assert_eq!(
+            names_path(&document, &NamesFile::Absolute(foreign.into())),
+            None
+        );
+        #[cfg(windows)]
+        assert_eq!(names_path(&document, &relative("C:x.names").unwrap()), None);
     }
 
     #[test]

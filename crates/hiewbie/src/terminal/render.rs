@@ -2056,19 +2056,37 @@ pub(super) fn dimmed_dialog_at<'a>(
 /// HIEW 8.63's untitled Yes or No question: one centered line in a red
 /// 44 by 3 frame with the answer keys in the lower border.
 fn render_question(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
+    render_answers(frame, area, &[message], "(Y)es or (N)o ?")
+}
+
+/// The same window with other answers, as the `(Y)es, (N)o, (A)ll ?` of
+/// Replace. Longer lines widen it.
+pub(super) fn render_answers(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    message: &[&str],
+    answers: &str,
+) -> Rect {
+    let length = |text: &str| u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
+    let longest = message.iter().map(|line| length(line)).max().unwrap_or(0);
     let surface = draw_dialog(
         frame,
         area,
-        48,
-        5,
-        Line::from(" (Y)es or (N)o ? ").centered(),
+        longest.saturating_add(6).max(48),
+        u16::try_from(message.len())
+            .unwrap_or(u16::MAX)
+            .saturating_add(4),
+        Line::from(format!(" {answers} ")).centered(),
         ERROR_PANEL,
         DialogFrame::BottomTitle,
     );
     let body = surface.content;
-    let inset = body.width.saturating_sub(message.chars().count() as u16) / 2;
-    let message_area = Rect::new(body.x + inset, body.y, body.width - inset, body.height);
-    frame.render_widget(Paragraph::new(message).style(ERROR_PANEL), message_area);
+    for (line, y) in message.iter().zip(body.y..body.bottom()) {
+        frame.render_widget(
+            Paragraph::new(*line).style(ERROR_PANEL),
+            centered_cells(area, body, line, y),
+        );
+    }
     surface.close
 }
 

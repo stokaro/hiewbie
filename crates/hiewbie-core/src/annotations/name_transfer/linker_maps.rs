@@ -1,8 +1,8 @@
 use crate::formats::{BinaryFormat, Machine};
 
 use super::{
-    Address, ImportedNames, MapImage, MapSection, NameFormat, Records, TransferError, add_record,
-    borland_map, check_input_size, check_line, dede_map, failure, hex_number, parse,
+    Address, ImportedNames, MapImage, MapSection, NameFormat, TransferError, borland_map,
+    check_input_size, dede_map, failure, hex_number, map_names, map_names::MapNames, parse,
 };
 
 pub(super) const GNU_HEADER: &str = "Linker script and memory map";
@@ -55,11 +55,11 @@ fn section(name: &str, start: u64, size: u64, line: usize) -> Result<MapSection,
     })
 }
 
-fn insert_symbol(
-    records: &mut Records,
+fn insert_symbol<'a>(
+    names: &mut MapNames<'a>,
     section: Option<&MapSection>,
     address: Address,
-    name: &str,
+    name: &'a str,
     line: usize,
 ) -> Result<(), TransferError> {
     let section = section.ok_or_else(|| failure(line, "Map symbol has no output section"))?;
@@ -70,17 +70,17 @@ fn insert_symbol(
     {
         return Err(failure(line, "Map symbol is outside its output section"));
     }
-    add_record(records, line, address, name, false, Some(section.clone()))
+    names.add(line, address, name, Some(section.clone()))
 }
 
 pub(super) fn parse_lld(text: &str) -> Result<ImportedNames, TransferError> {
-    let mut records = Records::new();
+    let mut names = MapNames::default();
     let mut output = None;
     let mut input_range = None;
     let mut omitted = 0;
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;
-        check_line(line.as_bytes(), number)?;
+        map_names::check_line(line, number)?;
         if line.trim_ascii().is_empty() {
             continue;
         }
@@ -123,7 +123,7 @@ pub(super) fn parse_lld(text: &str) -> Result<ImportedNames, TransferError> {
                     ));
                 }
                 insert_symbol(
-                    &mut records,
+                    &mut names,
                     output.as_ref(),
                     Address::Rva(rva),
                     label,
@@ -133,7 +133,7 @@ pub(super) fn parse_lld(text: &str) -> Result<ImportedNames, TransferError> {
             _ => return Err(failure(number, "Unrecognized LLD map row")),
         }
     }
-    ImportedNames::from_records(records, Some(MapImage::Lld), omitted)
+    names.finish(Some(MapImage::Lld), omitted, None)
 }
 
 fn lld_columns(line: &str) -> Option<(u64, u64, u64, &str)> {
@@ -155,12 +155,12 @@ struct GnuMap {
 }
 
 pub(super) fn parse_gnu(text: &str) -> Result<ImportedNames, TransferError> {
-    let mut records = Records::new();
+    let mut names = MapNames::default();
     let mut map = GnuMap::default();
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;
-        check_line(line.as_bytes(), number)?;
-        if !line.trim_ascii().is_empty() && !map.parse(line, number, &mut records)? {
+        map_names::check_line(line, number)?;
+        if !line.trim_ascii().is_empty() && !map.parse(line, number, &mut names)? {
             map.omitted += 1;
         }
     }
@@ -170,24 +170,24 @@ pub(super) fn parse_gnu(text: &str) -> Result<ImportedNames, TransferError> {
     let base = map
         .image_base
         .ok_or_else(|| failure(0, "GNU PE map does not declare its image base"))?;
-    ImportedNames::from_records(
-        records,
+    names.finish(
         Some(MapImage::Gnu {
             format,
             machine,
             base,
         }),
         map.omitted,
+        None,
     )
 }
 
 impl GnuMap {
     /// Return true when the row contributed a backed symbol candidate.
-    fn parse(
+    fn parse<'a>(
         &mut self,
-        line: &str,
+        line: &'a str,
         number: usize,
-        records: &mut Records,
+        names: &mut MapNames<'a>,
     ) -> Result<bool, TransferError> {
         if line.trim_ascii() == GNU_HEADER {
             if self.in_map {
@@ -261,7 +261,7 @@ impl GnuMap {
             let address = hex_number(address)
                 .ok_or_else(|| failure(number, "Invalid GNU map symbol address"))?;
             insert_symbol(
-                records,
+                names,
                 self.output.as_ref(),
                 Address::Virtual(address),
                 second,
@@ -410,16 +410,12 @@ Address  Size     Align Out     In      Symbol
                 "outside its input section",
             ),
             (
-                LLD.replace("00001020 00000000", "00001000 00000000"),
-                "Conflicting records",
-            ),
-            (
                 LLD.replace("00000040", "fffffffffffffffff"),
                 "Invalid LLD map address",
             ),
             (
-                format!("{LLD}{}\n", " ".repeat(1025)),
-                "Names record exceeds 1024 bytes",
+                format!("{LLD}{}\n", " ".repeat(8193)),
+                "Map row exceeds 8192 bytes",
             ),
         ] {
             assert!(

@@ -5,19 +5,22 @@ mod borland_map;
 mod dede_map;
 mod linker_maps;
 mod map_export;
+mod map_names;
 
 pub use linker_maps::parse_linker_map;
 
 use std::{borrow::Cow, collections::BTreeMap, fmt, fmt::Write};
 
+use map_names::MapNames;
+
 use super::{
     AnnotationAnchor, AnnotationDomain, AnnotationText, AnnotationValue, Annotations,
-    MAX_ANNOTATIONS,
+    MAX_ANNOTATION_TEXT, MAX_ANNOTATIONS,
 };
 use crate::{
     ByteSource, DocumentRevision, Editor, Error, FileOffset,
     codepage::{cp437, encode_cp437},
-    formats::{BinaryFormat, Executable, FileRange, Machine, VirtualAddress},
+    formats::{AddressError, BinaryFormat, Executable, FileRange, Machine, VirtualAddress},
 };
 
 pub const MAX_NAME_TRANSFER_BYTES: usize = 8 * 1024 * 1024;
@@ -178,6 +181,8 @@ pub struct ImportedNames {
     map_image: Option<MapImage>,
     pub omitted_map_rows: usize,
     skipped_map_names: Vec<SkippedMapName>,
+    /// The link time that a COFF map states, unless the build is reproducible.
+    map_timestamp: Option<u32>,
     /// The text of each NAMET line that holds a record, as HIEW 8.63 quotes
     /// it when the record collides with an entry.
     sources: BTreeMap<usize, String>,
@@ -216,9 +221,7 @@ impl ImportedNames {
             entries: records.into_values().collect(),
             map_image,
             omitted_map_rows,
-            skipped_map_names: Vec::new(),
-            sources: BTreeMap::new(),
-            rejected: Vec::new(),
+            ..Self::default()
         })
     }
 
@@ -262,6 +265,8 @@ pub struct SkippedMapName {
     pub reason: &'static str,
     pub alias_address: Option<u64>,
     comment: bool,
+    /// The coordinates of a shared address before the preview checks them.
+    origin: Option<(Address, Option<MapSection>)>,
 }
 
 impl SkippedMapName {
@@ -323,14 +328,14 @@ fn parse_coff(input: &[u8]) -> Result<ImportedNames, TransferError> {
     if !input.is_ascii() {
         return Err(failure(0, "Select a plain ASCII PE COFF /MAP file"));
     }
-    let mut records = Records::new();
+    let mut names = MapNames::default();
     let mut map = MapHeader::default();
     for (line_number, line) in text_lines(input) {
-        check_line(line, line_number)?;
         let line = std::str::from_utf8(line).expect("ASCII record");
+        map_names::check_line(line, line_number)?;
         let line = line.trim_start_matches([' ', '\t']);
         if !line.is_empty() {
-            map.parse(&mut records, line_number, line)?;
+            map.parse(&mut names, line_number, line)?;
         }
     }
     if !map.saw_publics || map.preferred_base.is_none() {
@@ -339,10 +344,10 @@ fn parse_coff(input: &[u8]) -> Result<ImportedNames, TransferError> {
             "Expected a PE COFF /MAP with a preferred base and public symbols table",
         ));
     }
-    ImportedNames::from_records(
-        records,
+    names.finish(
         map.preferred_base.map(MapImage::Coff),
         map.omitted_rows,
+        map.timestamp,
     )
 }
 
@@ -494,18 +499,30 @@ fn add_record(
 #[derive(Default)]
 struct MapHeader {
     preferred_base: Option<u64>,
+    timestamp: Option<u32>,
     saw_publics: bool,
     in_publics: bool,
     omitted_rows: usize,
 }
 
 impl MapHeader {
-    fn parse(
+    fn parse<'a>(
         &mut self,
-        records: &mut Records,
+        names: &mut MapNames<'a>,
         number: usize,
-        line: &str,
+        line: &'a str,
     ) -> Result<(), TransferError> {
+        if let Some(stamp) = line.strip_prefix("Timestamp is ") {
+            // LLD writes 00000000 for a reproducible build, whose header
+            // holds a hash instead.
+            self.timestamp = stamp
+                .split_once(' ')
+                .filter(|(_, note)| !note.contains("Repro mode"))
+                .and_then(|(stamp, _)| hex_number(stamp))
+                .and_then(|stamp| u32::try_from(stamp).ok());
+            self.omitted_rows += 1;
+            return Ok(());
+        }
         if let Some(base) = line.strip_prefix("Preferred load address is ") {
             let base = address_number(base.trim())
                 .ok_or_else(|| failure(number, "Invalid COFF map image base"))?;
@@ -556,8 +573,7 @@ impl MapHeader {
             self.omitted_rows += 1;
             return Ok(());
         }
-        add_record(
-            records,
+        names.add(
             number,
             Address::Coff {
                 flat,
@@ -565,7 +581,6 @@ impl MapHeader {
                 offset,
             },
             name,
-            false,
             None,
         )
     }
@@ -595,6 +610,8 @@ pub struct NamePreview {
     rejected: Vec<ImportProblem>,
     pub omitted_map_rows: usize,
     skipped_map_names: Vec<SkippedMapName>,
+    /// The map names another link time than the image.
+    other_build: bool,
     alias_anchors: BTreeMap<u64, AnnotationAnchor>,
     selected_aliases: BTreeMap<(u64, bool), usize>,
 }
@@ -633,6 +650,21 @@ impl NamePreview {
             self.selected_aliases.remove(&key);
         } else {
             self.selected_aliases.insert(key, index);
+        }
+    }
+
+    /// Whether a COFF map states another link time than the PE header.
+    pub fn is_other_build(&self) -> bool {
+        self.other_build
+    }
+
+    /// Selects the first listed name at every shared address without a
+    /// choice, for an import that nobody reviews.
+    pub fn select_first_aliases(&mut self) {
+        for (index, name) in self.skipped_map_names.iter().enumerate() {
+            if let Some(key) = name.alias_key() {
+                self.selected_aliases.entry(key).or_insert(index);
+            }
         }
     }
 
@@ -704,6 +736,13 @@ impl<S: ByteSource> Editor<S> {
         if let Some(requirement) = imported.map_image {
             requirement.validate(image)?;
         }
+        let other_build = imported.map_timestamp.is_some_and(|stamp| {
+            let header = image.and_then(|image| {
+                let mut fields = image.fields.iter();
+                fields.find(|field| field.name == "COFF.TimeDateStamp")
+            });
+            header.map(|field| field.value) != Some(u64::from(stamp))
+        });
         let lines = imported.entries.iter().map(|record| record.line).collect();
         let records = imported
             .entries
@@ -721,7 +760,20 @@ impl<S: ByteSource> Editor<S> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let mut alias_anchors = BTreeMap::new();
-        for candidate in &imported.skipped_map_names {
+        let mut skipped_map_names = imported.skipped_map_names;
+        for candidate in &mut skipped_map_names {
+            if let Some((address, section)) = candidate.origin.take() {
+                let anchor = resolve(
+                    address,
+                    section.as_ref(),
+                    false,
+                    self.document().len(),
+                    image,
+                )
+                .map_err(|message| failure(candidate.line, message).to_string())?;
+                candidate.alias_address = Some(anchor.address);
+                alias_anchors.insert(anchor.address, anchor);
+            }
             if let Some(address) = candidate.alias_address
                 && let std::collections::btree_map::Entry::Vacant(slot) =
                     alias_anchors.entry(address)
@@ -746,7 +798,8 @@ impl<S: ByteSource> Editor<S> {
             sources: imported.sources,
             rejected: imported.rejected,
             omitted_map_rows: imported.omitted_map_rows,
-            skipped_map_names: imported.skipped_map_names,
+            skipped_map_names,
+            other_build,
             alias_anchors,
             selected_aliases: BTreeMap::new(),
         })
@@ -964,6 +1017,51 @@ fn coff_section_offset(
     u32::try_from(offset).ok()
 }
 
+/// Whether a map places a symbol in the zero-filled part of the section it
+/// names, so that the map agrees with the image although no byte backs it.
+fn in_zero_fill(
+    address: Address,
+    section: Option<&MapSection>,
+    image: &Executable,
+    va: VirtualAddress,
+) -> bool {
+    let Some(rva) = image
+        .image_base
+        .and_then(|base| va.get().checked_sub(base.get()))
+    else {
+        return false;
+    };
+    let relative = matches!(address, Address::Rva(_));
+    match (address, section) {
+        (
+            Address::Coff {
+                section, offset, ..
+            },
+            _,
+        ) => image
+            .pe_sections()
+            .get(usize::from(section) - 1)
+            .is_some_and(|candidate| {
+                u64::from(offset) < candidate.virtual_size
+                    && candidate.rva.get().checked_add(u64::from(offset)) == Some(rva)
+            }),
+        (_, Some(section)) => image.pe_sections().iter().any(|candidate| {
+            let start = candidate.rva.get();
+            let named = if relative {
+                section.start == start && section.size == candidate.virtual_size
+            } else {
+                section.start == va.get() - rva + start
+            };
+            named
+                && candidate.name == section.name
+                && rva
+                    .checked_sub(start)
+                    .is_some_and(|offset| offset < candidate.virtual_size)
+        }),
+        _ => false,
+    }
+}
+
 fn resolve(
     address: Address,
     section: Option<&MapSection>,
@@ -992,9 +1090,16 @@ fn resolve(
             return AnnotationAnchor::at_virtual(va, image)
                 .map_err(|_| "Virtual address has no unique mapping in the selected image");
         }
-        let offset = image
-            .unique_va_to_file(va)
-            .map_err(|_| "Virtual address has no unique backed byte in the selected image")?;
+        let offset = match image.unique_va_to_file(va) {
+            Ok(offset) => offset,
+            Err(AddressError::ZeroFill) if in_zero_fill(address, section, image, va) => {
+                return AnnotationAnchor::at_virtual(va, image)
+                    .map_err(|_| "Virtual address has no unique mapping in the selected image");
+            }
+            Err(_) => {
+                return Err("Virtual address has no unique backed byte in the selected image");
+            }
+        };
         if let Address::Coff {
             section,
             offset: expected,
@@ -1456,6 +1561,141 @@ mod tests {
                     .contains("disagree")
             );
             assert!(source.annotations().entries().is_empty());
+        }
+    }
+
+    /// The rows of an ordinary build: symbols that share an address, a
+    /// symbol in zero-filled data and a decorated name over the limit.
+    #[test]
+    fn linker_maps_keep_the_other_names_when_a_row_needs_a_choice_or_does_not_fit() {
+        let long = "?".repeat(161);
+        let coff = format!(
+            " app\n Preferred load address is 0000000140000000\n Address Publics by Value Rva+Base Lib:Object\n 0001:00000000 folded 0000000140001000 f a.obj\n 0001:00000000 other 0000000140001000 f a.obj\n 0001:00000000 other 0000000140001000 f a.obj\n 0001:00000004 entry 0000000140001004 f a.obj\n 0001:00000008 {long} 0000000140001008 f a.obj\n 0001:00000600 tail 0000000140001600 a.obj\n 0002:00000010 buffer 0000000140002010 a.obj\n"
+        );
+        let gnu = format!(
+            "Linker script and memory map\n                0x140000000 __image_base__ = 0x140000000\n.text           0x140001000 0x700\n                0x140001000 folded\n                0x140001000 other\n                0x140001000 other\n                0x140001004 entry\n                0x140001008 {long}\n                0x140001600 tail\n.bss            0x140002000 0x80\n                0x140002010 buffer\nOUTPUT(app.exe pei-x86-64)\n"
+        );
+        let symbol =
+            |rva: u32, name: &str| format!("{rva:08x} 00000000     0                 {name}\n");
+        let lld = [
+            "Address  Size     Align Out     In      Symbol\n00001000 00000700  4096 .text\n00001000 00000700    16         a.obj:(.text)\n".to_owned(),
+            symbol(0x1000, "folded"),
+            symbol(0x1000, "other"),
+            symbol(0x1000, "other"),
+            symbol(0x1004, "entry"),
+            symbol(0x1008, &long),
+            symbol(0x1600, "tail"),
+            "00002000 00000080  4096 .bss\n00002000 00000080    16         a.obj:(.bss)\n".to_owned(),
+            symbol(0x2010, "buffer"),
+        ]
+        .concat();
+        for map in [&coff, &gnu, &lld] {
+            let mut editor = image_with_bss();
+            let mut preview = editor
+                .preview_name_transfer(parse_linker_map(map.as_bytes()).unwrap())
+                .unwrap();
+            let rows: Vec<_> = preview
+                .rows()
+                .map(|(anchor, value)| (anchor.address, anchor.offset, value.text().unwrap()))
+                .collect();
+            assert_eq!(
+                rows,
+                [
+                    (0x1_4000_1004, Some(0x204), "entry"),
+                    (0x1_4000_1600, None, "tail"),
+                    (0x1_4000_2010, None, "buffer"),
+                ],
+                "{map}"
+            );
+            let skipped: Vec<_> = preview
+                .skipped_map_names()
+                .iter()
+                .map(|row| (row.name.len(), row.reason, row.alias_address))
+                .collect();
+            let shared = "Multiple symbols share this address";
+            assert_eq!(
+                skipped,
+                [
+                    (6, shared, Some(0x1_4000_1000)),
+                    (5, shared, Some(0x1_4000_1000)),
+                    (163, "Name is longer than 160 bytes", None),
+                ],
+                "{map}"
+            );
+            assert!(!preview.is_other_build());
+            // A chosen name stays; an address without a choice takes the
+            // first name of the map.
+            preview.toggle_map_alias(1);
+            preview.select_first_aliases();
+            assert!(preview.alias_is_selected(1));
+            preview.toggle_map_alias(1);
+            preview.select_first_aliases();
+            assert!(preview.alias_is_selected(0));
+            editor
+                .apply_name_transfer(&preview, ImportChoice::Keep)
+                .unwrap();
+            assert_eq!(
+                editor.export_names(NameFormat::Namet).unwrap(),
+                b".00000001`40001000  folded\r\n.00000001`40001004  entry\r\n.00000001`40001600  tail\r\n.00000001`40002010  buffer\r\n"
+            );
+            assert!(!editor.document().is_dirty());
+        }
+        // The rows that share an address are checked like the others.
+        let moved = coff.replace("0001:00000000 ", "0001:00000002 ");
+        // A zero-filled address must be in the section that the map names.
+        let foreign = coff.replace("0002:00000010 ", "0001:00000010 ");
+        let gap = coff.replace("140001600", "140001700");
+        for (map, message) in [
+            (moved, "Line 4: COFF symbol section"),
+            (
+                foreign,
+                "Line 10: Virtual address has no unique backed byte",
+            ),
+            (gap, "Line 9: Virtual address has no unique backed byte"),
+            (
+                gnu.replace("0x140002000 0x80", "0x140001f00 0x180"),
+                "no unique backed byte",
+            ),
+            (
+                lld.replace("00002000 00000080  4096", "00002000 00000090  4096"),
+                "no unique backed byte",
+            ),
+        ] {
+            let mut editor = image_with_bss();
+            let error = editor
+                .preview_name_transfer(parse_linker_map(map.as_bytes()).unwrap())
+                .unwrap_err();
+            assert!(error.contains(message), "{error}");
+        }
+        // A map with nothing but long names has no name to offer.
+        let only = format!(
+            " Preferred load address is 0000000140000000\n Address Publics by Value Rva+Base\n 0001:00000008 {long} 0000000140001008\n"
+        );
+        assert!(parse_linker_map(only.as_bytes()).is_err());
+    }
+
+    /// MSVC and LLD write the link time of the PE header into a COFF map.
+    #[test]
+    fn a_coff_map_tells_whether_it_belongs_to_another_build() {
+        let mut bytes = pe64();
+        crate::symbol_fixtures::put32(&mut bytes, 0x88, 0x6b2a_ca67);
+        for (line, other) in [
+            ("", false),
+            (" Timestamp is 6b2aca67 (Tue Dec 22 20:07:19 2026)", false),
+            (" Timestamp is 5f000000 (Sat Jul  4 03:35:44 2020)", true),
+            // A reproducible LLD build: the header holds a hash.
+            (" Timestamp is 00000000 (Repro mode)", false),
+            (" Timestamp is unknown (none)", false),
+            (" Timestamp is 5f000000", false),
+        ] {
+            let map = std::str::from_utf8(MAP)
+                .unwrap()
+                .replace(" generated\r\n", &format!(" generated\r\n{line}\r\n"));
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), true);
+            let preview = editor
+                .preview_name_transfer(parse_linker_map(map.as_bytes()).unwrap())
+                .unwrap();
+            assert_eq!(preview.is_other_build(), other, "{line}");
         }
     }
 

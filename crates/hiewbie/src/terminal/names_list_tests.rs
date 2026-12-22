@@ -701,7 +701,7 @@ fn names_ctrl_layer_keeps_bookmarks_reconciliation_and_reattach() {
     assert!(screen(&mut app, 80, 25).contains("Stale annotation"));
     key(&mut app, KeyCode::Esc);
     control(&mut app, KeyCode::F(4));
-    assert!(screen(&mut app, 80, 25).contains("Reconcile annotation revision"));
+    assert!(screen(&mut app, 80, 25).contains("Keep its entries for manual reattachment ?"));
     key(&mut app, KeyCode::Char('y'));
     assert!(!app.annotation_visit.is_stale());
     assert!(screen(&mut app, 80, 25).contains("Ctrl-F5 moves the selected entry"));

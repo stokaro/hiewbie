@@ -15,8 +15,11 @@ const NATIVE_VERSION: u32 = 2;
 const PORTABLE_VERSION: u32 = 3;
 const ATTRIBUTE_VERSION: u32 = 4;
 const VIRTUAL_ONLY_VERSION: u32 = 5;
-const LATEST_VERSION: u32 = VIRTUAL_ONLY_VERSION;
+/// Version 6 adds the path of the external Names file.
+const NAMES_FILE_VERSION: u32 = 6;
+const LATEST_VERSION: u32 = NAMES_FILE_VERSION;
 pub const MAX_SIDECAR_BYTES: usize = 8 * 1024 * 1024;
+const MAX_NAMES_PATH_BYTES: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +113,39 @@ fn deserialize_native_encoding<'de, D: serde::Deserializer<'de>>(
         .transpose()
 }
 
+/// The binary `.names` file that F10 Load or F11 Store used last, unless it
+/// is the one named after the document.
+///
+/// A file in the folder of the document or below is stored relative to that
+/// folder, with `/` between its parts, so the folder can move. Any other file
+/// is stored by its absolute path. The path is only proposed in a prompt. It
+/// comes from an untrusted file and F11 replaces what it names, so it must
+/// have the `.names` extension and no control characters.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NamesFile {
+    Relative(String),
+    Absolute(String),
+}
+
+impl NamesFile {
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        let (Self::Relative(path) | Self::Absolute(path)) = self;
+        let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
+        let named = name
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("names"));
+        let inside = match self {
+            Self::Relative(path) => path
+                .split(['/', '\\'])
+                .all(|part| !matches!(part, "" | "." | "..")),
+            Self::Absolute(_) => true,
+        };
+        named && inside && path.len() <= MAX_NAMES_PATH_BYTES && !path.chars().any(char::is_control)
+    }
+}
+
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metadata {
@@ -118,6 +154,8 @@ pub struct Metadata {
     pub bookmarks: Option<Bookmarks>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_profile: Option<TextProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names_file: Option<NamesFile>,
 }
 
 /// The fields read before the rest, so that a newer file is refused by its
@@ -165,7 +203,7 @@ impl Sidecar {
             }
             (NATIVE_VERSION, Some(_))
             | (PORTABLE_VERSION, None)
-            | (ATTRIBUTE_VERSION | VIRTUAL_ONLY_VERSION, _) => {}
+            | (ATTRIBUTE_VERSION | VIRTUAL_ONLY_VERSION | NAMES_FILE_VERSION, _) => {}
             _ => return Err(invalid("unsupported annotation sidecar format or version")),
         }
         if envelope.version < ATTRIBUTE_VERSION && uses_attributes(&envelope.metadata.annotations) {
@@ -181,6 +219,9 @@ impl Sidecar {
                 "Virtual-only annotations require sidecar version 5",
             ));
         }
+        if envelope.version < NAMES_FILE_VERSION && envelope.metadata.names_file.is_some() {
+            return Err(invalid("A Names file path requires sidecar version 6"));
+        }
         envelope.metadata.annotations.canonicalize_colors();
         validate(&envelope.metadata, envelope.source.len)?;
         Ok(Self {
@@ -193,7 +234,9 @@ impl Sidecar {
     /// named colors stays readable by versions before attribute colors.
     pub fn encode(source: SourceRevision, metadata: &Metadata) -> io::Result<Vec<u8>> {
         validate(metadata, source.len)?;
-        let version = if uses_virtual_only(&metadata.annotations) {
+        let version = if metadata.names_file.is_some() {
+            NAMES_FILE_VERSION
+        } else if uses_virtual_only(&metadata.annotations) {
             VIRTUAL_ONLY_VERSION
         } else if uses_attributes(&metadata.annotations) {
             ATTRIBUTE_VERSION
@@ -246,8 +289,14 @@ fn validate(metadata: &Metadata, len: u64) -> io::Result<()> {
         || metadata
             .text_profile
             .is_some_and(|profile| !profile.valid())
+        || metadata
+            .names_file
+            .as_ref()
+            .is_some_and(|names| !names.is_valid())
     {
-        return Err(invalid("invalid annotation, bookmark, or encoding data"));
+        return Err(invalid(
+            "invalid annotation, bookmark, encoding, or Names file data",
+        ));
     }
     Ok(())
 }
@@ -437,15 +486,65 @@ mod tests {
     }
 
     #[test]
+    fn a_names_file_path_takes_version_6_and_is_checked() {
+        let with = |version: u32, names: Value| {
+            let mut file: Value =
+                serde_json::from_slice(&color_file(version, true, json!("cyan"))).unwrap();
+            file["metadata"]["names_file"] = names;
+            serde_json::to_vec(&file).unwrap()
+        };
+        for names in [
+            json!({"relative": "имена/проект.names"}),
+            json!({"relative": "a.b.NAMES"}),
+            json!({"absolute": "/srv/имена/x.names"}),
+            json!({"absolute": "C:\\work\\x.names"}),
+        ] {
+            let sidecar = Sidecar::decode(&with(6, names.clone())).unwrap();
+            let mut file = written(&sidecar);
+            assert_eq!(file["version"], 6);
+            assert_eq!(file["metadata"]["names_file"], names);
+            // Without the path the file goes back to the oldest version.
+            file["metadata"]
+                .as_object_mut()
+                .unwrap()
+                .remove("names_file");
+            let sidecar = Sidecar::decode(&serde_json::to_vec(&file).unwrap()).unwrap();
+            assert_eq!(written(&sidecar)["version"], 2);
+            for older in [2, 4, 5] {
+                let error = refused(&with(older, names.clone())).to_string();
+                assert_eq!(error, "A Names file path requires sidecar version 6");
+            }
+        }
+        // F11 replaces the proposed file without a question.
+        for names in [
+            json!({"relative": "../x.names"}),
+            json!({"relative": "a\\..\\x.names"}),
+            json!({"relative": "/x.names"}),
+            json!({"relative": "a//x.names"}),
+            json!({"relative": ""}),
+            json!({"absolute": "/home/user/.profile"}),
+            json!({"absolute": "/home/user/names"}),
+            json!({"absolute": "/x.names/"}),
+            json!({"absolute": "/x\u{1b}[2J.names"}),
+            json!({"absolute": format!("/{}.names", "x".repeat(4096))}),
+            json!({"other": "/x.names"}),
+            json!("/x.names"),
+        ] {
+            let error = refused(&with(6, names.clone()));
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{names}");
+        }
+    }
+
+    #[test]
     fn a_newer_version_is_refused_by_its_number_before_its_fields() {
         let mut file: Value = serde_json::from_slice(&color_file(4, true, json!(0x4F))).unwrap();
-        file["version"] = json!(6);
+        file["version"] = json!(7);
         file["metadata"]["future"] = json!(true);
         let error = refused(&serde_json::to_vec(&file).unwrap());
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert_eq!(
             error.to_string(),
-            "annotation sidecar version 6 is newer than this hiewbie reads (up to 5)"
+            "annotation sidecar version 7 is newer than this hiewbie reads (up to 6)"
         );
         file["format"] = json!("other-annotations");
         let error = refused(&serde_json::to_vec(&file).unwrap());

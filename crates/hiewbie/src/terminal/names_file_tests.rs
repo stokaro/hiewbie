@@ -815,8 +815,7 @@ fn names_f8_store_prompt_clears_the_names_after_enter_or_escape() {
     }
 }
 
-/// A file-backed document with HIEW's `lines.names` beside it and a store
-/// for the remembered answers.
+/// A file-backed document with HIEW's `lines.names` beside it.
 fn sibling_app(
     directory: &tempfile::TempDir,
     mode: crate::settings::AutoloadNames,
@@ -825,37 +824,42 @@ fn sibling_app(
     let document = Document::new(FileSource::open(&path).unwrap());
     let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
     app.autoload_names = mode;
-    app.names_answers = Some(directory.path().join("state").join("names-import.json"));
     app
 }
 
-/// H22-17, an approved addition: without a sidecar, hiewbie offers to import
-/// HIEW's `<file>.names` once and remembers the answer when asked to.
-#[test]
-fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
-    use crate::settings::AutoloadNames;
-    let (directory, path, original, _app) = file_app();
-    let names = directory.path().join("lines.names");
-    std::fs::write(&names, ALPHA_MIX).unwrap();
-    let mut app = sibling_app(&directory, AutoloadNames::Ask);
-    assert_eq!(app.offer_sibling_names(), None);
+/// HIEW's red question window over the document: no title, the message
+/// centered, the answers in the lower border and no key on the bar (#1190).
+fn assert_question<S: ByteSource>(app: &mut Ui<S>, message: &[&str], answers: &str) {
     for (width, height) in [(80u16, 25u16), (100, 35)] {
-        let frame = screen_cells(&mut app, width, height);
-        let lines: Vec<String> = (0..height)
-            .map(|y| text(&frame, y, 0, width).trim().to_owned())
-            .collect();
-        let title = lines
-            .iter()
-            .position(|line| line.contains("Names file"))
+        let frame = screen_cells(app, width, height);
+        let (left, right) = ((width - 44) / 2, (width + 44) / 2);
+        let top = (0..height)
+            .find(|&y| text(&frame, y, left, left + 1) == "╔")
             .unwrap();
-        assert!(
-            lines[title + 1].contains("lines.names holds HIEW names for this file."),
-            "{lines:?}"
+        assert_eq!(
+            text(&frame, top, left, right),
+            format!("╔{}╗", "═".repeat(42))
         );
-        assert!(
-            lines[title + 2].contains("Y Import   N Skip   A Always import   X Never import"),
-            "{lines:?}"
-        );
+        assert_eq!(text(&frame, top - 1, right - 1, right + 2), "[x]");
+        for (line, y) in message.iter().zip(top + 1..) {
+            let row = text(&frame, y, left, right);
+            assert_eq!(row.trim_matches('║').trim(), *line);
+            let before =
+                row.trim_start_matches('║').len() - row.trim_start_matches(['║', ' ']).len();
+            assert_eq!(before, (42 - line.len()) / 2, "{row}");
+        }
+        let bottom = top + 1 + message.len() as u16;
+        let border = text(&frame, bottom, left, right);
+        assert_eq!(border.trim_matches(['╚', '═', '╝']), format!(" {answers} "));
+        for y in top - 1..=bottom + 1 {
+            for x in left - 2..right - 1 {
+                assert_eq!(
+                    colors(&frame, x, y),
+                    (Color::LightYellow, Color::Red),
+                    "{x},{y}"
+                );
+            }
+        }
         assert!(
             footer(&frame, width, height)
                 .trim()
@@ -863,37 +867,44 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
                 .all(|c| c.is_ascii_digit() || c == ' ')
         );
     }
-    // Other keys keep the question; A imports and remembers.
-    assert_eq!(key(&mut app, KeyCode::Char('q')), UiAction::Continue);
-    assert!(window(&mut app).is_some());
-    let action = key(&mut app, KeyCode::Char('a'));
+}
+
+/// H22-17, an approved addition: without a sidecar, hiewbie offers to import
+/// HIEW's `<file>.names` with a Yes or No question.
+#[test]
+fn names_beside_a_document_are_offered_when_it_has_no_sidecar() {
+    use crate::settings::AutoloadNames;
+    let (directory, path, original, _app) = file_app();
+    let names = directory.path().join("lines.names");
+    std::fs::write(&names, ALPHA_MIX).unwrap();
+    let mut app = sibling_app(&directory, AutoloadNames::Ask);
+    assert_eq!(app.offer_sibling_names(), None);
+    assert_question(
+        &mut app,
+        &["Import names from lines.names"],
+        "(Y)es or (N)o ?",
+    );
+    // Other keys keep the question.
+    for code in ['q', 'a', 'x']
+        .map(KeyCode::Char)
+        .into_iter()
+        .chain([KeyCode::Enter])
+    {
+        assert_eq!(key(&mut app, code), UiAction::Continue);
+        assert!(window(&mut app).is_some(), "{code:?}");
+    }
     assert_eq!(
-        action,
-        UiAction::SiblingNames {
-            path: names.clone(),
-            import: true,
-            remember: true,
-        }
+        key(&mut app, KeyCode::Char('y')),
+        UiAction::ImportSiblingNames(names.clone())
     );
     assert!(app.dialog.is_none());
-    app.remember_sibling_names(true);
     let read = hiewbie::file::name_transfer::read_names_file(&names);
     assert_eq!(app.load_sibling_names(read), Ok(1));
     key(&mut app, KeyCode::F(12));
     assert_eq!(rows(&mut app), [" 00000004  AlphaMix"]);
     assert!(!app.names_changed());
     assert!(app.annotation_visit.dirty);
-    // The next visit imports at once.
-    let mut again = sibling_app(&directory, AutoloadNames::Ask);
-    assert_eq!(again.offer_sibling_names(), Some(names.clone()));
-    assert!(again.dialog.is_none());
-    // A remembered skip leaves the names without a question.
-    again.remember_sibling_names(false);
-    let mut skipped = sibling_app(&directory, AutoloadNames::Ask);
-    assert_eq!(skipped.offer_sibling_names(), None);
-    assert!(skipped.dialog.is_none());
-    // N and Escape skip this time only.
-    std::fs::remove_file(directory.path().join("state").join("names-import.json")).unwrap();
+    // N and Escape skip the file. The next visit asks again.
     for answer in [KeyCode::Char('n'), KeyCode::Esc] {
         let mut app = sibling_app(&directory, AutoloadNames::Ask);
         assert_eq!(app.offer_sibling_names(), None);
@@ -902,16 +913,6 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
         assert!(app.dialog.is_none());
         assert!(app.editor.annotations().entries().is_empty());
     }
-    let mut app = sibling_app(&directory, AutoloadNames::Ask);
-    assert_eq!(app.offer_sibling_names(), None);
-    assert_eq!(
-        key(&mut app, KeyCode::Char('x')),
-        UiAction::SiblingNames {
-            path: names.clone(),
-            import: false,
-            remember: true,
-        }
-    );
     // The profile can import at once, as HIEW 8.63 does, or never.
     let mut always = sibling_app(&directory, AutoloadNames::Always);
     assert_eq!(always.offer_sibling_names(), Some(names.clone()));
@@ -939,35 +940,6 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
     no_sidecar(&directory);
 }
 
-/// The remembered answers are untrusted: a damaged or oversized file is
-/// reported, kept, and the question still comes.
-#[test]
-fn damaged_names_answers_are_reported_and_the_question_still_comes() {
-    use crate::settings::AutoloadNames;
-    let (directory, _path, _original, _app) = file_app();
-    std::fs::write(directory.path().join("lines.names"), ALPHA_MIX).unwrap();
-    let store = directory.path().join("state").join("names-import.json");
-    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
-    for (damaged, reason) in [
-        (b"{not json".to_vec(), "Invalid Names answers"),
-        (vec![b' '; 64 * 1024 + 1], "exceeds the 65536-byte limit"),
-    ] {
-        std::fs::write(&store, &damaged).unwrap();
-        let mut app = sibling_app(&directory, AutoloadNames::Ask);
-        assert_eq!(app.offer_sibling_names(), None);
-        assert!(
-            matches!(window(&mut app), Some(annotations::Panel::Sibling { .. })),
-            "{reason}"
-        );
-        assert!(app.message.contains(reason), "{}", app.message);
-        // Remembering an answer keeps the damaged file for recovery.
-        app.message.clear();
-        app.remember_sibling_names(true);
-        assert!(app.message.contains(reason), "{}", app.message);
-        assert_eq!(std::fs::read(&store).unwrap(), damaged);
-    }
-}
-
 /// A device never gets the offer, even with a `.names` file beside its node.
 #[test]
 fn a_device_has_no_sibling_names() {
@@ -975,10 +947,10 @@ fn a_device_has_no_sibling_names() {
     let node = directory.path().join("disk3");
     std::fs::write(directory.path().join("disk3.names"), ALPHA_MIX).unwrap();
     assert_eq!(
-        annotations::sibling_names(&node, false),
+        annotations::sibling_file(&node, "names", false),
         Some(directory.path().join("disk3.names"))
     );
-    assert_eq!(annotations::sibling_names(&node, true), None);
+    assert_eq!(annotations::sibling_file(&node, "names", true), None);
 }
 
 #[test]
@@ -990,4 +962,245 @@ fn a_names_document_is_not_its_own_sibling() {
     let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
     app.autoload_names = crate::settings::AutoloadNames::Always;
     assert_eq!(app.offer_sibling_names(), None);
+}
+
+/// #193: the sidecar keeps the Names file that F10 or F11 used last, and the
+/// next visit proposes it. HIEW 8.68 keeps the path in its state file.
+#[test]
+fn the_names_file_of_load_and_store_is_proposed_on_the_next_visit() {
+    use hiewbie::file::annotations::NamesFile;
+    let (directory, _path, original, mut app) = file_app();
+    let folder = directory.path().join("имена");
+    std::fs::create_dir(&folder).unwrap();
+    let shared = folder.join("общие.names");
+    put(&mut app, 4, TextAnnotation::Name, "AlphaMix");
+    app.annotation_visit.dirty = false;
+    assert!(!app.annotation_visit.needs_save());
+    let store = |app: &mut Ui<FileSource>, transfer: u8, path: &Path| {
+        key(app, KeyCode::F(12));
+        key(app, KeyCode::F(transfer));
+        type_text(app, path.to_str().unwrap());
+        let action = key(app, KeyCode::Enter);
+        settle(app, action);
+        key(app, KeyCode::Esc);
+    };
+    store(&mut app, 11, &shared);
+    // Ctrl+F10 writes the path, but leaving does not ask about it.
+    assert!(app.annotation_visit.needs_save());
+    assert!(!app.annotation_visit.dirty);
+    let stored = Some(NamesFile::Relative("имена/общие.names".into()));
+    assert_eq!(app.annotation_visit.names_file(), stored.as_ref());
+
+    let reopen = |stored: &Option<NamesFile>| {
+        let path = directory.path().join("lines.txt");
+        let document = Document::new(FileSource::open(&path).unwrap());
+        let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
+        app.restore_names_file(stored.clone());
+        app
+    };
+    let proposed = |app: &mut Ui<FileSource>, transfer: u8| {
+        key(app, KeyCode::F(12));
+        key(app, KeyCode::F(transfer));
+        let path = window(app).unwrap().file_prompt().unwrap().draft();
+        key(app, KeyCode::Esc);
+        key(app, KeyCode::Esc);
+        path
+    };
+    let mut again = reopen(&stored);
+    assert!(!again.annotation_visit.needs_save());
+    assert_eq!(proposed(&mut again, 10), shared);
+    // Opening the file read nothing from the Names file.
+    assert!(again.editor.annotations().entries().is_empty());
+    store(&mut again, 10, &shared);
+    assert_eq!(again.editor.annotations().entries().len(), 1);
+    // F11 needs a name to store.
+    let mut again = reopen(&stored);
+    put(&mut again, 4, TextAnnotation::Name, "AlphaMix");
+    assert_eq!(proposed(&mut again, 11), shared);
+
+    // A missing file is reported by F10, and the path stays.
+    std::fs::rename(&shared, folder.join("renamed.names")).unwrap();
+    let mut missing = reopen(&stored);
+    key(&mut missing, KeyCode::F(12));
+    key(&mut missing, KeyCode::F(10));
+    let action = key(&mut missing, KeyCode::Enter);
+    settle(&mut missing, action);
+    let frame = screen_cells(&mut missing, 80, 25);
+    assert!((0..25).any(|y| text(&frame, y, 0, 80).contains("Couldn't open file")));
+    assert_eq!(missing.annotation_visit.names_file(), stored.as_ref());
+
+    // The file named after the document needs no path in the sidecar.
+    let mut default = reopen(&stored);
+    put(&mut default, 4, TextAnnotation::Name, "AlphaMix");
+    store(&mut default, 11, &directory.path().join("lines.names"));
+    assert_eq!(default.annotation_visit.names_file(), None);
+    assert!(default.annotation_visit.needs_save());
+
+    // A path that this system cannot read is kept but not proposed.
+    let foreign = Some(NamesFile::Absolute(if cfg!(windows) {
+        "/srv/x.names".into()
+    } else {
+        r"C:\work\x.names".into()
+    }));
+    let mut other = reopen(&foreign);
+    assert_eq!(
+        proposed(&mut other, 10),
+        std::path::absolute(directory.path().join("lines.names")).unwrap()
+    );
+    assert_eq!(other.annotation_visit.names_file(), foreign.as_ref());
+    assert!(!other.annotation_visit.needs_save());
+    assert_eq!(
+        std::fs::read(directory.path().join("lines.txt")).unwrap(),
+        original
+    );
+}
+
+/// A PE file with a COFF map of the same build beside it.
+fn mapped_app(
+    directory: &tempfile::TempDir,
+    mode: crate::settings::AutoloadNames,
+) -> Ui<FileSource> {
+    let path = directory.path().join("app.exe");
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
+    app.autoload_map = mode;
+    app
+}
+
+const APP_MAP: &str = " app\n\n Timestamp is 00000000 (Thu Jan  1 00:00:00 1970)\n\n Preferred load address is 0000000140000000\n\n Address Publics by Value Rva+Base Lib:Object\n\n 0001:00000000 entry 0000000140001000 f app.obj\n 0001:00000004 first 0000000140001004 f app.obj\n 0001:00000004 second 0000000140001004 f app.obj\n";
+
+/// #193: hiewbie offers to import `<file>.map` beside a PE file.
+#[test]
+fn a_linker_map_beside_a_pe_file_is_offered() {
+    use crate::settings::AutoloadNames;
+    let directory = tempfile::tempdir().unwrap();
+    let original = super::symbols::fixtures::pe64();
+    std::fs::write(directory.path().join("app.exe"), &original).unwrap();
+    let map = directory.path().join("app.map");
+    std::fs::write(&map, APP_MAP).unwrap();
+    let mut never = mapped_app(&directory, AutoloadNames::Never);
+    assert_eq!(never.offer_sibling_names(), None);
+    assert!(never.dialog.is_none());
+
+    let mut app = mapped_app(&directory, AutoloadNames::Ask);
+    assert_eq!(app.offer_sibling_names(), None);
+    assert_question(&mut app, &["Import names from app.map"], "(Y)es or (N)o ?");
+    assert_eq!(
+        key(&mut app, KeyCode::Char('y')),
+        UiAction::ImportSiblingNames(map.clone())
+    );
+    let read = || hiewbie::file::name_transfer::read_names_file(&map);
+    // Two of three rows: a shared address takes its first name.
+    assert_eq!(app.load_sibling_map(read()), Ok((2, 1)));
+    let names: Vec<_> = app
+        .editor
+        .annotations()
+        .entries()
+        .iter()
+        .map(|entry| (entry.anchor.address, entry.value.text().unwrap().to_owned()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (0x1_4000_1000, "entry".to_owned()),
+            (0x1_4000_1004, "first".to_owned())
+        ]
+    );
+    assert!(app.annotation_visit.dirty);
+    assert!(!app.editor.document().is_dirty());
+
+    // HIEW's own file comes first. The map follows when the profile refuses
+    // that one.
+    let names = directory.path().join("app.names");
+    std::fs::write(&names, ALPHA_MIX).unwrap();
+    let mut both = mapped_app(&directory, AutoloadNames::Always);
+    both.autoload_names = AutoloadNames::Always;
+    assert_eq!(both.offer_sibling_names(), Some(names.clone()));
+    both.autoload_names = AutoloadNames::Never;
+    assert_eq!(both.offer_sibling_names(), Some(map.clone()));
+    both.autoload_names = AutoloadNames::Ask;
+    assert_eq!(both.offer_sibling_names(), None);
+    assert_question(
+        &mut both,
+        &["Import names from app.names"],
+        "(Y)es or (N)o ?",
+    );
+    std::fs::remove_file(&names).unwrap();
+
+    // A map of another build or a damaged map changes nothing.
+    for (text, reason) in [
+        (
+            APP_MAP.replace("is 00000000", "is 5f000000"),
+            "The map is from another build of this file",
+        ),
+        (
+            APP_MAP.replace("0001:00000000 entry", "0001:00000002 entry"),
+            "COFF symbol section and offset disagree",
+        ),
+        (
+            APP_MAP.replace("address is 0000000140000000", "address is 0000000180000000"),
+            "preferred base does not match",
+        ),
+        ("not a map".to_owned(), "Expected a PE COFF /MAP"),
+        (" ".repeat(8 * 1024 * 1024 + 1), "exceeds 8 MiB"),
+    ] {
+        std::fs::write(&map, text).unwrap();
+        let mut app = mapped_app(&directory, AutoloadNames::Always);
+        assert_eq!(app.offer_sibling_names(), Some(map.clone()));
+        let error = app.load_sibling_map(read()).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+        assert!(app.editor.annotations().entries().is_empty());
+        assert!(!app.annotation_visit.dirty);
+    }
+
+    // Only a PE file has a linker map.
+    for bytes in [b"plain text".to_vec(), original[..0x82].to_vec()] {
+        std::fs::write(directory.path().join("app.exe"), bytes).unwrap();
+        let mut other = mapped_app(&directory, AutoloadNames::Always);
+        assert_eq!(other.offer_sibling_names(), None);
+    }
+}
+
+/// #1190: the other questions of the annotation windows look the same.
+#[test]
+fn unsaved_and_stale_annotations_ask_in_hiews_question_window() {
+    let mut app = ui(b"ABCD");
+    app.dialog = Some(Dialog::Annotations(annotations::Panel::Leave(Box::new(
+        UiAction::Exit,
+    ))));
+    assert_question(&mut app, &["Unsaved annotations"], "(S)ave or (D)iscard ?");
+    key(&mut app, KeyCode::Char('x'));
+    assert!(app.dialog.is_some());
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+
+    app.dialog = Some(Dialog::Annotations(annotations::Panel::Reconcile {
+        selected: 0,
+    }));
+    let screen = screen(&mut app, 80, 25);
+    for part in [
+        "The sidecar describes another file revision.",
+        "Keep its entries for manual reattachment ?",
+        "Its saved bookmarks will be omitted.",
+        " (Y)es or (N)o ? ",
+    ] {
+        assert!(screen.contains(part), "{part}\n{screen}");
+    }
+}
+
+/// A file name that does not fit is cut like a long name in a list.
+#[test]
+fn a_long_sibling_name_is_cut_in_the_question() {
+    let mut app = ui(b"ABCD");
+    let path = std::path::PathBuf::from(format!("{}.names", "n".repeat(120)));
+    app.dialog = Some(Dialog::Annotations(annotations::Panel::Sibling { path }));
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let screen = screen(&mut app, width, height);
+        let row = screen
+            .lines()
+            .find(|row| row.contains("Import names"))
+            .unwrap();
+        assert!(row.contains("nnn→"), "{row}");
+        assert!(screen.contains(" (Y)es or (N)o ? "));
+    }
 }

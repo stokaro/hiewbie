@@ -160,6 +160,7 @@ impl<S: ByteSource> Session<S> {
                 annotations,
                 bookmarks,
                 text_profile,
+                names_file,
             } = sidecar.metadata;
             self.editor.replace_annotations(annotations)?;
             if let Some(bookmarks) = bookmarks {
@@ -170,6 +171,7 @@ impl<S: ByteSource> Session<S> {
             // Preserve a native profile when transferring a sidecar back to
             // the terminal. The browser has separate Text display preferences.
             self.annotation_text_profile = text_profile;
+            self.annotation_names_file = names_file;
             self.status = "Annotations imported".into();
             Ok(Some(Vec::new()))
         } else {
@@ -177,6 +179,7 @@ impl<S: ByteSource> Session<S> {
                 annotations: self.editor.annotations().clone(),
                 bookmarks: self.editor.persistent_bookmarks().cloned(),
                 text_profile: self.annotation_text_profile,
+                names_file: self.annotation_names_file.clone(),
             };
             let bytes = Sidecar::encode(source, &metadata).map_err(annotation_error)?;
             self.status = "Annotations ready to download".into();
@@ -198,7 +201,7 @@ fn annotation_error(error: std::io::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hiewbie_core::annotations::sidecar::{FileIdentity, TextProfile};
+    use hiewbie_core::annotations::sidecar::{FileIdentity, NamesFile, TextProfile};
     use hiewbie_core::annotations::{AnnotationText, TextAnnotation};
     use hiewbie_core::encoding::EncodingId;
     use hiewbie_core::{BookmarkCommand, BookmarkViewport, MemorySource, ViewMode};
@@ -302,10 +305,12 @@ mod tests {
             len: original.len() as u64,
             sha256: Sha256::digest(original).into(),
         };
+        let names = NamesFile::Relative("имена/x.names".into());
         let bytes = Sidecar::encode(
             source,
             &Metadata {
                 text_profile: Some(profile),
+                names_file: Some(names.clone()),
                 ..Metadata::default()
             },
         )
@@ -319,8 +324,9 @@ mod tests {
         assert_eq!(portable.source.id, None);
         assert!(portable.source.matches_content(source));
         assert_eq!(portable.metadata.text_profile, Some(profile));
+        assert_eq!(portable.metadata.names_file, Some(names));
         let json: serde_json::Value = serde_json::from_slice(&exported).unwrap();
-        assert_eq!(json["version"], 3);
+        assert_eq!(json["version"], 6);
         assert_eq!(
             json["metadata"]["text_profile"]["native_encoding"],
             "windows-1251"

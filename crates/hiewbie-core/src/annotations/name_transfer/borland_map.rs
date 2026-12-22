@@ -144,6 +144,7 @@ pub(super) fn parse(text: &str) -> Result<ImportedNames, TransferError> {
                     reason,
                     alias_address,
                     comment: false,
+                    origin: None,
                 });
             } else {
                 add_record(&mut records, line, Address::Virtual(va), name, false, None)?;

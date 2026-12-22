@@ -266,10 +266,15 @@ retains the warning, and headless HEM output includes it in `notes`.
   `null` to use detection. Text's ordinary in-session controls still work.
 - `autoload_names` decides what opening a file without an annotation
   sidecar does with HIEW's `<file>.names` beside it: `ask`, the default, asks
-  once and can remember the answer, `always` imports it without asking, as
-  HIEW 8.63 does, and `never` leaves it. The `hiew-8.63` profile uses
+  on every visit until the names are imported, `always` imports it without
+  asking, as HIEW 8.63 does, and `never` leaves it. The `hiew-8.63` profile uses
   `always`. An import saves the names in the sidecar and leaves the `.names`
   file unchanged ([H22-17](ux-deviations.md#h22-17)).
+- `autoload_map` does the same with the linker map `<file>.map` beside a PE
+  file, under the
+  [rules for a map beside a file](annotations.md#linker-map-beside-a-pe-file).
+  The default is `ask`. The `hiew-8.63` profile uses `never`, because HIEW
+  8.63 reads no map on its own ([H22-20](ux-deviations.md#h22-20)).
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
   `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.
 - `hem_directory` names the folder that F11 scans for original `.hem` modules.
@@ -434,7 +439,7 @@ hiewbie --config ./settings.json sample.bin
 | `tabSize` | `text.tab_size` | `--tab-size N` | Decimal integer 1 through 32. The default 8 retains the [8.63 reverse scan](#tab-stops-and-decode-comments). |
 | `ColorCodeComment` | `code_colors.comment` | `--code-comment-color BYTE` | DOS attribute from 0 to 255. INI and CLI accept decimal or `0xNN`. JSON uses an integer. Omission retains each original role. |
 | `HexLineWidth` | `layout.hex_line_width` | `--hex-line-width N` | Decimal integer 1 through 64, the bytes of a [fixed Hex row](#hex-row-width). Omission keeps the adaptive rows. |
-| `SaveEditUndo` | None | None for this INI value | Recognized and inactive in both modes. See [#193](https://github.com/stokaro/hiewbie/issues/193). |
+| `SaveEditUndo` | None | None for this INI value | Recognized and inactive in both modes. See [below](#saveeditundo). |
 
 The import mode applies only when an INI is actually read. It does not
 override native configuration discovery and cannot accompany an explicit
@@ -451,6 +456,22 @@ fields are reported once per name. Applied, inactive and unknown names are
 reported separately without their values. These ranges, defaults and
 migration rules describe hiewbie. The [version notes](post-8.63-inventory.md#mixed-ini-files-and-display-settings)
 identify what the author documented for each later release.
+
+#### SaveEditUndo
+
+The author describes this HIEW 8.73 setting in one line: it saves changed
+bytes. Where they are stored, the default, and whether an undo survives
+F9, closing the file or a replaced file is not published, and no licensed
+later version was available to observe. Hiewbie therefore does not claim or
+imitate it. [#1186](https://github.com/stokaro/hiewbie/issues/1186) tracks the
+missing evidence. Four existing mechanisms keep related data:
+
+| Mechanism | What it keeps | How long |
+| --- | --- | --- |
+| [Annotation sidecar](annotations.md#sidecar-contract) | Names, comments, color marks, opted-in bookmarks and the Names file path for one file revision. No bytes of the document. | Until it is deleted. Another revision makes it stale. |
+| Undo and redo | Pending edits of the open transaction | Until F9 saves, Esc discards the edits or the file is closed |
+| [Draft journal](commands.md#recovering-unsaved-edits) | Pending bytes after the editor stopped before a save, and the record of an interrupted save | Until the edits are saved, discarded or declined |
+| F3 and Backspace in edit mode | Nothing. They read the byte from the saved file. | After F9 the saved bytes are the new source |
 
 #### Tab stops and Decode comments
 
@@ -496,12 +517,6 @@ pending edits or preferences. The [draft journal](#pending-edits-on-disk)
 uses its own directory. Only bounded UTF-8 paths can be persisted in
 the session file. It retains up
 to 64 visits and 64 KiB, preferring recent visits.
-
-Remembered answers about a `<file>.names` beside a document go to
-`names-import.json` in the same state directory, whether or not
-`remember_position` is on. It holds up to 256 documents by absolute UTF-8
-path, newest first, and never contains names or source bytes. An unreadable
-file is reported and kept; the question then comes back.
 
 The configuration, state, and inspected document destinations must be
 distinct, including path aliases. Unrecognized or corrupt state is reported

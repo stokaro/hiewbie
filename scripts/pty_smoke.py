@@ -1837,8 +1837,9 @@ def revision_bound_annotations(binary: Path, directory: Path) -> None:
         expect(session, "Use F12 then Ctrl-F4", "A stale revision allowed a sidecar save")
         if sidecar.read_bytes() != old_sidecar:
             session.fail("The stale sidecar changed before reconciliation")
-        session.send(f12 + ctrl_f4 + b"y", "Explicitly reconcile the revision",
-                     expect_output=b"Ctrl-F5 moves")
+        # The note replaces a red question, so its bytes can arrive in pieces.
+        session.send(f12 + ctrl_f4 + b"y", "Explicitly reconcile the revision")
+        expect(session, "Ctrl-F5 moves", "Ctrl+F4 did not keep the stale entries")
         # Typed letters select the first entry that starts with them.
         session.send(ESC, "Close the reconciliation note")
         session.send(b"E" + ctrl_f5, "Reattach the name to the current byte")
@@ -3352,29 +3353,26 @@ def names_transfer(binary: Path, directory: Path) -> None:
         if sidecar.read_bytes() != saved_names:
             session.fail("exporting a MAP changed the saved annotation sidecar")
 
-    # H22-17: without a sidecar, hiewbie offers HIEW's <file>.names once and
-    # keeps the answer in the state directory, never beside the file.
-    state = {"XDG_STATE_HOME": str(directory / "state")}
-    answers = directory / "state" / "hiewbie" / "names-import.json"
+    # H22-17: without a sidecar, hiewbie offers HIEW's <file>.names.
     sibling = directory / "fixture.names"
     sibling.write_bytes(binary_bytes)
     sidecar.unlink()
-    with PtySession(binary, source, "skip the Names file beside the document", read_only=True,
-                    editor_environment=state) as session:
-        expect_frame(session, "fixture.names holds HIEW names for this file.")
-        expect_frame(session, "Y Import   N Skip   A Always import   X Never import")
+    with PtySession(binary, source, "skip the Names file beside the document",
+                    read_only=True) as session:
+        expect_frame(session, "Import names from fixture.names")
+        expect_frame(session, "(Y)es or (N)o ?")
         session.send(b"n", "Skip the Names file this time")
         session.send(f12, "Open Names without the skipped names")
         expect_frame(session, "╔═+;══════")
         session.send(ESC, "Close the empty Names list")
         session.send(ESC, "Exit without an annotation question", expect_exit=True)
         session.finish()
-    if sidecar.exists() or answers.exists():
-        raise AssertionError("skipping the Names file wrote a sidecar or an answer")
-    with PtySession(binary, source, "import the Names file beside the document", read_only=True,
-                    editor_environment=state) as session:
-        expect_frame(session, "fixture.names holds HIEW names for this file.")
-        session.send(b"a", "Import the Names file and remember the answer", commit_path=sidecar)
+    if sidecar.exists():
+        raise AssertionError("skipping the Names file wrote a sidecar")
+    with PtySession(binary, source, "import the Names file beside the document",
+                    read_only=True) as session:
+        expect_frame(session, "Import names from fixture.names")
+        session.send(b"y", "Import the Names file", commit_path=sidecar)
         expect_frame(session, "4 names are imported from fixture.names")
         session.send(f12, "List the imported names")
         expect_frame(session, "Café and Greek Θ")
@@ -3385,20 +3383,164 @@ def names_transfer(binary: Path, directory: Path) -> None:
         session.expect_file(initial)
     if sibling.read_bytes() != binary_bytes:
         raise AssertionError("importing the Names file changed it")
-    if not answers.is_file() or b"fixture.exe" not in answers.read_bytes():
-        raise AssertionError("the remembered answer is missing from the state directory")
-    imported = sidecar.read_bytes()
-    sidecar.unlink()
-    with PtySession(binary, source, "import the remembered Names file", read_only=True,
-                    editor_environment=state) as session:
-        expect_frame(session, "4 names are imported from fixture.names")
-        session.send(f12, "List the names imported without a question")
+
+
+def names_association(binary: Path, directory: Path) -> None:
+    """#193: the sidecar keeps the external Names file of F10 and F11, and a
+    profile can import the linker map beside a PE file."""
+    from terminal_screen import TerminalScreen
+
+    reference = Path(__file__).resolve().parents[1] / "tests/fixtures/hiew_names"
+    folder = directory / "names"
+    folder.mkdir(parents=True)
+    source = directory / "app.exe"
+    initial = pe_fixture_bytes()
+    source.write_bytes(initial)
+    shared = folder / "имена.names"
+    shared.write_bytes((reference / "reverse-pe.names").read_bytes())
+    sidecar = directory / "app.exe.hiewbie-meta.json"
+    f12 = b"\x1b[24~"
+
+    def expect_frame(session: PtySession, marker: str) -> None:
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while True:
+            screen = TerminalScreen(WIDTH, HEIGHT)
+            screen.feed(session.output)
+            if any(marker in line for line in screen.lines()):
+                return
+            if time.monotonic() >= deadline:
+                session.fail(f"missing {marker!r} in the rendered names workflow")
+            session.read_available(0.025)
+
+    with PtySession(binary, source, "load an external Names file", read_only=True) as session:
+        session.send(f12, "Open Names")
+        session.send(F10, "Open the Load prompt")
+        expect_frame(session, "app.names░")
+        session.send(bracketed_paste("names/имена.names".encode()), "Paste the external path")
+        session.send(b"\r", "Load the external Names file")
+        expect_frame(session, "virtual_point")
+        session.send(ESC, "Close Names")
+        save_state(session, "Save the sidecar with the path", commit_path=sidecar,
+                   expect_output=b"Annotation sidecar saved")
+        session.send(ESC, "Exit without an annotation question", expect_exit=True)
+        session.finish()
+        session.expect_file(initial)
+    saved = json.loads(sidecar.read_bytes())
+    if saved["version"] != 6 or saved["metadata"]["names_file"] != {"relative": "names/имена.names"}:
+        raise AssertionError(f"the sidecar holds another Names file path: {saved}")
+
+    # The folder moves with its files, and the Names file is gone.
+    moved = directory / "moved"
+    moved.mkdir()
+    for path in (source, sidecar):
+        path.rename(moved / path.name)
+    source, sidecar = moved / source.name, moved / sidecar.name
+    with PtySession(binary, source, "propose the external Names file", read_only=True) as session:
+        session.send(f12, "Open the names of the sidecar")
+        expect_frame(session, "virtual_point")
+        session.send(F10, "Open the Load prompt with the stored path")
+        expect_frame(session, "имена.names░")
+        session.send(b"\r", "Report the missing file")
+        expect_frame(session, "Couldn't open file")
+        session.send(ESC, "Close the message")
         expect_frame(session, "virtual_point")
         session.send(ESC, "Close Names")
         session.send(ESC, "Exit without an annotation question", expect_exit=True)
         session.finish()
-    if sidecar.read_bytes() != imported:
-        raise AssertionError("the remembered import saved different names")
+
+    # The path belongs to the revision: a replaced file does not get it.
+    before = sidecar.read_bytes()
+    replaced = bytearray(initial)
+    replaced[0x3F0] ^= 0xFF
+    source.unlink()
+    source.write_bytes(replaced)
+    with PtySession(binary, source, "withhold the path for a replaced file", read_only=True) as session:
+        session.send(f12, "Open the stale names")
+        session.send(b"\x1b[1;5S", "Reconcile the names with the replaced file")
+        session.send(b"y", "Keep the reviewed names")
+        session.send(ESC, "Close the message")
+        session.send(F10, "Open the Load prompt without the stored path")
+        expect_frame(session, "app.names░")
+        session.send(ESC, "Close the Load prompt")
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Review the unsaved annotations before exit")
+        expect_frame(session, "Unsaved annotations")
+        session.send(b"d", "Discard the reconciled names", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(replaced))
+    if sidecar.read_bytes() != before:
+        raise AssertionError("opening a replaced file changed its sidecar")
+
+    mapped = directory / "linked.exe"
+    mapped.write_bytes(initial)
+    linker_map = directory / "linked.map"
+    map_text = (
+        b" linked\r\n\r\n Timestamp is 00000000 (Thu Jan  1 00:00:00 1970)\r\n\r\n"
+        b" Preferred load address is 0000000140000000\r\n\r\n"
+        b" Address Publics by Value Rva+Base Lib:Object\r\n\r\n"
+        b" 0001:00000000 map_entry 0000000140001000 f a.obj\r\n"
+        b" 0001:00000004 folded_a 0000000140001004 f a.obj\r\n"
+        b" 0001:00000004 folded_b 0000000140001004 f a.obj\r\n"
+    )
+    linker_map.write_bytes(map_text)
+    mapped_sidecar = directory / "linked.exe.hiewbie-meta.json"
+    with PtySession(binary, mapped, "leave the linker map as HIEW 8.63 does", read_only=True,
+                    editor_options=("--profile=hiew-8.63", "--mode=hex")) as session:
+        session.send(f12, "Open Names")
+        expect_frame(session, "╔═+;══════")
+        session.send(ESC, "Close the empty Names list")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+    if mapped_sidecar.exists():
+        raise AssertionError("the hiew-8.63 profile imported a linker map")
+    with PtySession(binary, mapped, "refuse the linker map at the question",
+                    read_only=True) as session:
+        expect_frame(session, "Import names from linked.map")
+        expect_frame(session, "(Y)es or (N)o ?")
+        session.send(b"n", "Skip the linker map this time")
+        session.send(f12, "Open Names")
+        expect_frame(session, "╔═+;══════")
+        session.send(ESC, "Close the empty Names list")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+    if mapped_sidecar.exists():
+        raise AssertionError("a refused linker map wrote a sidecar")
+    with PtySession(binary, mapped, "accept the linker map at the question",
+                    read_only=True) as session:
+        expect_frame(session, "Import names from linked.map")
+        session.send(b"y", "Import the linker map", commit_path=mapped_sidecar)
+        expect_frame(session, "2 names are imported from linked.map, 1 left out")
+        session.send(ESC, "Exit without an annotation question", expect_exit=True)
+        session.finish()
+        session.expect_file(initial)
+    mapped_sidecar.unlink()
+    profile = directory / "map.json"
+    profile.write_text(json.dumps({
+        "version": 1, "active": "map", "profiles": {"map": {"autoload_map": "always"}},
+    }))
+    options = (f"--config={profile}", "--mode=hex")
+    with PtySession(binary, mapped, "import the linker map without a question", read_only=True,
+                    editor_options=options) as session:
+        expect_frame(session, "2 names are imported from linked.map, 1 left out")
+        session.send(f12, "List the names of the map")
+        expect_frame(session, "map_entry")
+        expect_frame(session, "folded_a")
+        session.send(ESC, "Close Names")
+        session.send(ESC, "Exit without an annotation question", expect_exit=True)
+        session.finish()
+        session.expect_file(initial)
+    if not mapped_sidecar.is_file() or linker_map.read_bytes() != map_text:
+        raise AssertionError("the linker map was changed or its names were not saved")
+    mapped_sidecar.unlink()
+    linker_map.write_bytes(map_text.replace(b"is 00000000", b"is 5f000000"))
+    with PtySession(binary, mapped, "refuse the map of another build", read_only=True,
+                    editor_options=options) as session:
+        expect_frame(session, "linked.map: The map is from another build of this file")
+        session.send(ESC, "Exit without an annotation question", expect_exit=True)
+        session.finish()
+        session.expect_file(initial)
+    if mapped_sidecar.exists():
+        raise AssertionError("a refused linker map wrote a sidecar")
 
 
 def search_repeat(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -12497,6 +12639,7 @@ def requirement_probes() -> Iterator[tuple[Callable[..., object], dict[str, bool
         malformed_text_raw_edit,
         modifier_help,
         named_command_index,
+        names_association,
         names_transfer,
         native_replacement,
         pe_header_commands,
@@ -12667,7 +12810,8 @@ def main() -> int:
                 return 0
             if options.only_name_transfer:
                 names_transfer(binary, root / "name-transfer")
-                print("PASS: Names path prompts, F10 and F11 binary Names, F12 import report, exact NAMET and COFF export, sidecar reopen, and the Names file beside the document")
+                names_association(binary, root / "name-association")
+                print("PASS: Names path prompts, F10 and F11 binary Names, F12 import report, exact NAMET and COFF export, sidecar reopen, the Names file or linker map beside the document, and the stored Names file path")
                 return 0
             if options.only_annotations:
                 revision_bound_annotations(binary, root / "annotations")
@@ -12802,6 +12946,7 @@ def main() -> int:
             multi_file_search(binary, root / "multi-file-search")
             native_replacement(binary, root / "replacement")
             names_transfer(binary, root / "name-transfer")
+            names_association(binary, root / "name-association")
             search_events = search_repeat(binary, root / "search", record=options.record_search is not None)
             print("PASS: backward Shift+F7 resumes from the last match after movement and Goto")
             search_masks(binary, root / "search-masks")

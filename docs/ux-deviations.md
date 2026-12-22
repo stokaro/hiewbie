@@ -236,21 +236,23 @@ intentional UX improvement over HIEW." The regression is
 **Approved by the owner on 2026-12-19.** Store names with F11 next to a
 file as `<file>.names` and open the file again. HIEW 8.63 loads that file
 and lists its names. Hiewbie prefers its sidecar, which checks that the file
-has not changed. Without a sidecar it asks in a `Names file` window: Y
-imports, N or Escape skips this time, A imports and X skips now and on later
-visits. An import replaces the names and comments as F10 does and saves
-them in the sidecar at once; the `.names` file stays as it is. The answers
-of A and X stay in the [state directory](settings.md#per-document-state),
-not beside the file. The profile key `autoload_names` chooses `ask`, the
-default, `always`, which imports without asking as HIEW does and which the
-`hiew-8.63` profile uses, or `never`. F10 still loads any `.names` file.
+has not changed. Without a sidecar it asks `Import names from <file>.names`
+in HIEW's question window: Y imports, N or Escape skips the file until the
+next visit. An import replaces the names and comments as F10 does and saves
+them in the sidecar at once; the `.names` file stays as it is. The profile
+key `autoload_names` chooses `ask`, the default, `always`, which imports
+without asking as HIEW does and which the `hiew-8.63` profile uses, or
+`never`. F10 still loads any `.names` file.
 The owner decided: "Prefer a revision-matched Hiewbie sidecar. When no
 sidecar exists and a sibling .names file is detected, offer a one-time
 import with an option to remember the decision. Persist imported metadata
 using Hiewbie's native sidecar format without modifying the original .names
 file. Provide a configurable automatic import mode for HIEW compatibility.
-Preserve explicit F10 loading." The regressions are
-[`names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store`](../crates/hiewbie/src/terminal/names_file_tests.rs)
+Preserve explicit F10 loading." On 2026-12-22 the owner dropped the option
+to remember the decision in the window: Y and N are enough, and the profile
+key covers the rest ([#1190](https://github.com/stokaro/hiewbie/issues/1190)).
+The regressions are
+[`names_beside_a_document_are_offered_when_it_has_no_sidecar`](../crates/hiewbie/src/terminal/names_file_tests.rs)
 and `names_transfer` in the [PTY suite](../scripts/pty_smoke.py).
 
 ### H22-18
@@ -265,6 +267,33 @@ sidecar, D to discard and Esc to stay, whenever the names, comments or marks
 differ from the sidecar. The sidecar keeps the names with the file revision,
 and Esc does not lose them. The regression is `names_transfer` in the
 [PTY suite](../scripts/pty_smoke.py).
+
+### H22-19
+
+**Approved by the owner on 2026-12-22.** Load or store the names of a file with F10
+or F11 in a `.names` file of another folder, save with Ctrl+F10 and open the
+file again. HIEW 8.63 [forgets that path](reference/hiew-8.63.md#external-names-file-and-savsta)
+and proposes `<file>.names`. HIEW 8.68 keeps the path in its state file.
+Hiewbie keeps it in the sidecar and proposes it in F10 and F11, as
+[#193](https://github.com/stokaro/hiewbie/issues/193) asks. The names still
+come from the sidecar, nothing is read before Enter, and a sidecar of
+another revision does not propose the path. The regressions are
+[`the_names_file_of_load_and_store_is_proposed_on_the_next_visit`](../crates/hiewbie/src/terminal/names_file_tests.rs)
+and `names_association` in the [PTY suite](../scripts/pty_smoke.py).
+
+### H22-20
+
+**Approved by the owner on 2026-12-22.** Open a PE file `app.exe` with a
+linker map `app.map` and no sidecar beside it. HIEW 8.63 ignores the map.
+Hiewbie asks `Import names from app.map` in HIEW's question window, with the
+same answers as [H22-17](#h22-17). The profile key `autoload_map` chooses
+`ask`, the default, `always` or `never`. The `hiew-8.63` profile uses `never`.
+Hiewix 1.00 announced automatic loading of a `.map` for PE. The
+[rules](annotations.md#linker-map-beside-a-pe-file) for order and conflicts
+are hiewbie's ([#193](https://github.com/stokaro/hiewbie/issues/193)). The
+regressions are
+[`a_linker_map_beside_a_pe_file_is_offered`](../crates/hiewbie/src/terminal/names_file_tests.rs)
+and `names_association` in the [PTY suite](../scripts/pty_smoke.py).
 
 ## H22 Strings
 
