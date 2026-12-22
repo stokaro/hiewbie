@@ -191,12 +191,62 @@ The read-only [PTY replay](../scripts/pty_smoke.py) uses a generated
 a four-cell INI stop and `4Ch` with the five-cell CLI override. Up returns
 to the starting row. A separate Decode fixture checks the emitted attribute.
 
-The [implementation](https://github.com/stokaro/hiewbie/commit/7ef369bf74161f9bb4625b5507006516910c6b91)
+The [implementation](https://github.com/stokaro/hiewbie/commit/9294a51efc0d9be6b2a6cb5f1cea2351a5bbf009)
 passed 46 focused tests on each of the [three supported host versions](#file-names-and-provider-boundaries)
 above. The macOS run used Apple silicon. The Debian and Windows Server
 runs used x86-64 containers, with Hyper-V isolation on Windows. The seven
 CLI cases also passed on macOS and Debian. The full terminal replay
 passed on macOS. These results cover hiewbie only.
+
+## Console input and file history
+
+[Issue #654](https://github.com/stokaro/hiewbie/issues/654) covers the
+[8.68](https://eugenys.blogspot.com/2019/08/868.html) Quick Edit note and
+the [8.73](https://eugenys.blogspot.com/2021/04/873-30.html) Far 3 report.
+With editor mouse handling enabled, the previous capture mode discarded
+the inherited Insert and automatic window positioning flags. The
+[Windows input fix](https://github.com/stokaro/hiewbie/commit/b4799ada3e57791c6eb2f781deeca432544b3c5e)
+preserves those flags, temporarily disables Quick Edit during capture
+and restores the parent's modes on return. No global setting changes.
+
+The [Windows qualification record](evidence/terminal-acceptance.md#windows-quick-edit-and-far-3)
+distinguishes attached-console, ConPTY and Far 3 results. Console input
+records exercise drag selection, cancellation and keyboard input. The
+replay checks the parent screen, cursor, input queue and both modes. The
+failure tests cover activation, rendering and handoff. The host was
+Windows Server 2022 x64. No physical drag, historical Windows 10 legacy
+console or browser terminal behavior is inferred.
+
+### Unicode mouse targeting and repeated dialogs
+
+Part of [#195](https://github.com/stokaro/hiewbie/issues/195). The
+[terminal regressions](https://github.com/stokaro/hiewbie/commit/ef264994b2c2bc4e1650252edc5ee63b5de3db9b)
+use generated data. All 78 selected binary table, native encoding and file
+history tests passed on macOS 27.3 ARM64, Debian 13 x64 in a Linux container
+and Windows Server 2022 x64 in a Hyper-V container. The Windows test binary
+was cross-compiled with cargo-xwin and run inside Windows with the two
+repository HXE examples needed by the file history tests.
+
+- [8.89](https://eugenys.blogspot.com/2026/04/889.html) reports a Unicode
+  mouse positioning fix in Hex. With even and odd word alignment, resize
+  80 → 142 → 141 → 335 columns and click each digit of the final complete
+  word in the second row, the separator and its glyph. The caret tracks the
+  selected physical nibble in the displayed byte order. The separator does
+  nothing and the glyph selects the low byte. Esc leaves no changes. This
+  retains [H25-01](ux-deviations.md#h25-01) and covers simulated mouse
+  events, without claiming physical pointer or later HIEW runtime evidence.
+- [8.90B](https://eugenys.blogspot.com/2026/07/890b.html) mentions memory
+  leaks without identifying the affected operation. For the workload in
+  #195, two laps through 65 files force eviction from the 64-visit history
+  on every step of the second lap. Check the exact history order, current
+  file, offset, clean state and unchanged encoding after filtering F8 → F2
+  and canceling F1 and the picker on every visit. In a separate native
+  [PTY replay](../scripts/pty_smoke.py), only the editor inherits a limit of
+  32 open descriptors. Forty Ctrl+F12 switches between two files and eight
+  nested catalog sessions would exceed that limit if each switch leaked a
+  descriptor. The replay passed on macOS and Linux and preserved both
+  timestamps. This bounds the tested history and descriptor behavior. It
+  does not measure total heap usage, Windows handle counts or a browser.
 
 ## Implementation and qualification
 
