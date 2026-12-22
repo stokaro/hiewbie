@@ -9349,6 +9349,104 @@ fn hiew_profile_starts_arm_looking_raw_files_in_a32_below_explicit_choices() {
 }
 
 #[test]
+fn standard_profile_starts_raw_code_in_its_detected_architecture() {
+    use crate::settings::Profile;
+    use crate::startup::FileStartup;
+
+    let code = include_bytes!("../../../../tests/fixtures/raw_code/aarch64.bin");
+    let arm = include_bytes!("../../../../tests/fixtures/raw_code/a32-v7.bin");
+    let thumb = include_bytes!("../../../../tests/fixtures/raw_code/thumb-v7m.bin");
+    let x86 = include_bytes!("../../../../tests/fixtures/raw_code/x86-32.bin");
+    let standard = Profile::default();
+    let mut off = Profile::default();
+    off.raw_code_detection = false;
+    let open = |bytes: &[u8], profile: &Profile, mut startup: FileStartup| {
+        startup.apply_profile(profile);
+        let mut ui = ui(bytes);
+        startup.apply_interactive(&mut ui.editor).unwrap();
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui
+    };
+    let default = FileStartup::default;
+    let explicit = |architecture| FileStartup {
+        architecture,
+        architecture_requested: true,
+        ..FileStartup::default()
+    };
+    let x86_64 = explicit(Some(DecodeMode::X86_64));
+    for (name, bytes, profile, startup, expected, tag) in [
+        (
+            "A64",
+            &code[..],
+            &standard,
+            default(),
+            DecodeMode::Aarch64,
+            "A64",
+        ),
+        (
+            "Thumb",
+            &thumb[..],
+            &standard,
+            default(),
+            DecodeMode::Thumb,
+            "THM",
+        ),
+        // HIEW 8.63 titles automatic ARM with its width (H21-16).
+        (
+            "A32",
+            &arm[..],
+            &standard,
+            default(),
+            DecodeMode::Arm,
+            "a32",
+        ),
+        (
+            "x86",
+            &x86[..],
+            &standard,
+            default(),
+            DecodeMode::X86_32,
+            "a32",
+        ),
+        ("off", &code[..], &off, default(), DecodeMode::X86_32, "a32"),
+        (
+            "--arch x86-64",
+            &code[..],
+            &standard,
+            x86_64,
+            DecodeMode::X86_64,
+            "64",
+        ),
+        (
+            "--arch auto",
+            &code[..],
+            &standard,
+            explicit(None),
+            DecodeMode::X86_32,
+            "a32",
+        ),
+    ] {
+        let mut ui = open(bytes, profile, startup);
+        assert_eq!(ui.editor.decode_context().mode, Some(expected), "{name}");
+        let title = screen(&mut ui, 80, 25).lines().next().unwrap().to_owned();
+        assert_eq!(
+            title.split_whitespace().nth(4),
+            Some(tag),
+            "{name}: {title}"
+        );
+    }
+    // Shift+F1 is an explicit choice, so detection no longer applies.
+    let mut ui = open(code, &standard, FileStartup::default());
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::SHIFT));
+    let chosen = ui.editor.decode_mode_override();
+    assert!(
+        chosen.is_some_and(|mode| mode != DecodeMode::Aarch64),
+        "{chosen:?}"
+    );
+    assert_eq!(ui.editor.decode_context().mode, chosen);
+}
+
+#[test]
 fn raw_base_prompt_returns_to_the_same_decoder_selection() {
     use hiewbie_core::instructions::DecodeMode;
 

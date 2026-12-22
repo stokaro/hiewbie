@@ -3324,8 +3324,9 @@ window ([HDR-04](ux-deviations.md#hdr-04)): the decoders as rows, a divider,
 and the current settings as label and value rows. Keys 0–7 or the arrows
 choose automatic architecture, x86-16, x86-32, x86-64, ARM, Thumb, AArch64 or
 2A03; the Auto row shows the decoder it resolves to. Enter applies it and
-opens Code. Automatic uses image metadata and selects x86-32 for ordinary
-unrecognized raw input. F2 Endian cycles little, big and inferred byte order,
+opens Code. Automatic uses image metadata. For an unrecognized file it uses
+the [detected architecture](#raw-code-detection), or x86-32 when none is
+clear. F2 Endian cycles little, big and inferred byte order,
 F3 Raw toggles raw interpretation, F4 Base opens the raw base field, F5 ArmRev
 cycles the ARM revision and F6 CPU the CPU profile. The letters L/B/E, R, V, A
 and C still do the same. Help lists the engine and version behind each
@@ -3478,6 +3479,65 @@ In Code edit mode, digits enter byte values, Backspace cancels a pending digit
 or restores the preceding source byte and moves there, and vertical navigation
 follows the byte grid. The active context distinguishes restoration from the
 Code-view branch return command.
+
+### Raw code detection
+
+A file without a recognized executable format can still hold code, such as a
+firmware image. The standard profile examines its first 4096 bytes once, when
+the file opens, and starts Decode with the detected architecture. The title
+shows `A64` for AArch64, `THM` for Thumb and, as in HIEW, `a32` for A32. Auto
+in Ctrl+A returns to the detected decoder.
+
+An explicit choice always wins: any `--arch`, including `--arch auto`,
+Shift+F1, Ctrl+F1, a decoder chosen in Ctrl+A, and a choice that a saved visit
+restores. Detection does not change the mode after such a choice, and an edit
+of the examined bytes does not run it again. A forced raw interpretation
+(`--raw`) still needs an architecture. The setting `raw_code_detection`
+[turns detection off](settings.md#native-configuration-version-1). It is off
+in the `hiew-8.63` profile, which keeps HIEW's own rule for ARM
+([RAW-01](ux-deviations.md#raw-01)).
+
+Four detectors read the same bytes in little-endian order, after zero padding
+at the end is removed. Fewer than 64 bytes, and UTF-8 text without unusual
+control characters, have no candidates. A detector needs two things: a share
+of units that look like common instructions, and exact encodings that compilers
+emit around functions.
+
+| Detector | Common instructions | Encodings around functions |
+| --- | --- | --- |
+| A32 | At least 5 in 8 words have the condition AL | Two of these kinds, one for every 32 words: a return (`bx lr`, `mov pc,lr`, a pop of PC), a push of LR, `bl`, an immediate added to or subtracted from SP, `ldr pc,[pc,#n]` |
+| Thumb | At least 3 in 8 instructions begin with one of 35 frequent high bytes or are `bl` or `blx`; 3 in 10 when a push of LR follows a return within four halfwords | At least three pushes of LR and returns, with one of each, and two calls |
+| AArch64 | At least 3 in 4 words begin with one of 80 frequent top bytes | Two of these kinds, three in all and one for every 32 words: `ret` or a pointer authentication or landing pad hint, a pair with X29 and X30 on the stack, an immediate added to or subtracted from SP, `bl`, `adrp`. One of the first two kinds is required |
+| RISC-V | At least 19 in 20 units are valid 16-bit or 32-bit encodings of the base sets and the A, C, D and F extensions | Three of these kinds, four in all and one for every 40 units: `ret`, a call that writes RA, a stack adjustment, RA stored to or loaded from the stack. RV64 needs more doubleword forms than 32-bit saves of RA, otherwise the result is RV32 |
+
+The share of common instructions is the confidence of the candidate. A single
+candidate decides. Between two, the higher confidence decides only with a lead
+of 25 points; otherwise the profile's `raw_decoder` stays. x86 has no detector,
+because it is the usual default.
+
+hiewbie has no RISC-V decoder yet, so a RISC-V file also keeps the default
+([#967](https://github.com/stokaro/hiewbie/issues/967)). `--disassemble` names
+every result under its profile line:
+
+```text
+Profile: aarch64; little-endian; backend yaxpeax-arm 0.5.0; raw
+Raw code: AArch64, confidence 95%
+```
+
+```text
+Profile: x86-32; little-endian; backend iced-x86 1.22.0; raw
+Raw code: RISC-V RV32, confidence 100%; no decoder
+```
+
+The rules are heuristics. In Debian's static busybox, cut into 3,000 random
+windows of 4096 bytes for each architecture, they gave the right result for
+92% of the arm64 windows, 93% of armel (A32), 91% of armhf (Thumb) and 94% of
+riscv64. The others kept the default, and no window of i386, amd64, mipsel or
+mips64el had a candidate. Neither had any of 111,855 files from a macOS
+installation and its packages, executables and firmware excluded. The
+thresholds were chosen with the same data, so other files can give worse
+results. Shorter windows are recognized less often: about half of them at 256
+bytes, and a quarter for Thumb.
 
 ### ARM and Thumb Decode
 

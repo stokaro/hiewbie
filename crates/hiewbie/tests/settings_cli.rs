@@ -47,6 +47,7 @@ fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
     assert_eq!(json["active"], "imported");
     assert_eq!(imported["startup"], "code");
     assert_eq!(imported["raw_decoder"], "x86-16");
+    assert_eq!(imported["raw_code_detection"], false);
     assert_eq!(imported["kbd_flush"], true);
     assert_eq!(imported["naked_operands"], false);
     assert_eq!(imported["layout"]["bar"], "percent");

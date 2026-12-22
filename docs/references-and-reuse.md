@@ -188,6 +188,16 @@ records specific editions and source links. The tests construct original
 instruction samples from field definitions. No third-party implementation,
 binary fixture or tool is packaged. LLVM MC was used only as a local check.
 
+The [raw code detection](commands.md#raw-code-detection) matches encodings from
+the [Arm Architecture Reference Manual](https://developer.arm.com/documentation/ddi0487/latest)
+and the [RISC-V ISA manual](https://github.com/riscv/riscv-isa-manual). Its
+frequency lists were counted in code that LLVM compiled. The
+[fixtures](../tests/fixtures/raw_code) are the `.text` bytes of
+[an original MIT-licensed C file](../tests/fixtures/raw_code/sample.c), which
+[build.sh](../tests/fixtures/raw_code/build.sh) compiles with LLVM 23.1. They
+contain no library or startup code. The Debian packages and the macOS files
+that measured the rules are not part of the repository.
+
 ## Dependency research references
 
 Dependencies must be evaluated at a pinned revision before inclusion. A Rust

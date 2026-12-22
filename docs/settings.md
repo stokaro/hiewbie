@@ -57,10 +57,14 @@ hiewbie --config ./settings.json input.bin
    architecture. An explicit `--arch` overrides the preference, including
    `--arch auto` to use the standard automatic policy for that launch.
    Explicit raw interpretation retains its existing `--raw` and `--arch` rules.
-   With the profile's `arm_code_detection`, an unrecognized file whose first
-   words look like A32 code starts in ARM instead, as HIEW 8.63 does with
+   With the profile's `raw_code_detection`, an unrecognized file that looks
+   like A32, Thumb or AArch64 code starts in that architecture instead
+   ([rules](commands.md#raw-code-detection)). With `arm_code_detection`, a file
+   whose first words look like A32 code starts in ARM, as HIEW 8.63 does with
    `ArmCodeDetection` ([RAW-01](ux-deviations.md#raw-01)). Any `--arch`,
-   Shift+F1 or a decoder chosen in Ctrl+A takes precedence over it.
+   Shift+F1 or a decoder chosen in Ctrl+A takes precedence over both.
+   Noninteractive output reads no profile and uses the standard value of
+   `raw_code_detection`, on.
 
 Invalid JSON, unknown fields or versions, and invalid settings produce a
 diagnostic and leave the editor usable with built-in preferences. CLI
@@ -255,6 +259,11 @@ retains the warning, and headless HEM output includes it in `notes`.
   holds more than 64 bytes, at least half of the first sixteen 32-bit words
   carry the AL condition, and one of the first 1024 bytes is below 8.
   [RAW-01](ux-deviations.md#raw-01) records the HIEW captures behind it.
+- `raw_code_detection` is a boolean, on by default and off in `hiew-8.63` and
+  in an `imported` profile. It runs hiewbie's
+  [detectors for raw code](commands.md#raw-code-detection) when an unrecognized
+  file opens. Set it to `false` to start every such file in `raw_decoder`. When
+  both settings are on and HIEW's rule finds ARM code, HIEW's rule decides.
 - Text `encoding` accepts every canonical ID and explicit alias from the
   [native catalog](encoding-support.md), including UTF-32 and all documented
   legacy families. The existing values `auto`, `cp437`, `cp866`, `utf-8`,
@@ -386,7 +395,8 @@ owner's configuration text, values, path, file identity, or license material.
 `arm_code_detection`, so an explicit `On` in the user's hiew8.ini turns the
 detection on there. An INI without the key leaves it off, as other absent keys
 keep hiewbie's defaults. HIEW's own default, On, is what the `hiew-8.63`
-profile uses. The other nine formerly
+profile uses. The import turns `raw_code_detection` off, so that `Off` in the
+INI leaves no ARM detection. The other nine formerly
 unsupported names have these explicit outcomes:
 
 | Original setting | Disposition | Decision |

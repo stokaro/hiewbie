@@ -385,6 +385,48 @@ fn universal_slice_selection_reports_global_file_offsets_and_selected_cpu() {
 }
 
 #[test]
+fn raw_code_disassembles_with_its_detected_architecture() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/raw_code");
+    let run = |name: &str, arguments: &[&str]| {
+        let path = fixtures.join(name);
+        let arguments: Vec<_> = ["--disassemble"].iter().chain(arguments).copied().collect();
+        text(&invoke(&path, &arguments))
+    };
+    for (name, profile, found) in [
+        ("a32-v7.bin", "Profile: arm;", "Raw code: A32, confidence "),
+        (
+            "thumb-v7m.bin",
+            "Profile: thumb;",
+            "Raw code: Thumb, confidence ",
+        ),
+        (
+            "aarch64.bin",
+            "Profile: aarch64;",
+            "Raw code: AArch64, confidence ",
+        ),
+        (
+            "riscv32-c.bin",
+            "Profile: x86-32;",
+            "Raw code: RISC-V RV32, confidence 100%; no decoder\n",
+        ),
+    ] {
+        let output = run(name, &[]);
+        assert!(output.starts_with(profile), "{name}: {output}");
+        assert!(output.contains(found), "{name}: {output}");
+    }
+    assert!(!run("x86-32.bin", &[]).contains("Raw code:"));
+    // Any --arch turns detection off for the launch.
+    for (arch, profile) in [
+        ("--arch=x86-64", "Profile: x86-64;"),
+        ("--arch=auto", "Profile: x86-32;"),
+    ] {
+        let output = run("aarch64.bin", &[arch]);
+        assert!(output.starts_with(profile), "{arch}: {output}");
+        assert!(!output.contains("Raw code:"), "{arch}: {output}");
+    }
+}
+
+#[test]
 fn ordinary_raw_disassembles_and_explicit_architecture_obeys_base_and_byte_order() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("raw.bin");
