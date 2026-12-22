@@ -1,7 +1,10 @@
 # HIEW 8.63 requirement owners
 
-This index accompanies the [December 20 replay](requirement-replay.md)
-of [`0f484e99`](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef).
+The [regression sample](requirement-replay.md) and [package qualification](main-candidate.md)
+use [`8026a710`](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad). The [December 20 index](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/evidence/requirement-owners.md)
+records the earlier sample at `0f484e99`. The original measurements below
+retain their source revisions, platforms and input limits.
+
 Start with the ID in the [compatibility contract](../compatibility.md).
 The [ledger](../compatibility-status.md) describes the implementation and
 its limits. The replay names one passing test, its input, the frontend
@@ -12,14 +15,14 @@ depend on several stories. Use all its rows together.
 
 ## Contextual commands and screen review
 
-The measured tree includes the changes from
+The December 20 review at `0f484e99` includes the changes from
 [#1094](https://github.com/stokaro/hiewbie/pull/1094) and
 [#1095](https://github.com/stokaro/hiewbie/pull/1095). The following
 checks passed on macOS ARM64. The Windows comparisons have their own
 inputs, revisions and limits. These three rows meet the ledger's
 **Implemented** criterion. This review adds no UX exceptions.
 
-| Requirement | Regression at the measured revision | Independent evidence and scope |
+| Requirement | Regression at `0f484e99` | Independent evidence and scope |
 | --- | --- | --- |
 | [UI-005](../compatibility-status.md#ui-005-contextual-commands) | `plain_commands_route_context_collisions_and_keep_unavailable_rows_visible` checks state-dependent dispatch. `pe_summary_grays_import_and_export_without_their_directories` checks caption colors, actions, return state and unchanged bytes on 46 PE32/PE32+ inputs at both sizes. | The [paired sweep](hiew-8.63-windows-function-key-sweep.json) covers 18 states × 48 chords × two sizes. Its [decision checks](../../scripts/test_normalize_function_key_sweep.py) separate matching effects, extra notices and the individual FK cases. The [terminal report](terminal-acceptance.md#contextual-key-checks-for-665) separates physical keys, injected keys and transfers of console ownership. |
 | [UI-008](../compatibility-status.md#ui-008-screen-comparisons) | `assembler_matches_observed_prompt_geometry_caret_and_candidate_rows` checks fields and caret placement. `caret_returns_to_its_cell_after_help_in_edit_search_and_goto` and the [Files tests](../../crates/hiewbie/src/terminal/file_picker/tests.rs) check restoration and clipping. The native PTY replay includes resize and pending edits. | The [screen comparison](hiew-8.63-windows-screen-differences.json), [Files observations](../reference/hiew-8.63.md#file-listing) and [PE follow-up](../reference/hiew-8.63.md#pe-summary-keys) cover the corresponding Windows frames. [BAR-01](../ux-deviations.md#bar-01) applies only to function-key geometry. File attributes, progress during F9 and accessible palettes have separate ledger evidence. |
@@ -125,7 +128,7 @@ PercentBar navigation, Strings and Files selection, capture cleanup
 and operation with `Mouse = Off`.
 
 The [Windows replay](../../scripts/windows_prompt_smoke.ps1) ran
-`native-mouse.bin` once in each [final ZIP](main-candidate.md#execution-by-artifact).
+`native-mouse.bin` once in each [final ZIP](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/evidence/main-candidate.md#execution-by-artifact).
 The click, wheel and keyboard edits saved `1A` at offset 0 and `D3` at
 offset 17. A reverse drag selected offsets 3 through 5. The
 [browser replay](../../scripts/web_smoke.mjs) in Chrome 159.0.8154.108
@@ -144,7 +147,7 @@ required a separate Enter to adopt the device after Help.
 The [core capability test](../../crates/hiewbie-core/src/capabilities_tests.rs)
 checked that `devices.raw` is unavailable without an adapter. The
 [platform results](../compatibility-status.md#dev) include the
-following evidence from the measured revision.
+following evidence from `0f484e99`.
 
 | Environment | Device exercise | Observed result |
 | --- | --- | --- |
@@ -154,7 +157,7 @@ following evidence from the measured revision.
 | FreeBSD 14.5 [x64 with KVM](https://github.com/stokaro/hiewbie/actions/runs/50670120964/job/156352028547) and [ARM64 with TCG](https://github.com/stokaro/hiewbie/actions/runs/50670120964/job/156352028829) | [Vnode-backed memory disk](../../build/freebsd/guest.sh) | Both guests checked geometry, advisory access and a denied write. Cancellation preserved the 48h marker. The confirmed edit produced A5h and the entire 1 MiB image matched. |
 
 The editor digests in both Windows reports and both FreeBSD reports
-matched the corresponding [candidate](main-candidate.md) executables.
+matched the corresponding [candidate](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/evidence/main-candidate.md) executables.
 The Windows full ConPTY runs and the extracted ZIP runs cover different
 scenarios. Only the latter qualify those final ZIPs. The macOS and Linux
 device checks used native test builds. These results concern disposable
@@ -169,7 +172,7 @@ three decisions for [SEARCH-002](../compatibility.md#7-search-annotations-and-ad
 [#213](https://github.com/stokaro/hiewbie/issues/213). The
 [native regressions](../../crates/hiewbie/src/terminal/search_scope_tests.rs)
 and [worker tests](../../crates/hiewbie-web/src/session/tests/search.rs)
-cover the current contract. They postdate the measured revision.
+cover the current contract. They followed the December 20 sample.
 
 | Action | HIEW 8.63 on Windows x64 | Current hiewbie rule |
 | --- | --- | --- |
@@ -189,7 +192,7 @@ Esc **in the prompt** has its own rules. [FK-42](../ux-deviations.md#fk-42)
 and [FK-54](../ux-deviations.md#fk-54) apply a change in direction or area
 to the next repeat. They do not address cancellation during the scan.
 
-### Display tables after the measured revision
+### Display tables and translation during editing
 
 The [Windows controls and native replays](binary-table-editing.md)
 extend the [original measurements](hiew-8.63-windows-binary-tables.json).
@@ -213,7 +216,7 @@ in [#834](https://github.com/stokaro/hiewbie/pull/834) closed
 [desktop reports](hem/windows-qualification/README.md) in
 [#878](https://github.com/stokaro/hiewbie/pull/878) closed
 [#574](https://github.com/stokaro/hiewbie/issues/574). The
-[candidate checks](main-candidate.md#notices-and-archive-integrity)
+[candidate checks](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/evidence/main-candidate.md#notices-and-archive-integrity)
 identify the two Windows binaries used for the later ARM64 replay.
 The [EXT-005 results](../compatibility-status.md#ext-005-original-hem-workflows)
 distinguish these workflows from the macOS corpus and portable traces.
@@ -240,35 +243,34 @@ checks in [#626](https://github.com/stokaro/hiewbie/issues/626) and
 103 stories closed as completed. None closed as a duplicate or as
 unplanned. The changes below are in the measured history. An acceptance
 link identifies the evidence when there was no single closing merge.
-The remaining release gate belongs to
+This count records the status before merging the final report for
 [#98](https://github.com/stokaro/hiewbie/issues/98).
 
 The change links identify what landed. For example, #1074 needed
 both the browser Trace changes in #1084 and the alerts in #1083.
 The acceptance comment on #1037 preceded the follow-up in #1066.
 
-### Additional package checks after the measurement
+### Checks added after the December 20 sample
 
 [PR #1131](https://github.com/stokaro/hiewbie/pull/1131) covers the
 universal job budget in [#1128](https://github.com/stokaro/hiewbie/issues/1128),
 an extra Mac replay in [#1129](https://github.com/stokaro/hiewbie/issues/1129)
 and the HEM helper slice checks in [#1130](https://github.com/stokaro/hiewbie/issues/1130).
-The [downloaded packages](main-candidate.md#additional-tests-of-downloaded-packages)
+The [downloaded packages](https://github.com/stokaro/hiewbie/blob/8026a7105601316471c00008841a01293283a4ad/docs/evidence/main-candidate.md#additional-tests-of-downloaded-packages)
 still came from `0f484e99`. The updated Rust verifier also checked all
 eleven archives against that clean checkout. Each asset report matched
 the original.
 
 The [browser replay](https://github.com/stokaro/hiewbie/issues/1133)
 and [archive checks](https://github.com/stokaro/hiewbie/issues/1134)
-also postdate this measurement. The newer verifier reproduced the
+also followed the December 20 sample. The newer verifier reproduced the
 eleven asset reports above and the
 [previous candidate](https://github.com/stokaro/hiewbie/actions/runs/50644035550)
 at `fff50707`. For each browser archive it rejected 12 changes to copies
 of the evidence, including reuse of the minimum report for both browsers,
 a missing offline check and a failed editor run under a passing summary.
 The [browser contract](../../build/browser-replay.json) lists the required
-site files, notices and checks. The owner tables below and the original
-test count exclude these later verification changes.
+site files, notices and checks. The new sample includes the verification changes.
 
 ## What the status counts cover
 
@@ -279,16 +281,34 @@ retains ARMv7 as the default. The additional profiles requested in
 The [later HIEW inventory](../post-8.63-inventory.md) belongs to
 [#183](https://github.com/stokaro/hiewbie/issues/183).
 
-At `0f484e99`, Undo stopped at a move to disk and the storage limits were
-fixed. [Undo and Redo across moves](../adr/0017-pending-edit-spill.md#undo-and-redo)
-and [per-document limits](../settings.md#pending-edits-on-disk) came later
-in [#1075](https://github.com/stokaro/hiewbie/issues/1075) and
-[#1077](https://github.com/stokaro/hiewbie/issues/1077).
-That revision also restricted structural edits while data was on disk,
-lost pending edits in a crash before saving and had no way to save the
-intact segments after both copies of one failed. [ADR 0017](../adr/0017-pending-edit-spill.md)
-tracks the follow-ups separately. This report gives those later changes
-no implementation credit.
+The [pending edit store](../adr/0017-pending-edit-spill.md) now supports
+Undo and Redo across the memory limit, configurable budgets and structural
+edits on disk. Two additional decisions cover [damaged records](../ux-deviations.md#spill-01)
+and [crashes before F9](../ux-deviations.md#spill-02).
+The [wide Hex setting](../ux-deviations.md#wide-01) and the separate
+[Help control](../ux-deviations.md#wide-02) also have owner approval.
+These changes keep the existing requirement IDs and reference baseline.
+
+### Tests linked to UX decisions
+
+The [decision register](../ux-deviations.md) names 182 distinct Rust
+tests in inline code. Each short name matched one test in the macOS ARM64
+workspace test list and one passing result in the [replay](requirement-replay.md),
+including the separate runs for ignored tests. The count excludes script
+functions, fixtures and settings. A single test can cover several decisions.
+
+For the December 21 decisions, [H07-04](../ux-deviations.md#h07-04) and
+[H07-05](../ux-deviations.md#h07-05) follow HIEW after a change of block or
+an interrupted scan. The other twelve decisions retain the approved differences
+for [forward Block repeat](../ux-deviations.md#h07-03),
+[the selected byte](../ux-deviations.md#h07-06) and
+[repeat after switching XLT](../ux-deviations.md#h07-07),
+[four display and input cases](#display-tables-and-translation-during-editing),
+[backward instruction searches](../ux-deviations.md#h19-01), both wide
+Hex controls and both pending edit options. The [layout tests](../../crates/hiewbie/src/terminal/wide_layout_tests.rs)
+check the selected physical byte when changing the width. The
+[recovery tests](../../crates/hiewbie/src/terminal/pending_tests.rs)
+exercise the prompt and the journal setting.
 
 ## Original stories and their two added children
 
@@ -448,6 +468,58 @@ Its original test coverage obligations still apply to every other TEST row.
 | [#1123](https://github.com/stokaro/hiewbie/issues/1123) Browser GoLast after Other and prompt edits | [#1124](https://github.com/stokaro/hiewbie/pull/1124) · [`88293c38`](https://github.com/stokaro/hiewbie/commit/88293c382c7d3cbfbffb0deda1887e5fd709e666) | `UI-005`, `SEARCH-001`, `SEARCH-002`, `H07`, `H19`, `UX-SRCH-02`, `UX-SRCH-03` |
 | [#1125](https://github.com/stokaro/hiewbie/issues/1125) Browser prompt bindings and F1 Help | [#1126](https://github.com/stokaro/hiewbie/pull/1126) · [`0f484e99`](https://github.com/stokaro/hiewbie/commit/0f484e99d9594ddadeaf4b4800e584021334b5ef) | `UI-005`, `UI-006`, `UI-012`, `H01`, `H07`, `H19`, `UX-FRM-02`, `UX-FRM-05`, `UX-SRCH-01` |
 
+### Verification and editing changes since the December 20 replay
+
+| Story | Landed change | Requirements |
+| --- | --- | --- |
+| [#896](https://github.com/stokaro/hiewbie/issues/896) Wide Hex rows and the 16-byte compatibility setting | [#1138](https://github.com/stokaro/hiewbie/pull/1138) · [`58c90ff4`](https://github.com/stokaro/hiewbie/commit/58c90ff48707f38d5217fae124d43b3cb62a347f) | `UI-003`, `UI-005`, `UI-008`, `UI-016` |
+| [#1075](https://github.com/stokaro/hiewbie/issues/1075) Undo and Redo after moving pending edits to disk | [#1135](https://github.com/stokaro/hiewbie/pull/1135) · [`cb8e6263`](https://github.com/stokaro/hiewbie/commit/cb8e626341e4bdc1e2c21f24d141862d194fd8c5) | `EDIT-002`, `IO-002` |
+| [#1076](https://github.com/stokaro/hiewbie/issues/1076) Structural edits on disk | [#1138](https://github.com/stokaro/hiewbie/pull/1138) · [`58c90ff4`](https://github.com/stokaro/hiewbie/commit/58c90ff48707f38d5217fae124d43b3cb62a347f) | `EDIT-002`, `EDIT-003`, `EDIT-008`, `EDIT-009`, `EDIT-017`, `IO-002` |
+| [#1077](https://github.com/stokaro/hiewbie/issues/1077) Per-document spill limits | [#1135](https://github.com/stokaro/hiewbie/pull/1135) · [`cb8e6263`](https://github.com/stokaro/hiewbie/commit/cb8e626341e4bdc1e2c21f24d141862d194fd8c5) | `UI-016`, `IO-002` |
+| [#1079](https://github.com/stokaro/hiewbie/issues/1079) Review damaged edit ranges before saving intact bytes | [#1140](https://github.com/stokaro/hiewbie/pull/1140) · [`0f5e8377`](https://github.com/stokaro/hiewbie/commit/0f5e8377571522dd48a00fe924cf964d4ef1af79) | `UI-005`, `EDIT-017`, `IO-002` |
+| [#1080](https://github.com/stokaro/hiewbie/issues/1080) Recover an interrupted edit before F9 | [#1140](https://github.com/stokaro/hiewbie/pull/1140) · [`0f5e8377`](https://github.com/stokaro/hiewbie/commit/0f5e8377571522dd48a00fe924cf964d4ef1af79) | `UI-005`, `EDIT-017`, `IO-002` |
+| [#1096](https://github.com/stokaro/hiewbie/issues/1096) Complete requirement and UX inventory in CI | [#1135](https://github.com/stokaro/hiewbie/pull/1135) · [`cb8e6263`](https://github.com/stokaro/hiewbie/commit/cb8e626341e4bdc1e2c21f24d141862d194fd8c5) | `UI-005`, `UI-008`, `UI-011`, `UI-016` |
+| [#1127](https://github.com/stokaro/hiewbie/issues/1127) Portable HEM source and notice revisions | [#1135](https://github.com/stokaro/hiewbie/pull/1135) · [`cb8e6263`](https://github.com/stokaro/hiewbie/commit/cb8e626341e4bdc1e2c21f24d141862d194fd8c5) | `TEST-014` |
+| [#1128](https://github.com/stokaro/hiewbie/issues/1128) Time budget for both universal slices | [#1131](https://github.com/stokaro/hiewbie/pull/1131) · [`9ba4a346`](https://github.com/stokaro/hiewbie/commit/9ba4a3469fe745ecbd486772986ab8062e2fd276) | `TERM-001`, `TEST-006`, `TEST-014` |
+| [#1129](https://github.com/stokaro/hiewbie/issues/1129) Replay the universal package on another macOS version | [#1131](https://github.com/stokaro/hiewbie/pull/1131) · [`9ba4a346`](https://github.com/stokaro/hiewbie/commit/9ba4a3469fe745ecbd486772986ab8062e2fd276) | `TERM-001`, `TEST-006`, `TEST-014` |
+| [#1130](https://github.com/stokaro/hiewbie/issues/1130) Check both universal HEM helper slices | [#1131](https://github.com/stokaro/hiewbie/pull/1131) · [`9ba4a346`](https://github.com/stokaro/hiewbie/commit/9ba4a3469fe745ecbd486772986ab8062e2fd276) | `TEST-006`, `TEST-014` |
+| [#1132](https://github.com/stokaro/hiewbie/issues/1132) Windows and portable HEM scope | [#1135](https://github.com/stokaro/hiewbie/pull/1135) · [`cb8e6263`](https://github.com/stokaro/hiewbie/commit/cb8e626341e4bdc1e2c21f24d141862d194fd8c5) | `EXT-005`, `EXT-007` |
+| [#1133](https://github.com/stokaro/hiewbie/issues/1133) Require both packaged Chrome runs | [#1135](https://github.com/stokaro/hiewbie/pull/1135) · [`cb8e6263`](https://github.com/stokaro/hiewbie/commit/cb8e626341e4bdc1e2c21f24d141862d194fd8c5) | `TEST-006`, `TEST-014` |
+| [#1134](https://github.com/stokaro/hiewbie/issues/1134) Check the full browser site and notices | [#1135](https://github.com/stokaro/hiewbie/pull/1135) · [`cb8e6263`](https://github.com/stokaro/hiewbie/commit/cb8e626341e4bdc1e2c21f24d141862d194fd8c5) | `TEST-014` |
+| [#210](https://github.com/stokaro/hiewbie/issues/210) Complete H19 acceptance for instruction search | [#1143](https://github.com/stokaro/hiewbie/pull/1143) · [`8942eacd`](https://github.com/stokaro/hiewbie/commit/8942eacd966ebc5b7ea66809330ece9906f355ce) | `ISA-009`, `ISA-013`, `SEARCH-001`, `SEARCH-002`, `UX-CODE-02`, `H19` |
+| [#1147](https://github.com/stokaro/hiewbie/issues/1147) Recover the preceding x86 instruction when scrolling up in Decode | [#1148](https://github.com/stokaro/hiewbie/pull/1148) · [`e31796ad`](https://github.com/stokaro/hiewbie/commit/e31796adbf9af194a1c3967863420c78339e91fb) | `UI-004`, `UI-008`, `KEY-004`, `ISA-015` |
+| [#1142](https://github.com/stokaro/hiewbie/issues/1142) Submit a Decode mask in F7 Asm and repeat across variable-length hits | [#1143](https://github.com/stokaro/hiewbie/pull/1143) · [`8942eacd`](https://github.com/stokaro/hiewbie/commit/8942eacd966ebc5b7ea66809330ece9906f355ce) | `ISA-013`, `SEARCH-001`, `SEARCH-002`, `UX-CODE-02`, `H19` |
+
+[Issue #1142](https://github.com/stokaro/hiewbie/issues/1142) exposed the missing instruction
+mask case in [#79](https://github.com/stokaro/hiewbie/issues/79) and [#210](https://github.com/stokaro/hiewbie/issues/210).
+The [H19 trace](code-assembly-search-acceptance.md#decode-instruction-masks)
+compares both modes of submission and the six selections under repeat.
+The new [Windows scenario](../../scripts/windows_prompt_smoke.ps1) runs
+on both archive targets, including the minimum systems.
+
+[PR #1145](https://github.com/stokaro/hiewbie/pull/1145) at [`d97b68de`](https://github.com/stokaro/hiewbie/commit/d97b68de5daedbd9b877ac0144c64ae4cc7c0517) completed the
+[Hex edit boundary](https://github.com/stokaro/hiewbie/issues/30) and
+[visible caret](https://github.com/stokaro/hiewbie/issues/667) checks after the original viewport
+and appearance work. The [transition replay](terminal-acceptance.md#return-from-hex-edit)
+tracks the edit underline, the two selected digits and the hidden cursor
+in order on Esc and F9. It checks both digit positions, the exact file
+and the next edit in the same session.
+
+[PR #1148](https://github.com/stokaro/hiewbie/pull/1148) completed the
+[Decode viewport](https://github.com/stokaro/hiewbie/issues/29) regression reported in
+[#1147](https://github.com/stokaro/hiewbie/issues/1147). The [reference runs](../reference/hiew-8.63.md#scrolling-up-in-x86-decode)
+compare the first two row addresses after each Up at the top of
+the screen. The native and web sessions use the same bounded x86
+walk. The [package replay](main-candidate.md#scrolling-up-in-decode)
+includes ambiguous input where HIEW 8.63 can also realign.
+
+[PR #1149](https://github.com/stokaro/hiewbie/pull/1149) at [`8026a710`](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad) updated the website deployment
+tool and its npm lockfile. Only `package.json` and `package-lock.json`
+changed after [the Decode fix](https://github.com/stokaro/hiewbie/commit/e31796adbf9af194a1c3967863420c78339e91fb). All eight
+required workflows ran on [`8026a710`](https://github.com/stokaro/hiewbie/commit/8026a7105601316471c00008841a01293283a4ad), including a manual dispatch of
+[the terminal workflow](../../.github/workflows/terminal-applications.yml)
+because its push filter excludes those two files.
+
 ## Obligations outside the numbered ledger
 
 | Obligation | Owners | Evidence and remaining work |
@@ -459,9 +531,9 @@ Its original test coverage obligations still apply to every other TEST row.
 | Native archives, macOS universal binary, browser static application and installation instructions | [#94](https://github.com/stokaro/hiewbie/issues/94), [#95](https://github.com/stokaro/hiewbie/issues/95), [#96](https://github.com/stokaro/hiewbie/issues/96) | [Native packages](../build-and-release.md#8-terminal-first-release-artifacts), [browser application](../build-and-release.md#9-webassembly-deliverable) and [instructions](../../README.md) |
 | MIT source, actual dependency/native-engine licenses, reused-file provenance and artifact notices | [#97](https://github.com/stokaro/hiewbie/issues/97), [#27](https://github.com/stokaro/hiewbie/issues/27), [#82](https://github.com/stokaro/hiewbie/issues/82), [#84](https://github.com/stokaro/hiewbie/issues/84) | [Source license](../../LICENSE), [reuse audit](../references-and-reuse.md) and [dependency notices](../dependencies.md#transitive-license-distinctions) |
 | Property/fuzz/performance/PTY/ConPTY/browser and packaged-artifact acceptance | [#28](https://github.com/stokaro/hiewbie/issues/28), [#47](https://github.com/stokaro/hiewbie/issues/47), [#39](https://github.com/stokaro/hiewbie/issues/39), [#40](https://github.com/stokaro/hiewbie/issues/40), [#96](https://github.com/stokaro/hiewbie/issues/96), [#98](https://github.com/stokaro/hiewbie/issues/98) | [Fuzzing](../fuzzing.md), [resource budgets](native-decode-resource-budgets.json), [terminal replay](terminal-acceptance.md) and [browser versions](browser-version-qualification.md) |
-| Release completeness, checksums, exact-commit evidence and post-upload verification | [#94](https://github.com/stokaro/hiewbie/issues/94), [#97](https://github.com/stokaro/hiewbie/issues/97), [#98](https://github.com/stokaro/hiewbie/issues/98) | [Release gates](../build-and-release.md#10-delivery-phases-and-release-gates) and [candidate assembly](../build-and-release.md#release-candidates). Published files still require a fresh download and verification. |
+| Release completeness, checksums, exact-commit evidence and post-upload verification | [#94](https://github.com/stokaro/hiewbie/issues/94), [#97](https://github.com/stokaro/hiewbie/issues/97), [#98](https://github.com/stokaro/hiewbie/issues/98) | [Release gates](../build-and-release.md#10-delivery-phases-and-release-gates) and [candidate assembly](../build-and-release.md#release-candidates). [Published files](main-candidate.md#published-files) have a separate download check. |
 
-The [package report](main-candidate.md) records the verified candidate.
+The [package report](main-candidate.md) records both the candidate and the released archives.
 The [release gate](https://github.com/stokaro/hiewbie/issues/98) requires one revision and lockfile, all ten target rows, both macOS slices,
 minimum runtimes and packaged edits. Candidate verification and verification
 of the downloaded published assets are distinct steps. Only the final

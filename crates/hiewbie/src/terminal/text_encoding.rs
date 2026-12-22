@@ -1121,7 +1121,10 @@ impl<S: ByteSource> Ui<S> {
                     let topic = if picker.kind.extended() {
                         HelpTopic::TextEncoding
                     } else {
-                        HelpTopic::TextTable
+                        HelpTopic::TextTable {
+                            compact: self.profile_layout.wide,
+                            text_mode: picker.kind == PickerKind::Text,
+                        }
                     };
                     picker.help = Some(
                         Help::new(topic)

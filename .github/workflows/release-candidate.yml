@@ -1,7 +1,7 @@
 name: Release candidate
 
 # Collects one commit's tested artifacts, adds the platforms that need signing or
-# an old system, and runs the release gate. It does not publish anything.
+# an old system, and runs the release gate. Only a new version tag publishes.
 on:
   pull_request:
     paths:
@@ -17,6 +17,11 @@ on:
       - '.github/workflows/terminal-applications.yml'
       - '.github/workflows/web.yml'
       - 'build/release_candidate.py'
+      - 'scripts/publish_release.py'
+      - 'scripts/replay_packages.py'
+      - 'scripts/replay_scenarios.py'
+      - 'scripts/test_publish_release.py'
+      - 'scripts/test_check_parity_inventory.py'
       - 'build/host_inspection.py'
       - 'build/host-inspection.*'
       - 'build/test_release_host_inspection.py'
@@ -48,6 +53,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s build -p 'test_release_*.py' -v
+      - run: python3 -m unittest discover -s scripts -p 'test_publish_release.py' -v
 
   runs:
     name: Find the green runs of this commit
@@ -125,6 +131,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare TEST-006 images.' }
           Copy-Item -LiteralPath (Join-Path $tested "native-conpty-$target\hiewbie.exe"),
             (Join-Path $tested "native-inspection-$target\inspection.json") -Destination (Join-Path $probe 'candidate')
+          $env:DOCKER_CONTEXT = docker context show
+          if ($LASTEXITCODE -ne 0 -or !$env:DOCKER_CONTEXT) { throw 'Cannot identify the hosted Docker context.' }
+          python build/release_candidate.py wait-windows-engine --context $env:DOCKER_CONTEXT
+          if ($LASTEXITCODE -ne 0) { throw 'The Windows Docker engine is unavailable.' }
           docker create --isolation=hyperv --memory 2g --name minimum $env:MINIMUM_IMAGE `
             powershell -NoLogo -NoProfile -File C:\probe\scripts\windows_minimum_replay.ps1 `
             -Binary C:\probe\candidate\hiewbie.exe -Inspection C:\probe\candidate\inspection.json `
@@ -267,6 +277,10 @@ jobs:
             '-Report', "$base\archive-replay.json"
           )
           if ($x64) {
+            $env:DOCKER_CONTEXT = docker context show
+            if ($LASTEXITCODE -ne 0 -or !$env:DOCKER_CONTEXT) { throw 'Cannot identify the hosted Docker context.' }
+            python build/release_candidate.py wait-windows-engine --context $env:DOCKER_CONTEXT
+            if ($LASTEXITCODE -ne 0) { throw 'The Windows Docker engine is unavailable.' }
             docker create --isolation=hyperv --network none --memory 2g --name extracted `
               mcr.microsoft.com/windows/servercore:ltsc2019 powershell.exe @arguments
             if ($LASTEXITCODE -ne 0) { throw 'Cannot create the Windows 17763 container.' }
@@ -293,6 +307,9 @@ jobs:
   assemble:
     name: Verify the complete candidate
     needs: [runs, macos, linux, windows_replay]
+    outputs:
+      candidate_id: ${{ steps.candidate.outputs.artifact-id }}
+      verification_sha256: ${{ steps.gate.outputs.sha256 }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -336,12 +353,15 @@ jobs:
           python3 build/release_candidate.py assemble --commit "$GITHUB_SHA" \
             --downloads "$RUNNER_TEMP/downloads" --out "$RUNNER_TEMP/candidate"
       - name: Run the release gate
+        id: gate
         run: |
           set -o pipefail
           cargo xtask verify-release --commit "$GITHUB_SHA" \
             --assets "$RUNNER_TEMP/candidate/assets" --evidence "$RUNNER_TEMP/candidate/evidence" |
             tee "$RUNNER_TEMP/candidate/verification.json"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/candidate/verification.json" | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Retain the verified candidate
+        id: candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hiewbie-release-candidate
@@ -350,3 +370,61 @@ jobs:
             ${{ runner.temp }}/candidate/evidence
             ${{ runner.temp }}/candidate/verification.json
           if-no-files-found: error
+
+  publish:
+    name: Publish the verified tag
+    needs: assemble
+    if: >-
+      github.repository == 'stokaro/hiewbie' && github.event_name == 'push' &&
+      github.event.created && !github.event.deleted && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the exact artifact that passed verify-release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.candidate_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Verify the draft downloads and publish the same files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFICATION_SHA256: ${{ needs.assemble.outputs.verification_sha256 }}
+        run: python3 scripts/publish_release.py publish "$RUNNER_TEMP/candidate"
+
+  verify_publication:
+    name: Verify public GitHub release downloads
+    needs: [assemble, publish]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.assemble.outputs.candidate_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Match the published inventory, bytes and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFICATION_SHA256: ${{ needs.assemble.outputs.verification_sha256 }}
+        run: python3 scripts/publish_release.py download "$RUNNER_TEMP/candidate" --output "$RUNNER_TEMP/downloads"
+      - name: Reproduce the release report from the public downloads
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo fetch --locked
+          cargo xtask verify-release --commit "$GITHUB_SHA" \
+            --assets "$RUNNER_TEMP/downloads" --evidence "$RUNNER_TEMP/candidate/evidence" \
+            > "$RUNNER_TEMP/published.json"
+          cmp "$RUNNER_TEMP/candidate/verification.json" "$RUNNER_TEMP/published.json"

@@ -3078,6 +3078,45 @@ TE support (8.60). Use the manuals, contextual help and release notes together.
 Retain older formats, indirect references, instruction-pattern search, assembly
 variants, blocks, macros, transforms and extensions in the existing epic.
 
+### Translation table Help on wide consoles
+
+We ran registered HIEW 8.63 in an isolated Windows x64 console (build
+20348, Hyper-V, ConPTY) with `KbdFlush=Off`. The generated file contained
+80 identical ASCII lines, each ending in CRLF. Starting at offset zero
+in Text, we pressed F8, F1, End, Home, Esc, Esc and F10 separately.
+
+The double frame enclosed four Help rows for F4, F6, F8 and F9. The
+first row had focus. The coordinates start at zero and the frame sizes
+exclude the outer margin and shadow.
+
+| Console | Left | Top | Frame | Selected cells |
+| --- | ---: | ---: | ---: | ---: |
+| 80×25 | 6 | 10 | 68×6 | 64 |
+| 100×35 | 6 | 15 | 88×6 | 84 |
+| 160×35 | 6 | 15 | 148×6 | 144 |
+| 240×35 | 6 | 15 | 228×6 | 224 |
+| 300×35 | 6 | 15 | 288×6 | 284 |
+
+The first Esc returned to the table chooser. The second returned to the
+document. The file stayed unchanged. We recorded dimensions and state
+transitions only.
+
+In separate Windows x64 runs, the published hiewbie v0.1.0 and the
+post-release build with `--hiew-layout` matched those measurements. The
+[WIDE-03](../ux-deviations.md#wide-03) frame stops growing at 88 columns.
+We also checked hiewbie at 101 and 335 columns. The respective frame
+widths changed from 89 and 323 to 88 in the wide layout. These two sizes
+have no corresponding HIEW observation here.
+
+For each of those seven sizes, the three hiewbie runs switched the Hex
+row limit before entering Text. With [WIDE-04](../ux-deviations.md#wide-04)
+at 101, 160, 240, 300 and 335 columns by 35 rows, the default frame was
+88×8 with six commands. F2 Native and F7 Detect were visible immediately.
+The published editor and the classic layout showed four commands first.
+In all 21 cases End showed Native and Detect, Home returned to the first row
+and two Esc presses restored the document. The terminal stream kept
+its cursor hidden while Help was open. The file stayed unchanged.
+
 ### Process exit before F9
 
 On December 21, 2026, we compared HIEW 8.63 and the
@@ -3162,7 +3201,7 @@ work and the owners of the remaining verification.
 | UX-FRM-08 | The P0 vector set runs in Terminal.app, iTerm2, Kitty, Windows Terminal, tmux, SSH and SSH to tmux on both architectures. The transport tests also cover active-dialog resize, pending Hex input after a failed export and restoration of nondefault terminal settings. | [#40](https://github.com/stokaro/hiewbie/issues/40), [#216](https://github.com/stokaro/hiewbie/issues/216), [#1103](https://github.com/stokaro/hiewbie/issues/1103), [#1107](https://github.com/stokaro/hiewbie/issues/1107) | [Candidate: Linux SSH and tmux](../evidence/linux-ssh-tmux-transport.json), [Candidate: Windows ConPTY](../evidence/windows-x64-conpty-1809.json), [Candidate: shared P0 in terminal applications](../evidence/terminal-acceptance.md#p0-in-terminal-applications-and-transports) |
 | UX-FRM-09 | Reference comparisons cover representative windows and caret coordinates. The native caret shape is recorded in Windows Terminal, conhost, Terminal.app, iTerm2 and XTerm under Xvfb: a steady thin underline in the console-reported cell in Hex edit, Decode edit, Search and Goto, none under Help, and the same cell after it closes. A native Linux desktop stays unmeasured, a limit the owner accepted on 2026-12-19. The remaining screen states require their own platform capture. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#40](https://github.com/stokaro/hiewbie/issues/40), [#889](https://github.com/stokaro/hiewbie/issues/889) | [Windows: dialog geometry](../evidence/hiew-8.63-windows-dialogs.json), [Windows: Help](../evidence/hiew-8.63-windows-help.json), [Windows: PE tables](../evidence/hiew-8.63-windows-pe-workflows.json), [Windows: console caret and dialog bounds](../evidence/hiew-8.63-windows-dialogs.json), [Windows: console caret around Help](../evidence/hiew-8.63-windows-screen-differences.json), [Candidate: caret in Windows Terminal and conhost](../evidence/terminal-acceptance.md#caret-in-windows-terminal-and-conhost), [Candidate: caret in Terminal.app and iTerm2](../evidence/terminal-acceptance.md#caret-in-terminalapp-and-iterm2), [Candidate: Help and blinking in a macOS virtual machine](../evidence/terminal-acceptance.md#help-and-blinking-in-a-macos-virtual-machine), [Candidate: caret in xterm under Xvfb](../evidence/terminal-acceptance.md#caret-in-xterm-under-xvfb) |
 | UX-OPS-02 | The reference procedure and startup replay cover selected controls. Settings precedence, invalid values, and format round-tripping have separate hiewbie acceptance checks. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#34](https://github.com/stokaro/hiewbie/issues/34) | [Open oracle: reference startup procedure](#repeatable-reference-capture), [Candidate: argument startup](../evidence/native-argument-startup.cast) |
-| UX-OPS-05 | The main candidate passed the packaged edit and reopen checks on all ten targets and both universal macOS slices. The reports distinguish the native, VM, emulated and browser runs. Publication requires a separate download check. | [#98](https://github.com/stokaro/hiewbie/issues/98) | [Candidate: packaged edits](../evidence/main-candidate.md#open-edit-save-and-reopen), [Candidate: Linux GNU minimum](../evidence/linux-gnu-minimum.md), [Candidate: browser minimums](../evidence/browser-version-qualification.md) |
+| UX-OPS-05 | The main candidate passed the packaged edit and reopen checks on all ten targets and both universal macOS slices. The reports distinguish the native, VM, emulated and browser runs. The published v0.1.0 archives passed a separate download check. | [#98](https://github.com/stokaro/hiewbie/issues/98) | [Candidate: packaged edits](../evidence/main-candidate.md#open-edit-save-and-reopen), [Candidate: release download](../evidence/main-candidate.md#published-files), [Candidate: Linux GNU minimum](../evidence/linux-gnu-minimum.md), [Candidate: browser minimums](../evidence/browser-version-qualification.md) |
 | UX-TEXT-02 | The Windows record covers malformed bytes and the candidate covers character editing. The width corpus covers native and browser viewports. The paired CodePg checks cover 437/1252, 866/1251 and 852/1250. | [#24](https://github.com/stokaro/hiewbie/issues/24), [#169](https://github.com/stokaro/hiewbie/issues/169), [#213](https://github.com/stokaro/hiewbie/issues/213), [#674](https://github.com/stokaro/hiewbie/issues/674) | [Windows: malformed Text edit](../evidence/hiew-8.63-windows-malformed-text-edit.json), [Candidate: Text character edit](../evidence/text-character-edit.cast), [Windows: CodePg 852/1250](../evidence/hiew-8.63-windows-unicode-codepg-852.json), [Candidate: Text widths and code pages](../evidence/text-width-corpus.md) |
 
 ### Unresolved reference questions

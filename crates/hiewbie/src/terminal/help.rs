@@ -94,7 +94,10 @@ pub(super) enum HelpTopic {
     UnicodeSearch,
     Replace,
     TextChart,
-    TextTable,
+    TextTable {
+        compact: bool,
+        text_mode: bool,
+    },
     TextEncoding,
     Assembly,
     Fill,
@@ -205,7 +208,7 @@ impl HelpTopic {
             Self::ReplacementReview => "[Replacement review]",
             Self::ReplacementConfirm | Self::ReplacementMetadata => "[Confirm replacement]",
             Self::TextChart => "[XlatChart]",
-            Self::TextTable => "[XlatTable]",
+            Self::TextTable { .. } => "[XlatTable]",
             Self::TextEncoding => "[Encoding]",
             Self::Assembly => "[Assembler]",
             Self::Fill => "[Fill block]",
@@ -315,7 +318,7 @@ impl HelpTopic {
             Self::UnicodeSearch => [UNICODE_FIND, FIND_EDIT_KEYS, &[]],
             Self::Replace => [REPLACE_FIND, REPLACE_EDIT_KEYS, NATIVE_FIND_NOTE],
             Self::TextChart => [TEXT_CHART, &[], &[]],
-            Self::TextTable => [TEXT_TABLE, &[], &[]],
+            Self::TextTable { .. } => [TEXT_TABLE, &[], &[]],
             Self::TextEncoding => [TEXT_ENCODING, &[], &[]],
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::Fill => [FILL_PATTERN, &[], &[]],
@@ -675,9 +678,13 @@ impl Help {
             HelpTopic::Edit(ViewMode::Code) | HelpTopic::Search | HelpTopic::UnicodeSearch => 19,
             HelpTopic::Edit(ViewMode::Hex) => 22,
             HelpTopic::Files { .. } => 31,
-            // HIEW 8.63 lists the four table chooser keys in a 68x6 frame
-            // (FK-45). Native and Detect follow them and scroll into view.
-            HelpTopic::TextTable => 8,
+            // Keep the four reference rows (FK-45) unless both Text-only
+            // commands fit below them in the wide layout.
+            HelpTopic::TextTable {
+                compact: true,
+                text_mode: true,
+            } if area.width > 100 && area.height >= 14 => 10,
+            HelpTopic::TextTable { .. } => 8,
             // HIEW 8.63 opens the macro list Help in a 13-row frame (#920);
             // the further rows scroll.
             HelpTopic::MacroList => 15,
@@ -691,7 +698,12 @@ impl Help {
             area.width,
             area.height.saturating_sub(1),
         );
-        let width = area.width.saturating_sub(8);
+        // Keep the 100-column table Help frame centered on wide screens.
+        let columns = match self.topic {
+            HelpTopic::TextTable { compact: true, .. } => area.width.min(100),
+            _ => area.width,
+        };
+        let width = columns.saturating_sub(8);
         let height = height.max(5).min(center.height);
         let title = Line::from(self.topic.title()).centered();
         let surface = if matches!(self.topic, HelpTopic::HistoryFiles) {

@@ -207,6 +207,70 @@ class CandidateTests(unittest.TestCase):
             path.write_text("[]", encoding="utf-8")
             with self.assertRaisesRegex(SystemExit, "verifier"):
                 self.check(candidate_report=path)
+            # JSON true and the number 1 compare equal in Python.
+            raw = json.dumps(self.record).replace('"minimum_runtime_tested": true', '"minimum_runtime_tested": 1')
+            self.assertNotEqual(raw, json.dumps(self.record))
+            path.write_text(raw, encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "verifier"):
+                self.check(candidate_report=path)
+
+    def test_published_inventory_requires_the_resolved_tag_and_every_verified_file(self) -> None:
+        sums = self.page.split("```text\n")[1].split("```")[0].encode()
+        assets = [dict(row, size=1 + i) for i, row in enumerate(self.assets)]
+        record = dict(self.record, assets=assets)
+        uploads = [
+            {"name": row["name"], "state": "uploaded", "size": row["size"], "digest": "sha256:" + row["sha256"]}
+            for row in assets
+        ]
+        uploads.append({"name": "SHA256SUMS", "state": "uploaded", "size": len(sums),
+                        "digest": "sha256:" + hashlib.sha256(sums).hexdigest()})
+        download = "https://github.com/stokaro/hiewbie/releases/download/v1.0.0/"
+        for upload in uploads:
+            upload["browser_download_url"] = download + upload["name"]
+        release = {"draft": False, "prerelease": False, "tag_name": "v1.0.0", "target_commitish": "main",
+                   "published_at": "2026-12-21T11:04:13Z",
+                   "html_url": "https://github.com/stokaro/hiewbie/releases/tag/v1.0.0",
+                   "assets": uploads[::-1]}
+        with TemporaryDirectory() as temp:
+            report = Path(temp) / "downloaded.json"
+            report.write_text(json.dumps(record), encoding="utf-8")
+            metadata = Path(temp) / "release.json"
+
+            def verify(data, commit=self.revision, fresh=report):
+                metadata.write_text(json.dumps(data), encoding="utf-8")
+                self.check(record=record, candidate_report=fresh, published_release=(metadata, commit))
+
+            verify(release)
+            reversed_sums = b"".join(reversed(sums.splitlines(keepends=True)))
+            with self.assertRaisesRegex(SystemExit, "asset"):
+                self.check(page=self.page.replace(sums.decode(), reversed_sums.decode()),
+                           record=record, candidate_report=report, published_release=(metadata, self.revision))
+            with self.assertRaisesRegex(SystemExit, "candidate-report"):
+                verify(release, fresh=None)
+            with self.assertRaisesRegex(SystemExit, "tag"):
+                verify(release, commit="c" * 40)
+            for change in ({"draft": True}, {"draft": 0}, {"prerelease": True}, {"prerelease": 0},
+                           {"published_at": None}, {"published_at": True}, {"published_at": "not a date"},
+                           {"published_at": "2026-12-21T11:04:13"},
+                           {"tag_name": "v1.0.1"}, {"html_url": "elsewhere"},
+                           {"assets": None}, {"assets": uploads + [uploads[1]]}, {"assets": uploads[:-1]}):
+                with self.subTest(change=change), self.assertRaises(SystemExit):
+                    verify(dict(release, **change))
+            for i, upload in enumerate(uploads):
+                other_digest = uploads[i - 1]["digest"]
+                self.assertNotEqual(other_digest, upload["digest"])
+                for change in ({"name": "unknown"}, {"size": 0}, {"size": True}, {"state": "starter"},
+                               {"digest": None}, {"digest": other_digest}, {"browser_download_url": None},
+                               {"browser_download_url": download + uploads[i - 1]["name"]},
+                               {"browser_download_url": upload["browser_download_url"].replace("v1.0.0", "v1.0.1")}):
+                    with self.subTest(index=i, change=change), self.assertRaisesRegex(SystemExit, "asset"):
+                        altered = uploads.copy()
+                        altered[i] = dict(upload, **change)
+                        verify(dict(release, assets=altered))
+            with self.assertRaisesRegex(SystemExit, "asset"):
+                verify(dict(release, assets=[uploads[0], uploads[0], uploads[2]]))
+            with self.assertRaisesRegex(SystemExit, "asset"):
+                verify(dict(release, assets=[uploads[0], None, uploads[2]]))
 
     def test_preserve_the_verifier_output_even_when_archive_digests_are_unchanged(self) -> None:
         original = hashlib.sha256(json.dumps(self.record).encode()).hexdigest()
@@ -490,6 +554,31 @@ class ReplayTests(unittest.TestCase):
     def test_one_run_can_exercise_multiple_requirements(self) -> None:
         self.assertEqual(inventory.check_replay(self.report, self.contract, self.log),
                          (self.revision, 1, 1))
+
+    def test_every_ignored_test_needs_one_pass_from_the_same_revision(self) -> None:
+        skipped = (
+            "test sparse ... ignored, requires a sparse file\n"
+            "test host::live ... ignored\n"
+            "test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out\n"
+            "test sparse ... ok\n"
+        )
+        main = self.log.replace("PASS:", skipped + "PASS:")
+        extra = f"{self.revision}\ntest host::live ... ok\n{self.revision}\n"
+        self.assertEqual(inventory.check_ignored(main, extra, self.revision), 2)
+        for bad in (extra.replace("host::live", "host::live_extra"),
+                    extra.replace(" ... ok", " ... FAILED"),
+                    extra.replace(self.revision, "b" * 40),
+                    extra.replace("test host", "test sparse ... ok\ntest host"),
+                    extra.replace("test host", "test host::live ... ok\ntest host"),
+                    extra + extra):
+            with self.subTest(extra=bad), self.assertRaises(SystemExit):
+                inventory.check_ignored(main, bad, self.revision)
+        for bad in (self.log, main.replace("2 ignored", "1 ignored"),
+                    main.replace("test sparse ... ok\n", ""),
+                    main.replace("host::live ... ignored", "sparse ... ignored"),
+                    main.replace("test host::live ... ignored\n", "")):
+            with self.subTest(main=bad), self.assertRaises(SystemExit):
+                inventory.check_ignored(bad, extra, self.revision)
 
     def test_pty_selectors_must_name_one_registered_replay(self) -> None:
         checks = inventory.replay_checks(self.report, self.contract)

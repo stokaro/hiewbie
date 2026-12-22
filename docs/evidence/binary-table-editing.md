@@ -179,6 +179,16 @@ and a truncated lead each use a dot. Native tests split two-, three-, and
 four-byte sequences at every interior boundary and edit the second row.
 The preview updates the lead cell on the first row. Esc restores both rows.
 
+The [PTY test](../../scripts/pty_smoke.py) `utf8_edit_across_hex_rows`
+also puts 31 ASCII `A` bytes before `C3 A9 5A`. With 32 bytes per row,
+Down then F3 selects the continuation at 20h. Typing `B` previews `B9`
+and changes the preceding row's final glyph from `é` to `ù`. Narrowing
+the terminal from 160 to 80 columns keeps the caret on the low digit.
+Typing `1` completes `B1`, displays `ñ` and advances to `5A`. Widening
+and canceling restores `é`, all 34 original bytes and the timestamp.
+Repeating the edit and saving leaves exactly `C3 B1 5A` after the prefix.
+Reopening at 80 columns shows the same glyph, continuation dot and `Z`.
+
 ## Wide Hex rows
 
 On December 21, 2026, we ran the same four steps in HIEW 8.63 and
@@ -319,3 +329,16 @@ case maps, both editors also repeated successfully to 03h. All runs left
 the input bytes unchanged. The owner accepted
 [retaining the selected byte](../ux-deviations.md#h07-06) and
 [retaining the original comparison](../ux-deviations.md#h07-07) separately.
+
+The [native PTY replay](../../scripts/pty_smoke.py) runs
+`text_repeat_after_xlt` with both Map Z case tables. It checks the
+displayed text and 01h after the switch, then requires a repeat hit at
+03h. Ctrl+Home must return to 00h. A fresh F7 search for `Z` finds 01h
+and uses Map Z for its repeat. Only the table that distinguishes the
+two bytes gives a miss. Both runs check the complete file and its
+modification time after exit.
+
+The [Windows replay](../../scripts/windows_tables_replay.ps1) runs
+the same Text controls at 80×25, 100×35 and 160×35, alongside the
+Hex editing cases for H25 and H03. It reads the live Windows console
+and checks the saved files. See the [replay command](../development-workflow.md#native-terminal-regression-checks).

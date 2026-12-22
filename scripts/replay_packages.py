@@ -1,6 +1,7 @@
 """Match the saved release report to the measured HIEW requirement replay."""
 
 from collections import Counter
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -12,6 +13,7 @@ from replay_scenarios import REPO
 def check_saved_result(
     page: str, measured: str, output: str, manifest: dict, *,
     lockfile: str | None, candidate_report: Path | None,
+    published_release: tuple[Path, str] | None = None,
 ) -> None:
     """Check the complete recorded output. Only xtask verifies the archives."""
     rows = page.splitlines()
@@ -36,10 +38,66 @@ def check_saved_result(
             or not re.search(rf"\]\({re.escape(REPO)}actions/runs/[1-9]\d*\)", page)):
         raise SystemExit("Package evidence must identify the measured commit, version, run and verifier output.")
 
-    check_candidate_archives(page, manifest, version, record.get("assets"))
+    sums = check_candidate_archives(page, manifest, version, record.get("assets"))
     if candidate_report is not None:
-        if json.loads(candidate_report.read_text(encoding="utf-8")) != record:
+        fresh = json.loads(candidate_report.read_text(encoding="utf-8"))
+        # Ignore formatting and key order while preserving JSON types.
+        if json.dumps(fresh, sort_keys=True) != json.dumps(record, sort_keys=True):
             raise SystemExit("The supplied verifier output differs from the measured candidate.")
+    if published_release is not None:
+        if candidate_report is None:
+            raise SystemExit("Supply --candidate-report from verify-release on the downloaded release.")
+        path, resolved = published_release
+        check_publication(json.loads(path.read_text(encoding="utf-8")), resolved, record, sums)
+
+
+def check_publication(release: object, resolved: str, record: dict, sums: bytes) -> None:
+    """Compare GitHub's published assets with the verified archives and checksum file."""
+    tag = "v" + record["version"]
+    # target_commitish can name a moving branch. Resolve the tag independently.
+    if (not isinstance(release, dict) or release.get("draft") is not False
+            or release.get("prerelease") is not False
+            or release.get("html_url") != f"{REPO}releases/tag/{tag}"
+            or release.get("tag_name") != tag or resolved != record["commit"]):
+        raise SystemExit(f"Expected a published stable release at tag {tag} on the measured commit.")
+
+    published = release.get("published_at")
+    try:
+        # Python 3.10 needs an explicit offset for the UTC suffix.
+        stamp = datetime.fromisoformat(published.replace("Z", "+00:00")) if isinstance(published, str) else None
+    except ValueError:
+        stamp = None
+    if stamp is None or stamp.tzinfo is None:
+        raise SystemExit("Expected a publication timestamp with a time zone.")
+
+    if missing_uploads(release.get("assets"), record, sums, public_tag=tag):
+        raise SystemExit("Published asset count differs from the candidate and SHA256SUMS.")
+
+
+def upload_inventory(record: dict, sums: bytes) -> dict[str, tuple[int, str]]:
+    expected = {a["name"]: (a.get("size"), a["sha256"]) for a in record["assets"]}
+    expected["SHA256SUMS"] = (len(sums), hashlib.sha256(sums).hexdigest())
+    return expected
+
+
+def missing_uploads(
+    uploads: object, record: dict, sums: bytes, *, public_tag: str | None = None,
+) -> set[str]:
+    """Accept an incomplete draft only when every file already present matches."""
+    expected = upload_inventory(record, sums)
+    if not isinstance(uploads, list):
+        raise SystemExit("Expected release assets.")
+    for asset in uploads:
+        name = asset.get("name") if isinstance(asset, dict) else None
+        if not isinstance(name, str) or name not in expected:
+            raise SystemExit("Unknown or duplicate published asset.")
+        size, digest = expected.pop(name)
+        if (type(size) is not int or size <= 0 or type(asset.get("size")) is not int
+                or asset["size"] != size or asset.get("digest") != "sha256:" + digest
+                or asset.get("state") != "uploaded"
+                or (public_tag and asset.get("browser_download_url") != f"{REPO}releases/download/{public_tag}/{name}")):
+            raise SystemExit(f"Release asset differs from the verified candidate: {name}.")
+    return set(expected)
 
 
 def version(value: object) -> tuple[int, ...]:
@@ -122,8 +180,17 @@ def check_recorded_target(name: str, target: dict, verified: dict, *, runtimes: 
         check_native_result(name, target["runtime"], verified)
 
 
-def check_candidate_archives(page: str, manifest: dict, version: str, assets: object) -> None:
+def check_candidate_archives(page: str, manifest: dict, version: str, assets: object) -> bytes:
     """Compare every required package with the verifier and the printed SHA256SUMS."""
+    blocks = re.findall(r"^```text\n(.*?)^```$", page, re.M | re.S)
+    if len(blocks) != 1:
+        raise SystemExit("Expected a checksum list and a set of verified archives.")
+    check_archive_list(manifest, version, assets, blocks[0])
+    return blocks[0].encode("utf-8")
+
+
+def check_archive_list(manifest: dict, version: str, assets: object, sums: str) -> None:
+    """Check all manifest targets, runtime results and archive digests."""
     expected = {}
     runtimes = {row["triple"]: row["runtime"] for row in manifest["targets"]}
     for group in ("targets", "supplemental_artifacts"):
@@ -139,11 +206,10 @@ def check_candidate_archives(page: str, manifest: dict, version: str, assets: ob
                 kind = "browser" if item["runtime"]["system"] == "browser" else "native"
             expected[name] = (kind, item)
 
-    blocks = re.findall(r"^```text\n(.*?)^```$", page, re.M | re.S)
-    if len(blocks) != 1 or not expected or not isinstance(assets, list):
+    if not expected or not isinstance(assets, list):
         raise SystemExit("Expected a checksum list and a set of verified archives.")
     checksums = {}
-    for line in blocks[0].splitlines():
+    for line in sums.splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  ([^/\s]+)", line)
         if not match or match[2] in checksums:
             raise SystemExit(f"Invalid or duplicate candidate checksum: {line}")

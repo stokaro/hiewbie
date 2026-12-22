@@ -22,7 +22,26 @@ fn run(
     direction: SearchDirection,
     scope: std::ops::Range<u64>,
 ) -> Vec<(u64, u64)> {
-    let mut editor = raw_code_editor(source, mode);
+    run_with_editor(
+        raw_code_editor(source, mode),
+        source,
+        mode,
+        query,
+        step,
+        direction,
+        scope,
+    )
+}
+
+fn run_with_editor(
+    mut editor: Editor<MemorySource>,
+    source: &[u8],
+    mode: DecodeMode,
+    query: &str,
+    step: InstructionSearchStep,
+    direction: SearchDirection,
+    scope: std::ops::Range<u64>,
+) -> Vec<(u64, u64)> {
     let mut request = editor
         .instruction_pattern_request(query, mode, step)
         .unwrap();
@@ -56,6 +75,81 @@ fn run(
         }
     }
     panic!("search for {query} stalled");
+}
+
+#[test]
+fn h19_forward_replay_matches_the_observed_windows_offsets() {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Fixture {
+        bytes: Vec<u8>,
+        searches: Vec<Observation>,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Observation {
+        mask: String,
+        hits: Vec<u64>,
+        end: End,
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "kebab-case")]
+    enum End {
+        Sample,
+        Miss,
+        LastRow,
+    }
+
+    let inputs: Vec<Fixture> = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/h19-forward-masks.json"
+    ))
+    .unwrap();
+    assert_eq!(inputs.len(), 23);
+    let mut cases = std::collections::BTreeSet::new();
+    let (mut hits, mut misses, mut quiet) = (0, 0, 0);
+    for input in &inputs {
+        for observed in &input.searches {
+            let mask = &observed.mask;
+            assert!(cases.insert((&input.bytes, mask)));
+            // Branch operands in the reference include the absolute target.
+            let mode = DecodeMode::X86_16;
+            let mut editor = raw_code_editor(&input.bytes, mode);
+            editor
+                .dispatch(Command::SetRawBase(VirtualAddress::new(0)))
+                .unwrap();
+            let actual = run_with_editor(
+                editor,
+                &input.bytes,
+                mode,
+                mask,
+                InstructionSearchStep::Command,
+                SearchDirection::Forward,
+                0..input.bytes.len() as u64,
+            );
+            let starts: Vec<_> = actual.iter().map(|(start, _)| *start).collect();
+            hits += observed.hits.len();
+            match observed.end {
+                // A finite trace does not imply a miss after its last hit.
+                End::Sample => {
+                    assert!(!observed.hits.is_empty());
+                    assert!(starts.starts_with(&observed.hits), "{mask:?} {actual:?}");
+                }
+                End::Miss => {
+                    misses += 1;
+                    assert_eq!(starts, observed.hits, "{mask:?}");
+                }
+                End::LastRow => {
+                    quiet += 1;
+                    assert_eq!(starts, observed.hits, "{mask:?}");
+                    let &(offset, len) = actual.last().unwrap();
+                    assert_eq!(offset + len, input.bytes.len() as u64);
+                }
+            }
+        }
+    }
+    assert_eq!((cases.len(), hits, misses, quiet), (113, 141, 48, 3));
 }
 
 #[test]

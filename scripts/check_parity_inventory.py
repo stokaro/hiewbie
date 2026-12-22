@@ -337,10 +337,11 @@ PACKAGE_SECTIONS = {
 def check_package_evidence(
     ledger: str, remaining: set[str], measured: str, *,
     history: Path | None = None, candidate_report: Path | None = None,
+    published_release: tuple[Path, str] | None = None,
 ) -> None:
     """Link completed package rows to the same candidate as the regression sample."""
     completed = PACKAGE_SECTIONS.keys() - remaining
-    if not completed and candidate_report is None:
+    if not completed and candidate_report is None and published_release is None:
         return
     sections = {name: own_section(ledger, name) for name in sorted(completed)}
     page = read("docs/evidence/main-candidate.md")
@@ -354,7 +355,7 @@ def check_package_evidence(
     check_saved_result(
         page, measured, read("docs/evidence/main-candidate.json"), json.loads(manifest),
         lockfile=pinned(history, measured, LOCK) if history else None,
-        candidate_report=candidate_report,
+        candidate_report=candidate_report, published_release=published_release,
     )
 
 
@@ -747,10 +748,8 @@ def check_rust_list(report: str, expected: set[str], listing: str) -> int:
     return len({test for test in checks.values() if not test.startswith("pty_smoke::")})
 
 
-def check_replay(
-    report: str, expected: set[str], log: str, *, measured: str | None = None,
-) -> tuple[str, int, int]:
-    """Check a local rerun or require the original log for a published snapshot."""
+def replay_revision(log: str, measured: str | None) -> str:
+    """Require one run with matching revisions and no test failures."""
     lines = log.splitlines()
     if (len(lines) < 3 or not re.fullmatch(r"[0-9a-f]{40}", lines[0])
             or lines[-1] != lines[0] or any(re.fullmatch(r"[0-9a-f]{40}", line) for line in lines[1:-1])):
@@ -759,6 +758,30 @@ def check_replay(
         raise SystemExit(f"Replay at {lines[0]} does not match the measured revision {measured}.")
     if any(line.startswith("test result: FAILED") or line.endswith(" ... FAILED") for line in lines):
         raise SystemExit("Replay contains failing tests.")
+    return lines[0]
+
+
+def check_ignored(log: str, supplemental: str, revision: str) -> int:
+    """Account for each ignored workspace test in either of the two runs."""
+    replay_revision(supplemental, revision)
+    names = unique("ignored test", re.findall(r"^test ([\w:]+) \.\.\. ignored(?:, .*)?$", log, re.M))
+    count = sum(int(n) for n in re.findall(
+        r"^test result: ok\. \d+ passed; 0 failed; (\d+) ignored;", log, re.M
+    ))
+    if not names or count != len(names):
+        raise SystemExit("Expected a complete list of ignored workspace tests and their summaries.")
+    passed = Counter(re.findall(r"^test ([\w:]+) \.\.\. ok$", log + "\n" + supplemental, re.M))
+    for name in sorted(names):
+        if passed[name] != 1:
+            raise SystemExit(f"Ignored test {name} needs exactly one passing result.")
+    return count
+
+
+def check_replay(
+    report: str, expected: set[str], log: str, *, measured: str | None = None,
+) -> tuple[str, int, int]:
+    """Check a local rerun or require the original log for a published snapshot."""
+    revision = replay_revision(log, measured)
     results = Counter(re.findall(r"^test ([\w:]+) \.\.\. ok$", log, re.M))
     results.update(re.findall(r"^PASS: (pty_smoke::\w+)$", log, re.M))
     selectors = replay_checks(report, expected)
@@ -767,7 +790,7 @@ def check_replay(
             raise SystemExit(f"{name} needs exactly one passing result for {check_name}.")
     checks = set(selectors.values())
     pty_count = sum(name.startswith("pty_smoke::") for name in checks)
-    return lines[0], len(checks) - pty_count, pty_count
+    return revision, len(checks) - pty_count, pty_count
 
 
 def check(
@@ -778,8 +801,12 @@ def check(
     verify_replay_links: bool = False,
     owner_sources: list[Path] | None = None,
     candidate_report: Path | None = None,
+    published_release: tuple[Path, str] | None = None,
+    ignored_log: Path | None = None,
 ) -> None:
     issue_index = set(issues) if issues is not None else None
+    if ignored_log is not None and replay_log is None:
+        raise SystemExit("Supply --replay-log with --ignored-log.")
     definitions = re.findall(
         rf"^- \*\*({REQUIREMENT})\*\*:|^\| ({REQUIREMENT}) \|",
         read("docs/compatibility.md"),
@@ -824,9 +851,11 @@ def check(
     check_pty_probes(checks, [fn.__name__ for fn, _ in requirement_probes()])
     measured = check_scenarios(report, matrix, reference, history=ROOT if verify_replay_links else None)
     check_package_evidence(status, remaining, measured, history=ROOT if verify_replay_links else None,
-                           candidate_report=candidate_report)
+                           candidate_report=candidate_report, published_release=published_release)
     if candidate_report is not None:
         print(f"Matched the complete candidate verifier output at {measured}.")
+    if published_release is not None:
+        print(f"Matched the release tag, uploaded archives and SHA256SUMS at {measured}.")
     index = read("docs/evidence/requirement-owners.md")
     check_table_rows(index)
     epic = None
@@ -855,10 +884,14 @@ def check(
         count = check_rust_list(report, probes, rust_list.read_text(encoding="utf-8"))
         print(f"Found {count} distinct Rust probes in the test list.")
     if replay_log is not None:
+        log = replay_log.read_text(encoding="utf-8")
         revision, rust, pty = check_replay(
-            report, probes, replay_log.read_text(encoding="utf-8"),
+            report, probes, log,
             measured=measured if verify_replay_links else None,
         )
+        if ignored_log is not None:
+            count = check_ignored(log, ignored_log.read_text(encoding="utf-8"), revision)
+            print(f"Matched all {count} ignored workspace tests to passing results at {revision}.")
         print(f"Matched {len(contract)} requirements, {len(ux)} UX scenarios and {len(scenarios)} reference "
               f"scenarios to {rust} Rust and {pty} PTY checks at {revision}.")
 
@@ -870,9 +903,13 @@ if __name__ == "__main__":
     parser.add_argument("--owner-sources", nargs=2, type=Path, metavar=("EPIC", "FOLLOW_UPS"),
                         help="check the assignments against the Markdown bodies of #1 and #664")
     parser.add_argument("--replay-log", type=Path, help="combined workspace and PTY log for the requirement report")
+    parser.add_argument("--ignored-log", type=Path,
+                        help="also check every ignored workspace test against the replay and a supplemental log")
     parser.add_argument("--rust-list", type=Path, help="Cargo test list for checking the report's Rust selectors")
     parser.add_argument("--candidate-report", type=Path,
                         help="compare fresh verify-release JSON with the recorded result")
+    parser.add_argument("--published-release", nargs=2, metavar=("RELEASE_JSON", "TAG_COMMIT"),
+                        help="also check GitHub release metadata and the resolved tag against --candidate-report")
     parser.add_argument("--verify-replay-links", action="store_true",
                         help="verify scenario lines, story commits and any supplied log at the measured revision")
     options = parser.parse_args()
@@ -884,4 +921,6 @@ if __name__ == "__main__":
         options.verify_replay_links,
         options.owner_sources,
         options.candidate_report,
+        (Path(options.published_release[0]), options.published_release[1]) if options.published_release else None,
+        options.ignored_log,
     )

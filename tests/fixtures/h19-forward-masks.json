@@ -1,0 +1,249 @@
+[
+  {
+    "bytes": [64, 65, 66, 67, 68, 195],
+    "searches": [
+      {"mask": "*", "hits": [0, 1], "end": "sample"},
+      {"mask": "*/*", "hits": [], "end": "miss"},
+      {"mask": "*/*/*", "hits": [0, 1], "end": "sample"},
+      {"mask": "*/*?", "hits": [0, 1], "end": "sample"},
+      {"mask": "?*/*", "hits": [0, 1], "end": "sample"},
+      {"mask": "inc*/*", "hits": [0, 1], "end": "sample"},
+      {"mask": "inc*/inc*", "hits": [0, 1, 2], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [144, 64, 144, 64, 144, 64, 144, 195],
+    "searches": [
+      {"mask": "nop/inc*", "hits": [0, 2, 4], "end": "sample"},
+      {"mask": "nop/inc*/nop", "hits": [0, 2, 4], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 195
+    ],
+    "searches": [
+      {"mask": "*", "hits": [0, 15, 30, 36], "end": "last-row"}
+    ]
+  },
+  {
+    "bytes": [144, 144, 144, 144, 144, 195],
+    "searches": [
+      {"mask": "*", "hits": [0, 5], "end": "last-row"},
+      {"mask": "*/*", "hits": [], "end": "miss"},
+      {"mask": "n?p", "hits": [0], "end": "miss"},
+      {"mask": "n?p/n?p", "hits": [], "end": "miss"},
+      {"mask": "nop/ret*", "hits": [0], "end": "miss"}
+    ]
+  },
+  {
+    "bytes": [144, 144, 144, 195, 144, 195],
+    "searches": [
+      {"mask": "*op*", "hits": [0, 4], "end": "sample"},
+      {"mask": "n?p", "hits": [0, 4], "end": "sample"},
+      {"mask": "n?p/n?p", "hits": [], "end": "miss"},
+      {"mask": "nop/ret*", "hits": [0, 4], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [144, 144, 195],
+    "searches": [
+      {"mask": "n?p/n?p", "hits": [], "end": "miss"},
+      {"mask": "nop/nop/ret*", "hits": [], "end": "miss"}
+    ]
+  },
+  {
+    "bytes": [144, 144, 195, 144],
+    "searches": [
+      {"mask": "*", "hits": [0, 2, 3], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [
+        144, 184, 3, 0, 144, 184, 68, 18, 144, 139, 195, 144, 137, 216, 144, 80,
+        144, 88, 144, 64, 144, 195
+    ],
+    "searches": [
+      {"mask": "*1234", "hits": [], "end": "miss"},
+      {"mask": "*1244", "hits": [], "end": "miss"},
+      {"mask": "*ax,bx", "hits": [9, 12], "end": "sample"},
+      {"mask": "*mov*/*nop*", "hits": [1, 5], "end": "sample"},
+      {"mask": "mov ax,*", "hits": [1, 5, 9, 12], "end": "sample"},
+      {"mask": "mov ax,*bx", "hits": [9, 12], "end": "sample"},
+      {"mask": "mov ax,01234*", "hits": [], "end": "miss"},
+      {"mask": "mov ax,01244*", "hits": [5], "end": "sample"},
+      {"mask": "mov ax,1244*", "hits": [], "end": "miss"},
+      {"mask": "mov*", "hits": [1, 5, 9, 12], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [144, 184, 195, 0, 144, 195, 144, 195],
+    "searches": [
+      {"mask": "*ret*", "hits": [5, 7], "end": "last-row"}
+    ]
+  },
+  {
+    "bytes": [144, 195],
+    "searches": [
+      {"mask": "nop/ret*", "hits": [0], "end": "miss"}
+    ]
+  },
+  {
+    "bytes": [144, 195, 144, 194, 3, 0, 144, 203, 144, 202, 4, 0, 144, 207, 144, 195],
+    "searches": [
+      {"mask": "**/**", "hits": [0], "end": "sample"},
+      {"mask": "**/ret*", "hits": [0], "end": "sample"},
+      {"mask": "*/!nop", "hits": [0], "end": "sample"},
+      {"mask": "*/*", "hits": [], "end": "miss"},
+      {"mask": "*/**", "hits": [0], "end": "sample"},
+      {"mask": "*/*/", "hits": [0], "end": "sample"},
+      {"mask": "*/*/*", "hits": [0], "end": "sample"},
+      {"mask": "*/*nop*", "hits": [1, 3], "end": "sample"},
+      {"mask": "*/*ret*", "hits": [0, 2], "end": "sample"},
+      {"mask": "*/?*", "hits": [0], "end": "sample"},
+      {"mask": "*/??*", "hits": [0], "end": "sample"},
+      {"mask": "*/n?p", "hits": [1], "end": "sample"},
+      {"mask": "*/nop", "hits": [1], "end": "sample"},
+      {"mask": "*/r*", "hits": [], "end": "miss"},
+      {"mask": "*/r?t*", "hits": [0], "end": "sample"},
+      {"mask": "*/ret", "hits": [], "end": "miss"},
+      {"mask": "*/ret*", "hits": [], "end": "miss"},
+      {"mask": "*/ret**", "hits": [0], "end": "sample"},
+      {"mask": "*/ret*/", "hits": [0], "end": "sample"},
+      {"mask": "*/ret*/nop", "hits": [0], "end": "sample"},
+      {"mask": "*/ret?*", "hits": [0], "end": "sample"},
+      {"mask": "*/retn*", "hits": [], "end": "miss"},
+      {"mask": "*3", "hits": [], "end": "miss"},
+      {"mask": "*n*/r*", "hits": [0], "end": "sample"},
+      {"mask": "*nop/ret*", "hits": [], "end": "miss"},
+      {"mask": "*nop/ret*/", "hits": [0], "end": "sample"},
+      {"mask": "*op/*", "hits": [], "end": "miss"},
+      {"mask": "*op/r*", "hits": [], "end": "miss"},
+      {"mask": "*op/r*t*", "hits": [0], "end": "sample"},
+      {"mask": "*op/re*", "hits": [], "end": "miss"},
+      {"mask": "*op/re?*", "hits": [0, 2, 6, 8, 14], "end": "miss"},
+      {"mask": "*op/retn*", "hits": [], "end": "miss"},
+      {"mask": "*r*t*", "hits": [1], "end": "sample"},
+      {"mask": "*ret*", "hits": [1, 3, 7, 9, 13, 15], "end": "sample"},
+      {"mask": "*ret*/", "hits": [1], "end": "sample"},
+      {"mask": "*ret*/*ret*", "hits": [], "end": "miss"},
+      {"mask": "*{no}op/ret*", "hits": [0], "end": "sample"},
+      {"mask": "?*/ret*", "hits": [0], "end": "sample"},
+      {"mask": "nop/*", "hits": [0, 2], "end": "sample"},
+      {"mask": "nop//ret*", "hits": [], "end": "miss"},
+      {"mask": "nop/ret*", "hits": [0, 2], "end": "sample"},
+      {"mask": "{nm}op", "hits": [0], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [144, 195, 203, 207, 195, 144],
+    "searches": [
+      {"mask": "*ret*/*ret*", "hits": [1, 2, 3], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [144, 204, 144, 195, 144, 204, 144, 194, 7, 0],
+    "searches": [
+      {"mask": "nop/*ret*", "hits": [2, 6], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [
+        144, 235, 0, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        235, 0, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        235, 0, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144, 144,
+        144
+    ],
+    "searches": [
+      {"mask": "*--?2", "hits": [64], "end": "miss"},
+      {"mask": "*--?3", "hits": [128], "end": "miss"},
+      {"mask": "j*--??", "hits": [1, 64, 128], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [144, 235, 4, 144, 144, 144, 144, 195, 144, 116, 1, 144, 195, 144],
+    "searches": [
+      {"mask": "*--*", "hits": [1], "end": "sample"},
+      {"mask": "*--?", "hits": [], "end": "miss"},
+      {"mask": "*--?0", "hits": [], "end": "miss"},
+      {"mask": "*--?1", "hits": [1], "end": "miss"},
+      {"mask": "*--?2", "hits": [9], "end": "miss"},
+      {"mask": "*--X", "hits": [], "end": "miss"},
+      {"mask": "*7", "hits": [], "end": "miss"},
+      {"mask": "*ret*/*nop*", "hits": [7, 12], "end": "sample"},
+      {"mask": "*ret*/nop", "hits": [7, 12], "end": "sample"},
+      {"mask": "j*", "hits": [1, 9], "end": "sample"},
+      {"mask": "j*--??", "hits": [1, 9], "end": "sample"},
+      {"mask": "j*000000007", "hits": [], "end": "miss"},
+      {"mask": "j*000000007*", "hits": [1], "end": "sample"},
+      {"mask": "jmps 000000007*", "hits": [1], "end": "miss"},
+      {"mask": "jmps*", "hits": [1], "end": "sample"},
+      {"mask": "ret* / nop", "hits": [], "end": "miss"},
+      {"mask": "ret* /nop", "hits": [], "end": "miss"},
+      {"mask": "ret*/ nop", "hits": [], "end": "miss"},
+      {"mask": "ret*/nop", "hits": [7, 12], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [144, 235, 5, 144, 235, 2, 144, 144, 204],
+    "searches": [
+      {"mask": "*--?1", "hits": [1, 4], "end": "sample"},
+      {"mask": "*--?2", "hits": [], "end": "miss"}
+    ]
+  },
+  {
+    "bytes": [144, 235, 64, 144, 235, 250, 144, 195],
+    "searches": [
+      {"mask": "*--X", "hits": [1], "end": "miss"},
+      {"mask": "*000000043*", "hits": [1], "end": "miss"},
+      {"mask": "j*--??", "hits": [4], "end": "miss"}
+    ]
+  },
+  {
+    "bytes": [194, 3, 0, 195, 195, 195, 144],
+    "searches": [
+      {"mask": "ret*/ret*", "hits": [0, 3, 4], "end": "miss"}
+    ]
+  },
+  {
+    "bytes": [194, 3, 0, 195, 203, 207, 144],
+    "searches": [
+      {"mask": "ret*/ret*", "hits": [0, 3], "end": "miss"}
+    ]
+  },
+  {
+    "bytes": [194, 195, 0, 195, 144],
+    "searches": [
+      {"mask": "*ret*", "hits": [0, 3], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [204, 204, 204, 144, 195],
+    "searches": [
+      {"mask": "*", "hits": [0, 3, 4], "end": "sample"}
+    ]
+  },
+  {
+    "bytes": [204, 204, 204, 195, 204, 195],
+    "searches": [
+      {"mask": "*cc*", "hits": [], "end": "miss"},
+      {"mask": "int ?", "hits": [0], "end": "sample"},
+      {"mask": "int3*", "hits": [], "end": "miss"}
+    ]
+  },
+  {
+    "bytes": [204, 204, 204, 204, 204, 144, 195],
+    "searches": [
+      {"mask": "*", "hits": [0, 5, 6], "end": "sample"}
+    ]
+  }
+]
