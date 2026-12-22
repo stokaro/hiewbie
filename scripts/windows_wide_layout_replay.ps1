@@ -4,19 +4,30 @@
 param(
     [Parameter(Mandatory = $true)][string] $Binary,
     [switch] $IsolatedConsole,
-    [switch] $HiewLayout
+    [switch] $HiewLayout,
+    [string] $Failure
 )
 $ErrorActionPreference = 'Stop'
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
 if (!$IsolatedConsole) {
     $shell = Join-Path $PSHOME 'powershell.exe'
-    foreach ($classic in @($false, $true)) {
-        $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $PSCommandPath,
-            '-Binary', $Binary, '-IsolatedConsole')
-        if ($classic) { $arguments += '-HiewLayout' }
-        & (Join-Path $PSScriptRoot 'run_conpty.ps1') -Executable $shell -Arguments $arguments `
-            -Columns 160 -Rows 35 -DiscardTrace -TimeoutSeconds 150
-        if ($LASTEXITCODE -ne 0) { throw "Wide Hex console replay failed (classic=$classic)." }
+    # The console output is discarded, so the replay leaves its error in a file.
+    $Failure = Join-Path ([IO.Path]::GetTempPath()) "$([Guid]::NewGuid()).txt"
+    try {
+        foreach ($classic in @($false, $true)) {
+            $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $PSCommandPath,
+                '-Binary', $Binary, '-IsolatedConsole', '-Failure', $Failure)
+            if ($classic) { $arguments += '-HiewLayout' }
+            & (Join-Path $PSScriptRoot 'run_conpty.ps1') -Executable $shell -Arguments $arguments `
+                -Columns 160 -Rows 35 -DiscardTrace -TimeoutSeconds 150
+            if ($LASTEXITCODE -ne 0) {
+                $reason = 'The replay left no error.'
+                if (Test-Path -LiteralPath $Failure) { $reason = [IO.File]::ReadAllText($Failure) }
+                throw "Wide Hex console replay failed (classic=$classic). $reason"
+            }
+        }
+    } finally {
+        Remove-Item -LiteralPath $Failure -Force -ErrorAction SilentlyContinue
     }
     Write-Output 'PASS: 160x35 Hex rows, layout switch, row ends, Unicode OEM and saved bytes.'
     return
@@ -46,7 +57,7 @@ try {
 
     function Assert-Caret($Frame, [int] $Column, [int] $Row) {
         if (!$Frame.cursor_visible -or ($Frame.cursor -join ',') -ne "$Column,$Row") {
-            throw "Expected the caret at $Column,$Row after $($Frame.action)."
+            throw "Expected the caret at $Column,$Row after $($Frame.action), found $($Frame.cursor -join ',') visible=$($Frame.cursor_visible)."
         }
     }
 
@@ -97,6 +108,9 @@ try {
     Assert-Caret $frames[8] ($column + 3) 1
     Assert-Caret $frames[9] ($column + 4) 1
     Assert-Caret $frames[10] ($column + 3) 1
+} catch {
+    if ($Failure) { [IO.File]::WriteAllText($Failure, "$($_.Exception.Message)`n$($_.ScriptStackTrace)") }
+    throw
 } finally {
     Remove-Item -LiteralPath $directory.FullName -Recurse -Force
 }

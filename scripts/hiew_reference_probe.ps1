@@ -394,7 +394,10 @@ try {
         if ($process.HasExited) { throw "Reference exited with code $($process.ExitCode) before startup." }
         $screen = [HiewReferenceConsole]::Screen()
     } until ($screen.Contains($ReadyText) -or $deadline.Elapsed.TotalSeconds -ge $StartupTimeoutSeconds)
-    if (!$screen.Contains($ReadyText)) { throw 'Screen did not become ready.' }
+    if (!$screen.Contains($ReadyText)) {
+        $shown = ($screen -split "`n" | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ }) -join "`n"
+        throw "Screen did not become ready in $StartupTimeoutSeconds seconds. It shows:`n$shown"
+    }
     $screen = Wait-SettledScreen $screen
     $frames.Add((Snapshot 'Initial' $screen))
 
