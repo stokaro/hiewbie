@@ -491,7 +491,9 @@ fn info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics() {
         Some(HemDialog::Consent { .. })
     ));
 }
-/// the position row says so. HIEW writes the row through the frame.
+
+/// Three About lines at the ABI limit and a wide path stay complete at every
+/// width, and Esc returns to the same module row.
 #[test]
 fn info_keeps_three_full_about_rows_and_a_wide_path_across_resize_and_return() {
     use hiewbie_hem::abi::ABOUT_SIZE;
@@ -545,6 +547,7 @@ fn info_keeps_three_full_about_rows_and_a_wide_path_across_resize_and_return() {
 /// Type(s) names every kind the SDK defines, the TE kinds included, and
 /// each other set bit as its value (F11-11). A row too long for the box
 /// continues under its value; a box taller than the screen scrolls, and
+/// the position row says so. HIEW writes the row through the frame.
 #[test]
 fn info_wraps_type_rows_inside_the_frame_and_scrolls_a_tall_box() {
     let peer = dll(b"b");
