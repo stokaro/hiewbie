@@ -1448,17 +1448,21 @@ fn goto_accepts_a_decimal_percentage_of_the_file() {
 }
 
 #[test]
-fn a_goto_percentage_ignores_the_display_base() {
+fn a_goto_percentage_is_a_displayed_address_with_a_base() {
     let mut editor = Editor::new(Document::new(MemorySource::new(vec![0; 10_007])), false);
     editor
         .dispatch(Command::SetDisplayBase(DisplayBaseRequest::CurrentAt(
             0x1000,
         )))
         .unwrap();
+    // HIEW 8.63: half of 10007 is 138Bh, which Base 1000h shows for 38Bh.
     editor.goto_display_expression("50%").unwrap();
-    assert_eq!(editor.cursor(), offset(5003));
+    assert_eq!(editor.cursor(), offset(0x38B));
     editor.goto_display_expression("+10%").unwrap();
-    assert_eq!(editor.cursor(), offset(6003));
+    assert_eq!(editor.cursor(), offset(0x38B + 1000));
+    // 20% is 7D1h, below the first displayed address.
+    assert!(editor.goto_display_expression("20%").is_err());
+    assert_eq!(editor.cursor(), offset(0x38B + 1000));
 }
 
 #[test]

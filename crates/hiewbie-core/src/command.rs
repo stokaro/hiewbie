@@ -2606,19 +2606,22 @@ impl<S: ByteSource> Editor<S> {
 
     /// Resolve an unsigned Goto prompt entry using the saved Base, even when
     /// virtual addresses hide it. Dotted, segmented, and relative expressions
-    /// retain their explicit navigation domains, and a percentage is always a
-    /// share of the file.
+    /// retain their explicit navigation domains.
     pub fn goto_display_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         let normalized = normalize_goto_address(expression)?;
         let expression = normalized.as_ref();
         let base = self.display_base;
-        if base.delta() == 0
-            || expression.starts_with(['.', '+', '-'])
-            || expression.contains([':', '%'])
+        if base.delta() == 0 || expression.starts_with(['.', '+', '-']) || expression.contains(':')
         {
             return self.goto_expression(expression);
         }
-        let address = crate::offset::parse_number(expression)?;
+        // HIEW 8.63 takes the share of the file length as a displayed address
+        // too, so with a Base it leads to another byte (H01-04).
+        let address =
+            match crate::offset::parse_goto_percent(expression, self.cursor, self.document.len()) {
+                Some(share) => share?.get(),
+                None => crate::offset::parse_number(expression)?,
+            };
         let offset = base.file_offset(address)?;
         self.dispatch(Command::GotoFileTarget(offset))
     }

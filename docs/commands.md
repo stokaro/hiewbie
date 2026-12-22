@@ -893,15 +893,15 @@ Alt+F1 switches to virtual addresses and temporarily hides the displacement.
 Switching back to file offsets uses the same saved Base. Applying zero clears
 the displacement and shows ordinary file offsets.
 
-F5 Goto applies a saved Base to unsigned input even when virtual addresses
-hide it. With Base `100`, Goto `106` selects file offset `6`. Dotted and
-segmented Goto keep their mapping rules, and `+` or `-` still moves relative
-to the cursor. A percentage is always a share of the file, whatever the Base
+F5 Goto applies a saved Base to unsigned input even when virtual addresses hide
+it. With Base `100`, Goto `106` selects file offset `6`. Dotted and segmented
+Goto keep their mapping rules, and `+` or `-` still moves relative to the
+cursor. As in HIEW 8.63, a percentage also gives a displayed address: with Base
+`1000`, `50%` of a file of 10007 bytes is 138Bh and selects file offset 38Bh
 ([H01-04](ux-deviations.md#h01-04)). Bookmarks, branch following, the decoder,
-and explicit raw-file
-commands retain their underlying addresses. The displacement lasts for the
-open document, including view changes and saves. Each newly opened document
-starts with zero and an empty set of presets.
+and explicit raw-file commands retain their underlying addresses. The
+displacement lasts for the open document, including view changes and saves.
+Each newly opened document starts with zero and an empty set of presets.
 
 For a headerless COM file, select x86-16 through Ctrl+A and enter
 `100` in Base to display file offset zero at 0100h. The registered HIEW
