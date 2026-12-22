@@ -619,22 +619,16 @@ fn unavailable_section_names_suppress_only_affected_symbol_targets() {
 }
 
 #[test]
-fn malformed_symbols_do_not_break_header_or_raw_access() {
-    for case in 0..12 {
+fn malformed_symbol_tables_do_not_break_header_or_raw_access() {
+    for case in 0..6 {
         let mut fixture = build_fixture(64, Endian::Little, true, &base_specs());
         match case {
             0 => fixture.section_word(4, 36, 56, 0),
             1 => fixture.section_word(4, 20, 32, 25),
             2 => fixture.section_u32(4, 24, 40, 99),
             3 => fixture.section_u32(4, 24, 40, 1),
-            4 => fixture.symbol_name(3, u32::MAX),
-            5 => fixture.symbol_section(3, 99),
-            6 => fixture.bytes[STRINGS] = b'x',
-            7 => fixture.section_word(3, 16, 24, u64::MAX),
-            8 => fixture.section_u32(4, 28, 44, 99),
-            9 => fixture.symbol_name(0, 1),
-            10 => fixture.section_word(4, 16, 24, 0x13f0),
-            _ => fixture.section_u32(4, 28, 44, 0),
+            4 => fixture.section_word(3, 16, 24, u64::MAX),
+            _ => fixture.section_word(4, 16, 24, 0x13f0),
         }
         let mut document = Document::new(MemorySource::new(fixture.bytes));
         let image = formats::inspect(&mut document, None).unwrap().unwrap();
@@ -660,20 +654,69 @@ fn malformed_symbols_do_not_break_header_or_raw_access() {
 }
 
 #[test]
-fn malformed_string_termination_and_local_partition_are_rejected() {
-    let mut fixture = build_fixture(32, Endian::Big, false, &base_specs());
-    let strings_size = u32_at(&fixture.bytes, fixture.section(3) + 20, Endian::Big) as usize;
-    fixture.bytes[STRINGS + strings_size - 1] = b'x';
-    assert!(matches!(
-        fixture.inspect(),
-        Err(FormatError::Invalid { .. })
-    ));
-    let mut fixture = build_fixture(32, Endian::Little, false, &base_specs());
-    fixture.section_u32(4, 28, 44, 1);
-    assert!(matches!(
-        fixture.inspect(),
-        Err(FormatError::Invalid { .. })
-    ));
+fn one_damaged_entry_keeps_the_other_symbols_of_the_table() {
+    let (_, intact) = build_fixture(64, Endian::Little, true, &base_specs())
+        .inspect()
+        .unwrap();
+    // Entry zero is reserved, so entry 3 is the third symbol.
+    let start = 2;
+    assert_eq!(intact.entries[start].name, "start");
+    for (case, note) in [
+        (0, "whose name cannot be read"),
+        (1, ""),
+        (2, "first non-local symbol is out of range"),
+        (3, "first non-local symbol is out of range"),
+        (4, "reserved ELF symbol zero"),
+        (5, "Local ELF symbols disagree"),
+        (6, ""),
+        (7, "whose name cannot be read"),
+    ] {
+        let mut fixture = build_fixture(64, Endian::Little, true, &base_specs());
+        let strings_size = u64_at(&fixture.bytes, fixture.section(3) + 32, Endian::Little) as usize;
+        match case {
+            0 => fixture.symbol_name(3, u32::MAX),
+            1 => fixture.symbol_section(3, 99),
+            2 => fixture.section_u32(4, 28, 44, 99),
+            3 => fixture.section_u32(4, 28, 44, 0),
+            4 => fixture.symbol_name(0, 1),
+            5 => fixture.section_u32(4, 28, 44, 1),
+            6 => fixture.bytes[STRINGS] = b'x',
+            _ => fixture.bytes[STRINGS + strings_size - 1] = b'x',
+        }
+        let (_, table) = fixture.inspect().unwrap();
+        assert_eq!(table.entries.len(), intact.entries.len(), "case {case}");
+        assert_eq!(table.elf_rows().len(), intact.elf_rows().len());
+        assert!(
+            table.notes.iter().any(|existing| existing.contains(note)),
+            "case {case}: {:?}",
+            table.notes
+        );
+        let damaged = match case {
+            0 | 1 => Some(start),
+            7 => Some(intact.entries.len() - 1),
+            _ => None,
+        };
+        for (index, (row, expected)) in table.entries.iter().zip(&intact.entries).enumerate() {
+            if Some(index) != damaged {
+                assert_eq!((&row.name, row.target), (&expected.name, expected.target));
+                continue;
+            }
+            if case == 1 {
+                assert_eq!(row.name, "start");
+                assert_eq!(row.target, SymbolTarget::Unavailable);
+            } else {
+                assert_eq!(row.name, "*BADPTR*");
+                assert_eq!(row.target, expected.target);
+                assert!(row.detail.contains("name unavailable"), "{}", row.detail);
+            }
+            let stored = table
+                .elf_rows()
+                .iter()
+                .find(|stored| stored.symbol == Some(index))
+                .unwrap();
+            assert_eq!(stored.name, row.name);
+        }
+    }
 }
 
 #[test]
@@ -684,18 +727,27 @@ fn name_limits_and_substring_indices_follow_bounded_string_table_rules() {
     ] {
         let name = vec![b'x'; length];
         let specs = [Spec {
-            name: &name,
+            name: b"moved",
             value: BASE + TEXT as u64,
             size: 1,
             info: 0x11,
             other: 0,
             section: 1,
         }];
-        let result = build_fixture(64, Endian::Little, false, &specs).inspect();
+        let mut fixture = build_fixture(64, Endian::Little, false, &specs);
+        let strings = fixture.bytes.len() as u64;
+        fixture.bytes.push(0);
+        fixture.bytes.extend_from_slice(&name);
+        fixture.bytes.push(0);
+        fixture.section_word(3, 16, 24, strings);
+        fixture.section_word(3, 20, 32, length as u64 + 2);
+        let result = fixture.inspect();
         if length == super::super::MAX_SYMBOL_NAME_BYTES {
-            assert_eq!(result.unwrap().1.entries[0].name.len(), length);
+            assert_eq!(result.unwrap().1.entries[0].name.as_bytes(), name);
         } else {
-            assert!(matches!(result, Err(FormatError::Limit { .. })));
+            let shown = &result.unwrap().1.entries[0].name;
+            assert_eq!(shown.len(), super::super::MAX_SYMBOL_NAME_BYTES);
+            assert!(shown.ends_with("xx..."));
         }
     }
     let mut fixture = build_fixture(64, Endian::Little, false, &base_specs());
@@ -760,13 +812,15 @@ fn record_limit_is_shared_across_symbol_tables_including_unnamed_entries() {
 fn orphaned_extended_symbol_indices_and_compressed_tables_have_distinct_errors() {
     let mut fixture = build_fixture(64, Endian::Little, true, &base_specs());
     fixture.symbol_section(3, SHN_XINDEX);
-    assert!(matches!(
-        fixture.inspect(),
-        Err(FormatError::Invalid {
-            message: "missing or invalid ELF extended symbol section index",
-            ..
-        })
-    ));
+    let (_, table) = fixture.inspect().unwrap();
+    let start = named(&table, "start");
+    assert_eq!(start.target, SymbolTarget::Unavailable);
+    assert!(
+        start
+            .detail
+            .contains("missing or invalid ELF extended symbol section index")
+    );
+    assert_ne!(named(&table, "local").target, SymbolTarget::Unavailable);
     for index in [3, 4] {
         let mut fixture = build_fixture(64, Endian::Little, true, &base_specs());
         fixture.section_word(index, 8, 8, SHF_COMPRESSED);
@@ -924,9 +978,20 @@ fn elf_malformed_extended_index_tables_preserve_valid_header_mappings() {
             image.va_to_file(VirtualAddress::new(BASE + TEXT as u64)),
             Ok(FileOffset::new(TEXT as u64))
         );
-        assert!(
-            matches!(symbols::inspect(&mut document, &image), Err(FormatError::Invalid { message, .. }) if message == expected)
-        );
+        match (mutation, symbols::inspect(&mut document, &image)) {
+            // The index of one symbol costs only the place of that symbol.
+            (3 | 4, Ok(table)) => {
+                let name = if mutation == 3 {
+                    "extended"
+                } else {
+                    "absolute"
+                };
+                assert_eq!(named(&table, name).target, SymbolTarget::Unavailable);
+                assert!(named(&table, name).detail.contains(expected));
+            }
+            (0..=2, Err(FormatError::Invalid { message, .. })) => assert_eq!(message, expected),
+            (_, result) => panic!("mutation {mutation}: {result:?}"),
+        }
     }
 }
 

@@ -141,6 +141,8 @@ fn names_and_targets_refresh_after_edit_restore_undo_redo_discard_and_save() {
 fn malformed_imports_leave_headers_code_and_raw_bytes_usable() {
     let mut bytes = fixtures::pe64();
     fixtures::put32(&mut bytes, 0x300, u32::MAX);
+    // A bound address table has no names to fall back to.
+    fixtures::put32(&mut bytes, 0x304, 1);
     let mut editor = editor(bytes);
     editor.refresh_analysis();
     assert!(editor.executable().is_some());

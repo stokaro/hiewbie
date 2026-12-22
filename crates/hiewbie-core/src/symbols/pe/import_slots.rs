@@ -185,7 +185,11 @@ impl PeImportLoad {
                 let (lookup, iat, delay) = match descriptor.kind {
                     DirectoryKind::Ordinary => {
                         let imports = OrdinaryImport::decode(&self.bytes);
-                        (imports.lookup_or_iat(reader, record.at)?, imports.iat, None)
+                        (
+                            imports.lookup_or_iat(reader, image, record.at)?,
+                            imports.iat,
+                            None,
+                        )
                     }
                     DirectoryKind::Delay => {
                         let imports =

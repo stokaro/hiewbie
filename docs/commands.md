@@ -2757,9 +2757,11 @@ says that N lists the parsed symbols. SymTbl is disabled when the image has no
 `SHT_SYMTAB` or `SHT_DYNSYM` section, or no `LC_SYMTAB` command. F9 Filter
 takes a name mask with `*` and `?` and ignores the case of ASCII letters. The
 lower border shows the mask, an empty field shows every entry again, and the
-mask ends with the window ([HDR-27](ux-deviations.md#hdr-27)). When the table
-cannot be read, SymTbl and Librar stay empty and the status row gives the
-reason.
+mask ends with the window ([HDR-27](ux-deviations.md#hdr-27)). An ELF entry
+whose name cannot be read shows `*BADPTR*`, and a Mach-O entry shows `nstrx_`
+and its string index, as in HIEW. A Mach-O name that does not fit ends in `>`.
+When the table cannot be read, SymTbl and Librar stay empty and the status row
+gives the reason.
 
 Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
 Region and Alt+F7 Import. F9 Export and S slices are hiewbie additions. This
@@ -2845,10 +2847,13 @@ follows the checked descriptor bytes. R in the import list follows the
 selected import's own metadata. An ordinary DLL without readable names has one
 `<names unavailable>` row. Bound DLL records are in the N list.
 
-A malformed ordinary import keeps a checked 20-byte DLL record when
-available. `Info` shows the diagnostic and the row has no pointer-slot target.
+An import whose name cannot be read shows `<n/a>` with the number 0 and keeps
+its pointer slot, and an export whose name cannot be read has a blank name.
+`Info` gives the reason. When the lookup table of an unbound DLL does not map,
+the names come from its address table, as in HIEW. A malformed DLL descriptor
+keeps its checked 20-byte record when available, without a pointer-slot target.
 R opens the original descriptor. The other checked DLLs and their imports
-remain available.
+remain available. The symbol, import and export lists hold up to 524,288 rows.
 
 In the PE import list, Enter and F11 Refer start the same shared scan and
 open the first checked reference to the selected slot. This can be an

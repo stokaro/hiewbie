@@ -476,6 +476,17 @@ fn symbol_dialog_refreshes_saved_names_and_escapes_untrusted_text() {
 fn damaged_import_thunks_preserve_header_and_code_navigation() {
     let mut original = fixtures::pe64();
     fixtures::put32(&mut original, 0x300, u32::MAX);
+    // Without its lookup table, the address table still has the names.
+    let mut restored = ui(&original);
+    key(&mut restored, KeyCode::F(8));
+    key(&mut restored, KeyCode::F(7));
+    let imports = screen(&mut restored, 80, 25);
+    assert!(imports.contains("0 external") && imports.contains("│demo.dll ║"));
+    let info = row_info(&mut restored);
+    assert!(info.contains("║ Note  "), "{info}");
+
+    // A slot that holds an address of another image has no name.
+    fixtures::put32(&mut original, 0x360, 0x8000_1234);
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(7));

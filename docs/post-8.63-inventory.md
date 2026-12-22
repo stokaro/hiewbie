@@ -280,6 +280,46 @@ repository HXE examples needed by the file history tests.
   timestamps. This bounds the tested history and descriptor behavior. It
   does not measure total heap usage, Windows handle counts or a browser.
 
+## Dispositions of the robustness cases
+
+[#195](https://github.com/stokaro/hiewbie/issues/195) lists fixes from later
+announcements. A fault that was fixed in Hiew says nothing about hiewbie, so each
+case is a question for generated files. The sections above cover file names, the
+empty file list, drives, long HEM Info, the mouse and repeated dialogs. This
+table has the rest. The announcements are short, and none of them comes with a
+file.
+
+| Case | Result in hiewbie |
+| --- | --- |
+| [8.67](https://eugenys.blogspot.com/2019/02/867.html): some ELF files lacked the names from `DT_STRTAB` | Covered. A file without section headers gives the same names as one with them: `sectionless_and_sectionful_loader_records_agree_in_both_classes_and_orders` in [the loader tests](../crates/hiewbie-core/src/symbols/elf_dynamic_tests.rs). |
+| 8.67: garbage export names in Decode, and no way out of an export with an invalid address | Fixed here. One damaged row used to hide the whole export list ([#1188](https://github.com/stokaro/hiewbie/issues/1188)). A name that cannot be read is blank in the list and gives no label in Decode, and Enter on an address without bytes stays in the list with a reason: `an_export_without_file_bytes_has_the_address_of_hiew` in [the list tests](../crates/hiewbie/src/terminal/pe_lists_tests.rs), `one_damaged_export_keeps_the_other_rows` and `an_export_name_that_cannot_be_read_leaves_a_blank_row_and_no_code_label` in [the PE tests](../crates/hiewbie-core/src/symbols/pe_tests.rs). |
+| [8.69](https://eugenys.blogspot.com/2020/03/869.html): an ELF entry point of zero | New test. The segments load and the entry reads as unavailable: `a_zero_elf_entry_is_no_entry_and_keeps_the_segments` in [the format tests](../crates/hiewbie-core/src/formats/tests.rs). HIEW 8.63 ignores F5 there. |
+| 8.69: a crash in the DLL list with long names | New test with a DLL name of 6,000 characters: `a_dll_name_longer_than_the_screen_is_cut_in_both_windows` in [the list tests](../crates/hiewbie/src/terminal/pe_lists_tests.rs). |
+| [8.70](https://eugenys.blogspot.com/2020/07/870.html): the LX DDB in a 16-bit entry bundle | New test: `a_16_bit_entry_bundle_locates_the_same_export_as_a_32_bit_one` in [the linear tests](../crates/hiewbie-core/src/formats/linear_tests.rs). |
+| 8.70: a spare `[ebp]` in group 83h and a spare prefix 66h for the FPU. [8.75](https://eugenys.blogspot.com/2021/12/875.html): PUSH and POP of FS and GS | New test of the default encodings: `default_encodings_have_no_spare_prefix_or_base_register` in [the assembler tests](../crates/hiewbie-core/src/assembly/tests.rs). |
+| 8.70: a crash on a file with only a Mach-O signature | New test for every signature the reader knows. The file opens as raw bytes: `a_file_with_only_a_signature_opens_as_raw_bytes` in [the format tests](../crates/hiewbie-core/src/formats/tests.rs). HIEW 8.63 exits on it. |
+| [8.65](https://eugenys.blogspot.com/2018/07/865-hemsdk-053.html): ARM MOVW and MOVT | Covered by the [instruction tests](../crates/hiewbie-core/src/instructions/tests.rs) and [#72](https://github.com/stokaro/hiewbie/issues/72). |
+| [8.74](https://eugenys.blogspot.com/2021/07/874.html): a wrong last character in NE export labels | Covered. The names have a length byte, and the test compares them whole: `ne_export_inventory_keeps_ordinals_names_residency_and_targets` in [the NE tests](../crates/hiewbie-core/src/formats/ne_tests.rs). |
+| 8.74: 32-bit data in GoCurs for every file type | Covered by the row Shift+F10 GoCurs above. |
+| 8.75: lost import names in some PE files | Fixed here. Names come from the address table when the lookup table of an unbound DLL does not map, as in HIEW 8.63, and one bad name no longer hides the others: `an_unmapped_lookup_table_falls_back_to_the_unbound_address_table` and `an_import_name_that_cannot_be_read_keeps_the_other_slots` in [the PE tests](../crates/hiewbie-core/src/symbols/pe_tests.rs). |
+| [8.76](https://eugenys.blogspot.com/2022/04/876.html): a crash on a rare export name | Covered by the cases of 8.67 and by the deterministic [parser replay](fuzzing.md). Names without an end, outside the file and longer than 4,096 bytes are in the tests. |
+| [8.77](https://eugenys.blogspot.com/2022/09/877.html): three-byte UTF-8 | Covered with four-byte characters: `h25_utf8_glyphs_keep_a_cell_for_each_byte_of_the_paired_input` in [the Hex table tests](../crates/hiewbie/src/terminal/binary_table_tests.rs). |
+| [8.83](https://eugenys.blogspot.com/2024/10/883.html): a crooked dump for double-byte code pages | New test. Hex rows are the same for four double-byte pages and for raw bytes: `hex_rows_keep_a_cell_for_each_byte_of_a_double_byte_code_page` in [the encoding tests](../crates/hiewbie/src/terminal/native_encoding_tests.rs). |
+| [8.81](https://eugenys.blogspot.com/2024/03/881.html): search for `*xxxx`. [8.82](https://eugenys.blogspot.com/2024/07/882.html): an instruction pattern skips rows with comments | New test. The announcement of 8.81 does not name the field. The leading star is tested in the instruction pattern, where it stands for any text: `a_leading_star_and_commented_rows_do_not_hide_an_instruction` in [the mask tests](../crates/hiewbie-core/src/tests/instruction_masks.rs). |
+| [8.87](https://eugenys.blogspot.com/2025/06/887.html): the size of the undo buffer | Covered: `history_payload_limit_retains_the_previous_transaction` and `history_record_limit_does_not_destroy_undo_or_redo` in [the document tests](../crates/hiewbie-core/src/tests.rs). |
+| [8.89](https://eugenys.blogspot.com/2026/04/889.html): a wrong size of some flash drives | Hiewbie asks the system for the length in bytes and does not compute it from the geometry. No flash drive was measured. |
+| 8.89: a wrong Windows version in Info | Does not apply. No hiewbie window shows the version of the system. |
+| [Hiewix 1.21](https://www.hiew.ru/#hiewix): AltGr | Covered by the [console input tests](../crates/hiewbie-windows-input/src/tests.rs). |
+| Hiewix 1.21: Alt+? in the search field | Covered on the terminal event level by `hex_search_marks_only_the_selected_byte_but_repeats_the_entire_match` in [the terminal tests](../crates/hiewbie/src/terminal/tests.rs). |
+| Hiewix 1.21: garbage in the printed Code block | Covered: `printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte` in [the block tests](../crates/hiewbie/tests/block_export.rs). |
+| Hiewix 1.21: some technical strings in a wrong encoding | The history does not say which strings. Export and import names with bytes that are not UTF-8 show replacement characters, and the Strings list has its own [encoding tests](../crates/hiewbie-core/src/strings_tests.rs). |
+| Hiewix 1.21: double extensions in a `.pal` file | Does not apply. Hiewbie has no palette rules for file extensions. |
+
+[#652](https://github.com/stokaro/hiewbie/issues/652) (Alt+F9 in Files) and
+[#653](https://github.com/stokaro/hiewbie/issues/653) (Alt+B) stay open as
+features with their own acceptance. The Win9x fixes of 8.78 and 8.90C are out of
+scope because those systems have no vendor support.
+
 ## Implementation and qualification
 
 The initial code implementation is commit

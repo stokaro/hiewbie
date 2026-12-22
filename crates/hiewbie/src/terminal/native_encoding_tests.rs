@@ -891,3 +891,28 @@ fn catalog_clicks_after_resize_keep_the_preview_separate_from_activation() {
     );
     assert_unchanged(&mut app, source);
 }
+
+/// HIEW 8.83 corrects its dump for double-byte code pages (#195). Hex keeps
+/// one cell for each byte, also where a character continues in the next row.
+#[test]
+fn hex_rows_keep_a_cell_for_each_byte_of_a_double_byte_code_page() {
+    let mut data = vec![b'x'];
+    data.extend([0x82, 0xa0, 0x8a, 0xbf, 0x8e, 0x9a].repeat(12));
+    for (width, height) in [(80, 25), (100, 35), (141, 35)] {
+        let mut raw = ui(&data);
+        raw.dispatch(Command::SetMode(ViewMode::Hex));
+        let rows = |app: &mut Ui<MemorySource>| -> Vec<String> {
+            let view = screen(app, width, height);
+            view.lines().skip(1).take(6).map(str::to_owned).collect()
+        };
+        let expected = rows(&mut raw);
+        for name in ["windows-932", "windows-936", "euc-kr", "big5"] {
+            let mut app = ui(&data);
+            app.dispatch(Command::SetMode(ViewMode::Text));
+            choose_native(&mut app, name);
+            app.dispatch(Command::SetMode(ViewMode::Hex));
+            assert_eq!(rows(&mut app), expected, "{name} {width}");
+            assert_eq!(bytes(&mut app), data);
+        }
+    }
+}

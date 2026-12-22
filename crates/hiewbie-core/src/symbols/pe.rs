@@ -11,8 +11,9 @@ pub(crate) use import_slots::PeImportLoad;
 use std::collections::BTreeMap;
 
 use super::{
-    CodeExport, MAX_SYMBOLS, PeExportEntry, PeImportDescriptor, PeImportKind, Reader, Symbol,
-    SymbolKind, SymbolTable, SymbolTarget, merged_spans, u16_at, u32_at, u64_at,
+    CodeExport, MAX_SYMBOL_NAME_BYTES, MAX_SYMBOLS, PeExportEntry, PeImportDescriptor,
+    PeImportKind, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, merged_spans, row, u16_at,
+    u32_at, u64_at,
 };
 use crate::formats::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, PeDirectory as Directory, Rva,
@@ -22,6 +23,8 @@ use crate::{ByteSource, FileOffset};
 
 const LE: Endian = Endian::Little;
 const RVA_END: u64 = u32::MAX as u64 + 1;
+/// HIEW 8.63 shows an import whose name cannot be read this way.
+const UNREADABLE_IMPORT: &str = "<n/a>";
 
 struct ExportTable<'a> {
     directory: Directory,
@@ -76,7 +79,12 @@ pub(super) fn parse<S: ByteSource>(
     let bound = directory(reader, directory_base, directory_count, 11)?;
     let delay = image.pe_imports.delay;
     if exports.present() {
-        parse_exports(reader, image, &mut table, exports)?;
+        inspect_optional(
+            reader,
+            &mut table,
+            "PE export directory",
+            |reader, table| parse_exports(reader, image, table, exports),
+        )?;
     }
     if imports.present() {
         match parse_imports(
@@ -167,7 +175,7 @@ pub(super) fn code_imports<S: ByteSource>(
         if let SymbolTarget::ImportSlot(slot) = symbol.target {
             match slots.entry(slot) {
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert(Some(symbol));
+                    entry.insert((symbol.name != UNREADABLE_IMPORT).then_some(symbol));
                 }
                 std::collections::btree_map::Entry::Occupied(mut entry) => {
                     entry.insert(None);
@@ -190,7 +198,10 @@ pub(super) fn code_exports<S: ByteSource>(
         parse_exports(reader, image, &mut table, image.pe_exports)?;
     }
     let mut names = BTreeMap::<FileOffset, CodeExport>::new();
-    for symbol in table.entries {
+    for (symbol, entry) in table.entries.into_iter().zip(table.pe_exports) {
+        if entry.unreadable_name {
+            continue;
+        }
         let (SymbolTarget::Virtual(address), Some(ordinal)) = (symbol.target, symbol.ordinal)
         else {
             continue;
@@ -235,9 +246,11 @@ fn inspect_optional<S: ByteSource>(
 ) -> Result<(), FormatError> {
     let (entries, notes, text) = (table.entries.len(), table.notes.len(), reader.text_bytes);
     let descriptors = table.pe_import_descriptors.len();
+    let exports = table.pe_exports.len();
     if let Err(error) = inspect(reader, table) {
         table.entries.truncate(entries);
         table.pe_import_descriptors.truncate(descriptors);
+        table.pe_exports.truncate(exports);
         table.notes.truncate(notes);
         reader.text_bytes = text;
         reader.note(table, &format!("{label}: {error}"))?;
@@ -388,7 +401,13 @@ fn parse_exports<S: ByteSource>(
     let library = if library_rva == 0 {
         None
     } else {
-        Some(name(reader, image, library_rva, RVA_END)?)
+        match row(name(reader, image, library_rva, RVA_END))? {
+            Ok(library) => Some(library),
+            Err(error) => {
+                reader.note(table, &format!("PE export library name: {error}"))?;
+                None
+            }
+        }
     };
     let base = u32_at(&raw, 16, LE);
     let function_count = u32_at(&raw, 20, LE);
@@ -431,17 +450,24 @@ fn parse_exports<S: ByteSource>(
     for index in 0..name_count as usize {
         let ordinal_index = usize::from(u16_at(&ordinal_indexes, index * 2, LE));
         if ordinal_index >= named.len() {
-            return Err(reader.invalid(
-                "PE export name ordinal is outside the address table",
-                ordinals + index as u64 * 2,
-            ));
+            reader.note(
+                table,
+                "PE export names with an ordinal outside the address table are omitted.",
+            )?;
+            continue;
         }
-        let export_name = name(
+        let export_name = row(name(
             reader,
             image,
             u64::from(u32_at(&name_pointers, index * 4, LE)),
             RVA_END,
-        )?;
+        ))?;
+        if export_name.is_err() {
+            reader.note(
+                table,
+                "PE exports whose name cannot be read keep their ordinal and address.",
+            )?;
+        }
         named[ordinal_index] = true;
         push_export(
             reader,
@@ -466,12 +492,12 @@ fn push_export<S: ByteSource>(
     table: &mut SymbolTable,
     exports: &ExportTable<'_>,
     index: usize,
-    export_name: Option<String>,
+    export_name: Option<Result<String, FormatError>>,
 ) -> Result<(), FormatError> {
     let rva = u64::from(u32_at(exports.addresses, index * 4, LE));
     let directory = exports.directory;
     let directory_end = directory.rva + directory.size; // validated by `map`
-    let (target, detail, forwarder) = if rva == 0 {
+    let (target, mut detail, forwarder) = if rva == 0 {
         reader.note(
             table,
             "PE named exports with an empty address-table entry have no target.",
@@ -510,11 +536,26 @@ fn push_export<S: ByteSource>(
     } else {
         // Virtual targets may legitimately be zero-fill. Navigation separately
         // checks that the address has unambiguous, file-backed bytes.
-        (
-            SymbolTarget::Virtual(address(reader, image, rva)?),
-            "export RVA".to_owned(),
-            None,
-        )
+        match row(address(reader, image, rva))? {
+            Ok(address) => (
+                SymbolTarget::Virtual(address),
+                "export RVA".to_owned(),
+                None,
+            ),
+            Err(error) => (
+                SymbolTarget::Unavailable,
+                format!("export RVA; {error}"),
+                None,
+            ),
+        }
+    };
+    let (export_name, unreadable_name) = match export_name {
+        Some(Err(error)) => {
+            detail.push_str(&format!("; name unavailable: {error}"));
+            (None, true)
+        }
+        Some(Ok(name)) => (Some(name), false),
+        None => (None, false),
     };
     let record = reader.range(exports.records + index as u64 * 4, 4)?;
     let ordinal = u64::from(exports.ordinal_base) + index as u64;
@@ -522,6 +563,7 @@ fn push_export<S: ByteSource>(
         symbol_index: table.entries.len(),
         rva: Rva::new(rva),
         has_name: export_name.is_some(),
+        unreadable_name,
         forwarder,
     };
     reader.push(
@@ -548,6 +590,9 @@ fn export_forwarder<S: ByteSource>(
     directory_end: u64,
 ) -> Result<(FileRange, String), FormatError> {
     let bytes = name_bytes(reader, image, rva, directory_end)?;
+    if bytes.len() == MAX_SYMBOL_NAME_BYTES && bytes.ends_with(b"...") {
+        return Err(reader.invalid("PE export forwarder string is too long", 0));
+    }
     let length = bytes.len() as u64 + 1; // Include the stored terminator.
     let offset = map(reader, image, rva, length)?;
     let source = reader.range(offset, length)?;
@@ -575,16 +620,27 @@ impl OrdinaryImport {
         }
     }
 
+    fn bound(&self) -> bool {
+        self.timestamp != 0
+    }
+
+    /// Like HIEW 8.63, take the names from the import address table when the
+    /// lookup table does not map. A bound address table has none.
+    fn lookup_is_lost<S: ByteSource>(&self, reader: &Reader<'_, S>, image: &Executable) -> bool {
+        self.lookup != 0 && !self.bound() && map(reader, image, self.lookup, 1).is_err()
+    }
+
     fn lookup_or_iat<S: ByteSource>(
         &self,
         reader: &Reader<'_, S>,
+        image: &Executable,
         descriptor: u64,
     ) -> Result<u64, FormatError> {
         if self.iat == 0 {
             return Err(reader.invalid("missing PE import address table", descriptor + 16));
         }
         // The IAT supplies slot extents when the INT is absent, including bound-only DLLs.
-        Ok(if self.lookup == 0 {
+        Ok(if self.lookup == 0 || self.lookup_is_lost(reader, image) {
             self.iat
         } else {
             self.lookup
@@ -713,7 +769,7 @@ fn parse_ordinary_thunks<S: ByteSource>(
         iat,
         ..
     } = *imports;
-    let bound = timestamp != 0;
+    let bound = imports.bound();
     if bound || !matches!(forwarder, 0 | u32::MAX) {
         reader.note(table, "PE import binding/forwarder-chain metadata is not resolved; targets are IAT pointer slots.")?;
     }
@@ -733,13 +789,15 @@ fn parse_ordinary_thunks<S: ByteSource>(
     }
     if lookup == 0 {
         reader.note(table, "PE imports without a lookup table use the validated unbound IAT as name/ordinal metadata.")?;
+    } else if imports.lookup_is_lost(reader, image) {
+        reader.note(table, "PE imports with an unmapped lookup table use the validated unbound IAT as name/ordinal metadata.")?;
     }
     parse_thunks(
         reader,
         image,
         table,
         Thunks {
-            lookup: imports.lookup_or_iat(reader, descriptor)?,
+            lookup: imports.lookup_or_iat(reader, image, descriptor)?,
             iat,
             width,
             library,
@@ -828,10 +886,23 @@ fn parse_thunks<S: ByteSource>(
             if name_rva == 0 {
                 return Err(reader.invalid("missing PE import name RVA", lookup_offset));
             }
-            let hint_offset = map(reader, image, name_rva, 2)?;
-            let hint = u16_at(&reader.read::<2>(hint_offset)?, 0, LE);
-            let import_name = name(reader, image, name_rva + 2, RVA_END)?;
-            (import_name, None, hint, format!("hint {hint}; {slot}"))
+            match row(hint_and_name(reader, image, name_rva))? {
+                Ok((hint, name)) => (name, None, hint, format!("hint {hint}; {slot}")),
+                // Without a lookup table the value may be a bound address.
+                Err(error) if lookup == iat => return Err(error),
+                Err(error) => {
+                    reader.note(
+                        table,
+                        "PE imports whose name cannot be read keep their address-table slot.",
+                    )?;
+                    (
+                        UNREADABLE_IMPORT.to_owned(),
+                        None,
+                        0,
+                        format!("name unavailable: {error}; {slot}"),
+                    )
+                }
+            }
         };
         let target = SymbolTarget::ImportSlot(address(reader, image, iat + delta)?);
         let record = reader.range(lookup_offset, width)?;
@@ -854,6 +925,16 @@ fn parse_thunks<S: ByteSource>(
         resource: "PE import thunks",
         limit: MAX_SYMBOLS,
     })
+}
+
+fn hint_and_name<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    rva: u64,
+) -> Result<(u16, String), FormatError> {
+    let offset = map(reader, image, rva, 2)?;
+    let hint = u16_at(&reader.read::<2>(offset)?, 0, LE);
+    Ok((hint, name(reader, image, rva + 2, RVA_END)?))
 }
 
 fn thunk<S: ByteSource>(

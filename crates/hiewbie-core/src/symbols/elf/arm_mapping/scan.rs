@@ -411,6 +411,7 @@ mod tests {
                     },
                     read_bytes: 0,
                     text_bytes: 0,
+                    windows: None,
                     canceled: None,
                 };
                 let mut scan = MappingSymbolScan::new(
@@ -482,6 +483,7 @@ mod tests {
             },
             read_bytes: 0,
             text_bytes: 0,
+            windows: None,
             canceled: None,
         };
         let mut scan = MappingSymbolScan::new(
@@ -505,7 +507,7 @@ mod tests {
             (true, Endian::Little, Machine::Aarch64, 2),
         )
         .unwrap();
-        let failure = (0..256)
+        let failure = (0..MAX_SYMBOL_NAME_BYTES)
             .find_map(|_| {
                 let mut budget = 7;
                 let before = reader.read_bytes;

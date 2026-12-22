@@ -158,10 +158,10 @@ platform-defined use. A slot's contents can change at runtime. IFUNC
 results, interposition, and loader bias remain unresolved.
 [Arm ELF ABI dynamic relocations](https://github.com/ARM-software/abi-aa/blob/2025Q1/aaelf64/aaelf64.rst#dynamic-relocations)
 
-Inspection checks at most 512 dynamic tags, 16,384 symbol records, 65,536
-hash buckets or bloom words per table, 65,536 relocation records, and 4,096
-version records and auxiliaries combined. Symbol inspection has an 8 MiB
-read budget, a 4 MiB retained-text budget, and a separate bound of 2,097,152
+Inspection checks at most 512 dynamic tags, 524,288 symbol records, 2,097,152
+hash buckets or bloom words per table, 2,097,152 relocation records, and 4,096
+version records and auxiliaries combined. Symbol inspection has a 128 MiB
+read budget, a 128 MiB retained-text budget, and a separate bound of 2,097,152
 dynamic mapping comparisons. Overlapping or zero-fill mappings cannot supply
 file spans. Explicit compression and recognizable GNU legacy markers exclude
 their stored bytes from interpreted targets. Independent loader tables remain

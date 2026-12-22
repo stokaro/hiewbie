@@ -1,4 +1,5 @@
 use super::*;
+use crate::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::DecodeMode;
 use crate::search::{
@@ -600,4 +601,52 @@ fn h19_mask_rejects_stale_profiles_and_preserves_a_completed_query_on_cancel() {
     assert_eq!(editor.cursor(), offset(3));
     assert_eq!(logical(editor.document_mut()), returns());
     assert!(!editor.document().is_dirty());
+}
+
+/// The search fixes that HIEW 8.81 and 8.82 announce (#195): a mask with
+/// only a leading star, and rows that have a comment.
+#[test]
+fn a_leading_star_and_commented_rows_do_not_hide_an_instruction() {
+    let bytes = [
+        0x90, 0x8b, 0xc1, 0x03, 0xc1, 0x90, 0x8b, 0xd8, 0x03, 0xc1, 0xc3,
+    ];
+    let mode = DecodeMode::X86_32;
+    for commented in [false, true] {
+        for (query, expected) in [
+            ("*eax,ecx", &[(1, 2), (3, 2), (8, 2)][..]),
+            ("*,eax", &[(6, 2)]),
+            ("mov*/add*", &[(1, 4), (6, 4)]),
+            ("*ebx,eax/add*/ret*", &[(6, 5)]),
+        ] {
+            for direction in [SearchDirection::Forward, SearchDirection::Backward] {
+                let mut editor = raw_code_editor(&bytes, mode);
+                if commented {
+                    for at in [1, 3, 6, 8] {
+                        editor.dispatch(Command::Goto(offset(at))).unwrap();
+                        editor
+                            .dispatch(Command::SetAnnotationText {
+                                kind: TextAnnotation::Comment,
+                                domain: AnnotationDomain::File,
+                                text: AnnotationText::new("a comment").unwrap(),
+                                id: None,
+                            })
+                            .unwrap();
+                    }
+                    editor.dispatch(Command::Goto(offset(0))).unwrap();
+                    assert_eq!(editor.annotations().entries().len(), 4);
+                }
+                let mut hits = run_with_editor(
+                    editor,
+                    &bytes,
+                    mode,
+                    query,
+                    InstructionSearchStep::Command,
+                    direction,
+                    0..bytes.len() as u64,
+                );
+                hits.sort_unstable();
+                assert_eq!(hits, expected, "{query} {direction:?} {commented}");
+            }
+        }
+    }
 }

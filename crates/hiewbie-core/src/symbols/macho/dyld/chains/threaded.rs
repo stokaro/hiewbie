@@ -61,10 +61,10 @@ impl Threaded {
         let name = String::from_utf8_lossy(name).into_owned();
         let (library, ordinal) = library;
         self.import_text += name.len() + library.len();
-        if self.import_text > super::super::MAX_PAYLOAD_BYTES {
+        if self.import_text > super::super::MAX_IMPORT_TEXT_BYTES {
             return Err(FormatError::Limit {
                 resource: "Mach-O threaded bind target text",
-                limit: super::super::MAX_PAYLOAD_BYTES,
+                limit: super::super::MAX_IMPORT_TEXT_BYTES,
             });
         }
         self.imports.push(Import {

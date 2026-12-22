@@ -198,6 +198,16 @@ fn malformed_imports_report_checked_records_without_breaking_other_cli_views() {
     let mut bytes = fixtures::pe64();
     fixtures::put32(&mut bytes, 0x300, u32::MAX);
     fs::write(&path, &bytes).unwrap();
+    // The address table still has the names.
+    let symbols = text(invoke(&path, "--symbols"));
+    assert!(
+        symbols.contains("import external\n    Library: demo.dll"),
+        "{symbols}"
+    );
+    assert!(symbols.contains("Coverage notes"));
+    // A slot that holds an address of another image has no name.
+    fixtures::put32(&mut bytes, 0x360, 0x8000_1234);
+    fs::write(&path, &bytes).unwrap();
     let symbols = text(invoke(&path, "--symbols"));
     assert!(symbols.contains("dependency demo.dll"));
     assert!(symbols.contains("Record: FO 0000000000000300+14"));

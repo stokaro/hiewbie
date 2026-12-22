@@ -2041,3 +2041,28 @@ fn a_truncated_linear_header_marks_missing_bytes() {
         );
     }
 }
+
+/// HIEW 8.70 corrects a DDB behind a 16-bit entry (#195). Both kinds of
+/// bundle give the same address and export.
+#[test]
+fn a_16_bit_entry_bundle_locates_the_same_export_as_a_32_bit_one() {
+    for lx in [false, true] {
+        let wide = fixture::with_tables(lx);
+        let mut short = wide.clone();
+        let table = [
+            1, 1, 1, 0, 1, 0x10, 0, // ordinal 1, a 16-bit entry in object 1
+            1, 0, // ordinal 2 is unused
+            1, 4, 0, 0, 1, 1, 0, 0x22, 0, 0, 0, // ordinal 3, external forwarder
+            0,
+        ];
+        short[fixture::ENTRY_TABLE..fixture::ENTRY_TABLE + table.len()].copy_from_slice(&table);
+        let export = |bytes| {
+            let image = inspect_fixture(bytes);
+            let export = image.linear_exports[0].clone();
+            let record = &image.records[export.record_index];
+            assert!(record.target.is_some(), "{record:?}");
+            (export.ordinal, export.name.clone(), record.target)
+        };
+        assert_eq!(export(short), export(wide), "LX={lx}");
+    }
+}

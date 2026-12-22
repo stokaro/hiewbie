@@ -27,10 +27,13 @@ pub use msvc_name::{undecorated_name, undecorated_signature};
 #[cfg(test)]
 mod tests;
 
-pub const MAX_SYMBOLS: usize = 16_384;
-pub const MAX_SYMBOL_READ_BYTES: usize = 8 * 1024 * 1024;
-pub const MAX_SYMBOL_NAME_BYTES: usize = 1024;
-pub const MAX_SYMBOL_TEXT_BYTES: usize = 4 * 1024 * 1024;
+/// Entries of one file. A PE export table alone can hold 65,536 ordinals, and a
+/// large binary with debug symbols has more.
+pub const MAX_SYMBOLS: usize = 524_288;
+pub const MAX_SYMBOL_READ_BYTES: usize = 128 * 1024 * 1024;
+/// Microsoft tools cut decorated names at 4,095 bytes.
+pub const MAX_SYMBOL_NAME_BYTES: usize = 4096;
+pub const MAX_SYMBOL_TEXT_BYTES: usize = 128 * 1024 * 1024;
 pub const MAX_SYMBOL_NOTES: usize = 32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -254,6 +257,8 @@ pub struct PeExportEntry {
     pub rva: Rva,
     /// Whether the export has a name in the file, including for ordinal aliases.
     pub has_name: bool,
+    /// The file refers to a name that cannot be read. `has_name` is false.
+    pub unreadable_name: bool,
     /// The local forwarder string. The referenced definition remains unresolved.
     pub forwarder: Option<String>,
 }
@@ -346,6 +351,19 @@ impl SymbolTable {
         self.coverage_notes().next()
     }
 
+    /// The note that says most about a list without rows. `kind` is `None` for
+    /// a list of all symbols.
+    pub fn empty_list_note(&self, kind: Option<SymbolKind>) -> Option<&str> {
+        let word = match kind {
+            Some(SymbolKind::Import) => "import",
+            Some(SymbolKind::Export) => "export",
+            _ => return self.coverage_note(),
+        };
+        self.coverage_notes()
+            .find(|note| note.contains(word))
+            .or_else(|| self.coverage_note())
+    }
+
     pub fn pe_import_descriptors(&self) -> &[PeImportDescriptor] {
         &self.pe_import_descriptors
     }
@@ -435,6 +453,7 @@ fn inspect_with_cancel<S: ByteSource>(
         slice: image.slice,
         read_bytes: 0,
         text_bytes: 0,
+        windows: Some(ReadWindows::default()),
         canceled,
     };
     reader.range(0, image.slice.len)?;
@@ -602,8 +621,44 @@ fn relocation_reader<'a, S: ByteSource>(
         slice: image.slice,
         read_bytes: 0,
         text_bytes: 0,
+        windows: None,
         canceled: None,
     })
+}
+
+/// Split off the errors that describe the stored bytes of one row, so that the
+/// rows around it stay. Read failures, limits and cancellation end the reading.
+fn row<T>(result: Result<T, FormatError>) -> Result<Result<T, FormatError>, FormatError> {
+    match result {
+        Ok(value) => Ok(Ok(value)),
+        Err(
+            error @ (FormatError::Invalid { .. }
+            | FormatError::InvalidValue { .. }
+            | FormatError::Unsupported(_)),
+        ) => Ok(Err(error)),
+        Err(error) => Err(error),
+    }
+}
+
+/// Mark a name of which only the first [`MAX_SYMBOL_NAME_BYTES`] bytes are kept.
+fn cut_name(bytes: &mut Vec<u8>) {
+    bytes.truncate(MAX_SYMBOL_NAME_BYTES - 3);
+    bytes.extend_from_slice(b"...");
+}
+
+/// File windows that a [`Reader`] keeps while it reads whole tables. A native
+/// source checks the file on every read, and a table has many small records
+/// and names. The first reads stay exact, so a small table costs its own bytes.
+#[derive(Default)]
+struct ReadWindows {
+    requests: usize,
+    slots: Vec<(u64, Vec<u8>)>,
+}
+
+impl ReadWindows {
+    const BYTES: usize = MAX_READ_BYTES;
+    const SLOTS: usize = 64;
+    const EXACT_REQUESTS: usize = 256;
 }
 
 struct Reader<'a, S: ByteSource> {
@@ -612,6 +667,8 @@ struct Reader<'a, S: ByteSource> {
     read_bytes: usize,
     text_bytes: usize,
     canceled: Option<&'a AtomicBool>,
+    /// `None` reads exactly what a step asks for.
+    windows: Option<ReadWindows>,
 }
 
 impl<S: ByteSource> Reader<'_, S> {
@@ -679,11 +736,42 @@ impl<S: ByteSource> Reader<'_, S> {
         self.check_canceled()?;
         let range = self.range(offset, bytes.len() as u64)?;
         self.charge_read(bytes.len())?;
-        if self.document.read_at(range.offset, bytes)? != bytes.len() {
+        if self.read_window(range.offset.get(), bytes)? != bytes.len() {
             return Err(self.invalid("short symbol structure read", offset));
         }
         self.check_canceled()?;
         Ok(())
+    }
+
+    /// Read from the window around `at`. A request that crosses a window, and
+    /// one whose window cannot be read, goes to the document.
+    fn read_window(&mut self, at: u64, out: &mut [u8]) -> Result<usize, FormatError> {
+        const SIZE: u64 = ReadWindows::BYTES as u64;
+        let start = at - at % SIZE;
+        let from = (at - start) as usize;
+        if let Some(windows) = &mut self.windows {
+            windows.requests += 1;
+            if windows.requests > ReadWindows::EXACT_REQUESTS
+                && from + out.len() <= ReadWindows::BYTES
+            {
+                windows
+                    .slots
+                    .resize_with(ReadWindows::SLOTS, Default::default);
+                let slot = (start / SIZE) as usize % ReadWindows::SLOTS;
+                let (held, bytes) = &mut windows.slots[slot];
+                if bytes.is_empty() || *held != start {
+                    *held = start;
+                    bytes.resize(ReadWindows::BYTES, 0);
+                    let count = self.document.read_at(FileOffset::new(start), bytes);
+                    bytes.truncate(count.unwrap_or(0));
+                }
+                if let Some(held) = bytes.get(from..from + out.len()) {
+                    out.copy_from_slice(held);
+                    return Ok(out.len());
+                }
+            }
+        }
+        Ok(self.document.read_at(FileOffset::new(at), out)?)
     }
 
     fn bytes(&mut self, offset: u64, length: usize) -> Result<Vec<u8>, FormatError> {
@@ -693,7 +781,7 @@ impl<S: ByteSource> Reader<'_, S> {
         let mut bytes = vec![0; length];
         for (index, chunk) in bytes.chunks_mut(MAX_READ_BYTES).enumerate() {
             let at = range.offset.get() + (index * MAX_READ_BYTES) as u64;
-            if self.document.read_at(FileOffset::new(at), chunk)? != chunk.len() {
+            if self.read_window(at, chunk)? != chunk.len() {
                 return Err(self.invalid("short symbol data read", offset));
             }
             self.check_canceled()?;
@@ -774,6 +862,7 @@ impl<S: ByteSource> Reader<'_, S> {
     }
 
     /// Read a NUL-terminated name within an explicit slice-relative boundary.
+    /// A name longer than [`MAX_SYMBOL_NAME_BYTES`] is cut and ends in `...`.
     fn c_string(&mut self, offset: u64, end: u64) -> Result<String, FormatError> {
         Ok(String::from_utf8_lossy(&self.c_string_bytes(offset, end)?).into_owned())
     }
@@ -799,10 +888,8 @@ impl<S: ByteSource> Reader<'_, S> {
             at += count as u64;
         }
         if bytes.len() > MAX_SYMBOL_NAME_BYTES {
-            Err(FormatError::Limit {
-                resource: "symbol name bytes",
-                limit: MAX_SYMBOL_NAME_BYTES,
-            })
+            cut_name(&mut bytes);
+            Ok(bytes)
         } else {
             Err(self.invalid("unterminated symbol name", offset))
         }

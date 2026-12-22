@@ -245,7 +245,9 @@ its previous 15-minute limit, with 9 minutes 21 seconds in the PTY step, and the
 next run ran out of time in that step. The FreeBSD qualification jobs build the
 release editor and its test programs for 10 minutes before the guest boots;
 one finished in 17 minutes of the previous 20-minute limit and the next ran
-out of time while the guest was booting. Those jobs now have 35 minutes.
+out of time while the guest was booting. On December 22, 2026, an AArch64 job
+ran out of the next limit, 35 minutes, after slow downloads for its toolchain
+image. Those jobs now have 50 minutes.
 Startup assertions wait for their observable editor frame when cooperative
 metadata analysis outlives the first quiet terminal interval; silence alone is
 not evidence that startup analysis has finished.

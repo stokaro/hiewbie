@@ -3015,3 +3015,56 @@ fn checked_universal_files_still_parse() {
     assert_eq!(image.slices.len(), 2);
     assert_eq!(image.selected_slice, Some(0));
 }
+
+/// HIEW 8.63 leaves on a file with nothing but a Mach-O signature, and 8.70
+/// corrects that (#195). Such a file stays open as raw bytes.
+#[test]
+fn a_file_with_only_a_signature_opens_as_raw_bytes() {
+    use crate::{Command, Editor, ViewMode};
+    for signature in [
+        &[0xce, 0xfa, 0xed, 0xfe][..],
+        &[0xcf, 0xfa, 0xed, 0xfe],
+        &[0xfe, 0xed, 0xfa, 0xce],
+        &[0xfe, 0xed, 0xfa, 0xcf],
+        &[0xca, 0xfe, 0xba, 0xbe],
+        &[0xca, 0xfe, 0xba, 0xbf],
+        b"\x7fELF",
+        b"MZ",
+        b"NE",
+        b"LE",
+        b"LX",
+        b"PE\0\0",
+        b"VZ",
+    ] {
+        let mut editor = Editor::new(Document::new(MemorySource::new(signature.to_vec())), true);
+        for mode in [ViewMode::Hex, ViewMode::Code, ViewMode::Text] {
+            editor.dispatch(Command::SetMode(mode)).unwrap();
+        }
+        // No image, or a header with the reason: never a made-up entry.
+        if let Ok(Some(image)) = inspect(editor.document_mut(), None) {
+            assert_eq!(image.entry, None, "{signature:02X?}");
+        }
+        let mut bytes = vec![0; signature.len()];
+        let count = editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(&bytes[..count], signature);
+    }
+}
+
+/// HIEW 8.69 corrects an ELF file whose entry point is zero (#195). Zero says
+/// that the file has none, so there is no target to follow.
+#[test]
+fn a_zero_elf_entry_is_no_entry_and_keeps_the_segments() {
+    for bits in [32, 64] {
+        let mut bytes = elf_fixture(bits, Endian::Little);
+        let width = usize::from(bits / 8);
+        bytes[24..24 + width].fill(0);
+        let image = inspect(&mut Document::new(MemorySource::new(bytes)), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(image.entry, None);
+        assert!(!image.regions.is_empty());
+    }
+}

@@ -1887,13 +1887,18 @@ fn macho_symbol_row(row: &MachOSymbolRow, wide: bool, name_width: usize) -> Stri
     } else {
         format!("{:08X}", row.value)
     };
+    // The name ends one column before the border. HIEW marks a cut with `>`.
+    let name_width = name_width.saturating_sub(1);
+    let name = escaped_text(&row.name);
+    let name = if name.chars().count() > name_width {
+        let shown = name_width.saturating_sub(1);
+        name.chars().take(shown).chain(Some('>')).collect()
+    } else {
+        name
+    };
     format!(
-        " {:>5} {:02X} {:>3} {:04X} {value} {:<name_width$}",
-        row.index,
-        row.kind,
-        row.section,
-        row.description,
-        clipped(&row.name, name_width),
+        " {:>5} {:02X} {:>3} {:04X} {value} {name:<name_width$} ",
+        row.index, row.kind, row.section, row.description,
     )
 }
 
@@ -1946,11 +1951,7 @@ pub(super) fn render_symbol_table(
     // Number, type, section, descriptor, value, and separators.
     let fixed = if wide { 37 } else { 28 };
     let name_width = interior.saturating_sub(fixed);
-    let title = if wide {
-        "═ #### Tp Sec Desc    Value "
-    } else {
-        "═ #### Tp Sec Desc  Value "
-    };
+    let title = "═ #### Tp Sec Desc    Value ";
     let rows: Vec<String> = shown
         .iter()
         .filter_map(|&row| macho_rows.get(row))
