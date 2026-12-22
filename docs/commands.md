@@ -1629,10 +1629,14 @@ to keep the original width and four visible commands.
 Filter the catalog by name, alias, numeric code page or family. Arrows and
 Page Up/Down move the selection. The preview shows original bytes and
 decoded text before Enter applies the view. Esc leaves the previous
-profile and document intact. Within the native catalog, F2 toggles a
-favorite, F3 filters favorites, and F5 filters recent profiles.
+profile and document intact. A pasted filter applies immediately, even
+if Enter follows in the same input batch. F2 toggles a favorite only when
+a native profile is visible and selected. F3 filters favorites and F5
+filters recent profiles. Ctrl+U clears the search text.
 Favorites and recents are session-local. In Text, Alt+F8
-opens the same quick list as F8. Ctrl+F8 opens the extended list.
+opens the same quick list as F8. Ctrl+F8 opens the extended list. In
+that list the first Help entry runs F2 Native with Space. Inside the
+catalog, F1 lists the filter and favorite commands for that window.
 
 The [generated support matrix](encoding-support.md) lists every profile,
 source variant, and individual decode/strict encode/search/edit/export

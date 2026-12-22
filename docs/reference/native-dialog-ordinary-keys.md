@@ -75,6 +75,10 @@ working directory. Each dialog's regressions cover its Enter action.
 | Byte chart | returns to Text encoding chooser | no effect |
 | CodePg value | returns to Text encoding chooser | edits the field |
 | CodePg empty history | returns to CodePg value | returns to CodePg value |
+| Extended Text encodings | closes | no effect |
+| Native encoding catalog | closes | no effect |
+| Filtered native encodings | closes | changes the panel |
+| Empty native encoding filter | closes | edits the field |
 | Calculator expression | closes | no effect |
 | Calculator history | changes the panel | no effect |
 | Strings list | closes | no effect |

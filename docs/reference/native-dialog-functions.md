@@ -76,6 +76,10 @@ The labels remain visible in those measured states.
 | Byte chart | H25 | `F1` / `Ctrl+G` Help |
 | CodePg value | H10, H25 | `F1` / `Ctrl+G` Help |
 | CodePg empty history | H10, H25 | Empty binding table |
+| Extended Text encodings | H25 | `F1` / `Ctrl+G` Help<br>`F2` Native<br>`F4` **Unlabeled** **Unavailable** (Code page is available for Unicode OEM)<br>`F6` **Unlabeled** **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next<br>`F9` **Unlabeled** **Unavailable** (The byte chart requires a single-byte table) |
+| Native encoding catalog | H25 | `F1` / `Ctrl+G` Help<br>`F2` Star **Unavailable** (Select a native encoding to star)<br>`F3` Stars<br>`F4` **Unlabeled** **Unavailable** (Code page is available for Unicode OEM)<br>`F5` Recent<br>`F6` **Unlabeled** **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next<br>`F9` **Unlabeled** **Unavailable** (The byte chart requires a single-byte table) |
+| Filtered native encodings | H25 | `F1` / `Ctrl+G` Help<br>`F2` Star<br>`F3` Stars<br>`F4` **Unlabeled** **Unavailable** (Code page is available for Unicode OEM)<br>`F5` Recent<br>`F6` **Unlabeled** **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next<br>`F9` Table |
+| Empty native encoding filter | H25 | `F1` / `Ctrl+G` Help<br>`F2` Star **Unavailable** (Select a native encoding to star)<br>`F3` Stars<br>`F4` **Unlabeled** **Unavailable** (Code page is available for Unicode OEM)<br>`F5` Recent<br>`F6` **Unlabeled** **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next **Unavailable** (No matching encoding)<br>`F9` Table **Unavailable** (The byte chart requires a single-byte table) |
 | Calculator expression | H23 | `F1` / `Ctrl+G` Help |
 | Calculator history | H23 | Empty binding table |
 | Strings list | H22 | `F1` / `Ctrl+G` Help<br>`F2` Offset<br>`F4` ReRead<br>`F5` Goto<br>`F6` Type<br>`F9` Filter<br>`F10` Store |

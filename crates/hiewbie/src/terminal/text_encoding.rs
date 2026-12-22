@@ -730,7 +730,6 @@ pub(super) struct EncodingPicker {
     preview_offset: u64,
     filter_favorites: bool,
     filter_recent: bool,
-    refilter_pending: bool,
     initial: usize,
     first: usize,
     kind: PickerKind,
@@ -867,7 +866,8 @@ impl EncodingPicker {
             self.selected.index = index;
         }
         self.first = 0;
-        self.refilter_pending = false;
+        // A click can arrive before the first repaint of the filtered rows.
+        self.clear_pointer();
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -878,15 +878,14 @@ impl EncodingPicker {
         })
     }
 
-    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>, encoding: &TextEncoding) {
         if !self.has_caret() {
             return;
         }
         if let Some(input) = &mut self.code_page {
             input.error = input.field.paste(data).err();
-        } else if self.kind == PickerKind::Catalog {
-            let _ = self.filter.paste(data);
-            self.refilter_pending = true;
+        } else if self.kind == PickerKind::Catalog && self.filter.paste(data).is_ok() {
+            self.refilter(encoding);
         }
     }
 
@@ -998,7 +997,6 @@ impl<S: ByteSource> Ui<S> {
             preview_offset,
             filter_favorites: false,
             filter_recent: false,
-            refilter_pending: false,
             initial,
             first: 0,
             kind,
@@ -1119,7 +1117,9 @@ impl<S: ByteSource> Ui<S> {
             match modal_keys::action(&functions, key) {
                 Some(Ok(PickerFunction::Help)) => {
                     let topic = if picker.kind.extended() {
-                        HelpTopic::TextEncoding
+                        HelpTopic::TextEncoding {
+                            catalog: picker.kind == PickerKind::Catalog,
+                        }
                     } else {
                         HelpTopic::TextTable {
                             compact: self.profile_layout.wide,
@@ -1262,11 +1262,11 @@ impl<S: ByteSource> Ui<S> {
         } else {
             match picker.pointer.gesture(event, now)? {
                 ListGesture::Select(row) => {
-                    picker.selected.index = picker.choices[row];
+                    picker.selected.index = *picker.choices.get(row)?;
                     return Some(UiAction::Continue);
                 }
                 ListGesture::Activate(row) => {
-                    picker.selected.index = picker.choices[row];
+                    picker.selected.index = *picker.choices.get(row)?;
                     KeyCode::Enter
                 }
                 ListGesture::Scroll(true) => KeyCode::Down,
@@ -1287,14 +1287,19 @@ impl<S: ByteSource> Ui<S> {
         use PickerFunction::*;
 
         let decoder = self.picker_decoder(picker);
-        let legacy = picker.selected.index == LEGACY_UNICODE;
-        let utf16 = matches!(decoder, TextDecoder::Utf16(_));
+        let has_row = !picker.choices.is_empty();
+        let legacy = has_row && picker.selected.index == LEGACY_UNICODE;
+        let utf16 = has_row && matches!(decoder, TextDecoder::Utf16(_));
         let alignment = if picker.selected.odd { "Even" } else { "Odd" };
         let mut bindings = vec![
             Binding::help_key(Help),
             Binding::new(
                 4,
-                if picker.kind.extended() { "" } else { "CodePg" },
+                if picker.kind.extended() && !legacy {
+                    ""
+                } else {
+                    "CodePg"
+                },
                 CodePage,
             )
             .documented("Edit the Unicode output code page")
@@ -1342,13 +1347,22 @@ impl<S: ByteSource> Ui<S> {
         if !picker.kind.binary() {
             bindings.push(
                 Binding::new(7, "Detect", Detect)
-                    .documented("Detect the encoding of the marked block or file prefix"),
+                    .documented("Detect encoding in block or file prefix"),
             );
         }
         if picker.kind == PickerKind::Catalog {
             bindings.push(
                 Binding::new(2, "Star", Favorite)
-                    .documented("Toggle favorite for the selected native encoding"),
+                    .documented("Toggle the selected favorite")
+                    .disabled_if(
+                        !has_row
+                            || self
+                                .text
+                                .encoding
+                                .native_id(picker.selected.index)
+                                .is_none(),
+                        "Select a native encoding to star",
+                    ),
             );
             bindings.push(
                 Binding::new(3, "Stars", Favorites).documented("Show favorites from this session"),
@@ -1391,9 +1405,6 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let encoding = &self.text.encoding;
-        if picker.refilter_pending {
-            picker.refilter(encoding);
-        }
         if let Some(review) = &mut picker.detection {
             if review.report.revision.matches(self.editor.document())
                 && review.selection == encoding.selection()
@@ -1581,6 +1592,7 @@ fn render_native_picker(
     let surface = dialog_surface_layout(frame, area, 76, 22, " Native encodings ", PANEL);
     let content = surface.content;
     if content.is_empty() {
+        picker.pointer.frame(Rect::default(), 0, 0, surface.close);
         return;
     }
     let filter = row(content, 0);
@@ -1598,25 +1610,34 @@ fn render_native_picker(
         false,
     );
     if content.height < 2 {
+        picker.pointer.frame(Rect::default(), 0, 0, surface.close);
         return;
     }
-    let mode = if picker.filter_favorites {
-        "favorites"
-    } else if picker.filter_recent {
-        "recent"
+    // Always leave one selectable row. A short frame cannot fit all four
+    // lines of the preview without overwriting the filter or the selection.
+    let header = if content.height >= 3 {
+        let mode = if picker.filter_favorites {
+            "favorites"
+        } else if picker.filter_recent {
+            "recent"
+        } else {
+            "catalog"
+        };
+        frame.render_widget(
+            Paragraph::new(format!(
+                "{} matches · {mode} · aliases / numeric code pages",
+                picker.choices.len()
+            ))
+            .style(PANEL),
+            row(content, 1),
+        );
+        2
     } else {
-        "catalog"
+        1
     };
-    frame.render_widget(
-        Paragraph::new(format!(
-            "{} matches · {mode} · aliases / numeric code pages",
-            picker.choices.len()
-        ))
-        .style(PANEL),
-        row(content, 1),
-    );
-    let height = content.height.saturating_sub(6);
-    let list = Rect::new(content.x, content.y + 2, content.width, height);
+    let show_preview = content.height >= header + 5;
+    let height = content.height - header - if show_preview { 4 } else { 0 };
+    let list = Rect::new(content.x, content.y + header, content.width, height);
     let visible = usize::from(height).max(1);
     let selected = picker.selected_row();
     picker.first = picker
@@ -1666,6 +1687,9 @@ fn render_native_picker(
             Paragraph::new(label).style(style),
             row(list, row_index as u16),
         );
+    }
+    if !show_preview {
+        return;
     }
     let decoder = encoding.decoder_for(picker.selected, detected);
     let id = if let TextDecoder::Native(id) = decoder {
