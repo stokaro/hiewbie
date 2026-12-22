@@ -158,3 +158,228 @@ fn write_config_preserves_portable_hem_resource_policy() {
         serde_json::from_slice(&std::fs::read(root.join("copy.json")).unwrap()).unwrap();
     assert_eq!(copy["hem"], settings["hem"]);
 }
+
+fn migrated(root: &Path, args: &[&str]) -> (serde_json::Value, String) {
+    let output = invoke(root, args);
+    let diagnostics = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{diagnostics}");
+    assert!(!diagnostics.contains("private-"));
+    let destination = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--write-config="))
+        .unwrap();
+    let bytes = std::fs::read(root.join(destination)).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("private-"));
+    let settings: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let profile = settings["active"].as_str().unwrap();
+    (settings["profiles"][profile].clone(), diagnostics)
+}
+
+#[test]
+fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let ini = b"[HiewIni 5.03]\nTab=Off\nTaBsIzE=4\nCoLoRCodeComment=0x2e\nSaveEditUndo=private-undo\nHexLineWidth=private-line\nFutureOption=private-other\n";
+    std::fs::write(root.join("mixed.ini"), ini).unwrap();
+    let write = "--write-config=out.json";
+    let import = "/INI=mixed.ini";
+    let later = "--ini-mode=later";
+    let (baseline, notices) = migrated(root, &[import, write]);
+    assert_eq!(baseline["text"]["tabs"], false);
+    assert!(baseline["text"]["tab_size"].is_null());
+    assert!(baseline["code_colors"]["comment"].is_null());
+    for name in [
+        "tabSize",
+        "ColorCodeComment",
+        "SaveEditUndo",
+        "HexLineWidth",
+    ] {
+        assert!(
+            notices
+                .lines()
+                .any(|line| line.contains("inactive") && line.contains(name)),
+            "{notices}"
+        );
+    }
+    assert!(
+        notices
+            .lines()
+            .any(|line| line.contains("Unknown") && line.contains("FutureOption"))
+    );
+    let explicit = migrated(root, &[import, "--ini-mode", "8.63", write]);
+    assert_eq!(explicit.0, baseline);
+    let (opt_in, notices) = migrated(root, &[import, later, write]);
+    assert_eq!(opt_in["text"]["tabs"], false);
+    assert_eq!(opt_in["text"]["tab_size"], 4);
+    assert_eq!(opt_in["code_colors"]["comment"], 0x2e);
+    for name in ["tabSize", "ColorCodeComment"] {
+        assert!(
+            notices
+                .lines()
+                .any(|line| line.contains("applied") && line.contains(name)),
+            "{notices}"
+        );
+    }
+    for name in ["SaveEditUndo", "HexLineWidth"] {
+        assert!(
+            notices
+                .lines()
+                .any(|line| line.contains("inactive") && line.contains(name)),
+            "{notices}"
+        );
+    }
+    let reloaded = migrated(root, &["--config=out.json", write]);
+    assert_eq!(reloaded.0, opt_in);
+    assert!(reloaded.1.is_empty());
+    let (explicit, notices) = migrated(root, &[import, later, "--profile=hiew-8.63", write]);
+    assert!(explicit["text"]["tab_size"].is_null());
+    assert!(explicit["code_colors"]["comment"].is_null());
+    assert_ne!(explicit["text"]["tabs"], false);
+    assert!(
+        !notices
+            .lines()
+            .any(|line| line.contains("applied") && line.contains("tabSize"))
+    );
+    let (cli, notices) = migrated(
+        root,
+        &[
+            import,
+            later,
+            "--tab-size",
+            "6",
+            "--code-comment-color=31",
+            write,
+        ],
+    );
+    assert_eq!(cli["text"]["tabs"], false);
+    assert_eq!(cli["text"]["tab_size"], 6);
+    assert_eq!(cli["code_colors"]["comment"], 31);
+    assert!(
+        !notices
+            .lines()
+            .any(|line| line.contains("applied") && line.contains("ColorCodeComment"))
+    );
+    assert_eq!(std::fs::read(root.join("mixed.ini")).unwrap(), ini);
+}
+
+#[test]
+fn later_keys_reject_invalid_or_duplicate_active_values_without_disclosing_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for invalid in [
+        "tabSize=0",
+        "TABSIZE=33",
+        "tabSize=private-size",
+        "tabSize=3\ntabsize=5",
+        "ColorCodeComment=256",
+        "ColorCodeComment=private-color",
+        "ColorCodeComment=0x2E\ncolorcodecomment=31",
+    ] {
+        let ini = format!("[HiewIni 5.03]\nTab=On\n{invalid}\n");
+        std::fs::write(root.join("mixed.ini"), &ini).unwrap();
+        let write = "--write-config=out.json";
+        let import = "--ini=mixed.ini";
+        let ordinary = migrated(root, &[import, write]);
+        assert_eq!(ordinary.0["text"]["tabs"], true);
+        let before = std::fs::read(root.join("out.json")).unwrap();
+        let active = invoke(root, &[import, "--ini-mode=later", write]);
+        let error = String::from_utf8(active.stderr).unwrap();
+        assert!(!active.status.success(), "{invalid}");
+        assert!(!error.contains("private-"), "{error}");
+        assert!(
+            error.contains("tabSize") || error.contains("ColorCodeComment"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(root.join("out.json")).unwrap(), before);
+        assert_eq!(
+            std::fs::read_to_string(root.join("mixed.ini")).unwrap(),
+            ini
+        );
+    }
+    for invalid in [
+        &["--tab-size=0"][..],
+        &["--tab-size=33"],
+        &["--tab-size=-1"],
+        &["--code-comment-color=256"],
+        &["--ini-mode=auto"],
+        &["--ini-mode=later", "--ini-mode=8.63"],
+        &["--tab-size=3", "--tab-size=5"],
+    ] {
+        let mut args = invalid.to_vec();
+        args.push("--write-config=bad.json");
+        assert!(!invoke(root, &args).status.success());
+        assert!(!root.join("bad.json").exists());
+    }
+}
+
+#[test]
+fn later_ini_values_cannot_override_a_named_profile_or_command_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let ini = b"[HiewIni 5.03]\nTab=On\ntabSize=private-size\nColorCodeComment=0x1d\n";
+    std::fs::write(root.join("hiew8.ini"), ini).unwrap();
+    let later = "--ini-mode=later";
+    let write = "--write-config=out.json";
+    let (active, notices) = migrated(root, &[later, "--tab-size=3", write]);
+    assert_eq!(active["text"]["tab_size"], 3);
+    assert_eq!(active["text"]["tabs"], true);
+    assert_eq!(active["code_colors"]["comment"], 0x1d);
+    assert!(
+        notices
+            .lines()
+            .any(|line| line.contains("inactive") && line.contains("tabSize"))
+    );
+    assert!(
+        notices
+            .lines()
+            .any(|line| line.contains("applied") && line.contains("ColorCodeComment"))
+    );
+    let (classic, _) = migrated(
+        root,
+        &[later, "--profile=classic", "--write-config=native.json"],
+    );
+    assert!(classic["text"]["tab_size"].is_null());
+    let (changed, notices) = migrated(
+        root,
+        &[
+            "--config=out.json",
+            "--profile=imported",
+            "--tab-size=8",
+            "--code-comment-color=0X3f",
+            "--write-config=changed.json",
+        ],
+    );
+    assert!(notices.is_empty());
+    assert!(changed["text"].get("tab_size").is_none());
+    assert_eq!(changed["code_colors"]["comment"], 0x3f);
+    assert_eq!(migrated(root, &["--config=out.json", write]).0, active);
+    assert_eq!(std::fs::read(root.join("hiew8.ini")).unwrap(), ini);
+    assert!(
+        !invoke(root, &["--config=out.json", later, write])
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn malformed_native_tab_sizes_and_attributes_do_not_replace_a_valid_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = "--write-config=out.json";
+    migrated(root, &["--tab-size=32", "--code-comment-color=0xff", write]);
+    let original = std::fs::read(root.join("out.json")).unwrap();
+    for invalid in [
+        serde_json::json!({"text":{"tab_size":0}}),
+        serde_json::json!({"text":{"tab_size":33}}),
+        serde_json::json!({"text":{"tab_size":1.5}}),
+        serde_json::json!({"code_colors":{"comment":-1}}),
+        serde_json::json!({"code_colors":{"comment":256}}),
+    ] {
+        let config =
+            serde_json::json!({"version":1,"active":"custom","profiles":{"custom":invalid}});
+        std::fs::write(root.join("bad.json"), config.to_string()).unwrap();
+        let result = invoke(root, &["--config=bad.json", write]);
+        assert!(!result.status.success(), "{config}");
+        assert_eq!(std::fs::read(root.join("out.json")).unwrap(), original);
+    }
+}

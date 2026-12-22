@@ -417,6 +417,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Windows wide Hex replay failed.' }
             ./scripts/windows_pending_replay.ps1 -Binary $editor
             if ($LASTEXITCODE -ne 0) { throw 'Windows pending edit replay failed.' }
+            $quickEdit = (Resolve-Path ./scripts/windows_quick_edit_replay.ps1).Path
+            ./scripts/run_conpty.ps1 -Executable $windowsPowerShell -Arguments @(
+              '-NoLogo', '-NoProfile', '-NonInteractive', '-File', $quickEdit, '-Binary', $editor, '-IsolatedConsole'
+            ) -TimeoutSeconds 90 -Trace (Join-Path $evidence.FullName 'quick-edit.vt') `
+              -RequireText 'WINDOWS QUICK EDIT PASSED' -RejectTerminalQueries
+            if ($LASTEXITCODE -ne 0) { throw 'Windows Quick Edit replay failed.' }
             $hostStatus = 'passed'
 
             $vtInputs = New-Item -ItemType Directory -Path (Join-Path $temporary.FullName 'input')

@@ -24,11 +24,11 @@ use super::render::{FOCUSED_ROW, HEADER, MARK, SEARCH_HIT, dialog_surface};
 use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Decoder};
 use super::text_native::NativeViewDecoder;
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
+use crate::settings::TabSize;
 use crate::startup::InitialPosition;
 
 const LINE_COLUMNS: usize = 512;
 const COLUMN_SHIFT: usize = 20;
-const TAB_STOP: usize = 8;
 const BACKWARD_TAB_COLUMNS: usize = 5;
 const ROW_BYTES: usize = LINE_COLUMNS + 2;
 const UNICODE_ROW_BYTES: usize = LINE_COLUMNS * 4 + 4;
@@ -249,6 +249,7 @@ impl TextView {
     fn layout(&self, options: TextOptions) -> TextLayout<'_> {
         let decoder = self.encoding.decoder(options.detected);
         TextLayout {
+            tab_size: self.profile.tab_size,
             options,
             decoder,
             native: &self.native,
@@ -492,9 +493,9 @@ impl<'a> Unit<'a> {
 }
 
 impl Glyph<'_> {
-    fn columns(&self, column: usize) -> usize {
+    fn columns(&self, column: usize, tab_size: TabSize) -> usize {
         match self {
-            Self::Tab => TAB_STOP - column % TAB_STOP,
+            Self::Tab => tab_size.columns() - column % tab_size.columns(),
             Self::Single(_) => 1,
             Self::Unicode(text) => usize::from(text.cell_width()),
             Self::Converted(_, width) => *width,
@@ -503,6 +504,7 @@ impl Glyph<'_> {
 }
 
 struct TextLayout<'a> {
+    tab_size: TabSize,
     options: TextOptions,
     line_feed: LineFeed,
     columns: usize,
@@ -780,7 +782,7 @@ impl TextLayout<'_> {
                 index = end;
                 return ControlFlow::Continue(());
             };
-            let next = column + glyph.columns(column);
+            let next = column + glyph.columns(column, self.tab_size);
             if next > self.columns
                 && matches!(glyph, Glyph::Unicode(_) | Glyph::Converted(_, _))
                 && column != 0
@@ -862,7 +864,7 @@ impl TextLayout<'_> {
                 TextDecoder::Utf8 => prefix.is_ascii(),
                 _ => true,
             };
-            if narrow {
+            if narrow && !self.custom_stops() {
                 let tabs = prefix
                     .iter()
                     .filter(|&&byte| self.options.tabs && byte == b'\t')
@@ -934,8 +936,16 @@ impl TextLayout<'_> {
         Ok(offset)
     }
 
+    fn custom_stops(&self) -> bool {
+        self.options.tabs && !self.tab_size.is_default()
+    }
+
     fn previous_narrow(&self, bytes: &[u8], mut at: usize, count: usize) -> Option<usize> {
-        if matches!(self.decoder, TextDecoder::Utf16(_) | TextDecoder::Native(_)) {
+        // With nonstandard stops, measure the actual rendered rows. Keep
+        // HIEW's five-column reverse count only for the eight-column layout.
+        if self.custom_stops()
+            || matches!(self.decoder, TextDecoder::Utf16(_) | TextDecoder::Native(_))
+        {
             return None;
         }
         let preceding_delimiter = |at: usize| {
@@ -1025,8 +1035,8 @@ impl TextLayout<'_> {
             (ending != 0 && index + ending < at).then_some(index + ending)
         }) {
             boundary
-        } else if self.decoder.is_unicode() {
-            return self.previous_unicode_suffix(&bytes[..at], count, start);
+        } else if self.decoder.is_unicode() || self.custom_stops() {
+            return self.previous_rendered_suffix(&bytes[..at], count, start);
         } else {
             at.saturating_sub(count * self.columns)
         };
@@ -1042,7 +1052,7 @@ impl TextLayout<'_> {
         starts.front().copied().unwrap_or(first)
     }
 
-    fn previous_unicode_suffix(&self, bytes: &[u8], count: usize, offset: u64) -> usize {
+    fn previous_rendered_suffix(&self, bytes: &[u8], count: usize, offset: u64) -> usize {
         let end = bytes.len();
         let content_end = (end.saturating_sub(ROW_LOOKAHEAD)..end)
             .find(|&index| self.line_ending(&bytes[index..], offset + index as u64) == end - index)
@@ -1055,7 +1065,7 @@ impl TextLayout<'_> {
             index += unit.len();
             let width = match self.visible_glyph(unit) {
                 Some(Glyph::Tab) => None,
-                Some(glyph) => Some(glyph.columns(0)),
+                Some(glyph) => Some(glyph.columns(0, self.tab_size)),
                 None => Some(0),
             };
             units.push((start, width));
@@ -1069,21 +1079,23 @@ impl TextLayout<'_> {
             // The forward renderer clips a final tab to the remaining cells.
             // Its prefix must leave at least one cell for it to be consumed.
             let columns = self.columns - usize::from(ends_with_tab);
-            let mut widths = [0; TAB_STOP];
+            let stop = self.tab_size.columns();
+            let mut widths = [0; TabSize::MAX];
+            let mut extended = [0; TabSize::MAX];
             if ends_with_tab && let Some((start, _)) = units.next() {
                 at = start;
             }
             // Keep the suffix width for each incoming tab alignment.
             while let Some(&(start, width)) = units.peek() {
-                let extended = std::array::from_fn(|column| {
-                    let width = width.unwrap_or(TAB_STOP - column);
-                    width + widths[(column + width) % TAB_STOP]
-                });
+                for (column, total) in extended[..stop].iter_mut().enumerate() {
+                    let width = width.unwrap_or(stop - column);
+                    *total = width + widths[(column + width) % stop];
+                }
                 if at != end && (extended[0] > columns || end - start > self.row_bytes()) {
                     break;
                 }
                 at = start;
-                widths = extended;
+                std::mem::swap(&mut widths, &mut extended);
                 units.next();
             }
         }

@@ -1321,6 +1321,7 @@ and [Unix PTY replay](../scripts/pty_smoke.py) check the edited file.
 Help frame and limit it to 88 columns when the console exceeds 100 columns.
 This applies to the Text table chooser and the binary table chooser.
 The table list, byte chart and native encoding catalog retain their own sizes.
+[WIDE-05](#wide-05) later extended the limit to the other Help windows.
 
 In Text, press F8 then F1 on a generated ASCII file. The
 [Windows observations](reference/hiew-8.63.md#translation-table-help-on-wide-consoles)
@@ -1372,6 +1373,58 @@ the window keeps the selected command visible. A shorter frame scrolls
 to reveal the last rows. The [PTY test](../scripts/pty_smoke.py) uses
 End, Up and Space to run Native in either layout. Esc cancels the catalog
 without changing the file.
+
+## WIDE-05
+
+**Approved by the owner on 2026-12-22.** Apply the [WIDE-03](#wide-03)
+frame to every F1 Help window. In the wide layout above 100 columns the
+frame is centered and 88 columns wide. HIEW 8.63 stretches Help with the
+console, keeping six columns on either side.
+
+In Text, press F8, F2 and F1 at 335 columns. The `[Encoding]` frame was
+323 columns wide. It is now 88.
+
+A row that needs more room widens the frame, so no command is cut:
+
+| Help window at 120 columns or more | Frame width |
+| --- | ---: |
+| Hex edit, Decode edit, PE symbols | 90 |
+| Assembler | 93 |
+| F11 extensions | 103 |
+
+The width comes from every row of the window, including rows that need
+scrolling, and stays the same while the selection moves. Between 101 and
+110 columns the frame can use part of the side margins before a row is
+clipped with `►`. The clip counts terminal cells and keeps combining marks.
+At 100 columns or fewer, and with `--hiew-layout`, the HIEW width remains.
+Frame heights do not change.
+
+The [Help tests](../crates/hiewbie/src/terminal/fk_help_tests.rs) cover the
+100/101-column boundary, long rows, the close mark, mouse targets and a
+pending Hex digit. The [PTY replay](../scripts/pty_smoke.py) resizes nested
+Help through 335, 80 and 160 columns in both layouts.
+
+## ENC-01
+
+**Approved by the owner on 2026-12-22.** Draw the native encoding catalog
+in the colors of the F8 table chooser. HIEW 8.63 has no such window. F2 in
+the chooser is a hiewbie addition approved under [FK-45](#fk-45).
+
+In Text, press F8 then F2. The frame stays at 72×20.
+
+| Part | v0.1.0 | After v0.1.0 |
+| --- | --- | --- |
+| Colors | Gray panel, black text | Cyan panel, blue names, as in F8 |
+| Rows | Family on every row, then the name | Name first, family once per group on the right |
+| Position | `116 matches` above the list | Filter mode and `2/116` in the bottom border |
+| Footer | Bytes and text between fixed notes about Enter, Esc and undo | Capabilities, bytes, text and a warning, each only when it applies |
+
+Keys, filtering, favorites and the selected profile are unchanged. In a
+short window the filter and the selected row stay visible and a decoding
+warning takes priority over the byte preview. The
+[catalog tests](../crates/hiewbie/src/terminal/native_encoding_tests.rs)
+check the colors, the group labels, heights from 8 to 35 rows, mouse
+selection after a resize and unchanged source bytes.
 
 ## SPILL-01
 

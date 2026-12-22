@@ -29,6 +29,9 @@ const BUILT_INS: &[&str] = &[CLASSIC, "high-contrast", "monochrome", "hiew-8.63"
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Options {
     pub(crate) ini: Option<PathBuf>,
+    pub(crate) ini_mode: Option<hiew_ini::Mode>,
+    pub(crate) tab_size: Option<TabSize>,
+    pub(crate) comment_color: Option<u8>,
     pub(crate) config: Option<PathBuf>,
     pub(crate) state: Option<PathBuf>,
     pub(crate) profile: Option<String>,
@@ -170,6 +173,52 @@ impl<'de> Deserialize<'de> for Encoding {
     }
 }
 
+/// The baseline always retains HIEW 8.63's asymmetric backward tab scan.
+/// Other widths are explicitly selected hiewbie settings.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(try_from = "u8")]
+pub(crate) struct TabSize(u8);
+
+impl TabSize {
+    pub(crate) const MAX: usize = 32;
+
+    pub(crate) fn columns(self) -> usize {
+        usize::from(self.0)
+    }
+
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl Default for TabSize {
+    fn default() -> Self {
+        Self(8)
+    }
+}
+
+impl TryFrom<u8> for TabSize {
+    type Error = &'static str;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        if (1..=Self::MAX).contains(&usize::from(value)) {
+            Ok(Self(value))
+        } else {
+            Err("tabSize requires an integer from 1 to 32")
+        }
+    }
+}
+
+impl std::str::FromStr for TabSize {
+    type Err = &'static str;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        text.parse::<u8>()
+            .map_err(|_| "tabSize requires an integer from 1 to 32")?
+            .try_into()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Text {
@@ -178,6 +227,8 @@ pub(crate) struct Text {
     pub(crate) newline: Newline,
     pub(crate) wrap: Option<bool>,
     pub(crate) tabs: Option<bool>,
+    #[serde(skip_serializing_if = "TabSize::is_default")]
+    pub(crate) tab_size: TabSize,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -696,7 +747,12 @@ fn resolve(
         .unwrap_or(&config.active)
         .to_owned();
     if config_source.is_none() {
-        match hiew_ini::find_settings(options.ini.as_deref()) {
+        let later = options.ini_mode == Some(hiew_ini::Mode::Later) && options.profile.is_none();
+        let fields = hiew_ini::LaterFields {
+            tab_size: later && options.tab_size.is_none(),
+            comment_color: later && options.comment_color.is_none(),
+        };
+        match hiew_ini::find_settings(options.ini.as_deref(), fields) {
             Ok(Some((path, mut value))) => {
                 value.resolve_relative_paths(&path);
                 settings.ini_path = Some(path);
@@ -735,6 +791,12 @@ fn resolve(
     }
     if let Some(wide) = options.wide {
         settings.profile.layout.wide = wide;
+    }
+    if let Some(size) = options.tab_size {
+        settings.profile.text.tab_size = size;
+    }
+    if let Some(color) = options.comment_color {
+        settings.profile.code_colors.comment = Some(color);
     }
     if let Some(flush) = options.flush {
         settings.profile.kbd_flush = flush;

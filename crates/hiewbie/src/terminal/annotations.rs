@@ -1522,7 +1522,7 @@ impl<S: ByteSource> Ui<S> {
                         notes.name = Some(text(name));
                     }
                     AnnotationValue::Comment(comment) if notes.comment.is_none() => {
-                        notes.comment = Some(format!("; {}", text(comment)));
+                        notes.comment = Some(text(comment));
                     }
                     _ => {}
                 }
@@ -1549,7 +1549,8 @@ impl<S: ByteSource> Ui<S> {
         column: usize,
         notes: &CursorNotes,
     ) {
-        let lines: Vec<&str> = [notes.name.as_deref(), notes.comment.as_deref()]
+        let comment = notes.comment.as_ref().map(|text| format!("; {text}"));
+        let lines: Vec<&str> = [notes.name.as_deref(), comment.as_deref()]
             .into_iter()
             .flatten()
             .collect();
@@ -1620,19 +1621,31 @@ pub(super) struct CursorNotes {
 }
 
 impl CursorNotes {
-    /// The extension mark alone. Hex shows the name and comment over its rows.
-    pub(super) fn mark(&self) -> Option<String> {
-        self.mark.clone()
-    }
-
-    /// Everything on one status line, as Text and Decode show it.
-    pub(super) fn joined(&self) -> Option<String> {
-        let parts: Vec<&str> = [&self.name, &self.comment, &self.mark]
-            .into_iter()
-            .flatten()
-            .map(String::as_str)
-            .collect();
-        (!parts.is_empty()).then(|| parts.join("  "))
+    /// Hex displays its name and comment over the document. In Decode the
+    /// configured color belongs only to the comment, including on rows with
+    /// no operands. Keep names, punctuation, and extension marks separate.
+    pub(super) fn status_line(&self, hex: bool, color: Option<u8>) -> Option<Line<'_>> {
+        if hex {
+            return self.mark.as_deref().map(Line::from);
+        }
+        let mut spans = Vec::new();
+        if let Some(name) = self.name.as_deref() {
+            spans.push(Span::raw(name));
+        }
+        if let Some(comment) = self.comment.as_deref() {
+            spans.push(Span::raw(if spans.is_empty() { "; " } else { "  ; " }));
+            spans.push(Span::styled(
+                comment,
+                color.map(dos_style).unwrap_or_default(),
+            ));
+        }
+        if let Some(mark) = self.mark.as_deref() {
+            if !spans.is_empty() {
+                spans.push(Span::raw("  "));
+            }
+            spans.push(Span::raw(mark));
+        }
+        (!spans.is_empty()).then(|| Line::from(spans))
     }
 }
 

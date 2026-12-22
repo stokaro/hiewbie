@@ -463,3 +463,141 @@ fn h22_palette_arrows_wrap_each_half_and_enter_keeps_any_of_the_256_attributes()
         assert_unchanged(&mut app, &source);
     }
 }
+
+#[test]
+fn decode_comment_color_stays_on_immediates_and_the_current_annotation() {
+    // LEAVE, PUSHAD, PUSH 'DCBA', RET 4241h, NOP.
+    let source = [
+        0xc9, 0x60, 0x68, 0x41, 0x42, 0x43, 0x44, 0xc2, 0x41, 0x42, 0x90,
+    ];
+    for (offset, mnemonic) in [(0, "leave"), (1, "pushad")] {
+        let mut app = named(&source, offset, "Label", Some("Check"));
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        screen_cells(&mut app, 120, 25);
+        app.dispatch(Command::Goto(FileOffset::new(offset)));
+        let normal = screen_cells(&mut app, 120, 25);
+        app.code_colors.comment = Some(0x2e);
+        let frame = screen_cells(&mut app, 120, 25);
+        assert!(row_text(&frame, 1 + offset as u16, 1, 120).contains(mnemonic));
+        let status = row_text(&frame, 23, 1, 120);
+        assert!(status.starts_with("Label  ; Check"), "{status}");
+        for (row, payload) in [(3, "'DCBA'"), (4, "'BA'"), (23, "Check")] {
+            let text = row_text(&frame, row, 0, 120);
+            let (before, _) = text
+                .split_once(payload)
+                .unwrap_or_else(|| panic!("missing {payload} in {text}"));
+            let start = before.chars().count();
+            for x in 0..120 {
+                let cell = &frame[(x, row)];
+                if (start..start + payload.len()).contains(&usize::from(x)) {
+                    assert_eq!(
+                        (cell.fg, cell.bg),
+                        (Color::LightYellow, Color::Green),
+                        "{text} column {x}"
+                    );
+                } else {
+                    assert_eq!(cell, &normal[(x, row)], "{text} column {x}");
+                }
+            }
+        }
+        for y in [1, 2, 5, 6] {
+            for x in 0..120 {
+                assert_eq!(frame[(x, y)], normal[(x, y)]);
+            }
+        }
+        app.code_colors.comment = None;
+        assert_eq!(screen_cells(&mut app, 120, 25), normal);
+        app.code_colors.comment = Some(0x2e);
+        app.notice("Pending notice");
+        let notice = screen_cells(&mut app, 120, 25);
+        assert!(row_text(&notice, 23, 1, 120).starts_with("Pending notice"));
+        assert_ne!(notice[(10, 23)].bg, Color::Green);
+        assert_eq!(bytes(&mut app), source);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn comment_color_never_overrides_search_cursor_block_or_the_users_byte_mark() {
+    // The same five bytes are printable text and PUSH 44434241h in Decode.
+    let source = b"hABCD";
+    for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+        let mut app = named(source, 0, "Main", Some("Note"));
+        app.code_colors.comment = Some(0x2e);
+        for at in [0, 1, 4] {
+            app.dispatch(Command::Goto(FileOffset::new(at)));
+            app.dispatch(Command::SetAnnotationColor(SavedColor::Attribute(0x4e)));
+        }
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        app.dispatch(Command::ToggleBlock);
+        app.dispatch(Command::Move(3));
+        app.dispatch(Command::ToggleBlock);
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        app.dispatch(Command::SetMode(mode));
+        if mode == ViewMode::Code {
+            app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        }
+        let x = match mode {
+            ViewMode::Hex => [13, 16, 25],
+            ViewMode::Text => [1, 2, 5],
+            ViewMode::Code => [12, 14, 20],
+        };
+        let colors = |frame: &Buffer| {
+            x.map(|col| {
+                let cell = &frame[(col, 1)];
+                (cell.fg, cell.bg)
+            })
+        };
+        let hit = (Color::Blue, Color::Gray);
+        let marked = (Color::LightYellow, Color::Magenta);
+        let user = (Color::LightYellow, Color::Red);
+        let frame = screen_cells(&mut app, 120, 25);
+        let current = if mode == ViewMode::Text { marked } else { hit };
+        assert_eq!(colors(&frame), [current, marked, user], "{mode:?}");
+        if mode != ViewMode::Code {
+            app.code_colors.comment = None;
+            assert_eq!(screen_cells(&mut app, 120, 25), frame);
+            app.code_colors.comment = Some(0x2e);
+        }
+        app.editor
+            .start_search(SearchRequest::bytes(source.to_vec()).unwrap());
+        app.advance_search();
+        let frame = screen_cells(&mut app, 120, 25);
+        let expected = if mode == ViewMode::Hex {
+            [hit, marked, user]
+        } else {
+            [hit; 3]
+        };
+        assert_eq!(colors(&frame), expected, "{mode:?}");
+        assert_unchanged(&mut app, source);
+    }
+}
+
+#[test]
+fn a_staged_byte_outranks_a_saved_mark_but_not_the_block() {
+    let source = b"hABCD";
+    for block in [true, false] {
+        let mut app = ui(source);
+        app.code_colors.comment = Some(0x2e);
+        app.dispatch(Command::SetAnnotationColor(SavedColor::Attribute(0x4e)));
+        if block {
+            app.dispatch(Command::ToggleBlock);
+            app.dispatch(Command::Move(1));
+            app.dispatch(Command::ToggleBlock);
+            app.dispatch(Command::Goto(FileOffset::new(0)));
+        }
+        key(&mut app, KeyCode::F(3));
+        type_text(&mut app, "69");
+        let frame = screen_cells(&mut app, 80, 25);
+        let cell = &frame[(13, 1)];
+        assert_eq!(cell.symbol(), "6");
+        assert_eq!(cell.fg, Color::LightYellow);
+        assert_eq!(cell.bg, if block { Color::Magenta } else { Color::Blue });
+        assert!(app.editor.document().is_dirty());
+        assert_eq!(bytes(&mut app), b"iABCD");
+        key(&mut app, KeyCode::Esc);
+        assert_unchanged(&mut app, source);
+    }
+}

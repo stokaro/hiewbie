@@ -95,7 +95,6 @@ pub(super) enum HelpTopic {
     Replace,
     TextChart,
     TextTable {
-        compact: bool,
         text_mode: bool,
     },
     TextEncoding {
@@ -674,7 +673,43 @@ impl Help {
         self.first = self.first.min(len.saturating_sub(self.rows));
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect) {
+    fn row_text(&self, entry: Entry) -> String {
+        match entry {
+            Entry::Note(index) => self.notes[index].clone(),
+            Entry::Named(index) => self.named[index].help_row(),
+            entry => entry.text(self.jump_table),
+        }
+    }
+
+    fn surface_width(&self, columns: u16, layout: crate::settings::Layout) -> u16 {
+        let available = columns.saturating_sub(8);
+        if !layout.wide || columns <= 100 {
+            return available;
+        }
+        // Keep the 100-column frame unless a row would be clipped. Measure
+        // all rows, including a possible focus stripe, so scrolling never
+        // changes the width. The surface adds two margins, two borders,
+        // two selection insets and (except in Calc) one leading space.
+        let padding = 8 + u16::from(!matches!(self.topic, HelpTopic::Calculator));
+        let longest = self
+            .entries()
+            .map(|entry| Line::from(self.row_text(entry)).width())
+            .max()
+            .unwrap_or(0);
+        let width = u16::try_from(longest)
+            .unwrap_or(u16::MAX)
+            .saturating_add(padding);
+        // A long row can use half of each side margin. The two cells left on
+        // the right hold the shadow.
+        width.max(92).min(columns - 4)
+    }
+
+    pub(super) fn render(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        layout: crate::settings::Layout,
+    ) {
         let len = self.len();
         // HIEW 8.63 sizes these frames by its own Help text: 15 rows in
         // CodeEdit and FindEdit, 18 in HexEdit and at least 27 in FileList.
@@ -686,10 +721,11 @@ impl Help {
             HelpTopic::Files { .. } => 31,
             // Keep the four reference rows (FK-45) unless both Text-only
             // commands fit below them in the wide layout.
-            HelpTopic::TextTable {
-                compact: true,
-                text_mode: true,
-            } if area.width > 100 && area.height >= 14 => 10,
+            HelpTopic::TextTable { text_mode: true }
+                if layout.wide && area.width > 100 && area.height >= 14 =>
+            {
+                10
+            }
             HelpTopic::TextTable { .. } => 8,
             // HIEW 8.63 opens the macro list Help in a 13-row frame (#920);
             // the further rows scroll.
@@ -704,12 +740,7 @@ impl Help {
             area.width,
             area.height.saturating_sub(1),
         );
-        // Keep the 100-column table Help frame centered on wide screens.
-        let columns = match self.topic {
-            HelpTopic::TextTable { compact: true, .. } => area.width.min(100),
-            _ => area.width,
-        };
-        let width = columns.saturating_sub(8);
+        let width = self.surface_width(area.width, layout);
         let height = height.max(5).min(center.height);
         let title = Line::from(self.topic.title()).centered();
         let surface = if matches!(self.topic, HelpTopic::HistoryFiles) {
@@ -753,21 +784,19 @@ impl Help {
                 continue;
             }
             let style = if selected { SELECTED } else { BODY };
-            let mut text = match entry {
-                Entry::Note(index) => self.notes[index].clone(),
-                Entry::Named(index) => self.named[index].help_row(),
-                entry => entry.text(self.jump_table),
-            };
-            let line = if text.chars().count() > usize::from(width) {
-                text = text.chars().take(usize::from(width) - 1).collect();
-                Line::from(vec![
-                    Span::styled(text, style),
+            let text = self.row_text(entry);
+            // The extension limit counts characters. A row is clipped in
+            // terminal cells, with the last cell reserved for the marker.
+            let line = Line::styled(text, style);
+            let clipped = line.width() > usize::from(width);
+            let row = Rect::new(x, y, width - u16::from(clipped), 1);
+            frame.render_widget(Paragraph::new(line).style(style), row);
+            if clipped {
+                frame.render_widget(
                     Span::styled("►", if selected { SELECTED } else { PANEL }),
-                ])
-            } else {
-                Line::styled(text, style)
-            };
-            frame.render_widget(Paragraph::new(line).style(style), Rect::new(x, y, width, 1));
+                    Rect::new(row.right(), y, 1, 1),
+                );
+            }
         }
     }
 }
