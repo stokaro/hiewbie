@@ -753,21 +753,23 @@ impl Help {
                 continue;
             }
             let style = if selected { SELECTED } else { BODY };
-            let mut text = match entry {
+            let text = match entry {
                 Entry::Note(index) => self.notes[index].clone(),
                 Entry::Named(index) => self.named[index].help_row(),
                 entry => entry.text(self.jump_table),
             };
-            let line = if text.chars().count() > usize::from(width) {
-                text = text.chars().take(usize::from(width) - 1).collect();
-                Line::from(vec![
-                    Span::styled(text, style),
+            // The extension limit counts characters. A row is clipped in
+            // terminal cells, with the last cell reserved for the marker.
+            let line = Line::styled(text, style);
+            let clipped = line.width() > usize::from(width);
+            let row = Rect::new(x, y, width - u16::from(clipped), 1);
+            frame.render_widget(Paragraph::new(line).style(style), row);
+            if clipped {
+                frame.render_widget(
                     Span::styled("►", if selected { SELECTED } else { PANEL }),
-                ])
-            } else {
-                Line::styled(text, style)
-            };
-            frame.render_widget(Paragraph::new(line).style(style), Rect::new(x, y, width, 1));
+                    Rect::new(row.right(), y, 1, 1),
+                );
+            }
         }
     }
 }
