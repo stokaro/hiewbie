@@ -6667,8 +6667,11 @@ def macro_recording(binary: Path, directory: Path) -> None:
         binary, identical, "startup macro",
         editor_options=("--offset", "3", "--macro", startup.name),
     ) as session:
-        if b"2 commands" not in session.output:
-            session.fail("the explicit startup macro did not run")
+        # The first quiet startup frame can still be Analyze.
+        session.wait_until(
+            lambda lines, _: any("2 commands" in line for line in lines),
+            "the explicit startup macro did not run",
+        )
         session.expect_file(original)
         session.send(F9, "Save the startup macro edit explicitly", commit_path=identical)
         session.send(F10, "Exit from view", expect_exit=True)
@@ -6682,8 +6685,10 @@ def macro_recording(binary: Path, directory: Path) -> None:
         binary, moved, "startup macro at a given offset",
         editor_options=("--macro", startup.name, "--replay-offset", "1"),
     ) as session:
-        if b"2 commands" not in session.output:
-            session.fail("the moved startup macro did not run")
+        session.wait_until(
+            lambda lines, _: any("2 commands" in line for line in lines),
+            "the moved startup macro did not run",
+        )
         session.expect_file(original)
         session.send(F9, "Save the moved startup macro edit", commit_path=moved)
         session.send(F10, "Exit from view", expect_exit=True)
