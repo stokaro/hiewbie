@@ -166,6 +166,7 @@ pub(super) struct FileChoices {
 }
 
 pub(super) struct FileSession {
+    layout: crate::settings::Layout,
     spill: Option<SpillStorage>,
     recent: Vec<Visit>,
     arguments: Vec<Argument>,
@@ -250,6 +251,7 @@ impl FileSession {
             width.max(Line::raw(entry.label.as_str()).width())
         });
         Self {
+            layout: ui.profile_layout,
             spill: None,
             recent: (!is_device)
                 .then(|| Visit {
@@ -1299,7 +1301,7 @@ impl List {
             self.pointer.frame(Rect::default(), 0, 0, close);
         } else if let Some(help) = &mut self.help {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
-            help.render(frame, area);
+            help.render(frame, area, files.layout);
         } else if let Some(input) = &self.alternate {
             modal_keys::render(frame, bar, modal_keys::HELP_KEYS, Bar::Wide);
             let close = input.render(frame, area);

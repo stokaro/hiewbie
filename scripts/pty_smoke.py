@@ -1044,6 +1044,51 @@ def file_picker_changed_entry(binary: Path, directory: Path) -> None:
             session.fail("retrying Files changed the replacement")
 
 
+def unicode_file_visits(binary: Path, directory: Path) -> None:
+    # Drive a real argv, Files, and History round trip with distinct
+    # supplementary characters in names that otherwise differ by one cell.
+    root = directory / "資料-🦀"
+    root.mkdir(parents=True)
+    first, second = root / "同-😀.bin", root / "同-😁.bin"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    stamps = [path.stat().st_mtime_ns for path in (first, second)]
+    with PtySession(
+        binary, first, "Unicode paths through Files and History", read_only=True,
+        editor_options=("--mode", "hex", "--offset", "2"),
+    ) as session:
+        def check(name: str, offset: int) -> None:
+            marker = f"{offset:08X}│"
+            frame = session.wait_for_screen(marker, "History lost its Hex position")
+            # TerminalScreen reserves a trailing cell for wide glyphs.
+            title = frame.lines()[0]
+            if name not in title.replace(" ", "") or marker not in title:
+                session.fail("the selected file or offset changed")
+
+        check(first.name, 2)
+        session.send(RIGHT, "Move to the next byte")
+        check(first.name, 3)
+        session.send(F9, "Show both Unicode paths", expect_output=b">UP---DIR<")
+        listing = session.wait_for_screen("😁", "Files lost the second Unicode name")
+        for path in (first, second):
+            if not any(path.name in line.replace(" ", "") for line in listing.lines()[1:]):
+                session.fail("Files lost a distinct Unicode entry")
+        session.send(END, "Select the second file")
+        session.send(b"\r", "Open the file from Files", expect_output=b"second")
+        session.send(F4 + F2, "Select Hex on the second file")
+        session.send(RIGHT, "Keep a different offset for the second file")
+        check(second.name, 1)
+        session.send(b"\t", "Restore the first file through History")
+        check(first.name, 3)
+        session.send(b"\t", "Restore the second file through History")
+        check(second.name, 1)
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"first", mtime_ns=stamps[0])
+        if second.read_bytes() != b"second" or second.stat().st_mtime_ns != stamps[1]:
+            session.fail("file navigation changed the second file")
+
+
 def file_history(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     from terminal_screen import TerminalScreen
 
@@ -1109,6 +1154,37 @@ def file_history(binary: Path, directory: Path, *, record: bool = False) -> list
                 or second.stat().st_mtime_ns != second_mtime or third.stat().st_mtime_ns != third_mtime):
             session.fail("file navigation changed bytes or timestamps")
         return session.events
+
+
+def bounded_file_visits(binary: Path, directory: Path) -> None:
+    """A leaked descriptor per switch must exhaust the budget during this replay."""
+    directory.mkdir()
+    first = directory / "first.txt"
+    second = directory / "second.txt"
+    first.write_bytes(b"Alpha")
+    second.write_bytes(b"BRAVO")
+    mtime = first.stat().st_mtime_ns
+    other_mtime = second.stat().st_mtime_ns
+    # Limit only the editor. Pass paths as arguments so shell syntax in a
+    # checkout name never becomes executable. Leave the PTY supervisor alone.
+    with PtySession(
+        Path("/bin/sh"), first, "repeated file and encoding dialogs",
+        editor_options=("-c", 'ulimit -S -n 32 && exec "$@"', "editor", str(binary)),
+        additional_files=(second.name,), read_only=True, session_seconds=60.0,
+    ) as session:
+        for index in range(40):
+            if index % 5 == 0:
+                session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+                session.send(b"1251" + F1, "Filter and open Help", expect_output=b"[Encoding]")
+                session.send(ESC, "Return to the filtered picker", expect_output=b"Windows-1251")
+                session.send(ESC, "Cancel the encoding choice")
+            expected = b"BRAVO" if index % 2 == 0 else b"Alpha"
+            session.send(b"\x1b[24;5~", f"Ctrl+F12 switch {index + 1}", expect_output=expected)
+        session.send(ESC, "Exit the original file", expect_exit=True)
+        session.finish()
+        session.expect_file(b"Alpha", mtime_ns=mtime)
+        if second.read_bytes() != b"BRAVO" or second.stat().st_mtime_ns != other_mtime:
+            session.fail("switching files changed the second document")
 
 
 def settings_profiles(binary: Path, directory: Path) -> None:
@@ -1249,6 +1325,55 @@ def settings_profiles(binary: Path, directory: Path) -> None:
             session.fail("the config fallback did not identify the unsupported version")
         session.send(F10, "Exit normally after falling back", expect_exit=True)
         session.finish()
+
+
+def later_ini_profiles(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    ini = directory / "mixed.ini"
+    original = (
+        b"[HiewIni 5.03]\nTab=On\nWrap=On\ntabSize=4\nColorCodeComment=0x2e\n"
+        b"SaveEditUndo=On\nHexLineWidth=24\nFutureKey=private-value\n"
+    )
+    ini.write_bytes(original)
+    raw = directory / "columns.txt"
+    source = b"A\tB" + b"z" * 140 + b"\r\nsecond\r\n"
+    raw.write_bytes(source)
+    select = "--ini=" + str(ini)
+    # The Text body has 79 cells in this PTY. The first row consumes two
+    # bytes before the B, then 79 minus the tab stop, including the B.
+    for extra, stop in [((), 8), (("--ini-mode=later",), 4),
+                        (("--ini-mode=later", "--tab-size=5"), 5)]:
+        with PtySession(binary, raw, f"Text tab stop {stop}", read_only=True,
+                        editor_options=(select, "--mode=text", *extra)) as session:
+            marker = "A" + " " * (stop - 1) + "B"
+            first = session.wait_for_screen(marker, "wrong initial Text tab stop")
+            if not first.lines()[1][1:].startswith(marker):
+                session.fail("the tab was measured from the scrollbar")
+            session.send(DOWN, "Advance one wrapped Text row")
+            session.wait_for_screen(f"{2 + WIDTH - 1 - stop:08X}", "wrong Text offset after Down")
+            session.send(UP, "Return to the first Text row")
+            session.wait_for_screen(marker, "Up did not restore the tabbed row")
+            session.send(F10, "Exit the read-only Text view", expect_exit=True)
+            session.expect_file(source)
+            session.finish()
+    code = bytes.fromhex("C9 60 68 41 42 43 44 C2 41 42 90")
+    raw.write_bytes(code)
+    with PtySession(binary, raw, "Opt-in Decode comment color", read_only=True,
+                    editor_options=(select, "--mode=code", "--arch=x86-32",
+                                    "--ini-mode=later")) as session:
+        frame = session.wait_for_screen("'BA'", "missing immediate on return")
+        if "leave" not in frame.lines()[1] or "pushad" not in frame.lines()[2]:
+            session.fail("comment colors disturbed instructions without operands")
+        # DOS 2Eh is bright yellow on green in the classic terminal palette.
+        if b"\x1b[38;5;11;48;5;2m'DCBA'" not in session.output:
+            session.fail("the imported color did not reach the immediate comment")
+        if b"private-value" in session.output:
+            session.fail("an INI notice exposed a private value")
+        session.send(F10, "Exit the read-only Decode view", expect_exit=True)
+        session.expect_file(code)
+        session.finish()
+    if ini.read_bytes() != original:
+        raise SmokeFailure("viewing the file rewrote the mixed INI")
 
 
 def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
@@ -3519,7 +3644,7 @@ def search_assembly_workflow(binary: Path, directory: Path) -> None:
         session.send(F7 + F10, "Open file-set search from the Search footer", expect_output=b"Find in files")
         session.send(ESC, "Return to the current document")
         session.send(F7 + F1, "Open contextual Search Help", expect_output=b"Open file-set search")
-        session.send(DOWN * 4 + b" ", "Run Files through the ordinary-key fallback", expect_output=b"Find in files")
+        session.send(DOWN * 6 + b" ", "Run Files through the ordinary-key fallback", expect_output=b"Find in files")
         session.send(ESC, "Cancel file-set search")
         session.send(F10, "Exit the viewer", expect_exit=True)
         session.finish()
@@ -3988,7 +4113,25 @@ def cancel_sparse_scans(binary: Path, directory: Path) -> None:
                 if any("\u2551 FF" in row for row in screen.lines()):
                     session.fail("a canceled query appeared in completed history")
                 session.send(ESC, "Close query history")
-                session.send(ESC, "Close Search")
+                # FK-59. A terminal without key release events sends Alt+S as
+                # Escape and the letter. Shift arrives as a capital letter.
+                for keys, count in ((b"\x1bs", 16), (b"\x1bS", 48), (F9, 16), (F9, 48)):
+                    session.send(keys, f"Take {count} bytes at the cursor")
+                    # The field has room for 16 bytes and scrolls for 48.
+                    session.wait_until(
+                        lambda lines, _caret, count=count: any(
+                            row.count("00 ") == 16 if count == 16 else row.count("00 ") > 16
+                            for row in lines[11:14]
+                        ),
+                        f"Search did not take {count} bytes",
+                    )
+                session.send(F8, "Go to where the search stopped")
+                lines, _caret = session.wait_until(
+                    lambda lines, _caret: "The search stopped at" in "\n".join(lines),
+                    "GoStop did not leave Search",
+                )
+                if "The search stopped at 0000000000000000" in "\n".join(lines):
+                    session.fail("GoStop returned to the origin of the search")
             session.send(F10, "Exit Hex without changing the source", expect_exit=True)
             session.finish()
         print(f"PASS: Escape cancels native {label} beyond 4 GiB in {elapsed:.3f}s")
@@ -4098,7 +4241,8 @@ def extensions(binary: Path, directory: Path) -> None:
         if binary.parent.joinpath(helper_name).is_file()
         else b"Original Windows HEM loader unavailable"
     )
-    (directory / "local.hxe").write_bytes(pack_fixture(
+    filename = "界" * 34 + "-last.hxe"
+    (directory / filename).write_bytes(pack_fixture(
         "hiewbie-extension 4\nkind=operation\nid=demo\nname=Local complement\noperation=invert-block\n",
     ))
     with PtySession(binary, path, "portable extension catalog and exact save") as session:
@@ -4122,12 +4266,27 @@ def extensions(binary: Path, directory: Path) -> None:
         session.send(b"\x0e", "Open with Ctrl+N at 80 columns", expect_output=helper_status)
         session.send(F1, "Open extension list Help", expect_output=b"[Extensions]")
         session.send(b" ", "Choose Load from Help", expect_output=b"Path:")
-        session.send(bracketed_paste(b"local.hxe"), "Paste the path without loading it")
+        session.send(bracketed_paste(filename.encode()), "Paste the path without loading it")
         session.send(bracketed_paste(b"\r\x1b[21~"), "Reject embedded Enter and F10 in the path",
                      expect_output=b"control")
         session.send(F1, "Open path Help", expect_output=b"[StringEdit]")
         session.send(ESC, "Restore the path draft")
         session.send(b"\r", "Load the explicit path", expect_output=b"Local complement")
+        session.send(F6, "Inspect a filename wider than the Info box")
+        info = session.wait_for_screen("block operation", "Extension Info did not open")
+        # Only the path rows in this box. The catalog can repeat the name.
+        rows = list(info.lines())
+        top = next(i for i, row in enumerate(rows) if "═Local complement═" in row)
+        left = rows[top].index("╔") + 1
+        right = rows[top].index("╗")
+        shown = ""
+        for row in rows[top + 1:]:
+            if "Local complement" in row:
+                break
+            shown += row[left:right].replace(" ", "")
+        if not shown.endswith(filename):
+            session.fail("Info dropped cells from the extension path")
+        session.send(ESC, "Return to the same extension")
         session.send(F2 + PAGE_DOWN, "Open successful manifest history", expect_output=b"History")
         session.send(b"\r", "Recall the path without loading it again")
         session.send(ESC, "Return to the catalog")
@@ -5713,18 +5872,26 @@ def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = Fal
     original = "\ufeffA😀B\r\nC".encode("utf-32le")
     path.write_bytes(original)
     mtime_ns = path.stat().st_mtime_ns
+
+    def decoded_text(lines: list[str], _caret: object) -> bool:
+        # The catalog can leave this row uncovered, so it need not be redrawn.
+        screen = "\n".join(lines)
+        return "A😀" in screen and "Native encodings" not in screen
+
     with PtySession(binary, path, "native encoding catalog and UTF-32", record=record) as session:
         session.send(F4 + F1, "Select Text with UTF-32 BOM detection", expect_output="😀".encode())
         session.send(F8 + F2, "Open the searchable native catalog", expect_output=b"Native encodings")
         session.send(b"1251", "Filter by numeric Windows code page")
         session.expect_current_frame(b"windows-1251", "numeric filter did not select Windows-1251")
         session.expect_file(original, mtime_ns=mtime_ns)
-        session.send(ESC, "Cancel the preview without changing the view", expect_output="😀".encode())
+        session.send(ESC, "Cancel the preview without changing the view")
+        session.wait_until(decoded_text, "canceling the catalog did not restore the Text view")
         session.expect_file(original, mtime_ns=mtime_ns)
         session.send(F8 + F2, "Reopen native encodings", expect_output=b"Native encodings")
         session.send(b"utf-32le", "Select explicit UTF-32LE")
         session.expect_current_frame(b"utf-32le", "name filter did not select UTF-32LE")
-        session.send(b"\r", "Apply only the view setting", expect_output="😀".encode())
+        session.send(b"\r", "Apply only the view setting")
+        session.wait_until(decoded_text, "UTF-32LE did not decode the document")
         session.expect_file(original, mtime_ns=mtime_ns)
         session.send(CTRL_E, "Begin a reversible native text transaction", expect_output=b"TEXT ENTRY")
         session.send(F5 + b"8\r", "Go to the source byte of the non-BMP character")
@@ -6503,8 +6670,11 @@ def macro_recording(binary: Path, directory: Path) -> None:
         binary, identical, "startup macro",
         editor_options=("--offset", "3", "--macro", startup.name),
     ) as session:
-        if b"2 commands" not in session.output:
-            session.fail("the explicit startup macro did not run")
+        # The first quiet startup frame can still be Analyze.
+        session.wait_until(
+            lambda lines, _: any("2 commands" in line for line in lines),
+            "the explicit startup macro did not run",
+        )
         session.expect_file(original)
         session.send(F9, "Save the startup macro edit explicitly", commit_path=identical)
         session.send(F10, "Exit from view", expect_exit=True)
@@ -6518,8 +6688,10 @@ def macro_recording(binary: Path, directory: Path) -> None:
         binary, moved, "startup macro at a given offset",
         editor_options=("--macro", startup.name, "--replay-offset", "1"),
     ) as session:
-        if b"2 commands" not in session.output:
-            session.fail("the moved startup macro did not run")
+        session.wait_until(
+            lambda lines, _: any("2 commands" in line for line in lines),
+            "the moved startup macro did not run",
+        )
         session.expect_file(original)
         session.send(F9, "Save the moved startup macro edit", commit_path=moved)
         session.send(F10, "Exit from view", expect_exit=True)
@@ -9483,6 +9655,24 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
                 session.fail("the visible table Help commands do not match the startup layout")
             session.send(END + UP + b" ", "Open the encoding catalog from the Native Help row")
             session.wait_for_screen("Native encodings", "the Native Help row lost its binding", width=160)
+            if name in ("default", "classic"):
+                session.send(b"1251", "Filter the native catalog before opening Help")
+                for command in (F1, CTRL_G):
+                    session.send(command, "Open the encoding commands above the filtered catalog")
+                    for cols in (335, 80, 160):
+                        session.resize(cols, HEIGHT)
+                        popup = session.wait_for_screen("[Encoding]", "missing nested encoding Help", width=cols)
+                        border = next(line for line in popup.lines() if "[Encoding]" in line)
+                        width = min(cols, 100) - 12 if stride == 32 else cols - 12
+                        x = (cols - width) // 2
+                        if border[x] != "╔" or border[x + width - 1] != "╗":
+                            session.fail("nested Help lost its startup layout during resize")
+                        if not popup.contains("CodePg") or not popup.contains("Detect"):
+                            session.fail("nested Help clipped an encoding command")
+                    session.send(ESC, "Return to the filtered catalog")
+                    catalog = session.wait_for_screen("Windows-1251", "lost the selected code page", width=160)
+                    if not catalog.contains(": 1251") or catalog.contains("[Encoding]"):
+                        session.fail("closing Help changed the filter or left its frame visible")
             session.send(ESC, "Cancel the encoding catalog")
             session.expect_file(expected, mtime_ns=saved)
             session.send(F10, "Exit the editor", expect_exit=True)
@@ -12689,17 +12879,22 @@ def main() -> int:
             startup_modes(binary, root / "startup-modes")
             print("PASS: default Text, explicit startup positions, Hex viewport, and argument activation")
             settings_profiles(binary, root / "settings-profiles")
+            later_ini_profiles(binary, root / "later-ini")
             print("PASS: profile precedence, aliases, palette outcomes, saved state, and typeahead")
             file_picker_continuation(binary, root / "files-continuation")
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             file_picker_changed_entry(binary, root / "files-changed-entry")
             print("PASS: Files retains the active document after a missing path and opens a replacement on retry")
+            unicode_file_visits(binary, root / "unicode-visits")
+            print("PASS: supplementary characters in startup, Files and History retain distinct offsets")
             if options.record_history is None:
                 history_events = file_history(binary, root / "history", record=False)
             else:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     history_events = file_history(binary, demo / "history", record=True)
             print("PASS: command-line selection, history cycling, exact offset and mode restoration")
+            bounded_file_visits(binary, root / "bounded-visits")
+            print("PASS: file switches and nested encoding dialogs under a 32-descriptor limit")
             file_lifecycle(binary, root / "file-lifecycle")
             print("PASS: file reread, replacement reload, dirty guard, and retaining the last visit")
             stored_file_paths(binary, root / "stored-file-paths")

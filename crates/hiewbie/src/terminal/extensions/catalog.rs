@@ -656,7 +656,7 @@ fn value_column(line: &str) -> usize {
 /// inside the frame and keeps its column.
 fn wrap_value(line: &str, room: usize) -> Vec<String> {
     let indent = value_column(line);
-    if indent == 0 || indent * 2 > room || line.chars().count() <= room {
+    if indent == 0 || indent * 2 > room || Line::raw(line).width() <= room {
         return wrap(line, room);
     }
     let Some(first) = wrap(line, room).into_iter().next() else {
@@ -679,27 +679,47 @@ fn wrap_value(line: &str, room: usize) -> Vec<String> {
     wrapped
 }
 
-/// Break a line at spaces to fit `room` cells; a longer word is cut.
+/// Break a line at spaces to fit the terminal. Split a longer word only
+/// between graphemes, counting the cells the renderer will use.
 fn wrap(line: &str, room: usize) -> Vec<String> {
-    if line.chars().count() <= room {
+    if room == 0 {
+        return Vec::new();
+    }
+    if Line::raw(line).width() <= room {
         return vec![line.to_owned()];
     }
     let mut lines = Vec::new();
     let mut current = String::new();
+    let mut used = 0;
     for word in line.split(' ') {
-        let needed =
-            current.chars().count() + usize::from(!current.is_empty()) + word.chars().count();
-        if !current.is_empty() && needed > room {
-            lines.push(std::mem::take(&mut current));
-        }
+        let width = Line::raw(word).width();
         if !current.is_empty() {
-            current.push(' ');
+            if used + 1 + width > room {
+                lines.push(std::mem::take(&mut current));
+                used = 0;
+            } else {
+                current.push(' ');
+                used += 1;
+            }
         }
-        current.push_str(word);
-        while current.chars().count() > room {
-            let rest: String = current.chars().skip(room).collect();
-            current = current.chars().take(room).collect();
-            lines.push(std::mem::replace(&mut current, rest));
+        if width <= room {
+            current.push_str(word);
+            used += width;
+            continue;
+        }
+        for cluster in word.graphemes(true) {
+            let cells = Line::raw(cluster).width();
+            if !current.is_empty() && used + cells > room {
+                lines.push(std::mem::take(&mut current));
+                used = 0;
+            }
+            if cells > room {
+                current.push('…');
+                used = 1;
+            } else {
+                current.push_str(cluster);
+                used += cells;
+            }
         }
     }
     if !current.is_empty() {
@@ -1496,6 +1516,20 @@ mod tests {
             wrap("/tmp/one/two: three four", 12)
         );
         assert_eq!(wrap_value("short: row", 58), ["short: row"]);
+    }
+
+    #[test]
+    fn info_wraps_by_terminal_cells_without_splitting_graphemes() {
+        assert_eq!(wrap("界界A", 4), ["界界", "A"]);
+        assert_eq!(wrap("A界B", 2), ["A", "界", "B"]);
+        assert_eq!(wrap("A界B", 1), ["A", "…", "B"]);
+        assert!(wrap("界", 0).is_empty());
+        assert_eq!(wrap("e\u{301}a界", 2), ["e\u{301}a", "界"]);
+        assert_eq!(wrap("a 界界 b", 4), ["a", "界界", "b"]);
+        assert_eq!(
+            wrap_value("File: 界界界界", 12),
+            ["File:", "      界界界", "      界"]
+        );
     }
 
     #[test]

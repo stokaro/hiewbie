@@ -44,6 +44,7 @@ hiewbie --config ./settings.json input.bin
    a built-in takes precedence. An explicit profile selection over an INI uses
    the named profile.
 4. `--theme`, `--wide-layout`, `--hiew-layout`, `--kbd-flush`,
+   `--tab-size`, `--code-comment-color`,
    `--naked-operands`, `--mode`, and the
    documented legacy startup options apply to the current launch. An
    explicit mode or position takes precedence over a previously saved
@@ -131,10 +132,10 @@ run. Supply only one. To export a profile with that setting, give
 edit switches only the Hex row limit without writing preferences.
 The [Hex viewport](commands.md#hex-viewport-movement) describes the thresholds.
 
-The same startup preference controls [translation table Help](ux-deviations.md#wide-03).
-Above 100 columns, `true` centers an 88-column frame. With `false` or
-`--hiew-layout`, the frame spans the console with six columns on either
-side. In the wide layout above 100 columns, Text table Help shows
+The same startup preference controls the [width of F1 Help](ux-deviations.md#wide-05).
+Above 100 columns, `true` centers an 88-column frame, or a wider one when a
+row needs it. With `false` or `--hiew-layout`, the frame spans the console
+with six columns on either side. In the wide layout above 100 columns, Text table Help shows
 [all six commands](ux-deviations.md#wide-04) together when at least
 14 rows are available. The temporary row switch leaves Help unchanged.
 
@@ -281,7 +282,8 @@ require an explicit alias for Alt+Shift.
 
 Aliasable commands in all six contexts are `view.help`, `tools.calculator`,
 and `patch.review`. View mode also offers `file.browse`,
-`navigate.open-goto`, `search.open`, `search.repeat`, and `tools.strings`.
+`navigate.open-goto`, `search.open`, `search.open-16-bytes`,
+`search.open-48-bytes`, `search.repeat`, and `tools.strings`.
 Edit mode offers `edit.undo` and `edit.redo`. Code edit adds
 `edit.open-assembly`. Shared command validation still applies.
 
@@ -329,7 +331,8 @@ only those names and one of three final dispositions:
 The [#638 decision](https://github.com/stokaro/hiewbie/issues/638) leaves no
 `unsupported` inventory row. Non-exact keys produce separate name-only startup
 notices for additive equivalents and intentional differences. Unknown keys
-produce a third name-only notice. None contains the value. They do not make an
+produce their own name-only notice. [Later keys](#later-ini-settings) have
+separate dispositions. None of these notices contains the value. They do not make an
 otherwise valid migration fail, so the exact fields are still materialized.
 Malformed values of fields that hiewbie does import remain an error. Existing
 translation-table discovery remains separate. Hiewbie does not read or rewrite
@@ -374,6 +377,60 @@ The [draft offer](commands.md#recovering-unsaved-edits) and the
 answer even with `KbdFlush=Off`. Input queued for the previous frame
 cannot delete a draft, restore edits or approve a partial save. Esc can
 still cancel. The ordinary typeahead setting remains in effect elsewhere.
+
+### Later INI settings
+
+With `--ini-mode 8.63` (the default), a mixed INI still imports `Tab`,
+`Wrap` and the other baseline keys. Later names generate a separate inactive
+notice. They never select a different profile or change the 98-name inventory.
+To import the supported later values and keep the result, run
+
+```sh
+hiewbie --ini ./hiew8.ini --ini-mode later --write-config ./settings.json
+hiewbie --config ./settings.json sample.bin
+```
+
+| INI key | Version 1 profile | Launch override | Meaning in hiewbie |
+| --- | --- | --- | --- |
+| `Tab` | `text.tabs` | Ctrl+F6 in Text toggles the current view | `On`, `Off`, or `Auto` for expansion. Independent of width. |
+| `tabSize` | `text.tab_size` | `--tab-size N` | Decimal integer 1 through 32. The default 8 retains the [8.63 reverse scan](#tab-stops-and-decode-comments). |
+| `ColorCodeComment` | `code_colors.comment` | `--code-comment-color BYTE` | DOS attribute from 0 to 255. INI and CLI accept decimal or `0xNN`. JSON uses an integer. Omission retains each original role. |
+| `SaveEditUndo`, `HexLineWidth` | None | None for these INI values | Recognized and inactive in both modes. See [#193](https://github.com/stokaro/hiewbie/issues/193) and [#185](https://github.com/stokaro/hiewbie/issues/185). |
+
+The import mode applies only when an INI is actually read. It does not
+override native configuration discovery and cannot accompany an explicit
+`--config`. Native profiles and command-line overrides support both settings
+directly. A named profile supersedes the imported profile. A launch override
+supersedes only its own field. In both cases displaced later values stay
+inactive, even if malformed. `--write-config` writes the effective values
+to the selected profile, leaves the INI alone and omits the default width
+and an unset comment attribute. Reloading the native profile needs no INI.
+
+Names are case-insensitive. Only active later fields are parsed. A duplicate
+or invalid active field rejects the import and prevents migration. Inactive
+fields are reported once per name. Applied, inactive and unknown names are
+reported separately without their values. These ranges, defaults and
+migration rules describe hiewbie. The [version notes](post-8.63-inventory.md#mixed-ini-files-and-display-settings)
+identify what the author documented for each later release.
+
+#### Tab stops and Decode comments
+
+Text counts display cells from the start of each rendered row, before
+horizontal scrolling. Each expanded tab reaches the next stop or the right
+edge. A partially visible tab consumes one original tab, even for UTF-16
+or UTF-32 input. Selection covers every visible cell and a click resolves to
+the first source byte. A resize recomputes wrapping at the current position.
+With expansion off the width is dormant. At width 8 the single-byte reverse
+scan still charges five columns per tab. Other widths use the rendered stops
+in both directions and for Goto context. If a preceding line start is outside
+the bounded read, reverse motion fits whole units back from the origin.
+
+The low nibble of the attribute selects the foreground and the high nibble
+the background. For example, `0x2E` is bright yellow on green in Classic.
+Decode applies it to immediate character comments, processor notes, ARM
+listing notes and the comment text at the cursor. Names, separators, extension
+marks and other status messages keep their roles. Hex and Text annotations
+are independent. The accessible themes still map semantic colors.
 
 ## Per-document state
 
@@ -425,7 +482,10 @@ python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 
 The versioned configuration, migration, and recovery cases are in
 [`settings_cli.rs`](../crates/hiewbie/tests/settings_cli.rs) and the
-[settings module tests](../crates/hiewbie/src/settings/tests.rs). The
+[settings module tests](../crates/hiewbie/src/settings/tests.rs).
+[Tab stops](../crates/hiewbie/src/terminal/later_settings_tests.rs) and
+[comment boundaries and overlaps](../crates/hiewbie/src/terminal/annotation_view_tests.rs)
+have separate rendered-cell tests. The
 [settings inventory checker](../scripts/check_hiew_settings_inventory.py)
 proves that every sanitized owner key is either imported or explicitly
 recognized, and can compare a private INI by key name without printing its

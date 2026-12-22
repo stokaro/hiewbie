@@ -1,3 +1,5 @@
+mod catalog;
+
 use super::field::TextField;
 use super::modal_keys::{self, Bar, Binding};
 use std::sync::Arc;
@@ -730,7 +732,6 @@ pub(super) struct EncodingPicker {
     preview_offset: u64,
     filter_favorites: bool,
     filter_recent: bool,
-    refilter_pending: bool,
     initial: usize,
     first: usize,
     kind: PickerKind,
@@ -867,7 +868,8 @@ impl EncodingPicker {
             self.selected.index = index;
         }
         self.first = 0;
-        self.refilter_pending = false;
+        // A click can arrive before the first repaint of the filtered rows.
+        self.clear_pointer();
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -878,15 +880,14 @@ impl EncodingPicker {
         })
     }
 
-    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>, encoding: &TextEncoding) {
         if !self.has_caret() {
             return;
         }
         if let Some(input) = &mut self.code_page {
             input.error = input.field.paste(data).err();
-        } else if self.kind == PickerKind::Catalog {
-            let _ = self.filter.paste(data);
-            self.refilter_pending = true;
+        } else if self.kind == PickerKind::Catalog && self.filter.paste(data).is_ok() {
+            self.refilter(encoding);
         }
     }
 
@@ -998,7 +999,6 @@ impl<S: ByteSource> Ui<S> {
             preview_offset,
             filter_favorites: false,
             filter_recent: false,
-            refilter_pending: false,
             initial,
             first: 0,
             kind,
@@ -1119,10 +1119,11 @@ impl<S: ByteSource> Ui<S> {
             match modal_keys::action(&functions, key) {
                 Some(Ok(PickerFunction::Help)) => {
                     let topic = if picker.kind.extended() {
-                        HelpTopic::TextEncoding
+                        HelpTopic::TextEncoding {
+                            catalog: picker.kind == PickerKind::Catalog,
+                        }
                     } else {
                         HelpTopic::TextTable {
-                            compact: self.profile_layout.wide,
                             text_mode: picker.kind == PickerKind::Text,
                         }
                     };
@@ -1262,11 +1263,11 @@ impl<S: ByteSource> Ui<S> {
         } else {
             match picker.pointer.gesture(event, now)? {
                 ListGesture::Select(row) => {
-                    picker.selected.index = picker.choices[row];
+                    picker.selected.index = *picker.choices.get(row)?;
                     return Some(UiAction::Continue);
                 }
                 ListGesture::Activate(row) => {
-                    picker.selected.index = picker.choices[row];
+                    picker.selected.index = *picker.choices.get(row)?;
                     KeyCode::Enter
                 }
                 ListGesture::Scroll(true) => KeyCode::Down,
@@ -1287,14 +1288,19 @@ impl<S: ByteSource> Ui<S> {
         use PickerFunction::*;
 
         let decoder = self.picker_decoder(picker);
-        let legacy = picker.selected.index == LEGACY_UNICODE;
-        let utf16 = matches!(decoder, TextDecoder::Utf16(_));
+        let has_row = !picker.choices.is_empty();
+        let legacy = has_row && picker.selected.index == LEGACY_UNICODE;
+        let utf16 = has_row && matches!(decoder, TextDecoder::Utf16(_));
         let alignment = if picker.selected.odd { "Even" } else { "Odd" };
         let mut bindings = vec![
             Binding::help_key(Help),
             Binding::new(
                 4,
-                if picker.kind.extended() { "" } else { "CodePg" },
+                if picker.kind.extended() && !legacy {
+                    ""
+                } else {
+                    "CodePg"
+                },
                 CodePage,
             )
             .documented("Edit the Unicode output code page")
@@ -1342,13 +1348,22 @@ impl<S: ByteSource> Ui<S> {
         if !picker.kind.binary() {
             bindings.push(
                 Binding::new(7, "Detect", Detect)
-                    .documented("Detect the encoding of the marked block or file prefix"),
+                    .documented("Detect encoding in block or file prefix"),
             );
         }
         if picker.kind == PickerKind::Catalog {
             bindings.push(
                 Binding::new(2, "Star", Favorite)
-                    .documented("Toggle favorite for the selected native encoding"),
+                    .documented("Toggle the selected favorite")
+                    .disabled_if(
+                        !has_row
+                            || self
+                                .text
+                                .encoding
+                                .native_id(picker.selected.index)
+                                .is_none(),
+                        "Select a native encoding to star",
+                    ),
             );
             bindings.push(
                 Binding::new(3, "Stars", Favorites).documented("Show favorites from this session"),
@@ -1391,9 +1406,6 @@ impl<S: ByteSource> Ui<S> {
             return;
         };
         let encoding = &self.text.encoding;
-        if picker.refilter_pending {
-            picker.refilter(encoding);
-        }
         if let Some(review) = &mut picker.detection {
             if review.report.revision.matches(self.editor.document())
                 && review.selection == encoding.selection()
@@ -1418,7 +1430,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if picker.kind == PickerKind::Catalog {
-            render_native_picker(frame, area, picker, encoding, self.text.detected_encoding());
+            catalog::render(frame, area, picker, encoding, self.text.detected_encoding());
             return;
         }
         let title = match picker.kind {
@@ -1569,203 +1581,6 @@ fn render_detection_review(frame: &mut Frame<'_>, area: Rect, review: &mut Detec
         Paragraph::new(lines).style(PANEL).wrap(Wrap { trim: true }),
         surface.content,
     );
-}
-
-fn render_native_picker(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    picker: &mut EncodingPicker,
-    encoding: &TextEncoding,
-    detected: DetectedEncoding,
-) {
-    let surface = dialog_surface_layout(frame, area, 76, 22, " Native encodings ", PANEL);
-    let content = surface.content;
-    if content.is_empty() {
-        return;
-    }
-    let filter = row(content, 0);
-    let label_width = 8.min(filter.width);
-    frame.render_widget(Paragraph::new("Search: ").style(PANEL), filter);
-    picker.filter.render(
-        frame,
-        Rect::new(
-            filter.x + label_width,
-            filter.y,
-            filter.width - label_width,
-            filter.height,
-        ),
-        picker.has_caret(),
-        false,
-    );
-    if content.height < 2 {
-        return;
-    }
-    let mode = if picker.filter_favorites {
-        "favorites"
-    } else if picker.filter_recent {
-        "recent"
-    } else {
-        "catalog"
-    };
-    frame.render_widget(
-        Paragraph::new(format!(
-            "{} matches · {mode} · aliases / numeric code pages",
-            picker.choices.len()
-        ))
-        .style(PANEL),
-        row(content, 1),
-    );
-    let height = content.height.saturating_sub(6);
-    let list = Rect::new(content.x, content.y + 2, content.width, height);
-    let visible = usize::from(height).max(1);
-    let selected = picker.selected_row();
-    picker.first = picker
-        .first
-        .clamp(selected.saturating_sub(visible - 1), selected)
-        .min(picker.choices.len().saturating_sub(visible));
-    picker
-        .pointer
-        .frame(list, picker.first, picker.choices.len(), surface.close);
-    if picker.choices.is_empty() {
-        frame.render_widget(
-            Paragraph::new("No matching encodings; Ctrl+U clears the filter").style(PANEL),
-            row(list, 0),
-        );
-        return;
-    }
-    for (row_index, &index) in picker
-        .choices
-        .iter()
-        .skip(picker.first)
-        .take(usize::from(height))
-        .enumerate()
-    {
-        let id = encoding.native_id(index);
-        let label = match id {
-            Some(id) => format!(
-                "{} {:<16} {}",
-                if encoding.favorites.contains(&id) {
-                    '*'
-                } else {
-                    ' '
-                },
-                family_name(id.profile().family),
-                id.profile().name
-            ),
-            None if encoding.is_xlt(index) => {
-                format!("  User XLT         {}", encoding.name(index))
-            }
-            None => format!("  Quick choice     {}", encoding.name(index)),
-        };
-        let style = if index == picker.selected.index {
-            FOCUSED_ROW
-        } else {
-            PANEL
-        };
-        frame.render_widget(
-            Paragraph::new(label).style(style),
-            row(list, row_index as u16),
-        );
-    }
-    let decoder = encoding.decoder_for(picker.selected, detected);
-    let id = if let TextDecoder::Native(id) = decoder {
-        Some(id)
-    } else {
-        None
-    };
-    let footer = row(content, content.height.saturating_sub(4));
-    let capabilities = id.map_or_else(
-        || "Legacy view profile · Enter applies · Esc cancels".to_owned(),
-        |id| {
-            let caps = id.profile().capabilities;
-            format!(
-                "{} · decode {} encode {} search {} edit {} export {}",
-                id.as_str(),
-                yes(caps.decode),
-                yes(caps.encode),
-                yes(caps.search),
-                yes(caps.edit),
-                yes(caps.export)
-            )
-        },
-    );
-    frame.render_widget(Paragraph::new(capabilities).style(PANEL), footer);
-    let hex = picker
-        .preview
-        .iter()
-        .take(16)
-        .map(|byte| format!("{byte:02X}"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    frame.render_widget(
-        Paragraph::new(format!("@{:X}: {hex}", picker.preview_offset)).style(PANEL),
-        row(content, content.height.saturating_sub(3)),
-    );
-    let (preview, warning) = if let Some(id) = id {
-        match encoding::decode(id, &picker.preview, picker.preview_offset) {
-            Ok(units) => {
-                let warning = units.iter().any(|unit| {
-                    !matches!(
-                        unit.status,
-                        DecodeStatus::Valid | DecodeStatus::Bom | DecodeStatus::Control
-                    )
-                });
-                let text = units.into_iter().fold(String::new(), |mut text, unit| {
-                    text.push_str(&unit.text);
-                    text
-                });
-                (super::escaped_text(&text), warning)
-            }
-            Err(error) => (super::escaped_text(&error.to_string()), true),
-        }
-    } else {
-        (
-            super::escaped_text(
-                &picker
-                    .preview
-                    .iter()
-                    .copied()
-                    .map(|byte| decoder.glyph(byte))
-                    .collect::<String>(),
-            ),
-            false,
-        )
-    };
-    frame.render_widget(
-        Paragraph::new(format!("Preview: {preview}")).style(PANEL),
-        row(content, content.height.saturating_sub(2)),
-    );
-    let rationale = if warning {
-        "Malformed, conflicting BOM, or truncated preview; source bytes are unchanged"
-    } else if picker.selected.index == 0 {
-        match detected {
-            DetectedEncoding::Utf32(_) => "Auto: UTF-32 BOM at file start",
-            DetectedEncoding::Utf16(_) => "Auto: UTF-16 BOM at file start",
-            DetectedEncoding::Utf8 => "Auto: valid UTF-8 sample; ASCII-only text is ambiguous",
-            DetectedEncoding::Utf16Heuristic(_) => {
-                "Auto: likely UTF-16 from byte-position structure; heuristic, no BOM"
-            }
-            DetectedEncoding::Utf32Heuristic(_) => {
-                "Auto: likely UTF-32 from byte-position structure; heuristic, no BOM"
-            }
-            DetectedEncoding::Native(_) => {
-                "Auto: statistical legacy suggestion passed native code-page checks"
-            }
-            DetectedEncoding::Cp437 => {
-                "Auto: unknown legacy encoding; CP437 fallback, manual override available"
-            }
-        }
-    } else {
-        "Manual view selection · source bytes and undo history stay unchanged"
-    };
-    frame.render_widget(
-        Paragraph::new(rationale).style(PANEL),
-        row(content, content.height.saturating_sub(1)),
-    );
-}
-
-fn yes(enabled: bool) -> &'static str {
-    if enabled { "+" } else { "-" }
 }
 
 #[cfg(test)]

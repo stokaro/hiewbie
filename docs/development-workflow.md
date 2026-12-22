@@ -48,8 +48,8 @@ cargo test --locked -p hiewbie --bin hiewbie dialog_resize_and_palettes_preserve
 
 The [test](../crates/hiewbie/src/terminal/dialog_resize_tests.rs) keeps a
 single terminal open for each row in the [dialog inventory](reference/native-dialog-functions.md).
-It starts at 80×25, widens to 132×50, crosses the 23×5 minimum on each axis,
-shrinks to 0×0 and returns to 80×25. Each resized screen must match a clean
+It starts at 80×25, visits 335×35 and 132×50, crosses the 23×5 minimum on
+each axis, shrinks to 0×0 and returns to 80×25. Each resized screen must match a clean
 draw, including styled spaces and the visible caret. The original screen must
 return. Editor walks also compare bytes, generation, selection, cursor,
 pending nibble, mode, edit state and the 100×30 frame before and after the
@@ -503,9 +503,21 @@ cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact termina
 
 Run the end-to-end fault regression in a disposable Windows console or
 ConPTY session. It uses the active screen and a generated temporary file.
+It checks raw input and output flags after a failed activation, interrupted
+rendering, input and replacement errors, and a console loan and return.
 
 ```powershell
 cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::windows_session_tests::windows_editor_restores_console_after_frame_input_and_replacement_failures
+```
+
+In a disposable Windows console of at least 80 by 25 cells, run the
+[Quick Edit replay](../scripts/windows_quick_edit_replay.ps1). It changes
+the input mode of that console, writes a marker to the primary screen and
+injects Win32 mouse and key records. It never sends desktop input. CI also
+runs the replay in a fresh 80 by 25 ConPTY.
+
+```powershell
+./scripts/windows_quick_edit_replay.ps1 -Binary target/release/hiewbie.exe -IsolatedConsole
 ```
 
 Run the prompt regression inside a dedicated 80 by 25 Windows test console or

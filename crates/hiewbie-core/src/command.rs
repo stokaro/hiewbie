@@ -348,6 +348,7 @@ pub enum Command {
         target: CursorOffsetTarget,
     },
     GotoLastSearchHit,
+    GotoInterruptedSearch,
     GotoSymbol(usize),
     GotoSymbolRecord(usize),
     GotoStructure(StructureRef),
@@ -401,6 +402,24 @@ pub enum Command {
     SaveCopy,
 }
 
+/// How many bytes at the cursor fill the Search pattern. Hiew 8.79 uses these
+/// two lengths for Alt+S and Alt+Shift+S.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SearchSeed {
+    Short,
+    Long,
+}
+
+impl SearchSeed {
+    #[must_use]
+    pub const fn byte_count(self) -> usize {
+        match self {
+            Self::Short => 16,
+            Self::Long => 48,
+        }
+    }
+}
+
 /// Interactive view controls whose presentation is owned by the frontend.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ViewControl {
@@ -411,6 +430,8 @@ pub enum ViewControl {
     Goto,
     CopyAddress,
     Search,
+    /// Open Search in Hex with the bytes at the cursor as the pattern.
+    SearchBytes(SearchSeed),
     RepeatSearch,
     Crypt(TransformAction),
     ReverseSearch,
@@ -2627,6 +2648,23 @@ impl<S: ByteSource> Editor<S> {
         self.last_search_match().map(|range| range.offset)
     }
 
+    /// Current bytes at the cursor for a Search pattern, fewer near the end of
+    /// the file. Pending edits are included, as in the search itself.
+    pub fn search_seed(&mut self, seed: SearchSeed) -> Result<Vec<u8>, Error> {
+        let mut bytes = vec![0; seed.byte_count()];
+        let read = self.document.read_at(self.cursor, &mut bytes)?;
+        bytes.truncate(read);
+        Ok(bytes)
+    }
+
+    /// Where Esc stopped the last pattern scan. An edit, a new pattern scan, a
+    /// different search area or another decode profile discards it.
+    #[must_use]
+    pub fn interrupted_search_position(&self) -> Option<FileOffset> {
+        self.search
+            .interrupted_position(&self.document, self.instruction_search_context())
+    }
+
     /// Byte range of the last accepted match in the current document generation.
     #[must_use]
     pub fn last_search_match(&self) -> Option<FileRange> {
@@ -3449,6 +3487,7 @@ impl<S: ByteSource> Editor<S> {
                 | Command::SelectFileBlock(_)
                 | Command::FollowCursorOffset { .. }
                 | Command::GotoLastSearchHit
+                | Command::GotoInterruptedSearch
                 | Command::GotoSymbol(_)
                 | Command::GotoSymbolRecord(_)
                 | Command::GotoStructure(_)
@@ -3983,6 +4022,12 @@ impl<S: ByteSource> Editor<S> {
                     analysis_error("no match recorded for the current document bytes")
                 })?;
                 self.search.show_match_highlight();
+                return self.dispatch(Command::Goto(offset));
+            }
+            Command::GotoInterruptedSearch => {
+                let offset = self.interrupted_search_position().ok_or_else(|| {
+                    analysis_error("no interrupted search for the current document bytes")
+                })?;
                 return self.dispatch(Command::Goto(offset));
             }
             Command::SelectSlice(index) => {

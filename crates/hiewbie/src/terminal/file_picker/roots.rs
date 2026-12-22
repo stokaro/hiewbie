@@ -495,6 +495,77 @@ broken\n";
     }
 
     #[test]
+    fn both_drive_keys_keep_the_last_letter_reachable_across_resizes() {
+        use super::super::{FileCommand, FilePicker, modal_keys};
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+
+        let picker = FilePicker::new(PathBuf::from(r"C:\"), None);
+        for slot in [1, 2] {
+            let key = KeyEvent::new(KeyCode::F(slot), KeyModifiers::ALT);
+            assert!(matches!(
+                modal_keys::action(&picker.path_bindings(), key),
+                Some(Ok(FileCommand::Roots))
+            ));
+            // The drive API returns a bit mask. Never open a host volume.
+            let mut list = Chooser {
+                roots: drive_roots((1 << 26) - 1),
+                drive_letters: true,
+                drive_targets: ('A'..='Z').map(|letter| format!("Disk {letter}")).collect(),
+                selected: 0,
+                first: 0,
+                rows: 1,
+                pointer: ListPointer::default(),
+            };
+            let press = |list: &mut Chooser, key| list.key(KeyEvent::new(key, KeyModifiers::NONE));
+            if slot == 1 {
+                press(&mut list, KeyCode::End);
+            } else {
+                for _ in 0..25 {
+                    press(&mut list, KeyCode::Right);
+                }
+            }
+            for width in [24, 80, 31] {
+                let mut terminal = Terminal::new(TestBackend::new(width, 25)).unwrap();
+                terminal
+                    .draw(|frame| list.render(frame, frame.area()))
+                    .unwrap();
+                assert_eq!(list.selected, 25);
+                assert_eq!(list.first + list.rows, 26);
+                assert_eq!(list.first == 0, width == 80);
+                let buffer = terminal.backend().buffer();
+                let (column, row) = (0..25)
+                    .flat_map(|y| (0..width).map(move |x| (x, y)))
+                    .find(|&at| {
+                        buffer[at].symbol() == "Z"
+                            && buffer[at].bg == ACTIVE_SEARCH_FIELD.bg.unwrap()
+                    })
+                    .expect("highlighted last drive is visible");
+                let line: String = (0..width).map(|x| buffer[(x, row + 2)].symbol()).collect();
+                assert_eq!(line.trim(), "Disk Z");
+                if width == 31 {
+                    press(&mut list, KeyCode::Left);
+                    assert_eq!(list.selected, 24);
+                    let event = MouseEvent {
+                        kind: MouseEventKind::Down(MouseButton::Left),
+                        column,
+                        row,
+                        modifiers: KeyModifiers::NONE,
+                    };
+                    assert!(matches!(
+                        list.mouse(event, Instant::now()),
+                        Some(Selection::Continue)
+                    ));
+                    assert_eq!(list.selected, 25);
+                }
+            }
+            assert!(matches!(press(&mut list, KeyCode::Enter),
+                Selection::Open(root) if root == Path::new(r"Z:\")));
+        }
+    }
+
+    #[test]
     fn drive_popup_matches_the_three_letter_reference_and_mouse_targets() {
         use ratatui::Terminal;
         use ratatui::backend::TestBackend;

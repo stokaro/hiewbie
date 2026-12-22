@@ -396,7 +396,11 @@ impl<S: ByteSource> Ui<S> {
                 && end + 3 + note.comment.len() <= usize::from(body.width)
             {
                 instruction.push(Span::raw(" ; "));
-                instruction.push(Span::styled(note.comment, BYTE_BODY.fg(Color::White)));
+                let style = self
+                    .code_colors
+                    .comment
+                    .map_or(BYTE_BODY.fg(Color::White), dos_style);
+                instruction.push(Span::styled(note.comment, style));
                 end += 3 + note.comment.len();
             }
             self.mouse_map
@@ -654,13 +658,22 @@ fn instruction_spans(
         };
         spelling.write_operands(label.as_deref(), literal, |kind, value| {
             let style = match kind {
+                OperandKind::Comment => {
+                    // In 8.63 returns have plain operands, including comments.
+                    let default = if returns {
+                        BYTE_BODY
+                    } else {
+                        BYTE_BODY.fg(Color::White)
+                    };
+                    colors.comment.map_or(default, dos_style)
+                }
+                _ if returns => BYTE_BODY,
                 OperandKind::Punctuation => Style::default(),
                 OperandKind::Text => BYTE_BODY,
                 OperandKind::Register => BYTE_BODY.fg(Color::Reset),
                 OperandKind::Number => dos_style(colors.number),
                 OperandKind::Name => dos_style(colors.name),
                 OperandKind::Memory => dos_style(colors.memory),
-                OperandKind::Comment => BYTE_BODY.fg(Color::White),
             };
             let value = match kind {
                 OperandKind::Text | OperandKind::Register => escaped_text(value),
@@ -668,12 +681,6 @@ fn instruction_spans(
             };
             spans.push(Span::styled(value, style));
         });
-    }
-    if returns {
-        // HIEW draws a return's operands and comment in the plain row color.
-        for span in spans.iter_mut().skip(1) {
-            span.style = BYTE_BODY;
-        }
     }
     if layout.branch_indicators {
         append_branch_indicator(&mut spans, row, layout.max_labeled_width);
@@ -798,7 +805,11 @@ fn arm_spans(
         }
     }));
     if let Some(note) = row_listing.note {
-        spans.push(Span::raw(format!(" ; {}", escaped_text(&note))));
+        spans.push(Span::raw(" ; "));
+        spans.push(Span::styled(
+            escaped_text(&note),
+            colors.comment.map(dos_style).unwrap_or_default(),
+        ));
     }
     spans
 }

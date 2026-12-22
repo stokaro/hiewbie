@@ -57,6 +57,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
 | `navigate.file-target` | `FileOffset` | Visit the checked offset and retain the previous view position |
 | `navigate.last-search-hit` | None | Go to the last byte search match in the current document generation |
+| `navigate.interrupted-search` | None | Go to where Esc stopped the last pattern search of the current bytes |
 | `navigate.entry` | None | Follow the selected executable's entry point, or the entry vector of an extension's address map |
 | `navigate.region` | Zero-based region index | Follow a PE/TE section or ELF/Mach-O load region to its first backed byte |
 | `navigate.symbol` | Global zero-based parsed entry index | Follow a definition's backed byte or a PE import pointer slot; reject unresolved targets |
@@ -1627,12 +1628,17 @@ are visible together, including F2 Native and F7 Detect. Use `--hiew-layout`
 to keep the original width and four visible commands.
 
 Filter the catalog by name, alias, numeric code page or family. Arrows and
-Page Up/Down move the selection. The preview shows original bytes and
-decoded text before Enter applies the view. Esc leaves the previous
-profile and document intact. Within the native catalog, F2 toggles a
-favorite, F3 filters favorites, and F5 filters recent profiles.
+Page Up/Down move the selection. The family name appears on the right of the
+first row of each group and the bottom border shows the position. The preview
+shows original bytes and decoded text before Enter applies the view. Esc leaves the previous
+profile and document intact. A pasted filter applies immediately, even
+if Enter follows in the same input batch. F2 toggles a favorite only when
+a native profile is visible and selected. F3 filters favorites and F5
+filters recent profiles. Ctrl+U clears the search text.
 Favorites and recents are session-local. In Text, Alt+F8
-opens the same quick list as F8. Ctrl+F8 opens the extended list.
+opens the same quick list as F8. Ctrl+F8 opens the extended list. In
+that list the first Help entry runs F2 Native with Space. Inside the
+catalog, F1 lists the filter and favorite commands for that window.
 
 The [generated support matrix](encoding-support.md) lists every profile,
 source variant, and individual decode/strict encode/search/edit/export
@@ -1712,7 +1718,9 @@ Ctrl+Left advances the starting byte and Ctrl+Right moves back one byte.
 F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
-Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
+Ctrl+F6 toggles tab expansion. The default interval is eight cells.
+[Custom tab stops](settings.md#tab-stops-and-decode-comments) do not turn
+expansion on. Text navigation retains byte
 offsets for Goto, Search, and mode changes. The left scrollbar scales the
 whole file percentage through the end of the displayed rows plus 15 bytes.
 This calculation uses byte offsets with wrapping on or off. Reaching EOF
@@ -1722,9 +1730,9 @@ file offset.
 A raw move can place the Text origin on CR or LF in a recognized CR/LF pair. The
 first backward row step then completes the pair, positioning the view just
 after LF. Page Up counts this as one row step. The final CR/LF can expose an
-empty row at EOF. With tab expansion enabled, backward movement and Goto context
-in single-byte rows count five columns per tab. Rendering continues to use
-eight-column tab stops. When a Unicode line extends beyond the backward read
+empty row at EOF. With default tab expansion enabled, backward movement and
+Goto context in single-byte rows count five columns per tab. Rendering uses
+eight-column stops. A different interval uses actual display widths for both. When a Unicode line extends beyond the backward read
 window, backward movement fits complete rendered units before the current
 position using their terminal widths and tab stops. Raw Goto expressions still
 target backed bytes.
@@ -1874,6 +1882,22 @@ provide their mouse and Tab alternatives.
 In either editor, switching to a different
 character encoding keeps the old query available for repeat without
 reinterpreting the input as a new pattern.
+
+F8 GoStop returns to the place where Esc stopped the last search. It does not
+change the last hit, the pattern or the point where Shift+F7 resumes, so F5
+GoLast and F8 GoStop can be used in turn. Hiewbie forgets the place after an
+edit, a change of the search area or the decode profile, a new pattern search,
+or when the file is opened again. Ctrl+F7 Other and reference searches do not
+affect it. The key is gray when there is no place to return to.
+
+F9 Bytes replaces the pattern with 16 bytes at the cursor. Press it again for
+48 bytes. Alt+S and Alt+Shift+S inside Search take 16 and 48 bytes directly.
+Near the end of the file the pattern is shorter. The bytes always go to the
+Hex field, also when Search was opened from Text, and nothing is searched
+until Enter. The single `Unic:` field cannot hold raw bytes, so F9 is gray
+there. `search.open-16-bytes` and `search.open-48-bytes` open Search with the
+bytes in place and can be assigned to an [alias](settings.md). Outside Search,
+Alt+S opens [Save Copy As](#recovery-copy).
 
 In the paired prompt, F7 Asm opens a nested source field when the current
 decode profile has an assembler. F2 OpSize cycles x86 instruction size and
@@ -3549,6 +3573,9 @@ unrelated entries and limits the file to 64 KiB.
 `ColorCodeMemory` and `ColorCodeNumber` set the DOS attributes for memory
 and numeric operands. `ColorCodeName` sets the attribute of split x86
 immediates beginning with A–F. Each accepts a byte, such as `0x1E`.
+[Later INI mode](settings.md#later-ini-settings) also accepts
+`ColorCodeComment` for Decode comments, including comments on instructions
+without operands. The default palette and 8.63 import remain unchanged.
 
 #### NE ordinal names
 
@@ -3858,7 +3885,9 @@ registration was retrieved and why not, and whether a helper holds it now.
 A module with a Hem2Hem gate and no entry point is a peer: Info says that
 direct execution is unavailable, and Enter loads it and runs nothing. A
 failed load shows `Load error:` with the reason in place of the last result.
-A box taller than the screen scrolls with Up, Down, PgUp, PgDn, Home and End.
+Info wraps long paths and About text by terminal cell width, keeping
+combining marks with their base character. A box taller than the screen
+scrolls with Up, Down, PgUp, PgDn, Home and End.
 Info keeps the registration while the file's SHA-256 stays the same. For an extension that keeps decisions or private
 data, **F8 Forget** in Info asks first; Y removes them and any other key keeps
 them. Escape closes Info, the load form or the catalog. The browser opens the same catalog with the Hem button or F11 when

@@ -19,6 +19,8 @@ public static class PromptConsole {
     struct BufferInfo {
         public Point size, cursor; public ushort attributes; public Rect window; public Point max;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    struct CursorInfo { public uint size; public int visible; }
     [StructLayout(LayoutKind.Explicit, Size = 20)]
     struct KeyRecord {
         [FieldOffset(0)] public ushort type;
@@ -68,6 +70,10 @@ public static class PromptConsole {
         IntPtr security, uint disposition, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GetConsoleMode(SafeFileHandle handle, out uint mode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetConsoleMode(SafeFileHandle handle, uint mode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetConsoleCursorInfo(SafeFileHandle output, out CursorInfo info);
     [DllImport("kernel32.dll")] public static extern uint GetConsoleCP();
     [DllImport("kernel32.dll")] public static extern uint GetConsoleOutputCP();
     [DllImport("kernel32.dll")] public static extern uint GetOEMCP();
@@ -163,6 +169,28 @@ public static class PromptConsole {
             uint mode;
             if (!GetConsoleMode(input, out mode)) throw LastError();
             return mode;
+        }
+    }
+
+    public static void SetInputMode(uint mode) {
+        using (var input = Open("CONIN$", 0xC0000000)) {
+            if (!SetConsoleMode(input, mode)) throw LastError();
+        }
+    }
+
+    public static uint OutputMode() {
+        using (var output = Open("CONOUT$", 0x80000000)) {
+            uint mode;
+            if (!GetConsoleMode(output, out mode)) throw LastError();
+            return mode;
+        }
+    }
+
+    public static string Cursor() {
+        using (var output = Open("CONOUT$", 0xC0000000)) {
+            CursorInfo info;
+            if (!GetConsoleCursorInfo(output, out info)) throw LastError();
+            return Caret() + "," + info.size + "," + info.visible;
         }
     }
 

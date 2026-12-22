@@ -692,6 +692,19 @@ impl SearchRequest {
         matches!(self.pattern, SearchPattern::DifferentByte(_))
     }
 
+    /// Last byte that a complete scan reaches in the direction of the query.
+    fn boundary(&self, len: u64) -> Option<FileOffset> {
+        let (first, end) = self.scope.as_ref().map_or((0, len), |range| {
+            (range.start.get(), range.end.get().min(len))
+        });
+        (first < end).then(|| {
+            FileOffset::new(match self.direction {
+                SearchDirection::Forward => end - 1,
+                SearchDirection::Backward => first,
+            })
+        })
+    }
+
     fn is_byte_pattern(&self) -> bool {
         matches!(
             self.pattern,
@@ -860,6 +873,8 @@ pub struct Search {
     scope: Option<Range<FileOffset>>,
     even: bool,
     start: FileOffset,
+    /// Last position reported to the caller, or `start` before the first step.
+    reached: FileOffset,
     next: Option<u64>,
     pending_native_hit: Option<u64>,
     native_seek: crate::encoding::DecoderSeek,
@@ -1374,6 +1389,7 @@ impl Search {
             scope: request.scope.clone(),
             even: request.even,
             start,
+            reached: start,
             next: None,
             pending_native_hit: None,
             native_seek: Default::default(),
@@ -1707,14 +1723,25 @@ pub(crate) struct SearchSession {
     pending: Option<(SearchRequest, Search, bool)>,
     ready: Option<ReadySearch>,
     last_hit: Option<SearchHit>,
+    interrupted: Option<InterruptedScan>,
     hide_match_highlight: bool,
     direction: SearchDirection,
+}
+
+/// Where Esc stopped a pattern scan. It never affects repeat or the last hit.
+#[derive(Debug)]
+struct InterruptedScan {
+    position: FileOffset,
+    scope: Option<Range<FileOffset>>,
+    revision: DocumentRevision,
+    instruction_revision: Option<InstructionSearchRevision>,
 }
 
 #[derive(Debug)]
 struct ReadySearch {
     request: SearchRequest,
     origin: FileOffset,
+    reached: FileOffset,
     progress: SearchProgress,
     range: Option<FileRange>,
     revision: DocumentRevision,
@@ -1850,6 +1877,25 @@ impl SearchSession {
             .map(|hit| hit.range)
     }
 
+    /// Position of the last pattern scan stopped with Esc, for as long as the
+    /// bytes and the interpretation it read are unchanged.
+    pub(crate) fn interrupted_position<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> Option<FileOffset> {
+        self.interrupted
+            .as_ref()
+            .filter(|scan| {
+                scan.revision.matches(document)
+                    && scan
+                        .instruction_revision
+                        .as_ref()
+                        .is_none_or(|revision| revision.matches(document, context))
+            })
+            .map(|scan| scan.position)
+    }
+
     pub(crate) fn highlighted_hit<S: ByteSource>(
         &self,
         document: &Document<S>,
@@ -1915,16 +1961,7 @@ impl SearchSession {
         {
             return None;
         }
-        let len = document.len();
-        let (first, end) = search.request.scope.as_ref().map_or((0, len), |range| {
-            (range.start.get(), range.end.get().min(len))
-        });
-        (first < end).then(|| {
-            FileOffset::new(match search.request.direction {
-                SearchDirection::Forward => end - 1,
-                SearchDirection::Backward => first,
-            })
-        })
+        search.request.boundary(document.len())
     }
 
     pub(crate) fn reverse(&mut self, cursor: FileOffset, generation: u64) -> SearchDirection {
@@ -1943,6 +1980,7 @@ impl SearchSession {
         cursor: FileOffset,
         generation: u64,
     ) -> bool {
+        self.interrupted.take_if(|scan| scan.scope != scope);
         let Some(retained) = self
             .retained
             .as_mut()
@@ -1963,6 +2001,11 @@ impl SearchSession {
     /// H07-04. Only a new fixed mark changes a Block query. Removing the
     /// mark, moving a live endpoint or marking during a File search does not.
     pub(crate) fn replace_block(&mut self, range: FileRange, generation: u64) {
+        self.interrupted.take_if(|scan| {
+            scan.scope
+                .as_ref()
+                .is_some_and(|scope| range.end().is_ok_and(|end| *scope != (range.offset..end)))
+        });
         let Some(saved) = &mut self.retained else {
             return;
         };
@@ -1984,6 +2027,7 @@ impl SearchSession {
     /// already has a resume point. Instruction and Other searches keep
     /// their own cancellation and overlap rules.
     pub(crate) fn remember_interrupted<S: ByteSource>(&mut self, document: &Document<S>) {
+        self.remember_interrupted_position(document);
         let generation = document.generation();
         let (request, mut origin) = match (self.pending.take(), self.ready.take()) {
             (Some((request, search, false)), _) if search.generation == generation => {
@@ -2005,6 +2049,31 @@ impl SearchSession {
             request,
             resume: SearchResume::At(origin),
             generation,
+        });
+    }
+
+    /// Unlike the retained request, this covers repeats and instruction
+    /// queries. Other has no pattern and keeps the previous position.
+    fn remember_interrupted_position<S: ByteSource>(&mut self, document: &Document<S>) {
+        let (request, reached) = match (&self.pending, &self.ready) {
+            (Some((request, search, _)), _) if search.generation == document.generation() => {
+                (request, search.reached)
+            }
+            (_, Some(ready)) if ready.revision.matches(document) => (&ready.request, ready.reached),
+            _ => return,
+        };
+        let (Some(last), Ok(revision)) = (document.len().checked_sub(1), document.revision())
+        else {
+            return;
+        };
+        if request.is_different_byte() {
+            return;
+        }
+        self.interrupted = Some(InterruptedScan {
+            position: FileOffset::new(reached.get().min(last)),
+            scope: request.scope.clone(),
+            revision,
+            instruction_revision: request.instruction_revision().cloned(),
         });
     }
 
@@ -2037,6 +2106,9 @@ impl SearchSession {
         let mut search = Search::from_request(&request, cursor, generation);
         if let SearchMatcher::Instructions(matcher) = &mut search.matcher {
             matcher.exclude_start = exclude_start;
+        }
+        if !request.is_different_byte() {
+            self.interrupted = None;
         }
         self.pending = Some((request, search, repeat));
         self.ready = None;
@@ -2118,6 +2190,11 @@ impl SearchSession {
             revision.check_context(context)?;
         }
         let progress = search.step(document, budget)?;
+        search.reached = match progress {
+            SearchProgress::Pending { next } => next,
+            SearchProgress::Found(hit) => hit,
+            _ => request.boundary(document.len()).unwrap_or(search.reached),
+        };
         match progress {
             SearchProgress::Pending { .. } => self.pending = Some((request, search, repeat)),
             SearchProgress::Found(_)
@@ -2129,6 +2206,7 @@ impl SearchSession {
                 self.ready = Some(ReadySearch {
                     request,
                     origin: search.start,
+                    reached: search.reached,
                     progress,
                     range: search.match_range(),
                     revision: document.revision()?,
@@ -2147,6 +2225,7 @@ impl SearchSession {
         let Some(ReadySearch {
             request,
             origin: _,
+            reached: _,
             progress,
             range,
             revision,

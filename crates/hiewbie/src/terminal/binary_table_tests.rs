@@ -449,6 +449,52 @@ fn h25_high_byte_edit_advances_to_the_next_physical_byte_at_either_alignment() {
     }
 }
 
+/// Hiew 8.89 calls out Unicode mouse positions in Hex. In word display
+/// the two numeric bytes appear in reverse order. A glyph hits the low
+/// byte regardless of how many physical bytes fit across the window.
+#[test]
+fn h25_mouse_follows_the_last_word_and_each_digit_after_resizing() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+
+    for odd in [false, true] {
+        let start = u64::from(odd);
+        let mut data = vec![b'_'; usize::from(odd)];
+        data.extend_from_slice(&b"A\0".repeat(32));
+        let mut app = unicode_hex(&data, odd);
+        for (width, digits, glyph, low) in [
+            (80, 48, 61, 30),
+            (142, 88, 109, 62),
+            (141, 48, 61, 30),
+            (335, 88, 109, 62),
+        ] {
+            let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
+            term.draw(|frame| app.render(frame)).unwrap();
+            assert_eq!(term.backend().buffer()[(glyph, 2)].symbol(), "A");
+            pointer(&mut app, Down(Left), glyph, 2).unwrap();
+            assert_eq!(app.editor.cursor().get(), start + low);
+            key(&mut app, KeyCode::F(3));
+            for (step, byte, symbol) in [(0, 1, "0"), (1, 1, "0"), (2, 0, "4"), (3, 0, "1")] {
+                let x = digits + step;
+                pointer(&mut app, Down(Left), x, 2).unwrap();
+                term.draw(|frame| app.render(frame)).unwrap();
+                assert_eq!(app.editor.cursor().get(), start + low + byte);
+                assert_eq!(app.entry_column, EntryColumn::Hex);
+                term.backend_mut().assert_cursor_position((x, 2));
+                assert_eq!(term.backend().buffer()[(x, 2)].symbol(), symbol);
+            }
+            assert_eq!(pointer(&mut app, Down(Left), digits + 4, 2), None);
+            pointer(&mut app, Down(Left), glyph, 2).unwrap();
+            term.draw(|frame| app.render(frame)).unwrap();
+            term.backend_mut().assert_cursor_position((glyph, 2));
+            assert_eq!(app.entry_column, EntryColumn::Ascii);
+            assert_eq!(app.editor.cursor().get(), start + low);
+            assert!(!app.editor.document().is_dirty());
+            key(&mut app, KeyCode::Esc);
+            assert_unchanged(&mut app, &data);
+        }
+    }
+}
+
 #[test]
 fn h25_resizing_at_the_last_word_keeps_the_digit_and_never_extends_a_partial_word() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};

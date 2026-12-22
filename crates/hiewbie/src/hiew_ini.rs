@@ -12,6 +12,20 @@ use hiewbie_core::{ByteSource, Document, FileOffset, JumpTable, MAX_READ_BYTES};
 
 const INI_NAME: &str = "hiew8.ini";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Mode {
+    Baseline,
+    Later,
+}
+
+/// Only consume settings for which the selected profile has an implementation.
+/// An explicit profile or CLI override keeps the corresponding INI key inactive.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct LaterFields {
+    pub(crate) tab_size: bool,
+    pub(crate) comment_color: bool,
+}
+
 #[derive(Debug)]
 pub(crate) struct Settings {
     pub(crate) jump_table: JumpTable,
@@ -27,6 +41,8 @@ pub(crate) struct Settings {
     pub(crate) hem_directory: Option<PathBuf>,
     additive_equivalents: Vec<&'static str>,
     intentional_differences: Vec<&'static str>,
+    later_applied: Vec<&'static str>,
+    later_inactive: Vec<&'static str>,
     unknown: Vec<String>,
 }
 
@@ -46,6 +62,8 @@ impl Default for Settings {
             hem_directory: None,
             additive_equivalents: Vec::new(),
             intentional_differences: Vec::new(),
+            later_applied: Vec::new(),
+            later_inactive: Vec::new(),
             unknown: Vec::new(),
         }
     }
@@ -161,6 +179,14 @@ impl Settings {
                 self.intentional_differences.iter().copied(),
             ));
         }
+        for (heading, keys) in [
+            ("Later HIEW INI settings applied", &self.later_applied),
+            ("Later HIEW INI settings inactive", &self.later_inactive),
+        ] {
+            if !keys.is_empty() {
+                notices.push(format_names(heading, keys.iter().copied()));
+            }
+        }
         if !self.unknown.is_empty() {
             notices.push(format_names(
                 "Unknown HIEW INI settings ignored",
@@ -213,6 +239,8 @@ pub(crate) struct CodeColors {
     pub(crate) number: u8,
     pub(crate) memory: u8,
     pub(crate) name: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) comment: Option<u8>,
 }
 
 impl Default for CodeColors {
@@ -221,39 +249,41 @@ impl Default for CodeColors {
             number: 0x1a,
             memory: 0x1d,
             name: 0x1e,
+            comment: None,
         }
     }
 }
 
 #[cfg(test)]
 pub(crate) fn load_settings(explicit: Option<&Path>) -> Result<Settings, String> {
-    Ok(find_settings(explicit)?
+    Ok(find_settings(explicit, LaterFields::default())?
         .map(|(_, settings)| settings)
         .unwrap_or_default())
 }
 
 pub(crate) fn find_settings(
     explicit: Option<&Path>,
+    later: LaterFields,
 ) -> Result<Option<(PathBuf, Settings)>, String> {
     if let Some(path) = explicit {
-        return read_settings(path)?
+        return read_settings(path, later)?
             .map(|settings| Some((path.to_path_buf(), settings)))
             .ok_or_else(|| format!("INI file {} was not found", path.display()));
     }
     let local = PathBuf::from(INI_NAME);
-    if let Some(settings) = read_settings(&local)? {
+    if let Some(settings) = read_settings(&local, later)? {
         return Ok(Some((local, settings)));
     }
     if let Ok(executable) = std::env::current_exe() {
         let path = executable.with_file_name(INI_NAME);
-        if let Some(settings) = read_settings(&path)? {
+        if let Some(settings) = read_settings(&path, later)? {
             return Ok(Some((path, settings)));
         }
     }
     Ok(None)
 }
 
-fn read_settings(path: &Path) -> Result<Option<Settings>, String> {
+fn read_settings(path: &Path, later: LaterFields) -> Result<Option<Settings>, String> {
     let source = match FileSource::open(path) {
         Ok(source) => source,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -269,12 +299,17 @@ fn read_settings(path: &Path) -> Result<Option<Settings>, String> {
     Document::new(source)
         .read_at(FileOffset::new(0), &mut bytes)
         .map_err(|error| format!("cannot read INI file {}: {error}", path.display()))?;
-    parse_settings(&bytes)
+    parse_import(&bytes, later)
         .map(Some)
         .map_err(|error| format!("invalid INI file {}: {error}", path.display()))
 }
 
+#[cfg(test)]
 fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
+    parse_import(bytes, LaterFields::default())
+}
+
+fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static str> {
     // These settings use ASCII. Legacy non-UTF-8 bytes in unrelated settings
     // and comments do not prevent reading it.
     let text = String::from_utf8_lossy(bytes);
@@ -302,6 +337,10 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
     let mut flush = None;
     let mut wrap = None;
     let mut tabs = None;
+    let mut tab_size = None;
+    let mut comment = None;
+    let mut later_applied = Vec::new();
+    let mut later_inactive = Vec::new();
     let mut newline = None;
     let mut hem_directory = None;
     let mut additive_equivalents = Vec::new();
@@ -412,6 +451,32 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             parse_color(&mut memory, value)?;
         } else if name.eq_ignore_ascii_case("ColorCodeName") {
             parse_color(&mut code_name, value)?;
+        } else if name.eq_ignore_ascii_case("tabSize") {
+            if later.tab_size {
+                ini_once(
+                    &mut tab_size,
+                    value.parse()?,
+                    "tabSize may be specified only once",
+                )?;
+                later_applied.push("tabSize");
+            } else {
+                push_distinct(&mut later_inactive, "tabSize");
+            }
+        } else if name.eq_ignore_ascii_case("ColorCodeComment") {
+            if later.comment_color {
+                ini_once(
+                    &mut comment,
+                    color_byte(value).map_err(|_| "ColorCodeComment requires a DOS color byte")?,
+                    "ColorCodeComment may be specified only once",
+                )?;
+                later_applied.push("ColorCodeComment");
+            } else {
+                push_distinct(&mut later_inactive, "ColorCodeComment");
+            }
+        } else if name.eq_ignore_ascii_case("SaveEditUndo") {
+            push_distinct(&mut later_inactive, "SaveEditUndo");
+        } else if name.eq_ignore_ascii_case("HexLineWidth") {
+            push_distinct(&mut later_inactive, "HexLineWidth");
         } else if let Some(canonical) = ADDITIVE_EQUIVALENTS
             .iter()
             .find(|candidate| candidate.eq_ignore_ascii_case(name))
@@ -435,6 +500,7 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
             number: number.unwrap_or(defaults.number),
             memory: memory.unwrap_or(defaults.memory),
             name: code_name.unwrap_or(defaults.name),
+            comment,
         },
         restore_mtime_on_exit: restore_mtime_on_exit
             .unwrap_or_else(|| Settings::default().restore_mtime_on_exit),
@@ -447,12 +513,15 @@ fn parse_settings(bytes: &[u8]) -> Result<Settings, &'static str> {
         text: Text {
             wrap: wrap.flatten(),
             tabs: tabs.flatten(),
+            tab_size: tab_size.unwrap_or_default(),
             newline: newline.unwrap_or_default(),
             ..Text::default()
         },
         hem_directory,
         additive_equivalents,
         intentional_differences,
+        later_applied,
+        later_inactive,
         unknown,
     })
 }
@@ -491,6 +560,11 @@ fn parse_color(target: &mut Option<u8>, value: &str) -> Result<(), &'static str>
     if target.is_some() {
         return Err("each Decode color may be specified only once");
     }
+    *target = Some(color_byte(value)?);
+    Ok(())
+}
+
+pub(crate) fn color_byte(value: &str) -> Result<u8, &'static str> {
     let value = if let Some(hex) = value
         .strip_prefix("0x")
         .or_else(|| value.strip_prefix("0X"))
@@ -499,8 +573,7 @@ fn parse_color(target: &mut Option<u8>, value: &str) -> Result<(), &'static str>
     } else {
         value.parse()
     };
-    *target = Some(value.map_err(|_| "Decode colors require a DOS color byte")?);
-    Ok(())
+    value.map_err(|_| "Decode colors require a DOS color byte")
 }
 
 fn parse_toggle(value: &str) -> Option<bool> {

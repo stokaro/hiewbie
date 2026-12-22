@@ -105,10 +105,11 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   saved profile. Keep the current byte and any pending digit on resize
   or a session layout change ([WIDE-01](ux-deviations.md#wide-01),
   [WIDE-02](ux-deviations.md#wide-02)).
-  Above 100 columns, center the native translation table Help frame
-  at 88 columns in the wide layout. The classic layout keeps HIEW's
-  six-column side insets ([WIDE-03](ux-deviations.md#wide-03)).
-  In that wide frame, show all six Text commands together when at least
+  Above 100 columns, center native Help frames at 88 columns in the wide
+  layout, or wider when a row needs the room. The classic layout keeps
+  HIEW's six-column side insets ([WIDE-03](ux-deviations.md#wide-03),
+  [WIDE-05](ux-deviations.md#wide-05)).
+  In translation table Help, show all six Text commands together when at least
   14 terminal rows are available ([WIDE-04](ux-deviations.md#wide-04)).
   Keep the selected row visible across both width and height changes.
   On return from native Hex edit, highlight both digits of the selected
@@ -165,6 +166,7 @@ bindings stay planned. Validate contextual details before declaring HIEW parity.
 | Text view | F6 / Ctrl+F6 | Select line endings / toggle tab expansion |
 | View | F7 / Ctrl+Enter / Shift+F7 | Search / repeat / repeat |
 | Search | F2 / F4 / F5 / F6 / F7 | Direction / block scope / last hit / Unicode alignment / instruction input |
+| Search | F8 / F9 / Alt+S / Alt+Shift+S | Stopped position / bytes at the cursor / 16 bytes / 48 bytes (hiewbie extension) |
 | Hex / Code view | F8 | Executable headers |
 | Text view | F8 / Alt+F8 | Select translation table |
 | Hex / Code view or edit | Alt+F8 | Select translation table. Editing lists single-byte tables |
@@ -507,6 +509,9 @@ runtime bank state, and code/data inference remain outside this scope.
   Esc during a running byte or mask scan saves its request, direction,
   scope and original start for repeat ([H07-05](ux-deviations.md#h07-05)).
   The cursor, last accepted hit, F7 prefill and history stay unchanged.
+  The place where Esc stopped the scan is kept separately. F8 in Search
+  returns to it until the bytes, the search area or the decode profile
+  change or another pattern scan starts ([FK-59](ux-deviations.md#fk-59)).
   Canceling a repeat retries from the same point. An internal discard,
   failed scan or canceled instruction search preserves the previous request.
   The native miss alert shows the scanned boundary and retains the original

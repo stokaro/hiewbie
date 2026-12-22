@@ -499,7 +499,9 @@ fn native_picker_favorites_recent_and_paste_are_bounded_session_preferences() {
     key(&mut ui, KeyCode::F(3));
     let favorites = screen(&mut ui, 80, 25);
     assert!(
-        favorites.contains("1 matches") && favorites.contains("favorites"),
+        favorites.contains("1/1")
+            && favorites.contains("Favorites")
+            && favorites.contains("* Windows-1252"),
         "{favorites}"
     );
     key(&mut ui, KeyCode::Enter);
@@ -507,7 +509,7 @@ fn native_picker_favorites_recent_and_paste_are_bounded_session_preferences() {
     key(&mut ui, KeyCode::F(5));
     let recent = screen(&mut ui, 80, 25);
     assert!(
-        recent.contains("1 matches") && recent.contains("recent"),
+        recent.contains("1/1") && recent.contains("Recent") && recent.contains("Windows-1252"),
         "{recent}"
     );
     key(&mut ui, KeyCode::Esc);
@@ -643,4 +645,249 @@ fn quick_cp866_edit_and_search_never_best_fit_an_em_dash() {
     assert!(screen(&mut ui, 100, 25).contains("Character is unavailable"));
     assert_eq!(bytes(&mut ui), source);
     assert_eq!(ui.editor.document().generation(), 0);
+}
+
+#[test]
+fn native_catalog_uses_the_table_palette_and_a_single_label_per_family() {
+    let source = b"package main\n\nimport (\n\t\"example\"\n)\n";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    key(&mut app, KeyCode::Home);
+    key(&mut app, KeyCode::Down); // As Is
+    for (width, height) in [(80u16, 25u16), (100, 35), (335, 35), (80, 25)] {
+        let frame = screen_cells(&mut app, width, height);
+        let x = (width - 72) / 2;
+        let y = (height - 20).div_ceil(2);
+        let colors = |x, y| (frame[(x, y)].fg, frame[(x, y)].bg);
+        assert_eq!(frame[(x, y)].symbol(), "╔");
+        assert_eq!(colors(x, y), (Color::Black, Color::Cyan));
+        assert_eq!(colors(x + 2, y + 2), (Color::Blue, Color::Cyan));
+        assert_eq!(colors(x + 2, y + 3), (Color::White, Color::Black));
+        assert_eq!(colors(x + 69, y + 3), (Color::White, Color::Black));
+        assert_eq!(colors(x + 70, y + 3), (Color::Black, Color::Cyan));
+        let visual = screen(&mut app, width, height);
+        assert_eq!(visual.matches("Quick").count(), 1);
+        assert!(visual.contains("2/116") && visual.contains("package main"));
+        assert!(visual.contains("Find: ") && visual.contains("░░░"));
+        assert!(!visual.contains("Enter applies") && !visual.contains("source bytes"));
+    }
+    type_text(&mut app, "1251");
+    let filtered = screen(&mut app, 80, 25);
+    for marker in [
+        "1/1",
+        "Cyrillic",
+        "windows-1251",
+        "70 61 63 6B",
+        "package main",
+    ] {
+        assert!(filtered.contains(marker), "{marker}: {filtered}");
+    }
+    assert_eq!(filtered.matches("Cyrillic").count(), 1);
+    // The filter must never cover the selection on a short terminal.
+    for lines in 8..=15 {
+        let frame = screen(&mut app, 80, lines);
+        assert!(frame.contains("Find: 1251"), "{frame}");
+        assert!(frame.contains("Windows-1251"), "{frame}");
+    }
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn catalog_accepts_the_pasted_filter_even_before_a_repaint() {
+    let source = b"\xcf\xf0\xe8\xe2\xe5\xf2";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    app.paste("1251");
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(
+        app.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(encoding::resolve("1251").unwrap())
+    );
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn catalog_retires_mouse_targets_as_soon_as_the_filter_changes() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+    let mut app = ui(b"abc");
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    let frame = screen(&mut app, 80, 25);
+    let at = frame
+        .lines()
+        .position(|line| line.contains("CP866"))
+        .unwrap() as u16;
+    type_text(&mut app, "1251");
+    assert_eq!(pointer(&mut app, Down(Left), 12, at), None);
+    assert!(screen(&mut app, 80, 25).contains("windows-1251"));
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, b"abc");
+}
+
+#[test]
+fn empty_catalog_cannot_star_a_hidden_entry() {
+    let source = b"abc";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    type_text(&mut app, "1251");
+    assert!(screen(&mut app, 80, 25).contains("windows-1251"));
+    type_text(&mut app, "zzz");
+    assert!(screen(&mut app, 80, 25).contains("No matching encodings"));
+    key(&mut app, KeyCode::F(2));
+    control(&mut app, KeyCode::Char('u'));
+    key(&mut app, KeyCode::F(3));
+    assert!(screen(&mut app, 80, 25).contains("No matching encodings"));
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn extended_encoding_help_only_describes_actions_in_the_open_list() {
+    let source = b"abc";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(1));
+    let extended = screen(&mut app, 80, 25);
+    for marker in [
+        "Type / Ctrl-U",
+        "Stars",
+        "Recent",
+        "Preview",
+        "Unavailable in this context",
+    ] {
+        assert!(
+            !extended.contains(marker),
+            "misleading extended Help: {marker}"
+        );
+    }
+    assert!(extended.contains("Native"));
+    key(&mut app, KeyCode::Home);
+    key(&mut app, KeyCode::Char(' '));
+    assert!(screen(&mut app, 80, 25).contains("Native encodings"));
+    key(&mut app, KeyCode::F(1));
+    let catalog = screen(&mut app, 80, 25);
+    for marker in [
+        "Type", "Ctrl-U", "Star", "Recent", "F4", "CodePg", "Detect", "Next", "Table",
+    ] {
+        assert!(
+            catalog.contains(marker),
+            "missing catalog command: {marker}"
+        );
+    }
+    for line in catalog.lines().filter(|line| line.contains("║")) {
+        assert!(!line.contains('►'), "clipped Help row: {line}");
+    }
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn short_catalog_keeps_the_filter_and_the_highlight_above_the_preview() {
+    let source = b"abc";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    type_text(&mut app, "1251");
+    for height in [25, 12, 11, 10, 9, 8, 25] {
+        let view = screen(&mut app, 80, height);
+        let filter = view
+            .lines()
+            .position(|line| line.contains(": 1251"))
+            .unwrap();
+        let selection = view
+            .lines()
+            .position(|line| line.contains("Windows-1251"))
+            .unwrap();
+        assert!(filter < selection);
+        let cells = screen_cells(&mut app, 80, height);
+        assert_eq!(cells[(16, selection as u16)].bg, Color::Black);
+    }
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn catalog_short_preview_preserves_the_warning_and_the_selected_profile() {
+    let source = b"x";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    let before = app.current_text_profile();
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    type_text(&mut app, "utf-32le");
+    for height in [25, 9, 12, 35] {
+        let view = screen(&mut app, 80, height);
+        assert!(view.contains("Malformed or truncated preview"), "{view}");
+        assert!(
+            view.contains("Find: utf-32le") && view.contains("UTF-32LE"),
+            "{view}"
+        );
+        if height >= 25 {
+            assert!(
+                view.contains("Decode+") && view.contains("Export"),
+                "{view}"
+            );
+        }
+        assert_eq!(app.current_text_profile(), before);
+    }
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(app.current_text_profile(), before);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn catalog_clicks_after_resize_keep_the_preview_separate_from_activation() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEvent,
+        MouseEventKind::{Down, Up},
+    };
+    let source = b"abc";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    let before = app.current_text_profile();
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    type_text(&mut app, "1251");
+    let now = Instant::now();
+    for (width, clicks) in [(80, 1), (335, 2)] {
+        let view = screen(&mut app, width, 25);
+        let y = view
+            .lines()
+            .position(|line| line.contains("Windows-1251"))
+            .unwrap() as u16;
+        for _ in 0..clicks {
+            assert!(app.dialog.is_some());
+            assert_eq!(app.current_text_profile(), before);
+            for kind in [Down(Left), Up(Left)] {
+                app.mouse_at(
+                    MouseEvent {
+                        kind,
+                        column: width / 2,
+                        row: y,
+                        modifiers: KeyModifiers::NONE,
+                    },
+                    now,
+                );
+            }
+        }
+    }
+    assert!(app.dialog.is_none());
+    assert_eq!(
+        app.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(encoding::resolve("1251").unwrap())
+    );
+    assert_unchanged(&mut app, source);
 }

@@ -1116,10 +1116,13 @@ function bar while it owns focus. Paste in a panel without an active field
 leaves the covered draft and pending Hex digit intact.
 
 Keep the startup layout and the current Hex row limit separate when
-switching files. Translation table Help uses the startup layout. A Hex
+switching files. Every Help window uses the startup layout, including Help
+in Files, History and the prompts that open without a document. A Hex
 Help action changes only the session's row limit. On each redraw the
 dialog derives the title, selection, close mark and mouse targets from
-the same centered frame ([WIDE-03](ux-deviations.md#wide-03)).
+the same centered frame ([WIDE-05](ux-deviations.md#wide-05)). The frame
+width depends on the terminal width and the longest row of the topic, never
+on the scroll position.
 The Text table chooser can expose two more commands than Hex and Decode.
 Recompute the [visible row count](ux-deviations.md#wide-04) before
 scrolling the selection into view and updating the mouse targets.
@@ -1174,6 +1177,11 @@ reads standalone modifier transitions from the attached console's input queue.
 When the console supports VT input, it also reassembles paste frames from
 that queue before any part of the payload can be dispatched as a key.
 VT transports can open the same command layers through contextual Help.
+On Windows, mouse capture requests mouse and resize records and temporarily
+clears Quick Edit in the current raw input mode. Keep unrelated flags,
+including Insert and automatic window positioning. With mouse handling off,
+leave the caller's Quick Edit and mouse reporting bits alone. The terminal
+guard restores the captured console modes after raw mode ends.
 Mouse hit targets come from the byte and instruction cells of the last rendered
 viewport. The native adapter translates them to the shared navigation and
 entry behavior. Covered rows, modal overlays, active searches and background
@@ -1361,6 +1369,12 @@ GoLast uses the worker's existing `navigate.last-search-hit` command.
 The button reflects the validity of the saved match in the current
 document generation. The core checks it again on dispatch and restores
 the pattern highlight. The worker places the hit without another scan.
+
+The core records where Esc stopped a pattern scan next to the last hit and
+the repeat state. The record holds the document revision, the search area and,
+for an instruction query, the decode profile. A mismatch hides the position
+from every frontend. The browser reaches it through the named command
+`navigate.interrupted-search`. Its Search form has no button for it.
 
 The browser sends a distinct boundary request for Ctrl+Home and Ctrl+End.
 Only a successful move restarts the saved search in its direction and scope.

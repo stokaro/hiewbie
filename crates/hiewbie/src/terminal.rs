@@ -350,6 +350,7 @@ fn run_session(
             &mut terminal,
             &mut guard,
             &mut picker,
+            settings.profile.layout,
             None,
             read_only,
             &mut input::HeldModifiers::default(),
@@ -1809,6 +1810,7 @@ fn choose_file_from(
                 terminal,
                 guard,
                 picker,
+                ui.profile_layout,
                 Some(ui),
                 files.is_read_only(),
                 held,
@@ -3072,7 +3074,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockRead(form)) => form.paste(data),
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
-            Some(Dialog::TextEncoding(picker)) => picker.paste(data),
+            Some(Dialog::TextEncoding(picker)) => picker.paste(data, &self.text.encoding),
             Some(Dialog::TextPatch(panel)) => panel.paste(data),
             Some(Dialog::Analysis(dialog)) if dialog.has_filter_prompt() => {
                 if let Err(error) = dialog.paste(data) {

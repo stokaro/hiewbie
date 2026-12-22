@@ -2081,3 +2081,66 @@ fn file_choices_follow_the_command_line_and_the_visits() {
     assert_eq!(active_path(&ui), first);
     assert!(!files.choices(&ui).other_visit);
 }
+
+#[test]
+fn repeated_file_and_encoding_dialog_visits_keep_only_the_recent_window() {
+    // One more file than the history limit forces eviction on every visit
+    // of the second lap. Use a single editor session and terminal throughout.
+    let root = tempfile::tempdir().unwrap();
+    let paths: Vec<_> = (0..=MAX_RECENT)
+        .map(|index| {
+            let name = format!("{index:03}.txt");
+            fixture(root.path(), &name, name.as_bytes())
+        })
+        .collect();
+    let mut ui = open(&paths[0], true);
+    let mut files = FileSession::new(&ui, Some(&paths[0]), vec![], true, FileStartup::default());
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    let press = |ui: &mut Ui<FileSource>, code| {
+        ui.key(KeyEvent::new(code, KeyModifiers::NONE));
+    };
+
+    for step in 0..2 * paths.len() {
+        let path = &paths[step % paths.len()];
+        if step != 0 {
+            files
+                .open_source(&mut ui, FileSource::open(path).unwrap())
+                .unwrap();
+        }
+        assert_eq!(files.recent.len(), (step + 1).min(MAX_RECENT));
+        for (age, entry) in files.recent.iter().enumerate() {
+            assert_eq!(entry.path, paths[(step - age) % paths.len()]);
+        }
+
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        ui.dispatch(Command::Goto(FileOffset::new(2)));
+        let original = ui.text.encoding.selection();
+        press(&mut ui, KeyCode::F(8));
+        press(&mut ui, KeyCode::F(2));
+        for c in "1251".chars() {
+            press(&mut ui, KeyCode::Char(c));
+        }
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        press(&mut ui, KeyCode::F(1));
+        assert!(ui.active_help().is_some());
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        press(&mut ui, KeyCode::Esc);
+        assert!(ui.active_help().is_none());
+        assert!(matches!(ui.dialog, Some(Dialog::TextEncoding(_))));
+        press(&mut ui, KeyCode::Esc);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.text.encoding.selection(), original);
+        assert_eq!(active_path(&ui), *path);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+        assert!(!ui.editor.document().is_dirty());
+        let mut prefix = [0; 3];
+        ui.editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut prefix)
+            .unwrap();
+        assert_eq!(
+            prefix.as_slice(),
+            format!("{:03}", step % paths.len()).as_bytes()
+        );
+    }
+}

@@ -38,15 +38,15 @@ The labels remain visible in those measured states.
 | Offset table | H18 | `F1` / `Ctrl+G` Help |
 | Absolute offsets | H18 | `F1` / `Ctrl+G` Help |
 | Relative displacements | H18 | `F1` / `Ctrl+G` Help |
-| Hex Search before the first hit | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
+| Hex Search before the first hit | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F8` GoStop **Unavailable** (No search of the current bytes was stopped with Esc)<br>`F9` Bytes<br>`F10` Files |
 | Search assembler | H19 | `F1` / `Ctrl+G` Help<br>`F2` OpSize<br>`F4` Select<br>`F6` ByCmd |
-| Hex Search with hit and marked block | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
+| Hex Search with hit and marked block | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F8` GoStop **Unavailable** (No search of the current bytes was stopped with Esc)<br>`F9` Bytes<br>`F10` Files |
 | Search history | H10 | No shared binding table |
 | Replace search part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm |
 | Replace replacement part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F9` Review |
 | Replace assembler | H19 | `F1` / `Ctrl+G` Help<br>`F2` OpSize<br>`F4` Select<br>`F6` ByCmd |
 | Replace question | H08 | No shared binding table |
-| Text Search | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F3` Case<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F10` Files |
+| Text Search | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F3` Case<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F8` GoStop **Unavailable** (No search of the current bytes was stopped with Esc)<br>`F9` Bytes<br>`F10` Files |
 | Search Files | H08 | `F1` / `Ctrl+G` Help<br>`F2` Source<br>`F3` Encode<br>`F4` Hidden<br>`F5` Recur<br>`F6` Direct<br>`F7` Case<br>`F9` **Unlabeled** **Unavailable** (Choose Instructions as the query representation first)<br>`F10` **Unlabeled** **Unavailable** (Choose Instructions as the query representation first) |
 | Search Files with Shift held | H08 | Empty binding table |
 | Replace Files input | H08 | `F1` / `Ctrl+G` Help<br>`F3` Encode |
@@ -76,6 +76,10 @@ The labels remain visible in those measured states.
 | Byte chart | H25 | `F1` / `Ctrl+G` Help |
 | CodePg value | H10, H25 | `F1` / `Ctrl+G` Help |
 | CodePg empty history | H10, H25 | Empty binding table |
+| Extended Text encodings | H25 | `F1` / `Ctrl+G` Help<br>`F2` Native<br>`F4` **Unlabeled** **Unavailable** (Code page is available for Unicode OEM)<br>`F6` **Unlabeled** **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next<br>`F9` **Unlabeled** **Unavailable** (The byte chart requires a single-byte table) |
+| Native encoding catalog | H25 | `F1` / `Ctrl+G` Help<br>`F2` Star **Unavailable** (Select a native encoding to star)<br>`F3` Stars<br>`F4` **Unlabeled** **Unavailable** (Code page is available for Unicode OEM)<br>`F5` Recent<br>`F6` **Unlabeled** **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next<br>`F9` **Unlabeled** **Unavailable** (The byte chart requires a single-byte table) |
+| Filtered native encodings | H25 | `F1` / `Ctrl+G` Help<br>`F2` Star<br>`F3` Stars<br>`F4` **Unlabeled** **Unavailable** (Code page is available for Unicode OEM)<br>`F5` Recent<br>`F6` **Unlabeled** **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next<br>`F9` Table |
+| Empty native encoding filter | H25 | `F1` / `Ctrl+G` Help<br>`F2` Star **Unavailable** (Select a native encoding to star)<br>`F3` Stars<br>`F4` **Unlabeled** **Unavailable** (Code page is available for Unicode OEM)<br>`F5` Recent<br>`F6` **Unlabeled** **Unavailable** (Alignment is available for UTF-16)<br>`F7` Detect<br>`F8` Next **Unavailable** (No matching encoding)<br>`F9` Table **Unavailable** (The byte chart requires a single-byte table) |
 | Calculator expression | H23 | `F1` / `Ctrl+G` Help |
 | Calculator history | H23 | Empty binding table |
 | Strings list | H22 | `F1` / `Ctrl+G` Help<br>`F2` Offset<br>`F4` ReRead<br>`F5` Goto<br>`F6` Type<br>`F9` Filter<br>`F10` Store |

@@ -3392,11 +3392,47 @@ fn the_longest_help_fits_a_narrow_terminal() {
     // The selected row has less room than the others.
     for _ in 0..3 {
         terminal
-            .draw(|frame| help.render(frame, frame.area()))
+            .draw(|frame| help.render(frame, frame.area(), crate::settings::Layout::default()))
             .unwrap();
         let screen = terminal.backend().to_string();
         assert!(screen.contains(&line) && !screen.contains('►'), "{screen}");
         help.closes(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+}
+
+#[test]
+fn extension_help_marks_clipped_cells_and_keeps_combining_characters() {
+    // Each line fits the 62-character HXE limit. One needs 124 cells
+    // and the other only 31. Ignore the width of unrelated command rows.
+    let wide = "界".repeat(hiewbie_core::extensions::MAX_HELP_CHARS);
+    let combined = "e\u{301}".repeat(hiewbie_core::extensions::MAX_HELP_CHARS / 2);
+    for (columns, text, glyph, expected, clipped) in [
+        (80, &wide, "界", 31, true),
+        (50, &combined, "e\u{301}", 31, false),
+        (160, &wide, "界", 62, false),
+    ] {
+        let mut help = super::help::Help::new(super::help::HelpTopic::Extensions)
+            .with_notes("Name 1".into(), std::slice::from_ref(text));
+        let backend = ratatui::backend::TestBackend::new(columns, 25);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        for _ in 0..3 {
+            terminal
+                .draw(|frame| help.render(frame, frame.area(), crate::settings::Layout::default()))
+                .unwrap();
+            let buffer = terminal.backend().buffer();
+            let cells = buffer
+                .content()
+                .chunks(usize::from(columns))
+                .find(|row| row.iter().any(|cell| cell.symbol() == glyph))
+                .unwrap();
+            assert_eq!(cells.iter().any(|cell| cell.symbol() == "►"), clipped);
+            assert_eq!(
+                cells.iter().filter(|cell| cell.symbol() == glyph).count(),
+                expected
+            );
+            assert_eq!(cells.iter().filter(|cell| cell.symbol() == "║").count(), 2);
+            help.closes(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        }
     }
 }
 
