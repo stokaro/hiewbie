@@ -98,6 +98,32 @@ x64 Hyper-V container. These runs exercise ordinary file systems.
 The Windows container had no WSL file provider. **WSL access remains
 unmeasured.** The missing-directory test simulates loss of access locally.
 
+The [dialog follow-up](https://github.com/stokaro/hiewbie/commit/4d47c7e4d52c7e8caf83e8321f24cf628d6ffec4)
+also covers three cases in [#195](https://github.com/stokaro/hiewbie/issues/195).
+It uses generated data and the native terminal renderer on the same hosts.
+
+- [8.78](https://eugenys.blogspot.com/2023/01/878.html) mentions a fastkey
+  on an empty file list without naming the key. Exercise printable input,
+  sorting, visibility, navigation and Enter on a root listing after a mask
+  hides every file and after refresh removes its last match. The document
+  stays open at 04h and clearing the mask restores a selectable row.
+  Subdirectories retain their parent entry.
+- [Hiewix 1.10](https://www.hiew.ru/#hiewix) mentions missing drives.
+  This is a separate Hiewix comparison. Both Files bindings, Alt+F1 and
+  Alt+F2, route to Drive. The [chooser tests](../crates/hiewbie/src/terminal/file_picker/roots.rs)
+  use all 26 drive bits, resize through 24, 80 and 31 columns, keep the
+  last letter and its caption visible and select it by mouse and Enter.
+  No physical drives or drive mappings are required.
+- [8.81](https://eugenys.blogspot.com/2024/03/881.html) mentions a long HEM
+  Info line. In hiewbie a long path containing wide characters lost text
+  at 80 columns. F11 → F6 now wraps complete graphemes by cell width.
+  [Info tests](../crates/hiewbie/src/terminal/hem_tests.rs) cover all
+  three 48-byte About fields from a generated registration, widths 32,
+  80 and 335, scrolling, return and reopening on the same row. The macOS
+  PTY also checked a generated HXE path with 34 double-width characters.
+  No module code ran for these Info fixtures. Browser behavior and the
+  original cause in Hiew are outside this comparison.
+
 To run the same Windows editor test against a real WSL share, set
 `HIEWBIE_TEST_WSL_ROOT` to an existing writable temporary directory under
 `\\wsl.localhost\<distribution>\` or `\\wsl$\<distribution>\` in the

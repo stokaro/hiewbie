@@ -3837,7 +3837,9 @@ registration was retrieved and why not, and whether a helper holds it now.
 A module with a Hem2Hem gate and no entry point is a peer: Info says that
 direct execution is unavailable, and Enter loads it and runs nothing. A
 failed load shows `Load error:` with the reason in place of the last result.
-A box taller than the screen scrolls with Up, Down, PgUp, PgDn, Home and End.
+Info wraps long paths and About text by terminal cell width, keeping
+combining marks with their base character. A box taller than the screen
+scrolls with Up, Down, PgUp, PgDn, Home and End.
 Info keeps the registration while the file's SHA-256 stays the same. For an extension that keeps decisions or private
 data, **F8 Forget** in Info asks first; Y removes them and any other key keeps
 them. Escape closes Info, the load form or the catalog. The browser opens the same catalog with the Hem button or F11 when
