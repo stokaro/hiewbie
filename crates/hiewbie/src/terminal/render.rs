@@ -665,7 +665,10 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
 
-        let notes = self.cursor_notes();
+        if hex {
+            self.editor.prepare_export_names();
+        }
+        let mut notes = self.cursor_notes();
         if hex {
             self.render_hex(
                 frame,
@@ -689,7 +692,10 @@ impl<S: ByteSource> Ui<S> {
             self.render_status_details(frame, row(area, 1));
             self.render_bytes(frame, area);
         }
-        let annotation = notes.status_line(hex, if code { self.code_colors.comment } else { None });
+        if code {
+            notes.drop_code_rows();
+        }
+        let annotation = notes.status_line(hex);
         if (!hex && !text && !code)
             || annotation.is_some()
             || self.show_hex_message

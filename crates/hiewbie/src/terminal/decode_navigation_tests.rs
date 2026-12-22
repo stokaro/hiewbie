@@ -97,7 +97,7 @@ fn macho_lea_has_one_data_shortcut_and_a_separate_branch_across_resize() {
         let data = lines.next().unwrap();
         let branch = lines.next().unwrap();
         assert!(
-            data.ends_with("lea          rax,[00000001`00000500] --↓1"),
+            data.contains("lea          rax,[00000001`00000500] --↓1"),
             "{data}"
         );
         assert_eq!(data.matches("--").count(), 1);
@@ -105,7 +105,8 @@ fn macho_lea_has_one_data_shortcut_and_a_separate_branch_across_resize() {
             branch.ends_with("jmps        .00000001`00000450 --↓2"),
             "{branch}"
         );
-        assert!(frame.contains("; OriginNote"));
+        // The edge of the screen cuts the comment.
+        assert_eq!(data.ends_with(" ;Origi"), width == 100, "{data}");
         key(&mut app, KeyCode::Char('1'));
         assert_eq!(app.editor.mode(), ViewMode::Hex);
         assert_eq!(app.editor.cursor().get(), DATA as u64);

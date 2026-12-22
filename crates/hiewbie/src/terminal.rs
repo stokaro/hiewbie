@@ -10,6 +10,7 @@ mod base;
 mod block;
 mod block_read;
 mod calculator;
+mod code_names;
 mod code_view;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/elf_compression.rs"]

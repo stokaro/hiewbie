@@ -2119,6 +2119,65 @@ and the target row `2`. A load of a word that is not an address, such as
 `;=E59F2FFC`, had only the slot key. Hiewbie gives the same keys
 (`repeated_addresses_reuse_one_label_key_like_hiew`).
 
+### Names, comments and keys in Decode
+
+Registered HIEW 8.63 opened generated PE32, PE32+ and ARM PE files at 80×25
+and 100×35 on 2026-12-22. Hiewbie was replayed with the same keys, and the
+rows were compared cell by cell with their colors.
+
+Names, in yellow (1Eh):
+
+- A PE export and a name set with Shift+F12 take the address column of their
+  row, with a colon: `ExportedFunc:`. An export without a name shows `#4:`.
+  With several names for one export the last one in the name table counts, and
+  with several ordinals for one address the first.
+- One blank cell follows the colon. A longer name covers the opcode bytes and
+  ends with `→` in the last cell before the key of the row. On the cursor row
+  and in edit the opcode bytes stay and `→` replaces the colon.
+- A near `call`, `jmp` or `jcc` to an export shows the whole name, and the
+  right edge cuts it: `call ExportedFunc --↓1`. The columns do not move at 80
+  columns. A short branch and an ARM branch keep the number.
+- In edit every branch shows at most 24 cells of the name, `→` included. Next
+  to file offsets short and ARM branches do the same.
+- Memory operands and immediates show only names of the user, in at most 24
+  cells: `mov eax,[MyData]`. Exported data names its row and not its operands.
+- Shift+F12 at an exported address opened with the export name in the field.
+  Enter showed `Error 422`, with and without a change.
+- A destination without file bytes keeps its number and has `--X` in place of
+  a key.
+
+Comments, set with `;`:
+
+- The text follows the keys, `call ExportedFunc --↓1 ;CallNote`, in the light
+  cyan of the row. The right edge cuts it. A comment on the second byte of an
+  instruction is on the same row.
+- After a return the comment takes the place of the separator:
+  `retn ;RetNote`.
+- Edit shows the comment after the characters of an immediate, in the same
+  white: `push 000401080 ;' @►Ç' ;PushNote`.
+- The bottom row stays an instruction row.
+
+Keys:
+
+- `call d,[000402010]` with a pointer to an export shares the key of a direct
+  call to it.
+- `push`, `mov`, `add`, `sub`, `and`, `cmp`, `test` and the three-operand
+  `imul` with an immediate that is an address inside the file have a key. A
+  16-bit immediate in 32-bit code has none. `mov d,[000402000],000402008` has
+  two, the memory address first.
+
+Alt+F11 Naked hides names and comments. It leaves keys only on direct branches
+and shows the characters of immediates.
+
+In Hex the name of an export at the cursor is on the screen like a name of the
+user, black on gray four rows below. Name and comment stay in edit. F8 F5
+Entry and Enter in the section list put the target on the first row in Hex and
+Decode, also when it was visible, and no message appears.
+
+Hiewbie shows the stored last name, escapes control characters in names and
+lets the user name an exported address. The open differences in keys and
+addresses are in [#1177](https://github.com/stokaro/hiewbie/issues/1177).
+
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to
 15 or 35 cells in full and leaves two blank cells before the status. A
@@ -3320,7 +3379,7 @@ links identify the work that owns each command or remaining gap.
 | Text viewport | 384, 385, 386, 387, 390, 391 | — | H25 | [#213](https://github.com/stokaro/hiewbie/issues/213) | Ctrl+Left and Ctrl+Right scroll 20 columns with wrapping off and shift the byte origin with wrapping on. Ctrl+PgUp and Ctrl+PgDn scroll by one row. |
 | Text mouse return | 393 | 900 | H18 | [#132](https://github.com/stokaro/hiewbie/issues/132), [#213](https://github.com/stokaro/hiewbie/issues/213) | A middle click uses the same return command as Backspace. See the [paired mouse replay](../evidence/hiew-8.63-windows-mouse.json). |
 | Decode opcode width | 404, 405 | 911, 912 | H18, H25 | [#210](https://github.com/stokaro/hiewbie/issues/210) | Ctrl+Left and Ctrl+Right adjust the displayed opcode column one byte at a time in Decode view. Edit uses its full byte column. |
-| Decode ordinal and import labels | 428, 438 | 931, 937 | H21 | [#67](https://github.com/stokaro/hiewbie/issues/67), [#210](https://github.com/stokaro/hiewbie/issues/210) | Ord loads or shows NE ordinal names. Naked controls [mapped PE import labels](../commands.md#show-pe-import-names-in-decode). |
+| Decode ordinal and import labels | 428, 438 | 931, 937 | H21 | [#67](https://github.com/stokaro/hiewbie/issues/67), [#210](https://github.com/stokaro/hiewbie/issues/210) | Ord loads or shows NE ordinal names. Naked controls [mapped PE import labels](../commands.md#show-names-and-comments-in-decode). |
 | Truncation | 482 | — | H05 | [#215](https://github.com/stokaro/hiewbie/issues/215) | F10 in binary edit stages truncation at the cursor with a review and can be canceled before Update. |
 | Bit and fixed-width edits | 495, 496, 497, 502, 503 | — | H03, H14 | [#49](https://github.com/stokaro/hiewbie/issues/49), [#212](https://github.com/stokaro/hiewbie/issues/212) | Hex Edit offers F4–F6 for bit fields and Alt+F3/Alt+F4 for dword and qword values. Help follows the available edit actions. |
 | Edit assembler | 513, 515, 524 | — | H20 | [#210](https://github.com/stokaro/hiewbie/issues/210) | The Decode editor opens assembly with Enter or F2 and offers Alt+F2 NOPs for an eligible current instruction. |

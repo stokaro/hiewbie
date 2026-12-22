@@ -267,9 +267,24 @@ pub struct DecodedInstruction {
     pub x86_displacement_bytes: usize,
     /// Width in file bytes of the first encoded x86 immediate, if any.
     pub x86_immediate_bytes: usize,
+    /// An x86 immediate that is as wide as an address of the mode. It does not
+    /// claim that the image maps the value.
+    pub x86_address_immediate: Option<VirtualAddress>,
+    /// An x86 displacement next to a register that is as wide as a flat
+    /// address. The row does not read this address itself.
+    pub x86_address_displacement: Option<VirtualAddress>,
+    /// The memory operand counts from the next instruction.
+    pub x86_rip_relative: bool,
 }
 
 impl DecodedInstruction {
+    /// Drop the operands whose values are no flat addresses in this mapping.
+    pub(crate) fn clear_flat_addresses(&mut self) {
+        self.address_operand = None;
+        self.x86_address_immediate = None;
+        self.x86_address_displacement = None;
+    }
+
     /// In x86 Decode, adjacent NOP or INT3 padding shares a single row.
     /// The caller supplies only the bytes available in this mapping and scope.
     pub(crate) fn group_x86_padding(&mut self, data: &[u8]) {
@@ -406,6 +421,9 @@ fn instruction(
         address_operand: None,
         x86_displacement_bytes: 0,
         x86_immediate_bytes: 0,
+        x86_address_immediate: None,
+        x86_address_displacement: None,
+        x86_rip_relative: false,
     }
 }
 

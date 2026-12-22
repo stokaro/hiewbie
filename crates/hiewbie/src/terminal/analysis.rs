@@ -4010,7 +4010,7 @@ impl<S: ByteSource> Ui<S> {
             } else if matches!(
                 dialog.page,
                 AnalysisPage::Overview | AnalysisPage::DosStubHeader
-            ) && self.editor.mode() == ViewMode::Hex
+            ) && self.editor.mode() != ViewMode::Text
                 && self
                     .page_image(AnalysisPage::Overview)
                     .is_some_and(|image| {
@@ -4022,7 +4022,7 @@ impl<S: ByteSource> Ui<S> {
                             || pe_header::is_pe(image)
                     })
             {
-                // HIEW 8.63 shows a header jump's target on the first Hex row.
+                // HIEW 8.63 shows a header jump's target on the first row.
                 self.top = self.editor.cursor().get();
                 self.hex_unaligned = false;
                 self.show_hex_message = false;
@@ -4449,7 +4449,7 @@ impl<S: ByteSource> Ui<S> {
                                 Command::GotoRegion(region),
                                 "Moved to the selected section's file bytes",
                             );
-                            if close && self.editor.mode() == ViewMode::Hex {
+                            if close && self.editor.mode() != ViewMode::Text {
                                 self.top = self.editor.cursor().get();
                                 self.hex_unaligned = false;
                                 self.show_hex_message = false;

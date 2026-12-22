@@ -952,7 +952,7 @@ fn dos_far_pointer_requires_static_segment_complete_backing_and_unambiguous_relo
 }
 
 #[test]
-fn dos_far_pointers_to_the_same_code_keep_distinct_slot_labels() {
+fn dos_far_pointers_to_the_same_code_share_a_label_and_keep_their_slots() {
     let mut bytes = far_slot_mz(false, false);
     put16(&mut bytes, 6, 2);
     put16(&mut bytes, 0x20, 0x32);
@@ -966,14 +966,17 @@ fn dos_far_pointers_to_the_same_code_keep_distinct_slot_labels() {
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     let rows = editor.code_viewport(offset(ENTRY), 2).unwrap();
     assert_eq!(rows[0].branch_number, Some(1));
-    assert_eq!(rows[1].branch_number, Some(2));
+    // One destination has one key, as in HIEW 8.63. The slot command opens
+    // the pointer of the row at the cursor, else of the first row.
+    assert_eq!(rows[1].branch_number, Some(1));
     assert_eq!(rows[0].branch_target(), rows[1].branch_target());
-    editor.dispatch(Command::OpenBranchSlot(2)).unwrap();
-    assert_eq!(editor.cursor(), offset(LOAD + 0x60));
-    editor.dispatch(Command::ReturnBranch).unwrap();
-    editor.code_viewport(offset(ENTRY), 2).unwrap();
     editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
     assert_eq!(editor.cursor(), offset(LOAD + 0x50));
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    editor.dispatch(Command::Goto(offset(next))).unwrap();
+    editor.code_viewport(offset(ENTRY), 2).unwrap();
+    editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(LOAD + 0x60));
 }
 
 #[test]

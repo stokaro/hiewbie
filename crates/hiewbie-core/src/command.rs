@@ -154,6 +154,7 @@ mod annotations;
 mod block_import;
 mod block_transfer;
 mod catalog;
+mod code_names;
 mod cursor_offsets;
 mod extension_marks;
 mod header_field_edit;
@@ -205,6 +206,7 @@ pub use catalog::{
     ArgumentInfo, COMMAND_SCHEMA_VERSION, COMMANDS, CommandExecution, CommandInfo, CommandRequest,
     CommandRequestError, NamedCommandError, command_info, resolve_command,
 };
+pub use code_names::{CodeComment, CodeName, CodeNameSource, CodeNames};
 pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
 pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
@@ -5014,7 +5016,14 @@ impl<S: ByteSource> Editor<S> {
             .is_some_and(|location| matches!(location.kind, LocationKind::DataOperand { .. }))
     }
 
-    fn numbered_branch_row(&mut self, number: usize) -> Result<(CodeRow, FileOffset), Error> {
+    /// The row to act on for a label key, and the first row of its window.
+    /// Rows that lead to the same place share a key, so `slot` asks for one
+    /// that reads a pointer: the row at the cursor, or else the first one.
+    fn numbered_branch_row(
+        &mut self,
+        number: usize,
+        slot: bool,
+    ) -> Result<(CodeRow, FileOffset), Error> {
         if self.analysis.jump_table.label(number).is_none() {
             return Err(analysis_error(
                 "branch label is outside the configured JumpTable",
@@ -5029,19 +5038,30 @@ impl<S: ByteSource> Editor<S> {
         } else {
             self.code_rows(MAX_CODE_ROWS)?
         };
-        let row = rows
-            .iter()
-            .position(|row| {
-                row.branch_number == Some(number)
-                    || row.pointer.is_some_and(|pointer| pointer.number == number)
+        let at_cursor = |row: &CodeRow| {
+            self.cursor
+                .get()
+                .checked_sub(row.offset.get())
+                .is_some_and(|byte| byte < row.instruction.length as u64)
+        };
+        let numbered = |row: &CodeRow| {
+            row.branch_number == Some(number)
+                || row.pointer.is_some_and(|pointer| pointer.number == number)
+        };
+        let reads_slot = |row: &CodeRow| {
+            row.branch_number == Some(number)
+                && matches!(row.operand, Some(AddressOperand::Indirect { .. }))
+        };
+        let row = slot
+            .then(|| {
+                rows.iter()
+                    .position(|row| reads_slot(row) && at_cursor(row))
+                    .or_else(|| rows.iter().position(reads_slot))
             })
+            .flatten()
+            .or_else(|| rows.iter().position(numbered))
             .ok_or_else(|| {
-                let selected = rows.iter().find(|row| {
-                    self.cursor
-                        .get()
-                        .checked_sub(row.offset.get())
-                        .is_some_and(|byte| byte < row.instruction.length as u64)
-                });
+                let selected = rows.iter().find(|row| at_cursor(row));
                 let problem = selected.and_then(|row| row.branch_problem);
                 analysis_error(problem.unwrap_or("no such destination in this code window"))
             })?;
@@ -5051,7 +5071,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn open_branch_slot(&mut self, number: usize) -> Result<Effect, Error> {
-        let (row, top) = self.numbered_branch_row(number)?;
+        let (row, top) = self.numbered_branch_row(number, true)?;
         let (Some(AddressOperand::Indirect { slot, width }), Some(mode)) = (row.operand, row.mode)
         else {
             return Err(analysis_error(
@@ -5104,11 +5124,21 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
-        let (row, top) = match self.numbered_branch_row(number) {
+        let (row, top) = match self.numbered_branch_row(number, false) {
             Ok(found) => found,
             Err(error) => return Err(self.literal_destination_problem().unwrap_or(error)),
         };
-        let pointer = row.pointer.is_some_and(|pointer| pointer.number == number);
+        let second = row.pointer.filter(|pointer| pointer.number == number);
+        if row.branch_number != Some(number)
+            && row.mode.is_some_and(DecodeMode::is_x86)
+            && let Some(immediate) = second
+        {
+            let offset = self
+                .analysis
+                .operand_offset(immediate.target.address, self.document.len())?;
+            return Ok(self.open_code_operand(offset, top));
+        }
+        let pointer = second.is_some();
         let row = if pointer {
             row.following_pointer()
         } else {

@@ -20,6 +20,20 @@ pub enum OperandKind {
     Comment,
 }
 
+/// Text that takes the place of addresses in the operands of a row.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OperandNames<'a> {
+    /// Replaces the whole memory operand, brackets included.
+    pub slot: Option<&'a str>,
+    /// Replaces the address between the last brackets of a memory operand.
+    pub memory: Option<&'a str>,
+    /// Replaces the last immediate.
+    pub immediate: Option<&'a str>,
+    /// The checked address in the last immediate. It has a label key, so the
+    /// row leaves out the character comment.
+    pub literal: Option<u64>,
+}
+
 /// HIEW spelling before address labels and alignment are applied.
 pub struct X86Spelling<'a> {
     instruction: &'a DecodedInstruction,
@@ -208,14 +222,8 @@ impl<'a> X86Spelling<'a> {
         ends_procedure_name(self.name)
     }
 
-    /// Write unpadded operands, optionally substituting a viewport name or
-    /// resolved literal address for the encoded memory operand.
-    pub fn write_operands(
-        &self,
-        label: Option<&str>,
-        literal: Option<u64>,
-        mut emit: impl FnMut(OperandKind, &str),
-    ) {
+    /// Write unpadded operands with the names and checked literal of a row.
+    pub fn write_operands(&self, names: OperandNames<'_>, mut emit: impl FnMut(OperandKind, &str)) {
         let instruction = self.instruction;
         let mode = self.mode;
         let name = self.name;
@@ -224,7 +232,7 @@ impl<'a> X86Spelling<'a> {
         let bytes = instruction.bytes();
         let width = instruction.x86_immediate_bytes;
         let long_mode = mode == Some(DecodeMode::X86_64);
-        if let Some((label, before, after)) = label.and_then(|label| {
+        if let Some((label, before, after)) = names.slot.and_then(|label| {
             let open = operands.find('[')?;
             let close = operands.find(']')? + 1;
             let start = operands[..open].rfind(',').map_or(0, |comma| comma + 1);
@@ -233,9 +241,20 @@ impl<'a> X86Spelling<'a> {
                 .map_or("", |comma| &operands[close + comma..]);
             Some((label, &operands[..start], after))
         }) {
-            write_operand_text(&mut emit, before, name, mode, 0, false, None);
+            write_operand_text(
+                &mut emit,
+                before,
+                name,
+                mode,
+                Encoding::default(),
+                OperandNames::default(),
+            );
             emit(OperandKind::Name, label);
-            write_operand_text(&mut emit, after, name, mode, 0, false, immediate);
+            let encoding = Encoding {
+                immediate,
+                ..Encoding::default()
+            };
+            write_operand_text(&mut emit, after, name, mode, encoding, names);
         } else if name == "enter"
             && let [.., low, high, level] = *bytes
         {
@@ -255,7 +274,14 @@ impl<'a> X86Spelling<'a> {
             && let Some(immediates) = bytes.last_chunk::<2>()
             && let Some((register, _)) = operands.split_once(',')
         {
-            write_operand_text(&mut emit, register, name, mode, 0, false, None);
+            write_operand_text(
+                &mut emit,
+                register,
+                name,
+                mode,
+                Encoding::default(),
+                OperandNames::default(),
+            );
             for &byte in immediates {
                 emit(OperandKind::Punctuation, ",");
                 write_encoded_number(&mut emit, &[byte]);
@@ -268,32 +294,18 @@ impl<'a> X86Spelling<'a> {
             if let Some(size) = self.memory_size {
                 emit(OperandKind::Memory, size);
             }
-            if let Some(address) = literal
-                && let Some((register, _)) = operands.split_once(',')
-            {
-                write_operand_text(&mut emit, register, name, mode, 0, false, None);
-                emit(OperandKind::Punctuation, ",");
-                emit(
-                    OperandKind::Number,
-                    &absolute_operand(address, mode == Some(DecodeMode::X86_16)),
-                );
-            } else {
-                let descriptor_uses_32_bit_address = matches!(name, "invept" | "invvpid")
-                    && long_mode
-                    && bytes
-                        .iter()
-                        .take_while(|&&byte| byte != 0x0f)
-                        .any(|&byte| byte == 0x67);
-                write_operand_text(
-                    &mut emit,
-                    operands,
-                    name,
-                    mode,
-                    instruction.x86_displacement_bytes,
-                    descriptor_uses_32_bit_address,
-                    immediate,
-                );
-            }
+            let descriptor_uses_32_bit_address = matches!(name, "invept" | "invvpid")
+                && long_mode
+                && bytes
+                    .iter()
+                    .take_while(|&&byte| byte != 0x0f)
+                    .any(|&byte| byte == 0x67);
+            let encoding = Encoding {
+                displacement_bytes: instruction.x86_displacement_bytes,
+                descriptor_uses_32_bit_address,
+                immediate,
+            };
+            write_operand_text(&mut emit, operands, name, mode, encoding, names);
         }
     }
 }
@@ -328,7 +340,7 @@ impl DecodedInstruction {
                     text.push_str(&format!("{address:09X}"));
                 }
             } else {
-                spelling.write_operands(None, None, |_, part| text.push_str(part));
+                spelling.write_operands(OperandNames::default(), |_, part| text.push_str(part));
             }
         }
         if spelling.ends_procedure() {
@@ -711,17 +723,67 @@ fn punctuated_register(source: &str) -> Option<(&str, &str)> {
     }
 }
 
+/// The encoded fields that decide how an operand is written.
+#[derive(Clone, Copy, Default)]
+struct Encoding<'a> {
+    displacement_bytes: usize,
+    descriptor_uses_32_bit_address: bool,
+    immediate: Option<&'a [u8]>,
+}
+
+/// Write the last immediate when the row has a name or a key for its address.
+fn write_address_immediate(
+    emit: &mut impl FnMut(OperandKind, &str),
+    value: u64,
+    mode: Option<DecodeMode>,
+    immediate: Option<&[u8]>,
+    names: OperandNames<'_>,
+) -> bool {
+    match (names.immediate, names.literal) {
+        (Some(name), _) => emit(OperandKind::Name, name),
+        (None, Some(address)) => emit(
+            OperandKind::Number,
+            &absolute_operand(address, mode == Some(DecodeMode::X86_16)),
+        ),
+        (None, None) => return false,
+    }
+    if names.literal.is_none() {
+        let bytes = value.to_be_bytes();
+        let start = immediate.map_or_else(
+            || bytes.iter().position(|byte| *byte != 0).unwrap_or(7),
+            |stored| bytes.len() - stored.len().min(8),
+        );
+        if bytes[start..].iter().any(|&byte| byte >= 0x20) {
+            write_immediate_comment(emit, bytes[start..].iter().copied());
+        }
+    }
+    true
+}
+
 fn write_operand_text(
     emit: &mut impl FnMut(OperandKind, &str),
     operands: &str,
     mnemonic: &str,
     mode: Option<DecodeMode>,
-    displacement_bytes: usize,
-    descriptor_uses_32_bit_address: bool,
-    immediate: Option<&[u8]>,
+    encoding: Encoding<'_>,
+    names: OperandNames<'_>,
 ) {
+    let Encoding {
+        displacement_bytes,
+        descriptor_uses_32_bit_address,
+        immediate,
+    } = encoding;
     let mut source = operands;
     while !source.is_empty() {
+        let number = source
+            .strip_prefix("0x")
+            .and_then(|digits| u64::from_str_radix(digits, 16).ok())
+            .or_else(|| source.parse().ok());
+        if let Some(value) = number
+            && write_address_immediate(emit, value, mode, immediate, names)
+        {
+            break;
+        }
         if let Some((memory, size)) = sized_memory_operand(source, mnemonic) {
             if !size.is_empty() {
                 emit(OperandKind::Memory, size);
@@ -744,7 +806,18 @@ fn write_operand_text(
                 descriptor_uses_32_bit_address,
             )
             .unwrap_or_else(|| memory_operand(operand, mode, displacement_bytes));
-            emit(OperandKind::Memory, &format!("{segment}{address}"));
+            if let Some(name) = names.memory
+                && let Some(open) = address.rfind('[')
+            {
+                emit(
+                    OperandKind::Memory,
+                    &format!("{segment}{}", &address[..=open]),
+                );
+                emit(OperandKind::Name, name);
+                emit(OperandKind::Memory, "]");
+            } else {
+                emit(OperandKind::Memory, &format!("{segment}{address}"));
+            }
             source = &memory[end + 1..];
         } else if let Some((register, remaining)) = punctuated_register(source) {
             emit(OperandKind::Register, register);

@@ -87,7 +87,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
-| `analysis.toggle-import-names` | None | Show or hide checked PE import names in native Decode view |
+| `analysis.toggle-import-names` | None | Show or hide names, comments and resolved ARM operands in native Decode |
 | `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
 | `navigate.open-branch-slot` | One-based position in the JumpTable destination sequence | Open the complete file-backed pointer slot in Hex and retain the origin for return |
@@ -2439,8 +2439,8 @@ PE signature, F5 Entry follows the entry point, and F6 ObjTbl opens the section
 table on the section containing the cursor. When no checked section contains
 the byte, the first row is selected and the footer reads `Offset out`; F8
 Delete removes that label until ObjTbl closes, as in HIEW.
-Enter follows the selected section's file bytes. In Hex, these jumps put
-the target on the first row. F8 OldHdr replaces the summary with the DOS stub
+Enter follows the selected section's file bytes. In Hex and Decode, these
+jumps put the target on the first row, also when it is already visible. F8 OldHdr replaces the summary with the DOS stub
 header, also when DOS could not load the stub. The panel lists the stored
 words and computes the overlay length and entry offset from them in 32 bits;
 GoOvr, Image and Entry stay gray when that offset lies past the end of the
@@ -3445,8 +3445,8 @@ branch targets stay in place. The command catalog also provides both controls.
 
 In view mode the requested byte count is an upper limit. Decode can narrow
 the column for the whole viewport to keep a numbered destination visible.
-ARM and Thumb rows keep the column, as HIEW does, and a long row is cut at
-the right edge.
+Rows with a name or with two keys, and ARM and Thumb rows, keep the column,
+as HIEW does, and a long row is cut at the right edge.
 For example, at 80 columns a 64-bit Mach-O `lea` can show all seven bytes,
 the full operand address and `--↓1` with an eight-byte column. A wider window
 restores the requested width when the rows fit. If you hid the opcode bytes,
@@ -3468,15 +3468,36 @@ addresses. Widening the terminal restores the configured columns. Selecting a
 universal Mach-O member in the header panel starts Decode at that member's
 first byte with its inferred architecture or the current explicit override.
 
-### Show PE import names in Decode
+### Show names and comments in Decode
 
-For mapped PE32 and PE32+ x86 view rows, Decode shows named import slots by
-name and ordinal imports as `library.ordinal`. Alt+F11 switches between these
-labels and numeric operands. The command catalog provides the same control.
-Editing, file-offset display, and raw interpretation use numeric operands.
+As in HIEW 8.63, Decode shows names in place of addresses. Alt+F11 switches
+between names and numbers, and the command catalog has the same control.
+
+A name set with Shift+F12 stands in the address column of its row, as
+`MyFunction:`, and in every branch, memory operand and immediate that refers
+to its address: `call MyFunction`, `mov eax,[MyData]`. The exports of a PE
+image name their rows and the near calls and jumps to them. An export without
+a name shows its ordinal, as `#4`. A short branch and an ARM branch to an
+export keep the number, except in edit and next to file offsets. Data operands
+do not use export names. The name of the user comes first, then the name from
+an extension, then the export.
+
+A row name longer than the address column covers the opcode bytes and ends with
+`→` before the mnemonic. On the row of the cursor and in edit it is cut at the
+opcode column. An operand shows up to 24 cells of a name and ends with `→`.
+A near branch to an export shows the whole name, and the right edge cuts it.
+
+For mapped PE32 and PE32+ x86 rows, Decode shows named import slots by
+name and ordinal imports as `library.ordinal`. Edit and raw interpretation
+use numeric import operands.
 A matching import name identifies a checked file-backed slot. Following the
 slot still cannot establish the loaded code destination. Duplicate claims,
 malformed import metadata, and unresolved slots retain numeric operands.
+
+A comment ends its row, after the keys: `call MyFunction --↓1 ;Check this`.
+After a return it takes the place of the separator. A comment on a later byte
+of an instruction appears on the same row. A comment from an extension starts
+with its `[id]`.
 
 ### Resolve ARM PC-relative operands in Decode
 
@@ -3499,7 +3520,14 @@ Rows that lead to the same place share one label key, as in HIEW: every
 branch to one target, and every data operand of one address, an ARM literal
 slot included. A branch and a data operand to the same address take
 different keys, and a target row reached by two keys shows `*`. An x86
-indirect branch keeps its own key, which follows its pointer. An ARM or
+indirect branch follows its pointer and shares the key of its destination; a
+slot without a known destination keeps its own key. An x86 immediate that is
+as wide as an address and leads to a byte of the file is a data operand too:
+`push 000402008 --↓1`. An instruction with a memory address and such an
+immediate has two keys, the memory address first:
+`mov d,[000402000],000402008 --↓1 --↓2`. With a key, the characters of the
+immediate are not shown. Alt+F11 Naked drops the keys of x86 immediates and
+shows the characters. An ARM or
 Thumb literal load that reads an address in the file gets a second key for
 it: `ldr pc,[000401020] ;=00401040 --↓1 --↓2`. The first key opens the slot
 in Hex; the second follows the checked destination of `LDR PC`, or opens the

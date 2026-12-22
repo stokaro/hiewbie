@@ -10,14 +10,14 @@ pub(crate) use import_slots::PeImportLoad;
 use std::collections::BTreeMap;
 
 use super::{
-    MAX_SYMBOLS, PeExportEntry, PeImportDescriptor, PeImportKind, Reader, Symbol, SymbolKind,
-    SymbolTable, SymbolTarget, merged_spans, u16_at, u32_at, u64_at,
+    CodeExport, MAX_SYMBOLS, PeExportEntry, PeImportDescriptor, PeImportKind, Reader, Symbol,
+    SymbolKind, SymbolTable, SymbolTarget, merged_spans, u16_at, u32_at, u64_at,
 };
-use crate::ByteSource;
 use crate::formats::{
     BinaryFormat, Endian, Executable, FileRange, FormatError, PeDirectory as Directory, Rva,
     VirtualAddress,
 };
+use crate::{ByteSource, FileOffset};
 
 const LE: Endian = Endian::Little;
 const RVA_END: u64 = u32::MAX as u64 + 1;
@@ -174,6 +174,54 @@ pub(super) fn code_imports<S: ByteSource>(
         }
     }
     Ok(slots)
+}
+
+/// One name for every exported address with file bytes, for Decode and Hex.
+/// Like HIEW 8.63, the last of several names of an ordinal wins, and the
+/// first of several ordinals of an address.
+pub(super) fn code_exports<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+) -> Result<BTreeMap<FileOffset, CodeExport>, FormatError> {
+    let mut table = SymbolTable::new(image);
+    if image.pe_exports.present() {
+        parse_exports(reader, image, &mut table, image.pe_exports)?;
+    }
+    let mut names = BTreeMap::<FileOffset, CodeExport>::new();
+    for symbol in table.entries {
+        let (SymbolTarget::Virtual(address), Some(ordinal)) = (symbol.target, symbol.ordinal)
+        else {
+            continue;
+        };
+        let Ok(offset) = image.unique_va_to_file(address) else {
+            continue;
+        };
+        if names
+            .get(&offset)
+            .is_some_and(|known| known.ordinal < ordinal)
+        {
+            continue;
+        }
+        let data = image
+            .regions
+            .iter()
+            .find(|region| {
+                address
+                    .get()
+                    .checked_sub(region.address.get())
+                    .is_some_and(|within| within < region.memory_size)
+            })
+            .is_some_and(|region| !region.executable);
+        names.insert(
+            offset,
+            CodeExport {
+                name: symbol.name,
+                ordinal,
+                data,
+            },
+        );
+    }
+    Ok(names)
 }
 
 /// Each optional family is atomic. Its failed read work remains charged.

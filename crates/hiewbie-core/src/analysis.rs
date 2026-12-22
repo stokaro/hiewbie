@@ -97,19 +97,23 @@ pub struct CodeRow {
     pub thumb_it_unknown: bool,
     /// The value that an ARM or Thumb literal load reads at `operand`.
     pub loaded_value: Option<LoadedValue>,
-    /// A direct near branch in a raw file whose destination has no file
-    /// offset. HIEW 8.63 gives it no jump-table key and marks it `X`.
+    /// A direct near branch whose destination has no byte in the file. HIEW
+    /// 8.63 gives it no jump-table key and marks it `X`.
     pub branch_outside_file: bool,
     pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
-    /// The second key of an ARM or Thumb literal load that reads an address.
+    /// The second key of the row: the address that an ARM or Thumb literal
+    /// load reads, or the immediate address of an x86 row that also names a
+    /// memory address.
     pub pointer: Option<PointerKey>,
 }
 
 /// HIEW 8.63 gives an ARM or Thumb literal load a second key when the word
 /// it reads is an address in the file. `LDR PC` follows its checked
-/// destination with it; another load opens the address in Decode.
+/// destination with it; another load opens the address in Decode. An x86 row
+/// with a memory address and an immediate address has a key for each, and both
+/// open the bytes at their address.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PointerKey {
     pub number: usize,
@@ -121,8 +125,9 @@ pub struct PointerKey {
     pub(crate) checked: bool,
 }
 
-/// What a label key leads to. Rows that lead to the same place share a key,
-/// except a pointer slot that an x86 branch reads, which names its own row.
+/// What a label key leads to. Rows that lead to the same place share a key.
+/// An x86 branch through a pointer slot leads to the checked destination. A
+/// slot without one names its own row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum LabelKey {
     Branch(BranchTarget, Option<u16>),
@@ -356,9 +361,12 @@ pub(crate) struct Analysis {
     pe_import_load: Option<Box<symbols::PeImportLoad>>,
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
     pub(crate) pe_code_imports: Option<BTreeMap<VirtualAddress, Option<symbols::Symbol>>>,
+    pe_code_exports: Option<BTreeMap<FileOffset, symbols::CodeExport>>,
     pub(crate) pe_summary: Option<Result<formats::PeSymbolRows, String>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
+    /// Give no keys to x86 immediates that hold an address.
+    pub encoded_immediates: bool,
     pub mask_labels: crate::search::MaskLabels,
     pub history: VecDeque<Location>,
     pub walk: VecDeque<(FileOffset, FileOffset)>,
@@ -500,6 +508,7 @@ impl Analysis {
         self.elf_branch_pointers = None;
         self.pe_import_spans = None;
         self.pe_code_imports = None;
+        self.pe_code_exports = None;
         self.pe_summary = None;
         self.problem = None;
         self.clear_symbols();
@@ -736,6 +745,7 @@ impl Analysis {
                 self.elf_branch_pointers = None;
                 self.pe_import_spans = None;
                 self.pe_code_imports = None;
+                self.pe_code_exports = None;
                 self.pe_summary = None;
                 self.reset_code_window();
                 self.interpretation.slice = selected_slice;
@@ -813,6 +823,26 @@ impl Analysis {
             self.invalidate();
             self.problem = Some(error.to_string());
         }
+    }
+
+    /// Read the names of the exported addresses once per revision. A damaged
+    /// table supplies none; the export list reports the problem.
+    pub(crate) fn prepare_code_exports<S: ByteSource>(&mut self, document: &mut Document<S>) {
+        if self.pe_code_exports.is_none()
+            && self.is_current(document)
+            && let Some(image) = self
+                .executable
+                .as_ref()
+                .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
+        {
+            self.pe_code_exports =
+                Some(symbols::inspect_pe_code_exports(document, image).unwrap_or_default());
+        }
+    }
+
+    /// The export at a file offset, from the last names that were read.
+    pub(crate) fn code_export(&self, offset: FileOffset) -> Option<&symbols::CodeExport> {
+        self.pe_code_exports.as_ref()?.get(&offset)
     }
 
     pub(crate) fn prepare_code_imports<S: ByteSource>(
@@ -1510,6 +1540,19 @@ impl Analysis {
             return self.virtual_offset(address, len);
         }
         check_target_offset(FileOffset::new(address.get()), len)
+    }
+
+    /// Whether a flat image has no file byte at an x86 branch destination: a
+    /// zero-filled part of a section or no section at all.
+    fn image_has_no_byte_at(&self, target: BranchTarget) -> bool {
+        matches!(target.mode, DecodeMode::X86_32 | DecodeMode::X86_64)
+            && self.active_map().is_none()
+            && self.executable.as_ref().is_some_and(|image| {
+                matches!(
+                    image.file_view_offset(target.address),
+                    Err(formats::AddressError::ZeroFill | formats::AddressError::Unmapped)
+                )
+            })
     }
 
     /// Whether a raw file has no byte at an x86 branch destination, using the
@@ -2769,7 +2812,7 @@ impl Analysis {
             }
             if segmented.is_some() {
                 instruction.address = address;
-                instruction.address_operand = None;
+                instruction.clear_flat_addresses();
                 instruction.direct_branch = instruction.direct_branch.and_then(|mut target| {
                     let (base, _) = segment_ip?;
                     let ip = u16::try_from(target.address.get()).ok()?;
@@ -2793,7 +2836,7 @@ impl Analysis {
             if self.interpretation.dos_com && mode.is_x86() && segmented.is_none() {
                 // The program segment supplies an instruction address.
                 // Other segment registers may depend on executed code.
-                instruction.address_operand = None;
+                instruction.clear_flat_addresses();
                 instruction.direct_branch = instruction
                     .direct_branch
                     .filter(|target| self.operand_offset(target.address, document.len()).is_ok());
@@ -2806,7 +2849,7 @@ impl Analysis {
                     .filter(|target| self.map_offset(active, target.address, len).is_ok());
             }
             if netware {
-                instruction.address_operand = None;
+                instruction.clear_flat_addresses();
                 instruction.direct_branch = instruction.direct_branch.filter(|target| {
                     self.executable.as_ref().is_some_and(|image| {
                         image
@@ -2856,6 +2899,8 @@ impl Analysis {
                     });
                     if !image.linear_code_unchanged(source.range) {
                         operand = None;
+                        instruction.x86_address_immediate = None;
+                        instruction.x86_address_displacement = None;
                     }
                 }
             }
@@ -2961,34 +3006,43 @@ impl Analysis {
                 .map(dos_branch_target)
                 .or(instruction.direct_branch)
                 .map(|branch| (branch, dos_target.map(|target| target.segment)));
-            // Two instructions can reach the same target through distinct
-            // slots. A label for either slot must identify its own row.
+            // The operand of a branch through a slot names the slot, not the
+            // destination.
             let shared_branch =
                 branch.filter(|_| !matches!(operand, Some(AddressOperand::Indirect { .. })));
             let branch_outside_file = dos_target.is_none()
                 && ne_indirect.is_none()
                 && shared_branch.is_some_and(|(target, _)| {
                     target.mode.is_x86()
-                        && self.raw_x86_destination_outside_file(target.address, document.len())
+                        && (self.raw_x86_destination_outside_file(target.address, document.len())
+                            || (mapped && self.image_has_no_byte_at(target)))
                 });
             let shared_branch = shared_branch.filter(|_| !branch_outside_file);
             let arm = matches!(mode, DecodeMode::Arm | DecodeMode::Thumb);
-            // HIEW 8.63 reuses one key for each branch target and for each
-            // data address, an ARM literal slot included.
-            let key = match (shared_branch, operand) {
-                (Some((target, segment)), _) => Some(LabelKey::Branch(target, segment)),
-                (None, Some(AddressOperand::Indirect { slot, .. })) if arm => {
-                    Some(LabelKey::Data(slot))
-                }
-                (None, Some(AddressOperand::Indirect { .. })) => Some(LabelKey::Own),
-                (None, Some(operand)) => Some(LabelKey::Data(operand.address())),
-                (None, None) => None,
-            };
-            let numbered = key.and_then(|key| label_number(&mut keys, key, target_count));
+            // An x86 immediate that holds an image address is an operand like
+            // a memory address. It comes second when the row has both.
+            let immediate = instruction.x86_address_immediate.filter(|&address| {
+                !self.encoded_immediates
+                    && mapped
+                    && mode != DecodeMode::X86_16
+                    && self.executable.is_some()
+                    && self.operand_offset(address, document.len()).is_ok()
+            });
+            let second_immediate =
+                immediate.filter(|_| matches!(operand, Some(AddressOperand::Memory(_))));
+            let operand = operand
+                .filter(|operand| {
+                    !(self.encoded_immediates
+                        && mode.is_x86()
+                        && matches!(operand, AddressOperand::Literal(_)))
+                })
+                .or(immediate.map(AddressOperand::Literal));
             let resolved_indirect =
-                ne_indirect.or_else(|| match (numbered, operand, dos_target, branch_problem) {
-                    (Some(_), Some(AddressOperand::Indirect { slot, width }), None, None) => self
-                        .indirect_destination(
+                ne_indirect.or_else(|| match (operand, dos_target, branch_problem) {
+                    (Some(AddressOperand::Indirect { slot, width }), None, None)
+                        if target_count != 0 =>
+                    {
+                        self.indirect_destination(
                             document,
                             slot,
                             width,
@@ -2997,9 +3051,29 @@ impl Analysis {
                             BranchInstruction::decoded(&instruction, offset),
                         )
                         .ok()
-                        .map(|(target, _)| target),
+                        .map(|(target, _)| target)
+                    }
                     _ => None,
                 });
+            // HIEW 8.63 reuses one key for each branch target and for each
+            // data address, an ARM literal slot included. A direct branch and
+            // an x86 branch through a slot share the key of their target.
+            let key = match (shared_branch, operand) {
+                (Some((target, segment)), _) => Some(LabelKey::Branch(target, segment)),
+                (None, Some(AddressOperand::Indirect { slot, .. })) if arm => {
+                    Some(LabelKey::Data(slot))
+                }
+                (None, Some(AddressOperand::Indirect { .. })) => Some(
+                    branch
+                        .or(resolved_indirect.map(|target| (target, None)))
+                        .map_or(LabelKey::Own, |(target, segment)| {
+                            LabelKey::Branch(target, segment)
+                        }),
+                ),
+                (None, Some(operand)) => Some(LabelKey::Data(operand.address())),
+                (None, None) => None,
+            };
+            let numbered = key.and_then(|key| label_number(&mut keys, key, target_count));
             let indirect_branch_target = ne_indirect;
             let next = offset
                 .get()
@@ -3063,11 +3137,14 @@ impl Analysis {
                 })
                 .filter(|&(address, _)| self.operand_offset(address, document.len()).is_ok())
                 .map(|(address, mode)| BranchTarget { address, mode });
-            let pointer = checked
+            let second = checked
                 .or(raw)
+                .map(|target| (target, LabelKey::Pointer(target.address)))
+                .or(second_immediate
+                    .map(|address| (BranchTarget { address, mode }, LabelKey::Data(address))));
+            let pointer = second
                 .filter(|_| numbered.is_some())
-                .and_then(|target| {
-                    let key = LabelKey::Pointer(target.address);
+                .and_then(|(target, key)| {
                     let number = label_number(&mut keys, key, target_count)?;
                     Some(PointerKey {
                         number,
@@ -3154,6 +3231,7 @@ fn zero_padded_x86(
             // The immediate ends the encoding, so it is at least partly
             // padding. Its width must not select stored bytes as its value.
             padded.x86_immediate_bytes = 0;
+            padded.x86_address_immediate = None;
             padded
         }
         _ => instruction,

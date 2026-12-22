@@ -770,6 +770,11 @@ Rows that lead to one branch target or one data address share a label key, a tar
 reached by two keys shows `*`, and an ARM literal load of an address has a second key
 for it, as HIEW does on x86 and ARM at 100×35
 (`repeated_addresses_reuse_one_label_key_like_hiew`).
+Decode shows the names of the user, extensions and PE exports in rows and operands,
+comments at the end of their rows, and keys for x86 immediates and pointer slots, as
+[measured in HIEW](reference/hiew-8.63.md#names-comments-and-keys-in-decode)
+(`code_names_tests.rs`). The keys and addresses that show more than HIEW does wait for
+the owner in [#1177](https://github.com/stokaro/hiewbie/issues/1177).
 The owner approved the Naked keys, edit offsets and the second loader-checked `LDR PC`
 key as improvements (ARM-07, ARM-08, ARM-09).
 Thumb rows at the file or a section start, the entry point and a followed branch

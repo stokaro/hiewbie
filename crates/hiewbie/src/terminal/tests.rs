@@ -25,6 +25,8 @@ mod address_presentation;
 mod annotation_views;
 #[path = "binary_table_tests.rs"]
 mod binary_tables;
+#[path = "code_names_tests.rs"]
+mod code_names;
 #[path = "decode_navigation_tests.rs"]
 mod decode_navigation;
 #[path = "elf_header_tests.rs"]

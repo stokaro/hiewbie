@@ -536,12 +536,13 @@ pub fn check_x86_marked_branch_navigation() -> usize {
         editor.dispatch(Command::ReturnNavigation).unwrap();
         assert_eq!(editor.cursor(), origin);
         assert_eq!(editor.mode(), ViewMode::Code);
-        for label in [4, 5] {
-            editor.dispatch(Command::FollowBranch(label)).unwrap();
-            assert_eq!(editor.cursor(), code);
-            editor.dispatch(Command::ReturnNavigation).unwrap();
-            assert_eq!(editor.cursor(), origin);
-        }
+        // The direct and the indirect jump to RET share the key.
+        assert_eq!(rows[3].branch_number, Some(4));
+        assert_eq!(rows[4].branch_number, Some(4));
+        editor.dispatch(Command::FollowBranch(4)).unwrap();
+        assert_eq!(editor.cursor(), code);
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), origin);
         assert!(editor.code_rows(1).unwrap()[0].indirect_target.is_none());
     }
     2

@@ -1,0 +1,206 @@
+//! Names that Decode shows for the addresses of its visible rows.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::analysis::CodeRow;
+use crate::annotations::AnnotationValue;
+use crate::formats::VirtualAddress;
+use crate::{ByteSource, Editor, FileOffset};
+
+/// Where a name comes from. The views have different rules for each.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CodeNameSource {
+    /// Set or confirmed by the user.
+    User,
+    /// Added by the extension with this ID.
+    Extension(String),
+    /// The export table of the image. `data` is true when no executable
+    /// section holds the address; the name does not claim code there.
+    Export { data: bool },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CodeName {
+    /// The stored text. Escape it before display.
+    pub text: String,
+    pub source: CodeNameSource,
+}
+
+/// A comment on a byte of a row.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CodeComment {
+    /// The stored text. Escape it before display.
+    pub text: String,
+    /// The ID of the extension that added it.
+    pub owner: Option<String>,
+}
+
+/// The names at the starts and operands of one window of rows, and the
+/// comments of these rows.
+#[derive(Clone, Debug, Default)]
+pub struct CodeNames {
+    names: BTreeMap<FileOffset, CodeName>,
+    comments: BTreeMap<FileOffset, CodeComment>,
+    offsets: BTreeMap<VirtualAddress, FileOffset>,
+}
+
+impl CodeNames {
+    /// The name of the first byte of a row.
+    #[must_use]
+    pub fn at_row(&self, row: &CodeRow) -> Option<&CodeName> {
+        self.names.get(&row.offset)
+    }
+
+    /// The comment on the first commented byte of a row.
+    #[must_use]
+    pub fn comment(&self, row: &CodeRow) -> Option<&CodeComment> {
+        let start = row.offset.get();
+        let end = start.saturating_add(row.instruction.length as u64);
+        self.comments
+            .range(FileOffset::new(start)..FileOffset::new(end))
+            .next()
+            .map(|(_, comment)| comment)
+    }
+
+    /// The name at an address that a row of this window refers to.
+    #[must_use]
+    pub fn at_address(&self, address: VirtualAddress) -> Option<&CodeName> {
+        self.names.get(self.offsets.get(&address)?)
+    }
+}
+
+/// The addresses in the text of a row.
+fn row_addresses(row: &CodeRow) -> impl Iterator<Item = VirtualAddress> {
+    let instruction = &row.instruction;
+    [
+        row.branch_target().map(|target| target.address),
+        instruction.address_operand.map(|operand| operand.address()),
+        instruction.x86_address_immediate,
+        instruction.x86_address_displacement,
+    ]
+    .into_iter()
+    .flatten()
+}
+
+impl<S: ByteSource> Editor<S> {
+    /// Collect the names and comments for rows of the current revision. A name of the user
+    /// wins over one of an extension, and both win over the export table.
+    pub fn code_names(&mut self, rows: &[CodeRow]) -> CodeNames {
+        let exports = !self.decode_context().raw;
+        if exports {
+            self.analysis.prepare_code_exports(&mut self.document);
+        }
+        let len = self.document.len();
+        let base = self.decode_context().base.get();
+        let mut found = CodeNames::default();
+        for row in rows {
+            for address in row_addresses(row) {
+                let offset = if row.mapped && self.executable().is_some() {
+                    self.analysis.operand_offset(address, len).ok()
+                } else {
+                    // A raw file counts from its base, and an unmapped row of
+                    // an image shows file offsets.
+                    let base = if row.mapped { base } else { 0 };
+                    address.get().checked_sub(base).map(FileOffset::new)
+                };
+                if let Some(offset) = offset.filter(|offset| offset.get() < len) {
+                    found.offsets.insert(address, offset);
+                }
+            }
+        }
+        let wanted: BTreeSet<FileOffset> = rows
+            .iter()
+            .map(|row| row.offset)
+            .chain(found.offsets.values().copied())
+            .collect();
+        let shown = |offset: FileOffset| {
+            rows.iter().any(|row| {
+                offset
+                    .get()
+                    .checked_sub(row.offset.get())
+                    .is_some_and(|byte| byte < row.instruction.length as u64)
+            })
+        };
+        // The latest entry of an address is the one in force.
+        for entry in self.annotations.entries().iter().rev() {
+            let Some(offset) = entry.anchor.offset.map(FileOffset::new) else {
+                continue;
+            };
+            let text = match &entry.value {
+                AnnotationValue::Name(text) => text,
+                AnnotationValue::Comment(text) => {
+                    if !found.comments.contains_key(&offset)
+                        && shown(offset)
+                        && entry.anchor.resolve(len, self.executable()).is_some()
+                    {
+                        found.comments.insert(
+                            offset,
+                            CodeComment {
+                                text: text.clone(),
+                                owner: entry.owner.clone(),
+                            },
+                        );
+                    }
+                    continue;
+                }
+                AnnotationValue::Color(_) => continue,
+            };
+            let taken = found
+                .names
+                .get(&offset)
+                .is_some_and(|known| known.source == CodeNameSource::User || entry.owner.is_some());
+            if taken
+                || !wanted.contains(&offset)
+                || entry.anchor.resolve(len, self.executable()).is_none()
+            {
+                continue;
+            }
+            let source = entry
+                .owner
+                .clone()
+                .map_or(CodeNameSource::User, CodeNameSource::Extension);
+            found.names.insert(
+                offset,
+                CodeName {
+                    text: text.clone(),
+                    source,
+                },
+            );
+        }
+        if exports {
+            for offset in wanted {
+                if !found.names.contains_key(&offset)
+                    && let Some(name) = self.export_name(offset)
+                {
+                    found.names.insert(offset, name);
+                }
+            }
+        }
+        found
+    }
+
+    /// Choose whether Decode gives keys to x86 immediates that hold an address.
+    /// It does by default.
+    pub fn set_immediate_keys(&mut self, shown: bool) {
+        self.analysis.encoded_immediates = !shown;
+    }
+
+    /// Read the export names of a PE image once, for `export_name`.
+    pub fn prepare_export_names(&mut self) {
+        self.analysis.prepare_code_exports(&mut self.document);
+    }
+
+    /// The export at an offset, after the names of this revision were read.
+    /// An edit keeps the names that were read before it.
+    #[must_use]
+    pub fn export_name(&self, offset: FileOffset) -> Option<CodeName> {
+        if !self.is_editing() && !self.analysis.is_current(&self.document) {
+            return None;
+        }
+        let export = self.analysis.code_export(offset)?;
+        Some(CodeName {
+            text: export.name.clone(),
+            source: CodeNameSource::Export { data: export.data },
+        })
+    }
+}

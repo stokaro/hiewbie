@@ -264,7 +264,7 @@ retains the warning, and headless HEM output includes it in `notes`.
 - `kbd_flush` and `remember_position` default to false.
 - `naked_operands` is a boolean and defaults to false. True starts Decode in
   the Alt+F11 Naked state: ARM and Thumb PC-relative operands keep their
-  encoded offsets and PE import slots stay numeric. `--naked-operands on` or
+  encoded offsets, and names and comments are hidden. `--naked-operands on` or
   `off` overrides it for one launch, and Alt+F11 still switches the state.
 
 Aliasing uses the extra **Alt+Shift+F1–F12** chords in any of the six

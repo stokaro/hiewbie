@@ -328,6 +328,9 @@ pub(super) fn decode(
     );
     if status == DecodeStatus::Decoded && source_fits {
         result.address_operand = address_operand(&decoded);
+        result.x86_address_immediate = address_immediate(&decoded, mode);
+        result.x86_address_displacement = address_displacement(&decoded, mode, constants);
+        result.x86_rip_relative = decoded.is_ip_rel_memory_operand();
         result.x86_trailing_rel32 =
             mode == DecodeMode::X86_32 && trailing_rel32(&decoded, constants);
         let far_indirect = decoded.is_call_far_indirect() || decoded.is_jmp_far_indirect();
@@ -462,6 +465,56 @@ fn address_operand(instruction: &Instruction) -> Option<AddressOperand> {
         )));
     }
     None
+}
+
+/// The value of an immediate that can hold an address: 16 bits in 16-bit code,
+/// 32 bits in 32-bit code, and 32 or 64 bits in 64-bit code. HIEW 8.63 checks
+/// it for the instructions that load, store, push, combine or compare it.
+fn address_immediate(instruction: &Instruction, mode: DecodeMode) -> Option<VirtualAddress> {
+    if !matches!(
+        instruction.mnemonic(),
+        Mnemonic::Mov
+            | Mnemonic::Push
+            | Mnemonic::Add
+            | Mnemonic::Or
+            | Mnemonic::Adc
+            | Mnemonic::Sbb
+            | Mnemonic::And
+            | Mnemonic::Sub
+            | Mnemonic::Xor
+            | Mnemonic::Cmp
+            | Mnemonic::Test
+            | Mnemonic::Imul
+    ) {
+        return None;
+    }
+    let last = instruction.op_count().checked_sub(1)?;
+    match instruction.op_kind(last) {
+        OpKind::Immediate16 => mode == DecodeMode::X86_16,
+        OpKind::Immediate32 | OpKind::Immediate64 | OpKind::Immediate32to64 => {
+            mode != DecodeMode::X86_16
+        }
+        _ => false,
+    }
+    .then(|| VirtualAddress::new(instruction.immediate(last)))
+}
+
+/// A 32-bit displacement next to a base or index register. A shorter one is
+/// an offset, never an address.
+fn address_displacement(
+    instruction: &Instruction,
+    mode: DecodeMode,
+    constants: ConstantOffsets,
+) -> Option<VirtualAddress> {
+    if mode == DecodeMode::X86_16
+        || constants.displacement_size() != 4
+        || !instruction.op_kinds().any(|kind| kind == OpKind::Memory)
+        || static_memory_address(instruction).is_some()
+        || matches!(instruction.segment_prefix(), Register::FS | Register::GS)
+    {
+        return None;
+    }
+    Some(VirtualAddress::new(instruction.memory_displacement64()))
 }
 
 fn opcode_start(bytes: &[u8], mode: DecodeMode) -> Option<usize> {
