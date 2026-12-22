@@ -78,6 +78,10 @@ public static class HiewReferenceConsole {
     [DllImport("kernel32.dll", EntryPoint = "WriteConsoleInputW", SetLastError = true)]
     static extern bool WriteConsoleInput(SafeFileHandle input, InputRecord[] records,
         uint length, out uint written);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetNumberOfConsoleInputEvents(SafeFileHandle input, out uint count);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool FlushConsoleInputBuffer(SafeFileHandle input);
     [DllImport("user32.dll")]
     static extern uint MapVirtualKeyW(uint key, uint kind);
 
@@ -138,7 +142,8 @@ public static class HiewReferenceConsole {
         }
     }
 
-    public static ushort[] Attributes() {
+    // The attributes of the visible cells, two little-endian bytes for each.
+    public static byte[] Attributes() {
         using (var output = Open("CONOUT$", 0x80000000)) {
             BufferInfo info = Info(output);
             int width = info.window.right - info.window.left + 1;
@@ -152,7 +157,9 @@ public static class HiewReferenceConsole {
                 throw LastError();
             if (read != result.Length)
                 throw new InvalidOperationException("Incomplete reference attributes.");
-            return result;
+            var bytes = new byte[2 * result.Length];
+            Buffer.BlockCopy(result, 0, bytes, 0, bytes.Length);
+            return bytes;
         }
     }
 
@@ -201,6 +208,21 @@ public static class HiewReferenceConsole {
         var record = new InputRecord { type = 1, down = down ? 1 : 0, repeat = 1, key = key,
             scan = (ushort)MapVirtualKeyW(key, 0), text = 0, state = state };
         Write(new InputRecord[] { record });
+    }
+
+    // Records that the program has not read yet.
+    public static uint PendingInput() {
+        using (var input = Open("CONIN$", 0x80000000)) {
+            uint count;
+            if (!GetNumberOfConsoleInputEvents(input, out count)) throw LastError();
+            return count;
+        }
+    }
+
+    public static void DropInput() {
+        using (var input = Open("CONIN$", 0xC0000000)) {
+            if (!FlushConsoleInputBuffer(input)) throw LastError();
+        }
     }
 
     static void Write(InputRecord[] records) {
@@ -321,7 +343,13 @@ function Send-ReferenceKey([string] $Action) {
 }
 
 function Wait-SettledScreen([string] $Previous) {
+    # On a busy host the program may read a key later than one settle interval.
+    # The screen before the key is not its result.
     $deadline = [Diagnostics.Stopwatch]::StartNew()
+    while ([HiewReferenceConsole]::PendingInput() -gt 0 -and $deadline.Elapsed.TotalSeconds -lt 3) {
+        Start-Sleep -Milliseconds 10
+    }
+    $deadline.Restart()
     $last = $Previous
     $stable = 0
     do {
@@ -348,10 +376,7 @@ function Snapshot([string] $Action, [string] $Screen) {
         cursor_visible = [bool]$geometry[4]
         cursor_size_percent = $geometry[5]
         screen = $Screen
-        attributes_base64 = [Convert]::ToBase64String(
-            [byte[]]([HiewReferenceConsole]::Attributes() | ForEach-Object {
-                [byte]($_ -band 0xff); [byte](($_ -shr 8) -band 0xff)
-            }))
+        attributes_base64 = [Convert]::ToBase64String([HiewReferenceConsole]::Attributes())
     }
 }
 
@@ -400,6 +425,7 @@ try {
     }
     $screen = Wait-SettledScreen $screen
     $frames.Add((Snapshot 'Initial' $screen))
+    $previous = 'Initial'
 
     foreach ($action in $Actions) {
         if ($process.HasExited) {
@@ -417,11 +443,26 @@ try {
                 $screen = [HiewReferenceConsole]::Screen()
             }
             if (!$marker -or !$screen.Contains($marker)) { throw "Missing console checkpoint '$marker'." }
+        } elseif ($action -match '^Caret=(\d+):(\d+)$') {
+            # A caret can move while the text stays, so the settled text does
+            # not show that the program has handled the key.
+            $column, $row = [int]$Matches[1], [int]$Matches[2]
+            $deadline.Restart()
+            do {
+                $geometry = [HiewReferenceConsole]::Geometry()
+                $reached = $geometry[4] -and $geometry[2] -eq $column -and $geometry[3] -eq $row
+                if ($reached -or $process.HasExited) { break }
+                Start-Sleep -Milliseconds 50
+            } while ($deadline.Elapsed.TotalSeconds -lt $StartupTimeoutSeconds)
+            if (!$reached) {
+                throw "Expected the caret at $column,$row after $previous, found $($geometry[2]),$($geometry[3]) visible=$($geometry[4])."
+            }
         } else {
             Send-ReferenceKey $action
         }
         $screen = Wait-SettledScreen $screen
         $frames.Add((Snapshot $action $screen))
+        $previous = $action
     }
     if ($KillAfterActions) {
         if ($process.HasExited) { throw 'Child exited before the crash boundary.' }
@@ -462,11 +503,14 @@ try {
             Send-ReferenceKey $action
             if ($process.WaitForExit(300)) { break }
         }
-        if (!$process.HasExited) {
+        if (!$process.WaitForExit(5000)) {
             $forcedTermination = $true
             $process.Kill()
         }
         $process.WaitForExit()
+        # The program may exit on the first of these keys. The next program in
+        # this console would read the others and exit as well.
+        [HiewReferenceConsole]::DropInput()
     }
 }
 
