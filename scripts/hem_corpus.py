@@ -43,7 +43,6 @@ import shutil
 import struct
 import subprocess
 import sys
-import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -107,9 +106,9 @@ def served_name(headers, url: str) -> str:
     return safe_name(match.group(1) if match else url.rsplit("/", 1)[-1].split("?", 1)[0])
 
 
-def download(url: str, *, timeout: int = 120) -> tuple[bytes, str]:
+def download(url: str) -> tuple[bytes, str]:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with urllib.request.urlopen(request, timeout=120) as response:
         data = response.read(ARCHIVE_LIMIT + 1)
         if len(data) > ARCHIVE_LIMIT:
             raise CorpusError(f"the archive is larger than {ARCHIVE_LIMIT} bytes")
@@ -414,25 +413,6 @@ def from_mirror(arguments: argparse.Namespace, variant: dict) -> bytes | None:
     return data
 
 
-def fetch_archive(variant: dict) -> tuple[bytes, str]:
-    url = variant["url"]
-    pin = (variant.get("archive") or {}).get("sha256", "")
-    if not (re.fullmatch(r"https://old-dos\.ru/dl\.php\?id=[0-9]+", url)
-            and re.fullmatch(r"[a-f0-9]{64}", pin)):
-        return download(url)
-
-    # This catalog sends HTTPS to the identical HTTP path. A connection
-    # timeout at the first hop can otherwise exhaust the macOS job budget.
-    # Limit both attempts, keep the same host and still require the pin.
-    try:
-        return download(url, timeout=15)
-    except (TimeoutError, urllib.error.URLError) as error:
-        if not isinstance(getattr(error, "reason", error), TimeoutError):
-            raise
-    print(f"{variant['id']}: timeout, retrying the published old-dos.ru redirect", flush=True)
-    return download(url.replace("https:", "http:", 1), timeout=15)
-
-
 def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
     errors = []
     for variant in selected(manifest, arguments):
@@ -455,7 +435,7 @@ def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
             print(f"{variant['id']}: taken from the mirror")
             continue
         try:
-            data, name = fetch_archive(variant)
+            data, name = download(variant["url"])
         except (CorpusError, OSError) as error:
             try:
                 kept = from_mirror(arguments, variant)

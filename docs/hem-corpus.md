@@ -40,13 +40,7 @@ disk, which needs administrator rights and raw disk access.
 The pinned hashes describe what these URLs served when the variants were
 pinned. They have not been compared with the Exetools attachments. old-dos.ru
 answers HTTPS with a redirect to plain HTTP, so the pins are the only integrity
-check of its archives. For an already pinned `old-dos.ru/dl.php?id=N`
-archive, a timeout is retried once at the same host and HTTP path that
-the site publishes in its redirect. Both requests have a 15-second socket
-timeout. The archive must still match its recorded SHA-256. A failure of
-both requests uses the usual private mirror only when one was specified.
-There is no direct HTTP retry for unpinned downloads, other URLs,
-certificate errors, invalid archives or changed content.
+check of its archives.
 
 ## Get the corpus
 
