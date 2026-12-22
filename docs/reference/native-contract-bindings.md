@@ -9,9 +9,10 @@ when a probed key has no effect in its state.
 
 States: Hex, Code, and Text view; Hex and Code edit after F3; and a completed
 block of four bytes from 200h. Text adds tab characters at 211h and 213h.
-Searches run to completion after each key. For state without its own display,
-such as the boundaries that `/` clears, the result compares the keys that
-reveal it with and without the probed key. Detailed results for every function key and modifier
+Searches run to completion after each key, except that Esc stops one after 16
+bytes. For state without its own display, such as the boundaries that `/`
+clears, the result compares the keys that reveal it with and without the
+probed key. Detailed results for every function key and modifier
 layer are in the [document function inventory](native-document-functions.md),
 and dialog keys are in the [dialog function inventory](native-dialog-functions.md).
 
@@ -58,6 +59,10 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | Search | F2 / F4 / F5 / F6 / F7 | Hex | F7 9 0 Enter Down F7 | F5 | closes Search, offset 212h → 202h |
 | Search | F2 / F4 / F5 / F6 / F7 | Text | Ctrl+F8 Down Down Enter F7 | F6 | updates the screen |
 | Search | F2 / F4 / F5 / F6 / F7 | Code | F7 | F7 | updates the screen |
+| Search | F8 / F9 / Alt+S / Alt+Shift+S | Hex | F7 9 0 Enter Esc Esc F7 | F8 | closes Search, offset 200h → 202h |
+| Search | F8 / F9 / Alt+S / Alt+Shift+S | Hex | F7 | F9 | updates the screen |
+| Search | F8 / F9 / Alt+S / Alt+Shift+S | Text | F7 | Alt+s | updates the screen |
+| Search | F8 / F9 / Alt+S / Alt+Shift+S | Code | F7 | Alt+S | updates the screen |
 | Hex / Code view | F8 | Hex |  | F8 | opens header panel |
 | Hex / Code view | F8 | Code |  | F8 | opens header panel |
 | Text view | F8 / Alt+F8 | Text |  | F8 | opens table chooser |

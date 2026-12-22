@@ -93,6 +93,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `navigate.follow-offset` | — | editor |
 | `navigate.goto` | — | editor |
 | `navigate.hex-eof` | — | editor |
+| `navigate.interrupted-search` | — | editor |
 | `navigate.last-search-hit` | — | editor |
 | `navigate.move` | — | editor |
 | `navigate.open-branch-slot` | — | editor |
@@ -167,6 +168,8 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `search.different-byte` | Ctrl+F7 | different-byte-search |
 | `search.files` | — | file-set-search |
 | `search.open` | F7 | search |
+| `search.open-16-bytes` | — | Open Search and enter the bytes in Hex. |
+| `search.open-48-bytes` | — | Open Search and enter the bytes in Hex. |
 | `search.repeat` | Shift+F7 | repeat-search |
 | `search.replace` | Ctrl+F3 | file-set-replace |
 | `search.reverse-direction` | Alt+F7 | reverse-search |

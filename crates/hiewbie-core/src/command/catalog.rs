@@ -11,7 +11,7 @@ use super::{
     BookmarkCommand, BookmarkViewport, ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget,
     DecodeMode, DisplayBaseRequest, DosAddress, Editor, Effect, EncodedCharacter, Endian, Error,
     FileNavigation, FileOffset, FileRange, HeaderFieldTarget, IntegerEditor, IntegerTarget,
-    IntegerWidth, Operation, StructureRef, ViewControl, ViewMode, VirtualAddress,
+    IntegerWidth, Operation, SearchSeed, StructureRef, ViewControl, ViewMode, VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
 use crate::annotations::{
@@ -830,6 +830,8 @@ command_catalog! {
         [source: FileOffset => source, target: CursorOffsetTarget => target] => Command::FollowCursorOffset { source, target };
     Command::GotoLastSearchHit => "navigate.last-search-hit", "Go to the last recorded byte search match", Editor,
         [] => Command::GotoLastSearchHit;
+    Command::GotoInterruptedSearch => "navigate.interrupted-search", "Go to the position where Esc stopped the last pattern search", Editor,
+        [] => Command::GotoInterruptedSearch;
     Command::GotoStructure(reference) => "navigate.structure-target", "Follow a checked metadata target in the current image generation", Editor,
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructure(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::GotoStructureInCode(reference) => "navigate.structure-decode", "Follow a checked metadata target and open Decode", Editor,
@@ -910,6 +912,10 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::CopyAddress);
     Command::ViewControl(ViewControl::Search) => "search.open", "Open the pattern prompt", Frontend,
         [] => Command::ViewControl(ViewControl::Search);
+    Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Short)) => "search.open-16-bytes", "Open Search with 16 bytes from the cursor", Frontend,
+        [] => Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Short));
+    Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Long)) => "search.open-48-bytes", "Open Search with 48 bytes from the cursor", Frontend,
+        [] => Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Long));
     Command::ViewControl(ViewControl::SearchFiles) => "search.files", "Review and search an explicit set of files", Frontend,
         [] => Command::ViewControl(ViewControl::SearchFiles);
     Command::ViewControl(ViewControl::ReplaceCurrent) => "search.replace", "Search and replace in the current file", Frontend,

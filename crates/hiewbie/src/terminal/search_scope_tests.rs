@@ -2,6 +2,7 @@
 //! boundary, masked-span and active-cancellation observations.
 
 use super::*;
+use hiewbie_core::SearchSeed;
 
 fn repeat<S: ByteSource>(app: &mut Ui<S>) {
     app.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
@@ -155,4 +156,155 @@ fn cancel_during_backward_scan_repeats_the_interrupted_mask_from_its_origin() {
     assert_eq!(app.editor.cursor(), end);
     assert_eq!(app.editor.document().generation(), 0);
     assert!(!app.editor.document().is_dirty());
+}
+
+fn alt(app: &mut Ui<impl ByteSource>, letter: char, modifiers: KeyModifiers) {
+    app.key(KeyEvent::new(
+        KeyCode::Char(letter),
+        modifiers | KeyModifiers::ALT,
+    ));
+}
+
+fn search_input(app: &Ui<impl ByteSource>) -> String {
+    let Some(Dialog::Search(dialog)) = &app.dialog else {
+        panic!("Search is closed");
+    };
+    assert_eq!(dialog.field, super::search::SearchField::Hex);
+    dialog.input().trim_end().into()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let bytes: Vec<_> = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+    bytes.join(" ")
+}
+
+#[test]
+fn search_keeps_the_hit_the_stopped_position_and_file_sets_apart() {
+    for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+        let mut app = Ui::new(
+            Editor::new(Document::new(SparseSearch), false),
+            "stopped.bin".into(),
+        );
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        screen(&mut app, 80, 25);
+        key(&mut app, KeyCode::F(7));
+        let prompt = screen(&mut app, 80, 25);
+        assert!(prompt.contains(" 8GoStop 9Bytes 10Files"));
+        // Like GoLast before a hit, the inactive key does nothing.
+        key(&mut app, KeyCode::F(8));
+        assert_eq!(screen(&mut app, 80, 25), prompt);
+        type_text(&mut app, "41");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        check_hit(&mut app, 0);
+
+        app.dispatch(Command::SetMode(mode));
+        screen(&mut app, 80, 25);
+        app.dispatch(Command::Goto(FileOffset::new(9)));
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(7));
+        type_text(&mut app, "5A 5A");
+        key(&mut app, KeyCode::Enter);
+        app.advance_search();
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(app.editor.cursor(), FileOffset::new(9));
+        let stopped = app.editor.interrupted_search_position().unwrap();
+        assert_eq!(stopped, FileOffset::new(9 + (64 << 10)));
+
+        app.dispatch(Command::SetMode(mode));
+        screen(&mut app, 80, 25);
+        for (slot, at) in [(8, stopped), (5, FileOffset::new(0)), (8, stopped)] {
+            key(&mut app, KeyCode::F(7));
+            key(&mut app, KeyCode::F(slot));
+            assert!(app.dialog.is_none(), "{mode:?} F{slot}");
+            assert_eq!(app.editor.cursor(), at, "{mode:?} F{slot}");
+            assert_eq!(app.editor.last_search_hit(), Some(FileOffset::new(0)));
+            assert_eq!(app.editor.interrupted_search_position(), Some(stopped));
+            screen(&mut app, 80, 25);
+            let visible = match mode {
+                ViewMode::Text => app.text.rendered.contains(&at.get()),
+                _ => app.top <= at.get(),
+            };
+            assert!(visible, "{mode:?} F{slot}");
+        }
+        key(&mut app, KeyCode::F(7));
+        key(&mut app, KeyCode::F(10));
+        assert!(matches!(app.dialog, Some(Dialog::MultiSearch(_))));
+        assert_eq!(app.editor.document().generation(), 0);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn search_takes_16_or_48_bytes_without_starting_a_scan_or_saving_a_copy() {
+    let source: Vec<u8> = (0..=79).collect();
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.dispatch(Command::Goto(FileOffset::new(4)));
+
+    // In the view the chord still saves a copy.
+    alt(&mut app, 's', KeyModifiers::NONE);
+    assert!(screen(&mut app, 80, 25).contains("Save"));
+    assert!(!matches!(app.dialog, Some(Dialog::Search(_))));
+    key(&mut app, KeyCode::Esc);
+
+    key(&mut app, KeyCode::F(7));
+    for (letter, modifiers, count) in [
+        ('s', KeyModifiers::NONE, 16),
+        ('S', KeyModifiers::NONE, 48),
+        ('s', KeyModifiers::NONE, 16),
+        ('s', KeyModifiers::SHIFT, 48),
+        ('S', KeyModifiers::SHIFT, 48),
+    ] {
+        alt(&mut app, letter, modifiers);
+        assert_eq!(search_input(&app), hex(&source[4..4 + count]));
+        assert!(!app.editor.is_searching());
+    }
+    // F9 needs no Alt key. It alternates between both lengths.
+    for count in [16, 48, 16] {
+        key(&mut app, KeyCode::F(9));
+        assert_eq!(search_input(&app), hex(&source[4..4 + count]));
+    }
+    // Typing continues the pattern and Backspace shortens it.
+    key(&mut app, KeyCode::Backspace);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(search_input(&app), hex(&source[4..19]));
+    type_text(&mut app, "13");
+    assert_eq!(search_input(&app), hex(&source[4..20]));
+    key(&mut app, KeyCode::Enter);
+    app.advance_search();
+    check_hit(&mut app, 4);
+
+    // Fewer bytes near the end, none at the end.
+    app.dispatch(Command::Goto(FileOffset::new(70)));
+    app.run_view_control(ViewControl::SearchBytes(SearchSeed::Long));
+    assert_eq!(search_input(&app), hex(&source[70..]));
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(app.editor.cursor(), FileOffset::new(70));
+    assert_eq!(bytes(&mut app), source);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn replace_keeps_the_hiew_footer_and_the_text_prompt_takes_exact_bytes() {
+    let source = "Straße\r\nпривет".as_bytes();
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::F(7));
+    type_text(&mut app, "draft");
+    key(&mut app, KeyCode::F(9));
+    assert_eq!(search_input(&app), hex(&source[..16]));
+    key(&mut app, KeyCode::Esc);
+
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.run_view_control(ViewControl::ReplaceCurrent);
+    let before = screen(&mut app, 80, 25);
+    assert!(!before.contains("GoStop") && !before.contains("9Bytes"));
+    alt(&mut app, 's', KeyModifiers::NONE);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
+    assert_eq!(screen(&mut app, 80, 25), before);
+    assert_eq!(bytes(&mut app), source);
 }

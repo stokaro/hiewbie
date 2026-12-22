@@ -282,7 +282,8 @@ require an explicit alias for Alt+Shift.
 
 Aliasable commands in all six contexts are `view.help`, `tools.calculator`,
 and `patch.review`. View mode also offers `file.browse`,
-`navigate.open-goto`, `search.open`, `search.repeat`, and `tools.strings`.
+`navigate.open-goto`, `search.open`, `search.open-16-bytes`,
+`search.open-48-bytes`, `search.repeat`, and `tools.strings`.
 Edit mode offers `edit.undo` and `edit.redo`. Code edit adds
 `edit.open-assembly`. Shared command validation still applies.
 

@@ -186,6 +186,43 @@ fn repeat_restarts_in_a_replacement_mark_but_file_search_stays_unrestricted() {
 }
 
 #[test]
+fn the_interrupted_position_is_a_named_command_apart_from_the_last_hit() {
+    let source = vec![b'-'; 1 << 20];
+    let stopped = r#"{"action":"named","id":"navigate.interrupted-search"}"#;
+    for mode in ["hex", "text", "decode"] {
+        let mut session = Session::new(MemorySource::new(source.clone()));
+        session.request(Request::Mode { mode: mode.into() });
+        request(&mut session, stopped);
+        assert!(session.frame().request_failed);
+        session.request(Request::Search {
+            input: "41 42".into(),
+            hex: true,
+            backward: false,
+            insensitive: false,
+            odd: false,
+            block: false,
+        });
+        session.request(Request::SearchStep);
+        session.request(Request::SearchCancel);
+        assert_eq!(session.editor.cursor().get(), 0);
+        let position = session.editor.interrupted_search_position().unwrap();
+        assert!(position.get() > 0);
+        request(&mut session, stopped);
+        let frame = session.frame();
+        assert!(!frame.request_failed && !frame.can_go_last);
+        assert_eq!(session.editor.cursor(), position);
+        assert_eq!(
+            frame.status,
+            format!("The search stopped at {:016X}", position.get())
+        );
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        assert_eq!(session.editor.cursor().get(), 0);
+        assert_eq!(session.editor.document().source().as_slice(), source);
+        assert!(!session.frame().dirty);
+    }
+}
+
+#[test]
 fn go_last_restores_the_pattern_after_other_and_rejects_stale_bytes() {
     let source = b"AAAABAAACCCAAA";
     let last = r#"{"action":"named","id":"navigate.last-search-hit"}"#;

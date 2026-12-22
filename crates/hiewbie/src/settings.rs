@@ -11,7 +11,9 @@ mod storage;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use hiewbie_core::{Command, JumpTable, ViewControl, ViewMode, instructions::DecodeMode};
+use hiewbie_core::{
+    Command, JumpTable, SearchSeed, ViewControl, ViewMode, instructions::DecodeMode,
+};
 use hiewbie_hem::portable::{self, ModuleOverride, ResourcePolicy};
 use serde::{Deserialize, Serialize};
 
@@ -344,6 +346,12 @@ fn alias_command(context: Context, id: &str) -> Option<Command> {
         "file.browse" if viewing => Command::BrowseFiles,
         "navigate.open-goto" if viewing => Command::ViewControl(ViewControl::Goto),
         "search.open" if viewing => Command::ViewControl(ViewControl::Search),
+        "search.open-16-bytes" if viewing => {
+            Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Short))
+        }
+        "search.open-48-bytes" if viewing => {
+            Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Long))
+        }
         "search.repeat" if viewing => Command::ViewControl(ViewControl::RepeatSearch),
         "tools.calculator" => Command::OpenCalculator,
         "tools.strings" if viewing => Command::OpenStrings,

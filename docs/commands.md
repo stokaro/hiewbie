@@ -57,6 +57,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
 | `navigate.file-target` | `FileOffset` | Visit the checked offset and retain the previous view position |
 | `navigate.last-search-hit` | None | Go to the last byte search match in the current document generation |
+| `navigate.interrupted-search` | None | Go to where Esc stopped the last pattern search of the current bytes |
 | `navigate.entry` | None | Follow the selected executable's entry point, or the entry vector of an extension's address map |
 | `navigate.region` | Zero-based region index | Follow a PE/TE section or ELF/Mach-O load region to its first backed byte |
 | `navigate.symbol` | Global zero-based parsed entry index | Follow a definition's backed byte or a PE import pointer slot; reject unresolved targets |
@@ -1881,6 +1882,22 @@ provide their mouse and Tab alternatives.
 In either editor, switching to a different
 character encoding keeps the old query available for repeat without
 reinterpreting the input as a new pattern.
+
+F8 GoStop returns to the place where Esc stopped the last search. It does not
+change the last hit, the pattern or the point where Shift+F7 resumes, so F5
+GoLast and F8 GoStop can be used in turn. Hiewbie forgets the place after an
+edit, a change of the search area or the decode profile, a new pattern search,
+or when the file is opened again. Ctrl+F7 Other and reference searches do not
+affect it. The key is gray when there is no place to return to.
+
+F9 Bytes replaces the pattern with 16 bytes at the cursor. Press it again for
+48 bytes. Alt+S and Alt+Shift+S inside Search take 16 and 48 bytes directly.
+Near the end of the file the pattern is shorter. The bytes always go to the
+Hex field, also when Search was opened from Text, and nothing is searched
+until Enter. The single `Unic:` field cannot hold raw bytes, so F9 is gray
+there. `search.open-16-bytes` and `search.open-48-bytes` open Search with the
+bytes in place and can be assigned to an [alias](settings.md). Outside Search,
+Alt+S opens [Save Copy As](#recovery-copy).
 
 In the paired prompt, F7 Asm opens a nested source field when the current
 decode profile has an assembler. F2 OpSize cycles x86 instruction size and

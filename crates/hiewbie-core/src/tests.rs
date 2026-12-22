@@ -1041,6 +1041,7 @@ fn every_command() -> Vec<Command> {
             },
         },
         Command::GotoLastSearchHit,
+        Command::GotoInterruptedSearch,
         Command::GotoSymbol(0),
         Command::GotoSymbolRecord(0),
         Command::GotoStructure(structure),
@@ -1085,6 +1086,8 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::Goto),
         Command::ViewControl(ViewControl::CopyAddress),
         Command::ViewControl(ViewControl::Search),
+        Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Short)),
+        Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Long)),
         Command::ViewControl(ViewControl::SearchFiles),
         Command::ViewControl(ViewControl::ReplaceCurrent),
         Command::ViewControl(ViewControl::RepeatSearch),
@@ -3511,6 +3514,167 @@ fn interrupt_search_preserves_the_original_request_without_accepting_provisional
         assert_eq!(editor.document().generation(), 0);
         assert_eq!(logical(editor.document_mut()), data);
     }
+}
+
+fn interrupt_after(editor: &mut Editor<MemorySource>, request: SearchRequest, budget: usize) {
+    editor.start_search(request);
+    if budget != 0 {
+        editor.scan_search(budget).unwrap();
+    }
+    editor.interrupt_search();
+}
+
+#[test]
+fn interrupted_position_is_separate_from_the_hit_the_cursor_and_repeat() {
+    let mut data = vec![b'-'; 64];
+    for at in [4, 60] {
+        data[at] = b'a';
+    }
+    let forward = || SearchRequest::bytes(b"a".to_vec()).unwrap();
+    let backward = || {
+        let mut request = forward();
+        request.direction = SearchDirection::Backward;
+        request
+    };
+    let mut editor = Editor::new(memory(&data), false);
+    let go = |editor: &mut Editor<MemorySource>| {
+        editor.dispatch(Command::GotoInterruptedSearch).map(|_| ())
+    };
+    assert!(go(&mut editor).is_err());
+    assert_eq!(editor.cursor(), offset(0));
+
+    // A finished search leaves nothing to return to.
+    editor.start_search(forward());
+    editor.step_search(64).unwrap();
+    assert_eq!(editor.last_search_hit(), Some(offset(4)));
+    assert_eq!(editor.interrupted_search_position(), None);
+
+    // Forward from the hit, stopped with the end of the file in sight.
+    editor.dispatch(Command::Goto(offset(5))).unwrap();
+    interrupt_after(&mut editor, forward(), 20);
+    assert_eq!(editor.cursor(), offset(5));
+    assert_eq!(editor.last_search_hit(), Some(offset(4)));
+    assert_eq!(editor.interrupted_search_position(), Some(offset(25)));
+    go(&mut editor).unwrap();
+    assert_eq!(editor.cursor(), offset(25));
+    assert_eq!(editor.last_search_hit(), Some(offset(4)));
+    // Repeat still starts at the origin of the stopped query.
+    assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+    assert_eq!(editor.interrupted_search_position(), None);
+    editor.scan_search(10).unwrap();
+    editor.interrupt_search();
+    assert_eq!(editor.interrupted_search_position(), Some(offset(15)));
+    editor.dispatch(Command::GotoLastSearchHit).unwrap();
+    assert_eq!(editor.cursor(), offset(4));
+    assert_eq!(editor.interrupted_search_position(), Some(offset(15)));
+
+    // Other has no pattern. It neither replaces nor discards the position.
+    assert!(editor.start_different_byte_search().unwrap());
+    editor.interrupt_search();
+    assert_eq!(editor.interrupted_search_position(), Some(offset(15)));
+
+    // Backward, before the first read, after a part and over a ready result.
+    editor.dispatch(Command::Goto(offset(50))).unwrap();
+    for (budget, stopped) in [(0, 50), (10, 41), (64, 4)] {
+        interrupt_after(&mut editor, backward(), budget);
+        assert_eq!(editor.interrupted_search_position(), Some(offset(stopped)));
+        assert_eq!(editor.cursor(), offset(50));
+    }
+    // An unpublished miss has read its whole area.
+    editor.dispatch(Command::Goto(offset(3))).unwrap();
+    interrupt_after(&mut editor, backward(), 64);
+    assert_eq!(editor.interrupted_search_position(), Some(offset(0)));
+    assert_eq!(editor.document().generation(), 0);
+    assert_eq!(logical(editor.document_mut()), data);
+
+    let mut empty = Editor::new(memory(b""), false);
+    interrupt_after(&mut empty, forward(), 0);
+    assert_eq!(empty.interrupted_search_position(), None);
+}
+
+#[test]
+fn edits_areas_profiles_and_new_scans_discard_the_interrupted_position() {
+    let request = |scope: Option<std::ops::Range<u64>>| {
+        let mut request = SearchRequest::bytes(b"zz".to_vec()).unwrap();
+        request.scope = scope.map(|range| offset(range.start)..offset(range.end));
+        request
+    };
+    let stopped = |scope: Option<std::ops::Range<u64>>| {
+        let mut editor = Editor::new(memory(&[b'-'; 64]), false);
+        interrupt_after(&mut editor, request(scope), 8);
+        assert!(editor.interrupted_search_position().is_some());
+        editor
+    };
+    let block = |start, len| {
+        Some(crate::formats::FileRange {
+            offset: offset(start),
+            len,
+        })
+    };
+
+    // The position comes back neither after an edit nor after its undo.
+    let mut editor = stopped(None);
+    editor.document_mut().overwrite(offset(2), b"b").unwrap();
+    assert_eq!(editor.interrupted_search_position(), None);
+    let cursor = editor.cursor();
+    assert!(editor.dispatch(Command::GotoInterruptedSearch).is_err());
+    assert_eq!(editor.cursor(), cursor);
+    editor.document_mut().undo().unwrap();
+    assert_eq!(editor.interrupted_search_position(), None);
+
+    // The area belongs to the stopped query.
+    let mut editor = stopped(None);
+    editor.set_search_scope(None).unwrap();
+    assert!(editor.interrupted_search_position().is_some());
+    editor.set_search_scope(block(8, 16)).unwrap();
+    assert_eq!(editor.interrupted_search_position(), None);
+    let mut editor = stopped(Some(8..40));
+    assert_eq!(editor.interrupted_search_position(), Some(offset(16)));
+    editor.set_search_scope(block(8, 32)).unwrap();
+    assert!(editor.interrupted_search_position().is_some());
+    editor.set_search_scope(None).unwrap();
+    assert_eq!(editor.interrupted_search_position(), None);
+
+    // The direction can change without another scan.
+    let mut editor = stopped(None);
+    editor.reverse_search_direction();
+    assert!(editor.interrupted_search_position().is_some());
+
+    // A new scan replaces it even if that scan fails or is discarded.
+    editor.start_search(request(None));
+    editor.cancel_search();
+    assert_eq!(editor.interrupted_search_position(), None);
+
+    // Reopened files start without a position.
+    let mut editor = stopped(None);
+    let visit = editor.take_file_visit_state().unwrap();
+    let mut reopened = Editor::new(memory(&[b'-'; 64]), false);
+    reopened.restore_file_visit_state(visit);
+    assert_eq!(reopened.interrupted_search_position(), None);
+}
+
+#[test]
+fn search_seed_reads_current_bytes_up_to_the_end() {
+    let data: Vec<u8> = (0..=63).collect();
+    let mut editor = Editor::new(memory(&data), false);
+    for (at, short, long) in [(0, 16, 48), (16, 16, 48), (17, 16, 47), (60, 4, 4)] {
+        editor.dispatch(Command::Goto(offset(at))).unwrap();
+        for (seed, count) in [(SearchSeed::Short, short), (SearchSeed::Long, long)] {
+            let start = at as usize;
+            assert_eq!(
+                editor.search_seed(seed).unwrap(),
+                &data[start..start + count]
+            );
+        }
+        assert_eq!(editor.cursor(), offset(at));
+    }
+    editor.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+    editor.dispatch(Command::GotoTextEof).unwrap();
+    assert!(editor.search_seed(SearchSeed::Long).unwrap().is_empty());
+    editor.document_mut().overwrite(offset(60), b"!").unwrap();
+    editor.dispatch(Command::Goto(offset(60))).unwrap();
+    assert_eq!(editor.search_seed(SearchSeed::Short).unwrap(), b"!=>?");
+    assert!(!editor.is_searching());
 }
 
 #[test]

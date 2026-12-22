@@ -1211,6 +1211,26 @@ showed the plain bar at once, because reopening the file cleared the held
 state. Reopening now keeps the held state, and the release restores the
 plain bar.
 
+### FK-59
+
+**Pending.** In Hex, press F7. HIEW 8.63 leaves slots 8 and 9 of the Search
+footer blank and both keys do nothing. Hiewbie proposes two keys there for
+[#184](https://github.com/stokaro/hiewbie/issues/184):
+
+| Key | Result |
+| --- | --- |
+| F8 `GoStop` | Go to where Esc stopped the last pattern search. Gray until a search was stopped |
+| F9 `Bytes` | Fill the Hex field with 16 bytes at the cursor. A second press takes 48 |
+| Alt+S, Alt+Shift+S | Fill 16 or 48 bytes, as announced for Hiew 8.79 |
+
+Later HIEW versions use other keys. [Hiew 8.76](https://eugenys.blogspot.com/2022/04/876.html)
+puts the first command on F10, which opens `Files` in hiewbie.
+[Hiew 8.79](https://eugenys.blogspot.com/2023/07/879.html) puts the second one
+on Alt+S, which saves a copy in the hiewbie views. Both hiewbie commands keep
+their keys, and Alt+S takes bytes only inside Search. The Ctrl+F3 window keeps
+the HIEW footer. Tests: [stopped position](../crates/hiewbie/src/terminal/search_scope_tests.rs),
+[footer colors](../crates/hiewbie/src/terminal/tests.rs).
+
 ### REF-01
 
 **Approved by the owner on 2026-12-18:** hiewbie keeps the Hex rows behind

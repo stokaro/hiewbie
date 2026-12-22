@@ -87,6 +87,9 @@ pub(crate) fn support(id: &str) -> Support {
         "navigate.open-goto" => Goto,
         "navigate.copy-address" => CopyAddress,
         "search.open" => Search,
+        "search.open-16-bytes" | "search.open-48-bytes" => {
+            Unsupported("Open Search and enter the bytes in Hex.")
+        }
         "search.files" => FileSetSearch,
         "search.replace" => FileSetReplace,
         "search.repeat" => RepeatSearch,
@@ -160,6 +163,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.region"
         | "navigate.file-target"
         | "navigate.last-search-hit"
+        | "navigate.interrupted-search"
         | "navigate.symbol"
         | "navigate.symbol-record"
         | "navigate.structure-target"
