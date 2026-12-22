@@ -1116,10 +1116,13 @@ function bar while it owns focus. Paste in a panel without an active field
 leaves the covered draft and pending Hex digit intact.
 
 Keep the startup layout and the current Hex row limit separate when
-switching files. Translation table Help uses the startup layout. A Hex
+switching files. Every Help window uses the startup layout, including Help
+in Files, History and the prompts that open without a document. A Hex
 Help action changes only the session's row limit. On each redraw the
 dialog derives the title, selection, close mark and mouse targets from
-the same centered frame ([WIDE-03](ux-deviations.md#wide-03)).
+the same centered frame ([WIDE-05](ux-deviations.md#wide-05)). The frame
+width depends on the terminal width and the longest row of the topic, never
+on the scroll position.
 The Text table chooser can expose two more commands than Hex and Decode.
 Recompute the [visible row count](ux-deviations.md#wide-04) before
 scrolling the selection into view and updating the mouse targets.

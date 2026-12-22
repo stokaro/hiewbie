@@ -1627,8 +1627,9 @@ are visible together, including F2 Native and F7 Detect. Use `--hiew-layout`
 to keep the original width and four visible commands.
 
 Filter the catalog by name, alias, numeric code page or family. Arrows and
-Page Up/Down move the selection. The preview shows original bytes and
-decoded text before Enter applies the view. Esc leaves the previous
+Page Up/Down move the selection. The family name appears on the right of the
+first row of each group and the bottom border shows the position. The preview
+shows original bytes and decoded text before Enter applies the view. Esc leaves the previous
 profile and document intact. A pasted filter applies immediately, even
 if Enter follows in the same input batch. F2 toggles a favorite only when
 a native profile is visible and selected. F3 filters favorites and F5

@@ -5851,18 +5851,26 @@ def native_encoding_catalog(binary: Path, directory: Path, *, record: bool = Fal
     original = "\ufeffA😀B\r\nC".encode("utf-32le")
     path.write_bytes(original)
     mtime_ns = path.stat().st_mtime_ns
+
+    def decoded_text(lines: list[str], _caret: object) -> bool:
+        # The catalog can leave this row uncovered, so it need not be redrawn.
+        screen = "\n".join(lines)
+        return "A😀" in screen and "Native encodings" not in screen
+
     with PtySession(binary, path, "native encoding catalog and UTF-32", record=record) as session:
         session.send(F4 + F1, "Select Text with UTF-32 BOM detection", expect_output="😀".encode())
         session.send(F8 + F2, "Open the searchable native catalog", expect_output=b"Native encodings")
         session.send(b"1251", "Filter by numeric Windows code page")
         session.expect_current_frame(b"windows-1251", "numeric filter did not select Windows-1251")
         session.expect_file(original, mtime_ns=mtime_ns)
-        session.send(ESC, "Cancel the preview without changing the view", expect_output="😀".encode())
+        session.send(ESC, "Cancel the preview without changing the view")
+        session.wait_until(decoded_text, "canceling the catalog did not restore the Text view")
         session.expect_file(original, mtime_ns=mtime_ns)
         session.send(F8 + F2, "Reopen native encodings", expect_output=b"Native encodings")
         session.send(b"utf-32le", "Select explicit UTF-32LE")
         session.expect_current_frame(b"utf-32le", "name filter did not select UTF-32LE")
-        session.send(b"\r", "Apply only the view setting", expect_output="😀".encode())
+        session.send(b"\r", "Apply only the view setting")
+        session.wait_until(decoded_text, "UTF-32LE did not decode the document")
         session.expect_file(original, mtime_ns=mtime_ns)
         session.send(CTRL_E, "Begin a reversible native text transaction", expect_output=b"TEXT ENTRY")
         session.send(F5 + b"8\r", "Go to the source byte of the non-BMP character")
@@ -9621,6 +9629,24 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
                 session.fail("the visible table Help commands do not match the startup layout")
             session.send(END + UP + b" ", "Open the encoding catalog from the Native Help row")
             session.wait_for_screen("Native encodings", "the Native Help row lost its binding", width=160)
+            if name in ("default", "classic"):
+                session.send(b"1251", "Filter the native catalog before opening Help")
+                for command in (F1, CTRL_G):
+                    session.send(command, "Open the encoding commands above the filtered catalog")
+                    for cols in (335, 80, 160):
+                        session.resize(cols, HEIGHT)
+                        popup = session.wait_for_screen("[Encoding]", "missing nested encoding Help", width=cols)
+                        border = next(line for line in popup.lines() if "[Encoding]" in line)
+                        width = min(cols, 100) - 12 if stride == 32 else cols - 12
+                        x = (cols - width) // 2
+                        if border[x] != "╔" or border[x + width - 1] != "╗":
+                            session.fail("nested Help lost its startup layout during resize")
+                        if not popup.contains("CodePg") or not popup.contains("Detect"):
+                            session.fail("nested Help clipped an encoding command")
+                    session.send(ESC, "Return to the filtered catalog")
+                    catalog = session.wait_for_screen("Windows-1251", "lost the selected code page", width=160)
+                    if not catalog.contains(": 1251") or catalog.contains("[Encoding]"):
+                        session.fail("closing Help changed the filter or left its frame visible")
             session.send(ESC, "Cancel the encoding catalog")
             session.expect_file(expected, mtime_ns=saved)
             session.send(F10, "Exit the editor", expect_exit=True)

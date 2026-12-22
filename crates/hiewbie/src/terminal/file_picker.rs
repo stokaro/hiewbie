@@ -45,6 +45,7 @@ pub(super) fn browse(
     terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     state: &mut Option<FilePicker>,
+    layout: crate::settings::Layout,
     mut editor: Option<&mut Ui<FileSource>>,
     read_only: bool,
     held: &mut HeldModifiers,
@@ -68,6 +69,7 @@ pub(super) fn browse(
     let picker = state.as_mut().expect("the browser has been initialized");
     picker.history_available = editor.is_some();
     picker.read_only = read_only;
+    picker.layout = layout;
     picker.held = *held;
     picker.reset_pointer();
     if !picker.later_page {
@@ -143,6 +145,7 @@ pub(super) fn browse_output(
     let mut picker = FilePicker::new(directory.to_owned(), hint.as_deref());
     picker.set_home(working_directory.clone());
     picker.output_selection = true;
+    picker.layout = editor.profile_layout;
     picker.reload();
     loop {
         match picker.read_action(terminal, guard, Some(editor))? {
@@ -245,6 +248,7 @@ impl Entry {
 }
 
 pub(super) struct FilePicker {
+    layout: crate::settings::Layout,
     directory: PathBuf,
     entries: Vec<Entry>,
     order: Vec<usize>,
@@ -288,6 +292,7 @@ impl FilePicker {
             .and_then(Path::file_name)
             .map(OsStr::to_owned);
         Self {
+            layout: crate::settings::Layout::default(),
             home: directory.clone(),
             directory,
             entries: Vec::new(),
@@ -1013,7 +1018,7 @@ impl FilePicker {
             modal_keys::render(frame, bar, device.functions(self.read_only), Bar::Wide);
             device.render(frame, self.read_only);
             if let Some(help) = &mut device.help {
-                help.render(frame, area);
+                help.render(frame, area, self.layout);
             }
             return;
         }
@@ -1025,7 +1030,7 @@ impl FilePicker {
         }
         if let Some(help) = &mut self.help {
             render_full_function_bar(frame, bar, &[""; 12], &[]);
-            help.render(frame, area);
+            help.render(frame, area, self.layout);
         } else if self.devices.is_some() {
             // HIEW's bar is blank, also with a modifier held; F3 is an addition.
             modal_keys::render_layer(frame, bar, devices::KEYS, Bar::Wide, self.held.layer());

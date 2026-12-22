@@ -1,6 +1,6 @@
 //! HIEW 8.63's Help frames in Search, Hex edit and Decode edit (FK-38),
 //! measured at 80x25 and 100x35 in the #907 function-key sweep.
-//! Translation table Help also covers the wide layout (WIDE-03 and WIDE-04).
+//! The wide layout tests cover WIDE-03, WIDE-04 and WIDE-05.
 
 use super::*;
 use ratatui::buffer::Buffer;
@@ -300,4 +300,93 @@ fn xlat_help_uses_the_startup_layout_after_a_hex_row_switch() {
         };
         assert_help_frame(&frame, expected, "[XlatTable]");
     }
+}
+
+#[test]
+fn catalog_help_follows_the_profile_and_returns_to_the_filtered_row() {
+    use ratatui::crossterm::event::{
+        MouseButton::Left,
+        MouseEventKind::{Down, Up},
+    };
+    for wide in [false, true] {
+        let source = b"\xcf\xf0\xe8\xe2\xe5\xf2";
+        let mut app = ui(source);
+        app.profile_layout.wide = wide;
+        app.dispatch(Command::SetMode(ViewMode::Text));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(2));
+        type_text(&mut app, "1251");
+        let filtered = screen(&mut app, 335, 35);
+        assert!(filtered.contains("Привет"));
+        for code in [KeyCode::F(1), KeyCode::Char('g')] {
+            if code == KeyCode::F(1) {
+                key(&mut app, code);
+            } else {
+                control(&mut app, code);
+            }
+            key(&mut app, KeyCode::End);
+            for cols in [80u16, 100, 101, 160, 335] {
+                let frame = help_frame(&mut app, cols, 35);
+                let width = if wide { cols.min(100) } else { cols } - 12;
+                let left = (cols - width) / 2;
+                assert_help_frame(&frame, (11, left, width, 13), "[Encoding]");
+                assert_eq!(frame[(left + 2, 22)].bg, Color::Black);
+                assert!(!app.has_input_caret());
+            }
+            if wide {
+                assert_eq!(pointer(&mut app, Down(Left), 6, 12), None);
+                assert_eq!(
+                    pointer(&mut app, Down(Left), 125, 12),
+                    Some(UiAction::Continue)
+                );
+                assert_eq!(help_frame(&mut app, 335, 35)[(125, 12)].bg, Color::Black);
+            }
+            // The close box of the catalog is visible above the child.
+            let (x, y) = if wide { (211, 10) } else { (329, 10) };
+            assert_eq!(pointer(&mut app, Down(Left), x, y), None);
+            assert_eq!(pointer(&mut app, Up(Left), x, y), Some(UiAction::Continue));
+            assert_eq!(screen(&mut app, 335, 35), filtered);
+            assert!(app.has_input_caret());
+        }
+        key(&mut app, KeyCode::Enter);
+        assert!(screen(&mut app, 335, 35).contains("Привет"));
+        assert_unchanged(&mut app, source);
+    }
+}
+
+#[test]
+fn wide_help_fits_short_rows_and_reserves_room_for_long_rows() {
+    let mut app = ui(b"test");
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(1));
+    assert_help_frame(&help_frame(&mut app, 335, 35), (3, 123, 88, 29), "[Hex]");
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(7));
+    key(&mut app, KeyCode::F(1));
+    assert_help_frame(
+        &help_frame(&mut app, 335, 35),
+        (9, 123, 88, 17),
+        "[FindEdit]",
+    );
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    // One long row would lose its last two cells in an 88-column frame.
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Char('F'));
+    key(&mut app, KeyCode::F(1));
+    assert_help_frame(
+        &help_frame(&mut app, 335, 35),
+        (8, 122, 90, 20),
+        "[HexEdit]",
+    );
+    // At 101 columns the original side margins still cost one cell.
+    assert_help_frame(&help_frame(&mut app, 101, 35), (8, 5, 90, 20), "[HexEdit]");
+    assert!(!screen(&mut app, 101, 35).contains('►'));
+    let original = screen(&mut app, 335, 35);
+    key(&mut app, KeyCode::End);
+    let last = screen(&mut app, 335, 35);
+    assert!(!original.contains('►') && !last.contains('►'));
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(app.pending_nibble, Some(15));
+    assert!(app.editor.is_editing());
 }

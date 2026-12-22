@@ -151,8 +151,8 @@ Options:
       --code-comment-color BYTE  Set the Decode comment attribute (decimal or 0xNN)
       --profile NAME  Select a saved or built-in profile
       --theme NAME    classic, high-contrast, or monochrome
-      --wide-layout   Up to 32 bytes per Hex row, compact table Help (default)
-      --hiew-layout   Up to 16 bytes per Hex row and original table Help
+      --wide-layout   Up to 32 bytes per Hex row, compact Help (default)
+      --hiew-layout   Up to 16 bytes per Hex row and full-width Help
       --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
       --naked-operands MODE  on starts Decode with Alt+F11 Naked operands
       --state PATH    Read and save isolated document positions (/SAV=PATH also accepted)

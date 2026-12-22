@@ -457,7 +457,12 @@ impl<S: ByteSource> Ui<S> {
             self.hide_recovery_review();
         }
         if let Some(prompt) = &mut self.screen_export {
-            prompt.render(frame, frame.area(), &self.screen_history);
+            prompt.render(
+                frame,
+                frame.area(),
+                &self.screen_history,
+                self.profile_layout,
+            );
         }
         // HIEW draws its Ctrl+Alt panel over every state.
         if self.license_panel_visible() {
@@ -726,9 +731,10 @@ impl<S: ByteSource> Ui<S> {
             self.render_analysis_dialog(frame, area, dialog);
         }
         self.render_text_encoding(frame, area);
+        let layout = self.profile_layout;
         if let Some(help) = self.active_help() {
             render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
-            help.render(frame, area);
+            help.render(frame, area, layout);
             return;
         }
         let shortcut_close = match self.dialog.as_ref() {

@@ -3392,7 +3392,7 @@ fn the_longest_help_fits_a_narrow_terminal() {
     // The selected row has less room than the others.
     for _ in 0..3 {
         terminal
-            .draw(|frame| help.render(frame, frame.area()))
+            .draw(|frame| help.render(frame, frame.area(), crate::settings::Layout::default()))
             .unwrap();
         let screen = terminal.backend().to_string();
         assert!(screen.contains(&line) && !screen.contains('►'), "{screen}");
@@ -3417,7 +3417,7 @@ fn extension_help_marks_clipped_cells_and_keeps_combining_characters() {
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         for _ in 0..3 {
             terminal
-                .draw(|frame| help.render(frame, frame.area()))
+                .draw(|frame| help.render(frame, frame.area(), crate::settings::Layout::default()))
                 .unwrap();
             let buffer = terminal.backend().buffer();
             let cells = buffer

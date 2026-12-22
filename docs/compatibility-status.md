@@ -592,13 +592,16 @@ cover full and partial rows, byte-shifted origins and the last representable
 offset. In a short byte row, End in edit selects EOF. In view it selects
 the last backed byte.
 
-#### Translation table Help
+#### Help width and the encoding catalog
 
 The published v0.1.0 uses the [HIEW 8.63 frame width](reference/hiew-8.63.md#translation-table-help-on-wide-consoles).
 After that release, [WIDE-03](ux-deviations.md#wide-03) limits the frame
 to 88 columns in the wide layout. Above 100 columns and from 14 rows,
 [WIDE-04](ux-deviations.md#wide-04) shows F2 Native and F7 Detect on
-the first page of Text table Help. The [cell tests](../crates/hiewbie/src/terminal/fk_help_tests.rs)
+the first page of Text table Help. [WIDE-05](ux-deviations.md#wide-05)
+extends the width limit to every Help window and
+[ENC-01](ux-deviations.md#enc-01) gives the native encoding catalog the
+colors of the F8 chooser. The [cell tests](../crates/hiewbie/src/terminal/fk_help_tests.rs)
 check the border, shadow, selection and close mark through resizes.
 The [PTY replay](../scripts/pty_smoke.py) checks UI-012 and UI-016 with
 the default layout, a saved preference and both command-line overrides.

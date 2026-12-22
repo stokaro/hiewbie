@@ -132,10 +132,10 @@ run. Supply only one. To export a profile with that setting, give
 edit switches only the Hex row limit without writing preferences.
 The [Hex viewport](commands.md#hex-viewport-movement) describes the thresholds.
 
-The same startup preference controls [translation table Help](ux-deviations.md#wide-03).
-Above 100 columns, `true` centers an 88-column frame. With `false` or
-`--hiew-layout`, the frame spans the console with six columns on either
-side. In the wide layout above 100 columns, Text table Help shows
+The same startup preference controls the [width of F1 Help](ux-deviations.md#wide-05).
+Above 100 columns, `true` centers an 88-column frame, or a wider one when a
+row needs it. With `false` or `--hiew-layout`, the frame spans the console
+with six columns on either side. In the wide layout above 100 columns, Text table Help shows
 [all six commands](ux-deviations.md#wide-04) together when at least
 14 rows are available. The temporary row switch leaves Help unchanged.
 

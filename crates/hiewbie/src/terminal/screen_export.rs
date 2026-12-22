@@ -314,7 +314,13 @@ impl ScreenPrompt {
         self.error = Some(escaped_text(&error.to_string()));
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, paths: &History<String>) {
+    pub(super) fn render(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        paths: &History<String>,
+        layout: crate::settings::Layout,
+    ) {
         let title = match self.format {
             Format::Hiew => " Save screen (HIEW) ",
             Format::Utf8 => " Save full screen (UTF-8) ",
@@ -344,7 +350,7 @@ impl ScreenPrompt {
             paths.render(menu, frame, area, Clone::clone);
         }
         if let Some(help) = &mut self.help {
-            help.render(frame, area);
+            help.render(frame, area, layout);
         }
     }
 }
