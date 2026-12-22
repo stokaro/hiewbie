@@ -1213,9 +1213,10 @@ plain bar.
 
 ### FK-59
 
-**Pending.** In Hex, press F7. HIEW 8.63 leaves slots 8 and 9 of the Search
-footer blank and both keys do nothing. Hiewbie proposes two keys there for
-[#184](https://github.com/stokaro/hiewbie/issues/184):
+**Approved by the owner on 2026-12-22.** In Hex, press F7. HIEW 8.63 leaves
+slots 8 and 9 of the Search footer blank and both keys do nothing. Hiewbie
+adds two keys there
+([#184](https://github.com/stokaro/hiewbie/issues/184)):
 
 | Key | Result |
 | --- | --- |
