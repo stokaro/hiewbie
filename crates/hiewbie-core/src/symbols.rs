@@ -184,6 +184,63 @@ pub struct PeImportDescriptor {
     pub name: String,
     pub record: FileRange,
     pub symbols: std::ops::Range<usize>,
+    /// The hint stored before each name, in the order of `symbols`. An import
+    /// by ordinal has zero.
+    hints: Vec<u16>,
+}
+
+impl PeImportDescriptor {
+    /// The stored hint of an entry in `symbols`.
+    pub fn hint(&self, symbol: usize) -> Option<u16> {
+        let index = symbol.checked_sub(self.symbols.start)?;
+        self.hints.get(index).copied()
+    }
+}
+
+/// One stored lookup-table or address-table value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PeRawImportCell {
+    pub rva: Rva,
+    pub record: FileRange,
+    pub value: u64,
+}
+
+/// What the lookup entry of an import slot says about the function.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PeRawImportEntry {
+    Name {
+        hint: u16,
+        name: String,
+        /// The stored hint, directly before the name.
+        record: FileRange,
+    },
+    Ordinal(u16),
+    /// The stored value gives no name. The text is the reason.
+    Unnamed(String),
+}
+
+/// A row of the stored PE import tables, in directory order.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PeRawImport {
+    Descriptor {
+        kind: PeImportKind,
+        /// The position of the descriptor in its directory.
+        index: usize,
+        record: FileRange,
+        /// The stored fields: five for an ordinary and eight for a delay import.
+        words: Vec<u32>,
+        /// The DLL name and its first stored byte.
+        name: Option<(String, FileRange)>,
+    },
+    /// An import of the descriptor above. An absent table has no cell.
+    Slot {
+        index: usize,
+        lookup: Option<PeRawImportCell>,
+        address: Option<PeRawImportCell>,
+        entry: PeRawImportEntry,
+    },
+    /// Why the rows of the descriptor or the directory end here.
+    Problem(String),
 }
 
 /// Stored identity for a PE export address-table entry.
@@ -273,8 +330,33 @@ impl SymbolTable {
         self.coff_auxiliaries.get(&index).map_or(&[], Vec::as_slice)
     }
 
+    /// The notes about this file. The note that every PE table has says
+    /// nothing about it.
+    pub fn coverage_notes(&self) -> impl Iterator<Item = &str> {
+        self.notes
+            .iter()
+            .map(String::as_str)
+            .filter(|note| *note != pe::EXTERNAL_SYMBOLS)
+    }
+
+    pub fn coverage_note(&self) -> Option<&str> {
+        self.coverage_notes().next()
+    }
+
     pub fn pe_import_descriptors(&self) -> &[PeImportDescriptor] {
         &self.pe_import_descriptors
+    }
+
+    /// The descriptor whose tables store the import at `index`.
+    pub fn pe_import_descriptor(&self, index: usize) -> Option<&PeImportDescriptor> {
+        let next = self
+            .pe_import_descriptors
+            .partition_point(|descriptor| descriptor.symbols.start <= index);
+        self.pe_import_descriptors[..next]
+            .iter()
+            .rev()
+            .find(|descriptor| !descriptor.symbols.is_empty())
+            .filter(|descriptor| descriptor.symbols.contains(&index))
     }
 
     pub fn pe_exports(&self) -> &[PeExportEntry] {
@@ -477,6 +559,17 @@ pub(crate) fn inspect_pe_code_imports<S: ByteSource>(
     image: &Executable,
 ) -> Result<BTreeMap<VirtualAddress, Option<Symbol>>, FormatError> {
     pe::code_imports(&mut relocation_reader(document, image)?, image)
+}
+
+/// Read the stored import tables of the current PE image.
+pub(crate) fn inspect_pe_raw_imports<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<Vec<PeRawImport>, FormatError> {
+    if !matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64) {
+        return Err(FormatError::Unsupported("import tables of a non-PE image"));
+    }
+    pe::raw_imports::read(&mut relocation_reader(document, image)?, image)
 }
 
 fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {

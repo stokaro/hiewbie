@@ -2738,7 +2738,10 @@ declared extent use R to inspect the address record. Enter cannot tell a
 target from a forwarder in that case.
 
 F7 lists parsed imports (Alt+F7 in ELF, Mach-O and TE), F9 exports, and N all
-parsed entries. These pages load
+parsed entries. PE imports and exports use the
+[HIEW 8.63 lists](reference/hiew-8.63.md#pe-import-and-export-lists). The other
+pages show the number, kind, target and name of each entry in the same frame,
+with the first coverage note in the bottom border. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which
 are tied to the current document generation and selected image. Indices are not
@@ -2748,25 +2751,41 @@ tables appear in coverage notes; an empty parsed list does not establish the
 absence of runtime imports/exports. `--symbols`, `--imports` and `--exports`
 provide bounded headless equivalents and print every note.
 
-In PE Imports, F3 sorts by ordinal, F4 by name with ordinal-only entries
+Each row of PE Imports has the hint or the ordinal, the function name and the
+DLL. A cut name ends in `→`, and `║` before the DLL marks a delay import. As in
+HIEW, a delay import shows a zero hint and no name for an ordinal.
+
+`Info` opens a window with the stored fields of the selected row: the full name
+and DLL, the target, the file range of the record, the details with the stored
+hint, and the parser's notes about damaged tables
+([HDR-28](ux-deviations.md#hdr-28)). It is F2 in PE Imports, in the N lists and
+in the DLL and auxiliary windows, and F6 in PE Exports, where F2 sorts. The
+letter I works in all of them. Up, Down, PgUp, PgDn, Home and End scroll a text
+that is higher than the screen. Any other key closes the window. In the Mach-O
+symbol lists F2 `Flags` gives way to it and stays in the header window.
+
+In PE Imports, F3 sorts by the number, F4 by name with ordinal-only entries
 first, and F5 by DLL. Equal sort keys keep the order of the stored records.
 F9 and F10 apply independent case-insensitive wildcard masks to the function
-name and DLL name. Both masks must match. Submit an empty mask or `*` to
+name and DLL name. Both masks must match. The borders show them: the DLL mask
+above the rows and the name mask below. Submit an empty mask or `*` to
 clear that field. Esc cancels the draft and keeps the applied masks.
 Sorting selects the first visible row. Filtering retains the selected record
 while it remains visible.
 
-F7 lists ordinary DLL descriptors and F8 lists delay-load descriptors.
-Enter in either picker filters Imports to the selected descriptor. Esc from
-the picker preserves the prior list and selection. F6 clears the descriptor
-selection while retaining any name and DLL masks. The same DLL name can
-appear in both pickers, with separate rows for each descriptor. R in a picker
+F7 lists ordinary DLL descriptors and F8 lists delay-load descriptors, both
+sorted by name. An image without such descriptors opens no window.
+Enter in either window filters Imports to the selected descriptor, puts its
+name in the top border and clears both masks. A new DLL mask replaces the
+choice. Esc from the window preserves the prior list and selection. Alt+F6
+clears the descriptor selection. The same DLL name can appear in both windows,
+with separate rows for each descriptor. R in a window
 follows the checked descriptor bytes. R in the import list follows the
-selected import's own metadata. A bound-only ordinary import retains its
-dependency record when names are unavailable.
+selected import's own metadata. An ordinary DLL without readable names has one
+`<names unavailable>` row. Bound DLL records are in the N list.
 
 A malformed ordinary import keeps a checked 20-byte DLL record when
-available. Its row shows the diagnostic and has no pointer-slot target.
+available. `Info` shows the diagnostic and the row has no pointer-slot target.
 R opens the original descriptor. The other checked DLLs and their imports
 remain available.
 
@@ -2778,6 +2797,10 @@ x86 call or jump through any checked local import slot. The name mask
 enables the command. The scan can also find imports hidden by either mask.
 Ctrl+Enter or Ctrl+F6 continues that scan in Decode. A miss or canceled
 scan preserves the current document position.
+
+Each row of PE Exports has the ordinal, the address and the name. A forwarder
+has `=` after the ordinal and shows `name = target`. An export with two names
+has two rows ([HDR-29](ux-deviations.md#hdr-29)).
 
 In PE Exports, F2 sorts by ordinal, F3 by the stored address, and F4 by
 the stored name. The address sort uses a forwarder's stored string RVA.
@@ -2985,6 +3008,16 @@ returns to LE or LX, and Esc closes the header. The active image retains its
 linear address mappings. In ordinary LE/LX modules, F10 EntDDB leaves the
 header open without moving the editor.
 
+In the PE summary, Alt+F4 Except lists the exception entries
+([HDR-25](ux-deviations.md#hdr-25)): AMD64 and AArch64 runtime functions, or
+the SafeSEH handlers of an x86 image. All columns are RVAs, and dashes mark a
+value that the entry does not store. The status row shows the entry's file range
+and the decoded unwind fields. Enter goes to the function, or to the x86
+handler, R to the table entry, F5 to the handler and F6 to the unwind record. An
+unknown unwind version keeps its row and its record. `incomplete` in the frame
+means that the table has entries the parser could not check. F10 Dir and T
+still lead to its bytes.
+
 In a NetWare header, F2 shows flags, F3 Edit opens HIEW's NetWare header
 list, F4 Unload, F5 Entry, and F6 Exit follow file-backed procedures, and F7
 Librar browses the autoload library names.
@@ -3013,13 +3046,23 @@ overwrite and refresh the summary and checked procedure targets. Missing or
 clipped optional records, unsupported versions, and packed containers stay
 raw and cannot acquire invented fields.
 
-For PE, F7 includes ordinary imports, delay IAT slots, and DLL dependencies.
+For PE, F7 includes ordinary imports and delay IAT slots.
 Enter or F11 finds the first checked slot reference. J follows the local
 slot, and R follows the selected lookup or DLL descriptor.
 Within Imports, F7 lists ordinary DLL descriptors and F8 lists delay-load
 DLLs. F1 or Ctrl+G opens Help for the picker. Escape from Help restores the
 selected DLL. Enter filters Imports to that descriptor, and R follows its
 stored file record. Escape from the picker keeps the previous filter.
+Alt+F6 All clears the selected descriptor.
+F6 Raw shows the stored import tables
+([HDR-26](ux-deviations.md#hdr-26)), ordinary descriptors first and delay-load
+descriptors after them. The INT and IAT columns hold the table addresses in a
+descriptor row and the stored values in an import row. Names and ordinals come
+from the lookup table, or from an unbound IAT when that table is absent. Enter
+goes to the IAT entry, R to the descriptor or lookup entry and F5 to the DLL
+name or the hint. Esc returns to the same import, with its masks. A damaged
+table keeps its earlier rows and shows the reason. The masks, the sort order
+and the selected DLL do not change the raw tables.
 In F9 Exports, Enter on a forwarded export opens the stored forwarder string
 in Hex. R follows the export table entry. The external definition stays
 unresolved. `--exports` prints the string and table entry file ranges separately.
@@ -3049,7 +3092,8 @@ PE header. This list uses the resource tree. The file-wide Strings scan has
 its own command and scope.
 N also exposes embedded COFF symbols. On a symbol with auxiliary records,
 A opens their individual file spans and details. Up/Down, Page Up/Page Down
-and Home/End select a record. Left/Right scroll the selected record's details.
+and Home/End select a record. A row cuts long details with `→`, and F2 `Info`
+or I shows them in full.
 Enter follows its raw bytes, and Esc returns to the selected primary symbol.
 F1 or Ctrl+G opens Help for the auxiliary records. Enter or Escape from
 Help returns to the same auxiliary record.

@@ -50,6 +50,17 @@ impl ExportList {
         })
     }
 
+    /// The visible entries with the symbols that describe them.
+    pub(super) fn entries<'a>(
+        &'a self,
+        table: &'a SymbolTable,
+    ) -> impl Iterator<Item = (&'a PeExportEntry, &'a Symbol)> {
+        self.rows.iter().filter_map(|&index| {
+            let entry = table.pe_exports().get(index)?;
+            Some((entry, table.entries.get(entry.symbol_index)?))
+        })
+    }
+
     pub(super) fn sort(&mut self, table: &SymbolTable, selected: usize, sort: Sort) -> usize {
         self.sort = sort;
         self.update(table, selected)

@@ -4,6 +4,7 @@
 mod coff;
 mod import_slots;
 mod loader;
+pub(super) mod raw_imports;
 
 pub(crate) use import_slots::PeImportLoad;
 
@@ -123,12 +124,13 @@ pub(super) fn parse<S: ByteSource>(
             coff::parse(reader, image, table, geometry)
         })?;
     }
-    reader.note(
-        &mut table,
-        "PE debug/PDB references are in Structures; external symbol files are not loaded.",
-    )?;
+    reader.note(&mut table, EXTERNAL_SYMBOLS)?;
     Ok(table)
 }
+
+/// The note that every PE symbol table ends with.
+pub(super) const EXTERNAL_SYMBOLS: &str =
+    "PE debug/PDB references are in Structures; external symbol files are not loaded.";
 
 /// Checked import labels for Code without reading exports, COFF, or external DLLs.
 pub(super) fn code_imports<S: ByteSource>(
@@ -647,8 +649,8 @@ fn parse_imports<S: ByteSource>(
             ),
             Err(error) => return Err(error),
         };
-        match outcome {
-            Ok(()) => {}
+        let hints = match outcome {
+            Ok(hints) => hints,
             Err(error @ FormatError::Invalid { .. }) if policy == ImportPolicy::Inspect => {
                 // A failed thunk group has no trustworthy paired terminator.
                 // Keep its descriptor and charge every read made during inspection.
@@ -667,9 +669,10 @@ fn parse_imports<S: ByteSource>(
                     library.clone(),
                     format!("ordinary DLL descriptor; import entries unavailable: {error}"),
                 )?;
+                Vec::new()
             }
             Err(error) => return Err(error),
-        }
+        };
         let symbols = first..table.entries.len();
         reader.push_pe_import_descriptor(
             table,
@@ -678,6 +681,7 @@ fn parse_imports<S: ByteSource>(
                 name: library,
                 record: reader.range(at, SIZE)?,
                 symbols,
+                hints,
             },
         )?;
     }
@@ -701,7 +705,7 @@ fn parse_ordinary_thunks<S: ByteSource>(
     library: &str,
     descriptor: u64,
     width: u64,
-) -> Result<(), FormatError> {
+) -> Result<Vec<u16>, FormatError> {
     let OrdinaryImport {
         lookup,
         timestamp,
@@ -715,7 +719,7 @@ fn parse_ordinary_thunks<S: ByteSource>(
     }
     if lookup == 0 && bound {
         reader.note(table, "PE bound-only imports without a lookup table retain the DLL descriptor; bound IAT values do not supply names or ordinals.")?;
-        return loader::dependency(
+        loader::dependency(
             reader,
             table,
             descriptor,
@@ -724,7 +728,8 @@ fn parse_ordinary_thunks<S: ByteSource>(
             format!(
                 "ordinary bound DLL descriptor; timestamp 0x{timestamp:08X}; IAT RVA 0x{iat:X}; names unavailable"
             ),
-        );
+        )?;
+        return Ok(Vec::new());
     }
     if lookup == 0 {
         reader.note(table, "PE imports without a lookup table use the validated unbound IAT as name/ordinal metadata.")?;
@@ -740,8 +745,7 @@ fn parse_ordinary_thunks<S: ByteSource>(
             library,
             source: ImportSource::Ordinary,
         },
-    )?;
-    Ok(())
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -758,12 +762,13 @@ struct Thunks<'a> {
     source: ImportSource,
 }
 
+/// Read one import table and return the hint of each entry.
 fn parse_thunks<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,
     table: &mut SymbolTable,
     thunks: Thunks<'_>,
-) -> Result<u64, FormatError> {
+) -> Result<Vec<u16>, FormatError> {
     let Thunks {
         lookup,
         iat,
@@ -781,6 +786,7 @@ fn parse_thunks<S: ByteSource>(
             domain: loader::AddressDomain::Va32,
         } => "delay IAT pointer slot (legacy VA descriptor)",
     };
+    let mut hints = Vec::new();
     for index in 0..=MAX_SYMBOLS {
         let delta = index as u64 * width;
         let lookup_offset = map(reader, image, lookup + delta, width)?;
@@ -790,12 +796,12 @@ fn parse_thunks<S: ByteSource>(
             if lookup != iat && thunk(reader, iat_offset, width)? != 0 {
                 return Err(reader.invalid("PE IAT lacks its matching terminator", iat_offset));
             }
-            return Ok(index as u64);
+            return Ok(hints);
         }
         if index == MAX_SYMBOLS {
             break;
         }
-        let (import_name, ordinal, detail) = if value & ordinal_flag != 0 {
+        let (import_name, ordinal, hint, detail) = if value & ordinal_flag != 0 {
             if value & !(ordinal_flag | 0xffff) != 0 {
                 return Err(reader.invalid("reserved bits in PE ordinal import", lookup_offset));
             }
@@ -803,6 +809,7 @@ fn parse_thunks<S: ByteSource>(
             (
                 format!("#{ordinal}"),
                 Some(ordinal),
+                0,
                 format!("ordinal import; {slot}"),
             )
         } else {
@@ -824,7 +831,7 @@ fn parse_thunks<S: ByteSource>(
             let hint_offset = map(reader, image, name_rva, 2)?;
             let hint = u16_at(&reader.read::<2>(hint_offset)?, 0, LE);
             let import_name = name(reader, image, name_rva + 2, RVA_END)?;
-            (import_name, None, format!("hint {hint}; {slot}"))
+            (import_name, None, hint, format!("hint {hint}; {slot}"))
         };
         let target = SymbolTarget::ImportSlot(address(reader, image, iat + delta)?);
         let record = reader.range(lookup_offset, width)?;
@@ -841,6 +848,7 @@ fn parse_thunks<S: ByteSource>(
                 detail,
             },
         )?;
+        hints.push(hint);
     }
     Err(FormatError::Limit {
         resource: "PE import thunks",

@@ -1226,9 +1226,10 @@ plain bar.
 
 ### FK-59
 
-**Pending.** In Hex, press F7. HIEW 8.63 leaves slots 8 and 9 of the Search
-footer blank and both keys do nothing. Hiewbie proposes two keys there for
-[#184](https://github.com/stokaro/hiewbie/issues/184):
+**Approved by the owner on 2026-12-22.** In Hex, press F7. HIEW 8.63 leaves
+slots 8 and 9 of the Search footer blank and both keys do nothing. Hiewbie
+adds two keys there
+([#184](https://github.com/stokaro/hiewbie/issues/184)):
 
 | Key | Result |
 | --- | --- |
@@ -3061,6 +3062,63 @@ shows the old and new values:
 `Header ImageBase 140000000 -> 180000000 staged | F9 saves | Esc discards`.
 Tests: [`hdr_24_*`](../crates/hiewbie/src/terminal/pe_edit_tests.rs) and the
 PE header [terminal replay](../scripts/pty_smoke.py).
+
+### HDR-25
+
+**Approved by the owner on 2026-12-22.** In a PE file press F8, then Alt+F4. HIEW 8.63 has no command
+there. Hiewbie adds `Except`
+([#189](https://github.com/stokaro/hiewbie/issues/189)): a table with the
+begin, end, unwind and handler RVA of each stored entry. AMD64 and AArch64 rows
+come from the exception directory, x86 rows from the SafeSEH handlers of the
+load configuration. A value that is not stored shows as dashes, and the Note
+column gives the reason. The frame says `incomplete` when the parser stopped
+before the end of the table. Enter goes to the function, or to the x86 handler,
+R to the table entry, F5 to the handler and F6 to the unwind record.
+[Hiew 8.75](https://eugenys.blogspot.com/2021/12/875.html) announces the same
+keys and does not describe the screen. Without a readable entry the key is gray
+and points to F10 Dir. Tests:
+[`hdr_25_*`](../crates/hiewbie/src/terminal/pe_exceptions_tests.rs) and the
+[terminal replay](../scripts/pty_smoke.py).
+
+### HDR-26
+
+**Approved by the owner on 2026-12-22.** In a PE file press F8, F7, then F6. Hiewbie used F6 for `All`,
+which clears the selected DLL descriptor. F6 now opens `Raw`, the stored import
+tables, and `All` moves to Alt+F6
+([#189](https://github.com/stokaro/hiewbie/issues/189)). A descriptor row shows
+the stored addresses of its lookup table (INT) and import address table (IAT).
+The rows below it show the value in each table, the hint and the name or
+ordinal. A bound address without a lookup table gets no name. The rows before a
+damaged place stay, and the next row gives the reason. Enter goes to the IAT,
+R to the descriptor or lookup entry and F5 to the stored name. Esc returns to
+the same import row, sort order and masks.
+[Hiew 8.90B](https://eugenys.blogspot.com/2026/07/890b.html) announces the same
+keys and does not describe the screen. Tests:
+[`hdr_26_*`](../crates/hiewbie/src/terminal/pe_raw_imports_tests.rs) and the
+[terminal replay](../scripts/pty_smoke.py).
+
+### HDR-28
+
+**Decided by the owner on 2026-12-22.** In a PE file press F8, then F7 or F9.
+HIEW 8.63 has no details of the selected row under its import and export lists.
+Hiewbie proposed them on the status row. The owner declined that and asked for a
+key that opens them in a separate window
+([#1173](https://github.com/stokaro/hiewbie/issues/1173)). The status row keeps
+the bytes of the view, as in HIEW. `Info` on F2, on F6 in the export list where
+F2 sorts, or I opens a window in the style of the DLL list: the full name and
+DLL, the target, the file range of the stored entry, its details and the
+parser's notes. Any key closes it, as in HIEW's alerts. The N list, which HIEW
+does not have, and the DLL and COFF auxiliary windows have the same key. J goes
+to the pointer slot and R to the entry. Tests:
+[`hdr_28_*`](../crates/hiewbie/src/terminal/pe_lists_tests.rs).
+
+### HDR-29
+
+**Approved by the owner on 2026-12-22.** In a PE file where two exported names share an ordinal, press F8,
+then F9. HIEW 8.63 shows one row with the last of the names. Hiewbie shows a row
+for each name, so every name can be found by eye, by F4 and by the F9 mask
+([#1173](https://github.com/stokaro/hiewbie/issues/1173)). Test:
+[`pe_exports_sort_and_mask_keep_the_checked_selected_row`](../crates/hiewbie/src/terminal/symbol_tests.rs).
 
 ## x86 Decode against the Intel SDM
 

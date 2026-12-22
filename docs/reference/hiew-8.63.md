@@ -3649,7 +3649,7 @@ Enter in the ordinary and delay pickers. Enter replaced the Imports rows
 with the selected descriptor's imports and kept the underlying editor
 position. Esc from the picker kept the previous list and selection. Esc
 after applying a filter returned to the PE header. Hiewbie implements the
-same selection flow in its checked-record view and adds F6 to restore all
+same selection flow in its checked-record view and adds Alt+F6 to restore all
 imports and R to open the DLL descriptor's file bytes. The contemporary
 candidate used Enter to open the checked slot from the Imports list. The
 [DLL picker replay](../evidence/hiew-8.63-windows-pe-dll-pickers.json)
@@ -3662,6 +3662,57 @@ raw navigation. Escape returns to the selected DLL before Enter applies the
 filter.
 The [PE table acceptance replay](../evidence/pe-elf-loader-acceptance.md#windows-h21-workflows)
 records a current comparison of F10 Dir, F7 Imports, F9 Exports, and F12 Resources.
+
+<a id="pe-import-and-export-lists"></a>
+
+**PE import and export lists.** On 2026-12-22 HIEW 8.63 ran in raw ConPTY on
+Windows build 20348 with keyboard flushing off. Generated PE32 and PE32+ files
+at 80×25 and 100×35 had 33 to 109 imports from three ordinary and two delay
+DLLs, long names, ordinals, 34 exports, an alias, an unnamed export and a
+forwarder. F7 and F9 on the summary open the lists
+([#1173](https://github.com/stokaro/hiewbie/issues/1173)).
+
+- The frame is 12 columns narrower and 6 rows lower than the screen, so it is
+  68×19 at 80×25 with 17 rows and 88×29 at 100×35 with 27 rows. It has no title
+  and no text besides the rows. The frame is 30h, `[x]` 38h, a row 31h and the
+  selected row 0Fh, with one free cell at each side of a row. The summary stays
+  visible, dimmed, under the shadow.
+- An import row has a five-digit number, a blank, the name, `│` and the DLL
+  aligned to the right. The number is the hint, or the ordinal of an import
+  named `<n/a>`. The DLL column is as wide as the longest DLL name, up to 24
+  cells; a longer DLL name is cut without a mark. A longer function name ends in
+  `→`. Delay imports follow with `║` instead of `│`. They show 0 instead of
+  their stored hint, and an ordinal has no name. MSVC names are undecorated in
+  this list, so `?Make@@YAXH@Z` reads `Make`. The export list keeps them as
+  stored.
+- The top border has the DLL mask in its center and the bottom border the name
+  mask, both `*` at first. F9 and F10 open the same `Enter filter` field with the
+  current mask. No match leaves an empty frame.
+- F7 opens ` Import DLLs ` and F8 ` Delay DLLs ` over the list, as high as the
+  list and 8 columns wider than the longest name, at least 20. The names are
+  sorted without regard to case. Enter puts the chosen name in the top border and
+  resets the name mask to `*`. F10 then starts with that name, and a new DLL mask
+  replaces the choice. F8 does nothing without delay imports.
+- F3 sorts by the number, F4 by name, F5 by DLL. Rows with equal keys have no
+  stable order.
+- An export row has the ordinal, a blank or `=` for a forwarder, a blank, the
+  address with a dot, a blank and the name. A forwarder reads
+  `   37= .00403C32 Forward = KERNEL32.Beep`. An unnamed export has an empty
+  name, unused ordinals have no row, and of two names of one ordinal HIEW shows
+  the last. The bottom border has the name mask, which also matches the
+  forwarder's target.
+- Both lists scroll only when the selection leaves the frame. PgDn turns a page
+  and selects its last row, PgUp its first.
+
+A cell comparison of 15 replays of these keys, on files without MSVC names and
+aliases, found the same lists and DLL windows in hiewbie. Only two rows with
+equal numbers changed places after F3. The status row keeps the bytes of the
+view in both. `Info`, `Raw` and the alias rows are hiewbie's own
+([HDR-26](../ux-deviations.md#hdr-26), [HDR-28](../ux-deviations.md#hdr-28),
+[HDR-29](../ux-deviations.md#hdr-29)). Undecorated names belong to
+[#188](https://github.com/stokaro/hiewbie/issues/188). The
+[list tests](../../crates/hiewbie/src/terminal/pe_lists_tests.rs) keep the
+frame, columns, colors, masks and paging.
 
 A registered Windows x64 follow-up at 80×25 and 100×35 used generated PE32
 and PE32+ files with three ordinary DLL descriptors and an independent delay

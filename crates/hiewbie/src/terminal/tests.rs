@@ -65,14 +65,20 @@ mod netware_inspection;
 mod open_alerts;
 #[path = "pe_edit_tests.rs"]
 mod pe_edit_ui;
+#[path = "pe_exceptions_tests.rs"]
+mod pe_exceptions_ui;
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]
 mod pe_header_edits;
 #[path = "pe_inspection_tests.rs"]
 mod pe_inspection;
+#[path = "pe_lists_tests.rs"]
+mod pe_lists_ui;
 #[path = "pe_loader_tests.rs"]
 mod pe_loader;
 #[path = "../../../../tests/fixtures/pe_loader.rs"]
 mod pe_loader_fixture;
+#[path = "pe_raw_imports_tests.rs"]
+mod pe_raw_imports_ui;
 #[path = "search_scope_tests.rs"]
 mod search_scope;
 #[path = "structure_tests.rs"]
@@ -204,6 +210,14 @@ fn portable_console_key_delivers_keyhelp_control_backspace() {
         }),
         None
     );
+}
+
+/// The `Info` window of the selected row in a symbol list (HDR-28).
+fn row_info(ui: &mut Ui<MemorySource>) -> String {
+    key(ui, KeyCode::Char('i'));
+    let info = screen(ui, 100, 35);
+    key(ui, KeyCode::Esc);
+    info
 }
 
 fn screen_cells<S: ByteSource>(

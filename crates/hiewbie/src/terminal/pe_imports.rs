@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use hiewbie_core::symbols::{Symbol, SymbolKind, SymbolTable, SymbolTarget};
+use hiewbie_core::symbols::{PeImportKind, Symbol, SymbolKind, SymbolTable, SymbolTarget};
 use ratatui::{Frame, layout::Rect};
 
 use super::field::History;
@@ -23,14 +23,7 @@ pub(super) enum MaskField {
 }
 
 impl MaskField {
-    pub(super) fn label(self) -> &'static str {
-        match self {
-            Self::Name => "Name",
-            Self::Dll => "DLL",
-        }
-    }
-
-    fn value(self, symbol: &Symbol) -> &str {
+    pub(super) fn value(self, symbol: &Symbol) -> &str {
         match self {
             Self::Name if symbol.ordinal.is_some() => "",
             Self::Name => &symbol.name,
@@ -85,9 +78,25 @@ impl ImportList {
         self.library
     }
 
+    /// Show the imports of one descriptor. As in HIEW, this clears both masks.
     pub(super) fn select_library(&mut self, table: &SymbolTable, library: Option<usize>) {
         self.library = library;
+        if library.is_some() {
+            self.name.value = "*".into();
+            self.dll.value = "*".into();
+        }
         self.update(table, 0);
+    }
+
+    /// The text in the border: the chosen DLL in the top one, or the mask.
+    pub(super) fn mask<'a>(&'a self, table: &'a SymbolTable, field: MaskField) -> &'a str {
+        match field {
+            MaskField::Name => &self.name.value,
+            MaskField::Dll => self
+                .library
+                .and_then(|index| table.pe_import_descriptors().get(index))
+                .map_or(&self.dll.value, |descriptor| &descriptor.name),
+        }
     }
 
     pub(super) fn sort(&mut self, table: &SymbolTable, order: Sort) {
@@ -97,16 +106,19 @@ impl ImportList {
 
     fn update(&mut self, table: &SymbolTable, selected: usize) -> usize {
         let current = self.rows.get(selected).copied();
-        let range = match self.library {
-            Some(index) => table
-                .pe_import_descriptors()
-                .get(index)
-                .map_or(0..0, |descriptor| descriptor.symbols.clone()),
-            None => 0..table.entries.len(),
+        // A descriptor without readable names has one dependency row. The
+        // other dependency records, such as bound DLLs, are not imports.
+        let descriptors = table.pe_import_descriptors();
+        let descriptors = match self.library {
+            Some(index) => descriptors.get(index).map_or(&[][..], std::slice::from_ref),
+            None => descriptors,
         };
+        let rows = descriptors
+            .iter()
+            .flat_map(|descriptor| descriptor.symbols.clone());
         self.rows.clear();
         self.matching_named_slots = 0;
-        self.rows.extend(range.filter(|&index| {
+        self.rows.extend(rows.filter(|&index| {
             let item = &table.entries[index];
             if !item.kind.matches_view(Some(SymbolKind::Import))
                 || !wildcard_filter::matches(&self.name.value, MaskField::Name.value(item))
@@ -126,14 +138,12 @@ impl ImportList {
                 metadata(left_symbol)
                     .cmp(&metadata(right_symbol))
                     .then_with(|| match sort {
-                        Sort::Ordinal => left_symbol
-                            .ordinal
-                            .unwrap_or_default()
-                            .cmp(&right_symbol.ordinal.unwrap_or_default()),
-                        Sort::Name => {
-                            compare_mask_value(MaskField::Name, left_symbol, right_symbol)
-                        }
-                        Sort::Dll => compare_mask_value(MaskField::Dll, left_symbol, right_symbol),
+                        Sort::Ordinal => label(table, left).0.cmp(&label(table, right).0),
+                        Sort::Name => compare_names(label(table, left).1, label(table, right).1),
+                        Sort::Dll => compare_names(
+                            MaskField::Dll.value(left_symbol),
+                            MaskField::Dll.value(right_symbol),
+                        ),
                     })
                     .then(left.cmp(&right))
             });
@@ -154,11 +164,9 @@ impl ImportList {
         }
     }
 
-    pub(super) fn active_masks(&self) -> impl Iterator<Item = (MaskField, &str)> {
-        [MaskField::Name, MaskField::Dll]
-            .into_iter()
-            .map(|field| (field, self.mask_state(field).value.as_str()))
-            .filter(|&(_, value)| value != "*")
+    /// Whether a mask can hide imports of the shown descriptors.
+    pub(super) fn is_masked(&self) -> bool {
+        self.name.value != "*" || self.dll.value != "*"
     }
 
     pub(super) fn filter(&self) -> Option<&FilterInput> {
@@ -169,8 +177,8 @@ impl ImportList {
         self.input.as_mut().map(|(_, input)| input)
     }
 
-    pub(super) fn open_filter(&mut self, field: MaskField) {
-        let mut input = FilterInput::new(&self.mask_state(field).value);
+    pub(super) fn open_filter(&mut self, table: &SymbolTable, field: MaskField) {
+        let mut input = FilterInput::new(self.mask(table, field));
         input.replace_on_next_input();
         self.input = Some((field, input));
     }
@@ -196,6 +204,9 @@ impl ImportList {
             };
             state.value = input.finish();
             state.history.remember(state.value.clone());
+            if matches!(field, MaskField::Dll) {
+                self.library = None;
+            }
             Some(self.update(table, selected))
         } else {
             input.edit(key, &self.mask_state(field).history);
@@ -206,26 +217,37 @@ impl ImportList {
 
     pub(super) fn render_filter(&self, frame: &mut Frame<'_>, area: Rect, show_caret: bool) {
         if let Some((field, input)) = &self.input {
-            let title = match field {
-                MaskField::Name => "Import name mask",
-                MaskField::Dll => "Import DLL mask",
-            };
-            input.render_titled(
-                frame,
-                area,
-                title,
-                show_caret,
-                &self.mask_state(*field).history,
-            );
+            input.render(frame, area, show_caret, &self.mask_state(*field).history);
         }
     }
 }
 
-fn compare_mask_value(field: MaskField, left: &Symbol, right: &Symbol) -> Ordering {
+/// The number and name columns of HIEW 8.63: the ordinal and `<n/a>`, or the
+/// hint and the name. In delay imports HIEW shows a zero hint, and no name for
+/// an ordinal. A DLL without readable names has no number.
+pub(super) fn label(table: &SymbolTable, index: usize) -> (Option<u64>, &str) {
+    let symbol = &table.entries[index];
+    if symbol.kind == SymbolKind::Dependency {
+        return (None, "<names unavailable>");
+    }
+    let descriptor = table.pe_import_descriptor(index);
+    let delay = descriptor.is_some_and(|descriptor| descriptor.kind == PeImportKind::Delay);
+    match (symbol.ordinal, delay) {
+        (Some(ordinal), false) => (Some(ordinal), "<n/a>"),
+        (Some(ordinal), true) => (Some(ordinal), ""),
+        (None, true) => (Some(0), &symbol.name),
+        (None, false) => (
+            descriptor
+                .and_then(|descriptor| descriptor.hint(index))
+                .map(u64::from),
+            &symbol.name,
+        ),
+    }
+}
+
+pub(super) fn compare_names(left: &str, right: &str) -> Ordering {
     let lowercase = |byte: u8| byte.to_ascii_lowercase();
-    field
-        .value(left)
-        .bytes()
+    left.bytes()
         .map(lowercase)
-        .cmp(field.value(right).bytes().map(lowercase))
+        .cmp(right.bytes().map(lowercase))
 }

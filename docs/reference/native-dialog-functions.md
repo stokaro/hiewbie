@@ -111,7 +111,7 @@ The labels remain visible in those measured states.
 | Open alternate path | H10, H15 | `F1` / `Ctrl+G` Help |
 | Argument file list | H15 | No shared binding table |
 | PE header without TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import<br>`F8` OldHdr<br>`F9` Export<br>`F10` Dir<br>`F11` Tls **Unavailable** (No stored TLS callback is available)<br>`F12` Resour |
-| PE header Help shortcuts | H21 | `Alt+F6` StrRes<br>`Alt+F9` UTC<br>`Alt+F5` ImBase |
+| PE header Help shortcuts | H21 | `Alt+F6` StrRes<br>`Alt+F9` UTC<br>`Alt+F5` ImBase<br>`Alt+F4` Except **Unavailable** (No readable exception entries; F10 Dir has the raw table) |
 | PE header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | PE header bits editor | H21 | `F1` / `Ctrl+G` Help<br>`F2` Not<br>`F3` Undo<br>`F9` Update |
 | PE section header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
@@ -119,19 +119,22 @@ The labels remain visible in those measured states.
 | PE DOS header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | PE section list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` Add<br>`F5` RVA<br>`F6` Offset<br>`F7` Clear<br>`F8` Delete<br>`F9` Update **Unavailable** (The section table has not changed)<br>`F11` Up **Unavailable** (The header is already first)<br>`F12` Down **Unavailable** (The header is already last) |
 | PE data directory list | H21 | `F1` / `Ctrl+G` Help<br>`F5` RVA |
-| PE import list | H21 | `F1` / `Ctrl+G` Help<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` All **Unavailable** (No DLL descriptor is selected)<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
-| PE import DLL chooser | H21 | `F1` / `Ctrl+G` Help |
-| PE delay DLL chooser | H21 | `F1` / `Ctrl+G` Help |
-| PE imports filtered by DLL descriptor | H21 | `F1` / `Ctrl+G` Help<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` All<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
+| PE import list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` Raw<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
+| PE raw import tables | H21 | `F1` / `Ctrl+G` Help<br>`F5` Name |
+| PE import DLL chooser | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info |
+| PE delay import list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` Raw<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
+| PE delay DLL chooser | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info |
+| PE imports filtered by DLL descriptor | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` Raw<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
 | PE import name mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE import DLL mask | H10, H21 | `F1` / `Ctrl+G` Help |
-| PE export list | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F9` Filter |
+| PE export list | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F6` Info<br>`F9` Filter |
 | PE export name mask | H10, H21 | `F1` / `Ctrl+G` Help |
+| PE exception table | H21 | `F1` / `Ctrl+G` Help<br>`F5` Handlr<br>`F6` Unwind |
 | PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | PE file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F2` Block |
 | PE structure records | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| PE symbol list | H21 | `F1` / `Ctrl+G` Help<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
-| PE COFF auxiliary records | H21 | `F1` / `Ctrl+G` Help |
+| PE symbol list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F4` Fields<br>`F5` Entry<br>`F6` Region<br>`F7` Import<br>`F8` Header<br>`F9` Export |
+| PE COFF auxiliary records | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info |
 | PE header with TLS callback | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry<br>`F6` ObjTbl<br>`F7` Import **Unavailable** (No stored import entries are available)<br>`F8` OldHdr<br>`F9` Export **Unavailable** (No stored export entries are available)<br>`F10` Dir<br>`F11` Tls<br>`F12` Resour |
 | PE resource records | H21 | `F1` / `Ctrl+G` Help<br>`F2` byType<br>`F3` byOffs<br>`F4` bySize<br>`F9` Store |
 | PE resource strings on entry | H21 | `F1` / `Ctrl+G` Help<br>`F9` **Unlabeled** |
@@ -186,11 +189,11 @@ The labels remain visible in those measured states.
 | ELF section headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F6` GoLink<br>`F7` GoInfo |
 | ELF Need library | H21 | `F1` / `Ctrl+G` Help |
 | ELF symbol table | H21 | `F1` / `Ctrl+G` Help |
-| ELF exports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | ELF regions | H21 | `F1` / `Ctrl+G` Help |
-| ELF imports | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
-| ELF all symbols | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF imports | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
+| ELF all symbols | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF file ranges | H21 | `F1` / `Ctrl+G` Help<br>`F2` Block |
 | ELF structure records | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | Mach-O object overview | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The Mach-O header sets no flags)<br>`F3` Edit<br>`F4` GoHdr<br>`F5` Entry **Unavailable** (This image declares no supported entry point)<br>`F6` SecTbl<br>`F7` SymTbl<br>`F8` Header<br>`F9` Export<br>`F10` LdCmd<br>`F11` SegTbl |

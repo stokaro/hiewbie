@@ -41,6 +41,11 @@ impl<Action> Binding<Action> {
         self
     }
 
+    /// Whether the plain function key `slot` runs this binding.
+    pub(super) fn is_slot(&self, slot: u8) -> bool {
+        self.slot == slot && self.modifiers.is_empty()
+    }
+
     pub(super) const fn documented(mut self, description: &'static str) -> Self {
         self.description = Some(description);
         self

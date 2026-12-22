@@ -101,13 +101,16 @@ working directory. Each dialog's regressions cover its Enter action.
 | PE section list | returns to PE header without TLS callback | no effect |
 | PE data directory list | returns to PE header without TLS callback | no effect |
 | PE import list | returns to PE header without TLS callback | no effect |
+| PE raw import tables | returns to PE import list | no effect |
 | PE import DLL chooser | returns to PE import list | no effect |
-| PE delay DLL chooser | returns to PE import list | no effect |
+| PE delay import list | changes the panel | no effect |
+| PE delay DLL chooser | returns to PE delay import list | no effect |
 | PE imports filtered by DLL descriptor | returns to PE header without TLS callback | no effect |
 | PE import name mask | returns to PE imports filtered by DLL descriptor | edits the field |
 | PE import DLL mask | returns to PE imports filtered by DLL descriptor | edits the field |
 | PE export list | returns to PE header without TLS callback | no effect |
 | PE export name mask | returns to PE export list | edits the field |
+| PE exception table | changes the panel | no effect |
 | PE numeric header fields | changes the panel | no effect |
 | PE file ranges | changes the panel | no effect |
 | PE structure records | changes the panel | no effect |

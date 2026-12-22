@@ -52,7 +52,39 @@ pub struct PeResource {
     pub size: u32,
 }
 
+/// What an entry of a PE exception table stores.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PeExceptionKind {
+    /// An AMD64 or AArch64 runtime function.
+    Function,
+    /// An AArch64 entry that refers to another entry of the table.
+    Link,
+    /// An x86 handler that the load configuration declares.
+    SafeSeh,
+}
+
+/// The stored RVAs of one PE exception entry and its backing records. A
+/// missing value was not stored or its layout is not supported.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PeException {
+    pub kind: PeExceptionKind,
+    /// The table entry in [`Executable::records`].
+    pub record_index: usize,
+    /// The unwind information in [`Executable::records`].
+    pub unwind_index: Option<usize>,
+    pub begin: Option<Rva>,
+    pub end: Option<Rva>,
+    pub unwind: Option<Rva>,
+    pub handler: Option<Rva>,
+}
+
 impl Executable {
+    /// The entries of the exception directory, or the SafeSEH handlers of an
+    /// x86 image, in stored order.
+    pub fn pe_exceptions(&self) -> &[PeException] {
+        &self.pe_exceptions
+    }
+
     pub fn pe_resources(&self) -> &[PeResource] {
         &self.pe_resources
     }

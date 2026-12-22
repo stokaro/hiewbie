@@ -16,7 +16,7 @@ pub use dos::{DosAddress, DosHeader, DosOverlay, DosStub};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};
 pub use netware::{NetWareHeader, NetWareVersion};
 pub(crate) use pe::Directory as PeDirectory;
-pub use pe::{PeResource, PeResourceId, PeSection, PeSymbolRows};
+pub use pe::{PeException, PeExceptionKind, PeResource, PeResourceId, PeSection, PeSymbolRows};
 
 mod base_relocation;
 pub mod compressed;
@@ -551,6 +551,7 @@ pub struct Executable {
     pe_image_end: Option<VirtualAddress>,
     pe_sections: Vec<PeSection>,
     pe_resources: Vec<PeResource>,
+    pe_exceptions: Vec<PeException>,
     pe_file_metadata: Vec<FileRange>,
     file_inventory: image_layout::FileInventory,
     pub(crate) pe_imports: pe::ImportDirectories,
@@ -772,6 +773,7 @@ impl Executable {
             pe_image_end: None,
             pe_sections: Vec::new(),
             pe_resources: Vec::new(),
+            pe_exceptions: Vec::new(),
             pe_file_metadata: Vec::new(),
             file_inventory: image_layout::FileInventory::default(),
             pe_imports: pe::ImportDirectories::default(),
