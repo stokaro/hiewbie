@@ -428,6 +428,78 @@ neighboring opcode. Nonliteral source selectors keep their raw span.
 Map handles and relocations, platform-specific helpers, verifier policy
 and JIT behavior remain outside these static observations.
 
+### MIPS opcode reuse and instruction lengths
+
+[#736](https://github.com/stokaro/hiewbie/issues/736) · ISA-005, ISA-010 ·
+[generated examples](../crates/hiewbie-core/tests/cpu_candidates/mips.rs) ·
+[decoder #965](https://github.com/stokaro/hiewbie/issues/965).
+
+| ID and proposed comment | Required fields and operation | Negative controls and evidence |
+| --- | --- | --- |
+| `MIPS-R6-BEQC` · `R6 compact branch, no delay slot` | Classic MIPS32 or MIPS64 Release 6, opcode 08h and `0 < rs < rt`. The signed 16-bit field counts words from PC + 4. | MIPS32 Release 2 reads 20430002h as ADDI. With rs equal to zero or `rs >= rt`, withhold this branch reading in Release 6. |
+| `MIPS-R4K-28` · `R4000 #28: shift follows DIV` | MIPS III, 64-bit, R4000PC or R4000SC, PRId 0422h or 0430h. A known straight-line pair has signed word DIV with both reserved fields zero directly before DSRA32. | No note for a standalone shift, another selector, a missing ID, or a different model. This identifies a documented sequence. Runtime conditions remain unknown. |
+
+The compact case follows [MIPS32 6.05](https://s3-eu-west-1.amazonaws.com/downloads-mips/documents/MIPS_Architecture_MIPS32_InstructionSet_%20AFP_P_MD00086_06.05.pdf)
+and [MIPS64 6.06](https://s3-eu-west-1.amazonaws.com/downloads-mips/documents/MD00087-2B-MIPS64BIS-AFP-6.06.pdf), B&lt;cond&gt;C.
+20430002h branches by eight bytes from the next instruction if the
+registers compare equal. The next position has the Release 6 forbidden
+slot restriction. A conventional Release 2 BEQ control has a delay slot.
+No target is published for an unknown selector or an isolated displacement.
+
+The [R4000PC/SC revision guide, May 10, 1994](https://repo.oss.cipunited.com/archives/docs/MIPS/R4x00/R4000_3.0_2.2_PC_SC_errata.pdf)
+replaces item 16 with item 28. Revisions 2.2 and 3.0 are in scope.
+[The PRId discussion](https://lkml.iu.edu/2204.3/08266.html) also lists 0440h for R4400
+1.0, used as an out-of-scope control. The shared implementation byte
+alone does not distinguish the parts. The catalog leaves other shifts,
+multiply timing, other packages and actual execution results open.
+
+Both storage orders have separate [microMIPS32 5.04](https://s3-eu-west-1.amazonaws.com/downloads-mips/documents/MD00582-2B-microMIPS32-AFP-05.04.pdf)
+examples. The first 16-bit parcel carries the opcode in either order.
+Bits 12–10 from 1 through 3 identify short instructions, also checked
+against [the Linux length test at 1bca1000](https://kernel.googlesource.com/pub/scm/linux/kernel/git/zwisler/linux/%2B/1bca1000fa71a1092947b4a51928abe80a3316d2/arch/mips/include/asm/mipsregs.h).
+The test recognizes MOVE16, preserves an uninterpreted ADDIU as two
+parcels, and keeps incomplete input as received. Disabling microMIPS
+does not reinterpret the same parcel in classic mode. MIPS16 and other
+application-specific extensions remain outside this set.
+
+### PowerPC register aliases and Power ISA prefixes
+
+[#737](https://github.com/stokaro/hiewbie/issues/737) · ISA-006, ISA-010 ·
+[generated examples](../crates/hiewbie-core/tests/cpu_candidates/powerpc.rs) ·
+[decoder #966](https://github.com/stokaro/hiewbie/issues/966).
+
+| ID and proposed comment | Required fields and operation | Negative controls and evidence |
+| --- | --- | --- |
+| `PPC-MPC755-IBAT4U` · `MPC755: IBAT4U` | Classic 32-bit MPC755, PVR 00083200h (2.0), high BAT enabled. MFSPR with SPR 560 and Rc zero. | Keep the numeric SPR for 561, an unknown revision, a disabled feature, Book E or a server profile. The alias is a display convention. |
+| `PPC-MPC755-4` · `MPC755: IBAT4U, see erratum 4` | Same selector and feature, PVR 00083100h (1.0) or 00083101h (1.1). | Item 4 concerns use of the additional BATs. A read of the SPR does not establish a translation failure. Revision 2.0 is the fixed control. |
+
+The [MPC755 supplement, rev. 0.1](https://www.bitsavers.org/components/motorola/PowerPC/2000_MPC755UM_MPC755_Embedded_G3_Microprocessor_Supplement.pdf)
+lists SPR 560 and HID2[HIGH_BAT_EN]. [MPC755CE rev. 2.1, table 2 and item 4](https://www.nxp.com/docs/en/errata/MPC755CE.pdf)
+gives the revision mapping and fix. The [e500 reference, rev. 1](https://www.nxp.com/docs/en/reference-manual/E500CORERM.pdf)
+illustrates the separate Book E resource model. Later MPC755 mask
+levels, other devices and software privilege state are unqualified.
+
+[IBM's assembler reference](https://www.ibm.com/docs/ssw_aix_71/assembler/assembler_pdf.pdf)
+and [Power ISA 2.07B and 3.1C](https://openpowerfoundation.org/specifications/isa/)
+supply the instruction controls. Each 64-bit server profile accepts LD.
+The 32-bit control withholds it. A known 3.1C PADDI at a 64-byte boundary
+occupies eight bytes. The [3.1C public draft, Book I §1.6 and PADDI](https://wiki.raptorcs.com/w/images/5/5f/OPF_PowerISA_v3.1C.pdf)
+shows the two words. Each word follows the selected storage order. An
+unrecognized suffix stays with its prefix, while 2.07B consumes one
+unknown word. Crossing a 64-byte boundary remains outside this example.
+
+B and BL use a signed displacement from the current instruction. Only BL
+sets the link flag here. BLR and BCTR require register state. The [64-bit
+ELF ABI §3.2.5](https://refspecs.linuxfoundation.org/ELF/ppc64/PPC-elf64abi.html) describes
+function descriptors. A descriptor address never becomes a code target
+from its symbol name alone. No TOC, dynamic binding or ABI inference is
+attempted.
+
+The separate LLVM MC 23.1.7 check covered ADDI versus BEQC, microMIPS32
+MOVE and ADDIU, DIV and DSRA32, MFSPR, LD, B, BL, BLR, BCTR and PADDI.
+Both storage orders are synthetic controls, independent of which systems
+actually boot or operate in a given order.
+
 ## Further research
 
 Check prefixed aliases, individual Intel generations, older coprocessors,
