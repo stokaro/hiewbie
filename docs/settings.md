@@ -266,14 +266,15 @@ retains the warning, and headless HEM output includes it in `notes`.
   `null` to use detection. Text's ordinary in-session controls still work.
 - `autoload_names` decides what opening a file without an annotation
   sidecar does with HIEW's `<file>.names` beside it: `ask`, the default, asks
-  once and can remember the answer, `always` imports it without asking, as
-  HIEW 8.63 does, and `never` leaves it. The `hiew-8.63` profile uses
+  on every visit until the names are imported, `always` imports it without
+  asking, as HIEW 8.63 does, and `never` leaves it. The `hiew-8.63` profile uses
   `always`. An import saves the names in the sidecar and leaves the `.names`
   file unchanged ([H22-17](ux-deviations.md#h22-17)).
 - `autoload_map` does the same with the linker map `<file>.map` beside a PE
-  file. The default in every profile is `never`, because HIEW 8.63 reads no
-  map on its own. `ask` and `always` follow the
+  file, under the
   [rules for a map beside a file](annotations.md#linker-map-beside-a-pe-file).
+  The default is `ask`. The `hiew-8.63` profile uses `never`, because HIEW
+  8.63 reads no map on its own ([H22-20](ux-deviations.md#h22-20)).
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
   `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.
 - `hem_directory` names the folder that F11 scans for original `.hem` modules.
@@ -516,13 +517,6 @@ pending edits or preferences. The [draft journal](#pending-edits-on-disk)
 uses its own directory. Only bounded UTF-8 paths can be persisted in
 the session file. It retains up
 to 64 visits and 64 KiB, preferring recent visits.
-
-Remembered answers about a `<file>.names` beside a document go to
-`names-import.json` in the same state directory, whether or not
-`remember_position` is on. It holds up to 256 documents by absolute UTF-8
-path, newest first, and never contains names or source bytes. An unreadable
-file is reported and kept; the question then comes back. Answers about a
-linker map go to `map-import.json` under the same rules.
 
 The configuration, state, and inspected document destinations must be
 distinct, including path aliases. Unrecognized or corrupt state is reported

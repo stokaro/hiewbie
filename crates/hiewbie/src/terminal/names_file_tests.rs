@@ -815,8 +815,7 @@ fn names_f8_store_prompt_clears_the_names_after_enter_or_escape() {
     }
 }
 
-/// A file-backed document with HIEW's `lines.names` beside it and a store
-/// for the remembered answers.
+/// A file-backed document with HIEW's `lines.names` beside it.
 fn sibling_app(
     directory: &tempfile::TempDir,
     mode: crate::settings::AutoloadNames,
@@ -825,37 +824,42 @@ fn sibling_app(
     let document = Document::new(FileSource::open(&path).unwrap());
     let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
     app.autoload_names = mode;
-    app.names_answers = Some(directory.path().join("state").join("names-import.json"));
     app
 }
 
-/// H22-17, an approved addition: without a sidecar, hiewbie offers to import
-/// HIEW's `<file>.names` once and remembers the answer when asked to.
-#[test]
-fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
-    use crate::settings::AutoloadNames;
-    let (directory, path, original, _app) = file_app();
-    let names = directory.path().join("lines.names");
-    std::fs::write(&names, ALPHA_MIX).unwrap();
-    let mut app = sibling_app(&directory, AutoloadNames::Ask);
-    assert_eq!(app.offer_sibling_names(), None);
+/// HIEW's red question window over the document: no title, the message
+/// centered, the answers in the lower border and no key on the bar (#1190).
+fn assert_question<S: ByteSource>(app: &mut Ui<S>, message: &[&str], answers: &str) {
     for (width, height) in [(80u16, 25u16), (100, 35)] {
-        let frame = screen_cells(&mut app, width, height);
-        let lines: Vec<String> = (0..height)
-            .map(|y| text(&frame, y, 0, width).trim().to_owned())
-            .collect();
-        let title = lines
-            .iter()
-            .position(|line| line.contains("Names file"))
+        let frame = screen_cells(app, width, height);
+        let (left, right) = ((width - 44) / 2, (width + 44) / 2);
+        let top = (0..height)
+            .find(|&y| text(&frame, y, left, left + 1) == "╔")
             .unwrap();
-        assert!(
-            lines[title + 1].contains("lines.names holds HIEW names for this file."),
-            "{lines:?}"
+        assert_eq!(
+            text(&frame, top, left, right),
+            format!("╔{}╗", "═".repeat(42))
         );
-        assert!(
-            lines[title + 2].contains("Y Import   N Skip   A Always import   X Never import"),
-            "{lines:?}"
-        );
+        assert_eq!(text(&frame, top - 1, right - 1, right + 2), "[x]");
+        for (line, y) in message.iter().zip(top + 1..) {
+            let row = text(&frame, y, left, right);
+            assert_eq!(row.trim_matches('║').trim(), *line);
+            let before =
+                row.trim_start_matches('║').len() - row.trim_start_matches(['║', ' ']).len();
+            assert_eq!(before, (42 - line.len()) / 2, "{row}");
+        }
+        let bottom = top + 1 + message.len() as u16;
+        let border = text(&frame, bottom, left, right);
+        assert_eq!(border.trim_matches(['╚', '═', '╝']), format!(" {answers} "));
+        for y in top - 1..=bottom + 1 {
+            for x in left - 2..right - 1 {
+                assert_eq!(
+                    colors(&frame, x, y),
+                    (Color::LightYellow, Color::Red),
+                    "{x},{y}"
+                );
+            }
+        }
         assert!(
             footer(&frame, width, height)
                 .trim()
@@ -863,37 +867,44 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
                 .all(|c| c.is_ascii_digit() || c == ' ')
         );
     }
-    // Other keys keep the question; A imports and remembers.
-    assert_eq!(key(&mut app, KeyCode::Char('q')), UiAction::Continue);
-    assert!(window(&mut app).is_some());
-    let action = key(&mut app, KeyCode::Char('a'));
+}
+
+/// H22-17, an approved addition: without a sidecar, hiewbie offers to import
+/// HIEW's `<file>.names` with a Yes or No question.
+#[test]
+fn names_beside_a_document_are_offered_when_it_has_no_sidecar() {
+    use crate::settings::AutoloadNames;
+    let (directory, path, original, _app) = file_app();
+    let names = directory.path().join("lines.names");
+    std::fs::write(&names, ALPHA_MIX).unwrap();
+    let mut app = sibling_app(&directory, AutoloadNames::Ask);
+    assert_eq!(app.offer_sibling_names(), None);
+    assert_question(
+        &mut app,
+        &["Import names from lines.names"],
+        "(Y)es or (N)o ?",
+    );
+    // Other keys keep the question.
+    for code in ['q', 'a', 'x']
+        .map(KeyCode::Char)
+        .into_iter()
+        .chain([KeyCode::Enter])
+    {
+        assert_eq!(key(&mut app, code), UiAction::Continue);
+        assert!(window(&mut app).is_some(), "{code:?}");
+    }
     assert_eq!(
-        action,
-        UiAction::SiblingNames {
-            path: names.clone(),
-            import: true,
-            remember: true,
-        }
+        key(&mut app, KeyCode::Char('y')),
+        UiAction::ImportSiblingNames(names.clone())
     );
     assert!(app.dialog.is_none());
-    app.remember_sibling_names(&names, true);
     let read = hiewbie::file::name_transfer::read_names_file(&names);
     assert_eq!(app.load_sibling_names(read), Ok(1));
     key(&mut app, KeyCode::F(12));
     assert_eq!(rows(&mut app), [" 00000004  AlphaMix"]);
     assert!(!app.names_changed());
     assert!(app.annotation_visit.dirty);
-    // The next visit imports at once.
-    let mut again = sibling_app(&directory, AutoloadNames::Ask);
-    assert_eq!(again.offer_sibling_names(), Some(names.clone()));
-    assert!(again.dialog.is_none());
-    // A remembered skip leaves the names without a question.
-    again.remember_sibling_names(&names, false);
-    let mut skipped = sibling_app(&directory, AutoloadNames::Ask);
-    assert_eq!(skipped.offer_sibling_names(), None);
-    assert!(skipped.dialog.is_none());
-    // N and Escape skip this time only.
-    std::fs::remove_file(directory.path().join("state").join("names-import.json")).unwrap();
+    // N and Escape skip the file. The next visit asks again.
     for answer in [KeyCode::Char('n'), KeyCode::Esc] {
         let mut app = sibling_app(&directory, AutoloadNames::Ask);
         assert_eq!(app.offer_sibling_names(), None);
@@ -902,16 +913,6 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
         assert!(app.dialog.is_none());
         assert!(app.editor.annotations().entries().is_empty());
     }
-    let mut app = sibling_app(&directory, AutoloadNames::Ask);
-    assert_eq!(app.offer_sibling_names(), None);
-    assert_eq!(
-        key(&mut app, KeyCode::Char('x')),
-        UiAction::SiblingNames {
-            path: names.clone(),
-            import: false,
-            remember: true,
-        }
-    );
     // The profile can import at once, as HIEW 8.63 does, or never.
     let mut always = sibling_app(&directory, AutoloadNames::Always);
     assert_eq!(always.offer_sibling_names(), Some(names.clone()));
@@ -937,36 +938,6 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
     assert!(broken.editor.annotations().entries().is_empty());
     assert_eq!(std::fs::read(&path).unwrap(), original);
     no_sidecar(&directory);
-}
-
-/// The remembered answers are untrusted: a damaged or oversized file is
-/// reported, kept, and the question still comes.
-#[test]
-fn damaged_names_answers_are_reported_and_the_question_still_comes() {
-    use crate::settings::AutoloadNames;
-    let (directory, _path, _original, _app) = file_app();
-    let names = directory.path().join("lines.names");
-    std::fs::write(&names, ALPHA_MIX).unwrap();
-    let store = directory.path().join("state").join("names-import.json");
-    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
-    for (damaged, reason) in [
-        (b"{not json".to_vec(), "Invalid Names answers"),
-        (vec![b' '; 64 * 1024 + 1], "exceeds the 65536-byte limit"),
-    ] {
-        std::fs::write(&store, &damaged).unwrap();
-        let mut app = sibling_app(&directory, AutoloadNames::Ask);
-        assert_eq!(app.offer_sibling_names(), None);
-        assert!(
-            matches!(window(&mut app), Some(annotations::Panel::Sibling { .. })),
-            "{reason}"
-        );
-        assert!(app.message.contains(reason), "{}", app.message);
-        // Remembering an answer keeps the damaged file for recovery.
-        app.message.clear();
-        app.remember_sibling_names(&names, true);
-        assert!(app.message.contains(reason), "{}", app.message);
-        assert_eq!(std::fs::read(&store).unwrap(), damaged);
-    }
 }
 
 /// A device never gets the offer, even with a `.names` file beside its node.
@@ -1093,16 +1064,14 @@ fn mapped_app(
     let document = Document::new(FileSource::open(&path).unwrap());
     let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
     app.autoload_map = mode;
-    app.names_answers = Some(directory.path().join("state").join("names-import.json"));
     app
 }
 
 const APP_MAP: &str = " app\n\n Timestamp is 00000000 (Thu Jan  1 00:00:00 1970)\n\n Preferred load address is 0000000140000000\n\n Address Publics by Value Rva+Base Lib:Object\n\n 0001:00000000 entry 0000000140001000 f app.obj\n 0001:00000004 first 0000000140001004 f app.obj\n 0001:00000004 second 0000000140001004 f app.obj\n";
 
-/// #193: a profile can import `<file>.map` beside a PE file. By default the
-/// map stays alone, as in HIEW 8.63.
+/// #193: hiewbie offers to import `<file>.map` beside a PE file.
 #[test]
-fn a_linker_map_beside_a_pe_file_is_imported_only_on_request() {
+fn a_linker_map_beside_a_pe_file_is_offered() {
     use crate::settings::AutoloadNames;
     let directory = tempfile::tempdir().unwrap();
     let original = super::symbols::fixtures::pe64();
@@ -1115,27 +1084,11 @@ fn a_linker_map_beside_a_pe_file_is_imported_only_on_request() {
 
     let mut app = mapped_app(&directory, AutoloadNames::Ask);
     assert_eq!(app.offer_sibling_names(), None);
-    for (width, height) in [(80u16, 25u16), (100, 35)] {
-        let frame = screen_cells(&mut app, width, height);
-        let screen: String = (0..height).map(|y| text(&frame, y, 0, width)).collect();
-        for part in [
-            "Linker map",
-            "app.map is a linker map for this file.",
-            "Y Import   N Skip   A Always import   X Never import",
-        ] {
-            assert!(screen.contains(part), "{part}");
-        }
-    }
-    let action = key(&mut app, KeyCode::Char('a'));
+    assert_question(&mut app, &["Import names from app.map"], "(Y)es or (N)o ?");
     assert_eq!(
-        action,
-        UiAction::SiblingNames {
-            path: map.clone(),
-            import: true,
-            remember: true,
-        }
+        key(&mut app, KeyCode::Char('y')),
+        UiAction::ImportSiblingNames(map.clone())
     );
-    app.remember_sibling_names(&map, true);
     let read = || hiewbie::file::name_transfer::read_names_file(&map);
     // Two of three rows: a shared address takes its first name.
     assert_eq!(app.load_sibling_map(read()), Ok((2, 1)));
@@ -1155,14 +1108,9 @@ fn a_linker_map_beside_a_pe_file_is_imported_only_on_request() {
     );
     assert!(app.annotation_visit.dirty);
     assert!(!app.editor.document().is_dirty());
-    // The answer is kept apart from the one about a .names file.
-    let state = directory.path().join("state");
-    assert!(state.join("map-import.json").is_file());
-    assert!(!state.join("names-import.json").exists());
-    let mut again = mapped_app(&directory, AutoloadNames::Ask);
-    assert_eq!(again.offer_sibling_names(), Some(map.clone()));
 
-    // HIEW's own file comes first. The map follows when that one is refused.
+    // HIEW's own file comes first. The map follows when the profile refuses
+    // that one.
     let names = directory.path().join("app.names");
     std::fs::write(&names, ALPHA_MIX).unwrap();
     let mut both = mapped_app(&directory, AutoloadNames::Always);
@@ -1171,8 +1119,12 @@ fn a_linker_map_beside_a_pe_file_is_imported_only_on_request() {
     both.autoload_names = AutoloadNames::Never;
     assert_eq!(both.offer_sibling_names(), Some(map.clone()));
     both.autoload_names = AutoloadNames::Ask;
-    both.remember_sibling_names(&names, false);
-    assert_eq!(both.offer_sibling_names(), Some(map.clone()));
+    assert_eq!(both.offer_sibling_names(), None);
+    assert_question(
+        &mut both,
+        &["Import names from app.names"],
+        "(Y)es or (N)o ?",
+    );
     std::fs::remove_file(&names).unwrap();
 
     // A map of another build or a damaged map changes nothing.
@@ -1206,5 +1158,49 @@ fn a_linker_map_beside_a_pe_file_is_imported_only_on_request() {
         std::fs::write(directory.path().join("app.exe"), bytes).unwrap();
         let mut other = mapped_app(&directory, AutoloadNames::Always);
         assert_eq!(other.offer_sibling_names(), None);
+    }
+}
+
+/// #1190: the other questions of the annotation windows look the same.
+#[test]
+fn unsaved_and_stale_annotations_ask_in_hiews_question_window() {
+    let mut app = ui(b"ABCD");
+    app.dialog = Some(Dialog::Annotations(annotations::Panel::Leave(Box::new(
+        UiAction::Exit,
+    ))));
+    assert_question(&mut app, &["Unsaved annotations"], "(S)ave or (D)iscard ?");
+    key(&mut app, KeyCode::Char('x'));
+    assert!(app.dialog.is_some());
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+
+    app.dialog = Some(Dialog::Annotations(annotations::Panel::Reconcile {
+        selected: 0,
+    }));
+    let screen = screen(&mut app, 80, 25);
+    for part in [
+        "The sidecar describes another file revision.",
+        "Keep its entries for manual reattachment ?",
+        "Its saved bookmarks will be omitted.",
+        " (Y)es or (N)o ? ",
+    ] {
+        assert!(screen.contains(part), "{part}\n{screen}");
+    }
+}
+
+/// A file name that does not fit is cut like a long name in a list.
+#[test]
+fn a_long_sibling_name_is_cut_in_the_question() {
+    let mut app = ui(b"ABCD");
+    let path = std::path::PathBuf::from(format!("{}.names", "n".repeat(120)));
+    app.dialog = Some(Dialog::Annotations(annotations::Panel::Sibling { path }));
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let screen = screen(&mut app, width, height);
+        let row = screen
+            .lines()
+            .find(|row| row.contains("Import names"))
+            .unwrap();
+        assert!(row.contains("nnn→"), "{row}");
+        assert!(screen.contains(" (Y)es or (N)o ? "));
     }
 }

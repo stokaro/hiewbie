@@ -3,7 +3,6 @@
 pub(crate) mod extension_data;
 pub(crate) mod extension_grants;
 pub(crate) mod hem_grants;
-pub(crate) mod names_import;
 mod spill;
 pub(crate) mod state;
 mod storage;
@@ -412,20 +411,12 @@ fn alias_command(context: Context, id: &str) -> Option<Command> {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum AutoloadNames {
-    /// Ask once, and remember the answer when the user chooses so.
+    /// Ask whenever such a file is opened.
     #[default]
     Ask,
-    /// Import it without asking, as HIEW does.
+    /// Import it without asking.
     Always,
     Never,
-}
-
-impl AutoloadNames {
-    // Serde passes a reference.
-    #[expect(clippy::trivially_copy_pass_by_ref)]
-    fn is_never(&self) -> bool {
-        *self == Self::Never
-    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -491,9 +482,7 @@ pub(crate) struct Profile {
     pub(crate) autoload_ordinals: bool,
     /// What opening a file without a sidecar does with `<file>.names` (H22-17).
     pub(crate) autoload_names: AutoloadNames,
-    /// The same for the linker map `<file>.map` beside a PE file. HIEW 8.63
-    /// loads no map, so every built-in profile leaves it alone.
-    #[serde(skip_serializing_if = "AutoloadNames::is_never")]
+    /// The same for the linker map `<file>.map` beside a PE file (H22-20).
     pub(crate) autoload_map: AutoloadNames,
     pub(crate) restore_mtime: bool,
     /// The initial Alt+F11 Naked state: Decode shows encoded ARM PC-relative
@@ -522,7 +511,7 @@ impl Default for Profile {
             mouse: true,
             autoload_ordinals: false,
             autoload_names: AutoloadNames::Ask,
-            autoload_map: AutoloadNames::Never,
+            autoload_map: AutoloadNames::Ask,
             restore_mtime: true,
             naked_operands: false,
             code_colors: CodeColors::default(),
@@ -546,6 +535,8 @@ impl Profile {
                 profile.raw_decoder = Decoder::X86_16;
                 profile.arm_code_detection = true;
                 profile.autoload_names = AutoloadNames::Always;
+                // HIEW 8.63 reads no map when it opens a file.
+                profile.autoload_map = AutoloadNames::Never;
                 profile.kbd_flush = true;
                 profile.code_colors.number = 0x1d;
                 profile.code_colors.memory = 0x1a;

@@ -21,7 +21,7 @@ use super::name_transfer::{Prompt, PromptAction, Request, Transfer};
 use super::render::{
     ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, centered_offset_menu, centered_table,
     dialog_surface_layout, dimmed_dialog_at, dimmed_dialog_layout, dos_style, palette_surface,
-    popup, render_dimmed_question, render_edit_field, render_message, row,
+    popup, render_answers, render_dimmed_question, render_edit_field, render_message, row,
 };
 use super::text_encoding::HexTable;
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
@@ -969,23 +969,14 @@ impl<S: ByteSource> Ui<S> {
                     panel = Panel::list(*selected);
                 }
             }
-            Panel::Sibling { path } => {
-                let answer = match key.code {
-                    KeyCode::Char('y' | 'Y') => Some((true, false)),
-                    KeyCode::Char('a' | 'A') => Some((true, true)),
-                    KeyCode::Char('x' | 'X') => Some((false, true)),
-                    KeyCode::Char('n' | 'N') => return UiAction::Continue,
-                    _ if cancel => return UiAction::Continue,
-                    _ => None,
-                };
-                if let Some((import, remember)) = answer {
-                    return UiAction::SiblingNames {
-                        path: std::mem::take(path),
-                        import,
-                        remember,
-                    };
+            Panel::Sibling { path } => match key.code {
+                KeyCode::Char('y' | 'Y') => {
+                    return UiAction::ImportSiblingNames(std::mem::take(path));
                 }
-            }
+                KeyCode::Char('n' | 'N') => return UiAction::Continue,
+                _ if cancel => return UiAction::Continue,
+                _ => {}
+            },
             Panel::Leave(next) => {
                 if cancel {
                     return UiAction::Continue;
@@ -1266,18 +1257,35 @@ impl<S: ByteSource> Ui<S> {
                 Line::styled(format!("Color: {attribute:02X}"), dos_style(*attribute)).centered(),
             ),
             Panel::Reconcile { .. } => {
-                dialog_surface_layout(frame, area, 72, 7, "Reconcile annotation revision", PANEL)
+                return render_answers(
+                    frame,
+                    area,
+                    &[
+                        "The sidecar describes another file revision.",
+                        "Keep its entries for manual reattachment ?",
+                        "Its saved bookmarks will be omitted.",
+                    ],
+                    "(Y)es or (N)o ?",
+                );
             }
             Panel::Leave(_) => {
-                dialog_surface_layout(frame, area, 72, 6, "Unsaved annotations", PANEL)
+                return render_answers(
+                    frame,
+                    area,
+                    &["Unsaved annotations"],
+                    "(S)ave or (D)iscard ?",
+                );
             }
             Panel::Sibling { path } => {
-                let title = if is_map(path) {
-                    "Linker map"
-                } else {
-                    "Names file"
-                };
-                dialog_surface_layout(frame, area, 72, 6, title, PANEL)
+                let file = path
+                    .file_name()
+                    .map(|name| escaped_text(&name.to_string_lossy()))
+                    .unwrap_or_default();
+                // The frame and its shadow take eight cells of the row.
+                let question = "Import names from ";
+                let room = usize::from(area.width.max(48) - 8) - question.len();
+                let question = format!("{question}{}", super::symbols::arrowed(&file, room));
+                return render_answers(frame, area, &[&question], "(Y)es or (N)o ?");
             }
         };
         let body = surface.content;
@@ -1466,59 +1474,7 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
-            Panel::Reconcile { .. } => {
-                line(
-                    frame,
-                    0,
-                    "The sidecar describes another file revision.",
-                    PANEL,
-                );
-                line(
-                    frame,
-                    1,
-                    "Keep its entries stale for manual reattachment.",
-                    PANEL,
-                );
-                line(
-                    frame,
-                    2,
-                    "Saved bookmarks from that revision will be omitted.",
-                    PANEL,
-                );
-                line(frame, 3, "Y Continue   N Cancel", PANEL);
-            }
-            Panel::Leave(_) => {
-                line(
-                    frame,
-                    0,
-                    "The current annotation changes are only in memory.",
-                    PANEL,
-                );
-                line(
-                    frame,
-                    1,
-                    "S Save and continue   D Discard and continue   Esc Stay",
-                    PANEL,
-                );
-            }
-            Panel::Sibling { path } => {
-                let file = path
-                    .file_name()
-                    .map(|name| escaped_text(&name.to_string_lossy()))
-                    .unwrap_or_default();
-                let holds = if is_map(path) {
-                    "is a linker map for this file."
-                } else {
-                    "holds HIEW names for this file."
-                };
-                line(frame, 0, &format!("{file} {holds}"), PANEL);
-                line(
-                    frame,
-                    1,
-                    "Y Import   N Skip   A Always import   X Never import",
-                    PANEL,
-                );
-            }
+            Panel::Reconcile { .. } | Panel::Leave(_) | Panel::Sibling { .. } => {}
         }
         surface.close
     }
@@ -2185,7 +2141,7 @@ impl Ui<FileSource> {
     /// The file beside the document to import names from now: HIEW's
     /// `<file>.names`, or else the linker map `<file>.map` of a PE file.
     /// Asking opens the question and returns `None`; the answer comes back
-    /// as `UiAction::SiblingNames`.
+    /// as `UiAction::ImportSiblingNames`.
     pub(super) fn offer_sibling_names(&mut self) -> Option<std::path::PathBuf> {
         use crate::settings::AutoloadNames;
         let source = self.editor.document().source();
@@ -2202,17 +2158,12 @@ impl Ui<FileSource> {
             if mode == AutoloadNames::Always {
                 return Some(path);
             }
-            match self.sibling_answer(&path) {
-                Some(true) => return Some(path),
-                Some(false) => {}
-                // An open-time alert keeps the screen; the question waits
-                // for the next visit.
-                None if self.dialog.is_some() => return None,
-                None => {
-                    self.dialog = Some(Dialog::Annotations(Panel::Sibling { path }));
-                    return None;
-                }
+            // An open-time alert keeps the screen; the question waits for the
+            // next visit.
+            if self.dialog.is_none() {
+                self.dialog = Some(Dialog::Annotations(Panel::Sibling { path }));
             }
+            return None;
         }
         None
     }
@@ -2280,37 +2231,6 @@ impl Ui<FileSource> {
             preview.kept_count() + preview.selected_alias_count(),
             preview.skipped_map_names().len() - preview.selected_alias_count(),
         ))
-    }
-
-    /// Where the answers about sibling files of this kind are remembered.
-    fn sibling_answers(&self, path: &std::path::Path) -> Option<std::path::PathBuf> {
-        let store = self.names_answers.as_ref()?;
-        Some(if is_map(path) {
-            store.with_file_name("map-import.json")
-        } else {
-            store.clone()
-        })
-    }
-
-    /// The remembered answer about a sibling file of the document.
-    fn sibling_answer(&mut self, path: &std::path::Path) -> Option<bool> {
-        let store = self.sibling_answers(path)?;
-        let document = self.editor.document().source().path().to_path_buf();
-        crate::settings::names_import::answer(&store, &document).unwrap_or_else(|error| {
-            self.notice(error);
-            None
-        })
-    }
-
-    /// Remembers the answer about a sibling file of the document.
-    pub(super) fn remember_sibling_names(&mut self, path: &std::path::Path, import: bool) {
-        let Some(store) = self.sibling_answers(path) else {
-            return;
-        };
-        let document = self.editor.document().source().path().to_path_buf();
-        if let Err(error) = crate::settings::names_import::remember(&store, &document, import) {
-            self.notice(error);
-        }
     }
 
     /// The entry selected in Names, by its ID.
@@ -2410,7 +2330,7 @@ fn is_map(path: &std::path::Path) -> bool {
 }
 
 /// H22-17: a document without a sidecar imports `<file>.names`, asks about
-/// it, or leaves it, as the profile and the remembered answer say.
+/// it, or leaves it, as the profile says. A linker map does the same.
 fn offer_sibling_names(
     ui: &mut Ui<FileSource>,
     terminal: &mut ratatui::Terminal<super::EditorBackend<impl Write>>,

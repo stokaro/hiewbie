@@ -463,7 +463,10 @@ fn names(output: &mut String) {
         path: "fixture.names".into(),
     }));
     let sibling = observe(output, &mut app, "Names file beside the document", "H22", 1);
-    assert!(sibling.contains("A Always import"), "{sibling}");
+    assert!(
+        sibling.contains("Import names from fixture.names"),
+        "{sibling}"
+    );
     key(&mut app, KeyCode::Esc);
     assert!(app.dialog.is_none());
 }

@@ -195,9 +195,9 @@ jobs:
     # Allow for cold builds and PTY tests on both macOS runners and Linux,
     # the additional stable Rust check on Apple Silicon, and native ConPTY on
     # Windows. Intel macOS can spend about 30 minutes on workspace checks
-    # and more than 15 minutes on the PTY suite. The Linux ARM64 PTY suite alone
-    # takes more than 9 minutes. HEM qualification runs on a separate ARM64 job.
-    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 60 || (endsWith(matrix.target, '-apple-darwin') || endsWith(matrix.target, '-pc-windows-msvc')) && 45 || 30 }}
+    # and more than 15 minutes on the PTY suite. The Linux PTY suite alone
+    # takes 14 minutes. HEM qualification runs on a separate ARM64 job.
+    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 60 || 45 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}

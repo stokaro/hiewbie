@@ -69,11 +69,9 @@ fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
     assert!(!classic.arm_code_detection);
     assert!(!classic.kbd_flush);
     assert_eq!(classic.autoload_names, AutoloadNames::Ask);
-    // No profile reads a linker map on its own.
+    // HIEW 8.63 reads no linker map when it opens a file.
     assert_eq!(builtin.profile.autoload_map, AutoloadNames::Never);
-    assert_eq!(classic.autoload_map, AutoloadNames::Never);
-    let written = serde_json::to_string(&classic).unwrap();
-    assert!(!written.contains("autoload_map"), "{written}");
+    assert_eq!(classic.autoload_map, AutoloadNames::Ask);
 }
 
 #[test]
@@ -150,7 +148,7 @@ fn autoload_names_and_map_accept_their_three_values_only() {
         let config = parse("autoload_names", value).unwrap();
         let profile = config.select("mine").unwrap();
         assert_eq!(profile.autoload_names, expected);
-        assert_eq!(profile.autoload_map, AutoloadNames::Never);
+        assert_eq!(profile.autoload_map, AutoloadNames::Ask);
         let config = parse("autoload_map", value).unwrap();
         let profile = config.select("mine").unwrap();
         assert_eq!(profile.autoload_map, expected);

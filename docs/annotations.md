@@ -262,28 +262,26 @@ an existing file. Ctrl+F10 then writes the revision-bound sidecar.
 
 Opening a file that has no sidecar but a `<file>.names` beside it, the name
 that F11 offers, asks whether to import it ([H22-17](ux-deviations.md#h22-17)):
-Y imports, N or Escape skips this time, and A or X imports or skips now and
-on later visits without asking. An import replaces the names and comments
-as F10 does and saves them in the sidecar at once; the `.names` file is not
-changed. The answers of A and X stay in the [state directory](settings.md#per-document-state).
-A device opened from the device list and the browser never ask.
+Y imports, N or Escape skips the file until the next visit. An import
+replaces the names and comments as F10 does and saves them in the sidecar at
+once; the `.names` file is not changed. A device opened from the device list and the browser never ask.
 The profile key `autoload_names` can import without asking, as HIEW 8.63
 does, or never ask.
 
 ### Linker map beside a PE file
 
 HIEW 8.63 reads no map when it opens a file. Hiewix 1.00 announced
-automatic loading of a `.map` for PE without further details. In hiewbie the
-profile key `autoload_map` controls it, and the default is `never`.
+automatic loading of a `.map` for PE without further details. Hiewbie asks
+`Import names from <file>.map` ([H22-20](ux-deviations.md#h22-20)). The
+profile key `autoload_map` controls it: `ask` is the default, `always`
+imports without asking, and `never`, the value of the `hiew-8.63` profile,
+leaves the map alone.
 
 - The file is `<file>.map`: `app.map` for `app.exe`, as Microsoft LINK and LLD
   name it. Any dialect that F12 reads is accepted by its content.
 - Only a file with a PE signature is considered. A sidecar comes first, then
   `<file>.names`. The map follows when no `.names` file exists or when the
-  profile or a remembered answer refuses it.
-- `ask` opens the question of the `.names` file with the title `Linker map`.
-  A and X remember the answer in `map-import.json` in the state directory.
-  `always` imports without asking.
+  profile sets `autoload_names` to `never`.
 - A Microsoft or LLD COFF map states the link time. When it differs from the
   time stamp in the PE header, the map is from another build and is refused.
   The `Repro mode` time of LLD says nothing and is not compared. The other
