@@ -43,7 +43,7 @@ hiewbie --config ./settings.json input.bin
    a different saved or built-in profile. A saved profile with the same name as
    a built-in takes precedence. An explicit profile selection over an INI uses
    the named profile.
-4. `--theme`, `--wide-layout`, `--hiew-layout`, `--kbd-flush`,
+4. `--theme`, `--wide-layout`, `--hiew-layout`, `--bar`, `--kbd-flush`,
    `--tab-size`, `--code-comment-color`,
    `--naked-operands`, `--mode`, and the
    documented legacy startup options apply to the current launch. An
@@ -101,7 +101,7 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
   "profiles": {
     "reading": {
       "theme": "high-contrast",
-      "layout": {"wide": true},
+      "layout": {"wide": true, "bar": "left"},
       "startup": "hex",
       "raw_decoder": "x86-16",
       "text": {"encoding": "utf-8", "newline": "lf", "wrap": true, "tabs": false},
@@ -295,11 +295,33 @@ same-directory temporary file and an atomic replacement. Explicit destinations
 must be regular files. An existing recognized configuration may be replaced.
 An unrelated file, INI source, or selected state destination is refused.
 
+## Position bar
+
+Hex, Text and Decode show how much of the file lies before the end of the
+screen. `bar` in the profile's `layout` object chooses where, as `Bar` does in
+HIEW's INI file:
+
+| Value | Position indicator |
+| --- | --- |
+| `left` | A bar in the first column. This is the default. |
+| `right` | A bar in the last column. |
+| `percent` | A number at the start of the title row, for example ` 50%`. |
+
+Hex and Decode rows keep their columns with every value. Text starts in the
+first column unless the bar is there, so with `percent` a wrapped line has one
+more cell. The mouse works on the bar in either column. With `percent` there is
+no bar to click. A title row narrower than 63 columns has no room for the
+number.
+
+`--bar left`, `--bar right` or `--bar percent` overrides the profile for one
+launch. The screen export leaves out the column of the bar.
+
 ## INI import and typeahead
 
 hiewbie imports the following fields under the `[HiewIni 5.03]` header.
 
 - `StartMode`, `DefaultCodeSize`, `Wrap`, `Tab`, `LineFeed`, and `KbdFlush`.
+- `Bar`, which becomes `bar` in the profile's [`layout`](#position-bar).
 - `JumpTable`, `Mouse`, `AutoloadOrdinals`, `RestoreMtime`, and
   `ColorCodeNumber`, `ColorCodeMemory`, `ColorCodeName`.
 - `HemPath`, which becomes the profile's `hem_directory` and controls the

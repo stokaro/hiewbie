@@ -543,7 +543,7 @@ fn exports(output: &mut String) {
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     let frame = terminal.draw(|frame| app.render(frame)).unwrap();
     app.screen_export = Some(ScreenPrompt::new(
-        screen_export::snapshot(frame.buffer).unwrap(),
+        screen_export::snapshot(frame.buffer, crate::settings::PositionBar::Left).unwrap(),
     ));
     let draft = observe(output, &mut app, "Screen export in HIEW format", "H24", 1);
     assert!(draft.contains("Save screen (HIEW)"));

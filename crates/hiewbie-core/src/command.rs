@@ -2561,7 +2561,11 @@ impl<S: ByteSource> Editor<S> {
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         let normalized = normalize_goto_address(expression)?;
         let expression = normalized.as_ref();
-        if let Some(relative) = expression.trim().strip_prefix("..") {
+        if let Some(offset) =
+            crate::offset::parse_goto_percent(expression, self.cursor, self.document.len())
+        {
+            self.dispatch(Command::GotoFileTarget(offset?))?;
+        } else if let Some(relative) = expression.trim().strip_prefix("..") {
             self.dispatch(Command::GotoPeSectionOffset(crate::offset::parse_number(
                 relative,
             )?))?;
@@ -2602,12 +2606,15 @@ impl<S: ByteSource> Editor<S> {
 
     /// Resolve an unsigned Goto prompt entry using the saved Base, even when
     /// virtual addresses hide it. Dotted, segmented, and relative expressions
-    /// retain their explicit navigation domains.
+    /// retain their explicit navigation domains, and a percentage is always a
+    /// share of the file.
     pub fn goto_display_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         let normalized = normalize_goto_address(expression)?;
         let expression = normalized.as_ref();
         let base = self.display_base;
-        if base.delta() == 0 || expression.starts_with(['.', '+', '-']) || expression.contains(':')
+        if base.delta() == 0
+            || expression.starts_with(['.', '+', '-'])
+            || expression.contains([':', '%'])
         {
             return self.goto_expression(expression);
         }

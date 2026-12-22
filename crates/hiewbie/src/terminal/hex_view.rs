@@ -11,6 +11,7 @@ use ratatui::widgets::Paragraph;
 use super::mouse::PercentBarAction;
 use super::text_encoding::{HexTable, utf8_hex_glyphs};
 use super::{Dialog, EntryColumn, FileAccess, Ui, UiAction, render};
+use crate::settings::PositionBar;
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
 const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -381,7 +382,7 @@ impl<S: ByteSource> Ui<S> {
                 && [0, length.saturating_sub(1)]
                     .into_iter()
                     .any(|address| wide_display_address(base.apply(address))));
-        HexLayout::new(width, length, wide, self.wide_rows)
+        HexLayout::new(self.rows_width(width), length, wide, self.wide_rows)
     }
 
     // The title always presents the full address. PE Hex editing uses file
@@ -592,7 +593,7 @@ impl<S: ByteSource> Ui<S> {
                 .collect();
             &bookmarks
         };
-        if area.width < 63 {
+        if area.width < MIN_FULL_TITLE_WIDTH {
             let title = if self.editor.mode() == hiewbie_core::ViewMode::Code {
                 let context = if address.len() + context.len() + 2 > usize::from(area.width) {
                     match context {
@@ -677,10 +678,12 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
         }
-        frame.render_widget(
-            Paragraph::new("▲").style(SCROLLBAR),
-            Rect::new(area.x, area.y, 1, 1),
-        );
+        if let Some(bar) = self.position_bar_area(area) {
+            frame.render_widget(
+                Paragraph::new("▲").style(SCROLLBAR),
+                Rect::new(bar.x, area.y, 1, 1),
+            );
+        }
     }
 
     pub(super) fn render_hex(&mut self, frame: &mut Frame<'_>, body: Rect, layout: &HexLayout) {
@@ -797,8 +800,7 @@ impl<S: ByteSource> Ui<S> {
         let end = self
             .top
             .saturating_add(wanted as u64 + layout.bytes_per_row as u64 - 1);
-        let filled = byte_percentbar_fill(body, end, length);
-        self.draw_scrollbar(frame, body, 0..filled);
+        self.draw_position(frame, body, end, length);
     }
 
     fn hex_line(
@@ -1022,62 +1024,94 @@ pub(super) fn address_digits(value: u64, wide: bool) -> String {
     }
 }
 
-pub(super) fn byte_percentbar_fill(body: Rect, end: u64, length: u64) -> u16 {
-    let percent = u128::from(end.min(length)) * 100 / u128::from(length.max(1));
-    let scaled = percent * (u128::from(body.height) + 1) / 100;
-    scaled
-        .saturating_sub(2)
-        .min(u128::from(scrollbar_track(body).height)) as u16
+/// The share of the file before `end`, in whole percent.
+fn file_percent(end: u64, length: u64) -> u8 {
+    (u128::from(end.min(length)) * 100 / u128::from(length.max(1))) as u8
 }
 
-pub(super) fn scrollbar_track(body: Rect) -> Rect {
+pub(super) fn byte_percentbar_fill(bar: Rect, end: u64, length: u64) -> u16 {
+    let percent = u32::from(file_percent(end, length));
+    let scaled = percent * (u32::from(bar.height) + 1) / 100;
+    scaled
+        .saturating_sub(2)
+        .min(u32::from(scrollbar_track(bar).height)) as u16
+}
+
+/// The cells of the bar column between its two arrows at each end.
+pub(super) fn scrollbar_track(bar: Rect) -> Rect {
     Rect::new(
-        body.x,
-        body.y.saturating_add(1),
-        body.width.min(1),
-        body.height.saturating_sub(3),
+        bar.x,
+        bar.y.saturating_add(1),
+        bar.width.min(1),
+        bar.height.saturating_sub(3),
     )
 }
 
 impl<S: ByteSource> Ui<S> {
-    pub(super) fn render_scrollbar(
-        &mut self,
-        frame: &mut Frame<'_>,
-        body: Rect,
-        top: u64,
-        length: u64,
-        page: u64,
-    ) {
-        let track = scrollbar_track(body).height;
-        let scale = |offset: u64| {
-            let fraction = u128::from(offset.min(length)) * u128::from(track + 1);
-            ((fraction / u128::from(length.max(1))) as u16).saturating_sub(1)
-        };
-        let start = scale(top);
-        let end = if length <= page {
-            track
-        } else {
-            scale(top.saturating_add(page))
-        };
-        self.draw_scrollbar(frame, body, start..end);
+    /// The width that rows can use: everything except a bar on the right.
+    /// Hex and Decode rows start with a blank cell, which a bar on the left
+    /// covers.
+    pub(super) fn rows_width(&self, width: u16) -> u16 {
+        width.saturating_sub(u16::from(self.profile_layout.bar == PositionBar::Right))
     }
 
-    pub(super) fn draw_scrollbar(
+    /// The rows of a document view below the title, without a bar on the right.
+    pub(super) fn document_rows(&self, area: Rect) -> Rect {
+        Rect::new(
+            area.x,
+            area.y + 1,
+            self.rows_width(area.width),
+            area.height.saturating_sub(2),
+        )
+    }
+
+    /// The column of the position bar in `area`.
+    fn position_bar_area(&self, area: Rect) -> Option<Rect> {
+        let x = match self.profile_layout.bar {
+            PositionBar::Left => area.x,
+            PositionBar::Right => area.right().saturating_sub(1),
+            PositionBar::Percent => return None,
+        };
+        Some(Rect {
+            x,
+            width: area.width.min(1),
+            ..area
+        })
+    }
+
+    /// Shows how much of the file lies before `end`: the bar beside the rows,
+    /// or the number at the start of the title row above them.
+    pub(super) fn draw_position(
         &mut self,
         frame: &mut Frame<'_>,
         body: Rect,
-        filled: std::ops::Range<u16>,
+        end: u64,
+        length: u64,
     ) {
-        let track = scrollbar_track(body).height;
-        let area = Rect::new(body.x, body.y, body.width.min(1), body.height);
-        let mut lines = Vec::with_capacity(usize::from(body.height));
+        let screen = Rect {
+            width: body.width + u16::from(self.profile_layout.bar == PositionBar::Right),
+            ..body
+        };
+        let Some(bar) = self.position_bar_area(screen) else {
+            // A narrow title row starts with the address.
+            if body.width >= MIN_FULL_TITLE_WIDTH && body.y > 0 {
+                frame.render_widget(
+                    Paragraph::new(format!("{:>3}%", file_percent(end, length)))
+                        .style(render::PANEL),
+                    Rect::new(body.x, body.y - 1, 4, 1),
+                );
+            }
+            return;
+        };
+        let filled = byte_percentbar_fill(bar, end, length);
+        let track = scrollbar_track(bar).height;
+        let mut lines = Vec::with_capacity(usize::from(bar.height));
         lines.push(Line::raw("↑"));
-        lines
-            .extend((0..track).map(|row| Line::raw(if filled.contains(&row) { "▓" } else { "░" })));
+        lines.extend((0..track).map(|row| Line::raw(if row < filled { "▓" } else { "░" })));
         lines.push(Line::raw("↓"));
         lines.push(Line::raw("▼"));
-        frame.render_widget(Paragraph::new(lines).style(SCROLLBAR), area);
-        self.mouse_map.record_scrollbar();
+        frame.render_widget(Paragraph::new(lines).style(SCROLLBAR), bar);
+        self.mouse_map.record_position_bar(bar);
     }
 
     /// The cells of the title row that hold the file name, from column 5 to
@@ -1101,7 +1135,10 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
-/// The status fields at the right end of a title row of 63 cells or more.
+/// The narrowest title row with separate file name and status fields.
+const MIN_FULL_TITLE_WIDTH: u16 = 63;
+
+/// The status fields at the right end of a full title row.
 const TITLE_STATUS_WIDTH: u16 = 58;
 
 pub(super) use hiewbie_core::codepage::pc_glyph;

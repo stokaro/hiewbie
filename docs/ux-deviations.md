@@ -537,6 +537,17 @@ Help, as in its other dialogs, and Esc returns to Goto with the caret in the
 same cell. Approval covers F1 Help from Goto. The regression is
 [`caret_returns_to_its_cell_after_help_in_edit_search_and_goto`](../crates/hiewbie/src/terminal/tests.rs).
 
+### H01-04
+
+**Pending** in [#1167](https://github.com/stokaro/hiewbie/issues/1167). Open a
+file of 10007 bytes in Hex, press Ctrl+F5 and enter `1000`, then press F5 and
+enter `50%`. HIEW 8.63 takes half of the file length, 138Bh, as a displayed
+address and goes to file offset 38Bh. With the same Base it answers `20%` with
+`Jump out of file`. Hiewbie goes to file offset 138Bh, the middle of the file,
+so a percentage means the same with and without a Base. `+10%` and `-10%`
+count from the cursor in both. The regression is
+[`a_goto_percentage_ignores_the_display_base`](../crates/hiewbie-core/src/tests.rs).
+
 ## FK function-key sweep
 
 The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json)
