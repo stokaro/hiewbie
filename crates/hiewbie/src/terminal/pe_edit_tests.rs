@@ -1484,6 +1484,166 @@ fn header_update_stages_one_undoable_edit_for_save() {
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
 }
 
+fn alt_f5(ui: &mut Ui<MemorySource>) {
+    ui.key(KeyEvent::new(KeyCode::F(5), KeyModifiers::ALT));
+}
+
+/// The image base that the current analysis uses for addresses.
+fn analyzed_base(ui: &mut Ui<MemorySource>) -> Option<u64> {
+    ui.editor.refresh_analysis();
+    ui.editor
+        .executable()
+        .and_then(|image| image.image_base)
+        .map(VirtualAddress::get)
+}
+
+#[test]
+fn hdr_24_alt_f5_edits_only_the_pe64_image_base() {
+    // A certificate directory and a stored checksum must survive the edit.
+    let mut image = fixture::image(64, 0x8664);
+    let directories = fixture::OPTIONAL + 112;
+    image[directories + 32..directories + 40].copy_from_slice(&[0, 0x0a, 0, 0, 8, 0, 0, 0]);
+    image[0xd8..0xdc].copy_from_slice(&0x1234_u32.to_le_bytes());
+    image.extend([8, 0, 0, 0, 0, 2, 2, 0]);
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::F(8));
+    alt_f5(&mut ui);
+    // The list shows the stored field under its value editor.
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("000000B0: Image base"), "{frame}");
+    assert!(frame.contains("0000000140000000░░░░░░"), "{frame}");
+    assert!(ui.has_input_caret());
+
+    type_text(&mut ui, "FFFFFFFF80000000");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), image, "Update has not run");
+    assert_eq!(analyzed_base(&mut ui), Some(0x1_4000_0000));
+    key(&mut ui, KeyCode::F(9));
+    assert_eq!(
+        ui.message,
+        "Header ImageBase 140000000 -> FFFFFFFF80000000 staged | F9 saves | Esc discards"
+    );
+    let mut expected = image.clone();
+    expected[0xb0..0xb8].copy_from_slice(&0xffff_ffff_8000_0000_u64.to_le_bytes());
+    assert_eq!(bytes(&mut ui), expected);
+
+    // Addresses follow the stored base after the edit, undo and redo.
+    let section = |ui: &mut Ui<MemorySource>| {
+        ui.editor.refresh_analysis();
+        let image = ui.editor.executable().unwrap();
+        [0x1_4000_1000, 0xffff_ffff_8000_1000]
+            .map(|address| image.va_to_file(VirtualAddress::new(address)).ok())
+            .map(|offset| offset.map(FileOffset::get))
+    };
+    let moved = [None, Some(0x400)];
+    let stored = [Some(0x400), None];
+    assert_eq!(section(&mut ui), moved);
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), image);
+    assert_eq!(section(&mut ui), stored);
+    ui.editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(bytes(&mut ui), expected);
+    assert_eq!(section(&mut ui), moved);
+    assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
+fn hdr_24_canceled_and_unchanged_image_bases_stage_nothing() {
+    let image = fixture::image(64, 0x8664);
+    let mut ui = ui(&image);
+    // Escape leaves the value, the list and the summary one at a time.
+    key(&mut ui, KeyCode::F(8));
+    alt_f5(&mut ui);
+    type_text(&mut ui, "180000000");
+    press(&mut ui, &[KeyCode::Esc]);
+    let frame = screen(&mut ui, 80, 25);
+    assert!(
+        frame.contains("Image base                           00000001`40000000"),
+        "{frame}"
+    );
+    press(&mut ui, &[KeyCode::Esc]);
+    assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview));
+    assert_unchanged(&mut ui, &image);
+
+    // An accepted value can still be undone in the list.
+    alt_f5(&mut ui);
+    type_text(&mut ui, "180000000");
+    press(&mut ui, &[KeyCode::Enter, KeyCode::F(4), KeyCode::F(9)]);
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn hdr_24_out_of_range_image_bases_stay_reversible() {
+    // More than 64 bits saturates like the other header values. The parser
+    // then refuses the image, and Undo restores its addresses.
+    let image = fixture::image(64, 0x8664);
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::F(8));
+    alt_f5(&mut ui);
+    type_text(&mut ui, "12345678901234567890");
+    press(&mut ui, &[KeyCode::Enter, KeyCode::F(9)]);
+    let mut expected = image.clone();
+    expected[0xb0..0xb8].fill(0xff);
+    assert_eq!(bytes(&mut ui), expected);
+    assert_ne!(analyzed_base(&mut ui), Some(0x1_4000_0000));
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), image);
+    assert_eq!(analyzed_base(&mut ui), Some(0x1_4000_0000));
+}
+
+#[test]
+fn hdr_24_alt_f5_edits_the_pe32_image_base_in_four_bytes() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::F(8));
+    alt_f5(&mut ui);
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("000000B4: Image base"), "{frame}");
+    assert!(frame.contains("00400000░░░"), "{frame}");
+    type_text(&mut ui, "10000000");
+    press(&mut ui, &[KeyCode::Enter, KeyCode::F(9)]);
+    assert_eq!(
+        ui.message,
+        "Header ImageBase 400000 -> 10000000 staged | F9 saves | Esc discards"
+    );
+    let mut expected = image.clone();
+    expected[0xb4..0xb8].copy_from_slice(&0x1000_0000_u32.to_le_bytes());
+    assert_eq!(bytes(&mut ui), expected);
+    assert_eq!(analyzed_base(&mut ui), Some(0x1000_0000));
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), image);
+    assert_eq!(analyzed_base(&mut ui), Some(0x40_0000));
+}
+
+#[test]
+fn hdr_24_image_base_key_needs_a_writable_checked_pe_header() {
+    let help_row = |ui: &mut Ui<MemorySource>| {
+        key(ui, KeyCode::F(1));
+        let frame = screen(ui, 80, 25);
+        key(ui, KeyCode::Esc);
+        frame.contains("Alt-F5   - ImBase - Edit the image base in the header")
+    };
+    let pe64 = fixture::image(64, 0x8664);
+    let pe32 = fixture::image(32, 0x14c);
+    let mut unchecked = pe64.clone();
+    unchecked.truncate(0xb4);
+    for (name, mut ui, image, available) in [
+        ("PE32+", ui(&pe64), &pe64, true),
+        ("read-only", read_only(&pe64), &pe64, false),
+        ("truncated", ui(&unchecked), &unchecked, false),
+        ("PE32", ui(&pe32), &pe32, true),
+        ("read-only PE32", read_only(&pe32), &pe32, false),
+    ] {
+        key(&mut ui, KeyCode::F(8));
+        assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview), "{name}");
+        assert_eq!(help_row(&mut ui), available, "{name}");
+        alt_f5(&mut ui);
+        assert_eq!(ui.has_input_caret(), available, "{name}");
+        press(&mut ui, &[KeyCode::Esc, KeyCode::Esc]);
+        assert_unchanged(&mut ui, image);
+    }
+}
+
 #[test]
 fn checksum_row_calculates_the_image_checksum() {
     // HIEW 8.63 F3 on the Checksum row puts the calculated value in the list.

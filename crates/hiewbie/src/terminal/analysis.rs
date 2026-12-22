@@ -1071,7 +1071,7 @@ fn pe_summary_bindings(
     image: &Executable,
     rows: Option<PeSymbolRows>,
     read_only: bool,
-) -> [Binding<AnalysisAction>; 14] {
+) -> [Binding<AnalysisAction>; 15] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
     let inspection = image.inspection.as_deref();
@@ -1159,6 +1159,7 @@ fn pe_summary_bindings(
         Binding::new(9, "UTC", Timestamp)
             .modified(KeyModifiers::ALT)
             .documented("Toggle UTC timestamp display"),
+        gray(pe_edit::image_base_binding(read_only), checked),
     ]
 }
 
