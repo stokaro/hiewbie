@@ -173,7 +173,7 @@ use super::{
     header_cells, legacy_exports, linear_header, ne_header, netware_header, pe_exceptions,
     pe_exports, pe_header, pe_imports, pe_raw_imports, pe_resources, portable_header,
     render::{PANEL, dialog_surface, render_legacy_name_list},
-    te_header,
+    symbol_table_filter, te_header,
 };
 
 #[path = "pe_edit.rs"]
@@ -565,6 +565,8 @@ enum AnalysisAction {
     ReferAnyPeImport,
     SortPeExports(pe_exports::Sort),
     FilterPeExports,
+    UndecorateExports,
+    FilterSymbolTable,
     ResourceFilter,
     SortPeResources(pe_resources::Sort),
     StorePeResource,
@@ -850,6 +852,7 @@ fn elf_table_bindings(
     page: AnalysisPage,
     read_only: bool,
     inspected: bool,
+    has_symbols: bool,
 ) -> Vec<Binding<AnalysisAction>> {
     let checked = inspected.then_some(UNCHECKED_HEADER);
     let mut bindings = vec![ANALYSIS_HELP];
@@ -873,7 +876,17 @@ fn elf_table_bindings(
             checked,
         ));
     }
+    if page == AnalysisPage::SymbolTable {
+        bindings.push(symbol_table_filter_binding(has_symbols));
+    }
     bindings
+}
+
+/// The name mask of a stored ELF or Mach-O symbol table (HDR-27).
+fn symbol_table_filter_binding(has_symbols: bool) -> Binding<AnalysisAction> {
+    Binding::new(9, "Filter", AnalysisAction::FilterSymbolTable)
+        .documented("Filter the entries with a wildcard name mask")
+        .disabled_if(!has_symbols, "The symbol table cannot be read")
 }
 
 /// Gray a key for `reason`; without one the key keeps its own state.
@@ -1001,6 +1014,7 @@ fn macho_table_bindings(
     image: &Executable,
     page: AnalysisPage,
     selected: usize,
+    has_symbols: bool,
 ) -> Vec<Binding<AnalysisAction>> {
     use AnalysisAction::{Page, RowFlags};
     use AnalysisPage::{MachOSectionFlags, MachOSections, MachOSegmentFlags, MachOSegments};
@@ -1052,6 +1066,9 @@ fn macho_table_bindings(
                 ),
             inspected_macho_table(image, "Section"),
         ));
+    }
+    if page == AnalysisPage::SymbolTable {
+        bindings.push(symbol_table_filter_binding(has_symbols));
     }
     bindings
 }
@@ -1360,6 +1377,8 @@ const PE_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
         AnalysisAction::SortPeExports(pe_exports::Sort::Name),
     )
     .documented("Sort exports by stored name"),
+    Binding::new(5, "Undec", AnalysisAction::UndecorateExports)
+        .documented("Show decorated C++ names as declarations, or as stored"),
     // HIEW sorts with F2 here.
     Binding::new(6, "Info", AnalysisAction::SymbolInfo)
         .documented("Show the stored details of the selected row"),
@@ -2024,6 +2043,7 @@ pub(super) struct AnalysisDialog {
     pub(super) pe_imports: Option<Box<pe_imports::ImportList>>,
     pub(super) pe_import_picker: Option<PeImportPicker>,
     pe_raw_imports: Option<Box<pe_raw_imports::RawImports>>,
+    symbol_table: Option<Box<symbol_table_filter::SymbolTableFilter>>,
     pub(super) pe_exports: Option<Box<pe_exports::ExportList>>,
     pub help: Option<Help>,
     timestamp_utc: bool,
@@ -2076,6 +2096,7 @@ impl AnalysisDialog {
             pe_imports: None,
             pe_import_picker: None,
             pe_raw_imports: None,
+            symbol_table: None,
             pe_exports: None,
             help: None,
             timestamp_utc: self.timestamp_utc,
@@ -2113,6 +2134,7 @@ impl AnalysisDialog {
         match self.page {
             AnalysisPage::Imports => self.pe_imports.as_ref()?.filter(),
             AnalysisPage::Exports => self.pe_exports.as_ref()?.filter(),
+            AnalysisPage::SymbolTable => self.symbol_table.as_ref()?.filter(),
             AnalysisPage::NeExports | AnalysisPage::LinearExports => {
                 self.legacy_exports.as_ref()?.filter()
             }
@@ -2124,6 +2146,7 @@ impl AnalysisDialog {
         match self.page {
             AnalysisPage::Imports => self.pe_imports.as_mut()?.filter_mut(),
             AnalysisPage::Exports => self.pe_exports.as_mut()?.filter_mut(),
+            AnalysisPage::SymbolTable => self.symbol_table.as_mut()?.filter_mut(),
             AnalysisPage::NeExports | AnalysisPage::LinearExports => {
                 self.legacy_exports.as_mut()?.filter_mut()
             }
@@ -2177,6 +2200,7 @@ impl AnalysisDialog {
         self.pe_imports = None;
         self.pe_import_picker = None;
         self.pe_raw_imports = None;
+        self.symbol_table = None;
         self.pe_exports = None;
         self.rows_origin = image.filter(|_| page.has_image_rows()).map(Into::into);
         self.field_scope = None;
@@ -2305,11 +2329,21 @@ impl<S: ByteSource> Ui<S> {
             .map(|table| Box::new(pe_imports::ImportList::new(table)))
     }
 
+    fn symbol_table_filter(
+        &self,
+        page: AnalysisPage,
+    ) -> Option<Box<symbol_table_filter::SymbolTableFilter>> {
+        (page == AnalysisPage::SymbolTable)
+            .then(|| self.editor.symbols())
+            .flatten()
+            .map(|table| Box::new(symbol_table_filter::SymbolTableFilter::new(table)))
+    }
+
     fn pe_export_list(&self, page: AnalysisPage) -> Option<Box<pe_exports::ExportList>> {
         (page == AnalysisPage::Exports && self.editor.executable().is_some_and(pe_header::is_pe))
             .then(|| self.editor.symbols())
             .flatten()
-            .map(|table| Box::new(pe_exports::ExportList::new(table)))
+            .map(|table| Box::new(pe_exports::ExportList::new(table, self.undecorated_exports)))
     }
 
     /// The image that a header page reads: the executable, or on a file
@@ -2449,6 +2483,7 @@ impl<S: ByteSource> Ui<S> {
             pe_imports: self.pe_import_list(page),
             pe_import_picker: None,
             pe_raw_imports: None,
+            symbol_table: self.symbol_table_filter(page),
             pe_exports: self.pe_export_list(page),
             help: None,
             timestamp_utc: false,
@@ -2558,10 +2593,10 @@ impl<S: ByteSource> Ui<S> {
                 .map_or(1, |table| table.elf_library_rows().len().max(1));
         }
         if page == AnalysisPage::SymbolTable {
-            return self
-                .editor
-                .symbols()
-                .map_or(0, |table| table.elf_rows().len() + table.macho_rows().len());
+            return dialog
+                .symbol_table
+                .as_ref()
+                .map_or(0, |list| list.rows().len());
         }
         self.page_image(page).map_or(0, |executable| match page {
             AnalysisPage::ElfPrograms if executable.inspection.is_some() => {
@@ -2946,7 +2981,12 @@ impl<S: ByteSource> Ui<S> {
             return Some(if portable_header::is_elf(image) {
                 if page.is_portable_table() {
                     use_bindings(
-                        &elf_table_bindings(page, read_only, image.inspection.is_some()),
+                        &elf_table_bindings(
+                            page,
+                            read_only,
+                            image.inspection.is_some(),
+                            self.editor.symbols().is_some(),
+                        ),
                         Bar::TwelveSlots,
                         topic,
                     )
@@ -2959,7 +2999,12 @@ impl<S: ByteSource> Ui<S> {
                 }
             } else if page.is_portable_table() {
                 use_bindings(
-                    &macho_table_bindings(image, page, dialog.selected),
+                    &macho_table_bindings(
+                        image,
+                        page,
+                        dialog.selected,
+                        self.editor.symbols().is_some(),
+                    ),
                     Bar::TwelveSlots,
                     topic,
                 )
@@ -3502,6 +3547,7 @@ impl<S: ByteSource> Ui<S> {
             dialog.resource_filter = ResourceMask::default();
             dialog.resource_filter_hint = false;
         }
+        dialog.symbol_table = self.symbol_table_filter(page);
         if page.is_symbols() {
             dialog.pe_imports = self.pe_import_list(page);
             dialog.pe_exports = self.pe_export_list(page);
@@ -3860,6 +3906,23 @@ impl<S: ByteSource> Ui<S> {
                     list.open_filter();
                 }
             }
+            AnalysisAction::UndecorateExports => {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else if let Some(table) = self.editor.symbols()
+                    && let Some(list) = &mut dialog.pe_exports
+                {
+                    dialog.selected = list.undecorate(table, dialog.selected);
+                    self.undecorated_exports = list.undecorated();
+                }
+            }
+            AnalysisAction::FilterSymbolTable => {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else if let Some(list) = &mut dialog.symbol_table {
+                    list.open_filter();
+                }
+            }
             AnalysisAction::Timestamp => dialog.timestamp_utc = !dialog.timestamp_utc,
             AnalysisAction::Follow(command, notice) => {
                 return self.analysis_dispatch(command, notice);
@@ -4011,6 +4074,19 @@ impl<S: ByteSource> Ui<S> {
                     dialog.selected = selected;
                     dialog.detail_scroll = 0;
                 }
+            } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+                list.close_filter();
+            } else {
+                self.notice(STALE_IMAGE_ROWS);
+            }
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
+        if let Some(list) = &mut dialog.symbol_table
+            && list.filter().is_some()
+        {
+            if current && let Some(table) = self.editor.symbols() {
+                dialog.selected = list.filter_key(table, dialog.selected, key);
             } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
                 list.close_filter();
             } else {
@@ -4689,7 +4765,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 AnalysisPage::SymbolTable => {
                     let symbol = self.editor.symbols().and_then(|table| {
-                        let row = dialog.selected;
+                        let row = *dialog.symbol_table.as_ref()?.rows().get(dialog.selected)?;
                         match table.elf_rows().get(row) {
                             Some(row) => row.symbol,
                             None => table.macho_rows().get(row).and_then(|row| row.symbol),
@@ -5303,13 +5379,20 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::Regions => {
                     portable_header::render_regions(frame, area, image, selected, cursor);
                 }
-                AnalysisPage::SymbolTable => portable_header::render_symbol_table(
-                    frame,
-                    area,
-                    image,
-                    self.editor.symbols(),
-                    selected,
-                ),
+                AnalysisPage::SymbolTable => {
+                    let list = dialog.symbol_table.as_deref();
+                    portable_header::render_symbol_table(
+                        frame,
+                        area,
+                        image,
+                        self.editor.symbols(),
+                        list,
+                        selected,
+                    );
+                    if let Some(list) = list {
+                        list.render_filter(frame, area, dialog.help.is_none());
+                    }
+                }
                 AnalysisPage::ElfLibraries => portable_header::render_elf_libraries(
                     frame,
                     area,
@@ -5317,6 +5400,14 @@ impl<S: ByteSource> Ui<S> {
                     selected,
                 ),
                 _ => {}
+            }
+            // Without readable symbols SymTbl and Librar have no rows. The
+            // status row says why, as in the N list.
+            if dialog.page.needs_symbols()
+                && self.editor.symbols().is_none()
+                && (!self.show_hex_message || self.message.is_empty())
+            {
+                render_header_message(frame, area, self.symbol_load_problem());
             }
             return;
         }

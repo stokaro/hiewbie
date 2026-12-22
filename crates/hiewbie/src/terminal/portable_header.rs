@@ -24,6 +24,7 @@ use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
     render_name_list,
 };
+use super::symbol_table_filter::SymbolTableFilter;
 
 /// HIEW draws the ELF program and section tables in a fixed 72x16 frame.
 const ELF_TABLE_WIDTH: u16 = 72;
@@ -594,13 +595,13 @@ fn macho_section_row(section: &MachOSection, wide: bool) -> String {
     clippy::too_many_arguments,
     reason = "The table frame needs its geometry, titles, and rows together"
 )]
-pub(super) fn render_table(
+pub(super) fn render_table<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
     width: u16,
     height: u16,
-    title: &str,
-    footer: &str,
+    title: &'a str,
+    footer: impl Into<Line<'a>>,
     rows: &[String],
     selected: usize,
 ) {
@@ -608,9 +609,9 @@ pub(super) fn render_table(
         width,
         height,
         title,
-        footer,
+        footer: footer.into(),
     };
-    render_marked_table(frame, area, &table, rows, &[], selected);
+    render_marked_table(frame, area, table, rows, &[], selected);
 }
 
 /// The frame of a HIEW table.
@@ -618,7 +619,7 @@ struct Table<'a> {
     width: u16,
     height: u16,
     title: &'a str,
-    footer: &'a str,
+    footer: Line<'a>,
 }
 
 /// Draw a HIEW table whose rows may mark values that fail their checks
@@ -626,12 +627,12 @@ struct Table<'a> {
 fn render_marked_table(
     frame: &mut Frame<'_>,
     area: Rect,
-    &Table {
+    Table {
         width,
         height,
         title,
         footer,
-    }: &Table<'_>,
+    }: Table<'_>,
     rows: &[String],
     marks: &[Vec<Range<usize>>],
     selected: usize,
@@ -646,13 +647,7 @@ fn render_marked_table(
         surface_width,
         surface_height,
     );
-    let body = nested_table_surface(
-        frame,
-        area,
-        outer,
-        Line::from(title.to_owned()),
-        Line::from(footer.to_owned()),
-    );
+    let body = nested_table_surface(frame, area, outer, Line::from(title.to_owned()), footer);
     let visible = usize::from(body.height);
     // Views without a selection pass an index past the last row.
     let start = if selected < rows.len() {
@@ -732,9 +727,9 @@ pub(super) fn render_elf_programs(
         width: ELF_TABLE_WIDTH,
         height: ELF_TABLE_HEIGHT,
         title,
-        footer,
+        footer: footer.into(),
     };
-    render_marked_table(frame, area, &table, &rows, &marks, selected);
+    render_marked_table(frame, area, table, &rows, &marks, selected);
 }
 
 pub(super) fn render_elf_sections(
@@ -773,9 +768,9 @@ pub(super) fn render_elf_sections(
         width: ELF_TABLE_WIDTH,
         height: ELF_TABLE_HEIGHT,
         title,
-        footer,
+        footer: footer.into(),
     };
-    render_marked_table(frame, area, &table, &rows, &marks, selected);
+    render_marked_table(frame, area, table, &rows, &marks, selected);
 }
 
 pub(super) fn render_macho_sections(
@@ -809,9 +804,9 @@ pub(super) fn render_macho_sections(
         width: MACHO_TABLE_WIDTH,
         height: fitted_height(area, rows.len()),
         title: "═  Section name     Memory address    Size    Offset  Algn   Attr  ",
-        footer,
+        footer: footer.into(),
     };
-    render_marked_table(frame, area, &table, &rows, &marks, selected);
+    render_marked_table(frame, area, table, &rows, &marks, selected);
 }
 
 /// A table title: the column labels at their row offsets in a top border
@@ -1036,9 +1031,9 @@ pub(super) fn render_macho_segments(
         width: MACHO_TABLE_WIDTH,
         height: fitted_height(area, rows.len()),
         title,
-        footer,
+        footer: footer.into(),
     };
-    render_marked_table(frame, area, &table, &rows, &marks, selected);
+    render_marked_table(frame, area, table, &rows, &marks, selected);
 }
 
 pub(super) fn fitted_height(area: Rect, rows: usize) -> u16 {
@@ -1635,10 +1630,11 @@ pub(super) fn render_elf_libraries(
     selected: usize,
 ) {
     let rows = symbols.map_or(&[][..], SymbolTable::elf_library_rows);
+    let unnamed = symbols.is_some() && rows.is_empty();
     let labels = || {
         rows.iter()
             .map(String::as_str)
-            .chain(rows.is_empty().then_some("[No interpreter]"))
+            .chain(unnamed.then_some("[No interpreter]"))
     };
     // HIEW leaves six columns on either side of a clipped frame. A
     // continuation mark occupies the right padding cell, outside the name.
@@ -1907,8 +1903,16 @@ pub(super) fn render_symbol_table(
     area: Rect,
     image: &Executable,
     symbols: Option<&SymbolTable>,
+    list: Option<&SymbolTableFilter>,
     selected: usize,
 ) {
+    let shown = list.map_or(&[][..], SymbolTableFilter::rows);
+    // The mask stands in the middle of the lower border, as in the PE lists.
+    let footer = list
+        .and_then(SymbolTableFilter::mask)
+        .map(escaped_text)
+        .unwrap_or_default();
+    let footer = Line::from(footer).centered();
     let flexible = area.width.saturating_sub(SYMBOL_TABLE_MARGIN);
     // The interior is two columns narrower than the frame.
     let interior = usize::from(flexible.saturating_sub(2));
@@ -1930,11 +1934,12 @@ pub(super) fn render_symbol_table(
                 "═Sec   Num Name                     Value    Size     Bind Type Index".to_owned();
             (ELF_TABLE_WIDTH, None, title)
         };
-        let rows: Vec<String> = elf_rows
+        let rows: Vec<String> = shown
             .iter()
+            .filter_map(|&row| elf_rows.get(row))
             .map(|row| elf_symbol_row(row, name_width))
             .collect();
-        render_table(frame, area, width, height, &title, "", &rows, selected);
+        render_table(frame, area, width, height, &title, footer, &rows, selected);
         return;
     }
     let wide = image.format == BinaryFormat::MachO64;
@@ -1946,8 +1951,9 @@ pub(super) fn render_symbol_table(
     } else {
         "═ #### Tp Sec Desc  Value "
     };
-    let rows: Vec<String> = macho_rows
+    let rows: Vec<String> = shown
         .iter()
+        .filter_map(|&row| macho_rows.get(row))
         .map(|row| macho_symbol_row(row, wide, name_width))
         .collect();
     render_table(
@@ -1956,7 +1962,7 @@ pub(super) fn render_symbol_table(
         flexible,
         fitted_height(area, rows.len()),
         title,
-        "",
+        footer,
         &rows,
         selected,
     );

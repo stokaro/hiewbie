@@ -19,7 +19,10 @@ pub(crate) use elf::{
     ArmMappingInventory, ElfBranchPointers, ElfMappingLoad, ElfReferenceLoad, ElfReferenceMetadata,
 };
 mod macho;
+mod msvc_name;
 mod pe;
+
+pub use msvc_name::{undecorated_name, undecorated_signature};
 
 #[cfg(test)]
 mod tests;

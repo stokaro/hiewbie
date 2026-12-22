@@ -2218,6 +2218,7 @@ const METADATA_LIBRARIES: &[Entry] = &[
 ];
 const METADATA_SYMBOL_TABLE: &[Entry] = &[
     key("Enter", "Follow the selected symbol to its checked bytes"),
+    key("F9", "Filter the entries with a wildcard name mask"),
     key("Escape", "Return to the header"),
 ];
 const METADATA_RECORDS: &[Entry] = &[

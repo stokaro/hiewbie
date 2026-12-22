@@ -109,7 +109,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, image: &Executable, sele
                 (43, "Note"),
             ],
         ),
-        &footer(image),
+        footer(image),
         &rows,
         selected,
     );

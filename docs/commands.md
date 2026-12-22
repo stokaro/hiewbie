@@ -153,6 +153,22 @@ In Hex and Code view, Shift+F9 (OffTbl) lists complete little-endian pointers
 at the cursor stride. Enter follows the selected value in the current view.
 Backspace goes to the source byte of the selected row. Escape keeps the
 position from before the table opened.
+
+In a PE image, and in any file with names, a row also says what the value
+points to ([HDR-31](ux-deviations.md#hdr-31)). The last column gives the kind:
+
+| Kind | Meaning |
+| --- | --- |
+| `name` | A name of the user or of an extension at the target |
+| `export` | The export at the target |
+| `import` | The row itself is the pointer slot of this import |
+| `slot` | The target is the pointer slot of this import |
+| `string` | A string of the PE string table, as `#ID "text"` |
+| `text` | At least four printable characters and a zero at the target, as `"text"`, or `L"text"` for UTF-16LE |
+
+`→` marks a text that is cut. `text` is a guess from the bytes; the other kinds
+come from the file's tables or the document's names.
+
 Shift+F10 (GoCurs) lists word and dword values, plus qword where available,
 with separate Hex and Code destinations. On PE, an absolute destination
 uses a checked VA or image-relative RVA in virtual display and a file
@@ -2698,7 +2714,12 @@ type, and section index; ELF64 rows leave out value and size. Mach-O rows show
 the number, type, section, descriptor, value, and name. Enter follows an entry
 that is also a parsed symbol, the same as Enter in N; for any other entry it
 says that N lists the parsed symbols. SymTbl is disabled when the image has no
-`SHT_SYMTAB` or `SHT_DYNSYM` section, or no `LC_SYMTAB` command.
+`SHT_SYMTAB` or `SHT_DYNSYM` section, or no `LC_SYMTAB` command. F9 Filter
+takes a name mask with `*` and `?` and ignores the case of ASCII letters. The
+lower border shows the mask, an empty field shows every entry again, and the
+mask ends with the window ([HDR-27](ux-deviations.md#hdr-27)). When the table
+cannot be read, SymTbl and Librar stay empty and the status row gives the
+reason.
 
 Hiewbie's own lists stay on modified keys: Alt+F4 Fields, Alt+F6
 Region and Alt+F7 Import. F9 Export and S slices are hiewbie additions. This
@@ -2808,6 +2829,13 @@ The name sort lists unnamed entries before named entries. F9 opens the
 case-insensitive wildcard mask for a stored name or forwarder string.
 An empty mask restores all rows. Cancel retains the applied mask, and
 sorting keeps the selected record, including its exact alias.
+
+F5 `Undec` shows decorated C++ names of Microsoft compilers as a qualified name
+and its parameters, `gfx::Shape::Draw(char const *,bool)`, and F5 again shows the
+stored names ([HDR-30](ux-deviations.md#hdr-30)). A name that hiewbie cannot
+read stays as stored. The mask matches both texts, F4 keeps the order of the
+stored names, and the choice stays for the next list. `Info` has the stored name
+and, in the `C++` row, the full declaration with its access and return type.
 
 PE header F12 opens the resource list with type, stored size, language, and
 name. F2 sorts by type, F3 by ascending payload file offset, and F4 by
@@ -3522,9 +3550,11 @@ A name set with Shift+F12 stands in the address column of its row, as
 to its address: `call MyFunction`, `mov eax,[MyData]`. The exports of a PE
 image name their rows and the near calls and jumps to them. An export without
 a name shows its ordinal, as `#4`. A short branch and an ARM branch to an
-export keep the number, except in edit and next to file offsets. Data operands
-do not use export names. The name of the user comes first, then the name from
-an extension, then the export.
+export keep the number, except in edit and next to file offsets. Memory
+operands and immediates use the name of exported data, `mov eax,[gCounter]`, and
+keep the number of an exported function
+([HDR-32](ux-deviations.md#hdr-32)). The name of the user comes first, then the
+name from an extension, then the export.
 
 A row name longer than the address column covers the opcode bytes and ends with
 `→` before the mnemonic. On the row of the cursor and in edit it is cut at the

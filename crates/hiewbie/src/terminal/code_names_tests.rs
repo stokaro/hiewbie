@@ -10,6 +10,19 @@ const LONG: &str = "aVeryLongExportedFunctionNameThatNeedsMoreThanFortyColumns";
 /// A DLL with `.text` at 1000h (file 200h) and `.data` at 2000h (file 400h).
 /// The exports name four functions, a word and an address without file bytes.
 fn dll(wide: bool, code: &[u8]) -> Vec<u8> {
+    let names = [
+        "ExportedFunc",
+        "Alpha",
+        "Zeta",
+        LONG,
+        "gCounter",
+        "NoFileBytes",
+    ];
+    named_dll(wide, code, names)
+}
+
+/// The same DLL with other export names in the same order.
+pub(super) fn named_dll(wide: bool, code: &[u8], names: [&str; 6]) -> Vec<u8> {
     let base: u64 = if wide { 0x1_4000_0000 } else { 0x40_0000 };
     let mut image = vec![0; 0x800];
     let put = |image: &mut Vec<u8>, at: usize, bytes: &[u8]| {
@@ -76,21 +89,15 @@ fn dll(wide: bool, code: &[u8]) -> Vec<u8> {
 
     // Export directory at 2100h. Ordinals start at 1.
     let functions = [0x1080, 0x1090, 0x10a0, 0x10a0, 0x10b0, 0x2000, 0x2f00];
-    let mut names = [
-        ("ExportedFunc", 0u16),
-        ("Alpha", 1),
-        ("Zeta", 1),
-        (LONG, 4),
-        ("gCounter", 5),
-        ("NoFileBytes", 6),
-    ];
+    let ordinals: [u16; 6] = [0, 1, 1, 4, 5, 6];
+    let mut names: Vec<(&str, u16)> = names.into_iter().zip(ordinals).collect();
     names.sort_unstable();
     let rva = |at: usize| (at - 0x400 + 0x2000) as u32;
     let (table, name_table, ordinals, mut text) = (0x530, 0x560, 0x580, 0x5a0);
     for (index, function) in functions.into_iter().enumerate() {
         put(&mut image, table + 4 * index, &word(function));
     }
-    for (index, (name, ordinal)) in names.into_iter().enumerate() {
+    for (index, (name, ordinal)) in names.iter().copied().enumerate() {
         put(&mut image, name_table + 4 * index, &word(rva(text)));
         put(&mut image, ordinals + 2 * index, &ordinal.to_le_bytes());
         put(&mut image, text, name.as_bytes());
@@ -175,14 +182,15 @@ fn exports_name_their_rows_and_near_branches() {
     let mut app = decode(&dll(false, &code32()), 0x200);
     let shown = rows(&mut app, 100, 35);
     // Of two names the last one in the table counts, and of two ordinals the
-    // first. A short branch, data operands and an address without file bytes
-    // keep their numbers.
+    // first. A short branch and an address without file bytes keep their
+    // numbers. HIEW 8.63 also keeps the number of exported data, and 8.66
+    // names it.
     for (y, expected) in [
         (1, " call         ExportedFunc --↓1"),
         (2, " call         Zeta --↓2"),
         (3, " call         #3 --↓3"),
         (5, " jmps        .000401080 --↓1"),
-        (6, " mov          eax,[000402000] --↓5"),
+        (6, " mov          eax,[gCounter] --↓5"),
         (10, " call         000402F00 --X"),
     ] {
         assert_eq!(text(&shown[y]), expected);
@@ -340,7 +348,7 @@ fn immediates_and_slots_share_the_keys_of_their_addresses() {
     let shown = rows(&mut app, 100, 35);
     for (y, expected) in [
         (7, " push         000402008 --↓6"),
-        (8, " mov          d,[000402000],000402008 --↓5 --↓6"),
+        (8, " mov          d,[gCounter],000402008 --↓5 --↓6"),
         // The slot holds the address of the first function.
         (9, " call         d,[000402010] --↓1"),
     ] {
@@ -388,7 +396,7 @@ fn wide_images_follow_the_same_rules() {
     let text = |row: &str| row.chars().skip(50).collect::<String>();
     for (y, expected) in [
         (1, " call         ExportedFunc --↓1"),
-        (2, " mov          rax,[00000001`40002000] --↓2"),
+        (2, " mov          rax,[gCounter] --↓2"),
         (3, " call         00000001`40002F00 --X"),
         (4, " mov          rcx,00000001`40002008 --↓3"),
     ] {

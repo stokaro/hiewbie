@@ -83,13 +83,8 @@ fn row_addresses(row: &CodeRow) -> impl Iterator<Item = VirtualAddress> {
 }
 
 impl<S: ByteSource> Editor<S> {
-    /// Collect the names and comments for rows of the current revision. A name of the user
-    /// wins over one of an extension, and both win over the export table.
+    /// Collect the names and comments for rows of the current revision.
     pub fn code_names(&mut self, rows: &[CodeRow]) -> CodeNames {
-        let exports = !self.decode_context().raw;
-        if exports {
-            self.analysis.prepare_code_exports(&mut self.document);
-        }
         let len = self.document.len();
         let base = self.decode_context().base.get();
         let mut found = CodeNames::default();
@@ -123,30 +118,44 @@ impl<S: ByteSource> Editor<S> {
         };
         // The latest entry of an address is the one in force.
         for entry in self.annotations.entries().iter().rev() {
+            let AnnotationValue::Comment(text) = &entry.value else {
+                continue;
+            };
+            if let Some(offset) = entry.anchor.offset.map(FileOffset::new)
+                && !found.comments.contains_key(&offset)
+                && shown(offset)
+                && entry.anchor.resolve(len, self.executable()).is_some()
+            {
+                found.comments.insert(
+                    offset,
+                    CodeComment {
+                        text: text.clone(),
+                        owner: entry.owner.clone(),
+                    },
+                );
+            }
+        }
+        found.names = self.names_at(&wanted);
+        found
+    }
+
+    /// The names of the wanted bytes. A name of the user wins over one of an
+    /// extension, and both win over the export table.
+    pub(super) fn names_at(
+        &mut self,
+        wanted: &BTreeSet<FileOffset>,
+    ) -> BTreeMap<FileOffset, CodeName> {
+        let len = self.document.len();
+        let mut names: BTreeMap<FileOffset, CodeName> = BTreeMap::new();
+        // The latest entry of an address is the one in force.
+        for entry in self.annotations.entries().iter().rev() {
+            let AnnotationValue::Name(text) = &entry.value else {
+                continue;
+            };
             let Some(offset) = entry.anchor.offset.map(FileOffset::new) else {
                 continue;
             };
-            let text = match &entry.value {
-                AnnotationValue::Name(text) => text,
-                AnnotationValue::Comment(text) => {
-                    if !found.comments.contains_key(&offset)
-                        && shown(offset)
-                        && entry.anchor.resolve(len, self.executable()).is_some()
-                    {
-                        found.comments.insert(
-                            offset,
-                            CodeComment {
-                                text: text.clone(),
-                                owner: entry.owner.clone(),
-                            },
-                        );
-                    }
-                    continue;
-                }
-                AnnotationValue::Color(_) => continue,
-            };
-            let taken = found
-                .names
+            let taken = names
                 .get(&offset)
                 .is_some_and(|known| known.source == CodeNameSource::User || entry.owner.is_some());
             if taken
@@ -159,24 +168,20 @@ impl<S: ByteSource> Editor<S> {
                 .owner
                 .clone()
                 .map_or(CodeNameSource::User, CodeNameSource::Extension);
-            found.names.insert(
-                offset,
-                CodeName {
-                    text: text.clone(),
-                    source,
-                },
-            );
+            let text = text.clone();
+            names.insert(offset, CodeName { text, source });
         }
-        if exports {
-            for offset in wanted {
-                if !found.names.contains_key(&offset)
+        if !self.decode_context().raw {
+            self.prepare_export_names();
+            for &offset in wanted {
+                if !names.contains_key(&offset)
                     && let Some(name) = self.export_name(offset)
                 {
-                    found.names.insert(offset, name);
+                    names.insert(offset, name);
                 }
             }
         }
-        found
+        names
     }
 
     /// Choose whether Decode gives keys to x86 immediates that hold an address.

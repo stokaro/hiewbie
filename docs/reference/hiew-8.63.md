@@ -2141,6 +2141,8 @@ Names, in yellow (1Eh):
   to file offsets short and ARM branches do the same.
 - Memory operands and immediates show only names of the user, in at most 24
   cells: `mov eax,[MyData]`. Exported data names its row and not its operands.
+  Hiewbie names them as HIEW does since 8.66
+  ([HDR-32](../ux-deviations.md#hdr-32)).
 - Shift+F12 at an exported address opened with the export name in the field.
   Enter showed `Error 422`, with and without a change.
 - A destination without file bytes keeps its number and has `--X` in place of
@@ -3709,8 +3711,8 @@ aliases, found the same lists and DLL windows in hiewbie. Only two rows with
 equal numbers changed places after F3. The status row keeps the bytes of the
 view in both. `Info`, `Raw` and the alias rows are hiewbie's own
 ([HDR-26](../ux-deviations.md#hdr-26), [HDR-28](../ux-deviations.md#hdr-28),
-[HDR-29](../ux-deviations.md#hdr-29)). Undecorated names belong to
-[#188](https://github.com/stokaro/hiewbie/issues/188). The
+[HDR-29](../ux-deviations.md#hdr-29)). HIEW 8.63 shows decorated C++ names as
+stored, and F5 does nothing in the export list. The
 [list tests](../../crates/hiewbie/src/terminal/pe_lists_tests.rs) keep the
 frame, columns, colors, masks and paging.
 
@@ -4243,7 +4245,10 @@ columns wide and centered; the ELF64 and Mach-O tables leave six columns on
 each side. Enter in the ELF table goes to the symbol value; in the Mach-O
 table it does nothing. Without `LC_SYMTAB`, Mach-O F7 does nothing. Since
 [#391](https://github.com/stokaro/hiewbie/issues/391) hiewbie draws the same
-tables. In the replay all 28 SymTbl frames match HIEW's frame, rows, and
+tables. HIEW reaches the ELF table through a relocation section: on a generated
+ELF32 file with `.symtab` F8 did nothing until a `SHT_REL` section linked to that
+table. The same file with `SHT_DYNSYM` and no relocation section kept the header
+too. Hiewbie opens every stored table. In the replay all 28 SymTbl frames match HIEW's frame, rows, and
 highlighted row; hiewbie adds F1 Help. Mach-O F7 without `LC_SYMTAB` keeps the
 header open in both editors. Enter reached the same position in 26 of 32
 runs. In the other six, HIEW does nothing in the Mach-O table, and in the ELF

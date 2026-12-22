@@ -11000,7 +11000,7 @@ def symbol_mask_prompts(binary: Path, directory: Path) -> None:
 
         session.send(F8 + F7, "Open the PE import list")
         title = "Enter filter"
-        for exports, filter_key, row in [(False, F9, 7), (False, F10, 8), (True, F9, 4)]:
+        for exports, filter_key, row in [(False, F9, 7), (False, F10, 8), (True, F9, 5)]:
             if exports:
                 session.send(ESC, "Return to the PE header")
                 session.send(F9, "Open the PE export list")

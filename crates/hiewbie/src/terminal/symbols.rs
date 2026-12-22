@@ -71,6 +71,13 @@ impl<S: ByteSource> Ui<S> {
             .map(|(index, _)| index)
     }
 
+    /// Why the symbols of the file cannot be read.
+    pub(super) fn symbol_load_problem(&self) -> &str {
+        self.editor
+            .symbol_problem()
+            .unwrap_or("Symbol inspection is unavailable")
+    }
+
     /// Draw the symbol page and return the message for the status row: why
     /// there is no list, or why it is empty.
     pub(super) fn render_symbol_dialog(
@@ -81,12 +88,7 @@ impl<S: ByteSource> Ui<S> {
     ) -> Option<String> {
         let Some(table) = self.editor.symbols() else {
             full_surface(frame, area, Line::default(), Line::default());
-            return Some(
-                self.editor
-                    .symbol_problem()
-                    .unwrap_or("Symbol inspection is unavailable")
-                    .to_owned(),
-            );
+            return Some(self.symbol_load_problem().to_owned());
         };
         let image = self.editor.executable()?;
         let (rows, masked) = if let Some(list) = &dialog.pe_imports {
@@ -282,7 +284,7 @@ fn render_exports(
             format!("{:08X}", address as u32)
         };
         let name = if entry.has_name {
-            escaped_text(&symbol.name)
+            escaped_text(&list.shown(&symbol.name))
         } else {
             String::new()
         };

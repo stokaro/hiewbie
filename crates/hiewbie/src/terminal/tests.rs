@@ -79,6 +79,8 @@ mod pe_loader;
 mod pe_loader_fixture;
 #[path = "pe_raw_imports_tests.rs"]
 mod pe_raw_imports_ui;
+#[path = "pointer_names_tests.rs"]
+mod pointer_names;
 #[path = "search_scope_tests.rs"]
 mod search_scope;
 #[path = "structure_tests.rs"]

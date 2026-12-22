@@ -87,12 +87,12 @@ impl RowNames {
         let shows_offsets = view.editing || view.file_offsets;
         let short_names = view.editing || (view.file_offsets && !view.based);
         let cut = |name: &CodeName| cut_name(&escaped_text(&name.text), OPERAND_CELLS);
-        // HIEW 8.63 names data operands only for the user. An export keeps its
-        // address here.
+        // HIEW 8.63 names data operands only for the user. Since 8.66 exported
+        // data has a name here too. The address of a function keeps its number.
         let data = |address: VirtualAddress| {
             names
                 .at_address(address)
-                .filter(|name| !matches!(name.source, CodeNameSource::Export { .. }))
+                .filter(|name| !matches!(name.source, CodeNameSource::Export { data: false }))
                 .map(cut)
         };
         let branch = instruction.direct_branch.and_then(|target| {

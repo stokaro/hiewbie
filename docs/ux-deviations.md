@@ -3097,6 +3097,18 @@ keys and does not describe the screen. Tests:
 [`hdr_26_*`](../crates/hiewbie/src/terminal/pe_raw_imports_tests.rs) and the
 [terminal replay](../scripts/pty_smoke.py).
 
+### HDR-27
+
+**Pending.** In an ELF file press F8, F8, then F9; in a Mach-O file F8, F7, F9.
+HIEW 8.63 has no command there. Hiewbie adds `Filter`
+([#188](https://github.com/stokaro/hiewbie/issues/188)): a name mask with `*` and
+`?`, in the field of the import and export lists. The mask stands in the lower
+border and the selected entry stays selected when the mask keeps it.
+[Hiew 8.68](https://eugenys.blogspot.com/2019/08/868.html) announces the filter
+for Mach-O and [8.69](https://eugenys.blogspot.com/2020/03/869.html) for ELF,
+without keys or screens. Tests:
+[`hdr_27_*`](../crates/hiewbie/src/terminal/header_reference_tests.rs).
+
 ### HDR-28
 
 **Decided by the owner on 2026-12-22.** In a PE file press F8, then F7 or F9.
@@ -3119,6 +3131,42 @@ then F9. HIEW 8.63 shows one row with the last of the names. Hiewbie shows a row
 for each name, so every name can be found by eye, by F4 and by the F9 mask
 ([#1173](https://github.com/stokaro/hiewbie/issues/1173)). Test:
 [`pe_exports_sort_and_mask_keep_the_checked_selected_row`](../crates/hiewbie/src/terminal/symbol_tests.rs).
+
+### HDR-30
+
+**Pending.** In a PE file press F8, F9, then F5. HIEW 8.63 has no command there and
+shows the stored names. Hiewbie adds `Undec`
+([#188](https://github.com/stokaro/hiewbie/issues/188)): it shows decorated C++
+names as a qualified name with parameters, and F5 again shows the stored names.
+The list opens with the stored names. `Info` has both forms.
+[Hiew 8.69](https://eugenys.blogspot.com/2020/03/869.html) announces
+"undecorate pe export" without a key or a screen. Tests:
+[`hdr_30_*`](../crates/hiewbie/src/terminal/pointer_names_tests.rs) and the
+[name reader](../crates/hiewbie-core/src/symbols/msvc_name_tests.rs).
+
+### HDR-31
+
+**Pending.** In Hex or Decode press Shift+F9 on a table of pointers. HIEW 8.63
+shows the address and the value. Hiewbie adds what the value points to and the
+kind of that name ([#188](https://github.com/stokaro/hiewbie/issues/188)): a name
+of the user, an export, an import, a string of the resources or a text. The
+window then has two cells of margin on each side. In a file that is not PE and
+has no names it keeps the size of HIEW 8.63.
+[Hiew 8.66](https://eugenys.blogspot.com/2018/11/866.html) announces
+"names|export|peimport|pestring" for OffTbl without a screen. Names of the user
+in other formats, the import slots and the texts are hiewbie choices. Tests:
+[`hdr_31_*`](../crates/hiewbie/src/terminal/pointer_names_tests.rs).
+
+### HDR-32
+
+**Pending.** Open a PE file in Decode where `mov eax,[00402000]` reads an exported
+variable. HIEW 8.63 keeps the number. Hiewbie shows the export,
+`mov eax,[gCounter]` ([#188](https://github.com/stokaro/hiewbie/issues/188)). An
+immediate that holds the address of exported data gets the name too. The address
+of an exported function keeps its number there, as in HIEW 8.63. Alt+F11 shows
+all numbers. [Hiew 8.66](https://eugenys.blogspot.com/2018/11/866.html) announces
+the export names of non-functions in the code without a screen. Tests:
+[Decode names](../crates/hiewbie/src/terminal/code_names_tests.rs).
 
 ## x86 Decode against the Intel SDM
 

@@ -3,7 +3,9 @@
 
 use std::cell::Cell;
 
-use hiewbie_core::symbols::{CoffAuxiliary, PeImportDescriptor, Symbol, SymbolKind, SymbolTable};
+use hiewbie_core::symbols::{
+    CoffAuxiliary, PeImportDescriptor, Symbol, SymbolKind, SymbolTable, undecorated_name,
+};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
@@ -54,6 +56,7 @@ impl SymbolInfo {
             table.logical_target(index).is_some() || table.logical_record(index).is_some();
         let mut rows = vec![
             ("Name", escaped_text(&symbol.name)),
+            ("C++", undecorated_name(&symbol.name).unwrap_or_default()),
             ("DLL", escaped_text(library)),
             ("Target", target_text(symbol.target)),
             (
