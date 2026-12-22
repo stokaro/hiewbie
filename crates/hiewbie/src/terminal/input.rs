@@ -350,6 +350,30 @@ impl ModifierKeys {
     }
 }
 
+/// A movement key as HIEW 8.63 reads it: Shift and Alt change nothing, and
+/// Ctrl with Shift is Ctrl (#1182).
+pub(super) fn movement_key(
+    mut key: ratatui::crossterm::event::KeyEvent,
+) -> ratatui::crossterm::event::KeyEvent {
+    use ratatui::crossterm::event::{KeyCode as Code, KeyModifiers as Modifiers};
+    let idle = Modifiers::SHIFT | Modifiers::ALT;
+    if matches!(
+        key.code,
+        Code::Left
+            | Code::Right
+            | Code::Up
+            | Code::Down
+            | Code::Home
+            | Code::End
+            | Code::PageUp
+            | Code::PageDown
+    ) && (idle.contains(key.modifiers) || key.modifiers == Modifiers::CONTROL | Modifiers::SHIFT)
+    {
+        key.modifiers -= idle;
+    }
+    key
+}
+
 /// The modifiers held alone in a list that reads its own keys, such as Files
 /// or History, which shows the layer of the held modifier as HIEW does.
 #[derive(Clone, Copy)]
@@ -476,6 +500,6 @@ impl HeldModifiers {
             };
             self.held &= reported;
         }
-        key
+        movement_key(key)
     }
 }

@@ -964,6 +964,23 @@ confirmed one `#UD(lock)` row in both editors. Changing the first byte
 from `90` to `F0` and pressing Down selected offset two, with the low-digit
 caret in the same cell. F9 saved that single changed nibble.
 
+### Shift and Alt with a movement key
+
+On 2026-12-22 the licensed 8.63 console build ran at 80×25 on a generated text
+file, once per state, with the same keys plain and with a modifier held.
+
+- In Hex, Decode, Text, Hex edit and Decode edit, Shift, Alt and Alt+Shift with
+  an arrow, Home, End, Page Up or Page Down do what the plain key does.
+  Ctrl+Shift does what Ctrl does. A finished or unfinished block changes nothing
+  about this.
+- The Goto field, Files, the table chooser, the section list, the header field
+  edit and the Mode list treat Shift and Alt the same way.
+- `/` has no action in Hex view.
+
+hiewbie follows since [#1182](https://github.com/stokaro/hiewbie/issues/1182).
+Patches keeps Shift+Page Up and Shift+Page Down for its signature outcomes, and
+an extension window receives the chord as it is.
+
 ### Block marking, scoped search, and export
 
 A second 80×25 Windows console run used two independently generated files.
@@ -1587,6 +1604,25 @@ save and discard through the Text raw grid and the repaired glyph afterward.
 Hiewbie keeps malformed source bytes individually visible and preserves valid
 UTF-8 combining and wide characters. The measured HIEW screens use placeholder
 glyphs in those cases.
+
+### Text column ruler
+
+The same session held Ctrl and Alt in every view at 80×25 and 100×35. In Text the
+title row becomes a black on gray ruler, together with the license panel. It
+starts with the first visible column and `<`, ends with `>` and the last one, has
+`+` at every fifth column, and right-aligns each multiple of ten at its column.
+A label that would touch the text at either end is left out whole. Wrapped text
+starts at 1. `Bar=Right` starts the ruler at the first cell and leaves the last
+one to the bar, and `Bar=Percent` uses the full row. The ruler also appears while
+Files, Search, Goto or the table chooser is open. Shift+Ctrl+Alt shows the same
+ruler and panel as Ctrl+Alt. Hex, Decode and Hex edit keep their title row.
+
+With wrapping off, End scrolls until column 512, the last one that Text shows,
+is at the right edge: the first column is 433 at 80 columns and 413 at 100. Home
+returns to the first column.
+
+hiewbie draws the ruler since
+[#1181](https://github.com/stokaro/hiewbie/issues/1181).
 
 ### File listing
 
@@ -4772,7 +4808,7 @@ chart and 16-bit `jc` rows match cell for cell. HIEW dims the document under
 the byte chart and History shadows and marks a History path that does not fit
 with `→` in the last cell of its row; hiewbie matches these
 after [#930](https://github.com/stokaro/hiewbie/pull/930). HIEW shows its
-license panel only while Ctrl and Alt are held. After Esc, the Search title
+license panel only while Ctrl and Alt are held, with or without Shift. After Esc, the Search title
 keeps the canceled direction and area. In the Search Hex field HIEW shows hex
 digits and `?` as nibbles and counts every other character without showing
 it; the third one since the field was last empty moves everything typed to

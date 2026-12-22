@@ -34,6 +34,8 @@ pub(crate) struct Options {
     pub(crate) ini_mode: Option<hiew_ini::Mode>,
     pub(crate) tab_size: Option<TabSize>,
     pub(crate) comment_color: Option<u8>,
+    pub(crate) hex_line_width: Option<HexLineWidth>,
+    pub(crate) later_keys: Option<bool>,
     pub(crate) config: Option<PathBuf>,
     pub(crate) state: Option<PathBuf>,
     pub(crate) profile: Option<String>,
@@ -222,6 +224,47 @@ impl std::str::FromStr for TabSize {
     }
 }
 
+/// The bytes of a fixed Hex row. HIEW 8.88 names the INI key; the accepted
+/// range is hiewbie's.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(try_from = "u8")]
+pub(crate) struct HexLineWidth(u8);
+
+impl HexLineWidth {
+    const MAX: u8 = 64;
+    const RANGE: &str = "HexLineWidth requires an integer from 1 to 64";
+
+    pub(crate) fn bytes(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+impl Default for HexLineWidth {
+    fn default() -> Self {
+        Self(16)
+    }
+}
+
+impl TryFrom<u8> for HexLineWidth {
+    type Error = &'static str;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        if (1..=Self::MAX).contains(&value) {
+            Ok(Self(value))
+        } else {
+            Err(Self::RANGE)
+        }
+    }
+}
+
+impl std::str::FromStr for HexLineWidth {
+    type Err = &'static str;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        text.parse::<u8>().map_err(|_| Self::RANGE)?.try_into()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Text {
@@ -383,6 +426,9 @@ pub(crate) struct Layout {
     pub(crate) wide: bool,
     /// HIEW's `Bar`: where Hex, Text and Decode show the file position.
     pub(crate) bar: PositionBar,
+    /// Start Hex with this fixed row width instead of the adaptive one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) hex_line_width: Option<HexLineWidth>,
 }
 
 /// The position indicator of the document views.
@@ -415,6 +461,7 @@ impl Default for Layout {
         Self {
             wide: true,
             bar: PositionBar::default(),
+            hex_line_width: None,
         }
     }
 }
@@ -441,6 +488,9 @@ pub(crate) struct Profile {
     /// operands and no PE import names.
     pub(crate) naked_operands: bool,
     pub(crate) code_colors: CodeColors,
+    /// Use the keys that HIEW 8.79, 8.81 and 8.89 changed instead of 8.63's.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) later_keys: bool,
     pub(crate) hem_directory: Option<PathBuf>,
     jump_table: String,
     aliases: Vec<Key>,
@@ -463,6 +513,7 @@ impl Default for Profile {
             restore_mtime: true,
             naked_operands: false,
             code_colors: CodeColors::default(),
+            later_keys: false,
             hem_directory: None,
             jump_table: "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".into(),
             aliases: Vec::new(),
@@ -503,6 +554,7 @@ impl Profile {
         Self {
             layout: Layout {
                 bar: value.bar,
+                hex_line_width: value.hex_line_width,
                 ..Layout::default()
             },
             startup: value.startup,
@@ -794,6 +846,7 @@ fn resolve(
         let fields = hiew_ini::LaterFields {
             tab_size: later && options.tab_size.is_none(),
             comment_color: later && options.comment_color.is_none(),
+            hex_line_width: later && options.hex_line_width.is_none(),
         };
         match hiew_ini::find_settings(options.ini.as_deref(), fields) {
             Ok(Some((path, mut value))) => {
@@ -837,6 +890,12 @@ fn resolve(
     }
     if let Some(bar) = options.bar {
         settings.profile.layout.bar = bar;
+    }
+    if let Some(width) = options.hex_line_width {
+        settings.profile.layout.hex_line_width = Some(width);
+    }
+    if let Some(later) = options.later_keys {
+        settings.profile.later_keys = later;
     }
     if let Some(size) = options.tab_size {
         settings.profile.text.tab_size = size;

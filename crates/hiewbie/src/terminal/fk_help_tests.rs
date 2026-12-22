@@ -234,7 +234,7 @@ fn xlat_help_mouse_tracks_the_centered_frame_during_hex_edit() {
 
     let source = b"ABCD";
     let mut app = hex_with_fixture_table(source);
-    app.wide_rows = true;
+    app.hex_rows.wide = true;
     key(&mut app, KeyCode::F(3));
     key(&mut app, KeyCode::Char('f'));
     let edit = screen(&mut app, 160, 35);
@@ -282,13 +282,13 @@ fn xlat_help_uses_the_startup_layout_after_a_hex_row_switch() {
     for wide in [false, true] {
         let mut app = ui(b"ABCD");
         app.profile_layout.wide = wide;
-        app.wide_rows = wide;
+        app.hex_rows.wide = wide;
         app.dispatch(Command::SetMode(ViewMode::Hex));
         let _ = screen(&mut app, 160, 35);
         key(&mut app, KeyCode::F(1));
         key(&mut app, KeyCode::End);
         key(&mut app, KeyCode::Char(' '));
-        assert_eq!(app.wide_rows, !wide);
+        assert_eq!(app.hex_rows.wide, !wide);
         app.dispatch(Command::SetMode(ViewMode::Text));
         key(&mut app, KeyCode::F(8));
         key(&mut app, KeyCode::F(1));

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{Decoder, Newline, PositionBar, StartupView, Text};
+use crate::settings::{Decoder, HexLineWidth, Newline, PositionBar, StartupView, Text};
 
 use hiewbie::file::FileSource;
 use hiewbie_core::{ByteSource, Document, FileOffset, JumpTable, MAX_READ_BYTES};
@@ -24,6 +24,7 @@ pub(crate) enum Mode {
 pub(crate) struct LaterFields {
     pub(crate) tab_size: bool,
     pub(crate) comment_color: bool,
+    pub(crate) hex_line_width: bool,
 }
 
 #[derive(Debug)]
@@ -39,6 +40,7 @@ pub(crate) struct Settings {
     pub(crate) text: Text,
     pub(crate) kbd_flush: bool,
     pub(crate) bar: PositionBar,
+    pub(crate) hex_line_width: Option<HexLineWidth>,
     pub(crate) hem_directory: Option<PathBuf>,
     additive_equivalents: Vec<&'static str>,
     intentional_differences: Vec<&'static str>,
@@ -61,6 +63,7 @@ impl Default for Settings {
             text: Text::default(),
             kbd_flush: false,
             bar: PositionBar::default(),
+            hex_line_width: None,
             hem_directory: None,
             additive_equivalents: Vec::new(),
             intentional_differences: Vec::new(),
@@ -340,6 +343,7 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
     let mut tabs = None;
     let mut bar = None;
     let mut tab_size = None;
+    let mut hex_line_width = None;
     let mut comment = None;
     let mut later_applied = Vec::new();
     let mut later_inactive = Vec::new();
@@ -481,7 +485,16 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
         } else if name.eq_ignore_ascii_case("SaveEditUndo") {
             push_distinct(&mut later_inactive, "SaveEditUndo");
         } else if name.eq_ignore_ascii_case("HexLineWidth") {
-            push_distinct(&mut later_inactive, "HexLineWidth");
+            if later.hex_line_width {
+                ini_once(
+                    &mut hex_line_width,
+                    value.parse()?,
+                    "HexLineWidth may be specified only once",
+                )?;
+                later_applied.push("HexLineWidth");
+            } else {
+                push_distinct(&mut later_inactive, "HexLineWidth");
+            }
         } else if let Some(canonical) = ADDITIVE_EQUIVALENTS
             .iter()
             .find(|candidate| candidate.eq_ignore_ascii_case(name))
@@ -516,6 +529,7 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
         arm_code_detection: arm_code_detection.unwrap_or(false),
         kbd_flush: flush.unwrap_or(false),
         bar: bar.unwrap_or_default(),
+        hex_line_width,
         text: Text {
             wrap: wrap.flatten(),
             tabs: tabs.flatten(),

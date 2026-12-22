@@ -9680,6 +9680,80 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
     hex_end_on_partial_rows(binary, directory)
 
 
+def later_hex_keys(binary: Path, directory: Path) -> None:
+    """Row width, row alignment and block shift with the 8.63 and later keys."""
+    directory.mkdir()
+    original = bytes(range(256)) * 4
+    shift_f11, shift_down = b"\x1b[23;2~", b"\x1b[1;2B"
+    for name, options, stride in (
+        ("classic", (), 16),
+        ("later", ("--later-keys", "on", "--hex-line-width", "12"), 12),
+    ):
+        path = directory / f"{name}.bin"
+        path.write_bytes(original)
+        stamp = path.stat().st_mtime_ns
+        args = ("--mode", "hex", "--offset", "0", *options)
+        with PtySession(binary, path, f"Hex rows with the {name} keys", editor_options=args) as session:
+            def rows(first: int, step: int, label: str) -> None:
+                session.wait_until(
+                    lambda lines, _: f"{first:08X}:" in lines[1] and f"{first + step:08X}:" in lines[2],
+                    f"{label}: expected {step}-byte rows from {first:X}",
+                )
+
+            def at(offset: int, label: str) -> None:
+                session.wait_until(lambda lines, _: f"{offset:08X}" in lines[0], label)
+
+            def command(identifier: str) -> None:
+                session.send(F1 + b"/", "Open Commands")
+                session.send(identifier.encode() + b"\r", f"Run {identifier}")
+
+            rows(0, stride, "start")
+            if name == "later":
+                session.send(shift_f11, "Switch to adaptive rows")
+                rows(0, 16, "Shift+F11")
+                session.send(shift_f11, "Return to fixed rows")
+                rows(0, 12, "Shift+F11 again")
+                session.resize(60, HEIGHT)
+                session.wait_for_screen("00000008:", "12 bytes do not fit 60 columns", width=60)
+                session.resize(WIDTH, HEIGHT)
+                rows(0, 12, "the wide window again")
+                command("navigate.offset-relative")
+            else:
+                session.send(shift_f11, "Open Jump")
+            session.wait_for_screen("║  03020100  ║", "Jump did not open")
+            session.send(ESC, "Close Jump")
+            session.send(F5 + b"25\r", "Go to 25h")
+            at(0x25, "Goto missed 25h")
+            if name == "later":
+                session.send(b"/", "Start a row at 25h")
+            else:
+                session.send(b"/", "HIEW 8.63 ignores the key", require_output=False)
+                rows(0, stride, "the ignored key")
+                command("view.align-hex-row")
+            rows(0x25 % stride, stride, "the aligned row")
+            session.send(F5 + b"200\r", "Leave the aligned rows")
+            at(0x200, "Goto missed 200h")
+            session.send(BACKSPACE, "Return to the aligned rows")
+            at(0x25, "Backspace lost the byte")
+            session.wait_until(
+                lambda lines, _: any(f"{0x25:08X}:" in line for line in lines),
+                "Backspace lost the aligned rows",
+            )
+            session.send(b"*" + RIGHT * 3 + b"*", "Mark four bytes")
+            at(0x28, "the mark did not end at 28h")
+            session.send(shift_down, "Press Shift+Down on the finished block")
+            at(0x28 + stride, "Shift+Down missed the next row")
+            session.send(b"[", "Go to the first byte of the block")
+            at(0x25 + (stride if name == "later" else 0), "the block has the wrong start")
+            if name == "classic":
+                command("block.shift-forward")
+                at(0x25 + stride, "the command did not move the block")
+            session.expect_file(original, mtime_ns=stamp)
+            session.send(F10, "Exit without changes", expect_exit=True)
+            session.finish()
+            session.expect_file(original, mtime_ns=stamp)
+
+
 def hex_end_on_partial_rows(binary: Path, directory: Path) -> None:
     """The same 16 bytes fill a classic row and leave a wide row half full."""
     from terminal_screen import TerminalScreen
@@ -12875,6 +12949,7 @@ def main() -> int:
             discard_resize(binary, root / "discard")
             pending_edits_after_kill(binary, root / "pending-edits")
             wide_hex_rows(binary, root / "wide-hex")
+            later_hex_keys(binary, root / "later-hex")
             print("PASS: narrow and wide resize, Hex row settings, byte save and discard at 80x25")
             read_only(binary, root / "readonly")
             print("PASS: read-only edit/save refusal preserves bytes and mtime")

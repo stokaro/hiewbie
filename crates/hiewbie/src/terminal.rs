@@ -81,6 +81,7 @@ mod tests;
 mod text_encoding;
 mod text_native;
 mod text_patch;
+mod text_ruler;
 mod text_view;
 mod transform;
 mod wildcard_filter;
@@ -378,7 +379,8 @@ fn run_session(
     ui.apply_decode_profile(&settings.profile);
     ui.theme = settings.profile.theme;
     ui.profile_layout = settings.profile.layout;
-    ui.wide_rows = ui.profile_layout.wide;
+    ui.hex_rows = hex_view::HexRows::from_layout(ui.profile_layout);
+    ui.later_keys = settings.profile.later_keys;
     ui.profile_text = settings.profile.text;
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
     ui.hem.policy_warning = settings
@@ -2198,7 +2200,10 @@ struct Ui<S: ByteSource> {
     bytes_per_row: usize,
     profile_layout: crate::settings::Layout,
     // F1, End, Space in Hex changes only the byte limit for this session.
-    wide_rows: bool,
+    hex_rows: hex_view::HexRows,
+    hex_alignment: Option<hex_view::HexAlignment>,
+    /// The keys of later HIEW versions replace those of 8.63.
+    later_keys: bool,
     visible_rows: usize,
     viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
@@ -2362,7 +2367,9 @@ impl<S: ByteSource> Ui<S> {
             binary_edit_origin: None,
             bytes_per_row: 16,
             profile_layout: crate::settings::Layout::default(),
-            wide_rows: crate::settings::Layout::default().wide,
+            hex_rows: hex_view::HexRows::from_layout(crate::settings::Layout::default()),
+            hex_alignment: None,
+            later_keys: false,
             visible_rows: 21,
             viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
@@ -3299,7 +3306,12 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             };
         }
-        if self.dialog.is_some() {
+        if let Some(dialog) = &self.dialog {
+            // Patches pages its signature outcomes with Shift, and an
+            // extension or HEM window reads the chord itself.
+            if !matches!(dialog, Dialog::Patches(_) | Dialog::Extensions(_)) {
+                key = input::movement_key(key);
+            }
             return if self.clipboard_key(key, clipboard::read) {
                 UiAction::Continue
             } else {
@@ -3504,6 +3516,17 @@ impl<S: ByteSource> Ui<S> {
         if let Some(action) = self.extension_shortcut(key) {
             return action;
         }
+        if key.modifiers == KeyModifiers::SHIFT && self.shifts_hex_block() {
+            let control = match key.code {
+                KeyCode::Up => Some(ViewControl::ShiftBlockBack),
+                KeyCode::Down => Some(ViewControl::ShiftBlockForward),
+                _ => None,
+            };
+            if let Some(control) = control {
+                return self.dispatch(Command::ViewControl(control));
+            }
+        }
+        key = input::movement_key(key);
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return self.control_key(key);
         }
@@ -3785,6 +3808,9 @@ impl<S: ByteSource> Ui<S> {
             }
             KeyCode::Backspace => self.dispatch(Command::ReturnNavigation),
             KeyCode::Char('/') if self.code_navigation() => self.dispatch(Command::ResyncCode),
+            KeyCode::Char('/') if self.later_keys && self.editor.mode() == ViewMode::Hex => {
+                self.dispatch(Command::ViewControl(ViewControl::AlignHexRow))
+            }
             KeyCode::Char(label) => match self.editor.jump_table().command(label) {
                 Some(command) if self.code_navigation() => self.dispatch(command),
                 Some(Command::ReturnBranch)
@@ -4309,13 +4335,15 @@ impl<S: ByteSource> Ui<S> {
                     self.dialog = Some(Dialog::License(origin));
                     return UiAction::FileInformation;
                 }
-                self.dialog = Some(origin.restore());
+                self.dialog = origin.restore();
                 UiAction::Continue
             }
             Dialog::FileInformation(mut information) => {
                 self.shortcut_pointer.reset();
                 self.dialog = if information.close_or_scroll(key) {
-                    information.origin.map(key_hints::LicenseReturn::restore)
+                    information
+                        .origin
+                        .and_then(key_hints::LicenseReturn::restore)
                 } else {
                     Some(Dialog::FileInformation(information))
                 };
@@ -4430,7 +4458,12 @@ impl<S: ByteSource> Ui<S> {
                     _ => match help.action(key) {
                         help::HelpAction::Continue => self.dialog = Some(Dialog::Help(help)),
                         help::HelpAction::Close => {}
-                        help::HelpAction::ToggleHexRows => self.wide_rows = !self.wide_rows,
+                        help::HelpAction::ToggleHexRows if self.hex_rows.fixed => {
+                            self.hex_rows.fixed = false;
+                        }
+                        help::HelpAction::ToggleHexRows => {
+                            self.hex_rows.wide = !self.hex_rows.wide;
+                        }
                         help::HelpAction::Run(command) => return self.key(command),
                     },
                 }

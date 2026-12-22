@@ -11,11 +11,17 @@ use ratatui::layout::Rect;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::Ui;
+use super::key_hints::LicenseReturn;
 use super::render::{PANEL, information_surface, render_full_function_bar, row};
+use super::{Dialog, Ui};
 
 /// The held chord that shows the panel.
 pub(super) const CHORD: KeyModifiers = KeyModifiers::CONTROL.union(KeyModifiers::ALT);
+
+/// HIEW 8.63 shows the panel for Ctrl and Alt with or without Shift (#1181).
+pub(super) fn holds_panel(held: KeyModifiers) -> bool {
+    held.difference(KeyModifiers::SHIFT) == CHORD
+}
 
 /// The panel's surface; its double frame is 62×10, or 62×12 with a block.
 const WIDTH: u16 = 66;
@@ -26,7 +32,7 @@ const LABEL: usize = 8;
 impl<S: ByteSource> Ui<S> {
     /// Ctrl and Alt are both down on a terminal that reports their release.
     pub(super) fn license_chord_held(&self) -> bool {
-        self.held_modifiers == CHORD
+        holds_panel(self.held_modifiers)
     }
 
     pub(super) fn license_panel_visible(&self) -> bool {
@@ -48,10 +54,22 @@ impl<S: ByteSource> Ui<S> {
         self.license_panel_visible() || matches!(self.dialog, Some(super::Dialog::License(_)))
     }
 
-    pub(super) fn render_license_panel(&self, frame: &mut Frame<'_>, area: Rect) {
+    /// The panel for the modifiers `held` with it, or for a command.
+    pub(super) fn render_license_panel(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        held: KeyModifiers,
+    ) {
         if area.height == 0 {
             return;
         }
+        let screen_ruler = match &self.dialog {
+            Some(Dialog::License(LicenseReturn::View { screen_ruler })) => *screen_ruler,
+            // HIEW 8.81 counts from the screen edge with Shift.
+            _ => self.later_keys && held.contains(KeyModifiers::SHIFT),
+        };
+        self.render_text_ruler(frame, screen_ruler);
         render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
         let title = Line::from(concat!(" hiewbie ", env!("CARGO_PKG_VERSION"), " ")).centered();
         let block = self

@@ -153,6 +153,8 @@ Options:
       --theme NAME    classic, high-contrast, or monochrome
       --wide-layout   Up to 32 bytes per Hex row, compact Help (default)
       --hiew-layout   Up to 16 bytes per Hex row and full-width Help
+      --hex-line-width N  Start Hex with fixed rows of 1..64 bytes where they fit
+      --later-keys MODE  on uses the Hex and ruler keys of HIEW 8.79 to 8.89
       --bar MODE      left, right, or percent: where the file position is shown
       --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
       --naked-operands MODE  on starts Decode with Alt+F11 Naked operands
@@ -864,6 +866,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     | "--naked-operands"
                     | "--ini-mode"
                     | "--tab-size"
+                    | "--hex-line-width"
+                    | "--later-keys"
                     | "--code-comment-color"),
                 ) => {
                     let value = args
@@ -937,6 +941,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--ini"
                         | "--ini-mode"
                         | "--tab-size"
+                        | "--hex-line-width"
+                        | "--later-keys"
                         | "--code-comment-color"
                         | "--state"
                         | "--write-config"
@@ -1649,6 +1655,16 @@ fn set_preference(
             flag,
         ),
         "--tab-size" => set_once(&mut options.tab_size, utf8()?.parse()?, flag),
+        "--hex-line-width" => set_once(&mut options.hex_line_width, utf8()?.parse()?, flag),
+        "--later-keys" => set_once(
+            &mut options.later_keys,
+            match utf8()? {
+                "on" => true,
+                "off" => false,
+                _ => return Err("--later-keys requires on or off".into()),
+            },
+            flag,
+        ),
         "--code-comment-color" => set_once(
             &mut options.comment_color,
             hiew_ini::color_byte(utf8()?)?,

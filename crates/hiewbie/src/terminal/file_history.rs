@@ -622,7 +622,8 @@ impl FileSession {
         next.code_colors = ui.code_colors;
         next.theme = ui.theme;
         next.profile_layout = ui.profile_layout;
-        next.wide_rows = ui.wide_rows;
+        next.hex_rows = ui.hex_rows;
+        next.later_keys = ui.later_keys;
         next.profile_text = ui.profile_text;
         next.profile_startup = ui.profile_startup;
         next.state_enabled = ui.state_enabled;
@@ -803,7 +804,7 @@ impl FileSession {
         loop {
             // Held Ctrl and Alt show the information panel over the list, as
             // HIEW 8.63 does in every state.
-            let panel = dialog.held.get() == super::license::CHORD;
+            let panel = super::license::holds_panel(dialog.held.get());
             guard.set_input_caret(
                 !panel && dialog.alternate.is_some() && dialog.alternate_field_available(),
             )?;
@@ -1203,8 +1204,8 @@ impl List {
     ) {
         ui.render(frame);
         self.render(frame, files, current);
-        if self.held.get() == super::license::CHORD {
-            ui.render_license_panel(frame, frame.area());
+        if super::license::holds_panel(self.held.get()) {
+            ui.render_license_panel(frame, frame.area(), self.held.get());
         }
     }
 

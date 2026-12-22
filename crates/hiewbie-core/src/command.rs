@@ -293,6 +293,8 @@ pub enum Command {
     SelectWholeBlock,
     SelectFileBlock(FileRange),
     ResizeBlock,
+    /// Move a finished block mark by a signed byte count. No byte changes.
+    ShiftBlock(i64),
     GotoBlockBoundary(BlockBoundary),
     FillBlock(BlockPattern),
     ExportBlock,
@@ -455,6 +457,16 @@ pub enum ViewControl {
     TextTables,
     TextEncoding,
     TextTabs,
+    /// Show the information panel with the column ruler of Text.
+    TextRuler,
+    /// The same ruler, counted from the left edge of the screen.
+    TextScreenRuler,
+    /// Switch Hex between the adaptive and the fixed row width.
+    HexRowWidth,
+    /// Start a Hex row at the cursor, or return to the former rows.
+    AlignHexRow,
+    ShiftBlockBack,
+    ShiftBlockForward,
     FileInformation,
     /// Start recording the commands of the user, or stop it.
     RecordMacro,
@@ -1649,10 +1661,21 @@ impl<S: ByteSource> Editor<S> {
             }
             Insert if self.mode == ViewMode::Text => Some("Available in Hex or Decode"),
             Insert if self.is_read_only() => Some("The document is read-only"),
-            TextWrap | TextLineFeed | TextTables | TextEncoding | TextTabs
+            TextWrap | TextLineFeed | TextTables | TextEncoding | TextTabs | TextRuler
+            | TextScreenRuler
                 if self.mode != ViewMode::Text || self.is_editing() =>
             {
                 Some("Available in Text view")
+            }
+            HexRowWidth | AlignHexRow | ShiftBlockBack | ShiftBlockForward
+                if self.mode != ViewMode::Hex || self.is_editing() =>
+            {
+                Some("Available in Hex view")
+            }
+            ShiftBlockBack | ShiftBlockForward
+                if self.block_selection().is_none_or(|block| block.is_marking) =>
+            {
+                Some("Finish marking a block first")
             }
             AddressMap if self.mode == ViewMode::Text => Some("Available in Hex or Decode"),
             AddressMap if self.analysis.active_map().is_none() => {
@@ -3772,6 +3795,31 @@ impl<S: ByteSource> Editor<S> {
                     .block
                     .ok_or(Error::Block("Mark a block with * first"))?;
                 self.set_block_mark(Some(block.resize(self.block_cursor())));
+            }
+            Command::ShiftBlock(delta) => {
+                self.require_block_view()?;
+                let range = self
+                    .block_selection()
+                    .filter(|block| !block.is_marking)
+                    .ok_or(Error::Block("Finish marking a block first"))?
+                    .range;
+                let first = range
+                    .offset
+                    .get()
+                    .checked_add_signed(delta)
+                    .ok_or(Error::Block("The block cannot move before the file start"))?;
+                let last = first
+                    .checked_add(range.len - 1)
+                    .filter(|&last| last < self.document.len())
+                    .ok_or(Error::Block("The block cannot move past the file end"))?;
+                self.set_block_mark(Some(BlockMark::Fixed {
+                    anchor: FileOffset::new(first),
+                    edge: FileOffset::new(last),
+                }));
+                // The cursor stays on its byte of the block, so the view follows.
+                if range.contains(self.cursor) {
+                    return self.dispatch(Command::Move(delta));
+                }
             }
             Command::GotoBlockBoundary(boundary) => {
                 self.require_block_view()?;

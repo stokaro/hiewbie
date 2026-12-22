@@ -288,6 +288,11 @@ impl TextView {
         self.placed = Some((cursor, top));
     }
 
+    /// The columns of the pane that show text.
+    pub(super) fn columns(&self) -> usize {
+        self.columns
+    }
+
     fn last_column(&self) -> usize {
         LINE_COLUMNS.saturating_sub(self.columns)
     }
@@ -1394,6 +1399,7 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Left if !options.wrap => *column = column.saturating_sub(1),
             KeyCode::Right if !options.wrap => *column = (*column + 1).min(last_column),
             KeyCode::Home if !options.wrap => *column = 0,
+            KeyCode::End if !options.wrap => *column = last_column,
             KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End => {}
             KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {
                 let count = match code {

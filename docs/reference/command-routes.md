@@ -56,6 +56,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `block.resize` | — | editor |
 | `block.select-all` | — | editor |
 | `block.select-file-range` | — | editor |
+| `block.shift` | — | editor |
 | `block.toggle` | — | editor |
 | `bookmark.clear` | — | editor |
 | `bookmark.delete` | — | editor |
@@ -135,6 +136,8 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `block.export` | F2 | block-export |
 | `block.import` | Ctrl+F2 | block-import |
 | `block.print` | Shift+F4 | Formatted block printing uses the native editor. |
+| `block.shift-back` | — | Use block.shift with a byte count in Advanced commands. |
+| `block.shift-forward` | — | Use block.shift with a byte count in Advanced commands. |
 | `crypt.block` | Alt+F3 | crypt |
 | `crypt.settings` | Ctrl+F7 | crypt |
 | `crypt.value` | F7 | crypt |
@@ -176,12 +179,16 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `text.choose-encoding` | Ctrl+F8 | text-options |
 | `text.choose-line-feed` | F6 | text-options |
 | `text.choose-table` | Alt+F8, F8 | text-options |
+| `text.show-ruler` | — | The browser has no Text column ruler. |
+| `text.show-screen-ruler` | — | The browser has no Text column ruler. |
 | `text.toggle-tabs` | Ctrl+F6 | text-options |
 | `text.toggle-wrap` | F2 | text-options |
 | `tools.calculator` | — | calculator |
 | `tools.strings` | Alt+F6 | strings |
+| `view.align-hex-row` | — | The browser fits its Hex rows to the page. |
 | `view.choose-mode` | F4 | Use the browser mode control or view.set-mode. |
 | `view.export-screen` | — | download-screen |
 | `view.help` | F1 | help |
 | `view.open-display-base` | Ctrl+F5 | display-base |
 | `view.quit` | F10 | Close the browser tab to leave this session. |
+| `view.toggle-hex-width` | — | The browser fits its Hex rows to the page. |
