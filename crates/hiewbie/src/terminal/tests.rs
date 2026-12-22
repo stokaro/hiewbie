@@ -37,6 +37,8 @@ mod function_key_availability;
 mod header_reference;
 #[path = "header_table_tests.rs"]
 mod header_table;
+#[path = "later_settings_tests.rs"]
+mod later_settings;
 #[path = "linear_inspection_tests.rs"]
 mod linear_inspection;
 #[path = "logical_section_tests.rs"]

@@ -146,6 +146,9 @@ Options:
       --slice INDEX   Select a zero-based universal Mach-O slice (decimal)
       --config PATH   Read versioned local preferences
       --ini PATH      Read selected HIEW INI fields (/INI=PATH also accepted)
+      --ini-mode MODE  8.63 (default) or later for supported newer INI fields
+      --tab-size N    Set Text tab stops to 1..32 columns without enabling tabs
+      --code-comment-color BYTE  Set the Decode comment attribute (decimal or 0xNN)
       --profile NAME  Select a saved or built-in profile
       --theme NAME    classic, high-contrast, or monochrome
       --wide-layout   Up to 32 bytes per Hex row, compact table Help (default)
@@ -849,8 +852,17 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     continue;
                 }
                 Some(
-                    flag @ ("--config" | "--ini" | "--state" | "--write-config" | "--profile"
-                    | "--theme" | "--kbd-flush" | "--naked-operands"),
+                    flag @ ("--config"
+                    | "--ini"
+                    | "--state"
+                    | "--write-config"
+                    | "--profile"
+                    | "--theme"
+                    | "--kbd-flush"
+                    | "--naked-operands"
+                    | "--ini-mode"
+                    | "--tab-size"
+                    | "--code-comment-color"),
                 ) => {
                     let value = args
                         .next()
@@ -921,6 +933,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     preference_flag,
                     "--config"
                         | "--ini"
+                        | "--ini-mode"
+                        | "--tab-size"
+                        | "--code-comment-color"
                         | "--state"
                         | "--write-config"
                         | "--profile"
@@ -1360,6 +1375,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if preferences.ini.is_some() && preferences.config.is_some() {
         return Err("--config and --ini select different configuration formats. Choose one".into());
     }
+    if preferences.ini_mode.is_some() && preferences.config.is_some() {
+        return Err("--ini-mode applies only to INI input".into());
+    }
     if preferences.write.is_some() {
         if !paths.is_empty()
             || read_only
@@ -1618,6 +1636,21 @@ fn set_preference(
     match flag {
         "--config" => set_once(&mut options.config, value.into(), flag),
         "--ini" => set_once(&mut options.ini, value.into(), flag),
+        "--ini-mode" => set_once(
+            &mut options.ini_mode,
+            match utf8()? {
+                "8.63" => hiew_ini::Mode::Baseline,
+                "later" => hiew_ini::Mode::Later,
+                _ => return Err("--ini-mode requires 8.63 or later".into()),
+            },
+            flag,
+        ),
+        "--tab-size" => set_once(&mut options.tab_size, utf8()?.parse()?, flag),
+        "--code-comment-color" => set_once(
+            &mut options.comment_color,
+            hiew_ini::color_byte(utf8()?)?,
+            flag,
+        ),
         "--state" => set_once(&mut options.state, value.into(), flag),
         "--write-config" => set_once(&mut options.write, value.into(), flag),
         "--profile" => set_once(&mut options.profile, utf8()?.to_owned(), flag),

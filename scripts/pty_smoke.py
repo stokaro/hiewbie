@@ -1293,6 +1293,55 @@ def settings_profiles(binary: Path, directory: Path) -> None:
         session.finish()
 
 
+def later_ini_profiles(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    ini = directory / "mixed.ini"
+    original = (
+        b"[HiewIni 5.03]\nTab=On\nWrap=On\ntabSize=4\nColorCodeComment=0x2e\n"
+        b"SaveEditUndo=On\nHexLineWidth=24\nFutureKey=private-value\n"
+    )
+    ini.write_bytes(original)
+    raw = directory / "columns.txt"
+    source = b"A\tB" + b"z" * 140 + b"\r\nsecond\r\n"
+    raw.write_bytes(source)
+    select = "--ini=" + str(ini)
+    # The Text body has 79 cells in this PTY. The first row consumes two
+    # bytes before the B, then 79 minus the tab stop, including the B.
+    for extra, stop in [((), 8), (("--ini-mode=later",), 4),
+                        (("--ini-mode=later", "--tab-size=5"), 5)]:
+        with PtySession(binary, raw, f"Text tab stop {stop}", read_only=True,
+                        editor_options=(select, "--mode=text", *extra)) as session:
+            marker = "A" + " " * (stop - 1) + "B"
+            first = session.wait_for_screen(marker, "wrong initial Text tab stop")
+            if not first.lines()[1][1:].startswith(marker):
+                session.fail("the tab was measured from the scrollbar")
+            session.send(DOWN, "Advance one wrapped Text row")
+            session.wait_for_screen(f"{2 + WIDTH - 1 - stop:08X}", "wrong Text offset after Down")
+            session.send(UP, "Return to the first Text row")
+            session.wait_for_screen(marker, "Up did not restore the tabbed row")
+            session.send(F10, "Exit the read-only Text view", expect_exit=True)
+            session.expect_file(source)
+            session.finish()
+    code = bytes.fromhex("C9 60 68 41 42 43 44 C2 41 42 90")
+    raw.write_bytes(code)
+    with PtySession(binary, raw, "Opt-in Decode comment color", read_only=True,
+                    editor_options=(select, "--mode=code", "--arch=x86-32",
+                                    "--ini-mode=later")) as session:
+        frame = session.wait_for_screen("'BA'", "missing immediate on return")
+        if "leave" not in frame.lines()[1] or "pushad" not in frame.lines()[2]:
+            session.fail("comment colors disturbed instructions without operands")
+        # DOS 2Eh is bright yellow on green in the classic terminal palette.
+        if b"\x1b[38;5;11;48;5;2m'DCBA'" not in session.output:
+            session.fail("the imported color did not reach the immediate comment")
+        if b"private-value" in session.output:
+            session.fail("an INI notice exposed a private value")
+        session.send(F10, "Exit the read-only Decode view", expect_exit=True)
+        session.expect_file(code)
+        session.finish()
+    if ini.read_bytes() != original:
+        raise SmokeFailure("viewing the file rewrote the mixed INI")
+
+
 def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     directory.mkdir()
     raw = directory / "initial.bin"
@@ -12640,6 +12689,7 @@ def main() -> int:
             startup_modes(binary, root / "startup-modes")
             print("PASS: default Text, explicit startup positions, Hex viewport, and argument activation")
             settings_profiles(binary, root / "settings-profiles")
+            later_ini_profiles(binary, root / "later-ini")
             print("PASS: profile precedence, aliases, palette outcomes, saved state, and typeahead")
             file_picker_continuation(binary, root / "files-continuation")
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")

@@ -360,6 +360,7 @@ fn arm_and_thumb_rows_take_hiew_spelling_and_colors() {
         number: 0x1d,
         memory: 0x1a,
         name: 0x1e,
+        comment: None,
     };
     let bytes: Vec<u8> = arm
         .iter()

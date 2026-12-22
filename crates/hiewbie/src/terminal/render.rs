@@ -687,7 +687,7 @@ impl<S: ByteSource> Ui<S> {
             self.render_status_details(frame, row(area, 1));
             self.render_bytes(frame, area);
         }
-        let annotation = if hex { notes.mark() } else { notes.joined() };
+        let annotation = notes.status_line(hex, if code { self.code_colors.comment } else { None });
         if (!hex && !text && !code)
             || annotation.is_some()
             || self.show_hex_message
@@ -707,14 +707,9 @@ impl<S: ByteSource> Ui<S> {
                 message.width -= 1;
             }
             self.mouse_map.cover_row(message.y);
-            let text = if let Some(annotation) =
-                annotation.as_deref().filter(|_| !self.show_hex_message)
-            {
-                frame.render_widget(Clear, message);
-                annotation
-            } else {
-                self.message.as_str()
-            };
+            let text = annotation
+                .filter(|_| !self.show_hex_message)
+                .unwrap_or_else(|| Line::from(self.message.as_str()));
             self.render_status_message(frame, message, text);
         }
         if hex {
@@ -1216,7 +1211,7 @@ impl<S: ByteSource> Ui<S> {
         frame.render_widget(Paragraph::new(status).style(ADDRESS), area);
     }
 
-    fn render_status_message(&self, frame: &mut Frame<'_>, area: Rect, text: &str) {
+    fn render_status_message(&self, frame: &mut Frame<'_>, area: Rect, text: Line<'_>) {
         let mut message = area;
         if let Some(block) = self
             .editor
@@ -1233,7 +1228,7 @@ impl<S: ByteSource> Ui<S> {
         }
         // Short notices share a row with document data. Erase the previous
         // glyphs so they cannot appear to be a suffix of the notice.
-        if !text.is_empty() {
+        if text.width() != 0 {
             frame.render_widget(Clear, message);
         }
         frame.render_widget(Paragraph::new(text).style(BASE.fg(Color::Yellow)), message);
