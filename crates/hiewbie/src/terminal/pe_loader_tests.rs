@@ -8,10 +8,18 @@ fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {
     assert!(ui.editor.symbols().is_none());
     key(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 100, 25);
-    assert!(output.contains("Parsed imports"));
-    assert!(output.contains("slot VA 401250 probe.dll!named_symbol"));
-    assert!(output.contains("Record FO 420+8"));
-    assert!(output.contains("Enter reference / J slot / R record"));
+    assert!(
+        output.contains("named_symbol") && output.contains("║probe.dll ║"),
+        "{output}"
+    );
+    let info = row_info(&mut ui);
+    for row in [
+        "Target   slot VA 401250 ",
+        "Record   FO 420+8 ",
+        "Details  hint 7;",
+    ] {
+        assert!(info.contains(row), "{row}: {info}");
+    }
     key(&mut ui, KeyCode::Char('j'));
     assert_eq!(ui.editor.cursor().get(), fixture::IAT as u64);
     key(&mut ui, KeyCode::F(8));
@@ -36,29 +44,36 @@ fn pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position() {
         assert!(all.contains("ordinary_symbol") && all.contains("named_symbol"));
         key(&mut ui, KeyCode::F(7));
         let ordinary = screen(&mut ui, 80, 25);
-        assert!(ordinary.contains("Import DLLs") && ordinary.contains("probe.dll  FO 700+14"));
+        assert!(ordinary.contains("═ Import DLLs ═"));
+        let info = row_info(&mut ui);
+        assert!(info.contains("║ Name     probe.dll "), "{info}");
+        assert!(info.contains("║ Record   FO 700+14 "), "{info}");
+        assert_eq!(screen(&mut ui, 80, 25), ordinary);
         key(&mut ui, KeyCode::Enter);
         let filtered = screen(&mut ui, 80, 25);
-        assert!(filtered.contains("probe.dll | 1 entries") && filtered.contains("ordinary_symbol"));
-        assert!(!filtered.contains("named_symbol") && !filtered.contains("forward.dll"));
+        assert!(filtered.contains("═probe.dll═") && filtered.contains("ordinary_symbol"));
+        // The first row belongs to the code behind the list.
+        let list: String = filtered.lines().skip(2).collect();
+        assert!(!list.contains("named_symbol") && !list.contains("forward.dll"));
 
         key(&mut ui, KeyCode::F(8));
         let delay = screen(&mut ui, 100, 25);
-        assert!(delay.contains("Delay DLLs") && delay.contains("probe.dll  FO 300+20"));
+        assert!(delay.contains("═ Delay DLLs ═"));
+        assert!(row_info(&mut ui).contains("║ Record   FO 300+20 "));
         key(&mut ui, KeyCode::Esc);
         assert_eq!(screen(&mut ui, 80, 25), filtered);
         key(&mut ui, KeyCode::F(8));
         key(&mut ui, KeyCode::Enter);
         let filtered = screen(&mut ui, 100, 25);
-        assert!(filtered.contains("probe.dll | 2 entries"));
-        assert!(filtered.contains("named_symbol") && filtered.contains("probe.dll!#17"));
+        assert!(filtered.contains("═probe.dll═"));
+        assert!(filtered.contains("named_symbol") && filtered.contains("   17  "));
         assert!(!filtered.contains("ordinary_symbol") && !filtered.contains("forward.dll"));
 
-        key(&mut ui, KeyCode::F(6));
+        ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT));
         assert_eq!(screen(&mut ui, 100, 25), all);
         key(&mut ui, KeyCode::Esc);
         let header = screen(&mut ui, 100, 25);
-        assert!(header.contains("Import") && !header.contains("Parsed imports"));
+        assert!(header.contains("Import") && !header.contains("byOrd"));
         assert_eq!(ui.editor.cursor(), origin);
         assert_eq!(ui.editor.navigation_order(), history);
         key(&mut ui, KeyCode::F(7));
@@ -125,11 +140,10 @@ fn pe_dll_picker_handles_empty_and_stale_descriptors() {
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(7));
+    let list = screen(&mut ui, 80, 25);
+    // HIEW opens no window without descriptors.
     key(&mut ui, KeyCode::F(7));
-    assert!(screen(&mut ui, 80, 25).contains("No DLL descriptors available"));
-    key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 80, 25).contains("Import DLLs"));
-    key(&mut ui, KeyCode::Esc);
+    assert_eq!(screen(&mut ui, 80, 25), list);
     key(&mut ui, KeyCode::F(8));
     let origin = ui.editor.cursor();
     let history = ui.editor.navigation_order();
@@ -150,7 +164,8 @@ fn pe_dll_picker_handles_empty_and_stale_descriptors() {
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 100, 25).contains("Xrobe.dll  FO 300+20"));
+    let info = row_info(&mut ui);
+    assert!(info.contains("Name     Xrobe.dll ") && info.contains("FO 300+20 "));
 }
 
 #[test]
@@ -160,7 +175,8 @@ fn malformed_ordinary_dll_has_a_raw_record_and_no_slot_in_the_native_picker() {
         let mut ui = ui(&original);
         let cursor = ui.editor.cursor();
         let history = ui.editor.navigation_order();
-        for action in [KeyCode::F(8), KeyCode::F(7), KeyCode::F(7), KeyCode::Down] {
+        // The substitute name sorts before the stored names.
+        for action in [KeyCode::F(8), KeyCode::F(7), KeyCode::F(7)] {
             key(&mut ui, action);
         }
         let picker = screen(&mut ui, terminal_width, 30);
@@ -169,7 +185,8 @@ fn malformed_ordinary_dll_has_a_raw_record_and_no_slot_in_the_native_picker() {
         }
         key(&mut ui, KeyCode::Enter);
         let selected = screen(&mut ui, terminal_width, 30);
-        assert!(selected.contains("Record FO 714+14"), "{selected}");
+        assert!(selected.contains("<names unavailable>"), "{selected}");
+        assert!(row_info(&mut ui).contains("║ Record   FO 714+14 "));
         assert!(!selected.contains("middle_fn"), "{selected}");
         key(&mut ui, KeyCode::Enter);
         assert!(ui.message.contains("no checked import pointer slot"));
@@ -178,12 +195,7 @@ fn malformed_ordinary_dll_has_a_raw_record_and_no_slot_in_the_native_picker() {
         key(&mut ui, KeyCode::Esc);
         assert!(screen(&mut ui, terminal_width, 30).contains("Dir"));
 
-        for action in [
-            KeyCode::F(7),
-            KeyCode::F(7),
-            KeyCode::Down,
-            KeyCode::Char('r'),
-        ] {
+        for action in [KeyCode::F(7), KeyCode::F(7), KeyCode::Char('r')] {
             key(&mut ui, action);
         }
         assert!(ui.dialog.is_none());
@@ -212,25 +224,29 @@ fn bound_dependency_can_follow_its_record_with_no_runtime_target() {
     assert_eq!(summary.editor.cursor().get(), (fixture::BOUND + 8) as u64);
     assert_unchanged(&mut summary, &original);
 
-    // The full symbol list also offers the Imports filter and its diagnostics.
+    // HIEW lists no bound DLL among the imports. N keeps its record.
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('n'));
-    key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::Down);
     let output = screen(&mut ui, 100, 25);
-    assert!(output.contains("forward.dll"));
-    assert!(output.contains("bound forwarder from probe.dll"));
+    assert!(
+        row_info(&mut ui).contains("bound forwarder from probe.dll"),
+        "{output}"
+    );
     key(&mut ui, KeyCode::Enter);
-    assert!(ui.message.contains("no checked import pointer slot"));
-    assert!(!ui.editor.is_searching_references());
-    assert_eq!(ui.editor.cursor().get(), 0);
-    key(&mut ui, KeyCode::Char('j'));
     assert!(ui.message.contains("no file-backed target"));
     assert_eq!(ui.editor.cursor().get(), 0);
-    key(&mut ui, KeyCode::Char('r'));
-    assert_eq!(ui.editor.cursor().get(), (fixture::BOUND + 8) as u64);
-    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::F(7));
+    let output = screen(&mut ui, 100, 25);
+    assert!(!output.contains("forward.dll"), "{output}");
+    assert!(output.contains("The parsed tables have no entries"));
+    for action in [KeyCode::Enter, KeyCode::Char('j'), KeyCode::Char('r')] {
+        key(&mut ui, action);
+        assert!(ui.dialog.is_some() && !ui.editor.is_searching_references());
+        assert_eq!(ui.editor.cursor().get(), 0);
+    }
+    assert_unchanged(&mut ui, &original);
 }
 
 #[test]
@@ -380,9 +396,9 @@ fn pe_import_sort_and_both_masks_follow_checked_records() {
         key(&mut ui, KeyCode::F(7));
 
         for (sort, order) in [
-            (3, ["zebra", "named_symbol", "#17"]),
-            (4, ["#17", "named_symbol", "zebra"]),
-            (5, ["zebra", "named_symbol", "#17"]),
+            (3, ["zebra", "named_symbol", "   17  "]),
+            (4, ["   17  ", "named_symbol", "zebra"]),
+            (5, ["zebra", "named_symbol", "   17  "]),
         ] {
             key(&mut ui, KeyCode::Down);
             key(&mut ui, KeyCode::F(sort));
@@ -404,16 +420,16 @@ fn pe_import_sort_and_both_masks_follow_checked_records() {
         ui.paste("N*");
         key(&mut ui, KeyCode::Enter);
         let named = screen(&mut ui, 100, 25);
-        assert!(named.contains("Name mask N*") && named.contains("named_symbol"));
-        assert!(!named.contains("zebra") && !named.contains("#17"));
+        assert!(named.contains("═N*═") && named.contains("named_symbol"));
+        assert!(!named.contains("zebra") && !named.contains("   17  "));
 
         key(&mut ui, KeyCode::F(10));
-        assert!(screen(&mut ui, 80, 25).contains("Import DLL mask"));
+        assert!(screen(&mut ui, 80, 25).contains("Enter filter"));
         ui.paste("ALP*");
         key(&mut ui, KeyCode::Enter);
         let empty = screen(&mut ui, 100, 25);
-        assert!(empty.contains("Name mask N* | DLL mask ALP*"));
-        assert!(empty.contains("no import matches"));
+        assert!(empty.contains("═N*═") && empty.contains("═ALP*═"));
+        assert!(!empty.contains("named_symbol"));
         for code in [KeyCode::Enter, KeyCode::Char('r'), KeyCode::F(11)] {
             key(&mut ui, code);
             assert_eq!(ui.editor.cursor(), cursor);
@@ -423,12 +439,12 @@ fn pe_import_sort_and_both_masks_follow_checked_records() {
         key(&mut ui, KeyCode::F(9));
         ui.paste("z*");
         key(&mut ui, KeyCode::Esc);
-        assert!(screen(&mut ui, 100, 25).contains("Name mask N* | DLL mask ALP*"));
+        assert_eq!(screen(&mut ui, 100, 25), empty);
         key(&mut ui, KeyCode::F(9));
         ui.paste("*");
         key(&mut ui, KeyCode::Enter);
         let dll_only = screen(&mut ui, 100, 25);
-        assert!(dll_only.contains("DLL mask ALP*") && dll_only.contains("zebra"));
+        assert!(dll_only.contains("═ALP*═") && dll_only.contains("zebra"));
         assert!(!dll_only.contains("named_symbol"));
         key(&mut ui, KeyCode::Char('r'));
         assert_eq!(ui.editor.cursor().get(), 0x730);
@@ -576,7 +592,7 @@ fn pe_refany_scans_any_checked_slot_after_a_multi_match_name_filter() {
             ui.paste(mask);
             key(&mut ui, KeyCode::Enter);
             key(&mut ui, KeyCode::F(12));
-            assert!(screen(&mut ui, 100, 25).contains("Parsed imports"));
+            assert!(screen(&mut ui, 100, 25).contains("byOrd"));
             assert!(!ui.editor.is_searching_references());
             assert_eq!(ui.editor.cursor(), origin);
         }
@@ -586,7 +602,7 @@ fn pe_refany_scans_any_checked_slot_after_a_multi_match_name_filter() {
         key(&mut ui, KeyCode::Enter);
         let panel = screen(&mut ui, 100, 25);
         assert!(panel.lines().last().unwrap().contains("12RefAny"));
-        assert!(!panel.contains("#17"), "{panel}");
+        assert!(!panel.contains("   17 "), "{panel}");
         key(&mut ui, KeyCode::F(12));
         assert!(ui.editor.is_searching_references());
         assert_eq!(ui.editor.cursor(), origin);

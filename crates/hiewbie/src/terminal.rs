@@ -36,6 +36,7 @@ mod lifecycle;
 #[path = "../../../tests/fixtures/linear_images.rs"]
 mod linear_fixture;
 mod linear_header;
+mod list_scroll;
 mod logical_section;
 mod macro_slots;
 mod macros;
@@ -50,9 +51,11 @@ mod ordinal_names;
 mod palette;
 mod patches;
 mod pe_checksum;
+mod pe_exceptions;
 mod pe_exports;
 mod pe_header;
 mod pe_imports;
+mod pe_raw_imports;
 mod pe_resources;
 mod pending;
 mod portable_header;
@@ -69,6 +72,7 @@ mod staging;
 mod state_prompt;
 mod strings;
 mod structures;
+mod symbol_info;
 mod symbols;
 mod te_header;
 #[cfg(test)]

@@ -3,8 +3,8 @@
 use super::{describe_target, le32, relative, rva_span, va_span};
 use crate::ByteSource;
 use crate::formats::{
-    Endian, Executable, FileRange, FormatError, Machine, Reader, StructureKind, StructureRecord,
-    StructureStatus, u16_at, u64_at,
+    Endian, Executable, FileRange, FormatError, Machine, PeException, PeExceptionKind, Reader, Rva,
+    StructureKind, StructureRecord, StructureStatus, u16_at, u64_at,
 };
 
 const LE: Endian = Endian::Little;
@@ -409,6 +409,17 @@ fn table_entries<S: ByteSource>(
             status,
             detail,
         )?;
+        if matches!(kind, SafeSeh) {
+            image.pe_exceptions.push(PeException {
+                kind: PeExceptionKind::SafeSeh,
+                record_index: image.records.len() - 1,
+                unwind_index: None,
+                begin: None,
+                end: None,
+                unwind: None,
+                handler: Some(Rva::new(rva)),
+            });
+        }
     }
     Ok(())
 }

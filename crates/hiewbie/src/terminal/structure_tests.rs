@@ -233,7 +233,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             KeyCode::F(9),
             KeyModifiers::NONE,
             "ELF exports",
-            "Parsed exports",
+            " symbols ═ ",
         ),
         (
             KeyCode::F(4),
@@ -251,13 +251,13 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             KeyCode::F(7),
             KeyModifiers::ALT,
             "ELF imports",
-            "Parsed imports",
+            " symbols ═ ",
         ),
         (
             KeyCode::Char('n'),
             KeyModifiers::NONE,
             "ELF all symbols",
-            "Parsed symbols",
+            "Num Kind       Target ",
         ),
         (
             KeyCode::Char('g'),
@@ -2699,7 +2699,7 @@ fn pe_summary_grays_import_and_export_without_their_directories() {
                         );
                         let list = screen(&mut ui, width, height);
                         let marker = match case {
-                            "ordinalExport" => "#1",
+                            "ordinalExport" => "    1  .",
                             "withExport" | "zeroSizeExport" => "Hello",
                             _ => "Example",
                         };

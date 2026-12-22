@@ -2277,6 +2277,28 @@ pub(super) fn nested_table_surface<'a>(
     .content
 }
 
+/// `nested_table_surface` of a HIEW list over another window, which stays
+/// visible under the shadow.
+pub(super) fn list_surface<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    surface: Rect,
+    title: Line<'a>,
+    footer: Line<'a>,
+) -> Rect {
+    let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
+    draw_dialog_at(
+        frame,
+        available,
+        surface.intersection(available),
+        title,
+        HEADER,
+        DialogFrame::DimTwoTitles(footer),
+    )
+    .content
+    .inner(Margin::new(1, 0))
+}
+
 pub(super) fn render_legacy_name_list<'a>(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -2333,7 +2355,7 @@ pub(super) fn byte_chart_surface<'a>(
         21,
         title,
         PANEL,
-        DialogFrame::ByteChart(color_label),
+        DialogFrame::DimTwoTitles(color_label),
     )
 }
 
@@ -2378,8 +2400,8 @@ enum DialogFrame<'a> {
     History,
     TextTable,
     TwoTitles(Line<'a>),
-    /// The byte chart: `TwoTitles` with a dimmed shadow.
-    ByteChart(Line<'a>),
+    /// The byte chart and the PE lists: `TwoTitles` with a dimmed shadow.
+    DimTwoTitles(Line<'a>),
     CenteredTable(Line<'a>),
     /// A list such as Search history: anchored like Search, and inset with a
     /// close box even when the list is empty.
@@ -2564,7 +2586,7 @@ fn draw_dialog_at<'a>(
                         | DialogFrame::Narrow
                         | DialogFrame::CenteredTable(_)
                         | DialogFrame::TwoTitles(_)
-                        | DialogFrame::ByteChart(_)
+                        | DialogFrame::DimTwoTitles(_)
                 ))
         {
             2
@@ -2580,7 +2602,7 @@ fn draw_dialog_at<'a>(
     let border = match frame_style {
         DialogFrame::BottomTitle | DialogFrame::FilePrompt => border.title_bottom(title),
         DialogFrame::TwoTitles(bottom)
-        | DialogFrame::ByteChart(bottom)
+        | DialogFrame::DimTwoTitles(bottom)
         | DialogFrame::CenteredTable(bottom)
         | DialogFrame::TitledFilePrompt(bottom) => border.title(title).title_bottom(bottom),
         _ => border.title(title),

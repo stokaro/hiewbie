@@ -28,8 +28,8 @@ use crate::extensions::{
     MAX_EXTENSION_BYTES, Operation, ProposedEdit, RowCommand,
 };
 use crate::formats::{
-    AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, NeAddress,
-    PeSymbolRows, StructureRef, VirtualAddress,
+    AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, FormatError,
+    NeAddress, PeSymbolRows, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES,
@@ -45,7 +45,7 @@ use crate::search::{
     InstructionSearchMapping, InstructionSearchRevision, SearchSession,
 };
 use crate::strings::{StringProgress, StringRequest, StringScan, StringScope};
-use crate::symbols::{SymbolKind, SymbolTable, SymbolTarget};
+use crate::symbols::{PeRawImport, SymbolKind, SymbolTable, SymbolTarget, inspect_pe_raw_imports};
 use crate::{
     ByteSource, DisplayBase, DisplayBaseRequest, Document, DocumentRevision, Error, FileOffset,
     InstructionSearchPart, InstructionSearchStep, JumpTable, LiteralReplacement,
@@ -995,6 +995,18 @@ impl<S: ByteSource> Editor<S> {
             .as_ref()
             .filter(|_| self.analysis.is_current(&self.document))
             .map(|result| result.as_ref().copied().map_err(String::as_str))
+    }
+
+    /// Read the stored PE import tables without resolving bound values. A
+    /// damaged table keeps its rows and says where the reading stopped.
+    pub fn pe_raw_imports(&mut self) -> Result<Vec<PeRawImport>, FormatError> {
+        let image = self
+            .analysis
+            .executable
+            .as_ref()
+            .filter(|_| self.analysis.is_current(&self.document))
+            .ok_or(FormatError::Unsupported("import tables without an image"))?;
+        inspect_pe_raw_imports(&mut self.document, image)
     }
 
     /// Prepare names for checked PE import operands in the visible Code rows.

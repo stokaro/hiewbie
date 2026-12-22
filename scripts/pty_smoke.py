@@ -80,7 +80,9 @@ F5 = b"\x1b[15~"
 F6 = b"\x1b[17~"
 F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
+ALT_F4 = b"\x1b[1;3S"
 ALT_F5 = b"\x1b[15;3~"
+ALT_F6 = b"\x1b[17;3~"
 ALT_F8 = b"\x1b[19;3~"
 F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
@@ -6927,13 +6929,6 @@ def utf8_edit_across_hex_rows(binary: Path, directory: Path) -> None:
 
 
 def hex_translation_tables(binary: Path, directory: Path) -> None:
-    from terminal_screen import TerminalScreen
-
-    def view(session: PtySession) -> TerminalScreen:
-        screen = TerminalScreen(WIDTH, HEIGHT)
-        screen.feed(session.output)
-        return screen
-
     def expect_glyphs(session: PtySession, glyphs: str) -> None:
         # Tab can draw the character caret before the following overwrite
         # has reached the recovery journal and the Hex row.
@@ -7030,9 +7025,11 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "UTF-8 across Hex rows",
                     editor_options=("--mode", "hex")) as session:
         session.send(ALT_F8 + END + b"\r", "Select Utf-8 with a split sequence")
-        rows = [line[62:78].rstrip() for line in view(session).lines()[1:3]]
-        if rows != ["AЖ.Bé.C€..D?...é", ".E.F.G.H."]:
-            session.fail("the UTF-8 lead cell, fallback or continuation moved a byte")
+        session.wait_until(
+            lambda rows, _: [row[62:78].rstrip() for row in rows[1:3]]
+            == ["AЖ.Bé.C€..D?...é", ".E.F.G.H."],
+            "the UTF-8 lead cell, fallback or continuation moved a byte",
+        )
         session.send(F10, "Exit after viewing the original bytes", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=opening_mtime)
@@ -7045,20 +7042,22 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "Hex Unicode OEM partial word",
                     editor_options=("--mode", "hex")) as session:
         session.send(ALT_F8 + END + UP + b"\r", "Select Unicode OEM/Even")
-        if view(session).lines()[2][13:32] != "0044 0045 0046     ":
-            session.fail("the last word needs a zero high byte only in the digit column")
+        session.wait_until(
+            lambda rows, _: rows[2][13:32] == "0044 0045 0046     ",
+            "the last word needs a zero high byte only in the digit column",
+        )
         session.send(F5 + b"14\r" + F3, "Edit the last physical byte")
         expect_word(session, 2, 23, "0046", 2)
         session.send(b"5", "Preview the high nibble of the existing byte")
         expect_word(session, 2, 23, "0056", 3)
         session.send(b"A", "Complete the final byte")
         session.discard_hex_edit("Cancel both digits of the last byte")
-        if view(session).lines()[2][23:27] != "0046":
-            session.fail("Esc did not restore the last word")
+        session.wait_until(lambda rows, _: rows[2][23:27] == "0046",
+                           "Esc did not restore the last word")
         session.expect_file(original, mtime_ns=opening_mtime)
         session.send(F3 + b"5A", "Overwrite only the final byte")
-        if view(session).lines()[2][23:27] != "005A":
-            session.fail("the last word gained an editable high byte")
+        session.wait_until(lambda rows, _: rows[2][23:27] == "005A",
+                           "the last word gained an editable high byte")
         session.expect_file(original, mtime_ns=opening_mtime)
         session.send(F9, "Save the byte without its display padding", commit_path=path)
         expected = original[:-1] + b"\x5a"
@@ -7081,8 +7080,8 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
         session.send(b"2", "Complete 52 and advance to byte one")
         expect_word(session, 1, 13, "0052", 0)
         session.discard_hex_edit("Discard the replacement")
-        if view(session).lines()[1][13:17] != "0041":
-            session.fail("Esc did not restore the first word")
+        session.wait_until(lambda rows, _: rows[1][13:17] == "0041",
+                           "Esc did not restore the first word")
         session.expect_file(original, mtime_ns=opening_mtime)
         session.send(F3 + b"52", "Repeat the same replacement")
         session.send(F9, "Save byte zero", commit_path=path)
@@ -10301,7 +10300,7 @@ def pe_header_commands(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return to the PE summary")
         session.send(b"n", "Open the COFF symbol list", expect_output=b".file")
         session.send(CTRL_G, "Open PE metadata Help without F1", expect_output=b"[PE metadata]")
-        session.send(DOWN * 2 + b" ", "Open the section table through metadata Help",
+        session.send(DOWN * 3 + b" ", "Open the section table through metadata Help",
                      expect_output=b"VirtSize")
         session.send(ESC, "Leave the section table")
         session.send(b"n", "Return to COFF symbols")
@@ -10309,7 +10308,11 @@ def pe_header_commands(binary: Path, directory: Path) -> None:
         auxiliary = capture()
         if not any("FO 424+12" in row for row in auxiliary) or "Help" not in auxiliary[-1]:
             session.fail("the COFF auxiliary panel did not show its record and local Help")
-        session.send(F2 + F3 + F8 + F9 + F10, "Ignore parent commands in the auxiliary panel",
+        session.send(F2, "Show the details of the auxiliary record")
+        session.wait_until(lambda lines, _: any("║ Record   FO 424+12 " in line for line in lines),
+                           "F2 did not show the auxiliary record")
+        session.send(ESC, "Close the details")
+        session.send(F3 + F8 + F9 + F10, "Ignore parent commands in the auxiliary panel",
                      require_output=False)
         if capture() != auxiliary:
             session.fail("a parent command changed the COFF auxiliary panel")
@@ -10353,6 +10356,97 @@ def pe_header_commands(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the document", expect_exit=True)
         session.finish()
         session.expect_file(bytes(changed))
+
+
+def pe_unwind_and_import_fixture() -> bytes:
+    """PE32+ with two runtime functions, an ordinary and a delay-load import."""
+    image = bytearray(pe_fixture_bytes())
+    image.extend(bytes(0x400))
+    optional = 0x98
+    section = optional + 0xF0
+    struct.pack_into("<IIII", image, section + 8, 0x600, 0x1000, 0x600, 0x200)
+    struct.pack_into("<I", image, optional + 108, 16)
+
+    def rva(at: int) -> int:
+        return at + 0xE00
+
+    for index, at, size in ((1, 0x300, 40), (3, 0x500, 24), (13, 0x340, 64)):
+        struct.pack_into("<II", image, optional + 112 + index * 8, rva(at), size)
+    struct.pack_into("<IIIII", image, 0x300, rva(0x380), 0, 0, rva(0x3E0), rva(0x3A0))
+    struct.pack_into("<IIIIIIII", image, 0x340, 1, rva(0x3F0), rva(0x460), rva(0x440), rva(0x420), 0, 0, 0)
+    for at in (0x380, 0x3A0):
+        struct.pack_into("<QQ", image, at, rva(0x480), (1 << 63) | 17)
+    struct.pack_into("<Q", image, 0x420, rva(0x4A0))
+    struct.pack_into("<Q", image, 0x440, 0x140001000)
+    for at, text in ((0x3E0, b"demo.dll"), (0x3F0, b"late.dll")):
+        image[at:at + len(text)] = text
+    for at, hint, text in ((0x480, 5, b"CreateWidget"), (0x4A0, 9, b"CloseWidget")):
+        struct.pack_into("<H", image, at, hint)
+        image[at + 2:at + 2 + len(text)] = text
+    # Runtime functions: one with an exception handler, one without.
+    struct.pack_into("<IIIIII", image, 0x500, 0x1000, 0x1007, rva(0x540),
+                     0x1010, 0x1018, rva(0x560))
+    image[0x540:0x544] = bytes((0x09, 4, 1, 0))
+    struct.pack_into("<HHI", image, 0x544, 0x4204, 0, 0x1006)
+    image[0x560:0x564] = bytes((0x01, 0, 0, 0))
+    return bytes(image)
+
+
+def pe_exception_and_raw_import_tables(binary: Path, directory: Path) -> None:
+    """HDR-25 and HDR-26: both tables follow their records and return."""
+    directory.mkdir()
+    path = directory / "tables.exe"
+    original = pe_unwind_and_import_fixture()
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+
+    def shows(session: PtySession, rows: tuple[str, ...], problem: str) -> None:
+        session.wait_until(
+            lambda lines, _: all(any(row in line for line in lines) for row in rows),
+            problem,
+        )
+
+    with PtySession(binary, path, "open the PE exception and raw import tables",
+                    editor_options=("--mode=hex",)) as session:
+        session.send(F8 + ALT_F4, "Open the exception table")
+        shows(session, ("    0 00001000 00001007 00001340 00001006",
+                        "    1 00001010 00001018 00001360 --------", "AMD64"),
+              "the exception table does not show the stored fields")
+        session.send(DOWN + F5, "Refuse the absent handler", require_output=False)
+        shows(session, ("    1 00001010 00001018 00001360 --------",),
+              "an absent handler closed the table")
+        session.send(UP + F6, "Go to the unwind record")
+        session.wait_until(lambda lines, _: "40001340" in lines[0],
+                           "Unwind did not go to the unwind record")
+        session.send(F8 + F7 + F6, "Open the raw import tables")
+        shows(session, ("0000000000001180 00000000000011A0 DLL   demo.dll",
+                        "0000000000001280 0000000000001280     5 CreateWidget",
+                        "8000000000000011 8000000000000011   Ord #17",
+                        "0000000000001220 0000000000001240 Delay late.dll",
+                        "00000000000012A0 0000000140001000     9 CloseWidget"),
+              "the raw import tables do not show the stored fields")
+        session.send(ESC, "Return to the import list")
+        shows(session, ("     5 CreateWidget ", "│demo.dll ║", "║late.dll ║", "6Raw "),
+              "Escape did not return to the import list")
+        # HDR-28: Info shows the stored fields, and any key closes it.
+        session.send(F2, "Show the details of the import")
+        shows(session, ("═ Import ═", "║ Name     CreateWidget", "║ DLL      demo.dll", "║ Details  hint 5;"),
+              "F2 did not show the stored import")
+        session.send(b"\r", "Close the details")
+        shows(session, ("     5 CreateWidget ", "2Info "), "a key did not close the details")
+        session.send(F7, "Open the ordinary DLL window")
+        shows(session, ("╔══ Import DLLs ═══╗", "║     demo.dll     ║"),
+              "F7 did not open the DLL window")
+        session.send(b"\r", "Choose the DLL")
+        shows(session, ("═demo.dll═", "     5 CreateWidget "), "the DLL did not filter the list")
+        session.send(ESC + F7, "Reopen the import list")
+        session.send(F6, "Open the raw import tables again")
+        session.send(END + b"\r", "Go to the delay import address entry")
+        session.wait_until(lambda lines, _: "40001240" in lines[0],
+                           "Enter did not go to the import address table")
+        session.send(ESC, "Close the document", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
 
 
 def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -10905,12 +10999,9 @@ def symbol_mask_prompts(binary: Path, directory: Path) -> None:
             return b"\x1b[200~" + data + b"\x1b[201~"
 
         session.send(F8 + F7, "Open the PE import list")
-        for filter_key, row, title in [
-            (F9, 6, "Import name mask"),
-            (F10, 7, "Import DLL mask"),
-            (F9, 3, "Enter filter"),
-        ]:
-            if title == "Enter filter":
+        title = "Enter filter"
+        for exports, filter_key, row in [(False, F9, 7), (False, F10, 8), (True, F9, 4)]:
+            if exports:
                 session.send(ESC, "Return to the PE header")
                 session.send(F9, "Open the PE export list")
             session.send(F1, "Open Help for the current symbol list")
@@ -12858,6 +12949,7 @@ def main() -> int:
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             pe_header_commands(binary, root / "pe-header-commands")
+            pe_exception_and_raw_import_tables(binary, root / "pe-exception-raw-import")
             print("PASS: PE header, metadata, and COFF auxiliary Help preserve selection and checked navigation")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")

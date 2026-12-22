@@ -1114,12 +1114,17 @@ fn attribute(cell: &ratatui::buffer::Cell) -> u8 {
 }
 
 /// `width` cells of row `y` from column `x`.
-fn cells_text(cells: &ratatui::buffer::Buffer, x: u16, y: u16, width: u16) -> String {
+pub(super) fn cells_text(cells: &ratatui::buffer::Buffer, x: u16, y: u16, width: u16) -> String {
     (x..x + width).map(|x| cells[(x, y)].symbol()).collect()
 }
 
 /// The attributes of `width` cells of row `y` from column `x`.
-fn cells_attributes(cells: &ratatui::buffer::Buffer, x: u16, y: u16, width: u16) -> Vec<u8> {
+pub(super) fn cells_attributes(
+    cells: &ratatui::buffer::Buffer,
+    x: u16,
+    y: u16,
+    width: u16,
+) -> Vec<u8> {
     (x..x + width).map(|x| attribute(&cells[(x, y)])).collect()
 }
 

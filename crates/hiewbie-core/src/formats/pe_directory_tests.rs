@@ -995,6 +995,59 @@ fn invalid_unwind_span_preserves_the_independent_runtime_function() {
     assert_eq!(metadata.target, None);
 }
 
+/// The stored RVAs of the exception rows as begin, end, unwind and handler.
+fn exception_rows(image: &Executable) -> Vec<(PeExceptionKind, [Option<u64>; 4])> {
+    image
+        .pe_exceptions()
+        .iter()
+        .map(|row| {
+            (
+                row.kind,
+                [row.begin, row.end, row.unwind, row.handler].map(|rva| rva.map(Rva::get)),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn exception_rows_link_the_function_unwind_and_handler() {
+    let mut bytes = exception_fixture(0x09);
+    fixture::dword(&mut bytes, 0x570 + 12, 0x1000);
+    let image = parse(bytes);
+    assert_eq!(
+        exception_rows(&image),
+        [(
+            PeExceptionKind::Function,
+            [Some(0x1000), Some(0x1001), Some(0x1370), Some(0x1000)]
+        )]
+    );
+    let row = image.pe_exceptions()[0];
+    assert_eq!(
+        image.records[row.record_index].name,
+        "PE.Exception.Function[0]"
+    );
+    assert_eq!(
+        image.records[row.unwind_index.unwrap()].name,
+        "PE.Exception.Unwind[0]"
+    );
+
+    // An unsupported layout or a span outside the file has no handler, and
+    // the stored entry stays.
+    for (flags, unwind, readable) in [(3, 0x1370, true), (1, 0x14fe, false)] {
+        let mut bytes = exception_fixture(flags);
+        fixture::dword(&mut bytes, 0x4c0, unwind);
+        let image = parse(bytes);
+        assert_eq!(
+            exception_rows(&image),
+            [(
+                PeExceptionKind::Function,
+                [Some(0x1000), Some(0x1001), Some(u64::from(unwind)), None]
+            )]
+        );
+        assert_eq!(image.pe_exceptions()[0].unwind_index.is_some(), readable);
+    }
+}
+
 fn load_config_fixture(machine: u16, size: u32, directory_size: u32) -> Vec<u8> {
     let mut bytes = fixture::sample(machine);
     let wide = machine == 0x8664;
@@ -1061,6 +1114,12 @@ fn load_configuration_keeps_preferred_va_cells_and_rva_records_distinct() {
         );
         if !wide {
             assert_eq!(metadata("SafeSEH[0]").target, Some(range(0x200, 1)));
+            assert!(
+                exception_rows(&image)
+                    .iter()
+                    .all(|(kind, rvas)| *kind == PeExceptionKind::SafeSeh && rvas[3].is_some())
+            );
+            assert!(!image.pe_exceptions().is_empty());
         }
         assert_eq!(
             metadata("RawLayoutTail").record,
@@ -1360,6 +1419,20 @@ fn aarch64_exception_records_distinguish_packed_xdata_and_parent_sources() {
     let link = record(&image, "PE.Exception.Link[2]");
     assert_eq!(link.record, range(0x4c8, 8));
     assert_eq!(link.target, Some(range(0x4b8, 8)));
+    assert_eq!(
+        exception_rows(&image),
+        [
+            (
+                PeExceptionKind::Function,
+                [Some(0x1000), Some(0x1010), None, None]
+            ),
+            (
+                PeExceptionKind::Function,
+                [Some(0x1010), Some(0x1024), Some(0x1370), Some(0x1100)]
+            ),
+            (PeExceptionKind::Link, [Some(0x1040), None, None, None]),
+        ]
+    );
 }
 
 #[test]
