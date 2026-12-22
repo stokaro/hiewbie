@@ -330,13 +330,17 @@ impl SymbolTable {
         self.coff_auxiliaries.get(&index).map_or(&[], Vec::as_slice)
     }
 
-    /// The first note about this file. The note that every PE table has says
+    /// The notes about this file. The note that every PE table has says
     /// nothing about it.
-    pub fn coverage_note(&self) -> Option<&str> {
+    pub fn coverage_notes(&self) -> impl Iterator<Item = &str> {
         self.notes
             .iter()
             .map(String::as_str)
-            .find(|note| *note != pe::EXTERNAL_SYMBOLS)
+            .filter(|note| *note != pe::EXTERNAL_SYMBOLS)
+    }
+
+    pub fn coverage_note(&self) -> Option<&str> {
+        self.coverage_notes().next()
     }
 
     pub fn pe_import_descriptors(&self) -> &[PeImportDescriptor] {

@@ -47,7 +47,7 @@ fn pe_summary_labels_utc_for_the_shortcut_and_help_action() {
 #[test]
 fn pe_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
     let image = fixtures::pe64();
-    for (list_slot, filter_slot, row) in [(7, 9, 6), (7, 10, 7), (9, 9, 3)] {
+    for (list_slot, filter_slot, row) in [(7, 9, 7), (7, 10, 8), (9, 9, 4)] {
         assert_symbol_mask_prompt(&image, list_slot, filter_slot, row);
     }
 }
@@ -116,7 +116,7 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
         let mut ui = ui(&original);
         key(&mut ui, KeyCode::F(8));
         key(&mut ui, KeyCode::Char('n'));
-        assert!(screen(&mut ui, 100, 25).contains("A: 3 auxiliary; "));
+        assert!(row_info(&mut ui).contains("COFF     3 auxiliary, A lists them"));
         key(&mut ui, KeyCode::Char('a'));
         let panel = screen(&mut ui, 100, 25);
         assert!(panel.contains(" COFF auxiliary "), "{panel}");
@@ -128,7 +128,7 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
         let footer = panel.lines().last().unwrap();
         assert!(footer.contains("Help") && !footer.contains("Import"));
         let generation = ui.editor.document().generation();
-        for slot in [2, 3, 5, 6, 8, 9, 10] {
+        for slot in [3, 5, 6, 8, 9, 10] {
             key(&mut ui, KeyCode::F(slot));
         }
         assert_eq!(screen(&mut ui, 80, 25), panel);
@@ -144,9 +144,13 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
         assert_eq!(screen(&mut ui, 80, 25), help);
         key(&mut ui, KeyCode::Esc);
         assert_eq!(screen(&mut ui, 80, 25), panel);
+        let info = row_info(&mut ui);
+        assert!(info.contains("║ Record   FO 936+12 "), "{info}");
+        assert!(info.contains("║ Details  File name continuation"), "{info}");
+        assert_eq!(screen(&mut ui, 80, 25), panel);
         assert_eq!(ui.editor.document().generation(), generation);
         key(&mut ui, KeyCode::Esc);
-        assert!(screen(&mut ui, 80, 25).contains("record FO 900+12"));
+        assert!(row_info(&mut ui).contains("║ Record   FO 900+12 "));
         key(&mut ui, KeyCode::Char('a'));
         key(&mut ui, KeyCode::End);
         key(&mut ui, KeyCode::Enter);
@@ -184,7 +188,7 @@ fn coff_truncated_auxiliary_group_can_follow_its_last_stored_record() {
             key(&mut ui, KeyCode::End);
             let owner = screen(&mut ui, width, height);
             assert!(owner.contains("long_final_symbol"), "{owner}");
-            assert!(owner.contains("record FO A0E+12"), "{owner}");
+            assert!(row_info(&mut ui).contains("║ Record   FO A0E+12 "));
             key(&mut ui, KeyCode::Char('a'));
             key(&mut ui, KeyCode::End);
             let panel = screen(&mut ui, width, height);
@@ -211,7 +215,14 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     key(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("external") && output.contains("│demo.dll ║"));
-    assert!(output.contains("slot VA 140001160; record FO 340+8; hint "));
+    let info = row_info(&mut ui);
+    for row in [
+        "Target   slot VA 140001160 ",
+        "Record   FO 340+8 ",
+        "Details  hint ",
+    ] {
+        assert!(info.contains(row), "{row}: {info}");
+    }
     key(&mut ui, KeyCode::Char('j'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x360);
@@ -225,7 +236,7 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     key(&mut ui, KeyCode::Down);
     let forwarder = screen(&mut ui, 100, 25);
     assert!(forwarder.contains("= .00000001`40001290 "), "{forwarder}");
-    assert!(forwarder.contains("forwarder FO 490"), "{forwarder}");
+    assert!(row_info(&mut ui).contains("Target   forwarder FO 490 "));
     key(&mut ui, KeyCode::Char('r'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x444);
@@ -268,7 +279,7 @@ fn malformed_pe_forwarder_preserves_export_selection_and_record_navigation() {
             key(&mut ui, KeyCode::F(9));
             key(&mut ui, KeyCode::Down);
             let panel = screen(&mut ui, width, 25);
-            assert!(panel.contains("no target; record FO "), "{panel}");
+            assert!(row_info(&mut ui).contains("Target   no target "));
             assert!(panel.contains("route"), "{panel}");
             assert!(panel.contains("zulu") && panel.contains("delta"), "{panel}");
 
@@ -420,7 +431,7 @@ fn edited_pe_forwarder_cannot_be_followed_from_a_stale_row() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(9));
     key(&mut ui, KeyCode::Down);
-    assert!(screen(&mut ui, 100, 25).contains("forwarder FO 490"));
+    assert!(row_info(&mut ui).contains("forwarder FO 490"));
     ui.editor
         .document_mut()
         .overwrite(FileOffset::new(0x490), b"X")
@@ -473,15 +484,15 @@ fn damaged_import_thunks_preserve_header_and_code_navigation() {
         imports.contains("<names unavailable>") && imports.contains("│demo.dll ║"),
         "{imports}"
     );
+    let info = row_info(&mut ui);
+    assert!(info.contains("║ Record   FO 300+14 "), "{info}");
     assert!(
-        imports.contains("Malformed ordinary PE imports"),
-        "{imports}"
+        info.contains("║ Note     Malformed ordinary PE imports"),
+        "{info}"
     );
-    key(&mut ui, KeyCode::Home);
-    let imports = screen(&mut ui, 80, 25);
-    assert!(imports.contains("record FO 300+14"), "{imports}");
+    // HIEW opens no window without delay imports.
     key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 80, 25).contains("The image has no delay import DLLs"));
+    assert_eq!(screen(&mut ui, 80, 25), imports);
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(5));
     assert_eq!(ui.editor.cursor().get(), 0x200);
@@ -499,7 +510,7 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     alt(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("slot VA 400300    external"));
-    assert!(output.contains("record FO 238+18"));
+    assert!(row_info(&mut ui).contains("║ Record   FO 238+18 "));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x300);
 
@@ -530,7 +541,7 @@ fn sectionless_aarch64_ilp32_dialog_follows_checked_slots_and_rejects_conflicts(
         alt(&mut viewer, KeyCode::F(7));
         let output = screen(&mut viewer, 100, 25);
         assert!(output.contains("slot VA 400300    core_call"), "{output}");
-        assert!(output.contains("record FO 1D0+10"));
+        assert!(row_info(&mut viewer).contains("║ Record   FO 1D0+10 "));
         key(&mut viewer, KeyCode::Enter);
         assert_eq!(viewer.editor.cursor().get(), 0x300);
         key(&mut viewer, KeyCode::F(8));

@@ -3052,7 +3052,7 @@ PE header [terminal replay](../scripts/pty_smoke.py).
 
 ### HDR-25
 
-**Pending.** In a PE file press F8, then Alt+F4. HIEW 8.63 has no command
+**Approved by the owner on 2026-12-22.** In a PE file press F8, then Alt+F4. HIEW 8.63 has no command
 there. Hiewbie adds `Except`
 ([#189](https://github.com/stokaro/hiewbie/issues/189)): a table with the
 begin, end, unwind and handler RVA of each stored entry. AMD64 and AArch64 rows
@@ -3069,7 +3069,7 @@ and points to F10 Dir. Tests:
 
 ### HDR-26
 
-**Pending.** In a PE file press F8, F7, then F6. Hiewbie used F6 for `All`,
+**Approved by the owner on 2026-12-22.** In a PE file press F8, F7, then F6. Hiewbie used F6 for `All`,
 which clears the selected DLL descriptor. F6 now opens `Raw`, the stored import
 tables, and `All` moves to Alt+F6
 ([#189](https://github.com/stokaro/hiewbie/issues/189)). A descriptor row shows
@@ -3086,20 +3086,22 @@ keys and does not describe the screen. Tests:
 
 ### HDR-28
 
-**Pending.** In a PE file press F8, then F7 or F9. HIEW 8.63 keeps the bytes of
-the view on the status row under its import and export lists. Hiewbie shows the
-stored entry of the selected row there: the pointer slot or target address, the
-file offset and length of the entry, the stored hint and the reason for a
-missing target. A name that the row cuts comes first in full. In the DLL
-windows of F7 and F8 the row has the descriptor's file offset. J goes to the
-pointer slot and R to the entry
-([#1173](https://github.com/stokaro/hiewbie/issues/1173)). N, which HIEW does
-not have, lists every parsed symbol in the same frame. Tests:
-[`pe_import_list_names_cut_text_and_the_stored_entry_on_the_status_row`](../crates/hiewbie/src/terminal/pe_lists_tests.rs).
+**Decided by the owner on 2026-12-22.** In a PE file press F8, then F7 or F9.
+HIEW 8.63 has no details of the selected row under its import and export lists.
+Hiewbie proposed them on the status row. The owner declined that and asked for a
+key that opens them in a separate window
+([#1173](https://github.com/stokaro/hiewbie/issues/1173)). The status row keeps
+the bytes of the view, as in HIEW. `Info` on F2, on F6 in the export list where
+F2 sorts, or I opens a window in the style of the DLL list: the full name and
+DLL, the target, the file range of the stored entry, its details and the
+parser's notes. Any key closes it, as in HIEW's alerts. The N list, which HIEW
+does not have, and the DLL and COFF auxiliary windows have the same key. J goes
+to the pointer slot and R to the entry. Tests:
+[`hdr_28_*`](../crates/hiewbie/src/terminal/pe_lists_tests.rs).
 
 ### HDR-29
 
-**Pending.** In a PE file where two exported names share an ordinal, press F8,
+**Approved by the owner on 2026-12-22.** In a PE file where two exported names share an ordinal, press F8,
 then F9. HIEW 8.63 shows one row with the last of the names. Hiewbie shows a row
 for each name, so every name can be found by eye, by F4 and by the F9 mask
 ([#1173](https://github.com/stokaro/hiewbie/issues/1173)). Test:

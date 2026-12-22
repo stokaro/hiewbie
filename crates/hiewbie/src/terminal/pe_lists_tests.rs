@@ -90,28 +90,113 @@ fn pe_import_list_matches_the_hiew_frame_columns_and_colors() {
 }
 
 #[test]
-fn pe_import_list_names_cut_text_and_the_stored_entry_on_the_status_row() {
+fn hdr_28_info_shows_the_stored_fields_and_the_status_row_stays_with_the_view() {
     let image = imports(32);
     let mut ui = ui(&image);
-    press(&mut ui, &[KeyCode::F(8), KeyCode::F(7)]);
-    let status = |ui: &mut Ui<MemorySource>, width| {
-        let text = screen(ui, width, 25);
-        text.lines().nth(23).unwrap().to_owned()
-    };
-    assert_eq!(
-        status(&mut ui, 80),
-        "▼slot VA 401550; record FO 660+4; hint 0; IAT pointer slot"
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    let status = |ui: &mut Ui<MemorySource>| screen(ui, 80, 25).lines().nth(23).unwrap().to_owned();
+    let view = status(&mut ui);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(7), KeyCode::Down]);
+    assert_eq!(status(&mut ui), view);
+    let list = screen(&mut ui, 80, 25);
+    let footer = list.lines().last().unwrap();
+    assert!(footer.starts_with(" 1Help   2Info   3byOrd"), "{footer}");
+
+    key(&mut ui, KeyCode::F(2));
+    let rows = frame_rows(&mut ui, (80, 25), (10, 8, 60, 8));
+    assert_eq!(rows[0], format!("╔{0} Import {0}╗", "═".repeat(25)));
+    for (row, text) in [
+        "Name     aVeryLongImportedNameThatNeedsMoreThanFortyColu",
+        "         mns",
+        "DLL      middle.dll",
+        "Target   slot VA 401568",
+        "Record   FO 678+4",
+        "Details  hint 258; IAT pointer slot",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(rows[row + 1], format!("║ {text:<56} ║"));
+    }
+    let cells = screen_cells(&mut ui, 80, 25);
+    assert_eq!(cells_attributes(&cells, 10, 9, 60), [0x30; 60]);
+    let shown = screen(&mut ui, 80, 25);
+    assert_eq!(shown.lines().nth(23).unwrap(), view);
+    assert!(!shown.lines().last().unwrap().contains("Help"));
+
+    // Any key closes the window and does nothing else.
+    for code in [
+        KeyCode::Esc,
+        KeyCode::Enter,
+        KeyCode::Down,
+        KeyCode::F(7),
+        KeyCode::Char('r'),
+    ] {
+        key(&mut ui, code);
+        assert_eq!(screen(&mut ui, 80, 25), list, "{code:?}");
+        key(&mut ui, KeyCode::Char('i'));
+        assert_eq!(screen(&mut ui, 80, 25), shown, "{code:?}");
+    }
+    key(&mut ui, KeyCode::Esc);
+
+    // HIEW lists a zero hint for a delay import. Info has the stored one.
+    press(&mut ui, &[KeyCode::Down, KeyCode::Down]);
+    assert!(row_info(&mut ui).contains("Details  hint 7; delay IAT pointer slot"));
+
+    // HIEW sorts exports with F2, so Info is on F6 there.
+    press(&mut ui, &[KeyCode::Esc, KeyCode::Esc]);
+    let image = fixture::with_sorted_exports(32, true);
+    let mut ui = super::ui(&image);
+    press(&mut ui, &[KeyCode::F(8), KeyCode::F(9), KeyCode::Down]);
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.lines().last().unwrap().contains("6Info "));
+    key(&mut ui, KeyCode::F(6));
+    let info = screen(&mut ui, 80, 25);
+    assert!(info.contains("═ Export ═") && info.contains("║ Target   forwarder FO 790 "));
+    key(&mut ui, KeyCode::F(6));
+    assert_eq!(screen(&mut ui, 80, 25), list);
+    assert_unchanged(&mut ui, &image);
+}
+
+#[test]
+fn hdr_28_info_scrolls_a_text_that_is_higher_than_the_screen() {
+    let image = imports(32);
+    let mut ui = ui(&image);
+    press(
+        &mut ui,
+        &[KeyCode::F(8), KeyCode::F(7), KeyCode::Down, KeyCode::F(2)],
     );
-    key(&mut ui, KeyCode::Down);
-    let long = "middle.dll!aVeryLongImportedNameThatNeedsMoreThanFortyColumns; slot VA 401568";
-    assert!(status(&mut ui, 80).contains(long));
-    // The name fits a wider list, so its label goes away.
-    assert!(status(&mut ui, 100).contains("▼slot VA 401568; record FO 678+4; hint 258"));
-    key(&mut ui, KeyCode::Down);
-    assert!(status(&mut ui, 80).contains("aLongLibraryNameForTheList.dll!omega_fn; slot VA"));
-    // HIEW lists a zero hint for a delay import. The status row has the stored one.
-    key(&mut ui, KeyCode::Down);
-    assert!(status(&mut ui, 100).contains("hint 7; delay IAT pointer slot"));
+    // A ten-row screen has room for two of the six lines.
+    let text = |ui: &mut Ui<MemorySource>| {
+        let rows = frame_rows(ui, (80, 10), (10, 3, 60, 4));
+        let labels = rows[1..3].iter();
+        labels
+            .map(|row| {
+                row.chars()
+                    .skip(2)
+                    .take(9)
+                    .collect::<String>()
+                    .trim()
+                    .to_owned()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(text(&mut ui), ["Name", ""]);
+    for (code, labels) in [
+        (KeyCode::Down, ["", "DLL"]),
+        (KeyCode::PageDown, ["Target", "Record"]),
+        (KeyCode::End, ["Record", "Details"]),
+        (KeyCode::Down, ["Record", "Details"]),
+        (KeyCode::Up, ["Target", "Record"]),
+        (KeyCode::PageUp, ["", "DLL"]),
+        (KeyCode::Home, ["Name", ""]),
+    ] {
+        key(&mut ui, code);
+        assert_eq!(text(&mut ui), labels, "{code:?}");
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(dialog(&ui).selected, 1);
+    assert!(!screen(&mut ui, 80, 10).contains("═ Import ═"));
 }
 
 #[test]

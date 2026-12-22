@@ -2164,16 +2164,19 @@ const PE_METADATA_NAVIGATION: &[Entry] = &[
     key("Escape", "Return to the PE summary"),
 ];
 
-const PE_AUXILIARY_SHORTCUT: &[Entry] = &[key(
-    "A",
-    "Inspect the selected symbol's COFF auxiliary records when present",
-)];
+const PE_AUXILIARY_SHORTCUT: &[Entry] = &[
+    key(
+        "A",
+        "Inspect the selected symbol's COFF auxiliary records when present",
+    ),
+    key("I", "Show the selected symbol's stored details, as F2 does"),
+];
 
 const COFF_AUXILIARIES: &[Entry] = &[
     key("Up / Down", "Select the previous or next auxiliary record"),
     key("Page Up / Down", "Move by one page"),
     key("Home / End", "Select the first or last auxiliary record"),
-    key("Left / Right", "Scroll the selected record's details"),
+    key("I", "Show the selected record's details, as F2 does"),
     key("Enter", "Follow the selected auxiliary record's bytes"),
     key("Escape", "Return to the selected symbol"),
 ];
@@ -2252,6 +2255,10 @@ const PE_HEADER_EDIT: &[Entry] = &[
 
 const PE_IMPORTS: &[Entry] = &[
     key("Enter", "Find the first reference to the selected import"),
+    key(
+        "I",
+        "Show the stored details of the selected import, as F2 does",
+    ),
     key("J", "Go to the checked import pointer slot"),
     key("R", "Go to the selected symbol's file bytes"),
     key("N", "Show all parsed symbols"),
@@ -2263,6 +2270,10 @@ const PE_IMPORT_PICKER: &[Entry] = &[
     key("Page Up / Page Down", "Move by a page of descriptors"),
     key("Home / End", "Select the first or last DLL"),
     key("Enter", "Select the highlighted DLL and filter Imports"),
+    key(
+        "I",
+        "Show the selected DLL descriptor's details, as F2 does",
+    ),
     key("R", "Go to the selected DLL descriptor's file bytes"),
     key("Escape", "Return to Imports without changing the filter"),
 ];
@@ -2271,6 +2282,10 @@ const PE_EXPORTS: &[Entry] = &[
     key(
         "Enter",
         "Follow a checked definition or a stored forwarder string",
+    ),
+    key(
+        "I",
+        "Show the stored details of the selected export, as F6 does",
     ),
     key("R", "Go to the export address-table entry"),
     key("Escape", "Close the name mask or return to the PE summary"),

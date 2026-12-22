@@ -10300,7 +10300,7 @@ def pe_header_commands(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return to the PE summary")
         session.send(b"n", "Open the COFF symbol list", expect_output=b".file")
         session.send(CTRL_G, "Open PE metadata Help without F1", expect_output=b"[PE metadata]")
-        session.send(DOWN * 2 + b" ", "Open the section table through metadata Help",
+        session.send(DOWN * 3 + b" ", "Open the section table through metadata Help",
                      expect_output=b"VirtSize")
         session.send(ESC, "Leave the section table")
         session.send(b"n", "Return to COFF symbols")
@@ -10308,7 +10308,11 @@ def pe_header_commands(binary: Path, directory: Path) -> None:
         auxiliary = capture()
         if not any("FO 424+12" in row for row in auxiliary) or "Help" not in auxiliary[-1]:
             session.fail("the COFF auxiliary panel did not show its record and local Help")
-        session.send(F2 + F3 + F8 + F9 + F10, "Ignore parent commands in the auxiliary panel",
+        session.send(F2, "Show the details of the auxiliary record")
+        session.wait_until(lambda lines, _: any("║ Record   FO 424+12 " in line for line in lines),
+                           "F2 did not show the auxiliary record")
+        session.send(ESC, "Close the details")
+        session.send(F3 + F8 + F9 + F10, "Ignore parent commands in the auxiliary panel",
                      require_output=False)
         if capture() != auxiliary:
             session.fail("a parent command changed the COFF auxiliary panel")
@@ -10424,6 +10428,12 @@ def pe_exception_and_raw_import_tables(binary: Path, directory: Path) -> None:
         session.send(ESC, "Return to the import list")
         shows(session, ("     5 CreateWidget ", "│demo.dll ║", "║late.dll ║", "6Raw "),
               "Escape did not return to the import list")
+        # HDR-28: Info shows the stored fields, and any key closes it.
+        session.send(F2, "Show the details of the import")
+        shows(session, ("═ Import ═", "║ Name     CreateWidget", "║ DLL      demo.dll", "║ Details  hint 5;"),
+              "F2 did not show the stored import")
+        session.send(b"\r", "Close the details")
+        shows(session, ("     5 CreateWidget ", "2Info "), "a key did not close the details")
         session.send(F7, "Open the ordinary DLL window")
         shows(session, ("╔══ Import DLLs ═══╗", "║     demo.dll     ║"),
               "F7 did not open the DLL window")
@@ -10990,7 +11000,7 @@ def symbol_mask_prompts(binary: Path, directory: Path) -> None:
 
         session.send(F8 + F7, "Open the PE import list")
         title = "Enter filter"
-        for exports, filter_key, row in [(False, F9, 6), (False, F10, 7), (True, F9, 3)]:
+        for exports, filter_key, row in [(False, F9, 7), (False, F10, 8), (True, F9, 4)]:
             if exports:
                 session.send(ESC, "Return to the PE header")
                 session.send(F9, "Open the PE export list")

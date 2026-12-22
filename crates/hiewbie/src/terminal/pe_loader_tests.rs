@@ -12,10 +12,14 @@ fn pe_import_dialog_follows_the_delay_slot_or_lookup_record() {
         output.contains("named_symbol") && output.contains("║probe.dll ║"),
         "{output}"
     );
-    assert!(
-        output.contains("slot VA 401250; record FO 420+8; hint "),
-        "{output}"
-    );
+    let info = row_info(&mut ui);
+    for row in [
+        "Target   slot VA 401250 ",
+        "Record   FO 420+8 ",
+        "Details  hint 7;",
+    ] {
+        assert!(info.contains(row), "{row}: {info}");
+    }
     key(&mut ui, KeyCode::Char('j'));
     assert_eq!(ui.editor.cursor().get(), fixture::IAT as u64);
     key(&mut ui, KeyCode::F(8));
@@ -41,7 +45,10 @@ fn pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position() {
         key(&mut ui, KeyCode::F(7));
         let ordinary = screen(&mut ui, 80, 25);
         assert!(ordinary.contains("═ Import DLLs ═"));
-        assert!(ordinary.contains("Descriptor FO 700+14; probe.dll"));
+        let info = row_info(&mut ui);
+        assert!(info.contains("║ Name     probe.dll "), "{info}");
+        assert!(info.contains("║ Record   FO 700+14 "), "{info}");
+        assert_eq!(screen(&mut ui, 80, 25), ordinary);
         key(&mut ui, KeyCode::Enter);
         let filtered = screen(&mut ui, 80, 25);
         assert!(filtered.contains("═probe.dll═") && filtered.contains("ordinary_symbol"));
@@ -52,7 +59,7 @@ fn pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position() {
         key(&mut ui, KeyCode::F(8));
         let delay = screen(&mut ui, 100, 25);
         assert!(delay.contains("═ Delay DLLs ═"));
-        assert!(delay.contains("Descriptor FO 300+20; probe.dll"));
+        assert!(row_info(&mut ui).contains("║ Record   FO 300+20 "));
         key(&mut ui, KeyCode::Esc);
         assert_eq!(screen(&mut ui, 80, 25), filtered);
         key(&mut ui, KeyCode::F(8));
@@ -133,10 +140,10 @@ fn pe_dll_picker_handles_empty_and_stale_descriptors() {
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(7));
+    let list = screen(&mut ui, 80, 25);
+    // HIEW opens no window without descriptors.
     key(&mut ui, KeyCode::F(7));
-    let none = screen(&mut ui, 80, 25);
-    assert!(none.contains("The image has no import DLLs"), "{none}");
-    assert!(!none.contains("═ Import DLLs ═"), "{none}");
+    assert_eq!(screen(&mut ui, 80, 25), list);
     key(&mut ui, KeyCode::F(8));
     let origin = ui.editor.cursor();
     let history = ui.editor.navigation_order();
@@ -157,7 +164,8 @@ fn pe_dll_picker_handles_empty_and_stale_descriptors() {
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 100, 25).contains("Descriptor FO 300+20; Xrobe.dll"));
+    let info = row_info(&mut ui);
+    assert!(info.contains("Name     Xrobe.dll ") && info.contains("FO 300+20 "));
 }
 
 #[test]
@@ -178,9 +186,7 @@ fn malformed_ordinary_dll_has_a_raw_record_and_no_slot_in_the_native_picker() {
         key(&mut ui, KeyCode::Enter);
         let selected = screen(&mut ui, terminal_width, 30);
         assert!(selected.contains("<names unavailable>"), "{selected}");
-        key(&mut ui, KeyCode::Down);
-        let selected = screen(&mut ui, terminal_width, 30);
-        assert!(selected.contains("record FO 714+14"), "{selected}");
+        assert!(row_info(&mut ui).contains("║ Record   FO 714+14 "));
         assert!(!selected.contains("middle_fn"), "{selected}");
         key(&mut ui, KeyCode::Enter);
         assert!(ui.message.contains("no checked import pointer slot"));
@@ -224,7 +230,10 @@ fn bound_dependency_can_follow_its_record_with_no_runtime_target() {
     key(&mut ui, KeyCode::Char('n'));
     key(&mut ui, KeyCode::Down);
     let output = screen(&mut ui, 100, 25);
-    assert!(output.contains("bound forwarder from probe.dll"));
+    assert!(
+        row_info(&mut ui).contains("bound forwarder from probe.dll"),
+        "{output}"
+    );
     key(&mut ui, KeyCode::Enter);
     assert!(ui.message.contains("no file-backed target"));
     assert_eq!(ui.editor.cursor().get(), 0);

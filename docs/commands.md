@@ -2735,8 +2735,7 @@ F7 lists parsed imports (Alt+F7 in ELF, Mach-O and TE), F9 exports, and N all
 parsed entries. PE imports and exports use the
 [HIEW 8.63 lists](reference/hiew-8.63.md#pe-import-and-export-lists). The other
 pages show the number, kind, target and name of each entry in the same frame,
-with the first coverage note in the bottom border. The status row has the
-stored record, the details and any name that the row cuts. These pages load
+with the first coverage note in the bottom border. These pages load
 symbols lazily. Enter dispatches `navigate.symbol`; R dispatches
 `navigate.symbol-record`. Filtered rows retain their global entry indices, which
 are tied to the current document generation and selected image. Indices are not
@@ -2748,10 +2747,16 @@ provide bounded headless equivalents and print every note.
 
 Each row of PE Imports has the hint or the ordinal, the function name and the
 DLL. A cut name ends in `→`, and `║` before the DLL marks a delay import. As in
-HIEW, a delay import shows a zero hint and no name for an ordinal. The status
-row has the stored hint, the pointer slot and the lookup entry
-([HDR-28](ux-deviations.md#hdr-28)). The parser's first note about a damaged
-table takes that row until the selection moves.
+HIEW, a delay import shows a zero hint and no name for an ordinal.
+
+`Info` opens a window with the stored fields of the selected row: the full name
+and DLL, the target, the file range of the record, the details with the stored
+hint, and the parser's notes about damaged tables
+([HDR-28](ux-deviations.md#hdr-28)). It is F2 in PE Imports, in the N lists and
+in the DLL and auxiliary windows, and F6 in PE Exports, where F2 sorts. The
+letter I works in all of them. Up, Down, PgUp, PgDn, Home and End scroll a text
+that is higher than the screen. Any other key closes the window. In the Mach-O
+symbol lists F2 `Flags` gives way to it and stays in the header window.
 
 In PE Imports, F3 sorts by the number, F4 by name with ordinal-only entries
 first, and F5 by DLL. Equal sort keys keep the order of the stored records.
@@ -2774,7 +2779,7 @@ selected import's own metadata. An ordinary DLL without readable names has one
 `<names unavailable>` row. Bound DLL records are in the N list.
 
 A malformed ordinary import keeps a checked 20-byte DLL record when
-available. Its status row shows the diagnostic and it has no pointer-slot target.
+available. `Info` shows the diagnostic and the row has no pointer-slot target.
 R opens the original descriptor. The other checked DLLs and their imports
 remain available.
 
@@ -3081,7 +3086,8 @@ PE header. This list uses the resource tree. The file-wide Strings scan has
 its own command and scope.
 N also exposes embedded COFF symbols. On a symbol with auxiliary records,
 A opens their individual file spans and details. Up/Down, Page Up/Page Down
-and Home/End select a record. Left/Right scroll the selected record's details.
+and Home/End select a record. A row cuts long details with `→`, and F2 `Info`
+or I shows them in full.
 Enter follows its raw bytes, and Esc returns to the selected primary symbol.
 F1 or Ctrl+G opens Help for the auxiliary records. Enter or Escape from
 Help returns to the same auxiliary record.

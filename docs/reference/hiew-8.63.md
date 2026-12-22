@@ -3616,10 +3616,10 @@ forwarder. F7 and F9 on the summary open the lists
 
 A cell comparison of 15 replays of these keys, on files without MSVC names and
 aliases, found the same lists and DLL windows in hiewbie. Only two rows with
-equal numbers changed places after F3. The status row, F6 `Raw` and the alias
-rows differ ([HDR-26](../ux-deviations.md#hdr-26),
-[HDR-28](../ux-deviations.md#hdr-28), [HDR-29](../ux-deviations.md#hdr-29)).
-Undecorated names belong to
+equal numbers changed places after F3. The status row keeps the bytes of the
+view in both. `Info`, `Raw` and the alias rows are hiewbie's own
+([HDR-26](../ux-deviations.md#hdr-26), [HDR-28](../ux-deviations.md#hdr-28),
+[HDR-29](../ux-deviations.md#hdr-29)). Undecorated names belong to
 [#188](https://github.com/stokaro/hiewbie/issues/188). The
 [list tests](../../crates/hiewbie/src/terminal/pe_lists_tests.rs) keep the
 frame, columns, colors, masks and paging.

@@ -210,6 +210,14 @@ fn portable_console_key_delivers_keyhelp_control_backspace() {
     );
 }
 
+/// The `Info` window of the selected row in a symbol list (HDR-28).
+fn row_info(ui: &mut Ui<MemorySource>) -> String {
+    key(ui, KeyCode::Char('i'));
+    let info = screen(ui, 100, 35);
+    key(ui, KeyCode::Esc);
+    info
+}
+
 fn screen_cells<S: ByteSource>(
     app: &mut Ui<S>,
     width: u16,

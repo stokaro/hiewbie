@@ -72,6 +72,7 @@ mod staging;
 mod state_prompt;
 mod strings;
 mod structures;
+mod symbol_info;
 mod symbols;
 mod te_header;
 #[cfg(test)]

@@ -161,6 +161,7 @@ impl DecoderCycle {
     }
 }
 use super::modal_keys::{self, Bar, Binding};
+use super::symbol_info::SymbolInfo;
 use super::symbols::PeImportPicker;
 use super::wildcard_filter::{FilterInput, ResourceMask};
 use super::{
@@ -555,6 +556,7 @@ enum AnalysisAction {
     PeImportPicker(PeImportKind),
     PeClearImportLibrary,
     PeRawImports,
+    SymbolInfo,
     /// Go to the stored DLL or function name of a raw import row.
     PeRawImportName,
     SortPeImports(pe_imports::Sort),
@@ -1225,13 +1227,32 @@ const PE_DIRECTORY_BINDINGS: &[Binding<AnalysisAction>] = &[
         .documented("Follow the selected directory's checked bytes in Hex"),
 ];
 
+const SYMBOL_INFO: Binding<AnalysisAction> = Binding::new(2, "Info", AnalysisAction::SymbolInfo)
+    .documented("Show the stored details of the selected row");
+
+/// The keys of a window over a symbol list.
+const NESTED_LIST_BINDINGS: &[Binding<AnalysisAction>] = &[ANALYSIS_HELP, SYMBOL_INFO];
+
+fn nested_list_help(topic: HelpTopic) -> Help {
+    Help::new(topic).with_bindings(NESTED_LIST_BINDINGS)
+}
+
+fn is_info_key(key: KeyEvent) -> bool {
+    match key.code {
+        KeyCode::F(2) => key.modifiers.is_empty(),
+        KeyCode::Char('i' | 'I') => (key.modifiers - KeyModifiers::SHIFT).is_empty(),
+        _ => false,
+    }
+}
+
 fn pe_import_bindings(
     filtered: bool,
     can_refer: bool,
     can_refer_any: bool,
-) -> [Binding<AnalysisAction>; 12] {
+) -> [Binding<AnalysisAction>; 13] {
     [
         ANALYSIS_HELP,
+        SYMBOL_INFO,
         Binding::new(
             3,
             "byOrd",
@@ -1339,6 +1360,9 @@ const PE_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
         AnalysisAction::SortPeExports(pe_exports::Sort::Name),
     )
     .documented("Sort exports by stored name"),
+    // HIEW sorts with F2 here.
+    Binding::new(6, "Info", AnalysisAction::SymbolInfo)
+        .documented("Show the stored details of the selected row"),
     Binding::new(9, "Filter", AnalysisAction::FilterPeExports)
         .documented("Filter exports with a wildcard name mask"),
 ];
@@ -1993,9 +2017,8 @@ pub(super) struct AnalysisDialog {
     /// The visible lines of a symbol list, and of a window over it.
     pub(super) scroll: ListScroll,
     pub(super) nested_scroll: ListScroll,
-    /// Whether the status row still has the parser's note on a PE list. The
-    /// first movement in the list gives the row to the selected entry.
-    pub(super) show_list_note: bool,
+    /// The `Info` window over a symbol list (HDR-28).
+    pub(super) symbol_info: Option<SymbolInfo>,
     pub(super) coff_auxiliary: Option<usize>,
     pub(super) pe_resource_order: Option<Vec<usize>>,
     pub(super) pe_imports: Option<Box<pe_imports::ImportList>>,
@@ -2047,7 +2070,7 @@ impl AnalysisDialog {
             detail_scroll: 0,
             scroll: ListScroll::default(),
             nested_scroll: ListScroll::default(),
-            show_list_note: false,
+            symbol_info: None,
             coff_auxiliary: None,
             pe_resource_order: None,
             pe_imports: None,
@@ -2147,6 +2170,7 @@ impl AnalysisDialog {
         self.detail_scroll = 0;
         self.scroll = ListScroll::default();
         self.coff_auxiliary = None;
+        self.symbol_info = None;
         self.pe_resource_order = image
             .filter(|_| page == AnalysisPage::PeResources)
             .map(|image| (0..image.pe_resources().len()).collect());
@@ -2415,7 +2439,7 @@ impl<S: ByteSource> Ui<S> {
             detail_scroll: 0,
             scroll: ListScroll::default(),
             nested_scroll: ListScroll::default(),
-            show_list_note: false,
+            symbol_info: None,
             coff_auxiliary: None,
             pe_resource_order: self
                 .editor
@@ -2793,6 +2817,25 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn with_analysis_bindings<T>(
+        &self,
+        dialog: &AnalysisDialog,
+        use_bindings: impl FnOnce(&[Binding<AnalysisAction>], Bar, HelpTopic) -> T,
+    ) -> Option<T> {
+        let own_info = dialog.pe_imports.is_some() || dialog.pe_exports.is_some();
+        self.with_page_bindings(dialog, |bindings, bar, topic| {
+            if !dialog.page.is_symbols() || own_info {
+                return use_bindings(bindings, bar, topic);
+            }
+            // The symbol lists keep the keys of their header. F2 Flags of
+            // Mach-O stays in the header window.
+            let keys = bindings.iter().filter(|binding| !binding.is_slot(2));
+            let mut keys: Vec<_> = keys.copied().collect();
+            keys.insert(keys.len().min(1), SYMBOL_INFO);
+            use_bindings(&keys, bar, topic)
+        })
+    }
+
+    fn with_page_bindings<T>(
         &self,
         dialog: &AnalysisDialog,
         use_bindings: impl FnOnce(&[Binding<AnalysisAction>], Bar, HelpTopic) -> T,
@@ -3358,11 +3401,23 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         dialog: &AnalysisDialog,
     ) -> bool {
-        let nested_list = dialog.pe_import_picker.is_some() || dialog.coff_auxiliary.is_some();
-        if nested_list || dialog.has_filter_prompt() {
-            let bindings = if self.held_modifiers.is_empty()
-                && (nested_list || dialog.paste_limit().is_some())
-            {
+        // As under HIEW's alerts, no function key works under Info.
+        if dialog.symbol_info.is_some() {
+            let none: &[Binding<AnalysisAction>] = &[];
+            modal_keys::render(frame, area, none, Bar::TwelveSlots);
+            return true;
+        }
+        if dialog.pe_import_picker.is_some() || dialog.coff_auxiliary.is_some() {
+            let bindings = if self.held_modifiers.is_empty() {
+                NESTED_LIST_BINDINGS
+            } else {
+                &[]
+            };
+            modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
+            return true;
+        }
+        if dialog.has_filter_prompt() {
+            let bindings = if self.held_modifiers.is_empty() && dialog.paste_limit().is_some() {
                 modal_keys::HELP_KEYS
             } else {
                 &[]
@@ -3450,7 +3505,6 @@ impl<S: ByteSource> Ui<S> {
         if page.is_symbols() {
             dialog.pe_imports = self.pe_import_list(page);
             dialog.pe_exports = self.pe_export_list(page);
-            dialog.show_list_note = true;
         }
         true
     }
@@ -3671,6 +3725,14 @@ impl<S: ByteSource> Ui<S> {
                     };
                 }
             }
+            AnalysisAction::SymbolInfo => {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else {
+                    self.editor.refresh_symbols();
+                    dialog.symbol_info = self.symbol_info(dialog);
+                }
+            }
             AnalysisAction::PeImportPicker(kind) => {
                 if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
@@ -3687,12 +3749,7 @@ impl<S: ByteSource> Ui<S> {
                         .position(|&(index, _)| Some(index) == library)
                         .unwrap_or(0);
                     // HIEW opens no window without descriptors.
-                    if entries.is_empty() {
-                        self.notice(match kind {
-                            PeImportKind::Ordinary => "The image has no import DLLs",
-                            PeImportKind::Delay => "The image has no delay import DLLs",
-                        });
-                    } else {
+                    if !entries.is_empty() {
                         dialog.nested_scroll = ListScroll::default();
                         dialog.pe_import_picker = Some(picker);
                     }
@@ -3890,6 +3947,11 @@ impl<S: ByteSource> Ui<S> {
         if matches!(dialog.member_alert, Some(MemberAlert::Showing(_))) {
             dialog.member_alert = Some(MemberAlert::Closed);
             self.analysis_key(dialog, KeyEvent::from(KeyCode::Enter));
+            return;
+        }
+        if let Some(info) = dialog.symbol_info.take() {
+            dialog.symbol_info = info.key(key);
+            self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
         match self.pe_edit_key(&mut dialog, key) {
@@ -4383,7 +4445,8 @@ impl<S: ByteSource> Ui<S> {
         }
         if matches!(
             key.code,
-            KeyCode::Enter | KeyCode::Char('a' | 'A' | 'd' | 'D' | 'j' | 'J' | 'r' | 'R')
+            KeyCode::Enter
+                | KeyCode::Char('a' | 'A' | 'd' | 'D' | 'i' | 'I' | 'j' | 'J' | 'r' | 'R')
         ) && dialog.rows_stale(self.page_image(dialog.page))
         {
             self.notice(STALE_IMAGE_ROWS);
@@ -4413,10 +4476,7 @@ impl<S: ByteSource> Ui<S> {
         let dos = self.editor.executable().and_then(|image| image.dos);
         match key.code {
             code if (dialog.page.is_symbols() || dialog.page == AnalysisPage::PeRawImports)
-                && dialog.scroll.step(code, &mut dialog.selected, count) =>
-            {
-                dialog.show_list_note = false;
-            }
+                && dialog.scroll.step(code, &mut dialog.selected, count) => {}
             KeyCode::Up => dialog.selected = dialog.selected.saturating_sub(1),
             KeyCode::Down => {
                 dialog.selected = dialog
@@ -4587,6 +4647,9 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
+            KeyCode::Char('i' | 'I') if dialog.page.is_symbols() => {
+                self.run_analysis_binding(&mut dialog, AnalysisAction::SymbolInfo);
+            }
             KeyCode::Char('a' | 'A') if dialog.page.is_symbols() => {
                 if self.symbol_index(&dialog).is_some_and(|index| {
                     self.editor
@@ -4595,7 +4658,6 @@ impl<S: ByteSource> Ui<S> {
                 }) {
                     dialog.nested_scroll = ListScroll::default();
                     dialog.coff_auxiliary = Some(0);
-                    dialog.detail_scroll = 0;
                 } else {
                     self.notice("This symbol has no COFF auxiliary records");
                 }
@@ -4854,7 +4916,9 @@ impl<S: ByteSource> Ui<S> {
         mut picker: PeImportPicker,
     ) {
         if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
-            dialog.help = Some(Help::new(HelpTopic::PeImportPicker));
+            dialog.help = Some(nested_list_help(HelpTopic::PeImportPicker));
+        } else if is_info_key(key) {
+            self.run_analysis_binding(&mut dialog, AnalysisAction::SymbolInfo);
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.pe_import_picker = None;
         } else if dialog.rows_stale(self.page_image(dialog.page)) {
@@ -4900,33 +4964,28 @@ impl<S: ByteSource> Ui<S> {
 
     fn coff_auxiliary_key(&mut self, mut dialog: AnalysisDialog, key: KeyEvent, selected: usize) {
         if modal_keys::action(modal_keys::HELP_KEYS, key).is_some() {
-            dialog.help = Some(Help::new(HelpTopic::CoffAuxiliaries));
+            dialog.help = Some(nested_list_help(HelpTopic::CoffAuxiliaries));
+        } else if is_info_key(key) {
+            self.run_analysis_binding(&mut dialog, AnalysisAction::SymbolInfo);
         } else if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             dialog.coff_auxiliary = None;
-            dialog.detail_scroll = 0;
         } else if dialog.rows_stale(self.page_image(dialog.page)) {
             self.notice(STALE_IMAGE_ROWS);
         } else if key.modifiers.is_empty()
             && let Some(index) = self.symbol_index(&dialog)
             && let Some(table) = self.editor.symbols()
-            && let Some(row) = table.coff_auxiliaries(index).get(selected)
+            && let Some(offset) = table
+                .coff_auxiliaries(index)
+                .get(selected)
+                .map(|row| row.record.offset)
         {
             let count = table.coff_auxiliaries(index).len();
             let mut next = selected;
             let next = match key.code {
                 code if dialog.nested_scroll.step(code, &mut next, count) => next,
-                KeyCode::Left => {
-                    dialog.detail_scroll = dialog.detail_scroll.saturating_sub(24);
-                    selected
-                }
-                KeyCode::Right => {
-                    dialog.detail_scroll = (dialog.detail_scroll + 24)
-                        .min(escaped_text(&row.detail).chars().count().saturating_sub(1));
-                    selected
-                }
                 KeyCode::Enter => {
                     if self.analysis_dispatch(
-                        Command::GotoFileTarget(row.record.offset),
+                        Command::GotoFileTarget(offset),
                         "Moved to COFF auxiliary record bytes",
                     ) {
                         return;
@@ -4935,9 +4994,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 _ => selected,
             };
-            if next != selected {
-                dialog.detail_scroll = 0;
-            }
             dialog.coff_auxiliary = Some(next);
         }
         self.dialog = Some(Dialog::Analysis(dialog));
