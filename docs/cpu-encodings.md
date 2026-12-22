@@ -342,6 +342,92 @@ viewport can clip a long line. No instruction acquires a target from a note.
   CPU evidence. No upstream code, firmware, vendor prose or binary fixture
   is shipped with this catalog.
 
+## Candidate profiles without a decoder
+
+These additions to the v3 evidence inventory are **test fixtures only**.
+They use the existing `CpuNote` fields and `DecodeStatus`, and do not
+register a CPU, a loader or a command. The [catalog test](../crates/hiewbie-core/tests/cpu_candidates.rs)
+checks the entry IDs, proposed comments and the actual capability report.
+A supported interpretation in a fixture is an expectation for a future
+backend. Unrecognized or incomplete input retains its source span. No
+hardware execution, emulation, host identification, verifier or JIT result
+is implied. No native, CLI or browser instruction rows exist for these
+architectures. The decoder issues own integration, including composition
+with existing labels, narrow views and cross-frontend checks.
+
+Run `cargo test --locked -p hiewbie-core --test cpu_candidates`.
+For a separate encoding check, LLVM MC 23.1.7 with `-show-encoding`
+produced the listed C.NOP (`riscv32 +c`), PAUSE, SFENCE.VMA, LD and
+AUIPC (`riscv64 +zihintpause`) and the literal load, jump and exit
+examples (`bpfel` and `bpfeb` with `-mcpu=v4`). This check covers the
+instruction fields only. It cannot confirm timing or affected silicon.
+
+### RISC-V parcels and SiFive profiles
+
+[#735](https://github.com/stokaro/hiewbie/issues/735) · ISA-007, ISA-010 ·
+[generated examples](../crates/hiewbie-core/tests/cpu_candidates/riscv.rs) ·
+[decoder #967](https://github.com/stokaro/hiewbie/issues/967).
+
+| ID and proposed comment | Required fields and operation | Negative controls and evidence |
+| --- | --- | --- |
+| `RV-U74-PAUSE` · `U74 21G1: pause up to 32 cycles` | Explicit U74-MC U7 hart, RV64GCB, 21G1.01.00, SiFive vendor 489h, reviewed 7-series architecture ID, implementation 04210324h. Match the entire 0100000Fh word. | A different vendor, unknown model or missing ID gets no timing qualification. The bound comes from the implementation manual. Earlier termination on cache eviction is possible. |
+| `RV-CIP-1200` · `SiFive CIP-1200: address fence` | RV64, S 1.10, vendor 489h, architecture 8000000000000007h, implementation 02200630h (20G1.03.00). SFENCE.VMA with rs1 nonzero and rs2 zero. | The global fence, an unconfirmed S mode and other releases get no note. This is a conservative subset of a published OS workaround, not a diagnosis of a particular machine. |
+
+The [SiFive U74-MC manual 21G1.01.00](https://www.starfivetech.com/uploads/u74mc_core_complex_manual_21G1.pdf)
+distinguishes the U7 harts from the management hart, lists the privilege
+versions and generator releases (tables 100–101), and documents PAUSE in
+§7.4. The architecture table prints a short identifier. The RV64 value
+above is taken explicitly from [the Linux SiFive match at 0e672789](https://linux.googlesource.com/linux/kernel/git/torvalds/linux/%2B/0e672789d442d3ef08f30b7cd50cbc685f7956a2/arch/riscv/errata/sifive/errata.c).
+Its CIP-1200 predicate covers two architecture IDs, checks the low 24
+implementation bits through 200630h and exempts 01200626h (19.08p4p0).
+The fixtures also exclude 02200710h (20G1.04.00). The
+[maintainer explanation](https://lists.infradead.org/pipermail/linux-riscv/2023-November/044143.html)
+describes the global flush substitution. Other affected implementations,
+nonzero ASIDs and hardware behavior await separate confirmation.
+
+The fixed ILEN=32 examples use little-endian 16-bit parcels. With RV32IC
+or RV64GCB, 0001h is a two-byte C.NOP. Without C, this fixture advances
+one four-byte slot as unknown. A truncated instruction keeps only the
+available bytes. LD is a positive control for RV64 and unknown in the
+RV32 corpus. An isolated AUIPC supplies no target. A custom opcode supplies
+no vendor ID. The [C 2.0](https://docs.riscv.org/reference/isa/unpriv/c-st-ext.html),
+[RV64I 2.1](https://docs.riscv.org/reference/isa/unpriv/rv64.html),
+[RV32I 2.1](https://docs.riscv.org/reference/isa/v20240411/unpriv/rv32.html)
+and [Zihintpause 2.0](https://docs.riscv.org/reference/isa/unpriv/zihintpause.html)
+specifications establish the architectural controls. A standard hint alone
+cannot establish an implementation-specific delay.
+
+### eBPF slots and long jumps
+
+[#738](https://github.com/stokaro/hiewbie/issues/738) · ISA-008, ISA-010 ·
+[generated examples](../crates/hiewbie-core/tests/cpu_candidates/ebpf.rs) ·
+[decoder #971](https://github.com/stokaro/hiewbie/issues/971).
+
+**`BPF-JA32` · `JA32: signed immediate in slots`.** Match opcode 06h
+with zero registers and offset in the RFC profile, LLVM CPU v4, long
+jumps enabled. Opcode 05h uses the signed 16-bit offset and a zero
+immediate. Both displacements count from the next eight-byte slot. Only
+complete, recognized instruction starts in the same fixture can be branch
+destinations. An excursion beyond the input or into the second slot of a
+wide constant yields no destination.
+
+[RFC 9669](https://www.rfc-editor.org/rfc/rfc9669.html) defines the byte
+orders, wide instruction layout, JA forms and register constraints.
+[Linux 5.16 documentation](https://docs.kernel.org/5.16/networking/filter.html)
+restricts JA to the JMP class. [Linux 6.10 documentation](https://docs.kernel.org/6.10/bpf/standardization/instruction-set.html)
+describes both forms. [LLVM review D144829](https://reviews.llvm.org/D144829)
+and [its CPU feature selection](https://llvm.org/docs/doxygen/BPFSubtarget_8cpp_source.html)
+distinguish v3 from v4 with `gotol` enabled. These are compiler target
+labels. A platform version cannot be inferred from a byte sequence.
+The v3, feature-off and older documented profiles withhold the long jump.
+Classic BPF is outside this slot model.
+
+The generated controls include a one-slot signed MOV64, a two-slot literal
+load in each byte order, malformed or missing continuation fields and a
+neighboring opcode. Nonliteral source selectors keep their raw span.
+Map handles and relocations, platform-specific helpers, verifier policy
+and JIT behavior remain outside these static observations.
+
 ## Further research
 
 Check prefixed aliases, individual Intel generations, older coprocessors,
