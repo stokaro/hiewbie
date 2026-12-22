@@ -1505,9 +1505,16 @@ impl<S: ByteSource> Ui<S> {
     /// extension mark. The extension's ID keeps its text apart from the user's.
     pub(super) fn cursor_notes(&self) -> CursorNotes {
         let mut notes = CursorNotes::default();
-        if self.editor.is_editing() {
+        // HIEW 8.63 also shows the name of an export in Hex, edit included.
+        if self.editor.mode() == hiewbie_core::ViewMode::Hex
+            && let Some(export) = self.editor.export_name(self.editor.cursor())
+        {
+            notes.name = Some(escaped_text(&export.text));
+        }
+        if self.editor.is_editing() && self.editor.mode() != hiewbie_core::ViewMode::Hex {
             return notes;
         }
+        let export = notes.name.take();
         let offset = self.editor.cursor().get();
         for entry in self.editor.annotations().entries().iter().rev() {
             if entry.anchor.offset == Some(offset)
@@ -1520,6 +1527,7 @@ impl<S: ByteSource> Ui<S> {
                 match &entry.value {
                     AnnotationValue::Name(name) if notes.name.is_none() => {
                         notes.name = Some(text(name));
+                        notes.owned_name = entry.owner.is_some();
                     }
                     AnnotationValue::Comment(comment) if notes.comment.is_none() => {
                         notes.comment = Some(text(comment));
@@ -1530,6 +1538,10 @@ impl<S: ByteSource> Ui<S> {
             if notes.name.is_some() && notes.comment.is_some() {
                 break;
             }
+        }
+        notes.name = notes.name.or(export);
+        if self.editor.is_editing() {
+            return notes;
         }
         notes.mark = self
             .editor
@@ -1616,15 +1628,23 @@ impl<S: ByteSource> Ui<S> {
 #[derive(Default)]
 pub(super) struct CursorNotes {
     name: Option<String>,
+    /// An extension supplied the name.
+    owned_name: bool,
     comment: Option<String>,
     mark: Option<String>,
 }
 
 impl CursorNotes {
-    /// Hex displays its name and comment over the document. In Decode the
-    /// configured color belongs only to the comment, including on rows with
-    /// no operands. Keep names, punctuation, and extension marks separate.
-    pub(super) fn status_line(&self, hex: bool, color: Option<u8>) -> Option<Line<'_>> {
+    /// Drop what Decode shows on the rows themselves. As in HIEW, a name
+    /// inside an instruction has no place on the screen. The bottom row keeps
+    /// only what an extension added.
+    pub(super) fn drop_code_rows(&mut self) {
+        self.comment = None;
+        self.name = self.name.take().filter(|_| self.owned_name);
+    }
+
+    /// Hex displays its name and comment over the document.
+    pub(super) fn status_line(&self, hex: bool) -> Option<Line<'_>> {
         if hex {
             return self.mark.as_deref().map(Line::from);
         }
@@ -1634,10 +1654,7 @@ impl CursorNotes {
         }
         if let Some(comment) = self.comment.as_deref() {
             spans.push(Span::raw(if spans.is_empty() { "; " } else { "  ; " }));
-            spans.push(Span::styled(
-                comment,
-                color.map(dos_style).unwrap_or_default(),
-            ));
+            spans.push(Span::raw(comment));
         }
         if let Some(mark) = self.mark.as_deref() {
             if !spans.is_empty() {

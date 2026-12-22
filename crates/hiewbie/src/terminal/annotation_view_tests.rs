@@ -465,7 +465,7 @@ fn h22_palette_arrows_wrap_each_half_and_enter_keeps_any_of_the_256_attributes()
 }
 
 #[test]
-fn decode_comment_color_stays_on_immediates_and_the_current_annotation() {
+fn decode_comment_color_stays_on_immediates_and_comments() {
     // LEAVE, PUSHAD, PUSH 'DCBA', RET 4241h, NOP.
     let source = [
         0xc9, 0x60, 0x68, 0x41, 0x42, 0x43, 0x44, 0xc2, 0x41, 0x42, 0x90,
@@ -481,9 +481,11 @@ fn decode_comment_color_stays_on_immediates_and_the_current_annotation() {
         app.code_colors.comment = Some(0x2e);
         let frame = screen_cells(&mut app, 120, 25);
         assert!(row_text(&frame, 1 + offset as u16, 1, 120).contains(mnemonic));
-        let status = row_text(&frame, 23, 1, 120);
-        assert!(status.starts_with("Label  ; Check"), "{status}");
-        for (row, payload) in [(3, "'DCBA'"), (4, "'BA'"), (23, "Check")] {
+        let noted = 1 + offset as u16;
+        let text = row_text(&frame, noted, 1, 120);
+        assert!(text.starts_with("Label:"), "{text}");
+        assert!(text.contains(&format!("{mnemonic} ;Check")), "{text}");
+        for (row, payload) in [(3, "'DCBA'"), (4, "'BA'"), (noted, "Check")] {
             let text = row_text(&frame, row, 0, 120);
             let (before, _) = text
                 .split_once(payload)
@@ -502,7 +504,7 @@ fn decode_comment_color_stays_on_immediates_and_the_current_annotation() {
                 }
             }
         }
-        for y in [1, 2, 5, 6] {
+        for y in [3 - noted, 5, 6, 23] {
             for x in 0..120 {
                 assert_eq!(frame[(x, y)], normal[(x, y)]);
             }

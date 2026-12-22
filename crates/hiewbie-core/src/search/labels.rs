@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use crate::analysis::{LabelKey, label_number};
 use crate::formats::VirtualAddress;
-use crate::instructions::DecodedInstruction;
+use crate::instructions::{BranchTarget, DecodedInstruction};
 use crate::{CodeRow, JumpTable};
 
 /// Start with the visible keys, then allocate keys for new destinations in
@@ -13,6 +13,34 @@ use crate::{CodeRow, JumpTable};
 pub(crate) struct MaskLabels {
     table: JumpTable,
     keys: Vec<LabelKey>,
+}
+
+/// The keys of a row with what they lead to, in the order Decode gave them.
+fn row_keys(row: &CodeRow) -> impl Iterator<Item = (usize, LabelKey)> {
+    let x86 = row.mode.filter(|mode| mode.is_x86());
+    let main = row.branch_number.map(|number| {
+        let through_slot = x86
+            .zip(row.indirect_target)
+            .map(|(mode, address)| BranchTarget { address, mode });
+        let key = row
+            .instruction
+            .direct_branch
+            .or(through_slot)
+            .map(|branch| LabelKey::Branch(branch, None))
+            .or_else(|| row.operand.map(|operand| LabelKey::Data(operand.address())))
+            .unwrap_or(LabelKey::Own);
+        (number, key)
+    });
+    let second = row.pointer.map(|pointer| {
+        let address = pointer.target.address;
+        let key = if x86.is_some() {
+            LabelKey::Data(address)
+        } else {
+            LabelKey::Pointer(address)
+        };
+        (pointer.number, key)
+    });
+    main.into_iter().chain(second)
 }
 
 impl MaskLabels {
@@ -26,17 +54,8 @@ impl MaskLabels {
     pub fn capture(&mut self, table: JumpTable, rows: &[CodeRow]) {
         self.table = table;
         self.keys.clear();
-        for row in rows {
-            let Some(number) = row.branch_number else {
-                continue;
-            };
+        for (number, key) in rows.iter().flat_map(row_keys) {
             if number == self.keys.len() + 1 && number <= table.target_keys().len() {
-                let key = row
-                    .instruction
-                    .direct_branch
-                    .map(|branch| LabelKey::Branch(branch, None))
-                    .or_else(|| row.operand.map(|operand| LabelKey::Data(operand.address())))
-                    .unwrap_or(LabelKey::Own);
                 self.keys.push(key);
             }
         }

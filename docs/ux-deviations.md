@@ -82,7 +82,9 @@ the cursor. The text stops two cells before the right edge and disappears when
 the cursor leaves the byte. A name or comment that an extension owns keeps its
 `[owner]` prefix, as in Names. The label of a temporary extension mark has no
 HIEW counterpart and stays on the status line, so it never covers byte rows.
-Text and Decode keep the status line. **Accepted by the owner on
+Text keeps the status line. Decode follows HIEW since
+[#1175](https://github.com/stokaro/hiewbie/issues/1175): names stand in the
+address column and a comment ends its row. **Accepted by the owner on
 2026-12-18:** the `[owner]` prefix before an extension's name or comment in
 the Hex overlay, and the temporary mark label on the status line in every
 view. Both apply only to entries and marks that come from an extension; the

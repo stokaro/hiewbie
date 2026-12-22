@@ -1,5 +1,5 @@
 use hiewbie_core::instructions::spelling::{
-    OperandKind, PROCEDURE_SEPARATOR, X86Spelling, hiew_raw_target,
+    OperandKind, OperandNames, PROCEDURE_SEPARATOR, X86Spelling, hiew_raw_target,
 };
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
@@ -7,14 +7,15 @@ use hiewbie_core::instructions::{
     AddressOperand, DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES,
 };
 use hiewbie_core::symbols::Symbol;
-use hiewbie_core::{ByteSource, CodeRow, Command, DisplayBase, FileOffset};
+use hiewbie_core::{ByteSource, CodeNames, CodeRow, Command, DisplayBase, FileOffset};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::hex_view::{BYTE_BODY, display_address, wide_display_address};
+use super::code_names::{NameView, RowNames, operand_name, row_label};
+use super::hex_view::{BYTE_BODY, address_digits, display_address, wide_display_address};
 use super::render::{MARK, SEARCH_HIT, dos_style, set_body_caret};
 use super::{EntryColumn, Ui, UiAction, escaped_text};
 use crate::hiew_ini::CodeColors;
@@ -25,6 +26,8 @@ const BRANCH: Style = BYTE_BODY.fg(Color::Yellow);
 
 #[derive(Clone, Copy)]
 struct InstructionLayout {
+    /// The row shows local addresses.
+    mapped: bool,
     wide_address: bool,
     compact: bool,
     max_labeled_width: Option<usize>,
@@ -156,9 +159,16 @@ impl<S: ByteSource> Ui<S> {
             self.notice_view_error(error);
         }
         let import_names = self.symbolic_operands && mapped_names;
-        if import_names {
+        // HIEW 8.63 also names imports beside file offsets, but not in edit.
+        let import_view = self.symbolic_operands && !editing && !context.raw;
+        if import_view {
             self.editor.prepare_code_imports(&rows);
         }
+        let names = if self.symbolic_operands {
+            self.editor.code_names(&rows)
+        } else {
+            CodeNames::default()
+        };
         let position = |row: &CodeRow| {
             if editing || file_offsets || based {
                 row.offset.get()
@@ -168,16 +178,13 @@ impl<S: ByteSource> Ui<S> {
         };
         let image = self.editor.executable();
         let pe64 = image.is_some_and(|image| image.format == BinaryFormat::Pe64);
-        // HIEW 8.63 shows x86-64 and ARM destinations at file offsets in
-        // Decode edit, like the address column.
-        let edit_image = if editing
-            && !context.raw
-            && ((pe64 && context.mode == Some(DecodeMode::X86_64)) || is_arm(context.mode))
-        {
-            image
-        } else {
-            None
-        };
+        // HIEW 8.63 shows branch destinations at file offsets in Decode edit,
+        // like the address column.
+        let edit_image = image.filter(|_| {
+            editing
+                && !context.raw
+                && (context.mode.is_some_and(DecodeMode::is_x86) || is_arm(context.mode))
+        });
         let offsets = if based && context.raw {
             CodeOffsets::Raw(context.base)
         } else if file_offsets || based {
@@ -203,6 +210,7 @@ impl<S: ByteSource> Ui<S> {
             requested_opcode_bytes
         };
         let layout = InstructionLayout {
+            mapped: false,
             wide_address: wide,
             compact,
             // Reserve at least the selected byte unless the user hid all bytes.
@@ -210,12 +218,21 @@ impl<S: ByteSource> Ui<S> {
             branch_indicators: !editing,
             resolve_pc_relative: self.symbolic_operands,
         };
+        let name_view = NameView {
+            editing,
+            file_offsets: file_offsets || based,
+            based,
+        };
         // Format operands once, including resolved names, before placing bytes.
         // Share one column across the viewport without changing the user's setting.
         let mut instructions = Vec::with_capacity(rows.len());
         for row in &rows {
             let mapped = row.mapped && show_virtual && (!context.raw || context.base.get() != 0);
-            let import = if import_names && mapped && row.mode.is_some_and(DecodeMode::is_x86) {
+            let import = if import_view
+                && row.mapped
+                && row.mode.is_some_and(DecodeMode::is_x86)
+                && (show_virtual || !row.instruction.x86_rip_relative)
+            {
                 match row.operand {
                     Some(
                         AddressOperand::Memory(address)
@@ -253,23 +270,57 @@ impl<S: ByteSource> Ui<S> {
                 .map(OperandLabel::Ne)
                 .or_else(|| import.map(OperandLabel::Pe))
                 .or_else(|| virtual_name.map(OperandLabel::Virtual));
+            let row_names = RowNames::new(row, &names, name_view);
+            // HIEW keeps the columns of a row with a name or two keys and cuts
+            // it at the right edge.
+            let keeps_columns =
+                operand_label.is_some() || !row_names.is_empty() || row.pointer.is_some();
+            let layout = InstructionLayout {
+                mapped,
+                max_labeled_width: layout.max_labeled_width.filter(|_| !keeps_columns),
+                ..layout
+            };
             let mut instruction = instruction_spans(
                 row,
-                mapped,
                 layout,
                 base,
                 self.code_colors,
                 offsets,
                 operand_label,
+                &row_names,
             );
-            if context.mode.is_some_and(DecodeMode::is_x86) && ends_procedure(&row.instruction) {
+            let comment = names.comment(row);
+            // HIEW 8.63 writes a comment in place of the separator.
+            if comment.is_none()
+                && context.mode.is_some_and(DecodeMode::is_x86)
+                && ends_procedure(&row.instruction)
+            {
                 instruction.extend([Span::raw(" ; "), Span::raw(PROCEDURE_SEPARATOR)]);
             }
-            let width = instruction.iter().map(Span::width).sum::<usize>();
+            let mut width = instruction.iter().map(Span::width).sum::<usize>();
             // HIEW 8.63 keeps the ARM and Thumb columns and cuts a long row at
             // the right edge, arrow included.
-            if !editing && row.branch_label.is_some() && !is_arm(row.mode) {
+            if !editing && row.branch_label.is_some() && !is_arm(row.mode) && !keeps_columns {
                 opcode_bytes = opcode_bytes.min(space.saturating_sub(width) / 2);
+            }
+            // The comment follows the keys, and the right edge cuts it.
+            if let Some(comment) = comment {
+                let owner = comment.owner.as_ref();
+                let owner = owner.map_or_else(String::new, |owner| format!("[{owner}] "));
+                let note = format!("{owner}{}", escaped_text(&comment.text));
+                let note = if let Some(color) = self.code_colors.comment {
+                    [Span::raw(" ;"), Span::styled(note, dos_style(color))]
+                } else {
+                    // In 8.63 it continues the white of a character comment.
+                    let style = instruction
+                        .last()
+                        .map(|span| span.style)
+                        .filter(|style| style.fg == Some(Color::White))
+                        .unwrap_or_default();
+                    [Span::styled(" ;", style), Span::styled(note, style)]
+                };
+                width += note.iter().map(Span::width).sum::<usize>();
+                instruction.extend(note);
             }
             instructions.push((row, mapped, instruction, width));
         }
@@ -287,22 +338,50 @@ impl<S: ByteSource> Ui<S> {
             self.mouse_map.add_instruction(row.offset);
             let offset = row.offset.get();
             let marker = if mapped { '.' } else { ' ' };
-            let export = if mapped_names && mapped {
-                image.and_then(|image| {
+            // HIEW 8.63 names LE and LX entries only beside local addresses,
+            // and NE entries in every view. Its NE row also shows the byte
+            // after the name, which the owner chose to omit (NE-02).
+            let entry_name = image
+                .filter(|_| self.symbolic_operands && !context.raw)
+                .and_then(|image| {
                     image
                         .linear_export_name_at(row.offset)
+                        .filter(|_| mapped)
                         .or_else(|| image.ne_export_name_at(row.offset))
-                })
-            } else {
-                None
-            };
-            let address_field = if let Some(name) = export {
-                // Linear and NE table names have already been normalized to
-                // printable ASCII; HIEW's NE row also shows the byte after the
-                // name, which the owner chose to omit (NE-02).
-                let name = &name[..name.len().min(op_column - 3)];
-                let label = format!("{name}:");
-                format!(" {label:<width$}", width = op_column - 1)
+                });
+            let name = names
+                .at_row(row)
+                .map(|name| name.text.as_str())
+                .or(entry_name)
+                .map(escaped_text);
+            // One blank cell follows the name and its colon. A longer name
+            // covers the opcode bytes, except where they are needed.
+            let field = op_column - 2;
+            let covers_bytes = name.as_ref().is_some_and(|name| {
+                Span::raw(name.as_str()).width() >= field
+                    && !editing
+                    && opcode_bytes != 0
+                    && !code_row_contains(row, cursor)
+            });
+            let mut spans = if let Some(name) = name {
+                let cells = if covers_bytes {
+                    mnemonic_column - 2
+                } else {
+                    field
+                };
+                let (shown, end) = row_label(&name, cells);
+                let shown = shown.to_owned();
+                let used = 1 + Span::raw(shown.as_str()).width() + 1;
+                let column = if covers_bytes {
+                    mnemonic_column - 1
+                } else {
+                    op_column
+                };
+                vec![
+                    Span::raw(" "),
+                    Span::styled(shown, dos_style(self.code_colors.name)),
+                    Span::raw(format!("{end}{}", " ".repeat(column.saturating_sub(used)))),
+                ]
             } else {
                 let value = base.apply(position(row));
                 let address = if wide && !wide_row && wide_display_address(value) {
@@ -314,9 +393,8 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     display_address(value, marker, wide_row)
                 };
-                format!(" {address}: ")
+                vec![Span::raw(format!(" {address}: "))]
             };
-            let mut spans = vec![Span::raw(address_field)];
             // If resizing shortened the column, keep the selected byte in the
             // visible part of its instruction, including the edit caret.
             let shown_start = if opcode_bytes != 0
@@ -327,7 +405,11 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 0
             };
-            let shown_end = (shown_start + opcode_bytes).min(row.instruction.length);
+            let shown_end = if covers_bytes {
+                shown_start
+            } else {
+                (shown_start + opcode_bytes).min(row.instruction.length)
+            };
             let shown_bytes = &row.instruction.bytes()[shown_start..shown_end];
             for (column_index, byte) in shown_bytes.iter().copied().enumerate() {
                 let byte_index = shown_start + column_index;
@@ -369,12 +451,17 @@ impl<S: ByteSource> Ui<S> {
                     caret = Some((column + nibble, row_index));
                 }
             }
-            spans.push(Span::raw(
-                " ".repeat(2 * (opcode_bytes - shown_bytes.len())),
-            ));
+            if covers_bytes {
+                self.mouse_map
+                    .add(row_index, op_column..mnemonic_column, row.offset, None);
+            } else {
+                spans.push(Span::raw(
+                    " ".repeat(2 * (opcode_bytes - shown_bytes.len())),
+                ));
+            }
             let mut labels = rows
                 .iter()
-                .filter(|_| edit_image.is_none())
+                .filter(|_| !editing)
                 .flat_map(key_destinations)
                 .filter(|&(address, _)| address == row.instruction.address)
                 .map(|(_, label)| label);
@@ -439,6 +526,7 @@ impl<S: ByteSource> Ui<S> {
         &mut self,
         cursor: FileOffset,
     ) -> Result<(Vec<CodeRow>, u64), hiewbie_core::Error> {
+        self.editor.set_immediate_keys(self.symbolic_operands);
         let mut rows = self
             .editor
             .code_viewport(FileOffset::new(self.top), self.visible_rows)?;
@@ -516,13 +604,14 @@ enum OperandLabel<'a> {
 
 fn instruction_spans(
     row: &CodeRow,
-    mapped: bool,
     layout: InstructionLayout,
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
     operand_label: Option<OperandLabel<'_>>,
+    names: &RowNames,
 ) -> Vec<Span<'static>> {
+    let mapped = layout.mapped;
     let mode = row.mode;
     let instruction = &row.instruction;
     let invalid_with_operands = instruction.status == DecodeStatus::InvalidEncoding
@@ -562,7 +651,7 @@ fn instruction_spans(
             spans.push(Span::styled("IT? ", MODIFIED_BYTE));
         }
         if is_arm(mode) {
-            spans.extend(arm_spans(row, mapped, layout, base, colors, offsets));
+            spans.extend(arm_spans(row, layout, base, colors, offsets, names));
         } else {
             spans.push(Span::raw(escaped_text(&instruction.text)));
         }
@@ -605,12 +694,14 @@ fn instruction_spans(
     } else {
         BYTE_BODY
     };
+    // A destination without file bytes has no `.` before its number.
+    let dotted = mapped && !row.branch_outside_file;
     let mut spans = vec![Span::styled(
         if !spelling.has_operands() {
             format!("{lock}{name}")
         } else if layout.compact || instruction.cpu_note.is_some() {
             format!("{lock}{name} ")
-        } else if mapped && instruction.direct_branch.is_some() {
+        } else if dotted && instruction.direct_branch.is_some() && names.branch.is_none() {
             format!("{name:<12}")
         } else {
             let width = (13 - lock.len()).max(name.len() + 1);
@@ -619,9 +710,9 @@ fn instruction_spans(
         mnemonic_style,
     )];
     if instruction.direct_branch.is_some()
-        && let Some(label) = &label
+        && let Some(label) = names.branch.as_ref().or(label.as_ref())
     {
-        spans.push(Span::styled(label.clone(), dos_style(colors.name)));
+        spans.extend(operand_name(label, dos_style(colors.name), BYTE_BODY));
     } else if let Some(target) = instruction.direct_branch.as_ref() {
         let file_target = offsets.branch_offset(row, target.address);
         let value = file_target.map_or_else(
@@ -638,10 +729,14 @@ fn instruction_spans(
         let address = match u32::try_from(value) {
             // HIEW 8.63 writes a mapped 32-bit target with nine digits after
             // the dot, `.000401030`, like the nine digits of a raw target.
-            Ok(address) if mapped && !wide => format!(".{address:09X}"),
+            Ok(address) if dotted && !wide => format!(".{address:09X}"),
+            // A wide one without file bytes has nothing in the dot's place.
+            _ if mapped && !dotted && wide && value >= 0 && file_target.is_none() => {
+                address_digits(target.address.get(), true)
+            }
             _ => display_address(
                 value,
-                if mapped || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {
+                if dotted || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {
                     '.'
                 } else {
                     '0'
@@ -651,11 +746,29 @@ fn instruction_spans(
         };
         spans.push(Span::styled(address, dos_style(colors.number)));
     } else {
+        // Edit has no keys, so the character comment stays.
         let literal = match row.operand {
+            _ if !layout.branch_indicators => None,
             Some(AddressOperand::Literal(address)) => Some(address.get()),
-            _ => None,
+            _ => row.pointer.map(|pointer| pointer.target.address.get()),
         };
-        spelling.write_operands(label.as_deref(), literal, |kind, value| {
+        let operand_names = OperandNames {
+            slot: label.as_deref(),
+            memory: names.memory.as_deref(),
+            immediate: names.immediate.as_deref(),
+            literal,
+        };
+        spelling.write_operands(operand_names, |kind, value| {
+            if kind == OperandKind::Name {
+                let bracket = spans.last().is_some_and(|span| span.content.ends_with('['));
+                let rest = if bracket {
+                    dos_style(colors.memory)
+                } else {
+                    BYTE_BODY
+                };
+                spans.extend(operand_name(value, dos_style(colors.name), rest));
+                return;
+            }
             let style = match kind {
                 OperandKind::Comment => {
                     // In 8.63 returns have plain operands, including comments.
@@ -671,7 +784,7 @@ fn instruction_spans(
                 OperandKind::Text => BYTE_BODY,
                 OperandKind::Register => BYTE_BODY.fg(Color::Reset),
                 OperandKind::Number => dos_style(colors.number),
-                OperandKind::Name => dos_style(colors.name),
+                OperandKind::Name => unreachable!(),
                 OperandKind::Memory => dos_style(colors.memory),
             };
             let value = match kind {
@@ -721,13 +834,41 @@ fn is_arm(mode: Option<DecodeMode>) -> bool {
     matches!(mode, Some(DecodeMode::Arm | DecodeMode::Thumb))
 }
 
+/// Put a name in place of the address `shown`, which stands alone or between
+/// the brackets of a memory operand.
+fn name_part(parts: &mut Vec<(String, super::arm_listing::Part)>, shown: &str, name: &str) {
+    use super::arm_listing::Part;
+
+    let bracketed = format!("[{shown}]");
+    let Some(index) = parts
+        .iter()
+        .position(|(text, _)| text == shown || *text == bracketed)
+    else {
+        return;
+    };
+    // HIEW gives a name the color that it also uses for status registers.
+    let name = (name.to_owned(), Part::Status);
+    if parts[index].0 == bracketed {
+        parts.splice(
+            index..=index,
+            [
+                ("[".to_owned(), Part::Memory),
+                name,
+                ("]".to_owned(), Part::Memory),
+            ],
+        );
+    } else {
+        parts[index] = name;
+    }
+}
+
 fn arm_spans(
     row: &CodeRow,
-    mapped: bool,
     layout: InstructionLayout,
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
+    names: &RowNames,
 ) -> Vec<Span<'static>> {
     use super::arm_listing::{
         MNEMONIC_WIDTH, Part, encoded_pc_relative, listing, resolve_pc_relative,
@@ -747,7 +888,7 @@ fn arm_spans(
         } else {
             matches!(offsets, CodeOffsets::File(_) | CodeOffsets::Edit(_))
         };
-        let marker = if (branch && mapped) || (offset_view && file_target.is_none()) {
+        let marker = if (branch && layout.mapped) || (offset_view && file_target.is_none()) {
             "."
         } else {
             ""
@@ -784,6 +925,18 @@ fn arm_spans(
             },
         ),
     }
+    if let Some(name) = &names.branch
+        && let Some((_, shown)) = &target
+    {
+        name_part(&mut row_listing.parts, shown, name);
+        row_listing.hangs = false;
+    }
+    if let Some(operand) = instruction.address_operand
+        && let Some(name) = names.memory.as_ref().or(names.immediate.as_ref())
+    {
+        let shown = shown_address(operand.address(), false);
+        name_part(&mut row_listing.parts, &shown, name);
+    }
     let mnemonic = escaped_text(&row_listing.mnemonic);
     let mut spans = vec![Span::raw(if row_listing.parts.is_empty() {
         mnemonic
@@ -793,16 +946,19 @@ fn arm_spans(
         let width = MNEMONIC_WIDTH - usize::from(row_listing.hangs);
         format!("{mnemonic:<width$}")
     })];
-    spans.extend(row_listing.parts.into_iter().map(|(text, part)| {
+    for (text, part) in row_listing.parts {
         let text = escaped_text(&text);
-        match part {
+        spans.push(match part {
             Part::Plain => Span::raw(text),
             Part::Register => Span::styled(text, BYTE_BODY.fg(Color::Reset)),
             Part::Number => Span::styled(text, dos_style(colors.number)),
             Part::Memory => Span::styled(text, dos_style(colors.memory)),
-            Part::Status => Span::styled(text, dos_style(colors.name)),
-        }
-    }));
+            Part::Status => {
+                spans.extend(operand_name(&text, dos_style(colors.name), BYTE_BODY));
+                continue;
+            }
+        });
+    }
     if let Some(note) = row_listing.note {
         spans.push(Span::raw(" ; "));
         spans.push(Span::styled(

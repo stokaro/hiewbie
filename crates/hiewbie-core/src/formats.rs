@@ -555,7 +555,7 @@ pub struct Executable {
     pe_file_metadata: Vec<FileRange>,
     file_inventory: image_layout::FileInventory,
     pub(crate) pe_imports: pe::ImportDirectories,
-    pe_exports: pe::Directory,
+    pub(crate) pe_exports: pe::Directory,
     /// ARM ELF code uses little-endian instructions when a linked image declares BE8.
     pub(crate) arm_be8: bool,
     pub(crate) elf_dynamic: Option<elf::DynamicMetadata>,

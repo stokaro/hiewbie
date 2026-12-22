@@ -538,6 +538,22 @@ pub(crate) fn inspect_pe_import_spans<S: ByteSource>(
     }
 }
 
+/// The name that Decode shows for an exported PE address.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct CodeExport {
+    pub name: String,
+    pub ordinal: u64,
+    /// True when no executable section holds the address.
+    pub data: bool,
+}
+
+pub(crate) fn inspect_pe_code_exports<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<BTreeMap<FileOffset, CodeExport>, FormatError> {
+    pe::code_exports(&mut relocation_reader(document, image)?, image)
+}
+
 pub(crate) fn inspect_pe_code_imports<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,

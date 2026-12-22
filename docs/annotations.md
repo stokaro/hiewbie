@@ -70,8 +70,11 @@ which needs [sidecar version 4](#sidecar-contract).
 In Hex, the name and comment of the byte under the cursor appear over the
 byte rows, black on gray, from the column after the address: the name four
 rows below the cursor and the comment below it, or four rows above the
-cursor near the bottom. Text and Decode show them on the status line. The
-label of a temporary extension mark stays on the status line in every view.
+cursor near the bottom. They stay there in edit. When the byte has no name of
+its own, Hex shows the name of the PE export at the byte. Decode shows
+[names and comments on the rows](commands.md#show-names-and-comments-in-decode),
+and Text shows them on the status line. The label of a temporary extension
+mark and, in Decode, the name from an extension stay on the status line.
 In native Hex, Text and Decode, saved cyan marks use black text on cyan.
 Yellow, green and magenta keep their existing foregrounds. Any other
 attribute sets both the foreground and the background, as the palette shows
