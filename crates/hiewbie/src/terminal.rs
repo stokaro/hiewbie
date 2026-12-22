@@ -36,6 +36,7 @@ mod lifecycle;
 #[path = "../../../tests/fixtures/linear_images.rs"]
 mod linear_fixture;
 mod linear_header;
+mod list_scroll;
 mod logical_section;
 mod macro_slots;
 mod macros;

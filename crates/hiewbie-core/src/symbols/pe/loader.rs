@@ -170,7 +170,7 @@ pub(super) fn delay<S: ByteSource>(
         } = imports;
         let library = name(reader, image, library, RVA_END)?;
         let first = table.entries.len();
-        let entries = parse_thunks(
+        let hints = parse_thunks(
             reader,
             image,
             table,
@@ -183,7 +183,13 @@ pub(super) fn delay<S: ByteSource>(
             },
         )?;
         for at in imports
-            .optional_terminators(reader, image, width, entries, start..start + directory.size)?
+            .optional_terminators(
+                reader,
+                image,
+                width,
+                hints.len() as u64,
+                start..start + directory.size,
+            )?
             .into_iter()
             .flatten()
         {
@@ -210,6 +216,7 @@ pub(super) fn delay<S: ByteSource>(
                 name: library,
                 record: reader.range(at, 32)?,
                 symbols,
+                hints,
             },
         )?;
     }

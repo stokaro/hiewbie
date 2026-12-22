@@ -69,6 +69,8 @@ mod pe_exceptions_ui;
 mod pe_header_edits;
 #[path = "pe_inspection_tests.rs"]
 mod pe_inspection;
+#[path = "pe_lists_tests.rs"]
+mod pe_lists_ui;
 #[path = "pe_loader_tests.rs"]
 mod pe_loader;
 #[path = "../../../../tests/fixtures/pe_loader.rs"]

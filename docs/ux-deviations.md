@@ -3084,6 +3084,27 @@ keys and does not describe the screen. Tests:
 [`hdr_26_*`](../crates/hiewbie/src/terminal/pe_raw_imports_tests.rs) and the
 [terminal replay](../scripts/pty_smoke.py).
 
+### HDR-28
+
+**Pending.** In a PE file press F8, then F7 or F9. HIEW 8.63 keeps the bytes of
+the view on the status row under its import and export lists. Hiewbie shows the
+stored entry of the selected row there: the pointer slot or target address, the
+file offset and length of the entry, the stored hint and the reason for a
+missing target. A name that the row cuts comes first in full. In the DLL
+windows of F7 and F8 the row has the descriptor's file offset. J goes to the
+pointer slot and R to the entry
+([#1173](https://github.com/stokaro/hiewbie/issues/1173)). N, which HIEW does
+not have, lists every parsed symbol in the same frame. Tests:
+[`pe_import_list_names_cut_text_and_the_stored_entry_on_the_status_row`](../crates/hiewbie/src/terminal/pe_lists_tests.rs).
+
+### HDR-29
+
+**Pending.** In a PE file where two exported names share an ordinal, press F8,
+then F9. HIEW 8.63 shows one row with the last of the names. Hiewbie shows a row
+for each name, so every name can be found by eye, by F4 and by the F9 mask
+([#1173](https://github.com/stokaro/hiewbie/issues/1173)). Test:
+[`pe_exports_sort_and_mask_keep_the_checked_selected_row`](../crates/hiewbie/src/terminal/symbol_tests.rs).
+
 ## x86 Decode against the Intel SDM
 
 The [raw-row comparison](evidence/hiew-8.63-windows-x86-raw-rows.json) of

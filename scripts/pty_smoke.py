@@ -10421,7 +10421,15 @@ def pe_exception_and_raw_import_tables(binary: Path, directory: Path) -> None:
                         "0000000000001220 0000000000001240 Delay late.dll",
                         "00000000000012A0 0000000140001000     9 CloseWidget"),
               "the raw import tables do not show the stored fields")
-        session.send(ESC, "Return to the import list", expect_output=b"Parsed imports")
+        session.send(ESC, "Return to the import list")
+        shows(session, ("     5 CreateWidget ", "│demo.dll ║", "║late.dll ║", "6Raw "),
+              "Escape did not return to the import list")
+        session.send(F7, "Open the ordinary DLL window")
+        shows(session, ("╔══ Import DLLs ═══╗", "║     demo.dll     ║"),
+              "F7 did not open the DLL window")
+        session.send(b"\r", "Choose the DLL")
+        shows(session, ("═demo.dll═", "     5 CreateWidget "), "the DLL did not filter the list")
+        session.send(ESC + F7, "Reopen the import list")
         session.send(F6, "Open the raw import tables again")
         session.send(END + b"\r", "Go to the delay import address entry")
         session.wait_until(lambda lines, _: "40001240" in lines[0],
@@ -10981,12 +10989,9 @@ def symbol_mask_prompts(binary: Path, directory: Path) -> None:
             return b"\x1b[200~" + data + b"\x1b[201~"
 
         session.send(F8 + F7, "Open the PE import list")
-        for filter_key, row, title in [
-            (F9, 6, "Import name mask"),
-            (F10, 7, "Import DLL mask"),
-            (F9, 3, "Enter filter"),
-        ]:
-            if title == "Enter filter":
+        title = "Enter filter"
+        for exports, filter_key, row in [(False, F9, 6), (False, F10, 7), (True, F9, 3)]:
+            if exports:
                 session.send(ESC, "Return to the PE header")
                 session.send(F9, "Open the PE export list")
             session.send(F1, "Open Help for the current symbol list")

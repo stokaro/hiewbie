@@ -182,7 +182,7 @@ fn section_flags(flags: u64) -> String {
         .collect()
 }
 
-fn wide_hex(value: u64) -> String {
+pub(super) fn wide_hex(value: u64) -> String {
     format!("{:08X}`{:08X}", value >> 32, value & 0xffff_ffff)
 }
 

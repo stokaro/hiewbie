@@ -4,11 +4,12 @@ use hiewbie_core::formats::{BinaryFormat, Executable, FileRange};
 use hiewbie_core::symbols::{PeImportKind, PeRawImport, PeRawImportCell, PeRawImportEntry, Symbol};
 use ratatui::Frame;
 use ratatui::layout::Rect;
+use ratatui::text::Line;
 
+use super::list_scroll::ListScroll;
 use super::pe_imports::ImportList;
-use super::portable_header::{fitted_height, render_table, titled};
-
-const WIDTH: u16 = 78;
+use super::portable_header::titled;
+use super::symbols::{arrowed, full_surface, render_rows};
 
 /// The rows, and the import list to which Escape returns.
 pub(super) struct RawImports {
@@ -133,29 +134,28 @@ impl RawImports {
         area: Rect,
         image: &Executable,
         selected: usize,
+        scroll: &ListScroll,
     ) {
         let wide = image.format == BinaryFormat::Pe64;
         let digits = if wide { 16 } else { 8 };
-        let rows: Vec<String> = self.rows.iter().map(|row| row_text(row, digits)).collect();
-        render_table(
+        let labels = [
+            (3, "Num"),
+            (7, "INT"),
+            (8 + digits, "IAT"),
+            (9 + 2 * digits, "Hint"),
+            (15 + 2 * digits, "Name"),
+        ];
+        let body = full_surface(
             frame,
             area,
-            WIDTH,
-            fitted_height(area, rows.len()),
-            &titled(
-                WIDTH,
-                &[
-                    (3, "Num"),
-                    (7, "INT"),
-                    (8 + digits, "IAT"),
-                    (9 + 2 * digits, "Hint"),
-                    (15 + 2 * digits, "Name"),
-                ],
-            ),
-            if wide { "═ PE32+ " } else { "═ PE32 " },
-            &rows,
-            selected,
+            Line::from(titled(area.width.saturating_sub(12), &labels)),
+            Line::from(if wide { "═ PE32+ " } else { "═ PE32 " }),
         );
+        let count = self.rows.len();
+        let first = scroll.show(selected, usize::from(body.height), count);
+        render_rows(frame, body, first, selected, count, |row| {
+            arrowed(&row_text(&self.rows[row], digits), usize::from(body.width))
+        });
     }
 }
 
@@ -177,7 +177,7 @@ fn row_text(row: &PeRawImport, digits: usize) -> String {
             };
             let word = |field: usize| words.get(field).map(|word| u64::from(*word));
             format!(
-                " {index:<5} {} {} {label:<5} {}",
+                "{index:<5} {} {} {label:<5} {}",
                 value(word(lookup)),
                 value(word(address)),
                 name.as_ref().map_or("<unreadable>", |(name, _)| name)
@@ -195,11 +195,11 @@ fn row_text(row: &PeRawImport, digits: usize) -> String {
                 PeRawImportEntry::Unnamed(reason) => ("?".into(), reason.clone()),
             };
             format!(
-                " {index:>5} {} {} {hint:>5} {name}",
+                "{index:>5} {} {} {hint:>5} {name}",
                 value(lookup.map(|cell| cell.value)),
                 value(address.map(|cell| cell.value)),
             )
         }
-        PeRawImport::Problem(text) => format!("     ! {text}"),
+        PeRawImport::Problem(text) => format!("    ! {text}"),
     }
 }

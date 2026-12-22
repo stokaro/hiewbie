@@ -16,6 +16,7 @@ use ratatui::widgets::Paragraph;
 
 use super::decoder_chooser::{self, Setting};
 use super::field::{Field, History, TextField};
+use super::list_scroll::ListScroll;
 
 /// HIEW 8.63's Decode state behind Shift+F1 and Ctrl+F1: an instruction set,
 /// x86 or ARM, and a width that is automatic or chosen. Shift+F1 switches
@@ -1989,6 +1990,12 @@ pub(super) struct AnalysisDialog {
     pub page: AnalysisPage,
     pub selected: usize,
     pub detail_scroll: usize,
+    /// The visible lines of a symbol list, and of a window over it.
+    pub(super) scroll: ListScroll,
+    pub(super) nested_scroll: ListScroll,
+    /// Whether the status row still has the parser's note on a PE list. The
+    /// first movement in the list gives the row to the selected entry.
+    pub(super) show_list_note: bool,
     pub(super) coff_auxiliary: Option<usize>,
     pub(super) pe_resource_order: Option<Vec<usize>>,
     pub(super) pe_imports: Option<Box<pe_imports::ImportList>>,
@@ -2038,6 +2045,9 @@ impl AnalysisDialog {
             page: AnalysisPage::Overview,
             selected: 0,
             detail_scroll: 0,
+            scroll: ListScroll::default(),
+            nested_scroll: ListScroll::default(),
+            show_list_note: false,
             coff_auxiliary: None,
             pe_resource_order: None,
             pe_imports: None,
@@ -2135,6 +2145,7 @@ impl AnalysisDialog {
             0
         };
         self.detail_scroll = 0;
+        self.scroll = ListScroll::default();
         self.coff_auxiliary = None;
         self.pe_resource_order = image
             .filter(|_| page == AnalysisPage::PeResources)
@@ -2402,6 +2413,9 @@ impl<S: ByteSource> Ui<S> {
             page,
             selected,
             detail_scroll: 0,
+            scroll: ListScroll::default(),
+            nested_scroll: ListScroll::default(),
+            show_list_note: false,
             coff_auxiliary: None,
             pe_resource_order: self
                 .editor
@@ -3436,6 +3450,7 @@ impl<S: ByteSource> Ui<S> {
         if page.is_symbols() {
             dialog.pe_imports = self.pe_import_list(page);
             dialog.pe_exports = self.pe_export_list(page);
+            dialog.show_list_note = true;
         }
         true
     }
@@ -3662,16 +3677,25 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     self.editor.refresh_symbols();
                     let mut picker = PeImportPicker { kind, selected: 0 };
-                    if let Some(selected) =
-                        dialog.pe_imports.as_ref().and_then(|list| list.library())
-                        && let Some(table) = self.editor.symbols()
-                    {
-                        picker.selected = picker
-                            .entries(table)
-                            .position(|(index, _)| index == selected)
-                            .unwrap_or(0);
+                    let entries = self
+                        .editor
+                        .symbols()
+                        .map_or_else(Vec::new, |table| picker.entries(table));
+                    let library = dialog.pe_imports.as_ref().and_then(|list| list.library());
+                    picker.selected = entries
+                        .iter()
+                        .position(|&(index, _)| Some(index) == library)
+                        .unwrap_or(0);
+                    // HIEW opens no window without descriptors.
+                    if entries.is_empty() {
+                        self.notice(match kind {
+                            PeImportKind::Ordinary => "The image has no import DLLs",
+                            PeImportKind::Delay => "The image has no delay import DLLs",
+                        });
+                    } else {
+                        dialog.nested_scroll = ListScroll::default();
+                        dialog.pe_import_picker = Some(picker);
                     }
-                    dialog.pe_import_picker = Some(picker);
                 }
             }
             AnalysisAction::PeClearImportLibrary => {
@@ -3730,8 +3754,10 @@ impl<S: ByteSource> Ui<S> {
             AnalysisAction::FilterPeImports(field) => {
                 if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
-                } else if let Some(list) = &mut dialog.pe_imports {
-                    list.open_filter(field);
+                } else if let Some(list) = &mut dialog.pe_imports
+                    && let Some(table) = self.editor.symbols()
+                {
+                    list.open_filter(table, field);
                 }
             }
             AnalysisAction::ReferPeImport => {
@@ -4386,6 +4412,11 @@ impl<S: ByteSource> Ui<S> {
         let mut close = false;
         let dos = self.editor.executable().and_then(|image| image.dos);
         match key.code {
+            code if (dialog.page.is_symbols() || dialog.page == AnalysisPage::PeRawImports)
+                && dialog.scroll.step(code, &mut dialog.selected, count) =>
+            {
+                dialog.show_list_note = false;
+            }
             KeyCode::Up => dialog.selected = dialog.selected.saturating_sub(1),
             KeyCode::Down => {
                 dialog.selected = dialog
@@ -4562,6 +4593,7 @@ impl<S: ByteSource> Ui<S> {
                         .symbols()
                         .is_some_and(|table| !table.coff_auxiliaries(index).is_empty())
                 }) {
+                    dialog.nested_scroll = ListScroll::default();
                     dialog.coff_auxiliary = Some(0);
                     dialog.detail_scroll = 0;
                 } else {
@@ -4828,26 +4860,15 @@ impl<S: ByteSource> Ui<S> {
         } else if dialog.rows_stale(self.page_image(dialog.page)) {
             self.notice(STALE_IMAGE_ROWS);
         } else if let Some(table) = self.editor.symbols() {
-            let last = picker.entries(table).count().saturating_sub(1);
-            let selection = picker
-                .entries(table)
-                .nth(picker.selected)
-                .map(|(index, descriptor)| (index, descriptor.record.offset));
+            let entries = picker.entries(table);
+            let selection = entries
+                .get(picker.selected)
+                .map(|(index, descriptor)| (*index, descriptor.record.offset));
             match (key.code, key.modifiers) {
-                (KeyCode::Up, KeyModifiers::NONE) => {
-                    picker.selected = picker.selected.saturating_sub(1)
-                }
-                (KeyCode::Down, KeyModifiers::NONE) => {
-                    picker.selected = (picker.selected + 1).min(last)
-                }
-                (KeyCode::PageUp, KeyModifiers::NONE) => {
-                    picker.selected = picker.selected.saturating_sub(12)
-                }
-                (KeyCode::PageDown, KeyModifiers::NONE) => {
-                    picker.selected = (picker.selected + 12).min(last)
-                }
-                (KeyCode::Home, KeyModifiers::NONE) => picker.selected = 0,
-                (KeyCode::End, KeyModifiers::NONE) => picker.selected = last,
+                (code, KeyModifiers::NONE)
+                    if dialog
+                        .nested_scroll
+                        .step(code, &mut picker.selected, entries.len()) => {}
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     if let Some((index, _)) = selection
                         && let Some(list) = &mut dialog.pe_imports
@@ -4890,14 +4911,10 @@ impl<S: ByteSource> Ui<S> {
             && let Some(table) = self.editor.symbols()
             && let Some(row) = table.coff_auxiliaries(index).get(selected)
         {
-            let last = table.coff_auxiliaries(index).len() - 1;
+            let count = table.coff_auxiliaries(index).len();
+            let mut next = selected;
             let next = match key.code {
-                KeyCode::Up => selected.saturating_sub(1),
-                KeyCode::Down => (selected + 1).min(last),
-                KeyCode::PageUp => selected.saturating_sub(12),
-                KeyCode::PageDown => (selected + 12).min(last),
-                KeyCode::Home => 0,
-                KeyCode::End => last,
+                code if dialog.nested_scroll.step(code, &mut next, count) => next,
                 KeyCode::Left => {
                     dialog.detail_scroll = dialog.detail_scroll.saturating_sub(24);
                     selected
@@ -5283,7 +5300,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 AnalysisPage::PeRawImports => {
                     if let Some(raw) = &dialog.pe_raw_imports {
-                        raw.render(frame, area, image, dialog.selected);
+                        raw.render(frame, area, image, dialog.selected, &dialog.scroll);
                         if (!self.show_hex_message || self.message.is_empty())
                             && let Some(text) = raw.description(dialog.selected)
                         {
@@ -5419,7 +5436,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if dialog.page.is_symbols() {
-            self.render_symbol_dialog(frame, area, dialog);
+            let status = self.render_symbol_dialog(frame, area, dialog);
+            if (!self.show_hex_message || self.message.is_empty())
+                && let Some(status) = status
+            {
+                render_header_message(frame, area, &status);
+            }
             return;
         }
         if dialog.page.is_structures() {

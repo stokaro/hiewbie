@@ -184,6 +184,17 @@ pub struct PeImportDescriptor {
     pub name: String,
     pub record: FileRange,
     pub symbols: std::ops::Range<usize>,
+    /// The hint stored before each name, in the order of `symbols`. An import
+    /// by ordinal has zero.
+    hints: Vec<u16>,
+}
+
+impl PeImportDescriptor {
+    /// The stored hint of an entry in `symbols`.
+    pub fn hint(&self, symbol: usize) -> Option<u16> {
+        let index = symbol.checked_sub(self.symbols.start)?;
+        self.hints.get(index).copied()
+    }
 }
 
 /// One stored lookup-table or address-table value.
@@ -319,8 +330,29 @@ impl SymbolTable {
         self.coff_auxiliaries.get(&index).map_or(&[], Vec::as_slice)
     }
 
+    /// The first note about this file. The note that every PE table has says
+    /// nothing about it.
+    pub fn coverage_note(&self) -> Option<&str> {
+        self.notes
+            .iter()
+            .map(String::as_str)
+            .find(|note| *note != pe::EXTERNAL_SYMBOLS)
+    }
+
     pub fn pe_import_descriptors(&self) -> &[PeImportDescriptor] {
         &self.pe_import_descriptors
+    }
+
+    /// The descriptor whose tables store the import at `index`.
+    pub fn pe_import_descriptor(&self, index: usize) -> Option<&PeImportDescriptor> {
+        let next = self
+            .pe_import_descriptors
+            .partition_point(|descriptor| descriptor.symbols.start <= index);
+        self.pe_import_descriptors[..next]
+            .iter()
+            .rev()
+            .find(|descriptor| !descriptor.symbols.is_empty())
+            .filter(|descriptor| descriptor.symbols.contains(&index))
     }
 
     pub fn pe_exports(&self) -> &[PeExportEntry] {

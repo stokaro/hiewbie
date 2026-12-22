@@ -1,17 +1,27 @@
-//! Display parsed names without treating unresolved imports as executable targets.
+//! The symbol lists: the PE import and export lists of HIEW 8.63, and
+//! hiewbie's list of every parsed symbol in the same frame.
 
+use hiewbie_core::formats::{BinaryFormat, Executable};
 use hiewbie_core::symbols::{
-    CoffAuxiliary, PeImportDescriptor, PeImportKind, Symbol, SymbolTable, SymbolTarget,
+    PeExportEntry, PeImportDescriptor, PeImportKind, Symbol, SymbolKind, SymbolTable, SymbolTarget,
 };
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::analysis::{AnalysisDialog, AnalysisPage};
-use super::render::{PANEL, dialog_surface};
+use super::analysis::AnalysisDialog;
+use super::list_scroll::ListScroll;
+use super::pe_imports::{self, ImportList, MaskField};
+use super::portable_header::{titled, wide_hex};
+use super::render::{FOCUSED_ROW, HEADER, list_surface, popup};
 use super::{ByteSource, Ui, escaped_text};
+
+/// HIEW cuts a longer DLL name in the import list.
+const DLL_WIDTH: usize = 24;
+/// The shortest name column of the DLL windows.
+const PICKER_WIDTH: usize = 12;
 
 #[derive(Clone, Copy)]
 pub(super) struct PeImportPicker {
@@ -20,15 +30,16 @@ pub(super) struct PeImportPicker {
 }
 
 impl PeImportPicker {
-    pub fn entries(
-        self,
-        table: &SymbolTable,
-    ) -> impl Iterator<Item = (usize, &PeImportDescriptor)> {
-        table
+    /// The descriptors of this kind, sorted by name as in HIEW.
+    pub fn entries(self, table: &SymbolTable) -> Vec<(usize, &PeImportDescriptor)> {
+        let mut entries: Vec<_> = table
             .pe_import_descriptors()
             .iter()
             .enumerate()
-            .filter(move |(_, entry)| entry.kind == self.kind)
+            .filter(|(_, entry)| entry.kind == self.kind)
+            .collect();
+        entries.sort_by(|(_, left), (_, right)| pe_imports::compare_names(&left.name, &right.name));
+        entries
     }
 }
 
@@ -58,285 +69,376 @@ impl<S: ByteSource> Ui<S> {
             .map(|(index, _)| index)
     }
 
+    /// Draw the symbol page and return the text of the status row: the fields
+    /// of the selected row that the list has no room for.
     pub(super) fn render_symbol_dialog(
         &self,
         frame: &mut Frame<'_>,
         area: Rect,
         dialog: &AnalysisDialog,
-    ) {
+    ) -> Option<String> {
+        let Some(table) = self.editor.symbols() else {
+            full_surface(frame, area, Line::default(), Line::default());
+            return Some(
+                self.editor
+                    .symbol_problem()
+                    .unwrap_or("Symbol inspection is unavailable")
+                    .to_owned(),
+            );
+        };
+        let image = self.editor.executable()?;
+        let mut status = if let Some(list) = &dialog.pe_imports {
+            render_imports(frame, area, table, list, dialog)
+        } else if let Some(list) = &dialog.pe_exports {
+            let mask = Line::from(escaped_text(list.mask())).centered();
+            render_exports(frame, area, image, table, mask, dialog)
+        } else {
+            render_symbols(frame, area, table, dialog)
+        };
+        if dialog.show_list_note
+            && (dialog.pe_imports.is_some() || dialog.pe_exports.is_some())
+            && let Some(note) = table.coverage_note()
+        {
+            status = Some(note.to_owned());
+        }
         if let Some(selected) = dialog.coff_auxiliary
-            && let Some(table) = self.editor.symbols()
             && let Some(index) = self.symbol_index(dialog)
         {
-            render_coff_auxiliaries(
-                frame,
-                area,
-                &table.entries[index].name,
-                table.coff_auxiliaries(index),
-                selected,
-                dialog.detail_scroll,
-            );
-            return;
-        }
-        let title = match dialog.page {
-            AnalysisPage::Imports => " Parsed imports ",
-            AnalysisPage::Exports => " Parsed exports ",
-            _ => " Parsed symbols ",
-        };
-        let content = dialog_surface(frame, area, 110, 23, title, PANEL);
-        let actions = if dialog.page == AnalysisPage::Imports
-            && self
-                .editor
-                .executable()
-                .is_some_and(super::pe_header::is_pe)
-        {
-            "F3 ordinal / F4 name / F5 DLL / F7 DLLs / F8 delay / F9-F10 masks"
-        } else if dialog.pe_exports.is_some() {
-            "F2 ordinal / F3 address / F4 name / F9 filter"
-        } else {
-            "F7 imports / F9 exports / N symbols / F8 headers"
-        };
-        let navigation = if dialog.pe_imports.is_some() {
-            "Enter reference / J slot / R record / Esc header"
-        } else {
-            "Enter target / R metadata record / Esc close"
-        };
-        let mut lines = vec![Line::raw(actions), Line::raw(navigation)];
-        if let Some(table) = self.editor.symbols() {
-            let count = Self::symbol_rows(table, dialog).count();
-            if let Some(list) = &dialog.pe_imports {
-                let mut summary = list
-                    .library()
-                    .and_then(|index| table.pe_import_descriptors().get(index))
-                    .map_or_else(
-                        || format!("{count} parsed entries"),
-                        |descriptor| {
-                            format!("{} | {count} entries", escaped_text(&descriptor.name))
-                        },
-                    );
-                for (field, mask) in list.active_masks() {
-                    use std::fmt::Write as _;
-                    let _ = write!(summary, " | {} mask {}", field.label(), escaped_text(mask));
-                }
-                lines.push(Line::raw(summary));
-            } else if let Some(list) = &dialog.pe_exports {
-                lines.push(Line::raw(format!(
-                    "{count} parsed entries | Mask {}",
-                    escaped_text(list.mask()),
-                )));
-            } else {
-                lines.push(Line::raw(format!(
-                    "{count} parsed entries | {} coverage notes | generation {}",
-                    table.notes.len(),
-                    table.generation
-                )));
-            }
-            // Keep the selected name visible in a short terminal. Lower-priority
-            // details/coverage lines may clip, but never the whole selectable list.
-            let visible = content.height.saturating_sub(7).max(1) as usize;
-            let start = dialog.selected.saturating_sub(visible.saturating_sub(1));
-            for (position, (index, symbol)) in Self::symbol_rows(table, dialog)
+            let rows = table.coff_auxiliaries(index);
+            let names: Vec<String> = rows
+                .iter()
                 .enumerate()
-                .skip(start)
-                .take(visible)
-            {
-                let target = match symbol.target {
-                    SymbolTarget::Virtual(address) => format!("VA {:X}", address.get()),
-                    SymbolTarget::Arm(address) => format!("ARM VA {:X}", address.get()),
-                    SymbolTarget::Thumb(address) => format!("Thumb VA {:X}", address.get()),
-                    SymbolTarget::ArmFile(offset) => format!("ARM FO {:X}", offset.get()),
-                    SymbolTarget::ThumbFile(offset) => format!("Thumb FO {:X}", offset.get()),
-                    SymbolTarget::File(offset) => format!("FO {:X}", offset.get()),
-                    SymbolTarget::ImportSlot(address) => format!("slot VA {:X}", address.get()),
-                    SymbolTarget::PeExportForwarder(source) => {
-                        format!("forwarder FO {:X}", source.offset.get())
-                    }
-                    SymbolTarget::Unavailable => "no target".to_owned(),
-                };
-                let library = symbol
-                    .library
-                    .as_ref()
-                    .map_or_else(String::new, |library| format!("{}!", escaped_text(library)));
-                let text = if dialog.pe_exports.is_some()
-                    && let Ok(position) = table
-                        .pe_exports()
-                        .binary_search_by_key(&index, |entry| entry.symbol_index)
-                {
-                    let entry = &table.pe_exports()[position];
-                    let ordinal = symbol.ordinal.unwrap_or_default();
-                    let name = escaped_text(&symbol.name);
-                    if let Some(forwarder) = &entry.forwarder {
-                        format!(
-                            "  {ordinal:>5}  {target}  {name} = {}",
-                            escaped_text(forwarder)
-                        )
-                    } else {
-                        format!("  {ordinal:>5}  {target}  {name}")
-                    }
-                } else {
+                .map(|(index, row)| {
                     format!(
-                        "{index:>4} {} {target} {library}{}",
-                        symbol.kind,
-                        escaped_text(&symbol.name),
+                        "{}  FO {:X}+{:X}",
+                        index + 1,
+                        row.record.offset.get(),
+                        row.record.len
                     )
-                };
-                let style = if position == dialog.selected {
-                    Style::new().fg(Color::Black).bg(Color::Yellow)
-                } else {
-                    PANEL
-                };
-                lines.push(Line::styled(text, style));
-            }
-            if count == 0 {
-                let message = if dialog
-                    .pe_exports
-                    .as_ref()
-                    .is_some_and(|list| list.mask() != "*")
-                {
-                    "<no export matches>"
-                } else if dialog
-                    .pe_imports
-                    .as_ref()
-                    .is_some_and(|list| list.active_masks().next().is_some())
-                {
-                    "<no import matches>"
-                } else {
-                    "<no entries in the parsed tables>"
-                };
-                lines.push(Line::raw(message));
-            }
-            if let Some(index) = self.symbol_index(dialog) {
-                if table.logical_record(index).is_some() || table.logical_target(index).is_some() {
-                    lines[1] =
-                        Line::raw("D logical target / Shift+D logical source / R raw source");
-                }
-                if !table.coff_auxiliaries(index).is_empty() {
-                    lines[1] = Line::raw(
-                        "Enter target / R metadata record / A COFF auxiliary / Esc close",
-                    );
-                }
-                let symbol = &table.entries[index];
-                if matches!(symbol.target, SymbolTarget::PeExportForwarder(_)) {
-                    lines[1] = Line::raw(
-                        "Enter forwarder string in Hex / R export table entry / Esc close",
-                    );
-                }
-                lines.push(Line::raw(format!(
-                    "Record FO {:X}+{:X}; {}",
-                    symbol.record.offset.get(),
-                    symbol.record.len,
-                    escaped_text(&symbol.detail)
-                )));
-            }
-            if let Some(note) = table.notes.first() {
-                lines.push(Line::raw(format!("Coverage: {}", escaped_text(note))));
-                if table.notes.len() > 1 {
-                    lines.push(Line::raw("Use --symbols to print every coverage note."));
-                }
-            }
-        } else {
-            lines.push(Line::raw(
-                "<symbol inspection unavailable; raw/header/Code access remains>",
-            ));
-            if let Some(problem) = self.editor.symbol_problem() {
-                lines.push(Line::raw(escaped_text(problem)));
-            }
+                })
+                .collect();
+            let title = " COFF auxiliary ";
+            render_window(frame, area, title, &names, selected, &dialog.nested_scroll);
+            status = rows.get(selected).map(|row| {
+                escaped_text(&row.detail)
+                    .chars()
+                    .skip(dialog.detail_scroll)
+                    .collect()
+            });
         }
-        frame.render_widget(Paragraph::new(lines).style(PANEL), content);
         if let Some(picker) = dialog.pe_import_picker {
-            render_pe_import_picker(frame, area, picker, self.editor.symbols());
+            let entries = picker.entries(table);
+            let names: Vec<String> = entries
+                .iter()
+                .map(|(_, descriptor)| escaped_text(&descriptor.name))
+                .collect();
+            let title = match picker.kind {
+                PeImportKind::Ordinary => " Import DLLs ",
+                PeImportKind::Delay => " Delay DLLs ",
+            };
+            let selected = picker.selected;
+            render_window(frame, area, title, &names, selected, &dialog.nested_scroll);
+            status = entries.get(selected).map(|(_, descriptor)| {
+                format!(
+                    "Descriptor FO {:X}+{:X}; {}",
+                    descriptor.record.offset.get(),
+                    descriptor.record.len,
+                    escaped_text(&descriptor.name)
+                )
+            });
         }
+        let caret = dialog.help.is_none();
         if let Some(list) = &dialog.pe_imports {
-            list.render_filter(frame, area, dialog.help.is_none());
+            list.render_filter(frame, area, caret);
         }
         if let Some(list) = &dialog.pe_exports {
-            list.render_filter(frame, area, dialog.help.is_none());
+            list.render_filter(frame, area, caret);
         }
+        status
     }
 }
 
-fn render_pe_import_picker(
+/// The frame of the HIEW 8.63 import and export lists. It keeps two rows and
+/// four columns of the screen free on each side.
+pub(super) fn full_surface(
     frame: &mut Frame<'_>,
     area: Rect,
-    picker: PeImportPicker,
-    table: Option<&SymbolTable>,
-) {
-    let title = match picker.kind {
-        PeImportKind::Ordinary => " Import DLLs ",
-        PeImportKind::Delay => " Delay DLLs ",
-    };
-    let content = dialog_surface(frame, area, 68, 16, title, PANEL);
-    let mut lines = vec![Line::raw("Enter filter / R descriptor / Esc imports")];
-    let visible = usize::from(content.height.saturating_sub(1)).max(1);
-    let start = picker.selected.saturating_sub(visible.saturating_sub(1));
-    for (row, (_, descriptor)) in table
-        .into_iter()
-        .flat_map(|table| picker.entries(table))
-        .enumerate()
-        .skip(start)
-        .take(visible)
-    {
-        let style = if row == picker.selected {
-            Style::new().fg(Color::Black).bg(Color::Yellow)
-        } else {
-            PANEL
-        };
-        lines.push(Line::styled(
-            format!(
-                "{}  FO {:X}+{:X}",
-                escaped_text(&descriptor.name),
-                descriptor.record.offset.get(),
-                descriptor.record.len
-            ),
-            style,
-        ));
-    }
-    if lines.len() == 1 {
-        lines.push(Line::raw("No DLL descriptors available"));
-    }
-    frame.render_widget(Paragraph::new(lines).style(PANEL), content);
+    title: Line<'_>,
+    footer: Line<'_>,
+) -> Rect {
+    let outer = popup(
+        area,
+        area.width.saturating_sub(8),
+        area.height.saturating_sub(4),
+    );
+    list_surface(frame, area, outer, title, footer)
 }
 
-fn render_coff_auxiliaries(
+/// Draw the visible rows. `text` gives the text of a row by its position.
+pub(super) fn render_rows(
     frame: &mut Frame<'_>,
-    area: Rect,
-    name: &str,
-    rows: &[CoffAuxiliary],
+    body: Rect,
+    first: usize,
     selected: usize,
-    detail_scroll: usize,
+    count: usize,
+    text: impl Fn(usize) -> String,
 ) {
-    let content = dialog_surface(frame, area, 110, 23, " COFF auxiliary records ", PANEL);
-    let mut lines = vec![
-        Line::raw("Enter raw record / Left, Right scroll details / Esc symbols"),
-        Line::raw(format!(
-            "{} auxiliary records for {}",
-            rows.len(),
-            escaped_text(name)
-        )),
-    ];
-    let visible = content.height.saturating_sub(3).max(1) as usize;
-    let start = selected.saturating_sub(visible.saturating_sub(1));
-    for (index, row) in rows.iter().enumerate().skip(start).take(visible) {
-        let style = if index == selected {
-            Style::new().fg(Color::Black).bg(Color::Yellow)
+    for (line, row) in (first..count).take(usize::from(body.height)).enumerate() {
+        let style = if row == selected {
+            FOCUSED_ROW
         } else {
-            PANEL
+            HEADER.fg(Color::Blue)
         };
-        lines.push(Line::styled(
-            format!(
-                "{}  FO {:X}+{:X}",
-                index + 1,
-                row.record.offset.get(),
-                row.record.len
-            ),
-            style,
-        ));
+        frame.render_widget(
+            Paragraph::new(text(row)).style(style),
+            Rect::new(body.x, body.y + line as u16, body.width, 1),
+        );
     }
-    if let Some(row) = rows.get(selected) {
-        let detail = escaped_text(&row.detail);
-        lines.push(Line::raw(
-            detail.chars().skip(detail_scroll).collect::<String>(),
-        ));
+}
+
+/// HIEW marks a cut name with an arrow in the last column.
+pub(super) fn arrowed(text: &str, width: usize) -> String {
+    if text.chars().count() <= width {
+        return text.to_owned();
     }
-    frame.render_widget(Paragraph::new(lines).style(PANEL), content);
+    text.chars()
+        .take(width.saturating_sub(1))
+        .chain(std::iter::once('→'))
+        .collect()
+}
+
+fn render_imports(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    table: &SymbolTable,
+    list: &ImportList,
+    dialog: &AnalysisDialog,
+) -> Option<String> {
+    let border = |field| Line::from(escaped_text(list.mask(table, field))).centered();
+    let body = full_surface(frame, area, border(MaskField::Dll), border(MaskField::Name));
+    let width = usize::from(body.width);
+    let dll_width = table
+        .pe_import_descriptors()
+        .iter()
+        .map(|descriptor| escaped_text(&descriptor.name).chars().count())
+        .max()
+        .unwrap_or_default()
+        .min(DLL_WIDTH);
+    // Five digits, a blank and the separator.
+    let name_width = width.saturating_sub(dll_width + 7);
+    let rows: Vec<(usize, &Symbol)> = list.rows(table).collect();
+    let first = dialog
+        .scroll
+        .show(dialog.selected, usize::from(body.height), rows.len());
+    render_rows(frame, body, first, dialog.selected, rows.len(), |row| {
+        let (index, symbol) = rows[row];
+        let (number, name) = pe_imports::label(table, index);
+        let number = number.map_or_else(String::new, |number| number.to_string());
+        let name = arrowed(&escaped_text(name), name_width);
+        let library: String = escaped_text(MaskField::Dll.value(symbol))
+            .chars()
+            .take(dll_width)
+            .collect();
+        let separator = match table.pe_import_descriptor(index) {
+            Some(descriptor) if descriptor.kind == PeImportKind::Delay => '║',
+            _ => '│',
+        };
+        format!("{number:>5} {name:<name_width$}{separator}{library:>dll_width$}")
+    });
+    let Some(&(index, symbol)) = rows.get(dialog.selected) else {
+        return empty_list(table, list.is_masked());
+    };
+    let library = escaped_text(MaskField::Dll.value(symbol));
+    let name = escaped_text(&symbol.name);
+    let cut = name.chars().count() > name_width || library.chars().count() > dll_width;
+    let label = (cut && symbol.kind != SymbolKind::Dependency)
+        .then(|| format!("{library}!{name}"))
+        .or_else(|| cut.then_some(library));
+    Some(describe(table, index, label))
+}
+
+fn render_exports(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    table: &SymbolTable,
+    mask: Line<'_>,
+    dialog: &AnalysisDialog,
+) -> Option<String> {
+    let list = dialog.pe_exports.as_ref()?;
+    let body = full_surface(frame, area, Line::default(), mask);
+    let width = usize::from(body.width);
+    let base = image.image_base.map_or(0, |base| base.get());
+    let wide = image.format == BinaryFormat::Pe64;
+    let rows: Vec<(&PeExportEntry, &Symbol)> = list.entries(table).collect();
+    let text = |row: usize| {
+        let (entry, symbol) = rows[row];
+        let address = base.wrapping_add(entry.rva.get());
+        let address = if wide {
+            wide_hex(address)
+        } else {
+            format!("{:08X}", address as u32)
+        };
+        let name = if entry.has_name {
+            escaped_text(&symbol.name)
+        } else {
+            String::new()
+        };
+        let ordinal = symbol.ordinal.unwrap_or_default();
+        match &entry.forwarder {
+            Some(forwarder) => {
+                let forwarder = escaped_text(forwarder);
+                format!("{ordinal:>5}= .{address} {name} = {forwarder}")
+            }
+            None => format!("{ordinal:>5}  .{address} {name}"),
+        }
+    };
+    let first = dialog
+        .scroll
+        .show(dialog.selected, usize::from(body.height), rows.len());
+    render_rows(frame, body, first, dialog.selected, rows.len(), |row| {
+        arrowed(&text(row), width)
+    });
+    let Some((entry, symbol)) = rows.get(dialog.selected) else {
+        return empty_list(table, list.mask() != "*");
+    };
+    let cut = text(dialog.selected).chars().count() > width;
+    let label = cut.then(|| escaped_text(&symbol.name));
+    Some(describe(table, entry.symbol_index, label))
+}
+
+/// Every parsed symbol of a kind, in the frame of the import list.
+fn render_symbols(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    table: &SymbolTable,
+    dialog: &AnalysisDialog,
+) -> Option<String> {
+    // The target column fits a slot address of nine digits.
+    const TARGET: usize = 18;
+    const NAME: usize = 6 + 11 + TARGET;
+    let kind = dialog.page.symbol_kind();
+    let rows: Vec<(usize, &Symbol)> = table
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, symbol)| symbol.kind.matches_view(kind))
+        .collect();
+    let labels = [(3, "Num"), (7, "Kind"), (18, "Target"), (NAME + 1, "Name")];
+    let frame_width = area.width.saturating_sub(12);
+    let mut count = format!("═ {} symbols ", rows.len());
+    if let Some(note) = table.coverage_note() {
+        count.push_str(&format!("═ {} ", escaped_text(note)));
+    }
+    let count = arrowed(&count, usize::from(frame_width.saturating_sub(2)));
+    let body = full_surface(
+        frame,
+        area,
+        Line::from(titled(frame_width, &labels)),
+        Line::from(count),
+    );
+    let width = usize::from(body.width);
+    let name = |symbol: &Symbol| {
+        let library = symbol
+            .library
+            .as_ref()
+            .map_or_else(String::new, |library| format!("{library}!"));
+        escaped_text(&format!("{library}{}", symbol.name))
+    };
+    let text = |row: usize| {
+        let (index, symbol) = rows[row];
+        let kind = symbol.kind.to_string();
+        let target = target_text(symbol.target);
+        format!("{index:>5} {kind:<10} {target:<TARGET$}{}", name(symbol))
+    };
+    let first = dialog
+        .scroll
+        .show(dialog.selected, usize::from(body.height), rows.len());
+    render_rows(frame, body, first, dialog.selected, rows.len(), |row| {
+        arrowed(&text(row), width)
+    });
+    let Some(&(index, symbol)) = rows.get(dialog.selected) else {
+        return empty_list(table, false);
+    };
+    let cut = text(dialog.selected).chars().count() > width;
+    Some(describe(table, index, cut.then(|| name(symbol))))
+}
+
+/// The reason for an empty list. A mask that matches nothing needs none.
+fn empty_list(table: &SymbolTable, masked: bool) -> Option<String> {
+    (!masked).then(|| {
+        table.coverage_note().map_or_else(
+            || "The parsed tables have no entries".to_owned(),
+            |note| format!("No entries. {note}"),
+        )
+    })
+}
+
+fn target_text(target: SymbolTarget) -> String {
+    match target {
+        SymbolTarget::Virtual(address) => format!("VA {:X}", address.get()),
+        SymbolTarget::Arm(address) => format!("ARM VA {:X}", address.get()),
+        SymbolTarget::Thumb(address) => format!("Thumb VA {:X}", address.get()),
+        SymbolTarget::ArmFile(offset) => format!("ARM FO {:X}", offset.get()),
+        SymbolTarget::ThumbFile(offset) => format!("Thumb FO {:X}", offset.get()),
+        SymbolTarget::File(offset) => format!("FO {:X}", offset.get()),
+        SymbolTarget::ImportSlot(address) => format!("slot VA {:X}", address.get()),
+        SymbolTarget::PeExportForwarder(source) => {
+            format!("forwarder FO {:X}", source.offset.get())
+        }
+        SymbolTarget::Unavailable => "no target".to_owned(),
+    }
+}
+
+/// The status row of a symbol: a name that the list cut, the target, the
+/// stored record and the parser's details.
+fn describe(table: &SymbolTable, index: usize, label: Option<String>) -> String {
+    let symbol = &table.entries[index];
+    let mut text = label.map_or_else(String::new, |label| format!("{label}; "));
+    match table.coff_auxiliaries(index).len() {
+        0 => {}
+        count => text.push_str(&format!("A: {count} auxiliary; ")),
+    }
+    if table.logical_target(index).is_some() || table.logical_record(index).is_some() {
+        text.push_str("D: logical bytes; ");
+    }
+    text.push_str(&format!(
+        "{}; record FO {:X}+{:X}; {}",
+        target_text(symbol.target),
+        symbol.record.offset.get(),
+        symbol.record.len,
+        escaped_text(&symbol.detail)
+    ));
+    text
+}
+
+/// A small HIEW window over a list, as high as the list and as wide as its
+/// longest name.
+fn render_window(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    title: &str,
+    names: &[String],
+    selected: usize,
+    scroll: &ListScroll,
+) {
+    let longest = names.iter().map(|name| name.chars().count()).max();
+    let width = longest.unwrap_or_default().max(PICKER_WIDTH);
+    let outer = popup(
+        area,
+        u16::try_from(width + 12).unwrap_or(u16::MAX),
+        area.height.saturating_sub(4),
+    );
+    let body = list_surface(
+        frame,
+        area,
+        outer,
+        Line::from(title.to_owned()).centered(),
+        Line::default(),
+    );
+    let first = scroll.show(selected, usize::from(body.height), names.len());
+    let width = usize::from(body.width).saturating_sub(4);
+    render_rows(frame, body, first, selected, names.len(), |row| {
+        format!("    {}", arrowed(&names[row], width))
+    });
 }

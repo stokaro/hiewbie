@@ -7,7 +7,6 @@
 //! become dialogs here, and what it proposes is reviewed when it returns: the
 //! edit as one undo step, its names and comments with Keep.
 
-use std::cell::Cell;
 use std::collections::VecDeque;
 use std::fs;
 use std::io::Read;
@@ -34,6 +33,7 @@ use ratatui::{
 use sha2::{Digest, Sha256};
 
 use super::field::TextField;
+use super::list_scroll::ListScroll;
 use super::modal_keys::NamedKey;
 use super::render::{ERROR_PANEL, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
 use super::{Ui, UiAction, escaped_text};
@@ -842,7 +842,7 @@ enum Asking {
         lines: Vec<String>,
         width: i32,
         keys: Box<Keys>,
-        scroll: WindowScroll,
+        scroll: ListScroll,
     },
     Menu {
         title: String,
@@ -871,75 +871,6 @@ enum Asking {
         file: HemFile,
         sha256: String,
     },
-}
-
-/// The current line of a HEM Window and its first visible line. HIEW 8.63
-/// highlights the current line and scrolls only when it leaves the window;
-/// PgDn and PgUp turn a page and put it on the last or first visible line.
-/// The renderer measures the page and keeps the first line in range.
-#[derive(Debug, Default)]
-struct WindowScroll {
-    current: usize,
-    top: Cell<usize>,
-    page: Cell<usize>,
-}
-
-impl WindowScroll {
-    /// Moves for a movement key; `false` for any other key.
-    fn key(&mut self, code: KeyCode, lines: usize) -> bool {
-        let last = lines.saturating_sub(1);
-        let page = self.page.get().max(1);
-        let last_top = lines.saturating_sub(page);
-        let top = self.top.get();
-        match code {
-            KeyCode::Down => {
-                self.current = (self.current + 1).min(last);
-                if self.current >= top + page {
-                    self.top.set(self.current + 1 - page);
-                }
-            }
-            KeyCode::Up => {
-                self.current = self.current.saturating_sub(1);
-                if self.current < top {
-                    self.top.set(self.current);
-                }
-            }
-            KeyCode::PageDown => {
-                let top = (top + page).min(last_top);
-                self.top.set(top);
-                self.current = (top + page - 1).min(last);
-            }
-            KeyCode::PageUp => {
-                let top = top.saturating_sub(page);
-                self.top.set(top);
-                self.current = top;
-            }
-            KeyCode::Home => {
-                self.top.set(0);
-                self.current = 0;
-            }
-            KeyCode::End => {
-                self.top.set(last_top);
-                self.current = last;
-            }
-            _ => return false,
-        }
-        true
-    }
-
-    /// Records the page the renderer has and returns the first visible line.
-    fn fit(&self, page: usize, lines: usize) -> usize {
-        let page = page.max(1);
-        self.page.set(page);
-        let top = self
-            .top
-            .get()
-            .min(lines.saturating_sub(page))
-            .max((self.current + 1).saturating_sub(page))
-            .min(self.current);
-        self.top.set(top);
-        top
-    }
 }
 
 /// The reply that loads `file` as a peer.
@@ -1023,7 +954,7 @@ impl Asking {
                 lines,
                 width,
                 keys,
-                scroll: WindowScroll::default(),
+                scroll: ListScroll::default(),
             },
             Request::Menu {
                 title,
@@ -2622,7 +2553,7 @@ fn render_window(
     title: &str,
     lines: &[String],
     width: i32,
-    scroll: &WindowScroll,
+    scroll: &ListScroll,
     error: Option<&str>,
 ) {
     let visible = lines
@@ -3411,7 +3342,7 @@ mod tests {
             let page = run["visible"].as_u64().unwrap() as usize;
             let number =
                 |step: &serde_json::Value, field: &str| step[field].as_u64().unwrap() as usize;
-            let mut scroll = WindowScroll::default();
+            let mut scroll = ListScroll::default();
             let steps = run["steps"].as_array().unwrap();
             assert_eq!(steps[0]["key"], "Enter");
             assert_eq!((scroll.current, scroll.fit(page, lines)), (0, 0));
@@ -3443,7 +3374,7 @@ mod tests {
             }
         }
         // A window that fits does not scroll, and Left and Right do nothing.
-        let mut scroll = WindowScroll::default();
+        let mut scroll = ListScroll::default();
         assert_eq!(scroll.fit(17, 5), 0);
         for (code, current) in [(KeyCode::PageDown, 4), (KeyCode::Up, 3), (KeyCode::Home, 0)] {
             scroll.key(code, 5);

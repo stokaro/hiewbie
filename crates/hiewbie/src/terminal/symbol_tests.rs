@@ -116,10 +116,10 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
         let mut ui = ui(&original);
         key(&mut ui, KeyCode::F(8));
         key(&mut ui, KeyCode::Char('n'));
-        assert!(screen(&mut ui, 100, 25).contains("A COFF auxiliary"));
+        assert!(screen(&mut ui, 100, 25).contains("A: 3 auxiliary; "));
         key(&mut ui, KeyCode::Char('a'));
         let panel = screen(&mut ui, 100, 25);
-        assert!(panel.contains("3 auxiliary records for .file"), "{panel}");
+        assert!(panel.contains(" COFF auxiliary "), "{panel}");
         assert!(panel.contains(coff::FILE_NAME), "{panel}");
         key(&mut ui, KeyCode::End);
         let panel = screen(&mut ui, 80, 25);
@@ -146,7 +146,7 @@ fn coff_auxiliary_dialog_follows_only_the_selected_records_current_bytes() {
         assert_eq!(screen(&mut ui, 80, 25), panel);
         assert_eq!(ui.editor.document().generation(), generation);
         key(&mut ui, KeyCode::Esc);
-        assert!(screen(&mut ui, 80, 25).contains("Record FO 900+12"));
+        assert!(screen(&mut ui, 80, 25).contains("record FO 900+12"));
         key(&mut ui, KeyCode::Char('a'));
         key(&mut ui, KeyCode::End);
         key(&mut ui, KeyCode::Enter);
@@ -184,14 +184,10 @@ fn coff_truncated_auxiliary_group_can_follow_its_last_stored_record() {
             key(&mut ui, KeyCode::End);
             let owner = screen(&mut ui, width, height);
             assert!(owner.contains("long_final_symbol"), "{owner}");
-            assert!(owner.contains("Record FO A0E+12"), "{owner}");
+            assert!(owner.contains("record FO A0E+12"), "{owner}");
             key(&mut ui, KeyCode::Char('a'));
             key(&mut ui, KeyCode::End);
             let panel = screen(&mut ui, width, height);
-            assert!(
-                panel.contains("2 auxiliary records for long_final_symbol"),
-                "{panel}"
-            );
             assert!(panel.contains("2  FO A32+12"), "{panel}");
             assert!(panel.contains("Raw auxiliary record"), "{panel}");
             assert!(!panel.contains("FO A44"), "{panel}");
@@ -214,9 +210,8 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     );
     key(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Parsed imports"));
-    assert!(output.contains("slot VA 140001160 demo.dll!external"));
-    assert!(output.contains("Record FO 340+8"));
+    assert!(output.contains("external") && output.contains("│demo.dll ║"));
+    assert!(output.contains("slot VA 140001160; record FO 340+8; hint "));
     key(&mut ui, KeyCode::Char('j'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x360);
@@ -228,7 +223,9 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(9));
     key(&mut ui, KeyCode::Down);
-    assert!(screen(&mut ui, 100, 25).contains("forwarder FO 490"));
+    let forwarder = screen(&mut ui, 100, 25);
+    assert!(forwarder.contains("= .00000001`40001290 "), "{forwarder}");
+    assert!(forwarder.contains("forwarder FO 490"), "{forwarder}");
     key(&mut ui, KeyCode::Char('r'));
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 0x444);
@@ -249,7 +246,7 @@ fn header_import_export_and_metadata_keys_follow_exact_bytes() {
     );
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('n'));
-    assert!(screen(&mut ui, 80, 25).contains("3 parsed entries"));
+    assert!(screen(&mut ui, 80, 25).contains("═ 3 symbols "));
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), 0x340);
@@ -271,7 +268,8 @@ fn malformed_pe_forwarder_preserves_export_selection_and_record_navigation() {
             key(&mut ui, KeyCode::F(9));
             key(&mut ui, KeyCode::Down);
             let panel = screen(&mut ui, width, 25);
-            assert!(panel.contains("no target  route"), "{panel}");
+            assert!(panel.contains("no target; record FO "), "{panel}");
+            assert!(panel.contains("route"), "{panel}");
             assert!(panel.contains("zulu") && panel.contains("delta"), "{panel}");
 
             key(&mut ui, KeyCode::Enter);
@@ -333,7 +331,7 @@ fn pe_exports_sort_and_mask_keep_the_checked_selected_row() {
         ui.paste("A*");
         key(&mut ui, KeyCode::Enter);
         let filtered = screen(&mut ui, 100, 25);
-        assert!(filtered.contains("Mask A*") && filtered.contains("alpha"));
+        assert!(filtered.contains("═A*═") && filtered.contains("alpha"));
         assert!(!filtered.contains("zulu") && !filtered.contains("other.forward"));
         key(&mut ui, KeyCode::F(9));
         ui.paste("z*");
@@ -344,14 +342,16 @@ fn pe_exports_sort_and_mask_keep_the_checked_selected_row() {
         ui.paste("#2");
         key(&mut ui, KeyCode::Enter);
         key(&mut ui, KeyCode::Enter);
-        assert!(screen(&mut ui, 100, 25).contains("no export matches"));
+        let empty = screen(&mut ui, 100, 25);
+        assert!(empty.contains("═#2═") && !empty.contains("alpha"));
         assert_eq!(ui.editor.cursor(), cursor);
         assert_eq!(ui.editor.navigation_order(), history);
 
         key(&mut ui, KeyCode::F(9));
         key(&mut ui, KeyCode::PageUp);
         key(&mut ui, KeyCode::Enter);
-        assert!(screen(&mut ui, 100, 25).contains("4 parsed entries"));
+        let all = screen(&mut ui, 100, 25);
+        assert!(all.contains("═*═") && all.contains("zulu") && all.contains("alpha"));
         key(&mut ui, KeyCode::F(9));
         ui.paste("*forward*");
         key(&mut ui, KeyCode::Enter);
@@ -376,7 +376,7 @@ fn pe_exports_match_a_named_forwarder_by_either_stored_string() {
             key(&mut ui, KeyCode::Enter);
             let text = screen(&mut ui, 100, 25);
             assert!(
-                text.contains("1 parsed entries") && text.contains("route = other.forward"),
+                text.contains("route = other.forward") && !text.contains("alpha"),
                 "{text}"
             );
         }
@@ -470,13 +470,18 @@ fn damaged_import_thunks_preserve_header_and_code_navigation() {
     key(&mut ui, KeyCode::F(7));
     let imports = screen(&mut ui, 80, 25);
     assert!(
-        imports.contains("dependency no target demo.dll"),
+        imports.contains("<names unavailable>") && imports.contains("│demo.dll ║"),
         "{imports}"
     );
-    assert!(imports.contains("Record FO 300+14"), "{imports}");
+    assert!(
+        imports.contains("Malformed ordinary PE imports"),
+        "{imports}"
+    );
+    key(&mut ui, KeyCode::Home);
+    let imports = screen(&mut ui, 80, 25);
+    assert!(imports.contains("record FO 300+14"), "{imports}");
     key(&mut ui, KeyCode::F(8));
-    assert!(screen(&mut ui, 80, 25).contains("No DLL descriptors available"));
-    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("The image has no delay import DLLs"));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::F(5));
     assert_eq!(ui.editor.cursor().get(), 0x200);
@@ -493,8 +498,8 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     assert!(ui.editor.symbols().is_none());
     alt(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("slot VA 400300 external"));
-    assert!(output.contains("Record FO 238+18"));
+    assert!(output.contains("slot VA 400300    external"));
+    assert!(output.contains("record FO 238+18"));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x300);
 
@@ -510,8 +515,7 @@ fn sectionless_elf_dialog_keeps_slot_record_and_failed_refresh_distinct() {
     key(&mut ui, KeyCode::F(8));
     alt(&mut ui, KeyCode::F(7));
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("<no entries in the parsed tables>"));
-    assert!(output.contains("ELF DT_HASH unavailable"));
+    assert!(output.contains("No entries. ELF DT_HASH unavailable"));
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x238);
     assert_eq!(bytes(&mut ui), broken);
@@ -525,8 +529,8 @@ fn sectionless_aarch64_ilp32_dialog_follows_checked_slots_and_rejects_conflicts(
         key(&mut viewer, KeyCode::F(8));
         alt(&mut viewer, KeyCode::F(7));
         let output = screen(&mut viewer, 100, 25);
-        assert!(output.contains("slot VA 400300 core_call"), "{output}");
-        assert!(output.contains("Record FO 1D0+10"));
+        assert!(output.contains("slot VA 400300    core_call"), "{output}");
+        assert!(output.contains("record FO 1D0+10"));
         key(&mut viewer, KeyCode::Enter);
         assert_eq!(viewer.editor.cursor().get(), 0x300);
         key(&mut viewer, KeyCode::F(8));
@@ -542,7 +546,10 @@ fn sectionless_aarch64_ilp32_dialog_follows_checked_slots_and_rejects_conflicts(
         let history = viewer.editor.navigation_order();
         for name in ["core_call", "core_data"] {
             let frame = screen(&mut viewer, 100, 25);
-            assert!(frame.contains(&format!("no target {name}")), "{frame}");
+            assert!(
+                frame.contains(&format!("no target         {name}")),
+                "{frame}"
+            );
             key(&mut viewer, KeyCode::Enter);
             assert!(viewer.message.contains("no file-backed target"));
             assert_eq!(viewer.editor.cursor(), FileOffset::new(0));
@@ -674,9 +681,13 @@ pub(super) fn record_pe_inventory(output: &mut String) {
             );
             observe(output, &mut viewer, "PE import DLL chooser", "H21", 1);
             key(&mut viewer, KeyCode::Esc);
-            key(&mut viewer, KeyCode::F(8));
-            observe(output, &mut viewer, "PE delay DLL chooser", "H21", 1);
-            key(&mut viewer, KeyCode::Esc);
+            let delay = super::pe_loader_fixture::image(64, false);
+            let mut delay = ui(&delay);
+            key(&mut delay, KeyCode::F(8));
+            key(&mut delay, KeyCode::F(7));
+            observe(output, &mut delay, "PE delay import list", "H21", 1);
+            key(&mut delay, KeyCode::F(8));
+            observe(output, &mut delay, "PE delay DLL chooser", "H21", 1);
             key(&mut viewer, KeyCode::F(7));
             key(&mut viewer, KeyCode::Enter);
             assert!(matches!(&viewer.dialog, Some(Dialog::Analysis(dialog))
