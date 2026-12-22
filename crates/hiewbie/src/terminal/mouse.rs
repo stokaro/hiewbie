@@ -15,7 +15,8 @@ use super::{Command, Dialog, EntryColumn, ModeChoice, Ui, UiAction};
 #[derive(Default)]
 pub(super) struct MouseMap {
     body: Rect,
-    scrollbar: bool,
+    /// The column of the position bar, if the last frame has one.
+    bar: Option<Rect>,
     covered_row: Option<u16>,
     hits: Vec<Hit>,
     instructions: Vec<FileOffset>,
@@ -191,7 +192,7 @@ fn block_double_click_requires_two_matching_completed_clicks_in_time() {
 impl MouseMap {
     pub(super) fn begin(&mut self, body: Rect) {
         self.body = body;
-        self.scrollbar = false;
+        self.bar = None;
         self.covered_row = None;
         self.hits.clear();
         self.instructions.clear();
@@ -216,8 +217,8 @@ impl MouseMap {
         labeled[index].then_some((area, KeyCode::F(index as u8 + 1)))
     }
 
-    pub(super) fn record_scrollbar(&mut self) {
-        self.scrollbar = true;
+    pub(super) fn record_position_bar(&mut self, bar: Rect) {
+        self.bar = Some(bar);
     }
 
     fn percentbar_action(
@@ -226,12 +227,8 @@ impl MouseMap {
         length: u64,
         mode: ViewMode,
     ) -> Option<PercentBarAction> {
-        let track = super::hex_view::scrollbar_track(self.body);
-        if !self.scrollbar
-            || length == 0
-            || position.x != track.x
-            || self.covered_row == Some(position.y)
-        {
+        let track = super::hex_view::scrollbar_track(self.bar?);
+        if length == 0 || position.x != track.x || self.covered_row == Some(position.y) {
             return None;
         }
         if mode == ViewMode::Code {
@@ -647,7 +644,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn pointer_scroll(&mut self, column: u16, forward: bool) -> UiAction {
-        if self.mouse_map.scrollbar && column == self.mouse_map.body.x {
+        if self.mouse_map.bar.is_some_and(|bar| column == bar.x) {
             if self.editor.mode() == ViewMode::Hex {
                 let step = self.page_step();
                 self.show_hex_message = false;

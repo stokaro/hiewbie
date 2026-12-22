@@ -58,6 +58,54 @@ pub fn parse_goto(input: &str, current: FileOffset, len: u64) -> Result<FileOffs
     Ok(FileOffset::new(offset))
 }
 
+/// Parse a Goto percentage of the file: `50%`, or `+10%` and `-10%` from
+/// `current`. Returns `None` when the expression has no `%`.
+///
+/// The number is decimal and the result is rounded down, as in HIEW 8.63.
+/// `100%` is the last byte of the file.
+pub(crate) fn parse_goto_percent(
+    input: &str,
+    current: FileOffset,
+    len: u64,
+) -> Option<Result<FileOffset, Error>> {
+    let input = input.trim();
+    input
+        .contains('%')
+        .then(|| goto_percent(input, current, len))
+}
+
+fn goto_percent(input: &str, current: FileOffset, len: u64) -> Result<FileOffset, Error> {
+    let (sign, digits) = match input.as_bytes().first() {
+        Some(sign @ (b'+' | b'-')) => (Some(*sign), &input[1..]),
+        _ => (None, input),
+    };
+    let percent = digits
+        .strip_suffix('%')
+        .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+        .ok_or(Error::InvalidGoto(
+            "expected decimal digits before the percent sign",
+        ))?
+        .parse::<u64>()
+        .ok()
+        .filter(|percent| *percent <= 100)
+        .ok_or(Error::InvalidGoto("a percentage cannot be above 100"))?;
+    let part = (u128::from(len) * u128::from(percent) / 100) as u64;
+    let offset = match sign {
+        Some(b'+') => current.get().checked_add(part),
+        Some(_) => current.get().checked_sub(part),
+        None => Some(part),
+    }
+    .ok_or(Error::InvalidGoto("relative offset overflow or underflow"))?;
+    if offset > len {
+        return Err(Error::OutOfBounds {
+            offset,
+            length: 1,
+            document_len: len,
+        });
+    }
+    Ok(FileOffset::new(offset.min(len.saturating_sub(1))))
+}
+
 /// Parse an absolute virtual address without imposing file-length constraints.
 /// A leading dot is optional here; the shared goto command uses it to distinguish
 /// this domain from file offsets. Relative expressions are deliberately rejected.

@@ -983,6 +983,10 @@ short, and long files at 80×25 and 100×35. It verifies proportional targets,
 page arrows, endpoints, and return offsets without changing source bytes.
 The [paired Windows replay](evidence/hiew-8.63-windows-percentbar.json) also
 checks the first rendered content row.
+`position_bar_moves_right_or_becomes_a_percentage_like_the_reference` checks
+HIEW's `Bar` setting in Text, Hex and Decode, and
+`goto_percentage_places_the_row_like_the_reference` the first row after `50%`
+in Goto. Both use [measured rows](reference/hiew-8.63.md#hex-viewport).
 For `KEY-004`, the [mapped PE replay](evidence/hiew-8.63-windows-mixed-navigation.json)
 covers centered Decode reference hits, viewport restoration through their
 cycle, Hex search continuation, and valid and invalid JumpTable settings.

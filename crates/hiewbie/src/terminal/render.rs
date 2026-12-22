@@ -669,16 +669,13 @@ impl<S: ByteSource> Ui<S> {
         if hex {
             self.render_hex(
                 frame,
-                Rect::new(area.x, area.y + 1, area.width, area.height - 2),
+                self.document_rows(area),
                 &self.hex_layout(area.width),
             );
         } else if text {
-            self.render_text(
-                frame,
-                Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-            );
+            self.render_text(frame, self.document_rows(area));
         } else if code {
-            let body = Rect::new(area.x, area.y + 1, area.width, area.height - 2);
+            let body = self.document_rows(area);
             if self.cooperative_analysis && self.editor.analysis_preparation_needed(false) {
                 frame.render_widget(
                     Paragraph::new("Executable analysis is not current; F8 retries")
@@ -709,7 +706,7 @@ impl<S: ByteSource> Ui<S> {
             let mut message = row(area, last - u16::from(editing_last_row));
             if hex || text || code {
                 message.x += 1;
-                message.width -= 1;
+                message.width = self.rows_width(area.width) - 1;
             }
             self.mouse_map.cover_row(message.y);
             let text = annotation
@@ -718,7 +715,7 @@ impl<S: ByteSource> Ui<S> {
             self.render_status_message(frame, message, text);
         }
         if hex {
-            let body = Rect::new(area.x, area.y + 1, area.width, area.height - 2);
+            let body = self.document_rows(area);
             let column = self.hex_layout(area.width).notes_column();
             self.render_hex_notes(frame, body, column, &notes);
         }

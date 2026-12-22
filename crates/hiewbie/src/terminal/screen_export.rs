@@ -14,6 +14,7 @@ use super::field::{Field, History, HistoryMenu, check_paste};
 use super::modal_keys::{self, Bar, Binding};
 use super::render::{PANEL, SELECTED, dialog_surface, render_edit_field, row};
 use crate::clipboard::{self, Copied};
+use crate::settings::PositionBar;
 
 use super::{
     Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, escaped_text, unsafe_terminal_character,
@@ -46,27 +47,32 @@ pub(super) enum Format {
     Utf8,
 }
 
-pub(super) fn snapshot(buffer: &Buffer) -> Result<Snapshot, &'static str> {
+pub(super) fn snapshot(buffer: &Buffer, bar: PositionBar) -> Result<Snapshot, &'static str> {
     let width = usize::from(buffer.area.width);
     let cells = width * usize::from(buffer.area.height);
     if cells == 0 || cells > MAX_SCREEN_CELLS || cells != buffer.content.len() {
         return Err("The current screen is empty or too large to export");
     }
 
-    // The HIEW body excludes the top status row, bottom function keys,
-    // and left scrollbar. A continuation cell contributes a space.
+    // The HIEW body excludes the top status row, bottom function keys, and
+    // the column of the position bar. A continuation cell contributes a space.
+    let columns = match bar {
+        PositionBar::Left => 1..width,
+        PositionBar::Right => 0..width - 1,
+        PositionBar::Percent => 0..width,
+    };
     let rows = buffer
         .content
         .chunks_exact(width)
         .skip(1)
         .take(usize::from(buffer.area.height).saturating_sub(2))
         .map(|row| {
-            row[1..]
+            row[columns.clone()]
                 .iter()
                 .map(|cell| cell.symbol().chars().next().unwrap_or(' '))
         });
     Ok(Snapshot {
-        hiew: encode_body(width - 1, rows),
+        hiew: encode_body(columns.len(), rows),
         utf8: snapshot_utf8(buffer),
     })
 }
@@ -369,7 +375,7 @@ mod tests {
         {
             buffer.set_string(0, row as u16, text, Style::default());
         }
-        let snapshot = snapshot(&buffer).unwrap();
+        let snapshot = snapshot(&buffer, PositionBar::Left).unwrap();
         assert_eq!(
             snapshot.bytes(Format::Hiew).unwrap(),
             b"\x7f\x82   # \r\nr\xcd z   \r\n"
@@ -390,8 +396,8 @@ mod tests {
             snapshot_utf8(&buffer).unwrap(),
             "═é界Z   \n�e\u{0301}      \n"
         );
-        assert!(snapshot(&Buffer::empty(Rect::ZERO)).is_err());
+        assert!(snapshot(&Buffer::empty(Rect::ZERO), PositionBar::Left).is_err());
         let oversized = Buffer::empty(Rect::new(0, 0, 1024, 257));
-        assert!(snapshot(&oversized).is_err());
+        assert!(snapshot(&oversized, PositionBar::Left).is_err());
     }
 }

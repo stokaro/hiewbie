@@ -17,14 +17,14 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::hex_view::{BYTE_BODY, byte_percentbar_fill, pc_glyph};
+use super::hex_view::{BYTE_BODY, pc_glyph};
 use super::modal_keys::{self, Binding};
 use super::mouse::PercentBarAction;
 use super::render::{FOCUSED_ROW, HEADER, MARK, SEARCH_HIT, dialog_surface};
 use super::text_encoding::{DetectedEncoding, TextDecoder, TextEncoding, Utf16Decoder};
 use super::text_native::NativeViewDecoder;
 use super::{Dialog, Ui, UiAction, unsafe_terminal_character};
-use crate::settings::TabSize;
+use crate::settings::{PositionBar, TabSize};
 use crate::startup::InitialPosition;
 
 const LINE_COLUMNS: usize = 512;
@@ -1108,8 +1108,15 @@ impl<S: ByteSource> Ui<S> {
         self.editor.mode() == hiewbie_core::ViewMode::Text && !self.editor.is_editing()
     }
 
+    /// The first column of the text: the one after a bar on the left.
+    pub(super) fn text_left(&self) -> usize {
+        usize::from(self.profile_layout.bar == PositionBar::Left)
+    }
+
     pub(super) fn prepare_text(&mut self, area: Rect) {
-        self.text.columns = usize::from(area.width.saturating_sub(1)).clamp(1, LINE_COLUMNS);
+        self.text.columns = usize::from(self.rows_width(area.width))
+            .saturating_sub(self.text_left())
+            .clamp(1, LINE_COLUMNS);
         self.text.horizontal = self.text.horizontal.min(self.text.last_column());
         self.visible_rows = usize::from(area.height.saturating_sub(2)).max(1);
         self.prepare_text_options();
@@ -1651,7 +1658,8 @@ impl<S: ByteSource> Ui<S> {
         let options = self.text_options();
         let layout = self.text.layout(options);
         let scroll = self.text.horizontal().unwrap_or(0);
-        let right = scroll + usize::from(body.width.saturating_sub(1));
+        let first = self.text_left();
+        let right = scroll + usize::from(body.width).saturating_sub(first);
         let marked = self.editor.block_selection().map(|block| block.range);
         let search_match = self.view_search_match();
         let mut window = TextReadWindow::new(self.visible_rows, layout.row_bytes());
@@ -1704,7 +1712,7 @@ impl<S: ByteSource> Ui<S> {
                 if visible.is_empty() || matches!(glyph, Glyph::Unicode(_)) && visible != columns {
                     return;
                 }
-                let left = 1 + visible.start - scroll;
+                let left = first + visible.start - scroll;
                 let width = visible.len();
                 self.mouse_map.add(row, left..left + width, position, None);
                 let x = body.x + left as u16;
@@ -1746,8 +1754,7 @@ impl<S: ByteSource> Ui<S> {
         // Text measures progress through the last byte of a 16-byte
         // window starting immediately after the displayed rows.
         let end = offset.saturating_add(15);
-        let filled = byte_percentbar_fill(body, end, length);
-        self.draw_scrollbar(frame, body, 0..filled);
+        self.draw_position(frame, body, end, length);
     }
 }
 

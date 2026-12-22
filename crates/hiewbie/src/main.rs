@@ -153,6 +153,7 @@ Options:
       --theme NAME    classic, high-contrast, or monochrome
       --wide-layout   Up to 32 bytes per Hex row, compact Help (default)
       --hiew-layout   Up to 16 bytes per Hex row and full-width Help
+      --bar MODE      left, right, or percent: where the file position is shown
       --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
       --naked-operands MODE  on starts Decode with Alt+F11 Naked operands
       --state PATH    Read and save isolated document positions (/SAV=PATH also accepted)
@@ -858,6 +859,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     | "--write-config"
                     | "--profile"
                     | "--theme"
+                    | "--bar"
                     | "--kbd-flush"
                     | "--naked-operands"
                     | "--ini-mode"
@@ -940,6 +942,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--write-config"
                         | "--profile"
                         | "--theme"
+                        | "--bar"
                         | "--kbd-flush"
                         | "--naked-operands"
                 ) && let Some(value) = inline
@@ -1658,6 +1661,12 @@ fn set_preference(
             &mut options.theme,
             settings::Theme::parse(utf8()?)
                 .ok_or("--theme requires classic, high-contrast, or monochrome")?,
+            flag,
+        ),
+        "--bar" => set_once(
+            &mut options.bar,
+            settings::PositionBar::parse(utf8()?)
+                .ok_or("--bar requires left, right, or percent")?,
             flag,
         ),
         "--kbd-flush" => set_once(

@@ -2561,7 +2561,11 @@ impl<S: ByteSource> Editor<S> {
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
         let normalized = normalize_goto_address(expression)?;
         let expression = normalized.as_ref();
-        if let Some(relative) = expression.trim().strip_prefix("..") {
+        if let Some(offset) =
+            crate::offset::parse_goto_percent(expression, self.cursor, self.document.len())
+        {
+            self.dispatch(Command::GotoFileTarget(offset?))?;
+        } else if let Some(relative) = expression.trim().strip_prefix("..") {
             self.dispatch(Command::GotoPeSectionOffset(crate::offset::parse_number(
                 relative,
             )?))?;
@@ -2611,7 +2615,13 @@ impl<S: ByteSource> Editor<S> {
         {
             return self.goto_expression(expression);
         }
-        let address = crate::offset::parse_number(expression)?;
+        // HIEW 8.63 takes the share of the file length as a displayed address
+        // too, so with a Base it leads to another byte (H01-04).
+        let address =
+            match crate::offset::parse_goto_percent(expression, self.cursor, self.document.len()) {
+                Some(share) => share?.get(),
+                None => crate::offset::parse_number(expression)?,
+            };
         let offset = base.file_offset(address)?;
         self.dispatch(Command::GotoFileTarget(offset))
     }

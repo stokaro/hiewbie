@@ -1909,6 +1909,10 @@ const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
 const GOTO_INPUT: &[Entry] = &[
     key("Enter", "Resolve the address and move the cursor"),
     key("$", "Use the last valid Calculator result as the address"),
+    key(
+        "50%",
+        "Go to this share of the file. + and - count from the cursor",
+    ),
     key("Escape", "Keep the current position"),
 ];
 
