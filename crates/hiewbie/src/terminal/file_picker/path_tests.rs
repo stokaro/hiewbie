@@ -107,6 +107,68 @@ fn visit_pair(path: &Path, first: &[u8], other: &Path, second: &[u8]) {
     assert!(ui.editor.is_read_only());
 }
 
+#[test]
+fn empty_root_mask_and_last_match_removed_keep_the_open_file_and_usable_keys() {
+    fn mask(picker: &mut FilePicker, pattern: &str) {
+        press(picker, KeyCode::F(10));
+        press(picker, KeyCode::PageUp);
+        for ch in pattern.chars() {
+            press(picker, KeyCode::Char(ch));
+        }
+        press(picker, KeyCode::Enter);
+    }
+
+    let fixture = tempfile::tempdir().unwrap();
+    let open = fixture.path().join("open.txt");
+    let other = fixture.path().join("gone.bin");
+    fs::write(&open, b"still open").unwrap();
+    fs::write(&other, b"only match").unwrap();
+    let mut ui = ui_for_picked_file(FileSource::open(&open).unwrap(), true);
+    ui.dispatch(Command::Goto(FileOffset::new(4)));
+
+    // A non-root listing always contains "..". Give the normal page loader
+    // a root with only our temporary entries, without enumerating a drive.
+    let mut picker = FilePicker::new(fixture.path().into(), Some(&open));
+    let refresh = |picker: &mut FilePicker| {
+        let files = fs::read_dir(fixture.path()).unwrap().peekable();
+        picker.load_page(std::path::MAIN_SEPARATOR_STR.into(), files, None, false);
+    };
+    refresh(&mut picker);
+    for pattern in ["*.missing", "*.bin"] {
+        mask(&mut picker, pattern);
+        if pattern == "*.bin" {
+            assert_eq!(picker.selected_name(), other.file_name());
+            fs::remove_file(&other).unwrap();
+            refresh(&mut picker);
+        }
+        assert!(picker.order.is_empty());
+        for key in [
+            KeyCode::F(2),
+            KeyCode::F(3),
+            KeyCode::F(8),
+            KeyCode::Char('g'),
+            KeyCode::End,
+            KeyCode::PageDown,
+            KeyCode::Down,
+            KeyCode::Enter,
+        ] {
+            assert!(matches!(press(&mut picker, key), Action::Continue));
+            assert_eq!(picker.selected_name(), None);
+            assert_eq!((picker.selected, picker.first), (0, 0));
+        }
+        mask(&mut picker, "");
+        assert_eq!(picker.filter, "*");
+        assert!(picker.selected_name().is_some());
+        assert!(
+            matches!(choose(&mut picker, open.file_name().unwrap()), Action::Open(path)
+            if path.file_name() == open.file_name())
+        );
+        check_visit(&mut ui, &open, b"still open", 4);
+    }
+    assert!(matches!(press(&mut picker, KeyCode::Esc), Action::Close));
+    assert!(ui.editor.is_read_only());
+}
+
 fn exercise_directory(root: &Path) {
     let directory = root.join("資料-🦀");
     fs::create_dir(&directory).unwrap();

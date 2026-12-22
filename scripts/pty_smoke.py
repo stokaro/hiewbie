@@ -4140,7 +4140,8 @@ def extensions(binary: Path, directory: Path) -> None:
         if binary.parent.joinpath(helper_name).is_file()
         else b"Original Windows HEM loader unavailable"
     )
-    (directory / "local.hxe").write_bytes(pack_fixture(
+    filename = "界" * 34 + "-last.hxe"
+    (directory / filename).write_bytes(pack_fixture(
         "hiewbie-extension 4\nkind=operation\nid=demo\nname=Local complement\noperation=invert-block\n",
     ))
     with PtySession(binary, path, "portable extension catalog and exact save") as session:
@@ -4164,12 +4165,27 @@ def extensions(binary: Path, directory: Path) -> None:
         session.send(b"\x0e", "Open with Ctrl+N at 80 columns", expect_output=helper_status)
         session.send(F1, "Open extension list Help", expect_output=b"[Extensions]")
         session.send(b" ", "Choose Load from Help", expect_output=b"Path:")
-        session.send(bracketed_paste(b"local.hxe"), "Paste the path without loading it")
+        session.send(bracketed_paste(filename.encode()), "Paste the path without loading it")
         session.send(bracketed_paste(b"\r\x1b[21~"), "Reject embedded Enter and F10 in the path",
                      expect_output=b"control")
         session.send(F1, "Open path Help", expect_output=b"[StringEdit]")
         session.send(ESC, "Restore the path draft")
         session.send(b"\r", "Load the explicit path", expect_output=b"Local complement")
+        session.send(F6, "Inspect a filename wider than the Info box")
+        info = session.wait_for_screen("block operation", "Extension Info did not open")
+        # Only the path rows in this box. The catalog can repeat the name.
+        rows = list(info.lines())
+        top = next(i for i, row in enumerate(rows) if "═Local complement═" in row)
+        left = rows[top].index("╔") + 1
+        right = rows[top].index("╗")
+        shown = ""
+        for row in rows[top + 1:]:
+            if "Local complement" in row:
+                break
+            shown += row[left:right].replace(" ", "")
+        if not shown.endswith(filename):
+            session.fail("Info dropped cells from the extension path")
+        session.send(ESC, "Return to the same extension")
         session.send(F2 + PAGE_DOWN, "Open successful manifest history", expect_output=b"History")
         session.send(b"\r", "Recall the path without loading it again")
         session.send(ESC, "Return to the catalog")
