@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{Decoder, Newline, StartupView, Text};
+use crate::settings::{Decoder, Newline, PositionBar, StartupView, Text};
 
 use hiewbie::file::FileSource;
 use hiewbie_core::{ByteSource, Document, FileOffset, JumpTable, MAX_READ_BYTES};
@@ -38,6 +38,7 @@ pub(crate) struct Settings {
     pub(crate) arm_code_detection: bool,
     pub(crate) text: Text,
     pub(crate) kbd_flush: bool,
+    pub(crate) bar: PositionBar,
     pub(crate) hem_directory: Option<PathBuf>,
     additive_equivalents: Vec<&'static str>,
     intentional_differences: Vec<&'static str>,
@@ -59,6 +60,7 @@ impl Default for Settings {
             arm_code_detection: false,
             text: Text::default(),
             kbd_flush: false,
+            bar: PositionBar::default(),
             hem_directory: None,
             additive_equivalents: Vec::new(),
             intentional_differences: Vec::new(),
@@ -74,7 +76,6 @@ impl Default for Settings {
 /// retained: names and decisions form the compatibility inventory, while the
 /// private configuration remains outside the repository and diagnostics.
 const ADDITIVE_EQUIVALENTS: &[&str] = &[
-    "Bar",
     "BgColorCodeLight",
     "BlockLengthShowAlways",
     "BlockMode",
@@ -337,6 +338,7 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
     let mut flush = None;
     let mut wrap = None;
     let mut tabs = None;
+    let mut bar = None;
     let mut tab_size = None;
     let mut comment = None;
     let mut later_applied = Vec::new();
@@ -416,6 +418,9 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
                 parse_automatic_toggle(value)?,
                 "Wrap may be specified only once",
             )?;
+        } else if name.eq_ignore_ascii_case("Bar") {
+            let value = PositionBar::parse(value).ok_or("Bar requires Left, Right, or Percent")?;
+            ini_once(&mut bar, value, "Bar may be specified only once")?;
         } else if name.eq_ignore_ascii_case("Tab") {
             ini_once(
                 &mut tabs,
@@ -510,6 +515,7 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
         // switches; the hiew-8.63 profile carries HIEW's On.
         arm_code_detection: arm_code_detection.unwrap_or(false),
         kbd_flush: flush.unwrap_or(false),
+        bar: bar.unwrap_or_default(),
         text: Text {
             wrap: wrap.flatten(),
             tabs: tabs.flatten(),
@@ -594,6 +600,7 @@ mod tests {
     const APPLIED_REFERENCE_KEYS: &[(&str, &str)] = &[
         ("ArmCodeDetection", "On"),
         ("AutoloadOrdinals", "Off"),
+        ("Bar", "Percent"),
         ("ColorCodeMemory", "0x1A"),
         ("ColorCodeName", "0x1E"),
         ("ColorCodeNumber", "0x1D"),
@@ -634,7 +641,7 @@ mod tests {
             ini.push_str(&format!("{name} = private-value-not-retained\n"));
         }
         let settings = parse_settings(ini.as_bytes()).unwrap();
-        assert_eq!(APPLIED_REFERENCE_KEYS.len(), 13);
+        assert_eq!(APPLIED_REFERENCE_KEYS.len(), 14);
         assert_eq!(settings.additive_equivalents, ADDITIVE_EQUIVALENTS);
         assert_eq!(settings.intentional_differences, INTENTIONAL_DIFFERENCES);
         assert_eq!(
@@ -653,11 +660,31 @@ mod tests {
         assert_eq!(settings.jump_table.return_key(), 'Z');
         assert_eq!(settings.jump_table.target_keys(), b"QS");
         assert!(!settings.kbd_flush);
+        assert_eq!(settings.bar, PositionBar::Percent);
         assert_eq!(settings.text.newline, Newline::Auto);
         assert_eq!(settings.text.tabs, None);
         assert_eq!(settings.text.wrap, None);
         assert!(settings.mouse);
         assert_eq!(settings.startup, Some(StartupView::Text));
+    }
+
+    #[test]
+    fn bar_is_imported_as_the_position_indicator() {
+        for (ini, expected) in [
+            (&b"[HiewIni 5.03]\nBar = Left\n"[..], PositionBar::Left),
+            (b"[HiewIni 5.03]\nbar = right\n", PositionBar::Right),
+            (
+                b"[HiewIni 5.03]\nBar = Percent ; title\n",
+                PositionBar::Percent,
+            ),
+            (b"[HiewIni 5.03]\nStartMode = Text\n", PositionBar::Left),
+        ] {
+            let settings = parse_settings(ini).unwrap();
+            assert_eq!(settings.bar, expected);
+            assert!(settings.import_notices().is_empty());
+        }
+        assert!(parse_settings(b"[HiewIni 5.03]\nBar = Top\n").is_err());
+        assert!(parse_settings(b"[HiewIni 5.03]\nBar = Left\nBar = Right\n").is_err());
     }
 
     #[test]

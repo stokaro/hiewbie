@@ -39,6 +39,7 @@ pub(crate) struct Options {
     pub(crate) profile: Option<String>,
     pub(crate) theme: Option<Theme>,
     pub(crate) wide: Option<bool>,
+    pub(crate) bar: Option<PositionBar>,
     pub(crate) flush: Option<bool>,
     pub(crate) naked: Option<bool>,
     pub(crate) write: Option<PathBuf>,
@@ -380,11 +381,41 @@ pub(crate) enum AutoloadNames {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Layout {
     pub(crate) wide: bool,
+    /// HIEW's `Bar`: where Hex, Text and Decode show the file position.
+    pub(crate) bar: PositionBar,
+}
+
+/// The position indicator of the document views.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum PositionBar {
+    /// A bar in the first column.
+    #[default]
+    Left,
+    /// A bar in the last column.
+    Right,
+    /// A number at the start of the title row.
+    Percent,
+}
+
+impl PositionBar {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        [
+            ("left", Self::Left),
+            ("right", Self::Right),
+            ("percent", Self::Percent),
+        ]
+        .into_iter()
+        .find_map(|(name, bar)| text.eq_ignore_ascii_case(name).then_some(bar))
+    }
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Self { wide: true }
+        Self {
+            wide: true,
+            bar: PositionBar::default(),
+        }
     }
 }
 
@@ -470,6 +501,10 @@ impl Profile {
                 .map(|byte| char::from(*byte)),
         );
         Self {
+            layout: Layout {
+                bar: value.bar,
+                ..Layout::default()
+            },
             startup: value.startup,
             raw_decoder: value.raw_decoder,
             arm_code_detection: value.arm_code_detection,
@@ -799,6 +834,9 @@ fn resolve(
     }
     if let Some(wide) = options.wide {
         settings.profile.layout.wide = wide;
+    }
+    if let Some(bar) = options.bar {
+        settings.profile.layout.bar = bar;
     }
     if let Some(size) = options.tab_size {
         settings.profile.text.tab_size = size;

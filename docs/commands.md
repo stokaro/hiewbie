@@ -111,7 +111,10 @@ The native frontend owns help and input dialogs, key translation, current input
 column, an incomplete hex digit, and display of search progress. Search requests,
 continuation, cancellation, and hit navigation use the shared `Editor` API. Goto
 uses `Editor::goto_display_expression`: hexadecimal default, optional `0x`, decimal suffix
-`t`, and relative `+`/`-` apply to file positions. In PE, a single dot selects
+`t`, and relative `+`/`-` apply to file positions. `50%` goes to that share of
+the file, and `+10%` or `-10%` moves by a share of it from the cursor. The
+percentage is a decimal whole number up to 100, the result is rounded down, and
+`100%` is the last byte. In PE, a single dot selects
 a full VA or a checked RVA within the image. On a PE32 image based at 400000h
 with a section at file offset 200h and RVA 1000h, `220`, `.1020`, and
 `.401020` reach the same byte. `.20` reaches the headers. The explicit
@@ -890,13 +893,15 @@ Alt+F1 switches to virtual addresses and temporarily hides the displacement.
 Switching back to file offsets uses the same saved Base. Applying zero clears
 the displacement and shows ordinary file offsets.
 
-F5 Goto applies a saved Base to unsigned input even when virtual addresses
-hide it. With Base `100`, Goto `106` selects file offset `6`. Dotted and
-segmented Goto keep their mapping rules, and `+` or `-` still moves relative
-to the cursor. Bookmarks, branch following, the decoder, and explicit raw-file
-commands retain their underlying addresses. The displacement lasts for the
-open document, including view changes and saves. Each newly opened document
-starts with zero and an empty set of presets.
+F5 Goto applies a saved Base to unsigned input even when virtual addresses hide
+it. With Base `100`, Goto `106` selects file offset `6`. Dotted and segmented
+Goto keep their mapping rules, and `+` or `-` still moves relative to the
+cursor. As in HIEW 8.63, a percentage also gives a displayed address: with Base
+`1000`, `50%` of a file of 10007 bytes is 138Bh and selects file offset 38Bh
+([H01-04](ux-deviations.md#h01-04)). Bookmarks, branch following, the decoder,
+and explicit raw-file commands retain their underlying addresses. The
+displacement lasts for the open document, including view changes and saves.
+Each newly opened document starts with zero and an empty set of presets.
 
 For a headerless COM file, select x86-16 through Ctrl+A and enter
 `100` in Base to display file offset zero at 0100h. The registered HIEW
@@ -1725,7 +1730,8 @@ offsets for Goto, Search, and mode changes. The left scrollbar scales the
 whole file percentage through the end of the displayed rows plus 15 bytes.
 This calculation uses byte offsets with wrapping on or off. Reaching EOF
 fills the track. Horizontal scrolling keeps progress tied to the viewport's
-file offset.
+file offset. The [`bar` setting](settings.md#position-bar) moves the scrollbar
+to the right edge or replaces it with a percentage in the title row.
 
 A raw move can place the Text origin on CR or LF in a recognized CR/LF pair. The
 first backward row step then completes the pair, positioning the view just

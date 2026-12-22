@@ -3264,7 +3264,7 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
         ui.dispatch(Command::SetMode(view));
         let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
         let completed = terminal.draw(|frame| ui.render(frame)).unwrap();
-        let captured = snapshot(completed.buffer).unwrap();
+        let captured = snapshot(completed.buffer, crate::settings::PositionBar::Left).unwrap();
         let text = std::str::from_utf8(captured.bytes(Format::Utf8).unwrap()).unwrap();
         let body = captured.bytes(Format::Hiew).unwrap();
         assert_eq!(body.len(), 23 * (79 + 2));
@@ -3299,7 +3299,7 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
     let top = ui.top;
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     let frame = terminal.draw(|frame| ui.render(frame)).unwrap();
-    let captured = snapshot(frame.buffer).unwrap();
+    let captured = snapshot(frame.buffer, crate::settings::PositionBar::Left).unwrap();
     assert!(
         captured
             .bytes(Format::Hiew)
@@ -3363,7 +3363,7 @@ fn screen_capture_preserves_editor_state_and_the_underlying_modal() {
         UiAction::CaptureScreen
     );
     let frame = terminal.draw(|frame| viewing.render(frame)).unwrap();
-    let captured = snapshot(frame.buffer).unwrap();
+    let captured = snapshot(frame.buffer, crate::settings::PositionBar::Left).unwrap();
     assert!(
         captured
             .bytes(Format::Hiew)
@@ -9958,6 +9958,44 @@ fn decode_follows_the_intel_sdm_where_hiew_8_63_differs() {
 }
 
 #[test]
+fn string_instructions_have_no_operands_like_the_windows_reference() {
+    for record in include_str!("../../../../tests/fixtures/x86-string-hiew-8.63.tsv").lines() {
+        if record.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, input, expected] = fields[..] else {
+            panic!("malformed fixture row: {record}");
+        };
+        let mut bytes: Vec<u8> = (0..input.len() / 2)
+            .map(|index| u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap())
+            .collect();
+        bytes.extend([0x90; 8]);
+        let mut ui = ui(&bytes);
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        ui.dispatch(Command::SetDecodeMode(Some(mode)));
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let output = screen(&mut ui, 80, 25);
+        let row: String = output.lines().nth(1).unwrap().chars().skip(12).collect();
+        assert_eq!(
+            row.trim_end(),
+            format!("{input:<31}{expected}"),
+            "x86-{bits}"
+        );
+    }
+    // The XMM instructions with the same names keep their operands.
+    for (input, expected) in [
+        (&[0xF2, 0x0F, 0x10, 0xC1][..], "movsd        xmm0,xmm1"),
+        (&[0xF2, 0x0F, 0xC2, 0xC1, 0x03], "cmpunordsd   xmm0,xmm1"),
+    ] {
+        let mut ui = ui(input);
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)));
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        assert!(screen(&mut ui, 80, 25).contains(expected), "{expected}");
+    }
+}
+
+#[test]
 fn decode_raw_rows_match_windows_reference_screens() {
     let mut differences = Vec::new();
     for record in include_str!("../../../../tests/fixtures/x86-raw-rows-hiew-8.63.tsv").lines() {
@@ -15882,6 +15920,235 @@ fn decode_percentbar_keeps_byte_precise_targets_and_return() {
     assert_eq!(ui.editor.cursor().get(), 48);
     assert_eq!(ui.editor.mode(), ViewMode::Code);
     assert_eq!(screen(&mut ui, 80, 25), before);
+}
+
+/// The 10007-byte file of the HIEW 8.63 percentage and `Bar` captures.
+fn numbered_lines() -> Vec<u8> {
+    let mut source: Vec<u8> = (0..625)
+        .flat_map(|row| format!("{:06} abcdefg\r\n", row * 16).into_bytes())
+        .collect();
+    source.extend(b"tail:67");
+    source
+}
+
+#[test]
+fn goto_percentage_places_the_row_like_the_reference() {
+    let source = numbered_lines();
+    assert_eq!(source.len(), 10_007);
+    for (mode, expected) in [
+        (
+            ViewMode::Hex,
+            [
+                ("50%", "↑ 00001280:"),
+                ("33%", "↑ 00000BD0:"),
+                ("99%", "↑ 000025A0:"),
+                ("100%", "↑ 00002600:"),
+            ],
+        ),
+        (
+            ViewMode::Text,
+            [
+                ("50%", "↑004736 abc"),
+                ("33%", "↑003040 abc"),
+                ("99%", "↑009648 abc"),
+                ("100%", "↑009744 abc"),
+            ],
+        ),
+        (
+            ViewMode::Code,
+            [
+                ("50%", "↑ 00001355:"),
+                ("33%", "↑ 00000CB3:"),
+                ("99%", "↑ 00002678:"),
+                ("100%", "↑ 000026E3:"),
+            ],
+        ),
+    ] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+        ui.dispatch(Command::SetMode(mode));
+        screen(&mut ui, 100, 35);
+        for (input, row) in expected {
+            key(&mut ui, KeyCode::F(5));
+            type_text(&mut ui, input);
+            key(&mut ui, KeyCode::Enter);
+            let output = screen(&mut ui, 100, 35);
+            assert!(
+                output.lines().nth(1).unwrap().starts_with(row),
+                "{mode:?} {input}: {output}"
+            );
+        }
+    }
+    let mut ui = ui(&source);
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "50%");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 5003);
+    key(&mut ui, KeyCode::Backspace);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "101%");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("a percentage cannot be above 100"));
+    assert_eq!(ui.editor.cursor().get(), 0);
+    assert_unchanged(&mut ui, &source);
+}
+
+#[test]
+fn position_bar_moves_right_or_becomes_a_percentage_like_the_reference() {
+    use crate::settings::PositionBar;
+
+    let source = numbered_lines();
+    let show = |mode, bar, input: &str, width, height| {
+        let mut ui = ui(&source);
+        ui.profile_layout.bar = bar;
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+        ui.dispatch(Command::SetMode(mode));
+        screen(&mut ui, width, height);
+        key(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, input);
+        key(&mut ui, KeyCode::Enter);
+        let output = screen(&mut ui, width, height);
+        output.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    // Title and first row of HIEW 8.63 with `Bar = Percent`.
+    for (mode, input, size, percent, row) in [
+        (ViewMode::Text, "0", (100, 35), "  5% ", "000000 abcdefg"),
+        (ViewMode::Text, "50%", (100, 35), " 52% ", "004736 abcdefg"),
+        (ViewMode::Text, "99%", (100, 35), "100% ", "009648 abcdefg"),
+        (ViewMode::Text, "50%", (80, 25), " 51% ", "004816 abcdefg"),
+        (
+            ViewMode::Hex,
+            "50%",
+            (100, 35),
+            " 52% ",
+            "  00001280:  30 30",
+        ),
+        (
+            ViewMode::Code,
+            "50%",
+            (100, 35),
+            " 50% ",
+            "  00001355: 3420",
+        ),
+    ] {
+        let lines = show(mode, PositionBar::Percent, input, size.0, size.1);
+        assert!(
+            lines[0].starts_with(percent),
+            "{mode:?} {input}: {}",
+            lines[0]
+        );
+        assert!(lines[1].starts_with(row), "{mode:?} {input}: {}", lines[1]);
+        assert!(!lines.join("").contains(['▲', '▼', '▓', '░']));
+    }
+    // With `Bar = Right` the bar takes the last column.
+    for (mode, row) in [
+        (ViewMode::Text, "004736 abcdefg"),
+        (ViewMode::Hex, "  00001280:  30 30"),
+        (ViewMode::Code, "  00001355: 3420"),
+    ] {
+        let left = show(mode, PositionBar::Left, "50%", 100, 35);
+        let right = show(mode, PositionBar::Right, "50%", 100, 35);
+        let column = |lines: &[String], x: usize| -> String {
+            lines[..34]
+                .iter()
+                .map(|line| line.chars().nth(x).unwrap())
+                .collect()
+        };
+        assert_eq!(column(&left, 0), column(&right, 99), "{mode:?}");
+        assert!(right[0].starts_with("     "), "{}", right[0]);
+        assert!(right[1].starts_with(row), "{mode:?}: {}", right[1]);
+    }
+}
+
+#[test]
+fn screen_export_leaves_out_only_the_position_bar() {
+    use crate::settings::PositionBar;
+    use screen_export::{Format, snapshot};
+
+    let source = numbered_lines();
+    for (bar, columns) in [
+        (PositionBar::Left, 79),
+        (PositionBar::Right, 79),
+        (PositionBar::Percent, 80),
+    ] {
+        let mut ui = ui(&source);
+        ui.profile_layout.bar = bar;
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        let completed = terminal.draw(|frame| ui.render(frame)).unwrap();
+        let captured = snapshot(completed.buffer, bar).unwrap();
+        let body = captured.bytes(Format::Hiew).unwrap();
+        assert_eq!(body.len(), 23 * (columns + 2), "{bar:?}");
+        assert!(body.starts_with(b"000000 abcdefg "), "{bar:?}");
+    }
+}
+
+#[test]
+fn text_wraps_at_the_columns_beside_the_position_bar() {
+    use crate::settings::PositionBar;
+
+    let line: String = (0..60).map(|index| format!("{index:05}")).collect();
+    let mut source = format!("{line}\r\n").repeat(3).into_bytes();
+    source.extend(b"\0\0end");
+    for (bar, columns) in [
+        (PositionBar::Left, 1..80),
+        (PositionBar::Right, 0..79),
+        (PositionBar::Percent, 0..80),
+    ] {
+        let mut ui = ui(&source);
+        ui.profile_layout.bar = bar;
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        let output = screen(&mut ui, 80, 25);
+        let row = |index: usize| -> String {
+            output
+                .lines()
+                .nth(index)
+                .unwrap()
+                .chars()
+                .skip(columns.start)
+                .take(columns.len())
+                .collect()
+        };
+        assert_eq!(row(1), line[..columns.len()], "{bar:?}");
+        assert_eq!(row(2), line[columns.len()..columns.len() * 2], "{bar:?}");
+        // The first and the last cell of a row select their bytes.
+        for x in [columns.start, columns.end - 1] {
+            use ratatui::crossterm::event::{MouseButton, MouseEventKind::Down};
+            pointer(&mut ui, Down(MouseButton::Left), x as u16, 1);
+            assert_eq!(
+                ui.editor.cursor().get(),
+                (x - columns.start) as u64,
+                "{bar:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bar_on_the_right_takes_the_mouse_from_the_first_column() {
+    use crate::settings::PositionBar;
+    use ratatui::crossterm::event::{MouseButton, MouseEventKind::Down};
+
+    let source = numbered_lines();
+    for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+        let clicked = |bar, column| {
+            let mut ui = ui(&source);
+            ui.profile_layout.bar = bar;
+            ui.dispatch(Command::SetMode(mode));
+            screen(&mut ui, 80, 25);
+            pointer(&mut ui, Down(MouseButton::Left), column, 12);
+            ui.editor.cursor().get()
+        };
+        let expected = clicked(PositionBar::Left, 0);
+        assert!(expected > 0x1000, "{mode:?}");
+        assert_eq!(clicked(PositionBar::Right, 79), expected, "{mode:?}");
+        for bar in [PositionBar::Right, PositionBar::Percent] {
+            assert!(clicked(bar, 0) < 0x1000, "{mode:?} {bar:?}");
+        }
+        assert!(clicked(PositionBar::Percent, 79) < 0x1000, "{mode:?}");
+    }
 }
 
 #[test]

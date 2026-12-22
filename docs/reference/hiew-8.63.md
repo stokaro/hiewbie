@@ -789,6 +789,37 @@ console height. Generated fixtures covered zero, short, full, and partial
 pages at 80×25 and 100×35. The empty file retained the address row with blank
 selected byte cells.
 
+Registered HIEW 8.63 on Windows x64 also takes a percentage in Goto. The file
+had 10007 bytes, at 100×35 and 80×25.
+
+| Entered | Start | Result |
+| --- | --- | --- |
+| `50%`, `33%`, `1%`, `99%`, `0%` | any | 138Bh, CE6h, 64h, 26B2h, 0: the share of the length, rounded down |
+| `100%` | any | 2716h, the last byte |
+| `+10%`, `-10%` | 138Bh | 1773h and FA3h |
+| `101%` | 0 | `Jump out of file` |
+
+Hex, Text and Decode place the target as for a Goto address. The field ignores
+`%` in an empty field and after a letter, so `A%` and `10t%` stay `A` and `10t`.
+With a Ctrl+F5 Base the share counts as a displayed address, so `50%` leads to
+another byte ([H01-04](../ux-deviations.md#h01-04)).
+
+`Bar` in the INI file selects the position indicator. `Left`, the default,
+draws the bar and its `▲` in the first column, and `Right` in the last one.
+`Percent` draws no bar and writes the number right-aligned in the first four
+cells of the title row, ` 52%`, in the title color 70h. The number is the same
+whole percentage that fills the bar. Hex and Decode rows keep their columns in
+all three. Text starts in the first column with `Right` and `Percent`, and a
+wrapped line has 99, 99 and 100 cells at 100 columns. Edit keeps the indicator.
+Candidate `--bar` replays matched every row and the number in Text, Hex and
+Decode, in view and edit, on raw and PE32 files.
+
+Decode showed the string instructions, port input and output, and `xlat`
+without operands in 16-bit, 32-bit and 64-bit code. A segment, address-size or
+operand-size prefix or REX does not add any, and `67 D7` is `xlatb`. The
+[string instruction rows](../../tests/fixtures/x86-string-hiew-8.63.tsv) list
+the mnemonics with their prefixes.
+
 The Windows console comparison used a raw 8,960-byte fixture and short
 prefixes around page boundaries. Each 16-byte row begins with its
 little-endian index followed by 14 successive byte values starting with the

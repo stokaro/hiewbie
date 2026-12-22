@@ -18,7 +18,7 @@ fn invoke(directory: &Path, arguments: &[&str]) -> Output {
 fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
-    let ini = b"[HiewIni 5.03]\r\nStartMode=Code\r\nDefaultCodeSize=16\r\nKbdFlush=On\r\nJumpTable=\"ZQS\"\r\nWrap=On\r\nTab=Off\r\nLineFeed=LF\r\nHemPath=\"C:\\reference\\Hem\"\r\nColorMain=private-value\r\nFutureSetting=private-future\r\n";
+    let ini = b"[HiewIni 5.03]\r\nStartMode=Code\r\nDefaultCodeSize=16\r\nKbdFlush=On\r\nJumpTable=\"ZQS\"\r\nBar=Percent\r\nWrap=On\r\nTab=Off\r\nLineFeed=LF\r\nHemPath=\"C:\\reference\\Hem\"\r\nColorMain=private-value\r\nFutureSetting=private-future\r\n";
     std::fs::write(root.join("source.ini"), ini).unwrap();
     let first = invoke(
         root,
@@ -49,6 +49,7 @@ fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
     assert_eq!(imported["raw_decoder"], "x86-16");
     assert_eq!(imported["kbd_flush"], true);
     assert_eq!(imported["naked_operands"], false);
+    assert_eq!(imported["layout"]["bar"], "percent");
     assert_eq!(imported["text"]["newline"], "lf");
     assert_eq!(imported["text"]["wrap"], true);
     assert_eq!(imported["text"]["tabs"], false);
@@ -62,6 +63,7 @@ fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
             "--config=settings.json",
             "--theme=monochrome",
             "--kbd-flush=off",
+            "--bar=right",
             "--naked-operands",
             "on",
             "--write-config=override.json",
@@ -76,6 +78,10 @@ fn cli_migrates_ini_to_a_versioned_profile_and_reloads_overrides() {
         serde_json::from_slice(&std::fs::read(root.join("override.json")).unwrap()).unwrap();
     assert_eq!(override_json["profiles"]["imported"]["theme"], "monochrome");
     assert_eq!(override_json["profiles"]["imported"]["kbd_flush"], false);
+    assert_eq!(
+        override_json["profiles"]["imported"]["layout"]["bar"],
+        "right"
+    );
     assert_eq!(
         override_json["profiles"]["imported"]["naked_operands"],
         true

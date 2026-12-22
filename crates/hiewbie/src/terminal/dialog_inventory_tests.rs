@@ -1067,7 +1067,8 @@ fn utilities(output: &mut String) {
 
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     let frame = terminal.draw(|frame| app.render(frame)).unwrap();
-    let snapshot = screen_export::snapshot(frame.buffer).unwrap();
+    let snapshot =
+        screen_export::snapshot(frame.buffer, crate::settings::PositionBar::Left).unwrap();
     app.screen_export = Some(ScreenPrompt::new(snapshot));
     observe(output, &mut app, "Save screen", "H24", 1);
 }

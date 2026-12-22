@@ -888,11 +888,12 @@ fn run_session(
                         show_at: Instant::now() + Duration::from_millis(300),
                     });
                 }
+                let bar = ui.profile_layout.bar;
                 let snapshot = match action {
-                    UiAction::CaptureScreen => Some(screen_export::snapshot(completed.buffer)),
+                    UiAction::CaptureScreen => Some(screen_export::snapshot(completed.buffer, bar)),
                     UiAction::CaptureEditorScreen => {
                         let view = terminal.draw(|frame| ui.render(frame))?;
-                        Some(screen_export::snapshot(view.buffer))
+                        Some(screen_export::snapshot(view.buffer, bar))
                     }
                     _ => None,
                 };

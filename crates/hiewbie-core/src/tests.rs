@@ -1404,6 +1404,68 @@ fn goto_supports_hex_decimal_relative_and_empty_file_zero() {
 }
 
 #[test]
+fn goto_accepts_a_decimal_percentage_of_the_file() {
+    // Positions measured in HIEW 8.63 on a file of 10007 bytes.
+    let mut editor = Editor::new(Document::new(MemorySource::new(vec![0; 10_007])), false);
+    for (input, expected) in [
+        ("50%", 5003),
+        ("33%", 3302),
+        ("1%", 100),
+        ("99%", 9906),
+        ("0%", 0),
+        ("100%", 10_006),
+        ("050%", 5003),
+        ("+10%", 6003),
+        ("-10%", 5003),
+        (" 50% ", 5003),
+    ] {
+        editor.goto_expression(input).unwrap();
+        assert_eq!(editor.cursor(), offset(expected), "{input}");
+    }
+    for input in [
+        "101%",
+        "+51%",
+        "-51%",
+        "%",
+        "+%",
+        "A%",
+        "10t%",
+        "0x10%",
+        "12.5%",
+        ".50%",
+        "50%%",
+        "5%0",
+        "99999999999999999999%",
+    ] {
+        assert!(editor.goto_expression(input).is_err(), "{input}");
+        assert!(editor.goto_display_expression(input).is_err(), "{input}");
+        assert_eq!(editor.cursor(), offset(5003), "{input}");
+    }
+
+    let mut empty = Editor::new(Document::new(MemorySource::new(Vec::new())), false);
+    empty.goto_expression("50%").unwrap();
+    assert_eq!(empty.cursor(), offset(0));
+}
+
+#[test]
+fn a_goto_percentage_is_a_displayed_address_with_a_base() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(vec![0; 10_007])), false);
+    editor
+        .dispatch(Command::SetDisplayBase(DisplayBaseRequest::CurrentAt(
+            0x1000,
+        )))
+        .unwrap();
+    // HIEW 8.63: half of 10007 is 138Bh, which Base 1000h shows for 38Bh.
+    editor.goto_display_expression("50%").unwrap();
+    assert_eq!(editor.cursor(), offset(0x38B));
+    editor.goto_display_expression("+10%").unwrap();
+    assert_eq!(editor.cursor(), offset(0x38B + 1000));
+    // 20% is 7D1h, below the first displayed address.
+    assert!(editor.goto_display_expression("20%").is_err());
+    assert_eq!(editor.cursor(), offset(0x38B + 1000));
+}
+
+#[test]
 fn goto_rejects_ambiguity_overflow_underflow_eof_and_unmapped_virtual_addresses() {
     for input in [
         "",

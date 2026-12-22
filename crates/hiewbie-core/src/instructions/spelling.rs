@@ -54,31 +54,30 @@ impl<'a> X86Spelling<'a> {
             "vpcmpestri64" => "vpcmpestri",
             _ => name,
         };
-        let long_mode = mode == Some(DecodeMode::X86_64);
-        let repeated = if matches!(name, "rep" | "repe" | "repne")
-            && let Some((operation, _)) = operands.split_once(' ')
-            && (long_mode && string_io(operation)
-                || matches!(
-                    operation,
-                    "movsb"
-                        | "movsw"
-                        | "movsd"
-                        | "movsq"
-                        | "cmpsb"
-                        | "cmpsw"
-                        | "cmpsd"
-                        | "cmpsq"
-                        | "scasb"
-                        | "scasw"
-                        | "scasd"
-                        | "scasq"
-                )) {
-            let prefix = if name == "repne" { name } else { "rep" };
-            Some(format!("{prefix} {operation}"))
-        } else {
-            None
-        };
         let bytes = instruction.bytes();
+        // HIEW 8.63 shows only the name of a string instruction or `xlat`,
+        // even with a segment or address-size prefix.
+        let (repeat, operation) = if matches!(name, "rep" | "repe" | "repne") {
+            (name, operands.split(' ').next().unwrap_or_default())
+        } else {
+            ("", name)
+        };
+        let string = string_opcode(bytes, mode).filter(|_| string_operation(operation));
+        let (name, repeated) = if string.is_some() {
+            operands = "";
+            match repeat {
+                "" => (operation, None),
+                "repne" => (repeat, Some(format!("repne {operation}"))),
+                _ => (repeat, Some(format!("rep {operation}"))),
+            }
+        } else {
+            (name, None)
+        };
+        let name = if string == Some(0xD7) && has_legacy_prefix(bytes, 0x67) {
+            "xlatb"
+        } else {
+            name
+        };
         let width = instruction.x86_immediate_bytes;
         // The observed scalar and vector forms display the encoded immediate width.
         let exact_immediate = matches!(
@@ -180,7 +179,6 @@ impl<'a> X86Spelling<'a> {
                 .map_or(("retn", operands), |rest| ("retf", rest.trim_start())),
             "je" => ("jz", operands),
             "jb" => ("jc", operands),
-            name if long_mode && string_io(name) => (name, ""),
             "vmrun" | "vmload" | "vmsave" | "skinit" | "invlpga" => (name, ""),
             "jne" => ("jnz", operands),
             "cmove" => ("cmovz", operands),
@@ -423,8 +421,43 @@ fn x87_stack_spelling<'a>(name: &'a str, bytes: &[u8]) -> Option<(&'a str, &'sta
     Some((mnemonic, STACK[usize::from(modrm & 7)]))
 }
 
-fn string_io(name: &str) -> bool {
-    matches!(name, "insb" | "insw" | "insd" | "outsb" | "outsw" | "outsd")
+/// The bytes before the opcode, without REX.
+fn legacy_prefixes(bytes: &[u8]) -> &[u8] {
+    let count = bytes
+        .iter()
+        .take_while(|byte| {
+            matches!(
+                byte,
+                0x26 | 0x2E | 0x36 | 0x3E | 0x64..=0x67 | 0xF0 | 0xF2 | 0xF3
+            )
+        })
+        .count();
+    &bytes[..count]
+}
+
+fn has_legacy_prefix(bytes: &[u8], prefix: u8) -> bool {
+    legacy_prefixes(bytes).contains(&prefix)
+}
+
+/// The opcode of a string instruction, including port input and output, or
+/// of `xlat`. The XMM forms of `movsd` and `cmpsd` are not among them.
+fn string_opcode(bytes: &[u8], mode: Option<DecodeMode>) -> Option<u8> {
+    let rest = &bytes[legacy_prefixes(bytes).len()..];
+    let rest = match rest {
+        [0x40..=0x4F, rest @ ..] if mode == Some(DecodeMode::X86_64) => rest,
+        _ => rest,
+    };
+    rest.first()
+        .copied()
+        .filter(|opcode| matches!(opcode, 0x6C..=0x6F | 0xA4..=0xA7 | 0xAA..=0xAF | 0xD7))
+}
+
+fn string_operation(name: &str) -> bool {
+    name == "xlat"
+        || ["ins", "outs", "movs", "cmps", "scas", "stos", "lods"]
+            .into_iter()
+            .filter_map(|operation| name.strip_prefix(operation))
+            .any(|size| matches!(size, "b" | "w" | "d" | "q"))
 }
 
 /// An unsigned field as HIEW prints it: decimal up to nine, otherwise
