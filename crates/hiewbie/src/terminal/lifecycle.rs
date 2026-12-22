@@ -19,9 +19,6 @@ use ratatui::crossterm::{
     terminal::{TerminalSessionStatus, discard_late_input, query_terminal_session_status},
 };
 
-#[cfg(windows)]
-use ratatui::crossterm::event::{DisableMouseCapture, EnableMouseCapture};
-
 use super::input::{InputEvent, ReportedInput};
 #[cfg(windows)]
 use super::{input::Input, windows_cursor};
@@ -81,9 +78,10 @@ impl Mode {
             }
             (Self::HiddenCursor(true), false) => execute!(io::stdout(), Show),
             #[cfg(windows)]
-            (Self::Mouse, true) => execute!(io::stdout(), EnableMouseCapture),
+            (Self::Mouse, true) => hiewbie_windows_input::enable_mouse_input(),
             #[cfg(windows)]
-            (Self::Mouse, false) => execute!(io::stdout(), DisableMouseCapture),
+            // ConsoleState restores the complete input mode after raw mode.
+            (Self::Mouse, false) => Ok(()),
             #[cfg(windows)]
             (Self::EncodedKeys, enable) => xterm_mode(9001, enable),
             #[cfg(unix)]
@@ -168,9 +166,17 @@ impl TerminalGuard {
     }
 
     fn enter_console(mouse: bool, encode_keys: bool) -> io::Result<Self> {
+        Self::enter_console_with(mouse, encode_keys, Mode::apply)
+    }
+
+    fn enter_console_with(
+        mouse: bool,
+        encode_keys: bool,
+        apply: fn(Mode, bool) -> io::Result<()>,
+    ) -> io::Result<Self> {
         #[cfg(unix)]
         let requests = signals::Requests::register()?;
-        let mut guard = Self::new(Mode::apply);
+        let mut guard = Self::new(apply);
         #[cfg(windows)]
         {
             guard.control = Some(hiewbie_windows_input::ConsoleControl::register()?);

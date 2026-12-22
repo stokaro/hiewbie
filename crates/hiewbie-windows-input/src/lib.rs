@@ -13,7 +13,7 @@ pub use clipboard::{
 };
 pub use control::{ConsoleControl, finish_console_session};
 pub use lend::{LentConsole, WaitingKey, put_back_keys, screen_row, take_waiting_keys};
-pub use state::ConsoleState;
+pub use state::{ConsoleState, enable_mouse_input};
 
 use std::{
     fs::{File, OpenOptions},

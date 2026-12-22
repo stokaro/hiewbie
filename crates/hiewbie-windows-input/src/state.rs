@@ -3,9 +3,10 @@ use std::io;
 use windows_sys::Win32::{
     Foundation::HANDLE,
     System::Console::{
-        CONSOLE_CURSOR_INFO, ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_INPUT,
-        ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleCursorInfo, GetConsoleMode, GetStdHandle,
-        STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleCursorInfo, SetConsoleMode,
+        CONSOLE_CURSOR_INFO, ENABLE_EXTENDED_FLAGS, ENABLE_MOUSE_INPUT, ENABLE_PROCESSED_OUTPUT,
+        ENABLE_QUICK_EDIT_MODE, ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+        ENABLE_WINDOW_INPUT, GetConsoleCursorInfo, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE,
+        STD_OUTPUT_HANDLE, SetConsoleCursorInfo, SetConsoleMode,
     },
 };
 
@@ -32,6 +33,15 @@ impl ConsoleState {
             output: console_mode(output).map(|flags| (output, flags)),
             cursor: cursor_info(output).map(|info| (output, info)),
         }
+    }
+
+    /// Raw input and output flags, including bits the higher-level console
+    /// settings do not represent. Redirected handles have no console mode.
+    pub fn modes(&self) -> (Option<u32>, Option<u32>) {
+        (
+            self.input.map(|(_, mode)| mode),
+            self.output.map(|(_, mode)| mode),
+        )
     }
 
     /// Enable ANSI output again after a previous session restored the caller's modes.
@@ -72,6 +82,19 @@ impl ConsoleState {
         }
         result
     }
+}
+
+/// Request mouse and resize records while the editor owns the console.
+/// Read the current raw mode so VT input and unrelated caller flags survive.
+/// The session's ConsoleState restores the original mode on exit.
+pub fn enable_mouse_input() -> io::Result<()> {
+    // SAFETY: GetStdHandle returns a borrowed handle and takes no pointers.
+    let input = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+    let flags = console_mode(input).ok_or_else(io::Error::last_os_error)?;
+    let mouse = ENABLE_MOUSE_INPUT | ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS;
+    // SAFETY: The handle was just queried. EXTENDED_FLAGS makes Windows
+    // honor the cleared Quick Edit bit for this console input buffer.
+    status(unsafe { SetConsoleMode(input, (flags | mouse) & !ENABLE_QUICK_EDIT_MODE) })
 }
 
 fn console_mode(handle: HANDLE) -> Option<u32> {

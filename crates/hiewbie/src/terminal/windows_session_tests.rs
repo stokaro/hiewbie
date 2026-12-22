@@ -67,12 +67,15 @@ fn exercise(scenario: Scenario) {
     let mut expected_input = get_input_mode().unwrap();
     expected_input.LineInput = true;
     expected_input.EchoInput = false;
+    expected_input.QuickEditMode = true;
+    expected_input.InsertMode = true;
     set_input_mode(expected_input).unwrap();
     let expected_input = get_input_mode().unwrap();
     let mut expected_output = get_output_mode().unwrap();
     expected_output.VirtualTerminalProcessing = false;
     set_output_mode(expected_output).unwrap();
     let expected_output = get_output_mode().unwrap();
+    let expected_modes = ConsoleState::capture().modes();
     set_cursor_size(37).unwrap();
     set_cursor_visible(false).unwrap();
     write_output("LIFE", 3, 4).unwrap();
@@ -175,6 +178,7 @@ fn exercise(scenario: Scenario) {
     }
     assert_eq!(fs::read(&fixture).unwrap(), ORIGINAL);
     assert_eq!(fs::metadata(&fixture).unwrap().modified().unwrap(), mtime);
+    assert_eq!(ConsoleState::capture().modes(), expected_modes);
     assert_eq!(get_input_mode().unwrap(), expected_input);
     assert_eq!(get_output_mode().unwrap(), expected_output);
     assert_eq!(get_cursor_size().unwrap(), 37);
@@ -188,9 +192,65 @@ fn exercise(scenario: Scenario) {
     assert_eq!(shell.stdout, b"Windows shell ready\r\n");
 }
 
+fn activation_and_console_handoff() {
+    use hiewbie_windows_input::LentConsole;
+
+    let _restore = RestoreConsole(Some(ConsoleState::capture()));
+    let mut parent = get_input_mode().unwrap();
+    parent.QuickEditMode = true;
+    parent.InsertMode = true;
+    parent.MouseInput = false;
+    set_input_mode(parent).unwrap();
+    let modes = || ConsoleState::capture().modes();
+    let inherited = modes();
+    set_cursor_size(37).unwrap();
+    set_cursor_visible(false).unwrap();
+    write_output("CALLER", 3, 4).unwrap();
+    let check_parent = || {
+        assert_eq!(modes(), inherited);
+        assert_eq!(get_cursor_size().unwrap(), 37);
+        assert!(!is_cursor_visible().unwrap());
+        assert_eq!(read_output(3, 4, 6).unwrap(), "CALLER");
+    };
+
+    let failure = TerminalGuard::fail_console_activation().err().unwrap();
+    assert_eq!(failure.to_string(), "injected activation failure");
+    check_parent();
+
+    for mouse in [false, true] {
+        let guard = TerminalGuard::enter(mouse).unwrap();
+        assert_eq!(guard.mouse_enabled, mouse);
+        let editor = modes();
+        // Compare raw bits. The typed QuickEditMode combines 0x40 with
+        // ENABLE_EXTENDED_FLAGS, which is also needed to turn Quick Edit off.
+        let input = editor.0.unwrap();
+        assert_eq!(input & 0x40 != 0, !mouse);
+        assert_eq!(input & 0x10 != 0, mouse);
+        assert_ne!(input & 0x20, 0);
+
+        let mut loan = LentConsole::lend().unwrap();
+        assert_eq!(modes().0.unwrap(), input & !0x200);
+        let mut module = get_input_mode().unwrap();
+        module.InsertMode = false;
+        module.QuickEditMode = true;
+        set_input_mode(module).unwrap();
+        let lent = modes();
+        assert_ne!(lent.0, editor.0);
+        loan.reclaim().unwrap();
+        assert_eq!(modes(), editor);
+        loan.lend_again().unwrap();
+        assert_eq!(modes(), lent);
+        loan.release().unwrap();
+        assert_eq!(modes(), editor);
+        drop(guard);
+        check_parent();
+    }
+}
+
 #[test]
 #[ignore = "requires an attached Windows console"]
 fn windows_editor_restores_console_after_frame_input_and_replacement_failures() {
+    activation_and_console_handoff();
     for scenario in [Scenario::Frame, Scenario::Input, Scenario::Replacement] {
         exercise(scenario);
     }

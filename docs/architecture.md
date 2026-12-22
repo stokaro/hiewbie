@@ -1174,6 +1174,11 @@ reads standalone modifier transitions from the attached console's input queue.
 When the console supports VT input, it also reassembles paste frames from
 that queue before any part of the payload can be dispatched as a key.
 VT transports can open the same command layers through contextual Help.
+On Windows, mouse capture requests mouse and resize records and temporarily
+clears Quick Edit in the current raw input mode. Keep unrelated flags,
+including Insert and automatic window positioning. With mouse handling off,
+leave the caller's Quick Edit and mouse reporting bits alone. The terminal
+guard restores the captured console modes after raw mode ends.
 Mouse hit targets come from the byte and instruction cells of the last rendered
 viewport. The native adapter translates them to the shared navigation and
 entry behavior. Covered rows, modal overlays, active searches and background

@@ -132,6 +132,61 @@ jobs use raw ConPTY on x64 and ARM64. The
 [lifecycle contract](../adr/0002-terminal-input.md#terminal-lifecycle)
 describes signal handling and the limits of recovery after a forced exit.
 
+## Windows Quick Edit and Far 3
+
+[Hiew 8.68](https://eugenys.blogspot.com/2019/08/868.html) mentions turning
+off Quick Edit. [Hiew 8.73](https://eugenys.blogspot.com/2021/04/873-30.html)
+separately mentions Far 3 on Windows 10 in legacy console mode. Neither
+announcement identifies what a hiewbie session inherits. No later Hiew
+binary was used here.
+
+On Windows Server 2022 x64 in Hyper-V isolation, the old editor dropped
+Insert and automatic window positioning during capture. Starting with
+input mode `0x1E7`, the active mode was `0x298`. The
+[Windows input adapter](../../crates/hiewbie-windows-input/src/state.rs)
+now retains both bits, giving `0x3B8` with VT input. It applies the
+[SetConsoleMode contract](https://learn.microsoft.com/en-us/windows/console/setconsolemode)
+to the current raw mode. It leaves global preferences alone.
+
+The [parent replay](../../scripts/windows_quick_edit_replay.ps1) passed
+separately in an attached 99×45 console and a fresh 80×25 ConPTY. The
+parent starts with mouse reporting off. It sends a backward drag on the
+first Hex row, then `]`, `[`, F3, Esc and F10.
+
+| Inherited Quick Edit | INI Mouse | During editing | Result in both hosts |
+| --- | --- | --- | --- |
+| On | On | Editor requests mouse input and clears Quick Edit | Select 03h through 05h, visit both ends, cancel at 03h |
+| Off | On | Editor requests mouse input, Quick Edit stays off | Same selection and cancellation |
+| On | Off | Host retains Quick Edit, editor ignores mouse records | No selection, cancel at 00h |
+| Off | Off | Neither Quick Edit nor editor selection | No selection, cancel at 00h |
+
+In each case the parent recovered its input and output flags, cursor
+position, size and visibility, and primary screen. No editor key remained
+for the prompt. The [lifecycle test](../../crates/hiewbie/src/terminal/windows_session_tests.rs)
+also passed in each host. It checks raw modes after failed activation,
+frame, input and replacement errors, and through lending, reclaiming,
+lending again and releasing the console. Both tests used x64 binaries
+built with cargo-xwin and executed on Windows.
+
+### Far 3 launch
+
+[Far 3.0.6768.5086 x64](https://github.com/FarGroup/FarManager/releases/tag/ci/v3.0.6768.5086)
+ran in the attached console with no plugins, macros or saved profile
+(`-p -m -ro -s` with temporary profile paths). From its command line,
+launch `hiewbie.exe --mode=hex --offset=0 --ini=m.ini view.bin` with a
+generated 64-byte file. Repeat the drag and key sequence above with
+`Mouse=On` and `Mouse=Off` in the `[HiewIni 5.03]` section. The first
+selected 03h through 05h, the second stayed at 00h. After each F10, Far
+displayed both panels and its prompt, with the original input (`0x1B8`)
+and output (`0x17`) modes and the same visible cursor at column 5, row 43
+(zero based), size 15. Far accepted the next typed character and exited
+normally after its own confirmation.
+
+The drag uses console input records. It tests editor routing and observed
+mode flags. A GUI host's physical selection gesture, Windows Terminal and
+the historical Windows 10 legacy console were outside this run. No
+support requirement or shared cause follows from the historical note.
+
 ## Keys that reach the editor
 
 Each replay sends these keys and reads them back from `hiewbie --key-report`. An empty cell

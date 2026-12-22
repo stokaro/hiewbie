@@ -2,6 +2,20 @@ use std::cell::RefCell;
 
 use super::*;
 
+#[cfg(windows)]
+impl TerminalGuard {
+    pub(in crate::terminal) fn fail_console_activation() -> io::Result<Self> {
+        Self::enter_console_with(true, false, |mode, enabled| {
+            mode.apply(enabled)?;
+            if enabled && matches!(mode, Mode::HiddenCursor(_)) {
+                Err(io::Error::other("injected activation failure"))
+            } else {
+                Ok(())
+            }
+        })
+    }
+}
+
 type Action = (Mode, bool);
 thread_local! {
     static ACTIONS: RefCell<Vec<Action>> = const { RefCell::new(Vec::new()) };
