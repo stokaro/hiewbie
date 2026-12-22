@@ -631,6 +631,7 @@ impl FileSession {
         next.aliases = std::mem::take(&mut ui.aliases);
         next.code_opcode_bytes = ui.code_opcode_bytes;
         next.symbolic_operands = ui.symbolic_operands;
+        next.undecorated_exports = ui.undecorated_exports;
         next.ne_ordinals = std::mem::take(&mut ui.ne_ordinals);
         next.text.encoding.copy_tables_from(&ui.text.encoding);
         next.text.set_profile(next.profile_text);

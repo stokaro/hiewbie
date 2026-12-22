@@ -453,6 +453,84 @@ fn pe_import_sort_and_both_masks_follow_checked_records() {
 }
 
 #[test]
+fn pe_import_masks_keep_the_selected_record_among_duplicate_names_in_both_orders() {
+    // Two ordinary descriptors and one delay descriptor import the same
+    // name. The DLL mask drops the first duplicate. The name mask drops
+    // the ordinal-only row and the unrelated third ordinary import.
+    for bits in [32, 64] {
+        let mut original = fixture::with_three_ordinary_imports(bits);
+        for at in [0x6da, 0x6e6, 0x4e2] {
+            original[at..at + 5].copy_from_slice(b"Twin\0");
+        }
+        let count = |app: &mut Ui<MemorySource>, text: &str| {
+            screen(app, 100, 25)
+                .lines()
+                .filter(|row| row.contains(text))
+                .count()
+        };
+        // The delay import is the third record with the name.
+        let selected = |app: &mut Ui<MemorySource>| row_info(app).contains("Record   FO 420+");
+        for order in [[9, 10], [10, 9]] {
+            let mut app = ui(&original);
+            let origin = app.editor.cursor();
+            let history = app.editor.navigation_order();
+            key(&mut app, KeyCode::F(8));
+            key(&mut app, KeyCode::F(7));
+            let mut steps = 0;
+            while !selected(&mut app) {
+                key(&mut app, KeyCode::Down);
+                steps += 1;
+                assert!(steps < 8);
+            }
+            assert_eq!(count(&mut app, " Twin "), 3);
+            for slot in order {
+                key(&mut app, KeyCode::F(slot));
+                app.paste(if slot == 9 { "T?I*" } else { "*E.DLL" });
+                key(&mut app, KeyCode::Enter);
+                assert!(selected(&mut app));
+                // The first duplicate stays until the DLL mask, and the
+                // ordinal until the name mask.
+                let first = slot == order[0];
+                assert_eq!(
+                    count(&mut app, "alpha.dll"),
+                    usize::from(first && slot == 9)
+                );
+                assert_eq!(count(&mut app, "   17 "), usize::from(first && slot == 10));
+            }
+            let both = screen(&mut app, 100, 25);
+            assert!(
+                both.contains("═T?I*═") && both.contains("═*E.DLL═"),
+                "{both}"
+            );
+            assert_eq!(count(&mut app, " Twin "), 2);
+
+            // The stored tables and an abandoned mask change nothing.
+            key(&mut app, KeyCode::F(6));
+            assert_ne!(screen(&mut app, 100, 25), both);
+            key(&mut app, KeyCode::Esc);
+            assert_eq!(screen(&mut app, 100, 25), both);
+            for slot in order {
+                key(&mut app, KeyCode::F(slot));
+                app.paste("missing*");
+                key(&mut app, KeyCode::Esc);
+                assert_eq!(screen(&mut app, 100, 25), both);
+            }
+            key(&mut app, KeyCode::F(10));
+            app.paste("*");
+            key(&mut app, KeyCode::Enter);
+            assert_eq!(count(&mut app, " Twin "), 3);
+            assert_eq!(count(&mut app, "   17 "), 0);
+            assert!(selected(&mut app));
+            assert_eq!(app.editor.cursor(), origin);
+            assert_eq!(app.editor.navigation_order(), history);
+            key(&mut app, KeyCode::Char('r'));
+            assert_eq!(app.editor.cursor().get(), fixture::LOOKUP as u64);
+            assert_unchanged(&mut app, &original);
+        }
+    }
+}
+
+#[test]
 fn pe_import_refer_finds_the_first_slot_instruction_and_preserves_a_miss() {
     for bits in [32, 64] {
         let mut original = fixture::with_ordinary_import(bits, false, false);

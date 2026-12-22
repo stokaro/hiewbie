@@ -74,6 +74,7 @@ mod state_prompt;
 mod strings;
 mod structures;
 mod symbol_info;
+mod symbol_table_filter;
 mod symbols;
 mod te_header;
 #[cfg(test)]
@@ -2211,6 +2212,8 @@ struct Ui<S: ByteSource> {
     /// Decode shows PE import names and resolved ARM PC-relative operands;
     /// Alt+F11 Naked switches to numeric operands.
     symbolic_operands: bool,
+    /// The PE export list shows decorated C++ names as declarations.
+    undecorated_exports: bool,
     /// The Shift+F1 and Ctrl+F1 state while its decoder is selected.
     decoder_cycle: Option<analysis::DecoderCycle>,
     ne_ordinals: ordinal_names::OrdinalView,
@@ -2375,6 +2378,7 @@ impl<S: ByteSource> Ui<S> {
             code_viewport: code_view::CodeViewport::default(),
             code_opcode_bytes: hiewbie_core::instructions::MAX_INSTRUCTION_BYTES,
             symbolic_operands: true,
+            undecorated_exports: false,
             decoder_cycle: None,
             ne_ordinals: ordinal_names::OrdinalView::default(),
             code_colors: crate::hiew_ini::CodeColors::default(),

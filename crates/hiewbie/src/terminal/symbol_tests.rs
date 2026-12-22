@@ -47,7 +47,7 @@ fn pe_summary_labels_utc_for_the_shortcut_and_help_action() {
 #[test]
 fn pe_symbol_mask_prompts_restore_drafts_and_share_the_help_fallback() {
     let image = fixtures::pe64();
-    for (list_slot, filter_slot, row) in [(7, 9, 7), (7, 10, 8), (9, 9, 4)] {
+    for (list_slot, filter_slot, row) in [(7, 9, 7), (7, 10, 8), (9, 9, 5)] {
         assert_symbol_mask_prompt(&image, list_slot, filter_slot, row);
     }
 }

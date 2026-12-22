@@ -164,6 +164,7 @@ mod integer_edit;
 mod nes;
 mod pe_checksum;
 mod pe_edit;
+mod pointer_names;
 mod script;
 mod xor;
 
@@ -211,6 +212,7 @@ pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
 pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
+pub use pointer_names::{PointerName, PointerNameSource};
 pub use script::{
     CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, PlaybackStart, ScriptPlayback, ScriptStep,
 };

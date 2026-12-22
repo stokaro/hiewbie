@@ -878,6 +878,17 @@ impl Analysis {
                     .checked_sub(imports.iat.rva)
                     .is_some_and(|position| position < imports.iat.size)
         }) {
+            self.load_code_imports(document);
+        }
+    }
+
+    /// Read the named import slots of a PE image once.
+    pub(crate) fn load_code_imports<S: ByteSource>(&mut self, document: &mut Document<S>) {
+        if self.pe_code_imports.is_none()
+            && self.is_current(document)
+            && let Some(image) = &self.executable
+            && (image.pe_imports.ordinary.present() || image.pe_imports.delay.present())
+        {
             self.pe_code_imports =
                 Some(symbols::inspect_pe_code_imports(document, image).unwrap_or_default());
         }

@@ -1,19 +1,25 @@
 use std::time::Instant;
 
+use hiewbie_core::formats::{BinaryFormat, Endian};
 use hiewbie_core::{
-    ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget, Editor, FileOffset, IntegerTarget,
-    IntegerWidth, ViewMode, formats::Endian,
+    ByteSource, CodeNameSource, Command, CursorOffsetMenu, CursorOffsetTarget, Editor, FileOffset,
+    IntegerTarget, IntegerWidth, PointerName, PointerNameSource, ViewMode,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::modal_keys::{self, HELP_KEYS};
 use super::mouse::{ListGesture, ListPointer};
-use super::{Dialog, Help, HelpTopic, Ui, UiAction, is_control_char, render};
+use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char, render};
+
+/// The frame of HIEW 8.63, which has no names.
+const TABLE_WIDTH: u16 = 45;
+/// The longest kind of a name.
+const KIND_WIDTH: usize = 6;
 
 pub(super) struct OffsetDialog {
     menu: CursorOffsetMenu,
@@ -24,6 +30,8 @@ pub(super) struct OffsetDialog {
     first: u64,
     visible: u64,
     rows: u64,
+    /// The table has a column for the names of the targets.
+    names: bool,
     pub(super) help: Option<Help>,
     pub(super) pointer: ListPointer,
 }
@@ -72,6 +80,7 @@ impl OffsetDialog {
             first: selected,
             visible: 1,
             rows,
+            names: menu == CursorOffsetMenu::Table && has_names(editor),
             help: None,
             pointer: ListPointer::default(),
         }
@@ -115,6 +124,33 @@ impl OffsetDialog {
             .min(self.rows.saturating_sub(visible));
     }
 
+    /// The names of the targets in the visible rows.
+    fn names<S: ByteSource>(
+        &self,
+        editor: &mut Editor<S>,
+        height: u16,
+    ) -> Vec<Option<PointerName>> {
+        if !self.names {
+            return Vec::new();
+        }
+        let pointers: Vec<(FileOffset, u64)> = (self.first..self.rows)
+            .take(height.into())
+            .map(|index| {
+                let (offset, _) = self.choice(index);
+                let target = IntegerTarget {
+                    offset,
+                    width: self.pointer_width,
+                    order: Endian::Little,
+                };
+                (
+                    offset,
+                    editor.read_cursor_offset(target).unwrap_or_default(),
+                )
+            })
+            .collect();
+        editor.pointer_names(&pointers)
+    }
+
     pub(super) fn render<S: ByteSource>(
         &mut self,
         frame: &mut Frame<'_>,
@@ -122,7 +158,14 @@ impl OffsetDialog {
         editor: &mut Editor<S>,
     ) {
         let (width, height, title) = match self.menu {
-            CursorOffsetMenu::Table => (45, area.height.saturating_sub(4).min(260), ""),
+            CursorOffsetMenu::Table => {
+                let width = if self.names {
+                    area.width.saturating_sub(4).max(TABLE_WIDTH)
+                } else {
+                    TABLE_WIDTH
+                };
+                (width, area.height.saturating_sub(4).min(260), "")
+            }
             CursorOffsetMenu::Absolute => (33, self.rows as u16 + 4, " Go to "),
             CursorOffsetMenu::Relative => (18, self.rows as u16 + 4, ""),
         };
@@ -145,6 +188,7 @@ impl OffsetDialog {
             );
         }
 
+        let names = self.names(editor, body.height);
         for (slot, index) in (self.first..self.rows).take(body.height.into()).enumerate() {
             let (offset, target) = self.choice(index);
             let (width, order) = match target {
@@ -167,7 +211,12 @@ impl OffsetDialog {
                         width == IntegerWidth::Qword || address > u64::from(u32::MAX),
                         8,
                     );
-                    format!("{}{source}: {value}", if mapped { '.' } else { ' ' })
+                    let mark = if mapped { '.' } else { ' ' };
+                    let row = format!("{mark}{source}: {value}");
+                    match names.get(slot) {
+                        Some(Some(name)) => named_row(&row, name, body.width.into()),
+                        _ => row,
+                    }
                 }
                 CursorOffsetMenu::Absolute => {
                     let mode = if matches!(
@@ -196,6 +245,62 @@ impl OffsetDialog {
             );
         }
     }
+}
+
+/// Whether a pointer in this file can have a name.
+fn has_names<S: ByteSource>(editor: &Editor<S>) -> bool {
+    let image = editor
+        .executable()
+        .is_some_and(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64));
+    let named = |entry: &hiewbie_core::annotations::Annotation| {
+        matches!(
+            entry.value,
+            hiewbie_core::annotations::AnnotationValue::Name(_)
+        )
+    };
+    image || editor.annotations().entries().iter().any(named)
+}
+
+/// The pointer, the name of its target and, at the right edge, where the name
+/// comes from.
+fn named_row(row: &str, name: &PointerName, width: usize) -> String {
+    let stored = escaped_text(&name.text);
+    let (text, kind) = match &name.source {
+        PointerNameSource::Name(CodeNameSource::User) => (stored, "name"),
+        PointerNameSource::Name(CodeNameSource::Extension(id)) => {
+            (format!("[{}] {stored}", escaped_text(id)), "name")
+        }
+        PointerNameSource::Name(CodeNameSource::Export { .. }) => (stored, "export"),
+        PointerNameSource::Import => (stored, "import"),
+        PointerNameSource::ImportSlot => (stored, "slot"),
+        PointerNameSource::ResourceString { id } => (format!("#{id} \"{stored}\""), "string"),
+        PointerNameSource::Text { wide: false } => (format!("\"{stored}\""), "text"),
+        PointerNameSource::Text { wide: true } => (format!("L\"{stored}\""), "text"),
+    };
+    let room = width.saturating_sub(row.chars().count() + KIND_WIDTH + 3);
+    let text = fitted(&text, room);
+    format!("{row}  {text} {kind:>KIND_WIDTH$}")
+}
+
+/// Cut or fill a text to a number of cells. A wide character takes two.
+pub(super) fn fitted(text: &str, cells: usize) -> String {
+    let mut shown = String::new();
+    let mut used = 0;
+    for character in text.chars() {
+        shown.push(character);
+        used = Span::raw(&shown).width();
+        if used > cells {
+            while used >= cells && shown.pop().is_some() {
+                used = Span::raw(&shown).width();
+            }
+            if cells > 0 {
+                shown.push('→');
+                used += 1;
+            }
+            break;
+        }
+    }
+    shown + &" ".repeat(cells.saturating_sub(used))
 }
 
 fn format_address(value: u64, split: bool, digits: usize) -> String {

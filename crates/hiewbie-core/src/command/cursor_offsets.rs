@@ -97,7 +97,7 @@ impl<S: ByteSource> Editor<S> {
         Ok(Effect::None)
     }
 
-    fn absolute_cursor_offset(&mut self, value: u64) -> Result<FileOffset, Error> {
+    pub(super) fn absolute_cursor_offset(&mut self, value: u64) -> Result<FileOffset, Error> {
         self.refresh_analysis();
         let Some(image) = self
             .executable()

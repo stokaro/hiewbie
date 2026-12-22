@@ -127,7 +127,7 @@ The labels remain visible in those measured states.
 | PE imports filtered by DLL descriptor | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` Raw<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
 | PE import name mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE import DLL mask | H10, H21 | `F1` / `Ctrl+G` Help |
-| PE export list | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F6` Info<br>`F9` Filter |
+| PE export list | H21 | `F1` / `Ctrl+G` Help<br>`F2` byOrd<br>`F3` byOffs<br>`F4` byName<br>`F5` Undec<br>`F6` Info<br>`F9` Filter |
 | PE export name mask | H10, H21 | `F1` / `Ctrl+G` Help |
 | PE exception table | H21 | `F1` / `Ctrl+G` Help<br>`F5` Handlr<br>`F6` Unwind |
 | PE numeric header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
@@ -188,7 +188,7 @@ The labels remain visible in those measured states.
 | ELF program headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | ELF section headers | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F6` GoLink<br>`F7` GoInfo |
 | ELF Need library | H21 | `F1` / `Ctrl+G` Help |
-| ELF symbol table | H21 | `F1` / `Ctrl+G` Help |
+| ELF symbol table | H21 | `F1` / `Ctrl+G` Help<br>`F9` Filter |
 | ELF exports | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` Edit<br>`F4` PrgTbl<br>`F5` Entry<br>`F6` SecTbl<br>`F7` Librar<br>`F8` SymTbl<br>`F9` Export |
 | ELF header fields | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit |
 | ELF regions | H21 | `F1` / `Ctrl+G` Help |
@@ -202,7 +202,7 @@ The labels remain visible in those measured states.
 | Mach-O sections | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F11` SegTbl |
 | Mach-O section flags | H21 | `F1` / `Ctrl+G` Help |
 | Mach-O segments | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags **Unavailable** (The selected segment sets no flags)<br>`F6` SecTbl |
-| Mach-O symbol table | H21 | `F1` / `Ctrl+G` Help |
+| Mach-O symbol table | H21 | `F1` / `Ctrl+G` Help<br>`F9` Filter |
 | Mach-O load commands | H21 | `F1` / `Ctrl+G` Help |
 | Universal Mach-O members | H21 | `F1` / `Ctrl+G` Help |
 | TE64 executable overview | H21 | `F1` / `Ctrl+G` Help<br>`F5` Entry<br>`F6` ObjTbl<br>`F9` Export |

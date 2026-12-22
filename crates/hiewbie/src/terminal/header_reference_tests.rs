@@ -527,6 +527,132 @@ fn symbol_table_enter_follows_symbols_and_skips_other_entries() {
 }
 
 #[test]
+fn hdr_27_symbol_table_mask_keeps_the_selected_entry_and_follows_it() {
+    let mut app = ui(&fixture("elf32-linked"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    let cursor = app.editor.cursor();
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    let complete = screen(&mut app, 80, 25);
+    assert!(complete.contains("9Filter"), "{complete}");
+    key(&mut app, KeyCode::Down);
+
+    // The selected entry stays selected when the mask keeps it.
+    key(&mut app, KeyCode::F(9));
+    assert!(app.has_input_caret());
+    app.paste("TAR?ET");
+    key(&mut app, KeyCode::Enter);
+    let filtered = screen(&mut app, 80, 25);
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::SymbolTable, 0)));
+    assert!(filtered.contains("TAR?ET"), "{filtered}");
+    assert!(filtered.contains("  1 target"), "{filtered}");
+    assert!(!filtered.contains("LOC  NONE"), "{filtered}");
+
+    // Escape in the field keeps the applied mask.
+    key(&mut app, KeyCode::F(9));
+    app.paste("zzz");
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(screen(&mut app, 80, 25), filtered);
+
+    // A mask without a match leaves an empty table and no place to go.
+    key(&mut app, KeyCode::F(9));
+    app.paste("no-such-name");
+    key(&mut app, KeyCode::Enter);
+    assert!(!screen(&mut app, 80, 25).contains("target"));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(analysis_page(&app), Some((AnalysisPage::SymbolTable, 0)));
+    assert_eq!(app.editor.cursor(), cursor);
+
+    // An empty field shows every entry again.
+    key(&mut app, KeyCode::F(9));
+    key(&mut app, KeyCode::PageUp);
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 80, 25).contains("LOC  NONE"));
+
+    // Enter follows the entry behind the filtered row.
+    key(&mut app, KeyCode::F(9));
+    app.paste("target");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x288));
+}
+
+#[test]
+fn symbol_table_and_library_windows_say_why_the_symbols_cannot_be_read() {
+    // The second entry becomes local after `sh_info` counted one local entry.
+    let mut image = fixture("elf32-linked");
+    assert_eq!(image[0x380 + 0x10 + 12] >> 4, 1);
+    image[0x380 + 0x20 + 12] &= 0x0f;
+    let problem = "ELF local symbols disagree with sh_info at file offset 0x3A0";
+    let mut app = ui(&image);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    let header = screen(&mut app, 80, 25);
+    for slot in [8, 7] {
+        key(&mut app, KeyCode::F(slot));
+        let shown = screen(&mut app, 80, 25);
+        assert!(shown.contains(problem), "{shown}");
+        assert!(!shown.contains("[No interpreter]"), "{shown}");
+        if slot == 8 {
+            // The mask has nothing to filter.
+            key(&mut app, KeyCode::F(9));
+            assert!(!app.has_input_caret());
+        }
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, 80, 25), header);
+    }
+}
+
+#[test]
+fn hdr_27_macho_symbol_table_mask_selects_by_stored_name() {
+    let mut app = ui(&fixture("macho64-relocatable"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(7));
+    key(&mut app, KeyCode::F(9));
+    app.paste("_t*");
+    key(&mut app, KeyCode::Enter);
+    let frame = table_frame(&mut app, 6, 11, 68);
+    assert_eq!(
+        frame[1],
+        "║     1 0F   2 0000 00000000`00001100 _target                      ║"
+    );
+    assert_eq!(frame.len(), 3, "{frame:?}");
+    // The mask does not outlive the table.
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(7));
+    assert!(screen(&mut app, 80, 25).contains("_entry"));
+}
+
+#[test]
+fn hdr_27_symbol_table_mask_rejects_stale_rows() {
+    let original = fixture("elf32-linked");
+    let name = original
+        .windows(7)
+        .position(|bytes| bytes == b"target\0")
+        .expect("stored symbol name") as u64;
+    let mut app = ui(&original);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(9));
+    app.paste("t*");
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(name), b"X")
+        .unwrap();
+    key(&mut app, KeyCode::Enter);
+    assert!(app.message.contains("stale"), "{}", app.message);
+    key(&mut app, KeyCode::Esc);
+    assert!(!app.has_input_caret());
+    // The table opened again lists the edited name.
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(8));
+    assert!(screen(&mut app, 80, 25).contains("Xarget"));
+}
+
+#[test]
 fn macho_symbol_table_needs_lc_symtab() {
     // The linked corpus files have no LC_SYMTAB, and HIEW ignores F7 there.
     let mut app = ui(&fixture("macho64-main"));
