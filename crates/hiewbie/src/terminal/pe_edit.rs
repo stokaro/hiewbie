@@ -49,7 +49,7 @@ pub(super) enum Action {
     Help,
     Flags,
     Edit,
-    /// Edit the image base of a PE32+ header, as Hiew 8.69 added.
+    /// Edit the image base. Hiew 8.69 added this for PE32+.
     ImageBase,
     Undo,
     Local,
@@ -105,7 +105,7 @@ pub(super) fn summary_bindings(read_only: bool) -> [Binding<AnalysisAction>; 2] 
     ]
 }
 
-/// The summary Alt+F5 binding of a PE32+ image (UX register HDR-24).
+/// The summary Alt+F5 binding (UX register HDR-24).
 pub(super) fn image_base_binding(read_only: bool) -> Binding<AnalysisAction> {
     Binding::new(5, "ImBase", pe(Action::ImageBase))
         .modified(KeyModifiers::ALT)

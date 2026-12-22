@@ -2963,15 +2963,15 @@ The [browser](#open-alerts-in-the-browser) uses the same alert and status messag
 
 ### HDR-24
 
-**Pending.** In a PE32+ file press F8, then Alt+F5. HIEW 8.63 has no command
-there. Hiewbie proposes `ImBase` for
-[#190](https://github.com/stokaro/hiewbie/issues/190): it opens the F3 header
-list with the image base selected and its value editor open. Enter puts the
-value in the list, F4 restores it and F9 Update stages it.
+**Approved by the owner on 2026-12-22, for PE32 as well.** In a PE file press
+F8, then Alt+F5. HIEW 8.63 has no command there. Hiewbie adds `ImBase`
+([#190](https://github.com/stokaro/hiewbie/issues/190)): it opens the F3
+header list with the image base selected and its value editor open. Enter puts
+the value in the list, F4 restores it and F9 Update stages it.
 [Hiew 8.69](https://eugenys.blogspot.com/2020/03/869.html) announces the same
-keys for PE32+ and does not describe the screen. PE32 has no such key, and F3
-edits its image base as before. When the header list changes the image base of
-either format, the status row shows the old and new values:
+keys for PE32+ only and does not describe the screen. The PE32 key is a
+hiewbie extension. When the header list changes the image base, the status row
+shows the old and new values:
 `Header ImageBase 140000000 -> 180000000 staged | F9 saves | Esc discards`.
 Tests: [`hdr_24_*`](../crates/hiewbie/src/terminal/pe_edit_tests.rs) and the
 PE header [terminal replay](../scripts/pty_smoke.py).

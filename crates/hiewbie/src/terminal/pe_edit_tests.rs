@@ -1591,7 +1591,31 @@ fn hdr_24_out_of_range_image_bases_stay_reversible() {
 }
 
 #[test]
-fn hdr_24_image_base_key_needs_a_writable_checked_pe64_header() {
+fn hdr_24_alt_f5_edits_the_pe32_image_base_in_four_bytes() {
+    let image = fixture::image(32, 0x14c);
+    let mut ui = ui(&image);
+    key(&mut ui, KeyCode::F(8));
+    alt_f5(&mut ui);
+    let frame = screen(&mut ui, 80, 25);
+    assert!(frame.contains("000000B4: Image base"), "{frame}");
+    assert!(frame.contains("00400000░░░"), "{frame}");
+    type_text(&mut ui, "10000000");
+    press(&mut ui, &[KeyCode::Enter, KeyCode::F(9)]);
+    assert_eq!(
+        ui.message,
+        "Header ImageBase 400000 -> 10000000 staged | F9 saves | Esc discards"
+    );
+    let mut expected = image.clone();
+    expected[0xb4..0xb8].copy_from_slice(&0x1000_0000_u32.to_le_bytes());
+    assert_eq!(bytes(&mut ui), expected);
+    assert_eq!(analyzed_base(&mut ui), Some(0x1000_0000));
+    ui.editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut ui), image);
+    assert_eq!(analyzed_base(&mut ui), Some(0x40_0000));
+}
+
+#[test]
+fn hdr_24_image_base_key_needs_a_writable_checked_pe_header() {
     let help_row = |ui: &mut Ui<MemorySource>| {
         key(ui, KeyCode::F(1));
         let frame = screen(ui, 80, 25);
@@ -1606,8 +1630,8 @@ fn hdr_24_image_base_key_needs_a_writable_checked_pe64_header() {
         ("PE32+", ui(&pe64), &pe64, true),
         ("read-only", read_only(&pe64), &pe64, false),
         ("truncated", ui(&unchecked), &unchecked, false),
-        // Hiew 8.69 announces the key for PE32+ only.
-        ("PE32", ui(&pe32), &pe32, false),
+        ("PE32", ui(&pe32), &pe32, true),
+        ("read-only PE32", read_only(&pe32), &pe32, false),
     ] {
         key(&mut ui, KeyCode::F(8));
         assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview), "{name}");
