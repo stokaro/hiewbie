@@ -59,6 +59,8 @@ mod netware_inspection;
 mod open_alerts;
 #[path = "pe_edit_tests.rs"]
 mod pe_edit_ui;
+#[path = "pe_exceptions_tests.rs"]
+mod pe_exceptions_ui;
 #[path = "../../../../tests/fixtures/pe_header_edits.rs"]
 mod pe_header_edits;
 #[path = "pe_inspection_tests.rs"]
@@ -67,6 +69,8 @@ mod pe_inspection;
 mod pe_loader;
 #[path = "../../../../tests/fixtures/pe_loader.rs"]
 mod pe_loader_fixture;
+#[path = "pe_raw_imports_tests.rs"]
+mod pe_raw_imports_ui;
 #[path = "search_scope_tests.rs"]
 mod search_scope;
 #[path = "structure_tests.rs"]

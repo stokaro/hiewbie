@@ -168,8 +168,8 @@ use super::{
     escaped_text, is_control_char,
 };
 use super::{
-    header_cells, legacy_exports, linear_header, ne_header, netware_header, pe_exports, pe_header,
-    pe_imports, pe_resources, portable_header,
+    header_cells, legacy_exports, linear_header, ne_header, netware_header, pe_exceptions,
+    pe_exports, pe_header, pe_imports, pe_raw_imports, pe_resources, portable_header,
     render::{PANEL, dialog_surface, render_legacy_name_list},
     te_header,
 };
@@ -387,6 +387,10 @@ pub(super) enum AnalysisPage {
     PeDirectories,
     PeResources,
     PeResourceStrings,
+    /// Runtime functions or SafeSEH handlers (HDR-25).
+    PeExceptions,
+    /// The stored import tables (HDR-26).
+    PeRawImports,
     NeSegments,
     NeFlags,
     NeModules,
@@ -439,6 +443,7 @@ impl AnalysisPage {
                 | Self::PeDirectories
                 | Self::PeResources
                 | Self::PeResourceStrings
+                | Self::PeExceptions
                 | Self::NeSegments
                 | Self::LinearObjects
                 | Self::LoadCommands
@@ -454,6 +459,7 @@ impl AnalysisPage {
                     | Self::Regions
                     | Self::Slices
                     | Self::LinearImports
+                    | Self::PeRawImports
                     | Self::ElfPrograms
                     | Self::ElfSections
                     | Self::ElfLibraries
@@ -502,7 +508,11 @@ impl AnalysisPage {
             .records
             .iter()
             .enumerate()
-            .filter(move |(_, row)| match self {
+            .filter(move |(index, row)| match self {
+                Self::PeExceptions => image
+                    .pe_exceptions()
+                    .binary_search_by_key(index, |entry| entry.record_index)
+                    .is_ok(),
                 Self::PeDirectories => match row.kind {
                     StructureKind::PeDirectory { .. } => true,
                     StructureKind::DataDirectory => row.name.starts_with("PE.Directory"),
@@ -539,8 +549,13 @@ enum AnalysisAction {
     Tls,
     Timestamp,
     PeDirectoryTarget,
+    /// Follow the handler or the unwind record of an exception entry.
+    PeExceptionLink(pe_exceptions::Link),
     PeImportPicker(PeImportKind),
     PeClearImportLibrary,
+    PeRawImports,
+    /// Go to the stored DLL or function name of a raw import row.
+    PeRawImportName,
     SortPeImports(pe_imports::Sort),
     FilterPeImports(pe_imports::MaskField),
     ReferPeImport,
@@ -1071,7 +1086,7 @@ fn pe_summary_bindings(
     image: &Executable,
     rows: Option<PeSymbolRows>,
     read_only: bool,
-) -> [Binding<AnalysisAction>; 15] {
+) -> [Binding<AnalysisAction>; 16] {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
     let inspection = image.inspection.as_deref();
@@ -1160,6 +1175,46 @@ fn pe_summary_bindings(
             .modified(KeyModifiers::ALT)
             .documented("Toggle UTC timestamp display"),
         gray(pe_edit::image_base_binding(read_only), checked),
+        gray(
+            Binding::new(4, "Except", Page(AnalysisPage::PeExceptions))
+                .modified(KeyModifiers::ALT)
+                .documented("Inspect exception handlers")
+                .disabled_if(
+                    image.pe_exceptions().is_empty(),
+                    "No readable exception entries; F10 Dir has the raw table",
+                ),
+            checked,
+        ),
+    ]
+}
+
+/// The raw import table keys. A row without a readable name has no F5.
+fn pe_raw_import_bindings(named: bool) -> [Binding<AnalysisAction>; 2] {
+    [
+        ANALYSIS_HELP,
+        Binding::new(5, "Name", AnalysisAction::PeRawImportName)
+            .documented("Go to the stored DLL name or function hint")
+            .disabled_if(!named, "This row stores no name"),
+    ]
+}
+
+/// The exception table keys. The links need a record behind the row.
+fn pe_exception_bindings(image: &Executable, selected: usize) -> [Binding<AnalysisAction>; 3] {
+    use pe_exceptions::Link::{Handler, Unwind};
+    let missing = |link: pe_exceptions::Link| {
+        image
+            .pe_exceptions()
+            .get(selected)
+            .is_none_or(|row| link.record(image, row).is_none())
+    };
+    [
+        ANALYSIS_HELP,
+        Binding::new(5, "Handlr", AnalysisAction::PeExceptionLink(Handler))
+            .documented("Go to the handler of the selected entry")
+            .disabled_if(missing(Handler), "This entry has no handler in the file"),
+        Binding::new(6, "Unwind", AnalysisAction::PeExceptionLink(Unwind))
+            .documented("Go to the unwind record of the selected entry")
+            .disabled_if(missing(Unwind), "This entry has no readable unwind record"),
     ]
 }
 
@@ -1173,7 +1228,7 @@ fn pe_import_bindings(
     filtered: bool,
     can_refer: bool,
     can_refer_any: bool,
-) -> [Binding<AnalysisAction>; 11] {
+) -> [Binding<AnalysisAction>; 12] {
     [
         ANALYSIS_HELP,
         Binding::new(
@@ -1194,9 +1249,8 @@ fn pe_import_bindings(
             AnalysisAction::SortPeImports(pe_imports::Sort::Dll),
         )
         .documented("Sort by import DLL name"),
-        Binding::new(6, "All", AnalysisAction::PeClearImportLibrary)
-            .documented("Clear the selected DLL descriptor")
-            .disabled_if(!filtered, "No DLL descriptor is selected"),
+        Binding::new(6, "Raw", AnalysisAction::PeRawImports)
+            .documented("Show the stored import tables"),
         Binding::new(
             7,
             "DLLs",
@@ -1230,6 +1284,10 @@ fn pe_import_bindings(
                 !can_refer_any,
                 "Apply a name mask matching multiple x86 imports",
             ),
+        Binding::new(6, "All", AnalysisAction::PeClearImportLibrary)
+            .modified(KeyModifiers::ALT)
+            .documented("Clear the selected DLL descriptor")
+            .disabled_if(!filtered, "No DLL descriptor is selected"),
     ]
 }
 
@@ -1935,6 +1993,7 @@ pub(super) struct AnalysisDialog {
     pub(super) pe_resource_order: Option<Vec<usize>>,
     pub(super) pe_imports: Option<Box<pe_imports::ImportList>>,
     pub(super) pe_import_picker: Option<PeImportPicker>,
+    pe_raw_imports: Option<Box<pe_raw_imports::RawImports>>,
     pub(super) pe_exports: Option<Box<pe_exports::ExportList>>,
     pub help: Option<Help>,
     timestamp_utc: bool,
@@ -1983,6 +2042,7 @@ impl AnalysisDialog {
             pe_resource_order: None,
             pe_imports: None,
             pe_import_picker: None,
+            pe_raw_imports: None,
             pe_exports: None,
             help: None,
             timestamp_utc: self.timestamp_utc,
@@ -2081,6 +2141,7 @@ impl AnalysisDialog {
             .map(|image| (0..image.pe_resources().len()).collect());
         self.pe_imports = None;
         self.pe_import_picker = None;
+        self.pe_raw_imports = None;
         self.pe_exports = None;
         self.rows_origin = image.filter(|_| page.has_image_rows()).map(Into::into);
         self.field_scope = None;
@@ -2089,6 +2150,18 @@ impl AnalysisDialog {
         self.pe_edit = None;
         if page == AnalysisPage::Fields {
             self.rebuild_field_rows(image);
+        }
+    }
+
+    /// Return from the raw tables to the import list as it was.
+    fn close_raw_imports(&mut self, image: Option<&Executable>) {
+        let origin = self.rows_origin;
+        let raw = self.pe_raw_imports.take();
+        self.show_page(AnalysisPage::Imports, image);
+        self.rows_origin = origin;
+        if let Some(raw) = raw {
+            self.selected = raw.selected;
+            self.pe_imports = raw.list;
         }
     }
 
@@ -2337,6 +2410,7 @@ impl<S: ByteSource> Ui<S> {
                 .map(|image| (0..image.pe_resources().len()).collect()),
             pe_imports: self.pe_import_list(page),
             pe_import_picker: None,
+            pe_raw_imports: None,
             pe_exports: self.pe_export_list(page),
             help: None,
             timestamp_utc: false,
@@ -2436,6 +2510,9 @@ impl<S: ByteSource> Ui<S> {
         if page == AnalysisPage::Profiles {
             return self.decode_profiles().len();
         }
+        if page == AnalysisPage::PeRawImports {
+            return dialog.pe_raw_imports.as_ref().map_or(0, |raw| raw.len());
+        }
         if page == AnalysisPage::ElfLibraries {
             return self
                 .editor
@@ -2491,6 +2568,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::DosStubHeader
             | AnalysisPage::NeExports
             | AnalysisPage::LinearExports
+            | AnalysisPage::PeRawImports
             | AnalysisPage::NetwareFlags => 0,
             AnalysisPage::NeModules => executable.ne_modules().len(),
             AnalysisPage::LinearImports => executable.linear_import_modules().len(),
@@ -2520,6 +2598,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
             | AnalysisPage::PeResourceStrings
+            | AnalysisPage::PeExceptions
             | AnalysisPage::NeSegments
             | AnalysisPage::LoadCommands
             | AnalysisPage::LinearObjects => dialog.structure_rows(executable).count(),
@@ -2571,6 +2650,28 @@ impl<S: ByteSource> Ui<S> {
                 false
             }
         }
+    }
+
+    /// Follow one stored location of the selected raw import row.
+    fn follow_raw_import(
+        &mut self,
+        dialog: &AnalysisDialog,
+        location: impl Fn(&pe_raw_imports::RawImports, usize) -> Option<FileRange>,
+        message: &'static str,
+    ) -> bool {
+        if dialog.rows_stale(self.page_image(dialog.page)) {
+            self.notice(STALE_IMAGE_ROWS);
+            return false;
+        }
+        let range = dialog
+            .pe_raw_imports
+            .as_ref()
+            .and_then(|raw| location(raw, dialog.selected));
+        let Some(range) = range else {
+            self.notice("This row has no such location in the file");
+            return false;
+        };
+        self.analysis_dispatch(Command::GotoFileTarget(range.offset), message)
     }
 
     /// Follow the selected row of an ELF or Mach-O header table to its stored bytes.
@@ -2931,6 +3032,21 @@ impl<S: ByteSource> Ui<S> {
                     &self.pe_section_bindings(dialog, image),
                     Bar::TwelveSlots,
                     HelpTopic::PeSections,
+                )),
+                AnalysisPage::PeRawImports => Some(use_bindings(
+                    &pe_raw_import_bindings(
+                        dialog
+                            .pe_raw_imports
+                            .as_ref()
+                            .is_some_and(|raw| raw.name(dialog.selected).is_some()),
+                    ),
+                    Bar::TwelveSlots,
+                    HelpTopic::PeRawImports,
+                )),
+                AnalysisPage::PeExceptions => Some(use_bindings(
+                    &pe_exception_bindings(image, dialog.selected),
+                    Bar::TwelveSlots,
+                    HelpTopic::PeExceptions,
                 )),
                 AnalysisPage::PeDirectories => Some(use_bindings(
                     PE_DIRECTORY_BINDINGS,
@@ -3521,6 +3637,25 @@ impl<S: ByteSource> Ui<S> {
                     );
                 }
             }
+            AnalysisAction::PeExceptionLink(link) => {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
+                    self.notice(STALE_IMAGE_ROWS);
+                } else if let Some(record) = self.editor.executable().and_then(|image| {
+                    let row = image.pe_exceptions().get(dialog.selected)?;
+                    image.structure_ref(link.record(image, row)?)
+                }) {
+                    return match link {
+                        pe_exceptions::Link::Handler => self.analysis_dispatch(
+                            Command::GotoStructure(record),
+                            "Moved to the exception handler",
+                        ),
+                        pe_exceptions::Link::Unwind => self.analysis_dispatch(
+                            Command::GotoStructureRecord(record),
+                            "Moved to the unwind record",
+                        ),
+                    };
+                }
+            }
             AnalysisAction::PeImportPicker(kind) => {
                 if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
@@ -3549,6 +3684,37 @@ impl<S: ByteSource> Ui<S> {
                     dialog.selected = 0;
                     dialog.detail_scroll = 0;
                 }
+            }
+            AnalysisAction::PeRawImports => {
+                if dialog.rows_stale(self.page_image(dialog.page)) {
+                    self.notice(STALE_IMAGE_ROWS);
+                    return false;
+                }
+                match self.editor.pe_raw_imports() {
+                    Ok(rows) if rows.is_empty() => self.notice("The image has no import tables"),
+                    Ok(rows) => {
+                        let index = self.symbol_index(dialog);
+                        let raw = pe_raw_imports::RawImports::new(
+                            rows,
+                            dialog.pe_imports.take(),
+                            dialog.selected,
+                        );
+                        let selected = raw.position(
+                            index.and_then(|index| self.editor.symbols()?.entries.get(index)),
+                        );
+                        dialog.show_page(AnalysisPage::PeRawImports, self.editor.executable());
+                        dialog.pe_raw_imports = Some(Box::new(raw));
+                        dialog.selected = selected;
+                    }
+                    Err(error) => self.notice(error.to_string()),
+                }
+            }
+            AnalysisAction::PeRawImportName => {
+                return self.follow_raw_import(
+                    dialog,
+                    pe_raw_imports::RawImports::name,
+                    "Moved to the stored name",
+                );
             }
             AnalysisAction::SortPeImports(sort) => {
                 if dialog.rows_stale(self.page_image(dialog.page)) {
@@ -3850,6 +4016,13 @@ impl<S: ByteSource> Ui<S> {
             && let Some(table) = dialog.page.flag_table()
         {
             dialog.page = table;
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
+        if (key.code == KeyCode::Esc || is_control_char(key, 'c'))
+            && dialog.page == AnalysisPage::PeRawImports
+        {
+            dialog.close_raw_imports(self.editor.executable());
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
@@ -4171,8 +4344,13 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
-        if matches!(page, AnalysisPage::NeSegments | AnalysisPage::LinearObjects)
-            && matches!(key.code, KeyCode::F(_))
+        if matches!(
+            page,
+            AnalysisPage::NeSegments
+                | AnalysisPage::LinearObjects
+                | AnalysisPage::PeExceptions
+                | AnalysisPage::PeRawImports
+        ) && matches!(key.code, KeyCode::F(_))
         {
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
@@ -4390,6 +4568,13 @@ impl<S: ByteSource> Ui<S> {
                     self.notice("This symbol has no COFF auxiliary records");
                 }
             }
+            KeyCode::Char('r' | 'R') if dialog.page == AnalysisPage::PeRawImports => {
+                close = self.follow_raw_import(
+                    &dialog,
+                    pe_raw_imports::RawImports::record,
+                    "Moved to the stored import entry",
+                );
+            }
             KeyCode::Char('r' | 'R') if dialog.page.is_symbols() => {
                 if let Some(index) = self.symbol_index(&dialog) {
                     close = self.analysis_dispatch(
@@ -4497,6 +4682,13 @@ impl<S: ByteSource> Ui<S> {
                     close = self.follow_file_layout_range(&dialog, false);
                 }
                 AnalysisPage::PeResourceStrings => {}
+                AnalysisPage::PeRawImports => {
+                    close = self.follow_raw_import(
+                        &dialog,
+                        pe_raw_imports::RawImports::address,
+                        "Moved to the import address table",
+                    );
+                }
                 // HIEW 8.63 follows a load command to its own bytes.
                 AnalysisPage::LoadCommands => {
                     if let Some(selection) = self.structure_selection(&dialog) {
@@ -5089,6 +5281,26 @@ impl<S: ByteSource> Ui<S> {
                     pe_header::render_resource_strings(frame, area, image, dialog);
                     return;
                 }
+                AnalysisPage::PeRawImports => {
+                    if let Some(raw) = &dialog.pe_raw_imports {
+                        raw.render(frame, area, image, dialog.selected);
+                        if (!self.show_hex_message || self.message.is_empty())
+                            && let Some(text) = raw.description(dialog.selected)
+                        {
+                            render_header_message(frame, area, &text);
+                        }
+                    }
+                    return;
+                }
+                AnalysisPage::PeExceptions => {
+                    pe_exceptions::render(frame, area, image, dialog.selected);
+                    if (!self.show_hex_message || self.message.is_empty())
+                        && let Some(text) = pe_exceptions::description(image, dialog.selected)
+                    {
+                        render_header_message(frame, area, &text);
+                    }
+                    return;
+                }
                 AnalysisPage::Regions => {
                     let sections = dialog.pe_edit.as_ref().and_then(pe_edit::PeEdit::sections);
                     // HIEW 8.63 drops the label once F8 deletes a row, until ObjTbl closes.
@@ -5309,6 +5521,8 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeDirectories
             | AnalysisPage::PeResources
             | AnalysisPage::PeResourceStrings
+            | AnalysisPage::PeExceptions
+            | AnalysisPage::PeRawImports
             | AnalysisPage::NeSegments
             | AnalysisPage::NeFlags
             | AnalysisPage::NeSelfLoader

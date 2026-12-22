@@ -4,6 +4,7 @@
 mod coff;
 mod import_slots;
 mod loader;
+pub(super) mod raw_imports;
 
 pub(crate) use import_slots::PeImportLoad;
 

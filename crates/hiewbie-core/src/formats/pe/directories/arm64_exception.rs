@@ -4,7 +4,7 @@ use super::{
     FileRange, Reader, StructureKind, StructureRecord, describe_target, le32, relative, rva_span,
 };
 use crate::ByteSource;
-use crate::formats::{Executable, FormatError};
+use crate::formats::{Executable, FormatError, PeException, PeExceptionKind, Rva};
 
 const ENTRY_BYTES: u64 = 8;
 
@@ -55,13 +55,26 @@ pub(super) fn inspect<S: ByteSource>(
                     detail,
                 ),
             )?;
+            image.pe_exceptions.push(PeException {
+                kind: PeExceptionKind::Link,
+                record_index: image.records.len() - 1,
+                unwind_index: None,
+                begin: Some(Rva::new(begin)),
+                end: None,
+                unwind: None,
+                handler: None,
+            });
             continue;
         }
 
+        let mut handler = None;
         let (length, metadata) = if tag == 0 {
             detail.push_str(&format!("; .xdata RVA 0x{unwind:X}"));
             match xdata(reader, image, directory, unwind, index, at + 4) {
-                Ok((length, row)) => (length, Some(row)),
+                Ok((length, row, stored)) => {
+                    handler = stored;
+                    (length, Some(row))
+                }
                 Err(error @ FormatError::Invalid { .. }) => {
                     detail.push_str(&format!("; {error}"));
                     (0, None)
@@ -101,9 +114,20 @@ pub(super) fn inspect<S: ByteSource>(
                 detail,
             ),
         )?;
+        let mut entry = PeException {
+            kind: PeExceptionKind::Function,
+            record_index: image.records.len() - 1,
+            unwind_index: None,
+            begin: Some(Rva::new(begin)),
+            end: (length != 0).then(|| Rva::new(begin + length)),
+            unwind: (tag == 0).then(|| Rva::new(unwind)),
+            handler: handler.map(Rva::new),
+        };
         if let Some(metadata) = metadata {
             reader.record(image, metadata)?;
+            entry.unwind_index = Some(image.records.len() - 1);
         }
+        image.pe_exceptions.push(entry);
     }
     Ok(())
 }
@@ -115,7 +139,7 @@ fn xdata<S: ByteSource>(
     rva: u64,
     index: usize,
     reference: u64,
-) -> Result<(u64, StructureRecord), FormatError> {
+) -> Result<(u64, StructureRecord, Option<u64>), FormatError> {
     let span = |reader: &Reader<'_, S>, size| {
         let mapped = rva_span(reader, image, rva, size)?;
         if mapped.offset.get() < directory.offset.get() + directory.len
@@ -141,7 +165,7 @@ fn xdata<S: ByteSource>(
         } else {
             "unsupported .xdata version"
         };
-        return Ok((0, row(name, header_span, Err(error), detail)));
+        return Ok((0, row(name, header_span, Err(error), detail), None));
     }
     let has_handler = header & (1 << 20) != 0;
     let packed_epilog = header & (1 << 21) != 0;
@@ -151,12 +175,12 @@ fn xdata<S: ByteSource>(
     if epilog == 0 && words == 0 {
         header_source = match span(reader, 8) {
             Ok(mapped) => mapped,
-            Err(reason) => return Ok((length, row(name, header_span, Err(reason), detail))),
+            Err(reason) => return Ok((length, row(name, header_span, Err(reason), detail), None)),
         };
         let extension = le32(&reader.read::<4>(start + 4)?, 0);
         if extension >> 24 != 0 {
             let error = "reserved bits in .xdata extension are nonzero";
-            return Ok((length, row(name, header_source, Err(error), detail)));
+            return Ok((length, row(name, header_source, Err(error), detail), None));
         }
         epilog = extension & 0xffff;
         words = extension >> 16;
@@ -166,7 +190,7 @@ fn xdata<S: ByteSource>(
     let handler_at = header_source.len + (scopes + words) * 4;
     let source = match span(reader, handler_at + u64::from(has_handler) * 4) {
         Ok(mapped) => mapped,
-        Err(reason) => return Ok((length, row(name, header_source, Err(reason), detail))),
+        Err(reason) => return Ok((length, row(name, header_source, Err(reason), detail), None)),
     };
     if packed_epilog {
         detail.push_str(&format!("; packed epilog at unwind-code byte {epilog}"));
@@ -174,10 +198,12 @@ fn xdata<S: ByteSource>(
         detail.push_str(&format!("; {scopes} epilog scope words"));
     }
     detail.push_str(&format!("; {words} unwind-code words; raw unwind payload"));
+    let mut stored_handler = None;
     let target = if packed_epilog && epilog >= words * 4 {
         Err("packed epilog index exceeds unwind-code bytes")
     } else if has_handler {
         let handler = le32(&reader.read::<4>(start + handler_at)?, 0);
+        stored_handler = Some(handler);
         detail.push_str(&format!(
             "; handler RVA 0x{handler:X}; language data remains raw"
         ));
@@ -189,7 +215,7 @@ fn xdata<S: ByteSource>(
     } else {
         Ok(None)
     };
-    Ok((length, row(name, source, target, detail)))
+    Ok((length, row(name, source, target, detail), stored_handler))
 }
 
 fn row(

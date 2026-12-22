@@ -2955,6 +2955,16 @@ returns to LE or LX, and Esc closes the header. The active image retains its
 linear address mappings. In ordinary LE/LX modules, F10 EntDDB leaves the
 header open without moving the editor.
 
+In the PE summary, Alt+F4 Except lists the exception entries
+([HDR-25](ux-deviations.md#hdr-25)): AMD64 and AArch64 runtime functions, or
+the SafeSEH handlers of an x86 image. All columns are RVAs, and dashes mark a
+value that the entry does not store. The status row shows the entry's file range
+and the decoded unwind fields. Enter goes to the function, or to the x86
+handler, R to the table entry, F5 to the handler and F6 to the unwind record. An
+unknown unwind version keeps its row and its record. `incomplete` in the frame
+means that the table has entries the parser could not check. F10 Dir and T
+still lead to its bytes.
+
 In a NetWare header, F2 shows flags, F3 Edit opens HIEW's NetWare header
 list, F4 Unload, F5 Entry, and F6 Exit follow file-backed procedures, and F7
 Librar browses the autoload library names.
@@ -2990,6 +3000,16 @@ Within Imports, F7 lists ordinary DLL descriptors and F8 lists delay-load
 DLLs. F1 or Ctrl+G opens Help for the picker. Escape from Help restores the
 selected DLL. Enter filters Imports to that descriptor, and R follows its
 stored file record. Escape from the picker keeps the previous filter.
+Alt+F6 All clears the selected descriptor and keeps the masks.
+F6 Raw shows the stored import tables
+([HDR-26](ux-deviations.md#hdr-26)), ordinary descriptors first and delay-load
+descriptors after them. The INT and IAT columns hold the table addresses in a
+descriptor row and the stored values in an import row. Names and ordinals come
+from the lookup table, or from an unbound IAT when that table is absent. Enter
+goes to the IAT entry, R to the descriptor or lookup entry and F5 to the DLL
+name or the hint. Esc returns to the same import, with its masks. A damaged
+table keeps its earlier rows and shows the reason. The masks, the sort order
+and the selected DLL do not change the raw tables.
 In F9 Exports, Enter on a forwarded export opens the stored forwarder string
 in Hex. R follows the export table entry. The external definition stays
 unresolved. `--exports` prints the string and table entry file ranges separately.

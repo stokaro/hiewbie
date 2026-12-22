@@ -5,7 +5,7 @@ use super::{
     relative, rva_span,
 };
 use crate::ByteSource;
-use crate::formats::{Executable, FormatError};
+use crate::formats::{Executable, FormatError, PeException, PeExceptionKind, Rva};
 
 const RUNTIME_FUNCTION_BYTES: u64 = 12;
 
@@ -49,7 +49,22 @@ pub(super) fn inspect<S: ByteSource>(
                 detail,
             },
         )?;
-        if let Err(error) = unwind_record(reader, image, unwind, index, at + 8) {
+        let mut row = PeException {
+            kind: PeExceptionKind::Function,
+            record_index: image.records.len() - 1,
+            unwind_index: None,
+            begin: Some(Rva::new(begin)),
+            end: Some(Rva::new(end)),
+            unwind: Some(Rva::new(unwind)),
+            handler: None,
+        };
+        let unwound = unwind_record(reader, image, unwind, index, at + 8);
+        if let Ok(handler) = unwound {
+            row.unwind_index = Some(image.records.len() - 1);
+            row.handler = handler.map(Rva::new);
+        }
+        image.pe_exceptions.push(row);
+        if let Err(error) = unwound {
             if !matches!(error, FormatError::Invalid { .. }) {
                 return Err(error);
             }
@@ -69,13 +84,14 @@ pub(super) fn inspect<S: ByteSource>(
     Ok(())
 }
 
+/// Record the unwind information at `rva` and return its handler RVA.
 fn unwind_record<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &mut Executable,
     rva: u64,
     index: usize,
     reference: u64,
-) -> Result<(), FormatError> {
+) -> Result<Option<u64>, FormatError> {
     let span = |reader: &Reader<'_, S>, size| {
         rva_span(reader, image, rva, size).map_err(|reason| reader.invalid(reason, reference))
     };
@@ -90,6 +106,7 @@ fn unwind_record<S: ByteSource>(
     let slots = u64::from(header[2]);
     let mut detail = format!("RVA 0x{rva:X}; version {version}; flags 0x{flags:X}");
     let known_layout = matches!(version, 1 | 2) && flags <= 4;
+    let mut stored_handler = None;
     let (source, target, status) = if known_layout {
         detail.push_str(&format!(
             "; prolog {} bytes; {slots} unwind slots; frame register {}; scaled frame offset {}",
@@ -121,6 +138,7 @@ fn unwind_record<S: ByteSource>(
             1..=3 => {
                 let source = span(reader, codes_end + 4)?;
                 let handler = le32(&reader.read::<4>(at + codes_end)?, 0);
+                stored_handler = Some(handler);
                 detail.push_str(&format!(
                     "; handler RVA 0x{handler:X}; language-specific data remains raw"
                 ));
@@ -149,5 +167,6 @@ fn unwind_record<S: ByteSource>(
             status,
             detail,
         },
-    )
+    )?;
+    Ok(stored_handler)
 }

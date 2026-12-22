@@ -44,8 +44,8 @@ impl AddressDomain {
 pub(super) struct DelayImport {
     pub(super) lookup: u64,
     pub(super) iat: u64,
-    domain: AddressDomain,
-    library: u64,
+    pub(super) domain: AddressDomain,
+    pub(super) library: u64,
     bound: u64,
     unload: u64,
 }

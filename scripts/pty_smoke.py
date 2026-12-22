@@ -80,7 +80,9 @@ F5 = b"\x1b[15~"
 F6 = b"\x1b[17~"
 F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
+ALT_F4 = b"\x1b[1;3S"
 ALT_F5 = b"\x1b[15;3~"
+ALT_F6 = b"\x1b[17;3~"
 ALT_F8 = b"\x1b[19;3~"
 F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
@@ -10165,6 +10167,83 @@ def pe_header_commands(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(changed))
 
 
+def pe_unwind_and_import_fixture() -> bytes:
+    """PE32+ with two runtime functions, an ordinary and a delay-load import."""
+    image = bytearray(pe_fixture_bytes())
+    image.extend(bytes(0x400))
+    optional = 0x98
+    section = optional + 0xF0
+    struct.pack_into("<IIII", image, section + 8, 0x600, 0x1000, 0x600, 0x200)
+    struct.pack_into("<I", image, optional + 108, 16)
+
+    def rva(at: int) -> int:
+        return at + 0xE00
+
+    for index, at, size in ((1, 0x300, 40), (3, 0x500, 24), (13, 0x340, 64)):
+        struct.pack_into("<II", image, optional + 112 + index * 8, rva(at), size)
+    struct.pack_into("<IIIII", image, 0x300, rva(0x380), 0, 0, rva(0x3E0), rva(0x3A0))
+    struct.pack_into("<IIIIIIII", image, 0x340, 1, rva(0x3F0), rva(0x460), rva(0x440), rva(0x420), 0, 0, 0)
+    for at in (0x380, 0x3A0):
+        struct.pack_into("<QQ", image, at, rva(0x480), (1 << 63) | 17)
+    struct.pack_into("<Q", image, 0x420, rva(0x4A0))
+    struct.pack_into("<Q", image, 0x440, 0x140001000)
+    for at, text in ((0x3E0, b"demo.dll"), (0x3F0, b"late.dll")):
+        image[at:at + len(text)] = text
+    for at, hint, text in ((0x480, 5, b"CreateWidget"), (0x4A0, 9, b"CloseWidget")):
+        struct.pack_into("<H", image, at, hint)
+        image[at + 2:at + 2 + len(text)] = text
+    # Runtime functions: one with an exception handler, one without.
+    struct.pack_into("<IIIIII", image, 0x500, 0x1000, 0x1007, rva(0x540),
+                     0x1010, 0x1018, rva(0x560))
+    image[0x540:0x544] = bytes((0x09, 4, 1, 0))
+    struct.pack_into("<HHI", image, 0x544, 0x4204, 0, 0x1006)
+    image[0x560:0x564] = bytes((0x01, 0, 0, 0))
+    return bytes(image)
+
+
+def pe_exception_and_raw_import_tables(binary: Path, directory: Path) -> None:
+    """HDR-25 and HDR-26: both tables follow their records and return."""
+    directory.mkdir()
+    path = directory / "tables.exe"
+    original = pe_unwind_and_import_fixture()
+    path.write_bytes(original)
+    mtime = path.stat().st_mtime_ns
+
+    def shows(session: PtySession, rows: tuple[str, ...], problem: str) -> None:
+        session.wait_until(
+            lambda lines, _: all(any(row in line for line in lines) for row in rows),
+            problem,
+        )
+
+    with PtySession(binary, path, "open the PE exception and raw import tables",
+                    editor_options=("--mode=hex",)) as session:
+        session.send(F8 + ALT_F4, "Open the exception table")
+        shows(session, ("    0 00001000 00001007 00001340 00001006",
+                        "    1 00001010 00001018 00001360 --------", "AMD64"),
+              "the exception table does not show the stored fields")
+        session.send(DOWN + F5, "Refuse the absent handler", require_output=False)
+        shows(session, ("    1 00001010 00001018 00001360 --------",),
+              "an absent handler closed the table")
+        session.send(UP + F6, "Go to the unwind record")
+        session.wait_until(lambda lines, _: "40001340" in lines[0],
+                           "Unwind did not go to the unwind record")
+        session.send(F8 + F7 + F6, "Open the raw import tables")
+        shows(session, ("0000000000001180 00000000000011A0 DLL   demo.dll",
+                        "0000000000001280 0000000000001280     5 CreateWidget",
+                        "8000000000000011 8000000000000011   Ord #17",
+                        "0000000000001220 0000000000001240 Delay late.dll",
+                        "00000000000012A0 0000000140001000     9 CloseWidget"),
+              "the raw import tables do not show the stored fields")
+        session.send(ESC, "Return to the import list", expect_output=b"Parsed imports")
+        session.send(F6, "Open the raw import tables again")
+        session.send(END + b"\r", "Go to the delay import address entry")
+        session.wait_until(lambda lines, _: "40001240" in lines[0],
+                           "Enter did not go to the import address table")
+        session.send(ESC, "Close the document", expect_exit=True)
+        session.finish()
+        session.expect_file(original, mtime_ns=mtime)
+
+
 def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:
     directory.mkdir()
     path = directory / "directories.exe"
@@ -12663,6 +12742,7 @@ def main() -> int:
             analysis_events = analyze_edit_save(binary, root / "analysis", record=options.record_analysis is not None)
             print("PASS: PE headers/entry, Code, branch/return, virtual goto, exact byte save")
             pe_header_commands(binary, root / "pe-header-commands")
+            pe_exception_and_raw_import_tables(binary, root / "pe-exception-raw-import")
             print("PASS: PE header, metadata, and COFF auxiliary Help preserve selection and checked navigation")
             symbol_events = symbols_edit_save(binary, root / "symbols", record=options.record_symbols is not None)
             print("PASS: import slot, export target, unresolved forwarder, metadata record, exact byte saves")

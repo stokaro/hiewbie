@@ -3559,7 +3559,7 @@ Enter in the ordinary and delay pickers. Enter replaced the Imports rows
 with the selected descriptor's imports and kept the underlying editor
 position. Esc from the picker kept the previous list and selection. Esc
 after applying a filter returned to the PE header. Hiewbie implements the
-same selection flow in its checked-record view and adds F6 to restore all
+same selection flow in its checked-record view and adds Alt+F6 to restore all
 imports and R to open the DLL descriptor's file bytes. The contemporary
 candidate used Enter to open the checked slot from the Imports list. The
 [DLL picker replay](../evidence/hiew-8.63-windows-pe-dll-pickers.json)

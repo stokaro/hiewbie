@@ -2976,6 +2976,40 @@ shows the old and new values:
 Tests: [`hdr_24_*`](../crates/hiewbie/src/terminal/pe_edit_tests.rs) and the
 PE header [terminal replay](../scripts/pty_smoke.py).
 
+### HDR-25
+
+**Pending.** In a PE file press F8, then Alt+F4. HIEW 8.63 has no command
+there. Hiewbie adds `Except`
+([#189](https://github.com/stokaro/hiewbie/issues/189)): a table with the
+begin, end, unwind and handler RVA of each stored entry. AMD64 and AArch64 rows
+come from the exception directory, x86 rows from the SafeSEH handlers of the
+load configuration. A value that is not stored shows as dashes, and the Note
+column gives the reason. The frame says `incomplete` when the parser stopped
+before the end of the table. Enter goes to the function, or to the x86 handler,
+R to the table entry, F5 to the handler and F6 to the unwind record.
+[Hiew 8.75](https://eugenys.blogspot.com/2021/12/875.html) announces the same
+keys and does not describe the screen. Without a readable entry the key is gray
+and points to F10 Dir. Tests:
+[`hdr_25_*`](../crates/hiewbie/src/terminal/pe_exceptions_tests.rs) and the
+[terminal replay](../scripts/pty_smoke.py).
+
+### HDR-26
+
+**Pending.** In a PE file press F8, F7, then F6. Hiewbie used F6 for `All`,
+which clears the selected DLL descriptor. F6 now opens `Raw`, the stored import
+tables, and `All` moves to Alt+F6
+([#189](https://github.com/stokaro/hiewbie/issues/189)). A descriptor row shows
+the stored addresses of its lookup table (INT) and import address table (IAT).
+The rows below it show the value in each table, the hint and the name or
+ordinal. A bound address without a lookup table gets no name. The rows before a
+damaged place stay, and the next row gives the reason. Enter goes to the IAT,
+R to the descriptor or lookup entry and F5 to the stored name. Esc returns to
+the same import row, sort order and masks.
+[Hiew 8.90B](https://eugenys.blogspot.com/2026/07/890b.html) announces the same
+keys and does not describe the screen. Tests:
+[`hdr_26_*`](../crates/hiewbie/src/terminal/pe_raw_imports_tests.rs) and the
+[terminal replay](../scripts/pty_smoke.py).
+
 ## x86 Decode against the Intel SDM
 
 The [raw-row comparison](evidence/hiew-8.63-windows-x86-raw-rows.json) of

@@ -29,7 +29,7 @@ use super::render::{
 const ELF_TABLE_WIDTH: u16 = 72;
 const ELF_TABLE_HEIGHT: u16 = 16;
 /// The Mach-O section table is 70 columns wide and as tall as its rows.
-const MACHO_TABLE_WIDTH: u16 = 70;
+pub(super) const MACHO_TABLE_WIDTH: u16 = 70;
 const FLAG_VIEW_WIDTH: u16 = 69;
 const SHT_NOBITS: u32 = 8;
 const SHT_SYMTAB: u32 = 2;
@@ -594,7 +594,7 @@ fn macho_section_row(section: &MachOSection, wide: bool) -> String {
     clippy::too_many_arguments,
     reason = "The table frame needs its geometry, titles, and rows together"
 )]
-fn render_table(
+pub(super) fn render_table(
     frame: &mut Frame<'_>,
     area: Rect,
     width: u16,
@@ -816,7 +816,7 @@ pub(super) fn render_macho_sections(
 
 /// A table title: the column labels at their row offsets in a top border
 /// that HIEW leaves blank between the first and last cells.
-fn titled(width: u16, labels: &[(usize, &str)]) -> String {
+pub(super) fn titled(width: u16, labels: &[(usize, &str)]) -> String {
     let width = usize::from(width).saturating_sub(2);
     let mut line: Vec<char> = std::iter::once('═')
         .chain(std::iter::repeat_n(' ', width.saturating_sub(2)))
@@ -1041,7 +1041,7 @@ pub(super) fn render_macho_segments(
     render_marked_table(frame, area, &table, &rows, &marks, selected);
 }
 
-fn fitted_height(area: Rect, rows: usize) -> u16 {
+pub(super) fn fitted_height(area: Rect, rows: usize) -> u16 {
     u16::try_from(rows)
         .unwrap_or(u16::MAX)
         .saturating_add(2)

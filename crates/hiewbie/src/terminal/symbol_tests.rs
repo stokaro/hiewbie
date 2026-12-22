@@ -665,6 +665,9 @@ pub(super) fn record_pe_inventory(output: &mut String) {
         observe(output, &mut viewer, context, "H21", 1);
 
         if page == AnalysisPage::Imports {
+            key(&mut viewer, KeyCode::F(6));
+            observe(output, &mut viewer, "PE raw import tables", "H21", 1);
+            key(&mut viewer, KeyCode::Esc);
             key(&mut viewer, KeyCode::F(7));
             assert!(
                 matches!(&viewer.dialog, Some(Dialog::Analysis(dialog)) if dialog.pe_import_picker.is_some())
@@ -698,6 +701,11 @@ pub(super) fn record_pe_inventory(output: &mut String) {
             observe(output, &mut viewer, "PE export name mask", "H10, H21", 1);
         }
     }
+
+    let mut viewer = ui(&super::pe_exceptions_ui::amd64());
+    key(&mut viewer, KeyCode::F(8));
+    viewer.key(KeyEvent::new(KeyCode::F(4), KeyModifiers::ALT));
+    observe(output, &mut viewer, "PE exception table", "H21", 1);
 
     let image = coff::image(64, false);
     for (open, page, context) in [

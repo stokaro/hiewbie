@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::formats::{self, AddressError};
+use crate::symbols::{PeRawImport, PeRawImportCell, PeRawImportEntry};
 use crate::{Document, FileOffset, MemorySource};
 
 const OPTIONAL: usize = 0x98;
@@ -627,6 +628,206 @@ fn repeated_bound_descriptors_cannot_exceed_symbol_budgets() {
 
 #[path = "../../../../tests/fixtures/pe_loader.rs"]
 mod loader_fixture;
+
+/// The rows of the stored import tables in a compact form.
+fn raw_rows(bytes: Vec<u8>) -> Vec<String> {
+    let (mut document, image) = loaded(bytes);
+    let cell = |cell: Option<PeRawImportCell>| {
+        cell.map_or_else(
+            || "-".to_owned(),
+            |cell| {
+                format!(
+                    "{:X}+{}={:X}",
+                    cell.record.offset.get(),
+                    cell.record.len,
+                    cell.value
+                )
+            },
+        )
+    };
+    crate::symbols::inspect_pe_raw_imports(&mut document, &image)
+        .unwrap()
+        .into_iter()
+        .map(|row| match row {
+            PeRawImport::Descriptor {
+                kind,
+                index,
+                record,
+                words,
+                name,
+            } => format!(
+                "{kind:?} {index} {:X}+{} {words:X?} {}",
+                record.offset.get(),
+                record.len,
+                name.map_or("-".into(), |(name, _)| name)
+            ),
+            PeRawImport::Slot {
+                index,
+                lookup,
+                address,
+                entry,
+            } => format!(
+                "{index} {} {} {}",
+                cell(lookup),
+                cell(address),
+                match entry {
+                    PeRawImportEntry::Name { hint, name, .. } => format!("{hint} {name}"),
+                    PeRawImportEntry::Ordinal(ordinal) => format!("#{ordinal}"),
+                    PeRawImportEntry::Unnamed(reason) => format!("? {reason}"),
+                }
+            ),
+            PeRawImport::Problem(text) => format!("! {text}"),
+        })
+        .collect()
+}
+
+const BOUND_SLOT: u64 = loader_fixture::BASE + 0x1046;
+
+#[test]
+fn raw_import_rows_keep_stored_fields_and_both_tables_in_each_width() {
+    for bits in [32, 64] {
+        let width = usize::from(bits / 8);
+        let ordinal = (1u64 << (bits - 1)) | 17;
+        for legacy in [false, true] {
+            if legacy && bits == 64 {
+                continue;
+            }
+            let base = if legacy { loader_fixture::BASE } else { 0 };
+            let at = |file| base + u64::from(loader_fixture::rva(file));
+            let rows = raw_rows(loader_fixture::with_ordinary_import(bits, legacy, false));
+            assert_eq!(
+                rows,
+                [
+                    "Ordinary 0 700+20 [1530, 0, 0, 1180, 1550] probe.dll".to_owned(),
+                    format!("0 730+{width}=1590 750+{width}=1590 0 ordinary_symbol"),
+                    format!(
+                        "Delay 0 300+32 [{:X}, {:X}, {:X}, {:X}, {:X}, {:X}, {:X}, 12345678] probe.dll",
+                        u32::from(!legacy),
+                        at(0x380),
+                        at(0x400),
+                        at(0x450),
+                        at(0x420),
+                        at(0x480),
+                        at(0x4b0),
+                    ),
+                    // The delay IAT keeps its own stored address.
+                    format!(
+                        "0 420+{width}={:X} 450+{width}={BOUND_SLOT:X} 7 named_symbol",
+                        at(0x4e0)
+                    ),
+                    format!(
+                        "1 {:X}+{width}={ordinal:X} {:X}+{width}={BOUND_SLOT:X} #17",
+                        0x420 + width,
+                        0x450 + width
+                    ),
+                ]
+            );
+        }
+    }
+}
+
+#[test]
+fn raw_import_rows_do_not_name_bound_addresses() {
+    for bits in [32, 64] {
+        let width = bits / 8;
+        let rows = raw_rows(loader_fixture::with_ordinary_import(bits, false, true));
+        assert_eq!(
+            rows[0],
+            "Ordinary 0 700+20 [0, FFFFFFFF, 0, 1180, 1550] probe.dll"
+        );
+        assert_eq!(
+            rows[1],
+            format!("0 - 750+{width}={BOUND_SLOT:X} ? bound address, no lookup table")
+        );
+    }
+}
+
+#[test]
+fn raw_import_rows_stay_readable_next_to_damage() {
+    for bits in [32, 64] {
+        let width = usize::from(bits / 8);
+        // A failed name keeps the descriptor and its slots.
+        let rows = raw_rows(loader_fixture::with_empty_ordinary_dll_name(bits));
+        assert_eq!(
+            rows.iter()
+                .filter(|row| row.starts_with("Ordinary"))
+                .count(),
+            3
+        );
+        assert!(
+            rows.iter().any(|row| row.ends_with(" middle_fn")),
+            "{rows:#?}"
+        );
+
+        // The value past the last import differs between the two tables.
+        let rows = raw_rows(loader_fixture::with_unterminated_ordinary_iat(bits));
+        assert!(
+            rows.contains(&"! Slot 1: the lookup table ends, the IAT stores 1".to_owned()),
+            "{rows:#?}"
+        );
+        assert!(rows.iter().any(|row| row.ends_with(" omega_fn")));
+
+        // A lookup RVA outside the image ends this descriptor only.
+        let mut bytes = loader_fixture::with_three_ordinary_imports(bits);
+        put32(&mut bytes, loader_fixture::ORDINARY + 20, 0x00ff_0000);
+        let rows = raw_rows(bytes);
+        assert!(
+            rows.iter().any(|row| row.starts_with("! Slot 0: ")),
+            "{rows:#?}"
+        );
+        assert!(!rows.iter().any(|row| row.ends_with(" middle_fn")));
+        assert!(rows.iter().any(|row| row.ends_with(" omega_fn")));
+
+        // Reserved ordinal bits and a wild name RVA give no name.
+        let mut bytes = loader_fixture::with_three_ordinary_imports(bits);
+        set_thunk(&mut bytes, bits, 0x660, (1 << (bits - 1)) | 0x1_0011);
+        set_thunk(&mut bytes, bits, 0x678, 0x00ff_0000);
+        let rows = raw_rows(bytes);
+        assert!(
+            rows[1].ends_with("? reserved bits in the ordinal"),
+            "{rows:#?}"
+        );
+        assert!(
+            rows[3].ends_with("? the entry is not the RVA of a name"),
+            "{rows:#?}"
+        );
+
+        // The declared directory ends before its terminator.
+        let mut bytes = loader_fixture::with_three_ordinary_imports(bits);
+        let directory = OPTIONAL + if bits == 64 { 112 } else { 96 };
+        put32(&mut bytes, directory + 12, 40);
+        let rows = raw_rows(bytes);
+        assert!(
+            rows[4].starts_with("! unterminated PE import directory at file offset 0x728"),
+            "{rows:#?}"
+        );
+        assert!(rows[5].starts_with("Delay 0"));
+
+        // Every slot has the same width, also at the end of the lookup table.
+        assert!(rows[1].contains(&format!("+{width}=")));
+    }
+}
+
+#[test]
+fn raw_import_rows_are_bounded() {
+    // A directory of nonzero descriptors ends at the row limit.
+    let mut bytes = loader_fixture::image(32, false);
+    let count = MAX_SYMBOLS as u32 + 8;
+    let table = bytes.len();
+    bytes.resize(table + count as usize * 20 + 0x200, 0);
+    let section = OPTIONAL + 224;
+    let size = (bytes.len() - 0x200) as u32;
+    put32(&mut bytes, section + 8, size);
+    put32(&mut bytes, section + 16, size);
+    put32(&mut bytes, OPTIONAL + 56, 0x10_0000);
+    dir(&mut bytes, 32, 1, loader_fixture::rva(table), count * 20);
+    for index in 0..count as usize {
+        put32(&mut bytes, table + index * 20 + 4, 1);
+    }
+    let rows = raw_rows(bytes);
+    assert_eq!(rows.len(), MAX_SYMBOLS + 1);
+    assert!(rows.last().unwrap().starts_with("! "), "{:?}", rows.last());
+}
 
 #[test]
 fn pe_export_metadata_keeps_the_stored_forwarder_rva_and_optional_name() {

@@ -122,6 +122,8 @@ pub(super) enum HelpTopic {
     SymbolFilter,
     PeSections,
     PeResources,
+    PeExceptions,
+    PeRawImports,
     PeResourceStrings,
     PeResourceFilter,
     PeChecksum,
@@ -233,6 +235,8 @@ impl HelpTopic {
             Self::SymbolFilter => "[Symbol mask]",
             Self::PeSections => "[PE Object]",
             Self::PeResources => "[PE resources]",
+            Self::PeExceptions => "[PE exceptions]",
+            Self::PeRawImports => "[PE raw imports]",
             Self::PeResourceStrings => "[PE resource strings]",
             Self::PeResourceFilter => "[Resource filter]",
             Self::PeChecksum => "[PE checksum review]",
@@ -366,6 +370,8 @@ impl HelpTopic {
             Self::SymbolFilter => [SYMBOL_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeSections => [PE_SECTIONS, &[], &[]],
             Self::PeResources => [PE_RESOURCES, &[], &[]],
+            Self::PeExceptions => [PE_EXCEPTIONS, &[], &[]],
+            Self::PeRawImports => [PE_RAW_IMPORTS, &[], &[]],
             Self::PeResourceStrings => [PE_RESOURCE_STRINGS, &[], &[]],
             Self::PeResourceFilter => [PE_RESOURCE_FILTER, FIELD_HISTORY, FIELD_EDITING],
             Self::PeChecksum => [PE_CHECKSUM, &[], &[]],
@@ -2232,6 +2238,18 @@ const PE_EXPORTS: &[Entry] = &[
 const PE_RESOURCES: &[Entry] = &[
     key("Enter", "Follow the selected resource's checked payload"),
     key("R", "Go to the selected resource data entry"),
+    key("Escape", "Return to the PE summary"),
+];
+
+const PE_RAW_IMPORTS: &[Entry] = &[
+    key("Enter", "Go to the import address table entry"),
+    key("R", "Go to the descriptor or the lookup entry"),
+    key("Escape", "Return to the same import list row"),
+];
+
+const PE_EXCEPTIONS: &[Entry] = &[
+    key("Enter", "Go to the function, or to the x86 handler"),
+    key("R", "Go to the selected table entry"),
     key("Escape", "Return to the PE summary"),
 ];
 

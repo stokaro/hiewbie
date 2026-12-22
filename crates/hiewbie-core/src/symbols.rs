@@ -186,6 +186,52 @@ pub struct PeImportDescriptor {
     pub symbols: std::ops::Range<usize>,
 }
 
+/// One stored lookup-table or address-table value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PeRawImportCell {
+    pub rva: Rva,
+    pub record: FileRange,
+    pub value: u64,
+}
+
+/// What the lookup entry of an import slot says about the function.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PeRawImportEntry {
+    Name {
+        hint: u16,
+        name: String,
+        /// The stored hint, directly before the name.
+        record: FileRange,
+    },
+    Ordinal(u16),
+    /// The stored value gives no name. The text is the reason.
+    Unnamed(String),
+}
+
+/// A row of the stored PE import tables, in directory order.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PeRawImport {
+    Descriptor {
+        kind: PeImportKind,
+        /// The position of the descriptor in its directory.
+        index: usize,
+        record: FileRange,
+        /// The stored fields: five for an ordinary and eight for a delay import.
+        words: Vec<u32>,
+        /// The DLL name and its first stored byte.
+        name: Option<(String, FileRange)>,
+    },
+    /// An import of the descriptor above. An absent table has no cell.
+    Slot {
+        index: usize,
+        lookup: Option<PeRawImportCell>,
+        address: Option<PeRawImportCell>,
+        entry: PeRawImportEntry,
+    },
+    /// Why the rows of the descriptor or the directory end here.
+    Problem(String),
+}
+
 /// Stored identity for a PE export address-table entry.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PeExportEntry {
@@ -461,6 +507,17 @@ pub(crate) fn inspect_pe_code_imports<S: ByteSource>(
     image: &Executable,
 ) -> Result<BTreeMap<VirtualAddress, Option<Symbol>>, FormatError> {
     pe::code_imports(&mut relocation_reader(document, image)?, image)
+}
+
+/// Read the stored import tables of the current PE image.
+pub(crate) fn inspect_pe_raw_imports<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<Vec<PeRawImport>, FormatError> {
+    if !matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64) {
+        return Err(FormatError::Unsupported("import tables of a non-PE image"));
+    }
+    pe::raw_imports::read(&mut relocation_reader(document, image)?, image)
 }
 
 fn merged_spans(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {

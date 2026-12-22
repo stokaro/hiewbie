@@ -54,7 +54,7 @@ fn pe_dll_pickers_filter_same_named_tables_and_preserve_the_editor_position() {
         assert!(filtered.contains("named_symbol") && filtered.contains("probe.dll!#17"));
         assert!(!filtered.contains("ordinary_symbol") && !filtered.contains("forward.dll"));
 
-        key(&mut ui, KeyCode::F(6));
+        ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::ALT));
         assert_eq!(screen(&mut ui, 100, 25), all);
         key(&mut ui, KeyCode::Esc);
         let header = screen(&mut ui, 100, 25);
