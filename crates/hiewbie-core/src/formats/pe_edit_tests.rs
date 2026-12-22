@@ -283,6 +283,56 @@ fn header_values_stage_only_changed_bytes_once() {
     assert_eq!(bytes(&mut editor), original);
 }
 
+/// Set the image base of a PE32+ `editor` to `value` as a reviewed change.
+fn stage_image_base(editor: &mut Editor<MemorySource>, value: u64) -> Result<bool, Error> {
+    editor.refresh_analysis();
+    let (fields, mut values) = editor.pe_header_values()?;
+    let field = fields
+        .into_iter()
+        .find(|field| field.label == "Image base")
+        .unwrap();
+    values.set_value(field, value)?;
+    editor.stage_pe_review(&values.review()?)
+}
+
+#[test]
+fn image_base_edits_keep_other_pending_edits_apart() {
+    // #190: undo removes the header change and keeps the earlier edit.
+    let original = fixture::image(64, 0x8664);
+    let mut editor = editor(original.clone(), false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x900), &[0x5a])
+        .unwrap();
+    let pending = bytes(&mut editor);
+    assert!(stage_image_base(&mut editor, 0xffff_ffff_8000_0000).unwrap());
+    let both = bytes(&mut editor);
+    assert_eq!(
+        diff(&original, &both),
+        [
+            run(0xb3, &[0x40, 1, 0, 0, 0], &[0x80, 0xff, 0xff, 0xff, 0xff]),
+            run(0x900, &[0], &[0x5a]),
+        ]
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(bytes(&mut editor), pending);
+    editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(bytes(&mut editor), both);
+
+    // Outside edit mode an unresolved change blocks the header edit.
+    let mut editor = self::editor(original, false);
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x900), &[0x5a])
+        .unwrap();
+    assert!(matches!(
+        stage_image_base(&mut editor, 0x1_8000_0000),
+        Err(Error::Unavailable(_))
+    ));
+    assert_eq!(bytes(&mut editor), pending);
+}
+
 #[test]
 fn reviews_refuse_read_only_and_stale_documents() {
     let original = fixture::image(32, 0x14c);

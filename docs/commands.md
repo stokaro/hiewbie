@@ -2436,7 +2436,12 @@ typed character edits the selected value, a flag field opens a bit
 editor where F2 inverts a bit, and Machine and Subsystem open a name list.
 F3 on Checksum calculates it. F4 restores the stored value of the row, F5
 switches between file and header-relative offsets, and Alt+F3 edits any row
-as a hexadecimal number. In ObjTbl, F2 shows the section's attribute bits, F3
+as a hexadecimal number. In a PE32+ summary, Alt+F5 ImBase opens the same list
+with the image base ready to edit ([HDR-24](ux-deviations.md#hdr-24)). It
+changes the eight bytes of the header field only. Hiewbie applies no
+relocations and updates neither the checksum nor a signature. After F9 Update
+the addresses in the view follow the new base, and Ctrl+Z restores the old one.
+The Base command (Ctrl+F5) changes only how addresses are shown. In ObjTbl, F2 shows the section's attribute bits, F3
 edits the selected header, F4 adds one after the last section, F5 and F6
 shift the RVA or file offset of this and later rows, F7 clears a row and F8
 deletes it; F11 and F12 move it up or down. When the table is full and the

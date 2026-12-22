@@ -49,6 +49,8 @@ pub(super) enum Action {
     Help,
     Flags,
     Edit,
+    /// Edit the image base of a PE32+ header, as Hiew 8.69 added.
+    ImageBase,
     Undo,
     Local,
     Update,
@@ -101,6 +103,14 @@ pub(super) fn summary_bindings(read_only: bool) -> [Binding<AnalysisAction>; 2] 
             .documented("Edit the PE header fields")
             .disabled_if(read_only, "The document is open read-only"),
     ]
+}
+
+/// The summary Alt+F5 binding of a PE32+ image (UX register HDR-24).
+pub(super) fn image_base_binding(read_only: bool) -> Binding<AnalysisAction> {
+    Binding::new(5, "ImBase", pe(Action::ImageBase))
+        .modified(KeyModifiers::ALT)
+        .documented("Edit the image base in the header")
+        .disabled_if(read_only, "The document is open read-only")
 }
 
 /// The values that decide which ObjTbl functions are active.
@@ -315,6 +325,35 @@ impl FieldList {
             Some(Editor::Bits { quiet: false, .. }) => &BITS_BINDINGS,
             Some(_) => &[],
         }
+    }
+
+    fn image_base(&self) -> Option<PeField> {
+        self.fields
+            .iter()
+            .copied()
+            .find(|field| field.label == "Image base")
+    }
+
+    /// Select the image base and open its value editor.
+    fn edit_image_base(&mut self, screen: Rect) {
+        let Some(field) = self.image_base() else {
+            return;
+        };
+        self.selected = self
+            .fields
+            .iter()
+            .position(|candidate| *candidate == field)
+            .unwrap_or_default();
+        self.scroll(screen);
+        self.open_editor(false);
+    }
+
+    /// The stored and the new image base, when the list changes it.
+    fn changed_image_base(&self) -> Option<(u64, u64)> {
+        let field = self
+            .image_base()
+            .filter(|field| self.values.is_modified(*field))?;
+        Some((self.values.original_value(field), self.values.value(field)))
     }
 
     fn selected_field(&self) -> Option<PeField> {
@@ -1599,12 +1638,14 @@ impl<S: ByteSource> Ui<S> {
         if dialog.page == AnalysisPage::Overview {
             match action {
                 Action::Flags => dialog.pe_edit = Some(PeEdit::SummaryFlags),
-                Action::Edit => match self.editor.pe_header_values() {
+                Action::Edit | Action::ImageBase => match self.editor.pe_header_values() {
                     Ok((fields, values)) => {
                         let base = fields.first().map_or(0, |field| field.offset.get());
-                        dialog.pe_edit = Some(PeEdit::Header(Box::new(FieldList::new(
-                            fields, values, base,
-                        ))));
+                        let mut list = FieldList::new(fields, values, base);
+                        if action == Action::ImageBase {
+                            list.edit_image_base(self.viewport_area);
+                        }
+                        dialog.pe_edit = Some(PeEdit::Header(Box::new(list)));
                         self.file_access = FileAccess::Write;
                     }
                     Err(error) => self.notice(error.to_string()),
@@ -1698,7 +1739,12 @@ impl<S: ByteSource> Ui<S> {
                 let _ = self.stage_section_table(dialog, review);
                 return;
             }
-            Action::Help | Action::Undo | Action::Local | Action::Not | Action::Restore => Ok(()),
+            Action::Help
+            | Action::ImageBase
+            | Action::Undo
+            | Action::Local
+            | Action::Not
+            | Action::Restore => Ok(()),
         };
         match result {
             Ok(()) => {
@@ -1748,7 +1794,12 @@ impl<S: ByteSource> Ui<S> {
                     }
                     ListOutcome::Update => {
                         let review = list.values.review();
-                        self.stage_header(dialog, review, what)
+                        // Only the header field changes: hiewbie applies no
+                        // relocations for the new base.
+                        let base = list.changed_image_base().map(|(before, after)| {
+                            format!("Header ImageBase {before:X} -> {after:X}")
+                        });
+                        self.stage_header(dialog, review, base.as_deref().unwrap_or(what))
                     }
                     // Only the PE list has a Checksum row.
                     ListOutcome::Checksum => Flow::Checksum,

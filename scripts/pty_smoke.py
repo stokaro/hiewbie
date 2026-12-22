@@ -80,6 +80,7 @@ F5 = b"\x1b[15~"
 F6 = b"\x1b[17~"
 F7 = b"\x1b[18~"
 F8 = b"\x1b[19~"
+ALT_F5 = b"\x1b[15;3~"
 ALT_F8 = b"\x1b[19;3~"
 F9 = b"\x1b[20~"
 F10 = b"\x1b[21~"
@@ -10132,6 +10133,36 @@ def pe_header_commands(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the document", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime)
+
+    # HDR-24: only the eight ImageBase bytes at optional header offset 24 change.
+    changed = bytearray(original)
+    struct.pack_into("<Q", changed, 0x98 + 24, 0x180000000)
+    with PtySession(binary, path, "edit the PE32+ image base",
+                    editor_options=("--mode=hex",)) as session:
+        session.send(F8 + ALT_F5, "Open the image base value", expect_output=b"0000000140000000")
+        session.send(b"180000000\r", "Enter the new image base")
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(F9, "Stage the header field")
+        session.wait_until(
+            lambda lines, _: "Header ImageBase 140000000 -> 180000000 staged" in lines[-2],
+            "Update did not report the old and new image base",
+        )
+        session.expect_file(original, mtime_ns=mtime)
+        session.send(F9, "Save the header field", commit_path=path)
+        session.expect_file(bytes(changed))
+        session.send(ESC, "Close the document", expect_exit=True)
+        session.finish()
+    with PtySession(binary, path, "reopen the changed PE32+ image base",
+                    editor_options=("--mode=hex",)) as session:
+        session.send(F8, "Open PE summary")
+        session.wait_until(
+            lambda lines, _: any("Image base" in line and "00000001`80000000" in line for line in lines),
+            "the reopened file does not show the saved image base",
+        )
+        session.send(ESC, "Close the summary")
+        session.send(ESC, "Close the document", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(changed))
 
 
 def pe_directory_edit(binary: Path, directory: Path, *, record: bool) -> list[list]:

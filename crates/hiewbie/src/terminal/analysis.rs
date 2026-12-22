@@ -1071,7 +1071,7 @@ fn pe_summary_bindings(
     image: &Executable,
     rows: Option<PeSymbolRows>,
     read_only: bool,
-) -> [Binding<AnalysisAction>; 14] {
+) -> Vec<Binding<AnalysisAction>> {
     use AnalysisAction::{Entry, Header, Help, Page, Timestamp, Tls};
     use AnalysisPage::{DosStubHeader, Exports, Imports, PeDirectories, PeResources, Regions};
     let inspection = image.inspection.as_deref();
@@ -1091,7 +1091,7 @@ fn pe_summary_bindings(
         .then_some("The section table is not stored");
     let gohdr = (inspection.is_some() && pe_header::header_address(image).is_none())
         .then_some("The PE signature offset is not stored or not valid");
-    [
+    let mut bindings = vec![
         Binding::help_key(Help),
         flags,
         gray(edit, checked),
@@ -1159,7 +1159,11 @@ fn pe_summary_bindings(
         Binding::new(9, "UTC", Timestamp)
             .modified(KeyModifiers::ALT)
             .documented("Toggle UTC timestamp display"),
-    ]
+    ];
+    if image.format == BinaryFormat::Pe64 {
+        bindings.push(gray(pe_edit::image_base_binding(read_only), checked));
+    }
+    bindings
 }
 
 const PE_DIRECTORY_BINDINGS: &[Binding<AnalysisAction>] = &[
