@@ -9,6 +9,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -191,6 +192,52 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(corpus.pin(self.arguments(), self.manifest), [])
         self.assertEqual(self.variant["archive"]["sha256"], corpus.sha256(changed))
         self.assertEqual(sorted(path.name for path in pinned.parent.iterdir()), ["plugin.zip"])
+
+    def test_timeout_on_a_pinned_old_dos_download_uses_its_known_redirect_once(self):
+        self.fetch_serving(self.archive)
+        self.assertEqual(corpus.pin(self.arguments(), self.manifest), [])
+        self.variant["url"] = "https://old-dos.ru/dl.php?id=123"
+        for timeout in (TimeoutError(), urllib.error.URLError(TimeoutError())):
+            with self.subTest(timeout=type(timeout).__name__), mock.patch.object(
+                corpus, "download", side_effect=[timeout, (self.archive, "plugin.zip")]
+            ) as get:
+                self.assertEqual(corpus.fetch(self.arguments(refresh=True), self.manifest), [])
+                self.assertEqual([call.args[0] for call in get.call_args_list],
+                                 [self.variant["url"], "http://old-dos.ru/dl.php?id=123"])
+                self.assertEqual(corpus.archive_path(self.cache, self.variant).read_bytes(), self.archive)
+
+    def test_retry_cannot_replace_the_pin_or_swallow_a_second_failure(self):
+        self.fetch_serving(self.archive)
+        self.assertEqual(corpus.pin(self.arguments(), self.manifest), [])
+        self.variant["url"] = "https://old-dos.ru/dl.php?id=123"
+        changed = zip_of({"plugin/OTHER.HEM": tiny_dll()})
+        for result, message in [((changed, "other.zip"), "not the pinned"), (TimeoutError("timeout"), "timeout")]:
+            with self.subTest(message=message), mock.patch.object(
+                corpus, "download", side_effect=[TimeoutError(), result]
+            ) as get:
+                errors = corpus.fetch(self.arguments(refresh=True), self.manifest)
+                self.assertIn(message, errors[0])
+                self.assertEqual(get.call_count, 2)
+                self.assertEqual(corpus.archive_path(self.cache, self.variant).read_bytes(), self.archive)
+
+    def test_no_retry_for_unpinned_other_sources_or_non_timeout_failures(self):
+        url = "https://old-dos.ru/dl.php?id=123"
+        self.variant["url"] = url
+        with mock.patch.object(corpus, "download", side_effect=TimeoutError()) as get:
+            self.assertTrue(corpus.fetch(self.arguments(), self.manifest))
+            get.assert_called_once_with(url)
+        self.fetch_serving(self.archive)
+        self.assertEqual(corpus.pin(self.arguments(), self.manifest), [])
+        for source, error in [
+            (url, corpus.CorpusError("bad archive")),
+            (url, urllib.error.URLError("certificate error")),
+            (url + "&extra=1", TimeoutError()),
+            ("https://example.invalid/dl.php?id=123", TimeoutError()),
+        ]:
+            self.variant["url"] = source
+            with self.subTest(source=source), mock.patch.object(corpus, "download", side_effect=error) as get:
+                self.assertTrue(corpus.fetch(self.arguments(refresh=True), self.manifest))
+                self.assertEqual(get.call_count, 1)
 
     def test_a_failed_source_falls_back_to_a_mirror_that_matches_the_pin(self):
         self.fetch_serving(self.archive)
