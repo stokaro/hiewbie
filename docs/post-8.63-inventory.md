@@ -138,6 +138,26 @@ Windows test process. Run
 Only the explicit WSL success message confirms that the provider was exercised.
 The test creates its own temporary subdirectory there.
 
+## Hex rows, block shift and ruler
+
+[#185](https://github.com/stokaro/hiewbie/issues/185) covers four later
+releases. The default keys and rows stay those of 8.63. The actions are in
+Commands for everyone, and [`later_keys`](settings.md#later-keys) puts them on
+the later keys.
+
+| Public source | What the source says | Implemented scope |
+| --- | --- | --- |
+| [8.79](https://eugenys.blogspot.com/2023/07/879.html) | Shift+Up and Shift+Down shift the marked block back and forward in Hex. | Only the mark moves, by one displayed row. A shift across either end of the file is refused whole. The cursor moves with the block when it is inside. No byte, undo entry or save state changes. The source does not give the step or the rule at the file ends. |
+| [8.81](https://eugenys.blogspot.com/2024/03/881.html) | Shift+Ctrl+Alt shows a scale from 1. In a comment the author adds that the difference appears after a move to the right. | The Text ruler counts from the left edge of the screen instead of the start of the lines. |
+| [8.88](https://eugenys.blogspot.com/2025/08/888-88.html) | A new INI option `HexLineWidth`. | Fixed rows of 1 to 64 bytes. The source does not list the accepted values, the default, or what happens in a window that is too narrow. |
+| [8.89](https://eugenys.blogspot.com/2026/04/889.html) | `/` moves the current position to the row start and back. Shift+F11 switches the adaptive and the fixed width. | `/` keeps the byte and its screen row and restores the former rows. Shift+F11 replaces Jump, which stays in Commands. |
+
+No later HIEW build was run. The step, the ranges and the narrow window rule are
+hiewbie's. The unit tests in `hex_rows_tests.rs` cover every width from 1 to 64,
+long addresses, resize, empty and one-byte files, both file ends, Unicode words
+and both sets of keys. `unicode_mouse_position_follows_fixed_and_aligned_rows`
+keeps the Unicode mouse correction of 8.89 as a named case.
+
 ## Mixed INI files and display settings
 
 [#655](https://github.com/stokaro/hiewbie/issues/655) and
@@ -151,7 +171,7 @@ keeps the 98 names in the supplied 8.63 inventory separate from later names.
 | [8.71](https://eugenys.blogspot.com/2020/12/871.html) | The author names `ColorCodeComment` and a correction involving LEAVE and PUSHAD. Check the comment attached to either instruction and inline comments on the following rows. |
 | [8.73](https://eugenys.blogspot.com/2021/04/873-30.html) | Recognize `SaveEditUndo` without enabling it. Persistence belongs to #193. |
 | [8.81](https://eugenys.blogspot.com/2024/03/881.html) | Import `tabSize` on request. `Tab` still decides whether expansion is active. |
-| [8.88](https://eugenys.blogspot.com/2025/08/888-88.html) | Recognize `HexLineWidth` without applying it. The separate wide layout controls keep their current behavior pending #185. |
+| [8.88](https://eugenys.blogspot.com/2025/08/888-88.html) | Import `HexLineWidth` on request as the [fixed Hex row width](#hex-rows-block-shift-and-ruler). |
 
 These announcements establish names and versions. The allowed ranges,
 defaults, duplicate handling, reverse navigation and persistence rules

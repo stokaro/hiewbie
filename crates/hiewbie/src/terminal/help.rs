@@ -6,6 +6,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::hex_view::HexRows;
 use super::modal_keys::{Binding, HelpBinding, NamedKey, help_row};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{dialog_surface_layout, dialog_surface_with_tinted_shadow};
@@ -441,7 +442,7 @@ pub(super) struct Help {
     /// The keys of an extension, after its notes.
     named: Vec<NamedKey>,
     function_rows: Vec<HelpBinding>,
-    wide_rows: Option<bool>,
+    hex_rows: Option<HexRows>,
     jump_table: JumpTable,
     pointer: ListPointer,
     selected: usize,
@@ -464,7 +465,7 @@ impl Help {
             commands: Vec::new(),
             named: Vec::new(),
             function_rows: Vec::new(),
-            wide_rows: None,
+            hex_rows: None,
             jump_table: JumpTable::default(),
             pointer: ListPointer::default(),
             selected: 0,
@@ -493,22 +494,22 @@ impl Help {
     }
 
     /// Only top-level Hex Help can change the layout of the current session.
-    pub(super) fn with_hex_rows(mut self, wide: bool) -> Self {
+    pub(super) fn with_hex_rows(mut self, rows: HexRows) -> Self {
         if matches!(
             self.topic,
             HelpTopic::View(ViewMode::Hex) | HelpTopic::Edit(ViewMode::Hex)
         ) {
-            self.wide_rows = Some(wide);
+            self.hex_rows = Some(rows);
         }
         self
     }
 
     fn layout_settings(&self) -> Option<[Entry; 3]> {
-        self.wide_rows.map(|wide| {
+        self.hex_rows.map(|rows| {
             [
                 section(25, "Settings"),
                 Entry::Text("Profile layout.wide or --wide-layout / --hiew-layout"),
-                Entry::HexRows(wide),
+                Entry::HexRows(rows),
             ]
         })
     }
@@ -809,7 +810,7 @@ impl Help {
 
 #[derive(Clone, Copy)]
 enum Entry {
-    HexRows(bool),
+    HexRows(HexRows),
     Key(&'static str, &'static str),
     JumpTargets,
     JumpReturn,
@@ -862,11 +863,13 @@ impl Entry {
 
     fn text(self, jump_table: JumpTable) -> String {
         match self {
-            Self::HexRows(wide) => {
-                let mode = if wide {
-                    "Wide (up to 32)"
-                } else {
-                    "HIEW (up to 16)"
+            Self::HexRows(rows) => {
+                let mode = match rows {
+                    HexRows {
+                        fixed: true, line, ..
+                    } => &format!("Fixed ({} bytes)", line.bytes()) as &str,
+                    HexRows { wide: true, .. } => "Wide (up to 32)",
+                    _ => "HIEW (up to 16)",
                 };
                 format!("Hex rows          - {mode}   Space to switch")
             }

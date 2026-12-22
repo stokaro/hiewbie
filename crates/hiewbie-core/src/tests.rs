@@ -978,6 +978,7 @@ fn every_command() -> Vec<Command> {
             len: 1,
         }),
         Command::ResizeBlock,
+        Command::ShiftBlock(1),
         Command::GotoBlockBoundary(BlockBoundary::First),
         Command::ExportBlock,
         Command::PrintBlock,
@@ -1111,6 +1112,12 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::TextTables),
         Command::ViewControl(ViewControl::TextEncoding),
         Command::ViewControl(ViewControl::TextTabs),
+        Command::ViewControl(ViewControl::TextRuler),
+        Command::ViewControl(ViewControl::TextScreenRuler),
+        Command::ViewControl(ViewControl::HexRowWidth),
+        Command::ViewControl(ViewControl::AlignHexRow),
+        Command::ViewControl(ViewControl::ShiftBlockBack),
+        Command::ViewControl(ViewControl::ShiftBlockForward),
         Command::ViewControl(ViewControl::FileInformation),
         Command::ViewControl(ViewControl::RecordMacro),
         Command::ViewControl(ViewControl::Macros),
@@ -4017,6 +4024,70 @@ fn block_resize_preserves_live_marks_and_adjusts_fixed_boundaries() {
             assert!(!fixed.document().is_dirty());
         }
     }
+}
+
+#[test]
+fn block_shift_moves_the_mark_and_never_the_bytes() {
+    let start = |cursor| {
+        let mut editor = Editor::new(memory(b"abcdefghijkl"), false);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.dispatch(Command::Goto(offset(3))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        editor.dispatch(Command::Goto(offset(5))).unwrap();
+        editor.dispatch(Command::ToggleBlock).unwrap();
+        editor.dispatch(Command::Goto(offset(cursor))).unwrap();
+        editor
+    };
+    // The cursor stays on its byte of the block, or where it was outside it.
+    for (cursor, delta, first, moved) in [
+        (5, 4, 7, 9),
+        (3, -3, 0, 0),
+        (4, 6, 9, 10),
+        (0, 6, 9, 0),
+        (11, -3, 0, 11),
+        (5, 0, 3, 5),
+    ] {
+        let mut editor = start(cursor);
+        editor.dispatch(Command::ShiftBlock(delta)).unwrap();
+        let mark = editor.block_selection().unwrap();
+        assert_eq!((mark.range.offset, mark.range.len), (offset(first), 3));
+        assert!(!mark.is_marking);
+        assert_eq!(editor.cursor(), offset(moved));
+        assert_eq!(editor.document().generation(), 0);
+        assert!(!editor.document().is_dirty());
+        assert!(!editor.is_editing());
+        assert!(matches!(
+            editor.dispatch(Command::Undo),
+            Err(_) | Ok(Effect::None)
+        ));
+        assert_eq!(editor.block_selection(), Some(mark));
+    }
+    // A shift that crosses either end of the file changes nothing.
+    for delta in [-4, 7, i64::MIN, i64::MAX] {
+        let mut editor = start(5);
+        let mark = editor.block_selection();
+        assert!(matches!(
+            editor.dispatch(Command::ShiftBlock(delta)),
+            Err(Error::Block(_))
+        ));
+        assert_eq!(editor.block_selection(), mark);
+        assert_eq!(editor.cursor(), offset(5));
+    }
+    // An unfinished mark, no mark and Text have no block to shift.
+    let mut editor = start(5);
+    editor.dispatch(Command::ClearBlock).unwrap();
+    assert!(editor.dispatch(Command::ShiftBlock(1)).is_err());
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    let mark = editor.block_selection();
+    assert!(editor.dispatch(Command::ShiftBlock(1)).is_err());
+    assert_eq!(editor.block_selection(), mark);
+    for control in [ViewControl::ShiftBlockBack, ViewControl::ShiftBlockForward] {
+        assert!(editor.view_control_unavailable(control).is_some());
+        assert_eq!(start(5).view_control_unavailable(control), None);
+    }
+    let mut text = start(5);
+    text.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+    assert!(text.dispatch(Command::ShiftBlock(1)).is_err());
 }
 
 #[test]

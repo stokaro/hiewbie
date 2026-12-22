@@ -9080,12 +9080,12 @@ fn pe_padding_uses_the_displayed_va_until_the_raw_section_ends() {
     assert!(hex.contains(".00000001`400011E0:"));
     assert!(hex.contains(" 00000000`00000400:  55 "));
     assert_eq!(screen_cells(&mut ui, 160, 50)[(150, 16)].symbol(), "T");
-    ui.wide_rows = false;
+    ui.hex_rows.wide = false;
     let classic = screen(&mut ui, 160, 50);
     assert!(classic.contains(".00000001`400011F0:"));
     assert!(classic.contains(" 00000000`00000400:  55 "));
     assert_eq!(screen_cells(&mut ui, 160, 50)[(86, 32)].symbol(), "T");
-    ui.wide_rows = true;
+    ui.hex_rows.wide = true;
 
     key(&mut ui, KeyCode::F(3));
     let edit = screen(&mut ui, 160, 50);
@@ -14161,8 +14161,12 @@ mod native_encoding_tests;
 #[path = "patches_tests.rs"]
 mod patches_tests;
 
+#[path = "hex_rows_tests.rs"]
+mod hex_rows_tests;
 #[path = "license_tests.rs"]
 mod license_tests;
+#[path = "movement_tests.rs"]
+mod movement_tests;
 
 #[test]
 fn display_base_shifts_hex_decode_and_interactive_goto() {

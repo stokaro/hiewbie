@@ -71,7 +71,7 @@ pub use document::{
     SpillLimits, SpillReview, SpillStore,
 };
 pub use error::Error;
-pub use hex_layout::hex_row_bytes;
+pub use hex_layout::{hex_row_bytes, hex_row_fits};
 pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
 pub use patch::{MAX_PATCH_RANGES, PatchEncoder, PatchPlan, PatchProgress, PatchRange, PatchStage};

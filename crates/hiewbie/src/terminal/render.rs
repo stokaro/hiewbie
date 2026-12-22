@@ -466,7 +466,7 @@ impl<S: ByteSource> Ui<S> {
         }
         // HIEW draws its Ctrl+Alt panel over every state.
         if self.license_panel_visible() {
-            self.render_license_panel(frame, area);
+            self.render_license_panel(frame, area, self.held_modifiers);
         }
     }
 
@@ -748,7 +748,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(Dialog::Macro(panel)) => Some(self.render_macros(frame, area, panel)),
             Some(Dialog::License(_)) => {
-                self.render_license_panel(frame, area);
+                self.render_license_panel(frame, area, self.held_modifiers);
                 Some(Rect::default())
             }
             Some(Dialog::FileInformation(information)) => Some(information.render(frame, area)),

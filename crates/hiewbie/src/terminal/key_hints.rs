@@ -167,13 +167,18 @@ pub(super) struct KeyHints {
 pub(super) enum LicenseReturn {
     Help(Help),
     KeyHints(KeyHints),
+    /// A Text ruler command opened it, counting the screen columns or not.
+    View {
+        screen_ruler: bool,
+    },
 }
 
 impl LicenseReturn {
-    pub(super) fn restore(self) -> Dialog {
+    pub(super) fn restore(self) -> Option<Dialog> {
         match self {
-            Self::Help(help) => Dialog::Help(help),
-            Self::KeyHints(hints) => Dialog::KeyHints(hints),
+            Self::Help(help) => Some(Dialog::Help(help)),
+            Self::KeyHints(hints) => Some(Dialog::KeyHints(hints)),
+            Self::View { .. } => None,
         }
     }
 }
@@ -182,7 +187,7 @@ impl<S: ByteSource> Ui<S> {
     #[cfg(any(unix, windows, test))]
     pub(super) fn update_held_modifiers(&mut self, held: KeyModifiers, pressed: bool) {
         // Completing Ctrl+Alt shows the information panel again after I.
-        if pressed && held == super::license::CHORD {
+        if pressed && super::license::holds_panel(held) {
             self.license_hidden = false;
         }
         self.held_modifiers = held;
@@ -469,6 +474,12 @@ impl<S: ByteSource> Ui<S> {
             (Shift, 10) if !editing && non_text => Binding::command(
                 "GoCurs",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Absolute),
+            ),
+            // The offset jump stays in Commands as navigate.offset-relative.
+            (Shift, 11) if !editing && mode == ViewMode::Hex && self.later_keys => Binding::new(
+                "Width",
+                "Adaptive or fixed row width; Commands has the offset Jump",
+                Dispatch(Command::ViewControl(ViewControl::HexRowWidth)),
             ),
             (Shift, 11) if !editing && mode == ViewMode::Hex => Binding::command(
                 "Jump",
@@ -775,11 +786,35 @@ impl<S: ByteSource> Ui<S> {
                             available: true,
                         })
                     });
+                let later = (self.later_keys && matches!(topic, HelpTopic::View(ViewMode::Hex)))
+                    .then_some([
+                        (
+                            KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE),
+                            "Start a row at the current byte, or restore the rows",
+                        ),
+                        (
+                            KeyEvent::new(KeyCode::Up, KeyModifiers::SHIFT),
+                            "Move the finished block mark one row back",
+                        ),
+                        (
+                            KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT),
+                            "Move the finished block mark one row forward",
+                        ),
+                    ])
+                    .into_iter()
+                    .flatten()
+                    .map(|(key, description)| super::modal_keys::HelpBinding {
+                        key,
+                        label: "",
+                        description,
+                        available: true,
+                    });
                 let help = super::Help::new(topic)
-                    .with_hex_rows(self.wide_rows)
+                    .with_hex_rows(self.hex_rows)
                     .with_jump_table(self.editor.jump_table())
                     .with_function_rows(bindings)
-                    .with_extra_commands(aliases);
+                    .with_extra_commands(aliases)
+                    .with_extra_commands(later);
                 self.dialog = Some(Dialog::Help(help));
             }
             Mode => {
@@ -820,6 +855,17 @@ impl<S: ByteSource> Ui<S> {
             TextTables => self.open_text_encoding(false),
             TextEncoding => self.open_text_encoding(true),
             TextTabs => return self.toggle_text_tabs(),
+            TextRuler | TextScreenRuler => {
+                let screen_ruler = control == TextScreenRuler;
+                self.dialog = Some(Dialog::License(LicenseReturn::View { screen_ruler }));
+            }
+            HexRowWidth => self.toggle_hex_row_width(),
+            AlignHexRow => self.align_hex_row(),
+            ShiftBlockBack | ShiftBlockForward => {
+                let row = self.bytes_per_row as i64;
+                let delta = if control == ShiftBlockBack { -row } else { row };
+                return self.dispatch(Command::ShiftBlock(delta));
+            }
         }
         UiAction::Continue
     }

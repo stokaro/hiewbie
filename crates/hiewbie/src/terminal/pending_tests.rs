@@ -181,7 +181,7 @@ fn another_visit_cannot_replace_the_draft_or_complete_a_partial_digit() {
     drop(writer);
 
     let (mut next, _) = visit(&path, false, true);
-    next.wide_rows = false;
+    next.hex_rows.wide = false;
     assert!(screen(&mut next, 160, 35).contains("Recover pending edits"));
     review(&mut next, KeyCode::Char('y'));
     assert_eq!(next.pending_nibble, None);

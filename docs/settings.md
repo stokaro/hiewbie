@@ -44,7 +44,7 @@ hiewbie --config ./settings.json input.bin
    a built-in takes precedence. An explicit profile selection over an INI uses
    the named profile.
 4. `--theme`, `--wide-layout`, `--hiew-layout`, `--bar`, `--kbd-flush`,
-   `--tab-size`, `--code-comment-color`,
+   `--tab-size`, `--code-comment-color`, `--hex-line-width`, `--later-keys`,
    `--naked-operands`, `--mode`, and the
    documented legacy startup options apply to the current launch. An
    explicit mode or position takes precedence over a previously saved
@@ -131,6 +131,22 @@ run. Supply only one. To export a profile with that setting, give
 `--write-config` a destination explicitly. F1, End, Space in Hex view or
 edit switches only the Hex row limit without writing preferences.
 The [Hex viewport](commands.md#hex-viewport-movement) describes the thresholds.
+
+`layout.hex_line_width` is an integer from 1 to 64. When it is set, Hex starts
+with fixed rows of that many bytes and uses the adaptive rows only where they
+do not fit. Without it Hex starts adaptive. `--hex-line-width N` sets it for one
+run, and `HexLineWidth` of an INI file is
+[imported on request](#later-ini-settings).
+
+### Later keys
+
+HIEW 8.79, 8.81 and 8.89 gave new actions to keys that 8.63 uses for something
+else or ignores. hiewbie keeps the 8.63 keys unless the profile has
+`"later_keys": true` or the run has `--later-keys on`. `--later-keys off`
+overrides the profile. The setting changes Shift+F11, `/`, Shift+Up and
+Shift+Down in [Hex view](commands.md#hex-viewport-movement) and the ruler of
+Shift+Ctrl+Alt in Text. The commands behind these keys are in Commands with
+either setting. F1 lists the active keys.
 
 The same startup preference controls the [width of F1 Help](ux-deviations.md#wide-05).
 Above 100 columns, `true` centers an 88-column frame, or a wider one when a
@@ -417,16 +433,17 @@ hiewbie --config ./settings.json sample.bin
 | `Tab` | `text.tabs` | Ctrl+F6 in Text toggles the current view | `On`, `Off`, or `Auto` for expansion. Independent of width. |
 | `tabSize` | `text.tab_size` | `--tab-size N` | Decimal integer 1 through 32. The default 8 retains the [8.63 reverse scan](#tab-stops-and-decode-comments). |
 | `ColorCodeComment` | `code_colors.comment` | `--code-comment-color BYTE` | DOS attribute from 0 to 255. INI and CLI accept decimal or `0xNN`. JSON uses an integer. Omission retains each original role. |
-| `SaveEditUndo`, `HexLineWidth` | None | None for these INI values | Recognized and inactive in both modes. See [#193](https://github.com/stokaro/hiewbie/issues/193) and [#185](https://github.com/stokaro/hiewbie/issues/185). |
+| `HexLineWidth` | `layout.hex_line_width` | `--hex-line-width N` | Decimal integer 1 through 64, the bytes of a [fixed Hex row](#hex-row-width). Omission keeps the adaptive rows. |
+| `SaveEditUndo` | None | None for this INI value | Recognized and inactive in both modes. See [#193](https://github.com/stokaro/hiewbie/issues/193). |
 
 The import mode applies only when an INI is actually read. It does not
 override native configuration discovery and cannot accompany an explicit
-`--config`. Native profiles and command-line overrides support both settings
+`--config`. Native profiles and command-line overrides support these settings
 directly. A named profile supersedes the imported profile. A launch override
 supersedes only its own field. In both cases displaced later values stay
 inactive, even if malformed. `--write-config` writes the effective values
-to the selected profile, leaves the INI alone and omits the default width
-and an unset comment attribute. Reloading the native profile needs no INI.
+to the selected profile, leaves the INI alone and omits the default tab width,
+an unset row width and an unset comment attribute. Reloading the native profile needs no INI.
 
 Names are case-insensitive. Only active later fields are parsed. A duplicate
 or invalid active field rejects the import and prevents migration. Inactive

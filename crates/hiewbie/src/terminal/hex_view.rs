@@ -1,6 +1,9 @@
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::{ArmRevision, DecodeMode};
-use hiewbie_core::{BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES};
+use hiewbie_core::{
+    BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES, ViewControl, hex_row_bytes,
+    hex_row_fits,
+};
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
@@ -11,7 +14,7 @@ use ratatui::widgets::Paragraph;
 use super::mouse::PercentBarAction;
 use super::text_encoding::{HexTable, utf8_hex_glyphs};
 use super::{Dialog, EntryColumn, FileAccess, Ui, UiAction, render};
-use crate::settings::PositionBar;
+use crate::settings::{HexLineWidth, Layout, PositionBar};
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
 const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -23,6 +26,35 @@ pub(super) fn centered_hex_origin(offset: FileOffset, stride: u64, rows: u64) ->
     offset.get().saturating_sub(half_page) / stride * stride
 }
 
+/// How many bytes a Hex row takes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct HexRows {
+    /// Adaptive rows may take 32 bytes instead of 16.
+    pub(super) wide: bool,
+    /// Rows keep `line` bytes while the pane has room for them.
+    pub(super) fixed: bool,
+    pub(super) line: HexLineWidth,
+}
+
+impl HexRows {
+    pub(super) fn from_layout(layout: Layout) -> Self {
+        Self {
+            wide: layout.wide,
+            fixed: layout.hex_line_width.is_some(),
+            line: layout.hex_line_width.unwrap_or_default(),
+        }
+    }
+}
+
+/// Rows that `/` moved: the first cell of the former rows and of the present
+/// ones, both modulo the row width.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct HexAlignment {
+    stride: u64,
+    from: u64,
+    to: u64,
+}
+
 pub(super) struct HexLayout {
     address_width: usize,
     pub(super) bytes_per_row: usize,
@@ -30,7 +62,7 @@ pub(super) struct HexLayout {
 }
 
 impl HexLayout {
-    pub(super) fn new(width: u16, len: u64, pe64: bool, wide_rows: bool) -> Self {
+    pub(super) fn new(width: u16, len: u64, pe64: bool, rows: HexRows) -> Self {
         // PE32+ and large raw files keep the full value in the title. Expand
         // the row address when the complete line and two trailing cells fit.
         let address_width = if width >= 89 && (pe64 || len.saturating_sub(1) > u64::from(u32::MAX))
@@ -39,8 +71,12 @@ impl HexLayout {
         } else {
             8
         };
-        let bytes_per_row =
-            hiewbie_core::hex_row_bytes(usize::from(width), address_width, wide_rows, |_, _| true);
+        let (columns, line) = (usize::from(width), rows.line.bytes());
+        let bytes_per_row = if rows.fixed && hex_row_fits(columns, address_width, line) {
+            line
+        } else {
+            hex_row_bytes(columns, address_width, rows.wide, |_, _| true)
+        };
         Self {
             address_width,
             bytes_per_row,
@@ -252,6 +288,58 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// Start a row at the current byte. On the first byte of a row moved this
+    /// way, return to the former rows. The byte keeps its screen row, and in
+    /// a Unicode table the row starts at the word that holds it.
+    pub(super) fn align_hex_row(&mut self) {
+        let stride = self.bytes_per_row as u64;
+        let cursor = self.editor.cursor().get();
+        let start = match self.text.encoding.hex_table() {
+            HexTable::Unicode { odd, .. } if stride.is_multiple_of(2) => {
+                cursor.saturating_sub(u64::from(cursor % 2 != u64::from(odd)))
+            }
+            _ => cursor,
+        };
+        let phase = self.top % stride;
+        let moved = self
+            .hex_alignment
+            .take()
+            .filter(|moved| self.hex_unaligned && (moved.stride, moved.to) == (stride, phase));
+        let column = start.saturating_sub(self.top) % stride;
+        if column != 0 {
+            self.top += column;
+            self.hex_unaligned = true;
+            self.hex_alignment = Some(HexAlignment {
+                stride,
+                from: moved.map_or(phase, |moved| moved.from),
+                to: self.top % stride,
+            });
+        } else if let Some(moved) = moved {
+            let back = (phase + stride - moved.from) % stride;
+            self.top = self.top.saturating_sub(back);
+            self.hex_unaligned = !self.top.is_multiple_of(stride);
+        }
+    }
+
+    /// Switch between the adaptive and the fixed row width of this session.
+    pub(super) fn toggle_hex_row_width(&mut self) {
+        self.hex_rows.fixed = !self.hex_rows.fixed;
+        let line = self.hex_rows.line.bytes();
+        if self.hex_rows.fixed && self.hex_layout(self.viewport_area.width).bytes_per_row != line {
+            self.notice(format!("The window is too narrow for rows of {line} bytes"));
+        }
+    }
+
+    /// Whether Shift+Up and Shift+Down move the block mark here instead of the
+    /// cursor (HIEW 8.79).
+    pub(super) fn shifts_hex_block(&self) -> bool {
+        self.later_keys
+            && self
+                .editor
+                .view_control_unavailable(ViewControl::ShiftBlockBack)
+                .is_none()
+    }
+
     pub(super) fn center_hex_position(&mut self, offset: FileOffset) {
         self.top = centered_hex_origin(offset, self.bytes_per_row as u64, self.visible_rows as u64);
         self.hex_unaligned = false;
@@ -315,6 +403,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn align_unicode_hex_viewport(&mut self, cursor: u64) {
         if let HexTable::Unicode { odd, .. } = self.text.encoding.hex_table()
+            && self.bytes_per_row.is_multiple_of(2)
             && self.top % 2 != u64::from(odd)
         {
             let aligned = (self.top & !1) | u64::from(odd);
@@ -326,6 +415,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn hex_word_rows(&self, stride: usize) -> bool {
         stride >= 2
+            && stride.is_multiple_of(2)
             && matches!(self.text.encoding.hex_table(),
                 HexTable::Unicode { odd, .. } if self.top % 2 == u64::from(odd))
     }
@@ -382,7 +472,7 @@ impl<S: ByteSource> Ui<S> {
                 && [0, length.saturating_sub(1)]
                     .into_iter()
                     .any(|address| wide_display_address(base.apply(address))));
-        HexLayout::new(self.rows_width(width), length, wide, self.wide_rows)
+        HexLayout::new(self.rows_width(width), length, wide, self.hex_rows)
     }
 
     // The title always presents the full address. PE Hex editing uses file

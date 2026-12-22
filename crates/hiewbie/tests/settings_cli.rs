@@ -185,7 +185,7 @@ fn migrated(root: &Path, args: &[&str]) -> (serde_json::Value, String) {
 fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let ini = b"[HiewIni 5.03]\nTab=Off\nTaBsIzE=4\nCoLoRCodeComment=0x2e\nSaveEditUndo=private-undo\nHexLineWidth=private-line\nFutureOption=private-other\n";
+    let ini = b"[HiewIni 5.03]\nTab=Off\nTaBsIzE=4\nCoLoRCodeComment=0x2e\nSaveEditUndo=private-undo\nHexLineWidth=24\nFutureOption=private-other\n";
     std::fs::write(root.join("mixed.ini"), ini).unwrap();
     let write = "--write-config=out.json";
     let import = "/INI=mixed.ini";
@@ -194,6 +194,7 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     assert_eq!(baseline["text"]["tabs"], false);
     assert!(baseline["text"]["tab_size"].is_null());
     assert!(baseline["code_colors"]["comment"].is_null());
+    assert!(baseline["layout"]["hex_line_width"].is_null());
     for name in [
         "tabSize",
         "ColorCodeComment",
@@ -218,7 +219,10 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     assert_eq!(opt_in["text"]["tabs"], false);
     assert_eq!(opt_in["text"]["tab_size"], 4);
     assert_eq!(opt_in["code_colors"]["comment"], 0x2e);
-    for name in ["tabSize", "ColorCodeComment"] {
+    assert_eq!(opt_in["layout"]["hex_line_width"], 24);
+    // The INI file has no key for the later keyboard.
+    assert!(opt_in["later_keys"].is_null());
+    for name in ["tabSize", "ColorCodeComment", "HexLineWidth"] {
         assert!(
             notices
                 .lines()
@@ -226,20 +230,19 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
             "{notices}"
         );
     }
-    for name in ["SaveEditUndo", "HexLineWidth"] {
-        assert!(
-            notices
-                .lines()
-                .any(|line| line.contains("inactive") && line.contains(name)),
-            "{notices}"
-        );
-    }
+    assert!(
+        notices
+            .lines()
+            .any(|line| line.contains("inactive") && line.contains("SaveEditUndo")),
+        "{notices}"
+    );
     let reloaded = migrated(root, &["--config=out.json", write]);
     assert_eq!(reloaded.0, opt_in);
     assert!(reloaded.1.is_empty());
     let (explicit, notices) = migrated(root, &[import, later, "--profile=hiew-8.63", write]);
     assert!(explicit["text"]["tab_size"].is_null());
     assert!(explicit["code_colors"]["comment"].is_null());
+    assert!(explicit["layout"]["hex_line_width"].is_null());
     assert_ne!(explicit["text"]["tabs"], false);
     assert!(
         !notices
@@ -254,12 +257,16 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
             "--tab-size",
             "6",
             "--code-comment-color=31",
+            "--hex-line-width=12",
+            "--later-keys=on",
             write,
         ],
     );
     assert_eq!(cli["text"]["tabs"], false);
     assert_eq!(cli["text"]["tab_size"], 6);
     assert_eq!(cli["code_colors"]["comment"], 31);
+    assert_eq!(cli["layout"]["hex_line_width"], 12);
+    assert_eq!(cli["later_keys"], true);
     assert!(
         !notices
             .lines()
@@ -280,6 +287,10 @@ fn later_keys_reject_invalid_or_duplicate_active_values_without_disclosing_them(
         "ColorCodeComment=256",
         "ColorCodeComment=private-color",
         "ColorCodeComment=0x2E\ncolorcodecomment=31",
+        "HexLineWidth=0",
+        "HEXLINEWIDTH=65",
+        "HexLineWidth=private-line",
+        "HexLineWidth=16\nhexlinewidth=16",
     ] {
         let ini = format!("[HiewIni 5.03]\nTab=On\n{invalid}\n");
         std::fs::write(root.join("mixed.ini"), &ini).unwrap();
@@ -293,7 +304,9 @@ fn later_keys_reject_invalid_or_duplicate_active_values_without_disclosing_them(
         assert!(!active.status.success(), "{invalid}");
         assert!(!error.contains("private-"), "{error}");
         assert!(
-            error.contains("tabSize") || error.contains("ColorCodeComment"),
+            ["tabSize", "ColorCodeComment", "HexLineWidth"]
+                .iter()
+                .any(|name| error.contains(name)),
             "{error}"
         );
         assert_eq!(std::fs::read(root.join("out.json")).unwrap(), before);
@@ -310,6 +323,12 @@ fn later_keys_reject_invalid_or_duplicate_active_values_without_disclosing_them(
         &["--ini-mode=auto"],
         &["--ini-mode=later", "--ini-mode=8.63"],
         &["--tab-size=3", "--tab-size=5"],
+        &["--hex-line-width=0"],
+        &["--hex-line-width=65"],
+        &["--hex-line-width=wide"],
+        &["--hex-line-width=16", "--hex-line-width=24"],
+        &["--later-keys=yes"],
+        &["--later-keys", "on", "--later-keys=on"],
     ] {
         let mut args = invalid.to_vec();
         args.push("--write-config=bad.json");
@@ -378,6 +397,10 @@ fn malformed_native_tab_sizes_and_attributes_do_not_replace_a_valid_config() {
         serde_json::json!({"text":{"tab_size":0}}),
         serde_json::json!({"text":{"tab_size":33}}),
         serde_json::json!({"text":{"tab_size":1.5}}),
+        serde_json::json!({"layout":{"hex_line_width":0}}),
+        serde_json::json!({"layout":{"hex_line_width":65}}),
+        serde_json::json!({"layout":{"hex_line_width":"16"}}),
+        serde_json::json!({"later_keys":1}),
         serde_json::json!({"code_colors":{"comment":-1}}),
         serde_json::json!({"code_colors":{"comment":256}}),
     ] {

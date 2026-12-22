@@ -31,9 +31,9 @@ fn raw_pe32_plus_and_large_rows_fit_through_every_step() {
             Editor::new(Document::new(source), false),
             "large.bin".into(),
         );
-        raw.wide_rows = wide;
-        image.wide_rows = wide;
-        large.wide_rows = wide;
+        raw.hex_rows.wide = wide;
+        image.hex_rows.wide = wide;
+        large.hex_rows.wide = wide;
         large.dispatch(Command::Goto(FileOffset::new(0x1_0000_0000)));
         for width in WIDTHS.into_iter().chain([88, 89, 141, 150, 151, 80]) {
             let frame = screen(&mut raw, width, 25);
@@ -75,7 +75,7 @@ fn end_selects_the_append_position_only_while_editing_a_partial_byte_row() {
             let start = (len - 1) / stride * stride;
             for editing in [false, true] {
                 let mut app = ui(&source);
-                app.wide_rows = wide;
+                app.hex_rows.wide = wide;
                 app.dispatch(Command::Goto(FileOffset::new(start as u64)));
                 let mut term = Terminal::new(TestBackend::new(width, 25)).unwrap();
                 term.draw(|frame| app.render(frame)).unwrap();
@@ -132,7 +132,7 @@ fn end_on_a_shifted_final_row_reaches_eof_after_resize_without_wrapping() {
             largest_read: Rc::clone(&largest_read),
         };
         let mut app = Ui::new(Editor::new(Document::new(source), false), "last row".into());
-        app.wide_rows = wide;
+        app.hex_rows.wide = wide;
         app.dispatch(Command::SetMode(ViewMode::Hex));
         app.dispatch(Command::Goto(FileOffset::new(last - 1)));
         screen(&mut app, first, 25);
@@ -176,7 +176,7 @@ fn wide_rows_do_not_clip_text_code_or_the_function_bar() {
         let bytes = if long { pe_fixture() } else { vec![b'A'; 2048] };
         for mode in [ViewMode::Text, ViewMode::Code] {
             let mut classic = ui(&bytes);
-            classic.wide_rows = false;
+            classic.hex_rows.wide = false;
             let mut wide = ui(&bytes);
             for app in [&mut classic, &mut wide] {
                 app.dispatch(Command::SetMode(mode));
@@ -212,7 +212,7 @@ fn toggle(app: &mut Ui<MemorySource>, width: u16) {
     ] {
         assert!(dialog.contains(marker), "missing {marker}");
     }
-    let before = app.wide_rows;
+    let before = app.hex_rows.wide;
     assert!(dialog.contains(if before {
         "Wide (up to 32)"
     } else {
@@ -220,7 +220,7 @@ fn toggle(app: &mut Ui<MemorySource>, width: u16) {
     }));
     key(app, KeyCode::Char(' '));
     assert!(app.dialog.is_none());
-    assert_ne!(before, app.wide_rows);
+    assert_ne!(before, app.hex_rows.wide);
     screen(app, width, 25);
 }
 

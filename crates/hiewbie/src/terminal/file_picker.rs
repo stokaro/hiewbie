@@ -381,8 +381,8 @@ impl FilePicker {
             Some(ui) => {
                 ui.render(frame);
                 self.render(frame);
-                if self.held.get() == super::license::CHORD {
-                    ui.render_license_panel(frame, frame.area());
+                if super::license::holds_panel(self.held.get()) {
+                    ui.render_license_panel(frame, frame.area(), self.held.get());
                 }
             }
             None => {
@@ -398,7 +398,7 @@ impl FilePicker {
         guard: &mut TerminalGuard,
         editor: Option<&mut Ui<FileSource>>,
     ) -> io::Result<Action> {
-        let panel = editor.is_some() && self.held.get() == super::license::CHORD;
+        let panel = editor.is_some() && super::license::holds_panel(self.held.get());
         guard.set_input_caret(
             !panel
                 && (self.device.as_ref().is_some_and(device::Prompt::has_caret)

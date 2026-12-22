@@ -39,6 +39,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.delete` | None | Delete the fixed Hex or Code block in one transaction |
 | `block.select-all` | None | Fix a block over a nonempty file |
 | `block.resize` | None | Move the nearer endpoint of a fixed block to the cursor |
+| `block.shift` | Signed `i64` delta | Move the mark of a fixed block. The bytes stay, and a shift across a file end is refused |
 | `block.goto-boundary` | First or last | Navigate to an inclusive block endpoint |
 | `block.copy` | Insert or overwrite placement | Stage a snapshot of the completed block at the cursor |
 | `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
@@ -200,7 +201,8 @@ and Alt together shows hiewbie's license panel (8,9 62×10 at 80×25) over any
 state, including edit, a marked block, Search, Goto, Help, Files, History and
 other windows, and blanks the footer. While both keys are held, keys go to the panel: F2 does
 nothing, I hides the panel until the next key, and the state below does not
-change. Releasing either key hides the panel. The kitty keyboard protocol
+change. Releasing either key hides the panel. Shift held with them changes nothing.
+In Text the panel comes with the [column ruler](#existing-text-workflow). The kitty keyboard protocol
 reports the same transitions on Unix. A terminal that reports no key releases
 cannot show a panel only while keys are held, so F1 → I opens the same panel
 there and the next key closes it. F2 or I in that panel shows file information:
@@ -224,6 +226,11 @@ individual modifier transitions.
 
 If a terminal reports a held Shift separately, the editor also accepts bare
 F1–F12 and their extended F13–F24 forms as that Shift layer's shortcuts.
+
+Shift or Alt held with an arrow, Home, End, Page Up or Page Down changes nothing,
+in the views and in fields and lists, and Ctrl+Shift works as Ctrl there. The
+exceptions are Shift+Page Up and Shift+Page Down in Patches and the windows of
+extensions.
 
 Terminal.app on macOS sends Shift+F5 to Shift+F12 but nothing for Shift+F1 to
 Shift+F4, and no Alt with a function key. Use F1 and Tab for these, or the alternative
@@ -1566,6 +1573,25 @@ Switching or resizing keeps the physical byte, active digit, pending
 edits, marks, search results and return positions. For a permanent choice,
 set [`layout.wide` in the active profile](settings.md#hex-row-width).
 
+`--hex-line-width N` starts Hex with fixed rows of 1 to 64 bytes. A pane
+without room for them shows the adaptive rows, and the fixed ones return
+when it grows. `view.toggle-hex-width` in Commands switches between the two
+for the session. The fixed rows have 16 bytes when no width is set.
+
+`view.align-hex-row` in Commands starts a row at the current byte. The byte
+keeps its screen row. Run it again on the same byte to restore the former
+rows. With a Unicode table the row starts at the first byte of the current
+word. Home restores the usual rows too.
+
+With [`later_keys`](settings.md#later-keys) these actions and the block shift
+have the keys of HIEW 8.79 and 8.89:
+
+| Key in Hex view | Command | Without `later_keys` |
+| --- | --- | --- |
+| Shift+F11 `Width` | `view.toggle-hex-width` | Jump. It stays in Commands as `navigate.offset-relative` |
+| `/` | `view.align-hex-row` | No action |
+| Shift+Up, Shift+Down with a fixed block | `block.shift-back`, `block.shift-forward` | Up and Down |
+
 In Hex view, Ctrl+Left and Ctrl+Right move the viewport one byte while
 Ctrl+Page Up and Ctrl+Page Down move it one row. The cursor stays on its
 byte while visible and moves with the viewport when it would leave the
@@ -1717,8 +1743,19 @@ stopping at the beginning of the file. Page Down advances only when a full
 viewport step reaches another row. Ctrl+Page Up and Ctrl+Page Down move
 one displayed row. Ctrl+End starts the last page by counting displayed
 rows back from EOF at the current width. F2 toggles wrapping. With wrapping off, Left and Right scroll horizontally,
-Ctrl+Left and Ctrl+Right move in 20-column steps, and Home resets the column.
-Horizontal scrolling leaves the file offset unchanged. With wrapping on,
+Ctrl+Left and Ctrl+Right move in 20-column steps, Home resets the column, and
+End goes to the last one.
+Horizontal scrolling leaves the file offset unchanged.
+
+While Ctrl and Alt are held, a ruler over the title row numbers the visible
+columns from the start of the lines: `5<..10....+...20`. The first and last
+columns stand at its ends, `+` marks every fifth column, and each multiple of
+ten ends at its column. `text.show-ruler` in Commands shows the same ruler
+until the next key, for terminals that do not report a released key.
+`text.show-screen-ruler` counts from 1 at the left edge of the screen. With
+[`later_keys`](settings.md#later-keys) Shift+Ctrl+Alt does that too.
+
+With wrapping on,
 Ctrl+Left advances the starting byte and Ctrl+Right moves back one byte.
 F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
@@ -2273,6 +2310,9 @@ keeps the cursor. Alt+`*` moves the endpoint of a fixed block nearer to the
 cursor, and a tie moves the last byte. A live mark continues to track
 movement. Ctrl+`*` or Ctrl+K marks the whole nonempty file without
 moving the cursor. Use Ctrl+K if the terminal discards Ctrl on Multiply.
+`block.shift-back` and `block.shift-forward` in Commands move a fixed mark by
+one Hex row. No byte changes, and a shift across a file end is refused.
+[Later keys](settings.md#later-keys) put them on Shift+Up and Shift+Down.
 Switching to Text or entering edit mode fixes a live mark.
 
 Alt+F2 opens FilBlk for a fixed, writable Hex or Code block. Input starts in

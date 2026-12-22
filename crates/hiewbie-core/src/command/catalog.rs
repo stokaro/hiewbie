@@ -762,6 +762,8 @@ command_catalog! {
         [offset: FileOffset => offset, length: u64 => len] => Command::SelectFileBlock(FileRange { offset, len: length });
     Command::ResizeBlock => "block.resize", "Move the nearer endpoint of a fixed block to the cursor", Editor,
         [] => Command::ResizeBlock;
+    Command::ShiftBlock(delta) => "block.shift", "Move the mark of a finished block by a signed byte count; the bytes stay", Editor,
+        [delta: i64 => delta] => Command::ShiftBlock(delta);
     Command::GotoBlockBoundary(boundary) => "block.goto-boundary", "Go to the first or last selected byte", Editor,
         [boundary: BlockBoundary => boundary] => Command::GotoBlockBoundary(boundary);
     Command::FillBlock(pattern) => "block.fill", "Check and stage a repeated pattern over the completed block", Editor,
@@ -962,6 +964,18 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::TextEncoding);
     Command::ViewControl(ViewControl::TextTabs) => "text.toggle-tabs", "Toggle tab expansion", Frontend,
         [] => Command::ViewControl(ViewControl::TextTabs);
+    Command::ViewControl(ViewControl::TextRuler) => "text.show-ruler", "Number the visible Text columns until the next key", Frontend,
+        [] => Command::ViewControl(ViewControl::TextRuler);
+    Command::ViewControl(ViewControl::TextScreenRuler) => "text.show-screen-ruler", "Number the screen columns of Text from one until the next key", Frontend,
+        [] => Command::ViewControl(ViewControl::TextScreenRuler);
+    Command::ViewControl(ViewControl::HexRowWidth) => "view.toggle-hex-width", "Switch Hex between the adaptive and the fixed row width", Frontend,
+        [] => Command::ViewControl(ViewControl::HexRowWidth);
+    Command::ViewControl(ViewControl::AlignHexRow) => "view.align-hex-row", "Start a Hex row at the current byte, or restore the rows", Frontend,
+        [] => Command::ViewControl(ViewControl::AlignHexRow);
+    Command::ViewControl(ViewControl::ShiftBlockBack) => "block.shift-back", "Move the block mark one Hex row back; the bytes stay", Frontend,
+        [] => Command::ViewControl(ViewControl::ShiftBlockBack);
+    Command::ViewControl(ViewControl::ShiftBlockForward) => "block.shift-forward", "Move the block mark one Hex row forward; the bytes stay", Frontend,
+        [] => Command::ViewControl(ViewControl::ShiftBlockForward);
     Command::ViewControl(ViewControl::FileInformation) => "file.information", "Show the name, size and times of the current file", Frontend,
         [] => Command::ViewControl(ViewControl::FileInformation);
     Command::ViewControl(ViewControl::RecordMacro) => "macro.record", "Start or stop recording commands", Frontend,

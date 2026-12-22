@@ -27,6 +27,16 @@ pub fn hex_row_bytes(
     1
 }
 
+/// Whether a fixed row of `bytes` fits, with the cells that
+/// [`hex_row_bytes`] counts.
+#[must_use]
+pub fn hex_row_fits(columns: usize, address_columns: usize, bytes: usize) -> bool {
+    bytes
+        .checked_mul(4)
+        .and_then(|cells| cells.checked_add(6)?.checked_add(address_columns))
+        .is_some_and(|needed| needed <= columns)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -40,9 +50,13 @@ mod tests {
                     let row = |n| hex_row_bytes(n, address, wide, |_, _| true);
                     assert_eq!(row(columns - 1), bytes / 2);
                     assert_eq!(row(columns), if wide { bytes } else { bytes.min(16) });
+                    assert!(hex_row_fits(columns, address, bytes));
+                    assert!(!hex_row_fits(columns - 1, address, bytes));
                 }
             }
         }
+        assert!(!hex_row_fits(usize::MAX, usize::MAX, 1));
+        assert!(!hex_row_fits(usize::MAX, 8, usize::MAX));
         assert_eq!(hex_row_bytes(0, usize::MAX, true, |_, _| true), 1);
         assert_eq!(hex_row_bytes(142, 8, true, |_, cells| cells >= 9), 16);
         assert_eq!(hex_row_bytes(143, 8, true, |_, cells| cells >= 9), 32);

@@ -114,6 +114,15 @@ pub(crate) fn support(id: &str) -> Support {
         | "text.choose-table"
         | "text.choose-encoding"
         | "text.toggle-tabs" => TextOptions,
+        "text.show-ruler" | "text.show-screen-ruler" => {
+            Unsupported("The browser has no Text column ruler.")
+        }
+        "view.toggle-hex-width" | "view.align-hex-row" => {
+            Unsupported("The browser fits its Hex rows to the page.")
+        }
+        "block.shift-back" | "block.shift-forward" => {
+            Unsupported("Use block.shift with a byte count in Advanced commands.")
+        }
         "file.save-state" => Unsupported("Session state files use the native terminal editor."),
         "file.information" => Unsupported("The browser does not tell a page these details."),
         "file.history" | "file.arguments" => FileSessions,
@@ -144,6 +153,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "block.select-all"
         | "block.select-file-range"
         | "block.resize"
+        | "block.shift"
         | "block.goto-boundary"
         | "extensions.run"
         | "bookmark.store"
