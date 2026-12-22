@@ -224,9 +224,9 @@ browser execution evidence, not just a successful native probe.
 | WebAssembly module inspection for browser artifacts | Deferred. A bounded module/container reader would be separate from a WASM host build and from an opcode backend | Generated module with one function, bounded LEB128 sizes, unknown section and malformed/truncated section; preserve exact byte offsets |
 | ar archive-member inspection for static libraries | Deferred. Start with ordinary archive members; thin-archive external paths require a separate policy | Generated two-member archive, odd-byte padding, long-name table and malformed size; never follow external member paths implicitly |
 
-The [RISC-V and eBPF catalog examples](cpu-encodings.md#candidate-profiles-without-a-decoder)
+The [RISC-V, eBPF, MIPS and PowerPC catalog examples](cpu-encodings.md#candidate-profiles-without-a-decoder)
 cover profile matching, instruction boundaries and negative cases in tests.
-Both architectures still report `unavailable`. These examples leave decoder
+All four families still report `unavailable`. These examples leave decoder
 selection, assembly and frontend qualification open.
 
 For the two format candidates, the prospective implementation is an original

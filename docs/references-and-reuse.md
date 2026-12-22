@@ -181,7 +181,9 @@ No external source code, fixtures or new libraries were imported.
 
 The [deferred CPU examples](cpu-encodings.md#candidate-profiles-without-a-decoder)
 use the RISC-V specifications, the SiFive U74-MC manual, published Linux
-workaround criteria, RFC 9669, and Linux and LLVM documentation. The catalog
+workaround criteria, RFC 9669, MIPS and microMIPS manuals, the R4000 errata,
+Power ISA, MPC755 and e500 manuals, processor revision tables, ABI documents,
+and Linux and LLVM documentation. The catalog
 records specific editions and source links. The tests construct original
 instruction samples from field definitions. No third-party implementation,
 binary fixture or tool is packaged. LLVM MC was used only as a local check.
