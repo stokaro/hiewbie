@@ -2,7 +2,7 @@ use super::pe_loader_fixture::coff_auxiliary as coff;
 use super::*;
 
 #[path = "../../../../tests/fixtures/symbol_images.rs"]
-mod fixtures;
+pub(super) mod fixtures;
 #[path = "../../../../tests/fixtures/aarch64_ilp32_imports.rs"]
 mod ilp32;
 

@@ -668,6 +668,7 @@ fn names_come_from_the_sidecar_of_this_revision() {
             annotations: editor.annotations().clone(),
             bookmarks: None,
             text_profile: None,
+            names_file: None,
         },
     )
     .unwrap();

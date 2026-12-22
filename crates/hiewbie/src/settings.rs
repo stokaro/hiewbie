@@ -420,6 +420,14 @@ pub(crate) enum AutoloadNames {
     Never,
 }
 
+impl AutoloadNames {
+    // Serde passes a reference.
+    #[expect(clippy::trivially_copy_pass_by_ref)]
+    fn is_never(&self) -> bool {
+        *self == Self::Never
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Layout {
@@ -483,6 +491,10 @@ pub(crate) struct Profile {
     pub(crate) autoload_ordinals: bool,
     /// What opening a file without a sidecar does with `<file>.names` (H22-17).
     pub(crate) autoload_names: AutoloadNames,
+    /// The same for the linker map `<file>.map` beside a PE file. HIEW 8.63
+    /// loads no map, so every built-in profile leaves it alone.
+    #[serde(skip_serializing_if = "AutoloadNames::is_never")]
+    pub(crate) autoload_map: AutoloadNames,
     pub(crate) restore_mtime: bool,
     /// The initial Alt+F11 Naked state: Decode shows encoded ARM PC-relative
     /// operands and no PE import names.
@@ -510,6 +522,7 @@ impl Default for Profile {
             mouse: true,
             autoload_ordinals: false,
             autoload_names: AutoloadNames::Ask,
+            autoload_map: AutoloadNames::Never,
             restore_mtime: true,
             naked_operands: false,
             code_colors: CodeColors::default(),

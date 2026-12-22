@@ -47,7 +47,7 @@ use extensions::{
     ResidentExtensionFrame,
 };
 use hem::{HemFrame, HemRun};
-use hiewbie_core::annotations::sidecar::TextProfile;
+use hiewbie_core::annotations::sidecar::{NamesFile, TextProfile};
 use hiewbie_core::transform::TransformSource;
 use hiewbie_plugin::ViewSize;
 use open_alerts::{OpenAlertFrame, OpenAlerts};
@@ -1607,6 +1607,8 @@ pub(crate) struct Session<S: ByteSource> {
     annotations_visible: bool,
     annotation_transfer: Option<AnnotationTransfer>,
     annotation_text_profile: Option<TextProfile>,
+    /// The native Names file path, kept for the way back to the terminal.
+    annotation_names_file: Option<NamesFile>,
 }
 
 impl<S: ByteSource> Session<S> {
@@ -1685,6 +1687,7 @@ impl<S: ByteSource> Session<S> {
             annotations_visible: false,
             annotation_transfer: None,
             annotation_text_profile: None,
+            annotation_names_file: None,
         }
     }
 

@@ -236,6 +236,7 @@ pub(super) fn parse(text: &str) -> Result<ImportedNames, TransferError> {
                     reason: "Multiple DeDe symbols share this address and kind",
                     alias_address: Some(address),
                     comment,
+                    origin: None,
                 });
             }
         }

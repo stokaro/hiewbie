@@ -876,7 +876,7 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
         }
     );
     assert!(app.dialog.is_none());
-    app.remember_sibling_names(true);
+    app.remember_sibling_names(&names, true);
     let read = hiewbie::file::name_transfer::read_names_file(&names);
     assert_eq!(app.load_sibling_names(read), Ok(1));
     key(&mut app, KeyCode::F(12));
@@ -888,7 +888,7 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
     assert_eq!(again.offer_sibling_names(), Some(names.clone()));
     assert!(again.dialog.is_none());
     // A remembered skip leaves the names without a question.
-    again.remember_sibling_names(false);
+    again.remember_sibling_names(&names, false);
     let mut skipped = sibling_app(&directory, AutoloadNames::Ask);
     assert_eq!(skipped.offer_sibling_names(), None);
     assert!(skipped.dialog.is_none());
@@ -945,7 +945,8 @@ fn names_beside_a_document_are_offered_once_and_kept_in_the_sidecar_store() {
 fn damaged_names_answers_are_reported_and_the_question_still_comes() {
     use crate::settings::AutoloadNames;
     let (directory, _path, _original, _app) = file_app();
-    std::fs::write(directory.path().join("lines.names"), ALPHA_MIX).unwrap();
+    let names = directory.path().join("lines.names");
+    std::fs::write(&names, ALPHA_MIX).unwrap();
     let store = directory.path().join("state").join("names-import.json");
     std::fs::create_dir_all(store.parent().unwrap()).unwrap();
     for (damaged, reason) in [
@@ -962,7 +963,7 @@ fn damaged_names_answers_are_reported_and_the_question_still_comes() {
         assert!(app.message.contains(reason), "{}", app.message);
         // Remembering an answer keeps the damaged file for recovery.
         app.message.clear();
-        app.remember_sibling_names(true);
+        app.remember_sibling_names(&names, true);
         assert!(app.message.contains(reason), "{}", app.message);
         assert_eq!(std::fs::read(&store).unwrap(), damaged);
     }
@@ -975,10 +976,10 @@ fn a_device_has_no_sibling_names() {
     let node = directory.path().join("disk3");
     std::fs::write(directory.path().join("disk3.names"), ALPHA_MIX).unwrap();
     assert_eq!(
-        annotations::sibling_names(&node, false),
+        annotations::sibling_file(&node, "names", false),
         Some(directory.path().join("disk3.names"))
     );
-    assert_eq!(annotations::sibling_names(&node, true), None);
+    assert_eq!(annotations::sibling_file(&node, "names", true), None);
 }
 
 #[test]
@@ -990,4 +991,220 @@ fn a_names_document_is_not_its_own_sibling() {
     let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
     app.autoload_names = crate::settings::AutoloadNames::Always;
     assert_eq!(app.offer_sibling_names(), None);
+}
+
+/// #193: the sidecar keeps the Names file that F10 or F11 used last, and the
+/// next visit proposes it. HIEW 8.68 keeps the path in its state file.
+#[test]
+fn the_names_file_of_load_and_store_is_proposed_on_the_next_visit() {
+    use hiewbie::file::annotations::NamesFile;
+    let (directory, _path, original, mut app) = file_app();
+    let folder = directory.path().join("имена");
+    std::fs::create_dir(&folder).unwrap();
+    let shared = folder.join("общие.names");
+    put(&mut app, 4, TextAnnotation::Name, "AlphaMix");
+    app.annotation_visit.dirty = false;
+    assert!(!app.annotation_visit.needs_save());
+    let store = |app: &mut Ui<FileSource>, transfer: u8, path: &Path| {
+        key(app, KeyCode::F(12));
+        key(app, KeyCode::F(transfer));
+        type_text(app, path.to_str().unwrap());
+        let action = key(app, KeyCode::Enter);
+        settle(app, action);
+        key(app, KeyCode::Esc);
+    };
+    store(&mut app, 11, &shared);
+    // Ctrl+F10 writes the path, but leaving does not ask about it.
+    assert!(app.annotation_visit.needs_save());
+    assert!(!app.annotation_visit.dirty);
+    let stored = Some(NamesFile::Relative("имена/общие.names".into()));
+    assert_eq!(app.annotation_visit.names_file(), stored.as_ref());
+
+    let reopen = |stored: &Option<NamesFile>| {
+        let path = directory.path().join("lines.txt");
+        let document = Document::new(FileSource::open(&path).unwrap());
+        let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
+        app.restore_names_file(stored.clone());
+        app
+    };
+    let proposed = |app: &mut Ui<FileSource>, transfer: u8| {
+        key(app, KeyCode::F(12));
+        key(app, KeyCode::F(transfer));
+        let path = window(app).unwrap().file_prompt().unwrap().draft();
+        key(app, KeyCode::Esc);
+        key(app, KeyCode::Esc);
+        path
+    };
+    let mut again = reopen(&stored);
+    assert!(!again.annotation_visit.needs_save());
+    assert_eq!(proposed(&mut again, 10), shared);
+    // Opening the file read nothing from the Names file.
+    assert!(again.editor.annotations().entries().is_empty());
+    store(&mut again, 10, &shared);
+    assert_eq!(again.editor.annotations().entries().len(), 1);
+    // F11 needs a name to store.
+    let mut again = reopen(&stored);
+    put(&mut again, 4, TextAnnotation::Name, "AlphaMix");
+    assert_eq!(proposed(&mut again, 11), shared);
+
+    // A missing file is reported by F10, and the path stays.
+    std::fs::rename(&shared, folder.join("renamed.names")).unwrap();
+    let mut missing = reopen(&stored);
+    key(&mut missing, KeyCode::F(12));
+    key(&mut missing, KeyCode::F(10));
+    let action = key(&mut missing, KeyCode::Enter);
+    settle(&mut missing, action);
+    let frame = screen_cells(&mut missing, 80, 25);
+    assert!((0..25).any(|y| text(&frame, y, 0, 80).contains("Couldn't open file")));
+    assert_eq!(missing.annotation_visit.names_file(), stored.as_ref());
+
+    // The file named after the document needs no path in the sidecar.
+    let mut default = reopen(&stored);
+    put(&mut default, 4, TextAnnotation::Name, "AlphaMix");
+    store(&mut default, 11, &directory.path().join("lines.names"));
+    assert_eq!(default.annotation_visit.names_file(), None);
+    assert!(default.annotation_visit.needs_save());
+
+    // A path that this system cannot read is kept but not proposed.
+    let foreign = Some(NamesFile::Absolute(if cfg!(windows) {
+        "/srv/x.names".into()
+    } else {
+        r"C:\work\x.names".into()
+    }));
+    let mut other = reopen(&foreign);
+    assert_eq!(
+        proposed(&mut other, 10),
+        std::path::absolute(directory.path().join("lines.names")).unwrap()
+    );
+    assert_eq!(other.annotation_visit.names_file(), foreign.as_ref());
+    assert!(!other.annotation_visit.needs_save());
+    assert_eq!(
+        std::fs::read(directory.path().join("lines.txt")).unwrap(),
+        original
+    );
+}
+
+/// A PE file with a COFF map of the same build beside it.
+fn mapped_app(
+    directory: &tempfile::TempDir,
+    mode: crate::settings::AutoloadNames,
+) -> Ui<FileSource> {
+    let path = directory.path().join("app.exe");
+    let document = Document::new(FileSource::open(&path).unwrap());
+    let mut app = Ui::new(Editor::new(document, false), path.into_os_string());
+    app.autoload_map = mode;
+    app.names_answers = Some(directory.path().join("state").join("names-import.json"));
+    app
+}
+
+const APP_MAP: &str = " app\n\n Timestamp is 00000000 (Thu Jan  1 00:00:00 1970)\n\n Preferred load address is 0000000140000000\n\n Address Publics by Value Rva+Base Lib:Object\n\n 0001:00000000 entry 0000000140001000 f app.obj\n 0001:00000004 first 0000000140001004 f app.obj\n 0001:00000004 second 0000000140001004 f app.obj\n";
+
+/// #193: a profile can import `<file>.map` beside a PE file. By default the
+/// map stays alone, as in HIEW 8.63.
+#[test]
+fn a_linker_map_beside_a_pe_file_is_imported_only_on_request() {
+    use crate::settings::AutoloadNames;
+    let directory = tempfile::tempdir().unwrap();
+    let original = super::symbols::fixtures::pe64();
+    std::fs::write(directory.path().join("app.exe"), &original).unwrap();
+    let map = directory.path().join("app.map");
+    std::fs::write(&map, APP_MAP).unwrap();
+    let mut never = mapped_app(&directory, AutoloadNames::Never);
+    assert_eq!(never.offer_sibling_names(), None);
+    assert!(never.dialog.is_none());
+
+    let mut app = mapped_app(&directory, AutoloadNames::Ask);
+    assert_eq!(app.offer_sibling_names(), None);
+    for (width, height) in [(80u16, 25u16), (100, 35)] {
+        let frame = screen_cells(&mut app, width, height);
+        let screen: String = (0..height).map(|y| text(&frame, y, 0, width)).collect();
+        for part in [
+            "Linker map",
+            "app.map is a linker map for this file.",
+            "Y Import   N Skip   A Always import   X Never import",
+        ] {
+            assert!(screen.contains(part), "{part}");
+        }
+    }
+    let action = key(&mut app, KeyCode::Char('a'));
+    assert_eq!(
+        action,
+        UiAction::SiblingNames {
+            path: map.clone(),
+            import: true,
+            remember: true,
+        }
+    );
+    app.remember_sibling_names(&map, true);
+    let read = || hiewbie::file::name_transfer::read_names_file(&map);
+    // Two of three rows: a shared address takes its first name.
+    assert_eq!(app.load_sibling_map(read()), Ok((2, 1)));
+    let names: Vec<_> = app
+        .editor
+        .annotations()
+        .entries()
+        .iter()
+        .map(|entry| (entry.anchor.address, entry.value.text().unwrap().to_owned()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (0x1_4000_1000, "entry".to_owned()),
+            (0x1_4000_1004, "first".to_owned())
+        ]
+    );
+    assert!(app.annotation_visit.dirty);
+    assert!(!app.editor.document().is_dirty());
+    // The answer is kept apart from the one about a .names file.
+    let state = directory.path().join("state");
+    assert!(state.join("map-import.json").is_file());
+    assert!(!state.join("names-import.json").exists());
+    let mut again = mapped_app(&directory, AutoloadNames::Ask);
+    assert_eq!(again.offer_sibling_names(), Some(map.clone()));
+
+    // HIEW's own file comes first. The map follows when that one is refused.
+    let names = directory.path().join("app.names");
+    std::fs::write(&names, ALPHA_MIX).unwrap();
+    let mut both = mapped_app(&directory, AutoloadNames::Always);
+    both.autoload_names = AutoloadNames::Always;
+    assert_eq!(both.offer_sibling_names(), Some(names.clone()));
+    both.autoload_names = AutoloadNames::Never;
+    assert_eq!(both.offer_sibling_names(), Some(map.clone()));
+    both.autoload_names = AutoloadNames::Ask;
+    both.remember_sibling_names(&names, false);
+    assert_eq!(both.offer_sibling_names(), Some(map.clone()));
+    std::fs::remove_file(&names).unwrap();
+
+    // A map of another build or a damaged map changes nothing.
+    for (text, reason) in [
+        (
+            APP_MAP.replace("is 00000000", "is 5f000000"),
+            "The map is from another build of this file",
+        ),
+        (
+            APP_MAP.replace("0001:00000000 entry", "0001:00000002 entry"),
+            "COFF symbol section and offset disagree",
+        ),
+        (
+            APP_MAP.replace("address is 0000000140000000", "address is 0000000180000000"),
+            "preferred base does not match",
+        ),
+        ("not a map".to_owned(), "Expected a PE COFF /MAP"),
+        (" ".repeat(8 * 1024 * 1024 + 1), "exceeds 8 MiB"),
+    ] {
+        std::fs::write(&map, text).unwrap();
+        let mut app = mapped_app(&directory, AutoloadNames::Always);
+        assert_eq!(app.offer_sibling_names(), Some(map.clone()));
+        let error = app.load_sibling_map(read()).unwrap_err();
+        assert!(error.contains(reason), "{error}");
+        assert!(app.editor.annotations().entries().is_empty());
+        assert!(!app.annotation_visit.dirty);
+    }
+
+    // Only a PE file has a linker map.
+    for bytes in [b"plain text".to_vec(), original[..0x82].to_vec()] {
+        std::fs::write(directory.path().join("app.exe"), bytes).unwrap();
+        let mut other = mapped_app(&directory, AutoloadNames::Always);
+        assert_eq!(other.offer_sibling_names(), None);
+    }
 }

@@ -4598,6 +4598,18 @@ in the red box, and N and Escape quit; after Escape had closed an import
 report it asked `Really quit (Y)es or (N)o ?` instead. After F10 or F11
 followed by F8 it quit without a question.
 
+#### External Names file and SavSta
+
+The registered 32-bit HIEW 8.63 ran on Windows at 80×25 on 2026-12-22 with a
+generated PE32 DLL ([#193](https://github.com/stokaro/hiewbie/issues/193)).
+F12, F10 loaded `ext\outer.names` from another folder, and Ctrl+F10 wrote the
+state file. HIEW was then started with `/SAV=` and no file name. It opened the
+DLL from the state file, F12 showed an empty list, and F10 proposed
+`names-32.names` beside the DLL. The same happened with the file name on the
+command line. The state file contains a part of the external path in its
+compressed data, but 8.63 used it in neither place. Keeping the path is
+therefore an addition of 8.68.
+
 ### Follow-up ownership for edit, search, and navigation
 
 | Scenario | Recorded behavior | Acceptance and ownership |

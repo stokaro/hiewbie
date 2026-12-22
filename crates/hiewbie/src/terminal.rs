@@ -397,6 +397,7 @@ fn run_session(
     ui.extension_grants_path = crate::settings::extension_grants_path();
     ui.extension_data_directory = crate::settings::extension_data_directory();
     ui.autoload_names = settings.profile.autoload_names;
+    ui.autoload_map = settings.profile.autoload_map;
     ui.names_answers = crate::settings::names_import::default_path();
     ui.hem.directory = settings
         .profile
@@ -1082,7 +1083,7 @@ fn run_session(
                     _ => None,
                 };
                 let save_annotations =
-                    ui.annotation_visit.dirty || ui.editor.persistent_bookmarks().is_some();
+                    ui.annotation_visit.needs_save() || ui.editor.persistent_bookmarks().is_some();
                 let mut messages = Vec::new();
                 if save_annotations {
                     messages.push(
@@ -1427,7 +1428,7 @@ fn run_session(
                 remember,
             } => {
                 if remember {
-                    ui.remember_sibling_names(import);
+                    ui.remember_sibling_names(&path, import);
                 }
                 if import {
                     annotations::import_sibling_names(
@@ -2297,6 +2298,8 @@ struct Ui<S: ByteSource> {
     /// What opening a file without a sidecar does with `<file>.names`, and
     /// where the remembered answers live; `None` keeps them for the session.
     autoload_names: crate::settings::AutoloadNames,
+    /// The same for `<file>.map` beside a PE file.
+    autoload_map: crate::settings::AutoloadNames,
     names_answers: Option<PathBuf>,
     extension_discovery: extensions::Discovery,
     /// Original HEM modules in the `Hem` folder, and the grants to run them.
@@ -2449,6 +2452,7 @@ impl<S: ByteSource> Ui<S> {
             extension_grants_path: None,
             extension_data_directory: None,
             autoload_names: crate::settings::AutoloadNames::Ask,
+            autoload_map: crate::settings::AutoloadNames::Never,
             names_answers: None,
             extension_discovery: extensions::Discovery::default(),
             hem: hem::HemModules::default(),

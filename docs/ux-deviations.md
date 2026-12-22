@@ -266,6 +266,19 @@ differ from the sidecar. The sidecar keeps the names with the file revision,
 and Esc does not lose them. The regression is `names_transfer` in the
 [PTY suite](../scripts/pty_smoke.py).
 
+### H22-19
+
+**Pending the owner's decision.** Load or store the names of a file with F10
+or F11 in a `.names` file of another folder, save with Ctrl+F10 and open the
+file again. HIEW 8.63 [forgets that path](reference/hiew-8.63.md#external-names-file-and-savsta)
+and proposes `<file>.names`. HIEW 8.68 keeps the path in its state file.
+Hiewbie keeps it in the sidecar and proposes it in F10 and F11, as
+[#193](https://github.com/stokaro/hiewbie/issues/193) asks. The names still
+come from the sidecar, nothing is read before Enter, and a sidecar of
+another revision does not propose the path. The regressions are
+[`the_names_file_of_load_and_store_is_proposed_on_the_next_visit`](../crates/hiewbie/src/terminal/names_file_tests.rs)
+and `names_association` in the [PTY suite](../scripts/pty_smoke.py).
+
 ## H22 Strings
 
 The following Strings comparisons use registered 8.63 on Windows x64

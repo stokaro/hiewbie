@@ -69,6 +69,11 @@ fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
     assert!(!classic.arm_code_detection);
     assert!(!classic.kbd_flush);
     assert_eq!(classic.autoload_names, AutoloadNames::Ask);
+    // No profile reads a linker map on its own.
+    assert_eq!(builtin.profile.autoload_map, AutoloadNames::Never);
+    assert_eq!(classic.autoload_map, AutoloadNames::Never);
+    let written = serde_json::to_string(&classic).unwrap();
+    assert!(!written.contains("autoload_map"), "{written}");
 }
 
 #[test]
@@ -130,21 +135,31 @@ fn wide_rows_default_on_and_follow_the_selected_profile_and_cli() {
 }
 
 #[test]
-fn autoload_names_accepts_its_three_values_only() {
-    for (value, expected) in [
-        ("ask", AutoloadNames::Ask),
-        ("always", AutoloadNames::Always),
-        ("never", AutoloadNames::Never),
-    ] {
+fn autoload_names_and_map_accept_their_three_values_only() {
+    let parse = |key: &str, value: &str| {
         let text = format!(
-            r#"{{"version": 1, "active": "mine", "profiles": {{"mine": {{"autoload_names": "{value}"}}}}}}"#
+            r#"{{"version": 1, "active": "mine", "profiles": {{"mine": {{"{key}": {value}}}}}}}"#
         );
-        let config = Preferences::parse(text.as_bytes()).unwrap();
-        assert_eq!(config.select("mine").unwrap().autoload_names, expected);
+        Preferences::parse(text.as_bytes())
+    };
+    for (value, expected) in [
+        (r#""ask""#, AutoloadNames::Ask),
+        (r#""always""#, AutoloadNames::Always),
+        (r#""never""#, AutoloadNames::Never),
+    ] {
+        let config = parse("autoload_names", value).unwrap();
+        let profile = config.select("mine").unwrap();
+        assert_eq!(profile.autoload_names, expected);
+        assert_eq!(profile.autoload_map, AutoloadNames::Never);
+        let config = parse("autoload_map", value).unwrap();
+        let profile = config.select("mine").unwrap();
+        assert_eq!(profile.autoload_map, expected);
+        assert_eq!(profile.autoload_names, AutoloadNames::Ask);
     }
-    let text =
-        br#"{"version": 1, "active": "mine", "profiles": {"mine": {"autoload_names": true}}}"#;
-    assert!(Preferences::parse(text).is_err());
+    for key in ["autoload_names", "autoload_map"] {
+        assert!(parse(key, "true").is_err());
+        assert!(parse(key, r#""sometimes""#).is_err());
+    }
 }
 
 #[test]

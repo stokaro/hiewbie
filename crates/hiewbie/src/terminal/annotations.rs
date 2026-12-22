@@ -43,6 +43,10 @@ pub(super) struct Visit {
     /// The names and comments as the sidecar, F10 Load or F11 Store left
     /// them. F8 asks to save the names when they differ.
     stored: Vec<(AnnotationAnchor, AnnotationValue)>,
+    /// The Names file that F10 Load or F11 Store used last, for the sidecar.
+    names_file: Option<storage::NamesFile>,
+    /// The same as the sidecar holds it.
+    saved_names_file: Option<storage::NamesFile>,
 }
 
 /// The names and comments that a HIEW Names file holds.
@@ -63,6 +67,17 @@ impl Visit {
 
     pub(super) fn is_stale(&self) -> bool {
         self.stale
+    }
+
+    #[cfg(test)]
+    pub(super) fn names_file(&self) -> Option<&storage::NamesFile> {
+        self.names_file.as_ref()
+    }
+
+    /// Whether Ctrl+F10 has something to write. The path of a Names file
+    /// alone does not ask to be saved on exit.
+    pub(super) fn needs_save(&self) -> bool {
+        self.dirty || self.names_file != self.saved_names_file
     }
 
     /// The state after loading a sidecar of another file revision.
@@ -142,8 +157,8 @@ pub(super) enum Panel {
         selected: usize,
     },
     Leave(Box<UiAction>),
-    /// A document without a sidecar has HIEW's `<file>.names` beside it
-    /// (H22-17).
+    /// A document without a sidecar has HIEW's `<file>.names` (H22-17) or a
+    /// linker map beside it.
     Sibling {
         path: std::path::PathBuf,
     },
@@ -1256,7 +1271,14 @@ impl<S: ByteSource> Ui<S> {
             Panel::Leave(_) => {
                 dialog_surface_layout(frame, area, 72, 6, "Unsaved annotations", PANEL)
             }
-            Panel::Sibling { .. } => dialog_surface_layout(frame, area, 72, 6, "Names file", PANEL),
+            Panel::Sibling { path } => {
+                let title = if is_map(path) {
+                    "Linker map"
+                } else {
+                    "Names file"
+                };
+                dialog_surface_layout(frame, area, 72, 6, title, PANEL)
+            }
         };
         let body = surface.content;
         let line = |frame: &mut Frame<'_>, index, text: &str, style| {
@@ -1484,12 +1506,12 @@ impl<S: ByteSource> Ui<S> {
                     .file_name()
                     .map(|name| escaped_text(&name.to_string_lossy()))
                     .unwrap_or_default();
-                line(
-                    frame,
-                    0,
-                    &format!("{file} holds HIEW names for this file."),
-                    PANEL,
-                );
+                let holds = if is_map(path) {
+                    "is a linker map for this file."
+                } else {
+                    "holds HIEW names for this file."
+                };
+                line(frame, 0, &format!("{file} {holds}"), PANEL);
                 line(
                     frame,
                     1,
@@ -1942,7 +1964,13 @@ impl Ui<FileSource> {
                     Err(_) => Some(failure("Couldn't open file".into())),
                     Ok(bytes) => match parse(&bytes, NameFormat::BinaryNames) {
                         Err(_) => Some(failure("Invalid data".into())),
-                        Ok(names) => self.load_names(names).err().map(failure),
+                        Ok(names) => match self.load_names(names) {
+                            Ok(()) => {
+                                self.keep_names_file(&request.path);
+                                None
+                            }
+                            Err(message) => Some(failure(message)),
+                        },
                     },
                 }
             }
@@ -2000,6 +2028,7 @@ impl Ui<FileSource> {
                         message,
                     }),
                     Ok(()) => {
+                        self.keep_names_file(&request.path);
                         self.names_stored();
                         if request.then_clear {
                             self.clear_names().err().map(ListPrompt::Message)
@@ -2039,6 +2068,11 @@ impl Ui<FileSource> {
             (Transfer::Load | Transfer::Import, None) => None,
         };
         self.set_names_window(window);
+    }
+
+    /// Remembers the Names file of F10 Load or F11 Store for the sidecar.
+    fn keep_names_file(&mut self, path: &std::path::Path) {
+        self.annotation_visit.names_file = storage::names_file(&self.source_path, path);
     }
 
     /// F10 Load replaces the names and comments, and keeps the color marks.
@@ -2136,27 +2170,70 @@ impl Ui<FileSource> {
         }
     }
 
-    /// The sibling `.names` file to import now. Asking opens the question
-    /// and returns `None`; the answer comes back as `UiAction::SiblingNames`.
+    /// Proposes the Names file of the sidecar in F10 and F11. Nothing is read
+    /// from it, and a missing file is reported by F10.
+    pub(super) fn restore_names_file(&mut self, names: Option<storage::NamesFile>) {
+        let path = names
+            .as_ref()
+            .and_then(|names| storage::names_path(&self.source_path, names));
+        self.names_view.paths[Transfer::Load.memory()] =
+            path.and_then(|path| path.to_str().map(str::to_owned));
+        self.annotation_visit.names_file.clone_from(&names);
+        self.annotation_visit.saved_names_file = names;
+    }
+
+    /// The file beside the document to import names from now: HIEW's
+    /// `<file>.names`, or else the linker map `<file>.map` of a PE file.
+    /// Asking opens the question and returns `None`; the answer comes back
+    /// as `UiAction::SiblingNames`.
     pub(super) fn offer_sibling_names(&mut self) -> Option<std::path::PathBuf> {
         use crate::settings::AutoloadNames;
         let source = self.editor.document().source();
-        let path = sibling_names(source.path(), source.device_capabilities().is_some())?;
-        let import = match self.autoload_names {
-            AutoloadNames::Never => false,
-            AutoloadNames::Always => true,
-            AutoloadNames::Ask => match self.sibling_answer() {
-                Some(import) => import,
+        let device = source.device_capabilities().is_some();
+        let document = source.path().to_path_buf();
+        for (extension, mode) in [("names", self.autoload_names), ("map", self.autoload_map)] {
+            let import = |path| (mode != AutoloadNames::Never).then_some(path);
+            let Some(path) = sibling_file(&document, extension, device).and_then(import) else {
+                continue;
+            };
+            if is_map(&path) && !self.is_pe() {
+                continue;
+            }
+            if mode == AutoloadNames::Always {
+                return Some(path);
+            }
+            match self.sibling_answer(&path) {
+                Some(true) => return Some(path),
+                Some(false) => {}
                 // An open-time alert keeps the screen; the question waits
                 // for the next visit.
-                None if self.dialog.is_some() => false,
+                None if self.dialog.is_some() => return None,
                 None => {
                     self.dialog = Some(Dialog::Annotations(Panel::Sibling { path }));
                     return None;
                 }
-            },
+            }
+        }
+        None
+    }
+
+    /// Whether the document has a PE signature. The offer comes before the
+    /// analysis of the document.
+    fn is_pe(&mut self) -> bool {
+        let document = self.editor.document_mut();
+        let mut read = |offset: u64, bytes: &mut [u8]| {
+            document
+                .read_source_at(FileOffset::new(offset), bytes)
+                .is_ok_and(|count| count == bytes.len())
         };
-        import.then_some(path)
+        let (mut dos, mut signature) = ([0; 64], [0; 4]);
+        read(0, &mut dos)
+            && dos.starts_with(b"MZ")
+            && read(
+                u32::from_le_bytes([dos[60], dos[61], dos[62], dos[63]]).into(),
+                &mut signature,
+            )
+            && signature == *b"PE\0\0"
     }
 
     /// Replaces the names and comments with the bytes of a sibling `.names`
@@ -2173,9 +2250,51 @@ impl Ui<FileSource> {
         Ok(texts(self.editor.annotations()).len())
     }
 
-    /// The remembered answer about the sibling `.names` file of the document.
-    fn sibling_answer(&mut self) -> Option<bool> {
-        let store = self.names_answers.clone()?;
+    /// Adds the names of a sibling linker map. Returns how many it added and
+    /// how many rows it left out. Nobody reviews this import, so a map of
+    /// another build is refused, and a shared address takes its first name.
+    pub(super) fn load_sibling_map(
+        &mut self,
+        read: Result<Vec<u8>, hiewbie::file::SaveError>,
+    ) -> Result<(usize, usize), String> {
+        use hiewbie_core::annotations::name_transfer::{ImportChoice, parse_linker_map};
+        let bytes = read.map_err(|_| "Couldn't open file".to_owned())?;
+        let names = parse_linker_map(&bytes).map_err(|error| error.to_string())?;
+        self.editor
+            .document()
+            .source()
+            .display_metadata()
+            .map_err(|error| error.to_string())?;
+        let mut preview = self.editor.preview_name_transfer(names)?;
+        if preview.is_other_build() {
+            return Err("The map is from another build of this file".into());
+        }
+        preview.select_first_aliases();
+        let changed = self
+            .editor
+            .apply_name_transfer(&preview, ImportChoice::Keep)
+            .map_err(|error| error.to_string())?;
+        self.annotation_visit.dirty |= changed;
+        self.names_stored();
+        Ok((
+            preview.kept_count() + preview.selected_alias_count(),
+            preview.skipped_map_names().len() - preview.selected_alias_count(),
+        ))
+    }
+
+    /// Where the answers about sibling files of this kind are remembered.
+    fn sibling_answers(&self, path: &std::path::Path) -> Option<std::path::PathBuf> {
+        let store = self.names_answers.as_ref()?;
+        Some(if is_map(path) {
+            store.with_file_name("map-import.json")
+        } else {
+            store.clone()
+        })
+    }
+
+    /// The remembered answer about a sibling file of the document.
+    fn sibling_answer(&mut self, path: &std::path::Path) -> Option<bool> {
+        let store = self.sibling_answers(path)?;
         let document = self.editor.document().source().path().to_path_buf();
         crate::settings::names_import::answer(&store, &document).unwrap_or_else(|error| {
             self.notice(error);
@@ -2183,9 +2302,9 @@ impl Ui<FileSource> {
         })
     }
 
-    /// Remembers the answer about the sibling `.names` file of the document.
-    pub(super) fn remember_sibling_names(&mut self, import: bool) {
-        let Some(store) = self.names_answers.clone() else {
+    /// Remembers the answer about a sibling file of the document.
+    pub(super) fn remember_sibling_names(&mut self, path: &std::path::Path, import: bool) {
+        let Some(store) = self.sibling_answers(path) else {
             return;
         };
         let document = self.editor.document().source().path().to_path_buf();
@@ -2241,6 +2360,7 @@ pub(super) fn load(
                 mut annotations,
                 bookmarks,
                 text_profile,
+                names_file,
             } = loaded.metadata;
             ui.annotation_visit.stamp = loaded.stamp;
             ui.annotation_visit.stale = loaded.stale;
@@ -2256,6 +2376,7 @@ pub(super) fn load(
                 if let Some(profile) = text_profile {
                     ui.text.encoding.restore_annotation_profile(profile);
                 }
+                ui.restore_names_file(names_file);
             }
             if let Err(error) = ui.editor.replace_annotations(annotations) {
                 ui.notice(error.to_string());
@@ -2269,17 +2390,23 @@ pub(super) fn load(
     Ok(())
 }
 
-/// HIEW's `<file>.names` beside a document, unless that is the document or
-/// the document is a device.
-pub(super) fn sibling_names(
+/// A file beside a document with another extension, unless that is the
+/// document or the document is a device.
+pub(super) fn sibling_file(
     document: &std::path::Path,
+    extension: &str,
     device: bool,
 ) -> Option<std::path::PathBuf> {
-    let path = document.with_extension("names");
+    let path = document.with_extension(extension);
     (!device
         && path != document
         && std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()))
     .then_some(path)
+}
+
+/// Whether a sibling file is the linker map.
+fn is_map(path: &std::path::Path) -> bool {
+    path.extension().is_some_and(|extension| extension == "map")
 }
 
 /// H22-17: a document without a sidecar imports `<file>.names`, asks about
@@ -2296,8 +2423,9 @@ fn offer_sibling_names(
     }
 }
 
-/// Replaces the names and comments with a sibling `.names` file and keeps
-/// them in the sidecar. The `.names` file stays as it is.
+/// Replaces the names and comments with a sibling `.names` file, or adds the
+/// names of a sibling linker map, and keeps them in the sidecar. The sibling
+/// file stays as it is.
 pub(super) fn import_sibling_names(
     ui: &mut Ui<FileSource>,
     terminal: &mut ratatui::Terminal<super::EditorBackend<impl Write>>,
@@ -2317,12 +2445,22 @@ pub(super) fn import_sibling_names(
         None,
         || hiewbie::file::name_transfer::read_names_file(path),
     )?;
-    let count = match ui.load_sibling_names(read) {
-        Ok(count) => count,
+    let loaded = if is_map(path) {
+        ui.load_sibling_map(read)
+    } else {
+        ui.load_sibling_names(read).map(|count| (count, 0))
+    };
+    let (count, left) = match loaded {
+        Ok(loaded) => loaded,
         Err(error) => {
             ui.notice(format!("{file}: {error}"));
             return Ok(());
         }
+    };
+    let file = if left == 0 {
+        file
+    } else {
+        format!("{file}, {left} left out")
     };
     match save(ui, terminal, guard, deferred)? {
         Ok(()) => ui.notice(format!("{count} names are imported from {file}")),
@@ -2362,12 +2500,14 @@ pub(super) fn save(
             .editor
             .persistent_bookmarks()
             .map(|_| ui.text.encoding.annotation_profile()),
+        names_file: ui.annotation_visit.names_file.clone(),
     };
     let result = storage::save(source, &ui.annotation_visit.stamp, revision, &metadata);
     Ok(match result {
         Ok(publication) => {
             ui.annotation_visit.stamp = publication.stamp;
             ui.annotation_visit.dirty = false;
+            ui.annotation_visit.saved_names_file = metadata.names_file;
             publication.sync_error.map_or(Ok(()), |error| {
                 Err(format!(
                     "Sidecar was replaced, but directory sync failed: {error}"
