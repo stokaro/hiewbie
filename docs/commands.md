@@ -1716,7 +1716,9 @@ Ctrl+Left advances the starting byte and Ctrl+Right moves back one byte.
 F6 selects CR/LF, CR, LF, or NULL (a zero byte). Function keys
 F1–F4 select a delimiter directly in that dialog. F6 advances to the next
 delimiter, arrows move the selection, Enter applies it, and Esc cancels.
-Ctrl+F6 toggles eight-column tab expansion. Text navigation retains byte
+Ctrl+F6 toggles tab expansion. The default interval is eight cells.
+[Custom tab stops](settings.md#tab-stops-and-decode-comments) do not turn
+expansion on. Text navigation retains byte
 offsets for Goto, Search, and mode changes. The left scrollbar scales the
 whole file percentage through the end of the displayed rows plus 15 bytes.
 This calculation uses byte offsets with wrapping on or off. Reaching EOF
@@ -1726,9 +1728,9 @@ file offset.
 A raw move can place the Text origin on CR or LF in a recognized CR/LF pair. The
 first backward row step then completes the pair, positioning the view just
 after LF. Page Up counts this as one row step. The final CR/LF can expose an
-empty row at EOF. With tab expansion enabled, backward movement and Goto context
-in single-byte rows count five columns per tab. Rendering continues to use
-eight-column tab stops. When a Unicode line extends beyond the backward read
+empty row at EOF. With default tab expansion enabled, backward movement and
+Goto context in single-byte rows count five columns per tab. Rendering uses
+eight-column stops. A different interval uses actual display widths for both. When a Unicode line extends beyond the backward read
 window, backward movement fits complete rendered units before the current
 position using their terminal widths and tab stops. Raw Goto expressions still
 target backed bytes.
@@ -3528,6 +3530,9 @@ unrelated entries and limits the file to 64 KiB.
 `ColorCodeMemory` and `ColorCodeNumber` set the DOS attributes for memory
 and numeric operands. `ColorCodeName` sets the attribute of split x86
 immediates beginning with A–F. Each accepts a byte, such as `0x1E`.
+[Later INI mode](settings.md#later-ini-settings) also accepts
+`ColorCodeComment` for Decode comments, including comments on instructions
+without operands. The default palette and 8.63 import remain unchanged.
 
 #### NE ordinal names
 

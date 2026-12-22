@@ -11,7 +11,8 @@ implementation is claimed. Actual platform results belong to the identified
 commit's CI runs. No row is promoted to cross-platform **Verified** by configuration
 alone. A [versioned Hiew 8.63 comparison][Reference] and selected Windows runtime
 [observations][Observation] are recorded; neither establishes full runtime parity.
-Later `$`, calculator, paste, and reference follow-up work is tracked in the
+Later `$`, calculator, paste, reference, file path and [opt-in display settings](settings.md#later-ini-settings)
+work is tracked in the
 [post-8.63 inventory](post-8.63-inventory.md) without promoting any broad row.
 
 ## Implementation coverage
