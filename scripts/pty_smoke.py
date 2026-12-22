@@ -1153,6 +1153,37 @@ def file_history(binary: Path, directory: Path, *, record: bool = False) -> list
         return session.events
 
 
+def bounded_file_visits(binary: Path, directory: Path) -> None:
+    """A leaked descriptor per switch must exhaust the budget during this replay."""
+    directory.mkdir()
+    first = directory / "first.txt"
+    second = directory / "second.txt"
+    first.write_bytes(b"Alpha")
+    second.write_bytes(b"BRAVO")
+    mtime = first.stat().st_mtime_ns
+    other_mtime = second.stat().st_mtime_ns
+    # Limit only the editor. Pass paths as arguments so shell syntax in a
+    # checkout name never becomes executable. Leave the PTY supervisor alone.
+    with PtySession(
+        Path("/bin/sh"), first, "repeated file and encoding dialogs",
+        editor_options=("-c", 'ulimit -S -n 32 && exec "$@"', "editor", str(binary)),
+        additional_files=(second.name,), read_only=True, session_seconds=60.0,
+    ) as session:
+        for index in range(40):
+            if index % 5 == 0:
+                session.send(F8 + F2, "Open the encoding catalog", expect_output=b"Native encodings")
+                session.send(b"1251" + F1, "Filter and open Help", expect_output=b"[Encoding]")
+                session.send(ESC, "Return to the filtered picker", expect_output=b"Windows-1251")
+                session.send(ESC, "Cancel the encoding choice")
+            expected = b"BRAVO" if index % 2 == 0 else b"Alpha"
+            session.send(b"\x1b[24;5~", f"Ctrl+F12 switch {index + 1}", expect_output=expected)
+        session.send(ESC, "Exit the original file", expect_exit=True)
+        session.finish()
+        session.expect_file(b"Alpha", mtime_ns=mtime)
+        if second.read_bytes() != b"BRAVO" or second.stat().st_mtime_ns != other_mtime:
+            session.fail("switching files changed the second document")
+
+
 def settings_profiles(binary: Path, directory: Path) -> None:
     directory.mkdir()
     raw = directory / "profile.bin"
@@ -12703,6 +12734,8 @@ def main() -> int:
                 with file_recording_workspace(Path("/tmp")) as demo:
                     history_events = file_history(binary, demo / "history", record=True)
             print("PASS: command-line selection, history cycling, exact offset and mode restoration")
+            bounded_file_visits(binary, root / "bounded-visits")
+            print("PASS: file switches and nested encoding dialogs under a 32-descriptor limit")
             file_lifecycle(binary, root / "file-lifecycle")
             print("PASS: file reread, replacement reload, dirty guard, and retaining the last visit")
             stored_file_paths(binary, root / "stored-file-paths")
