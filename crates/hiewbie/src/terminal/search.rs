@@ -10,7 +10,7 @@ use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
     ByteSource, Command, Editor, FileOffset, HexSearchPattern, InstructionSearchPart,
     InstructionSearchStep, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress,
-    SearchRepeat, SearchRequest, SelectedInstructionSearchPart, ViewMode,
+    SearchRepeat, SearchRequest, SearchSeed, SelectedInstructionSearchPart, ViewMode,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -61,6 +61,23 @@ pub(super) struct ReplacementPart {
 /// Characters other than hex digits that HIEW 8.63 accepts in the Hex field
 /// before it treats the typed characters as text (FK-43).
 const HEX_FIELD_TEXT_THRESHOLD: usize = 3;
+
+const HEX_SEARCH_ONLY: &str = "Open Search in Hex to use bytes from the file";
+
+/// Alt+S and Alt+Shift+S inside Search, as in Hiew 8.79. In the views Alt+S
+/// saves a copy. Terminals report the Shift as a modifier or as a capital.
+fn search_seed_key(key: KeyEvent) -> Option<SearchSeed> {
+    let KeyCode::Char(letter @ ('s' | 'S')) = key.code else {
+        return None;
+    };
+    (key.modifiers - KeyModifiers::SHIFT == KeyModifiers::ALT).then_some(
+        if letter == 'S' || key.modifiers.contains(KeyModifiers::SHIFT) {
+            SearchSeed::Long
+        } else {
+            SearchSeed::Short
+        },
+    )
+}
 
 fn is_hex_unit(character: char) -> bool {
     character.is_ascii_hexdigit() || character == '?'
@@ -307,12 +324,22 @@ impl SearchHistoryEntry {
     }
 }
 
+/// What the editor can offer to the keys of the Search window.
+#[derive(Clone, Copy)]
+pub(super) struct SearchActions {
+    last_hit: bool,
+    interrupted: bool,
+    assembler: bool,
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum SearchFunction {
     Help,
     Direction,
     Area,
     LastHit,
+    Interrupted,
+    FileBytes,
     Case,
     Alignment,
     Assembly,
@@ -324,11 +351,7 @@ pub(super) enum SearchFunction {
 }
 
 impl SearchDialog {
-    pub(super) fn functions(
-        &self,
-        has_last_hit: bool,
-        can_assemble: bool,
-    ) -> Vec<Binding<SearchFunction>> {
+    pub(super) fn functions(&self, can: SearchActions) -> Vec<Binding<SearchFunction>> {
         use SearchFunction::*;
 
         let active = self.active_fields();
@@ -342,13 +365,13 @@ impl SearchDialog {
             Binding::new(5, "GoLast", LastHit)
                 .documented("Jump to the most recent hit")
                 .disabled_if(
-                    !has_last_hit,
+                    !can.last_hit,
                     "No match recorded for the current document bytes",
                 ),
             Binding::new(7, "Asm", Assembly)
                 .documented("Append an assembled instruction to the Hex query")
                 .disabled_if(
-                    self.legacy_unicode || !can_assemble,
+                    self.legacy_unicode || !can.assembler,
                     if self.legacy_unicode {
                         "Open Search in Hex to enter an instruction pattern"
                     } else {
@@ -357,7 +380,21 @@ impl SearchDialog {
                 ),
         ];
         // HIEW's replace window shows the Search footer without file sets.
+        // Slots 8 and 9 are blank in HIEW 8.63 Search (FK-59).
         if self.replacement.is_none() {
+            bindings.push(
+                Binding::new(8, "GoStop", Interrupted)
+                    .documented("Go to where Esc stopped the last search")
+                    .disabled_if(
+                        !can.interrupted,
+                        "No search of the current bytes was stopped with Esc",
+                    ),
+            );
+            bindings.push(
+                Binding::new(9, "Bytes", FileBytes)
+                    .documented("Take 16 bytes at the cursor, then 48")
+                    .disabled_if(self.legacy_unicode, HEX_SEARCH_ONLY),
+            );
             bindings.push(Binding::new(10, "Files", Files).documented("Open file-set search"));
         }
         // F9 is empty in HIEW's window; the owner chose it for the review
@@ -940,6 +977,25 @@ impl SearchDialog {
         Ok(())
     }
 
+    /// Replace the draft with exact bytes from the file. The caret stays at
+    /// the end, so that Backspace shortens the pattern.
+    fn set_file_bytes(&mut self, bytes: &[u8]) {
+        self.clear_instructions();
+        self.input.set(Self::file_bytes_units(bytes));
+        self.field = SearchField::Hex;
+        self.hex_typed = None;
+        self.error = None;
+    }
+
+    fn shows_file_bytes(&self, bytes: &[u8]) -> bool {
+        self.field == SearchField::Hex && self.input.values() == Self::file_bytes_units(bytes)
+    }
+
+    fn file_bytes_units(bytes: &[u8]) -> Vec<Option<char>> {
+        let bytes: Vec<_> = bytes.iter().copied().map(Some).collect();
+        hex_field_units(&format_hex(&bytes))
+    }
+
     fn edits(&mut self, key: KeyEvent) -> bool {
         if self.field == SearchField::Hex
             && (key.code, key.modifiers) == (KeyCode::Backspace, KeyModifiers::NONE)
@@ -1315,6 +1371,37 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::Search(dialog));
     }
 
+    /// Open Search with the bytes at the cursor in the Hex field.
+    pub(super) fn open_search_with_bytes(&mut self, seed: SearchSeed) {
+        self.open_search_prompt();
+        if let Some(Dialog::Search(mut dialog)) = self.dialog.take() {
+            self.fill_search_bytes(&mut dialog, seed);
+            self.dialog = Some(Dialog::Search(dialog));
+        }
+    }
+
+    fn fill_search_bytes(&mut self, dialog: &mut SearchDialog, seed: SearchSeed) {
+        if dialog.legacy_unicode {
+            dialog.error = Some(HEX_SEARCH_ONLY.into());
+            return;
+        }
+        match self.editor.search_seed(seed) {
+            Ok(bytes) if bytes.is_empty() => {
+                dialog.error = Some("No bytes at the end of the file".into());
+            }
+            Ok(bytes) => dialog.set_file_bytes(&bytes),
+            Err(error) => dialog.error = Some(error.to_string()),
+        }
+    }
+
+    pub(super) fn search_actions(&self) -> SearchActions {
+        SearchActions {
+            last_hit: self.editor.last_search_hit().is_some(),
+            interrupted: self.editor.interrupted_search_position().is_some(),
+            assembler: self.search_assembly_available(),
+        }
+    }
+
     /// Ctrl+F3: HIEW's Search window with a replacement part below the
     /// search fields. The search part starts like F7 Search.
     pub(super) fn open_replace_prompt(&mut self) {
@@ -1404,10 +1491,11 @@ impl<S: ByteSource> Ui<S> {
                 self.notice(error.to_string());
             }
             return super::UiAction::Continue;
-        } else if let Some(action) = modal_keys::action(
-            &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
-            key,
-        ) {
+        } else if let Some(seed) = search_seed_key(key).filter(|_| dialog.replacement.is_none()) {
+            self.fill_search_bytes(&mut dialog, seed);
+        } else if let Some(action) =
+            modal_keys::action(&dialog.functions(self.search_actions()), key)
+        {
             match action {
                 Ok(SearchFunction::Help) => {
                     let topic = if dialog.replacement.is_some() {
@@ -1417,9 +1505,10 @@ impl<S: ByteSource> Ui<S> {
                     } else {
                         super::HelpTopic::Search
                     };
-                    dialog.help = Some(super::Help::new(topic).with_bindings(
-                        &dialog.functions(last_hit.is_some(), self.search_assembly_available()),
-                    ));
+                    dialog.help = Some(
+                        super::Help::new(topic)
+                            .with_bindings(&dialog.functions(self.search_actions())),
+                    );
                 }
                 Ok(SearchFunction::Direction) => {
                     dialog.direction = dialog.direction.reversed();
@@ -1437,6 +1526,26 @@ impl<S: ByteSource> Ui<S> {
                         self.notice(format!("Last match at {:016X}", offset.get()));
                     }
                     return super::UiAction::Continue;
+                }
+                Ok(SearchFunction::Interrupted) => {
+                    let position = self.editor.interrupted_search_position();
+                    self.dispatch(Command::GotoInterruptedSearch);
+                    if let Some(offset) = position {
+                        if self.editor.mode() == ViewMode::Text {
+                            self.place_text_search_hit(offset, false);
+                        }
+                        self.notice(format!("The search stopped at {:016X}", offset.get()));
+                    }
+                    return super::UiAction::Continue;
+                }
+                Ok(SearchFunction::FileBytes) => {
+                    let short = self.editor.search_seed(SearchSeed::Short);
+                    let seed = if short.is_ok_and(|bytes| dialog.shows_file_bytes(&bytes)) {
+                        SearchSeed::Long
+                    } else {
+                        SearchSeed::Short
+                    };
+                    self.fill_search_bytes(&mut dialog, seed);
                 }
                 Ok(SearchFunction::Case) => dialog.toggle_case(),
                 Ok(SearchFunction::Alignment) => {
@@ -1494,7 +1603,7 @@ impl<S: ByteSource> Ui<S> {
                 ) => {}
 
                 Err(_)
-                    if matches!(key.code, KeyCode::F(5 | 6))
+                    if matches!(key.code, KeyCode::F(5 | 6 | 8))
                         || (key.code == KeyCode::F(7) && dialog.legacy_unicode) => {}
 
                 Err(reason) => dialog.error = Some(reason.into()),

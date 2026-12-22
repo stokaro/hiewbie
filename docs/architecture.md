@@ -1370,6 +1370,12 @@ The button reflects the validity of the saved match in the current
 document generation. The core checks it again on dispatch and restores
 the pattern highlight. The worker places the hit without another scan.
 
+The core records where Esc stopped a pattern scan next to the last hit and
+the repeat state. The record holds the document revision, the search area and,
+for an instruction query, the decode profile. A mismatch hides the position
+from every frontend. The browser reaches it through the named command
+`navigate.interrupted-search`. Its Search form has no button for it.
+
 The browser sends a distinct boundary request for Ctrl+Home and Ctrl+End.
 Only a successful move restarts the saved search in its direction and scope.
 Text Ctrl+End fills the last page and retains the physical last byte as

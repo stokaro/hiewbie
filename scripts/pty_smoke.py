@@ -3642,7 +3642,7 @@ def search_assembly_workflow(binary: Path, directory: Path) -> None:
         session.send(F7 + F10, "Open file-set search from the Search footer", expect_output=b"Find in files")
         session.send(ESC, "Return to the current document")
         session.send(F7 + F1, "Open contextual Search Help", expect_output=b"Open file-set search")
-        session.send(DOWN * 4 + b" ", "Run Files through the ordinary-key fallback", expect_output=b"Find in files")
+        session.send(DOWN * 6 + b" ", "Run Files through the ordinary-key fallback", expect_output=b"Find in files")
         session.send(ESC, "Cancel file-set search")
         session.send(F10, "Exit the viewer", expect_exit=True)
         session.finish()
@@ -4111,7 +4111,25 @@ def cancel_sparse_scans(binary: Path, directory: Path) -> None:
                 if any("\u2551 FF" in row for row in screen.lines()):
                     session.fail("a canceled query appeared in completed history")
                 session.send(ESC, "Close query history")
-                session.send(ESC, "Close Search")
+                # FK-59. A terminal without key release events sends Alt+S as
+                # Escape and the letter. Shift arrives as a capital letter.
+                for keys, count in ((b"\x1bs", 16), (b"\x1bS", 48), (F9, 16), (F9, 48)):
+                    session.send(keys, f"Take {count} bytes at the cursor")
+                    # The field has room for 16 bytes and scrolls for 48.
+                    session.wait_until(
+                        lambda lines, _caret, count=count: any(
+                            row.count("00 ") == 16 if count == 16 else row.count("00 ") > 16
+                            for row in lines[11:14]
+                        ),
+                        f"Search did not take {count} bytes",
+                    )
+                session.send(F8, "Go to where the search stopped")
+                lines, _caret = session.wait_until(
+                    lambda lines, _caret: "The search stopped at" in "\n".join(lines),
+                    "GoStop did not leave Search",
+                )
+                if "The search stopped at 0000000000000000" in "\n".join(lines):
+                    session.fail("GoStop returned to the origin of the search")
             session.send(F10, "Exit Hex without changing the source", expect_exit=True)
             session.finish()
         print(f"PASS: Escape cancels native {label} beyond 4 GiB in {elapsed:.3f}s")
@@ -6650,8 +6668,11 @@ def macro_recording(binary: Path, directory: Path) -> None:
         binary, identical, "startup macro",
         editor_options=("--offset", "3", "--macro", startup.name),
     ) as session:
-        if b"2 commands" not in session.output:
-            session.fail("the explicit startup macro did not run")
+        # The first quiet startup frame can still be Analyze.
+        session.wait_until(
+            lambda lines, _: any("2 commands" in line for line in lines),
+            "the explicit startup macro did not run",
+        )
         session.expect_file(original)
         session.send(F9, "Save the startup macro edit explicitly", commit_path=identical)
         session.send(F10, "Exit from view", expect_exit=True)
@@ -6665,8 +6686,10 @@ def macro_recording(binary: Path, directory: Path) -> None:
         binary, moved, "startup macro at a given offset",
         editor_options=("--macro", startup.name, "--replay-offset", "1"),
     ) as session:
-        if b"2 commands" not in session.output:
-            session.fail("the moved startup macro did not run")
+        session.wait_until(
+            lambda lines, _: any("2 commands" in line for line in lines),
+            "the moved startup macro did not run",
+        )
         session.expect_file(original)
         session.send(F9, "Save the moved startup macro edit", commit_path=moved)
         session.send(F10, "Exit from view", expect_exit=True)

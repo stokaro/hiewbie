@@ -796,6 +796,7 @@ impl<S: ByteSource> Ui<S> {
             Goto => self.open_prompt(PromptKind::Goto),
             CopyAddress => self.copy_address_with(crate::clipboard::write),
             Search => self.open_search_prompt(),
+            SearchBytes(seed) => self.open_search_with_bytes(seed),
             Crypt(action) => self.open_transform(action),
             RepeatSearch => self.repeat_search(),
             ReverseSearch => self.reverse_search(),

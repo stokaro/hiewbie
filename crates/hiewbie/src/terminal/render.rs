@@ -1632,10 +1632,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(Dialog::Search(search)) => {
                 if search.has_caret() {
-                    let bindings = search.functions(
-                        self.editor.last_search_hit().is_some(),
-                        self.search_assembly_available(),
-                    );
+                    let bindings = search.functions(self.search_actions());
                     let style = if search.is_legacy_unicode() {
                         Bar::Wide
                     } else {

@@ -5708,6 +5708,12 @@ impl<S: ByteSource> Session<S> {
                 self.position_search_hit(hit, true)?;
                 self.status = format!("Last match at {:016X}", hit.get());
             }
+            Command::GotoInterruptedSearch => {
+                let position = self.editor.cursor();
+                self.center_text_hit = false;
+                self.position_search_hit(position, true)?;
+                self.status = format!("The search stopped at {:016X}", position.get());
+            }
             Command::FollowReferenceHit(index) => {
                 self.reference_visible = false;
                 self.reference_return = Some(origin);

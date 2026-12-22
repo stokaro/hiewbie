@@ -2462,8 +2462,9 @@ fn search_dims_the_document_under_its_shadow_and_grays_inactive_captions() {
         (5, Color::Gray),
         (6, Color::Gray),
         (7, Color::Black),
+        // Hiewbie's own GoStop and Bytes (FK-59).
         (8, Color::Gray),
-        (9, Color::Gray),
+        (9, Color::Black),
     ] {
         for x in (slot - 1) * 8 + 2..slot * 8 {
             assert_eq!(search[(x, 24)].fg, color, "F{slot} at {x}");
@@ -3487,8 +3488,10 @@ fn search_help_and_footer_share_the_active_function_bindings() {
         (1, 4, "Area", "Switch between file and block search"),
         (2, 5, "GoLast", "No match recorded"),
         (3, 7, "Asm", "Append an assembled instruction"),
-        (4, 10, "Files", "Open file-set search"),
-        (5, 6, "Even", "Select a UTF-16 Text encoding"),
+        (4, 8, "GoStop", "No search of the current bytes"),
+        (5, 9, "Bytes", "Take 16 bytes at the cursor"),
+        (6, 10, "Files", "Open file-set search"),
+        (7, 6, "Even", "Select a UTF-16 Text encoding"),
     ] {
         let mut direct = ui(fixture);
         let mut fallback = ui(fixture);
@@ -3516,7 +3519,7 @@ fn search_help_and_footer_share_the_active_function_bindings() {
             key(&mut fallback, KeyCode::Char(' ')),
             key(&mut direct, KeyCode::F(slot))
         );
-        if matches!(slot, 5 | 6) {
+        if matches!(slot, 5 | 6 | 8) {
             assert_eq!(screen(&mut fallback, 120, 35), help);
             key(&mut fallback, KeyCode::Esc);
         }
@@ -3652,7 +3655,9 @@ fn help_restores_the_pending_edit_caret_and_keeps_search_modal() {
     } else {
         "terminal paste"
     };
-    assert!(help.contains(paste_help));
+    key(&mut ui, KeyCode::PageDown);
+    assert!(screen(&mut ui, 80, 25).contains(paste_help));
+    key(&mut ui, KeyCode::PageUp);
     key(&mut ui, KeyCode::F(2));
     key(&mut ui, KeyCode::F(1));
     assert_eq!(screen(&mut ui, 80, 25), help);
@@ -11567,7 +11572,7 @@ fn search_cells_show_both_representations_direction_and_context() {
     );
     assert_eq!(
         cells.lines().last(),
-        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Even   7Asm    8       9      10Files")
+        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Even   7Asm    8GoStop 9Bytes 10Files")
     );
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("ASCII uses the active encoding"));

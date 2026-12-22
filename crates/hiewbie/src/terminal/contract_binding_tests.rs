@@ -109,6 +109,15 @@ const SEARCH_AGAIN: &[Press] = &[
     plain(KeyCode::Down),
     f(7),
 ];
+const SEARCH_STOPPED: &[Press] = &[
+    f(7),
+    ch('9'),
+    ch('0'),
+    plain(KeyCode::Enter),
+    plain(KeyCode::Esc),
+    plain(KeyCode::Esc),
+    f(7),
+];
 const SLOT: &[Press] = &[ch('+')];
 const SLOT_MOVED: &[Press] = &[ch('+'), plain(KeyCode::Down)];
 const MARKED: &[Press] = &[
@@ -252,6 +261,16 @@ const ROWS: &[Row] = &[
             after(Hex, SEARCH_AGAIN, f(5)),
             after(Text, UTF16_SEARCH, f(6)),
             after(Code, &[f(7)], f(7)),
+        ],
+    },
+    Row {
+        context: "Search",
+        keys: "F8 / F9 / Alt+S / Alt+Shift+S",
+        probes: &[
+            after(Hex, SEARCH_STOPPED, f(8)),
+            after(Hex, &[f(7)], f(9)),
+            after(Text, &[f(7)], alt(KeyCode::Char('s'))),
+            after(Code, &[f(7)], alt(KeyCode::Char('S'))),
         ],
     },
     Row {
@@ -600,6 +619,21 @@ fn press(ui: &mut Ui<MemorySource>, key: Press) -> UiAction {
     action
 }
 
+/// Press the setup keys. A search followed by Esc reads 16 bytes and stays
+/// active, so that Esc stops it.
+fn set_up(ui: &mut Ui<MemorySource>, keys: &[Press]) {
+    for (index, &key) in keys.iter().enumerate() {
+        if keys.get(index + 1) != Some(&plain(KeyCode::Esc)) {
+            press(ui, key);
+            continue;
+        }
+        ui.key(KeyEvent::new(key.0, key.1));
+        if ui.editor.is_searching() {
+            ui.editor.scan_search(16).unwrap();
+        }
+    }
+}
+
 fn effect(ui: &mut Ui<MemorySource>, key: Press, original: &[u8]) -> String {
     let before = snapshot(ui);
     let action = press(ui, key);
@@ -686,9 +720,7 @@ fn describe(before: &Snapshot, after: &Snapshot, action: UiAction, original: &[u
 fn run(probe: &Probe) -> String {
     let original = fixture(probe.base);
     let mut ui = prepare(probe.base);
-    for &key in probe.setup {
-        press(&mut ui, key);
-    }
+    set_up(&mut ui, probe.setup);
     if probe.witness.is_empty() {
         return effect(&mut ui, probe.key, &original);
     }
@@ -742,9 +774,10 @@ when a probed key has no effect in its state.
 
 States: Hex, Code, and Text view; Hex and Code edit after F3; and a completed
 block of four bytes from 200h. Text adds tab characters at 211h and 213h.
-Searches run to completion after each key. For state without its own display,
-such as the boundaries that `/` clears, the result compares the keys that
-reveal it with and without the probed key. Detailed results for every function key and modifier
+Searches run to completion after each key, except that Esc stops one after 16
+bytes. For state without its own display, such as the boundaries that `/`
+clears, the result compares the keys that reveal it with and without the
+probed key. Detailed results for every function key and modifier
 layer are in the [document function inventory](native-document-functions.md),
 and dialog keys are in the [dialog function inventory](native-dialog-functions.md).
 

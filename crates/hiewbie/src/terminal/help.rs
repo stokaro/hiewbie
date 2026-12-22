@@ -1985,6 +1985,7 @@ const FILE_FILTER: &[Entry] = &[
 
 const FIND: &[Entry] = &[
     key("Alt-? or ??", "Match any byte in Hex. ? matches one digit"),
+    key("Alt-S", "Take 16 bytes at the cursor (Shift: 48)"),
     key("Tab, Up, Down", "Switch between ASCII and Hex"),
     key(
         "Enter",
