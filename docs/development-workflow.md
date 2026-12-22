@@ -48,8 +48,8 @@ cargo test --locked -p hiewbie --bin hiewbie dialog_resize_and_palettes_preserve
 
 The [test](../crates/hiewbie/src/terminal/dialog_resize_tests.rs) keeps a
 single terminal open for each row in the [dialog inventory](reference/native-dialog-functions.md).
-It starts at 80×25, widens to 132×50, crosses the 23×5 minimum on each axis,
-shrinks to 0×0 and returns to 80×25. Each resized screen must match a clean
+It starts at 80×25, visits 335×35 and 132×50, crosses the 23×5 minimum on
+each axis, shrinks to 0×0 and returns to 80×25. Each resized screen must match a clean
 draw, including styled spaces and the visible caret. The original screen must
 return. Editor walks also compare bytes, generation, selection, cursor,
 pending nibble, mode, edit state and the 100×30 frame before and after the

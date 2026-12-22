@@ -9,6 +9,8 @@ unspecified, hiewbie defines a consistent UX without claiming original parity.
 This inventory does not change the 8.63 acceptance state. The entries belong to
 [#187](https://github.com/stokaro/hiewbie/issues/187) and
 the parent [#183](https://github.com/stokaro/hiewbie/issues/183).
+The [reference and file checks](#named-data-references-and-native-file-paths)
+also cover two items in [#195](https://github.com/stokaro/hiewbie/issues/195).
 
 | Source and version | Implemented behavior | Evidence and design boundary |
 | --- | --- | --- |
@@ -29,6 +31,106 @@ the parent [#183](https://github.com/stokaro/hiewbie/issues/183).
 | Raw file, Hex F6 Refer | The shared query searches backed code references with a stated decode profile and scan stride; the result list can also include opted-in heuristic raw pointers. `raw_reference_search_follows_instructions_and_preserves_return_history`, `raw_pointer_candidates_are_opt_in_and_respect_the_search_stride`, and `x86_references_switch_hex_to_decode_and_share_the_search_dialog` cover the scan, mode change and return. | The 8.87 announcement says Refer is available in Hex for any file. It does not specify that every byte in an arbitrary file has a resolvable reference. Hiewbie reports incomplete or absent analysis instead of inventing a target. |
 | Raw Base and incomplete pointers | `based_raw_indirect_slot_references_keep_both_scan_strides_and_return_state` covers x86-32 and x86-64 slots, both scan strides and return. `based_raw_indirect_references_require_the_full_slot_to_fit` rejects partial slots. | This is a checked interpretation of raw bytes, not a claim that the later Refer menu displays the same rows. |
 | Shift+F10 GoCurs | `follow_cursor_offsets_restores_mode_and_uses_unsigned_byte_order`, `absolute_pe_offsets_choose_backed_va_or_rva_without_file_fallback`, `cursor_offset_choices_reject_short_reads_and_modal_conflicts`, and `offset_dialogs_match_reference_dimensions_and_follow_checked_targets` cover candidate widths, destinations, invalid reads and cancel. | Unsupported or unbacked addresses fail without a fabricated target. Hex Shift+F11 remains Jump by default; #185 owns the later width switch and its explicit opt-in binding. |
+
+## Named data references and native file paths
+
+The [#1 acceptance record](https://github.com/stokaro/hiewbie/issues/1#issuecomment-7932119288)
+and [#98 release record](https://github.com/stokaro/hiewbie/issues/98#issuecomment-7899770645)
+precede these post-8.63 checks. The review started on `cb8ce866`.
+The [test commit](https://github.com/stokaro/hiewbie/commit/93a74f821f7573adc1ab1446d4e5b8759c8aab35)
+contains the generated fixtures, assertions and native terminal replay.
+The later release notes identify the regressions. The actions below come from
+the [8.63 reference observation](reference/hiew-8.63.md#x86-reference-search)
+and the [documented F6 workflow](commands.md#reference-search).
+No later HIEW binary was measured here.
+
+### Named data targets
+
+[8.65](https://eugenys.blogspot.com/2018/07/865-hemsdk-053.html) reports
+a missing named reference in Data mode. [8.74](https://eugenys.blogspot.com/2021/07/874.html)
+reports a problem interrupting a reference scan. For
+[#656](https://github.com/stokaro/hiewbie/issues/656) (ISA-013, KEY-004),
+start in Hex at the target byte. F6 DatRef looks for instructions addressing
+that byte. There is no need to open Names or search for the label as text.
+
+The [generated PE32+ tests](../crates/hiewbie/src/terminal/named_reference_tests.rs)
+put three RIP-relative loads in two 64 KiB spans of code.
+
+| Target file offset | Virtual address | F6 and successive Ctrl+F6 hits in Decode |
+| --- | --- | --- |
+| `20210h` | `140021010h` | `210h`, `10320h`, end of results |
+| `20220h` | `140021020h` | `260h`, end of results |
+
+The first sequence holds before naming, after giving both targets the name
+`count` with Shift+F12, after renaming the first to `total`, and after
+deleting that name. Two presses of 0 revisit the latest two results in
+reverse order. Esc during a later step retains the previous hit, viewport,
+mode, cursor and navigation order. Ctrl+F6 can still reach the second hit.
+A new F6 at the neighbor replaces that continuation. In Hex edit the staged
+byte and pending digit survive F6 and can still be discarded.
+
+### File names and provider boundaries
+
+[8.69](https://eugenys.blogspot.com/2020/03/869.html) mentions dot-prefixed
+entries, [8.86](https://eugenys.blogspot.com/2025/04/886-hemsdk-054.html)
+Unicode filenames, [8.87](https://eugenys.blogspot.com/2025/06/887.html)
+literal names such as `aux.c`, and [8.88](https://eugenys.blogspot.com/2025/08/888-88.html)
+WSL files. For [#658](https://github.com/stokaro/hiewbie/issues/658)
+(TERM-010, KEY-006), the [file tests](../crates/hiewbie/src/terminal/file_picker/path_tests.rs)
+use the OS name through argument parsing, Files and History. They check
+identity, length, contents, read-only state, and independent positions after
+reopening the files. A separate [PTY replay](../scripts/pty_smoke.py)
+launches the editor with a supplementary character in the path. It visits
+both files through F9 and Tab and checks that the original timestamps survive.
+
+| Fixture | Expected behavior |
+| --- | --- |
+| `資料-🦀` with `同-😀.bin` and `同-😁.bin` | Distinct names and positions even when a display might replace both characters. |
+| Dot-prefixed file and directory | F2 reveals hidden entries. Unix uses the leading dot. Windows uses the Hidden attribute. |
+| Two names with a single invalid UTF-8 byte | Linux and FreeBSD exercise distinct directory entries that have the same lossy string. The tested macOS volume rejected creating such entries. |
+| Literal `aux.c` | On Windows use the verbatim disk namespace. Verify a regular file handle and an enumerated file entry before testing startup and navigation. No device selection. |
+| Selected directory disappears | Opening the missing path fails while the active file, staged change, pending digit and on-disk contents remain intact. |
+
+The focused tests ran on [macOS 27.3](https://support.apple.com/en-us/100100)
+ARM64, a [Debian 13](https://www.debian.org/releases/trixie/) x64 Linux
+container and a [Windows Server 2022](https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2022)
+x64 Hyper-V container. These runs exercise ordinary file systems.
+The Windows container had no WSL file provider. **WSL access remains
+unmeasured.** The missing-directory test simulates loss of access locally.
+
+The [dialog follow-up](https://github.com/stokaro/hiewbie/commit/4d47c7e4d52c7e8caf83e8321f24cf628d6ffec4)
+also covers three cases in [#195](https://github.com/stokaro/hiewbie/issues/195).
+It uses generated data and the native terminal renderer on the same hosts.
+
+- [8.78](https://eugenys.blogspot.com/2023/01/878.html) mentions a fastkey
+  on an empty file list without naming the key. Exercise printable input,
+  sorting, visibility, navigation and Enter on a root listing after a mask
+  hides every file and after refresh removes its last match. The document
+  stays open at 04h and clearing the mask restores a selectable row.
+  Subdirectories retain their parent entry.
+- [Hiewix 1.10](https://www.hiew.ru/#hiewix) mentions missing drives.
+  This is a separate Hiewix comparison. Both Files bindings, Alt+F1 and
+  Alt+F2, route to Drive. The [chooser tests](../crates/hiewbie/src/terminal/file_picker/roots.rs)
+  use all 26 drive bits, resize through 24, 80 and 31 columns, keep the
+  last letter and its caption visible and select it by mouse and Enter.
+  No physical drives or drive mappings are required.
+- [8.81](https://eugenys.blogspot.com/2024/03/881.html) mentions a long HEM
+  Info line. In hiewbie a long path containing wide characters lost text
+  at 80 columns. F11 → F6 now wraps complete graphemes by cell width.
+  [Info tests](../crates/hiewbie/src/terminal/hem_tests.rs) cover all
+  three 48-byte About fields from a generated registration, widths 32,
+  80 and 335, scrolling, return and reopening on the same row. The macOS
+  PTY also checked a generated HXE path with 34 double-width characters.
+  No module code ran for these Info fixtures. Browser behavior and the
+  original cause in Hiew are outside this comparison.
+
+To run the same Windows editor test against a real WSL share, set
+`HIEWBIE_TEST_WSL_ROOT` to an existing writable temporary directory under
+`\\wsl.localhost\<distribution>\` or `\\wsl$\<distribution>\` in the
+Windows test process. Run
+`cargo test --locked -p hiewbie --bin hiewbie native_paths_survive_startup_files_and_history -- --nocapture`.
+Only the explicit WSL success message confirms that the provider was exercised.
+The test creates its own temporary subdirectory there.
 
 ## Implementation and qualification
 

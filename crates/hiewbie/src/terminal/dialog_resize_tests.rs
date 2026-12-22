@@ -71,6 +71,7 @@ pub(in crate::terminal) fn check(context: &str, mut render: impl FnMut(&mut Fram
     let before = draw(&mut term, &mut render, context);
     check_palettes(context, &before.0);
     for (width, height) in [
+        (335, 35),
         (132, 50),
         (79, 24),
         (60, 12),

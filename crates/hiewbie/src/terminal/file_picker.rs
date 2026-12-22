@@ -1208,6 +1208,10 @@ fn render_entry(
 }
 
 #[cfg(test)]
+#[path = "file_picker/path_tests.rs"]
+mod path_tests;
+
+#[cfg(test)]
 #[path = "file_picker/tests.rs"]
 mod tests;
 

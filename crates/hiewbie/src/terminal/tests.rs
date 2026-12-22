@@ -47,6 +47,8 @@ mod macho_header;
 mod macho_inspection;
 #[path = "mz_inspection_tests.rs"]
 mod mz_inspection;
+#[path = "named_reference_tests.rs"]
+mod named_references;
 #[path = "names_file_tests.rs"]
 mod names_file;
 #[path = "names_list_tests.rs"]

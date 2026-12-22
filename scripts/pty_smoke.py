@@ -1041,6 +1041,51 @@ def file_picker_changed_entry(binary: Path, directory: Path) -> None:
             session.fail("retrying Files changed the replacement")
 
 
+def unicode_file_visits(binary: Path, directory: Path) -> None:
+    # Drive a real argv, Files, and History round trip with distinct
+    # supplementary characters in names that otherwise differ by one cell.
+    root = directory / "資料-🦀"
+    root.mkdir(parents=True)
+    first, second = root / "同-😀.bin", root / "同-😁.bin"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    stamps = [path.stat().st_mtime_ns for path in (first, second)]
+    with PtySession(
+        binary, first, "Unicode paths through Files and History", read_only=True,
+        editor_options=("--mode", "hex", "--offset", "2"),
+    ) as session:
+        def check(name: str, offset: int) -> None:
+            marker = f"{offset:08X}│"
+            frame = session.wait_for_screen(marker, "History lost its Hex position")
+            # TerminalScreen reserves a trailing cell for wide glyphs.
+            title = frame.lines()[0]
+            if name not in title.replace(" ", "") or marker not in title:
+                session.fail("the selected file or offset changed")
+
+        check(first.name, 2)
+        session.send(RIGHT, "Move to the next byte")
+        check(first.name, 3)
+        session.send(F9, "Show both Unicode paths", expect_output=b">UP---DIR<")
+        listing = session.wait_for_screen("😁", "Files lost the second Unicode name")
+        for path in (first, second):
+            if not any(path.name in line.replace(" ", "") for line in listing.lines()[1:]):
+                session.fail("Files lost a distinct Unicode entry")
+        session.send(END, "Select the second file")
+        session.send(b"\r", "Open the file from Files", expect_output=b"second")
+        session.send(F4 + F2, "Select Hex on the second file")
+        session.send(RIGHT, "Keep a different offset for the second file")
+        check(second.name, 1)
+        session.send(b"\t", "Restore the first file through History")
+        check(first.name, 3)
+        session.send(b"\t", "Restore the second file through History")
+        check(second.name, 1)
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(b"first", mtime_ns=stamps[0])
+        if second.read_bytes() != b"second" or second.stat().st_mtime_ns != stamps[1]:
+            session.fail("file navigation changed the second file")
+
+
 def file_history(binary: Path, directory: Path, *, record: bool = False) -> list[list]:
     from terminal_screen import TerminalScreen
 
@@ -4095,7 +4140,8 @@ def extensions(binary: Path, directory: Path) -> None:
         if binary.parent.joinpath(helper_name).is_file()
         else b"Original Windows HEM loader unavailable"
     )
-    (directory / "local.hxe").write_bytes(pack_fixture(
+    filename = "界" * 34 + "-last.hxe"
+    (directory / filename).write_bytes(pack_fixture(
         "hiewbie-extension 4\nkind=operation\nid=demo\nname=Local complement\noperation=invert-block\n",
     ))
     with PtySession(binary, path, "portable extension catalog and exact save") as session:
@@ -4119,12 +4165,27 @@ def extensions(binary: Path, directory: Path) -> None:
         session.send(b"\x0e", "Open with Ctrl+N at 80 columns", expect_output=helper_status)
         session.send(F1, "Open extension list Help", expect_output=b"[Extensions]")
         session.send(b" ", "Choose Load from Help", expect_output=b"Path:")
-        session.send(bracketed_paste(b"local.hxe"), "Paste the path without loading it")
+        session.send(bracketed_paste(filename.encode()), "Paste the path without loading it")
         session.send(bracketed_paste(b"\r\x1b[21~"), "Reject embedded Enter and F10 in the path",
                      expect_output=b"control")
         session.send(F1, "Open path Help", expect_output=b"[StringEdit]")
         session.send(ESC, "Restore the path draft")
         session.send(b"\r", "Load the explicit path", expect_output=b"Local complement")
+        session.send(F6, "Inspect a filename wider than the Info box")
+        info = session.wait_for_screen("block operation", "Extension Info did not open")
+        # Only the path rows in this box. The catalog can repeat the name.
+        rows = list(info.lines())
+        top = next(i for i, row in enumerate(rows) if "═Local complement═" in row)
+        left = rows[top].index("╔") + 1
+        right = rows[top].index("╗")
+        shown = ""
+        for row in rows[top + 1:]:
+            if "Local complement" in row:
+                break
+            shown += row[left:right].replace(" ", "")
+        if not shown.endswith(filename):
+            session.fail("Info dropped cells from the extension path")
+        session.send(ESC, "Return to the same extension")
         session.send(F2 + PAGE_DOWN, "Open successful manifest history", expect_output=b"History")
         session.send(b"\r", "Recall the path without loading it again")
         session.send(ESC, "Return to the catalog")
@@ -12584,6 +12645,8 @@ def main() -> int:
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             file_picker_changed_entry(binary, root / "files-changed-entry")
             print("PASS: Files retains the active document after a missing path and opens a replacement on retry")
+            unicode_file_visits(binary, root / "unicode-visits")
+            print("PASS: supplementary characters in startup, Files and History retain distinct offsets")
             if options.record_history is None:
                 history_events = file_history(binary, root / "history", record=False)
             else:

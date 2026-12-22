@@ -998,6 +998,24 @@ fn text_options(output: &mut String) {
     );
 }
 
+fn native_encoding_options(output: &mut String) {
+    let mut app = ui(b"sample");
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut app, KeyCode::F(8));
+    observe(output, &mut app, "Extended Text encodings", "H25", 1);
+    key(&mut app, KeyCode::F(2));
+    observe(output, &mut app, "Native encoding catalog", "H25", 1);
+    type_text(&mut app, "1251");
+    assert!(
+        observe(output, &mut app, "Filtered native encodings", "H25", 1).contains("windows-1251")
+    );
+    type_text(&mut app, "zzz");
+    assert!(
+        observe(output, &mut app, "Empty native encoding filter", "H25", 1)
+            .contains("No matching encodings")
+    );
+}
+
 fn utilities(output: &mut String) {
     let mut app = ui(b"first-name\0second-name\0");
     app.dispatch(Command::OpenCalculator);
@@ -1106,6 +1124,7 @@ fn walks() -> Vec<fn(&mut String)> {
         block_transfer_confirmations,
         executable_reviews,
         text_options,
+        native_encoding_options,
         utilities,
         crypt,
         file_picker::record_inventory,

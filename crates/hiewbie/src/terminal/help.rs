@@ -98,7 +98,9 @@ pub(super) enum HelpTopic {
         compact: bool,
         text_mode: bool,
     },
-    TextEncoding,
+    TextEncoding {
+        catalog: bool,
+    },
     Assembly,
     Fill,
     FillAssembly,
@@ -209,7 +211,7 @@ impl HelpTopic {
             Self::ReplacementConfirm | Self::ReplacementMetadata => "[Confirm replacement]",
             Self::TextChart => "[XlatChart]",
             Self::TextTable { .. } => "[XlatTable]",
-            Self::TextEncoding => "[Encoding]",
+            Self::TextEncoding { .. } => "[Encoding]",
             Self::Assembly => "[Assembler]",
             Self::Fill => "[Fill block]",
             Self::FillAssembly => "[Fill assembler]",
@@ -319,7 +321,11 @@ impl HelpTopic {
             Self::Replace => [REPLACE_FIND, REPLACE_EDIT_KEYS, NATIVE_FIND_NOTE],
             Self::TextChart => [TEXT_CHART, &[], &[]],
             Self::TextTable { .. } => [TEXT_TABLE, &[], &[]],
-            Self::TextEncoding => [TEXT_ENCODING, &[], &[]],
+            Self::TextEncoding { catalog } => [
+                if catalog { TEXT_CATALOG } else { TEXT_EXTENDED },
+                TEXT_ENCODING,
+                &[],
+            ],
             Self::Assembly => [ASSEMBLY, &[], &[]],
             Self::Fill => [FILL_PATTERN, &[], &[]],
             Self::FillAssembly => [FILL_ASSEMBLY, &[], &[]],
@@ -970,23 +976,28 @@ const TEXT_TABLE: &[Entry] = &[
     ),
 ];
 
-const TEXT_ENCODING: &[Entry] = &[
+const TEXT_CATALOG: &[Entry] = &[
     key(
         "Type / Ctrl-U",
-        "Filter by name, alias, family or numeric code page / clear",
+        "Find name, alias, family, code page / clear",
     ),
     function("F2", "Star", "Toggle a favorite in this session"),
     function("F3", "Stars", "Filter favorites"),
+    function("F4", "CodePg", "Edit the Unicode output code page"),
     function("F5", "Recent", "Filter recent native encodings"),
-    Entry::Text("Preview and selection leave source bytes, timestamps and undo unchanged."),
-    Entry::Text("Capabilities are shown separately. Native text encoding is strict."),
+    Entry::Text("Preview leaves bytes and undo intact. Encoding is strict."),
+];
+
+const TEXT_EXTENDED: &[Entry] = &[function(
+    "F2",
+    "Native",
+    "Browse the native encoding catalog",
+)];
+
+const TEXT_ENCODING: &[Entry] = &[
     key("Enter", "Apply the highlighted encoding"),
     function("F6", "Even/Odd", "Set UTF-16 byte alignment"),
-    function(
-        "F7",
-        "Detect",
-        "Detect the encoding of the marked block or file prefix",
-    ),
+    function("F7", "Detect", "Detect encoding in block or file prefix"),
     function("F8", "Next", "Apply the encoding after the current one"),
     function("F9", "Table", "Inspect a single-byte profile"),
 ];

@@ -118,27 +118,27 @@ fn module_rows_follow_the_catalog_and_say_why_they_cannot_run() {
     );
 }
 
-/// The title and body rows of the F6 Info box, which is 66 cells wide and
+/// The title and body rows of the F6 Info box, at most 66 cells wide and
 /// centered, with its frame two columns inside.
 fn info_box<S: ByteSource>(ui: &mut Ui<S>, width: u16, height: u16) -> (String, Vec<String>) {
     let text = screen(ui, width, height);
     let rows: Vec<Vec<char>> = text.lines().map(|row| row.chars().collect()).collect();
-    let frame = usize::from((width - 66) / 2 + 2);
+    let frame = usize::from(width.saturating_sub(66) / 2 + 2);
+    let right = frame + usize::from(width.min(66)) - 5;
+    // In a narrow window the underlying catalog can have the same width.
     let top = rows
         .iter()
-        .position(|row| row.get(frame) == Some(&'╔'))
+        .rposition(|row| row.get(frame) == Some(&'╔'))
         .unwrap_or_else(|| panic!("no Info box\n{text}"));
     let bottom = (top..rows.len())
         .find(|&y| rows[y].get(frame) == Some(&'╚'))
         .unwrap_or_else(|| panic!("no Info frame\n{text}"));
     let inner = |y: usize, from: usize, to: usize| rows[y][from..to].iter().collect::<String>();
-    let title = inner(top, frame + 1, frame + 61)
-        .trim_matches('═')
-        .to_owned();
+    let title = inner(top, frame + 1, right).trim_matches('═').to_owned();
     let body = (top + 1..bottom)
         .map(|y| {
-            assert_eq!(rows[y][frame + 61], '║', "frame at row {y}\n{text}");
-            inner(y, frame + 2, frame + 61).trim_end().to_owned()
+            assert_eq!(rows[y][right], '║', "frame at row {y}\n{text}");
+            inner(y, frame + 2, right).trim_end().to_owned()
         })
         .collect();
     (title, body)
@@ -490,6 +490,58 @@ fn info_shows_a_cached_registration_in_hiews_rows_and_the_diagnostics() {
         hem_dialog(&mut ui),
         Some(HemDialog::Consent { .. })
     ));
+}
+
+/// Three About lines at the ABI limit and a wide path stay complete at every
+/// width, and Esc returns to the same module row.
+#[test]
+fn info_keeps_three_full_about_rows_and_a_wide_path_across_resize_and_return() {
+    use hiewbie_hem::abi::ABOUT_SIZE;
+
+    let image = dll(b"long about");
+    let file = format!("{}-last.hem", "界".repeat(34));
+    let (_directory, mut ui) = with_modules(b"data", &[(&file, &image)]);
+    select_first_module(&mut ui);
+    let at = picker(&mut ui).selected_row();
+    let path = ui.hem.files[0].path.clone();
+    let mut module = registration(0, "Example", None);
+    let about = ["A", "B", "C"].map(|letter| letter.repeat(ABOUT_SIZE));
+    module.about.clone_from(&about);
+    ui.hem
+        .record_registration(&path, module, Some(sha256(&image)), false);
+
+    key(&mut ui, KeyCode::F(6));
+    for width in [80, 32, 335] {
+        let (title, body) = info_box(&mut ui, width, 55);
+        assert_eq!(title, "Example");
+        let first = body
+            .iter()
+            .position(|line| line.starts_with("AAAA"))
+            .unwrap();
+        let count = if width == 32 { 6 } else { 3 };
+        assert_eq!(body[first..first + count].concat(), about.concat());
+        assert!(body[first + count].starts_with("Hem Version:"));
+        // TestBackend represents the second cell of a wide glyph as a blank.
+        let shown = body[..first].concat().replace(' ', "");
+        assert!(
+            shown.ends_with(&file),
+            "lost part of the filename at {width} columns"
+        );
+    }
+    let (_, short) = info_box(&mut ui, 32, 10);
+    assert!(short.iter().any(|line| line.starts_with("Rows 1-")));
+    key(&mut ui, KeyCode::End);
+    let (_, end) = info_box(&mut ui, 32, 10);
+    assert_ne!(end, short);
+    key(&mut ui, KeyCode::Home);
+    assert_eq!(info_box(&mut ui, 32, 10).1, short);
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(picker(&mut ui).selected_row(), at);
+    let list = screen(&mut ui, 80, 25);
+    assert!(!list.contains("AAAA"));
+    key(&mut ui, KeyCode::F(6));
+    assert_eq!(info_box(&mut ui, 80, 25).0, "Example");
+    assert!(!ui.editor.document().is_dirty());
 }
 
 /// Type(s) names every kind the SDK defines, the TE kinds included, and

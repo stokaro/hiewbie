@@ -3070,7 +3070,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockRead(form)) => form.paste(data),
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
-            Some(Dialog::TextEncoding(picker)) => picker.paste(data),
+            Some(Dialog::TextEncoding(picker)) => picker.paste(data, &self.text.encoding),
             Some(Dialog::TextPatch(panel)) => panel.paste(data),
             Some(Dialog::Analysis(dialog)) if dialog.has_filter_prompt() => {
                 if let Err(error) = dialog.paste(data) {

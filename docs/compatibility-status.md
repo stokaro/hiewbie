@@ -604,11 +604,23 @@ the default layout, a saved preference and both command-line overrides.
 It opens the native catalog through the selected Help command and
 checks the file bytes and modification time after cancellation.
 
+The [catalog regressions](../crates/hiewbie/src/terminal/native_encoding_tests.rs)
+cover UI-007, UI-012 and EDIT-022. A paste updates the available choices
+before the next action. Refitting the list invalidates old mouse targets.
+A filter with no matches cannot star a hidden entry. Short windows retain
+the selection above the preview. The extended list and native catalog show
+their own commands in F1.
+
+The [post-8.63 reference and path checks](post-8.63-inventory.md#named-data-references-and-native-file-paths)
+extend coverage of ISA-013, KEY-004, KEY-006 and TERM-010. The provider
+record separates Windows disk access from optional WSL testing.
+
 #### Resize with a dialog open
 
 The [resize and palette test](../crates/hiewbie/src/terminal/dialog_resize_tests.rs)
 replays every [native dialog context](reference/native-dialog-functions.md),
-including Help, Files and History. It compares cells and visible caret positions
+including Help, Files, History and the filtered and empty native catalog.
+It compares cells and visible caret positions
 after each resize with a fresh terminal, then checks the original 80×25 screen
 and document state. The [test procedure](development-workflow.md#native-dialog-resize)
 separates this buffer check for UI-008, UI-009, TERM-011 and TEST-011 from

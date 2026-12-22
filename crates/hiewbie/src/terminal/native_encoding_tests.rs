@@ -644,3 +644,126 @@ fn quick_cp866_edit_and_search_never_best_fit_an_em_dash() {
     assert_eq!(bytes(&mut ui), source);
     assert_eq!(ui.editor.document().generation(), 0);
 }
+
+#[test]
+fn catalog_accepts_the_pasted_filter_even_before_a_repaint() {
+    let source = b"\xcf\xf0\xe8\xe2\xe5\xf2";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    app.paste("1251");
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(
+        app.current_text_profile(),
+        hiewbie_core::strings::StringEncoding::Native(encoding::resolve("1251").unwrap())
+    );
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn catalog_retires_mouse_targets_as_soon_as_the_filter_changes() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
+    let mut app = ui(b"abc");
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    let frame = screen(&mut app, 80, 25);
+    let at = frame
+        .lines()
+        .position(|line| line.contains("CP866"))
+        .unwrap() as u16;
+    type_text(&mut app, "1251");
+    assert_eq!(pointer(&mut app, Down(Left), 12, at), None);
+    assert!(screen(&mut app, 80, 25).contains("windows-1251"));
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, b"abc");
+}
+
+#[test]
+fn empty_catalog_cannot_star_a_hidden_entry() {
+    let source = b"abc";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    type_text(&mut app, "1251");
+    assert!(screen(&mut app, 80, 25).contains("windows-1251"));
+    type_text(&mut app, "zzz");
+    assert!(screen(&mut app, 80, 25).contains("No matching encodings"));
+    key(&mut app, KeyCode::F(2));
+    control(&mut app, KeyCode::Char('u'));
+    key(&mut app, KeyCode::F(3));
+    assert!(screen(&mut app, 80, 25).contains("No matching encodings"));
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn extended_encoding_help_only_describes_actions_in_the_open_list() {
+    let source = b"abc";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    control(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(1));
+    let extended = screen(&mut app, 80, 25);
+    for marker in [
+        "Type / Ctrl-U",
+        "Stars",
+        "Recent",
+        "Preview",
+        "Unavailable in this context",
+    ] {
+        assert!(
+            !extended.contains(marker),
+            "misleading extended Help: {marker}"
+        );
+    }
+    assert!(extended.contains("Native"));
+    key(&mut app, KeyCode::Home);
+    key(&mut app, KeyCode::Char(' '));
+    assert!(screen(&mut app, 80, 25).contains("Native encodings"));
+    key(&mut app, KeyCode::F(1));
+    let catalog = screen(&mut app, 80, 25);
+    for marker in [
+        "Type", "Ctrl-U", "Star", "Recent", "F4", "CodePg", "Detect", "Next", "Table",
+    ] {
+        assert!(
+            catalog.contains(marker),
+            "missing catalog command: {marker}"
+        );
+    }
+    for line in catalog.lines().filter(|line| line.contains("║")) {
+        assert!(!line.contains('►'), "clipped Help row: {line}");
+    }
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
+
+#[test]
+fn short_catalog_keeps_the_filter_and_the_highlight_above_the_preview() {
+    let source = b"abc";
+    let mut app = ui(source);
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(2));
+    type_text(&mut app, "1251");
+    for height in [25, 12, 11, 10, 9, 8, 25] {
+        let view = screen(&mut app, 80, height);
+        let filter = view
+            .lines()
+            .position(|line| line.contains(": 1251"))
+            .unwrap();
+        let selection = view
+            .lines()
+            .position(|line| line.contains("Windows-1251"))
+            .unwrap();
+        assert!(filter < selection);
+        let cells = screen_cells(&mut app, 80, height);
+        assert_eq!(cells[(16, selection as u16)].bg, Color::Black);
+    }
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, source);
+}
