@@ -3581,8 +3581,9 @@ function showAnalysis(request = true) {
     cpuLabel.append("CPU", cpu);
     const revision = document.createElement("select");
     revision.dataset.dialogImmediate = "";
-    for (const [value, label] of [["", "Unrestricted ARM"], ["armv6", "Armv6"], ["armv6t2", "Armv6T2"]]) {
-        revision.append(new Option(label, value));
+    revision.append(new Option("Unrestricted ARM", ""));
+    for (const version of ["4T", "5T", "5TE", "5TEJ", "6", "6K", "6T2", "7", "8"]) {
+        revision.append(new Option(`ARMv${version}`, `armv${version.toLowerCase()}`));
     }
     const revisionLabel = document.createElement("label");
     revisionLabel.append("ARM revision", revision);

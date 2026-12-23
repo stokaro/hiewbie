@@ -4,7 +4,7 @@ use std::fmt::{self, Write};
 
 use yaxpeax_arm::armv7::ConditionCode;
 
-use super::super::{TextBuffer, armv6_media::REGISTERS, condition_from_bits};
+use super::super::{ArmRevision, TextBuffer, armv6_media::REGISTERS, condition_from_bits};
 use super::VectorRegister;
 
 pub(in crate::instructions::arm) struct RegisterTransfer {
@@ -55,6 +55,35 @@ impl fmt::Display for ExtensionOperand {
 impl RegisterTransfer {
     pub(super) fn allowed_in_thumb_it(&self) -> bool {
         !matches!(self.operation, Operation::Move { suffix: ".f16", .. })
+    }
+
+    pub(super) fn since(&self) -> ArmRevision {
+        match self.operation {
+            Operation::Move { suffix: ".f16", .. }
+            | Operation::Control {
+                register: "mvfr2", ..
+            } => ArmRevision::V8,
+            // VFPv2 has 16 doubleword registers and moves words only.
+            Operation::Move {
+                operand: ExtensionOperand::Single(_),
+                ..
+            }
+            | Operation::Move {
+                operand: ExtensionOperand::Lane { register: ..16, .. },
+                suffix: ".32",
+                ..
+            }
+            | Operation::Pair { double: false, .. }
+            | Operation::Pair { number: ..16, .. } => ArmRevision::V5TE,
+            Operation::Control {
+                register: "mvfr0" | "mvfr1",
+                ..
+            } => ArmRevision::V6,
+            Operation::Control { .. } => ArmRevision::V5TE,
+            Operation::Move { .. } | Operation::Pair { .. } | Operation::Duplicate { .. } => {
+                ArmRevision::V7
+            }
+        }
     }
 
     pub(super) fn render(&self, thumb_condition: ConditionCode) -> String {

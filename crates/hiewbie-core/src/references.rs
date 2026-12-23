@@ -947,7 +947,7 @@ impl ReferenceScan {
             .mode
             .map_or(self.profile, |mode| analysis.instruction_profile(mode));
         let thumb = profile.mode == DecodeMode::Thumb
-            && profile.arm_revision != Some(ArmRevision::V6)
+            && !ArmRevision::lacks(profile.arm_revision, ArmRevision::V6T2)
             && !self.bytewise;
         if let Some(address) = address {
             let contributed = analysis.contributed_scan_limits(profile.mode);

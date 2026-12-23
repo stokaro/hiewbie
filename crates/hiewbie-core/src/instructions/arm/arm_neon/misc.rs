@@ -8,7 +8,7 @@ use super::super::TextBuffer;
 
 pub(in crate::instructions::arm) struct MiscOperation {
     mnemonic: &'static str,
-    suffix: &'static str,
+    pub(super) suffix: &'static str,
     registers: [u32; 2],
     quad: [bool; 2],
     immediate: Option<usize>,

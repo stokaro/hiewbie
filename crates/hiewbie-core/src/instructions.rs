@@ -152,19 +152,89 @@ impl FromStr for DecodeMode {
     }
 }
 
-/// Revision checks for qualified A32/T32 integer encodings.
+/// An AArch32 architecture version. It selects which A32 and T32 encodings
+/// exist and how their operands are checked. Without one, Decode reads ARMv7
+/// together with the Armv8-A additions and the instructions Armv8-A removed.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ArmRevision {
+    V4T,
+    V5T,
+    V5TE,
+    V5TEJ,
     V6,
+    V6K,
     V6T2,
+    V7,
+    V8,
+}
+
+impl ArmRevision {
+    /// Every version, oldest first.
+    pub const ALL: [Self; 9] = [
+        Self::V4T,
+        Self::V5T,
+        Self::V5TE,
+        Self::V5TEJ,
+        Self::V6,
+        Self::V6K,
+        Self::V6T2,
+        Self::V7,
+        Self::V8,
+    ];
+
+    /// The name that options, commands and recordings use.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::V4T => "armv4t",
+            Self::V5T => "armv5t",
+            Self::V5TE => "armv5te",
+            Self::V5TEJ => "armv5tej",
+            Self::V6 => "armv6",
+            Self::V6K => "armv6k",
+            Self::V6T2 => "armv6t2",
+            Self::V7 => "armv7",
+            Self::V8 => "armv8",
+        }
+    }
+
+    /// The name in Arm's own spelling.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::V4T => "ARMv4T",
+            Self::V5T => "ARMv5T",
+            Self::V5TE => "ARMv5TE",
+            Self::V5TEJ => "ARMv5TEJ",
+            Self::V6 => "ARMv6",
+            Self::V6K => "ARMv6K",
+            Self::V6T2 => "ARMv6T2",
+            Self::V7 => "ARMv7",
+            Self::V8 => "ARMv8",
+        }
+    }
+
+    /// Whether this version has the instructions that `version` added.
+    /// ARMv6K and ARMv6T2 both extend ARMv6 and neither includes the other.
+    #[must_use]
+    pub const fn includes(self, version: Self) -> bool {
+        match version {
+            Self::V6K => matches!(self, Self::V6K | Self::V7 | Self::V8),
+            Self::V6T2 => matches!(self, Self::V6T2 | Self::V7 | Self::V8),
+            _ => self as u8 >= version as u8,
+        }
+    }
+
+    /// Whether a selected version predates `version`. Decode without a
+    /// selected version has every instruction.
+    pub(crate) fn lacks(revision: Option<Self>, version: Self) -> bool {
+        revision.is_some_and(|revision| !revision.includes(version))
+    }
 }
 
 impl fmt::Display for ArmRevision {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::V6 => "armv6",
-            Self::V6T2 => "armv6t2",
-        })
+        formatter.write_str(self.name())
     }
 }
 
@@ -172,11 +242,12 @@ impl FromStr for ArmRevision {
     type Err = &'static str;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "armv6" => Ok(Self::V6),
-            "armv6t2" => Ok(Self::V6T2),
-            _ => Err("expected armv6 or armv6t2"),
-        }
+        Self::ALL
+            .into_iter()
+            .find(|revision| revision.name() == value)
+            .ok_or(
+                "expected armv4t, armv5t, armv5te, armv5tej, armv6, armv6k, armv6t2, armv7 or armv8",
+            )
     }
 }
 

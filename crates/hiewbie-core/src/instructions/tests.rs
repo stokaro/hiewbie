@@ -1054,8 +1054,8 @@ fn arm_revision_profiles_distinguish_integer_and_later_instruction_forms() {
         ),
         (
             DecodeMode::Arm,
-            &[0x00, 0xf0, 0x20, 0xe3],
-            "nop",
+            &[0x34, 0x02, 0x01, 0xe3],
+            "movw",
             false,
             true,
         ),
@@ -1174,7 +1174,10 @@ fn arm_revision_profiles_distinguish_integer_and_later_instruction_forms() {
                         DecodeStatus::Unsupported,
                         "{arm_revision} {expected} {row:?}"
                     );
-                    assert!(row.text.contains(&arm_revision.to_string()));
+                    assert!(
+                        row.text.contains("requires ARM") || row.text.contains("Thumb BL"),
+                        "{row:?}"
+                    );
                     assert_eq!(row.direct_branch, None);
                 }
             }
@@ -2436,7 +2439,12 @@ fn armv6t2_executes_allocated_a32_and_thumb_hints_as_nop() {
             };
             assert_eq!(decode(Some(ArmRevision::V6T2)).text, "nop", "{word:08X}");
             assert_ne!(decode(None).text, "nop", "{word:08X}");
-            assert_ne!(decode(Some(ArmRevision::V6)).status, DecodeStatus::Decoded);
+            // ARMv6 has no hints here. The word is an MSR that writes no field.
+            let value = word & 0xff;
+            assert_eq!(
+                decode(Some(ArmRevision::V6)).text,
+                format!("msr cpsr, 0x{value:x}")
+            );
         }
         let conditional = match endian {
             Endian::Little => 0x0320_f001_u32.to_le_bytes(),

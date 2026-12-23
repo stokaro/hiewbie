@@ -1,43 +1,68 @@
-# ARM and Thumb revision profiles
+# ARM and Thumb architecture versions
 
-`armv6` and `armv6t2` apply to the selected A32 or T32 stream. They work with
-raw input, explicit architecture selection, and ELF entry or mapping hints.
-The revision is independent of the instruction byte order. Decode uses the
-same profile after a checked ARM/Thumb branch exchange. The default retains
-unrestricted yaxpeax-arm decoding and the in-tree supplements.
+Decode reads A32 and T32 as one AArch32 architecture version. The default is
+`any`: every encoding that hiewbie knows, with the ARMv7 meaning where versions
+differ. `--arm-revision`, F5 in the decoder window (Ctrl+A), the browser
+selector **ARM revision** and the command `analysis.set-arm-revision` select one
+of nine versions. The title of Decode shows the selected one.
 
-| Family | `armv6` integer | `armv6t2` integer |
+A version includes the versions above it, except that ARMv6K and ARMv6T2
+extend ARMv6 separately and ARMv7 includes both.
+
+| Version | Title | Adds to Decode |
 | --- | --- | --- |
-| Integer data processing, shifts, branches, register exchange, load/store, stack, multiply, saturation, and media | Qualified legacy forms | Qualified legacy forms and Thumb-2 additions |
-| Permanently undefined trap encodings | A32 `UDF` and narrow Thumb `UDF` | A32 `UDF` and both Thumb widths |
-| Secure Monitor Call and Hypervisor Call | Optional extensions outside the profile | Optional extensions outside the profile |
-| Thumb calls | Legacy two-halfword `BL` and `BLX` | Thumb-2 immediate forms as well |
-| Thumb IT, CBZ/CBNZ, wide branches, wide move immediates, and table branches | Outside profile | Qualified forms |
-| Architectural hints, A32 wide move immediates, and A32 bit fields | Legacy MOV forms for NOP | A32 and T32 `NOP` and the documented no-op effect of `YIELD`, `WFE`, `WFI`, `SEV`, and `DBG`. A32 `MOVW`/`MOVT` and `BFC`/`BFI`/`SBFX`/`UBFX` |
-| Multiple transfers and narrow system instructions | A32 and narrow Thumb register-list constraints, Thumb SETEND and CPS masks | Same checks plus wide Thumb register lists and reserved narrow hint NOP behavior |
-| Word exclusive accesses | A32 `LDREX` and `STREX` | A32 and T32 `LDREX` and `STREX` |
-| Generic coprocessor operations, register transfers, and memory transfers | A32 `CDP`, `MCR`/`MRC`, `MCRR`/`MRRC`, `LDC`/`STC`, and their second-space variants | Same A32 forms and their T32 encodings |
-| A32 ARMv6K and T32 ARMv7 exclusive extensions, direct ARMv7 barriers, and optional VFP and SIMD | Outside profile | Outside profile |
-| Advanced SIMD with three registers of the same length | Outside profile | Outside profile |
-| Advanced SIMD mixed register widths, lane multiplication, and register permutations | Outside profile | Outside profile |
-| Miscellaneous two-register Advanced SIMD operations | Outside profile | Outside profile |
-| Advanced SIMD modified immediates and shifts by immediate | Outside profile | Outside profile |
-| Advanced SIMD element and structure loads and stores | Outside profile | Outside profile |
-| SIMD and VFP transfers between core and extension registers | Outside profile | Outside profile |
+| `armv4t` | `ARMv4T`, `THM v4T` | A32 and 16-bit Thumb with `BX`. Condition field 1111 is unpredictable and has no instruction. |
+| `armv5t` | `ARMv5T`, `THM v5T` | `BLX`, `BKPT`, `CLZ`, `CDP2`, `LDC2`, `MCR2` and their pairs |
+| `armv5te` | `ARMv5TE`, `THM v5TE` | `LDRD`, `STRD`, `PLD`, `MCRR`, the `QADD` and `SMLAxy` groups, and VFPv2 with registers `d0` to `d15` |
+| `armv5tej` | `ARMv5TEJ`, `THMv5TEJ` | `BXJ` |
+| `armv6` | `ARMv6`, `THM v6` | Media instructions, `LDREX`, `STREX`, `CPS`, `SETEND`, `SRS`, `RFE`, `MCRR2`, and the Thumb forms of `REV` and `SXTB` |
+| `armv6k` | `ARMv6K`, `THM v6K` | `CLREX`, byte, halfword and doubleword exclusives, the named A32 hints, `SMC` and Monitor mode |
+| `armv6t2` | `ARMv6T2`, `THM v6T2` | 32-bit Thumb, IT blocks, `CBZ`, `MOVW`, `MOVT`, bit fields, `MLS`, `RBIT` and `LDRHT` |
+| `armv7` | `ARMv7`, `THM v7` | `DMB`, `DSB`, `ISB`, `PLI`, `PLDW`, `SDIV`, `UDIV`, `HVC`, `ERET`, banked registers, VFPv4 and Advanced SIMD |
+| `armv8` | `ARMv8`, `THM v8` | `HLT`, `SEVL`, `ESB`, `CSDB`, `SB`, `SETPAN`, `CRC32`, `LDA`, `STL`, half-precision arithmetic, `VSEL`, `VMAXNM`, `VRINT`, AES, SHA, dot product, complex and matrix SIMD, and SP in more Thumb operands |
 
-Qualification covers supported integer forms. Whole-ISA validation would also
-need remaining optional extension coverage and validation of all operand
-constraints in the [baseline family inventory](#armv6-baseline-inventory).
-A result rejected by the
-profile retains the original byte span and carries no branch target. Decoder
-misses and truncated tails remain available as raw bytes. The local profile
-checks run independently of the backend's version constructors.
-The A32 supplement covers halfword and high-word multiply, saturation, packing
-and selection, signed and unsigned parallel arithmetic, `SETEND`, `CPS`,
-and `PLD` with immediate, literal and shifted-register addresses.
-The [83 assembled A32 examples](../tests/fixtures/armv6-a32.tsv) check exact
-text and opcode spans in both byte orders and both revision profiles.
-Monitor and Hyp mode encodings are outside the qualified profiles.
+Optional extensions belong to the version that introduced them, for example
+VFPv2 to ARMv5TE and `SMC` to ARMv6K. A selected version says what the
+architecture allows. It does not describe a processor. The version facts come
+from Arm DDI 0100I, DDI 0406C.d (appendices D12 and D15) and DDI 0487.
+
+An instruction that the version lacks keeps its bytes, has no target and names
+the version that has it, as in `unsupported: requires ARMv7`. ARMv8 also
+removes instructions: `SWP`, `SWPB` and the generic coprocessor instructions
+other than the CP14 and CP15 transfers read `unsupported: not in ARMv8`.
+
+Some words change their meaning with the version:
+
+| Words | Before | From |
+| --- | --- | --- |
+| A32 hints, `E320F000` | `msr cpsr, 0x0`, an MSR without fields | ARMv6K and ARMv6T2: `nop` |
+| `YIELD`, `WFE`, `WFI`, `SEV` | `msr` | ARMv6K: the hint. ARMv6T2: `nop` |
+| `DBG` | `msr`, then `nop` in ARMv6K and ARMv6T2 | ARMv7: `dbg` |
+| CP10 and CP11 | `cdp p10`, `ldc p11` and so on | ARMv5TE: VFP |
+| CP8, CP9, CP12, CP13 | Generic coprocessor instructions | ARMv8: half precision and the newer SIMD classes |
+| `4600` with two low registers in Thumb | Unsupported | ARMv6: `mov` |
+| `LDM` with writeback and a listed base | The load | ARMv7: invalid |
+| A32 data processing that writes PC | A branch within A32 | ARMv7: bit 0 of the result selects Thumb |
+
+Before ARMv6 a word with wrong should-be-zero or should-be-one bits decodes as
+the instruction that the other bits select, and the row carries the comment
+`UNPREDICTABLE` ([entry A32-SBZ](cpu-encodings.md#should-be-bits-before-armv6)).
+From ARMv6 on, and with `any`, such a word is an invalid encoding. The older
+manuals define the result as UNPREDICTABLE, and HIEW 8.63 also shows the
+instruction ([ARM-06](ux-deviations.md#arm-06)).
+
+The version works with raw input, an explicit architecture, and ELF entry or
+mapping hints. It does not depend on the byte order of the instructions, and
+it stays selected after a branch that exchanges ARM and Thumb.
+
+The [version table](../tests/fixtures/arm-profiles.tsv) gives the expected row
+of ARM-06 and of one instruction per feature in each of the nine versions and
+with `any`. The [floating-point and system vectors](../tests/fixtures/arm-vfp-and-system.tsv)
+hold 507 words with the text of LLVM MC 23.1.7 and the first version of each.
+The [shared replay](../tests/fixtures/arm_profile_conformance.rs) runs both in
+both byte orders, in A32 and T32, natively and in WASM, and checks truncated
+words, IT blocks and literal addresses. The [83 assembled A32
+examples](../tests/fixtures/armv6-a32.tsv) check ARMv6 and ARMv6T2.
 
 [Arm build attributes](https://github.com/ARM-software/abi-aa/blob/main/addenda32/addenda32.rst#the-target-related-attributes)
 record the file producer's intended target and ISA permissions. The profile is
@@ -98,18 +123,17 @@ instruction byte orders. Each storage order has 56,909 decoded rows out of
 65,536. The remainder retain their stored bytes and emit no target. The
 separate split-call replay establishes the width and destination of valid
 pairs. ARMv6T2 admits IT, CBZ/CBNZ and the documented wide encodings. The
-unrestricted profile also recognizes selected later A-profile encodings.
-ARMv6K, Armv7 and the optional coprocessor extensions retain the dispositions
-recorded in the profile table and the per-family sections below.
+[version table](#arm-and-thumb-architecture-versions) and the per-family
+sections below record the later versions and the optional extensions.
 
 ### Extension boundaries
 
 | Group | ARMv6 and ARMv6T2 | Unrestricted Decode |
 | --- | --- | --- |
-| ARMv6K synchronization | The A32 byte, halfword, and doubleword exclusive operations and `CLREX` remain outside both profiles. | [Exclusive replay](#exclusive-and-acquirerelease-transfers) covers these A32 encodings and distinguishes the later T32 forms. |
-| Armv7 and Armv8-A additions | Direct barrier encodings, the later T32 exclusive forms, and Armv8-A CRC and acquire/release forms remain outside both profiles. | [System vectors](../tests/fixtures/arm-system-revision.tsv), [CRC checks](#thumb-2-register-data-processing-and-crc), and the [exclusive replay](#exclusive-and-acquirerelease-transfers) document the verified classes. |
+| ARMv6K synchronization | The A32 byte, halfword, and doubleword exclusive operations and `CLREX` are outside both versions. | [Exclusive replay](#exclusive-and-acquirerelease-transfers) covers these A32 encodings and distinguishes the later T32 forms. |
+| Armv7 and Armv8-A additions | Direct barrier encodings, the later T32 exclusive forms, and Armv8-A CRC and acquire/release forms are outside both versions. | [System vectors](../tests/fixtures/arm-system-revision.tsv), [CRC checks](#thumb-2-register-data-processing-and-crc), and the [exclusive replay](#exclusive-and-acquirerelease-transfers) document the verified classes. |
 | Optional coprocessors | Decode checks the generic instruction fields. The selected processor determines the presence and register-level behavior of optional units. | The generic interface retains the same CP15 whole-operation limits. Debug, system-register, and vendor-specific selector qualification is tracked separately from instruction family allocation. |
-| VFP and Advanced SIMD | The CP10 and CP11 extensions remain outside both integer profiles. | The sections below document the verified [extension-register transfers](#core-register-transfers-for-advanced-simd-and-vfp) and [Advanced SIMD operand families](#advanced-simd-with-three-registers-of-the-same-length). Whole-extension operand and revision coverage remains open. |
+| VFP and Advanced SIMD | VFPv2 decodes. The later VFP versions and Advanced SIMD are outside both versions. | The sections below document the [floating-point instructions](#scalar-floating-point), the [extension-register transfers](#core-register-transfers-for-advanced-simd-and-vfp) and the [Advanced SIMD operand families](#advanced-simd-with-three-registers-of-the-same-length). |
 
 ## Thumb-2 modified immediates
 
@@ -158,7 +182,7 @@ bit fields. Decode and F6 reject reserved selectors, invalid PC operands, and
 out-of-field saturation values with the original four-byte span. ADD and SUB
 can read and write SP in ARMv6T2. The remaining affected SP operands are
 available in unrestricted A-profile Decode and reported as unsupported
-under the qualified integer profiles. An unrestricted ADR into SP supplies
+in the versions before ARMv8. An ADR into SP supplies
 the same aligned PC-relative data address as an ADR into a general register.
 [Armv7-A/R encoding allocation](https://www.macs.hw.ac.uk/~hwloidl/Courses/F28HS/Docu/DDI0406C_C_arm_architecture_reference_manual.pdf#page=234) ·
 [Arm A-profile ADD operand constraints](https://support.arm.com/documentation/ddi0597/2024-12/Base-Instructions/ADD--ADDS--immediate---Add--immediate--)
@@ -183,8 +207,8 @@ width and element size, formats the `VMOV` alias for identical `VORR`
 sources, and consumes one IT slot per permitted T32 operation. SHA rounds,
 FP16 arithmetic, rounding multiply-accumulate, and numeric floating-point
 minimum and maximum are invalid inside Thumb IT.
-Both qualified integer profiles report known encodings in this class as unsupported and retain the
-full four-byte instruction. These register-only operations produce no
+The versions before ARMv7 report known encodings in this class as unsupported
+and retain the full four-byte instruction. These register-only operations produce no
 branch or memory reference.
 [Arm same-length SIMD encodings](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=260) ·
 [Armv8.1 rounding multiply](https://support.arm.com/documentation/ddi0487/mc/-Part-A-Arm-Architecture-Introduction-and-Overview/-Chapter-A2-A-profile-Architecture-Extensions/-A2-2-Armv8-A-architecture-extensions/-A2-2-2-The-Armv8-1-architecture-extension?lang=en)
@@ -241,7 +265,7 @@ with element-width and fraction-count boundaries, and covers all
 modified-immediate encodings can reassemble to the same canonical bytes.
 For FP16 counts above 16, the matrix follows the architecture
 constraint. Native and WASM replay check both storage orders, rejection
-under the qualified integer profiles, exact byte spans, and T32 IT
+in the versions without them, exact byte spans, and T32 IT
 conditions.
 
 ## Advanced SIMD mixed widths, lanes, and permutations
@@ -276,7 +300,7 @@ spacing, alignment, and address update. Reserved sizes and alignments
 produce four-byte diagnostics. A PC base or a list that runs past D31
 is reported as unpredictable. The underlying addresses depend on
 runtime registers, so these encodings contribute no static reference.
-The qualified integer profiles report the supported transfer forms as
+The versions before ARMv7 report the supported transfer forms as
 unsupported with their original four bytes.
 [Arm transfer classes and addressing modes](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=273)
 
@@ -285,7 +309,7 @@ all 1,024 allocation and operand-field combinations in each mode. LLVM MC
 23.1.6 targeting `armv7a-none-eabi` and `thumbv7a-none-eabi` with `+neon`
 decoded and reassembled 510 allocated combinations per mode. Additional
 cases check register-list boundaries, alignment, and writeback. The native
-and WASM replay check both storage orders, the integer profiles, and the
+and WASM replay check both storage orders, the versions, and the
 conditions of T32 lane and replicate transfers inside IT.
 
 ## Core-register transfers for Advanced SIMD and VFP
@@ -303,9 +327,9 @@ The decoder retains encoded A32 conditions and permitted Thumb IT
 conditions. Conditional A32 FP16 moves and FP16 moves inside Thumb IT
 carry a diagnostic. Armv8-A operand constraints cover PC operands,
 repeated core destinations in a pair, out-of-bank S pairs, and reserved
-lane and duplicate selectors. The
-qualified integer profiles retain valid transfer bytes with a profile
-diagnostic because the profiles cover integer instructions.
+lane and duplicate selectors. A version
+without the extension reads the generic coprocessor transfer or reports the
+version that has the instruction.
 
 The [register-transfer matrix](../tests/fixtures/arm-neon-register-transfers.tsv)
 checks 668 allocated words and 564 boundary cases in each mode in both
@@ -323,6 +347,40 @@ halfwords separately. Hiewbie uses the Arm architectural names and
 keeps four-byte T32 spans.
 [Arm SIMD and VFP register transfers](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=276) ·
 [Arm A32 transfer allocations and FP16](https://kib.kiev.ua/x86docs/ARM/XML/2026-09/ISA_AArch32_xml_A_profile_2025-09_96-2025-09_ASL1/xhtml/a32_encindex.html)
+
+## Scalar floating point
+
+A32 and T32 decode the CP9, CP10 and CP11 data-processing instructions, the
+conversions, and the load and store forms: `VLDR`, `VSTR`, `VLDM`, `VSTM`,
+`VPUSH`, `VPOP`, `FLDMX` and `FSTMX`. The versions are VFPv2 for ARMv5TE,
+VFPv3 and VFPv4 for ARMv7 (immediate `VMOV`, fixed-point `VCVT`, `VCVTB` and
+`VCVTT`, fused multiply-accumulate, and registers `d16` to `d31`), and ARMv8
+for `VSEL`, `VMAXNM`, `VMINNM`, `VRINT`, the directed conversions, `VJCVT` and
+half precision.
+
+The decoder rejects a fixed-point conversion with a negative number of
+fraction bits, a register list that is empty or passes the last register, PC as
+the base of a list with writeback, and PC as the base of a Thumb `VSTR`. A
+`VLDR` literal names its slot and takes part in F6, as an integer load does.
+In a Thumb IT block the ARMv5TE to ARMv7 forms take the condition. Half
+precision, `VSEL`, `VMAXNM`, `VMINNM`, `VRINTA` to `VRINTM` and the directed
+conversions are invalid there.
+[Arm floating-point data processing](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=270) ·
+[Arm A32/T32 SIMD and floating-point instructions](https://support.arm.com/documentation/ddi0597/latest/SIMD-FP-Instructions)
+
+## Armv8 SIMD extensions
+
+`VCADD`, `VCMLA`, `VFMAL`, `VFMSL`, `VUDOT`, `VSDOT`, `VUSDOT`, `VSUDOT`,
+`VDOT`, `VMMLA`, `VSMMLA`, `VUMMLA`, `VUSMMLA`, `VFMAB` and `VFMAT` decode with
+vector and by-element operands in ARMv8 and in unrestricted Decode. They use
+CP8, CP12 and CP13, so an older version shows the generic coprocessor
+instruction of the same word. None is permitted in a Thumb IT block.
+
+A comparison with LLVM MC 23.1.7 ran each version on 90,112 A32 words, each
+T32 version on 98,304 wide words, and every 16-bit Thumb halfword in all
+versions. The remaining differences are operand constraints that LLVM does
+not check, the should-be bits before ARMv6, and instructions that LLVM accepts
+before their version, such as `LDRHT` in ARMv4T.
 
 ## A32 media and Thumb-2 scalar arithmetic
 
@@ -400,14 +458,13 @@ them as NOP ([A8-378](https://documentation-service.arm.com/static/5f8daeb7f86e1
 [A8-607](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=607),
 [A8-1105 to A8-1109](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1105)). The byte, halfword,
 and doubleword exclusive encodings and `CLREX` belong to ARMv6K in A32 and
-ARMv7 in T32. They remain outside the two qualified profiles.
+ARMv7 in T32. They are outside ARMv6 and ARMv6T2.
 [A32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2497) ·
 [T32 revision differences](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=2498) ·
 [Arm A32 and T32 hints](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1107)
 
 A32 and wide Thumb `CPS` check their fixed fields, interrupt masks, and
-encoded destination modes. The qualified profiles report Monitor and Hyp
-destinations as unsupported. Reserved modes and invalid mask or mode
+encoded destination modes. Monitor needs ARMv6K and Hyp needs ARMv7. Reserved modes and invalid mask or mode
 combinations keep their complete raw bytes. The shared tests cover the
 full field matrix, adjacent Thumb branches and hints, and both storage
 orders. The active processor mode remains runtime state.
@@ -448,8 +505,8 @@ condition. A32 `HVC` requires AL. Both encodings of `SMC` check their
 reserved bits before decoding. A32 `SMC` belongs to the Security
 Extensions, while the T32 encoding is outside ARMv6K. `HVC` requires
 the Armv7 Virtualization Extensions or later. Canonical words retain
-their full width with an unsupported diagnostic in the qualified integer
-profiles, subject to classic Thumb halfword rules in `armv6`.
+their full width with an unsupported diagnostic in ARMv6 and
+ARMv6T2, subject to classic Thumb halfword rules in `armv6`.
 
 In Thumb, `SMC` is permitted in the final IT slot and inherits its
 condition. `HVC` is prohibited throughout an IT block. A rejected row
@@ -487,13 +544,13 @@ the IT condition. Rejected transfers retain four stored bytes and carry
 no static address or branch target.
 
 The byte, halfword, and doubleword forms require ARMv6K in A32 and ARMv7
-in T32. Both qualified A32 profiles and the ARMv6T2 Thumb profile mark
+in T32. ARMv6 and ARMv6T2 in A32 and ARMv6T2 in Thumb mark
 those forms unsupported. Classic Thumb retains its halfword boundaries.
 Unrestricted Decode permits SP in a T32 data or status field under the
 Armv8-A register rules. SP as the base remains valid in older profiles.
 The adjacent Armv8 `LDA`/`STL` and `LDAEX`/`STLEX` families
-decode with their own operands in unrestricted mode. The qualified A32
-profiles and ARMv6T2 Thumb report their revision boundary. The adjacent `TBB` and
+decode with their own operands in ARMv8 and in unrestricted mode. The other
+versions report that they require ARMv8. The adjacent `TBB` and
 `TBH` use their independent decoder.
 
 The [LLVM controls](../tests/fixtures/arm-system-revision.tsv) cover all
@@ -552,7 +609,7 @@ the same banked names, including `elr_hyp`. Shared replay checks all 64
 selector and saved-status combinations in both directions, every general
 register value, both byte orders, fixed-bit violations, truncated words,
 and active Thumb IT state. Unallocated selectors retain their raw bytes
-with a diagnostic. Both qualified ARMv6 profiles exclude banked transfers.
+with a diagnostic. The versions before ARMv7 exclude banked transfers.
 Aligned F6 steps over a wide banked row without generating a target.
 Execution-mode and privilege restrictions require runtime state.
 [Arm banked register allocation](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1961) ·
@@ -572,7 +629,7 @@ opcode fields where present, and the original instruction width. This covers
 CP14 and CP15 transfers, including CP15 barrier and wait operands. An `MRC`
 with the encoded flag destination displays `apsr_nzcv` and supplies no branch
 target. The paired forms check register roles and report identical `MCRR`
-inputs as invalid in the qualified ARMv6 profiles. The memory forms check
+inputs as invalid before ARMv7. The memory forms check
 the reserved selector and PC writeback, and preserve the signed displacement,
 long spelling, and unscaled unindexed option. CP15 retains the primary
 `MCR`, `MRC`, `MCRR`, and `MRRC` forms. CP15 memory operations, `CDP`, and
@@ -628,7 +685,7 @@ CP6 literal and the single valid aligned F6 source beside a CP15 word.
 
 Decode names the permanently undefined `UDF` encodings and shows their
 unsigned immediate. A32 `UDF` is unconditional. Narrow Thumb `UDF` works in
-both profiles. Wide `UDF.W` occupies four bytes in ARMv6T2 and unrestricted
+every version. Wide `UDF.W` occupies four bytes in ARMv6T2 and unrestricted
 Thumb. ARMv6 treats its prefix as an unmatched halfword and inspects the
 following halfword independently. Inside a Thumb IT block, either width
 inherits the slot condition and consumes one slot. Arm deprecates this use.
@@ -642,7 +699,7 @@ at file offset `0x100`. HIEW 8.63 displayed `#UD` for the three A32 `UDF`
 controls. Its 16-bit ARM view displayed all three narrow `UDF` controls as
 branches and decoded the second halfword of `UDF.W` as an independent
 instruction. Hiewbie displays the named trap and immediate for each width
-under the qualified instruction rules. The Windows run also confirmed the
+in every version that has it. The Windows run also confirmed the
 condition suffixes and four-byte boundary inside the Thumb IT example.
 
 ## PC writes and Thumb IT
@@ -675,8 +732,7 @@ The [Thumb-2 integer fixture](../tests/fixtures/thumb-integer.tsv) verifies
 bit-field insert, clear and extract, `USAD8` and `USADA8`, immediate `LSR` and
 `ASR`, and both `SRS` address forms. `BFI` and `BFC` show the field width,
 and `SRS` shows all five bits of its destination mode. The LLVM-assembled
-examples run in unrestricted and qualified profile checks. The qualified
-ARMv6 profile reads those same inputs using classic halfword boundaries.
+examples run in unrestricted Decode and in ARMv6 and ARMv6T2. ARMv6 reads those same inputs using classic halfword boundaries.
 The tests also cover mutated fixed bits and invalid registers or ranges,
 truncated rows, the condition on `USADA8` in an IT block, and both
 little-endian and BE32 storage.
@@ -734,9 +790,9 @@ the entire invalid row even when its second halfword resembles a branch.
 [Arm miscellaneous operations](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=246) ·
 [Arm SEL operands](https://documentation-service.arm.com/static/6581e8f6b52744113be5f471#page=392)
 
-The unrestricted profile recognizes all six A32 and T32 CRC32 and CRC32C
-mnemonics. The qualified ARMv6 and ARMv6T2 profiles retain the bytes and report
-these Armv8-A instructions as unsupported. Reserved widths, PC operands, A32
+ARMv8 and unrestricted Decode recognize all six A32 and T32 CRC32 and CRC32C
+mnemonics. The other versions retain the bytes and report these instructions
+as unsupported. Reserved widths, PC operands, A32
 conditions other than AL, and CRCs within a known Thumb IT block are rejected.
 Tests use LLVM MC with `armv8a-none-eabi` and `+crc` and replay both
 instruction byte orders. The Armv8.1-M PACG, AUTG, and BXAUT encodings that
@@ -850,7 +906,7 @@ at 80×25 and 100×30. Both preserved the complete stored rows. HIEW
 displayed both overlapping loads and used conditional spellings such
 as `stmneib`. Hiewbie displays the overlapping loads under ARMv6 with
 unified syntax such as `stmibne`. Unrestricted Decode reports the two
-overlaps as invalid. The same candidate verified both profiles and
+overlaps as invalid. The same candidate verified both versions and
 terminal restoration in a macOS PTY. Packaged Chromium found only the
 subsequent checked direct branch when scanning across those rows.
 
@@ -993,8 +1049,8 @@ Wide byte, halfword, signed, and word transfers validate register offsets,
 immediate forms, pre- and post-indexing, unprivileged aliases, and literal
 addresses. Rejected rows keep all four bytes and supply no operand or branch
 metadata. Register-offset PC, a store with a PC base, and writeback that
-overlaps the transfer register are rejected in both profiles. Some SP data
-and offset register forms require unrestricted Armv8-A Decode.
+overlaps the transfer register are rejected in every version. Some SP data
+and offset register forms require ARMv8 or unrestricted Decode.
 
 The memory-hint slots distinguish PLD, PLDW, PLI, and reserved hints with NOP
 behavior. ARMv6T2 treats the later PLDW slots as NOP and reports PLI as an
@@ -1100,8 +1156,7 @@ both storage orders.
 A32 SRS uses all four addressing forms, and T32 SRS uses two. Both check
 the fixed fields, retain the five-bit processor-mode operand, and reject
 unallocated destinations and the Hyp stack. Monitor requires the
-Security Extensions and remains outside the two qualified integer
-profiles. Unrestricted Decode can display the Monitor operand. Current
+Security Extensions, which start with ARMv6K here. Current
 privilege and security state depend on runtime context. Thumb SRS may
 carry an IT condition. The [system replay](../tests/fixtures/arm_system_conformance.rs)
 checks all 32 destination values, every fixed bit inside the allocated
@@ -1125,11 +1180,9 @@ the last-slot restriction in Thumb IT.
 ## A32 preload
 
 A32 recognizes the immediate and shifted-register forms of `PLD`, `PLDW`,
-and `PLI`. The latter two are available in unrestricted Decode. `PLI` is an
-ARMv7 instruction, and `PLDW` and the reserved NOP slots require the ARMv7
-Multiprocessing Extensions. Both qualified profiles keep these slots raw.
-Fixed bits and forbidden PC operand roles are checked before applying the
-profile restriction. Disallowed words retain four original bytes and
+and `PLI`. `PLD` starts with ARMv5TE. `PLI`, `PLDW` and the reserved NOP slots
+start with ARMv7, and the older versions keep these slots raw.
+Fixed bits and forbidden PC operand roles are checked before the version. Disallowed words retain four original bytes and
 have no address or branch target.
 [Arm A32 allocation](https://support.arm.com/documentation/ddi0597/2025-09/A32-Instructions-by-Encoding/Unconditional-instructions) ·
 [Arm assembly guide](https://documentation-service.arm.com/static/5e7b6a6216d2907d594035c4#page=220).
@@ -1213,7 +1266,7 @@ rows as A32, so the Thumb results use Arm and LLVM evidence.
 ## Profile and navigation verification
 
 The [ARM/Thumb profile story](https://github.com/stokaro/hiewbie/issues/72)
-has the following coverage within the qualified instruction families.
+has the following coverage.
 
 | Behavior | Verification |
 | --- | --- |
@@ -1229,8 +1282,8 @@ The consolidated ARMv6 acceptance in
 [#217](https://github.com/stokaro/hiewbie/issues/217) has no remaining mandatory
 baseline case. The family inventory above maps every ARMv6 A32 and classic
 Thumb allocation to its decoder path and fixture, while the extension table
-gives ARMv6K, Armv7, Armv8-A, optional coprocessor, VFP, and Advanced SIMD
-forms an explicit disposition. The shared fixtures run through native and
+and the version table give ARMv6K, Armv7, Armv8-A, optional coprocessor, VFP,
+and Advanced SIMD forms an explicit disposition. The shared fixtures run through native and
 WASM replay. Chromium additionally checks the changed system-transfer,
 revision, IT-state, reference, and stored-byte behavior. Exact tested revisions
 and platform runs remain attached to the finishing pull request and CI rather

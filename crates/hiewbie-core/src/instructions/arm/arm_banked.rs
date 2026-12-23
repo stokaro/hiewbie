@@ -51,11 +51,8 @@ pub(super) fn decode(
         )
     };
 
-    if revision.is_some() {
-        return Some(Err((
-            DecodeStatus::Unsupported,
-            "banked register transfers require ARMv7VE or later",
-        )));
+    if ArmRevision::lacks(revision, ArmRevision::V7) {
+        return Some(Err((DecodeStatus::Unsupported, "requires ARMv7")));
     }
     if !fixed_bits_valid || register == 15 {
         return Some(Err((

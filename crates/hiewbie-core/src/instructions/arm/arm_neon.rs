@@ -5,20 +5,26 @@ use std::fmt;
 
 use yaxpeax_arm::armv7::ConditionCode;
 
+use super::{AddressOperand, ArmRevision, VirtualAddress};
+
+mod extension;
 mod immediate;
 mod misc;
 mod mixed;
 mod permute;
 mod register;
+mod scalar;
 mod structure;
 
 pub(super) enum NeonInstruction {
     Vector(VectorOperation),
+    Extension(extension::ExtensionOperation),
     Immediate(immediate::ImmediateOperation),
     Misc(misc::MiscOperation),
     Mixed(mixed::MixedOperation),
     Permute(permute::Permutation),
     Register(register::RegisterTransfer),
+    Scalar(scalar::ScalarOperation),
     Structure(structure::StructureTransfer),
 }
 
@@ -26,11 +32,13 @@ impl NeonInstruction {
     pub(super) fn render(&self, condition: ConditionCode) -> String {
         match self {
             Self::Vector(operation) => operation.render(condition),
+            Self::Extension(operation) => operation.render(),
             Self::Immediate(operation) => operation.render(condition),
             Self::Misc(operation) => operation.render(condition),
             Self::Mixed(operation) => operation.render(condition),
             Self::Permute(operation) => operation.render(condition),
             Self::Register(operation) => operation.render(condition),
+            Self::Scalar(operation) => operation.render(condition),
             Self::Structure(transfer) => transfer.render(condition),
         }
     }
@@ -48,7 +56,34 @@ impl NeonInstruction {
             Self::Misc(operation) => operation.allowed_in_thumb_it,
             Self::Mixed(operation) => operation.allowed_in_thumb_it,
             Self::Register(operation) => operation.allowed_in_thumb_it(),
+            Self::Scalar(operation) => operation.allowed_in_thumb_it,
+            Self::Extension(_) => false,
             Self::Immediate(_) | Self::Permute(_) | Self::Structure(_) => true,
+        }
+    }
+
+    /// The version with the extension that has this instruction. ARMv7 stands
+    /// for Advanced SIMD and VFPv4, ARMv5TE for VFPv2.
+    pub(super) fn since(&self) -> ArmRevision {
+        match self {
+            Self::Register(operation) => operation.since(),
+            Self::Scalar(operation) => operation.since,
+            Self::Immediate(operation) if operation.half_precision() => ArmRevision::V8,
+            Self::Misc(operation) if operation.suffix == ".bf16.f32" => ArmRevision::V8,
+            // Armv8-A does not permit its other additions in an IT block.
+            _ if !self.allowed_in_thumb_it() => ArmRevision::V8,
+            _ => ArmRevision::V7,
+        }
+    }
+
+    pub(super) fn address_operand(
+        &self,
+        address: VirtualAddress,
+        thumb: bool,
+    ) -> Option<AddressOperand> {
+        match self {
+            Self::Scalar(operation) => operation.address_operand(address, thumb),
+            _ => None,
         }
     }
 }
@@ -112,11 +147,32 @@ impl VectorOperation {
     }
 }
 
-pub(super) fn decode(bytes: &[u8], thumb: bool) -> Option<Result<NeonInstruction, &'static str>> {
+pub(super) fn decode(
+    bytes: &[u8],
+    thumb: bool,
+    revision: Option<ArmRevision>,
+) -> Option<Result<NeonInstruction, &'static str>> {
     let word = u32::from_le_bytes(bytes.try_into().ok()?);
     let word = if thumb { word.rotate_left(16) } else { word };
-    if let Some(transfer) = register::decode(word, thumb) {
-        return Some(transfer.map(NeonInstruction::Register));
+    if matches!(word >> 24 & 15, 12..=14) {
+        // Without the extension that uses it, the number is a generic
+        // coprocessor.
+        let extension = match word >> 8 & 15 {
+            10 | 11 => ArmRevision::V5TE,
+            _ => ArmRevision::V8,
+        };
+        if ArmRevision::lacks(revision, extension) {
+            return None;
+        }
+        if let Some(transfer) = register::decode(word, thumb) {
+            return Some(transfer.map(NeonInstruction::Register));
+        }
+        if let Some(operation) = scalar::decode(word, thumb) {
+            return Some(operation.map(NeonInstruction::Scalar));
+        }
+        if let Some(operation) = extension::decode(word) {
+            return Some(operation.map(NeonInstruction::Extension));
+        }
     }
     let transfer_prefix = if thumb { 0xf900_0000 } else { 0xf400_0000 };
     if word & 0xff10_0000 == transfer_prefix {

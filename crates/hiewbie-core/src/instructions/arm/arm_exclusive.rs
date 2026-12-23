@@ -164,27 +164,19 @@ impl Transfer {
                 "invalid exclusive or ordered transfer registers",
             ));
         }
-        if revision.is_some() {
-            if self.kind != Kind::Exclusive {
-                return Err((
-                    DecodeStatus::Unsupported,
-                    "acquire/release transfers require ARMv8",
-                ));
-            }
-            if self.size != Size::Word {
-                let reason = if self.thumb {
-                    "narrow and doubleword Thumb exclusives require ARMv7"
-                } else {
-                    "narrow and doubleword A32 exclusives require ARMv6K"
-                };
-                return Err((DecodeStatus::Unsupported, reason));
-            }
-            if self.thumb && (self.data == 13 || self.status == Some(13)) {
-                return Err((
-                    DecodeStatus::Unsupported,
-                    "Thumb exclusive data or status in SP requires ARMv8-A",
-                ));
-            }
+        let (since, reason) = if self.kind != Kind::Exclusive {
+            (ArmRevision::V8, "requires ARMv8")
+        } else if self.thumb && (self.data == 13 || self.status == Some(13)) {
+            (ArmRevision::V8, "SP operand requires ARMv8")
+        } else if self.size == Size::Word {
+            (ArmRevision::V6, "requires ARMv6")
+        } else if self.thumb {
+            (ArmRevision::V7, "requires ARMv7")
+        } else {
+            (ArmRevision::V6K, "requires ARMv6K")
+        };
+        if ArmRevision::lacks(revision, since) {
+            return Err((DecodeStatus::Unsupported, reason));
         }
 
         let memory =

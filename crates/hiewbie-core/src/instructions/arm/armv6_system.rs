@@ -41,7 +41,7 @@ pub(super) fn srs_problem(
     // The destination is encoded. The current mode and security state are runtime values.
     match mode {
         mode if baseline_mode(mode) => None,
-        0x16 if revision.is_none() => None,
+        0x16 if !ArmRevision::lacks(revision, ArmRevision::V6K) => None,
         0x16 => Some((
             DecodeStatus::Unsupported,
             "SRS Monitor destination requires the Security Extensions",
@@ -96,16 +96,27 @@ pub(super) fn thumb_cps_problem(
     let &[a, b, c, d] = bytes else { return None };
     let first = u16::from_le_bytes([a, b]);
     let second = u16::from_le_bytes([c, d]);
+    if let Some(reason) = thumb_barrier_problem(first, second) {
+        return Some((DecodeStatus::InvalidEncoding, reason));
+    }
     // DDI 0406C.d, A6-233/234. Bits 14 and 12 distinguish branches,
-    // while zero in bits 10:8 selects hints instead of CPS.
-    if first & 0xfff0 != 0xf3a0 || second & 0xd000 != 0x8000 || second & 0x0700 == 0 {
+    // while zero in bits 10:8 selects hints, with the same fixed bits.
+    if first & 0xfff0 != 0xf3a0 || second & 0xd000 != 0x8000 {
         return None;
     }
+    let hint = second & 0x0700 == 0;
     if first & 15 != 15 || second & 0x2800 != 0 {
         return Some((
             DecodeStatus::InvalidEncoding,
-            "invalid Thumb CPS fixed bits",
+            if hint {
+                "invalid Thumb hint fixed bits"
+            } else {
+                "invalid Thumb CPS fixed bits"
+            },
         ));
+    }
+    if hint {
+        return None;
     }
     cps_problem(
         ((second >> 9) & 3) as u8,
@@ -114,6 +125,18 @@ pub(super) fn thumb_cps_problem(
         (second & 31) as u8,
         revision,
     )
+}
+
+// DDI 0406C.d, table A6-14: CLREX, the barriers and the ThumbEE state changes.
+fn thumb_barrier_problem(first: u16, second: u16) -> Option<&'static str> {
+    if first & 0xfff0 != 0xf3b0 || second & 0xd000 != 0x8000 {
+        return None;
+    }
+    let low = second & 0xff;
+    let valid = first & 15 == 15
+        && second & 0x2f00 == 0x0f00
+        && matches!(low, 0x0f | 0x1f | 0x2f | 0x40..=0x6f | 0x70);
+    (!valid).then_some("invalid Thumb barrier or CLREX fixed bits")
 }
 
 fn cps_problem(
@@ -135,20 +158,28 @@ fn cps_problem(
     if !change_mode {
         return (mode != 0).then_some((DecodeStatus::InvalidEncoding, "invalid CPS mode field"));
     }
-    if matches!(mode, 0x16 | 0x1a) {
-        return revision.is_some().then_some((
-            DecodeStatus::Unsupported,
-            "CPS destination requires an optional processor extension",
-        ));
-    }
-    (!baseline_mode(mode)).then_some((
-        DecodeStatus::InvalidEncoding,
-        "invalid CPS destination mode",
+    // Monitor mode belongs to the Security Extensions, Hyp to Virtualization.
+    let since = match mode {
+        0x16 => ArmRevision::V6K,
+        0x1a => ArmRevision::V7,
+        _ => {
+            return (!baseline_mode(mode)).then_some((
+                DecodeStatus::InvalidEncoding,
+                "invalid CPS destination mode",
+            ));
+        }
+    };
+    ArmRevision::lacks(revision, since).then_some((
+        DecodeStatus::Unsupported,
+        "CPS destination requires a later processor extension",
     ))
 }
 
 // DDI 0100I A4.1.38–39 and DDI 0406C.d B9.3.8, B9.3.11–12.
-pub(super) fn a32_status_register_problem(word: u32) -> Option<&'static str> {
+pub(super) fn a32_status_register_problem(
+    word: u32,
+    revision: Option<ArmRevision>,
+) -> Option<&'static str> {
     let fields = (word >> 16) & 15;
     match word & 0x0fb0_02f0 {
         0x0100_0000 => {
@@ -162,12 +193,21 @@ pub(super) fn a32_status_register_problem(word: u32) -> Option<&'static str> {
         _ => {}
     }
 
-    // The CPSR immediate selector with a zero mask belongs to the hint space.
+    // The CPSR immediate selector with a zero mask belongs to the hint space
+    // from ARMv6K and ARMv6T2. Before, it is an MSR that writes no field.
+    if word & 0x0fb0_0000 != 0x0320_0000 {
+        return None;
+    }
     let saved_status = word & 0x0040_0000 != 0;
-    (word & 0x0fb0_0000 == 0x0320_0000
-        && (saved_status || fields != 0)
-        && (fields == 0 || word & 0xf000 != 0xf000))
-        .then_some("invalid A32 immediate MSR field mask or fixed bits")
+    let hints = !lacks_a32_hints(revision);
+    let invalid = if fields != 0 {
+        word & 0xf000 != 0xf000
+    } else if hints {
+        saved_status
+    } else {
+        word & 0xf000 != 0xf000
+    };
+    invalid.then_some("invalid A32 immediate MSR field mask or fixed bits")
 }
 
 pub(super) fn thumb_status_register_problem(
@@ -179,7 +219,9 @@ pub(super) fn thumb_status_register_problem(
     if second & 0xd020 != 0x8000 {
         return None;
     }
-    let invalid_register = |register| register == 15 || (register == 13 && revision.is_some());
+    let invalid_register = |register| {
+        register == 15 || (register == 13 && ArmRevision::lacks(revision, ArmRevision::V8))
+    };
     match first & 0xffe0 {
         0xf3e0 => {
             (first & 15 != 15 || second & 0xf0ff != 0x8000 || invalid_register((second >> 8) & 15))
@@ -191,6 +233,12 @@ pub(super) fn thumb_status_register_problem(
         }
         _ => None,
     }
+}
+
+/// ARMv6 and earlier have no hints in the A32 MSR immediate space.
+pub(super) fn lacks_a32_hints(revision: Option<ArmRevision>) -> bool {
+    ArmRevision::lacks(revision, ArmRevision::V6K)
+        && ArmRevision::lacks(revision, ArmRevision::V6T2)
 }
 
 pub(super) fn normalize_a32(decoded: &mut Instruction, word: u32) {
@@ -326,29 +374,6 @@ pub(super) fn a32_bxj(bytes: &[u8]) -> Option<Instruction> {
             Operand::Nothing,
             Operand::Nothing,
         ],
-        ..Instruction::default()
-    })
-}
-
-pub(super) fn thumb_v6t2_reserved_hint(
-    bytes: &[u8],
-    revision: Option<ArmRevision>,
-) -> Option<Instruction> {
-    if revision != Some(ArmRevision::V6T2) {
-        return None;
-    }
-    // DDI 0406C.d, tables A6-7 and A6-14. Preserve the width of reserved
-    // hints and wide hints assigned semantics by later architectures.
-    let wide = match bytes {
-        [hint, 0xbf, ..] if hint & 15 == 0 && *hint >= 0x50 => false,
-        [0xaf, 0xf3, _, 0x80] => true,
-        _ => return None,
-    };
-    Some(Instruction {
-        opcode: Opcode::NOP,
-        wide,
-        thumb: true,
-        thumb_w: wide,
         ..Instruction::default()
     })
 }

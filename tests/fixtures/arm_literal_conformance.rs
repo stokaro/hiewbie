@@ -216,23 +216,23 @@ pub fn check_arm_transfer_zero_offsets() -> usize {
         (0xe054_20b0, "ldrh r2, [r4], -0x0", None),
         (0xe144_20d0, "ldrd r2, r3, [r4, -0x0]", None),
         (0xe144_20f0, "strd r2, r3, [r4, -0x0]", None),
-        (0xed34_4900, "ldc p9, c4, [r4, -0x0]!", None),
-        (0xec34_4900, "ldc p9, c4, [r4], -0x0", None),
-        (0xed1f_4900, "ldc p9, c4, [pc, -0x0]", memory(0x1008)),
-        (0xed24_4900, "stc p9, c4, [r4, -0x0]!", None),
+        (0xed34_4700, "ldc p7, c4, [r4, -0x0]!", None),
+        (0xec34_4700, "ldc p7, c4, [r4], -0x0", None),
+        (0xed1f_4700, "ldc p7, c4, [pc, -0x0]", memory(0x1008)),
+        (0xed24_4700, "stc p7, c4, [r4, -0x0]!", None),
         (0xf55f_f000, "pld [pc, -0x0]", memory(0x1008)),
         (0xe51f_0000, "ldr r0, [pc, -0x0]", memory(0x1008)),
         (0xe15f_00b0, "ldrh r0, [pc, -0x0]", memory(0x1008)),
     ];
     let t32 = [
         (
-            [0x1f, 0xed, 0x00, 0x49],
-            "ldc p9, c4, [pc, -0x0]",
+            [0x1f, 0xed, 0x00, 0x47],
+            "ldc p7, c4, [pc, -0x0]",
             memory(0x1004),
         ),
-        ([0x34, 0xed, 0x00, 0x49], "ldc p9, c4, [r4, -0x0]!", None),
-        ([0x34, 0xec, 0x00, 0x49], "ldc p9, c4, [r4], -0x0", None),
-        ([0x94, 0xed, 0x00, 0x49], "ldc p9, c4, [r4]", None),
+        ([0x34, 0xed, 0x00, 0x47], "ldc p7, c4, [r4, -0x0]!", None),
+        ([0x34, 0xec, 0x00, 0x47], "ldc p7, c4, [r4], -0x0", None),
+        ([0x94, 0xed, 0x00, 0x47], "ldc p7, c4, [r4]", None),
         ([0x54, 0xe9, 0x00, 0x23], "ldrd r2, r3, [r4, -0x0]", None),
     ];
     let mut cases = 0;

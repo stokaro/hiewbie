@@ -13,6 +13,7 @@ use crate::formats::{Endian, VirtualAddress};
 mod a32_data_processing;
 mod a32_multiply;
 mod a32_preload;
+mod a32_system;
 mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
@@ -156,9 +157,10 @@ pub(crate) fn decode_reference_candidate(
 
 pub(crate) fn thumb_encoded_width(first: u16, revision: Option<ArmRevision>) -> usize {
     let prefix = first >> 11;
-    let wide = match revision {
-        Some(ArmRevision::V6) => prefix == 0b11110, // First halfword of classic BL or BLX.
-        _ => prefix >= 0b11101,
+    let wide = if ArmRevision::lacks(revision, ArmRevision::V6T2) {
+        prefix == 0b11110 // First halfword of classic BL or BLX.
+    } else {
+        prefix >= 0b11101
     };
     if wide { 4 } else { 2 }
 }
@@ -244,13 +246,15 @@ fn decode_arm_inner(
         }
     };
     let thumb = mode == DecodeMode::Thumb;
+    let classic_thumb = thumb && ArmRevision::lacks(revision, ArmRevision::V6T2);
     let width = if thumb {
         input.first_chunk().map_or(2, |&halfword| {
             let width = thumb_encoded_width(u16::from_le_bytes(halfword), revision);
             if width == 4
-                && revision == Some(ArmRevision::V6)
+                && classic_thumb
                 && input.first_chunk::<4>().is_some_and(|bytes| {
-                    legacy_thumb_link_suffix(u16::from_le_bytes([bytes[2], bytes[3]])).is_none()
+                    legacy_thumb_link_suffix(u16::from_le_bytes([bytes[2], bytes[3]]), revision)
+                        .is_none()
                 })
             {
                 return 2;
@@ -267,23 +271,17 @@ fn decode_arm_inner(
         && u32::try_from(address.get()).is_ok()
         && !arm32_span_fits(address, width)
     {
-        return fallback_with_reason(
+        return refusal(
             &bytes[..width],
             address,
             DecodeStatus::Unsupported,
             "instruction crosses the 32-bit address space",
         );
     }
-    if thumb
-        && revision == Some(ArmRevision::V6)
-        && let Some(row) = decode_legacy_thumb_link(bytes, input, address, render_text)
+    if classic_thumb
+        && let Some(row) = decode_legacy_thumb_link(bytes, input, address, revision, render_text)
     {
         return row;
-    }
-    if let Some(revision) = revision
-        && revision::later_barrier(thumb, input)
-    {
-        return revision_rejected(bytes, address, revision);
     }
     let a32_word = if thumb {
         None
@@ -291,8 +289,15 @@ fn decode_arm_inner(
         input.first_chunk().map(|&word| u32::from_le_bytes(word))
     };
     if let Some(word) = a32_word {
-        if let Some((status, reason)) = armv6_system::a32_control_problem(word, revision) {
-            return fallback_with_reason(bytes, address, status, reason);
+        if ArmRevision::lacks(revision, ArmRevision::V6)
+            && let Some(row) = decode_a32_should_be(word, bytes, address, revision, render_text)
+        {
+            return row;
+        }
+        if let Some((status, reason)) = revision::a32_problem(word, revision)
+            .or_else(|| armv6_system::a32_control_problem(word, revision))
+        {
+            return refusal(bytes, address, status, reason);
         }
         if let Some(preload) = a32_preload::Preload::decode(word, revision) {
             return match preload {
@@ -306,20 +311,16 @@ fn decode_arm_inner(
                     row.address_operand = preload.operand(address);
                     row
                 }
-                Err((status, reason)) => fallback_with_reason(bytes, address, status, reason),
+                Err((status, reason)) => refusal(bytes, address, status, reason),
             };
         }
-        if let Some(supplement) = decode_a32_supplement(word, revision) {
-            if let Some(revision) = revision
-                && !revision::qualifies_supplement(revision, word)
-            {
-                return revision_rejected(bytes, address, revision);
+        if let Some((since, supplement)) = decode_a32_supplement(word, revision) {
+            if ArmRevision::lacks(revision, since) {
+                return requires(bytes, address, since);
             }
             return match supplement {
                 Ok(text) => instruction(bytes, address, text, DecodeStatus::Decoded, None),
-                Err(reason) => {
-                    fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason)
-                }
+                Err(reason) => refusal(bytes, address, DecodeStatus::InvalidEncoding, reason),
             };
         }
     }
@@ -341,33 +342,33 @@ fn decode_arm_inner(
     }
     // Thumb-2 reserves whole 32-bit slots even when the backend cannot decode
     // them. Thumb-1 has different rules for these first halfwords.
-    let thumb2_prefix = thumb && revision != Some(ArmRevision::V6) && width == 4;
+    let thumb2_prefix = thumb && !classic_thumb && width == 4;
     if thumb2_prefix && input.len() < 4 {
         return fallback_span(bytes, address, DecodeStatus::Truncated);
     }
     if thumb2_prefix
         && let Some((status, reason)) = armv6_system::thumb_cps_problem(input, revision)
     {
-        return fallback_with_reason(bytes, address, status, reason);
+        return refusal(bytes, address, status, reason);
     }
     if (!thumb || thumb2_prefix)
         && let Some((status, reason)) = armv6_system::srs_problem(input, thumb, revision)
     {
-        return fallback_with_reason(bytes, address, status, reason);
+        return refusal(bytes, address, status, reason);
     }
     let a32_data = a32_word.and_then(a32_data_processing::DataProcessing::from_word);
     if let Some(reason) = a32_data.and_then(a32_data_processing::DataProcessing::invalid_operand) {
-        return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
+        return refusal(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
     if let Some((length, reason)) = arm32_operand_problem(input, thumb, thumb2_prefix, revision) {
-        return fallback_with_reason(
+        return refusal(
             &bytes[..length],
             address,
             DecodeStatus::InvalidEncoding,
             reason,
         );
     }
-    if let Some(neon) = arm_neon::decode(input, thumb) {
+    if let Some(neon) = arm_neon::decode(input, thumb, revision) {
         let neon = match neon {
             Ok(neon) => neon,
             Err(reason) => {
@@ -380,19 +381,19 @@ fn decode_arm_inner(
                 );
             }
         };
-        if let Some(revision) = revision {
-            return revision_rejected(bytes, address, revision);
+        if ArmRevision::lacks(revision, neon.since()) {
+            return requires(bytes, address, neon.since());
         }
         let condition = if let Some(state) = thumb_it
             && let Some(active) = state.filter(|state| state.active())
         {
             if !neon.allowed_in_thumb_it() {
                 *state = None;
-                return fallback_with_reason(
+                return refusal(
                     bytes,
                     address,
                     DecodeStatus::InvalidEncoding,
-                    "Advanced SIMD instruction is not permitted in a Thumb IT block",
+                    "SIMD or floating-point instruction is not permitted in a Thumb IT block",
                 );
             }
             *state = Some(active.advance());
@@ -405,22 +406,24 @@ fn decode_arm_inner(
         } else {
             String::new()
         };
-        return instruction(bytes, address, text, DecodeStatus::Decoded, None);
+        let mut row = instruction(bytes, address, text, DecodeStatus::Decoded, None);
+        row.address_operand = neon.address_operand(address, thumb);
+        return row;
     }
     if thumb
         && let Some((status, reason)) = thumb_integer::modified_immediate_problem(input, revision)
             .or_else(|| thumb_integer::plain_immediate_problem(input, revision))
             .or_else(|| thumb_integer::shifted_register_problem(input, revision))
     {
-        return fallback_with_reason(bytes, address, status, reason);
+        return refusal(bytes, address, status, reason);
     }
     if thumb
         && let Some((status, reason)) =
             thumb_integer::special_data_problem(input, address, revision)
     {
-        return fallback_with_reason(&bytes[..2], address, status, reason);
+        return refusal(&bytes[..2], address, status, reason);
     }
-    if let Some(crc) = arm_crc::decode(input, thumb, render_text && revision.is_none()) {
+    if let Some(crc) = arm_crc::decode(input, thumb, render_text) {
         let (text, status) = match crc {
             Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
             Ok(_)
@@ -434,16 +437,42 @@ fn decode_arm_inner(
                 )
             }
             Ok(text) => {
-                if let Some(revision) = revision {
-                    return revision_rejected(bytes, address, revision);
+                if ArmRevision::lacks(revision, ArmRevision::V8) {
+                    return requires(bytes, address, ArmRevision::V8);
                 }
                 (text, DecodeStatus::Decoded)
             }
         };
         return instruction(bytes, address, text, status, None);
     }
+    if thumb && let Some(system) = a32_system::decode_thumb(input) {
+        let system = match system {
+            Ok(system) => system,
+            Err((status, reason)) => {
+                return refusal(&bytes[..2], address, status, reason);
+            }
+        };
+        let bytes = &bytes[..system.length];
+        if ArmRevision::lacks(revision, system.since) {
+            return requires(bytes, address, system.since);
+        }
+        if let Some(state) = thumb_it
+            && let Some(active) = state.filter(|state| state.active())
+        {
+            if !system.allowed_in_it {
+                return refusal(
+                    bytes,
+                    address,
+                    DecodeStatus::InvalidEncoding,
+                    "instruction is not permitted in a Thumb IT block",
+                );
+            }
+            *state = Some(active.advance());
+        }
+        return instruction(bytes, address, system.text, DecodeStatus::Decoded, None);
+    }
     if thumb && thumb_integer::armv8m_pacbti(input) {
-        return fallback_with_reason(
+        return refusal(
             bytes,
             address,
             DecodeStatus::Unsupported,
@@ -451,13 +480,13 @@ fn decode_arm_inner(
         );
     }
     if thumb && let Some(reason) = thumb_integer::register_encoding_problem(input) {
-        return fallback_with_reason(bytes, address, DecodeStatus::InvalidEncoding, reason);
+        return refusal(bytes, address, DecodeStatus::InvalidEncoding, reason);
     }
     let single_transfer = if thumb2_prefix {
         match thumb_transfer::check(input, revision) {
             Some(Ok(transfer)) => Some(transfer),
             Some(Err((status, reason))) => {
-                return fallback_with_reason(bytes, address, status, reason);
+                return refusal(bytes, address, status, reason);
             }
             None => None,
         }
@@ -468,7 +497,7 @@ fn decode_arm_inner(
         match thumb_dual::decode(input, revision) {
             Some(Ok(dual)) => Some(dual),
             Some(Err((status, reason))) => {
-                return fallback_with_reason(bytes, address, status, reason);
+                return refusal(bytes, address, status, reason);
             }
             None => None,
         }
@@ -479,7 +508,7 @@ fn decode_arm_inner(
         match arm_exclusive::decode(input, thumb, revision) {
             Some(Ok(exclusive)) => Some(exclusive),
             Some(Err((status, reason))) => {
-                return fallback_with_reason(bytes, address, status, reason);
+                return refusal(bytes, address, status, reason);
             }
             None => None,
         }
@@ -488,12 +517,12 @@ fn decode_arm_inner(
     };
     let coprocessor = match coprocessor::decode(input, thumb, revision) {
         Some(Ok(decoded)) => Some(decoded),
-        Some(Err((status, reason))) => return fallback_with_reason(bytes, address, status, reason),
+        Some(Err((status, reason))) => return refusal(bytes, address, status, reason),
         None => None,
     };
     let banked = match arm_banked::decode(input, thumb, revision) {
         Some(Ok(decoded)) => Some(decoded),
-        Some(Err((status, reason))) => return fallback_with_reason(bytes, address, status, reason),
+        Some(Err((status, reason))) => return refusal(bytes, address, status, reason),
         None => None,
     };
     // Permissive decoding constructs an out-of-range paired register for some
@@ -527,9 +556,8 @@ fn decode_arm_inner(
         .or_else(|| armv6_system::udf(input, thumb).map(Ok))
         .or_else(|| {
             if thumb {
-                armv6_system::thumb_v6t2_reserved_hint(input, revision)
+                armv6_system::thumb_v6t2_exception_return(input, revision)
                     .map(Ok)
-                    .or_else(|| armv6_system::thumb_v6t2_exception_return(input, revision).map(Ok))
                     .or_else(|| thumb_integer::decode(input))
             } else {
                 armv6_system::a32_bxj(input)
@@ -569,14 +597,16 @@ fn decode_arm_inner(
         return fallback(bytes, address, mode, DecodeStatus::Unknown);
     }
     if let Some(revision) = revision {
-        if literal
+        let later = literal
             .as_ref()
-            .is_some_and(|literal| literal.uses_armv8_sp)
-            || !revision::qualifies(revision, &decoded, &input[..length])
-        {
-            return revision_rejected(&bytes[..length], address, revision);
+            .filter(|literal| literal.uses_armv8_sp)
+            .map_or_else(
+                || revision::since(&decoded, &input[..length]),
+                |_| ArmRevision::V8,
+            );
+        if !revision.includes(later) {
+            return requires(&bytes[..length], address, later);
         }
-        revision::normalize_hint(revision, &mut decoded);
     }
     if let Some(word) = a32_word {
         armv6_system::normalize_a32(&mut decoded, word);
@@ -654,6 +684,14 @@ fn decode_arm_inner(
             arm_banked::correct_text(&mut text);
         }
         if thumb {
+            if let Some((number, width)) = revision::thumb_hint(&input[..length]) {
+                text = revision::hint_text(number, decoded.condition, width, revision);
+            }
+            if let [0xbf, 0xf3, low, 0x8f] = input[..length]
+                && let Some(barrier) = a32_system::barrier(low, &format!("{}.w", decoded.condition))
+            {
+                text = barrier;
+            }
             thumb_integer::correct_multiply_text(&decoded, &input[..length], &mut text);
             if let Some(transfer) = single_transfer {
                 transfer.correct_display(&mut text);
@@ -676,6 +714,11 @@ fn decode_arm_inner(
         DecodeStatus::Decoded,
         branch.flatten(),
     );
+    if ArmRevision::lacks(revision, ArmRevision::V6)
+        && a32_word.is_some_and(revision::a32_multiply_overlap)
+    {
+        row.cpu_note = Some(revision::UNPREDICTABLE);
+    }
     row.address_operand = operand;
     row.indirect_branch = indirect;
     row.branch_unavailable = alu_pc_write.and_then(Result::err);
@@ -761,7 +804,7 @@ fn arm32_operand_problem(
         }
         if let Some(reason) = a32_extra_transfer_problem(word)
             .or_else(|| a32_swap_problem(word))
-            .or_else(|| armv6_system::a32_status_register_problem(word))
+            .or_else(|| armv6_system::a32_status_register_problem(word, revision))
             .or_else(|| armv6_system::a32_register_branch_problem(word))
             .or_else(|| a32_multiply::scalar_problem(word))
         {
@@ -787,7 +830,11 @@ fn arm32_operand_problem(
         }
         // Before Armv7 this load leaves the written-back base value unknown.
         // Armv7 and later constrain the encoding, also for exception returns.
-        if revision.is_none() && load && writeback && registers & (1 << base) != 0 {
+        if !ArmRevision::lacks(revision, ArmRevision::V7)
+            && load
+            && writeback
+            && registers & (1 << base) != 0
+        {
             return Some((4, "invalid A32 load-multiple writeback to a listed base"));
         }
         return None;
@@ -1039,39 +1086,107 @@ fn arm32_address_operand(
     })
 }
 
-fn revision_rejected(
+/// The opcode column already shows the bytes, so a row outside the version
+/// has only the reason, which then fits into 80 columns.
+fn refusal(
     bytes: &[u8],
     address: VirtualAddress,
-    revision: ArmRevision,
+    status: DecodeStatus,
+    reason: &str,
 ) -> DecodedInstruction {
-    instruction(
+    if status == DecodeStatus::Unsupported {
+        instruction(bytes, address, reason.to_owned(), status, None)
+    } else {
+        fallback_with_reason(bytes, address, status, reason)
+    }
+}
+
+fn requires(bytes: &[u8], address: VirtualAddress, version: ArmRevision) -> DecodedInstruction {
+    refusal(
         bytes,
         address,
-        format!("encoding outside the qualified {revision} integer profile"),
         DecodeStatus::Unsupported,
-        None,
+        &format!("requires {}", version.title()),
     )
 }
 
+/// Read a word with wrong should-be bits as ARMv5 and older processors were
+/// expected to, and mark the row.
+fn decode_a32_should_be(
+    word: u32,
+    bytes: &[u8],
+    address: VirtualAddress,
+    revision: Option<ArmRevision>,
+    render_text: bool,
+) -> Option<DecodedInstruction> {
+    let canonical = revision::a32_should_be(word);
+    let mut row = decode_arm_inner(
+        &canonical?.to_le_bytes(),
+        address,
+        DecodeMode::Arm,
+        Endian::Little,
+        revision,
+        None,
+        render_text,
+    );
+    if row.status != DecodeStatus::Decoded {
+        return None;
+    }
+    row.bytes[..4].copy_from_slice(&bytes[..4]);
+    row.cpu_note = Some(revision::UNPREDICTABLE);
+    Some(row)
+}
+
+/// A32 instructions that the backend does not decode, with the version that
+/// added each one.
 fn decode_a32_supplement(
     word: u32,
     revision: Option<ArmRevision>,
-) -> Option<Result<String, &'static str>> {
+) -> Option<(ArmRevision, Result<String, &'static str>)> {
     let condition = (word >> 28) as u8;
-    if condition != 0xf && word & 0x0fff_ff00 == 0x0320_f000 {
-        const HINTS: [&str; 6] = ["nop", "yield", "wfe", "wfi", "sev", "sevl"];
+    if condition != 0xf
+        && word & 0x0fff_0000 == 0x0320_0000
+        && !armv6_system::lacks_a32_hints(revision)
+    {
+        if word & 0xff00 != 0xf000 {
+            return Some((ArmRevision::V4T, Err("invalid A32 hint fixed bits")));
+        }
         let condition = condition_from_bits(condition);
-        let hint = word as u8;
-        let text = match (revision, hint) {
-            (Some(ArmRevision::V6T2), 1..=4 | 0xf0..=0xff) => format!("nop{condition}"),
-            (_, 0xf0..=0xff) => format!("dbg{condition} 0x{:x}", hint & 15),
-            _ => format!("{}{condition}", HINTS.get(usize::from(hint))?),
-        };
-        return Some(Ok(text));
+        let text = revision::hint_text(word as u8, condition, "", revision);
+        return Some((ArmRevision::V4T, Ok(text)));
     }
-    a32_data_processing::decode_wide_move(word)
-        .or_else(|| armv6_media::decode(word))
-        .or_else(|| armv6_system::decode(word))
+    if condition != 0xf
+        && word & 0x0fff_f000 == 0x0320_f000
+        && armv6_system::lacks_a32_hints(revision)
+    {
+        // An MSR with an empty field mask writes nothing. Its words became
+        // the hints in ARMv6K and ARMv6T2.
+        let condition = condition_from_bits(condition);
+        let immediate = (word & 0xff).rotate_right((word >> 8 & 15) * 2);
+        let text = format!("msr{condition} cpsr, 0x{immediate:x}");
+        return Some((ArmRevision::V4T, Ok(text)));
+    }
+    if let Some(result) = a32_data_processing::decode_wide_move(word) {
+        return Some((ArmRevision::V6T2, result));
+    }
+    a32_system::decode(word)
+        .or_else(|| {
+            let since =
+                if armv6_media::is_rbit(word) || armv6_media::bit_field_mnemonic(word).is_some() {
+                    ArmRevision::V6T2
+                } else {
+                    ArmRevision::V6
+                };
+            armv6_media::decode(word).map(|result| (since, result))
+        })
+        .or_else(|| {
+            let since = if word == armv6_system::A32_CLREX {
+                ArmRevision::V6K
+            } else {
+                ArmRevision::V6
+            };
+            armv6_system::decode(word).map(|result| (since, result))
+        })
 }
 
 fn apply_thumb_it(
@@ -1418,23 +1533,27 @@ fn decode_legacy_thumb_link(
     bytes: &[u8],
     input: &[u8],
     address: VirtualAddress,
+    revision: Option<ArmRevision>,
     render_text: bool,
 ) -> Option<DecodedInstruction> {
     let first = u16::from_le_bytes(*input.first_chunk()?);
     match first & 0xf800 {
         0xe800 | 0xf800 => {
-            let (status, reason) = if first & 0xf801 == 0xe801 {
-                (
-                    DecodeStatus::InvalidEncoding,
-                    "invalid armv6 Thumb BLX suffix fixed bit",
-                )
-            } else {
-                (
-                    DecodeStatus::Unsupported,
-                    "armv6 Thumb link suffix requires its preceding prefix or runtime LR",
-                )
-            };
-            return Some(fallback_with_reason(&bytes[..2], address, status, reason));
+            let (status, reason) =
+                if first & 0xf800 == 0xe800 && ArmRevision::lacks(revision, ArmRevision::V5T) {
+                    (DecodeStatus::Unsupported, "requires ARMv5T")
+                } else if first & 0xf801 == 0xe801 {
+                    (
+                        DecodeStatus::InvalidEncoding,
+                        "invalid Thumb BLX suffix fixed bit",
+                    )
+                } else {
+                    (
+                        DecodeStatus::Unsupported,
+                        "Thumb BL suffix without its prefix",
+                    )
+                };
+            return Some(refusal(&bytes[..2], address, status, reason));
         }
         0xf000 => {}
         _ => return None,
@@ -1443,12 +1562,12 @@ fn decode_legacy_thumb_link(
         return Some(fallback_span(bytes, address, DecodeStatus::Truncated));
     };
     let second = u16::from_le_bytes([input[2], input[3]]);
-    let Some(mode) = legacy_thumb_link_suffix(second) else {
-        return Some(fallback_with_reason(
+    let Some(mode) = legacy_thumb_link_suffix(second, revision) else {
+        return Some(refusal(
             &bytes[..2],
             address,
             DecodeStatus::Unsupported,
-            "armv6 Thumb link prefix has no matching BL or BLX suffix",
+            "Thumb BL prefix without its suffix",
         ));
     };
     let (mnemonic, bias) = if mode == DecodeMode::Arm {
@@ -1476,10 +1595,10 @@ fn decode_legacy_thumb_link(
     ))
 }
 
-fn legacy_thumb_link_suffix(halfword: u16) -> Option<DecodeMode> {
+fn legacy_thumb_link_suffix(halfword: u16, revision: Option<ArmRevision>) -> Option<DecodeMode> {
     if halfword & 0xf800 == 0xf800 {
         Some(DecodeMode::Thumb)
-    } else if halfword & 0xf801 == 0xe800 {
+    } else if halfword & 0xf801 == 0xe800 && !ArmRevision::lacks(revision, ArmRevision::V5T) {
         Some(DecodeMode::Arm)
     } else {
         None

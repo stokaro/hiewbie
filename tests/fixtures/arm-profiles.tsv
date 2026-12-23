@@ -1,0 +1,230 @@
+# A32 and T32 instructions in each architecture version, assembled with LLVM MC 23.1.7.
+# The version of each instruction follows Arm DDI 0100I, DDI 0406C.d (D12, D15) and DDI 0487.
+# - is refused with the required version, ! is an invalid encoding, = repeats the cell to the left.
+# /2 marks a row that covers only the first halfword, as before ARMv6T2.
+# mode	stored bytes	source	unrestricted	armv4t	armv5t	armv5te	armv5tej	armv6	armv6k	armv6t2	armv7	armv8
+arm	FF0021E3	msr cpsr_c, #255 with bits 15:12 clear	!	msr cpsr_c, 0xff ; UNPREDICTABLE	=	=	=	!	=	=	=	=
+arm	031082E0	add r1, r2, r3	add r1, r2, r3	add r1, r2, r3	=	=	=	=	=	=	=	=
+arm	B000D1E1	ldrh r0, [r1]	ldrh r0, [r1]	ldrh r0, [r1]	=	=	=	=	=	=	=	=
+arm	1EFF2FE1	bx lr	bx lr	bx lr	=	=	=	=	=	=	=	=
+arm	33FF2FE1	blx r3	blx r3	-	blx r3	=	=	=	=	=	=	=
+arm	020000FA	blx #8	blx 0x10	!	blx 0x10	=	=	=	=	=	=	=
+arm	110F6FE1	clz r0, r1	clz r0, r1	-	clz r0, r1	=	=	=	=	=	=	=
+arm	731220E1	bkpt #0x123	bkpt 0x123	-	bkpt 0x123	=	=	=	=	=	=	=
+arm	A42613FE	cdp2 p6, #1, c2, c3, c4, #5	cdp2 p6, 1, c2, c3, c4, 5	!	cdp2 p6, 1, c2, c3, c4, 5	=	=	=	=	=	=	-
+arm	B42623FE	mcr2 p6, #1, r2, c3, c4, #5	mcr2 p6, 1, r2, c3, c4, 5	!	mcr2 p6, 1, r2, c3, c4, 5	=	=	=	=	=	=	-
+arm	001692FD	ldc2 p6, c1, [r2]	ldc2 p6, c1, [r2]	!	ldc2 p6, c1, [r2]	=	=	=	=	=	=	-
+arm	510002E1	qadd r0, r1, r2	qadd r0, r1, r2	-	=	qadd r0, r1, r2	=	=	=	=	=	=
+arm	813200E1	smlabb r0, r1, r2, r3	smlabb r0, r1, r2, r3	-	=	smlabb r0, r1, r2, r3	=	=	=	=	=	=
+arm	E10220E1	smulwt r0, r1, r2	smulwt r0, r1, r2	-	=	smulwt r0, r1, r2	=	=	=	=	=	=
+arm	D820C1E1	ldrd r2, r3, [r1, #8]	ldrd r2, r3, [r1, 0x8]	-	=	ldrd r2, r3, [r1, 0x8]	=	=	=	=	=	=
+arm	F820C1E1	strd r2, r3, [r1, #8]	strd r2, r3, [r1, 0x8]	-	=	strd r2, r3, [r1, 0x8]	=	=	=	=	=	=
+arm	04F0D1F5	pld [r1, #4]	pld [r1, 0x4]	!	-	pld [r1, 0x4]	=	=	=	=	=	=
+arm	142643EC	mcrr p6, #1, r2, r3, c4	mcrr p6, 1, r2, r3, c4	-	=	mcrr p6, 1, r2, r3, c4	=	=	=	=	=	-
+arm	142653EC	mrrc p6, #1, r2, r3, c4	mrrc p6, 1, r2, r3, c4	-	=	mrrc p6, 1, r2, r3, c4	=	=	=	=	=	-
+arm	21FF2FE1	bxj r1	bxj r1	-	=	=	bxj r1	=	=	=	=	=
+arm	000201F1	setend be	setend be	!	-	=	=	setend be	=	=	=	=
+arm	130002F1	cps #19	cps 0x13	!	-	=	=	cps 0x13	=	=	=	=
+arm	C0000CF1	cpsid if	cpsid if	!	-	=	=	cpsid if	=	=	=	=
+arm	13056DF9	srsdb sp!, #19	srsdb sp!, 0x13	!	-	=	=	srsdb sp!, 0x13	=	=	=	=
+arm	000AB1F8	rfeia r1!	rfeia r1!	!	-	=	=	rfeia r1!	=	=	=	=
+arm	9F0F91E1	ldrex r0, [r1]	ldrex r0, [r1]	-	=	=	=	ldrex r0, [r1]	=	=	=	=
+arm	910F82E1	strex r0, r1, [r2]	strex r0, r1, [r2]	-	=	=	=	strex r0, r1, [r2]	=	=	=	=
+arm	142643FC	mcrr2 p6, #1, r2, r3, c4	mcrr2 p6, 1, r2, r3, c4	!	-	=	=	mcrr2 p6, 1, r2, r3, c4	=	=	=	-
+arm	142653FC	mrrc2 p6, #1, r2, r3, c4	mrrc2 p6, 1, r2, r3, c4	!	-	=	=	mrrc2 p6, 1, r2, r3, c4	=	=	=	-
+arm	310FBFE6	rev r0, r1	rev r0, r1	-	=	=	=	rev r0, r1	=	=	=	=
+arm	7200B1E6	sxtah r0, r1, r2	sxtah r0, r1, r2	-	=	=	=	sxtah r0, r1, r2	=	=	=	=
+arm	120281E6	pkhbt r0, r1, r2, lsl #4	pkhbt r0, r1, r2, lsl 0x4	-	=	=	=	pkhbt r0, r1, r2, lsl 0x4	=	=	=	=
+arm	1100A7E6	ssat r0, #8, r1	ssat r0, 0x8, r1	-	=	=	=	ssat r0, 0x8, r1	=	=	=	=
+arm	920F51E6	uadd8 r0, r1, r2	uadd8 r0, r1, r2	-	=	=	=	uadd8 r0, r1, r2	=	=	=	=
+arm	B20F81E6	sel r0, r1, r2	sel r0, r1, r2	-	=	=	=	sel r0, r1, r2	=	=	=	=
+arm	113200E7	smlad r0, r1, r2, r3	smlad r0, r1, r2, r3	-	=	=	=	smlad r0, r1, r2, r3	=	=	=	=
+arm	920341E0	umaal r0, r1, r2, r3	umaal r0, r1, r2, r3	-	=	=	=	umaal r0, r1, r2, r3	=	=	=	=
+arm	11F280E7	usad8 r0, r1, r2	usad8 r0, r1, r2	-	=	=	=	usad8 r0, r1, r2	=	=	=	=
+arm	1FF07FF5	clrex	clrex	!	-	=	=	=	clrex	-	clrex	=
+arm	9F0FD1E1	ldrexb r0, [r1]	ldrexb r0, [r1]	-	=	=	=	=	ldrexb r0, [r1]	-	ldrexb r0, [r1]	=
+arm	9F2FB1E1	ldrexd r2, r3, [r1]	ldrexd r2, r3, [r1]	-	=	=	=	=	ldrexd r2, r3, [r1]	-	ldrexd r2, r3, [r1]	=
+arm	910FE2E1	strexh r0, r1, [r2]	strexh r0, r1, [r2]	-	=	=	=	=	strexh r0, r1, [r2]	-	strexh r0, r1, [r2]	=
+arm	00F020E3	nop	nop	msr cpsr, 0x0	=	=	=	=	nop	=	=	=
+arm	01F020E3	yield	yield	msr cpsr, 0x1	=	=	=	=	yield	nop	yield	=
+arm	02F020E3	wfe	wfe	msr cpsr, 0x2	=	=	=	=	wfe	nop	wfe	=
+arm	03F020E3	wfi	wfi	msr cpsr, 0x3	=	=	=	=	wfi	nop	wfi	=
+arm	04F020E3	sev	sev	msr cpsr, 0x4	=	=	=	=	sev	nop	sev	=
+arm	F5F020E3	dbg #5	dbg 0x5	msr cpsr, 0xf5	=	=	=	=	nop	=	dbg 0x5	=
+arm	710060E1	smc #1	smc 0x1	-	=	=	=	=	smc 0x1	-	smc 0x1	=
+arm	FF2001E3	movw r2, #0x10ff	movw r2, 0x10ff	-	=	=	=	=	=	movw r2, 0x10ff	=	=
+arm	341200E3	movw r1, #0x234	movw r1, 0x234	-	=	=	=	=	=	movw r1, 0x234	=	=
+arm	341240E3	movt r1, #0x234	movt r1, 0x234	-	=	=	=	=	=	movt r1, 0x234	=	=
+arm	5522E7E7	ubfx r2, r5, #4, #8	ubfx r2, r5, 0x4, 0x8	-	=	=	=	=	=	ubfx r2, r5, 0x4, 0x8	=	=
+arm	5522A7E7	sbfx r2, r5, #4, #8	sbfx r2, r5, 0x4, 0x8	-	=	=	=	=	=	sbfx r2, r5, 0x4, 0x8	=	=
+arm	1102CBE7	bfi r0, r1, #4, #8	bfi r0, r1, 0x4, 0x8	-	=	=	=	=	=	bfi r0, r1, 0x4, 0x8	=	=
+arm	1F02CBE7	bfc r0, #4, #8	bfc r0, 0x4, 0x8	-	=	=	=	=	=	bfc r0, 0x4, 0x8	=	=
+arm	913260E0	mls r0, r1, r2, r3	mls r0, r1, r2, r3	-	=	=	=	=	=	mls r0, r1, r2, r3	=	=
+arm	310FFFE6	rbit r0, r1	rbit r0, r1	-	=	=	=	=	=	rbit r0, r1	=	=
+arm	B400F1E0	ldrht r0, [r1], #4	ldrht r0, [r1], 0x4	-	=	=	=	=	=	ldrht r0, [r1], 0x4	=	=
+arm	B400E1E0	strht r0, [r1], #4	strht r0, [r1], 0x4	-	=	=	=	=	=	strht r0, [r1], 0x4	=	=
+arm	D400F1E0	ldrsbt r0, [r1], #4	ldrsbt r0, [r1], 0x4	-	=	=	=	=	=	ldrsbt r0, [r1], 0x4	=	=
+arm	5FF07FF5	dmb sy	dmb sy	!	-	=	=	=	=	=	dmb sy	=
+arm	5BF07FF5	dmb ish	dmb ish	!	-	=	=	=	=	=	dmb ish	=
+arm	4FF07FF5	dsb sy	dsb sy	!	-	=	=	=	=	=	dsb sy	=
+arm	6FF07FF5	isb sy	isb sy	!	-	=	=	=	=	=	isb sy	=
+arm	04F0D1F4	pli [r1, #4]	pli [r1, 0x4]	!	-	=	=	=	=	=	pli [r1, 0x4]	=
+arm	04F091F5	pldw [r1, #4]	pldw [r1, 0x4]	!	-	=	=	=	=	=	pldw [r1, 0x4]	=
+arm	11F210E7	sdiv r0, r1, r2	sdiv r0, r1, r2	-	=	=	=	=	=	=	sdiv r0, r1, r2	=
+arm	11F230E7	udiv r0, r1, r2	udiv r0, r1, r2	-	=	=	=	=	=	=	udiv r0, r1, r2	=
+arm	710040E1	hvc #1	hvc 0x1	-	=	=	=	=	=	=	hvc 0x1	=
+arm	6E0060E1	eret	eret	-	=	=	=	=	=	=	eret	=
+arm	000205E1	mrs r0, sp_usr	mrs r0, sp_usr	mrs r0, cpsr ; UNPREDICTABLE	=	=	=	-	=	=	mrs r0, sp_usr	=
+arm	01F32EE1	msr elr_hyp, r1	msr elr_hyp, r1	msr cpsr_fsx, r1 ; UNPREDICTABLE	=	=	=	-	=	=	msr elr_hyp, r1	=
+arm	810A30EE	vadd.f32 s0, s1, s2	vadd.f32 s0, s1, s2	cdp p10, 3, c0, c0, c1, 4	=	vadd.f32 s0, s1, s2	=	=	=	=	=	=
+arm	020B31EE	vadd.f64 d0, d1, d2	vadd.f64 d0, d1, d2	cdp p11, 3, c0, c1, c2, 0	=	vadd.f64 d0, d1, d2	=	=	=	=	=	=
+arm	A20B71EE	vadd.f64 d16, d17, d18	vadd.f64 d16, d17, d18	cdp p11, 7, c0, c1, c2, 5	=	-	=	=	=	=	vadd.f64 d16, d17, d18	=
+arm	021B92ED	vldr d1, [r2, #8]	vldr d1, [r2, 0x8]	ldc p11, c1, [r2, 0x8]	=	vldr d1, [r2, 0x8]	=	=	=	=	=	=
+arm	000AB7EE	vmov.f32 s0, #1.0	vmov.f32 s0, #1.0	cdp p10, 11, c0, c7, c0, 0	=	-	=	=	=	=	vmov.f32 s0, #1.0	=
+arm	CC0ABEEE	vcvt.s32.f32 s0, s0, #8	vcvt.s32.f32 s0, s0, #8	cdp p10, 11, c0, c14, c12, 6	=	-	=	=	=	=	vcvt.s32.f32 s0, s0, #8	=
+arm	810AA0EE	vfma.f32 s0, s1, s2	vfma.f32 s0, s1, s2	cdp p10, 10, c0, c0, c1, 4	=	-	=	=	=	=	vfma.f32 s0, s1, s2	=
+arm	440822F2	vadd.i32 q0, q1, q2	vadd.i32 q0, q1, q2	!	-	=	=	=	=	=	vadd.i32 q0, q1, q2	=
+arm	0F0721F4	vld1.8 {d0}, [r1]	vld1.8 {d0}, [r1]	!	-	=	=	=	=	=	vld1.8 {d0}, [r1]	=
+arm	10FAF1EE	vmrs apsr_nzcv, fpscr	vmrs apsr_nzcv, fpscr	mrc p10, 7, apsr_nzcv, c1, c0, 0	=	vmrs apsr_nzcv, fpscr	=	=	=	=	=	=
+arm	101AF7EE	vmrs r1, mvfr0	vmrs r1, mvfr0	mrc p10, 7, r1, c7, c0, 0	=	-	=	vmrs r1, mvfr0	=	=	=	=
+arm	710000E1	hlt #1	hlt 0x1	-	=	=	=	=	=	=	=	hlt 0x1
+arm	05F020E3	sevl	sevl	msr cpsr, 0x5	=	=	=	=	hint 0x5	nop	hint 0x5	sevl
+arm	10F020E3	esb	esb	msr cpsr, 0x10	=	=	=	=	hint 0x10	nop	hint 0x10	esb
+arm	14F020E3	csdb	csdb	msr cpsr, 0x14	=	=	=	=	hint 0x14	nop	hint 0x14	csdb
+arm	420001E1	crc32b r0, r1, r2	crc32b r0, r1, r2	-	=	=	=	=	=	=	=	crc32b r0, r1, r2
+arm	9F0C91E1	lda r0, [r1]	lda r0, [r1]	-	=	=	=	=	=	=	=	lda r0, [r1]
+arm	910E82E1	stlex r0, r1, [r2]	stlex r0, r1, [r2]	-	=	=	=	=	=	=	=	stlex r0, r1, [r2]
+arm	9F2EB1E1	ldaexd r2, r3, [r1]	ldaexd r2, r3, [r1]	-	=	=	=	=	=	=	=	ldaexd r2, r3, [r1]
+arm	810A00FE	vseleq.f32 s0, s1, s2	vseleq.f32 s0, s1, s2	!	cdp2 p10, 0, c0, c0, c1, 4	-	=	=	=	=	=	vseleq.f32 s0, s1, s2
+arm	810A80FE	vmaxnm.f32 s0, s1, s2	vmaxnm.f32 s0, s1, s2	!	cdp2 p10, 8, c0, c0, c1, 4	-	=	=	=	=	=	vmaxnm.f32 s0, s1, s2
+arm	E00AB6EE	vrintz.f32 s0, s1	vrintz.f32 s0, s1	cdp p10, 11, c0, c6, c0, 7	=	-	=	=	=	=	=	vrintz.f32 s0, s1
+arm	E00ABCFE	vcvta.s32.f32 s0, s1	vcvta.s32.f32 s0, s1	!	cdp2 p10, 11, c0, c12, c0, 7	-	=	=	=	=	=	vcvta.s32.f32 s0, s1
+arm	810930EE	vadd.f16 s0, s1, s2	vadd.f16 s0, s1, s2	cdp p9, 3, c0, c0, c1, 4	=	=	=	=	=	=	=	vadd.f16 s0, s1, s2
+arm	0203B0F3	aese.8 q0, q1	aese.8 q0, q1	!	-	=	=	=	=	=	=	aese.8 q0, q1
+arm	C202B9F3	sha1h.32 q0, q1	sha1h.32 q0, q1	!	-	=	=	=	=	=	=	sha1h.32 q0, q1
+arm	020EA1F2	vmull.p64 q0, d1, d2	vmull.p64 q0, d1, d2	!	-	=	=	=	=	=	=	vmull.p64 q0, d1, d2
+arm	540B12F3	vqrdmlah.s16 q0, q1, q2	vqrdmlah.s16 q0, q1, q2	!	-	=	=	=	=	=	=	vqrdmlah.s16 q0, q1, q2
+arm	440D22FC	vsdot.s8 q0, q1, q2	vsdot.s8 q0, q1, q2	!	stc2 p13, c0, [r2], -0x110	=	=	=	=	=	=	vsdot.s8 q0, q1, q2
+arm	4408B2FC	vcmla.f32 q0, q1, q2, #90	vcmla.f32 q0, q1, q2, #90	!	ldc2 p8, c0, [r2], 0x110	=	=	=	=	=	=	vcmla.f32 q0, q1, q2, #90
+arm	440C02FC	vmmla.bf16 q0, q1, q2	vmmla.bf16 q0, q1, q2	!	=	=	=	=	=	=	=	vmmla.bf16 q0, q1, q2
+arm	000210F1	setpan #1	setpan 0x1	!	-	=	=	=	=	=	=	setpan 0x1
+arm	70F07FF5	sb	sb	!	-	=	=	=	=	=	=	sb
+arm	910002E1	swp r0, r1, [r2]	swp r0, r1, [r2]	swp r0, r1, [r2]	=	=	=	=	=	=	=	-
+arm	910042E1	swpb r0, r1, [r2]	swpb r0, r1, [r2]	swpb r0, r1, [r2]	=	=	=	=	=	=	=	-
+arm	A42613EE	cdp p6, #1, c2, c3, c4, #5	cdp p6, 1, c2, c3, c4, 5	cdp p6, 1, c2, c3, c4, 5	=	=	=	=	=	=	=	-
+arm	001692ED	ldc p6, c1, [r2]	ldc p6, c1, [r2]	ldc p6, c1, [r2]	=	=	=	=	=	=	=	-
+arm	0116E2EC	stcl p6, c1, [r2], #4	stcl p6, c1, [r2], 0x4	stcl p6, c1, [r2], 0x4	=	=	=	=	=	=	=	-
+arm	B42623EE	mcr p6, #1, r2, c3, c4, #5	mcr p6, 1, r2, c3, c4, 5	mcr p6, 1, r2, c3, c4, 5	=	=	=	=	=	=	=	-
+arm	B42E23EE	mcr p14, #1, r2, c3, c4, #5	mcr p14, 1, r2, c3, c4, 5	mcr p14, 1, r2, c3, c4, 5	=	=	=	=	=	=	=	=
+arm	BA0F07EE	mcr p15, #0, r0, c7, c10, #5	mcr p15, 0, r0, c7, c10, 5	mcr p15, 0, r0, c7, c10, 5	=	=	=	=	=	=	=	=
+arm	005E92ED	ldc p14, c5, [r2]	ldc p14, c5, [r2]	ldc p14, c5, [r2]	=	=	=	=	=	=	=	=
+arm	010000EF	svc #1	svc 0x1	svc 0x1	=	=	=	=	=	=	=	=
+arm	F000F0E7	udf #0	udf 0x0	udf 0x0	=	=	=	=	=	=	=	=
+arm	FFFFFFFF	.inst	!	!	=	=	=	=	=	=	=	=
+arm	0E9033E1	.inst	!	teq r3, lr ; UNPREDICTABLE	=	=	=	!	=	=	=	=
+arm	0E9073E1	.inst	!	cmn r3, lr ; UNPREDICTABLE	=	=	=	!	=	=	=	=
+arm	0EB0A7E1	.inst	!	mov fp, lr ; UNPREDICTABLE	=	=	=	!	=	=	=	=
+arm	0E85F5E3	.inst	!	mvns r8, r0, 0x3800000 ; UNPREDICTABLE	=	=	=	!	=	=	=	=
+arm	443F12EE	.inst	!	!	=	=	=	=	=	=	=	=
+arm	420A31EE	.inst	vsub.f32 s0, s2, s4	cdp p10, 3, c0, c1, c2, 2	=	vsub.f32 s0, s2, s4	=	=	=	=	=	=
+arm	000A91ED	.inst	vldr s0, [r1]	ldc p10, c0, [r1]	=	vldr s0, [r1]	=	=	=	=	=	=
+arm	921310E0	.inst	!	muls r0, r2, r3 ; UNPREDICTABLE	=	=	=	!	=	=	=	=
+arm	0200B1E8	.inst	!	ldm r1!, {r1}	=	=	=	=	=	=	!	=
+arm	0EF0A0E1	mov pc, lr	mov pc, lr	mov pc, lr	=	=	=	=	=	=	=	=
+arm	02F081E0	add pc, r1, r2	add pc, r1, r2	add pc, r1, r2	=	=	=	=	=	=	=	=
+arm	00F091E5	ldr pc, [r1]	ldr pc, [r1]	ldr pc, [r1]	=	=	=	=	=	=	=	=
+arm	07FC20E3	hint 7 with bits 11:8 set	!	msr cpsr, 0x700	=	=	=	=	!	=	=	=
+arm	00F120E3	nop with bit 8 set	!	msr cpsr, 0x0	=	=	=	=	!	=	=	=
+thumb	8800	lsls r0, r1, #2	lsls r0, r1, 0x2	lsls r0, r1, 0x2	=	=	=	=	=	=	=	=
+thumb	8818	adds r0, r1, r2	adds r0, r1, r2	adds r0, r1, r2	=	=	=	=	=	=	=	=
+thumb	0C20	movs r0, #12	movs r0, 0xc	movs r0, 0xc	=	=	=	=	=	=	=	=
+thumb	0844	.inst	add r0, r1	-	=	=	=	=	=	add r0, r1	=	=
+thumb	0846	.inst	mov r0, r1	-	=	=	=	mov r0, r1	=	=	=	=
+thumb	4044	add r0, r8	add r0, r8	add r0, r8	=	=	=	=	=	=	=	=
+thumb	7047	bx lr	bx lr	bx lr	=	=	=	=	=	=	=	=
+thumb	9847	blx r3	blx r3	-	blx r3	=	=	=	=	=	=	=
+thumb	0CBE	bkpt #12	bkpt 0xc	-	bkpt 0xc	=	=	=	=	=	=	=
+thumb	02F000F8	.inst	bl.w 0x2004	bl 0x2004	=	=	=	=	=	bl.w 0x2004	=	=
+thumb	02F000E8	.inst	blx.w 0x2004	-/2	blx 0x2004	=	=	=	=	blx.w 0x2004	=	=
+thumb	08B2	sxth r0, r1	sxth r0, r1	-	=	=	=	sxth r0, r1	=	=	=	=
+thumb	C8B2	uxtb r0, r1	uxtb r0, r1	-	=	=	=	uxtb r0, r1	=	=	=	=
+thumb	08BA	rev r0, r1	rev r0, r1	-	=	=	=	rev r0, r1	=	=	=	=
+thumb	58B6	setend be	setend be	-	=	=	=	setend be	=	=	=	=
+thumb	73B6	cpsid if	cpsid if	-	=	=	=	cpsid if	=	=	=	=
+thumb	20B1	cbz r0, #8	cbz r0, 0xc	-	=	=	=	=	=	cbz r0, 0xc	=	=
+thumb	08BF	it eq	it eq	-	=	=	=	=	=	it eq	=	=
+thumb	00BF	nop	nop	-	=	=	=	=	=	nop	=	=
+thumb	10BF	yield	yield	-	=	=	=	=	=	nop	yield	=
+thumb	20BF	wfe	wfe	-	=	=	=	=	=	nop	wfe	=
+thumb	50BF	sevl	sevl	-	=	=	=	=	=	nop	hint 0x5	sevl
+thumb	81BA	hlt #1	hlt 0x1	-	=	=	=	=	=	=	=	hlt 0x1
+thumb	18B6	setpan #1	setpan 0x1	-	=	=	=	=	=	=	=	setpan 0x1
+thumb	01DE	udf #1	udf 0x1	udf 0x1	=	=	=	=	=	=	=	=
+thumb	01DF	svc #1	svc 0x1	svc 0x1	=	=	=	=	=	=	=	=
+thumb	4FEA0100	mov.w r0, r1	mov.w r0, r1	-/2	!/2	=	=	=	=	mov.w r0, r1	=	=
+thumb	01EB0200	add.w r0, r1, r2	add.w r0, r1, r2	-/2	!/2	=	=	=	=	add.w r0, r1, r2	=	=
+thumb	41F23420	movw r0, #0x1234	mov r0, 0x1234	-/2	=	=	=	=	=	mov r0, 0x1234	=	=
+thumb	C1F30710	ubfx r0, r1, #4, #8	ubfx r0, r1, 0x4, 0x8	-/2	=	=	=	=	=	ubfx r0, r1, 0x4, 0x8	=	=
+thumb	61F30B10	bfi r0, r1, #4, #8	bfi r0, r1, 0x4, 0x8	-/2	=	=	=	=	=	bfi r0, r1, 0x4, 0x8	=	=
+thumb	D1F82301	ldr.w r0, [r1, #0x123]	ldr.w r0, [r1, 0x123]	-/2	=	=	=	=	=	ldr.w r0, [r1, 0x123]	=	=
+thumb	D2E90201	ldrd r0, r1, [r2, #8]	ldrd r0, r1, [r2, 0x8]	-/2	=	=	=	=	=	ldrd r0, r1, [r2, 0x8]	=	=
+thumb	DFE801F0	tbb [pc, r1]	tbb [pc, r1]	-/2	!/2	=	=	=	=	tbb [pc, r1]	=	=
+thumb	51E8000F	ldrex r0, [r1]	ldrex r0, [r1]	-/2	!/2	=	=	=	=	ldrex r0, [r1]	=	=
+thumb	42E80010	strex r0, r1, [r2]	strex r0, r1, [r2]	-/2	=	=	=	=	=	strex r0, r1, [r2]	=	=
+thumb	D1E84F0F	ldrexb r0, [r1]	ldrexb r0, [r1]	-/2	!/2	=	=	=	=	-	ldrexb r0, [r1]	=
+thumb	D2E87F01	ldrexd r0, r1, [r2]	ldrexd r0, r1, [r2]	-/2	=	=	=	=	=	-	ldrexd r0, r1, [r2]	=
+thumb	BFF32F8F	clrex	clrex.w	-/2	=	=	=	=	=	-	clrex.w	=
+thumb	01F00080	beq.w #0x1000	beq.w 0x1004	-/2	=	=	=	=	=	beq.w 0x1004	=	=
+thumb	01F000B8	b.w #0x1000	b.w 0x1004	-/2	=	=	=	=	=	b.w 0x1004	=	=
+thumb	01F000F8	bl #0x1000	bl.w 0x1004	bl 0x1004	=	=	=	=	=	bl.w 0x1004	=	=
+thumb	01F000E8	blx #0x1000	blx.w 0x1004	-/2	blx 0x1004	=	=	=	=	blx.w 0x1004	=	=
+thumb	01FB1230	mls r0, r1, r2, r3	mls.w r0, r1, r2, r3	-/2	=	=	=	=	=	mls.w r0, r1, r2, r3	=	=
+thumb	21FB0230	smlad r0, r1, r2, r3	smlad.w r0, r1, r2, r3	-/2	=	=	=	=	=	smlad.w r0, r1, r2, r3	=	=
+thumb	82FA81F0	qadd r0, r1, r2	qadd.w r0, r1, r2	-/2	=	=	=	=	=	qadd.w r0, r1, r2	=	=
+thumb	B1FA81F0	clz r0, r1	clz.w r0, r1	-/2	=	=	=	=	=	clz.w r0, r1	=	=
+thumb	91FAA1F0	rbit r0, r1	rbit.w r0, r1	-/2	=	=	=	=	=	rbit.w r0, r1	=	=
+thumb	C1F3008F	bxj r1	bxj.w r1	-/2	=	=	=	=	=	bxj.w r1	=	=
+thumb	2DE813C0	srsdb sp!, #19	srsdb.w sp!, 0x13	-/2	!/2	=	=	=	=	srsdb.w sp!, 0x13	=	=
+thumb	B1E900C0	rfeia r1!	rfeia.w r1!	-/2	!/2	=	=	=	=	rfeia.w r1!	=	=
+thumb	F1F70080	smc #1	smc.w 0x1	-/2	=	=	=	=	=	-	smc.w 0x1	=
+thumb	AFF31381	cps #19	cps.w 0x13	-/2	=	=	=	=	=	cps.w 0x13	=	=
+thumb	AFF3F580	dbg #5	dbg.w 0x5	-/2	=	=	=	=	=	nop.w	dbg.w 0x5	=
+thumb	91F804F0	pld [r1, #4]	pld.w [r1, 0x4]	-/2	=	=	=	=	=	pld.w [r1, 0x4]	=	=
+thumb	91F904F0	pli [r1, #4]	pli.w [r1, 0x4]	-/2	=	=	=	=	=	-	pli.w [r1, 0x4]	=
+thumb	B1F804F0	pldw [r1, #4]	pldw.w [r1, 0x4]	-/2	=	=	=	=	=	nop.w	pldw.w [r1, 0x4]	=
+thumb	BFF35F8F	dmb sy	dmb.w sy	-/2	=	=	=	=	=	-	dmb.w sy	=
+thumb	BFF34F8F	dsb sy	dsb.w sy	-/2	=	=	=	=	=	-	dsb.w sy	=
+thumb	BFF36F8F	isb sy	isb.w sy	-/2	=	=	=	=	=	-	isb.w sy	=
+thumb	91FBF2F0	sdiv r0, r1, r2	sdiv.w r0, r1, r2	-/2	=	=	=	=	=	-	sdiv.w r0, r1, r2	=
+thumb	B1FBF2F0	udiv r0, r1, r2	udiv.w r0, r1, r2	-/2	=	=	=	=	=	-	udiv.w r0, r1, r2	=
+thumb	E0F70180	hvc #1	hvc.w 0x1	-/2	=	=	=	=	=	-	hvc.w 0x1	=
+thumb	DEF3008F	eret	eret.w	-/2	=	=	=	=	=	subs.w pc, lr, 0x0	eret.w	=
+thumb	E5F32080	mrs r0, sp_usr	mrs.w r0, sp_usr	-/2	=	=	=	=	=	-	mrs.w r0, sp_usr	=
+thumb	30EE810A	vadd.f32 s0, s1, s2	vadd.f32 s0, s1, s2	-/2	=	=	=	=	=	vadd.f32 s0, s1, s2	=	=
+thumb	71EEA20B	vadd.f64 d16, d17, d18	vadd.f64 d16, d17, d18	-/2	!/2	=	=	=	=	-	vadd.f64 d16, d17, d18	=
+thumb	92ED021B	vldr d1, [r2, #8]	vldr d1, [r2, 0x8]	-/2	=	=	=	=	=	vldr d1, [r2, 0x8]	=	=
+thumb	B7EE000A	vmov.f32 s0, #1.0	vmov.f32 s0, #1.0	-/2	!/2	=	=	=	=	-	vmov.f32 s0, #1.0	=
+thumb	A0EE810A	vfma.f32 s0, s1, s2	vfma.f32 s0, s1, s2	-/2	=	=	=	=	=	-	vfma.f32 s0, s1, s2	=
+thumb	22EF4408	vadd.i32 q0, q1, q2	vadd.i32 q0, q1, q2	-/2	=	=	=	=	=	-	vadd.i32 q0, q1, q2	=
+thumb	21F90F07	vld1.8 {d0}, [r1]	vld1.8 {d0}, [r1]	-/2	=	=	=	=	=	-	vld1.8 {d0}, [r1]	=
+thumb	13EEA426	cdp p6, #1, c2, c3, c4, #5	cdp p6, 1, c2, c3, c4, 5	-/2	!/2	=	=	=	=	cdp p6, 1, c2, c3, c4, 5	=	-
+thumb	13FEA426	cdp2 p6, #1, c2, c3, c4, #5	cdp2 p6, 1, c2, c3, c4, 5	-/2	=	=	=	=	=	cdp2 p6, 1, c2, c3, c4, 5	=	-
+thumb	07EEBA0F	mcr p15, #0, r0, c7, c10, #5	mcr p15, 0, r0, c7, c10, 5	-/2	!/2	=	=	=	=	mcr p15, 0, r0, c7, c10, 5	=	=
+thumb	43FC1426	mcrr2 p6, #1, r2, r3, c4	mcrr2 p6, 1, r2, r3, c4	-/2	=	=	=	=	=	mcrr2 p6, 1, r2, r3, c4	=	-
+thumb	C1FA82F0	crc32b r0, r1, r2	crc32b r0, r1, r2	-/2	=	=	=	=	=	-	=	crc32b r0, r1, r2
+thumb	D1E8AF0F	lda r0, [r1]	lda r0, [r1]	-/2	!/2	=	=	=	=	-	=	lda r0, [r1]
+thumb	C2E8E01F	stlex r0, r1, [r2]	stlex r0, r1, [r2]	-/2	=	=	=	=	=	-	=	stlex r0, r1, [r2]
+thumb	BFF3708F	sb	sb	-/2	=	=	=	=	=	-	=	sb
+thumb	AFF31080	esb	esb.w	-/2	=	=	=	=	=	nop.w	hint.w 0x10	esb.w
+thumb	AFF31480	csdb	csdb.w	-/2	=	=	=	=	=	nop.w	hint.w 0x14	csdb.w
+thumb	00FE810A	vseleq.f32 s0, s1, s2	vseleq.f32 s0, s1, s2	-/2	=	=	=	=	=	-	=	vseleq.f32 s0, s1, s2
+thumb	30EE8109	vadd.f16 s0, s1, s2	vadd.f16 s0, s1, s2	-/2	=	=	=	=	=	cdp p9, 3, c0, c0, c1, 4	=	vadd.f16 s0, s1, s2
+thumb	B0FF0203	aese.8 q0, q1	aese.8 q0, q1	-/2	=	=	=	=	=	-	=	aese.8 q0, q1
+thumb	22FC440D	vsdot.s8 q0, q1, q2	vsdot.s8 q0, q1, q2	-/2	=	=	=	=	=	stc2 p13, c0, [r2], -0x110	=	vsdot.s8 q0, q1, q2
+thumb	01EB020D	.inst	add.w sp, r1, r2	-/2	!/2	=	=	=	=	-	=	add.w sp, r1, r2
+thumb	D1F800D0	ldr.w sp, [r1]	ldr.w sp, [r1]	-/2	=	=	=	=	=	ldr.w sp, [r1]	=	=
+thumb	5FEA0D00	movs.w r0, sp	movs.w r0, sp	-/2	!/2	=	=	=	=	-	=	movs.w r0, sp
+thumb	AFF300A0	nop.w with bit 13 set	!	-/2	=	=	=	=	=	!	=	=
+thumb	BFF35F84	dmb with bits 11:8 at 4	!	-/2	=	=	=	=	=	!	=	=
+thumb	B3F34083	dsb with a wrong first halfword	!	-/2	=	=	=	=	=	!	=	=
+thumb	BFF32D80	clrex with bits 11:8 at 0	!	-/2	=	=	=	=	=	!	=	=

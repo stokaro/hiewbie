@@ -216,15 +216,10 @@ impl<S: ByteSource> Ui<S> {
             }
             Setting::Base => {}
             Setting::ArmRevision => {
-                let revision = match self.editor.arm_revision_override() {
-                    None => Some(ArmRevision::V6),
-                    Some(ArmRevision::V6) => Some(ArmRevision::V6T2),
-                    Some(ArmRevision::V6T2) => None,
-                };
-                self.analysis_dispatch(
-                    Command::SetArmRevision(revision),
-                    "ARM revision profile updated",
-                );
+                let selected = self.editor.arm_revision_override();
+                let next = selected.map_or(0, |revision| revision as usize + 1);
+                let revision = ArmRevision::ALL.get(next).copied();
+                self.analysis_dispatch(Command::SetArmRevision(revision), "ARM version updated");
             }
             Setting::Cpu => {
                 // The stops follow the selected row, or the code at the cursor.

@@ -12052,7 +12052,7 @@ mod tests {
         assert!(
             frame.lines[1]
                 .iter()
-                .any(|cell| cell.text.contains("armv6 Thumb link prefix"))
+                .any(|cell| cell.text.contains("Thumb BL prefix without its suffix"))
         );
         assert!(
             frame.lines[2]

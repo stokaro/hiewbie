@@ -218,7 +218,13 @@ fn check_matrix(corpus: &str) -> usize {
                             "{row}, {mode:?} {endian:?}"
                         );
                         assert_eq!(decoded.text, text, "{row}, {mode:?} {endian:?}");
-                        for revision in [ArmRevision::V6, ArmRevision::V6T2] {
+                        let first = first_version(text);
+                        for revision in [
+                            ArmRevision::V6,
+                            ArmRevision::V6T2,
+                            ArmRevision::V7,
+                            ArmRevision::V8,
+                        ] {
                             let mut editor = code_editor(&stored, mode, endian);
                             editor
                                 .dispatch(Command::SetArmRevision(Some(revision)))
@@ -233,9 +239,19 @@ fn check_matrix(corpus: &str) -> usize {
                                 } else {
                                     DecodeStatus::Unsupported
                                 };
-                                (2, status, "armv6")
+                                (2, status, "Thumb")
+                            } else if text.starts_with("vmov.f16") && revision != ArmRevision::V8 {
+                                // Before Armv8-A the number names a generic
+                                // coprocessor, and Thumb does not move SP to it.
+                                if mode == DecodeMode::Thumb && text.contains("sp") {
+                                    (4, DecodeStatus::InvalidEncoding, "invalid coprocessor")
+                                } else {
+                                    (4, DecodeStatus::Decoded, " p9, ")
+                                }
+                            } else if revision.includes(first) {
+                                (4, DecodeStatus::Decoded, text)
                             } else {
-                                (4, DecodeStatus::Unsupported, "integer profile")
+                                (4, DecodeStatus::Unsupported, first.title())
                             };
                             assert_eq!(rows[0].instruction.status, status, "{row}");
                             assert_eq!(rows[0].instruction.bytes(), &stored[..length], "{row}");
@@ -297,4 +313,46 @@ fn code_editor(bytes: &[u8], mode: DecodeMode, endian: Endian) -> Editor<MemoryS
     editor.dispatch(Command::SetEndian(Some(endian))).unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     editor
+}
+
+/// The version of the extension that has an instruction: VFPv2, Advanced SIMD
+/// with VFPv4, or Armv8-A.
+fn first_version(text: &str) -> ArmRevision {
+    let (mnemonic, operands) = text.split_once(' ').unwrap_or((text, ""));
+    let upper = (16..32).any(|number| {
+        operands
+            .split(|separator: char| !separator.is_ascii_alphanumeric())
+            .any(|operand| operand == format!("d{number}"))
+    });
+    let name = mnemonic.split('.').next().unwrap_or(mnemonic);
+    // `vcvt.f16.f32` and `vcvt.f32.f16` belong to the VFPv3 half-precision
+    // extension. Every other use of the format came with Armv8-A.
+    if mnemonic.contains(".f16") && !mnemonic.contains(".f32")
+        || mnemonic.contains(".bf16")
+        || operands.contains("mvfr2")
+        || ["aes", "sha", "vrint", "vqrdmla", "vqrdmls"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+        || matches!(
+            name,
+            "vmaxnm" | "vminnm" | "vcvta" | "vcvtn" | "vcvtp" | "vcvtm"
+        )
+        || mnemonic.starts_with("vmull.p64")
+    {
+        return ArmRevision::V8;
+    }
+    let core = ["r", "sb", "sl", "fp", "ip", "sp", "lr", "apsr"];
+    let transfer = name.starts_with("vmrs")
+        || name.starts_with("vmsr")
+        || name.starts_with("vmov")
+            && (mnemonic == name || mnemonic.ends_with(".32"))
+            && !upper
+            && operands.split(", ").any(|operand| {
+                core.iter().any(|register| operand.starts_with(register)) && operand != "s"
+            });
+    if transfer {
+        ArmRevision::V5TE
+    } else {
+        ArmRevision::V7
+    }
 }

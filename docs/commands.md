@@ -3430,7 +3430,7 @@ opens Code. Automatic uses image metadata. For an unrecognized file it uses
 the [detected architecture](#raw-code-detection), or x86-32 when none is
 clear. F2 Endian cycles little, big and inferred byte order,
 F3 Raw toggles raw interpretation, F4 Base opens the raw base field, F5 ArmRev
-cycles the ARM revision and F6 CPU the CPU profile. The letters L/B/E, R, V, A
+steps through the [ARM versions](#arm-and-thumb-decode) and F6 CPU the CPU profile. The letters L/B/E, R, V, A
 and C still do the same. Help lists the engine and version behind each
 decoder. Enter in the raw base field applies that base and
 returns to the decoder picker with the same row selected. Esc discards the
@@ -3703,23 +3703,27 @@ bytes, and a quarter for Thumb.
 
 ### ARM and Thumb Decode
 
-Use `--arm-revision armv6` or `--arm-revision armv6t2` with either ARM or Thumb.
-In the Decode profile dialog, A cycles the active revision between unrestricted,
-ARMv6 integer, and ARMv6T2 integer. The revision stays selected when a checked
-branch exchanges ARM and Thumb states. Changing it resets cached decode state
-and retires analysis-derived navigation history.
+`--arm-revision VERSION` reads ARM and Thumb as one architecture version:
+`armv4t`, `armv5t`, `armv5te`, `armv5tej`, `armv6`, `armv6k`, `armv6t2`,
+`armv7` or `armv8`. In the decoder window F5 or A steps through the same
+versions and back to `any`, the default, which decodes everything that hiewbie
+knows. The title shows the version, as in `ARMv5TE` or `THM v7`. It stays
+selected when a branch exchanges ARM and Thumb. A change resets the decoded
+rows and the navigation history that came from them.
 
-The revision profiles qualify integer instruction families. ARMv6 includes
-classic 16-bit Thumb and the older two-halfword `BL` and `BLX` forms. A
-complete classic call occupies four bytes. An unmatched prefix or suffix
+An instruction outside the version keeps its bytes, has no target and names
+the version that has it, as in `unsupported: requires ARMv7`. ARMv5TE reads A32
+as HIEW 8.63 does: `00F020E3` is `msr CPSR,#0`, and a word with wrong
+should-be bits shows its instruction with the comment `UNPREDICTABLE`. The
+[version table](arm-revision-coverage.md) lists what each version adds and
+which words change their meaning.
+
+Versions before ARMv6T2 have only 16-bit Thumb and the older two-halfword `BL`
+and `BLX`. A complete call occupies four bytes. An unmatched prefix or suffix
 occupies one halfword and leaves the next row available to Decode and F6.
-ARMv6T2 adds qualified Thumb-2 integer forms, IT blocks, and named A32 hints through
-`SEV`. Known encodings outside the selected profile are reported with their
-original bytes and without derived targets. Generic coprocessor and other
-unqualified extensions need unrestricted Decode. Unknown and truncated inputs
-remain visible. Unrestricted Thumb and the ARMv6T2 profile keep the full span
-of a 32-bit Thumb row whose opcode is unknown. Aligned reference scans use the
-same boundary. See the [revision coverage](arm-revision-coverage.md).
+Unknown and truncated inputs remain visible. ARMv6T2 and later keep the full
+span of a 32-bit Thumb row whose opcode is unknown. Aligned reference scans use
+the same boundary.
 
 Decode preserves all bytes of an A32 or Thumb instruction that crosses
 `0xffffffff` and reports the unsupported instruction fetch. The row supplies
@@ -3727,13 +3731,13 @@ no branch or data destination and F6 skips it. A two-byte Thumb instruction
 starting at `0xfffffffe` fits, including when its PC-relative address
 calculation wraps. [Arm address space limits](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=104)
 
-Unrestricted Decode includes A32 and T32 Advanced SIMD same- and mixed-width
-register arithmetic, lane multiplication and permutations, miscellaneous
-two-register operations, modified immediates and shifts, and element and
-structure loads and stores. T32 displays the active IT condition
-on permitted forms and reports forbidden ones with their raw bytes. The
-qualified ARMv6 and ARMv6T2 integer profiles mark recognized forms as
-unsupported with all four original bytes.
+Decode includes the A32 and T32 floating-point and Advanced SIMD instructions
+up to ARMv8: scalar arithmetic and conversions, loads and stores, same- and
+mixed-width register arithmetic, lane multiplication and permutations,
+modified immediates and shifts, element and structure transfers, and the
+dot-product, complex and matrix classes. T32 displays the active IT condition
+on permitted forms and reports forbidden ones with their raw bytes. CP15
+barriers, `DMB`, `DSB` and `ISB` show their options by name.
 
 In automatic mode, a checked ARM ELF32 symbol table can describe mixed code
 and data within a section. `$a` starts ARM instructions, `$t` starts Thumb

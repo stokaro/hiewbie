@@ -8690,7 +8690,7 @@ try {
     });
     await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
     await poll("A32 NEON revision limit", async () =>
-        (await text("#viewport")).includes("outside the qualified armv6t2 integer profile"));
+        (await text("#viewport")).includes("requires ARMv7"));
     assert.deepEqual(await readFile(neonArm), neonArmBytes);
 
     const neonThumb = join(directory, "thumb-neon-it.bin");
@@ -9156,7 +9156,7 @@ try {
                 order === "little" ? "53E8FF2E" : "E8532EFF",
                 "invalid exclusive or ordered transfer fixed bits",
                 "IT? movs r0, 0x1",
-                "acquire/release transfers require ARMv8",
+                "requires ARMv8",
             ].every((part) => viewport.includes(part));
         });
         await runNamed("analysis.set-arm-revision", '{"revision":null}');

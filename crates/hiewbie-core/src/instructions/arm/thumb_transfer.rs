@@ -106,7 +106,8 @@ fn check_operands(
         }
     };
 
-    let legacy = revision == Some(ArmRevision::V6T2);
+    let legacy = ArmRevision::lacks(revision, ArmRevision::V7);
+    let restricted = ArmRevision::lacks(revision, ArmRevision::V8);
     let hint = if load
         && rt == 15
         && size != 2
@@ -116,7 +117,7 @@ fn check_operands(
             (false, 0, _) | (false, 1, Form::Literal) => Hint::Data,
             (false, 1, _) if !legacy => Hint::Write,
             (true, 0, _) if legacy => {
-                return Err((DecodeStatus::Unsupported, "Thumb PLI requires ARMv7"));
+                return Err((DecodeStatus::Unsupported, "requires ARMv7"));
             }
             (true, 0, _) => Hint::Instruction,
             _ => Hint::Reserved,
@@ -143,14 +144,11 @@ fn check_operands(
                 ));
             }
         }
-        if legacy
+        if restricted
             && ((form == Form::Register && rm == 13)
                 || (rt == 13 && (size != 2 || form == Form::Unprivileged)))
         {
-            return Err((
-                DecodeStatus::Unsupported,
-                "this Thumb transfer SP operand requires Armv8-A",
-            ));
+            return Err((DecodeStatus::Unsupported, "SP operand requires ARMv8"));
         }
     }
 

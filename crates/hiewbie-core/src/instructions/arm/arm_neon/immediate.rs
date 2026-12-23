@@ -32,6 +32,11 @@ impl fmt::Display for Immediate {
 }
 
 impl ImmediateOperation {
+    /// Armv8-A added the half-precision conversions.
+    pub(super) fn half_precision(&self) -> bool {
+        self.mnemonic == "vcvt" && self.suffix.contains("16")
+    }
+
     pub(super) fn render(&self, condition: ConditionCode) -> String {
         let Self {
             mnemonic,

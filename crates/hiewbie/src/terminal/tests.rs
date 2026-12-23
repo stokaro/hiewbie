@@ -23,6 +23,8 @@ mod pe_navigation;
 mod address_presentation;
 #[path = "annotation_view_tests.rs"]
 mod annotation_views;
+#[path = "arm_version_tests.rs"]
+mod arm_version_tests;
 #[path = "binary_table_tests.rs"]
 mod binary_tables;
 #[path = "branch_form_tests.rs"]

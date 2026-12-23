@@ -3,7 +3,7 @@
 use hiewbie_core::formats::Endian;
 use hiewbie_core::formats::VirtualAddress;
 use hiewbie_core::instructions::{
-    AddressOperand, ArmRevision, DecodeMode, DecodeStatus, decode_one,
+    AddressOperand, ArmRevision, DecodeMode, DecodeStatus, DecodedInstruction, decode_one,
 };
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
@@ -902,7 +902,7 @@ pub fn check_return_state_stores() -> usize {
                     if status == DecodeStatus::Decoded {
                         assert_eq!(row.instruction.text, format!("{text} 0x{dest:x}"));
                     } else {
-                        assert!(row.instruction.text.starts_with("db "));
+                        check_refusal(&row.instruction);
                     }
                     cases += 1;
                 }
@@ -1094,7 +1094,7 @@ pub fn check_a32_preload_profiles() -> usize {
                 if let Some(text) = expected {
                     assert_eq!(row.instruction.text, text, "{word:08x}, {revision:?}");
                 } else {
-                    assert!(row.instruction.text.starts_with("db "));
+                    check_refusal(&row.instruction);
                 }
                 assert!(row.instruction.address_operand.is_none());
                 assert!(row.operand.is_none() && row.branch_target().is_none());
@@ -1165,7 +1165,7 @@ pub fn check_processor_state_changes() -> usize {
                                 };
                                 assert_eq!(row.instruction.text, expected, "{word:08x}");
                             } else {
-                                assert!(row.instruction.text.starts_with("db "));
+                                check_refusal(&row.instruction);
                             }
                             cases += 1;
                         }
@@ -1443,6 +1443,20 @@ fn assert_exclusive(word: u32, mode: DecodeMode, endian: Endian, valid: bool) {
     assert_eq!(row.status, expected, "{mode:?} {word:08x}, {}", row.text);
     assert_eq!(row.bytes(), bytes);
     assert!(row.address_operand.is_none() && row.direct_branch.is_none());
+}
+
+/// A version without the instruction names the one that has it. Another
+/// refused row starts with its bytes.
+fn check_refusal(instruction: &DecodedInstruction) {
+    if instruction.status == DecodeStatus::Unsupported {
+        assert!(
+            instruction.text.contains("requires ") || instruction.text.starts_with("not in "),
+            "{}",
+            instruction.text
+        );
+    } else {
+        assert!(instruction.text.starts_with("db "), "{}", instruction.text);
+    }
 }
 
 fn storage(bytes: &[u8], mode: DecodeMode, endian: Endian) -> Vec<u8> {
