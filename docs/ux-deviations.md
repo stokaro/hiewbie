@@ -1743,6 +1743,20 @@ changes.
 [`efi_byte_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-15
+
+**Pending** in [#914](https://github.com/stokaro/hiewbie/issues/914). The owner
+approved IA-64 decoding itself in [H21-11](#h21-11); this entry is about the
+form of its rows. Load the [`ia64` plugin](../plugins/ia64/README.md) and open
+an ELF, PE or TE file for IA-64 in Code. HIEW 8.63 has no decoder for it. The
+proposal shows a row for each slot of a bundle, at the bundle's offsets 0, 6 and
+12, in the syntax of GNU objdump. The unit of the slot is in front, as in
+`M ld8 r14=[r12],8`, and `;;` at the end is a stop. In a PE or TE image, Entry
+opens the function descriptor in Hex, as it does for PowerPC
+([DEC-07](#dec-07)).
+[`ia64_code_shows_a_row_for_each_slot_and_follows_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
@@ -2470,10 +2484,11 @@ machine runs. Shift+F1 switches to x86 of the same width
 
 **Approved by the owner on 2026-12-18**, who asked for IA-64 decoding as
 well. [#914](https://github.com/stokaro/hiewbie/issues/914) tracks it. In
-`machine-200.exe` press Enter. HIEW decodes 64-bit x86 with `a64`. Until
-#914 lands, hiewbie shows the raw byte list with the "Code unavailable"
-note, F6 DatRef in Hex is gray instead of active, and Ctrl+A selects x86-64
-explicitly.
+`machine-200.exe` press Enter. HIEW decodes 64-bit x86 with `a64`. With the
+[`ia64` plugin](../plugins/ia64/README.md) hiewbie decodes the bundles
+([DEC-15](#dec-15)). Without it hiewbie shows the raw byte list with the "Code
+unavailable" note, F6 DatRef in Hex is gray instead of active, and Ctrl+A
+selects x86-64 explicitly.
 
 ### H21-16
 

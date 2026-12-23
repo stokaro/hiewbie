@@ -194,11 +194,11 @@ result stops the plugin for the document. The export needs a decoder with a
 address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32)
 -> i32`. The first `before` bytes of the window precede `address`, at most one
 longest instruction and only as far as they are contiguous in the file and in
-the address space. The module reads them to recognize a delay slot and does not
-decode them. With an alignment smaller than the longest instruction the bytes
-may also be the end of a longer one, so this is a hint. `order` is 0 for
-little-endian and 1 for big-endian data, from the file or from the Endian
-setting.
+the address space. The module reads them to recognize a delay slot, or to find
+the start of an IA-64 bundle, and does not decode them. With an alignment
+smaller than the longest instruction the bytes may also be the end of a longer
+one, so this is a hint. `order` is 0 for little-endian and 1 for big-endian
+data, from the file or from the Endian setting.
 
 The statuses `ok,slot` and `unknown,slot` mark an instruction in the delay
 slot of the branch in front of it. Code adds the comment `delay slot` to the
@@ -208,6 +208,15 @@ instruction of a window without preceding bytes.
 A step back in Code decodes from up to eight longest instructions earlier and
 takes the last row that ends at the current one. When no start reaches it, the
 step is the alignment, as in version 1.
+
+IA-64 needs no new version (#914). Its code is a sequence of bundles: 16 bytes
+with a template and three instruction slots of 41 bits. Each slot is a row, at
+the bundle's offsets 0, 6 and 12, and the longest instruction of the manifest is
+the bundle. For the second and the third slot the module reads the template and
+the first bits from the bytes before the address. The rows, steps, targets and
+references then work as for other instruction sets. One row for the whole bundle
+was the alternative. But a row has a key for one target, a bundle can have three
+branches, and the text of three instructions does not fit in 80 columns.
 
 The cost is the same as in version 1: a fresh instance with 20 million fuel
 and 100 ms for each call of either export, and no host calls.

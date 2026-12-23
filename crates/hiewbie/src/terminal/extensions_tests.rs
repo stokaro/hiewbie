@@ -4866,6 +4866,51 @@ fn efi_byte_code_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn ia64_code_shows_a_row_for_each_slot_and_follows_branches() {
+    use isa_images as images;
+
+    let image = images::pe(images::PE_IA64, true, &images::IA64);
+    let start = images::PE_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/ia64/ia64.hxe", start);
+        let code = screen(&mut ui, width, height);
+        for row in [
+            ("00401000: 0100190A8005 ", "M alloc     r32=ar.pfs,6,5,0"),
+            ("00401006: 100200620080 ", " I mov       r33=b0"),
+            ("0040100C: 0167FC8C ", " I adds      r12=-16,r12 ;;"),
+            ("00401010: 057020181894 ", " M ld8       r14=[r12],8"),
+            (
+                "00401016: 9A78563412400097F766 ",
+                " X movl      r2=0x123456789abcdef0 ;;",
+            ),
+            ("00401026: 81773C72AF03 ", " M (p06) st8.rel [r15]=r14,-8"),
+            ("00401036: 805824144803 ", " F fma.d.s0  f8=f9,f10,f11"),
+            ("0040103C: D0FFFF4A ", "00401000 --↑1"),
+            ("00401040: 110838004004 ", "00401050 --↓2"),
+            ("0040104C: 28000050 ", "00401060 ;; --↓3"),
+            ("0040105C: 08008400 ", " B br.ret.sptk.many b0 ;;"),
+            ("00401076: E00700A21100 ", " B brp.ret.sptk b0,0x401050"),
+        ] {
+            let (bytes, text) = row;
+            let line = line_with(&code, bytes);
+            assert!(line.ends_with(text), "{row:?}: {code}");
+        }
+        // Follow the branch, the check and the call, and return.
+        for (label, target) in [
+            ('1', 0),
+            ('2', images::IA64_LAST),
+            ('3', images::IA64_FUNCTION),
+        ] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start);
+        }
+    }
+}
+
+#[test]
 fn superh_code_shows_its_rows_and_follows_calls_and_branches() {
     use isa_images as images;
 

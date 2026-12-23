@@ -6735,6 +6735,43 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_ia64_with_the_plugin() {
+        use super::isa_images as images;
+        const IA64: &[u8] = include_bytes!("../../../plugins/ia64/ia64.hxe");
+        let image = images::pe(images::PE_IA64, true, &images::IA64);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(IA64);
+        session.request(Request::Goto {
+            input: format!("{:x}", images::PE_OFFSET),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "ia64.ia64 ia64.ia64.itanium");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        let call = format!(
+            "B br.call.sptk.many b0={:#x} ;;",
+            images::PE_CODE + images::IA64_FUNCTION
+        );
+        for expected in [
+            "M alloc r32=ar.pfs,6,5,0",
+            "I adds r12=-16,r12 ;;",
+            "X movl r2=0x123456789abcdef0 ;;",
+            "M (p06) st8.rel [r15]=r14,-8",
+            "F fma.d.s0 f8=f9,f10,f11",
+            &call,
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_efi_byte_code_with_the_plugin() {
         use super::isa_images as images;
         const EBC: &[u8] = include_bytes!("../../../plugins/ebc/ebc.hxe");

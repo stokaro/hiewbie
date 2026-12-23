@@ -11,6 +11,8 @@ mod alpha;
 mod ebc;
 #[path = "../../../plugins/ebpf/src/decode.rs"]
 mod ebpf;
+#[path = "../../../plugins/ia64/src/decode.rs"]
+mod ia64;
 #[path = "../../../plugins/loongarch/src/decode.rs"]
 mod loongarch;
 #[path = "../../../plugins/mips/src/decode.rs"]
@@ -34,7 +36,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 12] = [
+const DECODERS: [Decoder; 13] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -105,6 +107,12 @@ const DECODERS: [Decoder; 12] = [
         decode: ebc::decode,
         profile: ebc::profile,
         longest: 18,
+        profiles: 1,
+    },
+    Decoder {
+        decode: ia64::decode,
+        profile: ia64::profile,
+        longest: 16,
         profiles: 1,
     },
 ];

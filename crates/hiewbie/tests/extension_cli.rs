@@ -2467,6 +2467,60 @@ fn a_loongarch_file_decodes_headless_with_the_profile_of_its_header() {
 }
 
 #[test]
+fn ia64_files_decode_headless() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ia64/ia64.hxe");
+    let plugin = plugin.to_str().unwrap();
+    let header = images::Header {
+        machine: images::EM_IA_64,
+        wide: true,
+        big: true,
+        flags: 0x10,
+    };
+    for (image, code) in [
+        (
+            images::pe(images::PE_IA64, true, &images::IA64),
+            images::PE_CODE,
+        ),
+        (images::elf(header, &images::IA64), images::ELF_CODE),
+    ] {
+        fs::write(root.join("sample"), image).unwrap();
+        let output = invoke(
+            root,
+            &[
+                "--run-extension",
+                plugin,
+                "--contribution",
+                "decoder",
+                "--entry",
+                "--count",
+                "23",
+                "sample",
+            ],
+        );
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        let function = code + images::IA64_FUNCTION;
+        let last = code + images::IA64_LAST;
+        for row in [
+            "Profile: Itanium, all processors (ia64.ia64.itanium), from the file's header\n",
+            "  M alloc r32=ar.pfs,6,5,0\n",
+            "  X movl r2=0x123456789abcdef0 ;;\n",
+            &format!("  B (p06) br.cond.dptk.few {code:#x}  -> branch {code:016X}\n"),
+            &format!("  M chk.s.m r14,{last:#x}  -> branch {last:016X}\n"),
+            &format!("  B br.call.sptk.many b0={function:#x} ;;  -> call {function:016X}\n"),
+            &format!("  B brp.ret.sptk b0,{last:#x}\n"),
+            &format!("  B br.few {code:#x} ;;  -> jump {code:016X}\n"),
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
+    }
+}
+
+#[test]
 fn efi_byte_code_images_decode_headless() {
     use isa_images as images;
 
