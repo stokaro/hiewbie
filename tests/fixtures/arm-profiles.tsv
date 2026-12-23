@@ -124,7 +124,7 @@ arm	FFFFFFFF	.inst	!	!	=	=	=	=	=	=	=	=
 arm	0E9033E1	.inst	!	teq r3, lr ; UNPREDICTABLE	=	=	=	!	=	=	=	=
 arm	0E9073E1	.inst	!	cmn r3, lr ; UNPREDICTABLE	=	=	=	!	=	=	=	=
 arm	0EB0A7E1	.inst	!	mov fp, lr ; UNPREDICTABLE	=	=	=	!	=	=	=	=
-arm	0E85F5E3	.inst	!	mvns r8, r0, 0x3800000 ; UNPREDICTABLE	=	=	=	!	=	=	=	=
+arm	0E85F5E3	.inst	!	mvns r8, 0x3800000 ; UNPREDICTABLE	=	=	=	!	=	=	=	=
 arm	443F12EE	.inst	!	!	=	=	=	=	=	=	=	=
 arm	420A31EE	.inst	vsub.f32 s0, s2, s4	cdp p10, 3, c0, c1, c2, 2	=	vsub.f32 s0, s2, s4	=	=	=	=	=	=
 arm	000A91ED	.inst	vldr s0, [r1]	ldc p10, c0, [r1]	=	vldr s0, [r1]	=	=	=	=	=	=

@@ -2635,6 +2635,7 @@ fn instruction_search_respects_complete_mapped_instruction_spans() {
                     source,
                     DecodeMode::X86_32,
                     Endian::Little,
+                    None,
                     VirtualAddress::new(0x1000),
                     |_| None,
                 )
@@ -2758,7 +2759,7 @@ fn instruction_search_crosses_sparse_gaps_and_aliases_within_its_budget() {
         .iter()
         .map(|source| {
             let (compiled, candidates) =
-                CompiledInstruction::new(source, mode, endian, template, |_| None).unwrap();
+                CompiledInstruction::new(source, mode, endian, None, template, |_| None).unwrap();
             compiled
                 .select_encoding(template, candidates.into_iter().next().unwrap())
                 .unwrap()

@@ -20,15 +20,17 @@ exercise both instruction states. Offsets and encoded values below are hexadecim
 | Decode and exchange, `thumb_branch_mode_survives_the_end_of_an_elf_mapping_section` | A32 BLX, Thumb B and ADD PC in LE, BE32 and BE8 reach offset 110 outside the mapping section. The first target row is Thumb `movs r0, 0x7`. F6 and Return identify the original source. | Pass | Pass |
 | Explicit mode, `arm_and_thumb_overrides_change_the_first_row_in_le_be32_and_be8` | At 104, halfwords 2007 and 46C0. Automatic, A32, Thumb, A32 and automatic yield lengths 2, 4, 2, 4 and 2 immediately. Check stored bytes, next offset and fixed cursor under each order. | Pass | Pass |
 | Thumb IT extension, `returning_to_thumb_reference_hits_keeps_scanned_it_state` | Two ITT blocks beyond the lookbehind window branch to 58. Aligned and bytewise F6 recover EQ at 44 and NE at 4C in either instruction order. | Pass | Pass |
-| Assembly disposition, same override test | `nop` returns `UnsupportedProfile` for A32 and Thumb, with a clean document at generation zero. | Pass | Pass |
+| Assembly, same override test | `mov r8, r8` gives `E1A08008` or `46C0` for the state of the row in each order. In ARMv6, `nop` is refused with `RequiresArm` and the version that adds it. The document stays clean at generation zero. | Pass | Pass |
+| Search, `an_instruction_search_stays_in_the_regions_of_its_instruction_set` | The bytes of `mov r0, r0` in the Thumb region and those of `movs r0, 7` in the ARM region are no matches. | Pass | Pass |
 
 For [#81](https://github.com/stokaro/hiewbie/issues/81) the
 [capability review](../capabilities.md) evaluated the asm-rs ARM module and
-LLVM ARM and Thumb targets at source level. Both assemblers were deferred.
-Neither candidate was enabled or qualified for these modes. Revision limits,
-PC bias, storage order, Thumb width selection and IT behavior remain criteria
-for a future implementation. The IT checks above concern supported Thumb
-extensions and do not assign IT to classic ARMv6.
+LLVM ARM and Thumb targets at source level, and neither was enabled. The
+[ARM and Thumb assembler](../arm-text-assembly.md) of
+[#1236](https://github.com/stokaro/hiewbie/issues/1236) is original code. It
+covers revision limits, PC bias, storage order, Thumb width selection and IT
+blocks. The IT checks above concern supported Thumb extensions and do not
+assign IT to classic ARMv6.
 
 ## ISA-004
 

@@ -579,6 +579,8 @@ pub(super) fn render_byte_pattern(
             DecodeMode::X86_16 => "16",
             DecodeMode::X86_32 => "32",
             DecodeMode::X86_64 => "64",
+            DecodeMode::Arm => "ARM",
+            DecodeMode::Thumb => "Thumb",
             DecodeMode::Aarch64 => "AArch64",
             _ => "auto",
         };

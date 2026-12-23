@@ -11,9 +11,7 @@ impl<S: ByteSource> Editor<S> {
         if context.raw && self.mode == ViewMode::Hex && self.decode_mode_override().is_none() {
             Some(DecodeMode::X86_32)
         } else {
-            context
-                .mode
-                .filter(|mode| mode.is_x86() || *mode == DecodeMode::Aarch64)
+            self.assembly_mode_at(self.cursor)
         }
     }
 

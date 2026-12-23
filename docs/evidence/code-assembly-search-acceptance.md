@@ -90,7 +90,7 @@ describes the two paths and Ctrl+Enter.
 
 | Layer | Reproducible checks |
 | --- | --- |
-| [Core](../../crates/hiewbie-core/src/tests/instruction_masks.rs) | One-byte read budgets, operands and numeric width, sets, negation, branch keys, variable-length sequences, ByCmd and ByByte, both directions, block edges, gaps, aliases, data regions, truncated inputs, cancellation, stale settings, x86-16/32/64 and AArch64. |
+| [Core](../../crates/hiewbie-core/src/tests/instruction_masks.rs) | One-byte read budgets, operands and numeric width, sets, negation, branch keys, variable-length sequences, ByCmd and ByByte, both directions, block edges, gaps, aliases, data regions, truncated inputs, cancellation, stale settings, x86-16/32/64 and AArch64. ARM and Thumb rows in both byte orders, with IT blocks and 32-bit instructions, are compared with Decode. |
 | [Native dialog](../../crates/hiewbie/src/terminal/tests.rs) | The `h19_` tests check immediate submission, prefill, a canceled draft, block scope, a prior Hex draft, the terminal row, both directions, Ctrl+Enter and Ctrl+J, scaled operands, and AArch64 register lists. |
 | [Headless](../../crates/hiewbie/tests/instruction_search_cli.rs) | Exact offset and width output in both directions. The original bytes and timestamp survive. |
 | [Browser session](../../crates/hiewbie-web/src/session.rs) and [Chromium replay](../../scripts/web_smoke.mjs) | The shared request covers repeat and a canceled scan. The packaged editor checks all six hits and a slash sequence. |

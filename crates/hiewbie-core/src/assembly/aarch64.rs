@@ -5,7 +5,7 @@ use crate::formats::VirtualAddress;
 mod atomic;
 mod bitfield;
 mod flags;
-mod float;
+pub(super) mod float;
 mod memory;
 mod relative;
 mod scalar;

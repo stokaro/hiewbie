@@ -526,7 +526,7 @@ pub(super) fn synchronization(
     let (base, offset) = address(memory, None, size, resolve)?;
     if !matches!(offset, Offset::Immediate(0, IndexMode::Offset)) {
         return Err(AssemblyError::UnsupportedForm(
-            "Exclusive and ordered transfers require a base register with no displacement or writeback",
+            "Exclusive and ordered transfers take only a base register",
         ));
     }
     let status_index = if let Some(status) = status {

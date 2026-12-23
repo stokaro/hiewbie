@@ -201,7 +201,7 @@ fn memory_base(memory: &str) -> Result<u32, AssemblyError> {
         .and_then(|memory| memory.strip_suffix(']'))
         .filter(|memory| !memory.contains(','))
         .ok_or(AssemblyError::Syntax(
-            "Atomic operations require a base register with no displacement or writeback",
+            "Atomic operations take only a base register",
         ))?;
     Ok(gpr(base.trim())?.address()?.index)
 }

@@ -16,6 +16,7 @@ use super::render::{
     ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, dialog_surface,
     dialog_surface_with_bottom_title, row,
 };
+use super::symbol_info::wrap;
 use super::{
     Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, escaped_text, is_control_char,
 };
@@ -325,11 +326,7 @@ impl<S: ByteSource> Ui<S> {
                 Stage::Review(review)
                     if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) =>
                 {
-                    let step = if input.mode == DecodeMode::Aarch64 {
-                        4
-                    } else {
-                        1
-                    };
+                    let step = input.mode.alignment();
                     let span = review.span;
                     let padding = review.padding;
                     match key.code {
@@ -422,13 +419,23 @@ pub(super) fn render_assembly(
 ) {
     let area = assembly_area(area);
     if let Some(error) = &input.error {
-        let content = dialog_surface(frame, area, 48, 5, "", ERROR_PANEL);
-        if content.height > 0 {
-            let width = Line::from(error.as_str()).width();
-            let pad = usize::from(content.width).saturating_sub(width) / 2;
+        // HIEW's window has 42 columns for its short messages.
+        let lines = wrap(error, usize::from(area.width.saturating_sub(6)).max(1));
+        let width = |line: &String| Line::from(line.as_str()).width();
+        let longest = lines.iter().map(width).max().unwrap_or(0).max(42);
+        let content = dialog_surface(
+            frame,
+            area,
+            longest as u16 + 6,
+            lines.len() as u16 + 4,
+            "",
+            ERROR_PANEL,
+        );
+        for (index, line) in (0..content.height).zip(&lines) {
+            let pad = usize::from(content.width).saturating_sub(width(line)) / 2;
             frame.render_widget(
-                Paragraph::new(format!("{:pad$}{error}", "")).style(ERROR_PANEL),
-                content,
+                Paragraph::new(format!("{:pad$}{line}", "")).style(ERROR_PANEL),
+                row(content, index),
             );
         }
         return;

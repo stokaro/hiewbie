@@ -1,9 +1,10 @@
 //! ARM/Thumb navigation across the end of an ELF mapping-symbol section.
+use hiewbie_core::assembly::AssemblyError;
 use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{AddressOperand, ArmRevision, DecodeMode, DecodeStatus};
 use hiewbie_core::{
-    Command, Document, Editor, FileOffset, MemorySource, ReferenceKind, ReferenceListProgress,
-    SearchProgress, ViewMode,
+    Command, Document, Editor, Error, FileOffset, InstructionSearchPart, InstructionSearchStep,
+    MemorySource, ReferenceKind, ReferenceListProgress, SearchProgress, ViewMode,
 };
 
 const ARM_ENTRY: usize = 0x100;
@@ -15,8 +16,6 @@ const IMAGE_ADDRESS: u32 = 0x1000;
 /// Override a mapped Thumb entry, then return to automatic mode without
 /// moving the cursor. The first row must use the new width immediately.
 pub fn check_mode_switches() -> usize {
-    use hiewbie_core::assembly::{AssemblyError, assemble};
-
     let mut cases = 0;
     for (data, order) in [
         (Endian::Little, Endian::Little),
@@ -55,14 +54,95 @@ pub fn check_mode_switches() -> usize {
             if mode == DecodeMode::Thumb {
                 assert_eq!(rows[0].instruction.text, "movs r0, 0x7");
             }
-            // #81 evaluated these optional assemblers without enabling either.
+            // Assemble follows the row, also where a mapping symbol gives it.
+            let (register_move, required) = if mode == DecodeMode::Arm {
+                (word32(0xe1a0_8008, order).to_vec(), ArmRevision::V6K)
+            } else {
+                (word16(0x46c0, order).to_vec(), ArmRevision::V6T2)
+            };
             assert_eq!(
-                assemble("nop", mode, order, VirtualAddress::new(0x1004), |_| None),
-                Err(AssemblyError::UnsupportedProfile)
+                editor.assemble_at_cursor("mov r8, r8").unwrap(),
+                [register_move]
             );
+            assert!(matches!(
+                editor.assemble_at_cursor("nop"),
+                Err(Error::Assembly(AssemblyError::RequiresArm(version))) if version == required
+            ));
             assert_eq!(editor.document().generation(), 0);
             assert!(!editor.document().is_dirty());
             cases += 1;
+        }
+    }
+    cases
+}
+
+/// Each instruction set has the bytes of a match in the region of the other
+/// one. An instruction search stops only in its own regions.
+pub fn check_instruction_search() -> usize {
+    let mut cases = 0;
+    for (data, order) in [
+        (Endian::Little, Endian::Little),
+        (Endian::Big, Endian::Big),
+        (Endian::Big, Endian::Little),
+    ] {
+        let halves = match order {
+            Endian::Little => [0x0000, 0xe1a0],
+            Endian::Big => [0xe1a0, 0x0000],
+        };
+        for (mode, source, tail, code, hits) in [
+            (
+                DecodeMode::Arm,
+                "mov r0, r0",
+                0xe1a0_0000,
+                halves,
+                &[ARM_ENTRY, ARM_TAIL][..],
+            ),
+            (
+                DecodeMode::Thumb,
+                "movs r0, 7",
+                0x2007_2007,
+                [0x46c0, 0x2007],
+                &[THUMB_START + 2, DESTINATION],
+            ),
+        ] {
+            let bytes = fixture(data, order, IMAGE_ADDRESS, tail, code);
+            for step in [InstructionSearchStep::Command, InstructionSearchStep::Byte] {
+                let mut editor =
+                    Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+                editor
+                    .dispatch(Command::Goto(FileOffset::new(ARM_ENTRY as u64)))
+                    .unwrap();
+                let mut request = editor
+                    .instruction_search_request(
+                        &[InstructionSearchPart {
+                            source: source.into(),
+                            candidate: 0,
+                        }],
+                        mode,
+                        step,
+                    )
+                    .unwrap();
+                request.scope = Some(
+                    FileOffset::new(ARM_ENTRY as u64)..FileOffset::new(DESTINATION as u64 + 4),
+                );
+                editor.start_search(request);
+                let finish = |editor: &mut Editor<MemorySource>| {
+                    (0..512)
+                        .map(|_| editor.step_search(16).unwrap().unwrap())
+                        .find(|progress| !matches!(progress, SearchProgress::Pending { .. }))
+                        .unwrap()
+                };
+                for hit in hits {
+                    assert_eq!(
+                        finish(&mut editor),
+                        SearchProgress::Found(FileOffset::new(*hit as u64)),
+                        "{mode} {order:?} {step:?}"
+                    );
+                    editor.repeat_search();
+                }
+                assert_eq!(finish(&mut editor), SearchProgress::NotFound);
+                cases += 1;
+            }
         }
     }
     cases

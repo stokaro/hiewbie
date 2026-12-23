@@ -25,6 +25,21 @@ impl ItFreeStarts {
 }
 
 impl Analysis {
+    /// The IT state before the row at `offset`, if the bytes before it tell.
+    pub(crate) fn thumb_it_before<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        offset: FileOffset,
+    ) -> Result<Option<ThumbItState>, Error> {
+        self.thumb_it_at(
+            document,
+            offset,
+            Executable::unique_file_to_va,
+            self.context().endian,
+            self.instruction_window(offset),
+        )
+    }
+
     pub(crate) fn thumb_it_at<S: ByteSource>(
         &self,
         document: &mut Document<S>,

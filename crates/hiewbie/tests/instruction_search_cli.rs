@@ -66,6 +66,19 @@ fn h19_instruction_masks_report_physical_spans_and_honor_both_range_edges() {
     assert_eq!(fs::read(&source).unwrap(), bytes);
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), stamp);
 
+    // it ne; movne r0, 1; push {r4, lr}; movs r0, 1
+    let thumb = vec![0x18, 0xbf, 0x01, 0x20, 0x10, 0xb5, 0x01, 0x20];
+    fs::write(&source, thumb).unwrap();
+    for (query, expected) in [
+        ("movne*", "Match FO 0000000000000002+2\n"),
+        ("movs*", "Match FO 0000000000000006+2\n"),
+        ("push*/movs*", "Match FO 0000000000000004+4\n"),
+        ("push ?r4*", "Match FO 0000000000000004+2\n"),
+    ] {
+        let args = ["--raw", "--arch", "thumb", "--search-instructions", query];
+        assert_eq!(matches(&source, &args), expected, "{query}");
+    }
+
     for (fixture, query, expected) in [
         (
             vec![0x40, 0x41, 0x42, 0x43, 0x44, 0xc3],
@@ -218,7 +231,19 @@ fn instruction_search_cli_keeps_aarch64_virtual_targets_and_validates_input() {
         ),
         (
             &["--search-instructions", "ret", "--raw", "--arch", "thumb"],
-            "supported little-endian assembly profile",
+            "illegal instruction: ret",
+        ),
+        (
+            &[
+                "--search-instructions",
+                "ret",
+                "--raw",
+                "--arch",
+                "aarch64",
+                "--endian",
+                "big",
+            ],
+            "no assembler for this architecture and byte order",
         ),
     ] {
         let output = search(&source, args);

@@ -173,6 +173,13 @@ impl DataProcessing {
         ))
     }
 
+    /// The backend shows the unused first operand of MVN with a constant.
+    pub(super) fn correct_text(self, text: &mut String) {
+        if self.immediate() && self.opcode() == 15 {
+            *text = text.replacen(", r0,", ",", 1);
+        }
+    }
+
     fn opcode(self) -> u32 {
         (self.0 >> 21) & 15
     }

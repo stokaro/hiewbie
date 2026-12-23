@@ -101,6 +101,42 @@ fn x86_assembly_capabilities_link_to_working_portable_modes() {
 }
 
 #[test]
+fn arm_assembly_capabilities_cover_both_byte_orders() {
+    let report = current();
+    for (id, mode, little, big) in [
+        (
+            "assemble.arm",
+            DecodeMode::Arm,
+            &[0, 0, 0, 0xea][..],
+            &[0xea, 0, 0, 0][..],
+        ),
+        ("assemble.thumb", DecodeMode::Thumb, &[0, 0xe0], &[0xe0, 0]),
+    ] {
+        let entry = report.require(id).unwrap();
+        assert_eq!(entry.category, Category::Assembly);
+        assert_eq!(entry.status, Status::Limited);
+        assert_eq!(entry.modes, [mode.to_string()]);
+        assert_eq!(entry.byte_orders, ["little", "big"]);
+        let target = if mode == DecodeMode::Arm {
+            "b 1008"
+        } else {
+            "b 1004"
+        };
+        for (endian, expected) in [(Endian::Little, little), (Endian::Big, big)] {
+            let bytes = crate::assembly::assemble(
+                target,
+                mode,
+                endian,
+                VirtualAddress::new(0x1000),
+                |_| None,
+            )
+            .unwrap();
+            assert_eq!(bytes[0], expected, "{id} {endian:?}");
+        }
+    }
+}
+
+#[test]
 fn aarch64_assembly_capability_links_to_the_portable_word_encoder() {
     let report = current();
     let entry = report.require("assemble.aarch64").unwrap();
@@ -123,8 +159,6 @@ fn aarch64_assembly_capability_links_to_the_portable_word_encoder() {
 fn optional_backends_and_research_assembly_remain_explicitly_unavailable() {
     let report = current();
     for id in [
-        "assemble.arm",
-        "assemble.thumb",
         "decode.mips32",
         "decode.mips64",
         "decode.powerpc32",

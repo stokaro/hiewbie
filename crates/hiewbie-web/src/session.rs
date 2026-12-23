@@ -3584,9 +3584,7 @@ impl<S: ByteSource> Session<S> {
             } => {
                 self.editor.refresh_analysis();
                 let mode = self.editor.decode_context().mode.ok_or_else(|| {
-                    hiewbie_core::Error::Analysis(
-                        "Select an x86 or AArch64 decode profile first".into(),
-                    )
+                    hiewbie_core::Error::Analysis("Select a decode profile first".into())
                 })?;
                 let request = self.editor.instruction_pattern_request(
                     &input,

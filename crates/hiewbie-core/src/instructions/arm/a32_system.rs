@@ -6,7 +6,7 @@ use super::{ArmRevision, DecodeStatus, armv6_media::REGISTERS, condition_from_bi
 type Decoded = Option<(ArmRevision, Result<String, &'static str>)>;
 
 // Arm DDI 0597, Barriers. An option that a version does not define acts as SY.
-const BARRIER_OPTIONS: [Option<&str>; 16] = [
+pub(crate) const BARRIER_OPTIONS: [Option<&str>; 16] = [
     None,
     Some("oshld"),
     Some("oshst"),

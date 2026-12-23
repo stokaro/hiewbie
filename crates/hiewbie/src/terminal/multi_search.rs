@@ -447,7 +447,9 @@ impl Panel {
                     None => Some(DecodeMode::X86_16),
                     Some(DecodeMode::X86_16) => Some(DecodeMode::X86_32),
                     Some(DecodeMode::X86_32) => Some(DecodeMode::X86_64),
-                    Some(DecodeMode::X86_64) => Some(DecodeMode::Aarch64),
+                    Some(DecodeMode::X86_64) => Some(DecodeMode::Arm),
+                    Some(DecodeMode::Arm) => Some(DecodeMode::Thumb),
+                    Some(DecodeMode::Thumb) => Some(DecodeMode::Aarch64),
                     _ => None,
                 };
             }

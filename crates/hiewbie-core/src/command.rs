@@ -32,7 +32,7 @@ use crate::formats::{
     NeAddress, PeSymbolRows, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES,
+    AddressOperand, ArmRevision, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES, ThumbItState,
 };
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
 use crate::raw_detection::RawDetection;
@@ -1970,13 +1970,9 @@ impl<S: ByteSource> Editor<S> {
         mode: DecodeMode,
     ) -> Result<Vec<Vec<u8>>, Error> {
         self.refresh_flat_assembly()?;
-        let context = self.decode_context();
         let address =
             self.search_template_address(mode, false, &self.instruction_search_mappings())?;
-        assembly::assemble(source, mode, context.endian, address, |name| {
-            self.resolve_assembly_symbol(name)
-        })
-        .map_err(Error::Assembly)
+        self.assemble_source(source, mode, address, None)
     }
 
     /// Enumerate encodings at the address after the selected search prefix.
@@ -2017,12 +2013,9 @@ impl<S: ByteSource> Editor<S> {
         if prefix.len() == 0 {
             return self.assemble_search_instruction(source, mode);
         }
-        let (plan, _, address) =
+        let (_, _, address) =
             self.compile_instruction_search(prefix, mode, InstructionSearchStep::Command, false)?;
-        assembly::assemble(source, mode, plan.endian, address, |name| {
-            self.resolve_assembly_symbol(name)
-        })
-        .map_err(Error::Assembly)
+        self.assemble_source(source, mode, address, None)
     }
 
     /// Search the H19 spelling of decoded instructions without assembling a
@@ -2034,8 +2027,10 @@ impl<S: ByteSource> Editor<S> {
         step: InstructionSearchStep,
     ) -> Result<SearchRequest, Error> {
         self.refresh_flat_assembly()?;
-        if !mode.is_x86() && mode != DecodeMode::Aarch64 {
-            return Err(Error::Assembly(AssemblyError::UnsupportedProfile));
+        if matches!(mode, DecodeMode::Contributed(_)) {
+            return Err(Error::InvalidPattern(
+                "a plugin decoder has no instruction search",
+            ));
         }
         if source.len() > MAX_SEARCH_PATTERN_BYTES {
             return Err(Error::InvalidPattern(
@@ -2186,10 +2181,10 @@ impl<S: ByteSource> Editor<S> {
         >,
         mode: DecodeMode,
         step: InstructionSearchStep,
-        align_aarch64_template: bool,
+        align_template: bool,
     ) -> Result<(InstructionPatternPlan, Vec<Option<u8>>, VirtualAddress), Error> {
         self.refresh_flat_assembly()?;
-        if !mode.is_x86() && mode != DecodeMode::Aarch64 {
+        if !assembly::supports(mode, self.decode_context().endian) {
             return Err(Error::Assembly(AssemblyError::UnsupportedProfile));
         }
         if parts.len() == 0 {
@@ -2203,7 +2198,7 @@ impl<S: ByteSource> Editor<S> {
 
         let context = self.decode_context();
         let mappings = self.instruction_search_mappings();
-        let mut address = self.search_template_address(mode, align_aarch64_template, &mappings)?;
+        let mut address = self.search_template_address(mode, align_template, &mappings)?;
         let mut compiled_parts = Vec::with_capacity(parts.len());
         let mut preview = Vec::new();
         for (part, branch) in parts {
@@ -2218,9 +2213,15 @@ impl<S: ByteSource> Editor<S> {
                     &mut resolve,
                 )
             } else {
-                let (instruction, candidates) =
-                    CompiledInstruction::new(source, mode, context.endian, address, &mut resolve)
-                        .map_err(Error::Assembly)?;
+                let (instruction, candidates) = CompiledInstruction::new(
+                    source,
+                    mode,
+                    context.endian,
+                    context.arm_revision,
+                    address,
+                    &mut resolve,
+                )
+                .map_err(Error::Assembly)?;
                 let bytes = candidates
                     .into_iter()
                     .nth(part.candidate)
@@ -2265,15 +2266,14 @@ impl<S: ByteSource> Editor<S> {
     ) -> Result<InstructionPatternPlan<T>, Error> {
         let context = self.decode_context();
         let (raw_base, data) = if let Some(image) = self.executable() {
-            let data =
-                if mode == DecodeMode::Aarch64 && self.analysis.uses_arm_instruction_mappings() {
-                    InstructionSearchData::ElfMappingsPending
-                } else {
-                    InstructionSearchData::checked(
-                        image.macho_code_data.clone(),
-                        image.macho_code_data_incomplete,
-                    )
-                };
+            let data = if !mode.is_x86() && self.analysis.uses_arm_instruction_mappings() {
+                InstructionSearchData::ElfMappingsPending
+            } else {
+                InstructionSearchData::checked(
+                    image.macho_code_data.clone(),
+                    image.macho_code_data_incomplete,
+                )
+            };
             (None, data)
         } else {
             (
@@ -2322,7 +2322,7 @@ impl<S: ByteSource> Editor<S> {
     fn search_template_address(
         &self,
         mode: DecodeMode,
-        align_aarch64_template: bool,
+        align_template: bool,
         mappings: &[InstructionSearchMapping],
     ) -> Result<VirtualAddress, Error> {
         let address = if let Some(image) = self.executable() {
@@ -2333,10 +2333,10 @@ impl<S: ByteSource> Editor<S> {
         if self.cursor.get() < self.document.len()
             && let Some(address) = address
         {
-            // A reverse scan may start at the last byte of a word. Align the
-            // assembly template without changing that physical scan origin.
-            return Ok(if align_aarch64_template && mode == DecodeMode::Aarch64 {
-                VirtualAddress::new(address.get() & !3)
+            // A reverse scan may start at the last byte of an instruction. Align
+            // the assembly template without changing that physical scan origin.
+            return Ok(if align_template {
+                VirtualAddress::new(address.get() & !(mode.alignment() as u64 - 1))
             } else {
                 address
             });
@@ -2355,7 +2355,7 @@ impl<S: ByteSource> Editor<S> {
         self.refresh_flat_assembly()?;
         let context = self.decode_context();
         let mode = match purpose {
-            AssemblyPurpose::Instruction => context.mode,
+            AssemblyPurpose::Instruction => self.assembly_mode_at(offset),
             AssemblyPurpose::FillPattern => self.block_assembly_mode(),
             AssemblyPurpose::XorPattern => self.xor_assembly_mode(),
         }
@@ -2375,9 +2375,37 @@ impl<S: ByteSource> Editor<S> {
                 "Instruction address does not map back to the current offset",
             ));
         }
-        assembly::assemble(source, mode, context.endian, address, |name| {
-            self.resolve_assembly_symbol(name)
-        })
+        let it = if mode == DecodeMode::Thumb && matches!(purpose, AssemblyPurpose::Instruction) {
+            self.analysis.thumb_it_before(&mut self.document, offset)?
+        } else {
+            None
+        };
+        self.assemble_source(source, mode, address, it)
+    }
+
+    /// Assemble for the selected processor. `it` is the state before a Thumb
+    /// instruction, if it is known.
+    fn assemble_source(
+        &mut self,
+        source: &str,
+        mode: DecodeMode,
+        address: VirtualAddress,
+        it: Option<ThumbItState>,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        let context = self.decode_context();
+        let resolve = |name: &str| self.resolve_assembly_symbol(name);
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+            let site = assembly::ArmSite {
+                thumb: mode == DecodeMode::Thumb,
+                endian: context.endian,
+                address,
+                revision: context.arm_revision,
+                it,
+            };
+            assembly::assemble_arm(source, site, resolve)
+        } else {
+            assembly::assemble(source, mode, context.endian, address, resolve)
+        }
         .map_err(Error::Assembly)
     }
 
@@ -3184,18 +3212,23 @@ impl<S: ByteSource> Editor<S> {
             return Ok(Some(progress));
         }
         let context = self.instruction_search_context();
-        let budget = if let Some(next) = self.search.pending_elf_mappings(&self.document, context) {
-            let Some((data, budget)) =
-                InstructionSearchData::prepare_elf(&mut self.analysis, &mut self.document, budget)
-                    .inspect_err(|_| self.cancel_search())?
-            else {
-                return Ok(Some(SearchProgress::Pending { next }));
+        let budget =
+            if let Some((next, mode)) = self.search.pending_elf_mappings(&self.document, context) {
+                let Some((data, budget)) = InstructionSearchData::prepare_elf(
+                    &mut self.analysis,
+                    &mut self.document,
+                    mode,
+                    budget,
+                )
+                .inspect_err(|_| self.cancel_search())?
+                else {
+                    return Ok(Some(SearchProgress::Pending { next }));
+                };
+                self.search.set_instruction_data(data);
+                budget
+            } else {
+                budget
             };
-            self.search.set_instruction_data(data);
-            budget
-        } else {
-            budget
-        };
         let progress = self.search.scan(&mut self.document, context, budget);
         if progress.is_err() {
             self.analysis.cancel_reference_preparation();
@@ -3662,7 +3695,7 @@ impl<S: ByteSource> Editor<S> {
             Command::NopInstruction => {
                 self.check_nop_block()?;
                 let patch = self.preview_assembly_patch(
-                    "nop",
+                    self.nop_source(),
                     0,
                     AssemblySpan::CurrentInstruction,
                     AssemblyPadding::Nop,

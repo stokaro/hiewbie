@@ -164,7 +164,7 @@ fn range(offset: u64, len: u64) -> String {
 
 /// Split `text` at blanks into lines of `width`. A longer word is cut, and
 /// nothing is left out.
-fn wrap(text: &str, width: usize) -> Vec<String> {
+pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
     let mut used = 0;
     for word in text.split_inclusive(' ') {
