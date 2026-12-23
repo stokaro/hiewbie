@@ -565,6 +565,7 @@ pub(crate) fn decoded(
     }
     super::DecodedInstruction {
         delay_slot: contributed.delay_slot,
+        operand_spans: contributed.operands.clone(),
         ..super::instruction(bytes, address, contributed.text.clone(), status, None)
     }
 }

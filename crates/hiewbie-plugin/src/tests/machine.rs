@@ -32,13 +32,13 @@ fn toy() -> Arc<Plugin> {
     Arc::new(Plugin::load(bytes, &manifest).unwrap())
 }
 
-fn load(editor: &mut Editor<MemorySource>, plugins: Vec<Arc<Plugin>>) {
+pub(super) fn load(editor: &mut Editor<MemorySource>, plugins: Vec<Arc<Plugin>>) {
     let decoders = PluginDecoders::new(plugins, monotonic).unwrap();
     editor.set_decoders(Some(Arc::new(decoders)));
     editor.refresh_analysis();
 }
 
-fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySource> {
+pub(super) fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
     if !plugins.is_empty() {
         load(&mut editor, plugins);
@@ -50,7 +50,7 @@ fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySo
     editor
 }
 
-fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> {
+pub(super) fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> {
     editor
         .code_rows(count)
         .unwrap()
@@ -64,7 +64,7 @@ fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> 
         .collect()
 }
 
-fn profile(editor: &Editor<MemorySource>) -> Option<&str> {
+pub(super) fn profile(editor: &Editor<MemorySource>) -> Option<&str> {
     editor.machine_profile().map(|profile| profile.name.local())
 }
 

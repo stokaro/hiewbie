@@ -127,7 +127,11 @@ key follows the target in Code. A `read`, `write` or `vector` target becomes
 the memory operand of the row, and its key opens the data in Hex. Only the
 first code target and the first data target are used; the others are
 checked but not shown yet.
-Operand spans are checked but Code does not color them yet.
+Code lays out a row with operand spans as an x86 or ARM row (#1209): the
+mnemonic gets HIEW's column of 12 cells and each role its color. An address
+that is the target of the row takes the form of the address mode, or a name,
+when the decoder has 32 address bits or more. A row without spans is one piece
+of text.
 
 The core has `DecodeMode::Contributed` and `CpuProfile::Contributed`, both
 holding a `ContributedName`, and a `Decoders` trait that the frontends
@@ -204,8 +208,15 @@ step is the alignment, as in version 1.
 The cost is the same as in version 1: a fresh instance with 20 million fuel
 and 100 ms for each call of either export, and no host calls.
 
+Raw bytes have no header. When the detectors of #1027 find an instruction set
+that hiewbie does not decode itself, the host looks for a claim with the ELF
+values of that set, so a loaded RISC-V plugin also decodes raw RISC-V code.
+
 `tests/fixtures/plugins/toy-machine` is the test module: an instruction set
-that no real file uses. #965 to #974 add the real architectures.
+that no real file uses. The real ones are in `plugins/`, from
+[`plugins/riscv`](../../plugins/riscv/README.md) (#967) on. They share
+`crates/hiewbie-decoder-guest`, which walks the window, writes the records and
+keeps the limits, so a plugin has only its decode function.
 
 ### Address map
 

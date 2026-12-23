@@ -1609,6 +1609,31 @@ and
 [`the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 check it at 80×25 and 100×35.
 
+## DEC-04
+
+**Pending** in [#1209](https://github.com/stokaro/hiewbie/issues/1209). Open a
+file in Code that a plugin decodes, for example a RISC-V ELF file with the
+[`riscv` plugin](../plugins/riscv/README.md). HIEW 8.63 has no decoders from
+extensions. Its x86 and ARM rows have a mnemonic column of 12 cells, colors for
+registers and numbers, and a dotted branch target that a name can replace. The
+proposal gives the rows of a plugin the same layout, as in
+`jal        .00001010C --↓1`. A plugin with fewer than 32 address bits, such as
+`chip8-decoder`, keeps its own notation of the target. The browser and the
+command line show the plain text.
+[`riscv_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35, with file offsets and with a name.
+
+## DEC-05
+
+**Pending** in [#967](https://github.com/stokaro/hiewbie/issues/967). Load the
+[`riscv` plugin](../plugins/riscv/README.md) and open an ELF, PE or TE file for
+RISC-V, or raw RISC-V code, in Code. HIEW 8.63 has no RISC-V decoder and shows
+such code as x86. The proposal shows RISC-V instructions in the syntax of GNU
+objdump, with the decoder and the profile chosen from the header. Without the
+plugin nothing changes.
+[`a_riscv_header_selects_the_profile`](../crates/hiewbie-plugin/src/tests/isa.rs)
+checks it.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

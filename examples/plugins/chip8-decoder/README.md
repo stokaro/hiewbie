@@ -50,7 +50,8 @@ COSMAC VIP profile, Code shows:
 | 20E | `9090` | `SNE V0, V9` |
 | 210 | `F0` | `truncated: db 0xf0` |
 
-The last five bytes are the sprite, so their rows are not real instructions.
+The native editor puts the operands in a column, as for x86 and ARM. The last
+five bytes are the sprite, so their rows are not real instructions.
 The row of `LD I, #20C` gets jump-table key 1 and the row of `JP #20A` gets
 key 2. Key 1 opens the sprite bytes in Hex, because an `LD I` target is data.
 Key 2 goes to the loop. Backspace returns. The skip at 20Eh has no key: its

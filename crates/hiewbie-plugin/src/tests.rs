@@ -5,6 +5,7 @@ use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 mod address_map;
 mod decoder;
 mod format_view;
+mod isa;
 mod machine;
 mod pixels;
 mod probe;

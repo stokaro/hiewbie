@@ -1,0 +1,18 @@
+hiewbie-extension 4
+kind=plugin
+id=riscv
+name=RISC-V
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=riscv:RISC-V:22:2:64
+cpu=riscv:rv64gc:RV64GC
+cpu=riscv:rv32gc:RV32GC
+cpu=riscv:rv64g:RV64G, no C
+cpu=riscv:rv32g:RV32G, no C
+machine=riscv:elf:243
+machine=riscv:pe:20530:rv32gc
+machine=riscv:pe:20580:rv64gc
+help=Code decodes RISC-V files: RV32 and RV64 with the extensions
+help=M, A, F, D, C, Zicsr and Zifencei.
+help=Ctrl+A and C in Code change the profile.

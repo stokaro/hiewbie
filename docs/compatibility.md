@@ -315,7 +315,7 @@ table does not imply that a selected backend implements every extension.
 | ISA-004 | AArch64/ARM64 | First-class requirement | First-class requirement | macOS improvement |
 | ISA-005 | MIPS 32/64 | Tracked extension | Evaluate independently | Proposed |
 | ISA-006 | PowerPC 32/64 | Tracked extension | Evaluate independently | Proposed |
-| ISA-007 | RISC-V 32/64 | Tracked extension | Evaluate independently | Proposed |
+| ISA-007 | RISC-V 32/64 | RV32GC and RV64GC with an [optional plugin](../plugins/riscv/README.md) | Evaluate independently | #967 |
 | ISA-008 | Additional backend architectures | Explicit roadmap entries | No implied support | Proposed |
 
 For [#680](https://github.com/stokaro/hiewbie/issues/680) the project owner
