@@ -467,6 +467,19 @@ fn a_mirror_keeps_its_own_addresses_in_history() {
 }
 
 #[test]
+fn a_reference_scan_names_what_it_does_not_support() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    let mut refusal = |mode| {
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        message(editor.dispatch(Command::FindReferences).unwrap_err())
+    };
+    assert!(refusal(cpu()).ends_with("no support for the decoders of extensions"));
+    // The ranges of the map are not those of a format that the scan knows.
+    assert!(refusal(DecodeMode::X86_32).ends_with("no support for the address maps of extensions"));
+}
+
+#[test]
 fn a_broken_map_is_dropped_with_its_reason() {
     for (behavior, expected) in [
         (

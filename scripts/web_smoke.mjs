@@ -6859,6 +6859,15 @@ try {
         await delay(100);
     }
     await closedScreen();
+    // The index lists the same records as rows. The form of the module does not
+    // insist on a profile.
+    await key("F11");
+    await runEntry("NES cartridge");
+    await poll("the form of the index", () => evaluate('document.querySelectorAll("#dialog-form input").length === 2'));
+    await clickFormButton("Run");
+    await poll("the cartridge index", async () => (await text("#dialog-title")) === "Extensions · NES cartridge"
+        && (await evaluate('document.querySelector("#dialog-form .extension-view")?.textContent ?? ""')).includes("PRG"));
+    await dismissPanels();
     assert.deepEqual(await readFile(cartridgeFixture), cartridge);
     console.log("PASS: Chromium opened a cartridge with the NES module alone: F8, the vectors, Code, a reviewed pixel, a profile and a stored asset.");
 

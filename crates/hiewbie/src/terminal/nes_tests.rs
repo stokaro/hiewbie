@@ -414,6 +414,9 @@ fn nes_entry_preserves_mode_and_hex_enter_decodes_the_same_byte() {
         if mode == ViewMode::Hex {
             let frame = screen(&mut app, 80, 25);
             assert!(frame.contains(".0000C100:  78 D8 4C 00-C1"), "{frame}");
+            // The title names the format, as it names PE or ELF.
+            let title = frame.lines().next().unwrap();
+            assert!(title.contains(" NES         .0000C100"), "{title}");
             assert!(!frame.contains("JMP $C100"));
             key(&mut app, KeyCode::Enter);
         }

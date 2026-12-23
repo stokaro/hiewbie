@@ -4505,6 +4505,14 @@ fn a_field_proposal_overwrites_its_ranges_in_one_undo_step() {
     assert_eq!(edit.changed_bytes(), 3);
     assert_eq!(edit.ranges(), 2);
     assert_eq!(edit.summary(), "3 bytes in 2 ranges, 00000004-0000001F");
+    // The review names each run of changed bytes that fits, and counts the rest.
+    let runs = "00000004: 11 -> 22   0000001E: 1111 -> 3344";
+    assert_eq!(edit.changed_runs(runs.len()), runs);
+    assert_eq!(
+        edit.changed_runs(runs.len() - 1),
+        "00000004: 11 -> 22   2 more"
+    );
+    assert_eq!(edit.changed_runs(26), edit.summary());
     assert_eq!(edit.movement(), None);
     editor.apply_extension_edit(&edit).unwrap();
     let bytes = logical(editor.document_mut());
