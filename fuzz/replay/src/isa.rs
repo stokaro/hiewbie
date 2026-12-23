@@ -5,6 +5,8 @@ use hiewbie_decoder_guest::{Call, Code, Instruction, MAX_OUTPUT, MAX_TEXT, Statu
 
 use crate::word;
 
+#[path = "../../../plugins/loongarch/src/decode.rs"]
+mod loongarch;
 #[path = "../../../plugins/mips/src/decode.rs"]
 mod mips;
 #[path = "../../../plugins/ppc/src/decode.rs"]
@@ -20,7 +22,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 5] = [
+const DECODERS: [Decoder; 6] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -50,6 +52,12 @@ const DECODERS: [Decoder; 5] = [
         profile: ppc::ppc_profile,
         longest: 8,
         profiles: 6,
+    },
+    Decoder {
+        decode: loongarch::decode,
+        profile: loongarch::profile,
+        longest: 4,
+        profiles: 2,
     },
 ];
 

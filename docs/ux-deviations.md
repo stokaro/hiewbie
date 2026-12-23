@@ -1662,6 +1662,16 @@ checks the rows at 80×25 and 100×35, and
 [`powerpc64_function_descriptors_open_in_hex`](../crates/hiewbie-core/src/symbols/elf_tests.rs)
 the descriptors.
 
+## DEC-08
+
+**Pending** in [#968](https://github.com/stokaro/hiewbie/issues/968). Load the
+[`loongarch` plugin](../plugins/loongarch/README.md) and open an ELF, PE or TE
+file for LoongArch in Code. HIEW 8.63 has no LoongArch decoder. The proposal
+shows LoongArch instructions in the syntax of GNU objdump, with the profile
+from the header. Without the plugin nothing changes.
+[`loongarch_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

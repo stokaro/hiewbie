@@ -6693,6 +6693,47 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_loongarch_with_the_plugin() {
+        use super::isa_images as images;
+        const LOONGARCH: &[u8] = include_bytes!("../../../plugins/loongarch/loongarch.hxe");
+        let header = images::Header {
+            machine: images::EM_LOONGARCH,
+            wide: true,
+            big: false,
+            flags: 0x43,
+        };
+        let image = images::elf(header, &images::LOONGARCH);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(LOONGARCH);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(
+            frame.profile,
+            "loongarch.loongarch loongarch.loongarch.la64"
+        );
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "bl 0x10118",
+            "beqz $a0,0x10100",
+            "add.d $a0,$a0,$a1",
+            "ret",
+            "b 0x10100",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_powerpc_with_the_plugin() {
         use super::isa_images as images;
         const PPC: &[u8] = include_bytes!("../../../plugins/ppc/ppc.hxe");

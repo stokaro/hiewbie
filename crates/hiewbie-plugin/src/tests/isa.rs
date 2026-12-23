@@ -20,6 +20,7 @@ mod macho;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
+const LOONGARCH: &[u8] = include_bytes!("../../../../plugins/loongarch/loongarch.hxe");
 const MIPS: &[u8] = include_bytes!("../../../../plugins/mips/mips.hxe");
 const PPC: &[u8] = include_bytes!("../../../../plugins/ppc/ppc.hxe");
 const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
@@ -770,4 +771,104 @@ fn a_prefixed_powerpc_instruction_does_not_cross_64_bytes() {
     let shown = texts(&mut editor, 2);
     assert_eq!(shown[0], (0x3c, unknown("0x00, 0x00, 0x00, 0x06")));
     assert_eq!(shown[1], (0x40, "li r3,1".to_owned()));
+}
+
+#[test]
+fn loongarch_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/loongarch-decode.tsv");
+    assert!(vectors(LOONGARCH, table) > 1900);
+}
+
+#[test]
+fn a_loongarch_header_selects_the_profile() {
+    let wide = [
+        (0x00, "bl @18"),
+        (0x04, "beqz $a0,@0"),
+        (0x08, "addi.w $a0,$a0,5"),
+        (0x0c, "ld.w $a1,$sp,8"),
+        (0x10, "add.d $a0,$a0,$a1"),
+        (0x14, "ret"),
+        (0x18, "addi.w $sp,$sp,-16"),
+        (0x1c, "st.w $ra,$sp,12"),
+        (0x20, "bne $a0,$a1,@0"),
+        (0x24, "lu12i.w $t0,74565"),
+        (0x28, "jirl $ra,$t0,1656"),
+        (0x2c, "b @0"),
+    ];
+    let add = unknown("0x84, 0x94, 0x10, 0x00");
+    let mut narrow = wide;
+    narrow[4].1 = &add;
+    let elf = |wide| {
+        let header = Header {
+            machine: images::EM_LOONGARCH,
+            wide,
+            big: false,
+            flags: 0x43,
+        };
+        images::elf(header, &images::LOONGARCH)
+    };
+    let pe = |machine, wide| images::pe(machine, wide, &images::LOONGARCH);
+    let te = |machine| images::te(machine, &images::LOONGARCH);
+    let (la32, la64) = (images::PE_LOONGARCH32, images::PE_LOONGARCH64);
+    for (image, offset, code, cpu, listing) in [
+        (elf(true), ELF_OFFSET, ELF_CODE, "la64", &wide),
+        (elf(false), ELF_OFFSET, ELF_CODE, "la32", &narrow),
+        (pe(la64, true), PE_OFFSET, PE_CODE, "la64", &wide),
+        (pe(la32, false), PE_OFFSET, PE_CODE, "la32", &narrow),
+        (te(la64), TE_OFFSET, TE_CODE, "la64", &wide),
+        (te(la32), TE_OFFSET, TE_CODE, "la32", &narrow),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(LOONGARCH)], offset);
+        assert_eq!(
+            texts(&mut editor, listing.len()),
+            rows(code, listing),
+            "{cpu} at {code:x}"
+        );
+        assert_eq!(profile(&editor), Some(cpu));
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+
+    let header = Header {
+        machine: images::EM_LOONGARCH,
+        wide: true,
+        big: false,
+        flags: 0x43,
+    };
+    let image = images::elf(header, &images::LOONGARCH);
+    let mut editor = open(image, vec![plugin(LOONGARCH)], ELF_OFFSET);
+    let hits: Vec<u64> = references(&mut editor, 4096)
+        .into_iter()
+        .map(|(offset, ..)| offset - ELF_OFFSET)
+        .collect();
+    assert_eq!(hits, [0x04, 0x20, 0x2c]);
+    let function = FileOffset::new(ELF_OFFSET + images::LOONGARCH_FUNCTION);
+    editor.dispatch(Command::Goto(function)).unwrap();
+    assert_eq!(
+        references(&mut editor, 4096),
+        [(ELF_OFFSET, "Branch".to_owned(), 4)]
+    );
+}
+
+#[test]
+fn loongarch_shows_the_end_of_a_file_and_the_instructions_of_extensions_as_bytes() {
+    let plugin = plugin(LOONGARCH);
+    for bytes in [&[0x00][..], &[0x00, 0x18, 0x00]] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "la64");
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+    // LSX `vadd.b`, LASX `xvadd.b`, LVZ `hvcl` and LBT `x86inc.b`.
+    let words = [0x700a_0000u32, 0x740a_0000, 0x002b_8000, 0x0000_8000];
+    let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let mut editor = raw(&plugin, bytes, 0, "la64");
+    let rows = editor.code_rows(4).unwrap();
+    assert!(
+        rows.iter()
+            .all(|row| row.instruction.status == DecodeStatus::Unknown)
+    );
 }

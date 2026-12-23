@@ -182,6 +182,28 @@ pub const EM_RISCV: u16 = 243;
 pub const PE_RISCV32: u16 = 0x5032;
 pub const PE_RISCV64: u16 = 0x5064;
 
+/// LoongArch code, assembled with GNU as 2.44. LA32 has no `add.d`.
+#[rustfmt::skip]
+pub const LOONGARCH: [u8; 48] = [
+    0x00, 0x18, 0x00, 0x54, // 00 bl 18
+    0x9f, 0xfc, 0xff, 0x43, // 04 beqz a0,00
+    0x84, 0x14, 0x80, 0x02, // 08 addi.w a0,a0,5
+    0x65, 0x20, 0x80, 0x28, // 0c ld.w a1,sp,8
+    0x84, 0x94, 0x10, 0x00, // 10 add.d a0,a0,a1
+    0x20, 0x00, 0x00, 0x4c, // 14 ret
+    0x63, 0xc0, 0xbf, 0x02, // 18 addi.w sp,sp,-16
+    0x61, 0x30, 0x80, 0x29, // 1c st.w ra,sp,12
+    0x85, 0xe0, 0xff, 0x5f, // 20 bne a0,a1,00
+    0xac, 0x68, 0x24, 0x14, // 24 lu12i.w t0,74565
+    0x81, 0x79, 0x06, 0x4c, // 28 jirl ra,t0,1656
+    0xff, 0xd7, 0xff, 0x53, // 2c b 00
+];
+/// Where the function starts in [`LOONGARCH`].
+pub const LOONGARCH_FUNCTION: u64 = 0x18;
+pub const EM_LOONGARCH: u16 = 258;
+pub const PE_LOONGARCH32: u16 = 0x6232;
+pub const PE_LOONGARCH64: u16 = 0x6264;
+
 /// Big-endian MIPS III code, assembled with GNU as 2.44 for [`ELF_CODE`]. The
 /// `ld` needs a 64-bit profile.
 #[rustfmt::skip]

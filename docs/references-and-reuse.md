@@ -253,6 +253,7 @@ No binutils code or table is included.
 
 | Plugin | Manual | Vectors |
 | --- | --- | --- |
+| [`loongarch`](../plugins/loongarch/README.md) | [LoongArch Reference Manual](https://github.com/loongson/LoongArch-Documentation), Volume 1: Basic Architecture, v1.10; its table of instruction encodings gave the bit patterns | [`loongarch-decode.tsv`](../tests/fixtures/loongarch-decode.tsv), GNU objdump 2.44 |
 | [`mips`](../plugins/mips/README.md) | MIPS IV Instruction Set, Revision 3.2; MIPS Architecture for Programmers, volumes II-A (MIPS32 and MIPS64), II-B (microMIPS) and IV-a (MIPS16e) | [`mips-decode.tsv`](../tests/fixtures/mips-decode.tsv), GNU objdump 2.44 |
 | [`ppc`](../plugins/ppc/README.md) | [Power ISA](https://openpowerfoundation.org/specifications/isa/), Version 3.1; PowerPC Microprocessor Family: The Programming Environments for 32-Bit Microprocessors | [`ppc-decode.tsv`](../tests/fixtures/ppc-decode.tsv), GNU objdump 2.44 |
 | [`riscv`](../plugins/riscv/README.md) | [RISC-V Instruction Set Manual](https://github.com/riscv/riscv-isa-manual), volumes I and II | [`riscv-decode.tsv`](../tests/fixtures/riscv-decode.tsv), GNU objdump 2.44 |

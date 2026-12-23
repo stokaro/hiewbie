@@ -2351,6 +2351,52 @@ fn mips_files_decode_headless_and_name_the_decoder_of_an_exchange() {
 }
 
 #[test]
+fn a_loongarch_file_decodes_headless_with_the_profile_of_its_header() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/loongarch/loongarch.hxe");
+    for (file, wide, profile, add) in [
+        (
+            "la64",
+            true,
+            "LA64 (loongarch.loongarch.la64)",
+            "  add.d $a0,$a0,$a1\n",
+        ),
+        ("la32", false, "LA32 (loongarch.loongarch.la32)", "84941000"),
+    ] {
+        let header = images::Header {
+            machine: images::EM_LOONGARCH,
+            wide,
+            big: false,
+            flags: 0x43,
+        };
+        fs::write(root.join(file), images::elf(header, &images::LOONGARCH)).unwrap();
+        let plugin = plugin.to_str().unwrap();
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "decoder"];
+        arguments.extend(["--entry", "--count", "12", file]);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        let heading = format!("Profile: {profile}, from the file's header\n");
+        for row in [
+            &heading[..],
+            "0000000000010100  00180054",
+            "  bl 0x10118  -> call 0000000000010118\n",
+            "  beqz $a0,0x10100  -> branch 0000000000010100\n",
+            add,
+            "  ret\n",
+            "  b 0x10100  -> jump 0000000000010100\n",
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
+        assert_eq!(listing.contains("add.d"), wide, "{listing}");
+    }
+}
+
+#[test]
 fn powerpc_files_decode_headless() {
     use isa_images as images;
 

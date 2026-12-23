@@ -4780,6 +4780,48 @@ fn mips_code_shows_delay_slots_and_follows_an_exchange_to_mips16() {
 }
 
 #[test]
+fn loongarch_code_shows_its_rows_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_LOONGARCH,
+        wide: true,
+        big: false,
+        flags: 0x43,
+    };
+    let image = images::elf(header, &images::LOONGARCH);
+    let start = images::ELF_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/loongarch/loongarch.hxe", start);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".00010100: 00180054 "), "{code}");
+        for row in [
+            "2bl         .000010118 --↓1",
+            " beqz        $a0,.000010100 --↑2",
+            " add.d       $a0,$a0,$a1",
+            " ret",
+            "1addi.w      $sp,$sp,-16",
+            " bne         $a0,$a1,.000010100 --↑2",
+            " jirl        $ra,$t0,1656",
+            " b          .000010100 --↑2",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The keys follow the call and the branch, and Backspace returns.
+        for (from, label, target) in [(0, '1', images::LOONGARCH_FUNCTION), (4, '2', 0)] {
+            ui.dispatch(Command::Goto(FileOffset::new(start + from)));
+            let _ = screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start + from);
+        }
+    }
+}
+
+#[test]
 fn powerpc_code_shows_its_rows_and_follows_calls_and_branches() {
     use isa_images as images;
 

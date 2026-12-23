@@ -421,10 +421,92 @@ def ppc_profiles():
     }
 
 
+def loongarch_words(random_bits):
+    """Every value of the 17 bits that hold the opcode of most instructions,
+    and all instructions with two operands."""
+    words = [high << 15 | random_bits(15) for high in range(1 << 17)]
+    for high in (0x000, 0x004, 0x019, 0x0E1):
+        words += [high << 22 | low << 10 | random_bits(10) for low in range(1 << 12)]
+    return [struct.pack("<I", word) for word in words]
+
+
+def loongarch_aliases(random_bits):
+    """Instructions with a mnemonic of their own for one value of a field, and
+    those with fixed bits below the opcode."""
+    words = [0x03400000, 0x4C000020]
+    words += [0x06482000 | low << 10 for low in range(8)]
+    # The comparisons of floating-point numbers, the moves of flags and the
+    # address checks.
+    for condition in range(32):
+        words += [base | condition << 15 | random_bits(10) << 5 | random_bits(3) for base in (0x0C100000, 0x0C200000)]
+    for _ in range(4):
+        words += [0x0114C000 | random_bits(5) << 5 | random_bits(2), 0x0114C800 | random_bits(2) << 5 | random_bits(5)]
+        words += [0x0114D000 | random_bits(5) << 5 | random_bits(3), 0x0114D400 | random_bits(3) << 5 | random_bits(5)]
+        words += [0x0114D800 | random_bits(5) << 5 | random_bits(3), 0x0114DC00 | random_bits(3) << 5 | random_bits(5)]
+        words += [0x00010000 | random_bits(10) << 5, 0x00018000 | random_bits(10) << 5]
+    for base in (0x02800000, 0x02C00000, 0x03800000):
+        words += [base | random_bits(12) << 10 | random_bits(5) for _ in range(4)]
+    for base in (0x60000000, 0x64000000):
+        for _ in range(4):
+            words.append(base | random_bits(16) << 10 | (random_bits(5) | 1))
+            words.append(base | random_bits(16) << 10 | (random_bits(5) | 1) << 5)
+    words += [0x4C000000 | random_bits(5) << 5 for _ in range(4)]
+    words += [0x00150000 | random_bits(10) for _ in range(4)]
+    words += [base | random_bits(14) << 10 | random_bits(5) for base in (0x04000000, 0x04000020) for _ in range(4)]
+    return [struct.pack("<I", word) for word in words]
+
+
+# The integer instructions that LA32 has, from the reference manual. objdump
+# does not separate the word sizes.
+LA32 = set(
+    """
+    add.w addi.w alsl.w and andi andn b beq beqz bge bgeu bgez bgtz bitrev.4b
+    bitrev.w bl blez blt bltu bltz bne bnez break bstrins.w bstrpick.w
+    bytepick.w cacop clo.w clz.w cpucfg csrrd csrwr csrxchg cto.w ctz.w dbar
+    dbcl div.w div.wu ertn ext.w.b ext.w.h ibar idle invtlb iocsrrd.b iocsrrd.h
+    iocsrrd.w iocsrwr.b iocsrwr.h iocsrwr.w jirl jr ld.b ld.bu ld.h ld.hu ld.w
+    lddir ldpte li.w ll.w lu12i.w maskeqz masknez mod.w mod.wu move mul.w
+    mulh.w mulh.wu nop nor or ori orn pcaddi pcaddu12i pcalau12i preld
+    rdtimeh.w rdtimel.w ret revb.2h rotr.w rotri.w sc.w sll.w slli.w slt slti
+    sltu sltui sra.w srai.w srl.w srli.w st.b st.h st.w sub.w syscall tlbclr
+    tlbfill tlbflush tlbrd tlbsrch tlbwr xor xori
+    """.split()
+)
+# Vectors, binary translation and virtualization, which other volumes describe.
+LOONGARCH_EXTENSIONS = re.compile(
+    r"x?v|x86|arm|set(x86|arm)|jiscr|gcsr|hvcl|gtlb|(adc|sbc|rcri?)\.|rotri?\.[bh]\b"
+    r"|addu12i|(ld|st)[lr]\.|fcvt\.(d\.ld|u?[ld]d?\.d)|mov(gr2scr|scr2gr)"
+)
+
+
+def loongarch_text(profile, _data, text):
+    name = text.split(" ")[0]
+    if profile == "la32":
+        # Only the floating-point loads and stores with an index or a bound
+        # check need LA64.
+        if name.startswith("f"):
+            narrow = not re.match(r"f(ld|st)(x|gt|le)\.", name)
+        else:
+            narrow = name in LA32 or name.startswith(("bceqz", "bcnez", "movgr2", "movfr", "movcf", "movfcsr"))
+        text = text if narrow else "?"
+    # The target of a branch in place of the distance.
+    text = re.sub(r"-?\d+ # (0x[0-9a-f]+)$", r"\1", text)
+    return text.replace(", ", ",")
+
+
 # For each set: the profiles with their objdump options, the generators of
 # instructions, and the encodings that are left out because objdump and the
 # architecture manual differ. The README of the plugin gives the reasons.
 SETS = {
+    "loongarch": {
+        "each": 3,
+        "profiles": {"la64": ["-m", "loongarch64"], "la32": ["-m", "Loongarch32"]},
+        "generators": lambda _profile: [loongarch_words, loongarch_aliases],
+        "unknown": re.compile(r"\.word\b"),
+        "comment": re.compile(r"$^"),
+        "skip": lambda _profile, _data, text: LOONGARCH_EXTENSIONS.match(text),
+        "text": loongarch_text,
+    },
     "mips": {
         "each": 2,
         "profiles": mips_profiles(),
