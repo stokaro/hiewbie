@@ -7,6 +7,7 @@ use super::{
     MAX_SYMBOL_NAME_BYTES, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind,
     SymbolTable, SymbolTarget, VirtualAddress, cut_name, merged_spans, row, u16_at, u32_at, u64_at,
 };
+use crate::document::MAX_READ_BYTES;
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
 use crate::formats::elf::metadata::{Contents, Metadata};
 use crate::formats::elf::sections::Section;
@@ -454,23 +455,27 @@ fn read_sections<S: ByteSource>(
     let size = table.minimum_stride;
     let count = table.count();
     let mut sections = Vec::with_capacity(count);
-    if table.stride == size || count > MAX_FORMAT_ENTRIES {
-        let length = usize::try_from(count as u64 * table.stride as u64).map_err(|_| {
-            FormatError::Limit {
+    // The padding of a large table is read too, so that a sparse file does not
+    // get one request for each entry.
+    let (width, batch) = if table.stride == size || count > MAX_FORMAT_ENTRIES {
+        let length = count as u64 * table.stride as u64;
+        reader.range(table.offset, length)?;
+        if length > MAX_SYMBOL_READ_BYTES.saturating_sub(reader.read_bytes) as u64 {
+            return Err(FormatError::Limit {
                 resource: "symbol read bytes",
                 limit: MAX_SYMBOL_READ_BYTES,
-            }
-        })?;
-        let bytes = reader.bytes(table.offset, length)?;
-        for (index, bytes) in bytes.chunks_exact(table.stride).enumerate() {
-            sections.push(Section::from_header(&bytes[..size], index, layout));
+            });
         }
+        (table.stride, (MAX_READ_BYTES / table.stride).max(1))
     } else {
-        let mut bytes = [0; 64];
-        for index in 0..count {
-            let at = table.offset + index as u64 * table.stride as u64;
-            reader.read_into(at, &mut bytes[..size])?;
-            sections.push(Section::from_header(&bytes[..size], index, layout));
+        (size, 1)
+    };
+    let mut buffer = vec![0; batch.min(count) * width];
+    for first in (0..count).step_by(batch) {
+        let bytes = &mut buffer[..batch.min(count - first) * width];
+        reader.read_into(table.offset + first as u64 * table.stride as u64, bytes)?;
+        for (index, bytes) in bytes.chunks_exact(width).enumerate() {
+            sections.push(Section::from_header(&bytes[..size], first + index, layout));
         }
     }
     Ok(sections)

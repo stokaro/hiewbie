@@ -40,6 +40,21 @@ fn put64(bytes: &mut [u8], at: usize, value: u64) {
     bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
 }
 
+/// 8,481 section headers of 8,481 bytes each. All of them together are larger
+/// than one allocation may be.
+fn padded_large_section_table() -> Vec<u8> {
+    let mut bytes = vec![0; 52];
+    bytes[..7].copy_from_slice(b"\x7fELF\x01\x01\x01");
+    put16(&mut bytes, 16, 3);
+    put16(&mut bytes, 18, 183);
+    put32(&mut bytes, 20, 1);
+    put32(&mut bytes, 32, 52);
+    put16(&mut bytes, 40, 52);
+    put16(&mut bytes, 46, 0x2121);
+    put16(&mut bytes, 48, 0x2121);
+    bytes
+}
+
 fn elf() -> Vec<u8> {
     let mut bytes = vec![0; 0x600];
     bytes[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
@@ -382,6 +397,10 @@ pub fn seeds() -> Vec<Seed> {
             netware_fixture::with_shared(1, false).0,
         ),
         ("elf64-symbols", elf()),
+        (
+            "elf32-padded-large-section-table",
+            padded_large_section_table(),
+        ),
         ("macho64-symbols", macho()),
         ("fat-macho", fat_macho()),
         ("te32-relocations-debug", compact_te(te_fixture::te32())),

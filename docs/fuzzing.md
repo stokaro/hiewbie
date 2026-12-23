@@ -77,7 +77,8 @@ seeds add baseline thread states in both byte orders, high-VM backing, object
 relocations and modern entry metadata. ELF seeds cover both classes and byte
 orders, ET_REL/EXEC/DYN, REL/RELA, RELR direct words and bitmaps, backward and
 even-but-unaligned direct addresses, empty and malformed bitmaps, cyclic links,
-unknown machine layouts, gABI compression and GNU legacy compression. A
+unknown machine layouts, gABI compression and GNU legacy compression, and a
+section table larger than the limit for one allocation. A
 known-answer test distinguishes the affected bytes at 0x208 from the relocation
 at 0x300 and the raw symbol at 0x390/0x398; RELR bitmap provenance is checked
 separately. Genuine large extended-numbering fixtures remain in core/native
