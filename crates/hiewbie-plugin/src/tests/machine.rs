@@ -2,6 +2,7 @@
 //! and its profile. The `toy-machine` test plugin decodes an instruction set
 //! that no real file uses.
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use hiewbie_core::extensions::{
@@ -9,7 +10,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::{
-    CpuProfile, DecodeMode, DecodeStatus, MachineBinding, MachineFacts, MachineFormat,
+    CpuProfile, DecodeMode, DecodeStatus, Decoders, MachineBinding, MachineFacts, MachineFormat,
 };
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, SearchProgress,
@@ -410,6 +411,66 @@ fn a_bytewise_reference_search_decodes_at_every_byte() {
             [(1, "Memory".to_owned(), 2)]
         );
     }
+}
+
+#[test]
+fn a_reference_search_repeats_a_late_call_and_stops_at_the_time_limit() {
+    thread_local! {
+        /// The time in milliseconds, and how many calls are late.
+        static CLOCK: Cell<(u64, usize)> = const { Cell::new((0, 0)) };
+    }
+    /// A late decoder call reads the clock twice, 200 ms apart.
+    fn clock() -> Duration {
+        let (mut now, late) = CLOCK.get();
+        if late > 0 {
+            now += 200;
+        }
+        CLOCK.set((now, late.saturating_sub(1)));
+        Duration::from_millis(now)
+    }
+    let open = || {
+        let mut editor = open(referring().to_vec(), Vec::new(), 0);
+        let decoders = PluginDecoders::new([toy()], clock).unwrap();
+        let name = decoders.architectures()[0].name;
+        editor.set_decoders(Some(Arc::new(decoders)));
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))))
+            .unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x10)))
+            .unwrap();
+        editor
+    };
+    let mut editor = open();
+    let expected = references(&mut editor, 4096);
+    assert_eq!(expected.len(), 3);
+
+    // The last attempt is in time.
+    let mut editor = open();
+    CLOCK.set((0, 2 * (DEADLINE_ATTEMPTS - 1)));
+    assert_eq!(references(&mut editor, 4096), expected);
+    assert_eq!(CLOCK.get().1, 0);
+
+    // No attempt is in time: the list says why it is not complete.
+    let mut editor = open();
+    CLOCK.set((0, 2 * DEADLINE_ATTEMPTS));
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    assert_eq!(
+        editor.step_reference_list(4096).unwrap(),
+        ReferenceListProgress::Incomplete
+    );
+    assert_eq!(CLOCK.get().1, 0);
+    let list = editor.reference_list().unwrap();
+    assert!(list.hits().is_empty());
+    assert_eq!(
+        list.incomplete_reason(),
+        Some("toy-machine stopped for this document: module exceeded its 100 ms time limit")
+    );
 }
 
 #[test]
