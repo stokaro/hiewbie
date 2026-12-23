@@ -30,9 +30,7 @@ impl<S: ByteSource> Editor<S> {
         {
             Some(DecodeMode::X86_16)
         } else {
-            context
-                .mode
-                .filter(|mode| mode.is_x86() || *mode == DecodeMode::Aarch64)
+            self.assembly_mode_at(self.cursor)
         }
     }
 

@@ -566,7 +566,7 @@ fn document_help_runs_the_same_action_as_each_function_key() {
                                 // A refused index command stays open for correction.
                                 let reason = match info.id {
                                     "edit.open-assembly" | "edit.nop-instruction" => {
-                                        "Select a supported little-endian assembly profile"
+                                        "No assembler for this architecture and byte order"
                                     }
                                     _ => panic!("{context}: catalog did not execute {}", info.id),
                                 };

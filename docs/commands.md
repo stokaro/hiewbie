@@ -914,7 +914,8 @@ byte, keeping the active digit.
 Ctrl+P opens an explicit before-and-after preview from the input or the
 selected candidate. It shows the ISA, actual address, and file-backed byte span.
 W expands the span to the selected encoding length, and + and - adjust it
-in units of one x86 byte or one A64 word. P toggles NOP padding. Left and Right
+in units of one x86 byte, one Thumb halfword, or one ARM or A64 word. P
+toggles NOP padding. Left and Right
 scroll the byte comparison when needed. Enter applies the reviewed bytes in
 one undoable overwrite. An encoding longer than the current instruction
 requires explicit widening. By default a shorter encoding preserves the
@@ -925,8 +926,9 @@ makes the executable header unrecognizable, Code keeps the opened decoder
 while offsets remain stable. Save and discard inspect the resulting bytes
 again. F2 in view opens block export.
 
-The [x86 grammar](x86-text-assembly.md) and [AArch64 grammar](aarch64-text-assembly.md)
-list the supported ISA and instruction forms. The terminal and browser share
+The [x86 grammar](x86-text-assembly.md), [ARM and Thumb grammar](arm-text-assembly.md)
+and [AArch64 grammar](aarch64-text-assembly.md) list the supported ISA and
+instruction forms. The terminal and browser share
 `Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`. In the
 [browser editor](../web/README.md), Tab, Enter, and F2 open the same seeded
 input in Decode edit mode. Choose **Apply** after reviewing the bytes.
@@ -2097,7 +2099,9 @@ submitting the draft.
   assembly, including for a scale such as `mov eax,[eax+ecx*2]`. Ctrl+J
   delivers the same command in terminals that send LF. In Hex, Enter
   always uses the assembler. Byte replacement keeps its encoded input.
-  AArch64 vector register lists in braces remain assembly source.
+  ARM and AArch64 register lists in braces remain assembly source. In a mask
+  braces are always a set, so write `?` for the brace of a list, as in
+  `push ?r4*`.
 
 For ordinary assembly, Enter appends the selected or default encoding at the
 current checked address to the Hex query and clears the instruction field.
@@ -2123,11 +2127,12 @@ entire sequence. Both directions skip unmapped and ambiguous intervals without
 reading their bytes, including large sparse gaps. Reverse `ByCmd` repeats step
 back from the previous match's
 first instruction. For variable-width x86 this uses bounded decode look-behind,
-so it cannot prove the original instruction boundaries. AArch64 `ByCmd`
-uses aligned instruction addresses. Reverse searches can start inside a
+so it cannot prove the original instruction boundaries. ARM, Thumb and AArch64
+`ByCmd` uses aligned instruction addresses. Reverse searches can start inside a
 short tail and still find an earlier sequence that fits in the selected range.
 Both strides skip Mach-O `LC_DATA_IN_CODE` ranges and `$d` ranges in linked
-AArch64 ELF with automatic interpretation. An instruction or sequence cannot
+ARM and AArch64 ELF with automatic interpretation. An ARM search also skips
+`$t` ranges, and a Thumb search skips `$a` ranges. An instruction or sequence cannot
 cross an annotated data boundary. ELF mapping preparation shares the search
 read budget and can be canceled. A miss with incomplete boundary metadata
 reports the limitation. Hex search can still find the exact bytes in these ranges.

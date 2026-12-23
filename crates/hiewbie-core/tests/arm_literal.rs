@@ -9,6 +9,11 @@ fn arm_and_thumb_overrides_change_the_first_row_in_le_be32_and_be8() {
 }
 
 #[test]
+fn an_instruction_search_stays_in_the_regions_of_its_instruction_set() {
+    assert_eq!(mode_navigation::check_instruction_search(), 12);
+}
+
+#[test]
 fn thumb_branch_mode_survives_the_end_of_an_elf_mapping_section() {
     assert_eq!(mode_navigation::check(), 9);
 }

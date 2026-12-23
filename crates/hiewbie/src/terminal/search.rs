@@ -3,7 +3,7 @@ use crate::settings::cursor::CaretMode;
 use std::fmt::Write;
 use std::sync::Arc;
 
-use hiewbie_core::assembly::MAX_SOURCE_BYTES;
+use hiewbie_core::assembly::{self, MAX_SOURCE_BYTES};
 use hiewbie_core::codepage::{cp437_case_map, cp866_case_map};
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::instructions::DecodeMode;
@@ -1812,10 +1812,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn search_assembly_available(&self) -> bool {
-        self.editor
-            .decode_context()
+        let context = self.editor.decode_context();
+        context
             .mode
-            .is_some_and(|mode| mode.is_x86() || mode == DecodeMode::Aarch64)
+            .is_some_and(|mode| assembly::supports(mode, context.endian))
     }
 
     fn search_assembly_key(&mut self, dialog: &mut SearchDialog, key: KeyEvent) {

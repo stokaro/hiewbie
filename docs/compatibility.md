@@ -311,7 +311,7 @@ table does not imply that a selected backend implements every extension.
 |---|---|---|---|---|
 | ISA-001 | x86 16/32/64 | Required | Required | HIEW workflow baseline |
 | ISA-002 | x86 extensions, including AVX | Required; versioned coverage | Required; versioned coverage | Official baseline [S1] |
-| ISA-003 | ARMv6/ARM/Thumb | Required; explicit modes | Planned improvement | ARMv6 decode baseline [S1] |
+| ISA-003 | ARMv6/ARM/Thumb | Required; explicit modes | Improvement, [ARMv4T to ARMv8](arm-text-assembly.md) | ARMv6 decode baseline [S1] |
 | ISA-004 | AArch64/ARM64 | First-class requirement | First-class requirement | macOS improvement |
 | ISA-005 | MIPS 32/64 | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e and microMIPS with an [optional plugin](../plugins/mips/README.md) | Evaluate independently | #965 |
 | ISA-006 | PowerPC 32/64 | 601 to 750, G4, 970 and Power ISA 2.07 to 3.1 with an [optional plugin](../plugins/ppc/README.md) | Evaluate independently | #966 |
@@ -326,7 +326,7 @@ confirmed these acceptance boundaries on 2026-12-16.
   in LE, BE32 and BE8. Preserve IT context on supported Thumb extensions.
   [Architecture versions](arm-revision-coverage.md) from ARMv4T to ARMv8 select
   what the two instruction sets decode.
-  [A32 and Thumb text assembly](capabilities.md) remain separate improvements.
+  [A32 and Thumb text assembly](arm-text-assembly.md) is a separate improvement.
 - **ISA-004** requires the [Armv8.0-A A64 Decode inventory](aarch64-decode-coverage.md#armv80-a-baseline-inventory)
   and the [published A64 text assembly profile](aarch64-text-assembly.md),
   including address-dependent encodings and little-endian instructions under

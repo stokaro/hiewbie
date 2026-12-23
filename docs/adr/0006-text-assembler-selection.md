@@ -21,6 +21,11 @@ bytes and diagnostics without access to a document.
   It lowers typed operands directly to the A64 fields, with checked
   absolute-address expressions and one little-endian four-byte result.
   The production workspace adds no dependency for this path.
+- [#1236](https://github.com/stokaro/hiewbie/issues/1236) adds in-tree
+  [ARM and Thumb tables](../arm-text-assembly.md). Each entry lists the names,
+  the operands and the bits of one encoding, and the decoder checks every
+  result in the selected version. asm-rs and LLVM know neither the versions
+  that hiewbie decodes nor the IT state before the address.
 - [#78](https://github.com/stokaro/hiewbie/issues/78) integrates the HIEW
   dialog, encoding choices, preview, span validation, NOP padding, and
   atomic undoable overwrite.
@@ -106,8 +111,8 @@ The proposed path leaves Keystone out.
 ## Build and runtime routes
 
 The [target manifest](../../build/targets.json) drives the Rust workflow and
-its probe steps. The [x86](../x86-text-assembly.md) and [AArch64](../aarch64-text-assembly.md)
-production contracts report their implemented subsets. The ledger tracks the
+its probe steps. The [x86](../x86-text-assembly.md), [ARM and Thumb](../arm-text-assembly.md)
+and [AArch64](../aarch64-text-assembly.md) production contracts report their implemented subsets. The ledger tracks the
 remaining instruction forms and interactive work.
 
 | Required targets | Evidence route and remaining qualification |

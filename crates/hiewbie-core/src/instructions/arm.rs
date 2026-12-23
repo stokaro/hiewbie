@@ -14,6 +14,7 @@ mod a32_data_processing;
 mod a32_multiply;
 mod a32_preload;
 mod a32_system;
+pub(crate) use a32_system::BARRIER_OPTIONS;
 mod a64_advsimd;
 mod a64_crypto;
 mod a64_encoding;
@@ -90,6 +91,11 @@ impl ThumbItState {
 
     fn condition(self) -> armv7::ConditionCode {
         condition_from_bits(self.0 >> 4)
+    }
+
+    /// The condition bits of the next instruction inside an IT block.
+    pub(crate) fn slot(self) -> Option<u8> {
+        self.active().then_some(self.0 >> 4)
     }
 }
 
@@ -677,6 +683,17 @@ fn decode_arm_inner(
                 let _ = write!(text, "{decoded}");
                 text.finish()
             });
+        if let Some(alu) = a32_data {
+            alu.correct_text(&mut text);
+        }
+        // The backend shows the 16-bit ADR with its offset.
+        if thumb
+            && decoded.opcode == armv7::Opcode::ADR
+            && let Some(AddressOperand::Literal(target)) = operand
+            && let Some((start, _)) = text.rsplit_once(", ")
+        {
+            text = format!("{start}, 0x{:x}", target.get());
+        }
         if coprocessor::names_flags_destination(&decoded) {
             text = text.replacen(", pc,", ", apsr_nzcv,", 1);
         }
@@ -1213,6 +1230,13 @@ fn apply_thumb_it(
         decoded.opcode,
         Opcode::CPS(..) | Opcode::CPS_modeonly | Opcode::SETEND | Opcode::HVC
     ) {
+        return Err("instruction is not permitted in a Thumb IT block");
+    }
+    // MOVS between low registers is a shift by zero.
+    if length == 2
+        && decoded.opcode == Opcode::LSL
+        && decoded.operands[2] == armv7::Operand::Imm12(0)
+    {
         return Err("instruction is not permitted in a Thumb IT block");
     }
     if decoded.condition != ConditionCode::AL

@@ -2,11 +2,10 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
-use super::{ByteSource, Command, Editor, Error, FileRange, ViewMode, VirtualAddress};
+use super::{ByteSource, Command, Editor, Error, FileOffset, FileRange, ViewMode, VirtualAddress};
 use crate::analysis::{DecodeContext, Interpretation, analysis_error};
-use crate::assembly::AssemblyError;
+use crate::assembly::{self, AssemblyError};
 use crate::document::MAX_EDIT_BYTES;
-use crate::formats::Endian;
 use crate::instructions::spelling::relative_branch;
 use crate::instructions::{
     DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, x86_assembly_source,
@@ -58,11 +57,18 @@ impl AssemblyReplay {
         {
             return None;
         }
-        if !mode.is_x86()
-            && (mode != DecodeMode::Aarch64
-                || encoding.len() != 4
-                || !address.get().is_multiple_of(4)
-                || (padding == AssemblyPadding::Nop && !span.is_multiple_of(4)))
+        let unit = mode.alignment() as u32;
+        let length_exists = match mode {
+            DecodeMode::Arm | DecodeMode::Aarch64 => encoding.len() == 4,
+            DecodeMode::Thumb => matches!(encoding.len(), 2 | 4),
+            mode => mode.is_x86(),
+        };
+        let has_address = !matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+            || address.get() + u64::from(span) <= 1 << 32;
+        if !length_exists
+            || !has_address
+            || !address.get().is_multiple_of(unit.into())
+            || (padding == AssemblyPadding::Nop && !span.is_multiple_of(unit))
         {
             return None;
         }
@@ -99,6 +105,7 @@ pub struct AssemblyPatch {
     generation: u64,
     context: DecodeContext,
     interpretation: Interpretation,
+    mode: DecodeMode,
     address: VirtualAddress,
     range: FileRange,
     original: Vec<u8>,
@@ -140,14 +147,31 @@ impl<S: ByteSource> Editor<S> {
         Ok(())
     }
 
+    /// The architecture of the row at `offset`. Mapping symbols and a DOS stub
+    /// can give it another one than the file.
+    pub(super) fn assembly_mode_at(&self, offset: FileOffset) -> Option<DecodeMode> {
+        self.analysis
+            .instruction_window(offset)
+            .mode
+            .or(self.decode_context().mode)
+            .filter(|mode| !matches!(mode, DecodeMode::Contributed(_)))
+    }
+
+    /// The source of the instruction that does nothing.
+    pub(super) fn nop_source(&self) -> &'static str {
+        let revision = self.decode_context().arm_revision;
+        match self.assembly_mode_at(self.cursor) {
+            Some(DecodeMode::Arm) if !assembly::arm_has_nop(false, revision) => "mov r0, r0",
+            Some(DecodeMode::Thumb) if !assembly::arm_has_nop(true, revision) => "mov r8, r8",
+            _ => "nop",
+        }
+    }
+
     pub(super) fn check_assembly_site(&self) -> Result<DecodeMode, Error> {
         self.check_flat_assembly()?;
-        let context = self.decode_context();
-        let mode = context
-            .mode
-            .filter(|mode| {
-                (mode.is_x86() || *mode == DecodeMode::Aarch64) && context.endian == Endian::Little
-            })
+        let mode = self
+            .assembly_mode_at(self.cursor)
+            .filter(|mode| assembly::supports(*mode, self.decode_context().endian))
             .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
         if self.cursor.get() >= self.document.len() || !self.analysis.address_at(self.cursor)?.1 {
             return Err(Error::Unavailable(
@@ -187,7 +211,20 @@ impl<S: ByteSource> Editor<S> {
         mode: DecodeMode,
         instruction: &DecodedInstruction,
     ) -> Result<Vec<Vec<u8>>, Error> {
-        let mut candidates = self.assemble_at_cursor(source)?;
+        let candidates = self.assemble_at_cursor(source);
+        // Several ARM words can have the same text. The unchanged text keeps
+        // the stored one.
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
+            && instruction.status == DecodeStatus::Decoded
+            && source == instruction.text
+        {
+            let stored = instruction.bytes().to_vec();
+            let mut others = candidates.unwrap_or_default();
+            others.retain(|encoding| *encoding != stored);
+            others.insert(0, stored);
+            return Ok(others);
+        }
+        let mut candidates = candidates?;
         if mode.is_x86()
             && instruction.status == DecodeStatus::Decoded
             && source == instruction.text
@@ -245,12 +282,13 @@ impl<S: ByteSource> Editor<S> {
         let original = self.read_assembly_span(range, address)?;
         let encoding_len = u8::try_from(bytes.len())
             .map_err(|_| analysis_error("Assembly candidate exceeds the instruction byte limit"))?;
-        let replacement = assembly_replacement(bytes, mode, span, padding)?;
+        let replacement = self.assembly_replacement(bytes, mode, span, padding)?;
         Ok(AssemblyPatch {
             session: Arc::clone(self.edit_session.as_ref().ok_or(Error::NotEditing)?),
             generation: self.document.generation(),
             context,
             interpretation: self.analysis.interpretation,
+            mode,
             address,
             range,
             original,
@@ -279,14 +317,10 @@ impl<S: ByteSource> Editor<S> {
             return Err(analysis_error("Assembly preview is stale. Assemble again."));
         }
         let recorded = if self.is_recording() {
-            let mode = patch
-                .context
-                .mode
-                .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
             let replay = AssemblyReplay::new(
                 patch.range,
                 patch.address,
-                mode,
+                patch.mode,
                 &patch.replacement[..usize::from(patch.encoding_len)],
                 patch.padding,
                 Sha256::digest(&current).into(),
@@ -322,13 +356,40 @@ impl<S: ByteSource> Editor<S> {
         if actual != patch.expected {
             return Err(analysis_error("Recorded assembly span bytes have changed"));
         }
-        let replacement = assembly_replacement(
+        let replacement = self.assembly_replacement(
             patch.encoding().to_vec(),
             mode,
             current.len(),
             patch.padding,
         )?;
         self.overwrite_assembly_patch(range, &replacement)
+    }
+
+    /// Fill the rest of the span with the instruction that does nothing.
+    fn assembly_replacement(
+        &self,
+        mut bytes: Vec<u8>,
+        mode: DecodeMode,
+        span: usize,
+        padding: AssemblyPadding,
+    ) -> Result<Vec<u8>, Error> {
+        if padding == AssemblyPadding::Nop {
+            let context = self.decode_context();
+            let nop = assembly::no_operation(mode, context.endian, context.arm_revision)
+                .ok_or_else(|| analysis_error("NOP padding is unavailable in this profile"))?;
+            if !span.is_multiple_of(mode.alignment()) {
+                return Err(analysis_error(match mode {
+                    DecodeMode::Aarch64 => "AArch64 NOP padding requires a four-byte-aligned span",
+                    DecodeMode::Arm => "ARM NOP padding requires a four-byte-aligned span",
+                    _ => "Thumb NOP padding requires a two-byte-aligned span",
+                }));
+            }
+            // A 16-bit Thumb NOP fits any rest. The other lengths are fixed.
+            while bytes.len() < span {
+                bytes.extend_from_slice(&nop);
+            }
+        }
+        Ok(bytes)
     }
 
     fn read_assembly_span(
@@ -437,6 +498,9 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
     if instruction.status != DecodeStatus::Decoded || !instruction.text.is_ascii() {
         return String::new();
     }
+    if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+        return assembly::arm_source_text(&instruction.text);
+    }
     if mode == DecodeMode::Aarch64 {
         // These rendered operands use decimal, while assembly defaults to hexadecimal.
         if let Some((hint, operands)) = instruction
@@ -486,31 +550,10 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
     std::mem::take(&mut instruction.text)
 }
 
-fn assembly_replacement(
-    mut bytes: Vec<u8>,
-    mode: DecodeMode,
-    span: usize,
-    padding: AssemblyPadding,
-) -> Result<Vec<u8>, Error> {
-    if padding == AssemblyPadding::Nop {
-        match mode {
-            mode if mode.is_x86() => bytes.resize(span, 0x90),
-            DecodeMode::Aarch64 if span.is_multiple_of(4) => {
-                while bytes.len() < span {
-                    bytes.extend_from_slice(&[0x1f, 0x20, 0x03, 0xd5]);
-                }
-            }
-            DecodeMode::Aarch64 => {
-                return Err(analysis_error(
-                    "AArch64 NOP padding requires a four-byte-aligned span",
-                ));
-            }
-            _ => return Err(analysis_error("NOP padding is unavailable in this profile")),
-        }
-    }
-    Ok(bytes)
-}
-
 #[cfg(test)]
 #[path = "assembly_patch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "arm_assembly_tests.rs"]
+mod arm_tests;

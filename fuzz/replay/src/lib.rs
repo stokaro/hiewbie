@@ -200,6 +200,7 @@ pub fn replay(target: Target) -> usize {
             + arm_profile_conformance::check_literal_loads()
             + arm_pc_write_conformance::check()
             + arm_pc_write_conformance::check_register_exchange()
+            + arm_mode_navigation_conformance::check_instruction_search()
             + arm_mode_navigation_conformance::check()
             + arm_mode_navigation_conformance::check_a32_multiply_navigation()
             + arm_mode_navigation_conformance::check_a32_media_navigation()

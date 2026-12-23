@@ -70,7 +70,7 @@ pub(super) fn write<S: ByteSource>(
     let mode = editor
         .decode_context()
         .mode
-        .ok_or_else(|| io::Error::other("Select an x86 or AArch64 decode profile with --arch"))?;
+        .ok_or_else(|| io::Error::other("Select a decode profile with --arch"))?;
     let step = if options.by_byte {
         InstructionSearchStep::Byte
     } else {

@@ -11305,8 +11305,8 @@ def symbol_mask_prompts(binary: Path, directory: Path) -> None:
                 session.fail("nested panels changed the mask draft or caret")
             session.send(paste(b"\r\x1b[21~"), "Reject commands in mask paste", expect_output=b"control")
             session.send(RIGHT + LEFT, "Clear the error and restore the previous caret")
-            if capture() != draft:
-                session.fail("rejected paste changed the mask draft or caret")
+            session.wait_until(lambda *frame: frame == draft,
+                               "rejected paste changed the mask draft or caret")
             session.send(ESC, "Cancel the mask draft")
             if capture()[0] != applied:
                 session.fail("canceling the draft changed the filtered symbol list")
@@ -12329,6 +12329,35 @@ def arm_revision_profile(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit without editing", expect_exit=True)
         session.finish()
         session.expect_file(data, mtime_ns=mtime)
+
+
+def arm_assembly(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    path = directory / "thumb-assembly.bin"
+    # LLVM MC: IT NE; MOVNE R0, #1; BL #0; B $.
+    original = bytes.fromhex("18BF 0120 00F000F8 FEE7")
+    path.write_bytes(original)
+    with PtySession(binary, path, "ARM and Thumb assembler",
+                    editor_options=("--mode", "code", "--arch", "thumb", "--raw")) as session:
+        session.resize(120, 27)
+        session.send(DOWN, "Select the row of the IT block")
+        session.send(F3, "Begin Decode editing", expect_output=b"EDITMODE")
+        session.send(b"\t", "Open the assembler", expect_output=b"movne")
+        session.send(b"\x15movs r0, 2\r", "Type a source without the condition",
+                     expect_output=b"The condition differs from the IT block")
+        session.expect_file(original)
+        session.send(ESC, "Dismiss the error")
+        session.send(b"\x15movne r0, 2\r", "Stage MOVNE")
+        session.send(b"\x15movs r0, 3", "Type a short instruction for the four bytes of BL")
+        session.send(b"\x10", "Open the preview", expect_output=b"Patch preview")
+        session.send(b"p\r", "Fill the rest with a Thumb NOP and apply")
+        session.send(ESC, "Leave the assembler")
+        session.expect_file(original)
+        expected = bytes.fromhex("18BF 0220 0320 00BF FEE7")
+        session.send(F9, "Save the assembled instructions", commit_path=path)
+        session.expect_file(expected)
+        session.send(F10, "Exit from view", expect_exit=True)
+        session.finish()
 
 
 def ne_navigation(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -13393,6 +13422,8 @@ def main() -> int:
             print("PASS: Arm core CPU notes follow the selected core and keep the bytes")
             arm_revision_profile(binary, root / "arm-revision")
             print("PASS: Decode selects ARMv6 or ARMv6T2 and displays its active revision")
+            arm_assembly(binary, root / "arm-text-assembly")
+            print("PASS: Thumb assembly follows the IT block, pads with a 16-bit NOP, and saves exact bytes")
             ne_events = ne_navigation(binary, root / "ne", record=options.record_ne is not None)
             print("PASS: NE header/segment records, x86-16 entry/branch, dotted address, and exact byte save")
             ne_ordinal_names(binary, root / "ne-ordinals")

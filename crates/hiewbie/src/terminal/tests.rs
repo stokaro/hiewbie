@@ -17626,17 +17626,17 @@ fn analysis_catalog_and_help_report_the_same_unavailable_commands_as_dispatch() 
             "edit.open-assembly",
             2,
             plain,
-            DecodeMode::Arm,
+            DecodeMode::Aarch64,
             true,
-            "Select a supported little-endian assembly profile",
+            "No assembler for this architecture and byte order",
         ),
         (
             "edit.nop-instruction",
             2,
             alt,
-            DecodeMode::Arm,
+            DecodeMode::Aarch64,
             true,
-            "Select a supported little-endian assembly profile",
+            "No assembler for this architecture and byte order",
         ),
     ] {
         let mut terminal = ui(&fixture);

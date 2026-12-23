@@ -4,12 +4,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::formats::{Endian, VirtualAddress};
-use crate::instructions::DecodeMode;
+use crate::instructions::{ArmRevision, DecodeMode};
 
 mod aarch64;
+mod arm;
 mod syntax;
 mod x86;
 
+pub(crate) use arm::{ArmSite, has_nop as arm_has_nop, source_text as arm_source_text};
 pub(crate) use x86::X86BranchTemplate;
 
 #[cfg(test)]
@@ -20,7 +22,7 @@ mod tests;
 /// Maximum source bytes for a single ASCII assembly instruction.
 pub const MAX_SOURCE_BYTES: usize = 256;
 pub(crate) const UNSUPPORTED_PROFILE_REASON: &str =
-    "Select a supported little-endian assembly profile";
+    "No assembler for this architecture and byte order";
 
 /// A textual instruction could not be assembled.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -33,6 +35,10 @@ pub enum AssemblyError {
     AmbiguousMemorySize,
     UnsupportedForm(&'static str),
     OutOfRange(&'static str),
+    /// The selected ARM version does not have the instruction yet.
+    RequiresArm(ArmRevision),
+    /// The selected ARM version no longer has the instruction.
+    RemovedFromArm(ArmRevision),
 }
 
 impl fmt::Display for AssemblyError {
@@ -47,6 +53,8 @@ impl fmt::Display for AssemblyError {
             Self::UnresolvedSymbol(name) => {
                 write!(output, "Unresolved or ambiguous symbol: {name}")
             }
+            Self::RequiresArm(version) => write!(output, "Requires {}", version.title()),
+            Self::RemovedFromArm(version) => write!(output, "Not in {}", version.title()),
             Self::AmbiguousMemorySize => output.write_str("Specify the memory operand size"),
         }
     }
@@ -56,9 +64,9 @@ impl std::error::Error for AssemblyError {}
 
 /// One parsed instruction retained for address-aware instruction search.
 ///
-/// x86 operands are parsed once, including resolved symbol values. AArch64
-/// retains the bounded source and the exact symbol values consulted during
-/// validation so later candidate addresses cannot resolve against different
+/// x86 operands are parsed once, including resolved symbol values. The ARM
+/// architectures retain the bounded source and the exact symbol values consulted during
+/// validation, so later candidate addresses cannot resolve against different
 /// document state.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct CompiledInstruction {
@@ -73,6 +81,7 @@ enum CompiledSource {
         text: String,
         symbols: BTreeMap<String, VirtualAddress>,
     },
+    Arm(arm::Pattern),
 }
 
 #[derive(Clone, Debug)]
@@ -86,7 +95,7 @@ enum EncodingMatch {
     Exact,
     X86Branch(x86::BranchDisplacement),
     X86Comparison(u8),
-    Aarch64(CompiledInstruction),
+    Relative(CompiledInstruction),
 }
 
 impl SelectedInstructionEncoding {
@@ -140,11 +149,9 @@ impl SelectedInstructionEncoding {
                 .is_some_and(|((expected, expected_opcode), (actual, actual_opcode))| {
                     expected_opcode == actual_opcode && expected & mask == actual & mask
                 }),
-            EncodingMatch::Aarch64(instruction) => {
-                instruction.encodings_at(address).is_ok_and(|encodings| {
-                    encodings.first().is_some_and(|expected| actual == expected)
-                })
-            }
+            EncodingMatch::Relative(instruction) => instruction
+                .encodings_at(address)
+                .is_ok_and(|encodings| encodings.iter().any(|expected| actual == expected)),
         }
     }
 }
@@ -154,11 +161,24 @@ impl CompiledInstruction {
         source: &str,
         mode: DecodeMode,
         endian: Endian,
+        revision: Option<ArmRevision>,
         address: VirtualAddress,
         mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
     ) -> Result<(Self, Vec<Vec<u8>>), AssemblyError> {
         if source.len() > MAX_SOURCE_BYTES {
             return Err(AssemblyError::SourceLimit);
+        }
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+            let site = ArmSite {
+                thumb: mode == DecodeMode::Thumb,
+                endian,
+                address,
+                revision,
+                it: None,
+            };
+            let (pattern, encodings) = arm::Pattern::new(source, site, resolve)?;
+            let source = CompiledSource::Arm(pattern);
+            return Ok((Self { mode, source }, encodings));
         }
         if endian != Endian::Little {
             return Err(AssemblyError::UnsupportedProfile);
@@ -208,14 +228,14 @@ impl CompiledInstruction {
                         .map_or(EncodingMatch::Exact, EncodingMatch::X86Branch)
                 }
             }
-            CompiledSource::Aarch64 { .. } => {
+            CompiledSource::Aarch64 { .. } | CompiledSource::Arm(_) => {
                 let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
                 if probe.is_none_or(|probe| {
                     self.encodings_at(probe)
                         .ok()
-                        .is_none_or(|encodings| encodings.first() != Some(&bytes))
+                        .is_none_or(|encodings| !encodings.contains(&bytes))
                 }) {
-                    EncodingMatch::Aarch64(self)
+                    EncodingMatch::Relative(self)
                 } else {
                     EncodingMatch::Exact
                 }
@@ -234,6 +254,7 @@ impl CompiledInstruction {
                 aarch64::encode(text, address, |name| symbols.get(name).copied())
                     .map(|word| vec![word.to_le_bytes().to_vec()])
             }
+            CompiledSource::Arm(pattern) => pattern.encodings_at(address),
         }
     }
 }
@@ -247,6 +268,16 @@ pub fn assemble(
     address: VirtualAddress,
     mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
+    if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+        let site = ArmSite {
+            thumb: mode == DecodeMode::Thumb,
+            endian,
+            address,
+            revision: None,
+            it: None,
+        };
+        return assemble_arm(source, site, resolve);
+    }
     if endian != Endian::Little {
         return Err(AssemblyError::UnsupportedProfile);
     }
@@ -264,6 +295,55 @@ pub fn assemble(
         .map(|word| vec![word.to_le_bytes().to_vec()]);
     }
     assemble_x86(source, mode, endian, address, resolve)
+}
+
+/// Whether text can be assembled for the architecture in this byte order.
+#[must_use]
+pub const fn supports(mode: DecodeMode, endian: Endian) -> bool {
+    match mode {
+        DecodeMode::Arm | DecodeMode::Thumb => true,
+        DecodeMode::Contributed(_) => false,
+        _ => matches!(endian, Endian::Little),
+    }
+}
+
+/// The instruction that fills unused bytes, in storage order.
+pub(crate) fn no_operation(
+    mode: DecodeMode,
+    endian: Endian,
+    revision: Option<ArmRevision>,
+) -> Option<Vec<u8>> {
+    let mut bytes = match mode {
+        DecodeMode::Arm | DecodeMode::Thumb => {
+            arm::no_operation(mode == DecodeMode::Thumb, revision).to_vec()
+        }
+        DecodeMode::Aarch64 => vec![0x1f, 0x20, 0x03, 0xd5],
+        mode if mode.is_x86() => vec![0x90],
+        _ => return None,
+    };
+    if endian == Endian::Big {
+        bytes.reverse();
+    }
+    Some(bytes)
+}
+
+/// Assemble one A32 or Thumb instruction for a processor version and an IT
+/// slot. The encodings are ordered by length.
+pub(crate) fn assemble_arm(
+    source: &str,
+    site: ArmSite,
+    mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+) -> Result<Vec<Vec<u8>>, AssemblyError> {
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err(AssemblyError::SourceLimit);
+    }
+    arm::encode(source, site, |name| {
+        if name == "$" {
+            Some(site.address)
+        } else {
+            resolve(name)
+        }
+    })
 }
 
 /// Assemble one textual x86 instruction and return distinct byte encodings.

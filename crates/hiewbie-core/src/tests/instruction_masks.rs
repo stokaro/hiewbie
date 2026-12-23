@@ -567,10 +567,6 @@ fn h19_mask_rejects_stale_profiles_and_preserves_a_completed_query_on_cancel() {
         request(&mut editor, ""),
         Err(Error::InvalidPattern(_))
     ));
-    assert!(matches!(
-        editor.instruction_mask_request("*", DecodeMode::Arm, InstructionSearchStep::Byte),
-        Err(Error::Assembly(assembly::AssemblyError::UnsupportedProfile))
-    ));
     let first = request(&mut editor, "*ret*").unwrap();
     editor.start_search(first);
     assert_eq!(
@@ -601,6 +597,191 @@ fn h19_mask_rejects_stale_profiles_and_preserves_a_completed_query_on_cancel() {
     assert_eq!(editor.cursor(), offset(3));
     assert_eq!(logical(editor.document_mut()), returns());
     assert!(!editor.document().is_dirty());
+}
+
+/// The rows of Decode are the reference: a mask with the whole text of a row
+/// finds the rows with this text and no others.
+#[test]
+fn arm_and_thumb_masks_match_the_text_of_decode() {
+    let arm = [
+        0xe1a0_0000_u32, // mov r0, r0
+        0xe92d_0003,     // push {r0, r1}
+        0x03a0_1001,     // moveq r1, 0x1
+        0xeaff_fffb,     // b to the start
+        0xe92d_0003,
+        0xe12f_ff1e, // bx lr
+    ];
+    let thumb = [
+        0xbf18_u16, // it ne
+        0x2001,     // movne r0, 0x1
+        0x2001,     // movs r0, 0x1
+        0xf000, 0xf806, // bl, whose second half looks like a first one
+        0xbf06, // itte eq
+        0x2002, // moveq r0, 0x2
+        0xf8d0, 0x1004, // ldr.w r1, [r0, 4] with eq
+        0x2002, // movne r0, 0x2
+        0x2002, // movs r0, 0x2
+        0xf7ff, 0xbf08, // b.w, whose second half looks like it eq
+        0x2002, // movs r0, 0x2
+        0xf000, 0xf800, 0xf000, 0xf800, // two calls before a block
+        0xbf08, // it eq
+        0x2002, // moveq r0, 0x2
+        0x4770, // bx lr
+    ];
+    for order in [Endian::Little, Endian::Big] {
+        let bytes = |little: Vec<u8>, width: usize| match order {
+            Endian::Little => little,
+            Endian::Big => little
+                .chunks(width)
+                .flat_map(|unit| unit.iter().rev().copied())
+                .collect(),
+        };
+        for (mode, source) in [
+            (
+                DecodeMode::Arm,
+                bytes(arm.iter().flat_map(|word| word.to_le_bytes()).collect(), 4),
+            ),
+            (
+                DecodeMode::Thumb,
+                bytes(
+                    thumb.iter().flat_map(|word| word.to_le_bytes()).collect(),
+                    2,
+                ),
+            ),
+        ] {
+            let editor = || {
+                let mut editor = raw_code_editor(&source, mode);
+                editor.dispatch(Command::SetEndian(Some(order))).unwrap();
+                editor
+            };
+            let rows: Vec<_> = editor()
+                .code_rows(32)
+                .unwrap()
+                .into_iter()
+                .map(|row| {
+                    let length = row.instruction.length as u64;
+                    (row.offset.get(), length, row.instruction.text)
+                })
+                .collect();
+            assert_eq!(
+                rows.last().map(|row| row.0 + row.1),
+                Some(source.len() as u64)
+            );
+            for (_, _, text) in &rows {
+                let expected: Vec<_> = rows
+                    .iter()
+                    .filter(|row| row.2 == *text)
+                    .map(|row| (row.0, row.1))
+                    .collect();
+                // A brace starts a set in a mask, also for a register list.
+                let mask = format!("*{}", text.replace(['{', '}'], "?"));
+                for direction in [SearchDirection::Forward, SearchDirection::Backward] {
+                    let mut hits = run_with_editor(
+                        editor(),
+                        &source,
+                        mode,
+                        &mask,
+                        InstructionSearchStep::Command,
+                        direction,
+                        0..source.len() as u64,
+                    );
+                    hits.sort_unstable();
+                    assert_eq!(hits, expected, "{mode:?} {order:?} {direction:?} {text}");
+                }
+            }
+        }
+    }
+}
+
+fn thumb_hits(
+    source: &[u8],
+    query: &str,
+    step: InstructionSearchStep,
+    direction: SearchDirection,
+) -> Vec<(u64, u64)> {
+    let mut editor = raw_code_editor(source, DecodeMode::Thumb);
+    let mut request = editor
+        .instruction_pattern_request(query, DecodeMode::Thumb, step)
+        .unwrap();
+    request.direction = direction;
+    let len = editor.document().len();
+    request.scope = Some(offset(0)..offset(len));
+    let mut stream = SearchStream::new(request, len, editor.document().generation());
+    let mut hits = Vec::new();
+    loop {
+        match stream.step(editor.document_mut(), 1).unwrap() {
+            SearchProgress::Pending { .. } => {}
+            SearchProgress::Found(_) => {
+                let found = stream.last_match_range().unwrap();
+                hits.push((found.offset.get(), found.len));
+            }
+            _ => return hits,
+        }
+    }
+}
+
+/// The second half of `ldr.w r1, [r0, 4]` is `asrs r4, r0, 0x20`.
+#[test]
+fn a_backward_thumb_search_by_command_skips_the_end_of_a_long_instruction() {
+    let code =
+        |words: &[u16]| -> Vec<u8> { words.iter().flat_map(|word| word.to_le_bytes()).collect() };
+    let source = code(&[0x1004, 0xf8d0, 0x1004, 0x4770]);
+    for query in ["asrs r4, r0, 0x20", "asrs*"] {
+        for (step, direction, expected) in [
+            (
+                InstructionSearchStep::Command,
+                SearchDirection::Backward,
+                &[(0, 2)][..],
+            ),
+            (
+                InstructionSearchStep::Command,
+                SearchDirection::Forward,
+                &[(0, 2)],
+            ),
+            (
+                InstructionSearchStep::Byte,
+                SearchDirection::Backward,
+                &[(4, 2), (0, 2)],
+            ),
+        ] {
+            let hits = thumb_hits(&source, query, step, direction);
+            assert_eq!(hits, expected, "{query} {step:?} {direction:?}");
+        }
+    }
+    // The end of the data in front of the code only looks like a first half.
+    let source = code(&[0x8000, 0xec00, 0xb510, 0x4770]);
+    let hits = thumb_hits(
+        &source,
+        "push*",
+        InstructionSearchStep::Command,
+        SearchDirection::Backward,
+    );
+    assert_eq!(hits, [(4, 2)]);
+}
+
+#[test]
+fn thumb_mask_sequences_follow_an_it_block() {
+    let source: Vec<u8> = [0xbf18_u16, 0x2001, 0x4770, 0xbf08, 0x2001, 0x4770]
+        .iter()
+        .flat_map(|word| word.to_le_bytes())
+        .collect();
+    let hits = |query: &str, direction, scope| {
+        run(
+            &source,
+            DecodeMode::Thumb,
+            query,
+            InstructionSearchStep::Command,
+            direction,
+            scope,
+        )
+    };
+    use SearchDirection::{Backward, Forward};
+    assert_eq!(hits("it*/mov?? *", Forward, 0..12), [(0, 4), (6, 4)]);
+    assert_eq!(hits("moveq*/bx*", Forward, 0..12), [(8, 4)]);
+    assert_eq!(hits("moveq*/bx*", Backward, 0..12), [(8, 4)]);
+    assert_eq!(hits("movs*", Forward, 0..12), []);
+    // The block starts after the IT instruction, whose condition stays.
+    assert_eq!(hits("movne*", Forward, 2..12), [(2, 2)]);
 }
 
 /// The search fixes that HIEW 8.81 and 8.82 announce (#195): a mask with

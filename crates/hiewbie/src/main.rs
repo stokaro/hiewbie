@@ -214,7 +214,8 @@ F1 opens help. Supported prompts accept bracketed paste as data.
 PE/ELF/Mach-O/TE inspection covers headers and load mappings.
 Symbols are loaded on request; coverage notes identify unparsed loader metadata.
 Mach-O/TE expose bounded relocation metadata; relocations are never applied.
-Textual assembly supports selected little-endian x86 and AArch64 profiles.
+Textual assembly covers selected little-endian x86 and AArch64 instructions, and
+ARM and Thumb instructions of the selected version in both byte orders.
 ARM and Thumb support big-endian instruction storage.
 Linked ARM ELF BE8 and AArch64 use little-endian instructions in automatic mode.
 ";

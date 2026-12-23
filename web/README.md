@@ -231,8 +231,8 @@ edit. Escape cancels the form or preview.
 
 F5 jumps to a file offset or an address supported by the portable core. F7
 starts a text, hex, or slash-separated instruction search. Instruction search
-uses the active x86 or AArch64 Decode profile and can advance by decoded command
-or by every byte. Use Shift+F7 or **Repeat previous search** in the
+uses the active x86, ARM, Thumb or AArch64 Decode profile and can advance by
+decoded command or by every byte. Use Shift+F7 or **Repeat previous search** in the
 Search dialog to resume a completed query; without one, Shift+F7 opens
 Search, as in HIEW. Esc during a scan preserves the previous completed
 query, position and repeat point. Text queries use the selected Text

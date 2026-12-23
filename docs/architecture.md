@@ -531,7 +531,7 @@ Selected terminal stack and remaining dependency candidates:
 | x86 | iced-x86 1.22.0 selected | Bounded 16/32/64 decoder; text assembly and exhaustive extension coverage remain separate |
 | ARM families | yaxpeax-arm 0.5.0 / yaxpeax-arch 0.3.3 selected | Strict ARM/Thumb/AArch64 decoding; revision, extension, endian and IT-state gaps remain explicit |
 | Executable parsing | Focused bounded readers selected | PE/ELF/Mach-O/TE/DOS/NE/NetWare headers and mappings with bounded structure records; remaining directories, loader metadata and legacy families stay explicit |
-| Text assembly | In-tree bounded parsers, iced-x86 1.22.0 x86 encoder, and in-tree AArch64 word encoder | [ADR 0006](adr/0006-text-assembler-selection.md), [x86 core](x86-text-assembly.md), [AArch64 core](aarch64-text-assembly.md), and [Decode patch workflow](commands.md#decode-assembler) |
+| Text assembly | In-tree bounded parsers, iced-x86 1.22.0 x86 encoder, and in-tree ARM, Thumb and AArch64 encoders | [ADR 0006](adr/0006-text-assembler-selection.md), [x86 core](x86-text-assembly.md), [ARM and Thumb core](arm-text-assembly.md), [AArch64 core](aarch64-text-assembly.md), and [Decode patch workflow](commands.md#decode-assembler) |
 
 The portable [capability registry](capabilities.md) reports the compiled backend
 set through one versioned schema. Native `--capabilities`, headless callers and

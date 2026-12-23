@@ -7,9 +7,8 @@ use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
     ArmRevision, CpuProfile, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, decode_in_profile,
+    MAX_INSTRUCTION_BYTES, ThumbItState, decode_in_profile, decode_thumb_with_it,
 };
-use crate::symbols::ArmMappingKind;
 use crate::wildcard::CharacterMask;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
 
@@ -452,6 +451,7 @@ impl InstructionSearchData {
     pub(crate) fn prepare_elf<S: ByteSource>(
         analysis: &mut Analysis,
         document: &mut Document<S>,
+        mode: DecodeMode,
         budget: usize,
     ) -> Result<Option<(Self, usize)>, Error> {
         if !analysis.uses_arm_instruction_mappings() {
@@ -465,7 +465,7 @@ impl InstructionSearchData {
         let ranges = analysis
             .arm_instruction_mappings()
             .iter()
-            .filter(|mapping| mapping.kind == ArmMappingKind::Data)
+            .filter(|mapping| mapping.kind.mode() != Some(mode))
             .map(|mapping| mapping.range)
             .collect();
         Ok(Some((
@@ -483,6 +483,8 @@ enum InstructionParts {
 
 #[derive(Clone, Debug)]
 struct MaskState {
+    /// The IT state of the Thumb row at an offset, from the row before it.
+    it: Option<(u64, ThumbItState)>,
     labels: MaskLabels,
     // A repeat may overlap the previous sequence, but never its first row.
     first_len: usize,
@@ -598,6 +600,7 @@ impl SearchRequest {
             InstructionParts::Masks(
                 parts,
                 MaskState {
+                    it: None,
                     labels,
                     first_len: 0,
                 },
@@ -952,10 +955,19 @@ enum InstructionPhase {
     Advance { offset: u64 },
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct InstructionBuffer {
-    bytes: [u8; MAX_INSTRUCTION_BYTES],
+    bytes: [u8; IT_LOOK_BEHIND + MAX_INSTRUCTION_BYTES],
     filled: usize,
+}
+
+impl Default for InstructionBuffer {
+    fn default() -> Self {
+        Self {
+            bytes: [0; IT_LOOK_BEHIND + MAX_INSTRUCTION_BYTES],
+            filled: 0,
+        }
+    }
 }
 
 struct InstructionRead<'a, S: ByteSource> {
@@ -990,6 +1002,99 @@ impl<S: ByteSource> InstructionRead<'_, S> {
             Ok(None)
         }
     }
+}
+
+/// An IT block has up to 16 bytes after its IT instruction. The bytes in front
+/// of that tell whether it is an instruction or the end of a longer one.
+const IT_LOOK_BEHIND: usize = 18 + 14;
+
+fn halfword(bytes: &[u8], at: usize, endian: Endian) -> u16 {
+    let bytes = [bytes[at], bytes[at + 1]];
+    match endian {
+        Endian::Big => u16::from_be_bytes(bytes),
+        Endian::Little => u16::from_le_bytes(bytes),
+    }
+}
+
+/// Whether the halfword after `behind` starts a Thumb instruction. `bounded`
+/// says that the code starts with `behind`.
+///
+/// The second halfword of a 32-bit instruction can look like the start of
+/// one, but the first one always does. So a halfword starts an instruction if
+/// an even number of such halfwords stands directly in front of it.
+fn starts_thumb_instruction(behind: &[u8], bounded: bool, endian: Endian) -> Option<bool> {
+    let count = behind.len() / 2;
+    let long = (0..count)
+        .rev()
+        .take_while(|index| halfword(behind, index * 2, endian) >= 0xe800)
+        .count();
+    (bounded || long < count).then_some(long.is_multiple_of(2))
+}
+
+/// Whether the halfword at `before` in `window` is the second one of a 32-bit
+/// instruction. `address` is its address. A word of data before the code can
+/// look like the start of an instruction, so the whole one has to decode.
+fn ends_thumb_instruction(
+    window: &[u8],
+    before: usize,
+    bounded: bool,
+    address: VirtualAddress,
+    endian: Endian,
+    revision: Option<ArmRevision>,
+) -> bool {
+    starts_thumb_instruction(&window[..before], bounded, endian) == Some(false)
+        && address.get().checked_sub(2).is_some_and(|start| {
+            let decoded = decode_thumb_with_it(
+                &window[before - 2..],
+                VirtualAddress::new(start),
+                endian,
+                revision,
+                None,
+                &mut None,
+            );
+            decoded.status == DecodeStatus::Decoded && decoded.length == 4
+        })
+}
+
+/// The IT state after `behind`, whose last byte precedes a Thumb instruction
+/// at `address`.
+fn it_state_after(
+    behind: &[u8],
+    bounded: bool,
+    address: VirtualAddress,
+    endian: Endian,
+    revision: Option<ArmRevision>,
+) -> Option<ThumbItState> {
+    let first = behind.len().saturating_sub(18);
+    for start in (first..behind.len()).step_by(2).rev() {
+        let word = halfword(behind, start, endian);
+        if word & 0xff00 != 0xbf00
+            || word & 0xf == 0
+            || starts_thumb_instruction(&behind[..start], bounded, endian) != Some(true)
+        {
+            continue;
+        }
+        let mut state = ThumbItState::default();
+        let mut at = start;
+        while at < behind.len() {
+            let mut next = Some(state);
+            let base = address.get().checked_sub((behind.len() - at) as u64)?;
+            let bytes = &behind[at..];
+            let decoded = decode_thumb_with_it(
+                bytes,
+                VirtualAddress::new(base),
+                endian,
+                revision,
+                None,
+                &mut next,
+            );
+            // Decode ends the block at a row that it cannot decode.
+            state = next?;
+            at += decoded.length.max(2);
+        }
+        return (at == behind.len()).then_some(state);
+    }
+    None
 }
 
 enum PartMatch {
@@ -1054,6 +1159,7 @@ impl InstructionPattern {
         offset: u64,
         end: u64,
         part: usize,
+        backward: bool,
     ) -> Result<PartMatch, Error> {
         let Some(start_address) = self.address_at(candidate) else {
             return Ok(PartMatch::Miss);
@@ -1091,15 +1197,50 @@ impl InstructionPattern {
                 self.contiguous_len(offset, address, limit as usize)
             }
         };
-        let Some(actual) = reader.read(offset, width)? else {
+        let thumb = self.thumb_mask_state().is_some();
+        let known = self
+            .thumb_mask_state()
+            .and_then(|state| state.it)
+            .filter(|(at, _)| *at == offset)
+            .map(|(_, state)| state);
+        // Backward steps have the width of a halfword, which can be the second
+        // one of an instruction.
+        let halves = backward
+            && part == 0
+            && self.profile.mode == DecodeMode::Thumb
+            && self.step == InstructionSearchStep::Command;
+        let (before, bounded) = if halves || thumb && known.is_none() {
+            self.look_behind(offset, address)
+        } else {
+            (0, true)
+        };
+        let Some(window) = reader.read(offset - before as u64, before + width)? else {
             return Ok(PartMatch::Pending);
         };
+        let (behind, actual) = window.split_at(before);
         if let InstructionParts::Encoded(parts) = &self.parts
             && !parts[part].matches(address, actual)
         {
             return Ok(PartMatch::Miss);
         }
-        let Some(decoded) = self.decode_row(actual, address) else {
+        let (endian, revision) = (self.endian, self.profile.arm_revision);
+        if halves && ends_thumb_instruction(window, before, bounded, address, endian, revision) {
+            return Ok(PartMatch::Miss);
+        }
+        let decoded = if thumb {
+            let known = known.unwrap_or_else(|| {
+                it_state_after(behind, bounded, address, endian, revision).unwrap_or_default()
+            });
+            let mut state = Some(known);
+            let decoded = decode_thumb_with_it(actual, address, endian, revision, None, &mut state);
+            if let InstructionParts::Masks(_, mask) = &mut self.parts {
+                mask.it = state.map(|state| (offset + decoded.length as u64, state));
+            }
+            Some(decoded)
+        } else {
+            self.decode_row(actual, address)
+        };
+        let Some(decoded) = decoded else {
             return Ok(PartMatch::Miss);
         };
         if decoded.status != DecodeStatus::Decoded || !(1..=width).contains(&decoded.length) {
@@ -1131,6 +1272,41 @@ impl InstructionPattern {
         } else {
             PartMatch::Miss
         })
+    }
+
+    fn thumb_mask_state(&self) -> Option<&MaskState> {
+        match &self.parts {
+            InstructionParts::Masks(_, state) if self.profile.mode == DecodeMode::Thumb => {
+                Some(state)
+            }
+            _ => None,
+        }
+    }
+
+    /// The bytes of Thumb code directly before `offset`, up to a limit, and
+    /// whether the code starts there.
+    fn look_behind(&self, offset: u64, address: VirtualAddress) -> (usize, bool) {
+        if !address.get().is_multiple_of(2) {
+            return (0, true);
+        }
+        let mut before = 0;
+        while before < IT_LOOK_BEHIND {
+            let next = before + 2;
+            let contiguous = (before + 1..=next).all(|back| {
+                let back = back as u64;
+                let Some(at) = offset.checked_sub(back) else {
+                    return false;
+                };
+                self.data.containing(FileOffset::new(at)).is_none()
+                    && self.address_at(at).map(VirtualAddress::get)
+                        == address.get().checked_sub(back)
+            });
+            if !contiguous {
+                return (before, true);
+            }
+            before = next;
+        }
+        (before, false)
     }
 
     fn forward_step<S: ByteSource>(
@@ -1271,7 +1447,7 @@ impl InstructionMatcher {
                         position.phase = pattern.advance_phase(candidate, forward, first);
                         continue;
                     }
-                    match pattern.match_part(&mut reader, candidate, offset, end, part)? {
+                    match pattern.match_part(&mut reader, candidate, offset, end, part, !forward)? {
                         PartMatch::Hit(len) => {
                             // match_part bounded the complete instruction by end.
                             let next = offset + len as u64;
@@ -1457,8 +1633,12 @@ impl Search {
                     analysis.refresh(document);
                     analysis
                 });
-                let Some((data, remaining)) =
-                    InstructionSearchData::prepare_elf(analysis, document, budget)?
+                let Some((data, remaining)) = InstructionSearchData::prepare_elf(
+                    analysis,
+                    document,
+                    matcher.pattern.profile.mode,
+                    budget,
+                )?
                 else {
                     return Ok(SearchProgress::Pending { next: self.start });
                 };
@@ -1668,6 +1848,7 @@ impl Search {
             && let InstructionParts::Masks(_, saved) = &mut pattern.parts
         {
             saved.clone_from(state);
+            saved.it = None;
         }
     }
 
@@ -1843,14 +2024,14 @@ impl SearchSession {
         &self,
         document: &Document<S>,
         context: InstructionSearchContext,
-    ) -> Option<FileOffset> {
+    ) -> Option<(FileOffset, DecodeMode)> {
         let (request, search, _) = self.pending.as_ref()?;
         let SearchPattern::Instructions(pattern) = &request.pattern else {
             return None;
         };
         (matches!(pattern.data, InstructionSearchData::ElfMappingsPending)
             && request.is_current(document, context))
-        .then_some(search.start)
+        .then_some((search.start, pattern.profile.mode))
     }
 
     pub(crate) fn set_instruction_data(&mut self, data: InstructionSearchData) {

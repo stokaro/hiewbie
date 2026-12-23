@@ -178,7 +178,7 @@ fn assemble_uses_mapped_aarch64_addresses_in_both_elf_byte_orders() {
             ),
             (
                 &["--assemble", "nop", "--entry", "--endian", "big"],
-                "little-endian assembly profile",
+                "No assembler for this architecture and byte order",
             ),
         ] {
             let output = invoke(&path, args);

@@ -641,3 +641,96 @@ fn every_field_opens_in_the_line_edit_mode_and_insert_changes_only_that_field() 
     }
     set_line_edit_mode(LineEditMode::Overwrite);
 }
+
+#[test]
+fn assembler_follows_the_thumb_it_block_and_widens_by_halfwords() {
+    // it ne; movne r0, 1; bl 8; b $
+    let original = [0x18, 0xbf, 0x01, 0x20, 0, 0xf0, 0, 0xf8, 0xfe, 0xe7];
+    let mut ui = code_editor(&original, DecodeMode::Thumb);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(2)))
+        .unwrap();
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("movne r0, 0x1"));
+    source(&mut ui, "movs r0, 2");
+    key(&mut ui, KeyCode::Enter);
+    let error = screen(&mut ui, 80, 25);
+    assert!(
+        error.contains("The condition differs from the IT block"),
+        "{error}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    source(&mut ui, "movne r0, 2");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui)[..4], [0x18, 0xbf, 0x02, 0x20]);
+
+    // The next row is open. Its first encoding is short, and the preview
+    // changes the span in halfwords.
+    assert_eq!(ui.editor.cursor(), FileOffset::new(4));
+    source(&mut ui, "movs r0, 3");
+    control(&mut ui, KeyCode::Char('p'));
+    assert!(screen(&mut ui, 100, 30).contains("thumb  4  4 byte(s)"));
+    key(&mut ui, KeyCode::Char('+'));
+    assert!(screen(&mut ui, 100, 30).contains("thumb  4  6 byte(s)"));
+    key(&mut ui, KeyCode::Char('-'));
+    key(&mut ui, KeyCode::Char('p'));
+    let preview = screen(&mut ui, 100, 30);
+    assert!(preview.contains("After   03 20 00 BF"), "{preview}");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(
+        bytes(&mut ui),
+        [0x18, 0xbf, 0x02, 0x20, 0x03, 0x20, 0x00, 0xbf, 0xfe, 0xe7]
+    );
+}
+
+#[test]
+fn assembler_widens_its_error_window_for_a_long_message() {
+    let mut ui = code_editor(&[0xcc; 8], DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    for (text, message) in [
+        ("frob", "           Illegal instruction            "),
+        (
+            "jmp 10",
+            "Encoding needs 5 bytes. The selected span allows 1.",
+        ),
+    ] {
+        source(&mut ui, text);
+        key(&mut ui, KeyCode::Enter);
+        let frame = screen(&mut ui, 80, 25);
+        assert!(frame.contains(&format!("║{message}║")), "{frame}");
+        key(&mut ui, KeyCode::Esc);
+    }
+
+    let mut ui = code_editor(&[0x1f, 0x20, 0x03, 0xd5], DecodeMode::Aarch64);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    source(&mut ui, "smlal2 v0.2d, v1.2s, v2.2s");
+    key(&mut ui, KeyCode::Enter);
+    let frame = screen(&mut ui, 80, 25);
+    assert!(
+        frame.contains("Widening requires a 128-bit result"),
+        "{frame}"
+    );
+    assert!(frame.contains("source half"), "{frame}");
+}
+
+#[test]
+fn assembler_names_the_version_that_an_arm_instruction_needs() {
+    let mut ui = code_editor(&[0, 0, 0xa0, 0xe1, 0, 0, 0xa0, 0xe1], DecodeMode::Arm);
+    ui.editor
+        .dispatch(Command::SetArmRevision(Some(
+            hiewbie_core::instructions::ArmRevision::V5TE,
+        )))
+        .unwrap();
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    source(&mut ui, "movw r0, 1234");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Requires ARMv6T2"));
+    key(&mut ui, KeyCode::Esc);
+    source(&mut ui, "ldr r0, 4");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [4, 0, 0x1f, 0xe5, 0, 0, 0xa0, 0xe1]);
+}
