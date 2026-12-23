@@ -1091,38 +1091,63 @@ fn symbols_do_not_depend_on_the_layout_of_the_section_table() {
 }
 
 #[test]
-fn a_section_table_beyond_the_read_limit_is_not_read() {
+fn a_widely_padded_section_table_costs_only_its_headers() {
+    use std::{cell::Cell, io, rc::Rc};
+
+    const TABLE: u64 = 0x10000;
+    /// The fixture with its section headers `stride` bytes apart.
     struct Sparse {
         bytes: Vec<u8>,
-        read: std::rc::Rc<std::cell::Cell<usize>>,
+        stride: u64,
+        count: u64,
+        read: Rc<Cell<usize>>,
     }
     impl ByteSource for Sparse {
         fn len(&self) -> u64 {
-            1 << 40
+            TABLE + self.count * self.stride
         }
-        fn read_at(&mut self, at: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+
+        fn read_at(&mut self, at: FileOffset, out: &mut [u8]) -> io::Result<usize> {
             self.read.set(self.read.get() + out.len());
-            for (at, byte) in (at.get()..).zip(out.iter_mut()) {
-                *byte = self.bytes.get(at as usize).copied().unwrap_or(0);
+            for (at, byte) in (at.get()..).zip(&mut *out) {
+                let index = at.checked_sub(TABLE).map_or(at, |at| {
+                    let (section, within) = (at / self.stride, at % self.stride);
+                    if section < 5 && within < 64 {
+                        SECTIONS as u64 + section * 64 + within
+                    } else {
+                        u64::MAX
+                    }
+                });
+                *byte = usize::try_from(index)
+                    .ok()
+                    .and_then(|index| self.bytes.get(index))
+                    .copied()
+                    .unwrap_or(0);
             }
             Ok(out.len())
         }
     }
-    let mut fixture = build_fixture(64, Endian::Little, false, &base_specs());
-    // 65,279 entries of 4 KiB are 255 MiB.
-    put16(&mut fixture.bytes, 58, 4096, Endian::Little);
-    put16(&mut fixture.bytes, 60, 0xfeff, Endian::Little);
-    let read = std::rc::Rc::default();
-    let mut document = Document::new(Sparse {
-        bytes: fixture.bytes,
-        read: std::rc::Rc::clone(&read),
-    });
-    let image = formats::inspect(&mut document, None).unwrap().unwrap();
-    read.set(0);
-    let table = symbols::inspect(&mut document, &image);
-    let text = format!("{table:?}");
-    assert!(text.contains("symbol read bytes"), "{text}");
-    assert!(read.get() < 1 << 20, "{} bytes", read.get());
+    // Below and above the count from which small padding is read too. The last
+    // table is larger than all that the reader may take.
+    for (stride, count) in [(8481, 600), (8481, 8481), (4096, 0xfeff_u16)] {
+        let mut bytes = build_fixture(64, Endian::Little, false, &base_specs()).bytes;
+        put64(&mut bytes, 40, TABLE, Endian::Little);
+        put16(&mut bytes, 58, stride, Endian::Little);
+        put16(&mut bytes, 60, count, Endian::Little);
+        let read = Rc::new(Cell::new(0));
+        let mut document = Document::new(Sparse {
+            bytes,
+            stride: stride.into(),
+            count: count.into(),
+            read: read.clone(),
+        });
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        read.set(0);
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert_eq!(named(&table, "start").size, Some(8));
+        let headers = usize::from(count) * 64;
+        assert!(read.get() < headers + 0x4000, "{count}: {}", read.get());
+    }
 }
 
 fn arm_navigation_fixture(thumb_entry: bool) -> Fixture {
