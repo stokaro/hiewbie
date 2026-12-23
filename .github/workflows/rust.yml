@@ -838,6 +838,17 @@ jobs:
           cargo xtask extension pack --manifest "$guest/nes-cartridge.manifest" \
             --module "$CARGO_TARGET_DIR/$BUILD_TARGET/release/hiewbie_nes_cartridge.wasm" \
             --output "$guest/nes-cartridge.hxe" --check
+      - name: Rebuild the instruction set plugins and compare their bytes
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: |
+          for isa in riscv; do
+            cargo build --locked --release --manifest-path "plugins/$isa/Cargo.toml" --target "$BUILD_TARGET"
+            cargo xtask extension pack --manifest "plugins/$isa/$isa.manifest" \
+              --module "$CARGO_TARGET_DIR/$BUILD_TARGET/release/hiewbie_$isa.wasm" \
+              --output "plugins/$isa/$isa.hxe" --check
+          done
 
   macos-signing:
     name: Signed macOS candidates

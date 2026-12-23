@@ -4,7 +4,8 @@ use hiewbie_core::instructions::spelling::{
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{
-    AddressOperand, DELAY_SLOT, DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES,
+    AddressOperand, DELAY_SLOT, DecodeMode, DecodeStatus, DecodedInstruction,
+    MAX_INSTRUCTION_BYTES, OperandRole,
 };
 use hiewbie_core::symbols::Symbol;
 use hiewbie_core::{ByteSource, CodeNames, CodeRow, Command, DisplayBase, FileOffset};
@@ -39,6 +40,9 @@ struct InstructionLayout {
     /// HIEW 8.63 shows the address and the loaded value of an ARM
     /// PC-relative operand; Alt+F11 Naked keeps the encoded offset.
     resolve_pc_relative: bool,
+    /// A branch target of an extension's decoder has the address form of the
+    /// x86 and ARM rows. A small address space keeps the plugin's notation.
+    extension_targets: bool,
 }
 
 #[derive(Default)]
@@ -198,7 +202,9 @@ impl<S: ByteSource> Ui<S> {
         let edit_image = image.filter(|_| {
             editing
                 && !context.raw
-                && (context.mode.is_some_and(DecodeMode::is_x86) || is_arm(context.mode))
+                && (context.mode.is_some_and(DecodeMode::is_x86)
+                    || is_arm(context.mode)
+                    || matches!(context.mode, Some(DecodeMode::Contributed(_))))
         });
         let offsets = if based && context.raw {
             CodeOffsets::Raw(context.base)
@@ -238,6 +244,14 @@ impl<S: ByteSource> Ui<S> {
             max_labeled_width: (!editing).then_some(space.saturating_sub(2 * opcode_bytes.min(1))),
             branch_indicators: !editing,
             resolve_pc_relative: self.symbolic_operands,
+            extension_targets: match context.mode {
+                Some(DecodeMode::Contributed(name)) => self
+                    .editor
+                    .contributed_architectures()
+                    .iter()
+                    .any(|loaded| loaded.name == name && loaded.address_bits >= 32),
+                _ => false,
+            },
         };
         let name_view = NameView {
             editing,
@@ -676,6 +690,8 @@ fn instruction_spans(
         }
         if is_arm(mode) {
             spans.extend(arm_spans(row, layout, base, colors, offsets, names));
+        } else if !instruction.operand_spans.is_empty() {
+            spans.extend(extension_spans(row, layout, base, colors, offsets, names));
         } else {
             spans.push(Span::raw(escaped_text(&instruction.text)));
         }
@@ -887,6 +903,135 @@ fn name_part(parts: &mut Vec<(String, super::arm_listing::Part)>, shown: &str, n
     }
 }
 
+/// The address of an operand in the current view. A branch target on a mapped
+/// row has HIEW's `.` prefix; a PC-relative operand has none in virtual
+/// addresses.
+fn shown_address(
+    row: &CodeRow,
+    layout: InstructionLayout,
+    base: DisplayBase,
+    offsets: CodeOffsets<'_>,
+    address: VirtualAddress,
+    branch: bool,
+) -> String {
+    let file_target = offsets.branch_offset(row, address);
+    let value = file_target.map_or_else(
+        || i128::from(address.get()),
+        |offset| base.apply(offset.get()),
+    );
+    let offset_view = if branch {
+        matches!(offsets, CodeOffsets::File(_))
+    } else {
+        matches!(offsets, CodeOffsets::File(_) | CodeOffsets::Edit(_))
+    };
+    let marker = if (branch && layout.mapped) || (offset_view && file_target.is_none()) {
+        "."
+    } else {
+        ""
+    };
+    u32::try_from(value).map_or_else(
+        |_| display_address(value, '.', true),
+        |value| format!("{marker}0{value:08X}"),
+    )
+}
+
+/// The number that a decoder wrote as an address, such as `0x1010` or `#20A`.
+fn written_address(text: &str) -> Option<u64> {
+    let digits = text.trim_start_matches(['#', '$']);
+    let digits = digits.strip_prefix("0x").unwrap_or(digits);
+    u64::from_str_radix(digits, 16).ok()
+}
+
+/// A row of an extension's decoder in the columns and colors of an ARM row.
+/// The text and its parts come from the plugin; the host checked that the
+/// parts are in order and inside the text.
+fn extension_spans(
+    row: &CodeRow,
+    layout: InstructionLayout,
+    base: DisplayBase,
+    colors: CodeColors,
+    offsets: CodeOffsets<'_>,
+    names: &RowNames,
+) -> Vec<Span<'static>> {
+    use super::arm_listing::MNEMONIC_WIDTH;
+
+    let instruction = &row.instruction;
+    let characters: Vec<char> = instruction.text.chars().collect();
+    let part = |start: usize, end: usize| -> String {
+        characters
+            .get(start..end)
+            .unwrap_or_default()
+            .iter()
+            .collect()
+    };
+    let target = instruction
+        .direct_branch
+        .filter(|_| layout.extension_targets)
+        .map(|target| target.address);
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut mnemonic = None;
+    let mut done = 0;
+    let mut hangs = false;
+    for span in &instruction.operand_spans {
+        let gap = part(done, span.start);
+        // The column replaces the space after the mnemonic.
+        let gap = if spans.is_empty() && mnemonic.is_some() {
+            gap.trim_start_matches(' ')
+        } else {
+            gap.as_str()
+        };
+        if !gap.is_empty() {
+            spans.push(Span::raw(escaped_text(gap)));
+        }
+        let text = part(span.start, span.end);
+        done = span.end;
+        match span.role {
+            OperandRole::Mnemonic if span.start == 0 => mnemonic = Some(escaped_text(&text)),
+            OperandRole::Mnemonic => spans.push(Span::raw(escaped_text(&text))),
+            OperandRole::Register => spans.push(Span::styled(
+                escaped_text(&text),
+                BYTE_BODY.fg(Color::Reset),
+            )),
+            OperandRole::Address
+                if target.is_some_and(|target| written_address(&text) == Some(target.get())) =>
+            {
+                if let Some(name) = &names.branch {
+                    spans.extend(operand_name(name, dos_style(colors.name), BYTE_BODY));
+                } else if let Some(target) = target {
+                    let shown = shown_address(row, layout, base, offsets, target, true);
+                    // HIEW aligns the digits, so the dot is in the gap.
+                    hangs |= spans.is_empty() && shown.starts_with('.');
+                    spans.push(Span::styled(shown, dos_style(colors.number)));
+                }
+            }
+            OperandRole::Immediate | OperandRole::Address => {
+                spans.push(Span::styled(escaped_text(&text), dos_style(colors.number)));
+            }
+        }
+    }
+    let rest = part(done, characters.len());
+    let rest = if spans.is_empty() && mnemonic.is_some() {
+        rest.trim_start_matches(' ')
+    } else {
+        rest.as_str()
+    };
+    if !rest.is_empty() {
+        spans.push(Span::raw(escaped_text(rest)));
+    }
+    if let Some(mnemonic) = mnemonic {
+        let column = if spans.is_empty() {
+            mnemonic
+        } else if layout.compact || instruction.cpu_note.is_some() {
+            format!("{mnemonic} ")
+        } else {
+            let width = (MNEMONIC_WIDTH - usize::from(hangs)).max(mnemonic.len() + 1);
+            format!("{mnemonic:<width$}")
+        };
+        spans.insert(0, Span::raw(column));
+    }
+    spans
+}
+
 fn arm_spans(
     row: &CodeRow,
     layout: InstructionLayout,
@@ -900,29 +1045,8 @@ fn arm_spans(
     };
 
     let instruction = &row.instruction;
-    // A branch target on a mapped row has HIEW's `.` prefix; a PC-relative
-    // operand has none in virtual addresses.
-    let shown_address = |address: VirtualAddress, branch: bool| {
-        let file_target = offsets.branch_offset(row, address);
-        let value = file_target.map_or_else(
-            || i128::from(address.get()),
-            |offset| base.apply(offset.get()),
-        );
-        let offset_view = if branch {
-            matches!(offsets, CodeOffsets::File(_))
-        } else {
-            matches!(offsets, CodeOffsets::File(_) | CodeOffsets::Edit(_))
-        };
-        let marker = if (branch && layout.mapped) || (offset_view && file_target.is_none()) {
-            "."
-        } else {
-            ""
-        };
-        u32::try_from(value).map_or_else(
-            |_| display_address(value, '.', true),
-            |value| format!("{marker}0{value:08X}"),
-        )
-    };
+    let shown_address =
+        |address, branch| shown_address(row, layout, base, offsets, address, branch);
     let target = instruction
         .direct_branch
         .as_ref()

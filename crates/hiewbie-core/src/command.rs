@@ -1292,11 +1292,18 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.architectures()
     }
 
-    /// The loaded architecture whose `machine=` line claims the open file.
-    /// The first loaded plugin wins. Call `refresh_analysis` first.
+    /// The loaded architecture whose `machine=` line claims the open file, or
+    /// the instruction set that the detectors found in raw bytes. The first
+    /// loaded plugin wins. Call `refresh_analysis` first.
     #[must_use]
     pub fn machine_decoder(&self) -> Option<&crate::instructions::ContributedArchitecture> {
-        self.executable()?.machine_facts()?;
+        let declared = match self.executable() {
+            Some(image) => image.machine_facts().is_some(),
+            None => self.analysis.automatic_raw(),
+        };
+        if !declared {
+            return None;
+        }
         let name = self.analysis.contributed.bound()?;
         self.analysis.contributed.architecture(name)
     }
@@ -1565,8 +1572,10 @@ impl<S: ByteSource> Editor<S> {
         } else {
             candidate.and_then(|found| found.architecture.decode_mode())
         };
+        let bound = self.analysis.contributed.bound();
         self.analysis.raw_candidate = candidate;
-        if self.analysis.raw_detected != detected {
+        self.analysis.bind_machine();
+        if self.analysis.raw_detected != detected || self.analysis.contributed.bound() != bound {
             self.analysis.raw_detected = detected;
             self.analysis.reset_code_window();
             self.references.cancel();

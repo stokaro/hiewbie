@@ -243,6 +243,18 @@ inventory. [ELF sections](https://gabi.xinuos.com/elf/03-sheader.html)
 [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html)
 [Decoder inventory](dependencies.md#portable-elf-compression)
 
+## Instruction set plugins
+
+The decoders in `plugins/` are original MIT-licensed code, written from the
+manual of each architecture. Their known-answer vectors are generated words with
+the text that GNU objdump prints for them;
+[`generate_isa_vectors.py`](../scripts/generate_isa_vectors.py) makes them again.
+No binutils code or table is included.
+
+| Plugin | Manual | Vectors |
+| --- | --- | --- |
+| [`riscv`](../plugins/riscv/README.md) | [RISC-V Instruction Set Manual](https://github.com/riscv/riscv-isa-manual), volumes I and II | [`riscv-decode.tsv`](../tests/fixtures/riscv-decode.tsv), GNU objdump 2.44 |
+
 ## Symbol-table format references and fixture provenance
 
 The symbol-reader work uses published layout facts from these primary sources:

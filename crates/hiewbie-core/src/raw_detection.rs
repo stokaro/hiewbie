@@ -12,7 +12,8 @@
 
 mod detectors;
 
-use crate::instructions::DecodeMode;
+use crate::formats::Endian;
+use crate::instructions::{DecodeMode, MachineFacts, MachineFormat};
 
 /// Which parts look at an unrecognized file when it opens.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -51,6 +52,29 @@ impl RawArchitecture {
             Self::Aarch64 => Some(DecodeMode::Aarch64),
             Self::RiscV32 | Self::RiscV64 => None,
         }
+    }
+
+    /// The header values of an ELF file with this code, for an instruction
+    /// set that only an extension decodes. A loaded decoder that claims them
+    /// also decodes the raw bytes.
+    #[must_use]
+    pub const fn machine_facts(self) -> Option<MachineFacts> {
+        const EM_RISCV: u32 = 243;
+        const EF_RISCV_RVC: u32 = 1;
+        let wide = match self {
+            Self::RiscV32 => false,
+            Self::RiscV64 => true,
+            Self::A32 | Self::Thumb | Self::Aarch64 => return None,
+        };
+        Some(MachineFacts {
+            format: MachineFormat::Elf,
+            machine: EM_RISCV,
+            subtype: 0,
+            // Code without compressed instructions decodes the same way.
+            flags: EF_RISCV_RVC,
+            wide,
+            endian: Endian::Little,
+        })
     }
 }
 

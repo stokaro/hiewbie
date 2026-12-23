@@ -230,9 +230,15 @@ impl Analysis {
         self.bind_machine();
     }
 
-    /// Choose the decoder for the machine that the open file declares.
-    pub(super) fn bind_machine(&mut self) {
-        let facts = self.executable.as_ref().and_then(Executable::machine_facts);
+    /// Choose the decoder for the machine that the open file declares, or for
+    /// the instruction set that the detectors found in raw bytes.
+    pub(crate) fn bind_machine(&mut self) {
+        let facts = match &self.executable {
+            Some(image) => image.machine_facts(),
+            None => self
+                .raw_candidate
+                .and_then(|found| found.architecture.machine_facts()),
+        };
         self.contributed.bind(facts);
     }
 

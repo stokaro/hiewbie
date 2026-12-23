@@ -3459,6 +3459,16 @@ editing shows the part of the row where the cursor is.
 [Reference search](#reference-search) also finds the targets that the plugin
 names.
 
+The rows of an extension have the columns and colors of the x86 and ARM rows
+when the plugin says where the mnemonic, the registers and the numbers are.
+With addresses of 32 bits or more, a branch target is written as in those rows:
+in the current address mode, or as the name of the target. The browser and the
+command line show the text of the plugin.
+
+| Plugin | Instruction set |
+| --- | --- |
+| [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
+
 An extension can also give a file its CPU addresses with an address map
 ([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,
 Goto with a leading dot, Entry, the vectors and the branch targets of Code use
@@ -3611,9 +3621,9 @@ candidate decides. Between two, the higher confidence decides only with a lead
 of 25 points; otherwise the profile's `raw_decoder` stays. x86 has no detector,
 because it is the usual default.
 
-hiewbie has no RISC-V decoder yet, so a RISC-V file also keeps the default
-([#967](https://github.com/stokaro/hiewbie/issues/967)). `--disassemble` names
-every result under its profile line:
+RISC-V needs the [`riscv` plugin](../plugins/riscv/README.md). While it is
+loaded, a recognized file uses its decoder; without it the default stays.
+`--disassemble` loads no plugin. It names every result under its profile line:
 
 ```text
 Profile: aarch64; little-endian; backend yaxpeax-arm 0.5.0; raw

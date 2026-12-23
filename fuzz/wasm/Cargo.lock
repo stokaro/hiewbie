@@ -184,10 +184,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hiewbie-decoder-guest"
+version = "0.1.0"
+
+[[package]]
 name = "hiewbie-fuzz-replay"
 version = "0.0.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-decoder-guest",
  "hiewbie-plugin",
 ]
 
