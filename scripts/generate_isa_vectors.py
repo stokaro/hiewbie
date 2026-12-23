@@ -232,7 +232,7 @@ MIPS64_ONLY = {name for name in MIPS if re.match(r"d(add|sub|neg|sll|srl|sra|ror
 MIPS64_ONLY |= {"ld", "sd", "lwu", "ldl", "ldr", "sdl", "sdr", "lld", "scd", "ldp", "sdp", "ldm", "sdm", "zew", "sew"}
 
 
-def mips_text(profile, text):
+def mips_text(profile, _data, text):
     """Bit 0 of a code address is the instruction mode, which hiewbie keeps
     apart. objdump also extends the sign of a 32-bit address."""
     name = text.split(" ")[0]
@@ -269,6 +269,158 @@ def mips_generators(profile):
     }[profile.split(".")[0]]
 
 
+def ppc_words(random_bits):
+    """Words over all major opcodes. Those with an extended opcode get every
+    value of the low 11 bits."""
+    words = []
+    for opcode in range(64):
+        if opcode in (4, 19, 30, 31, *range(56, 64)):
+            for low in range(2048):
+                for _ in range(12):
+                    t, a, b = fields(random_bits, 5, 5, 5)
+                    words.append(opcode << 26 | t << 21 | a << 16 | b << 11 | low)
+        else:
+            for high in range(1024):
+                words.append(opcode << 26 | high << 16 | random_bits(16))
+                words.append(opcode << 26 | high << 16)
+    # Special registers in mfspr, mtspr and mftb.
+    for register in range(1024):
+        for low in (0x2A6, 0x3A6, 0x2E6):
+            words.append(0x7C600000 | register << 16 & 0x1F0000 | register >> 5 << 11 | low)
+    # Instructions that another register field selects.
+    selected = [0x10000000 | low for low in (0x181, 0x381, 0x581, 0x602, 0x642, 0x682, 0x702, 0x742, 0x781)]
+    selected += [0xF0000000 | low for low in (0x2D0, 0x56C, 0x76C, 0x5F4, 0x7F4)]
+    selected += [0xFC000000 | low for low in (0x48E, 0x648, 0x688, 0x65C, 0x69C)]
+    selected += [0x7C000000 | low for low in (0x2C, 0xAC, 0x1EC, 0x22C, 0x4AC, 0x120, 0x26, 0x6A4, 0x162, 0x07C, 0x03C)]
+    for word in selected:
+        for t in range(32):
+            for a in range(32):
+                words += [word | t << 21 | a << 16, word | t << 21 | a << 16 | random_bits(5) << 11]
+    for options in range(1024):
+        for low in (0x40000010, 0x4000FFF1, 0x4C000020, 0x4C000021, 0x4C000420, 0x4C001421, 0x4C000460):
+            words.append(low | options << 16)
+    for _ in range(4000):
+        shift, begin, end = random_bits(5), random_bits(5), random_bits(5)
+        begin, end = ((0, 31 - shift), (32 - shift & 31, 31), (0, 31), (begin, 31), (begin, end))[random_bits(8) % 5]
+        words.append(0x54A60000 | random_bits(1) << 27 | shift << 11 | begin << 6 | end << 1 | random_bits(1))
+        high = random_bits(1) << 5
+        words.append(0x78A60000 | shift << 11 | begin << 6 | high | random_bits(3) << 2 | random_bits(2))
+    return words
+
+
+def ppc_single(random_bits):
+    return [struct.pack("<I", word) for word in ppc_words(random_bits)]
+
+
+def ppc_prefixed(random_bits):
+    """Instructions of 8 bytes, whose first word has major opcode 1."""
+    pairs = []
+    for kind in range(4):
+        for form in (0, 1, 4, 5, 9):
+            for opcode in range(64):
+                for low in range(64):
+                    prefix = 1 << 26 | kind << 24 | form << 23 >> 3 | random_bits(1) << 20
+                    immediate = fields(random_bits, 18)[0]
+                    t, a, b = fields(random_bits, 5, 5, 11)
+                    suffix = opcode << 26 | t << 21 | (0 if prefix & 1 << 20 else a) << 16
+                    pairs.append((prefix | immediate, suffix | random_bits(10) << 6 | low))
+    for low in range(2048):
+        for _ in range(8):
+            t, a, b = fields(random_bits, 5, 5, 5)
+            pairs.append((0x07900000 | random_bits(16), 59 << 26 | t << 21 | a << 16 | b << 11 | low))
+    pairs += [(0x07000000, 0)] * 8
+    return [struct.pack("<II", *pair) for pair in pairs]
+
+
+# The instructions that the 601 kept from the POWER architecture.
+POWER = set(
+    """
+    abs abso clcs dclst div divo divs divso doz dozo dozi lscbx maskg maskir mfsri mul mulo nabs
+    nabso rac rlmi rrib sle sleq sliq slliq sllq slq sraiq sraq sre srea sreq sriq srliq srlq srq
+    """.split()
+)
+POWER_CODES = {
+    0x1D, 0x21D, 0x6B, 0x26B, 0x98, 0x99, 0xB8, 0xD8, 0xD9, 0xF8, 0x108, 0x308, 0x115, 0x14B, 0x34B,
+    0x168, 0x368, 0x16B, 0x36B, 0x1E8, 0x3E8, 0x213, 0x219, 0x21D, 0x273, 0x276, 0x298, 0x299, 0x2B8,
+    0x2D8, 0x2D9, 0x2F8, 0x332, 0x398, 0x399, 0x3B8,
+}
+
+
+def ppc_cpu(profile):
+    return profile.split("@")[0].split(".")[1]
+
+
+def ppc_differs(profile, data, text):
+    name = text.split(" ")[0]
+    if profile.endswith("@601"):
+        return name.rstrip(".") not in POWER
+    word = int.from_bytes(data[:4], "little")
+    opcode, extended, options = word >> 26, word >> 1 & 0x3FF, word >> 21 & 31
+    register = word >> 16 & 31 | word >> 6 & 0x3E0
+    cpu = ppc_cpu(profile)
+    unknown = name.startswith(".")
+    if cpu == "power10" and opcode == 1 and len(data) == 4:
+        # Half of a prefixed instruction.
+        return True
+    if opcode == 16 or (opcode == 19 and extended in (16, 528, 560)):
+        # Later processors have a prediction of two bits. Without its first bit
+        # the second one is reserved.
+        predicts = options & (2 if options & 4 else 8 if options & 16 else 0) and options != 20
+        if cpu in ("ppc32", "g4"):
+            return predicts or name.startswith("bc")
+        return options & 1 and options & 20 != 20 and not predicts
+    if len(data) == 8:
+        suffix = int.from_bytes(data[4:], "little")
+        # An unknown prefix has a row of 4 bytes. objdump writes the even
+        # register of a pair for an odd one.
+        return unknown or (name in ("plq", "pstq") and suffix >> 21 & 1)
+    if cpu == "ppc32":
+        # Registers of the 750 that objdump numbers, and POWER instructions.
+        numbered = extended in (339, 467) and opcode == 31 and (register >= 900 or register == 0)
+        power = opcode in (9, 22) or (opcode == 31 and (extended in POWER_CODES or word >> 1 & 0x1FF in (0x6B, 0x14B, 0x16B)))
+        return numbered or (unknown and power)
+    # The time base has a second encoding, pairs have even registers, and
+    # `wait` has reserved bits.
+    return (
+        (unknown and opcode == 31 and extended == 371)
+        or (name.startswith("dcffixqq") and options & 1)
+        or (name == "wait" and word & 0x00100000)
+    )
+
+
+def ppc_text(profile, data, text):
+    name, _, operands = text.partition(" ")
+    # The accumulator instructions have these names in the manual.
+    name = re.sub(r"^(pm)?dm(?=xv|xxm)", lambda found: found.group(1) or "", name)
+    name = {"dmsetaccz": "xxsetaccz", "waitasec": "wait"}.get(name, name)
+    if name in ("dcbtct", "dcbtstct") and operands.count(",") == 1:
+        name = name[:-2]
+    if ppc_cpu(profile) in ("ppc32", "g4"):
+        operands = re.sub(r"0xf{8}(?=[0-9a-f]{8}$)", "0x", operands)
+        # objdump shows the default prediction of a branch without one.
+        if name[-1] in "+-" and not data[2] >> 5 & 1:
+            name = name[:-1]
+    elif name[0] == "b":
+        # objdump cuts the address of a branch to 32 bits.
+        operands = re.sub(r"0x(?=[89a-f][0-9a-f]{7}$)", "0xffffffff", operands)
+    # A prefixed instruction names the address and not the distance.
+    relative = re.fullmatch(r"(.*),-?[0-9]+ # ([0-9a-f]+)", operands)
+    if relative:
+        operands = f"{relative.group(1)},0x{relative.group(2)}"
+    return f"{name} {operands}".strip()
+
+
+def ppc_profiles():
+    machines = {
+        "ppc32": "603,32", "ppc32@601": "601,32", "g4": "7450,32", "ppc64": "power4,altivec,64",
+        "power8": "power8,64", "power9": "power9,64", "power10": "power10,64",
+    }
+    return {
+        f"ppc.{cpu}": ["-EL", "-m", "powerpc:common", "-M", machine]
+        for cpu, machine in machines.items()
+    }
+
+
 # For each set: the profiles with their objdump options, the generators of
 # instructions, and the encodings that are left out because objdump and the
 # architecture manual differ. The README of the plugin gives the reasons.
@@ -282,6 +434,15 @@ SETS = {
         "skip": lambda profile, data, text: mips_differs(profile, data, text),
         "text": mips_text,
     },
+    "ppc": {
+        "each": 2,
+        "profiles": ppc_profiles(),
+        "generators": lambda profile: [*[ppc_prefixed] * profile.endswith("10"), ppc_single],
+        "unknown": re.compile(r"\.long\b"),
+        "comment": re.compile(r"$^"),
+        "skip": ppc_differs,
+        "text": ppc_text,
+    },
     "riscv": {
         "each": 3,
         "profiles": {"rv64gc": ["-m", "riscv:rv64"], "rv32gc": ["-m", "riscv:rv32"]},
@@ -289,7 +450,7 @@ SETS = {
         "unknown": re.compile(r"\.insn\b"),
         "comment": re.compile(r"\s*#.*$"),
         "skip": lambda profile, data, text: riscv_differs(profile, data, text),
-        "text": lambda _profile, text: text,
+        "text": lambda _profile, _data, text: text,
     },
 }
 
@@ -313,7 +474,10 @@ def disassemble(arguments, options, instructions):
         path.write_bytes(b"".join(instructions))
         command = [arguments.objdump, "-D", "-z", "-b", "binary", *options]
         command += [f"--adjust-vma={BASE:#x}", str(path)]
-        output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+        result = subprocess.run(command, check=True, capture_output=True, text=True)
+        if "ignoring unknown" in result.stderr:
+            raise SystemExit(result.stderr)
+        output = result.stdout
     rows = {}
     for line in output.splitlines():
         fields = line.split("\t")
@@ -348,7 +512,8 @@ def main():
             candidates = generate(generator.getrandbits)
             groups = {}
             for data, text in zip(candidates, disassemble(arguments, options, candidates)):
-                if chosen["skip"](profile, data, text):
+                # No text: objdump took the bytes as the end of another one.
+                if not text or chosen["skip"](profile, data, text):
                     continue
                 name = "?" if chosen["unknown"].match(text) else text.split(" ")[0]
                 # Each named register has a vector of its own.
@@ -361,8 +526,9 @@ def main():
                 selected += [group[(2 * at + 1) * len(group) // (2 * limit)] for at in range(limit)]
         for data, text in zip(selected, disassemble(arguments, options, selected)):
             text = "?" if chosen["unknown"].match(text) else chosen["comment"].sub("", text)
-            text = chosen["text"](profile, " ".join(text.split()))
-            lines.append(f"{profile}\t{data.hex()}\t{text}")
+            text = chosen["text"](profile, data, " ".join(text.split()))
+            # A profile can have two sets of options, as `ppc32` and `ppc32@601`.
+            lines.append(f"{profile.split('@')[0]}\t{data.hex()}\t{text}")
     arguments.output.write_text("\n".join(lines) + "\n")
 
 

@@ -15,10 +15,13 @@ use super::*;
 
 #[path = "../../../../tests/fixtures/isa_images.rs"]
 mod images;
+#[path = "../../../../tests/fixtures/macho_images.rs"]
+mod macho;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
 const MIPS: &[u8] = include_bytes!("../../../../plugins/mips/mips.hxe");
+const PPC: &[u8] = include_bytes!("../../../../plugins/ppc/ppc.hxe");
 const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
@@ -594,4 +597,177 @@ fn a_mips_instruction_at_the_end_of_the_file_is_truncated() {
         assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
         assert_eq!(rows[0].instruction.length, bytes.len());
     }
+}
+
+#[test]
+fn powerpc_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/ppc-decode.tsv");
+    assert!(vectors(PPC, table) > 14_000);
+}
+
+/// The listing of [`images::PPC`] with a profile.
+fn ppc_rows(code: u64, big: bool, cpu: &str) -> Vec<(u64, String)> {
+    let data = |word: [u8; 4]| {
+        let bytes = if big {
+            word
+        } else {
+            (u32::from_be_bytes(word)).to_le_bytes()
+        };
+        let [a, b, c, d] = bytes;
+        unknown(&format!("0x{a:02x}, 0x{b:02x}, 0x{c:02x}, 0x{d:02x}"))
+    };
+    let (ld, vxor) = (
+        data([0xe8, 0x81, 0x00, 0x08]),
+        data([0x10, 0x42, 0x14, 0xc4]),
+    );
+    let prefix = data([0x06, 0x00, 0x00, 0x00]);
+    let mut listing = vec![
+        (0x00, "bl @14"),
+        (0x04, "cmpwi r3,0"),
+        (0x08, "beq @0"),
+        (0x0c, "ld r4,8(r1)"),
+        (0x10, "blr"),
+        (0x14, "stwu r1,-16(r1)"),
+        (0x18, "mflr r0"),
+        (0x1c, "vxor v2,v2,v2"),
+        (0x20, "b @0"),
+    ];
+    if matches!(cpu, "ppc32" | "g4") {
+        listing[3].1 = &ld;
+    }
+    if cpu == "ppc32" {
+        listing[7].1 = &vxor;
+    }
+    if cpu == "power10" {
+        listing.push((0x24, "pli r3,1"));
+    } else {
+        listing.extend([(0x24, prefix.as_str()), (0x28, "li r3,1")]);
+    }
+    rows(code, &listing)
+}
+
+#[test]
+fn a_powerpc_header_selects_the_profile_and_the_byte_order() {
+    let little = images::swapped(&images::PPC, 4);
+    let code = |big| if big { &images::PPC[..] } else { &little };
+    let mut files = Vec::new();
+    for (machine, wide, big, flags, cpu) in [
+        (images::EM_PPC, false, true, 0, "g4"),
+        (images::EM_PPC, false, false, 0, "g4"),
+        // The first and the second version of the 64-bit ABI.
+        (images::EM_PPC64, true, true, 1, "power10"),
+        (images::EM_PPC64, true, false, 2, "power10"),
+    ] {
+        let header = Header {
+            machine,
+            wide,
+            big,
+            flags,
+        };
+        let image = images::elf(header, code(big));
+        files.push((image, ELF_OFFSET, ELF_CODE, big, cpu));
+    }
+    for machine in images::PE_PPC {
+        let image = images::pe(machine, false, &little);
+        files.push((image, PE_OFFSET, PE_CODE, false, "ppc32"));
+    }
+    for (kind, subtype, cpu) in [
+        // All, the 601, the 750, the 7400, the 7450 and the 970.
+        (images::CPU_TYPE_PPC, 0, "g4"),
+        (images::CPU_TYPE_PPC, 1, "ppc32"),
+        (images::CPU_TYPE_PPC, 9, "ppc32"),
+        (images::CPU_TYPE_PPC, 10, "g4"),
+        (images::CPU_TYPE_PPC, 11, "g4"),
+        (images::CPU_TYPE_PPC, 100, "ppc64"),
+        (images::CPU_TYPE_PPC64, 0, "ppc64"),
+        (images::CPU_TYPE_PPC64, 100, "ppc64"),
+        // The upper byte has other marks.
+        (images::CPU_TYPE_PPC64, 0x8000_0064, "ppc64"),
+    ] {
+        let mut image = macho::unix_thread(kind, true, false);
+        image[8..12].copy_from_slice(&u32::to_be_bytes(subtype));
+        image[macho::ENTRY..macho::ENTRY + images::PPC.len()].copy_from_slice(&images::PPC);
+        files.push((image, macho::ENTRY as u64, 0x1500, true, cpu));
+    }
+    for (image, offset, address, big, cpu) in files {
+        // The entry point, which `LC_UNIXTHREAD` gives in a Mach-O file.
+        let mut editor = open(image.clone(), vec![plugin(PPC)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(decoder(&editor), "ppc");
+        assert_eq!(profile(&editor), Some(cpu));
+        let expected = ppc_rows(address, big, cpu);
+        assert_eq!(texts(&mut editor, expected.len()), expected, "{cpu}");
+        // Follow the call and return.
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), offset + images::PPC_FUNCTION);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_reference_search_finds_powerpc_calls_and_branches() {
+    let header = Header {
+        machine: images::EM_PPC,
+        wide: false,
+        big: true,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::PPC);
+    let hit = |at: u64| (ELF_OFFSET + at, "Branch".to_owned(), 4);
+    for (target, expected) in [
+        (images::PPC_FUNCTION, vec![hit(0x00)]),
+        (0, vec![hit(0x08), hit(0x20)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(PPC)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected);
+    }
+}
+
+#[test]
+fn a_powerpc_instruction_at_the_end_of_the_file_is_truncated() {
+    let plugin = plugin(PPC);
+    for (cpu, bytes) in [
+        ("ppc32", &[0x00, 0x00, 0x60][..]),
+        ("power10", &[0x00]),
+        // A prefix, and one with a part of its instruction.
+        ("power10", &[0x00, 0x00, 0x00, 0x06]),
+        ("power10", &[0x00, 0x00, 0x00, 0x06, 0x01, 0x00, 0x60]),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, cpu);
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1, "{cpu} {bytes:x?}");
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+}
+
+#[test]
+fn a_prefixed_powerpc_instruction_does_not_cross_64_bytes() {
+    let plugin = plugin(PPC);
+    let mut bytes = vec![0; 0x38];
+    for _ in 0..2 {
+        bytes.extend([0x00, 0x00, 0x00, 0x06, 0x01, 0x00, 0x60, 0x38]);
+    }
+    let mut editor = raw(&plugin, bytes.clone(), 0, "power10");
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x38)))
+        .unwrap();
+    let shown = texts(&mut editor, 2);
+    assert_eq!(shown[0], (0x38, "pli r3,1".to_owned()));
+    assert_eq!(shown[1], (0x40, "pli r3,1".to_owned()));
+    bytes.drain(..4);
+    let mut editor = raw(&plugin, bytes, 0, "power10");
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x3c)))
+        .unwrap();
+    let shown = texts(&mut editor, 2);
+    assert_eq!(shown[0], (0x3c, unknown("0x00, 0x00, 0x00, 0x06")));
+    assert_eq!(shown[1], (0x40, "li r3,1".to_owned()));
 }

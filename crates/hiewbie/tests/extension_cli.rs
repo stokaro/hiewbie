@@ -2417,3 +2417,68 @@ fn mips_files_decode_headless_and_name_the_decoder_of_an_exchange() {
         assert!(listing.contains(row), "{row}: {listing}");
     }
 }
+
+#[test]
+fn powerpc_files_decode_headless() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let little = images::swapped(&images::PPC, 4);
+    let elf = |machine, wide, big, flags| {
+        let header = images::Header {
+            machine,
+            wide,
+            big,
+            flags,
+        };
+        images::elf(header, if big { &images::PPC } else { &little })
+    };
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ppc/ppc.hxe");
+    for (file, image, profile, base, rows) in [
+        (
+            "elf32",
+            elf(images::EM_PPC, false, true, 0),
+            "32-bit PowerPC with AltiVec (G4) (ppc.ppc.g4)",
+            0x1_0100,
+            ["48000015", "  vxor v2,v2,v2\n", "  li r3,1\n"],
+        ),
+        (
+            "elf64",
+            elf(images::EM_PPC64, true, false, 2),
+            "Power ISA 3.1 (POWER10) (ppc.ppc.power10)",
+            0x1_0100,
+            ["15000048", "  ld r4,8(r1)\n", "  pli r3,1\n"],
+        ),
+        (
+            "pe",
+            images::pe(images::PE_PPC[0], false, &little),
+            "32-bit PowerPC (601 to 750) (ppc.ppc.ppc32)",
+            0x40_1000,
+            ["15000048", "  mflr r0\n", "  li r3,1\n"],
+        ),
+    ] {
+        fs::write(root.join(file), image).unwrap();
+        let output = invoke(
+            root,
+            &[
+                "--run-extension",
+                plugin.to_str().unwrap(),
+                "--contribution",
+                "decoder",
+                "--entry",
+                "--count",
+                "11",
+                file,
+            ],
+        );
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        let heading = format!("Profile: {profile}, from the file's header\n");
+        let call = format!("-> call {:016X}\n", base + images::PPC_FUNCTION);
+        let branch = format!("-> branch {base:016X}\n");
+        for row in [&heading[..], &call, &branch].iter().chain(&rows) {
+            assert!(listing.contains(row), "{file} {row}: {listing}");
+        }
+    }
+}

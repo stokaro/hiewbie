@@ -4072,6 +4072,9 @@ impl<S: ByteSource> Editor<S> {
                     self.analysis.walk.clear();
                 }
                 self.cursor = offset;
+                if self.leave_code_for_descriptor(offset) {
+                    return Ok(Effect::PositionViewport(offset));
+                }
             }
             Command::GotoRegion(index) => {
                 self.refresh_analysis();
@@ -4238,6 +4241,9 @@ impl<S: ByteSource> Editor<S> {
                 self.cursor = offset;
                 if follow_target && matches!(target, SymbolTarget::PeExportForwarder(_)) {
                     self.set_mode(ViewMode::Hex);
+                    return Ok(Effect::PositionViewport(offset));
+                }
+                if follow_target && self.leave_code_for_descriptor(offset) {
                     return Ok(Effect::PositionViewport(offset));
                 }
             }
@@ -5175,6 +5181,20 @@ impl<S: ByteSource> Editor<S> {
         Ok(self.open_code_operand(offset, top))
     }
 
+    fn is_function_descriptor(&self, offset: FileOffset) -> bool {
+        self.executable()
+            .is_some_and(|image| image.is_function_descriptor(offset))
+    }
+
+    /// A function descriptor is data, so a jump to it leaves Code for Hex.
+    fn leave_code_for_descriptor(&mut self, offset: FileOffset) -> bool {
+        let leave = self.mode == ViewMode::Code && self.is_function_descriptor(offset);
+        if leave {
+            self.set_mode(ViewMode::Hex);
+        }
+        leave
+    }
+
     fn open_code_operand(&mut self, offset: FileOffset, top: FileOffset) -> Effect {
         self.remember_code_location(LocationKind::DataOperand { top });
         self.analysis.reset_code_window();
@@ -5271,6 +5291,9 @@ impl<S: ByteSource> Editor<S> {
         } else {
             return Err(analysis_error("the selected row has no destination"));
         };
+        if self.is_function_descriptor(offset) {
+            return Ok(self.open_code_operand(offset, top));
+        }
         let origin_mode = self.decode_context().mode;
         let destination_mode = self.analysis.context_at(&self.document, offset).mode;
         // A mapping symbol can select the origin's mode without establishing

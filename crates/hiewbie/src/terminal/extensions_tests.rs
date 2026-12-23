@@ -4783,6 +4783,61 @@ fn mips_code_shows_delay_slots_and_follows_an_exchange_to_mips16() {
     }
 }
 
+#[test]
+fn powerpc_code_shows_its_rows_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_PPC,
+        wide: false,
+        big: true,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::PPC);
+    let start = images::ELF_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/ppc/ppc.hxe", start);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".00010100: 48000015 "), "{code}");
+        for row in [
+            "2bl         .000010114 --↓1",
+            " cmpwi       r3,0",
+            " beq        .000010100 --↑2",
+            " blr",
+            "1stwu        r1,-16(r1)",
+            " vxor        v2,v2,v2",
+            " b          .000010100 --↑2",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The keys follow the call and the branch, and Backspace returns.
+        for (from, label, target) in [(0, '1', images::PPC_FUNCTION), (8, '2', 0)] {
+            ui.dispatch(Command::Goto(FileOffset::new(start + from)));
+            let _ = screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start + from);
+        }
+    }
+
+    // A prefixed instruction of POWER10 is one row.
+    let header = images::Header {
+        machine: images::EM_PPC64,
+        wide: true,
+        flags: 1,
+        ..header
+    };
+    let image = images::elf(header, &images::PPC);
+    let mut ui = with_decoder(&image, "plugins/ppc/ppc.hxe", start + 0x24);
+    let code = screen(&mut ui, 80, 25);
+    let row = line_with(&code, "pli ");
+    assert!(row.contains("0600000038600001"), "{row}");
+    assert!(row.ends_with(" pli         r3,1"), "{row}");
+}
+
 /// The BNK1 cartridge of the `banked-map` README: a fixed bank with
 /// `LDA #1; JSR 8000; JMP F005; RTI` at F000 and the vectors at FFFA, then
 /// bank 0 with `LDX #0; RTS` and bank 1 with `LDY #1; NOP; RTS`.

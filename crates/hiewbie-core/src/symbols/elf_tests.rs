@@ -594,6 +594,107 @@ fn mips_symbol_navigation_uses_the_decoder_of_the_function() {
     }
 }
 
+/// A PowerPC64 file whose text section has the name `section`.
+fn powerpc64_fixture(endian: Endian, dynamic: bool, section: &'static [u8], other: u8) -> Fixture {
+    let mut specs = base_specs();
+    specs[0].name = section;
+    specs[2].other = other;
+    let mut fixture = build_fixture(64, endian, dynamic, &specs);
+    put16(&mut fixture.bytes, 18, 21, endian);
+    // The symbol names also serve as section names. The first one is at 1.
+    put16(&mut fixture.bytes, 62, 3, endian);
+    fixture.section_u32(1, 0, 0, 1);
+    fixture.section_u32(1, 4, 4, 1);
+    fixture
+}
+
+#[test]
+fn powerpc64_function_descriptors_open_in_hex() {
+    use crate::ViewMode;
+    for endian in [Endian::Little, Endian::Big] {
+        for (section, mode) in [(b".opd", ViewMode::Hex), (b".txt", ViewMode::Code)] {
+            let mut editor = navigation_editor(powerpc64_fixture(endian, false, section, 0));
+            let open_code = |editor: &mut Editor<MemorySource>| {
+                editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
+                editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            };
+            open_code(&mut editor);
+            editor.dispatch(Command::GotoEntry).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64));
+            assert_eq!(editor.mode(), mode);
+            open_code(&mut editor);
+            follow_symbol(&mut editor, "start");
+            assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64 + 8));
+            assert_eq!(editor.mode(), mode);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0));
+            assert_eq!(editor.mode(), ViewMode::Code);
+            let index = symbol_index(&mut editor, "start");
+            let detail = &editor.symbols().unwrap().entries[index].detail;
+            assert_eq!(
+                detail.contains("function descriptor"),
+                mode == ViewMode::Hex,
+                "{detail}"
+            );
+        }
+        // Without section headers a segment that is not executable is data.
+        for (flags, mode) in [(6, ViewMode::Hex), (5, ViewMode::Code)] {
+            let mut fixture = powerpc64_fixture(endian, false, b".txt", 0);
+            put32(&mut fixture.bytes, 64 + 4, flags, endian);
+            put64(&mut fixture.bytes, 40, 0, endian);
+            put16(&mut fixture.bytes, 60, 0, endian);
+            put16(&mut fixture.bytes, 62, 0, endian);
+            let mut editor = navigation_editor(fixture);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor.dispatch(Command::GotoEntry).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64));
+            assert_eq!(editor.mode(), mode);
+        }
+    }
+    // Only PowerPC64 has descriptors in `.opd`.
+    let mut fixture = powerpc64_fixture(Endian::Little, false, b".opd", 0);
+    put16(&mut fixture.bytes, 18, 62, Endian::Little);
+    let mut editor = navigation_editor(fixture);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.mode(), ViewMode::Code);
+}
+
+#[test]
+fn powerpc64_symbols_name_the_local_entry_point() {
+    let start = BASE + TEXT as u64 + 8;
+    for (other, distance) in [
+        (0x00, None),
+        (0x20, None),
+        (0x40, Some(4)),
+        (0x60, Some(8)),
+        (0xc0, Some(64)),
+        (0xe0, None),
+    ] {
+        for dynamic in [false, true] {
+            let fixture = powerpc64_fixture(Endian::Little, dynamic, b".txt", other);
+            let (_, table) = fixture.inspect().unwrap();
+            let symbol = named(&table, "start");
+            // The symbol still leads to its global entry point.
+            assert_eq!(
+                symbol.target,
+                SymbolTarget::Virtual(VirtualAddress::new(start))
+            );
+            let detail = &symbol.detail;
+            match distance {
+                Some(distance) => {
+                    let text = format!("local entry point 0x{:X} (+{distance})", start + distance);
+                    assert!(detail.ends_with(&text), "{detail}");
+                    assert!(detail.contains("; default; "), "{detail}");
+                }
+                None => assert!(!detail.contains("local entry"), "{detail}"),
+            }
+            let unknown = matches!(other, 0x20 | 0xe0);
+            assert_eq!(detail.contains("other 0x"), unknown, "{detail}");
+        }
+    }
+}
+
 #[test]
 fn relocatable_arm_function_navigation_keeps_the_symbol_instruction_mode() {
     for endian in [Endian::Little, Endian::Big] {

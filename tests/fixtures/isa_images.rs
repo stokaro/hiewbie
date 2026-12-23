@@ -242,6 +242,31 @@ pub const PE_MIPS: [(u16, &str); 7] = [
     (0x466, "mips4o32"),
 ];
 
+/// Big-endian PowerPC code, assembled with GNU as 2.44. `ld` needs a 64-bit
+/// profile, `vxor` a vector unit and `pli` POWER10.
+#[rustfmt::skip]
+pub const PPC: [u8; 44] = [
+    0x48, 0x00, 0x00, 0x15, // 00 bl 14
+    0x2c, 0x03, 0x00, 0x00, // 04 cmpwi r3,0
+    0x41, 0x82, 0xff, 0xf8, // 08 beq 00
+    0xe8, 0x81, 0x00, 0x08, // 0c ld r4,8(r1)
+    0x4e, 0x80, 0x00, 0x20, // 10 blr
+    0x94, 0x21, 0xff, 0xf0, // 14 stwu r1,-16(r1)
+    0x7c, 0x08, 0x02, 0xa6, // 18 mflr r0
+    0x10, 0x42, 0x14, 0xc4, // 1c vxor v2,v2,v2
+    0x4b, 0xff, 0xff, 0xe0, // 20 b 00
+    0x06, 0x00, 0x00, 0x00, // 24 pli r3,1
+    0x38, 0x60, 0x00, 0x01,
+];
+/// Where the function starts in [`PPC`].
+pub const PPC_FUNCTION: u64 = 0x14;
+pub const EM_PPC: u16 = 20;
+pub const EM_PPC64: u16 = 21;
+/// The PE machines of PowerPC, without and with floating-point support.
+pub const PE_PPC: [u16; 2] = [0x1f0, 0x1f1];
+pub const CPU_TYPE_PPC: u32 = 18;
+pub const CPU_TYPE_PPC64: u32 = 0x0100_0012;
+
 /// The code in the other byte order, for instruction units of `unit` bytes.
 pub fn swapped(code: &[u8], unit: usize) -> Vec<u8> {
     let units = code.chunks(unit);

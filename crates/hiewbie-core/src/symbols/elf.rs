@@ -18,6 +18,7 @@ use crate::{ByteSource, FileOffset};
 mod arm_mapping;
 pub(crate) use arm_mapping::{ArmMappingInventory, ElfMappingLoad};
 mod dynamic;
+mod powerpc;
 pub(crate) use dynamic::{ElfBranchPointers, ElfReferenceLoad, ElfReferenceMetadata};
 
 use arm_mapping::Marker;
@@ -584,6 +585,7 @@ fn parse_table<S: ByteSource>(
             reader.invalid("ELF symbols require a linked string table", section.header)
         })?;
     let strings = targets.contents(reader, strings)?;
+    let powerpc = powerpc::Functions::new(image);
     for index in 0..count {
         let relative = index * section.entry_size;
         let (record, logical_record) = contents.record(relative, entry_size, reader.slice)?;
@@ -664,7 +666,7 @@ fn parse_table<S: ByteSource>(
         } else {
             SymbolKind::Defined
         };
-        if entry.binding > 2 || entry.kind > 6 || entry.other & !3 != 0 {
+        if entry.binding > 2 || entry.kind > 6 || powerpc.has_unknown_bits(entry) {
             reader.note(
                 result,
                 "ELF OS/processor-specific symbol attributes are shown numerically; their binding/type extensions are not resolved.",
@@ -712,10 +714,11 @@ fn parse_table<S: ByteSource>(
             "ELF {table_name}; {}; {}; {}; value 0x{:X}; section {}; {interpretation}",
             binding_name(entry.binding),
             type_name(entry.kind),
-            visibility_name(entry.other),
+            visibility_name(powerpc.plain(entry).other),
             entry.value,
             section_index.unwrap_or(usize::from(entry.section)),
         );
+        detail += &powerpc.note(entry, target.file_offset(image).ok());
         if let Some(problem) = name_problem {
             use std::fmt::Write as _;
             let _ = write!(detail, "; name unavailable: {problem}");
