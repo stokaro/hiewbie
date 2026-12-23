@@ -342,6 +342,7 @@ pub(super) fn parse<S: ByteSource>(
     let start = result.entries.len();
     let text_before_entries = reader.text_bytes;
     let mut bad_gnu_hash = false;
+    let powerpc = super::powerpc::Functions::new(loader.image);
     for index in 0..count {
         let at = at + (index * width) as u64;
         let entry = read_entry(reader, at, is_64, image.endian)
@@ -425,10 +426,13 @@ pub(super) fn parse<S: ByteSource>(
             "ELF PT_DYNAMIC index {index}; {}; {}; {}; value 0x{:X}; section {}; {explanation}",
             binding_name(entry.binding),
             type_name(entry.kind),
-            visibility_name(entry.other),
+            visibility_name(powerpc.plain(entry).other),
             entry.value,
             entry.section,
         );
+        if entry.section != 0 {
+            detail += &powerpc.note(entry, target.file_offset(loader.image).ok());
+        }
         if let Some(versions) = &versions {
             incomplete_versions |= versions.annotate(index, &mut detail);
         }

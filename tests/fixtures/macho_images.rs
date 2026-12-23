@@ -304,7 +304,9 @@ pub fn unix_thread(cpu: u32, big: bool, thumb: bool) -> Vec<u8> {
         0x0100_0007 => (4, 42, 128),
         12 => (1, 17, 60),
         0x0100_000c => (6, 68, 256),
-        _ => panic!("fixture requires one of the four baseline CPUs"),
+        18 => (1, 40, 0),
+        0x0100_0012 => (5, 76, 0),
+        _ => panic!("fixture has no thread state for this CPU"),
     };
     let mut bytes = vec![0; 0x800];
     let size = 16 + count * 4;
@@ -612,6 +614,7 @@ pub fn object(cpu: u32, big: bool, relocations: &[[u32; 2]]) -> Vec<u8> {
     bytes
 }
 
+#[allow(dead_code, reason = "Shared by format and frontend tests")]
 pub fn fat_objects(fat64: bool, big: bool) -> Vec<u8> {
     let mut bytes = vec![0; 0x3000];
     put32(
