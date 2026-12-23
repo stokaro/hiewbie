@@ -497,7 +497,11 @@ impl Argument for CpuProfile {
     }
 }
 choices!(ArmRevision, "arm-revision", {
-    "armv6" => ArmRevision::V6, "armv6t2" => ArmRevision::V6T2,
+    "armv4t" => ArmRevision::V4T, "armv5t" => ArmRevision::V5T,
+    "armv5te" => ArmRevision::V5TE, "armv5tej" => ArmRevision::V5TEJ,
+    "armv6" => ArmRevision::V6, "armv6k" => ArmRevision::V6K,
+    "armv6t2" => ArmRevision::V6T2, "armv7" => ArmRevision::V7,
+    "armv8" => ArmRevision::V8,
 });
 /// The listed names are the built-in decoders. A loaded extension adds
 /// `<plugin>.<decoder>` names, which the editor accepts only while it is loaded.
@@ -857,7 +861,7 @@ command_catalog! {
         [] => Command::ViewControl(ViewControl::AddressMap);
     Command::SetCpuProfile(profile) => "analysis.set-cpu-profile", "Qualify Decode rows with a CPU profile or restore backend defaults", Editor,
         [profile: Option<CpuProfile> => profile] => Command::SetCpuProfile(profile);
-    Command::SetArmRevision(revision) => "analysis.set-arm-revision", "Select a qualified ARM integer profile or restore unrestricted decoding", Editor,
+    Command::SetArmRevision(revision) => "analysis.set-arm-revision", "Select the ARM architecture version of Decode or restore unrestricted decoding", Editor,
         [revision: Option<ArmRevision> => revision] => Command::SetArmRevision(revision);
     Command::SetEndian(order) => "analysis.set-endian", "Override instruction byte order or restore the declared order", Editor,
         [order: Option<Endian> => order] => Command::SetEndian(order);

@@ -54,11 +54,12 @@ impl Preload {
         if self.kind != Kind::Reserved && self.register && self.word & 15 == 15 {
             return Err((invalid, "PC is not an A32 preload index register"));
         }
-        if revision.is_some() && self.kind != Kind::Data {
-            let reason = match self.kind {
-                Kind::Instruction => "A32 PLI requires ARMv7",
-                _ => "this A32 memory hint requires ARMv7 Multiprocessing Extensions",
-            };
+        let (since, reason) = match self.kind {
+            Kind::Data => (ArmRevision::V5TE, "requires ARMv5TE"),
+            Kind::Instruction => (ArmRevision::V7, "requires ARMv7"),
+            Kind::Write | Kind::Reserved => (ArmRevision::V7, "requires ARMv7"),
+        };
+        if ArmRevision::lacks(revision, since) {
             return Err((DecodeStatus::Unsupported, reason));
         }
         Ok(())

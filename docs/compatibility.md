@@ -324,6 +324,8 @@ confirmed these acceptance boundaries on 2026-12-16.
 - **ISA-003** requires the [ARMv6 A32 and classic Thumb Decode inventory](arm-revision-coverage.md#armv6-baseline-inventory),
   automatic and explicit instruction states, exchange and instruction boundaries
   in LE, BE32 and BE8. Preserve IT context on supported Thumb extensions.
+  [Architecture versions](arm-revision-coverage.md) from ARMv4T to ARMv8 select
+  what the two instruction sets decode.
   [A32 and Thumb text assembly](capabilities.md) remain separate improvements.
 - **ISA-004** requires the [Armv8.0-A A64 Decode inventory](aarch64-decode-coverage.md#armv80-a-baseline-inventory)
   and the [published A64 text assembly profile](aarch64-text-assembly.md),

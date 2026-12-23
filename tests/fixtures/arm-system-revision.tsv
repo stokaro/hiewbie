@@ -14,12 +14,12 @@ arm	9F2FB4E1	ldrexd r2, r3, [r4]	ldrexd r2, r3, [r4]	unsupported	unsupported
 arm	954FC6E1	strexb r4, r5, [r6]	strexb r4, r5, [r6]	unsupported	unsupported
 arm	954FE6E1	strexh r4, r5, [r6]	strexh r4, r5, [r6]	unsupported	unsupported
 arm	924FA6E1	strexd r4, r2, r3, [r6]	strexd r4, r2, r3, [r6]	unsupported	unsupported
-arm	00F020E3	nop	nop	unsupported	nop
-arm	01F020E3	yield	yield	unsupported	nop
-arm	02F02013	wfene	wfene	unsupported	nopne
-arm	03F020E3	wfi	wfi	unsupported	nop
-arm	04F020E3	sev	sev	unsupported	nop
-arm	F9F020E3	dbg #9	dbg 0x9	unsupported	nop
+arm	00F020E3	nop	nop	msr cpsr, 0x0	nop
+arm	01F020E3	yield	yield	msr cpsr, 0x1	nop
+arm	02F02013	wfene	wfene	msrne cpsr, 0x2	nopne
+arm	03F020E3	wfi	wfi	msr cpsr, 0x3	nop
+arm	04F020E3	sev	sev	msr cpsr, 0x4	nop
+arm	F9F020E3	dbg #9	dbg 0x9	msr cpsr, 0xf9	nop
 thumb	07EE900F	mcr p15, #0, r0, c7, c0, #4	mcr p15, 0, r0, c7, c0, 4	invalid-halfword	mcr p15, 0, r0, c7, c0, 4
 thumb	07EE95CF	mcr p15, #0, r12, c7, c5, #4	mcr p15, 0, ip, c7, c5, 4	invalid-halfword	mcr p15, 0, ip, c7, c5, 4
 thumb	07EE9A1F	mcr p15, #0, r1, c7, c10, #4	mcr p15, 0, r1, c7, c10, 4	invalid-halfword	mcr p15, 0, r1, c7, c10, 4
@@ -132,8 +132,8 @@ arm	7F9882FC	stc2 p8, c9, [r2], {127}	stc2 p8, c9, [r2], {0x7f}	stc2 p8, c9, [r2
 thumb	82FC7F98	stc2 p8, c9, [r2], {127}	stc2 p8, c9, [r2], {0x7f}	unsupported-halfword	stc2 p8, c9, [r2], {0x7f}
 arm	000500EC	reserved coprocessor transfer selector	invalid	invalid	invalid
 thumb	00EC0005	reserved coprocessor transfer selector	invalid	unsupported-halfword	invalid
-arm	83CA2AFE	CDP2 with reserved p10	invalid	invalid	invalid
-thumb	2AFE83CA	CDP2 with reserved p10	invalid	unsupported-halfword	invalid
+arm	83CA2AFE	CDP2 with reserved p10	vselge.f32 s24, s21, s6	unsupported	unsupported
+thumb	2AFE83CA	CDP2 with reserved p10	vselge.f32 s24, s21, s6	unsupported-halfword	unsupported
 arm	95FF07EE	MCR with PC source	invalid	invalid	invalid
 arm	C32542EC	MCRR with identical sources	mcrr p5, 12, r2, r2, c3	invalid	invalid
 arm	C32552EC	MRRC with identical destinations	invalid	invalid	invalid
@@ -236,7 +236,7 @@ arm	01E028E1	MSR with damaged fixed register field	invalid	invalid	invalid
 arm	0EF829E1	MSR with damaged fixed high bit	invalid	invalid	invalid
 arm	00F020E1	register MSR with zero CPSR mask	invalid	invalid	invalid
 arm	0EF060E1	register MSR with zero SPSR mask	invalid	invalid	invalid
-arm	00F060E3	immediate MSR with zero SPSR mask	invalid	invalid	invalid
+arm	00F060E3	immediate MSR with zero SPSR mask	invalid	msr spsr, 0x0	invalid
 arm	02E128E3	immediate MSR with damaged fixed register field	invalid	invalid	invalid
 arm	000340E1	mrs r0, spsr_irq	mrs r0, spsr_irq	unsupported	unsupported
 arm	00F360E1	msr spsr_irq, r0	msr spsr_irq, r0	unsupported	unsupported

@@ -48,10 +48,10 @@ pub(super) fn decode(
             "invalid Thumb dual transfer base or writeback",
         )));
     }
-    if revision.is_some() && (rt == 13 || rt2 == 13) {
+    if ArmRevision::lacks(revision, ArmRevision::V8) && (rt == 13 || rt2 == 13) {
         return Some(Err((
             DecodeStatus::Unsupported,
-            "Thumb dual transfer with SP in the data pair requires ARMv8-A",
+            "SP operand requires ARMv8",
         )));
     }
 

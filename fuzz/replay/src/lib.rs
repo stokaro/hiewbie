@@ -33,6 +33,8 @@ mod arm_mode_navigation_conformance;
 mod arm_neon_conformance;
 #[path = "../../../tests/fixtures/arm_pc_write_conformance.rs"]
 mod arm_pc_write_conformance;
+#[path = "../../../tests/fixtures/arm_profile_conformance.rs"]
+mod arm_profile_conformance;
 #[path = "../../../tests/fixtures/arm_system_conformance.rs"]
 mod arm_system_conformance;
 #[path = "../../../tests/fixtures/assembly_review_conformance.rs"]
@@ -192,6 +194,10 @@ pub fn replay(target: Target) -> usize {
             + arm_neon_conformance::check_immediates()
             + arm_neon_conformance::check_mixed_and_permute()
             + arm_neon_conformance::check_register_transfers()
+            + arm_profile_conformance::check_versions()
+            + arm_profile_conformance::check_floating_point_and_system()
+            + arm_profile_conformance::check_thumb_it_blocks()
+            + arm_profile_conformance::check_literal_loads()
             + arm_pc_write_conformance::check()
             + arm_pc_write_conformance::check_register_exchange()
             + arm_mode_navigation_conformance::check()

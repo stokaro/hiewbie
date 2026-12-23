@@ -132,7 +132,8 @@ Options:
                       amd-SIGNATURE, amd-fFAMILY-mMODEL-sSTEPPING, or x86-strict;
                       Arm Decode: cortex-a9, cortex-a53, or cortex-a710 + -rNpM;
                       PLUGIN.DECODER.PROFILE with --contribution decoder
-      --arm-revision REV  Qualify ARM/Thumb integer encodings: armv6 or armv6t2
+      --arm-revision REV  Decode ARM/Thumb as one version: armv4t, armv5t, armv5te,
+                          armv5tej, armv6, armv6k, armv6t2, armv7 or armv8
       --endian ORDER  Override instruction order: little or big
       --base VALUE    Raw virtual base (hex, or decimal with suffix t); implies raw
       --raw           Force raw interpretation; use --arch to select its decoder
@@ -1397,7 +1398,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         return Err("--mode and /O startup options apply to interactive viewing".into());
     }
     if let Some(cpu) = cpu
-        && (arm_revision.is_some()
+        && (!accepts_arm_revision(cpu, arm_revision)
             || architecture
                 .flatten()
                 .is_some_and(|mode| !cpu.applies_to(mode)))
@@ -2151,15 +2152,23 @@ fn write_assembly<S: ByteSource>(
     Ok(())
 }
 
-/// `--cpu` names one architecture, and Cortex-A9 notes assume ARMv7-A
-/// decoding, so an ARMv6 revision filter is rejected with every profile.
+/// Cortex-A9 is an ARMv7-A core. No other profile has an ARM or Thumb version.
+fn accepts_arm_revision(cpu: CpuProfile, revision: Option<ArmRevision>) -> bool {
+    match revision {
+        None => true,
+        Some(ArmRevision::V7) => matches!(cpu, CpuProfile::Arm(core) if !core.part.is_aarch64()),
+        Some(_) => false,
+    }
+}
+
+/// `--cpu` names one architecture.
 fn cpu_scope_error(cpu: CpuProfile) -> &'static str {
     match cpu {
         CpuProfile::Arm(core) if core.part.is_aarch64() => {
             "--cpu cortex-a53 and cortex-a710 apply to AArch64 Decode"
         }
         CpuProfile::Arm(_) => {
-            "--cpu cortex-a9 applies to ARM and Thumb Decode without --arm-revision"
+            "--cpu cortex-a9 applies to ARM and Thumb Decode, as armv7 or without --arm-revision"
         }
         _ => "--cpu applies to x86 Decode",
     }
@@ -2213,7 +2222,7 @@ fn write_disassembly<S: ByteSource>(
         writeln!(output, "CPU: {cpu} (catalog v{CPU_CATALOG_VERSION})")?;
     }
     if let Some(revision) = context.arm_revision {
-        writeln!(output, "ARM revision: {revision} (qualified integer forms)")?;
+        writeln!(output, "ARM revision: {revision}")?;
     }
     if context.raw {
         writeln!(output, "Raw base: VA {:016X}", context.base.get())?;

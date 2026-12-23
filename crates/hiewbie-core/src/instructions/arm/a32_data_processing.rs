@@ -109,12 +109,19 @@ impl DataProcessing {
         // Before Armv7, ALUWritePC in A32 preserves ARM state and aligns down.
         // Armv7 and later use BXWritePC. The unrestricted profile does not
         // establish which rule to apply when the result's low bits are set.
-        if revision.is_none() && !result.is_multiple_of(4) {
-            return Err("A32 ALU branch alignment or mode depends on the processor revision");
-        }
+        let interworking = revision.is_some() && !ArmRevision::lacks(revision, ArmRevision::V7);
+        let (address, mode) = match result & 3 {
+            0 => (result, DecodeMode::Arm),
+            _ if revision.is_none() => {
+                return Err("A32 ALU branch alignment or mode depends on the processor revision");
+            }
+            2 if interworking => return Err("A32 ALU branch to a misaligned ARM address"),
+            _ if interworking => (result & !1, DecodeMode::Thumb),
+            _ => (result & !3, DecodeMode::Arm),
+        };
         Ok(BranchTarget {
-            address: VirtualAddress::new(u64::from(result & !3)),
-            mode: DecodeMode::Arm,
+            address: VirtualAddress::new(u64::from(address)),
+            mode,
         })
     }
 

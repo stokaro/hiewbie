@@ -15,7 +15,7 @@ pub(super) fn decode(
     let word = u32::from_le_bytes(*input.first_chunk::<4>()?);
     let word = if thumb { word.rotate_left(16) } else { word };
     let cond = (word >> 28) as u8;
-    if thumb && (!matches!(cond, 14 | 15) || revision == Some(ArmRevision::V6)) {
+    if thumb && (!matches!(cond, 14 | 15) || ArmRevision::lacks(revision, ArmRevision::V6T2)) {
         return None;
     }
     let class = (word >> 24) & 15;
@@ -30,19 +30,17 @@ pub(super) fn decode(
             "reserved coprocessor transfer selector",
         )));
     }
-    if matches!(cp, 10 | 11) {
-        if second_space {
-            return Some(Err((
-                DecodeStatus::InvalidEncoding,
-                "reserved coprocessor number in the second encoding space",
-            )));
-        }
-        return revision.map(|_| {
-            Err((
-                DecodeStatus::Unsupported,
-                "optional SIMD or floating-point coprocessor encoding",
-            ))
-        });
+    // The scalar floating-point decoder has already taken the allocated
+    // encodings. ARMv4T and ARMv5T have no VFP, so the numbers stay generic.
+    if matches!(cp, 10 | 11) && !ArmRevision::lacks(revision, ArmRevision::V5TE) {
+        return Some(Err((
+            DecodeStatus::InvalidEncoding,
+            if second_space {
+                "reserved coprocessor number in the second encoding space"
+            } else {
+                "unallocated floating-point encoding"
+            },
+        )));
     }
     let rt = (word >> 12) as u8 & 15;
     let rn = (word >> 16) as u8 & 15;
@@ -50,7 +48,8 @@ pub(super) fn decode(
     let read = word & 0x0010_0000 != 0;
     // Armv8-A permits SP in primary T32 CP14/CP15 register transfers.
     // Earlier Thumb encodings and legacy coprocessor spaces retain the restriction.
-    let forbid_thumb_sp = thumb && (revision.is_some() || second_space || cp < 14);
+    let forbid_thumb_sp =
+        thumb && (ArmRevision::lacks(revision, ArmRevision::V8) || second_space || cp < 14);
     let (opcode, operands) = if class == 14 {
         let opc2 = (word >> 5) as u8 & 7;
         if word & 0x10 == 0 {
@@ -80,7 +79,7 @@ pub(super) fn decode(
         if rt == 15
             || rn == 15
             || (forbid_thumb_sp && (rt == 13 || rn == 13))
-            || (rt == rn && (read || revision.is_some()))
+            || (rt == rn && (read || ArmRevision::lacks(revision, ArmRevision::V7)))
         {
             return Some(Err((
                 DecodeStatus::InvalidEncoding,
@@ -144,6 +143,21 @@ pub(super) fn decode(
             DecodeStatus::InvalidEncoding,
             "undefined CP15 operation",
         )));
+    }
+    // Armv8-A keeps CP14 and CP15 register transfers, and one CP14 debug
+    // register for LDC and STC.
+    if revision == Some(ArmRevision::V8) {
+        let kept = match opcode {
+            Opcode::LDC(14, false) | Opcode::STC(14, false) => rt == 5,
+            Opcode::MCR(14 | 15, _, _, false)
+            | Opcode::MRC(14 | 15, _, _, false)
+            | Opcode::MCRR(14 | 15, _, false)
+            | Opcode::MRRC(14 | 15, _, false) => true,
+            _ => false,
+        };
+        if !kept {
+            return Some(Err((DecodeStatus::Unsupported, "not in ARMv8")));
+        }
     }
     Some(Ok(Instruction {
         opcode,

@@ -2519,8 +2519,8 @@ selects x86-64 explicitly.
 ARM without an alert. HIEW titles it with the width, `a32`, as it does for
 x86. The proposal named the decoder, `ARM`. Hiewbie now follows HIEW:
 automatic ARM decoding is titled `a32`, and after Shift+F1 both show x86-32
-with `a32`. ARM chosen with Ctrl+A keeps `ARM`, and a chosen ARM revision
-keeps `ARMv6` or `ARMv6T2`. The regression is
+with `a32`. ARM chosen with Ctrl+A keeps `ARM`, and a chosen ARM version
+keeps its name, such as `ARMv6` or `ARMv6T2`. The regression is
 [`h21_16_automatic_arm_keeps_the_width_in_the_title`](../crates/hiewbie/src/terminal/pe_edit_tests.rs).
 
 ### H21-17
@@ -3543,9 +3543,19 @@ fields, `cdp p15,1,c3,c2,c4,2`, and coprocessor 10 operations
 `cdp p10,3,c1,c0,c2` and `ldc p10,c0,[r1]`, which hiewbie leaves to VFP.
 Hiewbie keeps its ARMv7 decoder as the default. Decoding follows the ARM
 specifications, not HIEW, and each intentional difference from HIEW is
-recorded as an improvement. Switchable ARMv5, ARMv6, ARMv7 and Armv8-A
-AArch32 profiles are tracked in
-[#946](https://github.com/stokaro/hiewbie/issues/946).
+recorded as an improvement.
+
+The [architecture versions](arm-revision-coverage.md) from ARMv4T to ARMv8
+([#946](https://github.com/stokaro/hiewbie/issues/946)) give HIEW's reading.
+With `--arm-revision armv5te`, or F5 in the decoder window, `00F020E3` is
+`msr CPSR,#0`, and `teq`, `cmn`, `mov` and `mvn` with nonzero should-be-zero
+fields show the instruction. These differences remain there. Such a row ends
+with the comment `UNPREDICTABLE`, the word DDI 0100I uses for it. `movw`,
+`ubfx` and `dmb` read `unsupported: requires ARMv6T2` or `ARMv7` where HIEW
+writes `tst` or `#UD`: ARMv5 leaves `FF2001E3` undefined (DDI 0100I figure A3-1).
+Coprocessors 10 and 11 are VFPv2 in ARMv5TE, and `armv5t` shows them as
+`cdp p10` and `ldc p10`, as HIEW does. `cdp p15` stays invalid in every
+version, because CP15 has no data operation (DDI 0100I B3.2.1).
 
 ### ARM-07
 

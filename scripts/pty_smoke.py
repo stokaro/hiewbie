@@ -12307,12 +12307,14 @@ def arm_revision_profile(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "ARM revision selection",
                     editor_options=("--mode", "code", "--arch", "thumb")) as session:
         session.resize(120, 27)
-        for label, title, tokens in [
-            ("v6", b"THM v6", (b"08BA", b"41F2", b"armv6 Thumb link prefix", b"3420", b"movs", b"bx lr")),
-            ("v6t2", b"THM v6T2", (b"08BA", b"41F23420", b"mov", b"bx lr")),
+        # The stops are any, v4T, v5T, v5TE, v5TEJ, v6, v6K, v6T2, v7 and v8.
+        for label, presses, title, tokens in [
+            ("v6", 5, b"THM v6 ", (b"08BA", b"41F2", b"Thumb BL prefix without its suffix", b"3420", b"movs", b"bx lr")),
+            ("v6t2", 2, b"THM v6T2", (b"08BA", b"41F23420", b"mov", b"bx lr")),
+            ("v7", 1, b"THM v7", (b"08BA", b"41F23420", b"mov", b"bx lr")),
         ]:
             session.send(b"\x01", "Open the Decode profile dialog")
-            session.send(b"a5\r", "Cycle the revision and apply the Thumb architecture")
+            session.send(b"a" * presses + b"5\r", "Cycle the version and apply the Thumb architecture")
             capture = directory / f"{label}.txt"
             session.send(b"\x1bp", "Capture the selected Decode profile")
             session.send(F2, "Include the document title in the export")

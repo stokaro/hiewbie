@@ -356,7 +356,10 @@ fn the_decoder_chooser_keys_change_the_settings_rows() {
     assert_eq!(setting(&mut app, 10), "║ Raw                     on ║");
     assert_eq!(setting(&mut app, 11), "║ Raw base              4000 ║");
 
-    for revision in ["armv6", "armv6t2", "any"] {
+    for revision in [
+        "armv4t", "armv5t", "armv5te", "armv5tej", "armv6", "armv6k", "armv6t2", "armv7", "armv8",
+        "any",
+    ] {
         key(&mut app, KeyCode::F(5));
         assert_eq!(
             setting(&mut app, 12),

@@ -592,7 +592,7 @@ fn cpu_catalog_reports_arm_core_notes_only_for_their_architecture() {
         ),
         (
             &["--disassemble", "--arch=aarch64", "--cpu=cortex-a9-r2p0"],
-            "--cpu cortex-a9 applies to ARM and Thumb Decode without --arm-revision",
+            "--cpu cortex-a9 applies to ARM and Thumb Decode, as armv7 or without --arm-revision",
         ),
         (
             &[
@@ -601,7 +601,7 @@ fn cpu_catalog_reports_arm_core_notes_only_for_their_architecture() {
                 "--arm-revision=armv6t2",
                 "--cpu=cortex-a9-r2p0",
             ],
-            "--cpu cortex-a9 applies to ARM and Thumb Decode without --arm-revision",
+            "--cpu cortex-a9 applies to ARM and Thumb Decode, as armv7 or without --arm-revision",
         ),
         (
             &["--disassemble", "--arch=aarch64", "--cpu=amd-x87"],
@@ -634,20 +634,18 @@ fn cli_reports_the_active_arm_revision_and_preserves_rejected_opcode_bytes() {
         &path,
         &["--disassemble", "--arch=thumb", "--arm-revision=armv6"],
     ));
-    assert!(v6.contains("ARM revision: armv6 (qualified integer forms)"));
+    assert!(v6.contains("ARM revision: armv6\n"));
     assert!(v6.contains("08BA  rev r0, r1"));
-    assert!(v6.contains(
-        "41F2  db 0x41, 0xf2 ; armv6 Thumb link prefix has no matching BL or BLX suffix"
-    ));
+    assert!(v6.contains("41F2  Thumb BL prefix without its suffix"));
     assert!(v6.contains("VA 0000000000000004  3420  movs r0, 0x34"));
     assert!(v6.contains("7047  bx lr"));
     let thumb2 = text(&invoke(
         &path,
         &["--disassemble", "--arch=thumb", "--arm-revision=armv6t2"],
     ));
-    assert!(thumb2.contains("ARM revision: armv6t2 (qualified integer forms)"));
+    assert!(thumb2.contains("ARM revision: armv6t2\n"));
     assert!(thumb2.contains("41F23420  mov"));
-    assert!(!thumb2.contains("outside the qualified"));
+    assert!(!thumb2.contains("requires"));
     for options in [
         &["--disassemble", "--arch=x86-64", "--arm-revision=armv6"][..],
         &["--disassemble", "--arm-revision=armv6"][..],

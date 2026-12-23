@@ -1,0 +1,513 @@
+# LLVM MC 23.1.7 disassembly of generated A32 words. The version is the first that LLVM
+# decodes: armv5te and armv6 with vfp2, armv6k, armv7a with neon and vfp4, or armv8.6a.
+# Hints, CSDB, fixed-point VCVT and register lists past d15 have the versions of the Arm
+# manuals, LLVM accepts them earlier.
+# The third column tells whether T32 stores the same instruction with swapped halfwords.
+# A32 word<TAB>version<TAB>T32<TAB>LLVM text<TAB>hiewbie text
+E320F014	armv8	no	csdb	csdb
+0320F014	armv8	no	csdbeq	csdbeq
+E320F0F4	armv7	no	dbg #4	dbg 0x4
+E320F0FB	armv7	no	dbg #11	dbg 0xb
+0320F0F0	armv7	no	dbgeq #0	dbgeq 0x0
+F57FF05B	armv7	no	dmb ish	dmb ish
+F57FF054	armv7	no	dmb #0x4	dmb 0x4
+F57FF043	armv7	no	dsb osh	dsb osh
+F57FF042	armv7	no	dsb oshst	dsb oshst
+E320F010	armv8	no	esb	esb
+ED320B19	armv5te	yes	fldmdbx r2!, {d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11}	fldmdbx r2!, {d0-d11}
+ED345B05	armv5te	yes	fldmdbx r4!, {d5, d6}	fldmdbx r4!, {d5-d6}
+ECB22B15	armv5te	yes	fldmiax r2!, {d2, d3, d4, d5, d6, d7, d8, d9, d10, d11}	fldmiax r2!, {d2-d11}
+ECBBDB03	armv5te	yes	fldmiax r11!, {d13}	fldmiax r11!, {d13}
+ED2E4B03	armv5te	yes	fstmdbx lr!, {d4}	fstmdbx lr!, {d4}
+ED2B2B13	armv5te	yes	fstmdbx r11!, {d2, d3, d4, d5, d6, d7, d8, d9, d10}	fstmdbx r11!, {d2-d10}
+ECA18B07	armv5te	yes	fstmiax r1!, {d8, d9, d10}	fstmiax r1!, {d8-d10}
+ECAA1B0D	armv5te	yes	fstmiax r10!, {d1, d2, d3, d4, d5, d6}	fstmiax r10!, {d1-d6}
+E320F0D6	armv6k	no	hint #214	hint 0xd6
+E320F07E	armv6k	no	hint #126	hint 0x7e
+E101D373	armv8	no	hlt #7475	hlt 0x1d33
+E109BC7C	armv8	no	hlt #39884	hlt 0x9bcc
+F57FF06E	armv7	no	isb #0xe	isb 0xe
+F57FF064	armv7	no	isb #0x4	isb 0x4
+F57FF070	armv8	no	sb	sb
+E712F114	armv7	no	sdiv r2, r4, r1	sdiv r2, r4, r1
+E71AF519	armv7	no	sdiv r10, r9, r5	sdiv r10, r9, r5
+F1100000	armv8	no	setpan #0	setpan 0x0
+F1100200	armv8	no	setpan #1	setpan 0x1
+E320F004	armv6k	no	sev	sev
+E320F005	armv8	no	sevl	sevl
+0320F005	armv8	no	sevleq	sevleq
+E320F012	armv8	no	tsb csync	tsb csync
+E73EFC14	armv7	no	udiv lr, r4, r12	udiv lr, r4, r12
+E735F816	armv7	no	udiv r5, r6, r8	udiv r5, r6, r8
+EEB099C0	armv8	yes	vabs.f16 s18, s0	vabs.f16 s18, s0
+EEB099C5	armv8	yes	vabs.f16 s18, s10	vabs.f16 s18, s10
+EEF07AE3	armv5te	yes	vabs.f32 s15, s7	vabs.f32 s15, s7
+EEF03AE4	armv5te	yes	vabs.f32 s7, s9	vabs.f32 s7, s9
+EEB05BCB	armv5te	yes	vabs.f64 d5, d11	vabs.f64 d5, d11
+EEB0FBCC	armv5te	yes	vabs.f64 d15, d12	vabs.f64 d15, d12
+EEB05BEA	armv7	yes	vabs.f64 d5, d26	vabs.f64 d5, d26
+EEF09BE5	armv7	yes	vabs.f64 d25, d21	vabs.f64 d25, d21
+EE71890A	armv8	yes	vadd.f16 s17, s2, s20	vadd.f16 s17, s2, s20
+EE3EF90F	armv8	yes	vadd.f16 s30, s28, s30	vadd.f16 s30, s28, s30
+EE772A0C	armv5te	yes	vadd.f32 s5, s14, s24	vadd.f32 s5, s14, s24
+EE7E7A0F	armv5te	yes	vadd.f32 s15, s28, s30	vadd.f32 s15, s28, s30
+EE3E1B0E	armv5te	yes	vadd.f64 d1, d14, d14	vadd.f64 d1, d14, d14
+EE386B03	armv5te	yes	vadd.f64 d6, d8, d3	vadd.f64 d6, d8, d3
+EE73AB2E	armv7	yes	vadd.f64 d26, d3, d30	vadd.f64 d26, d3, d30
+EE7A1B85	armv7	yes	vadd.f64 d17, d26, d5	vadd.f64 d17, d26, d5
+FCCC684C	armv8	yes	vcadd.f16 q11, q6, q6, #90	vcadd.f16 q11, q6, q6, #90
+FCC1D80C	armv8	yes	vcadd.f16 d29, d1, d12, #90	vcadd.f16 d29, d1, d12, #90
+FD8128A3	armv8	yes	vcadd.f16 d2, d17, d19, #270	vcadd.f16 d2, d17, d19, #270
+FD9C380F	armv8	yes	vcadd.f32 d3, d12, d15, #270	vcadd.f32 d3, d12, d15, #270
+FDD2A8EE	armv8	yes	vcadd.f32 q13, q9, q15, #270	vcadd.f32 q13, q9, q15, #270
+FDD9E8A4	armv8	yes	vcadd.f32 d30, d25, d20, #270	vcadd.f32 d30, d25, d20, #270
+FDDFC8A6	armv8	yes	vcadd.f32 d28, d31, d22, #270	vcadd.f32 d28, d31, d22, #270
+FD282848	armv8	yes	vcmla.f16 q1, q4, q4, #180	vcmla.f16 q1, q4, q4, #180
+FE724848	armv8	yes	vcmla.f16 q10, q1, d8[0], #270	vcmla.f16 q10, q1, d8[0], #270
+FE7AB885	armv8	yes	vcmla.f16 d27, d26, d5[0], #270	vcmla.f16 d27, d26, d5[0], #270
+FE7AC823	armv8	yes	vcmla.f16 d28, d10, d3[1], #270	vcmla.f16 d28, d10, d3[1], #270
+FEB26849	armv8	yes	vcmla.f32 q3, q1, d9[0], #270	vcmla.f32 q3, q1, d9[0], #270
+FEFA48C3	armv8	yes	vcmla.f32 q10, q13, d3[0], #270	vcmla.f32 q10, q13, d3[0], #270
+FEF2F8A9	armv8	yes	vcmla.f32 d31, d18, d25[0], #270	vcmla.f32 d31, d18, d25[0], #270
+FEF3E88B	armv8	yes	vcmla.f32 d30, d19, d11[0], #270	vcmla.f32 d30, d19, d11[0], #270
+EEF4B94C	armv8	yes	vcmp.f16 s23, s24	vcmp.f16 s23, s24
+EEB4B961	armv8	yes	vcmp.f16 s22, s3	vcmp.f16 s22, s3
+EEB4FA42	armv5te	yes	vcmp.f32 s30, s4	vcmp.f32 s30, s4
+EEB41A4F	armv5te	yes	vcmp.f32 s2, s30	vcmp.f32 s2, s30
+EEB48B46	armv5te	yes	vcmp.f64 d8, d6	vcmp.f64 d8, d6
+EEB4DB45	armv5te	yes	vcmp.f64 d13, d5	vcmp.f64 d13, d5
+EEF4DB61	armv7	yes	vcmp.f64 d29, d17	vcmp.f64 d29, d17
+EEF45B6E	armv7	yes	vcmp.f64 d21, d30	vcmp.f64 d21, d30
+EEF429E4	armv8	yes	vcmpe.f16 s5, s9	vcmpe.f16 s5, s9
+EEF4A9CB	armv8	yes	vcmpe.f16 s21, s22	vcmpe.f16 s21, s22
+EEF4AAC3	armv5te	yes	vcmpe.f32 s21, s6	vcmpe.f32 s21, s6
+EEF43AE7	armv5te	yes	vcmpe.f32 s7, s15	vcmpe.f32 s7, s15
+EEB41BC2	armv5te	yes	vcmpe.f64 d1, d2	vcmpe.f64 d1, d2
+EEB45BC8	armv5te	yes	vcmpe.f64 d5, d8	vcmpe.f64 d5, d8
+EEB44BE1	armv7	yes	vcmpe.f64 d4, d17	vcmpe.f64 d4, d17
+EEB43BE4	armv7	yes	vcmpe.f64 d3, d20	vcmpe.f64 d3, d20
+EEFA4962	armv8	yes	vcvt.f16.s16 s9, s9, #11	vcvt.f16.s16 s9, s9, #11
+EEFAD965	armv8	yes	vcvt.f16.s16 s27, s27, #5	vcvt.f16.s16 s27, s27, #5
+EEFA69E1	armv8	yes	vcvt.f16.s32 s13, s13, #29	vcvt.f16.s32 s13, s13, #29
+EEBAA9EA	armv8	yes	vcvt.f16.s32 s20, s20, #11	vcvt.f16.s32 s20, s20, #11
+EEFBD960	armv8	yes	vcvt.f16.u16 s27, s27, #15	vcvt.f16.u16 s27, s27, #15
+EEFB2962	armv8	yes	vcvt.f16.u16 s5, s5, #11	vcvt.f16.u16 s5, s5, #11
+EEB8D94C	armv8	yes	vcvt.f16.u32 s26, s24	vcvt.f16.u32 s26, s24
+EEB8B961	armv8	yes	vcvt.f16.u32 s22, s3	vcvt.f16.u32 s22, s3
+EEB71BC7	armv5te	yes	vcvt.f32.f64 s2, d7	vcvt.f32.f64 s2, d7
+EEB7EBCA	armv5te	yes	vcvt.f32.f64 s28, d10	vcvt.f32.f64 s28, d10
+EEF79BE4	armv7	yes	vcvt.f32.f64 s19, d20	vcvt.f32.f64 s19, d20
+EEF78BEA	armv7	yes	vcvt.f32.f64 s17, d26	vcvt.f32.f64 s17, d26
+EEBA7A61	armv7	yes	vcvt.f32.s16 s14, s14, #13	vcvt.f32.s16 s14, s14, #13
+EEBA9A64	armv7	yes	vcvt.f32.s16 s18, s18, #7	vcvt.f32.s16 s18, s18, #7
+EEF85AC1	armv5te	yes	vcvt.f32.s32 s11, s2	vcvt.f32.s32 s11, s2
+EEF8FAEB	armv5te	yes	vcvt.f32.s32 s31, s23	vcvt.f32.s32 s31, s23
+EEBBAA45	armv7	yes	vcvt.f32.u16 s20, s20, #6	vcvt.f32.u16 s20, s20, #6
+EEBB8A43	armv7	yes	vcvt.f32.u16 s16, s16, #10	vcvt.f32.u16 s16, s16, #10
+EEBB4AEE	armv7	yes	vcvt.f32.u32 s8, s8, #3	vcvt.f32.u32 s8, s8, #3
+EEBBDACF	armv7	yes	vcvt.f32.u32 s26, s26, #2	vcvt.f32.u32 s26, s26, #2
+EEB75AC8	armv5te	yes	vcvt.f64.f32 d5, s16	vcvt.f64.f32 d5, s16
+EEB74ACF	armv5te	yes	vcvt.f64.f32 d4, s30	vcvt.f64.f32 d4, s30
+EEF71ACC	armv7	yes	vcvt.f64.f32 d17, s24	vcvt.f64.f32 d17, s24
+EEF77AE8	armv7	yes	vcvt.f64.f32 d23, s17	vcvt.f64.f32 d23, s17
+EEBACB62	armv7	yes	vcvt.f64.s16 d12, d12, #11	vcvt.f64.s16 d12, d12, #11
+EEBA2B47	armv7	yes	vcvt.f64.s16 d2, d2, #2	vcvt.f64.s16 d2, d2, #2
+EEFA5B62	armv7	yes	vcvt.f64.s16 d21, d21, #11	vcvt.f64.s16 d21, d21, #11
+EEFA6B64	armv7	yes	vcvt.f64.s16 d22, d22, #7	vcvt.f64.s16 d22, d22, #7
+EEB83BC6	armv5te	yes	vcvt.f64.s32 d3, s12	vcvt.f64.s32 d3, s12
+EEBA1BCE	armv7	yes	vcvt.f64.s32 d1, d1, #4	vcvt.f64.s32 d1, d1, #4
+EEFA5BEB	armv7	yes	vcvt.f64.s32 d21, d21, #9	vcvt.f64.s32 d21, d21, #9
+EEF8FBE4	armv7	yes	vcvt.f64.s32 d31, s9	vcvt.f64.s32 d31, s9
+EEBBCB64	armv7	yes	vcvt.f64.u16 d12, d12, #7	vcvt.f64.u16 d12, d12, #7
+EEBBAB63	armv7	yes	vcvt.f64.u16 d10, d10, #9	vcvt.f64.u16 d10, d10, #9
+EEFB1B61	armv7	yes	vcvt.f64.u16 d17, d17, #13	vcvt.f64.u16 d17, d17, #13
+EEFBAB43	armv7	yes	vcvt.f64.u16 d26, d26, #10	vcvt.f64.u16 d26, d26, #10
+EEB87B47	armv5te	yes	vcvt.f64.u32 d7, s14	vcvt.f64.u32 d7, s14
+EEB85B46	armv5te	yes	vcvt.f64.u32 d5, s12	vcvt.f64.u32 d5, s12
+EEF88B42	armv7	yes	vcvt.f64.u32 d24, s4	vcvt.f64.u32 d24, s4
+EEFBBBED	armv7	yes	vcvt.f64.u32 d27, d27, #5	vcvt.f64.u32 d27, d27, #5
+EEFED944	armv8	yes	vcvt.s16.f16 s27, s27, #8	vcvt.s16.f16 s27, s27, #8
+EEBE3963	armv8	yes	vcvt.s16.f16 s6, s6, #9	vcvt.s16.f16 s6, s6, #9
+EEBE0A60	armv7	yes	vcvt.s16.f32 s0, s0, #15	vcvt.s16.f32 s0, s0, #15
+EEFECA46	armv7	yes	vcvt.s16.f32 s25, s25, #4	vcvt.s16.f32 s25, s25, #4
+EEBEAB40	armv7	yes	vcvt.s16.f64 d10, d10, #16	vcvt.s16.f64 d10, d10, #16
+EEBE3B66	armv7	yes	vcvt.s16.f64 d3, d3, #3	vcvt.s16.f64 d3, d3, #3
+EEFE6B67	armv7	yes	vcvt.s16.f64 d22, d22, #1	vcvt.s16.f64 d22, d22, #1
+EEFE8B44	armv7	yes	vcvt.s16.f64 d24, d24, #8	vcvt.s16.f64 d24, d24, #8
+EEFDB9CB	armv8	yes	vcvt.s32.f16 s23, s22	vcvt.s32.f16 s23, s22
+EEBE59CD	armv8	yes	vcvt.s32.f16 s10, s10, #6	vcvt.s32.f16 s10, s10, #6
+EEBE6AE8	armv7	yes	vcvt.s32.f32 s12, s12, #15	vcvt.s32.f32 s12, s12, #15
+EEFE2AC8	armv7	yes	vcvt.s32.f32 s5, s5, #16	vcvt.s32.f32 s5, s5, #16
+EEBE2BC2	armv7	yes	vcvt.s32.f64 d2, d2, #28	vcvt.s32.f64 d2, d2, #28
+EEBDDBC2	armv5te	yes	vcvt.s32.f64 s26, d2	vcvt.s32.f64 s26, d2
+EEFD6BE9	armv7	yes	vcvt.s32.f64 s13, d25	vcvt.s32.f64 s13, d25
+EEFEABCC	armv7	yes	vcvt.s32.f64 d26, d26, #8	vcvt.s32.f64 d26, d26, #8
+EEBFD960	armv8	yes	vcvt.u16.f16 s26, s26, #15	vcvt.u16.f16 s26, s26, #15
+EEFF1966	armv8	yes	vcvt.u16.f16 s3, s3, #3	vcvt.u16.f16 s3, s3, #3
+EEBF7A48	armv7	yes	vcvt.u16.f32 s14, s14, #0	vcvt.u16.f32 s14, s14, #0
+EEFF0A44	armv7	yes	vcvt.u16.f32 s1, s1, #8	vcvt.u16.f32 s1, s1, #8
+EEBF6B65	armv7	yes	vcvt.u16.f64 d6, d6, #5	vcvt.u16.f64 d6, d6, #5
+EEBF4B46	armv7	yes	vcvt.u16.f64 d4, d4, #4	vcvt.u16.f64 d4, d4, #4
+EEFFAB61	armv7	yes	vcvt.u16.f64 d26, d26, #13	vcvt.u16.f64 d26, d26, #13
+EEFF0B45	armv7	yes	vcvt.u16.f64 d16, d16, #6	vcvt.u16.f64 d16, d16, #6
+EEBC29CB	armv8	yes	vcvt.u32.f16 s4, s22	vcvt.u32.f16 s4, s22
+EEFFB9EB	armv8	yes	vcvt.u32.f16 s23, s23, #9	vcvt.u32.f16 s23, s23, #9
+EEBFEAE2	armv7	yes	vcvt.u32.f32 s28, s28, #27	vcvt.u32.f32 s28, s28, #27
+EEFC5AE0	armv5te	yes	vcvt.u32.f32 s11, s1	vcvt.u32.f32 s11, s1
+EEBF5BC7	armv7	yes	vcvt.u32.f64 d5, d5, #18	vcvt.u32.f64 d5, d5, #18
+EEBF7BC4	armv7	yes	vcvt.u32.f64 d7, d7, #24	vcvt.u32.f64 d7, d7, #24
+EEFFDBC9	armv7	yes	vcvt.u32.f64 d29, d29, #14	vcvt.u32.f64 d29, d29, #14
+EEBC8BE7	armv7	yes	vcvt.u32.f64 s16, d23	vcvt.u32.f64 s16, d23
+FEFCEAC0	armv8	yes	vcvta.s32.f32 s29, s0	vcvta.s32.f32 s29, s0
+FEFCBAC6	armv8	yes	vcvta.s32.f32 s23, s12	vcvta.s32.f32 s23, s12
+FEFC8BCC	armv8	yes	vcvta.s32.f64 s17, d12	vcvta.s32.f64 s17, d12
+FEBC9948	armv8	yes	vcvta.u32.f16 s18, s16	vcvta.u32.f16 s18, s16
+FEBC4961	armv8	yes	vcvta.u32.f16 s8, s3	vcvta.u32.f16 s8, s3
+FEBC9A40	armv8	yes	vcvta.u32.f32 s18, s0	vcvta.u32.f32 s18, s0
+FEFC1A64	armv8	yes	vcvta.u32.f32 s3, s9	vcvta.u32.f32 s3, s9
+FEBC8B69	armv8	yes	vcvta.u32.f64 s16, d25	vcvta.u32.f64 s16, d25
+FEBC9B64	armv8	yes	vcvta.u32.f64 s18, d20	vcvta.u32.f64 s18, d20
+EEF3694F	armv8	yes	vcvtb.bf16.f32 s13, s30	vcvtb.bf16.f32 s13, s30
+EEB38945	armv8	yes	vcvtb.bf16.f32 s16, s10	vcvtb.bf16.f32 s16, s10
+EEB39A4B	armv7	yes	vcvtb.f16.f32 s18, s22	vcvtb.f16.f32 s18, s22
+EEB38A62	armv7	yes	vcvtb.f16.f32 s16, s5	vcvtb.f16.f32 s16, s5
+EEB38B4B	armv8	yes	vcvtb.f16.f64 s16, d11	vcvtb.f16.f64 s16, d11
+EEF3EB41	armv8	yes	vcvtb.f16.f64 s29, d1	vcvtb.f16.f64 s29, d1
+EEF3CB69	armv8	yes	vcvtb.f16.f64 s25, d25	vcvtb.f16.f64 s25, d25
+EEF3DB62	armv8	yes	vcvtb.f16.f64 s27, d18	vcvtb.f16.f64 s27, d18
+EEF2BA6E	armv7	yes	vcvtb.f32.f16 s23, s29	vcvtb.f32.f16 s23, s29
+EEB2AA6E	armv7	yes	vcvtb.f32.f16 s20, s29	vcvtb.f32.f16 s20, s29
+EEB2EB4E	armv8	yes	vcvtb.f64.f16 d14, s28	vcvtb.f64.f16 d14, s28
+EEB28B44	armv8	yes	vcvtb.f64.f16 d8, s8	vcvtb.f64.f16 d8, s8
+EEF25B60	armv8	yes	vcvtb.f64.f16 d21, s1	vcvtb.f64.f16 d21, s1
+EEF2BB40	armv8	yes	vcvtb.f64.f16 d27, s0	vcvtb.f64.f16 d27, s0
+FEBFD9CC	armv8	yes	vcvtm.s32.f16 s26, s24	vcvtm.s32.f16 s26, s24
+FEBFDAE6	armv8	yes	vcvtm.s32.f32 s26, s13	vcvtm.s32.f32 s26, s13
+FEBF0BCA	armv8	yes	vcvtm.s32.f64 s0, d10	vcvtm.s32.f64 s0, d10
+FEFFC961	armv8	yes	vcvtm.u32.f16 s25, s3	vcvtm.u32.f16 s25, s3
+FEFF8965	armv8	yes	vcvtm.u32.f16 s17, s11	vcvtm.u32.f16 s17, s11
+FEBF7A42	armv8	yes	vcvtm.u32.f32 s14, s4	vcvtm.u32.f32 s14, s4
+FEFF6A4D	armv8	yes	vcvtm.u32.f32 s13, s26	vcvtm.u32.f32 s13, s26
+FEFF6B4E	armv8	yes	vcvtm.u32.f64 s13, d14	vcvtm.u32.f64 s13, d14
+FEFFFB47	armv8	yes	vcvtm.u32.f64 s31, d7	vcvtm.u32.f64 s31, d7
+FEFFAB63	armv8	yes	vcvtm.u32.f64 s21, d19	vcvtm.u32.f64 s21, d19
+FEFDA9EF	armv8	yes	vcvtn.s32.f16 s21, s31	vcvtn.s32.f16 s21, s31
+FEFDE9C3	armv8	yes	vcvtn.s32.f16 s29, s6	vcvtn.s32.f16 s29, s6
+FEFDFAC5	armv8	yes	vcvtn.s32.f32 s31, s10	vcvtn.s32.f32 s31, s10
+FEBD4BE2	armv8	yes	vcvtn.s32.f64 s8, d18	vcvtn.s32.f64 s8, d18
+FEFDA941	armv8	yes	vcvtn.u32.f16 s21, s2	vcvtn.u32.f16 s21, s2
+FEFD4940	armv8	yes	vcvtn.u32.f16 s9, s0	vcvtn.u32.f16 s9, s0
+FEFE59C4	armv8	yes	vcvtp.s32.f16 s11, s8	vcvtp.s32.f16 s11, s8
+FEFEF9C7	armv8	yes	vcvtp.s32.f16 s31, s14	vcvtp.s32.f16 s31, s14
+FEFEEBC3	armv8	yes	vcvtp.s32.f64 s29, d3	vcvtp.s32.f64 s29, d3
+FEFE5BEB	armv8	yes	vcvtp.s32.f64 s11, d27	vcvtp.s32.f64 s11, d27
+FEBE1941	armv8	yes	vcvtp.u32.f16 s2, s2	vcvtp.u32.f16 s2, s2
+FEFEF968	armv8	yes	vcvtp.u32.f16 s31, s17	vcvtp.u32.f16 s31, s17
+FEBEAA40	armv8	yes	vcvtp.u32.f32 s20, s0	vcvtp.u32.f32 s20, s0
+EEBDE947	armv8	yes	vcvtr.s32.f16 s28, s14	vcvtr.s32.f16 s28, s14
+EEBD194A	armv8	yes	vcvtr.s32.f16 s2, s20	vcvtr.s32.f16 s2, s20
+EEBD3A45	armv5te	yes	vcvtr.s32.f32 s6, s10	vcvtr.s32.f32 s6, s10
+EEBDFA64	armv5te	yes	vcvtr.s32.f32 s30, s9	vcvtr.s32.f32 s30, s9
+EEFDAB47	armv5te	yes	vcvtr.s32.f64 s21, d7	vcvtr.s32.f64 s21, d7
+EEBDDB4E	armv5te	yes	vcvtr.s32.f64 s26, d14	vcvtr.s32.f64 s26, d14
+EEFDEB6B	armv7	yes	vcvtr.s32.f64 s29, d27	vcvtr.s32.f64 s29, d27
+EEBDEB63	armv7	yes	vcvtr.s32.f64 s28, d19	vcvtr.s32.f64 s28, d19
+EEBC8944	armv8	yes	vcvtr.u32.f16 s16, s8	vcvtr.u32.f16 s16, s8
+EEFC696F	armv8	yes	vcvtr.u32.f16 s13, s31	vcvtr.u32.f16 s13, s31
+EEBCDA4D	armv5te	yes	vcvtr.u32.f32 s26, s26	vcvtr.u32.f32 s26, s26
+EEFC0A4D	armv5te	yes	vcvtr.u32.f32 s1, s26	vcvtr.u32.f32 s1, s26
+EEBC5B48	armv5te	yes	vcvtr.u32.f64 s10, d8	vcvtr.u32.f64 s10, d8
+EEFC5B4B	armv5te	yes	vcvtr.u32.f64 s11, d11	vcvtr.u32.f64 s11, d11
+EEFC0B6E	armv7	yes	vcvtr.u32.f64 s1, d30	vcvtr.u32.f64 s1, d30
+EEBCEB6D	armv7	yes	vcvtr.u32.f64 s28, d29	vcvtr.u32.f64 s28, d29
+EEB3D9EC	armv8	yes	vcvtt.bf16.f32 s26, s25	vcvtt.bf16.f32 s26, s25
+EEF329EC	armv8	yes	vcvtt.bf16.f32 s5, s25	vcvtt.bf16.f32 s5, s25
+EEF38AC1	armv7	yes	vcvtt.f16.f32 s17, s2	vcvtt.f16.f32 s17, s2
+EEF37AC1	armv7	yes	vcvtt.f16.f32 s15, s2	vcvtt.f16.f32 s15, s2
+EEF3EBCB	armv8	yes	vcvtt.f16.f64 s29, d11	vcvtt.f16.f64 s29, d11
+EEB30BC4	armv8	yes	vcvtt.f16.f64 s0, d4	vcvtt.f16.f64 s0, d4
+EEF3DBEC	armv8	yes	vcvtt.f16.f64 s27, d28	vcvtt.f16.f64 s27, d28
+EEF3CBE9	armv8	yes	vcvtt.f16.f64 s25, d25	vcvtt.f16.f64 s25, d25
+EEB25AC3	armv7	yes	vcvtt.f32.f16 s10, s6	vcvtt.f32.f16 s10, s6
+EEB2BAC1	armv7	yes	vcvtt.f32.f16 s22, s2	vcvtt.f32.f16 s22, s2
+EEB25BE1	armv8	yes	vcvtt.f64.f16 d5, s3	vcvtt.f64.f16 d5, s3
+EEB2DBEB	armv8	yes	vcvtt.f64.f16 d13, s23	vcvtt.f64.f16 d13, s23
+EEF29BC4	armv8	yes	vcvtt.f64.f16 d25, s8	vcvtt.f64.f16 d25, s8
+EEF25BC7	armv8	yes	vcvtt.f64.f16 d21, s14	vcvtt.f64.f16 d21, s14
+EE83A984	armv8	yes	vdiv.f16 s20, s7, s8	vdiv.f16 s20, s7, s8
+EE82D982	armv8	yes	vdiv.f16 s26, s5, s4	vdiv.f16 s26, s5, s4
+EE822A27	armv5te	yes	vdiv.f32 s4, s4, s15	vdiv.f32 s4, s4, s15
+EEC88A07	armv5te	yes	vdiv.f32 s17, s16, s14	vdiv.f32 s17, s16, s14
+EE8D0B09	armv5te	yes	vdiv.f64 d0, d13, d9	vdiv.f64 d0, d13, d9
+EE8CDB0E	armv5te	yes	vdiv.f64 d13, d12, d14	vdiv.f64 d13, d12, d14
+EE8D3BA5	armv7	yes	vdiv.f64 d3, d29, d21	vdiv.f64 d3, d29, d21
+EEC09BAF	armv7	yes	vdiv.f64 d25, d16, d31	vdiv.f64 d25, d16, d31
+FE008D6A	armv8	yes	vdot.bf16 q4, q0, d10[1]	vdot.bf16 q4, q0, d10[1]
+FE4CCDEA	armv8	yes	vdot.bf16 q14, q14, d10[1]	vdot.bf16 q14, q14, d10[1]
+FE4E6D0F	armv8	yes	vdot.bf16 d22, d14, d15[0]	vdot.bf16 d22, d14, d15[0]
+FE4DCD06	armv8	yes	vdot.bf16 d28, d13, d6[0]	vdot.bf16 d28, d13, d6[0]
+EEEFC982	armv8	yes	vfma.f16 s25, s31, s4	vfma.f16 s25, s31, s4
+EEE03907	armv8	yes	vfma.f16 s7, s0, s14	vfma.f16 s7, s0, s14
+EEE21AA0	armv7	yes	vfma.f32 s3, s5, s1	vfma.f32 s3, s5, s1
+EEEB2A81	armv7	yes	vfma.f32 s5, s23, s2	vfma.f32 s5, s23, s2
+EEA38B08	armv7	yes	vfma.f64 d8, d3, d8	vfma.f64 d8, d3, d8
+EEAC7B04	armv7	yes	vfma.f64 d7, d12, d4	vfma.f64 d7, d12, d4
+EEE22B87	armv7	yes	vfma.f64 d18, d18, d7	vfma.f64 d18, d18, d7
+EEE72B8D	armv7	yes	vfma.f64 d18, d23, d13	vfma.f64 d18, d23, d13
+FE32C819	armv8	yes	vfmab.bf16 q6, q1, d1[1]	vfmab.bf16 q6, q1, d1[1]
+FC7CC8BC	armv8	yes	vfmab.bf16 q14, q14, q14	vfmab.bf16 q14, q14, q14
+FE0BE87D	armv8	yes	vfmal.f16 q7, d11, d5[3]	vfmal.f16 q7, d11, d5[3]
+FC212893	armv8	yes	vfmal.f16 d2, s3, s6	vfmal.f16 d2, s3, s6
+FE4F783F	armv8	yes	vfmal.f16 d23, s30, s15[1]	vfmal.f16 d23, s30, s15[1]
+FC24C873	armv8	yes	vfmal.f16 q6, d4, d19	vfmal.f16 q6, d4, d19
+FE7E08FD	armv8	yes	vfmat.bf16 q8, q15, d5[3]	vfmat.bf16 q8, q15, d5[3]
+FE7C4852	armv8	yes	vfmat.bf16 q10, q6, d2[0]	vfmat.bf16 q10, q6, d2[0]
+EEA239C2	armv8	yes	vfms.f16 s6, s5, s4	vfms.f16 s6, s5, s4
+EEEF994F	armv8	yes	vfms.f16 s19, s30, s30	vfms.f16 s19, s30, s30
+EEE46AE6	armv7	yes	vfms.f32 s13, s9, s13	vfms.f32 s13, s9, s13
+EEE76A44	armv7	yes	vfms.f32 s13, s14, s8	vfms.f32 s13, s14, s8
+EEA25B44	armv7	yes	vfms.f64 d5, d2, d4	vfms.f64 d5, d2, d4
+EEA06B47	armv7	yes	vfms.f64 d6, d0, d7	vfms.f64 d6, d0, d7
+EEA5EBC4	armv7	yes	vfms.f64 d14, d21, d4	vfms.f64 d14, d21, d4
+EEA02B6A	armv7	yes	vfms.f64 d2, d0, d26	vfms.f64 d2, d0, d26
+FCA0789D	armv8	yes	vfmsl.f16 d7, s1, s26	vfmsl.f16 d7, s1, s26
+FE1E889E	armv8	yes	vfmsl.f16 d8, s29, s12[1]	vfmsl.f16 d8, s29, s12[1]
+FE594837	armv8	yes	vfmsl.f16 d20, s18, s15[0]	vfmsl.f16 d20, s18, s15[0]
+FE1A68DF	armv8	yes	vfmsl.f16 q3, d26, d7[1]	vfmsl.f16 q3, d26, d7[1]
+EE9089E0	armv8	yes	vfnma.f16 s16, s1, s1	vfnma.f16 s16, s1, s1
+EE9019EF	armv8	yes	vfnma.f16 s2, s1, s31	vfnma.f16 s2, s1, s31
+EED69ACE	armv7	yes	vfnma.f32 s19, s13, s28	vfnma.f32 s19, s13, s28
+EE9ADAC7	armv7	yes	vfnma.f32 s26, s21, s14	vfnma.f32 s26, s21, s14
+EE9F1B4A	armv7	yes	vfnma.f64 d1, d15, d10	vfnma.f64 d1, d15, d10
+EE9C5B41	armv7	yes	vfnma.f64 d5, d12, d1	vfnma.f64 d5, d12, d1
+EE95EBC9	armv7	yes	vfnma.f64 d14, d21, d9	vfnma.f64 d14, d21, d9
+EEDFEBCD	armv7	yes	vfnma.f64 d30, d31, d13	vfnma.f64 d30, d31, d13
+EE920909	armv8	yes	vfnms.f16 s0, s4, s18	vfnms.f16 s0, s4, s18
+EE91698E	armv8	yes	vfnms.f16 s12, s3, s28	vfnms.f16 s12, s3, s28
+EE90FA2A	armv7	yes	vfnms.f32 s30, s0, s21	vfnms.f32 s30, s0, s21
+EE948A02	armv7	yes	vfnms.f32 s16, s8, s4	vfnms.f32 s16, s8, s4
+EE9C8B07	armv7	yes	vfnms.f64 d8, d12, d7	vfnms.f64 d8, d12, d7
+EE9ADB2A	armv7	yes	vfnms.f64 d13, d10, d26	vfnms.f64 d13, d10, d26
+EED1BB2C	armv7	yes	vfnms.f64 d27, d1, d28	vfnms.f64 d27, d1, d28
+EEB9EBCD	armv8	yes	vjcvt.s32.f64 s28, d13	vjcvt.s32.f64 s28, d13
+EEF90BC1	armv8	yes	vjcvt.s32.f64 s1, d1	vjcvt.s32.f64 s1, d1
+EEB96BED	armv8	yes	vjcvt.s32.f64 s12, d29	vjcvt.s32.f64 s12, d29
+EEB93BEA	armv8	yes	vjcvt.s32.f64 s6, d26	vjcvt.s32.f64 s6, d26
+ED344A01	armv5te	yes	vldmdb r4!, {s8}	vldmdb r4!, {s8}
+ED3ECB1E	armv7	yes	vldmdb lr!, {d12, d13, d14, d15, d16, d17, d18, d19, d20, d21, d22, d23, d24, d25, d26}	vldmdb lr!, {d12-d26}
+ED775B10	armv7	yes	vldmdb r7!, {d21, d22, d23, d24, d25, d26, d27, d28}	vldmdb r7!, {d21-d28}
+ED742B1A	armv7	yes	vldmdb r4!, {d18, d19, d20, d21, d22, d23, d24, d25, d26, d27, d28, d29, d30}	vldmdb r4!, {d18-d30}
+ECB40A06	armv5te	yes	vldmia r4!, {s0, s1, s2, s3, s4, s5}	vldmia r4!, {s0-s5}
+ECB6FB0C	armv7	yes	vldmia r6!, {d15, d16, d17, d18, d19, d20}	vldmia r6!, {d15-d20}
+ECD91B1E	armv7	yes	vldmia r9, {d17, d18, d19, d20, d21, d22, d23, d24, d25, d26, d27, d28, d29, d30, d31}	vldmia r9, {d17-d31}
+ECD81B1A	armv7	yes	vldmia r8, {d17, d18, d19, d20, d21, d22, d23, d24, d25, d26, d27, d28, d29}	vldmia r8, {d17-d29}
+ED93FB1B	armv5te	yes	vldr d15, [r3, #108]	vldr d15, [r3, 0x6c]
+ED114B14	armv5te	yes	vldr d4, [r1, #-80]	vldr d4, [r1, -0x50]
+EDDC9BDB	armv7	yes	vldr d25, [r12, #876]	vldr d25, [r12, 0x36c]
+EDD0DB14	armv7	yes	vldr d29, [r0, #80]	vldr d29, [r0, 0x50]
+ED5E2906	armv8	yes	vldr.16 s5, [lr, #-12]	vldr.16 s5, [lr, -0xc]
+ED13791C	armv8	yes	vldr.16 s14, [r3, #-56]	vldr.16 s14, [r3, -0x38]
+FECF6985	armv8	yes	vmaxnm.f16 s13, s31, s10	vmaxnm.f16 s13, s31, s10
+FE8539AF	armv8	yes	vmaxnm.f16 s6, s11, s31	vmaxnm.f16 s6, s11, s31
+FEC38A05	armv8	yes	vmaxnm.f32 s17, s6, s10	vmaxnm.f32 s17, s6, s10
+FEC59AA0	armv8	yes	vmaxnm.f32 s19, s11, s1	vmaxnm.f32 s19, s11, s1
+FE8D0B02	armv8	yes	vmaxnm.f64 d0, d13, d2	vmaxnm.f64 d0, d13, d2
+FE8A5B0F	armv8	yes	vmaxnm.f64 d5, d10, d15	vmaxnm.f64 d5, d10, d15
+FE8CAB2A	armv8	yes	vmaxnm.f64 d10, d12, d26	vmaxnm.f64 d10, d12, d26
+FE8A3BA1	armv8	yes	vmaxnm.f64 d3, d26, d17	vmaxnm.f64 d3, d26, d17
+FE89A945	armv8	yes	vminnm.f16 s20, s18, s10	vminnm.f16 s20, s18, s10
+FECDF9E9	armv8	yes	vminnm.f16 s31, s27, s19	vminnm.f16 s31, s27, s19
+FE8C5A62	armv8	yes	vminnm.f32 s10, s24, s5	vminnm.f32 s10, s24, s5
+FECE9A4C	armv8	yes	vminnm.f32 s19, s28, s24	vminnm.f32 s19, s28, s24
+FE845B4C	armv8	yes	vminnm.f64 d5, d4, d12	vminnm.f64 d5, d4, d12
+FE874B41	armv8	yes	vminnm.f64 d4, d7, d1	vminnm.f64 d4, d7, d1
+FEC16BE4	armv8	yes	vminnm.f64 d22, d17, d20	vminnm.f64 d22, d17, d20
+FE88EBC0	armv8	yes	vminnm.f64 d14, d24, d0	vminnm.f64 d14, d24, d0
+EE01D9A6	armv8	yes	vmla.f16 s26, s3, s13	vmla.f16 s26, s3, s13
+EE41998F	armv8	yes	vmla.f16 s19, s3, s30	vmla.f16 s19, s3, s30
+EE437A06	armv5te	yes	vmla.f32 s15, s6, s12	vmla.f32 s15, s6, s12
+EE017A02	armv5te	yes	vmla.f32 s14, s2, s4	vmla.f32 s14, s2, s4
+EE0C0B07	armv5te	yes	vmla.f64 d0, d12, d7	vmla.f64 d0, d12, d7
+EE07BB0E	armv5te	yes	vmla.f64 d11, d7, d14	vmla.f64 d11, d7, d14
+EE090B27	armv7	yes	vmla.f64 d0, d9, d23	vmla.f64 d0, d9, d23
+EE46BB29	armv7	yes	vmla.f64 d27, d6, d25	vmla.f64 d27, d6, d25
+EE0A7969	armv8	yes	vmls.f16 s14, s20, s19	vmls.f16 s14, s20, s19
+EE4769E1	armv8	yes	vmls.f16 s13, s15, s3	vmls.f16 s13, s15, s3
+EE091AE0	armv5te	yes	vmls.f32 s2, s19, s1	vmls.f32 s2, s19, s1
+EE035A4A	armv5te	yes	vmls.f32 s10, s6, s20	vmls.f32 s10, s6, s20
+EE0CDB46	armv5te	yes	vmls.f64 d13, d12, d6	vmls.f64 d13, d12, d6
+EE400B64	armv7	yes	vmls.f64 d16, d0, d20	vmls.f64 d16, d0, d20
+EE050B6F	armv7	yes	vmls.f64 d0, d5, d31	vmls.f64 d0, d5, d31
+FC404CE2	armv8	yes	vmmla.bf16 q10, q8, q9	vmmla.bf16 q10, q8, q9
+FC4A6CEE	armv8	yes	vmmla.bf16 q11, q13, q15	vmmla.bf16 q11, q13, q15
+EC51AA1C	armv5te	yes	vmov r10, r1, s24, s25	vmov r10, r1, s24, s25
+EC461B1B	armv5te	yes	vmov d11, r1, r6	vmov d11, r1, r6
+EEB2C907	armv8	yes	vmov.f16 s24, #1.150000e+01	vmov.f16 s24, #11.5
+EEBA390C	armv8	yes	vmov.f16 s6, #-1.400000e+01	vmov.f16 s6, #-14.0
+EEBD1A0A	armv7	yes	vmov.f32 s2, #-4.062500e-01	vmov.f32 s2, #-0.40625
+EEB75A05	armv7	yes	vmov.f32 s10, #1.312500e+00	vmov.f32 s10, #1.3125
+EEB37B01	armv7	yes	vmov.f64 d7, #1.700000e+01	vmov.f64 d7, #17.0
+EEB26B0C	armv7	yes	vmov.f64 d6, #1.400000e+01	vmov.f64 d6, #14.0
+EEB07B6C	armv7	yes	vmov.f64 d7, d28	vmov.f64 d7, d28
+EEF06B43	armv7	yes	vmov.f64 d22, d3	vmov.f64 d22, d3
+FEF0BA4F	armv8	yes	vmovx.f16 s23, s30	vmovx.f16 s23, s30
+FEF08A46	armv8	yes	vmovx.f16 s17, s12	vmovx.f16 s17, s12
+EE25498C	armv8	yes	vmul.f16 s8, s11, s24	vmul.f16 s8, s11, s24
+EE2589A0	armv8	yes	vmul.f16 s16, s11, s1	vmul.f16 s16, s11, s1
+EE662A22	armv5te	yes	vmul.f32 s5, s12, s5	vmul.f32 s5, s12, s5
+EE6B9AAD	armv5te	yes	vmul.f32 s19, s23, s27	vmul.f32 s19, s23, s27
+EE2DBB03	armv5te	yes	vmul.f64 d11, d13, d3	vmul.f64 d11, d13, d3
+EE2BDB03	armv5te	yes	vmul.f64 d13, d11, d3	vmul.f64 d13, d11, d3
+EE21CBA9	armv7	yes	vmul.f64 d12, d17, d25	vmul.f64 d12, d17, d25
+EE69EBA9	armv7	yes	vmul.f64 d30, d25, d25	vmul.f64 d30, d25, d25
+EEF11947	armv8	yes	vneg.f16 s3, s14	vneg.f16 s3, s14
+EEF1A96B	armv8	yes	vneg.f16 s21, s23	vneg.f16 s21, s23
+EEF11A45	armv5te	yes	vneg.f32 s3, s10	vneg.f32 s3, s10
+EEF13A6B	armv5te	yes	vneg.f32 s7, s23	vneg.f32 s7, s23
+EEB19B4F	armv5te	yes	vneg.f64 d9, d15	vneg.f64 d9, d15
+EEB11B41	armv5te	yes	vneg.f64 d1, d1	vneg.f64 d1, d1
+EEF12B4B	armv7	yes	vneg.f64 d18, d11	vneg.f64 d18, d11
+EEB1CB6E	armv7	yes	vneg.f64 d12, d30	vneg.f64 d12, d30
+EE18094B	armv8	yes	vnmla.f16 s0, s16, s22	vnmla.f16 s0, s16, s22
+EE1829EE	armv8	yes	vnmla.f16 s4, s17, s29	vnmla.f16 s4, s17, s29
+EE19CAEA	armv5te	yes	vnmla.f32 s24, s19, s21	vnmla.f32 s24, s19, s21
+EE59EAC1	armv5te	yes	vnmla.f32 s29, s19, s2	vnmla.f32 s29, s19, s2
+EE12CB4D	armv5te	yes	vnmla.f64 d12, d2, d13	vnmla.f64 d12, d2, d13
+EE1D9B44	armv5te	yes	vnmla.f64 d9, d13, d4	vnmla.f64 d9, d13, d4
+EE51BBE9	armv7	yes	vnmla.f64 d27, d17, d25	vnmla.f64 d27, d17, d25
+EE11CB65	armv7	yes	vnmla.f64 d12, d1, d21	vnmla.f64 d12, d1, d21
+EE5EE986	armv8	yes	vnmls.f16 s29, s29, s12	vnmls.f16 s29, s29, s12
+EE18E927	armv8	yes	vnmls.f16 s28, s16, s15	vnmls.f16 s28, s16, s15
+EE5BDA02	armv5te	yes	vnmls.f32 s27, s22, s4	vnmls.f32 s27, s22, s4
+EE165A0B	armv5te	yes	vnmls.f32 s10, s12, s22	vnmls.f32 s10, s12, s22
+EE14CB04	armv5te	yes	vnmls.f64 d12, d4, d4	vnmls.f64 d12, d4, d4
+EE13EB0F	armv5te	yes	vnmls.f64 d14, d3, d15	vnmls.f64 d14, d3, d15
+EE11CBA2	armv7	yes	vnmls.f64 d12, d17, d18	vnmls.f64 d12, d17, d18
+EE566B81	armv7	yes	vnmls.f64 d22, d22, d1	vnmls.f64 d22, d22, d1
+EE6169E3	armv8	yes	vnmul.f16 s13, s3, s7	vnmul.f16 s13, s3, s7
+EE2769ED	armv8	yes	vnmul.f16 s12, s15, s27	vnmul.f16 s12, s15, s27
+EE261A4F	armv5te	yes	vnmul.f32 s2, s12, s30	vnmul.f32 s2, s12, s30
+EE22AA6E	armv5te	yes	vnmul.f32 s20, s4, s29	vnmul.f32 s20, s4, s29
+EE254B41	armv5te	yes	vnmul.f64 d4, d5, d1	vnmul.f64 d4, d5, d1
+EE2D7B4F	armv5te	yes	vnmul.f64 d7, d13, d15	vnmul.f64 d7, d13, d15
+EE63EB66	armv7	yes	vnmul.f64 d30, d3, d22	vnmul.f64 d30, d3, d22
+EE661BEF	armv7	yes	vnmul.f64 d17, d22, d31	vnmul.f64 d17, d22, d31
+ECBD9A02	armv5te	yes	vpop {s18, s19}	vpop {s18-s19}
+FEB8D96B	armv8	yes	vrinta.f16 s26, s23	vrinta.f16 s26, s23
+FEF83966	armv8	yes	vrinta.f16 s7, s13	vrinta.f16 s7, s13
+FEB8BB6E	armv8	yes	vrinta.f64 d11, d30	vrinta.f64 d11, d30
+FEF8DB6D	armv8	yes	vrinta.f64 d29, d29	vrinta.f64 d29, d29
+FEBB2A6E	armv8	yes	vrintm.f32 s4, s29	vrintm.f32 s4, s29
+FEBB3B68	armv8	yes	vrintm.f64 d3, d24	vrintm.f64 d3, d24
+FEF9294C	armv8	yes	vrintn.f16 s5, s24	vrintn.f16 s5, s24
+FEFA8962	armv8	yes	vrintp.f16 s17, s5	vrintp.f16 s17, s5
+FEBA8947	armv8	yes	vrintp.f16 s16, s14	vrintp.f16 s16, s14
+FEBA6A6B	armv8	yes	vrintp.f32 s12, s23	vrintp.f32 s12, s23
+FEBA9B68	armv8	yes	vrintp.f64 d9, d24	vrintp.f64 d9, d24
+EEF62944	armv8	yes	vrintr.f16 s5, s8	vrintr.f16 s5, s8
+EEF6E96D	armv8	yes	vrintr.f16 s29, s27	vrintr.f16 s29, s27
+EEF6AA41	armv8	yes	vrintr.f32 s21, s2	vrintr.f32 s21, s2
+EEF6EA48	armv8	yes	vrintr.f32 s29, s16	vrintr.f32 s29, s16
+EEB61B4D	armv8	yes	vrintr.f64 d1, d13	vrintr.f64 d1, d13
+EEB6FB4F	armv8	yes	vrintr.f64 d15, d15	vrintr.f64 d15, d15
+EEB6CB6C	armv8	yes	vrintr.f64 d12, d28	vrintr.f64 d12, d28
+EEF67B4F	armv8	yes	vrintr.f64 d23, d15	vrintr.f64 d23, d15
+EEB7E96B	armv8	yes	vrintx.f16 s28, s23	vrintx.f16 s28, s23
+EEB7894E	armv8	yes	vrintx.f16 s16, s28	vrintx.f16 s16, s28
+EEF77A6A	armv8	yes	vrintx.f32 s15, s21	vrintx.f32 s15, s21
+EEB70A4A	armv8	yes	vrintx.f32 s0, s20	vrintx.f32 s0, s20
+EEB7DB42	armv8	yes	vrintx.f64 d13, d2	vrintx.f64 d13, d2
+EEB74B4C	armv8	yes	vrintx.f64 d4, d12	vrintx.f64 d4, d12
+EEF72B67	armv8	yes	vrintx.f64 d18, d23	vrintx.f64 d18, d23
+EEB76B66	armv8	yes	vrintx.f64 d6, d22	vrintx.f64 d6, d22
+EEF649E2	armv8	yes	vrintz.f16 s9, s5	vrintz.f16 s9, s5
+EEB679E7	armv8	yes	vrintz.f16 s14, s15	vrintz.f16 s14, s15
+EEB6FACF	armv8	yes	vrintz.f32 s30, s30	vrintz.f32 s30, s30
+EEB6AAC0	armv8	yes	vrintz.f32 s20, s0	vrintz.f32 s20, s0
+EEB64BC5	armv8	yes	vrintz.f64 d4, d5	vrintz.f64 d4, d5
+EEB64BCD	armv8	yes	vrintz.f64 d4, d13	vrintz.f64 d4, d13
+EEB60BE4	armv8	yes	vrintz.f64 d0, d20	vrintz.f64 d0, d20
+EEB66BE3	armv8	yes	vrintz.f64 d6, d19	vrintz.f64 d6, d19
+FE664D4A	armv8	yes	vsdot.s8 q10, q3, d10[0]	vsdot.s8 q10, q3, d10[0]
+FE268DEA	armv8	yes	vsdot.s8 q4, q11, d10[1]	vsdot.s8 q4, q11, d10[1]
+FE236D8A	armv8	yes	vsdot.s8 d6, d19, d10[0]	vsdot.s8 d6, d19, d10[0]
+FE628D0E	armv8	yes	vsdot.s8 d24, d2, d14[0]	vsdot.s8 d24, d2, d14[0]
+FE0AE98E	armv8	yes	vseleq.f16 s28, s21, s28	vseleq.f16 s28, s21, s28
+FE05598F	armv8	yes	vseleq.f16 s10, s11, s30	vseleq.f16 s10, s11, s30
+FE4DAA0E	armv8	yes	vseleq.f32 s21, s26, s28	vseleq.f32 s21, s26, s28
+FE020AAE	armv8	yes	vseleq.f32 s0, s5, s29	vseleq.f32 s0, s5, s29
+FE042B03	armv8	yes	vseleq.f64 d2, d4, d3	vseleq.f64 d2, d4, d3
+FE0B8B05	armv8	yes	vseleq.f64 d8, d11, d5	vseleq.f64 d8, d11, d5
+FE42DBA1	armv8	yes	vseleq.f64 d29, d18, d17	vseleq.f64 d29, d18, d17
+FE04FB2E	armv8	yes	vseleq.f64 d15, d4, d30	vseleq.f64 d15, d4, d30
+FE67B909	armv8	yes	vselge.f16 s23, s14, s18	vselge.f16 s23, s14, s18
+FE621982	armv8	yes	vselge.f16 s3, s5, s4	vselge.f16 s3, s5, s4
+FE600A0A	armv8	yes	vselge.f32 s1, s0, s20	vselge.f32 s1, s0, s20
+FE21DA2C	armv8	yes	vselge.f32 s26, s2, s25	vselge.f32 s26, s2, s25
+FE287BAB	armv8	yes	vselge.f64 d7, d24, d27	vselge.f64 d7, d24, d27
+FE6E5BAD	armv8	yes	vselge.f64 d21, d30, d29	vselge.f64 d21, d30, d29
+FE78A906	armv8	yes	vselgt.f16 s21, s16, s12	vselgt.f16 s21, s16, s12
+FE732980	armv8	yes	vselgt.f16 s5, s7, s0	vselgt.f16 s5, s7, s0
+FE70BAAC	armv8	yes	vselgt.f32 s23, s1, s25	vselgt.f32 s23, s1, s25
+FE3A7A0C	armv8	yes	vselgt.f32 s14, s20, s24	vselgt.f32 s14, s20, s24
+FE348B05	armv8	yes	vselgt.f64 d8, d4, d5	vselgt.f64 d8, d4, d5
+FE353B05	armv8	yes	vselgt.f64 d3, d5, d5	vselgt.f64 d3, d5, d5
+FE327BA6	armv8	yes	vselgt.f64 d7, d18, d22	vselgt.f64 d7, d18, d22
+FE37DBA4	armv8	yes	vselgt.f64 d13, d23, d20	vselgt.f64 d13, d23, d20
+FE12A928	armv8	yes	vselvs.f16 s20, s4, s17	vselvs.f16 s20, s4, s17
+FE1CB9A6	armv8	yes	vselvs.f16 s22, s25, s13	vselvs.f16 s22, s25, s13
+FE1FCA02	armv8	yes	vselvs.f32 s24, s30, s4	vselvs.f32 s24, s30, s4
+FE110AA0	armv8	yes	vselvs.f32 s0, s3, s1	vselvs.f32 s0, s3, s1
+FE19CB0B	armv8	yes	vselvs.f64 d12, d9, d11	vselvs.f64 d12, d9, d11
+FE1C5B05	armv8	yes	vselvs.f64 d5, d12, d5	vselvs.f64 d5, d12, d5
+FE58FB0F	armv8	yes	vselvs.f64 d31, d8, d15	vselvs.f64 d31, d8, d15
+FE560B02	armv8	yes	vselvs.f64 d16, d6, d2	vselvs.f64 d16, d6, d2
+FC62EC4C	armv8	yes	vsmmla.s8 q15, q1, q6	vsmmla.s8 q15, q1, q6
+FC2C4C6A	armv8	yes	vsmmla.s8 q2, q6, q13	vsmmla.s8 q2, q6, q13
+EEB1B9C5	armv8	yes	vsqrt.f16 s22, s10	vsqrt.f16 s22, s10
+EEF109EB	armv8	yes	vsqrt.f16 s1, s23	vsqrt.f16 s1, s23
+EEB13AC4	armv5te	yes	vsqrt.f32 s6, s8	vsqrt.f32 s6, s8
+EEB1EAEF	armv5te	yes	vsqrt.f32 s28, s31	vsqrt.f32 s28, s31
+EEB12BCE	armv5te	yes	vsqrt.f64 d2, d14	vsqrt.f64 d2, d14
+EEB1FBC0	armv5te	yes	vsqrt.f64 d15, d0	vsqrt.f64 d15, d0
+EEF19BE2	armv7	yes	vsqrt.f64 d25, d18	vsqrt.f64 d25, d18
+EEF1FBE6	armv7	yes	vsqrt.f64 d31, d22	vsqrt.f64 d31, d22
+ED2CFB14	armv7	yes	vstmdb r12!, {d15, d16, d17, d18, d19, d20, d21, d22, d23, d24}	vstmdb r12!, {d15-d24}
+ED213B04	armv5te	yes	vstmdb r1!, {d3, d4}	vstmdb r1!, {d3-d4}
+ED6E0B1C	armv7	yes	vstmdb lr!, {d16, d17, d18, d19, d20, d21, d22, d23, d24, d25, d26, d27, d28, d29}	vstmdb lr!, {d16-d29}
+ED6B6B14	armv7	yes	vstmdb r11!, {d22, d23, d24, d25, d26, d27, d28, d29, d30, d31}	vstmdb r11!, {d22-d31}
+EC833A0A	armv5te	yes	vstmia r3, {s6, s7, s8, s9, s10, s11, s12, s13, s14, s15}	vstmia r3, {s6-s15}
+ECCB3A03	armv5te	yes	vstmia r11, {s7, s8, s9}	vstmia r11, {s7-s9}
+ECC49B0A	armv7	yes	vstmia r4, {d25, d26, d27, d28, d29}	vstmia r4, {d25-d29}
+ECE0BB06	armv7	yes	vstmia r0!, {d27, d28, d29}	vstmia r0!, {d27-d29}
+ED4B6A0A	armv5te	yes	vstr s13, [r11, #-40]	vstr s13, [r11, -0x28]
+ED002B17	armv5te	yes	vstr d2, [r0, #-92]	vstr d2, [r0, -0x5c]
+ED40EB14	armv7	yes	vstr d30, [r0, #-80]	vstr d30, [r0, -0x50]
+EDC7EB07	armv7	yes	vstr d30, [r7, #28]	vstr d30, [r7, 0x1c]
+ED86A90F	armv8	yes	vstr.16 s20, [r6, #30]	vstr.16 s20, [r6, 0x1e]
+ED87490E	armv8	yes	vstr.16 s8, [r7, #28]	vstr.16 s8, [r7, 0x1c]
+EE38F9E3	armv8	yes	vsub.f16 s30, s17, s7	vsub.f16 s30, s17, s7
+EE3D594B	armv8	yes	vsub.f16 s10, s26, s22	vsub.f16 s10, s26, s22
+EE73CAE8	armv5te	yes	vsub.f32 s25, s7, s17	vsub.f32 s25, s7, s17
+EE7A0AE0	armv5te	yes	vsub.f32 s1, s21, s1	vsub.f32 s1, s21, s1
+EE3B8B41	armv5te	yes	vsub.f64 d8, d11, d1	vsub.f64 d8, d11, d1
+EE336B43	armv5te	yes	vsub.f64 d6, d3, d3	vsub.f64 d6, d3, d3
+EE7AFB4A	armv7	yes	vsub.f64 d31, d10, d10	vsub.f64 d31, d10, d10
+EE710B65	armv7	yes	vsub.f64 d16, d1, d21	vsub.f64 d16, d1, d21
+FE843D18	armv8	yes	vsudot.u8 d3, d4, d8[0]	vsudot.u8 d3, d4, d8[0]
+FE8CDD1E	armv8	yes	vsudot.u8 d13, d12, d14[0]	vsudot.u8 d13, d12, d14[0]
+FE881DBE	armv8	yes	vsudot.u8 d1, d24, d14[1]	vsudot.u8 d1, d24, d14[1]
+FE842D90	armv8	yes	vsudot.u8 d2, d20, d0[0]	vsudot.u8 d2, d20, d0[0]
+FE2ECD77	armv8	yes	vudot.u8 q6, q7, d7[1]	vudot.u8 q6, q7, d7[1]
+FE2D7D3A	armv8	yes	vudot.u8 d7, d13, d10[1]	vudot.u8 d7, d13, d10[1]
+FE6EBD34	armv8	yes	vudot.u8 d27, d14, d4[1]	vudot.u8 d27, d14, d4[1]
+FC25BD96	armv8	yes	vudot.u8 d11, d21, d6	vudot.u8 d11, d21, d6
+FC2A2CF2	armv8	yes	vummla.u8 q1, q13, q9	vummla.u8 q1, q13, q9
+FEC00DE1	armv8	yes	vusdot.s8 q8, q8, d1[1]	vusdot.s8 q8, q8, d1[1]
+FE88AD21	armv8	yes	vusdot.s8 d10, d8, d1[1]	vusdot.s8 d10, d8, d1[1]
+FEC3DD0A	armv8	yes	vusdot.s8 d29, d3, d10[0]	vusdot.s8 d29, d3, d10[0]
+FCE41DAA	armv8	yes	vusdot.s8 d17, d20, d26	vusdot.s8 d17, d20, d26
+E320F002	armv6k	no	wfe	wfe
+E320F003	armv6k	no	wfi	wfi
+E320F001	armv6k	no	yield	yield
+0320F001	armv6k	no	yieldeq	yieldeq

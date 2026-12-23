@@ -53,9 +53,9 @@ cited document lists is accepted and gets no finding for that revision.
 
 An x86 profile stays dormant outside x86. A Cortex-A9 profile applies only to
 ARM and Thumb rows, and the other two cores only to AArch64 rows. `--cpu`
-rejects a profile for another `--arch`, and Arm core profiles cannot be
-combined with `--arm-revision`, because the cataloged cores implement
-ARMv7-A and later. Use the same names with `--cpu` in
+rejects a profile for another `--arch`. The Cortex-A9 is an ARMv7-A core, so
+its profile can be combined with `--arm-revision armv7` and with no other
+version. Use the same names with `--cpu` in
 interactive or headless inspection. The browser selector lists the picker
 profiles and adds any other AMD signature or core revision that a command
 selects. To compare profiles on generated input,
@@ -287,9 +287,20 @@ unknown IT state, gets no note. LDREXB, LDREXH and LDREXD are not named by
 the erratum and get no note. The workaround, the same condition on the
 STREX, is not checked.
 
+### Should-be bits before ARMv6
+
+This comment comes with an [architecture version](arm-revision-coverage.md)
+rather than with a CPU profile. Entry **A32-SBZ** adds `; UNPREDICTABLE` in
+`armv4t`, `armv5t`, `armv5te` and `armv5tej` to an A32 row whose should-be-zero
+or should-be-one bits have another value. The row shows the instruction that
+the other bits select. It covers `TST`, `TEQ`, `CMP`, `CMN`, `MOV`, `MVN`, `MUL`
+and its relatives, `MRS`, `MSR`, `BX`, `BLX`, `CLZ`, `SWP` and the halfword
+transfers. Rule 2 of DDI 0100I section A3.16 calls
+these words UNPREDICTABLE. HIEW 8.63 shows the instruction without a comment.
+
 ### ARMv6T2 hints
 
-This is a correction to the `armv6t2` revision profile rather than a CPU
+This is a correction to the `armv6t2` version rather than a CPU
 note. [DDI 0406C.d](https://documentation-service.arm.com/static/5f8daeb7f86e16515cdb8c4e#page=1107)
 marks the A32 YIELD, WFE, WFI and SEV encodings as executing as NOP in
 ARMv6T2 (pages A8-607 and A8-1105 to A8-1109), and DBG as executing as NOP
@@ -302,7 +313,8 @@ condition, as in `nopeq`.
 The shared [CPU note](../crates/hiewbie-core/src/instructions/cpu.rs)
 has an entry ID and plain comment. It is separate from the instruction
 text used to seed assembly. Native Decode keeps the existing address, byte
-and mnemonic columns. It uses compact operand spacing on qualified rows and
+and mnemonic columns. It uses compact operand spacing on noted x86 rows and
+keeps the operand column of ARM rows where the comment still fits. It
 appends a space, semicolon and space after operands, symbols, immediate
 comments and navigation indicators. If the whole note does not fit, the
 native view omits it. Widening the viewport restores it. Headless output,

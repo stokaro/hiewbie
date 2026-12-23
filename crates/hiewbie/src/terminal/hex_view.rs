@@ -1,5 +1,5 @@
 use hiewbie_core::formats::{BinaryFormat, FileRange};
-use hiewbie_core::instructions::{ArmRevision, DecodeMode};
+use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{
     BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES, ViewControl, hex_row_bytes,
     hex_row_fits,
@@ -570,6 +570,7 @@ impl<S: ByteSource> Ui<S> {
         let address = display_address(address, self.title_address_marker(mapped), wide);
         let automatic = self.editor.decode_mode_override().is_none();
         let contributed;
+        let thumb;
         let context = match (profile.mode, automatic, profile.arm_revision) {
             // The first four characters of an extension's decoder id.
             (Some(DecodeMode::Contributed(name)), _, _) => {
@@ -581,10 +582,14 @@ impl<S: ByteSource> Ui<S> {
                     .to_uppercase();
                 contributed.as_str()
             }
-            (Some(DecodeMode::Arm), _, Some(ArmRevision::V6)) => "ARMv6",
-            (Some(DecodeMode::Arm), _, Some(ArmRevision::V6T2)) => "ARMv6T2",
-            (Some(DecodeMode::Thumb), _, Some(ArmRevision::V6)) => "THM v6",
-            (Some(DecodeMode::Thumb), _, Some(ArmRevision::V6T2)) => "THM v6T2",
+            (Some(DecodeMode::Arm), _, Some(revision)) => revision.title(),
+            (Some(DecodeMode::Thumb), _, Some(revision)) => {
+                // The field holds eight columns, as many as `THMv5TEJ`.
+                let version = revision.title().trim_start_matches("ARM");
+                let space = if version.len() < 5 { " " } else { "" };
+                thumb = format!("THM{space}{version}");
+                thumb.as_str()
+            }
             (Some(DecodeMode::X86_16), true, _) => "a16",
             (Some(DecodeMode::X86_32), true, _) => "a32",
             (Some(DecodeMode::X86_64), true, _) => "a64",
@@ -696,9 +701,9 @@ impl<S: ByteSource> Ui<S> {
         if area.width < MIN_FULL_TITLE_WIDTH {
             let title = if self.editor.mode() == hiewbie_core::ViewMode::Code {
                 let context = if address.len() + context.len() + 2 > usize::from(area.width) {
-                    match context {
-                        "ARMv6" | "ARMv6T2" => "ARM",
-                        "THM v6" | "THM v6T2" => "THM",
+                    // `ARMv6T2` and `THMv5TEJ` leave out the version.
+                    match context.get(..3) {
+                        Some(short @ ("ARM" | "THM")) => short,
                         _ => context,
                     }
                 } else {

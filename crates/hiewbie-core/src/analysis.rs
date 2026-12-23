@@ -2453,8 +2453,9 @@ impl Analysis {
                 .filter(|active| self.map_address(active, offset).is_none())
                 .map(|active| Self::unmapped_reason(active, offset));
             let data = data_reason.is_some() || unmapped.is_some();
-            let thumb =
-                !data && mode == DecodeMode::Thumb && profile.arm_revision != Some(ArmRevision::V6);
+            let thumb = !data
+                && mode == DecodeMode::Thumb
+                && !ArmRevision::lacks(profile.arm_revision, ArmRevision::V6T2);
             if previous_mapping != Some(mapping) {
                 thumb_state = if thumb {
                     self.thumb_it_at(document, offset, map_address, context.endian, mapping)?

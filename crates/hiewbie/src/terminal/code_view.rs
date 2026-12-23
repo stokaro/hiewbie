@@ -521,6 +521,8 @@ impl<S: ByteSource> Ui<S> {
             if let Some(note) = row.instruction.cpu_note
                 && end + 3 + note.comment.len() <= usize::from(body.width)
             {
+                let free = usize::from(body.width) - (end + 3 + note.comment.len());
+                end += align_arm_operands(row, &mut instruction, free);
                 instruction.push(Span::raw(" ; "));
                 let style = self
                     .code_colors
@@ -1071,6 +1073,21 @@ fn extension_spans(
     spans
 }
 
+/// A row with a CPU note is written without columns, so that the note fits.
+/// Move its operands back to HIEW's column where `free` cells allow it.
+fn align_arm_operands(row: &CodeRow, spans: &mut [Span<'static>], free: usize) -> usize {
+    let mnemonic = spans.get_mut(usize::from(row.thumb_it_unknown));
+    let Some(mnemonic) = mnemonic.filter(|span| span.content.ends_with(' ')) else {
+        return 0;
+    };
+    let missing = super::arm_listing::MNEMONIC_WIDTH.saturating_sub(mnemonic.width());
+    if !is_arm(row.mode) || row.instruction.direct_branch.is_some() || missing > free {
+        return 0;
+    }
+    mnemonic.content = format!("{}{}", mnemonic.content, " ".repeat(missing)).into();
+    missing
+}
+
 fn arm_spans(
     row: &CodeRow,
     layout: InstructionLayout,
@@ -1132,6 +1149,7 @@ fn arm_spans(
         format!("{mnemonic} ")
     } else {
         let width = MNEMONIC_WIDTH - usize::from(row_listing.hangs);
+        let width = width.max(mnemonic.len() + 1);
         format!("{mnemonic:<width$}")
     })];
     for (text, part) in row_listing.parts {

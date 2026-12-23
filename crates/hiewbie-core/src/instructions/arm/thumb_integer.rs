@@ -15,22 +15,20 @@ pub(super) fn special_data_problem(
     let rm = (low >> 3) & 15;
     let rdn = ((low >> 4) & 8) | (low & 7);
     let status = DecodeStatus::InvalidEncoding;
-    let classic = revision == Some(ArmRevision::V6);
+    let classic = ArmRevision::lacks(revision, ArmRevision::V6T2);
     // DDI 0100I A7.1.6 and A7.1.23 define the classic PC operands.
     // Use DDI 0406C.d A6-224/308/348/351/370 for the later profiles.
     match opcode {
-        0x44 if rdn < 8 && rm < 8 && classic => Some((
-            DecodeStatus::Unsupported,
-            "this Thumb ADD encoding requires ARMv6T2",
-        )),
+        0x44 if rdn < 8 && rm < 8 && classic => {
+            Some((DecodeStatus::Unsupported, "requires ARMv6T2"))
+        }
         0x44 if rdn == 15 && rm == 15 && !classic => Some((status, "invalid Thumb ADD operands")),
         0x45 if rdn == 15 || (rm == 15 && !classic) || (rdn < 8 && rm < 8) => {
             Some((status, "invalid Thumb CMP operands"))
         }
-        0x47 if low & 7 == 4 && !matches!(rm, 13 | 15) => Some((
-            DecodeStatus::Unsupported,
-            "BXNS and BLXNS require the Armv8-M Security Extension",
-        )),
+        0x47 if low & 7 == 4 && !matches!(rm, 13 | 15) => {
+            Some((DecodeStatus::Unsupported, "requires Armv8-M Security"))
+        }
         0x47 if low & 7 != 0 => Some((status, "invalid Thumb BX or BLX fixed bits")),
         0x47 if low == 0xf8 => Some((status, "invalid Thumb BLX PC operand")),
         0x47 if low == 0x78 && !address.get().is_multiple_of(4) => Some((
@@ -77,11 +75,8 @@ pub(super) fn modified_immediate_problem(
     } else {
         rd == 13 || rn == 13
     };
-    if later_sp && revision.is_some() {
-        return Some((
-            DecodeStatus::Unsupported,
-            "this Thumb modified immediate SP operand requires Armv8-A",
-        ));
+    if later_sp && ArmRevision::lacks(revision, ArmRevision::V8) {
+        return Some((DecodeStatus::Unsupported, "SP operand requires ARMv8"));
     }
     None
 }
@@ -131,11 +126,8 @@ pub(super) fn plain_immediate_problem(
             DecodeStatus::InvalidEncoding,
             "invalid Thumb plain immediate encoding or registers",
         ))
-    } else if later_sp && revision.is_some() {
-        Some((
-            DecodeStatus::Unsupported,
-            "this Thumb plain immediate SP operand requires Armv8-A",
-        ))
+    } else if later_sp && ArmRevision::lacks(revision, ArmRevision::V8) {
+        Some((DecodeStatus::Unsupported, "SP operand requires ARMv8"))
     } else {
         None
     }
@@ -181,11 +173,8 @@ pub(super) fn shifted_register_problem(
         2 if rn == 15 && !sets_flags && second & 0x70f0 == 0 => rd == 13 && rm == 13,
         _ => [rd, rn, rm].contains(&13),
     };
-    if later_sp && revision.is_some() {
-        return Some((
-            DecodeStatus::Unsupported,
-            "this Thumb shifted register SP operand requires Armv8-A",
-        ));
+    if later_sp && ArmRevision::lacks(revision, ArmRevision::V8) {
+        return Some((DecodeStatus::Unsupported, "SP operand requires ARMv8"));
     }
     None
 }
