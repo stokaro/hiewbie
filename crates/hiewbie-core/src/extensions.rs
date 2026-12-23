@@ -2738,6 +2738,48 @@ impl ProposedEdit {
         }
     }
 
+    /// The changed bytes of an overwrite, for example
+    /// `00004010: 00 -> 80   00004018: 7E -> 6E`, as many runs as fit into
+    /// `columns`, and how many more bytes change.
+    pub fn changed_runs(&self, columns: usize) -> String {
+        let start = self.range().offset.get();
+        let mut runs: Vec<(u64, String, String)> = Vec::new();
+        let mut last = None;
+        for (index, (before, after)) in self.pairs().enumerate() {
+            if before == after {
+                continue;
+            }
+            if last.is_none_or(|last| last + 1 != index) {
+                runs.push((start + index as u64, String::new(), String::new()));
+            }
+            last = Some(index);
+            if let Some((_, old, new)) = runs.last_mut() {
+                old.push_str(&format!("{before:02X}"));
+                new.push_str(&format!("{after:02X}"));
+            }
+        }
+        let more = |bytes: usize| format!("   {bytes} more");
+        let mut left: usize = runs.iter().map(|(_, old, _)| old.len() / 2).sum();
+        let mut line = String::new();
+        for (offset, old, new) in runs {
+            let run = format!("{offset:08X}: {old} -> {new}");
+            let gap = if line.is_empty() { "" } else { "   " };
+            let after = left - old.len() / 2;
+            let rest = if after == 0 { 0 } else { more(after).len() };
+            if line.len() + gap.len() + run.len() + rest > columns {
+                break;
+            }
+            line.push_str(gap);
+            line.push_str(&run);
+            left = after;
+        }
+        match (line.is_empty(), left) {
+            (true, _) => self.summary(),
+            (false, 0) => line,
+            (false, left) => line + &more(left),
+        }
+    }
+
     /// For example `12 bytes in 2 ranges, 00000010-0000003F`, or with another
     /// number of bytes `-8 +4 bytes in 1 range, 00000010-00000017`.
     pub fn summary(&self) -> String {

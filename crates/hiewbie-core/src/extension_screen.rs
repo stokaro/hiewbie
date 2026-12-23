@@ -40,12 +40,15 @@ pub enum WindowForm {
     Dialog,
     /// The magenta window of the header field editor.
     Fields,
-    /// The cyan table with titles in both borders.
+    /// The cyan table: column names in its upper border, a summary in the
+    /// lower one.
     Table,
+    /// The cyan list of values to choose from.
+    List,
 }
 
 impl WindowForm {
-    pub const ALL: [Self; 3] = [Self::Dialog, Self::Fields, Self::Table];
+    pub const ALL: [Self; 4] = [Self::Dialog, Self::Fields, Self::Table, Self::List];
 
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -53,6 +56,7 @@ impl WindowForm {
             Self::Dialog => "dialog",
             Self::Fields => "fields",
             Self::Table => "table",
+            Self::List => "list",
         }
     }
 
@@ -61,7 +65,7 @@ impl WindowForm {
     pub const fn frame_columns(self) -> u16 {
         match self {
             Self::Dialog => 6,
-            Self::Fields | Self::Table => 8,
+            Self::Fields | Self::Table | Self::List => 8,
         }
     }
 }

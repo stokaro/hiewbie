@@ -50,6 +50,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Crypt(panel) => panel.help.as_mut(),
             Dialog::Macro(panel) => panel.help().as_mut(),
             Dialog::Extensions(picker) => picker.help.as_mut(),
+            Dialog::Screen(panel) => panel.help.as_mut(),
             Dialog::Calculator => self.calculator.help.as_mut(),
             Dialog::Assembly(input) => input.help.as_mut(),
             Dialog::BytePattern(input) => input.help.as_mut(),
@@ -114,6 +115,7 @@ pub(super) enum HelpTopic {
     SearchAssembly,
     ExecutableMetadata(AnalysisPage),
     Nes,
+    ExtensionScreen,
     PeHeader,
     PeHeaderEdit,
     PeMetadata(AnalysisPage),
@@ -227,6 +229,7 @@ impl HelpTopic {
             Self::SearchAssembly => "[Search assembler]",
             Self::ExecutableMetadata(_) => "[Executable metadata]",
             Self::Nes => "[NES cartridge]",
+            Self::ExtensionScreen => "[Extension view]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeHeaderEdit => "[HeaderEdit]",
             Self::PeMetadata(_) => "[PE metadata]",
@@ -342,6 +345,7 @@ impl HelpTopic {
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
             Self::Nes => [NES_CARTRIDGE, &[], &[]],
+            Self::ExtensionScreen => [EXTENSION_SCREEN, &[], &[]],
             Self::ExecutableMetadata(page) | Self::PeMetadata(page) => {
                 let selection = match page {
                     AnalysisPage::Fields => METADATA_FIELDS,
@@ -2084,6 +2088,11 @@ const REFERENCE_RESULTS: &[Entry] = &[
     ),
     key("Enter", "Follow the selected source to Decode or Hex"),
     key("Escape", "Close the results and return to the document"),
+];
+
+const EXTENSION_SCREEN: &[Entry] = &[
+    key("Enter", "Open the selected item, or apply reviewed bytes once"),
+    key("Escape", "Discard a review, close a window or leave the view"),
 ];
 
 const NES_CARTRIDGE: &[Entry] = &[

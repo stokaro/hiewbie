@@ -2146,6 +2146,7 @@ enum Dialog {
     IntegerChoice(integer_edit::IntegerChoice),
     CursorOffsets(cursor_offsets::OffsetDialog),
     Extensions(extensions::ExtensionPicker),
+    Screen(Box<extensions::screen::ScreenPanel>),
     Help(Help),
     KeyHints(key_hints::KeyHints),
     CommandIndex(Box<command_index::CommandIndex>),
@@ -2270,6 +2271,9 @@ struct Ui<S: ByteSource> {
     xor_assembly_history: History<String>,
     extensions: hiewbie_core::extensions::Catalog,
     extension_plugins: Vec<extensions::LoadedPlugin>,
+    /// The module of a closed F8 screen, for the next F8 on this document.
+    extension_screen: Option<extensions::screen::KeptScreen>,
+    extension_screen_size: hiewbie_plugin::ViewSize,
     extension_directory: Option<PathBuf>,
     /// How much of the view of an extension fits into the terminal.
     extension_view: hiewbie_plugin::ViewSize,
@@ -2428,6 +2432,11 @@ impl<S: ByteSource> Ui<S> {
             xor_assembly_history: History::default(),
             extensions: hiewbie_core::extensions::Catalog::default(),
             extension_plugins: Vec::new(),
+            extension_screen: None,
+            extension_screen_size: hiewbie_plugin::ViewSize {
+                columns: 80,
+                rows: 25,
+            },
             extension_directory: None,
             extension_view: hiewbie_plugin::ViewSize::default(),
             extension_resident: None,
@@ -3010,6 +3019,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Nes(panel)) => panel.paste_limit(),
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
+                Some(Dialog::Screen(panel)) => panel.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
                 Some(Dialog::StateFile(prompt)) => prompt.paste_limit(),
                 _ => None,
@@ -3085,6 +3095,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Strings(browser)) => browser.paste(data),
             Some(Dialog::Crypt(panel)) => panel.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
+            Some(Dialog::Screen(panel)) => panel.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
             Some(Dialog::StateFile(prompt)) => prompt.paste(data),
             Some(Dialog::BytePattern(input)) => {
@@ -3636,6 +3647,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Assembly(input)) => input.has_caret(),
             Some(Dialog::Integer(input)) => input.has_caret(),
             Some(Dialog::Extensions(picker)) => picker.paste_limit().is_some(),
+            Some(Dialog::Screen(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
             Some(Dialog::BlockRead(form)) => form.has_caret(),
             Some(Dialog::Analysis(dialog)) => {
@@ -4258,6 +4270,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::BlockWrite(dialog) => self.block_write_key(dialog, key),
             Dialog::Extensions(picker) => self.extension_key(picker, key),
+            Dialog::Screen(panel) => self.screen_key(panel, key),
             Dialog::BlockRead(dialog) => self.block_read_key(dialog, key),
             Dialog::BytePattern(input) => self.byte_pattern_key(input, key),
             Dialog::Crypt(panel) => self.transform_key(panel, key),

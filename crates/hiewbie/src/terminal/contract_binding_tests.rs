@@ -541,6 +541,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::IntegerChoice(_) => "integer chooser",
         Dialog::CursorOffsets(_) => "offset chooser",
         Dialog::Extensions(_) => "Extensions",
+        Dialog::Screen(_) => "Extension view",
         Dialog::Help(_) => "Help",
         Dialog::KeyHints(_) => "function-key menu",
         Dialog::CommandIndex(_) => "command catalog",

@@ -1142,6 +1142,9 @@ impl<S: ByteSource> Ui<S> {
                     close.bind(&mut self.shortcut_pointer);
                 }
             }
+            Some(Dialog::Screen(panel)) => panel
+                .render(frame, area)
+                .bind(&mut self.shortcut_pointer),
             Some(Dialog::Nes(panel)) => panel
                 .render(
                     frame,
@@ -1522,6 +1525,10 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if self.render_held_modifiers(frame, area) {
+            return;
+        }
+        if let Some(Dialog::Screen(panel)) = self.dialog.as_ref() {
+            panel.render_functions(frame, area, self.held_modifiers);
             return;
         }
         if let Some(Dialog::Nes(panel)) = self.dialog.as_ref() {

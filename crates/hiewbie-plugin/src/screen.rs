@@ -259,7 +259,7 @@ impl Parser {
             .into_iter()
             .find(|known| known.name() == form)
             .ok_or(Rejection::Output(
-                "a window form is dialog, fields or table",
+                "a window form is dialog, fields, table or list",
             ))?;
         let size = |value| {
             number::<u16>(value)

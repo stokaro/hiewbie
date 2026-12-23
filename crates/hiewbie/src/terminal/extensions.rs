@@ -44,6 +44,7 @@ use crate::settings::extension_data;
 
 mod catalog;
 mod pixels;
+pub(super) mod screen;
 use catalog::{Info, Row, RowState, Unloaded};
 use pixels::PixelView;
 
@@ -2721,6 +2722,10 @@ impl<S: ByteSource> Ui<S> {
             return false;
         };
         let manifest = manifest.clone();
+        if view.screens {
+            self.open_screen(&manifest);
+            return true;
+        }
         let mut picker = ExtensionPicker {
             selected: index,
             format: true,
@@ -3046,6 +3051,7 @@ impl<S: ByteSource> Ui<S> {
             .map_err(|error| error.to_string())?;
         let id = descriptor.id();
         self.extension_plugins.retain(|loaded| loaded.id != id);
+        self.extension_screen.take_if(|kept| kept.plugin == id);
         self.install_contributions();
         self.extension_grants.revoke(id);
         self.editor.clear_extension_marks(Some(id));
@@ -3321,6 +3327,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn take_extension_run(&mut self) -> Option<PendingRun> {
         let dialog_run = match &mut self.dialog {
             Some(Dialog::Extensions(picker)) => picker.pending.take(),
+            Some(Dialog::Screen(panel)) => panel.pending.take(),
             _ => None,
         };
         let mut run = dialog_run.or_else(|| self.extension_resident.as_mut()?.pending.take())?;
@@ -3328,6 +3335,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Extensions(picker)) => {
                 picker.results.as_ref().map(|results| &results.manifest)
             }
+            Some(Dialog::Screen(panel)) if run.resident.is_none() => Some(&panel.manifest),
             _ => self
                 .extension_resident
                 .as_ref()
@@ -3401,6 +3409,7 @@ impl<S: ByteSource> Ui<S> {
         if let Err(error) = kept {
             match &mut self.dialog {
                 Some(Dialog::Extensions(picker)) => picker.error = Some(error),
+                Some(Dialog::Screen(_)) => self.notice(error),
                 _ if self.extension_resident.is_some() => {
                     if let Some(resident) = &mut self.extension_resident {
                         resident.stopped = Some(error);
@@ -3436,6 +3445,7 @@ impl<S: ByteSource> Ui<S> {
             (None, Some(Dialog::Extensions(picker))) => {
                 picker.results.as_ref().map(|results| &results.manifest)
             }
+            (None, Some(Dialog::Screen(panel))) if run.resident.is_none() => Some(&panel.manifest),
             _ => self
                 .extension_resident
                 .as_ref()
@@ -3616,6 +3626,10 @@ impl<S: ByteSource> Ui<S> {
         result: Option<Result<Report, RunError>>,
         early: Option<Report>,
     ) {
+        if matches!(self.dialog, Some(Dialog::Screen(_))) {
+            self.finish_screen_run(run, result);
+            return;
+        }
         if !matches!(self.dialog, Some(Dialog::Extensions(_))) {
             return;
         }
@@ -3857,6 +3871,7 @@ impl<S: ByteSource> Ui<S> {
     /// Note how much of a view fits into the terminal. A module that asked for
     /// the size draws its open view again.
     pub(super) fn fit_extension_view(&mut self, area: Rect) {
+        self.fit_screen(area);
         self.extension_view = self.extension_resident.as_ref().map_or_else(
             || view_size(area),
             |resident| resident_view_size(area, resident.focused),
@@ -4184,6 +4199,13 @@ impl Ui<FileSource> {
     /// Save the open results' output to a new file, to the end of any file, or,
     /// for text, to the clipboard with `*`.
     pub(super) fn save_extension_output(&mut self, path: &Path, append: bool) {
+        if let Some(output) = self.screen_output() {
+            // A new file only: the prompt names no file to replace.
+            let saved = file::write_new_file(self.editor.document().source(), path, output)
+                .map_err(|error| error.to_string());
+            self.finish_screen_output(saved);
+            return;
+        }
         let Some(Dialog::Extensions(picker)) = &mut self.dialog else {
             return;
         };
