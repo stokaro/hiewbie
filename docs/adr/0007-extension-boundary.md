@@ -23,7 +23,7 @@ and document APIs. The manifest supplies labels and an operation enum only.
 A manifest cannot introduce code, request an OS capability, create a new
 operation, or name a file for an operation to open.
 
-Registration is capped at 16 local entries per opened document, each at most
+Registration is capped at 64 local entries per opened document, each at most
 1,024 bytes. Labels are printable ASCII and IDs must be unique. Invert reads
 and stages at most 64 KiB in one overwrite. Its CPU work and temporary
 allocations grow linearly up to that limit. Core transaction and read-only

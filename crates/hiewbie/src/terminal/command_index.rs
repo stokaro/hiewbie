@@ -246,21 +246,13 @@ impl<S: ByteSource> Ui<S> {
     /// had their chance. The full command ID still goes through the same
     /// applicability and dispatch path as the searchable command index.
     pub(super) fn extension_shortcut(&mut self, key: KeyEvent) -> Option<UiAction> {
-        let matches = self
-            .extensions
-            .commands()
-            .filter(|registered| {
-                registered
-                    .command
-                    .shortcut
-                    .as_deref()
-                    .is_some_and(|shortcut| shortcut_matches(shortcut, key))
-            })
-            .map(|registered| registered.id())
-            .collect::<Vec<_>>();
-        if matches.is_empty() {
+        if self.shortcut_commands(key).is_empty() {
             return None;
         }
+        // A plugin that claims the file loads alone. Its command can need a
+        // service of another one, a saved decision, or share its key.
+        self.discover_extensions_once();
+        let matches = self.shortcut_commands(key);
         if matches.len() != 1 {
             self.notice("Extension shortcut conflict; use the F1 command index");
             return Some(UiAction::Continue);
@@ -272,6 +264,21 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
         })
+    }
+
+    /// The loaded commands with this shortcut.
+    fn shortcut_commands(&self, key: KeyEvent) -> Vec<String> {
+        self.extensions
+            .commands()
+            .filter(|registered| {
+                registered
+                    .command
+                    .shortcut
+                    .as_deref()
+                    .is_some_and(|shortcut| shortcut_matches(shortcut, key))
+            })
+            .map(|registered| registered.id())
+            .collect()
     }
 
     pub(super) fn catalog_unavailable(&mut self, id: &str) -> Option<String> {

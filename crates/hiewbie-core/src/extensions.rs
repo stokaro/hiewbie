@@ -10,6 +10,8 @@ pub use artifact::{
     Artifact, ArtifactIdentity, MANIFEST_SECTION, MAX_ARTIFACT_BYTES, MAX_MODULE_BYTES, pack,
 };
 
+use std::cmp::Ordering;
+
 use crate::address_map::MAX_FORMAT_LABEL;
 use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
@@ -17,7 +19,7 @@ use crate::instructions::{
     ContributedArchitecture, ContributedName, ContributedProfile, MAX_ADDRESS_BITS,
     MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_DECODER_PROFILES, MAX_DECODER_PROFILES_2, MAX_DECODERS,
     MAX_INSTRUCTION_BYTES, MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS, MIN_ADDRESS_BITS,
-    MachineBinding, MachineFormat, valid_local_id,
+    MachineBinding, MachineFacts, MachineFormat, valid_local_id,
 };
 use crate::patch::hex;
 use crate::{
@@ -29,7 +31,7 @@ pub use grants::{Decision, Grants, MAX_DECISIONS, Permission, SavedDecision, Sav
 
 pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
-pub const MAX_LOCAL_EXTENSIONS: usize = 16;
+pub const MAX_LOCAL_EXTENSIONS: usize = 64;
 
 /// A command a module attaches to a row of its view. The host runs it once,
 /// after the user accepts the row and the view closes. Only these commands are
@@ -705,6 +707,15 @@ impl Contributions {
         self.decoders
             .iter()
             .any(|decoder| !decoder.machines.is_empty())
+    }
+
+    /// Whether a decoder claims a file with these header values.
+    #[must_use]
+    pub fn claims(&self, facts: &MachineFacts) -> bool {
+        self.decoders
+            .iter()
+            .flat_map(|decoder| &decoder.machines)
+            .any(|binding| binding.claims(facts))
     }
 }
 
@@ -3417,6 +3428,11 @@ impl Catalog {
         self.add(Descriptor::Analysis(manifest))
     }
 
+    /// The row with this manifest id.
+    pub fn position(&self, id: &str) -> Option<usize> {
+        (0..self.len()).find(|&index| self.id(index) == Some(id))
+    }
+
     /// The manifest id of a row.
     pub fn id(&self, index: usize) -> Option<&str> {
         match BUNDLED.get(index) {
@@ -3426,6 +3442,14 @@ impl Catalog {
                 .get(index.checked_sub(BUNDLED.len())?)
                 .map(Descriptor::id),
         }
+    }
+
+    /// Reorder the local rows by their ids. Equal rows keep their order. The
+    /// first extension that claims a file or a key wins, so an order that
+    /// depends on when each one was loaded would change what the editor does.
+    pub fn sort_local_by(&mut self, mut compare: impl FnMut(&str, &str) -> Ordering) {
+        self.local
+            .sort_by(|left, right| compare(left.id(), right.id()));
     }
 
     /// Remove a local row. Bundled rows stay; later rows move up by one.

@@ -1237,6 +1237,23 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.architecture(name)
     }
 
+    /// The machine that the header names or that the detectors found in raw
+    /// bytes, when hiewbie has no decoder of its own for it. An open file has
+    /// none before `refresh_analysis` or its prepared form has read the header.
+    #[must_use]
+    pub fn machine_facts(&self) -> Option<crate::instructions::MachineFacts> {
+        self.analysis.machine_facts()
+    }
+
+    /// Whether the extension supports the open file: a `format=` signature of
+    /// its manifest matches the bytes, or a `machine=` line names the machine
+    /// of [`Self::machine_facts`].
+    pub fn is_claimed_by(&mut self, manifest: &AnalysisManifest) -> bool {
+        let facts = self.machine_facts();
+        facts.is_some_and(|facts| manifest.contributions.claims(&facts))
+            || manifest.recognizes(&mut self.document)
+    }
+
     /// The CPU profile that the file's header selects for its decoder.
     #[must_use]
     pub fn machine_profile(&self) -> Option<&crate::instructions::ContributedProfile> {
@@ -1296,6 +1313,14 @@ impl<S: ByteSource> Editor<S> {
         maps: Option<std::sync::Arc<dyn crate::address_map::AddressMaps>>,
     ) {
         self.analysis.set_address_maps(maps);
+    }
+
+    /// Apply the address map of a loaded extension to the document.
+    /// `refresh_analysis` does this too. [`Self::apply_analysis`] does not,
+    /// because it calls no extension. Without a change since the last call
+    /// this one costs a comparison.
+    pub fn refresh_address_map(&mut self) {
+        self.analysis.refresh_map(&mut self.document);
     }
 
     /// The address spaces of the loaded extensions, `<plugin>.<space>`.

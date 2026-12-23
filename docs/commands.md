@@ -4213,8 +4213,10 @@ In view mode, **F11 Hem** or **Ctrl+N** opens the native catalog in HIEW's
 window: 70 cells wide, from the third row to four rows above the bottom, with
 the extension directory in its bottom frame. A loaded entry has a bullet before
 its name. Use Up/Down and Enter, or select and double-click an entry. The rows
-below the divider show the selected entry's description and the HEM loader
-status. The keys follow HIEW, with three additions in slots HIEW leaves empty:
+below the divider show the selected entry's description and the state of the
+original HEM modules. Without the helper program beside the editor that line is
+`HEM helper is not installed`, and F6 Info of every entry says which file is
+missing. The `.hxe` extensions work without the helper. The keys follow HIEW, with three additions in slots HIEW leaves empty:
 
 | Key | Action |
 | --- | --- |
@@ -4304,7 +4306,7 @@ and displays its declarations and whole-artifact SHA-256 without executing code.
 Use a unique 1–32 character ID made of lowercase ASCII letters, digits or
 hyphens. The display name is 1–40 printable ASCII characters. LF and CRLF
 are supported. A manifest is limited to 4,096 bytes and each opened document
-can register up to 16 local entries. Registration is in memory for that
+can register up to 64 local entries. Registration is in memory for that
 document's session. Original Windows HEM DLL loading remains unavailable.
 [Extension boundary and ABI decision](adr/0007-extension-boundary.md)
 
@@ -4342,7 +4344,7 @@ table. If only a low byte exists, the value must also fit that byte.
 
 ### Installed extensions
 
-The first F11 in a native document session also loads each `.hxe` file in
+The first F8, F11 or F1 list of a native session loads each `.hxe` file in
 the extension directory, in byte order of the file names. On macOS, Linux and
 FreeBSD the directory is `$XDG_CONFIG_HOME/hiewbie/extensions` or
 `$HOME/.config/hiewbie/extensions`; on Windows it is
@@ -4352,10 +4354,31 @@ FreeBSD the directory is `$XDG_CONFIG_HOME/hiewbie/extensions` or
 ignored, and a directory with more than 1,024 entries is reported instead of
 read.
 
+A file does not wait for that list. When it opens, the editor reads the
+manifests in the directory and loads the plugins that claim the file, before
+the first screen. A plugin claims a file with a `format=` signature that
+matches its bytes or a `machine=` line that names its machine, and no other
+module is compiled. The other extensions wait for the first list. It also shows
+the reason when a claiming plugin did not load; the file opens without it. The
+manifests are read once per session, up to 32 MiB of packages in the order of
+their names. The key of a loaded command loads the whole directory first, so
+that a second extension with the same key is seen.
+
+A file that no plugin claims opens a few milliseconds later than with an empty
+directory. On December 23, 2026 a release build on an Apple M3 Pro opened a
+4,096-byte file 40 times with each directory, in turn. The time is from the
+start of the program to its first screen in a pseudoterminal.
+
+| Directory | Packages | Median | 90th percentile |
+| --- | --- | --- | --- |
+| Empty | 0 | 107.1 ms | 115.8 ms |
+| 30 packages, 111 KB | 30 | 110.8 ms | 121.9 ms |
+| Every extension of this repository, 694 KB | 44 | 113.9 ms | 123.0 ms |
+
 An artifact that does not load is listed as `name.hxe (not loaded)` while
 F5 shows hidden entries; otherwise the divider counts it. Its error appears on
 the detail line, Enter repeats it, and F10 tries the file again. An ID that is
-already registered, the 16-entry limit, invalid embedded metadata and invalid
+already registered, the 64-entry limit, invalid embedded metadata and invalid
 Wasm are reported the same way. A problem that is not an extension file, such
 as an unreadable directory or decision file, always shows. The detail line of
 an analysis entry shows its input and version.
@@ -5349,8 +5372,9 @@ file with `input=document`; it cannot ask for values or propose an edit, because
 runs it at once.
 
 A header that the editor recognizes always comes first. If several extensions match,
-the first one in the catalog opens. Staged bytes count. The first F8 on a file without
-a header loads the extension directory, like the first F11. Escape in the results
+the first one in the catalog opens. Staged bytes count. An installed plugin that
+matches [loads with the file](#installed-extensions), and the first F8 on a file
+without a header loads the rest of the extension directory. Escape in the results
 returns to the file. **F8 Header** there shows the editor's own page for a raw file.
 The catalog shows `opens with F8` for such an entry. In the browser, F8 and
 **Executable headers** work the same way.

@@ -108,7 +108,8 @@ fn f11_01_the_catalog_uses_the_hiew_window_at_80x25_and_100x35() {
                 .starts_with("Go to the first byte of the marked block")
         );
         assert!(
-            text(&frame, frame_bottom - 1, left + 4, right - 3).starts_with("Original Windows HEM")
+            text(&frame, frame_bottom - 1, left + 4, right - 3)
+                .starts_with("HEM helper is not installed")
         );
         // The shadow keeps the characters below in 03h.
         for y in top + 1..=bottom + 1 {
@@ -156,6 +157,7 @@ fn f11_03_the_bar_dims_unload_and_load_where_they_do_nothing() {
 fn f11_03_info_is_a_read_only_box_over_the_list_at_80x25_and_100x35() {
     for (width, height) in [(80_u16, 25_u16), (100, 35)] {
         let mut app = catalog();
+        app.hem.unavailable = None;
         key(&mut app, KeyCode::Down);
         let list = screen_cells(&mut app, width, height);
         key(&mut app, KeyCode::F(6));

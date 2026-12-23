@@ -239,6 +239,14 @@ pub struct MachineBinding {
     pub profile: Option<usize>,
 }
 
+impl MachineBinding {
+    /// Whether the line claims a file with these header values.
+    #[must_use]
+    pub fn claims(&self, facts: &MachineFacts) -> bool {
+        self.format == facts.format && self.machine == facts.machine
+    }
+}
+
 /// What the header of an executable says about its machine. A decoder of
 /// version 2 chooses a CPU profile from these values.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -320,7 +328,7 @@ impl ContributedArchitecture {
     pub fn binding(&self, facts: &MachineFacts) -> Option<MachineBinding> {
         self.machines
             .iter()
-            .find(|binding| binding.format == facts.format && binding.machine == facts.machine)
+            .find(|binding| binding.claims(facts))
             .copied()
     }
 

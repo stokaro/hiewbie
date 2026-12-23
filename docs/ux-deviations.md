@@ -1831,10 +1831,10 @@ its screens, and these rules hold for all of them:
 - F3 `Edit` is dimmed in the NES assets list until a profile is loaded.
 - After an applied edit the title shows `FWO` and the format name `NES`, as for
   an executable.
-- The first F8, F11 or F1 list of a session loads the extension directory. Until
-  then an installed plugin has no effect, and a cartridge shows file offsets in
-  Hex and x86 rows in Code
-  ([#1215](https://github.com/stokaro/hiewbie/issues/1215)).
+- An installed plugin that supports the open file loads with it. A cartridge
+  has the name `NES`, its CPU addresses and 2A03 code from the first screen
+  ([#1215](https://github.com/stokaro/hiewbie/issues/1215)). The rest of the
+  extension directory loads with the first F8, F11 or F1 list.
 - In the code of an extension's decoder a followed branch puts its target on the
   first row, and the return key restores the previous rows, as HIEW does for x86.
 
@@ -2175,7 +2175,9 @@ because the list holds more than HEM modules. The regression is
 **Approved by the owner as a hybrid on 2026-12-18.** Down moves the selected
 row (0Fh) and leaves the others 31h, as in HIEW. Hiewbie keeps its one-line
 description of the selection in the bottom three rows of the same frame: a
-divider, the description or the last message, and the HEM loader line. The
+divider, the description or the last message, and the line about HEM modules.
+Without the helper program this line says `HEM helper is not installed`, a text
+that the owner approved on 2026-12-23, and F6 Info has the full reason. The
 divider says how many entries F5 would show. A [long HEM outcome](evidence/extension-discovery.md#f11-comparison)
 uses the filename and shorter wording in that same row when needed. An
 ellipsis marks any remaining cut. The regressions are

@@ -8,9 +8,9 @@ bytes: no cartridge header, no CPU addresses and no 2A03 code. Copy
 **F11 → F2**.
 
 Open a `.nes` file in Files. Choose **F4 → F2 Hex**, then press **F8**.
-The plugin recognizes the header by its signature. Extensions from the
-extension directory load with the first F8, F11 or F1 list of a session, so
-until then Hex shows file offsets. **F5 Entry** goes to
+The plugin recognizes the header by its signature. From the extension
+directory it loads with the cartridge, so the first screen has the name `NES`
+and the CPU addresses. **F5 Entry** goes to
 RESET in the current mode. From Hex, press **Enter** to disassemble the
 same byte in the main editor. **Home** puts it on the first line. Press
 **F8 → F7** for CHR tiles or **F8 → F9** for game resources.

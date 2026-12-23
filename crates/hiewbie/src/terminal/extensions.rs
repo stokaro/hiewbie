@@ -42,9 +42,12 @@ use crate::settings::cursor::CaretMode;
 use crate::settings::extension_data;
 
 mod catalog;
+mod installed;
 mod pixels;
 pub(super) mod screen;
 use catalog::{Info, Row, RowState, Unloaded};
+pub(super) use installed::Checked;
+use installed::Package;
 use pixels::PixelView;
 
 use super::analysis::AnalysisPage;
@@ -146,7 +149,10 @@ const MAX_DIRECTORY_ENTRIES: usize = 1024;
 /// Manifests found in the extension directory, and the ones that failed.
 #[derive(Default)]
 pub(super) struct Discovery {
+    /// The whole directory is loaded, not only what the open files need.
     done: bool,
+    /// The plugins that can claim a file, read when the first file opens.
+    packages: Option<Vec<Package>>,
     /// Ids of catalog rows that came from the directory.
     loaded: Vec<String>,
     /// File name and error of each extension that did not load.
@@ -2204,12 +2210,14 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    /// Load the extension directory the first time the catalog opens.
+    /// Load the rest of the extension directory for the first list.
     pub(super) fn discover_extensions_once(&mut self) {
         self.hem.scan(false);
         if !self.extension_discovery.done {
             self.extension_discovery.done = true;
+            self.extension_discovery.packages = None;
             self.discover_extensions();
+            self.sort_installed_extensions();
             self.restore_edit_decisions();
         }
     }
@@ -2308,16 +2316,13 @@ impl<S: ByteSource> Ui<S> {
             }
         };
         for path in artifacts {
-            let file = escaped_text(&path.file_name().unwrap_or_default().to_string_lossy());
-            match self.load_extension(&path) {
-                Ok(index) => {
-                    if let Some(id) = self.extensions.id(index) {
-                        self.extension_discovery.loaded.push(id.to_owned());
-                    }
-                }
-                Err(error) => self
-                    .extension_discovery
-                    .push_failure(file, error, Some(path)),
+            if self.is_loaded_from(&path) {
+                continue;
+            }
+            if let Err(error) = self.load_from_directory(&path) {
+                let file = escaped_text(&path.file_name().unwrap_or_default().to_string_lossy());
+                self.extension_discovery
+                    .push_failure(file, error, Some(path));
             }
         }
     }

@@ -1119,7 +1119,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn catalog_info(&self, row: Row) -> Info {
         let entries = self.extension_entries();
         let mut forget = None;
-        let (title, lines) = match row {
+        let (title, mut lines) = match row {
             Row::Catalog(index) => {
                 let id = self.extensions.id(index).unwrap_or_default();
                 let path = if index < BUNDLED.len() {
@@ -1317,6 +1317,12 @@ impl<S: ByteSource> Ui<S> {
                 (title, lines)
             }
         };
+        // The detail of a HEM module names the missing helper already.
+        if !matches!(row, Row::Hem(_))
+            && let Some(problem) = self.hem.helper_problem()
+        {
+            lines.push(labeled("HEM helper:", problem));
+        }
         Info {
             title: escaped_text(&title),
             lines,

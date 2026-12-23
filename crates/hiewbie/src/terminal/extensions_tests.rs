@@ -710,7 +710,7 @@ fn the_extension_catalog_footer_stays_outside_the_selectable_list() {
 
     const FIRST_DETAIL: &str = "Go to the first byte of the marked block";
     const SECOND_DETAIL: &str = "Stage a bitwise complement of the marked block";
-    const HEM_STATUS: &str = "Original Windows HEM loader unavailable";
+    const HEM_STATUS: &str = "HEM helper is not installed";
     let position = |screen: &str, text: &str| {
         screen
             .lines()

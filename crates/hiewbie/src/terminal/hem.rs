@@ -548,9 +548,7 @@ impl HemModules {
             return escaped_text(warning);
         }
         match (&self.unavailable, self.files.len(), &self.directory) {
-            // The line the catalog showed before modules could run.
-            (Some(_), 0, _) => "Original Windows HEM loader unavailable".into(),
-            (Some(reason), _, _) => reason.clone(),
+            (Some(_), _, _) => "HEM helper is not installed".into(),
             (None, 0, Some(directory)) => format!(
                 "No HEM modules in {}",
                 escaped_text(&directory.display().to_string())
@@ -579,6 +577,15 @@ impl HemModules {
                 }
             }
         }
+    }
+
+    /// The row of F6 Info that says why no original module runs, or `None`.
+    /// The footer that sends the user there does not depend on the selection,
+    /// so the box of any entry has it.
+    pub(super) fn helper_problem(&self) -> Option<String> {
+        self.unavailable
+            .as_ref()
+            .map(|reason| format!("{reason}. The .hxe extensions work without it."))
     }
 
     /// The detail line of a module row.

@@ -1776,12 +1776,7 @@ fn run(mut options: Options) -> Result<(), String> {
     }
     run_terminal(
         Some(terminal::Start::Opened(Box::new(
-            terminal::OpenedArgument {
-                editor,
-                path: &options.path,
-                recovery_pending,
-                startup: options.startup,
-            },
+            terminal::OpenedArgument::new(editor, &options.path, recovery_pending, options.startup),
         ))),
         options.read_only,
         options.additional_paths,
@@ -1799,8 +1794,7 @@ fn run_terminal(
 ) -> Result<(), String> {
     let settings = settings::Settings::resolve(&preferences);
     if let Some(terminal::Start::Opened(start)) = &mut start {
-        start.startup.apply_profile(&settings.profile);
-        start.startup.apply_interactive(&mut start.editor)?;
+        start.apply_startup(&settings.profile)?;
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err("interactive editing requires terminal input and output; use --dump, --headers, --structures, --pe-checksum, --disassemble, --assemble, --symbols, --imports, or --exports for noninteractive inspection".into());

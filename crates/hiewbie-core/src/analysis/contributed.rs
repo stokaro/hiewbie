@@ -309,13 +309,18 @@ impl Analysis {
     /// Choose the decoder for the machine that the open file declares, or for
     /// the instruction set that the detectors found in raw bytes.
     pub(crate) fn bind_machine(&mut self) {
-        let facts = match &self.executable {
+        let facts = self.machine_facts();
+        self.contributed.bind(facts);
+    }
+
+    /// The machine value that a `machine=` line can claim.
+    pub(crate) fn machine_facts(&self) -> Option<MachineFacts> {
+        match &self.executable {
             Some(image) => image.machine_facts(),
             None => self
                 .raw_candidate
                 .and_then(|found| found.architecture.machine_facts()),
-        };
-        self.contributed.bind(facts);
+        }
     }
 
     /// The decoder of a loaded plugin for the open file. When the plugin has
