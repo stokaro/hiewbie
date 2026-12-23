@@ -91,7 +91,10 @@ use hiewbie_core::extensions::{
     ActionKey, AnalysisManifest, ArgumentKind, ContextEvent, DOCUMENT_WORD, EditCapability, Edited,
     Input, OutputKind, RowCommand, Service, is_printable,
 };
-use hiewbie_core::instructions::{ContributedArchitecture, ContributedInstruction, DecodeRequest};
+use hiewbie_core::formats::Endian;
+use hiewbie_core::instructions::{
+    ContributedArchitecture, ContributedInstruction, DecodeRequest, MachineFacts,
+};
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
     Caller, Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
@@ -788,6 +791,8 @@ pub struct Plugin {
     run_time: Duration,
     /// What the `decoder=` lines declare, in their order.
     decoders: Vec<ContributedArchitecture>,
+    /// The module exports `hiewbie_profile`.
+    chooses_profile: bool,
     /// What the `address-space=` line declares.
     space: Option<ContributedAddressSpace>,
     /// The F8 view of `contributes=format-view@1`.
@@ -844,17 +849,31 @@ struct Exports {
     event: Option<TypedFunc<(i32, i32), i32>>,
     /// Optional in ABI 2: replaces a resident view after context changes.
     update: Option<TypedFunc<i32, i32>>,
-    /// With `contributes=decoder@1`: `hiewbie_decode(length, address, count,
-    /// decoder, profile)`.
+    /// With a decoder: `hiewbie_decode(length, address, count, decoder,
+    /// profile)`, and `before` and `order` in version 2.
     decode: Option<DecodeFunc>,
+    /// With `machine=` lines: `hiewbie_profile(decoder, format, machine,
+    /// subtype, flags, layout)`.
+    profile: Option<TypedFunc<ProfileArguments, i32>>,
     /// With `contributes=address-map@1`: `hiewbie_map(document length)`.
     map: Option<TypedFunc<i64, i32>>,
     /// With `contributes=format-view@1`: `hiewbie_page(document length, page)`.
     page: Option<TypedFunc<(i64, i32), i32>>,
 }
 
-/// `hiewbie_decode(length, address, count, decoder, profile) -> reply length`.
-type DecodeFunc = TypedFunc<(i32, i64, i32, i32, i32), i32>;
+/// `hiewbie_profile(decoder, format, machine, subtype, flags, layout)`.
+type ProfileArguments = (i32, i32, i32, i32, i32, i32);
+/// `hiewbie_decode` of version 2: the length, address, count, decoder and
+/// profile of version 1, then the context bytes and the byte order.
+type DecodeArguments = (i32, i64, i32, i32, i32, i32, i32);
+
+/// `hiewbie_decode` returns the length of its reply.
+enum DecodeFunc {
+    /// `(length, address, count, decoder, profile)`.
+    One(TypedFunc<(i32, i64, i32, i32, i32), i32>),
+    /// `(length, address, count, decoder, profile, before, order)`.
+    Two(TypedFunc<DecodeArguments, i32>),
+}
 
 /// The arguments of one `hiewbie_decode` call.
 #[derive(Clone, Copy, Debug)]
@@ -863,6 +882,24 @@ struct DecodeCall {
     count: i32,
     decoder: i32,
     profile: i32,
+    /// Bytes of the window that precede `address`.
+    before: usize,
+    endian: Endian,
+}
+
+/// The arguments of one `hiewbie_profile` call.
+#[derive(Clone, Copy, Debug)]
+struct ProfileCall {
+    decoder: i32,
+    facts: MachineFacts,
+}
+
+/// One call of the decoder point.
+#[derive(Clone, Debug)]
+enum DecoderCall {
+    /// A batch, and the declaration its reply is checked against.
+    Decode(DecodeCall, ContributedArchitecture),
+    Profile(ProfileCall),
 }
 
 /// One `hiewbie_map` call and what its reply is checked against.
@@ -922,10 +959,12 @@ pub struct Analysis {
     long: bool,
     phase: Phase,
     pending: Option<Pending>,
-    /// A decoder batch, and the declaration its reply is checked against.
-    decode: Option<(DecodeCall, ContributedArchitecture)>,
+    /// A call of the decoder point instead of the analysis.
+    decode: Option<DecoderCall>,
     /// The checked reply of a decoder batch.
     decoded: Option<Vec<ContributedInstruction>>,
+    /// What `hiewbie_profile` returned.
+    chosen: Option<i32>,
     /// An address map call.
     map: Option<MapCall>,
     /// The checked reply of an address map call.
@@ -1080,6 +1119,7 @@ enum Phase {
     Event(ViewEvent),
     Update(u32),
     Decode(DecodeCall),
+    Profile(ProfileCall),
     Map,
     /// `hiewbie_page(document length, page)`.
     Page(u16),
@@ -1097,10 +1137,11 @@ enum Phase {
 fn check_exports(
     module: &Module,
     input: Input,
-    decodes: bool,
+    decoders: &[ContributedArchitecture],
     maps: bool,
     view: Option<bool>,
 ) -> Result<(), Rejection> {
+    let decodes = !decoders.is_empty();
     let fields = view == Some(true);
     let signature =
         |name: &str, params: &[ValType], results: &[ValType], required: bool| match module
@@ -1133,40 +1174,7 @@ fn check_exports(
     )?;
     signature("hiewbie_update", &[ValType::I32], &[ValType::I32], false)?;
     format_view::check_exports(module, view)?;
-    match module
-        .exports()
-        .find(|export| export.name() == "hiewbie_decode")
-    {
-        Some(export) if !decodes => {
-            let _ = export;
-            return Err(Rejection::Manifest(
-                "hiewbie_decode needs contributes=decoder@1 and a decoder= line",
-            ));
-        }
-        Some(export) => match export.ty() {
-            wasmi::ExternType::Func(ty)
-                if ty.params()
-                    == [
-                        ValType::I32,
-                        ValType::I64,
-                        ValType::I32,
-                        ValType::I32,
-                        ValType::I32,
-                    ]
-                    && ty.results() == [ValType::I32] => {}
-            _ => {
-                return Err(Rejection::Manifest(
-                    "hiewbie_decode takes (i32, i64, i32, i32, i32) and returns i32",
-                ));
-            }
-        },
-        None if decodes => {
-            return Err(Rejection::Manifest(
-                "a decoder= line needs a module that exports hiewbie_decode",
-            ));
-        }
-        None => {}
-    }
+    decoder::check_exports(module, decoders)?;
     match module
         .exports()
         .find(|export| export.name() == "hiewbie_map")
@@ -1512,10 +1520,13 @@ impl Plugin {
         check_exports(
             &module,
             manifest.input,
-            !decoders.is_empty(),
+            &decoders,
             space.is_some(),
             view.is_some().then_some(fields),
         )?;
+        let chooses_profile = module
+            .exports()
+            .any(|export| export.name() == "hiewbie_profile");
         Ok(Self {
             engine,
             module,
@@ -1552,6 +1563,7 @@ impl Plugin {
                 MAX_RUN_TIME
             },
             decoders,
+            chooses_profile,
             space,
             view,
         })
@@ -1682,8 +1694,23 @@ impl Plugin {
             },
             decode: match instance.get_export(&store, "hiewbie_decode") {
                 Some(_) if decoding => Some(
+                    if self.decoders.iter().any(|decoder| decoder.version >= 2) {
+                        instance
+                            .get_typed_func(&store, "hiewbie_decode")
+                            .map(DecodeFunc::Two)
+                    } else {
+                        instance
+                            .get_typed_func(&store, "hiewbie_decode")
+                            .map(DecodeFunc::One)
+                    }
+                    .map_err(missing)?,
+                ),
+                _ => None,
+            },
+            profile: match instance.get_export(&store, "hiewbie_profile") {
+                Some(_) if decoding => Some(
                     instance
-                        .get_typed_func(&store, "hiewbie_decode")
+                        .get_typed_func(&store, "hiewbie_profile")
                         .map_err(missing)?,
                 ),
                 _ => None,
@@ -1746,6 +1773,7 @@ impl Plugin {
             pending: None,
             decode: None,
             decoded: None,
+            chosen: None,
             map: None,
             mapped: None,
             first_page: None,
@@ -2044,9 +2072,37 @@ impl Analysis {
                     None => return Err(Rejection::Trap),
                 },
                 Phase::Decode(call) => match &exports.decode {
-                    Some(decode) => decode.call_resumable(
+                    Some(DecodeFunc::One(decode)) => decode.call_resumable(
                         &mut self.store,
                         (len, call.address, call.count, call.decoder, call.profile),
+                    ),
+                    Some(DecodeFunc::Two(decode)) => decode.call_resumable(
+                        &mut self.store,
+                        (
+                            len,
+                            call.address,
+                            call.count,
+                            call.decoder,
+                            call.profile,
+                            // At most one longest instruction.
+                            call.before as i32,
+                            call.order(),
+                        ),
+                    ),
+                    None => return Err(Rejection::Trap),
+                },
+                Phase::Profile(ProfileCall { decoder, facts }) => match &exports.profile {
+                    // The guest reads the values back as unsigned numbers.
+                    Some(profile) => profile.call_resumable(
+                        &mut self.store,
+                        (
+                            decoder,
+                            facts.format.code(),
+                            facts.machine as i32,
+                            facts.subtype as i32,
+                            facts.flags as i32,
+                            facts.layout(),
+                        ),
                     ),
                     None => return Err(Rejection::Trap),
                 },
@@ -2096,8 +2152,8 @@ impl Analysis {
                 let Some(request) = call.host_error().downcast_ref::<HostCall>().copied() else {
                     return Err(Rejection::Trap);
                 };
-                // A decoder sees only the bytes of its batch.
-                if matches!(self.phase, Phase::Decode(_)) {
+                // A decoder sees only its arguments and the bytes of its batch.
+                if matches!(self.phase, Phase::Decode(_) | Phase::Profile(_)) {
                     return Err(Rejection::Manifest("a decoder cannot call the host"));
                 }
                 if matches!(self.phase, Phase::Map) && !matches!(request, HostCall::Read { .. }) {
@@ -2682,7 +2738,9 @@ impl Analysis {
             Phase::Version => {
                 self.abi_contract.check(value)?;
                 self.abi = value;
-                if self.map.is_some() {
+                if let Some(DecoderCall::Profile(call)) = &self.decode {
+                    Phase::Profile(*call)
+                } else if self.map.is_some() {
                     Phase::Map
                 } else if let Some(page) = self.first_page {
                     Phase::Page(page)
@@ -2699,9 +2757,14 @@ impl Analysis {
                     .write(&mut self.store, self.input_at, &self.input)
                     .map_err(|_| Rejection::MemoryLimit)?;
                 match &self.decode {
-                    Some((call, _)) => Phase::Decode(*call),
-                    None => Phase::Analyze,
+                    Some(DecoderCall::Decode(call, _)) => Phase::Decode(*call),
+                    _ => Phase::Analyze,
                 }
+            }
+            Phase::Profile(_) => {
+                self.chosen = Some(value);
+                self.phase = Phase::Finished;
+                return Ok(Some(Report::default()));
             }
             Phase::FieldInput(field) => {
                 let at = pointer()?;
@@ -2738,12 +2801,15 @@ impl Analysis {
                     .memory
                     .read(&self.store, pointer()?, &mut report)
                     .map_err(|_| Rejection::MemoryLimit)?;
-                if let Some((call, architecture)) = &self.decode {
+                if let Some(DecoderCall::Decode(call, architecture)) = &self.decode {
+                    let (before, bytes) = self.input.split_at(call.before.min(self.input.len()));
                     let request = DecodeRequest {
                         architecture,
                         profile: usize::try_from(call.profile).ok(),
                         address: hiewbie_core::formats::VirtualAddress::new(call.address as u64),
-                        bytes: &self.input,
+                        before,
+                        bytes,
+                        endian: call.endian,
                         count: usize::try_from(call.count).unwrap_or(0),
                     };
                     self.decoded = Some(decoder::parse_reply(&report, &request)?);

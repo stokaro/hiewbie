@@ -2367,6 +2367,7 @@ const DECODER: &[Entry] = &[
     key("R / V", "Raw addressing and its base, as F3 / F4"),
     key("A / C", "ARM revision and CPU notes, as F5 / F6"),
     key("", "An extension decoder has its own profiles"),
+    key("", "Auto also uses an extension for its machines"),
     key("Escape", "Close the decoder chooser"),
 ];
 

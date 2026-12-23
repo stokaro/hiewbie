@@ -6620,6 +6620,43 @@ try {
     assert.deepEqual(await readFile(chip8Fixture), chip8Program);
     console.log("PASS: Chromium listed and decoded CHIP-8 with the decoder of a Wasm module.");
 
+    // The machine value and flags of an ELF file select the decoder of a
+    // module and its CPU profile.
+    await writeFile(join(pluginDirectory, "toy-machine.hxe"), await readFile(fileURLToPath(
+        new URL("../tests/fixtures/plugins/toy-machine/toy-machine.hxe", import.meta.url))));
+    const toyFixture = join(directory, "toy.elf");
+    const toyProgram = Buffer.from([0x01, 0x01, 0x12, 0x34, 0x03, 0x05, 0x01, 0x02, 0x00, 0x05,
+        0x02, 0xfa, 0x00, 0x00, 0x20, 0x03]);
+    const toyFile = Buffer.alloc(0x100 + toyProgram.length);
+    Buffer.from([0x7f, 0x45, 0x4c, 0x46, 1, 2, 1]).copy(toyFile);
+    [2, 60000].forEach((value, index) => toyFile.writeUInt16BE(value, 16 + 2 * index));
+    [1, 0x400100, 52, 0, 2].forEach((value, index) => toyFile.writeUInt32BE(value, 20 + 4 * index));
+    [52, 32, 1, 40, 0, 0].forEach((value, index) => toyFile.writeUInt16BE(value, 40 + 2 * index));
+    [1, 0, 0x400000, 0x400000, toyFile.length, toyFile.length, 5, 0x1000]
+        .forEach((value, index) => toyFile.writeUInt32BE(value, 52 + 4 * index));
+    toyProgram.copy(toyFile, 0x100);
+    await writeFile(toyFixture, toyFile);
+    await selectFile("#file", toyFixture);
+    await loadPlugin("toy-machine.hxe");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await openGoto();
+    await submit("100");
+    await waitPosition("0000000000000100");
+    await mode("Decode");
+    await poll("the rows of the selected decoder", async () => {
+        const rows = await text("#viewport");
+        return ["LDI R1, #1234", "JSR 00400110", "LDI R2, #0005 ; delay slot", "MUL R3"]
+            .every((row) => rows.includes(row));
+    });
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the decoder in the inspection", async () =>
+        (await text("#dialog-form")).includes("decoder toy-machine.toy, Toy extended"));
+    await key("Escape");
+    assert.deepEqual(await readFile(toyFixture), toyFile);
+    console.log("PASS: Chromium decoded an ELF file with the decoder that a Wasm module has for its machine.");
+
     // The address map of a module resolves dotted Goto and switches banks.
     const bankedExample = fileURLToPath(new URL("../examples/plugins/banked-map/", import.meta.url));
     await writeFile(join(pluginDirectory, "banked-map.hxe"),

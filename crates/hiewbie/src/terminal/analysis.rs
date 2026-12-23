@@ -325,7 +325,13 @@ impl<S: ByteSource> Ui<S> {
             value,
         };
         let cpu = match self.editor.cpu_profile_override() {
-            None => "off".to_owned(),
+            // The profile that the file's header selects.
+            None => match self.editor.machine_profile() {
+                Some(profile) if context.cpu == Some(CpuProfile::Contributed(profile.name)) => {
+                    format!("auto, {}", escaped_text(&profile.title))
+                }
+                _ => "off".to_owned(),
+            },
             // An extension's profile shows its name.
             Some(CpuProfile::Contributed(name)) => self
                 .editor
@@ -5228,6 +5234,11 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
+        // The loaded extension that decodes the machine of the file.
+        let decoder = self
+            .editor
+            .machine_decoder()
+            .map(|architecture| architecture.name.to_string());
         // The Mach-O lists and tables open over the header, as in HIEW 8.63.
         if matches!(
             dialog.page,
@@ -5247,7 +5258,7 @@ impl<S: ByteSource> Ui<S> {
             let (cursor, selected) = (self.editor.cursor(), dialog.selected);
             // A universal file with no member to read shows its table alone.
             if !portable_header::is_universal_directory(image) {
-                portable_header::render_macho_header(frame, area, image);
+                portable_header::render_macho_header(frame, area, image, decoder.as_deref());
             }
             match dialog.page {
                 AnalysisPage::MachOFlags => portable_header::render_macho_flags(frame, area, image),
@@ -5293,7 +5304,7 @@ impl<S: ByteSource> Ui<S> {
             .page_image(dialog.page)
             .filter(|image| te_header::is_te(image))
         {
-            te_header::render_header(frame, area, image);
+            te_header::render_header(frame, area, image, decoder.as_deref());
             if dialog.page != AnalysisPage::Overview {
                 let cursor = self.editor.cursor();
                 te_header::render_sections(frame, area, image, dialog.selected, cursor);
@@ -5325,7 +5336,7 @@ impl<S: ByteSource> Ui<S> {
             && let Some(inspection) = &image.inspection
         {
             let cursor = self.editor.cursor();
-            portable_header::render_elf_header(frame, area, image);
+            portable_header::render_elf_header(frame, area, image, None);
             match dialog.page {
                 AnalysisPage::ElfPrograms => portable_header::render_elf_programs(
                     frame,
@@ -5361,7 +5372,7 @@ impl<S: ByteSource> Ui<S> {
             let selected = dialog.selected;
             // The ELF tables and lists open over the header, as in HIEW 8.63.
             if elf {
-                portable_header::render_elf_header(frame, area, image);
+                portable_header::render_elf_header(frame, area, image, decoder.as_deref());
                 if dialog.page == AnalysisPage::Overview
                     && (!self.show_hex_message || self.message.is_empty())
                     && let Some(note) = image.elf_header_notes().next()
@@ -5419,7 +5430,8 @@ impl<S: ByteSource> Ui<S> {
             .page_image(dialog.page)
             .filter(|image| pe_header::is_pe(image))
         {
-            pe_header::render_summary(frame, area, image, dialog.timestamp_utc);
+            let utc = dialog.timestamp_utc;
+            pe_header::render_summary(frame, area, image, utc, decoder.as_deref());
             // A tolerant reading (HDR-05): ObjTbl lists the stored headers,
             // F2 shows the selected section's valid flags, and the status
             // row gives the parser's message unless a key's own takes it.

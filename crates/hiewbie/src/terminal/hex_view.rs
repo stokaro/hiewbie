@@ -719,6 +719,7 @@ impl<S: ByteSource> Ui<S> {
                 device
             } else if self.editor.mode() == hiewbie_core::ViewMode::Code
                 && let Some(cpu) = self.editor.decode_context().cpu
+                && self.editor.cpu_profile_override() == Some(cpu)
             {
                 // The caption cell holds 18 columns.
                 cpu_label = match cpu {

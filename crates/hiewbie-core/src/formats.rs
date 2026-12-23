@@ -25,6 +25,7 @@ pub(crate) mod elf;
 mod image_layout;
 mod inspection;
 pub(crate) mod linear;
+mod machine;
 pub(crate) mod macho;
 mod mapping_conflicts;
 mod ne;

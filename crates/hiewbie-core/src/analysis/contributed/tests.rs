@@ -40,6 +40,7 @@ impl Toy {
             architectures: vec![ContributedArchitecture {
                 name: name(),
                 title: "Toy".into(),
+                version: 1,
                 index: 0,
                 longest: 2,
                 alignment: 2,
@@ -48,6 +49,7 @@ impl Toy {
                     name: name().profile("wide").unwrap(),
                     title: "Wide".into(),
                 }],
+                machines: Vec::new(),
             }],
             behavior,
             profiles: Mutex::new(Vec::new()),
@@ -73,6 +75,7 @@ impl Decoders for Toy {
                     length: 3,
                     status: ContributedStatus::Decoded,
                     text: "X".into(),
+                    delay_slot: false,
                     operands: Vec::new(),
                     targets: Vec::new(),
                 }]);
@@ -113,6 +116,7 @@ impl Decoders for Toy {
                             ContributedStatus::Decoded
                         },
                         text,
+                        delay_slot: false,
                         operands: Vec::new(),
                         targets,
                     }
@@ -121,6 +125,7 @@ impl Decoders for Toy {
                     length: 1,
                     status: ContributedStatus::Truncated,
                     text: String::new(),
+                    delay_slot: false,
                     operands: Vec::new(),
                     targets: Vec::new(),
                 },

@@ -100,6 +100,9 @@ mod dyld;
 #[path = "../../../../tests/fixtures/nes_images.rs"]
 #[allow(dead_code)]
 mod nes_images;
+#[path = "../../../../tests/fixtures/toy_machine_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod toy_machine_images;
 
 #[path = "edit_boundary_tests.rs"]
 mod edit_boundaries;
