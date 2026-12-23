@@ -2078,7 +2078,7 @@ in the decoder, not the layout, and are recorded as
 [ARM-01](../ux-deviations.md#arm-01) to [ARM-06](../ux-deviations.md#arm-06).
 The assembler prompt and the browser keep hiewbie's UAL text. The same
 captures showed that HIEW starts the raw `arm-raw.bin` in ARM and
-`thumb-raw.bin` in x86-16, where hiewbie starts both in x86-32. The cause is
+`thumb-raw.bin` in x86-16, where hiewbie then started both in x86-32. The cause is
 HIEW's `ArmCodeDetection`, On by default: with it Off, HIEW starts
 `arm-raw.bin` in x86-16. 643 generated probes showed that HIEW chose ARM for a
 file of more than 64 bytes when at least half of the first sixteen words

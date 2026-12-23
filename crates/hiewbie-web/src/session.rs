@@ -19,6 +19,7 @@ use hiewbie_core::formats::{
     LinearRangeOrigin, StructureKind,
 };
 use hiewbie_core::instructions::{AddressOperand, DecodeMode};
+use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::screen::{MAX_SCREEN_BYTES, encode_body};
 use hiewbie_core::strings::{
     HiewStringType, StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
@@ -1613,8 +1614,12 @@ pub(crate) struct Session<S: ByteSource> {
 
 impl<S: ByteSource> Session<S> {
     pub(crate) fn new(source: S) -> Self {
+        let mut editor = Editor::new(Document::new(source), false).with_hiew_x86_decode();
+        // Without the file start the default decoder stays. A later read of
+        // the same bytes reports its error.
+        let _ = editor.set_raw_detection(RawDetection::STANDARD);
         Self {
-            editor: Editor::new(Document::new(source), false).with_hiew_x86_decode(),
+            editor,
             top: 0,
             columns: 80,
             rows: 22,
@@ -6484,6 +6489,19 @@ mod tests {
         let frame = session.frame();
         assert!(!frame.request_failed, "{}", frame.status);
         session
+    }
+
+    #[test]
+    fn browser_starts_raw_code_in_its_detected_architecture() {
+        const CODE: &[u8] = include_bytes!("../../../tests/fixtures/raw_code/aarch64.bin");
+        let mut session = Session::new(MemorySource::new(CODE.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        assert_eq!(session.frame().profile, "aarch64");
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-64"}}"#,
+        );
+        assert_eq!(session.frame().profile, "x86-64");
     }
 
     #[test]

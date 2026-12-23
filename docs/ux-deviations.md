@@ -3444,9 +3444,12 @@ it Off, the same file opened in x86-16 (`a16`), as hiewbie did. The owner chose:
 - In the `hiew-8.63` profile, reproduce HIEW's rule. The profile's
   `arm_code_detection` is on, and hiew8.ini's `ArmCodeDetection` is imported
   ([settings](settings.md)).
-- In hiewbie's standard profile, a separate, extensible detector set,
-  eventually covering ARM64, Thumb, RISC-V and others
-  ([#1027](https://github.com/stokaro/hiewbie/issues/1027), P2).
+- In hiewbie's standard profile, a separate, extensible detector set, on by
+  default and switched with `raw_code_detection`. It covers A32, Thumb,
+  AArch64 and RISC-V
+  ([#1027](https://github.com/stokaro/hiewbie/issues/1027);
+  [rules](commands.md#raw-code-detection)). It does not run in the
+  `hiew-8.63` profile.
 - An explicit choice always wins over detection: `--arch`, Shift+F1, or a
   decoder chosen in Ctrl+A. Recognized executables keep their metadata.
 

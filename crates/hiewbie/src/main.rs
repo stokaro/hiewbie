@@ -36,6 +36,7 @@ use hiewbie::file::{DeviceOpenMode, FileSource};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::instructions::{AddressOperand, ArmRevision, CPU_CATALOG_VERSION, CpuProfile};
+use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::symbols::SymbolKind;
 use hiewbie_core::{
     ByteSource, Document, Editor, FileOffset, PlaybackStart, ViewMode, parse_goto,
@@ -1570,7 +1571,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             architecture: architecture.flatten(),
             architecture_requested: architecture.is_some(),
             raw_decode_default: None,
-            raw_arm_detection: false,
+            raw_detection: RawDetection::default(),
             restore_from_state: false,
             repeat_defaults: false,
             cpu,
@@ -1714,7 +1715,7 @@ fn set_once<T>(slot: &mut Option<T>, value: T, flag: &str) -> Result<(), String>
     Ok(())
 }
 
-fn run(options: Options) -> Result<(), String> {
+fn run(mut options: Options) -> Result<(), String> {
     if options.device_access == Some(DeviceOpenMode::Write)
         && (!io::stdin().is_terminal() || !io::stdout().is_terminal())
     {
@@ -1786,6 +1787,10 @@ fn run(options: Options) -> Result<(), String> {
         )
     };
     if options.output != OutputMode::Interactive {
+        // Noninteractive output reads no profile and follows the standard one.
+        if !options.startup.architecture_requested {
+            options.startup.raw_detection = RawDetection::STANDARD;
+        }
         if let OutputMode::Extension(request) = &options.output
             && let Some(contribution) = &request.contribution
         {
@@ -2302,6 +2307,19 @@ fn write_disassembly<S: ByteSource>(
             ""
         }
     )?;
+    if let Some(found) = editor.raw_candidate() {
+        writeln!(
+            output,
+            "Raw code: {}, confidence {}%{}",
+            found.architecture,
+            found.confidence,
+            if found.architecture.decode_mode().is_none() {
+                "; no decoder"
+            } else {
+                ""
+            }
+        )?;
+    }
     if let Some(cpu) = context.cpu {
         writeln!(output, "CPU: {cpu} (catalog v{CPU_CATALOG_VERSION})")?;
     }

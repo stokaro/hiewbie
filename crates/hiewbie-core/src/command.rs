@@ -35,6 +35,7 @@ use crate::instructions::{
     AddressOperand, ArmRevision, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES,
 };
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
+use crate::raw_detection::RawDetection;
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
 use crate::references::{
     ReferenceDomain, ReferenceHit, ReferenceRelocation, ReferenceScan, ReferenceScope,
@@ -1520,19 +1521,30 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// Turn HIEW 8.63's `ArmCodeDetection` on or off for unrecognized bytes
-    /// (UX register RAW-01). As in HIEW, the file start is read once, when the
-    /// file opens. Image metadata and explicit decoder choices keep precedence.
-    pub fn set_raw_arm_detection(&mut self, enabled: bool) -> Result<(), Error> {
-        let detected = if enabled {
-            let mut prefix = [0; crate::raw_detection::HIEW_ARM_PREFIX];
-            let read = self.document.read_at(FileOffset::new(0), &mut prefix)?;
-            crate::raw_detection::hiew_arm_code(&prefix[..read], self.document.len())
+    /// Detect the instruction set of unrecognized bytes (UX register RAW-01).
+    /// As in HIEW, the file start is read once, when the file opens. Image
+    /// metadata and explicit decoder choices keep precedence.
+    pub fn set_raw_detection(&mut self, detection: RawDetection) -> Result<(), Error> {
+        let mut prefix = [0; crate::raw_detection::PREFIX];
+        let read = if detection == RawDetection::default() {
+            0
         } else {
-            false
+            self.document.read_at(FileOffset::new(0), &mut prefix)?
         };
-        if self.analysis.raw_arm_detected != detected {
-            self.analysis.raw_arm_detected = detected;
+        let prefix = &prefix[..read];
+        let hiew_arm =
+            detection.hiew_arm && crate::raw_detection::hiew_arm_code(prefix, self.document.len());
+        let candidate = (detection.detectors && !hiew_arm)
+            .then(|| crate::raw_detection::detect(prefix))
+            .flatten();
+        let detected = if hiew_arm {
+            Some(crate::instructions::DecodeMode::Arm)
+        } else {
+            candidate.and_then(|found| found.architecture.decode_mode())
+        };
+        self.analysis.raw_candidate = candidate;
+        if self.analysis.raw_detected != detected {
+            self.analysis.raw_detected = detected;
             self.analysis.reset_code_window();
             self.references.cancel();
             self.references.resume = None;
@@ -1540,6 +1552,15 @@ impl<S: ByteSource> Editor<S> {
             self.clear_navigation_history();
         }
         Ok(())
+    }
+
+    /// What hiewbie's detectors found in raw bytes, also when no decoder exists
+    /// for it. Absent for a recognized image. Call `refresh_analysis` first.
+    #[must_use]
+    pub fn raw_candidate(&self) -> Option<crate::raw_detection::Candidate> {
+        self.analysis
+            .raw_candidate
+            .filter(|_| self.analysis.automatic_raw())
     }
 
     /// Explicit instruction byte order. An absent value uses format metadata.

@@ -2,12 +2,17 @@ use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource,
     formats::{Endian, VirtualAddress},
     instructions::{DecodeMode, MAX_INSTRUCTION_TEXT_BYTES, decode_one},
+    raw_detection,
 };
 
 use crate::word;
 
 pub(crate) fn check(data: &[u8]) {
     crate::native_encoding::check(data);
+    if let Some(found) = raw_detection::detect(data) {
+        assert!((1..=100).contains(&found.confidence));
+    }
+    let _ = raw_detection::hiew_arm_code(data, data.len() as u64);
     let modes = [
         DecodeMode::X86_16,
         DecodeMode::X86_32,

@@ -29,3 +29,6 @@ scripts/hem_browser_smoke.mjs text eol=lf
 # HXE contains raw Wasm; newline conversion would corrupt code and its identity.
 *.hxe binary
 *.manifest text eol=lf
+
+# Compiled raw code whose bytes the detection tests examine.
+tests/fixtures/raw_code/*.bin binary

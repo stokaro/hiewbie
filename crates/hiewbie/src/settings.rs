@@ -475,6 +475,8 @@ pub(crate) struct Profile {
     /// HIEW 8.63's `ArmCodeDetection`: start an unrecognized file in A32 when
     /// its first words look like ARM code (UX register RAW-01).
     pub(crate) arm_code_detection: bool,
+    /// hiewbie's own detectors for raw A32, Thumb, AArch64 and RISC-V code.
+    pub(crate) raw_code_detection: bool,
     pub(crate) text: Text,
     pub(crate) kbd_flush: bool,
     pub(crate) remember_position: bool,
@@ -505,6 +507,7 @@ impl Default for Profile {
             startup: None,
             raw_decoder: Decoder::Auto,
             arm_code_detection: false,
+            raw_code_detection: true,
             text: Text::default(),
             kbd_flush: false,
             remember_position: false,
@@ -534,6 +537,7 @@ impl Profile {
                 profile.startup = Some(StartupView::Text);
                 profile.raw_decoder = Decoder::X86_16;
                 profile.arm_code_detection = true;
+                profile.raw_code_detection = false;
                 profile.autoload_names = AutoloadNames::Always;
                 // HIEW 8.63 reads no map when it opens a file.
                 profile.autoload_map = AutoloadNames::Never;
@@ -564,6 +568,8 @@ impl Profile {
             startup: value.startup,
             raw_decoder: value.raw_decoder,
             arm_code_detection: value.arm_code_detection,
+            // An INI file describes HIEW, which has only the ARM rule.
+            raw_code_detection: false,
             text: value.text,
             kbd_flush: value.kbd_flush,
             mouse: value.mouse,
