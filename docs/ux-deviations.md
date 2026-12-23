@@ -1609,6 +1609,46 @@ and
 [`the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 check it at 80×25 and 100×35.
 
+## DEC-04
+
+**Approved by the owner on 2026-12-23** for
+[#1209](https://github.com/stokaro/hiewbie/issues/1209). Open a file in Code
+that a plugin decodes, for example a RISC-V ELF file with the
+[`riscv` plugin](../plugins/riscv/README.md) or a cartridge with the
+[NES plugin](../plugins/nes-cartridge/README.md). HIEW 8.63 has no decoders from
+extensions. Its x86 and ARM rows have a mnemonic column of 12 cells, colors for
+registers and numbers, and a dotted branch target that a name can replace. The
+rows of a plugin have the same layout, as in
+`jal        .00001010C --↓1`. A plugin with fewer than 32 address bits, such as
+`chip8-decoder`, keeps its own notation of the target. The browser and the
+command line show the plain text.
+[`riscv_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35, with file offsets and with a name.
+
+## DEC-05
+
+**Pending** in [#967](https://github.com/stokaro/hiewbie/issues/967). Load the
+[`riscv` plugin](../plugins/riscv/README.md) and open an ELF, PE or TE file for
+RISC-V, or raw RISC-V code, in Code. HIEW 8.63 has no RISC-V decoder and shows
+such code as x86. The proposal shows RISC-V instructions in the syntax of GNU
+objdump, with the decoder and the profile chosen from the header. Without the
+plugin nothing changes.
+[`a_riscv_header_selects_the_profile`](../crates/hiewbie-plugin/src/tests/isa.rs)
+checks it.
+
+## DEC-06
+
+**Pending** in [#965](https://github.com/stokaro/hiewbie/issues/965). Load the
+[`mips` plugin](../plugins/mips/README.md) and open an ELF or PE file for MIPS
+in Code. HIEW 8.63 has no MIPS decoder and shows such code as x86. The proposal
+shows MIPS instructions in the syntax of GNU objdump, with the decoder, the
+profile and the byte order from the header. A branch, an entry point or a
+symbol of MIPS16e or microMIPS code switches the decoder and Backspace switches
+it back, as HIEW does between ARM and Thumb. Without the plugin nothing
+changes.
+[`mips_code_shows_delay_slots_and_follows_an_exchange_to_mips16`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
@@ -1709,7 +1749,7 @@ its row texts.
 HIEW 8.63 shows file offsets for a file that it does not recognize. The
 candidate shows the plugin's addresses instead, as for a PE image: Hex shows
 `.0000F000` for the first byte of the fixed bank, and Code shows `0000F000`
-with branch targets such as `JSR $8000 --↑1`. Bytes outside the map, such as
+with branch targets such as `JSR         $8000 --↑1`. Bytes outside the map, such as
 the 16-byte header, keep their file offsets in Hex and are data rows in Code
 with the comment `; not in the address map of BNK1 CPU`, or `; Switchable
 bank 0 is not selected` for a bank that its slot does not show. F5 Goto

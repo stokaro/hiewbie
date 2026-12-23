@@ -71,10 +71,21 @@ pub enum SymbolTarget {
     Arm(VirtualAddress),
     /// An ARM Thumb function pointer; the low bit is state, not a file byte.
     Thumb(VirtualAddress),
+    /// A MIPS function. `odd` is bit 0 of a pointer to it: the function has
+    /// MIPS16 or microMIPS instructions. The address does not include it.
+    State {
+        address: VirtualAddress,
+        odd: bool,
+    },
     /// A relocatable ARM definition at a validated file offset.
     ArmFile(FileOffset),
     /// A relocatable Thumb definition with the state bit already removed.
     ThumbFile(FileOffset),
+    /// A relocatable MIPS function, as [`Self::State`].
+    StateFile {
+        offset: FileOffset,
+        odd: bool,
+    },
     File(FileOffset),
     ImportSlot(VirtualAddress),
     /// Local metadata naming an external export. Its definition remains unresolved.
@@ -91,13 +102,25 @@ impl SymbolTarget {
         }
     }
 
+    /// Bit 0 of a pointer to a function with instruction states.
+    pub(crate) fn state(self) -> Option<bool> {
+        match self {
+            Self::State { odd, .. } | Self::StateFile { odd, .. } => Some(odd),
+            _ => None,
+        }
+    }
+
     pub fn file_offset(self, image: &Executable) -> Result<FileOffset, AddressError> {
         let offset = match self {
-            Self::Virtual(address) | Self::Arm(address) | Self::ImportSlot(address) => {
-                image.va_to_file(address)?
-            }
+            Self::Virtual(address)
+            | Self::Arm(address)
+            | Self::State { address, .. }
+            | Self::ImportSlot(address) => image.va_to_file(address)?,
             Self::Thumb(address) => image.va_to_file(VirtualAddress::new(address.get() & !1))?,
-            Self::File(offset) | Self::ArmFile(offset) | Self::ThumbFile(offset) => offset,
+            Self::File(offset)
+            | Self::ArmFile(offset)
+            | Self::ThumbFile(offset)
+            | Self::StateFile { offset, .. } => offset,
             Self::PeExportForwarder(_) | Self::Unavailable => return Err(AddressError::Unmapped),
         };
         if image.slice.contains(offset) {
@@ -748,6 +771,15 @@ impl<S: ByteSource> Reader<'_, S> {
         Ok(())
     }
 
+    /// Read a record that is far from the one before it. A window around it
+    /// would hold no other record.
+    fn read_apart(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), FormatError> {
+        let windows = self.windows.take();
+        let read = self.read_into(offset, bytes);
+        self.windows = windows;
+        read
+    }
+
     /// Read from the window around `at`. A request that crosses a window, and
     /// one whose window cannot be read, goes to the document.
     fn read_window(&mut self, at: u64, out: &mut [u8]) -> Result<usize, FormatError> {
@@ -930,6 +962,7 @@ impl<S: ByteSource> Reader<'_, S> {
         }
         self.range(relative, symbol.record.len)?;
         if let SymbolTarget::File(offset)
+        | SymbolTarget::StateFile { offset, .. }
         | SymbolTarget::ArmFile(offset)
         | SymbolTarget::ThumbFile(offset) = symbol.target
         {

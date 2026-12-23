@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     ArmMapping, ArmMappingKind, BinaryFormat, ElfSymbolRow, Endian, Executable, FormatError,
-    MAX_SYMBOL_NAME_BYTES, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind,
-    SymbolTable, SymbolTarget, VirtualAddress, cut_name, merged_spans, row, u16_at, u32_at, u64_at,
+    MAX_SYMBOL_NAME_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
+    VirtualAddress, cut_name, merged_spans, row, u16_at, u32_at, u64_at,
 };
 use crate::document::MAX_READ_BYTES;
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
@@ -447,6 +447,9 @@ fn compressed_spans<S: ByteSource>(
     Ok(merged_spans(compressed))
 }
 
+/// The largest stride of section headers, in headers, whose padding is read.
+const MAX_PADDED_STRIDE: usize = 4;
+
 fn read_sections<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     layout: &Layout,
@@ -455,17 +458,10 @@ fn read_sections<S: ByteSource>(
     let size = table.minimum_stride;
     let count = table.count();
     let mut sections = Vec::with_capacity(count);
-    // The padding of a large table is read too, so that a sparse file does not
-    // get one request for each entry.
-    let (width, batch) = if table.stride == size || count > MAX_FORMAT_ENTRIES {
-        let length = count as u64 * table.stride as u64;
-        reader.range(table.offset, length)?;
-        if length > MAX_SYMBOL_READ_BYTES.saturating_sub(reader.read_bytes) as u64 {
-            return Err(FormatError::Limit {
-                resource: "symbol read bytes",
-                limit: MAX_SYMBOL_READ_BYTES,
-            });
-        }
+    // The padding of a large table is read too, so that it does not take one
+    // request for each entry. Wide padding costs more than the requests.
+    let narrow = table.stride <= MAX_PADDED_STRIDE * size;
+    let (width, batch) = if table.stride == size || count > MAX_FORMAT_ENTRIES && narrow {
         (table.stride, (MAX_READ_BYTES / table.stride).max(1))
     } else {
         (size, 1)
@@ -473,7 +469,12 @@ fn read_sections<S: ByteSource>(
     let mut buffer = vec![0; batch.min(count) * width];
     for first in (0..count).step_by(batch) {
         let bytes = &mut buffer[..batch.min(count - first) * width];
-        reader.read_into(table.offset + first as u64 * table.stride as u64, bytes)?;
+        let at = table.offset + first as u64 * table.stride as u64;
+        if narrow {
+            reader.read_into(at, bytes)?;
+        } else {
+            reader.read_apart(at, bytes)?;
+        }
         for (index, bytes) in bytes.chunks_exact(width).enumerate() {
             sections.push(Section::from_header(&bytes[..size], first + index, layout));
         }
@@ -960,7 +961,12 @@ fn target<S: ByteSource>(
     reader.range(section.offset, section.size)?;
     let arm_function = image.machine == Machine::Arm && entry.kind == 2;
     let thumb = arm_function && entry.value & 1 != 0;
-    let value = if thumb { entry.value & !1 } else { entry.value };
+    let state = mips_state(image.machine, entry.kind, entry.other);
+    let value = if thumb || state == Some(true) {
+        entry.value & !1
+    } else {
+        entry.value
+    };
     let relative = if file_type == 1 {
         Some(value)
     } else if section.flags & SHF_ALLOC != 0 {
@@ -982,7 +988,12 @@ fn target<S: ByteSource>(
     // The section extent is checked above, and relative is strictly inside it.
     let file = reader.range(section.offset + relative, 1)?.offset;
     if file_type == 1 {
-        return Ok(if thumb {
+        return Ok(if let Some(odd) = state {
+            (
+                SymbolTarget::StateFile { offset: file, odd },
+                "relocatable section offset; no linked virtual address",
+            )
+        } else if thumb {
             (SymbolTarget::ThumbFile(file), "relocatable Thumb function")
         } else if arm_function && value.is_multiple_of(4) {
             (SymbolTarget::ArmFile(file), "relocatable ARM function")
@@ -1001,14 +1012,18 @@ fn target<S: ByteSource>(
         ));
     }
     Ok((
-        if thumb {
+        if let Some(odd) = state {
+            SymbolTarget::State { address, odd }
+        } else if thumb {
             SymbolTarget::Thumb(VirtualAddress::new(entry.value))
         } else if arm_function {
             SymbolTarget::Arm(address)
         } else {
             SymbolTarget::Virtual(address)
         },
-        if thumb {
+        if state == Some(true) {
+            mips_state_name(entry.other)
+        } else if thumb {
             "Thumb function address"
         } else if arm_function {
             "ARM function address"
@@ -1016,6 +1031,23 @@ fn target<S: ByteSource>(
             "link-time virtual address"
         },
     ))
+}
+
+/// Bit 0 of a pointer to a MIPS function: `st_other` marks MIPS16 and
+/// microMIPS code, whose symbol values can have the bit or not.
+fn mips_state(machine: Machine, kind: u8, other: u8) -> Option<bool> {
+    const EM_MIPS: u32 = 8;
+    const EM_MIPS_RS3_LE: u32 = 10;
+    (kind == 2 && matches!(machine, Machine::Other(EM_MIPS | EM_MIPS_RS3_LE)))
+        .then_some(other & 0xf0 == 0xf0 || other & 0xc0 == 0x80)
+}
+
+fn mips_state_name(other: u8) -> &'static str {
+    if other & 0xf0 == 0xf0 {
+        "MIPS16 function address"
+    } else {
+        "microMIPS function address"
+    }
 }
 
 fn binding_name(binding: u8) -> String {

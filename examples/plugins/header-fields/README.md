@@ -61,22 +61,25 @@ region Europe and a 32-byte payload:
 
 ## Use it in the native editor
 
-1. Open `demo.hdf`, press F11, then F2, enter the path of `header-fields.hxe`
-   and press Enter. The catalog row says *shows F8 pages*. Press Esc.
-2. Press F8. The header page opens in HIEW's magenta header list. It lists
+1. Copy `header-fields.hxe` into the
+   [extension directory](../../../docs/commands.md#installed-extensions) once.
+   The editor finds it there.
+2. Open `demo.hdf`, press F11 and select *HDF1 header*. The line below the list
+   says *shows F8 pages*. Enter lists the fields of the file. Press Esc twice.
+3. Press F8. The header page opens in HIEW's magenta header list. It lists
    the fields as `00000004: Version         1`, then the rows *Flag bits ►*
    and *Checksum ►*, which open pages. The status row shows the summary,
    *HDF1 header, version 1*. Enter on a field row goes to its bytes.
-3. Move to *Flag bits* and press Enter. The child page lists each bit. Esc
+4. Move to *Flag bits* and press Enter. The child page lists each bit. Esc
    returns to the header page, on the same row.
-4. Move to *Load address* and press F3. The prompt shows the name of the field
+5. Move to *Load address* and press F3. The prompt shows the name of the field
    and the value now. Type `1234` and press Enter.
-5. The plugin proposes two ranges: the load address at 6 and the checksum at
+6. The plugin proposes two ranges: the load address at 6 and the checksum at
    1Eh. Enter applies the proposal once and F5 allows the plugin's edits until
    it unloads; Esc discards it and F8 refuses the plugin's edits until it
    unloads. After Enter the page shows the new value and a correct checksum;
    the bytes are staged as one undo step.
-6. Press Esc to close the page, then F9 to save, or Ctrl+Z to undo.
+7. Press Esc to close the page, then F9 to save, or Ctrl+Z to undo.
 
 On *Region* F3 opens the list of the options; Enter takes the selected one. A
 number is hexadecimal, or decimal with the suffix `t`, and the flags are eight

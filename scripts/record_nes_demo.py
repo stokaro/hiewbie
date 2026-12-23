@@ -187,7 +187,7 @@ def homebrew(directory: Path, binary: Path, rom: Path, environment: dict[str, st
         if "2A03" in "".join(cell.data for cell in reset.cells[0]):
             session.fail("Entry changed the view before Enter")
         opened = yield from press(b"\r", "Enter  ·  Decode the same bytes in the editor",
-                                  ("Enter", "Switch to Code"), 2100, visible="LDX #$40")
+                                  ("Enter", "Switch to Code"), 2100, visible="LDX         #$40")
         at(opened, 0x8000, 0)
         aligned = yield from press(HOME, "Home  ·  Bring RESET to the first line",
                                    ("Home", "Start at $8000"), 2700, visible="BMI $801F")
@@ -212,13 +212,13 @@ def homebrew(directory: Path, binary: Path, rom: Path, environment: dict[str, st
         yield from press(F5 + b".8045", "F5, .8045  ·  Address the CPU window with a dot",
                          ("F5, .8045", "Type the CPU address"), 1900, visible=".8045")
         call = yield from press(b"\r", "Enter  ·  Locate the call to $8B46",
-                                ("Enter", "Go to $8045"), 2300, visible="JSR $8B46")
+                                ("Enter", "Go to $8045"), 2300, visible="JSR         $8B46")
         at(call, 0x8045, 0x8045)
         subroutine = yield from press(b"1", "1  ·  Read the subroutine at $8B46",
                                       ("1", "Follow JSR"), 2800, visible="LDA #$F8")
         at(subroutine, 0x8B46, 0x8B46)
         returned = yield from press(b"0", "0  ·  Return to the call site",
-                                    ("0", "Back to the caller"), 1900, visible="JSR $8B46")
+                                    ("0", "Back to the caller"), 1900, visible="JSR         $8B46")
         at(returned, 0x8045, 0x8045)
 
         frame, press = chapter("Trace a CHR pixel to its bytes", "NES  /  CHR-ROM  /  2 bpp")

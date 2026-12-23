@@ -97,6 +97,9 @@ mod wide_layout;
 #[path = "../../../../tests/fixtures/macho_dyld.rs"]
 mod dyld;
 
+#[path = "../../../../tests/fixtures/isa_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod isa_images;
 #[path = "../../../../tests/fixtures/nes_images.rs"]
 #[allow(dead_code)]
 mod nes_images;

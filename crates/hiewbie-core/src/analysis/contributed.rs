@@ -15,7 +15,7 @@ use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
     AddressOperand, BranchTarget, ContributedArchitecture, ContributedInstruction, ContributedName,
     CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, MAX_ROW_BYTES,
-    MachineFacts, TargetKind, check_batch, contributed_decoded, mapped_data,
+    MachineFacts, ProfileChoice, TargetKind, check_batch, contributed_decoded, mapped_data,
 };
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
@@ -37,11 +37,13 @@ type MapAddress = fn(&Executable, FileOffset) -> Result<VirtualAddress, formats:
 type Key = (DocumentRevision, ContributedName, Option<usize>, Endian);
 
 /// The decoder that a `machine=` line chose for the open file.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Bound {
     facts: MachineFacts,
-    /// `None` when no loaded plugin claims the machine.
-    decoder: Option<(ContributedName, Option<ContributedName>)>,
+    /// The claiming decoder and its profile, then the decoders of odd code
+    /// addresses that the file can use. Empty when no loaded plugin claims
+    /// the machine.
+    decoders: Vec<(ContributedName, Option<ContributedName>)>,
 }
 
 /// The bytes that one step of a reference scan read: the first one is at
@@ -127,16 +129,57 @@ impl Contributed {
 
     /// The architecture whose `machine=` line claims the open file.
     pub(crate) fn bound(&self) -> Option<ContributedName> {
-        self.bound?.decoder.map(|(architecture, _)| architecture)
+        let (architecture, _) = self.bound.as_ref()?.decoders.first()?;
+        Some(*architecture)
     }
 
     /// The profile that the header of the open file selects in `mode`.
     pub(crate) fn bound_profile(&self, mode: DecodeMode) -> Option<CpuProfile> {
-        let (architecture, profile) = self.bound?.decoder?;
-        (mode == DecodeMode::Contributed(architecture))
-            .then_some(profile)
-            .flatten()
-            .map(CpuProfile::Contributed)
+        let decoders = &self.bound.as_ref()?.decoders;
+        let (_, profile) = decoders
+            .iter()
+            .find(|(architecture, _)| mode == DecodeMode::Contributed(*architecture))?;
+        profile.map(CpuProfile::Contributed)
+    }
+
+    /// The decoder of code at an odd or even code address in a file that
+    /// `name` decodes. Without instruction states it is `name`.
+    pub(crate) fn state_decoder(&self, name: ContributedName, odd: bool) -> ContributedName {
+        let Some(architecture) = self.architecture(name) else {
+            return name;
+        };
+        match (odd, architecture.even) {
+            (false, Some(even)) => even,
+            (false, None) | (true, Some(_)) => name,
+            (true, None) => {
+                // The header of the file can exclude some of them.
+                let usable = |odd: &&ContributedName| {
+                    self.bound() != Some(name)
+                        || self.bound.as_ref().is_some_and(|bound| {
+                            bound.decoders.iter().any(|(decoder, _)| decoder == *odd)
+                        })
+                };
+                let odd = &architecture.odd;
+                *odd.iter().find(usable).or(odd.first()).unwrap_or(&name)
+            }
+        }
+    }
+
+    /// Split a code pointer of the file, such as its entry point, into the
+    /// address and the decoder there. `None` when no plugin claims the file or
+    /// its decoder has no instruction states.
+    pub(crate) fn code_pointer(
+        &self,
+        pointer: VirtualAddress,
+    ) -> Option<(VirtualAddress, ContributedName)> {
+        let bound = self.bound()?;
+        self.architecture(bound)?.has_states().then(|| {
+            let odd = pointer.get() & 1 != 0;
+            (
+                VirtualAddress::new(pointer.get() & !1),
+                self.state_decoder(bound, odd),
+            )
+        })
     }
 
     /// Choose the decoder for a file with these header values. The first
@@ -147,7 +190,11 @@ impl Contributed {
             self.bound = None;
             return;
         };
-        if self.bound.is_some_and(|bound| bound.facts == facts) {
+        if self
+            .bound
+            .as_ref()
+            .is_some_and(|bound| bound.facts == facts)
+        {
             return;
         }
         let claimed = self.architectures().iter().find_map(|architecture| {
@@ -156,33 +203,55 @@ impl Contributed {
         let Some((architecture, declared)) = claimed else {
             self.bound = Some(Bound {
                 facts,
-                decoder: None,
+                decoders: Vec::new(),
             });
             return;
         };
-        let answer = self
-            .decoders
-            .as_deref()
-            .map_or(Ok(None), |decoders| decoders.profile(&architecture, &facts));
-        let answer = match answer {
-            Ok(Some(index)) if index >= architecture.profiles.len() => Err(format!(
-                "invalid decoder reply: {} has no profile {index}",
-                architecture.name
-            )),
-            answer => answer,
+        let odd: Vec<ContributedArchitecture> = architecture
+            .odd
+            .iter()
+            .filter_map(|name| self.architecture(*name).cloned())
+            .collect();
+        let mut decoders = Vec::with_capacity(1 + odd.len());
+        for (architecture, declared) in std::iter::once((architecture, declared))
+            .chain(odd.into_iter().map(|architecture| (architecture, None)))
+        {
+            let index = match self.choose_profile(&architecture, &facts) {
+                Ok(ProfileChoice::Profile(index)) => Some(index),
+                Ok(ProfileChoice::Declared) => declared,
+                Ok(ProfileChoice::Absent) => continue,
+                Err(reason) => {
+                    self.stop(architecture.name.plugin(), reason);
+                    declared
+                }
+            };
+            let profile = index
+                .and_then(|index| architecture.profiles.get(index))
+                .map(|profile| profile.name);
+            decoders.push((architecture.name, profile));
+        }
+        self.bound = Some(Bound { facts, decoders });
+    }
+
+    /// Ask the plugin about the header and check its answer.
+    fn choose_profile(
+        &self,
+        architecture: &ContributedArchitecture,
+        facts: &MachineFacts,
+    ) -> Result<ProfileChoice, String> {
+        let Some(decoders) = self.decoders.as_deref() else {
+            return Ok(ProfileChoice::Declared);
         };
-        let index = answer.unwrap_or_else(|reason| {
-            self.stop(architecture.name.plugin(), reason);
-            None
-        });
-        let profile = index
-            .or(declared)
-            .and_then(|index| architecture.profiles.get(index))
-            .map(|profile| profile.name);
-        self.bound = Some(Bound {
-            facts,
-            decoder: Some((architecture.name, profile)),
-        });
+        let name = architecture.name;
+        match decoders.profile(architecture, facts)? {
+            ProfileChoice::Profile(index) if index >= architecture.profiles.len() => Err(format!(
+                "invalid decoder reply: {name} has no profile {index}"
+            )),
+            ProfileChoice::Absent if architecture.even.is_none() => Err(format!(
+                "invalid decoder reply: {name} claims the machine of the file"
+            )),
+            choice => Ok(choice),
+        }
     }
 
     /// Run one call and check its reply. An error is the reason to stop the
@@ -230,10 +299,33 @@ impl Analysis {
         self.bind_machine();
     }
 
-    /// Choose the decoder for the machine that the open file declares.
-    pub(super) fn bind_machine(&mut self) {
-        let facts = self.executable.as_ref().and_then(Executable::machine_facts);
+    /// Choose the decoder for the machine that the open file declares, or for
+    /// the instruction set that the detectors found in raw bytes.
+    pub(crate) fn bind_machine(&mut self) {
+        let facts = match &self.executable {
+            Some(image) => image.machine_facts(),
+            None => self
+                .raw_candidate
+                .and_then(|found| found.architecture.machine_facts()),
+        };
         self.contributed.bind(facts);
+    }
+
+    /// The decoder of a loaded plugin for the open file. When the plugin has
+    /// decoders for two instruction states, the entry point selects one.
+    pub(crate) fn machine_decoder(&self) -> Option<ContributedName> {
+        let bound = self.contributed.bound()?;
+        let entry = self.executable.as_ref().and_then(|image| image.entry);
+        let selected = entry.and_then(|entry| self.contributed.code_pointer(entry));
+        Some(selected.map_or(bound, |(_, decoder)| decoder))
+    }
+
+    /// The decoder of a function whose code pointer has bit 0 `odd`.
+    pub(crate) fn state_mode(&self, odd: bool) -> Option<DecodeMode> {
+        let (_, decoder) = self
+            .contributed
+            .code_pointer(VirtualAddress::new(odd.into()))?;
+        Some(DecodeMode::Contributed(decoder))
     }
 
     /// Bytes of one backward step in Code without a known boundary.
@@ -350,7 +442,14 @@ impl Analysis {
                         .find(|target| target.kind.is_code())
                         .map(|target| BranchTarget {
                             address: target.address,
-                            mode,
+                            mode: match &architecture {
+                                Some(architecture) if architecture.has_states() => {
+                                    DecodeMode::Contributed(
+                                        self.contributed.state_decoder(name, target.odd),
+                                    )
+                                }
+                                _ => mode,
+                            },
                         })
                         .filter(|target| mapped && self.branch_offset(document, *target).is_ok());
                     let operand = contributed

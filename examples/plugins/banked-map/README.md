@@ -65,24 +65,28 @@ The fixed bank starts with `LDA #1; JSR $8000; JMP $F005; RTI` and pads with
 
 ## Use it in the native editor
 
-1. Open `demo.bnk`, press F11, then F2, enter the path of `banked-map.hxe` and
-   press Enter. The catalog row says *maps addresses*. The map has no decoder
-   of its own, so load [nes-cartridge.hxe](../../../plugins/nes-cartridge/nes-cartridge.hxe)
-   with F2 as well for its 2A03. Press Esc.
-2. Press F5 and enter `.F000`. The cursor is on the first byte of the fixed
+1. Copy `banked-map.hxe` into the
+   [extension directory](../../../docs/commands.md#installed-extensions) once.
+   The map has no decoder of its own, so copy
+   [nes-cartridge.hxe](../../../plugins/nes-cartridge/nes-cartridge.hxe) as well
+   for its 2A03.
+2. Open `demo.bnk`, press F11 and select *Banked cartridge map*. The line below
+   the list says *maps addresses*. Enter lists the ranges, banks and vectors.
+   Press Esc twice.
+3. Press F5 and enter `.F000`. The cursor is on the first byte of the fixed
    bank, file offset 10h, and Hex shows the addresses `.0000F000` and on.
-3. Press Ctrl+A, then 7 for `nes-cartridge.2a03`, then Enter. Code shows the 6502 code with
+4. Press Ctrl+A, then 7 for `nes-cartridge.2a03`, then Enter. Code shows the 6502 code with
    the cartridge's addresses. The header bytes are data rows that say they are
    not in the address map.
-4. Press 1, the jump-table key of `JSR $8000`. The cursor goes to bank 0:
+5. Press 1, the jump-table key of `JSR $8000`. The cursor goes to bank 0:
    `LDX #$00`.
-5. Press Shift+F8. The list shows slot 0 with its two banks, a `*` at the one
+6. Press Shift+F8. The list shows slot 0 with its two banks, a `*` at the one
    at 8000, and the vectors. Move to bank 1 and press Enter: 8000 now shows
    `LDY #$01`. The bytes of bank 0, at 1010h in the file, are now data rows
    with the reason *Switchable bank 0 is not selected*.
-6. Press Backspace. The history returns to bank 0 at 8000.
-7. Press Shift+F8, move to RESET and press Enter to go to the entry.
-8. Press F5 and enter `.E000`. The cursor stays on the same file byte, but the
+7. Press Backspace. The history returns to bank 0 at 8000.
+8. Press Shift+F8, move to RESET and press Enter to go to the entry.
+9. Press F5 and enter `.E000`. The cursor stays on the same file byte, but the
    addresses are those of the mirror. Backspace keeps F000 and E000 as
    separate places.
 

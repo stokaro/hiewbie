@@ -198,6 +198,8 @@ impl ToyCpu {
             profiles: Vec::new(),
             version: 1,
             machines: Vec::new(),
+            odd: Vec::new(),
+            even: None,
         }]))
     }
 }
@@ -233,6 +235,7 @@ impl Decoders for ToyCpu {
                 (Some(kind), &[_, low, high]) => vec![StaticTarget {
                     kind,
                     address: VirtualAddress::new(u16::from_le_bytes([low, high]).into()),
+                    odd: false,
                 }],
                 _ => Vec::new(),
             };

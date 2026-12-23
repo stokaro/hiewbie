@@ -654,6 +654,9 @@ pub struct DecoderDeclaration {
     pub profiles: Vec<DecoderProfile>,
     /// `machine=<decoder>:<elf, pe or macho>:<value>[:<profile>]`, version 2.
     pub machines: Vec<MachineBinding>,
+    /// `odd=<decoder>:<decoder>`, version 2: the ids of the decoders whose
+    /// code has odd addresses.
+    pub odd: Vec<String>,
 }
 
 /// An address space: `address-space=<id>:<name>:<address bits>`.
@@ -1306,6 +1309,17 @@ impl AnalysisManifest {
                         })
                         .collect(),
                     machines: decoder.machines.clone(),
+                    odd: decoder
+                        .odd
+                        .iter()
+                        .filter_map(|id| ContributedName::architecture(&self.id, id))
+                        .collect(),
+                    even: self
+                        .contributions
+                        .decoders
+                        .iter()
+                        .find(|other| other.odd.contains(&decoder.id))
+                        .and_then(|other| ContributedName::architecture(&self.id, &other.id)),
                 })
             })
             .collect()
@@ -2310,7 +2324,7 @@ fn small_number(text: &str) -> Option<u16> {
 }
 
 /// Read the `contributes=` lines and the lines of each declared point, in
-/// this order: `contributes=`, `decoder=`, `cpu=`, `machine=`,
+/// this order: `contributes=`, `decoder=`, `cpu=`, `machine=`, `odd=`,
 /// `address-space=`, `code=`, `label=`.
 fn parse_contributions<'a>(
     line: &mut Option<&'a str>,
@@ -2454,6 +2468,17 @@ fn parse_contributions<'a>(
         parse_machine(text, &mut contributions.decoders)
             .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
     }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("odd=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if decoder_version.is_none_or(|version| version < 2) {
+            return Err(manifest_error(&format!(
+                "{named}: an odd= line needs contributes=decoder@2 before it"
+            )));
+        }
+        parse_odd(text, &mut contributions.decoders)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
+    }
     while let Some(text) = line.and_then(|line| line.strip_prefix("address-space=")) {
         let named = quoted(line.unwrap_or_default());
         *line = lines.next();
@@ -2594,6 +2619,34 @@ fn parse_machine(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), 
     Ok(())
 }
 
+/// Read `<decoder>:<decoder of odd code addresses>` and add it to the first.
+fn parse_odd(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), &'static str> {
+    let (even, odd) = text
+        .split_once(':')
+        .ok_or("expected odd=<decoder>:<decoder of odd code addresses>")?;
+    if even == odd
+        || [even, odd]
+            .iter()
+            .any(|id| !decoders.iter().any(|d| d.id == *id))
+    {
+        return Err("an odd= line names the ids of two decoder= lines before it");
+    }
+    // Each decoder has one state, so a code address has one meaning.
+    if decoders
+        .iter()
+        .any(|decoder| decoder.odd.iter().any(|id| id == odd || id == even))
+        || decoders
+            .iter()
+            .any(|decoder| decoder.id == odd && !decoder.odd.is_empty())
+    {
+        return Err("a decoder of odd code addresses is in one odd= line");
+    }
+    if let Some(decoder) = decoders.iter_mut().find(|decoder| decoder.id == even) {
+        decoder.odd.push(odd.into());
+    }
+    Ok(())
+}
+
 /// Read `<id>:<name>:<longest>:<alignment>:<address bits>`. The name may
 /// contain colons; the numbers are decimal.
 fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String> {
@@ -2637,6 +2690,7 @@ fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String>
         address_bits: byte(address_bits),
         profiles: Vec::new(),
         machines: Vec::new(),
+        odd: Vec::new(),
     })
 }
 
@@ -3414,6 +3468,7 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::instructions::{StaticTarget, TargetKind};
 
     #[test]
     fn every_row_command_has_the_name_it_parses_from() {
@@ -4192,6 +4247,85 @@ mod tests {
         // Version 1 receives no bytes before the address.
         let old = parsed("contributes=decoder@1\ndecoder=toy:Toy:15:1:64\n").unwrap();
         assert_eq!(old.architectures()[0].context_bytes(), 0);
+    }
+
+    #[test]
+    fn odd_lines_give_a_decoder_the_code_at_odd_addresses() {
+        let decoders = "contributes=decoder@2\n\
+             decoder=wide:Wide:4:4:32\n\
+             decoder=short:Short:4:2:32\n\
+             decoder=micro:Micro:4:2:32\n\
+             decoder=other:Other:4:2:32\n";
+        let manifest = parsed(&format!(
+            "{decoders}machine=wide:elf:1\nodd=wide:short\nodd=wide:micro\n"
+        ))
+        .unwrap();
+        let architectures = manifest.architectures();
+        let [wide, short, micro, other] = &architectures[..] else {
+            panic!("expected four decoders");
+        };
+        assert_eq!(wide.odd, [short.name, micro.name]);
+        assert_eq!(wide.even, None);
+        for state in [short, micro] {
+            assert_eq!((state.even, state.odd.len()), (Some(wide.name), 0));
+        }
+        assert_eq!(
+            architectures
+                .iter()
+                .map(|a| a.has_states())
+                .collect::<Vec<_>>(),
+            [true, true, true, false]
+        );
+        // Bit 0 of a code target is the state, and that of data an address.
+        let target = |architecture, kind| {
+            let target = StaticTarget::new(architecture, kind, 0x101);
+            (target.address.get(), target.odd)
+        };
+        assert_eq!(target(wide, TargetKind::Call), (0x100, true));
+        assert_eq!(target(short, TargetKind::Branch), (0x100, true));
+        assert_eq!(target(short, TargetKind::Read), (0x101, false));
+        assert_eq!(target(other, TargetKind::Call), (0x101, false));
+
+        for (lines, expected) in [
+            (
+                "odd=wide\n",
+                "expected odd=<decoder>:<decoder of odd code addresses>",
+            ),
+            (
+                "odd=wide:none\n",
+                "names the ids of two decoder= lines before it",
+            ),
+            (
+                "odd=wide:wide\n",
+                "names the ids of two decoder= lines before it",
+            ),
+            (
+                "odd=wide:short\nodd=wide:short\n",
+                "a decoder of odd code addresses is in one odd= line",
+            ),
+            (
+                "odd=wide:short\nodd=other:short\n",
+                "a decoder of odd code addresses is in one odd= line",
+            ),
+            (
+                "odd=wide:short\nodd=short:micro\n",
+                "a decoder of odd code addresses is in one odd= line",
+            ),
+            (
+                "odd=short:micro\nodd=wide:short\n",
+                "a decoder of odd code addresses is in one odd= line",
+            ),
+        ] {
+            let error = parsed(&format!("{decoders}{lines}")).unwrap_err();
+            assert!(error.contains(expected), "{lines:?}: {error}");
+        }
+        let error =
+            parsed("contributes=decoder@1\ndecoder=a:A:4:4:32\ndecoder=b:B:4:2:32\nodd=a:b\n")
+                .unwrap_err();
+        assert!(
+            error.contains("odd=a:b: an odd= line needs contributes=decoder@2 before it"),
+            "{error}"
+        );
     }
 
     #[test]

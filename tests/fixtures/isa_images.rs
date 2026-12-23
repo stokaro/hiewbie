@@ -1,0 +1,249 @@
+//! Generated executables around the code of an instruction set that a plugin
+//! decodes.
+
+/// Where the code starts in every image.
+pub const ELF_CODE: u64 = 0x0001_0100;
+pub const ELF_OFFSET: u64 = 0x100;
+pub const PE_CODE: u64 = 0x0040_1000;
+pub const PE_OFFSET: u64 = 0x200;
+pub const TE_CODE: u64 = 0x0040_1000;
+pub const TE_OFFSET: u64 = 0x80;
+
+/// The header values of an ELF file.
+#[derive(Clone, Copy)]
+pub struct Header {
+    pub machine: u16,
+    pub wide: bool,
+    pub big: bool,
+    pub flags: u32,
+}
+
+/// An ELF file with one executable segment, whose code starts at the entry
+/// point.
+pub fn elf(header: Header, code: &[u8]) -> Vec<u8> {
+    elf_at(header, ELF_CODE, code)
+}
+
+/// An ELF file with the entry point `entry`.
+pub fn elf_at(header: Header, entry: u64, code: &[u8]) -> Vec<u8> {
+    let Header {
+        machine,
+        wide,
+        big,
+        flags,
+    } = header;
+    let mut image = vec![
+        0x7f,
+        b'E',
+        b'L',
+        b'F',
+        1 + u8::from(wide),
+        1 + u8::from(big),
+        1,
+    ];
+    image.resize(16, 0);
+    let mut put = |size: usize, value: u64| {
+        let bytes = value.to_le_bytes();
+        let bytes = &bytes[..size];
+        if big {
+            image.extend(bytes.iter().rev());
+        } else {
+            image.extend(bytes);
+        }
+    };
+    let long = if wide { 8 } else { 4 };
+    let (header_size, segment_size) = if wide { (64, 56) } else { (52, 32) };
+    put(2, 2);
+    put(2, machine.into());
+    put(4, 1);
+    put(long, entry);
+    put(long, header_size);
+    put(long, 0);
+    put(4, flags.into());
+    for value in [header_size, segment_size, 1, 0, 0, 0] {
+        put(2, value);
+    }
+    let end = ELF_OFFSET + code.len() as u64;
+    put(4, 1);
+    if wide {
+        put(4, 5);
+    }
+    for value in [0, ELF_CODE - ELF_OFFSET, ELF_CODE - ELF_OFFSET, end, end] {
+        put(long, value);
+    }
+    if !wide {
+        put(4, 5);
+    }
+    put(long, 0x1000);
+    image.resize(ELF_OFFSET as usize, 0);
+    image.extend(code);
+    image
+}
+
+/// A PE32 or PE32+ image with one code section.
+pub fn pe(machine: u16, wide: bool, code: &[u8]) -> Vec<u8> {
+    let mut image = vec![0; PE_OFFSET as usize];
+    let mut put = |offset: usize, bytes: &[u8]| {
+        image[offset..offset + bytes.len()].copy_from_slice(bytes);
+    };
+    put(0, b"MZ");
+    put(0x3c, &[0x40]);
+    put(0x40, b"PE\0\0");
+    let optional: u16 = if wide { 0xf0 } else { 0xe0 };
+    for (offset, value) in [
+        (0x44, machine),
+        (0x46, 1),
+        (0x54, optional),
+        (0x56, 0x0102),
+        (0x58, if wide { 0x020b } else { 0x010b }),
+        (0x88, 4),
+        (0x9c, 3),
+    ] {
+        put(offset, &value.to_le_bytes());
+    }
+    for (offset, value) in [
+        (0x68, 0x1000u32),
+        (0x6c, 0x1000),
+        (0x78, 0x1000),
+        (0x7c, 0x200),
+        (0x90, 0x2000),
+        (0x94, 0x200),
+        (if wide { 0xc4 } else { 0xb4 }, 16),
+    ] {
+        put(offset, &value.to_le_bytes());
+    }
+    // The image base: 8 bytes at 70h in PE32+, 4 bytes at 74h in PE32.
+    put(
+        if wide { 0x70 } else { 0x74 },
+        &0x0040_0000u32.to_le_bytes(),
+    );
+    let section = 0x58 + usize::from(optional);
+    put(section, b".text\0\0\0");
+    for (offset, value) in [
+        (8, code.len() as u32),
+        (12, 0x1000),
+        (16, 0x200),
+        (20, PE_OFFSET as u32),
+        (36, 0x6000_0020),
+    ] {
+        put(section + offset, &value.to_le_bytes());
+    }
+    image.extend(code);
+    image.resize(0x400, 0);
+    image
+}
+
+/// A TE image with one code section.
+pub fn te(machine: u16, code: &[u8]) -> Vec<u8> {
+    // The TE header replaces the PE headers, so that the code at RVA 1000h
+    // follows the section table.
+    const STRIPPED: u32 = 0x1000 - TE_OFFSET as u32 + 40;
+    let mut image = vec![0; TE_OFFSET as usize];
+    let mut put = |offset: usize, bytes: &[u8]| {
+        image[offset..offset + bytes.len()].copy_from_slice(bytes);
+    };
+    put(0, b"VZ");
+    put(2, &machine.to_le_bytes());
+    put(4, &[1, 11]);
+    put(6, &(STRIPPED as u16).to_le_bytes());
+    put(8, &0x1000u32.to_le_bytes());
+    put(12, &0x1000u32.to_le_bytes());
+    put(16, &0x0040_0000u64.to_le_bytes());
+    put(40, b".text\0\0\0");
+    for (offset, value) in [
+        (48, code.len() as u32),
+        (52, 0x1000),
+        (56, 0x200),
+        // The place in the PE file that the TE image was made from.
+        (60, 0x1000),
+        (76, 0x6000_0020),
+    ] {
+        put(offset, &value.to_le_bytes());
+    }
+    image.extend(code);
+    image.resize(TE_OFFSET as usize + 0x200, 0);
+    image
+}
+
+/// RV64GC code. RV32 has no `ld`, and without C the third and fourth
+/// instruction are unknown.
+#[rustfmt::skip]
+pub const RISCV: [u8; 28] = [
+    0xef, 0x00, 0xc0, 0x00, // 00 jal 0c
+    0xe3, 0x0e, 0x05, 0xfe, // 04 beqz a0,00
+    0x15, 0x45,             // 08 c.li a0,5
+    0x82, 0x80,             // 0a c.jr ra
+    0x13, 0x01, 0x01, 0xff, // 0c addi sp,sp,-16
+    0x83, 0x37, 0x81, 0x00, // 10 ld a5,8(sp)
+    0x73, 0x00, 0x00, 0x00, // 14 ecall
+    0x6f, 0xf0, 0x9f, 0xfe, // 18 j 00
+];
+pub const EM_RISCV: u16 = 243;
+pub const PE_RISCV32: u16 = 0x5032;
+pub const PE_RISCV64: u16 = 0x5064;
+
+/// Big-endian MIPS III code, assembled with GNU as 2.44 for [`ELF_CODE`]. The
+/// `ld` needs a 64-bit profile.
+#[rustfmt::skip]
+pub const MIPS: [u8; 40] = [
+    0x0c, 0x00, 0x40, 0x47, // 00 jal 1c
+    0x24, 0x04, 0x00, 0x05, // 04 li a0,5
+    0x10, 0x40, 0xff, 0xfd, // 08 beqz v0,00
+    0x8f, 0xa5, 0x00, 0x08, // 0c lw a1,8(sp)
+    0xdf, 0xa6, 0x00, 0x10, // 10 ld a2,16(sp)
+    0x03, 0xe0, 0x00, 0x08, // 14 jr ra
+    0x00, 0x00, 0x00, 0x00, // 18 nop
+    0x27, 0xbd, 0xff, 0xe0, // 1c addiu sp,sp,-32
+    0x08, 0x00, 0x40, 0x40, // 20 j 00
+    0xaf, 0xbf, 0x00, 0x1c, // 24 sw ra,28(sp)
+];
+/// Big-endian MIPS32 code that calls a MIPS16e function at 10h, which calls
+/// itself and the MIPS32 code. From the same assembler.
+#[rustfmt::skip]
+pub const MIPS16: [u8; 38] = [
+    0x74, 0x00, 0x40, 0x44, // 00 jalx 10
+    0x00, 0x00, 0x00, 0x00, // 04 nop
+    0x10, 0x40, 0xff, 0xfd, // 08 beqz v0,00
+    0x00, 0x00, 0x00, 0x00, // 0c nop
+    0x63, 0xfc,             // 10 addiu sp,-32
+    0x22, 0xfe,             // 12 beqz v0,10
+    0x94, 0x02,             // 14 lw a0,8(sp)
+    0x18, 0x00, 0x40, 0x44, // 16 jal 10
+    0x65, 0x00,             // 1a nop
+    0x1c, 0x00, 0x40, 0x40, // 1c jalx 00
+    0x65, 0x00,             // 20 nop
+    0xe8, 0x20,             // 22 jr ra
+    0x65, 0x00,             // 24 nop
+];
+/// Where the MIPS16e function starts in [`MIPS16`].
+pub const MIPS16_FUNCTION: u64 = 0x10;
+/// Big-endian microMIPS code, whose entry point is odd.
+#[rustfmt::skip]
+pub const MICROMIPS: [u8; 22] = [
+    0x4f, 0xf1,             // 00 addiu sp,sp,-32
+    0x8d, 0x7e,             // 02 beqz v0,00
+    0x0c, 0x00,             // 04 nop
+    0xf4, 0x00, 0x80, 0x80, // 06 jal 00
+    0x00, 0x00, 0x00, 0x00, // 0a nop
+    0x40, 0xa4, 0xff, 0xf7, // 0e bnezc a0,00
+    0x45, 0x9f,             // 12 jr ra
+    0x0c, 0x00,             // 14 nop
+];
+pub const EM_MIPS: u16 = 8;
+pub const EM_MIPS_RS3_LE: u16 = 10;
+/// The PE machines of MIPS and the CPU profile of each.
+pub const PE_MIPS: [(u16, &str); 7] = [
+    (0x162, "mips1"),
+    (0x166, "mips3o32"),
+    (0x168, "mips4o32"),
+    (0x169, "mips3o32"),
+    (0x266, "mips3o32"),
+    (0x366, "mips4o32"),
+    (0x466, "mips4o32"),
+];
+
+/// The code in the other byte order, for instruction units of `unit` bytes.
+pub fn swapped(code: &[u8], unit: usize) -> Vec<u8> {
+    let units = code.chunks(unit);
+    units.flat_map(|unit| unit.iter().rev().copied()).collect()
+}

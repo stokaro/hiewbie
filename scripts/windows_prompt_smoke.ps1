@@ -656,14 +656,14 @@ try {
         Send-Key Escape 27
         Expect-Screen '2Flags' 'Default expansion device'
         Send-Key F5
-        Expect-Screen '.0000C100:  20 10 C1' 'JSR $C110'
+        Expect-Screen '.0000C100:  20 10 C1' 'JSR         $C110'
         Send-Key Enter 13
         Expect-Screen '2A03'
-        Expect-Screen 'JSR $C110'
+        Expect-Screen 'JSR         $C110'
         Send-Key D1 49
         Expect-Screen 'RTS'
         Send-Key D0 48
-        Expect-Screen 'JSR $C110'
+        Expect-Screen 'JSR         $C110'
         Send-Key F8
         Expect-Screen '2Flags'
         Send-Key F6
@@ -771,9 +771,9 @@ try {
         Send-Key P 112
         Expect-Screen 'PRG    1    selected'
         Send-Key D1 49
-        Expect-Screen 'A9 42 00' 'LDA #$42'
+        Expect-Screen 'A9 42 00' 'LDA         #$42'
         Send-Key Enter 13
-        Expect-Screen 'LDA #$42'
+        Expect-Screen 'LDA         #$42'
     } -FixtureDirectory $nesRoot
     $cnBytes = New-Object byte[] ($nesBytes.Length + 8192)
     [Array]::Copy($nesBytes, $cnBytes, $nesBytes.Length)

@@ -6416,6 +6416,11 @@ mod linear_fixture;
 
 #[cfg(test)]
 #[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
+#[path = "../../../tests/fixtures/isa_images.rs"]
+mod isa_images;
+
+#[cfg(test)]
+#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
 #[path = "../../../tests/fixtures/toy_machine_images.rs"]
 mod toy_machine_images;
 
@@ -6594,6 +6599,95 @@ mod tests {
             session.frame().analysis.unwrap().profile_mode.as_deref(),
             Some("chip8-decoder.chip8")
         );
+    }
+
+    #[test]
+    fn browser_decodes_riscv_with_the_plugin() {
+        use super::isa_images as images;
+        const RISCV: &[u8] = include_bytes!("../../../plugins/riscv/riscv.hxe");
+        let header = images::Header {
+            machine: images::EM_RISCV,
+            wide: true,
+            big: false,
+            flags: 5,
+        };
+        let image = images::elf(header, &images::RISCV);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(RISCV);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "riscv.riscv riscv.riscv.rv64gc");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "jal 0x1010c",
+            "beqz a0,0x10100",
+            "li a0,5",
+            "ret",
+            "addi sp,sp,-16",
+            "ld a5,8(sp)",
+            "ecall",
+            "j 0x10100",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_mips_and_micromips_with_the_plugin() {
+        use super::isa_images as images;
+        const MIPS: &[u8] = include_bytes!("../../../plugins/mips/mips.hxe");
+        let header = |flags| images::Header {
+            machine: images::EM_MIPS,
+            wide: false,
+            big: true,
+            flags,
+        };
+        for (image, profile, expected) in [
+            (
+                images::elf(header(0x7400_1000), &images::MIPS16),
+                "mips.mips mips.mips.mips32r2",
+                ["jalx 0x10110", "nop ; delay slot", "beqz v0,0x10100"],
+            ),
+            (
+                images::elf_at(
+                    header(0x7200_1000),
+                    images::ELF_CODE | 1,
+                    &images::MICROMIPS,
+                ),
+                "mips.micromips mips.micromips.32",
+                ["addiu sp,sp,-32", "jal 0x10100", "bnezc a0,0x10100"],
+            ),
+        ] {
+            let mut session = Session::new(MemorySource::new(image));
+            session.register_extension(MIPS);
+            session.request(Request::Goto {
+                input: "100".into(),
+            });
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            let frame = session.frame();
+            assert_eq!(frame.profile, profile);
+            let text: Vec<String> = frame
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect();
+            for expected in expected {
+                assert!(
+                    text.iter().any(|line| line.contains(expected)),
+                    "{expected}: {text:#?}"
+                );
+            }
+        }
     }
 
     #[test]

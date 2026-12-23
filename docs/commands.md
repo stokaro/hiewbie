@@ -3459,6 +3459,22 @@ editing shows the part of the row where the cursor is.
 [Reference search](#reference-search) also finds the targets that the plugin
 names.
 
+Some instruction sets have a second mode for compact code, such as MIPS16e and
+microMIPS. A branch that changes the mode, an odd entry point and a function
+symbol of the other mode then switch the decoder, and Backspace switches it
+back, as between ARM and Thumb.
+
+The rows of an extension have the columns and colors of the x86 and ARM rows
+when the plugin says where the mnemonic, the registers and the numbers are.
+With addresses of 32 bits or more, a branch target is written as in those rows:
+in the current address mode, or as the name of the target. The browser and the
+command line show the text of the plugin.
+
+| Plugin | Instruction set |
+| --- | --- |
+| [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
+| [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
+
 An extension can also give a file its CPU addresses with an address map
 ([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,
 Goto with a leading dot, Entry, the vectors and the branch targets of Code use
@@ -3615,9 +3631,9 @@ candidate decides. Between two, the higher confidence decides only with a lead
 of 25 points; otherwise the profile's `raw_decoder` stays. x86 has no detector,
 because it is the usual default.
 
-hiewbie has no RISC-V decoder yet, so a RISC-V file also keeps the default
-([#967](https://github.com/stokaro/hiewbie/issues/967)). `--disassemble` names
-every result under its profile line:
+RISC-V needs the [`riscv` plugin](../plugins/riscv/README.md). While it is
+loaded, a recognized file uses its decoder; without it the default stays.
+`--disassemble` loads no plugin. It names every result under its profile line:
 
 ```text
 Profile: aarch64; little-endian; backend yaxpeax-arm 0.5.0; raw
@@ -4643,8 +4659,10 @@ prints a schema version 3 object: `extension`, `contribution` with the point,
 its version, the full name and the title, and then `instructions` with
 `profile`, `address_bits` and `end`; `address_map` with `address_bits`; the
 screen as `keys`, `windows`, `function_keys`, `message`, `alert`, `prompt`,
-`action`, `notice`, `review` and `proposed_edit`; or `pixels`. Offsets, lengths and addresses are
-decimal text, as in version 1.
+`action`, `notice`, `review` and `proposed_edit`; or `pixels`. Offsets, lengths
+and addresses are decimal text. A target of an instruction has a `decoder` when
+the code there needs another one; the text output has its name in parentheses
+after the address.
 
 The command exits with status 0 when it printed its result, and with status 1
 for any error, as the other commands do. An invalid option, a module without

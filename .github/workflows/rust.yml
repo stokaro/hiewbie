@@ -194,9 +194,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     # Allow for cold builds and PTY tests on both macOS runners and Linux,
     # the additional stable Rust check on Apple Silicon, and native ConPTY on
-    # Windows. Intel macOS can spend about 30 minutes on workspace checks
-    # and more than 15 minutes on the PTY suite. The Linux PTY suite alone
-    # takes 14 minutes. HEM qualification runs on a separate ARM64 job.
+    # Windows. Intel macOS can spend 33 minutes on workspace checks. The PTY
+    # suite took 23 minutes there and 14 on Linux before it ran in two
+    # processes. HEM qualification runs on a separate ARM64 job.
     timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 60 || 45 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
@@ -727,7 +727,7 @@ jobs:
         if: ${{ matrix.pty }}
         run: |
           python3 -m unittest discover -s scripts -p 'test_p0_replay.py'
-          python3 -u scripts/pty_smoke.py --binary target/debug/hiewbie
+          python3 -u scripts/pty_smoke.py --binary target/debug/hiewbie --jobs 2
           python3 -u scripts/p0_replay.py --binary target/debug/hiewbie --pty
       - name: Inject native terminal and save failures
         if: ${{ matrix.pty && (matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-unknown-linux-gnu') }}
@@ -838,6 +838,17 @@ jobs:
         env:
           CARGO_TARGET_DIR: target/example-plugins
         run: sh plugins/nes-cartridge/build.sh --check
+      - name: Rebuild the instruction set plugins and compare their bytes
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: |
+          for isa in riscv mips; do
+            cargo build --locked --release --manifest-path "plugins/$isa/Cargo.toml" --target "$BUILD_TARGET"
+            cargo xtask extension pack --manifest "plugins/$isa/$isa.manifest" \
+              --module "$CARGO_TARGET_DIR/$BUILD_TARGET/release/hiewbie_$isa.wasm" \
+              --output "plugins/$isa/$isa.hxe" --check
+          done
 
   macos-signing:
     name: Signed macOS candidates

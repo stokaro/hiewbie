@@ -419,12 +419,12 @@ fn nes_entry_preserves_mode_and_hex_enter_decodes_the_same_byte() {
             // The title names the format, as it names PE or ELF.
             let title = frame.lines().next().unwrap();
             assert!(title.contains(" NES         .0000C100"), "{title}");
-            assert!(!frame.contains("JMP $C100"));
+            assert!(!frame.contains("JMP         $C100"));
             key(&mut app, KeyCode::Enter);
         }
         assert_eq!(app.editor.mode(), ViewMode::Code);
         assert_eq!(app.editor.cursor().get(), 0x4110);
-        assert!(screen(&mut app, 80, 25).contains("JMP $C100"));
+        assert!(screen(&mut app, 80, 25).contains("JMP         $C100"));
         key(&mut app, KeyCode::F(8));
         key(&mut app, KeyCode::F(4));
         assert_eq!(app.editor.cursor().get(), 0);
@@ -455,7 +455,7 @@ fn nes_entry_on_the_first_decode_page_keeps_it_until_home() {
         assert_eq!(app.editor.mode(), ViewMode::Code);
         assert_eq!(app.editor.cursor().get(), 0x10);
         assert_eq!(app.top, 0);
-        assert!(code.contains("LDX #$40") && code.contains("NES header"));
+        assert!(code.contains("LDX         #$40") && code.contains("NES header"));
         key(&mut app, KeyCode::Home);
         let aligned = screen(&mut app, width, height);
         assert_eq!(app.editor.cursor().get(), 0x10);
@@ -700,7 +700,7 @@ fn nes_native_functions_show_header_fields_and_checked_sources_at_80_columns() {
     key(&mut app, KeyCode::Enter);
     assert_eq!(app.editor.mode(), ViewMode::Code);
     assert_eq!(app.editor.cursor().get(), 0x4110);
-    assert!(screen(&mut app, 80, 25).contains("JMP $C100"));
+    assert!(screen(&mut app, 80, 25).contains("JMP         $C100"));
 }
 
 #[test]
@@ -805,13 +805,13 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
     assert!(app.dialog.is_none());
     assert!(code.contains("2A03"), "{code}");
     assert!(code.contains("C100"), "{code}");
-    assert!(code.contains("JSR $C110"), "{code}");
+    assert!(code.contains("JSR         $C110"), "{code}");
     key(&mut app, KeyCode::Char('1'));
     assert_eq!(app.editor.cursor().get(), (reset + 0x10) as u64);
     assert!(screen(&mut app, 100, 30).contains("RTS"));
     key(&mut app, KeyCode::Char('0'));
     assert_eq!(app.editor.cursor().get(), reset as u64);
-    assert!(screen(&mut app, 100, 30).contains("JSR $C110"));
+    assert!(screen(&mut app, 100, 30).contains("JSR         $C110"));
     // F6 on the routine finds the call through the map of the plugin.
     key(&mut app, KeyCode::Char('1'));
     key(&mut app, KeyCode::F(6));

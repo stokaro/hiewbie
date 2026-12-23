@@ -55,6 +55,8 @@ impl Toy {
                     title: "Wide".into(),
                 }],
                 machines: Vec::new(),
+                odd: Vec::new(),
+                even: None,
             }],
             behavior,
             profiles: Mutex::new(Vec::new()),
@@ -104,6 +106,7 @@ impl Decoders for Toy {
                             vec![StaticTarget {
                                 kind: TargetKind::Jump,
                                 address: VirtualAddress::new(target),
+                                odd: false,
                             }],
                         ),
                         0xa => (
@@ -111,6 +114,7 @@ impl Decoders for Toy {
                             vec![StaticTarget {
                                 kind: TargetKind::Read,
                                 address: VirtualAddress::new(target),
+                                odd: false,
                             }],
                         ),
                         _ if value == 0x00e0 => ("CLS".into(), Vec::new()),

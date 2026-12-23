@@ -11,6 +11,7 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::{
     CpuProfile, DecodeMode, DecodeStatus, Decoders, MachineBinding, MachineFacts, MachineFormat,
+    ProfileChoice,
 };
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, SearchProgress,
@@ -32,13 +33,13 @@ fn toy() -> Arc<Plugin> {
     Arc::new(Plugin::load(bytes, &manifest).unwrap())
 }
 
-fn load(editor: &mut Editor<MemorySource>, plugins: Vec<Arc<Plugin>>) {
+pub(super) fn load(editor: &mut Editor<MemorySource>, plugins: Vec<Arc<Plugin>>) {
     let decoders = PluginDecoders::new(plugins, monotonic).unwrap();
     editor.set_decoders(Some(Arc::new(decoders)));
     editor.refresh_analysis();
 }
 
-fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySource> {
+pub(super) fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
     if !plugins.is_empty() {
         load(&mut editor, plugins);
@@ -50,7 +51,7 @@ fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySo
     editor
 }
 
-fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> {
+pub(super) fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> {
     editor
         .code_rows(count)
         .unwrap()
@@ -64,7 +65,7 @@ fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> 
         .collect()
 }
 
-fn profile(editor: &Editor<MemorySource>) -> Option<&str> {
+pub(super) fn profile(editor: &Editor<MemorySource>) -> Option<&str> {
     editor.machine_profile().map(|profile| profile.name.local())
 }
 
@@ -278,7 +279,10 @@ fn search(editor: &mut Editor<MemorySource>) -> Result<SearchProgress, String> {
 }
 
 /// The hits of the complete reference list, as offset, kind and byte count.
-fn references(editor: &mut Editor<MemorySource>, budget: usize) -> Vec<(u64, String, usize)> {
+pub(super) fn references(
+    editor: &mut Editor<MemorySource>,
+    budget: usize,
+) -> Vec<(u64, String, usize)> {
     editor
         .dispatch(Command::OpenReferenceList {
             scope: None,
@@ -509,6 +513,7 @@ fn contributions() -> Contributions {
                 machine: MACHINE.into(),
                 profile: None,
             }],
+            odd: Vec::new(),
         }],
         address_space: None,
     }
@@ -686,9 +691,9 @@ fn a_profile_answer_is_checked() {
         let architecture = plugin.architectures()[0].clone();
         plugin.choose_profile(&architecture, &facts, || Duration::ZERO)
     };
-    assert_eq!(choose(None), Ok(None));
-    assert_eq!(choose(Some(i32_const(-1))), Ok(None));
-    assert_eq!(choose(Some(i32_const(0))), Ok(Some(0)));
+    assert_eq!(choose(None), Ok(ProfileChoice::Declared));
+    assert_eq!(choose(Some(i32_const(-1))), Ok(ProfileChoice::Declared));
+    assert_eq!(choose(Some(i32_const(0))), Ok(ProfileChoice::Profile(0)));
     let refused = Err(Rejection::Decoded(
         "hiewbie_profile returned neither -1 nor the index of a cpu= line",
     ));
@@ -702,7 +707,7 @@ fn a_profile_answer_is_checked() {
     body.extend([0x47, 0x20, 5]);
     body.extend(i32_const(3));
     body.extend([0x47, 0x72]);
-    assert_eq!(choose(Some(body)), Ok(Some(0)));
+    assert_eq!(choose(Some(body)), Ok(ProfileChoice::Profile(0)));
 }
 
 #[test]

@@ -25,7 +25,8 @@ pub use contributed::{
     MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES,
     MAX_DECODER_PROFILES_2, MAX_DECODERS, MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS,
     MAX_OPERAND_SPANS, MAX_STATIC_TARGETS, MIN_ADDRESS_BITS, MachineBinding, MachineFacts,
-    MachineFormat, OperandRole, OperandSpan, StaticTarget, TargetKind, check_batch, valid_local_id,
+    MachineFormat, OperandRole, OperandSpan, ProfileChoice, StaticTarget, TargetKind, check_batch,
+    valid_local_id,
 };
 pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
@@ -276,6 +277,9 @@ pub struct DecodedInstruction {
     /// The instruction runs before the branch in front of it takes effect.
     /// Only a decoder of an extension reports this.
     pub delay_slot: bool,
+    /// The parts of the text in order. Only a decoder of an extension
+    /// reports them.
+    pub operand_spans: Vec<OperandSpan>,
 }
 
 /// The comment of an instruction in the delay slot of a branch.
@@ -408,6 +412,7 @@ fn instruction(
         x86_address_displacement: None,
         x86_rip_relative: false,
         delay_slot: false,
+        operand_spans: Vec::new(),
     }
 }
 

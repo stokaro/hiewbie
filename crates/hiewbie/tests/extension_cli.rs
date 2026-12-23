@@ -8,6 +8,9 @@ use sha2::{Digest, Sha256};
 
 #[path = "support/http_server.rs"]
 mod http_server;
+#[path = "../../../tests/fixtures/isa_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod isa_images;
 #[path = "../../../tests/fixtures/toy_machine_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod toy_machine_images;
@@ -1780,6 +1783,50 @@ fn the_header_of_a_file_selects_the_decoder_and_its_profile() {
 }
 
 #[test]
+fn a_riscv_file_decodes_headless_with_the_profile_of_its_header() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let header = images::Header {
+        machine: images::EM_RISCV,
+        wide: true,
+        big: false,
+        flags: 5,
+    };
+    fs::write(root.join("app"), images::elf(header, &images::RISCV)).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/riscv/riscv.hxe");
+    let decode = |options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder", "app"]);
+        arguments.extend(options);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let listing = decode(&["--entry", "--count", "8"]);
+    assert!(
+        listing.contains("Profile: RV64GC (riscv.riscv.rv64gc), from the file's header\n"),
+        "{listing}"
+    );
+    for row in [
+        "0000000000010100  EF00C000",
+        "  jal 0x1010c  -> call 000000000001010C\n",
+        "  beqz a0,0x10100  -> branch 0000000000010100\n",
+        "  li a0,5\n",
+        "  ret\n",
+        "  addi sp,sp,-16\n",
+        "  ld a5,8(sp)\n",
+        "  ecall\n",
+        "  j 0x10100  -> jump 0000000000010100\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
+    }
+    let references = decode(&["--entry", "--references"]);
+    assert_eq!(references.matches("  Branch\n").count(), 2, "{references}");
+}
+
+#[test]
 fn the_banked_map_runs_headless_as_a_contribution() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
@@ -2285,4 +2332,88 @@ fn a_contribution_that_fails_prints_nothing_and_changes_no_byte() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(names.len(), 2, "{names:?}");
+}
+
+#[test]
+fn mips_files_decode_headless_and_name_the_decoder_of_an_exchange() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let write = |name: &str, entry, flags, code: &[u8]| {
+        let header = images::Header {
+            machine: images::EM_MIPS,
+            wide: false,
+            big: true,
+            flags,
+        };
+        fs::write(root.join(name), images::elf_at(header, entry, code)).unwrap();
+    };
+    write("mips16", images::ELF_CODE, 0x7400_1000, &images::MIPS16);
+    write(
+        "micro",
+        images::ELF_CODE | 1,
+        0x7200_1000,
+        &images::MICROMIPS,
+    );
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/mips/mips.hxe");
+    let decode = |file: &str, options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(options);
+        arguments.push(file);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let decoder = ["--contribution", "decoder", "--entry", "--count"];
+    let listing = decode("mips16", &[&decoder[..], &["3"]].concat());
+    for row in [
+        "Decoder: MIPS (mips.mips), 64-bit addresses\n",
+        "Profile: MIPS32 Release 2 (mips.mips.mips32r2), from the file's header\n",
+        "0000000000010100  74004044",
+        "  jalx 0x10110  -> call 0000000000010110 (mips.mips16)\n",
+        "  nop ; delay slot\n",
+        "  beqz v0,0x10100  -> branch 0000000000010100\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
+    }
+    let json = decode("mips16", &[&decoder[..], &["1", "--json"]].concat());
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert!(
+        json.to_string().contains(r#""decoder":"mips.mips16""#),
+        "{json}"
+    );
+
+    // The function is decoded with the other decoder by name.
+    let listing = decode(
+        "mips16",
+        &[
+            "--contribution",
+            "decoder:mips16",
+            "--address",
+            "10110",
+            "--count",
+            "6",
+        ],
+    );
+    for row in [
+        "Profile: 32-bit registers (mips.mips16.32), from the file's header\n",
+        "  addiu sp,-32\n",
+        "  jal 0x10110  -> call 0000000000010110\n",
+        "  jalx 0x10100  -> call 0000000000010100 (mips.mips)\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
+    }
+
+    // An odd entry point selects the decoder.
+    let listing = decode("micro", &[&decoder[..], &["8"]].concat());
+    for row in [
+        "Decoder: microMIPS (mips.micromips), 64-bit addresses\n",
+        "Profile: 32-bit registers (mips.micromips.32), from the file's header\n",
+        "0000000000010100  4FF1",
+        "  jal 0x10100  -> call 0000000000010100\n",
+        "  bnezc a0,0x10100  -> branch 0000000000010100\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
+    }
 }

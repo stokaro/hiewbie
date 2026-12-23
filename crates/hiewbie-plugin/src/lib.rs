@@ -919,7 +919,7 @@ struct ProfileCall {
 #[derive(Clone, Debug)]
 enum DecoderCall {
     /// A batch, and the declaration its reply is checked against.
-    Decode(DecodeCall, ContributedArchitecture),
+    Decode(DecodeCall, Box<ContributedArchitecture>),
     Profile(ProfileCall),
 }
 

@@ -286,6 +286,11 @@ pub struct ContributedArchitecture {
     pub profiles: Vec<ContributedProfile>,
     /// The `machine=` lines of this decoder.
     pub machines: Vec<MachineBinding>,
+    /// The decoders of code at odd addresses that the `odd=` lines give this
+    /// one, for an instruction set with a second instruction state.
+    pub odd: Vec<ContributedName>,
+    /// When this decoder is one of those: the decoder of even addresses.
+    pub even: Option<ContributedName>,
 }
 
 impl ContributedArchitecture {
@@ -317,6 +322,13 @@ impl ContributedArchitecture {
             .iter()
             .find(|binding| binding.format == facts.format && binding.machine == facts.machine)
             .copied()
+    }
+
+    /// Whether bit 0 of a code address is an instruction state and not a
+    /// part of the address.
+    #[must_use]
+    pub fn has_states(&self) -> bool {
+        self.even.is_some() || !self.odd.is_empty()
     }
 
     /// Bytes before the first instruction that a decode call receives, at
@@ -478,6 +490,34 @@ named!(TargetKind);
 pub struct StaticTarget {
     pub kind: TargetKind,
     pub address: VirtualAddress,
+    /// The state bit of a code address, which `address` does not include.
+    /// Only an architecture with [`ContributedArchitecture::has_states`] sets it.
+    pub odd: bool,
+}
+
+impl StaticTarget {
+    /// The target that a decoder of `architecture` names with `address`.
+    #[must_use]
+    pub fn new(architecture: &ContributedArchitecture, kind: TargetKind, address: u64) -> Self {
+        let state = kind.is_code() && architecture.has_states();
+        Self {
+            kind,
+            address: VirtualAddress::new(if state { address & !1 } else { address }),
+            odd: state && address & 1 != 0,
+        }
+    }
+}
+
+/// What a plugin says about the header of a file, for one of its decoders.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProfileChoice {
+    /// The profile of the `machine=` line, or the decoder's default.
+    Declared,
+    /// An index into [`ContributedArchitecture::profiles`].
+    Profile(usize),
+    /// The file has no code of this decoder. Only for a decoder that an
+    /// `odd=` line names.
+    Absent,
 }
 
 /// One instruction of a decoder's reply.
@@ -523,17 +563,15 @@ pub trait Decoders: Send + Sync {
     /// Run one call. The caller checks the result with [`check_batch`].
     fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String>;
 
-    /// The profile that the plugin chooses for a file that one of the
-    /// architecture's `machine=` lines claims, or `None` to use the profile
-    /// of that line. The result is an index into
-    /// [`ContributedArchitecture::profiles`].
+    /// The profile that the plugin chooses for a file that a `machine=` line
+    /// of the architecture, or of the one with its `odd=` line, claims.
     fn profile(
         &self,
         architecture: &ContributedArchitecture,
         facts: &MachineFacts,
-    ) -> Result<Option<usize>, String> {
+    ) -> Result<ProfileChoice, String> {
         let _ = (architecture, facts);
-        Ok(None)
+        Ok(ProfileChoice::Declared)
     }
 }
 
@@ -565,6 +603,7 @@ pub(crate) fn decoded(
     }
     super::DecodedInstruction {
         delay_slot: contributed.delay_slot,
+        operand_spans: contributed.operands.clone(),
         ..super::instruction(bytes, address, contributed.text.clone(), status, None)
     }
 }
@@ -665,6 +704,8 @@ mod tests {
             address_bits: 12,
             profiles: Vec::new(),
             machines: Vec::new(),
+            odd: Vec::new(),
+            even: None,
         }
     }
 
@@ -789,6 +830,7 @@ mod tests {
                     targets: vec![StaticTarget {
                         kind: TargetKind::Jump,
                         address: VirtualAddress::new(0x1000),
+                        odd: false,
                     }],
                     ..instruction(2, "JP 1000")
                 }],
@@ -842,6 +884,7 @@ mod tests {
                 StaticTarget {
                     kind: TargetKind::Read,
                     address: VirtualAddress::new(0x300),
+                    odd: false,
                 };
                 9
             ],

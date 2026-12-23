@@ -323,12 +323,18 @@ impl<S: ByteSource> Ui<S> {
         };
         let cpu = match self.editor.cpu_profile_override() {
             // The profile that the file's header selects.
-            None => match self.editor.machine_profile() {
-                Some(profile) if context.cpu == Some(CpuProfile::Contributed(profile.name)) => {
-                    format!("auto, {}", escaped_text(&profile.title))
+            None => {
+                let profile = match context.mode {
+                    Some(DecodeMode::Contributed(name)) => self.editor.header_profile(name),
+                    _ => None,
+                };
+                match profile {
+                    Some(profile) if context.cpu == Some(CpuProfile::Contributed(profile.name)) => {
+                        format!("auto, {}", escaped_text(&profile.title))
+                    }
+                    _ => "off".to_owned(),
                 }
-                _ => "off".to_owned(),
-            },
+            }
             // An extension's profile shows its name.
             Some(CpuProfile::Contributed(name)) => self
                 .editor

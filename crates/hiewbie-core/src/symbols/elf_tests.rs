@@ -1,7 +1,12 @@
 //! Generated integer-field fixtures; no executable samples or third-party code.
 
+use std::sync::Arc;
+
 use super::*;
-use crate::instructions::DecodeMode;
+use crate::instructions::{
+    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedStatus,
+    DecodeMode, DecodeRequest, Decoders, MachineBinding, MachineFormat,
+};
 use crate::{Command, Document, Editor, FileOffset, MemorySource, formats, symbols};
 
 const BASE: u64 = 0x40_0000;
@@ -444,6 +449,149 @@ fn thumb_function_state_is_separate_from_file_address() {
         SymbolTarget::ThumbFile(FileOffset::new(TEXT as u64 + 8))
     );
     assert!(named(&table, "start").detail.contains("Thumb"));
+}
+
+/// Decoders of an instruction set with a second state, as MIPS and MIPS16.
+struct States(Vec<ContributedArchitecture>);
+
+impl States {
+    fn new() -> Self {
+        let name = |id: &str| ContributedName::parse_architecture(id).unwrap();
+        let architecture = |index, id: &str, alignment| ContributedArchitecture {
+            name: name(id),
+            title: id.into(),
+            version: 2,
+            index,
+            longest: 4,
+            alignment,
+            address_bits: 32,
+            profiles: Vec::new(),
+            machines: Vec::new(),
+            odd: Vec::new(),
+            even: None,
+        };
+        let mut wide = architecture(0, "mips.mips", 4);
+        wide.odd = vec![name("mips.mips16")];
+        wide.machines = vec![MachineBinding {
+            format: MachineFormat::Elf,
+            machine: 8,
+            profile: None,
+        }];
+        let mut short = architecture(1, "mips.mips16", 2);
+        short.even = Some(wide.name);
+        Self(vec![wide, short])
+    }
+}
+
+impl Decoders for States {
+    fn architectures(&self) -> &[ContributedArchitecture] {
+        &self.0
+    }
+
+    fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String> {
+        let length = usize::from(request.architecture.alignment);
+        let instructions = request.bytes.chunks_exact(length).take(request.count);
+        Ok(instructions
+            .map(|_| ContributedInstruction {
+                length,
+                status: ContributedStatus::Decoded,
+                text: "nop".into(),
+                delay_slot: false,
+                operands: Vec::new(),
+                targets: Vec::new(),
+            })
+            .collect())
+    }
+}
+
+#[test]
+fn mips_function_symbols_carry_the_instruction_state_of_st_other() {
+    const MIPS16: u8 = 0xf0;
+    const MICROMIPS: u8 = 0x80;
+    let address = |offset: u64| VirtualAddress::new(BASE + TEXT as u64 + offset);
+    for endian in [Endian::Little, Endian::Big] {
+        // The values of `.dynsym` have the state bit, those of `.symtab` not.
+        for (dynamic, bit) in [(false, 0), (true, 1), (false, 1)] {
+            for (other, detail) in [
+                (MIPS16, "MIPS16 function address"),
+                (MICROMIPS, "microMIPS function address"),
+                (MICROMIPS | 2, "microMIPS function address"),
+            ] {
+                let mut specs = base_specs();
+                specs[2].value |= bit;
+                specs[2].other = other;
+                let mut fixture = build_fixture(32, endian, dynamic, &specs);
+                put16(&mut fixture.bytes, 18, 8, endian);
+                let (image, table) = fixture.inspect().unwrap();
+                let start = named(&table, "start");
+                assert_eq!(
+                    start.target,
+                    SymbolTarget::State {
+                        address: address(8),
+                        odd: true
+                    }
+                );
+                assert_eq!(
+                    start.target.file_offset(&image).unwrap(),
+                    FileOffset::new(TEXT as u64 + 8)
+                );
+                assert!(start.detail.contains(detail), "{}", start.detail);
+                assert_eq!(
+                    named(&table, "weak").target,
+                    SymbolTarget::State {
+                        address: address(16),
+                        odd: false
+                    }
+                );
+            }
+        }
+    }
+    // Other machines use the bits of st_other in other ways.
+    let mut specs = base_specs();
+    specs[2].other = MIPS16;
+    let mut fixture = build_fixture(32, Endian::Big, false, &specs);
+    put16(&mut fixture.bytes, 18, 20, Endian::Big);
+    let (_, table) = fixture.inspect().unwrap();
+    assert_eq!(
+        named(&table, "start").target,
+        SymbolTarget::Virtual(address(8))
+    );
+}
+
+#[test]
+fn mips_symbol_navigation_uses_the_decoder_of_the_function() {
+    let mode = |id| DecodeMode::Contributed(ContributedName::parse_architecture(id).unwrap());
+    let (wide, short) = (mode("mips.mips"), mode("mips.mips16"));
+    for relocatable in [false, true] {
+        let mut specs = base_specs();
+        specs[2].other = 0xf0;
+        if relocatable {
+            (specs[2].value, specs[3].value) = (8, 16);
+        }
+        let mut fixture = build_fixture(32, Endian::Big, false, &specs);
+        put16(&mut fixture.bytes, 18, 8, Endian::Big);
+        if relocatable {
+            put16(&mut fixture.bytes, 16, 1, Endian::Big);
+            put16(&mut fixture.bytes, 44, 0, Endian::Big);
+        }
+        let mut editor = navigation_editor(fixture);
+        editor.set_decoders(Some(Arc::new(States::new())));
+        editor.refresh_analysis();
+        assert_eq!(editor.decode_context().mode, Some(wide));
+        follow_symbol(&mut editor, "start");
+        assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64 + 8));
+        assert_eq!(editor.decode_context().mode, Some(short));
+        assert_eq!(editor.code_rows(1).unwrap()[0].instruction.length, 2);
+        follow_symbol(&mut editor, "weak");
+        assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64 + 16));
+        assert_eq!(editor.decode_context().mode, Some(wide));
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.decode_context().mode, Some(short));
+        // An explicit choice wins, as for ARM and Thumb.
+        editor.dispatch(Command::SetDecodeMode(Some(wide))).unwrap();
+        follow_symbol(&mut editor, "start");
+        assert_eq!(editor.decode_context().mode, Some(wide));
+    }
 }
 
 #[test]
@@ -1091,38 +1239,63 @@ fn symbols_do_not_depend_on_the_layout_of_the_section_table() {
 }
 
 #[test]
-fn a_section_table_beyond_the_read_limit_is_not_read() {
+fn a_widely_padded_section_table_costs_only_its_headers() {
+    use std::{cell::Cell, io, rc::Rc};
+
+    const TABLE: u64 = 0x10000;
+    /// The fixture with its section headers `stride` bytes apart.
     struct Sparse {
         bytes: Vec<u8>,
-        read: std::rc::Rc<std::cell::Cell<usize>>,
+        stride: u64,
+        count: u64,
+        read: Rc<Cell<usize>>,
     }
     impl ByteSource for Sparse {
         fn len(&self) -> u64 {
-            1 << 40
+            TABLE + self.count * self.stride
         }
-        fn read_at(&mut self, at: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+
+        fn read_at(&mut self, at: FileOffset, out: &mut [u8]) -> io::Result<usize> {
             self.read.set(self.read.get() + out.len());
-            for (at, byte) in (at.get()..).zip(out.iter_mut()) {
-                *byte = self.bytes.get(at as usize).copied().unwrap_or(0);
+            for (at, byte) in (at.get()..).zip(&mut *out) {
+                let index = at.checked_sub(TABLE).map_or(at, |at| {
+                    let (section, within) = (at / self.stride, at % self.stride);
+                    if section < 5 && within < 64 {
+                        SECTIONS as u64 + section * 64 + within
+                    } else {
+                        u64::MAX
+                    }
+                });
+                *byte = usize::try_from(index)
+                    .ok()
+                    .and_then(|index| self.bytes.get(index))
+                    .copied()
+                    .unwrap_or(0);
             }
             Ok(out.len())
         }
     }
-    let mut fixture = build_fixture(64, Endian::Little, false, &base_specs());
-    // 65,279 entries of 4 KiB are 255 MiB.
-    put16(&mut fixture.bytes, 58, 4096, Endian::Little);
-    put16(&mut fixture.bytes, 60, 0xfeff, Endian::Little);
-    let read = std::rc::Rc::default();
-    let mut document = Document::new(Sparse {
-        bytes: fixture.bytes,
-        read: std::rc::Rc::clone(&read),
-    });
-    let image = formats::inspect(&mut document, None).unwrap().unwrap();
-    read.set(0);
-    let table = symbols::inspect(&mut document, &image);
-    let text = format!("{table:?}");
-    assert!(text.contains("symbol read bytes"), "{text}");
-    assert!(read.get() < 1 << 20, "{} bytes", read.get());
+    // Below and above the count from which small padding is read too. The last
+    // table is larger than all that the reader may take.
+    for (stride, count) in [(8481, 600), (8481, 8481), (4096, 0xfeff_u16)] {
+        let mut bytes = build_fixture(64, Endian::Little, false, &base_specs()).bytes;
+        put64(&mut bytes, 40, TABLE, Endian::Little);
+        put16(&mut bytes, 58, stride, Endian::Little);
+        put16(&mut bytes, 60, count, Endian::Little);
+        let read = Rc::new(Cell::new(0));
+        let mut document = Document::new(Sparse {
+            bytes,
+            stride: stride.into(),
+            count: count.into(),
+            read: read.clone(),
+        });
+        let image = formats::inspect(&mut document, None).unwrap().unwrap();
+        read.set(0);
+        let table = symbols::inspect(&mut document, &image).unwrap();
+        assert_eq!(named(&table, "start").size, Some(8));
+        let headers = usize::from(count) * 64;
+        assert!(read.get() < headers + 0x4000, "{count}: {}", read.get());
+    }
 }
 
 fn arm_navigation_fixture(thumb_entry: bool) -> Fixture {

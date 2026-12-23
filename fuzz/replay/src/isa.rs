@@ -1,0 +1,106 @@
+//! The decoders of the instruction set plugins, compiled for the host. The
+//! plugin host contains a panic of a guest, but the user would lose Code.
+
+use hiewbie_decoder_guest::{Call, Code, Instruction, MAX_OUTPUT, MAX_TEXT, Status, reply};
+
+use crate::word;
+
+#[path = "../../../plugins/mips/src/decode.rs"]
+mod mips;
+#[path = "../../../plugins/riscv/src/decode.rs"]
+mod riscv;
+
+/// A decoder with its longest instruction and the number of its profiles.
+struct Decoder {
+    decode: fn(&Code<'_>, &mut Instruction),
+    profile: fn(i32, i32, u32, i32) -> i32,
+    longest: usize,
+    profiles: usize,
+}
+
+const DECODERS: [Decoder; 4] = [
+    Decoder {
+        decode: riscv::decode,
+        profile: riscv::profile,
+        longest: 22,
+        profiles: 4,
+    },
+    Decoder {
+        decode: mips::mips,
+        profile: mips::mips_profile,
+        longest: 4,
+        profiles: 15,
+    },
+    Decoder {
+        decode: mips::mips16,
+        profile: mips::mips16_profile,
+        longest: 4,
+        profiles: 2,
+    },
+    Decoder {
+        decode: mips::micromips,
+        profile: mips::micromips_profile,
+        longest: 4,
+        profiles: 2,
+    },
+];
+
+pub(crate) fn check(data: &[u8]) {
+    let selector = usize::from(data.first().copied().unwrap_or(0));
+    let decoder = &DECODERS[selector % DECODERS.len()];
+    let settings = data.get(1).copied().unwrap_or(0);
+    let address = word(data, 2);
+    let window = data.get(10..).unwrap_or_default();
+    // One past the last profile stands for none.
+    let profile = usize::from(settings >> 1) % (decoder.profiles + 1);
+    let big_endian = settings & 1 != 0;
+
+    let mut out = Instruction::new();
+    let mut previous = None;
+    let mut at = 0;
+    while at < window.len() {
+        let code = Code {
+            bytes: &window[at..],
+            before: &window[..at],
+            previous,
+            address: address.wrapping_add(at as u64),
+            profile: Some(profile).filter(|profile| *profile < decoder.profiles),
+            big_endian,
+        };
+        (decoder.decode)(&code, &mut out);
+        assert!((1..=decoder.longest).contains(&out.length()));
+        assert!(out.length() <= code.bytes.len());
+        assert!(out.text().len() < MAX_TEXT, "the text is cut");
+        assert_eq!(out.text().is_empty(), out.status() != Status::Ok);
+        assert!(out.text().bytes().all(|byte| (0x20..0x7f).contains(&byte)));
+        assert_eq!(out.text().trim(), out.text());
+        at += out.length();
+        previous = Some(out.length());
+    }
+
+    // The whole call, as the export of the plugin makes it.
+    let window = &window[..window.len().min(64 * decoder.longest)];
+    let before = usize::from(settings >> 4);
+    let mut output = vec![0; MAX_OUTPUT];
+    let call = Call {
+        length: window.len() as i32,
+        address: address as i64,
+        count: 64,
+        profile: profile as i32 - 1,
+        before: before as i32,
+        order: i32::from(big_endian),
+    };
+    let length = reply(window, call, &mut output, decoder.decode);
+    let reply = &output[..usize::try_from(length).expect("the arguments are in range")];
+    assert_eq!(reply.is_empty(), window.len() <= before);
+    assert!(reply.is_empty() || reply.ends_with(b"\n"));
+
+    let chosen = (decoder.profile)(
+        1 + i32::from(settings) % 3,
+        (address >> 32) as i32,
+        address as u32,
+        i32::from(settings & 3),
+    );
+    // -2 says that the file has no code of the decoder.
+    assert!((-2..decoder.profiles as i32).contains(&chosen));
+}
