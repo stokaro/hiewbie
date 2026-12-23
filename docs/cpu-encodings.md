@@ -1,10 +1,13 @@
-# CPU encoding catalog v3
+# CPU encoding catalog v4
 
 [Issue #181](https://github.com/stokaro/hiewbie/issues/181) adds an optional
 interpretation to Decode under ISA-010. Version 2 adds AMD profiles from
 [issue #741](https://github.com/stokaro/hiewbie/issues/741). Version 3 adds
 Arm core profiles from [#732](https://github.com/stokaro/hiewbie/issues/732)
-and [#733](https://github.com/stokaro/hiewbie/issues/733). The selected CPU describes the file.
+and [#733](https://github.com/stokaro/hiewbie/issues/733). Version 4 adds the
+undocumented opcodes of the NES CPU from
+[#734](https://github.com/stokaro/hiewbie/issues/734), which the
+[NES plugin](nes-cartridges.md) decodes. The selected CPU describes the file.
 The editor never queries the host CPU or executes the inspected instructions.
 
 ## Selecting a profile
@@ -287,6 +290,79 @@ unknown IT state, gets no note. LDREXB, LDREXH and LDREXD are not named by
 the erratum and get no note. The workaround, the same condition on the
 STREX, is not checked.
 
+### Ricoh 2A03 and 2A07 undocumented opcodes
+
+MOS Technology documents 151 of the 256 opcodes of the NMOS 6502. The CPU of the
+NES has the same core without decimal arithmetic. The plugin profile
+`nes-cartridge.2a03.undocumented` decodes 98 of the other 105 opcodes. Without
+the profile each of them is one unknown byte with the comment `undocumented`.
+There is no CPU detection, and no code was executed for this catalog.
+
+| Entry | Opcodes | Row and comment | Operation |
+| --- | --- | --- | --- |
+| 2A03-SLO | 03 07 0F 13 17 1B 1F | `SLO` `; ASL+ORA` | shift memory left, then OR it into A |
+| 2A03-RLA | 23 27 2F 33 37 3B 3F | `RLA` `; ROL+AND` | rotate memory left, then AND it with A |
+| 2A03-SRE | 43 47 4F 53 57 5B 5F | `SRE` `; LSR+EOR` | shift memory right, then XOR it into A |
+| 2A03-RRA | 63 67 6F 73 77 7B 7F | `RRA` `; ROR+ADC` | rotate memory right, then add it to A with carry |
+| 2A03-SAX | 83 87 8F 97 | `SAX` `; store A&X` | store A AND X, flags unchanged |
+| 2A03-LAX | A3 A7 AF B3 B7 BF | `LAX` `; LDA+TAX` | load A and X |
+| 2A03-DCP | C3 C7 CF D3 D7 DB DF | `DCP` `; DEC+CMP` | decrement memory, then compare it with A |
+| 2A03-ISC | E3 E7 EF F3 F7 FB FF | `ISC` `; INC+SBC` | increment memory, then subtract it from A |
+| 2A03-ANC | 0B 2B | `ANC #i` `; AND, C=N` | AND, then copy N to C |
+| 2A03-ALR | 4B | `ALR #i` `; AND+LSR` | AND, then shift A right |
+| 2A03-ARR | 6B | `ARR #i` `; AND+ROR, C=bit6` | AND, then rotate A right. V is bit 6 XOR bit 5 |
+| 2A03-AXS | CB | `AXS #i` `; X=(A&X)-imm` | subtract without borrow |
+| 2A03-LAS | BB | `LAS a,Y` `; A,X,SP=M&SP` | AND memory with S into A, X and S |
+| 2A03-SBC | EB | `SBC #i` `; undocumented` | as E9 |
+| 2A03-NOP | 1A 3A 5A 7A DA FA, 80 82 89 C2 E2, 04 44 64, 14 34 54 74 D4 F4, 0C, 1C 3C 5C 7C DC FC | `NOP` `; undocumented` | one, two or three bytes. The forms with an address read it |
+| 2A03-JAM | 02 12 22 32 42 52 62 72 92 B2 D2 F2 | `JAM` `; stops the CPU` | the CPU stops until reset |
+| 2A03-BCD | F8 | `SED` `; ADC/SBC stay binary` | official. D is stored, and arithmetic ignores it |
+
+The names are those of ca65, the assembler of most NES projects. Other sources
+use `STP` or `KIL` for `JAM`, `SBX` for `AXS`, `ISB` for `ISC`, `ASR` for `ALR`
+and `SKB` or `IGN` for the long `NOP` forms.
+
+**Unknown in every profile.** These seven opcodes keep one unknown byte with the
+comment `unstable opcode`.
+
+| Opcodes | Other names | Why no meaning is shown |
+| --- | --- | --- |
+| 8B, AB | ANE or XAA, LXA or LAX #i | The result contains a value that depends on the chip and its temperature. |
+| 93 9F, 9B, 9C, 9E | SHA, TAS or SHS, SHY, SHX | The stored value is ANDed with the high address byte plus one, except when DMA stops the CPU in one cycle of the instruction. After a page crossing the address changes too, and the result of SHA and TAS differs between chips. |
+
+**Sources and their level.**
+
+| Source | Level |
+| --- | --- |
+| NESdev Wiki, [CPU unofficial opcodes, revision 23975](https://www.nesdev.org/w/index.php?title=CPU_unofficial_opcodes&oldid=23975), and [Programming with unofficial opcodes, revision 22809](https://www.nesdev.org/w/index.php?title=Programming_with_unofficial_opcodes&oldid=22809) | community reference for the NES. Opcode matrix, operations, flags |
+| NESdev Wiki, [Status flags, revision 22145](https://www.nesdev.org/w/index.php?title=Status_flags&oldid=22145) and [2A03, revision 24459](https://www.nesdev.org/w/index.php?title=2A03&oldid=24459) | the same, for the D flag and the 2A07 |
+| [AccuracyCoin at df7b38b3](https://github.com/100thCoin/AccuracyCoin/tree/df7b38b3cdd68c6af34c898960e18c58094d6a39) | hardware test ROM of other authors for an RP2A03G, with a test for each opcode except the NOPs and for the D flag. It accepts more than one result for SHA and SHS |
+| [NMOS 6510 Unintended Opcodes, version 1.0](https://csdb.dk/release/?id=258111) | hardware research on the C64. Groups the opcodes into stable and unstable, and calls LAS stable |
+| [masswerk.at 6502 instruction set](https://www.masswerk.at/6502/6502_instruction_set.html) | second opcode matrix, with the same stable and unstable groups |
+| [W65C02S data sheet](https://www.westerndesigncenter.com/wdc/documentation/w65c02s.pdf), table 7-1 | vendor document for the CMOS chip. Invalid opcodes of the NMOS chip have undefined results, those of the W65C02S are NOPs |
+
+**Affected and unaffected processors.**
+
+| Processor | Undocumented opcodes | Decimal ADC and SBC |
+| --- | --- | --- |
+| RP2A03 (all revisions), RP2A07 | the table above. The known differences between revisions are in the clock, the sound channels and DMA, not in the stable opcodes | no |
+| NMOS 6502, 6510 | the same table. RRA, ISC and ARR also depend on D | yes |
+| 65C02, W65C02S | not these. The bytes are NOPs or new instructions | yes |
+| UM6561AF-2 clone | 4B is reported to give wrong results | no |
+| GS87007 clone | not cataloged | reported as yes |
+
+The profile describes the first row. It makes no claim for a clone, and a file
+does not say which chip runs it.
+
+**Not resolved.** The seven unstable opcodes, the opcodes of clone chips, and
+the extra bus reads of `NOP` with an address, which can change a hardware
+register. No note is shown for them. A 6502 and 65C02 plugin is
+[#977](https://github.com/stokaro/hiewbie/issues/977).
+
+The [decoder tests](../plugins/nes-cartridge/src/cpu.rs) compare all 98 rows with
+the text of `da65 --cpu 6502X` from cc65 2.19 and check that the profile changes
+no official row except `SED`.
+
 ### Should-be bits before ARMv6
 
 This comment comes with an [architecture version](arm-revision-coverage.md)
@@ -356,7 +432,7 @@ viewport can clip a long line. No instruction acquires a target from a note.
 
 ## Candidate profiles without a decoder
 
-These additions to the v3 evidence inventory are **test fixtures only**.
+These additions to the evidence inventory are **test fixtures only**.
 They use the existing `CpuNote` fields and `DecodeStatus`, and do not
 register a CPU, a loader or a command. The [catalog test](../crates/hiewbie-core/tests/cpu_candidates.rs)
 checks the entry IDs, proposed comments and the actual capability report.

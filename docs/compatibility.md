@@ -448,8 +448,10 @@ ordinary editor, as recorded in [NES-01](ux-deviations.md#nes-01).
 This does not change the HIEW 8.63 format matrix
 or imply that arbitrary mapper and game-specific resources are supported. Its
 2A03 decoder covers official NMOS opcodes through qualified CPU-to-PRG
-mappings in the ordinary Code view and on the command line; unofficial opcodes,
-runtime bank state, and code/data inference remain outside this scope.
+mappings in the ordinary Code view and on the command line. A CPU profile adds
+the [stable undocumented opcodes](cpu-encodings.md#ricoh-2a03-and-2a07-undocumented-opcodes).
+Unstable opcodes, runtime bank state, and code/data inference remain outside
+this scope.
 
 - **FMT-011**: Do not drop legacy rows because an initial parser library does not support them.
 - **FMT-012**: Detection failure must retain raw viewing and display the parser's limitation.

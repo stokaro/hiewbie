@@ -6,7 +6,7 @@ use std::{fmt, str::FromStr};
 
 use super::{ContributedName, DecodeMode};
 
-pub const CPU_CATALOG_VERSION: u32 = 3;
+pub const CPU_CATALOG_VERSION: u32 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum CpuProfile {

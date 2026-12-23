@@ -6,7 +6,7 @@ use crate::cartridge::{
     Banks, CHR_BANK_LEN, Domain, Image, MapperProfile, MappingStatus, PRG_BANK_LEN, Version,
 };
 use crate::chr::{Tile, TileEdit};
-use crate::cpu::{self, CpuInstructionStatus};
+use crate::cpu::{self, CpuInstructionStatus, Opcodes};
 use crate::header::{Field, HeaderEdit};
 use crate::map;
 use crate::profile::{AssetKind, BackgroundSpec, NametableCell, Profile};
@@ -102,7 +102,7 @@ fn nes2_homebrew_has_exact_spans_fields_and_fixed_vectors() {
 fn disassembly_uses_cpu_addresses_and_checked_physical_banks() {
     let mut source = Bytes(images::homebrew());
     let cart = Image::read(&mut source).unwrap().cartridge;
-    let rows = cpu::rows(&mut source, &cart, UNSELECTED, 0xC100, 3).unwrap();
+    let rows = cpu::rows(&mut source, &cart, UNSELECTED, 0xC100, 3, Opcodes::Official).unwrap();
     let texts: Vec<_> = rows
         .iter()
         .map(|row| row.instruction.text.as_str())
@@ -115,11 +115,11 @@ fn disassembly_uses_cpu_addresses_and_checked_physical_banks() {
     let mut source = Bytes(images::uxrom(3));
     let ux = Image::read(&mut source).unwrap().cartridge;
     assert!(
-        cpu::instruction_at(&mut source, &ux, UNSELECTED, 0x8000)
+        cpu::instruction_at(&mut source, &ux, UNSELECTED, 0x8000, Opcodes::Official)
             .unwrap()
             .is_none()
     );
-    let row = cpu::instruction_at(&mut source, &ux, prg(1), 0x8000).unwrap();
+    let row = cpu::instruction_at(&mut source, &ux, prg(1), 0x8000, Opcodes::Official).unwrap();
     assert_eq!(row.unwrap().source, 0x4010);
 }
 
@@ -131,12 +131,12 @@ fn an_instruction_crosses_a_bank_edge_and_stops_at_the_last_address() {
     bytes[HEADER + 2 * PRG_BANK - 1] = 0x20;
     let mut source = Bytes(bytes);
     let cart = Image::read(&mut source).unwrap().cartridge;
-    let row = cpu::instruction_at(&mut source, &cart, UNSELECTED, 0xBFFF)
+    let row = cpu::instruction_at(&mut source, &cart, UNSELECTED, 0xBFFF, Opcodes::Official)
         .unwrap()
         .unwrap();
     assert_eq!(row.instruction.text, "JSR $C100");
     assert_eq!(row.source, edge as u64);
-    let tail = cpu::instruction_at(&mut source, &cart, UNSELECTED, 0xFFFF)
+    let tail = cpu::instruction_at(&mut source, &cart, UNSELECTED, 0xFFFF, Opcodes::Official)
         .unwrap()
         .unwrap();
     assert_eq!(tail.instruction.status, CpuInstructionStatus::Truncated);

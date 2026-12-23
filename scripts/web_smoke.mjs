@@ -6831,7 +6831,7 @@ try {
     cartridge.write("NES\x1a\x02\x01\x01\x08\x00\x00\x07", 0, "latin1");
     cartridge.fill(0xea, 0x10, 0x8010);
     const place = (offset, bytes) => Buffer.from(bytes).copy(cartridge, 0x4010 + offset);
-    place(0x100, [0x78, 0xd8, 0x4c, 0x00, 0xc1]);
+    place(0x100, [0x78, 0xd8, 0x4c, 0x00, 0xc1, 0xa7, 0x12]);
     place(0x200, [0x40]);
     place(0x300, [0x40]);
     place(0x400, Buffer.from("HB263NES"));
@@ -6869,8 +6869,15 @@ try {
     await cdpKey("Enter", "Enter");
     await poll("the code at RESET", async () => {
         const rows = await text("#viewport");
-        return /0000C100: 78 +SEI/.test(rows) && /0000C102: 4C00C1 +1 +JMP \$C100/.test(rows);
+        return /0000C100: 78 +SEI/.test(rows) && /0000C102: 4C00C1 +1 +JMP \$C100/.test(rows)
+            && /0000C105: A7 +.*undocumented/.test(rows);
     });
+    await runNamed("analysis.set-cpu-profile", '{"profile":"nes-cartridge.2a03.undocumented"}');
+    await poll("the undocumented opcode", async () => {
+        const rows = await text("#viewport");
+        return /0000C105: A712 +LAX \$12 ; LDA\+TAX/.test(rows) && /0000C102: 4C00C1 +1 +JMP \$C100/.test(rows);
+    });
+    await runNamed("analysis.set-cpu-profile", '{"profile":null}');
     await openGoto();
     await submit(".8045");
     await waitPosition("0000000000000055");

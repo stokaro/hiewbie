@@ -1,12 +1,23 @@
 //! Bounded Ricoh 2A03 instruction decoding.
 //!
-//! The 2A03 executes the documented NMOS 6502 opcodes. Unofficial opcodes are
-//! left as one-byte unknowns; no runtime mapper state or code/data boundary is
-//! inferred from a ROM. Opcode facts follow the NESdev 6502 instruction
-//! reference and the standard opcode matrix at masswerk.at.
+//! The 2A03 executes the documented NMOS 6502 opcodes. Undocumented opcodes are
+//! one-byte unknowns until a profile asks for them, and the unstable ones stay
+//! unknown. No runtime mapper state or code/data boundary is inferred from a
+//! ROM. Opcode facts follow the NESdev 6502 instruction reference and the
+//! standard opcode matrix at masswerk.at. The sources of the undocumented ones
+//! are in `docs/cpu-encodings.md`.
 
 use crate::Source;
 use crate::cartridge::{Banks, Cartridge, Mapping};
+
+/// Which opcodes have a meaning.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Opcodes {
+    #[default]
+    Official,
+    /// The stable undocumented opcodes of the 2A03 and the 2A07 as well.
+    Undocumented,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CpuInstructionStatus {
@@ -205,11 +216,80 @@ fn opcode(byte: u8) -> Option<Op> {
     }
 }
 
+/// An undocumented opcode whose result does not depend on the chip, and what
+/// it does. The mnemonics are those of ca65.
+fn undocumented(byte: u8) -> Option<(Op, &'static str)> {
+    use Mode::{
+        Absolute as Abs, AbsoluteX as AbsX, AbsoluteY as AbsY, Immediate as Imm, Implied as Imp,
+        IndexedIndirect as XInd, IndirectIndexed as IndY, ZeroPage as Zp, ZeroPageX as ZpX,
+        ZeroPageY as ZpY,
+    };
+
+    let (name, mode, comment) = match byte {
+        0x02 | 0x12 | 0x22 | 0x32 | 0x42 | 0x52 | 0x62 | 0x72 | 0x92 | 0xb2 | 0xd2 | 0xf2 => {
+            ("JAM", Imp, "stops the CPU")
+        }
+        0x1a | 0x3a | 0x5a | 0x7a | 0xda | 0xfa => ("NOP", Imp, "undocumented"),
+        0x80 | 0x82 | 0x89 | 0xc2 | 0xe2 => ("NOP", Imm, "undocumented"),
+        0x04 | 0x44 | 0x64 => ("NOP", Zp, "undocumented"),
+        0x14 | 0x34 | 0x54 | 0x74 | 0xd4 | 0xf4 => ("NOP", ZpX, "undocumented"),
+        0x0c => ("NOP", Abs, "undocumented"),
+        0x1c | 0x3c | 0x5c | 0x7c | 0xdc | 0xfc => ("NOP", AbsX, "undocumented"),
+        0x0b | 0x2b => ("ANC", Imm, "AND, C=N"),
+        0x4b => ("ALR", Imm, "AND+LSR"),
+        0x6b => ("ARR", Imm, "AND+ROR, C=bit6"),
+        0xcb => ("AXS", Imm, "X=(A&X)-imm"),
+        0xeb => ("SBC", Imm, "undocumented"),
+        0x83 => ("SAX", XInd, "store A&X"),
+        0x87 => ("SAX", Zp, "store A&X"),
+        0x8f => ("SAX", Abs, "store A&X"),
+        0x97 => ("SAX", ZpY, "store A&X"),
+        0xa3 => ("LAX", XInd, "LDA+TAX"),
+        0xa7 => ("LAX", Zp, "LDA+TAX"),
+        0xaf => ("LAX", Abs, "LDA+TAX"),
+        0xb3 => ("LAX", IndY, "LDA+TAX"),
+        0xb7 => ("LAX", ZpY, "LDA+TAX"),
+        0xbf => ("LAX", AbsY, "LDA+TAX"),
+        0xbb => ("LAS", AbsY, "A,X,SP=M&SP"),
+        _ if byte & 3 == 3 && !matches!(byte >> 5, 4 | 5) => {
+            let mode = match (byte >> 2) & 7 {
+                0 => XInd,
+                1 => Zp,
+                3 => Abs,
+                4 => IndY,
+                5 => ZpX,
+                6 => AbsY,
+                7 => AbsX,
+                _ => return None,
+            };
+            let (name, comment) = match byte >> 5 {
+                0 => ("SLO", "ASL+ORA"),
+                1 => ("RLA", "ROL+AND"),
+                2 => ("SRE", "LSR+EOR"),
+                3 => ("RRA", "ROR+ADC"),
+                6 => ("DCP", "DEC+CMP"),
+                _ => ("ISC", "INC+SBC"),
+            };
+            (name, mode, comment)
+        }
+        _ => return None,
+    };
+    Some((Op { name, mode }, comment))
+}
+
 /// Decode one instruction at a CPU address. Empty input has no instruction.
 /// Unknown and truncated input consumes one byte, preserving raw navigation.
-pub fn decode_2a03(input: &[u8], address: u16) -> Option<CpuInstruction> {
+pub fn decode_2a03(input: &[u8], address: u16, opcodes: Opcodes) -> Option<CpuInstruction> {
     let first = *input.first()?;
-    let info = opcode(first);
+    let (info, comment) = match (opcode(first), opcodes) {
+        // The 2A03 and the 2A07 have the D flag and no decimal arithmetic.
+        (info, Opcodes::Undocumented) if first == 0xf8 => (info, Some("ADC/SBC stay binary")),
+        (None, Opcodes::Undocumented) => match undocumented(first) {
+            Some((info, comment)) => (Some(info), Some(comment)),
+            None => (None, None),
+        },
+        (info, _) => (info, None),
+    };
     let expected = info.map_or(1, |info| info.mode.len());
     let status = match info {
         None => CpuInstructionStatus::Unknown,
@@ -230,10 +310,11 @@ pub fn decode_2a03(input: &[u8], address: u16) -> Option<CpuInstruction> {
             len: 1,
             text: format!(
                 ".byte ${first:02X} ; {}",
-                if status == CpuInstructionStatus::Unknown {
-                    "unofficial/unknown opcode"
-                } else {
-                    "truncated instruction"
+                match (status, opcodes) {
+                    (CpuInstructionStatus::Truncated, _) => "truncated instruction",
+                    // All the others have a meaning in this profile.
+                    (_, Opcodes::Undocumented) => "unstable opcode",
+                    (_, Opcodes::Official) => "undocumented",
                 }
             ),
             status,
@@ -270,7 +351,10 @@ pub fn decode_2a03(input: &[u8], address: u16) -> Option<CpuInstruction> {
         address,
         bytes,
         len: len as u8,
-        text: format!("{}{}", info.name, operand),
+        text: match comment {
+            Some(comment) => format!("{}{operand} ; {comment}", info.name),
+            None => format!("{}{operand}", info.name),
+        },
         status,
         branch,
         flow: match first {
@@ -289,6 +373,7 @@ pub fn instruction_at(
     cartridge: &Cartridge,
     banks: Banks,
     address: u16,
+    opcodes: Opcodes,
 ) -> Result<Option<CpuRow>, String> {
     let Some(start) = cartridge.cpu(banks, address).file else {
         return Ok(None);
@@ -306,7 +391,7 @@ pub fn instruction_at(
         count += 1;
     }
     Ok(
-        decode_2a03(&bytes[..count], address).map(|instruction| CpuRow {
+        decode_2a03(&bytes[..count], address, opcodes).map(|instruction| CpuRow {
             source: start,
             target: instruction
                 .branch
@@ -323,11 +408,12 @@ pub fn rows(
     banks: Banks,
     start: u16,
     limit: usize,
+    opcodes: Opcodes,
 ) -> Result<Vec<CpuRow>, String> {
     let mut rows = Vec::new();
     let mut next = Some(start);
     while let Some(address) = next.filter(|_| rows.len() < limit) {
-        let Some(row) = instruction_at(source, cartridge, banks, address)? else {
+        let Some(row) = instruction_at(source, cartridge, banks, address, opcodes)? else {
             break;
         };
         next = address.checked_add(u16::from(row.instruction.len));
@@ -339,6 +425,10 @@ pub fn rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn decode_2a03(input: &[u8], address: u16) -> Option<CpuInstruction> {
+        super::decode_2a03(input, address, Opcodes::Official)
+    }
 
     #[test]
     fn only_direct_control_flow_has_a_kind() {
@@ -392,6 +482,74 @@ mod tests {
             decode_2a03(&[0xa9], 0x8000).unwrap().status,
             CpuInstructionStatus::Truncated
         );
+    }
+
+    #[test]
+    fn stable_undocumented_opcodes_need_the_profile() {
+        // The text of da65 2.18 with --cpu 6502X for each opcode with the
+        // operand bytes EA EA.
+        let table = "02 JAM|03 SLO ($EA,X)|04 NOP $EA|07 SLO $EA|0B ANC #$EA|0C NOP $EAEA|0F SLO $EAEA|\
+             12 JAM|13 SLO ($EA),Y|14 NOP $EA,X|17 SLO $EA,X|1A NOP|1B SLO $EAEA,Y|\
+             1C NOP $EAEA,X|1F SLO $EAEA,X|22 JAM|23 RLA ($EA,X)|27 RLA $EA|2B ANC #$EA|\
+             2F RLA $EAEA|32 JAM|33 RLA ($EA),Y|34 NOP $EA,X|37 RLA $EA,X|3A NOP|3B RLA $EAEA,Y|\
+             3C NOP $EAEA,X|3F RLA $EAEA,X|42 JAM|43 SRE ($EA,X)|44 NOP $EA|47 SRE $EA|\
+             4B ALR #$EA|4F SRE $EAEA|52 JAM|53 SRE ($EA),Y|54 NOP $EA,X|57 SRE $EA,X|5A NOP|\
+             5B SRE $EAEA,Y|5C NOP $EAEA,X|5F SRE $EAEA,X|62 JAM|63 RRA ($EA,X)|64 NOP $EA|\
+             67 RRA $EA|6B ARR #$EA|6F RRA $EAEA|72 JAM|73 RRA ($EA),Y|74 NOP $EA,X|\
+             77 RRA $EA,X|7A NOP|7B RRA $EAEA,Y|7C NOP $EAEA,X|7F RRA $EAEA,X|80 NOP #$EA|\
+             82 NOP #$EA|83 SAX ($EA,X)|87 SAX $EA|89 NOP #$EA|8F SAX $EAEA|92 JAM|97 SAX $EA,Y|\
+             A3 LAX ($EA,X)|A7 LAX $EA|AF LAX $EAEA|B2 JAM|B3 LAX ($EA),Y|B7 LAX $EA,Y|\
+             BB LAS $EAEA,Y|BF LAX $EAEA,Y|C2 NOP #$EA|C3 DCP ($EA,X)|C7 DCP $EA|CB AXS #$EA|\
+             CF DCP $EAEA|D2 JAM|D3 DCP ($EA),Y|D4 NOP $EA,X|D7 DCP $EA,X|DA NOP|DB DCP $EAEA,Y|\
+             DC NOP $EAEA,X|DF DCP $EAEA,X|E2 NOP #$EA|E3 ISC ($EA,X)|E7 ISC $EA|EB SBC #$EA|\
+             EF ISC $EAEA|F2 JAM|F3 ISC ($EA),Y|F4 NOP $EA,X|F7 ISC $EA,X|FA NOP|FB ISC $EAEA,Y|\
+             FC NOP $EAEA,X|FF ISC $EAEA,X";
+        let rows = table
+            .split('|')
+            .map(|row| row.split_once(' ').unwrap())
+            .map(|(code, text)| (u8::from_str_radix(code, 16).unwrap(), text))
+            .collect::<Vec<_>>();
+        assert_eq!(rows.len(), 98);
+        for (byte, text) in &rows {
+            let input = [*byte, 0xea, 0xea];
+            let row = super::decode_2a03(&input, 0x8000, Opcodes::Undocumented).unwrap();
+            let (code, comment) = row.text.split_once(" ; ").unwrap();
+            assert_eq!((code, row.status), (*text, CpuInstructionStatus::Decoded));
+            // A row has 15 columns for it at the usual width.
+            assert!((1..=15).contains(&comment.len()), "{comment}");
+            assert_eq!((row.branch, row.flow), (None, Flow::None));
+            let row = decode_2a03(&input, 0x8000).unwrap();
+            assert_eq!(row.text, format!(".byte ${byte:02X} ; undocumented"));
+            assert_eq!((row.len, row.status), (1, CpuInstructionStatus::Unknown));
+        }
+        let unstable = (0..=255)
+            .filter(|byte| opcode(*byte).is_none() && rows.iter().all(|row| row.0 != *byte))
+            .collect::<Vec<_>>();
+        assert_eq!(unstable, [0x8b, 0x93, 0x9b, 0x9c, 0x9e, 0x9f, 0xab]);
+        for byte in unstable {
+            let row = super::decode_2a03(&[byte, 0xea, 0xea], 0, Opcodes::Undocumented).unwrap();
+            assert_eq!(row.text, format!(".byte ${byte:02X} ; unstable opcode"));
+            assert_eq!((row.len, row.status), (1, CpuInstructionStatus::Unknown));
+        }
+    }
+
+    #[test]
+    fn the_profile_changes_no_official_row_except_sed() {
+        for byte in (0..=255).filter(|byte| opcode(*byte).is_some()) {
+            for input in [&[byte, 0x34, 0x12][..], &[byte]] {
+                let official = decode_2a03(input, 0x8000).unwrap();
+                let mut row = super::decode_2a03(input, 0x8000, Opcodes::Undocumented).unwrap();
+                if byte == 0xf8 {
+                    assert_eq!(row.text, "SED ; ADC/SBC stay binary");
+                    row.text = "SED".into();
+                }
+                assert_eq!(row, official);
+            }
+        }
+        for input in [&[0x0f, 0x34][..], &[0x04], &[0xcb]] {
+            let row = super::decode_2a03(input, 0x8000, Opcodes::Undocumented).unwrap();
+            assert_eq!((row.len, row.status), (1, CpuInstructionStatus::Truncated));
+        }
     }
 
     #[test]

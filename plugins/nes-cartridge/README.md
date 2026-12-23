@@ -10,7 +10,7 @@ The plugin supplies three contribution points of
 
 | Part | What it does |
 | --- | --- |
-| `decoder@1` | Decodes the official 2A03 opcodes for Code |
+| `decoder@1` | Decodes the official 2A03 opcodes for Code, and the stable undocumented ones in a CPU profile |
 | `address-map@2` | Maps the CPU addresses of NROM, UxROM and CNROM cartridges, with the selected bank, the vectors and the names of the parts without a CPU address |
 | `format-view@2` | The F8 screens: header, flags, field editor, banks, CHR tiles, assets, structures |
 | `extension.nes-cartridge.inspect` | The index of windows, sections, banks, vectors and resources, and the answers to queries on the command line |
