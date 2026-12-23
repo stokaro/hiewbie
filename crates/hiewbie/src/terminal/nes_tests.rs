@@ -812,6 +812,13 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
     key(&mut app, KeyCode::Char('0'));
     assert_eq!(app.editor.cursor().get(), reset as u64);
     assert!(screen(&mut app, 100, 30).contains("JSR $C110"));
+    // F6 on the routine finds the call through the map of the plugin.
+    key(&mut app, KeyCode::Char('1'));
+    key(&mut app, KeyCode::F(6));
+    while app.editor.is_searching() {
+        app.advance_search();
+    }
+    assert_eq!(app.editor.cursor().get(), reset as u64 + 2);
 }
 
 #[test]

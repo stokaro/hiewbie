@@ -12,8 +12,8 @@ use crate::instructions::{
     TargetKind,
 };
 use crate::{
-    Command, Document, Editor, Effect, FileOffset, MemorySource, ReferenceListProgress, SearchProgress,
-    ViewMode,
+    Command, Document, Editor, Effect, FileOffset, MemorySource, ReferenceListProgress,
+    SearchProgress, ViewMode,
 };
 
 /// How the toy decoder answers.
