@@ -8,6 +8,9 @@ use super::super::{
 use super::commands::{DynamicRelocations, Section, SectionInventory, Symtab};
 use crate::{ByteSource, FileOffset};
 
+/// A note on every image with relocations. It reports no problem.
+pub(crate) const SCOPE_NOTE: &str = "Mach-O relocation values and references are inspected without applying relocations or resolving runtime addresses.";
+
 #[derive(Clone, Copy)]
 struct Relocation {
     address: u32,
@@ -200,7 +203,7 @@ pub(super) fn parse<S: ByteSource>(
         }
     }
     if count != 0 {
-        reader.note(image, "Mach-O relocation values and references are inspected without applying relocations or resolving runtime addresses.")?;
+        reader.note(image, SCOPE_NOTE)?;
     }
     Ok(())
 }

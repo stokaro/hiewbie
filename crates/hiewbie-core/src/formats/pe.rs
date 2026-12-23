@@ -142,7 +142,9 @@ impl ImportDirectories {
 
 // Independently implemented from Microsoft's PE/COFF image layout specification.
 // Ordinary symbol resolution and loader policy are separate from inspection.
-mod directories;
+mod clr;
+pub(super) mod directories;
+mod version;
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     generation: u64,

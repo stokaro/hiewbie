@@ -583,6 +583,14 @@ pub(crate) fn inspect_pe_code_imports<S: ByteSource>(
     pe::code_imports(&mut relocation_reader(document, image)?, image)
 }
 
+/// The names of the libraries that an ELF image needs.
+pub(crate) fn inspect_elf_libraries<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<Vec<String>, FormatError> {
+    elf::libraries(&mut relocation_reader(document, image)?, image)
+}
+
 /// Read the stored import tables of the current PE image.
 pub(crate) fn inspect_pe_raw_imports<S: ByteSource>(
     document: &mut Document<S>,

@@ -15,8 +15,9 @@ mod tls;
 use crate::ByteSource;
 use crate::formats::base_relocation::{pointer_relocation, relocation_type};
 use crate::formats::{
-    Endian, Executable, FileRange, FormatError, MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, Machine,
-    Reader, Rva, StructureKind, StructureRecord, StructureStatus, VirtualAddress, u16_at, u32_at,
+    DebugEntry, Endian, Executable, FileRange, FormatError, MAX_FORMAT_READ_BYTES,
+    MAX_FORMAT_RECORDS, Machine, Reader, Rva, StructureKind, StructureRecord, StructureStatus,
+    VirtualAddress, u16_at, u32_at,
 };
 
 const NAMES: [&str; 16] = [
@@ -542,8 +543,12 @@ fn debug_entries<S: ByteSource>(
         {
             image.pe_file_metadata.push(payload);
         }
+        image.debug_entries.push(DebugEntry {
+            kind,
+            payload: target,
+        });
         let status = if let Some(payload) = target
-            && kind == 2
+            && kind == DebugEntry::CODE_VIEW
         {
             codeview::describe(reader, payload, &mut detail)?
         } else {

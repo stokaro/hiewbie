@@ -122,7 +122,8 @@ Options:
       --capabilities  Report compiled features, backends, and limitations
       --commands      List semantic command IDs and argument schemas
       --encodings     List native encodings and individual operation capabilities
-      --identify FILE...  Print one line per file that says what it is; must come first
+      --identify FILE...  Say what each file is and list facts about executables; must
+                      come first. With --brief, print only one line per file
       --json          Emit a schema v1 report (with --identify, --capabilities, --commands,
                       --encodings, or an extension run; schema v2 with --contribution)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory

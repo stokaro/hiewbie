@@ -297,21 +297,68 @@ or discard. F3 and Backspace can restore the newly saved value after F9.
 
 ### File types on the command line
 
-`hiewbie --identify FILE...` says what each file is, one line per file:
+`hiewbie --identify FILE...` says what each file is. An executable also gets a
+list of facts:
 
 ```console
-$ hiewbie --identify game.exe setup.exe notes.txt
-game.exe: MS-DOS executable, MZ for MS-DOS, LZEXE v0.91 compressed
-setup.exe: PE32 executable for MS Windows 4.00 (GUI), Intel i386, 5 sections
+$ hiewbie --identify sample.exe notes.txt
+sample.exe: PE32 executable for MS Windows 6.01 (console), Intel i386 Mono/.Net assembly, 2 sections
+  Format           PE32
+  Kind             program
+  Machine          x86
+  Bits             32
+  Byte order       little-endian
+  System           Windows console 6.1
+  Entry            0x401000
+  Image base       0x400000
+  Sections         2
+  New header       0x80
+  Time stamp       2023-11-14 22:13:20 UTC
+  Debug            PDB C:\build\sample.pdb
+  Build ID         04030201-0605-0807-090A-0B0C0D0E0F10, age 3
+  Imports          2
+  Libraries        KERNEL32.dll
+  .NET             runtime v4.0.30319, IL only, strong name
+  Company          Beispiel & Söhne
+  Product          Sample
+  Description      Sample program
+  File version     1.2.3.4 (release)
+  Product version  5.6.7.8
+  Original name    sample.exe
 notes.txt: ASCII text, with CRLF line terminators
 ```
 
-The wording comes from the rules of the `file` program, version 5.48, which are
-part of hiewbie. [ADR 0018](adr/0018-file-type-rules.md) lists the differences.
-An ELF line stops after the machine and the version.
+`--brief` leaves the facts out, so that every file has exactly one line.
 
-`--identify` must be the first option. Only `--json` and `--` may follow it, and
-the rest are files. Files are opened for reading. A directory is reported as
+The wording of the first line comes from the rules of the `file` program, version
+5.48, which are part of hiewbie.
+[ADR 0018](adr/0018-file-type-rules.md) lists the differences.
+
+The facts come from the format readers of hiewbie, and a fact that a file does
+not have is left out:
+
+| Format | Facts besides format, kind, machine, bits, byte order, system and entry |
+| --- | --- |
+| DOS MZ | Stack, load module, header size in bytes, number of relocations, offset of a newer header |
+| NE | Stack, number of segments, libraries |
+| LE, LX | Number of objects, libraries |
+| PE | Image base, number of sections, time stamp, PDB path and DWARF, build ID, certificate table, number of imported functions, libraries, .NET header, version strings |
+| TE | Image base, number of sections, PDB path, build ID |
+| ELF | Numbers of sections and segments, linking, interpreter, DWARF, symbol table, build ID, libraries |
+| Mach-O | Numbers of sections and segments, interpreter, DWARF, build ID (UUID), code signature, libraries. A universal file also gets a list of its slices, and the facts describe the first one |
+| NetWare | Module name, description, version, libraries |
+
+- `Overlay` is the longest range at the end that no table of the image claims.
+- Hexadecimal numbers start with `0x`; sizes and counts are decimal.
+- A linker can store a hash where a PE file has its time stamp. The debug
+  directory says so, and the hash is then shown instead of a date.
+- Signatures are found but not verified.
+- The first version resource counts, and in it the first language with a text.
+- `Note` lines report damage. Of an executable that cannot be loaded, the facts
+  that its header still holds are listed.
+
+`--identify` must be the first option. Only `--json`, `--brief` and `--` may
+follow it, and the rest are files. Files are opened for reading. A directory is reported as
 `directory`; devices, pipes and other special files are refused. A file that
 cannot be opened gets a line with the reason, the other files are still
 described, and the exit status is 1.
@@ -323,6 +370,12 @@ With `--json` the output is one object with `schema_version` 1 and `files`, an
 array in the order of the arguments. Every entry has `path` and either `error` or
 `type`. `size` is the length in bytes and is absent for a directory. `partial`
 gives the reason when the answer is not complete.
+
+For an executable, `executable` is an object with the same facts, such as
+`"image_base": "0x400000"`. Counts are numbers, addresses are strings, a range is
+an object with `offset` and `size`, and `slices`, `libraries` and `debug` are
+arrays of strings. `notes` is an array with the reported damage. Both are absent
+with `--brief`.
 
 ### Command catalog and replay
 

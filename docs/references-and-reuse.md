@@ -395,7 +395,8 @@ notice, and `biosig` and `r` name another author. These notices stay in
 import leaves out. The interpreter is hiewbie code. It was written from the
 `magic(5)` manual and by reading the control flow of `softmagic.c`,
 `apprentice.c`, `ascmagic.c`, `encoding.c`, `is_tar.c`, `is_json.c`, `is_csv.c` and
-`der.c` at that commit, and follows the order of their tests. The test files of
+`der.c` at that commit, and follows the order of their tests. The end of an ELF line
+follows the wording and the version arithmetic of `readelf.c`. The test files of
 `file` are not copied, because their origin is mixed.
 
 ## ELF section and relocation references
