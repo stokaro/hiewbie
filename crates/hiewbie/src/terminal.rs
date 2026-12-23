@@ -206,10 +206,36 @@ fn unsafe_terminal_character(character: char) -> bool {
 }
 
 pub(crate) struct OpenedArgument<'a> {
-    pub(crate) editor: Editor<FileSource>,
-    pub(crate) path: &'a Path,
-    pub(crate) recovery_pending: bool,
-    pub(crate) startup: FileStartup,
+    ui: Ui<FileSource>,
+    path: &'a Path,
+    startup: FileStartup,
+}
+
+impl<'a> OpenedArgument<'a> {
+    pub(crate) fn new(
+        editor: Editor<FileSource>,
+        path: &'a Path,
+        recovery_pending: bool,
+        startup: FileStartup,
+    ) -> Self {
+        let label = editor.document().source().path().as_os_str().to_owned();
+        let mut ui = Ui::new_deferred(editor, label);
+        ui.report_open_file_constraints(recovery_pending);
+        Self { ui, path, startup }
+    }
+
+    /// Apply the startup options before the terminal opens, so that an error
+    /// reaches the caller as a message and not as a screen. Installed plugins
+    /// load first: `--entry` and an address can need the map of one.
+    pub(crate) fn apply_startup(
+        &mut self,
+        profile: &crate::settings::Profile,
+    ) -> Result<(), String> {
+        self.startup.apply_profile(profile);
+        self.ui.extension_directory = crate::settings::extension_directory();
+        self.ui.load_claiming_extensions();
+        self.startup.apply_interactive(&mut self.ui.editor)
+    }
 }
 
 /// The file named on the command line.
@@ -325,15 +351,7 @@ fn run_session(
     let first_argument = start.as_ref().map(Start::path);
     let (mut ui, startup) = match start {
         Some(Start::Opened(argument)) => {
-            let OpenedArgument {
-                editor,
-                recovery_pending,
-                startup,
-                ..
-            } = *argument;
-            let label = editor.document().source().path().as_os_str().to_owned();
-            let mut ui = Ui::new_deferred(editor, label);
-            ui.report_open_file_constraints(recovery_pending);
+            let OpenedArgument { ui, startup, .. } = *argument;
             (ui, startup)
         }
         Some(Start::Restore(offer)) => {
@@ -343,6 +361,8 @@ fn run_session(
             let mut ui = Ui::new_deferred(editor, label);
             ui.report_open_file_constraints(recovery_pending);
             ui.notice(restore_offer::RESTORED_NOTICE);
+            ui.extension_directory = crate::settings::extension_directory();
+            ui.load_claiming_extensions();
             let mut startup = offer.startup;
             startup.apply_profile(&settings.profile);
             startup
@@ -459,6 +479,7 @@ fn run_session(
         }
         ui.file_choices = files.choices(&ui);
         ui.update_pending();
+        ui.load_claiming_extensions();
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
         }
@@ -481,6 +502,7 @@ fn run_session(
             )?;
             continue 'draw;
         }
+        ui.refresh_plugin_map();
         ui.fit_extension_view(terminal.size()?.into());
         ui.schedule_resident_extension();
         if let Some(run) = ui.take_extension_run() {
@@ -2288,6 +2310,8 @@ struct Ui<S: ByteSource> {
     /// The same for `<file>.map` beside a PE file.
     autoload_map: crate::settings::AutoloadNames,
     extension_discovery: extensions::Discovery,
+    /// For which machine the installed plugins were compared with this file.
+    extension_claims: Option<extensions::Checked>,
     /// Original HEM modules in the `Hem` folder, and the grants to run them.
     hem: hem::HemModules,
     /// Runs again after each cursor move and marks its findings.
@@ -2445,6 +2469,7 @@ impl<S: ByteSource> Ui<S> {
             autoload_names: crate::settings::AutoloadNames::Ask,
             autoload_map: crate::settings::AutoloadNames::Ask,
             extension_discovery: extensions::Discovery::default(),
+            extension_claims: None,
             hem: hem::HemModules::default(),
             extension_follower: None,
             extension_grants: hiewbie_core::extensions::Grants::default(),

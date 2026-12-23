@@ -14280,6 +14280,8 @@ pub(super) mod fk_help_tests;
 mod fk_integer_tests;
 #[path = "fk_prompt_tests.rs"]
 mod fk_prompt_tests;
+#[path = "installed_plugin_tests.rs"]
+mod installed_plugin_tests;
 #[path = "pending_tests.rs"]
 mod pending_tests;
 #[path = "pixel_view_tests.rs"]
@@ -16774,7 +16776,7 @@ fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_conte
         "[x]",
         "Extensions",
         "First block byte",
-        "Original Windows HEM loader unavailable",
+        "HEM helper is not installed",
     ] {
         assert!(layout.contains(expected), "{expected} missing in {layout}");
     }

@@ -4383,7 +4383,7 @@ def extensions(binary: Path, directory: Path) -> None:
     helper_status = (
         b"No HEM modules in"
         if binary.parent.joinpath(helper_name).is_file()
-        else b"Original Windows HEM loader unavailable"
+        else b"HEM helper is not installed"
     )
     filename = "界" * 34 + "-last.hxe"
     (directory / filename).write_bytes(pack_fixture(
@@ -11882,6 +11882,43 @@ def nes_switch_carts() -> tuple[bytes, bytes]:
     return bytes(ux), bytes(cn)
 
 
+def claiming_plugins(binary: Path, directory: Path) -> None:
+    """A file loads the installed plugins that claim it before its first screen."""
+    extensions = directory / "config" / "hiewbie" / "extensions"
+    extensions.mkdir(parents=True)
+    plugins = Path(__file__).resolve().parents[1] / "plugins"
+    for name in ("alpha", "nes-cartridge", "riscv"):
+        (extensions / f"{name}.hxe").write_bytes((plugins / name / f"{name}.hxe").read_bytes())
+    (extensions / "damaged.hxe").write_bytes(b"not a package")
+    environment = {"XDG_CONFIG_HOME": str(directory / "config")}
+    cartridge = directory / "homebrew.nes"
+    cartridge.write_bytes(nes_fixture())
+    ordinary = directory / "ordinary.bin"
+    ordinary.write_bytes(b"\x00" + bytes(nes_fixture()[1:]))
+    for options, first in (
+        (("--mode", "hex", "--offset", "0x4110"), (b" NES ", b".0000C100")),
+        (("--mode", "decode", "--entry"), (b" 2A03 ", b".0000C100", b"JSR")),
+    ):
+        with PtySession(binary, cartridge, f"a cartridge in {options[1]} mode", editor_options=options,
+                        editor_environment=environment) as session:
+            for text in first:
+                if text not in session.output:
+                    session.fail(f"the first screen has no {text!r}")
+            session.send(ESC, "Exit", expect_exit=True)
+            session.finish(check_shell=True)
+            session.expect_file(bytes(nes_fixture()))
+    with PtySession(binary, ordinary, "a file that no plugin claims", editor_options=("--mode", "hex"),
+                    editor_environment=environment) as session:
+        if b" NES " in session.output or b"damaged" in session.output:
+            session.fail("an unclaimed file shows an extension")
+        session.send(F11, "Load the rest of the directory", expect_output=b"Extensions")
+        session.wait_for_screen("Alpha", "the list did not load the other plugins")
+        session.wait_for_screen("1 hidden", "the list does not count the damaged package")
+        session.send(ESC, "Close the list")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+
+
 def nes_cartridge(binary: Path, directory: Path) -> None:
     """Exercise the NES header, bank contexts, native Code, assets and byte publication."""
     directory.mkdir()
@@ -13269,6 +13306,8 @@ def main() -> int:
             cancel_sparse_pe_checksum(binary, root / "pe-checksum-cancel")
             dos_events = dos_navigation(binary, root / "dos", record=options.record_dos is not None)
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
+            claiming_plugins(binary, root / "claiming-plugins")
+            print("PASS: an installed plugin shows its map and code on the first screen of a cartridge")
             nes_cartridge(binary, root / "nes-cartridge")
             print("PASS: NES header, bank selection, Code branches, CHR, pointer and exact asset saves")
             dos_far_navigation(binary, root / "dos-far")

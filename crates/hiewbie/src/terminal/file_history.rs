@@ -554,7 +554,9 @@ impl FileSession {
                 .attach(&mut next)
                 .map_err(|error| error.to_string())?;
         }
+        ui.hand_over_extensions(&mut next);
         let result = if apply_startup {
+            next.load_claiming_extensions();
             self.startup.apply_interactive(&mut next.editor)
         } else if startup_applied || argument.is_some() {
             self.startup.apply_interpretation(&mut next.editor)
@@ -570,12 +572,13 @@ impl FileSession {
             }
             detected
         };
-        result.map_err(|error| {
-            format!(
+        if let Err(error) = result {
+            next.hand_over_extensions(ui);
+            return Err(format!(
                 "Cannot open {}: {error}",
                 escaped_native_name(path.as_os_str())
-            )
-        })?;
+            ));
+        }
         self.update(ui);
         let current_is_device = ui
             .editor
@@ -653,16 +656,6 @@ impl FileSession {
         next.macros = std::mem::take(&mut ui.macros);
         next.control_digits_differ = ui.control_digits_differ;
         next.command_index_history = std::mem::take(&mut ui.command_index_history);
-        // Loaded extensions and the decisions about them belong to the
-        // session. Marks stay behind: they describe the previous document.
-        next.extensions = std::mem::take(&mut ui.extensions);
-        next.extension_plugins = std::mem::take(&mut ui.extension_plugins);
-        next.install_contributions();
-        next.extension_discovery = std::mem::take(&mut ui.extension_discovery);
-        next.extension_grants = std::mem::take(&mut ui.extension_grants);
-        next.extension_directory = ui.extension_directory.take();
-        next.extension_grants_path = ui.extension_grants_path.take();
-        next.extension_data_directory = ui.extension_data_directory.take();
         next.extension_follower = ui.extension_follower.take();
         next.integer_value_histories = std::mem::take(&mut ui.integer_value_histories);
         next.assembly_history = std::mem::take(&mut ui.assembly_history);

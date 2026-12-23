@@ -144,6 +144,56 @@ fn info_box<S: ByteSource>(ui: &mut Ui<S>, width: u16, height: u16) -> (String, 
     (title, body)
 }
 
+/// The footer of the catalog says what is missing, and F6 says why.
+#[test]
+fn a_missing_helper_has_a_short_footer_and_its_reason_in_info() {
+    let reason = format!(
+        "{} is missing next to the editor; reinstall the package",
+        crate::hem_run::HELPER_NAME
+    );
+    let modules: [&[(&str, &[u8])]; 2] = [&[], &[("A.HEM", b"one")]];
+    for (modules, installed) in modules
+        .into_iter()
+        .zip(["No HEM modules in", "of 1 HEM modules"])
+    {
+        let (_directory, mut ui) = with_modules(b"data", modules);
+        key(&mut ui, KeyCode::F(11));
+        for (width, height) in [(80, 25), (100, 35)] {
+            ui.hem.unavailable = Some(reason.clone());
+            let text = screen(&mut ui, width, height);
+            assert!(text.contains("║ HEM helper is not installed "), "{text}");
+            key(&mut ui, KeyCode::F(6));
+            let (title, body) = info_box(&mut ui, width, height);
+            assert_eq!(title, "First block byte");
+            let helper = body
+                .iter()
+                .position(|row| row.starts_with("HEM helper:  "))
+                .unwrap_or_else(|| panic!("no helper row in {body:?}"));
+            let said: Vec<&str> = body[helper..].iter().map(|row| row[13..].trim()).collect();
+            assert_eq!(
+                said.join(" "),
+                format!("{reason}. The .hxe extensions work without it.")
+            );
+            key(&mut ui, KeyCode::Esc);
+
+            // With the helper the footer counts modules, and Info has no row.
+            ui.hem.unavailable = None;
+            let text = screen(&mut ui, width, height);
+            assert!(!text.contains("HEM helper"), "{text}");
+            if cfg!(not(windows)) || modules.is_empty() {
+                assert!(text.contains(installed), "{text}");
+            }
+            key(&mut ui, KeyCode::F(6));
+            let (_, body) = info_box(&mut ui, width, height);
+            assert!(
+                !body.iter().any(|row| row.contains("HEM helper")),
+                "{body:?}"
+            );
+            key(&mut ui, KeyCode::Esc);
+        }
+    }
+}
+
 /// A registration as a helper reports it.
 fn registration(flags: u32, short_name: &str, load_address: Option<u32>) -> wire::Module {
     wire::Module {

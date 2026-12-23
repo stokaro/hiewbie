@@ -112,7 +112,7 @@ fn extension_prompts(output: &mut String) {
     control(&mut app, KeyCode::Char('n'));
     assert!(
         observe(output, &mut app, "Extensions catalog", "H24", 1)
-            .contains("Original Windows HEM loader unavailable")
+            .contains("HEM helper is not installed")
     );
     key(&mut app, KeyCode::F(6));
     assert!(observe(output, &mut app, "Extension Info", "H24", 1).contains("Bundled with hiewbie"));

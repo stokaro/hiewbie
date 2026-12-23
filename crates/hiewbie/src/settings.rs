@@ -982,7 +982,8 @@ fn state_directory() -> Option<PathBuf> {
     Some(directory?.join("hiewbie"))
 }
 
-/// Manifests here load the first time the extension catalog opens.
+/// A file loads the extensions here that claim it, and the first list of
+/// extensions loads all of them.
 pub(crate) fn extension_directory() -> Option<PathBuf> {
     config_directory().map(|parent| parent.join("extensions"))
 }

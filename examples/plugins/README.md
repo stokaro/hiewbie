@@ -106,8 +106,8 @@ them.
 
 For automatic discovery, see the
 [native extension directory](../../docs/commands.md#installed-extensions).
-The catalog accepts up to 16 local extensions, in addition to its two bundled
-entries. Install a selection of examples that fits this limit.
+The catalog accepts up to 64 local extensions, in addition to its two bundled
+entries. All examples and plugins of this repository fit in one directory.
 
 After registration, a contributed command uses the ordinary command index:
 press **F1**, then **/**, type its `extension.<plugin>.<command>` ID, and press
