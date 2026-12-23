@@ -19,6 +19,7 @@ use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable
 
 mod address_map;
 mod contributed;
+mod object_links;
 mod thumb_it;
 
 pub(crate) use address_map::MapView;
@@ -97,9 +98,13 @@ pub struct CodeRow {
     pub thumb_it_unknown: bool,
     /// The value that an ARM or Thumb literal load reads at `operand`.
     pub loaded_value: Option<LoadedValue>,
-    /// A direct near branch whose destination has no byte in the file. HIEW
-    /// 8.63 gives it no jump-table key and marks it `X`.
+    /// A direct branch that cannot be followed: its destination has no byte in
+    /// the file, or the row has no virtual address. HIEW 8.63 gives it no
+    /// jump-table key and marks it `X`.
     pub branch_outside_file: bool,
+    /// The virtual address of the destination when only the row has none.
+    /// HIEW 8.63 shows it in place of the file offset.
+    pub branch_virtual_address: Option<VirtualAddress>,
     pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
@@ -367,6 +372,8 @@ pub(crate) struct Analysis {
     thumb_boundaries: BTreeMap<FileOffset, (VirtualAddress, ThumbItState)>,
     /// Decoders that extensions contribute, and what they decoded.
     pub(crate) contributed: contributed::Contributed,
+    /// The section of an object file that the last extension rows are in.
+    object_section: Option<object_links::ObjectSection>,
     /// Address maps that extensions contribute, and the one that applies.
     pub(crate) maps: address_map::ContributedMaps,
     /// The banks and the mirror the user looks through in that map.
@@ -1469,6 +1476,9 @@ impl Analysis {
             }
             return Ok(offset);
         }
+        if matches!(branch.mode, DecodeMode::Contributed(_)) && self.shows_object_file() {
+            return check_target_offset(FileOffset::new(address.get()), len);
+        }
         if let Some(image) = &self.executable {
             let offset = image.file_view_offset(address).map_err(analysis_error)?;
             self.reject_marked_code_destination(offset)?;
@@ -1478,6 +1488,27 @@ impl Analysis {
             return self.virtual_offset(address, len);
         }
         check_target_offset(FileOffset::new(address.get()), len)
+    }
+
+    /// Whether a branch in a row without a virtual address shows where it
+    /// leads. HIEW 8.63 does so in object files and after the last section of
+    /// a PE file.
+    fn shows_unmapped_branches(&self) -> bool {
+        self.active_map().is_none()
+            && self
+                .executable
+                .as_ref()
+                .is_some_and(|image| image.netware.is_none())
+    }
+
+    /// The virtual address at the file offset that such a branch leads to.
+    fn unmapped_target(
+        &self,
+        target: BranchTarget,
+        map: impl Fn(&Executable, FileOffset) -> Result<VirtualAddress, formats::AddressError>,
+    ) -> Option<VirtualAddress> {
+        let image = self.executable.as_ref()?;
+        map(image, FileOffset::new(target.address.get())).ok()
     }
 
     /// Whether a flat image has no file byte at an x86 branch destination: a
@@ -2604,6 +2635,16 @@ impl Analysis {
                     thumb_state = None;
                 }
             }
+            // HIEW 8.63 marks a far address in 16-bit code of a raw file.
+            let raw_far_branch = mode == DecodeMode::X86_16
+                && instruction.x86_far_branch.is_some()
+                && self.executable.is_none()
+                && self.active_map().is_none()
+                && !self.interpretation.dos_com;
+            if instruction.x86_branch16.is_some() {
+                instruction.direct_branch = None;
+            }
+            let mut unmapped_branch = false;
             if segmented.is_some() {
                 instruction.address = address;
                 instruction.clear_flat_addresses();
@@ -2625,7 +2666,11 @@ impl Analysis {
                     Some(target)
                 });
             } else if !mapped {
-                instruction.direct_branch = None;
+                unmapped_branch =
+                    instruction.direct_branch.is_some() && self.shows_unmapped_branches();
+                if !unmapped_branch {
+                    instruction.direct_branch = None;
+                }
             }
             if self.interpretation.dos_com && mode.is_x86() && segmented.is_none() {
                 // The program segment supplies an instruction address.
@@ -2777,7 +2822,8 @@ impl Analysis {
                 };
                 (None, instruction.branch_unavailable.or(problem))
             };
-            let elf_branch_problem = if mode == DecodeMode::Aarch64
+            let elf_branch_problem = if mapped
+                && mode == DecodeMode::Aarch64
                 && self.uses_arm_instruction_mappings()
                 && let Some(branch) = instruction.direct_branch
                 && let Ok(target) = self.operand_offset(branch.address, document.len())
@@ -2804,13 +2850,20 @@ impl Analysis {
             // destination.
             let shared_branch =
                 branch.filter(|_| !matches!(operand, Some(AddressOperand::Indirect { .. })));
-            let branch_outside_file = dos_target.is_none()
-                && ne_indirect.is_none()
-                && shared_branch.is_some_and(|(target, _)| {
-                    target.mode.is_x86()
-                        && (self.raw_x86_destination_outside_file(target.address, document.len())
-                            || (mapped && self.image_has_no_byte_at(target)))
-                });
+            let branch_outside_file = unmapped_branch
+                || raw_far_branch
+                || dos_target.is_none()
+                    && ne_indirect.is_none()
+                    && shared_branch.is_some_and(|(target, _)| {
+                        target.mode.is_x86()
+                            && (self
+                                .raw_x86_destination_outside_file(target.address, document.len())
+                                || (mapped && self.image_has_no_byte_at(target)))
+                    });
+            let branch_virtual_address = instruction
+                .direct_branch
+                .filter(|_| unmapped_branch)
+                .and_then(|target| self.unmapped_target(target, map_address));
             let shared_branch = shared_branch.filter(|_| !branch_outside_file);
             let arm = matches!(mode, DecodeMode::Arm | DecodeMode::Thumb);
             // An x86 immediate that holds an image address is an operand like
@@ -2959,6 +3012,7 @@ impl Analysis {
                 thumb_it_unknown,
                 loaded_value,
                 branch_outside_file,
+                branch_virtual_address,
                 dos_target,
                 indirect_branch_target,
                 branch_problem,

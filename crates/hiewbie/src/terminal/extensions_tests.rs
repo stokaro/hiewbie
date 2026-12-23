@@ -4826,6 +4826,81 @@ fn loongarch_code_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn ebpf_code_follows_jumps_and_calls_in_images_and_object_files() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_BPF,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    let object = objects::Object {
+        machine: images::EM_BPF,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    let section = |name, relocated| objects::Section {
+        name,
+        code: &images::EBPF,
+        relocated,
+    };
+    // The compiler left the call of the second program to a relocation.
+    let sections = [section("xdp", &[0x08]), section("tc", &[0x08, 0x30])];
+    let first = objects::FIRST_SECTION;
+    let second = first + images::EBPF.len() as u64;
+    let object = objects::elf_object(object, &sections);
+    let image = images::elf(header, &images::EBPF);
+    for (file, start, address, dot, call) in [
+        (&image, images::ELF_OFFSET, images::ELF_CODE, ".", "--↓2"),
+        (&object, first, first, "", "--↓2"),
+        (&object, second, second, "", "--X"),
+    ] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = with_decoder(file, "plugins/ebpf/ebpf.hxe", start);
+            // Coming back from the end puts the first instruction on top.
+            for offset in [file.len() as u64 - 1, start] {
+                ui.dispatch(Command::Goto(FileOffset::new(offset)));
+                let _ = screen(&mut ui, width, height);
+            }
+            let code = screen(&mut ui, width, height);
+            let target = |at: u64| format!("{dot}0{:08X}", address + at);
+            let loop_key = if call == "--X" { 2 } else { 3 };
+            for row in [
+                " r6 = r1".to_owned(),
+                " r1 = map_by_fd(0x3)".into(),
+                format!("{loop_key}w2 = *(u32 *)(r6 + 0x4)"),
+                format!(" if r2 == 0x0 goto {} --↓1", target(0x48)),
+                " call        0x1".into(),
+                format!("{} {call}", target(0x58)),
+                " r0 s/= 0x3".into(),
+                format!("{} --↑{loop_key}", target(0x18)),
+                "1r0 = 0x0".into(),
+                " exit".into(),
+                " *(u64 *)(r10 - 0x8) = r0".into(),
+            ] {
+                let mut rows = code.lines().map(str::trim_end);
+                assert!(rows.any(|line| line.ends_with(&row)), "{row}: {code}");
+            }
+            // The keys follow the jump and the call, and Backspace returns.
+            for (from, label, to) in [(0x20, '1', 0x48), (0x30, '2', images::EBPF_FUNCTION)] {
+                if from == 0x30 && call == "--X" {
+                    continue;
+                }
+                ui.dispatch(Command::Goto(FileOffset::new(start + from)));
+                let _ = screen(&mut ui, width, height);
+                key(&mut ui, KeyCode::Char(label));
+                assert_eq!(ui.editor.cursor().get(), start + to);
+                assert_eq!(ui.editor.mode(), ViewMode::Code);
+                key(&mut ui, KeyCode::Backspace);
+                assert_eq!(ui.editor.cursor().get(), start + from);
+            }
+        }
+    }
+}
+
+#[test]
 fn s390_code_shows_three_instruction_lengths_and_follows_calls_and_branches() {
     use isa_images as images;
 

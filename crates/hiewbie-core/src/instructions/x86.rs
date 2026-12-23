@@ -339,6 +339,9 @@ pub(super) fn decode(
         if mode == DecodeMode::X86_16 {
             result.x86_cs_branch_slot = cs_branch_slot(&decoded);
         }
+        result.x86_branch16 = near_branch(&decoded)
+            .filter(|_| narrow_branch(&decoded, mode))
+            .and_then(|address| address.get().try_into().ok());
         result.x86_far_branch = far_branch_offset(&decoded).map(|offset| X86FarBranch {
             segment: decoded.far_branch_selector(),
             offset,
@@ -568,6 +571,14 @@ fn far_branch_offset(instruction: &Instruction) -> Option<u32> {
         OpKind::FarBranch32 => Some(instruction.far_branch32()),
         _ => None,
     }
+}
+
+/// Whether an operand-size prefix cuts the target to 16 bits in 32-bit code.
+fn narrow_branch(instruction: &Instruction, mode: DecodeMode) -> bool {
+    mode == DecodeMode::X86_32
+        && instruction
+            .op_kinds()
+            .any(|kind| kind == OpKind::NearBranch16)
 }
 
 fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {

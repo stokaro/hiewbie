@@ -11,6 +11,7 @@ use crate::instructions::{
     ContributedStatus, CpuProfile, DecodeMode, DecodeRequest, DecodeStatus, Decoders, StaticTarget,
     TargetKind,
 };
+use crate::object_images as objects;
 use crate::{
     Command, Document, Editor, Effect, FileOffset, MemorySource, ReferenceListProgress,
     SearchProgress, ViewMode,
@@ -253,6 +254,97 @@ fn a_contributed_decoder_drives_code_rows_and_branches() {
     assert_eq!(editor.cursor(), FileOffset::new(8));
     assert_eq!(editor.mode(), ViewMode::Hex);
     assert!(!editor.document().is_dirty());
+}
+
+/// Two sections of an object file. The first has a jump inside it at 40h, a
+/// jump to the other section, a jump that a relocation changes, and `CLS`.
+fn object_file() -> Vec<u8> {
+    let sections = [
+        objects::Section {
+            name: "one",
+            code: &[0x10, 0x44, 0x10, 0x48, 0x10, 0x40, 0x00, 0xe0],
+            relocated: &[4],
+        },
+        objects::Section {
+            name: "two",
+            code: &[0x10, 0x4a, 0x00, 0xe0],
+            relocated: &[],
+        },
+    ];
+    let object = objects::Object {
+        machine: 0x7070,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    objects::elf_object(object, &sections)
+}
+
+fn object_editor(image: Vec<u8>, at: u64) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+    editor.set_decoders(Some(Toy::new(Behavior::Decode)));
+    editor
+        .dispatch(Command::SetDecodeMode(Some(
+            DecodeMode::Contributed(name()),
+        )))
+        .unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+}
+
+fn keys(editor: &mut Editor<MemorySource>, rows: usize) -> Vec<(String, Option<usize>, bool)> {
+    let rows = editor.code_rows(rows).unwrap();
+    rows.into_iter()
+        .map(|row| {
+            (
+                row.instruction.text,
+                row.branch_number,
+                row.branch_outside_file,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_branch_inside_a_section_of_an_object_file_can_be_followed() {
+    let mut editor = object_editor(object_file(), 0x40);
+    let row = |text: &str, number, marked| (text.to_owned(), number, marked);
+    assert_eq!(
+        keys(&mut editor, 6),
+        [
+            row("JP 044", Some(1), false),
+            row("JP 048", None, true),
+            row("JP 040", None, true),
+            row("CLS", None, false),
+            row("JP 04A", Some(2), false),
+            row("CLS", None, false),
+        ]
+    );
+    for (number, target) in [(1, 0x44), (2, 0x4a)] {
+        editor.dispatch(Command::FollowBranch(number)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(target));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(0x40));
+        let _ = editor.code_rows(6).unwrap();
+    }
+    assert!(editor.dispatch(Command::FollowBranch(3)).is_err());
+}
+
+#[test]
+fn an_unreadable_relocation_table_leaves_the_branches_of_its_section_marked() {
+    let mut image = object_file();
+    // The size of the fourth section, the relocations of the first one.
+    let table = u64::from_le_bytes(image[40..48].try_into().unwrap()) as usize;
+    image[table + 3 * 64 + 32] += 1;
+    let numbers = |at| {
+        keys(&mut object_editor(image.clone(), at), 1)
+            .into_iter()
+            .map(|(_, number, marked)| (number, marked))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(numbers(0x40), [(None, true)]);
+    assert_eq!(numbers(0x48), [(Some(1), false)]);
 }
 
 #[test]

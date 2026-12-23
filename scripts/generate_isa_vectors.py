@@ -799,6 +799,140 @@ def s390_processors(arguments, newest, groups):
     return selected
 
 
+def ebpf_instructions(random_bits):
+    """Every operation code with the values of the other fields that select an
+    instruction. A field that an instruction does not use is mostly zero."""
+    data = []
+    offsets = (0, 0, 0, 1, 8, 16, 32, 5, -3, -32768, 32767)
+    immediates = (0, 0, 0, 1, 2, 16, 32, 64, 0x40, 0x41, 0x50, 0x51, 0xA0, 0xA1, 0xE0, 0xE1,
+                  0xF1, -1, -8, 0x12345678, -0x80000000)
+    for opcode in range(256):
+        for _ in range(1500):
+            to, source = (random_bits(4) % 12 if random_bits(1) else 0 for _ in range(2))
+            offset = offsets[random_bits(8) % len(offsets)]
+            immediate = immediates[random_bits(8) % len(immediates)]
+            code = struct.pack("<BBhi", opcode, source << 4 | to, offset, immediate)
+            if opcode == 0x18:
+                high = immediates[random_bits(8) % len(immediates)]
+                code += struct.pack("<ii", random_bits(4) == 0, high)
+            data.append(code)
+    return list(dict.fromkeys(data))
+
+
+def ebpf_fields(data):
+    opcode, registers, offset, immediate = struct.unpack("<BBhi", data[:8])
+    return opcode, registers & 15, registers >> 4, offset, immediate
+
+
+def ebpf_file(instructions):
+    """llvm-objdump reads no raw file, so this is an ELF file with a section
+    of code at BASE."""
+    code, names = b"".join(instructions), b"\0.text\0.names\0"
+    header = b"\x7fELF\x02\x01\x01".ljust(16, b"\0")
+    end = 64 + len(code)
+    header += struct.pack("<HHIQQQIHHHHHH", 1, 247, 1, 0, 0, end + 16, 0, 64, 0, 0, 64, 3, 2)
+    section = struct.Struct("<IIQQQQIIQQ")
+    sections = bytes(64) + section.pack(1, 1, 6, BASE, 64, len(code), 0, 0, 8, 0)
+    sections += section.pack(7, 3, 0, 0, end, len(names), 0, 0, 1, 0)
+    return header + code + names.ljust(16, b"\0") + sections
+
+
+def ebpf_disassemble(arguments, options, instructions, _slot=None):
+    with tempfile.TemporaryDirectory() as directory:
+        path = pathlib.Path(directory, "words.o")
+        path.write_bytes(ebpf_file(instructions))
+        command = [arguments.objdump, "-d", "-z", "--no-show-raw-insn", *options, str(path)]
+        output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    rows = {8 * int(at): text for at, text in re.findall(r"^\s*(\d+):\t(.*)$", output, re.M)}
+    texts, address = [], BASE
+    for data in instructions:
+        texts.append(ebpf_address(data, address, rows.get(address, "")))
+        address += len(data)
+    return texts
+
+
+def ebpf_address(data, address, text):
+    """The address of a target in place of the distance, and the pseudocode of
+    RFC 9669 in place of the numbers of a pseudo instruction."""
+    opcode, to, source, _, immediate = ebpf_fields(data)
+    mask = (1 << 64) - 1
+    if opcode == 0x85 and source == 1:
+        return f"call {address + 8 + 8 * immediate & mask:#x}"
+    if jump := re.fullmatch(r"(.*goto[l]?) ([+-]0x[0-9a-f]+)( <.*>)?", text):
+        return f"{jump[1]} {address + 8 + 8 * int(jump[2], 16) & mask:#x}"
+    if not text.startswith("ld_pseudo"):
+        return text
+    high = struct.unpack("<i", data[12:])[0]
+    number = f"{address + 8 + 8 * immediate & mask:#x}" if source == 4 else f"{immediate:#x}"
+    value = ("", "map_by_fd({})", "map_val(map_by_fd({}))", "var_addr({})", "code_addr({})",
+             "map_by_idx({})", "map_val(map_by_idx({}))")
+    if source >= len(value) or (high and source not in (2, 6)):
+        return "<unknown>"
+    distance = f" {'-' if high < 0 else '+'} {abs(high):#x}" if high else ""
+    return f"r{to} = {value[source].format(number)}{distance}"
+
+
+EBPF_ATOMIC = (0, 1, 0x40, 0x41, 0x50, 0x51, 0xA0, 0xA1, 0xE1, 0xF1)
+
+
+def ebpf_differs(_profile, data, text):
+    """Fields that RFC 9669 reserves, and what llvm-objdump leaves out."""
+    opcode, to, source, offset, immediate = ebpf_fields(data)
+    if text == "<unknown>":
+        # The second half is an instruction when its reserved field is not zero.
+        return opcode == 0x18 and data[8:12] != bytes(4)
+    kind, code, register = opcode & 7, opcode >> 4, opcode & 8
+    if re.search(r"\b[rw]11\b", text):
+        return True
+    if opcode == 0x18:
+        return offset or data[8:12] != bytes(4)
+    if kind == 0:
+        return offset or to or (immediate if opcode >> 5 == 2 else source)
+    if kind == 3 and opcode >> 5 == 6 and immediate not in EBPF_ATOMIC:
+        return True
+    if kind in (1, 2, 3):
+        return (source if kind == 2 else 0) or (immediate if kind != 2 and opcode >> 5 != 6 else 0)
+    if kind in (4, 7):
+        if code in (8, 13):
+            return source or offset or (immediate if code == 8 else 0)
+        # A signed division or a move with an extension uses the offset.
+        plain = offset and not text.startswith(f"{text.split(' ')[0]} s") and "(" not in text
+        cast = "addr_space_cast" in text
+        return plain or (immediate and not cast if register else source)
+    if opcode in (0x05, 0xE5):
+        return to or source or immediate
+    if opcode == 0x06:
+        return to or source or offset
+    if opcode == 0x85:
+        return to or offset or source > 2
+    if opcode == 0x8D:
+        return source or offset or immediate
+    if opcode == 0x95:
+        return to or source or offset or immediate
+    return immediate if register else source
+
+
+def ebpf_since(data):
+    """The first version with an instruction. llvm-objdump shows most later
+    instructions in every version."""
+    opcode, _, _, offset, immediate = ebpf_fields(data)
+    kind, code = opcode & 7, opcode >> 4
+    signed = kind in (4, 7) and offset and code in (3, 9, 11)
+    if signed or opcode in (0x06, 0xD7, 0xE5) or (kind == 1 and opcode >> 5 == 4):
+        return 4
+    if kind == 6 or (kind == 3 and opcode >> 5 == 6 and immediate):
+        return 3
+    return 2 if kind == 5 and 10 <= code <= 13 else 1
+
+
+def ebpf_text(profile, data, text):
+    return "?" if ebpf_since(data) > int(profile[1]) else text
+
+
+def ebpf_group(text):
+    return re.sub(r"\b([rw])\d+", r"\1", re.sub(r"[+-] (?=0x)|-?0x[0-9a-f]+", "", text))
+
+
 def mnemonic(text):
     return text.split(" ")[0]
 
@@ -807,6 +941,17 @@ def mnemonic(text):
 # instructions, and the encodings that are left out because objdump and the
 # architecture manual differ. The README of the plugin gives the reasons.
 SETS = {
+    "ebpf": {
+        "each": 3,
+        "profiles": {f"v{version}": [f"--mcpu=v{version}"] for version in (4, 3, 2, 1)},
+        "generators": lambda _profile: [ebpf_instructions],
+        "unknown": re.compile(r"<unknown>"),
+        "comment": re.compile(r"$^"),
+        "skip": ebpf_differs,
+        "text": ebpf_text,
+        "group": ebpf_group,
+        "disassemble": ebpf_disassemble,
+    },
     "loongarch": {
         "each": 3,
         "profiles": {"la64": ["-m", "loongarch64"], "la32": ["-m", "Loongarch32"]},
@@ -933,14 +1078,14 @@ def main():
         f"# scripts/generate_isa_vectors.py {arguments.set}; the first address of a profile is {BASE:#x}",
         "# profile\tbytes\ttext, or ? for an encoding without an instruction",
     ]
-    slot = chosen.get("slot")
+    slot, dump = chosen.get("slot"), chosen.get("disassemble", disassemble)
     processors = []
     for profile, options in chosen["profiles"].items():
         selected, texts = [], {}
         for generate in chosen["generators"](profile):
             candidates = generate(generator.getrandbits)
             groups = {}
-            for data, text in zip(candidates, disassemble(arguments, options, candidates, slot)):
+            for data, text in zip(candidates, dump(arguments, options, candidates, slot)):
                 # No text: objdump took the bytes as the end of another one.
                 if not text or chosen["skip"](profile, data, text):
                     continue
@@ -956,10 +1101,10 @@ def main():
             processors.append((options, chosen["processors"](arguments, profile, texts)))
         if slot:
             # Unknown instructions last, where they hide no other one.
-            rows = zip(selected, disassemble(arguments, options, selected, slot))
+            rows = zip(selected, dump(arguments, options, selected, slot))
             unknown = {data for data, text in rows if chosen["unknown"].match(text)}
             selected.sort(key=lambda data: data in unknown)
-        for data, text in zip(selected, disassemble(arguments, options, selected)):
+        for data, text in zip(selected, dump(arguments, options, selected)):
             text = "?" if chosen["unknown"].match(text) else chosen["comment"].sub("", text)
             if slot and data in unknown:
                 text = "?"
@@ -969,7 +1114,7 @@ def main():
     for options, added in processors:
         for processor, rows in added.items():
             known = [data for data, unknown in rows if not unknown]
-            for data, text in zip(known, disassemble(arguments, options, known)):
+            for data, text in zip(known, dump(arguments, options, known)):
                 lines.append(f"{processor}\t{data.hex()}\t{' '.join(text.split())}")
             lines += [f"{processor}\t{data.hex()}\t?" for data, unknown in rows if unknown]
     arguments.output.write_text("\n".join(lines) + "\n")

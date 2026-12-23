@@ -738,14 +738,22 @@ fn instruction_spans(
     } else {
         BYTE_BODY
     };
-    // A destination without file bytes has no `.` before its number.
-    let dotted = mapped && !row.branch_outside_file;
+    // A destination without file bytes has no `.` before its number. One with
+    // a virtual address has it, even when the row itself has none.
+    let virtual_target = row
+        .branch_virtual_address
+        .filter(|_| matches!(offsets, CodeOffsets::Virtual));
+    let dotted = mapped && !row.branch_outside_file || virtual_target.is_some();
     let mut spans = vec![Span::styled(
         if !spelling.has_operands() {
             format!("{lock}{name}")
         } else if layout.compact || instruction.cpu_note.is_some() {
             format!("{lock}{name} ")
-        } else if dotted && instruction.direct_branch.is_some() && names.branch.is_none() {
+        } else if dotted
+            && instruction.direct_branch.is_some()
+            && names.branch.is_none()
+            && ne_far_target(instruction, offsets).is_none()
+        {
             format!("{name:<12}")
         } else {
             let width = (13 - lock.len()).max(name.len() + 1);
@@ -757,11 +765,20 @@ fn instruction_spans(
         && let Some(label) = names.branch.as_ref().or(label.as_ref())
     {
         spans.extend(operand_name(label, dos_style(colors.name), BYTE_BODY));
+    } else if let Some((segment, offset)) = ne_far_target(instruction, offsets) {
+        let number = dos_style(colors.number);
+        spans.extend([
+            Span::styled(format!("0{segment:02X}"), number),
+            Span::raw(":"),
+            Span::styled(format!("0{offset:04X}"), number),
+        ]);
     } else if let Some(target) = instruction.direct_branch.as_ref() {
         let file_target = offsets.branch_offset(row, target.address);
         let value = file_target.map_or_else(
             || {
-                if row.branch_outside_file && !mapped {
+                if let Some(address) = virtual_target {
+                    i128::from(address.get())
+                } else if row.branch_outside_file && !mapped && row.mapped {
                     i128::from(hiew_raw_target(instruction, mode, target.address.get()))
                 } else {
                     i128::from(target.address.get())
@@ -775,7 +792,12 @@ fn instruction_spans(
             // the dot, `.000401030`, like the nine digits of a raw target.
             Ok(address) if dotted && !wide => format!(".{address:09X}"),
             // A wide one without file bytes has nothing in the dot's place.
-            _ if mapped && !dotted && wide && value >= 0 && file_target.is_none() => {
+            _ if (mapped || !row.mapped)
+                && !dotted
+                && wide
+                && value >= 0
+                && file_target.is_none() =>
+            {
                 address_digits(target.address.get(), true)
             }
             _ => display_address(
@@ -842,6 +864,14 @@ fn instruction_spans(
         append_branch_indicator(&mut spans, row, layout.max_labeled_width);
     }
     spans
+}
+
+/// The segment number and offset of a far NE branch that a fixup resolves.
+/// HIEW 8.63 writes them in place of the packed address.
+fn ne_far_target(instruction: &DecodedInstruction, offsets: CodeOffsets<'_>) -> Option<(u64, u64)> {
+    instruction.x86_far_branch?;
+    let target = instruction.direct_branch?.address.get();
+    matches!(offsets, CodeOffsets::Virtual).then_some((target >> 16, target & 0xffff))
 }
 
 /// Whether a decoded x86 row ends a procedure, judged on the backend text.
@@ -917,9 +947,12 @@ fn shown_address(
     address: VirtualAddress,
     branch: bool,
 ) -> String {
+    let virtual_target = row
+        .branch_virtual_address
+        .filter(|_| branch && matches!(offsets, CodeOffsets::Virtual));
     let file_target = offsets.branch_offset(row, address);
     let value = file_target.map_or_else(
-        || i128::from(address.get()),
+        || i128::from(virtual_target.unwrap_or(address).get()),
         |offset| base.apply(offset.get()),
     );
     let offset_view = if branch {
@@ -927,7 +960,10 @@ fn shown_address(
     } else {
         matches!(offsets, CodeOffsets::File(_) | CodeOffsets::Edit(_))
     };
-    let marker = if (branch && layout.mapped) || (offset_view && file_target.is_none()) {
+    let marker = if (branch && layout.mapped)
+        || virtual_target.is_some()
+        || (offset_view && file_target.is_none())
+    {
         "."
     } else {
         ""

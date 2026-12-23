@@ -1112,7 +1112,10 @@ impl InstructionPattern {
                     state.first_len = decoded.length;
                 }
                 let mut text = decoded.mask_text(self.profile.mode, self.raw_base.is_none());
-                if self.profile.mode.is_x86() && decoded.direct_branch.is_some() {
+                if self.profile.mode.is_x86()
+                    && decoded.direct_branch.is_some()
+                    && decoded.x86_branch16.is_none()
+                {
                     state.labels.append(
                         text.to_mut(),
                         &decoded,

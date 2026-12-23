@@ -905,7 +905,9 @@ byte and allow the next offset to be inspected. The original terminal can
 continue past the end of a file with a different interpretation. For example,
 it displays `sldt [rax]` for a lone trailing `0F` on the observed fixture.
 
-Near branches keep their architectural 16-, 32-, or 64-bit destination.
+Near branches keep their architectural 16-, 32-, or 64-bit destination. A Code
+row shows a 16-bit destination in 32-bit code with eight digits and without a
+key, as HIEW 8.63 does.
 Mapping that destination back to the file still requires a real in-range
 offset. The branch tests include operand-size overrides in 16- and 32-bit
 mode and a prefixed 64-bit branch at the address-width limit.

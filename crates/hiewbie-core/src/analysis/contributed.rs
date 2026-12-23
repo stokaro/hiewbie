@@ -436,7 +436,7 @@ impl Analysis {
                     }
                     let mut instruction =
                         contributed_decoded(&bytes[..count], address, &contributed);
-                    let code = contributed
+                    let branch = contributed
                         .targets
                         .iter()
                         .find(|target| target.kind.is_code())
@@ -450,8 +450,18 @@ impl Analysis {
                                 }
                                 _ => mode,
                             },
-                        })
-                        .filter(|target| mapped && self.branch_offset(document, *target).is_ok());
+                        });
+                    let linked = match branch {
+                        Some(target) if mapped => self.branch_offset(document, target).is_ok(),
+                        Some(target) => {
+                            let end = offset.get().saturating_add(length as u64);
+                            self.links_in_object(document, offset.get()..end, target.address.get())?
+                        }
+                        None => false,
+                    };
+                    let code = branch.filter(|_| linked);
+                    let unmapped_branch =
+                        branch.filter(|_| !linked && !mapped && self.shows_unmapped_branches());
                     let operand = contributed
                         .targets
                         .iter()
@@ -460,7 +470,7 @@ impl Analysis {
                             mapped && self.operand_offset(target.address, document.len()).is_ok()
                         })
                         .map(|target| AddressOperand::Memory(target.address));
-                    instruction.direct_branch = code;
+                    instruction.direct_branch = code.or(unmapped_branch);
                     instruction.address_operand = operand;
                     let numbered = code
                         .and_then(|target| {
@@ -488,7 +498,9 @@ impl Analysis {
                         indirect_target: None,
                         thumb_it_unknown: false,
                         loaded_value: None,
-                        branch_outside_file: false,
+                        branch_outside_file: unmapped_branch.is_some(),
+                        branch_virtual_address: unmapped_branch
+                            .and_then(|target| self.unmapped_target(target, map_address)),
                         dos_target: None,
                         indirect_branch_target: None,
                         branch_problem: None,
@@ -517,6 +529,7 @@ impl Analysis {
                         thumb_it_unknown: false,
                         loaded_value: None,
                         branch_outside_file: false,
+                        branch_virtual_address: None,
                         dos_target: None,
                         indirect_branch_target: None,
                         branch_problem: None,

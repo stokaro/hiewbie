@@ -17,6 +17,8 @@ use super::*;
 mod images;
 #[path = "../../../../tests/fixtures/macho_images.rs"]
 mod macho;
+#[path = "../../../../tests/fixtures/object_images.rs"]
+mod objects;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
@@ -26,6 +28,7 @@ const PPC: &[u8] = include_bytes!("../../../../plugins/ppc/ppc.hxe");
 const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
 const SPARC: &[u8] = include_bytes!("../../../../plugins/sparc/sparc.hxe");
 const S390: &[u8] = include_bytes!("../../../../plugins/s390/s390.hxe");
+const EBPF: &[u8] = include_bytes!("../../../../plugins/ebpf/ebpf.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
     let Descriptor::Analysis(manifest) = Artifact::parse(bytes).unwrap().descriptor else {
@@ -1144,5 +1147,207 @@ fn an_s390_instruction_at_the_end_of_the_file_is_truncated() {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
         assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+}
+
+const EBPF_VECTORS: &str = include_str!("../../../../tests/fixtures/ebpf-decode.tsv");
+
+#[test]
+fn ebpf_instructions_have_the_text_of_objdump() {
+    assert!(vectors(EBPF, EBPF_VECTORS) > 2000);
+}
+
+fn ebpf_header(big: bool) -> Header {
+    Header {
+        machine: images::EM_BPF,
+        wide: true,
+        big,
+        flags: 0,
+    }
+}
+
+#[test]
+fn big_endian_ebpf_has_the_same_instructions() {
+    // The known instructions of version 4, which a header selects.
+    let rows = EBPF_VECTORS.lines().filter_map(|line| {
+        let (hex, text) = line.strip_prefix("v4\t")?.split_once('\t')?;
+        (text != "?").then_some((hex, text))
+    });
+    let (mut code, mut expected) = (Vec::new(), Vec::new());
+    for (hex, text) in rows {
+        // The text of a jump depends on its place in the file.
+        if !["goto", "call", "code_addr"]
+            .iter()
+            .any(|name| text.contains(name))
+        {
+            expected.push((code.len() as u64, text));
+            let bytes = (0..hex.len()).step_by(2);
+            code.extend(bytes.map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap()));
+        }
+    }
+    assert!(expected.len() > 300);
+    let image = images::elf(ebpf_header(true), &images::ebpf_big(&code));
+    let mut editor = open(image, vec![plugin(EBPF)], ELF_OFFSET);
+    for expected in expected.chunks(200) {
+        let start = FileOffset::new(ELF_OFFSET + expected[0].0);
+        editor.dispatch(Command::Goto(start)).unwrap();
+        let expected: Vec<_> = expected
+            .iter()
+            .map(|(at, text)| (ELF_CODE + at, (*text).to_owned()))
+            .collect();
+        assert_eq!(texts(&mut editor, expected.len()), expected);
+    }
+}
+
+fn ebpf_rows(address: u64) -> Vec<(u64, String)> {
+    let listing = [
+        (0x00, "r6 = r1"),
+        (0x08, "r1 = map_by_fd(0x3)"),
+        (0x18, "w2 = *(u32 *)(r6 + 0x4)"),
+        (0x20, "if r2 == 0x0 goto @48"),
+        (0x28, "call 0x1"),
+        (0x30, "call @58"),
+        (0x38, "r0 s/= 0x3"),
+        (0x40, "goto @18"),
+        (0x48, "r0 = 0x0"),
+        (0x50, "exit"),
+        (0x58, "r0 = 0x1122334455667788 ll"),
+        (0x68, "*(u64 *)(r10 - 0x8) = r0"),
+        (0x70, "r0 = atomic_fetch_add((u64 *)(r10 - 0x8), r0)"),
+        (0x78, "exit"),
+    ];
+    rows(address, &listing)
+}
+
+#[test]
+fn an_ebpf_header_selects_the_byte_order() {
+    for big in [false, true] {
+        let code = if big {
+            images::ebpf_big(&images::EBPF)
+        } else {
+            images::EBPF.to_vec()
+        };
+        let image = images::elf(ebpf_header(big), &code);
+        let mut editor = open(image.clone(), vec![plugin(EBPF)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some("v4"));
+        let expected = ebpf_rows(ELF_CODE);
+        assert_eq!(texts(&mut editor, expected.len()), expected);
+        // Follow the jump and the call, and return. The call of a helper
+        // function between them is not a target.
+        for (label, target) in [(1, 0x48), (2, images::EBPF_FUNCTION)] {
+            editor.dispatch(Command::FollowBranch(label)).unwrap();
+            assert_eq!(editor.cursor().get(), ELF_OFFSET + target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor().get(), ELF_OFFSET);
+            editor.code_rows(expected.len()).unwrap();
+        }
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), ELF_OFFSET);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+/// An object file with a program in each of two sections. A relocation names
+/// the map of the first one, and one of the second its function.
+fn ebpf_object(big: bool) -> (Vec<u8>, [u64; 2]) {
+    let code = if big {
+        images::ebpf_big(&images::EBPF)
+    } else {
+        images::EBPF.to_vec()
+    };
+    let object = objects::Object {
+        machine: images::EM_BPF,
+        wide: true,
+        big,
+        flags: 0,
+    };
+    let section = |name, relocated| objects::Section {
+        name,
+        code: &code,
+        relocated,
+    };
+    let sections = [section("xdp", &[0x08]), section("tc", &[0x30])];
+    let first = objects::FIRST_SECTION;
+    let starts = [first, first + code.len() as u64];
+    (objects::elf_object(object, &sections), starts)
+}
+
+#[test]
+fn each_program_of_an_ebpf_object_opens_in_code() {
+    for big in [false, true] {
+        let (image, starts) = ebpf_object(big);
+        for (index, start) in starts.into_iter().enumerate() {
+            let mut editor = open(image.clone(), vec![plugin(EBPF)], start);
+            assert_eq!(profile(&editor), Some("v4"));
+            let expected = ebpf_rows(start);
+            assert_eq!(texts(&mut editor, expected.len()), expected);
+            // Jumps and calls stay in their section. The relocation of a call
+            // gives another target than its bytes.
+            let targets: &[u64] = [&[0x48, 0x58, 0x18][..], &[0x48, 0x18]][index];
+            for (number, target) in (1..).zip(targets) {
+                editor.dispatch(Command::FollowBranch(number)).unwrap();
+                assert_eq!(editor.cursor().get(), start + target);
+                assert_eq!(editor.mode(), ViewMode::Code);
+                editor.dispatch(Command::ReturnBranch).unwrap();
+                assert_eq!(editor.cursor().get(), start);
+                let _ = editor.code_rows(expected.len()).unwrap();
+            }
+            let rows = editor.code_rows(expected.len()).unwrap();
+            let marked: Vec<u64> = rows
+                .iter()
+                .filter(|row| row.branch_outside_file)
+                .map(|row| row.offset.get() - start)
+                .collect();
+            assert_eq!(marked, [&[][..], &[0x30]][index]);
+        }
+    }
+}
+
+#[test]
+fn a_reference_search_finds_ebpf_calls_and_jumps() {
+    let image = images::elf(ebpf_header(false), &images::EBPF);
+    let hit = |at: u64| (ELF_OFFSET + at, "Branch".to_owned(), 8);
+    for (target, expected) in [
+        (0x18, vec![hit(0x40)]),
+        (0x48, vec![hit(0x20)]),
+        (images::EBPF_FUNCTION, vec![hit(0x30)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(EBPF)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected);
+    }
+}
+
+#[test]
+fn an_ebpf_instruction_of_16_bytes_steps_as_one_and_can_be_truncated() {
+    let plugin = plugin(EBPF);
+    let long = [
+        0x18, 0x01, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0x7f, 0, 0, 0,
+    ];
+    let bytes = [&long[..], &[0x95, 0, 0, 0, 0, 0, 0, 0]].concat();
+    let mut editor = raw(&plugin, bytes, 0, "v1");
+    let rows = editor.code_rows(2).unwrap();
+    assert_eq!(rows[0].instruction.text, "r1 = 0x7fffffffff ll");
+    assert_eq!(rows[0].instruction.length, 16);
+    assert_eq!(rows[1].instruction.address.get(), 16);
+    assert_eq!(rows[1].instruction.text, "exit");
+    // An unknown kind of data has 16 bytes too. Without the zeros of the
+    // second half it is not such an instruction.
+    for (kind, zero, length) in [(0x71, 0, 16), (0x01, 1, 8)] {
+        let mut bytes = long.to_vec();
+        (bytes[1], bytes[8]) = (kind, zero);
+        let rows = raw(&plugin, bytes, 0, "v4").code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Unknown);
+        assert_eq!(rows[0].instruction.length, length);
+    }
+    for length in [1, 7, 8, 15] {
+        let mut editor = raw(&plugin, long[..length].to_vec(), 0, "v4");
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, length);
     }
 }

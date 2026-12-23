@@ -257,6 +257,10 @@ pub struct DecodedInstruction {
     /// Branch targets computed from the instruction and its address.
     pub direct_branch: Option<BranchTarget>,
     pub x86_far_branch: Option<X86FarBranch>,
+    /// The 16-bit target of a near branch in 32-bit code. HIEW 8.63 shows it
+    /// with eight digits and does not follow it, so a Code row has no
+    /// `direct_branch` for it.
+    pub(crate) x86_branch16: Option<u16>,
     pub(crate) indirect_branch: bool,
     pub(crate) branch_unavailable: Option<&'static str>,
     pub(crate) x86_cs_branch_slot: Option<X86CsBranchSlot>,
@@ -401,6 +405,7 @@ fn instruction(
         status,
         direct_branch,
         x86_far_branch: None,
+        x86_branch16: None,
         indirect_branch: false,
         branch_unavailable: None,
         x86_cs_branch_slot: None,

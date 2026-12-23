@@ -5,6 +5,8 @@ use hiewbie_decoder_guest::{Call, Code, Instruction, MAX_OUTPUT, MAX_TEXT, Statu
 
 use crate::word;
 
+#[path = "../../../plugins/ebpf/src/decode.rs"]
+mod ebpf;
 #[path = "../../../plugins/loongarch/src/decode.rs"]
 mod loongarch;
 #[path = "../../../plugins/mips/src/decode.rs"]
@@ -26,7 +28,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 8] = [
+const DECODERS: [Decoder; 9] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -74,6 +76,12 @@ const DECODERS: [Decoder; 8] = [
         profile: s390::profile,
         longest: 6,
         profiles: 12,
+    },
+    Decoder {
+        decode: ebpf::decode,
+        profile: ebpf::profile,
+        longest: 16,
+        profiles: 4,
     },
 ];
 

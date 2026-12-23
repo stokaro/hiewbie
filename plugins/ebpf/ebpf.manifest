@@ -1,0 +1,16 @@
+hiewbie-extension 4
+kind=plugin
+id=ebpf
+name=eBPF
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=ebpf:eBPF:16:8:64
+cpu=ebpf:v4:version 4 (RFC 9669)
+cpu=ebpf:v3:version 3
+cpu=ebpf:v2:version 2
+cpu=ebpf:v1:version 1
+machine=ebpf:elf:247
+help=Code decodes eBPF programs in object files. The profiles are
+help=the processor versions of LLVM and GCC. Classic BPF is not
+help=decoded. Ctrl+A and C in Code change the profile.
