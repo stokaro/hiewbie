@@ -6645,6 +6645,54 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_mips_and_micromips_with_the_plugin() {
+        use super::isa_images as images;
+        const MIPS: &[u8] = include_bytes!("../../../plugins/mips/mips.hxe");
+        let header = |flags| images::Header {
+            machine: images::EM_MIPS,
+            wide: false,
+            big: true,
+            flags,
+        };
+        for (image, profile, expected) in [
+            (
+                images::elf(header(0x7400_1000), &images::MIPS16),
+                "mips.mips mips.mips.mips32r2",
+                ["jalx 0x10110", "nop ; delay slot", "beqz v0,0x10100"],
+            ),
+            (
+                images::elf_at(
+                    header(0x7200_1000),
+                    images::ELF_CODE | 1,
+                    &images::MICROMIPS,
+                ),
+                "mips.micromips mips.micromips.32",
+                ["addiu sp,sp,-32", "jal 0x10100", "bnezc a0,0x10100"],
+            ),
+        ] {
+            let mut session = Session::new(MemorySource::new(image));
+            session.register_extension(MIPS);
+            session.request(Request::Goto {
+                input: "100".into(),
+            });
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            let frame = session.frame();
+            assert_eq!(frame.profile, profile);
+            let text: Vec<String> = frame
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect();
+            for expected in expected {
+                assert!(
+                    text.iter().any(|line| line.contains(expected)),
+                    "{expected}: {text:#?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn browser_decodes_a_file_whose_machine_an_extension_claims() {
         use super::toy_machine_images as images;
         const TOY: &[u8] =

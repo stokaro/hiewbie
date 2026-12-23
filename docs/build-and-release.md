@@ -236,8 +236,12 @@ had passed. An Intel macOS job used 29 minutes 43 seconds of the previous
 workspace tests took 15 minutes and the PTY step was still running 14 minutes
 later. Apple Silicon ran the same PTY step in 13 minutes. An x86_64 Linux run reached the
 previous 15-minute job limit while the complete PTY replay was still running,
-after every preceding qualification step had passed. CI prints each Unix PTY
-result as the scenario finishes.
+after every preceding qualification step had passed. On December 23, 2026, the
+Intel macOS job took 51 to 56 minutes in three runs and ran out of its 60 minutes
+in the next one, a few seconds before the end of its last check: 33 minutes for
+the workspace checks and 23 for the PTY step. The PTY step now runs in two
+processes (`--jobs 2`). CI prints the name and the time of each Unix PTY scenario
+as it finishes.
 An x86_64 Windows job reached the previous 15-minute limit during ConPTY after
 the preceding tests and build passed. Its per-scenario deadline remains 90 seconds.
 On December 10, 2026, an ARM64 Linux job finished in 14 minutes 53 seconds of

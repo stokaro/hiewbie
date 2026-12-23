@@ -25,7 +25,8 @@ pub use contributed::{
     MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES,
     MAX_DECODER_PROFILES_2, MAX_DECODERS, MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS,
     MAX_OPERAND_SPANS, MAX_STATIC_TARGETS, MIN_ADDRESS_BITS, MachineBinding, MachineFacts,
-    MachineFormat, OperandRole, OperandSpan, StaticTarget, TargetKind, check_batch, valid_local_id,
+    MachineFormat, OperandRole, OperandSpan, ProfileChoice, StaticTarget, TargetKind, check_batch,
+    valid_local_id,
 };
 pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;

@@ -4,7 +4,7 @@
 Run after `cargo build --package hiewbie --locked`:
     python3 scripts/pty_smoke.py --binary target/debug/hiewbie
 
-Optionally write an asciicast v2 recording of the successful edit/save scenario:
+`--jobs 2` splits the scenarios between two processes. Optionally write an asciicast v2 recording of the successful edit/save scenario:
     python3 scripts/pty_smoke.py --binary target/debug/hiewbie \
         --record docs/recordings/native-editor.cast
 
@@ -21,8 +21,10 @@ import codecs
 from collections.abc import Callable, Iterable, Iterator
 import contextlib
 import errno
+import functools
 import hashlib
 import http.server
+import inspect
 import json
 from itertools import count
 import os
@@ -12707,8 +12709,72 @@ def native_text_hex_qualification(binary: Path, directory: Path) -> None:
         print(f"PASS: {scenario.__name__}", flush=True)
 
 
+def shard(value: str) -> tuple[int, int]:
+    index, total = (int(part) for part in value.split("/"))
+    if not 0 <= index < total:
+        raise ValueError(value)
+    return index, total
+
+
+def keep_shard(namespace: dict, index: int, total: int) -> None:
+    """Run only one of `total` parts of the scenarios that `main` starts.
+
+    A scenario is a function with `binary` as its first parameter. `main`
+    starts them in a fixed order, so the parts together run all of them. One
+    that another scenario calls belongs to its caller.
+    """
+    report = sys.stdout
+    # The PASS lines of `main` describe the scenarios of all parts.
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    started = count()
+    inside = False
+
+    def part(scenario: Callable) -> Callable:
+        @functools.wraps(scenario)
+        def run(*arguments, **options):
+            nonlocal inside
+            if inside:
+                return scenario(*arguments, **options)
+            if next(started) % total != index:
+                return []
+            inside, began = True, time.monotonic()
+            try:
+                result = scenario(*arguments, **options)
+            finally:
+                inside = False
+            seconds = time.monotonic() - began
+            print(f"PASS: {scenario.__name__} in {seconds:.1f} s", file=report, flush=True)
+            return result
+
+        return run
+
+    for name, value in list(namespace.items()):
+        if inspect.isfunction(value) and next(iter(inspect.signature(value).parameters), "") == "binary":
+            namespace[name] = part(value)
+
+
+def run_shards(binary: Path, total: int) -> int:
+    """Run all scenarios in `total` processes of this script."""
+    command = [sys.executable, "-u", str(Path(__file__).resolve()), "--binary", str(binary), "--shard"]
+    shards: list[subprocess.Popen] = []
+    try:
+        for index in range(total):
+            shards.append(subprocess.Popen([*command, f"{index}/{total}"]))
+        codes = [process.wait() for process in shards]
+    finally:
+        for process in shards:
+            if process.poll() is None:
+                process.terminate()
+    for index, code in enumerate(codes):
+        if code != 0:
+            print(f"PTY shard {index}/{total} failed with exit code {code}", file=sys.stderr)
+    return int(any(codes))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jobs", type=int, default=1, help="run the default scenarios in this many processes")
+    parser.add_argument("--shard", type=shard, metavar="INDEX/COUNT", help="run one part of the default scenarios")
     parser.add_argument("--legacy-header-help-fixtures", type=Path, help="only replay NE, LE/LX, and NetWare Help with fixtures from legacy_header_help.rs")
     parser.add_argument("--legacy-header-edit-fixtures", type=Path, help="only replay structured DOS and NetWare edits with fixtures from legacy_header_edits.rs")
     parser.add_argument("--only-requirements", action="store_true", help="replay the PTY probes in the requirement report")
@@ -12785,6 +12851,13 @@ def main() -> int:
     binary = options.binary.resolve()
     if not binary.is_file() or not os.access(binary, os.X_OK):
         parser.error(f"binary is missing or not executable: {binary}")
+    if options.jobs != 1 or options.shard is not None:
+        others = {name for name, value in vars(options).items() if value} - {"binary", "jobs", "shard"}
+        if others or options.jobs < 1 or (options.jobs > 1 and options.shard is not None):
+            parser.error("--jobs and --shard split the default scenarios and take no other selection")
+        if options.shard is None:
+            return run_shards(binary, options.jobs)
+        keep_shard(globals(), *options.shard)
     try:
         # These Unix targets provide /tmp. Keeping the generated path short also
         # keeps the Unicode basename visible in the initial 80-column frame.

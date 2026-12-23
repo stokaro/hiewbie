@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from pathlib import Path
@@ -199,6 +200,64 @@ class FileRecordingTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.name == "posix", "Unix controlling-terminal semantics required")
+class ShardTests(unittest.TestCase):
+    def shard_calls(self, index: int, total: int) -> list[str]:
+        """The scenarios that one part runs of a replay with five."""
+        calls: list[str] = []
+
+        def first(binary):
+            calls.append("first")
+            return ["event"]
+
+        def outer(binary):
+            calls.append("outer")
+            return scenarios["first"](binary)
+
+        def helper(value):
+            calls.append("helper")
+
+        scenarios = {"first": first, "outer": outer, "helper": helper}
+        report = io.StringIO()
+        with mock.patch.object(sys, "stdout", report):
+            pty_smoke.keep_shard(scenarios, index, total)
+            self.addCleanup(sys.stdout.close)
+            for name in ("first", "outer", "first", "first", "outer"):
+                before = len(calls)
+                events = scenarios[name]("binary")
+                self.assertEqual(events, ["event"] if len(calls) > before else [])
+            print("PASS: a line of main")
+            # A function without `binary` is not a scenario.
+            scenarios["helper"]("value")
+        self.assertEqual(calls.pop(), "helper")
+        names = [line.split()[1] for line in report.getvalue().splitlines()]
+        # A scenario inside another one runs with its caller.
+        self.assertEqual("".join(names).replace("outer", "outerfirst"), "".join(calls))
+        return names
+
+    def test_shards_together_run_every_scenario_once(self) -> None:
+        for total in (1, 2, 3, 6):
+            ran = [self.shard_calls(index, total) for index in range(total)]
+            self.assertEqual(sorted(sum(ran, [])), ["first"] * 3 + ["outer"] * 2)
+
+    def test_a_failed_shard_fails_the_replay(self) -> None:
+        for codes, expected in (((0, 0), 0), ((0, 1), 1), ((-9, 0), 1)):
+            processes = [mock.Mock(**{"wait.return_value": code, "poll.return_value": code}) for code in codes]
+            argv = ["pty_smoke.py", "--binary", sys.executable, "--jobs", "2"]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(sys, "stderr"),
+                mock.patch.object(pty_smoke.subprocess, "Popen", side_effect=processes) as start,
+            ):
+                self.assertEqual(pty_smoke.main(), expected)
+            self.assertEqual([call.args[0][-2:] for call in start.call_args_list], [["--shard", "0/2"], ["--shard", "1/2"]])
+
+    def test_a_shard_takes_no_other_selection(self) -> None:
+        for extra in (["--shard", "2/2"], ["--shard", "0/2", "--only-annotations"], ["--jobs", "2", "--shard", "0/2"], ["--jobs", "0"]):
+            argv = ["pty_smoke.py", "--binary", sys.executable, *extra]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(sys, "stderr"), self.assertRaises(SystemExit):
+                pty_smoke.main()
+
+
 class PtyLifecycleTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="hiewbie-pty-test-")

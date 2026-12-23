@@ -23,7 +23,7 @@ use hiewbie_core::format_view::{FormatField, FormatPage, MAX_PAGE_DEPTH};
 use hiewbie_core::formats::VirtualAddress;
 use hiewbie_core::instructions::{
     ContributedArchitecture, ContributedInstruction, ContributedName, CpuProfile, DELAY_SLOT,
-    DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, valid_local_id,
+    DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, StaticTarget, valid_local_id,
 };
 use hiewbie_core::pixels::PixelGrid;
 use hiewbie_core::{Command, Editor, FileOffset, MAX_READ_BYTES, ReferenceListProgress, ViewMode};
@@ -528,6 +528,9 @@ struct OperandRow {
 struct TargetRow {
     kind: &'static str,
     address: String,
+    /// The decoder of the code there when the target switches it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decoder: Option<String>,
     #[serde(skip)]
     value: u64,
 }
@@ -641,8 +644,7 @@ fn decode(
         return Err(format!("the decoder {}: {problem}", architecture.name));
     }
     let from_header = editor
-        .machine_profile()
-        .filter(|_| claimed == Some(architecture.name))
+        .header_profile(architecture.name)
         .and_then(|profile| architecture.profile_index(profile.name));
     let profile = match contribution.profile {
         None => from_header,
@@ -928,11 +930,15 @@ fn decode_run(
                 break;
             }
             let next = at + instruction.length;
+            let exchange = |target: &StaticTarget| {
+                let decoder = editor.exchange_decoder(architecture.name, target)?;
+                Some(decoder.to_string())
+            };
             rows.push(InstructionRow::new(
-                offset + at as u64,
-                address + at as u64,
+                (offset + at as u64, address + at as u64),
                 &bytes[at..next],
                 instruction,
+                exchange,
             ));
             at = next;
         }
@@ -948,7 +954,12 @@ fn decode_run(
 }
 
 impl InstructionRow {
-    fn new(offset: u64, address: u64, bytes: &[u8], instruction: ContributedInstruction) -> Self {
+    fn new(
+        (offset, address): (u64, u64),
+        bytes: &[u8],
+        instruction: ContributedInstruction,
+        exchange: impl Fn(&StaticTarget) -> Option<String>,
+    ) -> Self {
         Self {
             offset: decimal(offset),
             address: decimal(address),
@@ -972,6 +983,7 @@ impl InstructionRow {
                 .map(|target| TargetRow {
                     kind: target.kind.name(),
                     address: decimal(target.address.get()),
+                    decoder: exchange(target),
                     value: target.address.get(),
                 })
                 .collect(),
@@ -1038,6 +1050,9 @@ impl DecoderRecords {
             for (index, target) in row.targets.iter().enumerate() {
                 let lead = if index == 0 { "  ->" } else { "," };
                 write!(output, "{lead} {} {:0digits$X}", target.kind, target.value)?;
+                if let Some(decoder) = &target.decoder {
+                    write!(output, " ({decoder})")?;
+                }
             }
             writeln!(output)?;
         }

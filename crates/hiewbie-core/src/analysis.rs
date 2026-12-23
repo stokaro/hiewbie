@@ -1345,12 +1345,12 @@ impl Analysis {
                 Machine::Aarch64 => Some(DecodeMode::Aarch64),
                 Machine::Thumb => Some(DecodeMode::Thumb),
                 Machine::Nes6502 => Some(DecodeMode::Nes2a03),
-                Machine::Other(_) => self.contributed.bound().map(DecodeMode::Contributed),
+                Machine::Other(_) => self.machine_decoder().map(DecodeMode::Contributed),
             });
         self.symbol_mode.or(inferred).or_else(|| {
             self.automatic_raw().then(|| {
                 self.raw_detected
-                    .or_else(|| self.contributed.bound().map(DecodeMode::Contributed))
+                    .or_else(|| self.machine_decoder().map(DecodeMode::Contributed))
                     .or(self.raw_decode_default)
                     .unwrap_or(DecodeMode::X86_32)
             })
@@ -2406,6 +2406,10 @@ impl Analysis {
             // ARM ELF/PE/TE entry pointers may carry the Thumb-state bit. This
             // is not a byte to skip, nor a rule for user-entered arbitrary VAs.
             entry = VirtualAddress::new(entry.get() & !1);
+        } else if matches!(image.machine, Machine::Other(_))
+            && let Some((address, _)) = self.contributed.code_pointer(entry)
+        {
+            entry = address;
         }
         let offset = image.unique_va_to_file(entry).map_err(analysis_error)?;
         check_target_offset(offset, len)

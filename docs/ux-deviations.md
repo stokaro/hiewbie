@@ -1634,6 +1634,19 @@ plugin nothing changes.
 [`a_riscv_header_selects_the_profile`](../crates/hiewbie-plugin/src/tests/isa.rs)
 checks it.
 
+## DEC-06
+
+**Pending** in [#965](https://github.com/stokaro/hiewbie/issues/965). Load the
+[`mips` plugin](../plugins/mips/README.md) and open an ELF or PE file for MIPS
+in Code. HIEW 8.63 has no MIPS decoder and shows such code as x86. The proposal
+shows MIPS instructions in the syntax of GNU objdump, with the decoder, the
+profile and the byte order from the header. A branch, an entry point or a
+symbol of MIPS16e or microMIPS code switches the decoder and Backspace switches
+it back, as HIEW does between ARM and Thumb. Without the plugin nothing
+changes.
+[`mips_code_shows_delay_slots_and_follows_an_exchange_to_mips16`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

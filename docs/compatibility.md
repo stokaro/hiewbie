@@ -313,7 +313,7 @@ table does not imply that a selected backend implements every extension.
 | ISA-002 | x86 extensions, including AVX | Required; versioned coverage | Required; versioned coverage | Official baseline [S1] |
 | ISA-003 | ARMv6/ARM/Thumb | Required; explicit modes | Planned improvement | ARMv6 decode baseline [S1] |
 | ISA-004 | AArch64/ARM64 | First-class requirement | First-class requirement | macOS improvement |
-| ISA-005 | MIPS 32/64 | Tracked extension | Evaluate independently | Proposed |
+| ISA-005 | MIPS 32/64 | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e and microMIPS with an [optional plugin](../plugins/mips/README.md) | Evaluate independently | #965 |
 | ISA-006 | PowerPC 32/64 | Tracked extension | Evaluate independently | Proposed |
 | ISA-007 | RISC-V 32/64 | RV32GC and RV64GC with an [optional plugin](../plugins/riscv/README.md) | Evaluate independently | #967 |
 | ISA-008 | Additional backend architectures | Explicit roadmap entries | No implied support | Proposed |

@@ -2265,3 +2265,87 @@ fn a_contribution_that_fails_prints_nothing_and_changes_no_byte() {
         .collect();
     assert_eq!(names.len(), 2, "{names:?}");
 }
+
+#[test]
+fn mips_files_decode_headless_and_name_the_decoder_of_an_exchange() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let write = |name: &str, entry, flags, code: &[u8]| {
+        let header = images::Header {
+            machine: images::EM_MIPS,
+            wide: false,
+            big: true,
+            flags,
+        };
+        fs::write(root.join(name), images::elf_at(header, entry, code)).unwrap();
+    };
+    write("mips16", images::ELF_CODE, 0x7400_1000, &images::MIPS16);
+    write(
+        "micro",
+        images::ELF_CODE | 1,
+        0x7200_1000,
+        &images::MICROMIPS,
+    );
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/mips/mips.hxe");
+    let decode = |file: &str, options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(options);
+        arguments.push(file);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let decoder = ["--contribution", "decoder", "--entry", "--count"];
+    let listing = decode("mips16", &[&decoder[..], &["3"]].concat());
+    for row in [
+        "Decoder: MIPS (mips.mips), 64-bit addresses\n",
+        "Profile: MIPS32 Release 2 (mips.mips.mips32r2), from the file's header\n",
+        "0000000000010100  74004044",
+        "  jalx 0x10110  -> call 0000000000010110 (mips.mips16)\n",
+        "  nop ; delay slot\n",
+        "  beqz v0,0x10100  -> branch 0000000000010100\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
+    }
+    let json = decode("mips16", &[&decoder[..], &["1", "--json"]].concat());
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert!(
+        json.to_string().contains(r#""decoder":"mips.mips16""#),
+        "{json}"
+    );
+
+    // The function is decoded with the other decoder by name.
+    let listing = decode(
+        "mips16",
+        &[
+            "--contribution",
+            "decoder:mips16",
+            "--address",
+            "10110",
+            "--count",
+            "6",
+        ],
+    );
+    for row in [
+        "Profile: 32-bit registers (mips.mips16.32), from the file's header\n",
+        "  addiu sp,-32\n",
+        "  jal 0x10110  -> call 0000000000010110\n",
+        "  jalx 0x10100  -> call 0000000000010100 (mips.mips)\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
+    }
+
+    // An odd entry point selects the decoder.
+    let listing = decode("micro", &[&decoder[..], &["8"]].concat());
+    for row in [
+        "Decoder: microMIPS (mips.micromips), 64-bit addresses\n",
+        "Profile: 32-bit registers (mips.micromips.32), from the file's header\n",
+        "0000000000010100  4FF1",
+        "  jal 0x10100  -> call 0000000000010100\n",
+        "  bnezc a0,0x10100  -> branch 0000000000010100\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
+    }
+}
