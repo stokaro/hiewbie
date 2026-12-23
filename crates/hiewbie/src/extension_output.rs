@@ -5,6 +5,7 @@
 use std::io::{self, IsTerminal, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use hiewbie::file::{self, FileSource, SaveError, SaveJob};
@@ -48,6 +49,8 @@ pub(super) struct Request {
     /// Servers and programs of the manifest that it can use in this run.
     pub(super) allowed: Vec<String>,
     pub(super) json: bool,
+    /// `--bank SLOT:BANK`: banks of the module's own address map.
+    pub(super) banks: Vec<(usize, usize)>,
     /// `--contribution` with its options: run a contribution point of
     /// ADR 0015 instead of the module's analysis.
     pub(super) contribution: Option<contribution::Contribution>,
@@ -244,7 +247,10 @@ pub(super) fn run(
     if manifest.names {
         load_names(editor)?;
     }
-    let plugin = extension_run::load_module(&bytes, &manifest)?;
+    let plugin = Arc::new(extension_run::load_module(&bytes, &manifest)?);
+    if !request.banks.is_empty() {
+        contribution::select_banks(editor, &manifest, &plugin, &request.banks)?;
+    }
     let services = request
         .services
         .iter()

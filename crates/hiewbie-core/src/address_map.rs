@@ -1,6 +1,6 @@
 //! Address maps that extensions contribute (ADR 0015, address-map point).
 //!
-//! A plugin that declares `contributes=address-map@1` and an
+//! A plugin that declares `contributes=address-map@2` and an
 //! `address-space=` line describes how the addresses of a CPU reach the bytes
 //! of a document: ranges, switchable slots with their banks, mirrors and
 //! vectors. A frontend implements [`AddressMaps`] over the plugin runtime.
@@ -34,6 +34,10 @@ pub const MAX_MAP_NOTES: usize = 64;
 /// slot to the plugin's default.
 pub type BankSelection = [Option<u16>; MAX_MAP_SLOTS];
 
+/// The most characters of a format name in the Hex title, as HIEW has room
+/// for `PE+`.
+pub const MAX_FORMAT_LABEL: usize = 3;
+
 /// An address space that a loaded plugin declares with an
 /// `address-space=<id>:<name>:<bits>` line.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -48,10 +52,11 @@ pub struct ContributedAddressSpace {
     /// matches and that no built-in format claims uses the map by itself.
     pub signatures: Vec<Signature>,
     /// The plugin's decoder that Code uses while the map applies and the
-    /// user chose no architecture (version 2).
+    /// user chose no architecture.
     pub code: Option<ContributedName>,
-    /// The reply may have `N` records (version 2).
-    pub names_unmapped: bool,
+    /// The short format name of the `label=` line, which the Hex title shows
+    /// while the map applies.
+    pub label: Option<String>,
 }
 
 impl ContributedAddressSpace {

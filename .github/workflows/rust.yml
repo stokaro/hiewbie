@@ -828,7 +828,12 @@ jobs:
         env:
           CARGO_TARGET_DIR: target/example-plugins
         run: sh examples/plugins/build.sh --check
-      - name: Rebuild the NES cartridge index and compare its bytes
+      - name: Test the NES cartridge plugin
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: cargo test --locked --manifest-path plugins/nes-cartridge/Cargo.toml
+      - name: Rebuild the NES cartridge plugin and compare its bytes
         if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
         env:
           CARGO_TARGET_DIR: target/example-plugins

@@ -1,0 +1,433 @@
+//! The JSON that this plugin needs: a strict reader for asset profiles and
+//! the escaping of the snapshot. A dependency would add its own notices to a
+//! package of one file.
+
+use std::fmt::Write;
+
+const MAX_DEPTH: usize = 16;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    /// A number without a sign, a fraction or an exponent.
+    Integer(u64),
+    /// Any other number. No profile field takes one.
+    Number,
+    Text(String),
+    List(Vec<Value>),
+    Object(Vec<(String, Value)>),
+}
+
+impl Value {
+    const fn kind(&self) -> &'static str {
+        match self {
+            Self::Null => "null",
+            Self::Bool(_) => "a boolean",
+            Self::Integer(_) | Self::Number => "a number",
+            Self::Text(_) => "text",
+            Self::List(_) => "a list",
+            Self::Object(_) => "an object",
+        }
+    }
+}
+
+/// Read one JSON document.
+pub fn parse(bytes: &[u8]) -> Result<Value, String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "it is not UTF-8".to_owned())?;
+    let mut reader = Reader { text, at: 0 };
+    let value = reader.value(0)?;
+    reader.space();
+    if reader.at != text.len() {
+        return Err(reader.fail("text after the end of the document"));
+    }
+    Ok(value)
+}
+
+struct Reader<'a> {
+    text: &'a str,
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn fail(&self, what: &str) -> String {
+        let line = self.text[..self.at].matches('\n').count() + 1;
+        format!("{what} at line {line}")
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.text.as_bytes().get(self.at).copied()
+    }
+
+    fn space(&mut self) {
+        while matches!(self.peek(), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+            self.at += 1;
+        }
+    }
+
+    fn take(&mut self, byte: u8) -> bool {
+        self.space();
+        let found = self.peek() == Some(byte);
+        self.at += usize::from(found);
+        found
+    }
+
+    fn value(&mut self, depth: usize) -> Result<Value, String> {
+        if depth > MAX_DEPTH {
+            return Err(self.fail("too many nested values"));
+        }
+        self.space();
+        match self.peek() {
+            Some(b'"') => self.string().map(Value::Text),
+            Some(b'{') => {
+                self.at += 1;
+                self.object(depth)
+            }
+            Some(b'[') => {
+                self.at += 1;
+                self.list(depth)
+            }
+            Some(b'-' | b'0'..=b'9') => self.number(),
+            _ => {
+                for (word, value) in [
+                    ("null", Value::Null),
+                    ("true", Value::Bool(true)),
+                    ("false", Value::Bool(false)),
+                ] {
+                    if self.text[self.at..].starts_with(word) {
+                        self.at += word.len();
+                        return Ok(value);
+                    }
+                }
+                Err(self.fail("expected a value"))
+            }
+        }
+    }
+
+    fn list(&mut self, depth: usize) -> Result<Value, String> {
+        let mut items = Vec::new();
+        if self.take(b']') {
+            return Ok(Value::List(items));
+        }
+        loop {
+            items.push(self.value(depth + 1)?);
+            if self.take(b']') {
+                return Ok(Value::List(items));
+            }
+            if !self.take(b',') {
+                return Err(self.fail("expected , or ]"));
+            }
+        }
+    }
+
+    fn object(&mut self, depth: usize) -> Result<Value, String> {
+        let mut fields: Vec<(String, Value)> = Vec::new();
+        if self.take(b'}') {
+            return Ok(Value::Object(fields));
+        }
+        loop {
+            self.space();
+            let name = self.string()?;
+            if fields.iter().any(|(known, _)| *known == name) {
+                return Err(self.fail("a field appears twice"));
+            }
+            if !self.take(b':') {
+                return Err(self.fail("expected :"));
+            }
+            fields.push((name, self.value(depth + 1)?));
+            if self.take(b'}') {
+                return Ok(Value::Object(fields));
+            }
+            if !self.take(b',') {
+                return Err(self.fail("expected , or }"));
+            }
+        }
+    }
+
+    fn digits(&mut self) -> usize {
+        let start = self.at;
+        while matches!(self.peek(), Some(b'0'..=b'9')) {
+            self.at += 1;
+        }
+        self.at - start
+    }
+
+    fn number(&mut self) -> Result<Value, String> {
+        let start = self.at;
+        let negative = self.peek() == Some(b'-');
+        self.at += usize::from(negative);
+        let first = self.peek();
+        let whole = self.digits();
+        if whole == 0 || (whole > 1 && first == Some(b'0')) {
+            return Err(self.fail("invalid number"));
+        }
+        let mut integer = !negative;
+        if self.peek() == Some(b'.') {
+            self.at += 1;
+            integer = false;
+            if self.digits() == 0 {
+                return Err(self.fail("invalid number"));
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            self.at += 1;
+            integer = false;
+            self.at += usize::from(matches!(self.peek(), Some(b'+' | b'-')));
+            if self.digits() == 0 {
+                return Err(self.fail("invalid number"));
+            }
+        }
+        Ok(if integer {
+            self.text[start..self.at]
+                .parse()
+                .map_or(Value::Number, Value::Integer)
+        } else {
+            Value::Number
+        })
+    }
+
+    fn string(&mut self) -> Result<String, String> {
+        if self.peek() != Some(b'"') {
+            return Err(self.fail("expected text in quotes"));
+        }
+        self.at += 1;
+        let mut value = String::new();
+        loop {
+            let Some(character) = self.text[self.at..].chars().next() else {
+                return Err(self.fail("text without its closing quote"));
+            };
+            self.at += character.len_utf8();
+            match character {
+                '"' => return Ok(value),
+                '\\' => value.push(self.escape()?),
+                '\0'..='\u{1f}' => return Err(self.fail("a control character in text")),
+                _ => value.push(character),
+            }
+        }
+    }
+
+    fn escape(&mut self) -> Result<char, String> {
+        let code = self.peek();
+        self.at += usize::from(code.is_some_and(|byte| byte.is_ascii()));
+        Ok(match code {
+            Some(byte @ (b'"' | b'\\' | b'/')) => char::from(byte),
+            Some(b'b') => '\u{8}',
+            Some(b'f') => '\u{c}',
+            Some(b'n') => '\n',
+            Some(b'r') => '\r',
+            Some(b't') => '\t',
+            Some(b'u') => {
+                let first = self.unit()?;
+                let units = if (0xd800..0xdc00).contains(&first) {
+                    if !self.text[self.at..].starts_with("\\u") {
+                        return Err(self.fail("an incomplete surrogate pair"));
+                    }
+                    self.at += 2;
+                    vec![first, self.unit()?]
+                } else {
+                    vec![first]
+                };
+                match char::decode_utf16(units).next() {
+                    Some(Ok(character)) => character,
+                    _ => return Err(self.fail("an invalid surrogate pair")),
+                }
+            }
+            _ => return Err(self.fail("an unknown escape")),
+        })
+    }
+
+    fn unit(&mut self) -> Result<u16, String> {
+        let digits = self
+            .text
+            .get(self.at..self.at + 4)
+            .filter(|digits| digits.bytes().all(|digit| digit.is_ascii_hexdigit()))
+            .ok_or_else(|| self.fail("an escape needs four hex digits"))?;
+        self.at += 4;
+        u16::from_str_radix(digits, 16).map_err(|_| self.fail("an invalid escape"))
+    }
+}
+
+/// The fields of an object. Each is taken once, and [`Fields::finish`]
+/// refuses those that nobody asked for.
+pub struct Fields {
+    owner: String,
+    fields: Vec<(String, Value)>,
+}
+
+impl Fields {
+    pub fn new(value: Value, owner: &str) -> Result<Self, String> {
+        match value {
+            Value::Object(fields) => Ok(Self {
+                owner: owner.to_owned(),
+                fields,
+            }),
+            other => Err(format!("{owner} is {}, not an object", other.kind())),
+        }
+    }
+
+    /// A field that may be missing. `null` counts as missing.
+    pub fn optional(&mut self, name: &str) -> Option<Value> {
+        let at = self.fields.iter().position(|(known, _)| known == name)?;
+        Some(self.fields.remove(at).1).filter(|value| *value != Value::Null)
+    }
+
+    pub fn take(&mut self, name: &str) -> Result<Value, String> {
+        self.optional(name)
+            .ok_or_else(|| format!("{} has no {name}", self.owner))
+    }
+
+    pub fn text(&mut self, name: &str) -> Result<String, String> {
+        match self.take(name)? {
+            Value::Text(text) => Ok(text),
+            other => Err(self.wrong(name, &other, "text")),
+        }
+    }
+
+    pub fn number<T: TryFrom<u64>>(&mut self, name: &str) -> Result<T, String> {
+        let value = self.take(name)?;
+        number(&value).ok_or_else(|| self.wrong(name, &value, "a whole number in its range"))
+    }
+
+    pub fn list(&mut self, name: &str) -> Result<Vec<Value>, String> {
+        match self.take(name)? {
+            Value::List(items) => Ok(items),
+            other => Err(self.wrong(name, &other, "a list")),
+        }
+    }
+
+    fn wrong(&self, name: &str, found: &Value, wanted: &str) -> String {
+        format!("{name} of {} is {}, not {wanted}", self.owner, found.kind())
+    }
+
+    pub fn finish(self) -> Result<(), String> {
+        match self.fields.first() {
+            Some((name, _)) => Err(format!("{} has an unknown field {name}", self.owner)),
+            None => Ok(()),
+        }
+    }
+}
+
+pub fn number<T: TryFrom<u64>>(value: &Value) -> Option<T> {
+    match value {
+        Value::Integer(number) => T::try_from(*number).ok(),
+        _ => None,
+    }
+}
+
+/// A list of `N` numbers, such as the parts of a color.
+pub fn numbers<const N: usize>(value: &Value) -> Option<[u8; N]> {
+    let Value::List(items) = value else {
+        return None;
+    };
+    let bytes = items.iter().map(number).collect::<Option<Vec<u8>>>()?;
+    bytes.try_into().ok()
+}
+
+/// `text` in quotes.
+pub fn quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\0'..='\u{1f}' => {
+                let _ = write!(out, "\\u{:04x}", u32::from(character));
+            }
+            _ => out.push(character),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// An object from names and values that are JSON already.
+pub fn object<'a>(fields: impl IntoIterator<Item = (&'a str, String)>) -> String {
+    let fields = fields
+        .into_iter()
+        .map(|(name, value)| format!("{}:{value}", quoted(name)))
+        .collect::<Vec<_>>();
+    format!("{{{}}}", fields.join(","))
+}
+
+/// A list of values that are JSON already.
+pub fn list(items: impl IntoIterator<Item = String>) -> String {
+    format!("[{}]", items.into_iter().collect::<Vec<_>>().join(","))
+}
+
+pub fn optional(value: Option<impl ToString>) -> String {
+    value.map_or_else(|| "null".into(), |value| value.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_escapes_and_numbers_follow_the_grammar() {
+        let text = r#" {"a":[1, 0, -1, 2.5, 1e3, 99999999999999999999],
+            "b":"x\"\\\/\b\f\n\r\t\u00e9\ud83d\ude00", "c":{"d":null,"e":true,"f":false}} "#;
+        let Value::Object(fields) = parse(text.as_bytes()).unwrap() else {
+            panic!("not an object");
+        };
+        assert_eq!(
+            fields[0].1,
+            Value::List(vec![
+                Value::Integer(1),
+                Value::Integer(0),
+                Value::Number,
+                Value::Number,
+                Value::Number,
+                Value::Number,
+            ])
+        );
+        assert_eq!(
+            fields[1].1,
+            Value::Text("x\"\\/\u{8}\u{c}\n\r\t\u{e9}\u{1f600}".into())
+        );
+    }
+
+    #[test]
+    fn malformed_documents_are_refused_with_a_line() {
+        for text in [
+            "",
+            "{",
+            "[1,]",
+            "[1 2]",
+            "{\"a\" 1}",
+            "{\"a\":1,\"a\":2}",
+            "{a:1}",
+            "01",
+            "-",
+            "1.",
+            "1e",
+            "\"\u{1}\"",
+            "\"\\x\"",
+            "\"\\u12\"",
+            "\"\\ud800\"",
+            "\"\\ud800\\u0041\"",
+            "\"open",
+            "nul",
+            "1 1",
+            "\"\\\u{e9}\"",
+        ] {
+            assert!(parse(text.as_bytes()).is_err(), "{text}");
+        }
+        assert!(parse(&[0xff]).is_err());
+        assert!(parse("[".repeat(40).as_bytes()).is_err());
+        assert!(parse(b"[\n\n?]").unwrap_err().ends_with("line 3"));
+    }
+
+    #[test]
+    fn written_text_reads_back() {
+        let text = "a\"b\\c\n\u{1}\u{e9}";
+        let json = object([("k", list([quoted(text), optional(None::<u8>)]))]);
+        let Value::Object(fields) = parse(json.as_bytes()).unwrap() else {
+            panic!("not an object");
+        };
+        assert_eq!(
+            fields[0].1,
+            Value::List(vec![Value::Text(text.into()), Value::Null])
+        );
+    }
+}

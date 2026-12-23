@@ -161,7 +161,6 @@ mod header_field_edit;
 mod hex_word;
 mod image_lines;
 mod integer_edit;
-mod nes;
 mod pe_checksum;
 mod pe_edit;
 mod pointer_names;
@@ -762,77 +761,6 @@ impl<S: ByteSource> Editor<S> {
             self.dispatch(Command::DiscardEdit)?;
         }
         result
-    }
-
-    /// Apply a reviewed NES CHR pixel change as one undoable byte transaction.
-    pub fn stage_nes_tile_edit(
-        &mut self,
-        preview: &crate::formats::nes::TileEdit,
-    ) -> Result<bool, Error> {
-        if preview.context != self.nes_bank_context() {
-            return Err(Error::Unavailable(
-                "NES bank selection changed since review",
-            ));
-        }
-        let replacement = preview.checked_replacement(&mut self.document)?;
-        self.stage_nes_replacement(replacement)
-    }
-
-    /// Apply a reviewed profile-declared asset byte change.
-    pub fn stage_nes_asset_edit(
-        &mut self,
-        preview: &crate::formats::nes::AssetByteEdit,
-    ) -> Result<bool, Error> {
-        if preview.context != self.nes_bank_context() {
-            return Err(Error::Unavailable(
-                "NES bank selection changed since review",
-            ));
-        }
-        let replacement = preview.checked_replacement(&mut self.document)?;
-        self.stage_nes_replacement(replacement)
-    }
-
-    /// Apply a reviewed geometry-preserving NES header field change.
-    pub fn stage_nes_header_edit(
-        &mut self,
-        preview: &crate::formats::nes::HeaderEdit,
-    ) -> Result<bool, Error> {
-        if preview.context != self.nes_bank_context() {
-            return Err(Error::Unavailable(
-                "NES bank selection changed since review",
-            ));
-        }
-        let replacement = preview.checked_replacement(&mut self.document)?;
-        self.stage_nes_replacement(replacement)
-    }
-
-    fn stage_nes_replacement(
-        &mut self,
-        replacement: Option<LiteralReplacement>,
-    ) -> Result<bool, Error> {
-        let Some(replacement) = replacement else {
-            return Ok(false);
-        };
-        if self.read_only {
-            return Err(Error::ReadOnly);
-        }
-        if !self.is_editing() && self.document.is_dirty() {
-            return Err(Error::Unavailable(
-                "Resolve pending edits before opening NES edit mode",
-            ));
-        }
-        if replacement.removed != replacement.bytes.len() as u64 {
-            return Err(Error::Unavailable("NES review cannot resize a cartridge"));
-        }
-        let generation = self.document.generation();
-        self.document
-            .overwrite(replacement.offset, &replacement.bytes)?;
-        let changed = self.document.generation() != generation;
-        if changed {
-            self.edit_session.get_or_insert_with(|| Arc::new(()));
-            self.insert_mode = false;
-        }
-        Ok(changed)
     }
 
     #[must_use]
@@ -1571,48 +1499,6 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.context_at(&self.document, self.cursor)
     }
 
-    #[must_use]
-    pub fn nes_bank_context(&self) -> crate::formats::nes::BankContext {
-        self.analysis.nes_context
-    }
-
-    pub fn select_nes_prg_bank(&mut self, bank: u64) -> Result<(), Error> {
-        self.refresh_analysis();
-        let cartridge = self
-            .executable()
-            .and_then(|image| image.nes.as_ref())
-            .ok_or(Error::Unavailable("No current NES cartridge"))?;
-        let mut context = self.analysis.nes_context;
-        cartridge
-            .select_prg(&mut context, bank)
-            .map_err(|error| Error::Analysis(error.into()))?;
-        self.change_nes_context(context);
-        Ok(())
-    }
-
-    pub fn select_nes_chr_bank(&mut self, bank: u64) -> Result<(), Error> {
-        self.refresh_analysis();
-        let cartridge = self
-            .executable()
-            .and_then(|image| image.nes.as_ref())
-            .ok_or(Error::Unavailable("No current NES cartridge"))?;
-        let mut context = self.analysis.nes_context;
-        cartridge
-            .select_chr(&mut context, bank)
-            .map_err(|error| Error::Analysis(error.into()))?;
-        self.change_nes_context(context);
-        Ok(())
-    }
-
-    fn change_nes_context(&mut self, context: crate::formats::nes::BankContext) {
-        if self.analysis.nes_context != context {
-            self.analysis.set_nes_context(context);
-            self.analysis.reference_revision = self.analysis.reference_revision.saturating_add(1);
-            self.analysis.reset_code_window();
-            self.clear_navigation_history();
-        }
-    }
-
     /// Show `bank` in `slot` of the extension's map. The cursor keeps its
     /// address when the slot shows it, so the same window shows the new bank.
     fn select_bank(&mut self, slot: usize, bank: usize) -> Result<Effect, Error> {
@@ -1647,11 +1533,6 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.reset_code_window();
         self.remember_navigation(origin);
         Ok(Effect::PositionViewport(self.cursor))
-    }
-
-    pub fn set_nes_cpu_window(&mut self, address: u16) {
-        self.analysis.nes_upper_window = address >= 0xC000;
-        self.analysis.reset_code_window();
     }
 
     /// Reason an interactive control is unavailable in the current editor state.
@@ -1819,8 +1700,7 @@ impl<S: ByteSource> Editor<S> {
         if self.is_editing() || self.mode == ViewMode::Text || self.shows_file_offsets() {
             return (offset.get(), false);
         }
-        if (self.analysis.active_map().is_some()
-            || self.executable().is_some_and(|image| image.nes.is_some()))
+        if self.analysis.active_map().is_some()
             && let Ok((address, true)) = self.analysis.address_at(offset)
         {
             return (address.get(), true);
@@ -3969,10 +3849,6 @@ impl<S: ByteSource> Editor<S> {
                 let effect = self.dispatch(Command::Goto(offset))?;
                 // A mirror keeps its own addresses.
                 self.analysis.set_map_alias(address.get());
-                if self.analysis.uses_nes_mapping() {
-                    self.analysis.nes_upper_window = address.get() >= 0xC000;
-                    self.analysis.reset_code_window();
-                }
                 return Ok(effect);
             }
             Command::GotoDotted(value) => {
@@ -3980,10 +3856,6 @@ impl<S: ByteSource> Editor<S> {
                 let offset = self.analysis.dotted_offset(value, self.document.len())?;
                 let effect = self.dispatch(Command::Goto(offset))?;
                 self.analysis.set_map_alias(value);
-                if self.analysis.uses_nes_mapping() {
-                    self.analysis.nes_upper_window = value >= 0xC000;
-                    self.analysis.reset_code_window();
-                }
                 return Ok(effect);
             }
             Command::GotoPeSectionOffset(value) => {
@@ -4028,20 +3900,6 @@ impl<S: ByteSource> Editor<S> {
                                 ))
                             })?;
                     return self.apply_command(Command::GotoVirtual(VirtualAddress::new(entry)));
-                }
-                if self.analysis.uses_nes_mapping()
-                    && let Some(cart) = self
-                        .analysis
-                        .executable
-                        .as_ref()
-                        .and_then(|image| image.nes.as_ref())
-                {
-                    let reset = cart.vector_entries(self.analysis.nes_context)[1].ok_or(
-                        Error::Unavailable("NES reset vector is not backed by PRG-ROM"),
-                    )?;
-                    return self.apply_command(Command::GotoVirtual(VirtualAddress::new(
-                        u64::from(reset.address),
-                    )));
                 }
                 let offset = self.analysis.entry_offset(self.document.len())?;
                 self.analysis.symbol_mode = None;
@@ -5277,9 +5135,7 @@ impl<S: ByteSource> Editor<S> {
         let hiew_code_branch = self.mode == ViewMode::Code
             && self.analysis.hiew_x86
             && row.mode.is_some_and(DecodeMode::is_x86);
-        let nes_code_branch = self.mode == ViewMode::Code && row.mode == Some(DecodeMode::Nes2a03);
-        let position_viewport =
-            changes_context || arm_literal || hiew_code_branch || nes_code_branch;
+        let position_viewport = changes_context || arm_literal || hiew_code_branch;
         let kind = if position_viewport || indirect {
             LocationKind::CodeViewportBranch(self.navigation_position().viewport)
         } else {
@@ -5312,10 +5168,6 @@ impl<S: ByteSource> Editor<S> {
             self.analysis.reset_code_window();
         } else {
             self.analysis.walk.clear();
-        }
-        if nes_code_branch && let Some(branch) = row.branch_target() {
-            self.analysis.nes_upper_window = branch.address.get() >= 0xC000;
-            self.analysis.reset_code_window();
         }
         if let Some(branch) = row.branch_target() {
             self.analysis.set_map_alias(branch.address.get());
@@ -5414,8 +5266,6 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.remember(Location {
             offset: self.cursor,
             interpretation: self.analysis.interpretation,
-            nes_context: self.analysis.nes_context,
-            nes_upper_window: self.analysis.nes_upper_window,
             map_view: self.analysis.map_view,
             show_file_offsets: self.show_file_offsets,
             symbol_mode: self.analysis.symbol_mode,
@@ -5493,7 +5343,6 @@ impl<S: ByteSource> Editor<S> {
             offset: self.cursor,
             mode: self.mode,
             viewport,
-            nes_upper_window: self.analysis.nes_upper_window,
             map_view: self.analysis.map_view,
             interpretation: self.analysis.interpretation,
             symbol_mode: self
@@ -5509,7 +5358,6 @@ impl<S: ByteSource> Editor<S> {
         if origin.offset != self.cursor
             || origin.mode != self.mode
             || origin.symbol_mode != self.analysis.symbol_mode
-            || origin.nes_upper_window != self.analysis.nes_upper_window
             || origin.map_view != self.analysis.map_view
         {
             self.remember_navigation_origin(origin);
@@ -5569,7 +5417,6 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.map_view = origin.map_view;
         self.refresh_analysis();
         self.analysis.symbol_mode = origin.symbol_mode;
-        self.analysis.nes_upper_window = origin.nes_upper_window;
         self.set_mode(origin.mode);
         self.cursor = origin.offset;
         self.set_navigation_viewport(origin.viewport);
@@ -5600,19 +5447,11 @@ impl<S: ByteSource> Editor<S> {
                 "saved branch position is outside the document".into(),
             ));
         }
-        let keep_cartridge = self.analysis.uses_nes_mapping()
-            && self.analysis.interpretation == location.interpretation;
         self.analysis.interpretation = location.interpretation;
         self.show_file_offsets = location.show_file_offsets;
-        if keep_cartridge {
-            self.analysis.reset_code_window();
-        } else {
-            self.analysis.invalidate();
-        }
+        self.analysis.invalidate();
         self.analysis.map_view = location.map_view;
         self.refresh_analysis();
-        self.analysis.set_nes_context(location.nes_context);
-        self.analysis.nes_upper_window = location.nes_upper_window;
         if location.generation == self.document.generation()
             && self.analysis.is_current(&self.document)
         {
@@ -5702,30 +5541,6 @@ impl<S: ByteSource> Editor<S> {
                     break;
                 }
                 let next = FileOffset::new(next);
-                if row.mapped
-                    && self.analysis.uses_nes_mapping()
-                    && self
-                        .analysis
-                        .executable
-                        .as_ref()
-                        .and_then(|image| image.nes.as_ref())
-                        .is_none_or(|cartridge| {
-                            let Some(cpu) = cartridge.file_cpu(
-                                self.analysis.nes_context,
-                                self.cursor,
-                                self.analysis.nes_upper_window,
-                            ) else {
-                                return true;
-                            };
-                            let Some(next_cpu) = cpu.checked_add(row.instruction.length as u16)
-                            else {
-                                return true;
-                            };
-                            cartridge.cpu(self.analysis.nes_context, next_cpu).file != Some(next)
-                        })
-                {
-                    break;
-                }
                 self.analysis.remember_step(self.cursor, next);
                 self.cursor = next;
             } else if self

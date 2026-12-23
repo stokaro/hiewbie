@@ -1,5 +1,5 @@
-//! Version 2 of the format-view point: load checks, keys, prompts, proposals
-//! and the records of a screen.
+//! The format-view point: load checks, keys, prompts, proposals and the
+//! records of a screen.
 
 use hiewbie_core::extension_screen::{
     JumpMode, LinePart, LineRole, PartStyle, PromptKind, ScreenAction, WindowForm,
@@ -64,7 +64,7 @@ fn drawing() -> Guest {
     Guest {
         abi: INTEGRATED_ABI,
         data,
-        page: Some(reply_at(0, SCREEN.len())),
+        screen: Some(reply_at(0, SCREEN.len())),
         event: Some(event),
         output_body: Some(output),
         imports: READS.to_vec(),
@@ -81,24 +81,73 @@ fn line(report: &Report) -> &str {
 }
 
 #[test]
-fn a_screen_needs_the_exports_for_its_keys_and_answers() {
+fn a_format_view_needs_its_exports_and_its_manifest_line() {
     let plugin = drawing().load().unwrap();
-    assert!(plugin.draws_screens());
-    assert!(!plugin.edits_fields());
-    let without_event = Guest {
-        event: None,
-        ..drawing()
+    let view = plugin.format_view().unwrap();
+    assert_eq!(view.plugin.as_str(), "follow");
+    assert_eq!(view.title, "Follow");
+    let refused = |guest: Guest| match guest.load().err() {
+        Some(Rejection::Manifest(reason)) => reason,
+        other => panic!("{other:?}"),
     };
     assert_eq!(
-        without_event.load().err(),
-        Some(Rejection::Manifest(
-            "contributes=format-view@2 needs a module that exports hiewbie_event and hiewbie_input"
-        ))
+        refused(Guest {
+            screen: None,
+            ..drawing()
+        }),
+        "contributes=format-view needs a module that exports hiewbie_screen"
     );
-    // Version 1 of the same module still shows pages.
-    let mut first = drawing();
-    first.manifest_contributions.points[0].version = 1;
-    assert!(!first.load().unwrap().draws_screens());
+    assert_eq!(
+        refused(Guest {
+            event: None,
+            ..drawing()
+        }),
+        "contributes=format-view needs a module that exports hiewbie_event and hiewbie_input"
+    );
+    assert_eq!(
+        refused(Guest {
+            manifest_contributions: Contributions::default(),
+            ..drawing()
+        }),
+        "hiewbie_screen needs contributes=format-view"
+    );
+    // Without the point there are no screens to open.
+    let mut analysis = Guest::returning(0)
+        .load()
+        .unwrap()
+        .start(&[0], Access::Read)
+        .unwrap();
+    assert!(!analysis.with_screen());
+    assert!(!analysis.draws_screens());
+}
+
+#[test]
+fn each_call_has_the_budget_of_a_screen() {
+    let canceled = AtomicBool::new(false);
+    let plugin = drawing().load().unwrap();
+    let mut analysis = plugin.start_document(DOCUMENT).unwrap();
+    assert!(analysis.with_screen());
+    analysis.run(&canceled, &mut no_document).unwrap();
+    assert!(analysis.screen_key(ScreenKeyPress::Down));
+    assert_eq!(analysis.budget, MAX_SCREEN_FUEL);
+    assert_eq!(analysis.run_time, MAX_SCREEN_TIME);
+
+    // A screen that does not finish in time ends the view.
+    let mut spin = vec![0x03, 0x40, 0x0c, 0, 0x0b];
+    spin.extend(i32_const(0));
+    let endless = Guest {
+        screen: Some(spin),
+        ..drawing()
+    };
+    let mut analysis = endless.load().unwrap().start_document(DOCUMENT).unwrap();
+    assert!(analysis.with_screen());
+    assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
+    assert_eq!(
+        analysis.step(MAX_SCREEN_TIME, &mut no_document),
+        Some(Err(Rejection::Deadline(MAX_SCREEN_TIME)))
+    );
+    assert!(!analysis.first_screen());
+    assert!(!analysis.screen_key(ScreenKeyPress::Enter));
 }
 
 #[test]
@@ -107,12 +156,18 @@ fn each_key_and_answer_is_one_call_on_the_same_instance() {
     let plugin = drawing().load().unwrap();
     let mut analysis = plugin.start_document(DOCUMENT).unwrap();
     // Not before the screen is there.
-    assert!(analysis.with_page(0));
+    assert!(analysis.with_screen());
     assert!(analysis.draws_screens());
     assert!(!analysis.screen_key(ScreenKeyPress::Enter));
     let report = analysis.run(&canceled, &mut no_document).unwrap();
     assert_eq!(line(&report), "ready");
-    assert!(report.view.is_empty() && report.page.is_none());
+    assert!(report.view.is_empty());
+    // Ordinary view keys do not reach the screens.
+    assert!(!analysis.event(ViewEvent {
+        row: 0,
+        column: 0,
+        key: ViewKey::Enter,
+    }));
     for (key, expected) in [
         (ScreenKeyPress::Redraw, "value 0 key 0"),
         (ScreenKeyPress::Escape, "value 0 key 7"),
@@ -140,10 +195,8 @@ fn each_key_and_answer_is_one_call_on_the_same_instance() {
     assert!(analysis.screen_answer(1, Vec::new()));
     let report = analysis.run(&canceled, &mut no_document).unwrap();
     assert_eq!(line(&report), "value 1 key 7 byte 3");
-    // Version 1 has its own call for a field.
-    assert!(!analysis.edit_field(1, b"A".to_vec()));
     // F8 may show the first screen again in the same instance.
-    assert!(analysis.page(0));
+    assert!(analysis.first_screen());
     let report = analysis.run(&canceled, &mut no_document).unwrap();
     assert_eq!(line(&report), "ready");
 }
@@ -228,7 +281,10 @@ fn records_become_windows_keys_a_prompt_and_an_action() {
         .iter()
         .map(|key| (key.slot, key.label.as_str(), key.available))
         .collect();
-    assert_eq!(keys, [(2, "Flags", true), (9, "", true), (12, "Resour", false)]);
+    assert_eq!(
+        keys,
+        [(2, "Flags", true), (9, "", true), (12, "Resour", false)]
+    );
     assert_eq!(screen.message.as_deref(), Some("FO 00000006"));
     assert_eq!(screen.alert.as_deref(), Some("Not a cartridge"));
     assert_eq!(screen.action, Some(ScreenAction::Bank { slot: 0, bank: 3 }));
@@ -335,9 +391,15 @@ fn a_reply_that_breaks_a_rule_is_refused() {
             format!("{window}T plain ab\nS 0 2 selected\nS 1 2 plain\n"),
             "inside it, in order",
         ),
-        (format!("{window}T plain ab\nC 0 1 red -\n"), "six hexadecimal"),
+        (
+            format!("{window}T plain ab\nC 0 1 red -\n"),
+            "six hexadecimal",
+        ),
         (format!("{window}B a\n"), "only a table"),
-        (format!("{window}K 1 Help|Help\n"), "with a slot from 2 to 12"),
+        (
+            format!("{window}K 1 Help|Help\n"),
+            "with a slot from 2 to 12",
+        ),
         (format!("{window}K 5 LongLabel|Text\n"), "limit"),
         (format!("{window}K 5 A|a\nK 5 B|b\n"), "in order, each once"),
         (format!("{window}M a\nM b\n"), "at most one M"),
@@ -375,4 +437,103 @@ fn a_reply_that_breaks_a_rule_is_refused() {
         },
     );
     assert!(store.unwrap_err().to_string().contains("output= line"));
+}
+
+#[test]
+fn proposed_ranges_are_in_order_inside_the_document_and_close_together() {
+    let many: String = (0..17).map(|at| format!("E {at} 00\n")).collect();
+    let long = format!("E 0 {}\n", "00".repeat(257));
+    for (records, expected) in [
+        ("E 0\n", "expected E <offset> <hexadecimal bytes>"),
+        ("E -1 00\n", "expected E <offset> <hexadecimal bytes>"),
+        (
+            "E 0 0\n",
+            "a proposed range has 1 to 256 bytes in hexadecimal pairs",
+        ),
+        (
+            "E 0 zz\n",
+            "a proposed range has 1 to 256 bytes in hexadecimal pairs",
+        ),
+        (
+            &long,
+            "a proposed range has 1 to 256 bytes in hexadecimal pairs",
+        ),
+        (
+            "E 65535 0000\n",
+            "a proposed range lies outside the document",
+        ),
+        (
+            "E 4 0000\nE 5 00\n",
+            "proposed ranges must be in order and not overlap",
+        ),
+        (
+            "E 8 00\nE 4 00\n",
+            "proposed ranges must be in order and not overlap",
+        ),
+        (&many, "a screen proposes at most 16 ranges"),
+    ] {
+        assert_eq!(
+            parse(records).err(),
+            Some(Rejection::Output(expected)),
+            "{records:?}"
+        );
+    }
+    // A span past 64 KiB does not fit one reviewed edit.
+    let wide = ScreenRights {
+        document_len: 1 << 20,
+        ..rights()
+    };
+    assert_eq!(
+        parse_screen_reply(b"E 0 00\nE 65536 00\n", wide).err(),
+        Some(Rejection::Output("proposed ranges span more than 64 KiB"))
+    );
+}
+
+#[test]
+fn a_command_says_why_it_has_no_answer() {
+    let report = |reply: &str| parse_report(reply.as_bytes(), 32, &Rights::default());
+    assert_eq!(
+        report("X The profile is not JSON\n").err(),
+        Some(Rejection::Refused("The profile is not JSON".into()))
+    );
+    // The refusal is the whole reply: one printable line of limited length.
+    for reply in ["X \n", "X a\nM b\n", &format!("X {}\n", "a".repeat(121))] {
+        assert!(
+            matches!(report(reply).err(), Some(Rejection::Output(_))),
+            "{reply:?}"
+        );
+    }
+}
+
+#[test]
+fn the_rows_of_a_command_of_a_module_with_screens_take_no_keys() {
+    let canceled = AtomicBool::new(false);
+    let rows = "V One row\n";
+    let guest = |screen: Option<Vec<u8>>, abi| Guest {
+        abi,
+        analyze: reply_at(SCREEN.len() as i32, rows.len()),
+        data: [SCREEN, rows].concat().into_bytes(),
+        manifest_contributions: if screen.is_some() {
+            drawing().manifest_contributions
+        } else {
+            Contributions::default()
+        },
+        screen,
+        ..drawing()
+    };
+    let down = ViewEvent {
+        row: 0,
+        column: 0,
+        key: ViewKey::Enter,
+    };
+    // Its events are the keys of the screens, so a row would be mistaken for
+    // one.
+    for (screen, abi, interactive) in [(drawing().screen, INTEGRATED_ABI, false), (None, 1, true)] {
+        let plugin = guest(screen, abi).load().unwrap();
+        let mut analysis = plugin.start_document(DOCUMENT).unwrap();
+        let report = analysis.run(&canceled, &mut no_document).unwrap();
+        assert_eq!(report.view.len(), 1);
+        assert_eq!(report.interactive, interactive);
+        assert_eq!(analysis.event(down), interactive);
+    }
 }

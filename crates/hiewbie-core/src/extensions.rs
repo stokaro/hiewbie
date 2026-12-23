@@ -10,6 +10,7 @@ pub use artifact::{
     Artifact, ArtifactIdentity, MANIFEST_SECTION, MAX_ARTIFACT_BYTES, MAX_MODULE_BYTES, pack,
 };
 
+use crate::address_map::MAX_FORMAT_LABEL;
 use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
 use crate::instructions::{
@@ -414,11 +415,14 @@ pub struct Argument {
     /// What a [`ArgumentKind::Choice`] offers, in the order of the manifest.
     /// The first one is the default.
     pub choices: Vec<String>,
+    /// The user can leave out this file. The module then gets no bytes.
+    pub optional: bool,
 }
 
 impl Argument {
     /// Read `<id>:<kind>:<label>:<default>`. The default may contain colons.
-    /// For a choice it is the list of texts, with `|` between them.
+    /// For a choice it is the list of texts, with `|` between them, and for a
+    /// file the word `optional` or nothing.
     fn parse(line: &str) -> Option<Self> {
         let mut fields = line.splitn(4, ':');
         let id = fields.next().filter(|id| valid_id(id))?;
@@ -452,12 +456,17 @@ impl Argument {
             }
             default = &default[..choices[0].len()];
         }
+        let optional = kind.file_limit().is_some() && default == "optional";
+        if optional {
+            default = "";
+        }
         let argument = Self {
             id: id.into(),
             kind,
             label: label.into(),
             default: default.into(),
             choices,
+            optional,
         };
         // Only the user names a file: a manifest must not suggest one.
         (default.is_empty() || argument.value(default).is_ok()).then_some(argument)
@@ -490,6 +499,9 @@ impl Argument {
             ArgumentKind::Number => crate::offset::parse_number(text.trim())
                 .map(|number| number.to_le_bytes().to_vec())
                 .map_err(|_| "enter hex, or decimal with t".into()),
+            ArgumentKind::File | ArgumentKind::LargeFile if self.optional && text.is_empty() => {
+                Ok(Vec::new())
+            }
             ArgumentKind::File | ArgumentKind::LargeFile => Err("choose a file".into()),
             ArgumentKind::Choice => {
                 if self.choices.iter().any(|choice| choice == text) {
@@ -576,11 +588,9 @@ pub struct AnalysisManifest {
 pub enum ContributionPoint {
     /// Instructions for the Code view: `contributes=decoder@1`.
     Decoder,
-    /// Addresses, banks and vectors: `contributes=address-map@1`. Version 2
-    /// also names the decoder of the space and says what unmapped bytes are.
+    /// Addresses, banks and vectors: `contributes=address-map@2`.
     AddressMap,
-    /// F8 pages with editable fields: `contributes=format-view@1`. Version 2
-    /// describes whole screens of windows instead of one list.
+    /// The screens of F8: `contributes=format-view@2`.
     FormatView,
     /// Resident views that draw a grid of cells: `contributes=pixels@1`.
     Pixels,
@@ -597,12 +607,12 @@ impl ContributionPoint {
         }
     }
 
-    /// The versions of this point that the host implements.
+    /// The version of this point that the host implements.
     #[must_use]
-    pub const fn versions(self) -> &'static [u16] {
+    pub const fn version(self) -> u16 {
         match self {
-            Self::Decoder | Self::Pixels => &[1],
-            Self::AddressMap | Self::FormatView => &[1, 2],
+            Self::Decoder | Self::Pixels => 1,
+            Self::AddressMap | Self::FormatView => 2,
         }
     }
 }
@@ -642,9 +652,12 @@ pub struct AddressSpaceDeclaration {
     pub name: String,
     /// Width of an address, 8 to 64.
     pub address_bits: u8,
-    /// The decoder of the `code=` line of version 2, which Code uses while
+    /// The decoder of the `code=` line, which Code uses while
     /// the map applies and the user chose no architecture.
     pub code: Option<String>,
+    /// The format name of the `label=` line, which the Hex title shows as it
+    /// shows `PE` or `ELF`.
+    pub label: Option<String>,
 }
 
 /// What a plugin contributes to the editor itself.
@@ -653,23 +666,14 @@ pub struct Contributions {
     /// In manifest order, each point once.
     pub points: Vec<Contribution>,
     pub decoders: Vec<DecoderDeclaration>,
-    /// The address space of `contributes=address-map@1`.
+    /// The address space of `contributes=address-map@2`.
     pub address_space: Option<AddressSpaceDeclaration>,
 }
 
 impl Contributions {
     #[must_use]
     pub fn declares(&self, point: ContributionPoint) -> bool {
-        self.version(point).is_some()
-    }
-
-    /// The declared version of a point.
-    #[must_use]
-    pub fn version(&self, point: ContributionPoint) -> Option<u16> {
-        self.points
-            .iter()
-            .find(|declared| declared.point == point)
-            .map(|declared| declared.version)
+        self.points.iter().any(|declared| declared.point == point)
     }
 }
 
@@ -1212,6 +1216,19 @@ impl AnalysisManifest {
             .collect()
     }
 
+    /// The values of a command that takes none: what the manifest gives for
+    /// each argument. `None` if the user has to enter something.
+    #[must_use]
+    pub fn values_without_form(&self, command: &ExtensionCommand) -> Option<Vec<Vec<u8>>> {
+        if !command.arguments.is_empty() {
+            return None;
+        }
+        self.argument_values(&self.default_arguments(), &mut |_, _, _| {
+            Err("the user names this file".into())
+        })
+        .ok()
+    }
+
     /// What a function key of the view does, if the manifest names the key.
     #[must_use]
     pub fn action(&self, key: ActionKey) -> Option<&Action> {
@@ -1277,8 +1294,7 @@ impl AnalysisManifest {
                         .code
                         .as_ref()
                         .and_then(|code| ContributedName::architecture(&self.id, code)),
-                    names_unmapped: self.contributions.version(ContributionPoint::AddressMap)
-                        >= Some(2),
+                    label: space.label.clone(),
                 })
             })
             .collect()
@@ -1288,10 +1304,11 @@ impl AnalysisManifest {
     /// id, with the plugin's `format=` signatures.
     #[must_use]
     pub fn format_view(&self) -> Option<crate::format_view::ContributedFormatView> {
-        let version = self.contributions.version(ContributionPoint::FormatView)?;
+        if !self.contributions.declares(ContributionPoint::FormatView) {
+            return None;
+        }
         Some(crate::format_view::ContributedFormatView {
             plugin: ContributedName::plugin_id(&self.id)?,
-            screens: version >= 2,
             title: self.name.clone(),
             signatures: self.formats.clone(),
         })
@@ -1472,7 +1489,7 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 26] = [
+const OPTIONAL_LINES: [&str; 27] = [
     "provides",
     "format",
     "contributes",
@@ -1480,6 +1497,7 @@ const OPTIONAL_LINES: [&str; 26] = [
     "cpu",
     "address-space",
     "code",
+    "label",
     "reads",
     "storage",
     "output",
@@ -1828,13 +1846,12 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             "contributes=address-map needs input=document: the map reads the document",
         ));
     }
+    // The view has its own exports for keys, values and edits, so the lines
+    // for arguments and output belong to the command of the module.
     let format_view = contributions.declares(ContributionPoint::FormatView);
-    // A view of version 2 has its own exports for keys, values and edits, so
-    // the lines for arguments and output belong to the command of the module.
-    let screens = contributions.version(ContributionPoint::FormatView) >= Some(2);
     if format_view && input != Input::Document {
         return Err(manifest_error(
-            "contributes=format-view needs input=document: the pages read the document",
+            "contributes=format-view needs input=document: the screens read the document",
         ));
     }
     let pixels = contributions.declares(ContributionPoint::Pixels);
@@ -1957,7 +1974,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     while let Some(action) = line.and_then(|line| line.strip_prefix("key=")) {
         if format_view {
             return Err(manifest_error(
-                "a format view takes no key= lines: its pages use Enter, F3 and Esc",
+                "a format view takes no key= lines: its screens name their own keys",
             ));
         }
         line = lines.next();
@@ -2158,12 +2175,12 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     let asks = !origins.is_empty() || !programs.is_empty();
     let edits = match line {
         None => None,
-        // The fields of a format view and the cells of a pixels view
+        // The screens of a format view and the cells of a pixels view
         // propose their edits in a call of their own, not through a copy of
         // the input.
         Some("capability=edit") if input == Input::Document && !format_view && !pixels => {
             return Err(manifest_error(
-                "capability=edit needs input=block or input=window, or contributes=format-view@1 or pixels@1",
+                "capability=edit needs input=block or input=window, or contributes=format-view@2 or pixels@1",
             ));
         }
         Some("capability=resize") if format_view => {
@@ -2176,7 +2193,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
                 "a pixels view proposes same-length edits: use capability=edit",
             ));
         }
-        Some("capability=edit" | "capability=resize") if output.is_some() && !screens => {
+        Some("capability=edit" | "capability=resize") if output.is_some() && !format_view => {
             return Err(manifest_error(
                 "a module either proposes an edit or derives output",
             ));
@@ -2201,10 +2218,9 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
         ));
     }
     // The header command only shows a file, at once and without a question.
-    // A format view asks only when the user edits one of its fields, and a
-    // pixels view when a key on a cell proposes bytes.
+    // A format view and a pixels view ask only when a key proposes bytes.
     let opening_edits = edits.is_some() && !format_view && !pixels;
-    let opening_values = !arguments.is_empty() && !screens;
+    let opening_values = !arguments.is_empty() && !format_view;
     if (!formats.is_empty() || format_view) && (opening_edits || opening_values || asks) {
         return Err(manifest_error(
             "a module that opens a format cannot ask for values or do what the user decides about",
@@ -2259,7 +2275,8 @@ fn small_number(text: &str) -> Option<u16> {
 }
 
 /// Read the `contributes=` lines and the lines of each declared point, in
-/// this order: `contributes=`, `decoder=`, `cpu=`, `address-space=`, `code=`.
+/// this order: `contributes=`, `decoder=`, `cpu=`, `address-space=`, `code=`,
+/// `label=`.
 fn parse_contributions<'a>(
     line: &mut Option<&'a str>,
     lines: &mut std::str::Lines<'a>,
@@ -2285,19 +2302,15 @@ fn parse_contributions<'a>(
             "pixels" => ContributionPoint::Pixels,
             _ => {
                 return Err(manifest_error(&format!(
-                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, address-map@1, address-map@2, format-view@1, format-view@2 and pixels@1"
+                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, address-map@2, format-view@2 and pixels@1"
                 )));
             }
         };
-        if !point.versions().contains(&version) {
-            let versions: Vec<String> = point
-                .versions()
-                .iter()
-                .map(|version| format!("{}@{version}", point.name()))
-                .collect();
+        if version != point.version() {
             return Err(manifest_error(&format!(
-                "{named}: this version of hiewbie implements {}",
-                versions.join(" and ")
+                "{named}: this version of hiewbie implements {}@{}",
+                point.name(),
+                point.version()
             )));
         }
         if contributions.declares(point) {
@@ -2410,11 +2423,11 @@ fn parse_contributions<'a>(
     if let Some(code) = line.and_then(|line| line.strip_prefix("code=")) {
         let named = quoted(line.unwrap_or_default());
         *line = lines.next();
-        if contributions.version(ContributionPoint::AddressMap) < Some(2) {
+        let Some(space) = &mut contributions.address_space else {
             return Err(manifest_error(&format!(
-                "{named}: a code= line needs contributes=address-map@2 before it"
+                "{named}: a code= line needs an address-space= line before it"
             )));
-        }
+        };
         if contributions
             .decoders
             .iter()
@@ -2424,9 +2437,24 @@ fn parse_contributions<'a>(
                 "{named}: a code= line names the id of a decoder= line"
             )));
         }
-        if let Some(space) = &mut contributions.address_space {
-            space.code = Some(code.into());
+        space.code = Some(code.into());
+    }
+    if let Some(label) = line.and_then(|line| line.strip_prefix("label=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        let Some(space) = &mut contributions.address_space else {
+            return Err(manifest_error(&format!(
+                "{named}: a label= line needs an address-space= line before it"
+            )));
+        };
+        if !(1..=MAX_FORMAT_LABEL).contains(&label.len())
+            || !label.bytes().all(|byte| byte.is_ascii_graphic())
+        {
+            return Err(manifest_error(&format!(
+                "{named}: a label= line has 1 to {MAX_FORMAT_LABEL} printable ASCII characters"
+            )));
         }
+        space.label = Some(label.into());
     }
     Ok(contributions)
 }
@@ -2453,6 +2481,7 @@ fn parse_address_space(text: &str) -> Result<AddressSpaceDeclaration, String> {
         name: name.into(),
         address_bits,
         code: None,
+        label: None,
     })
 }
 
@@ -3547,7 +3576,7 @@ mod tests {
         let manifest = document_plugin(
             "format=0:42414E4B\n\
              contributes=decoder@1\n\
-             contributes=address-map@1\n\
+             contributes=address-map@2\n\
              decoder=toy:Toy CPU:3:1:16\n\
              address-space=cpu:Toy: CPU bus:16\n\
              reads=image\n",
@@ -3579,7 +3608,7 @@ mod tests {
 
     #[test]
     fn address_space_lines_are_checked_and_errors_name_the_line() {
-        let map = "contributes=address-map@1\n";
+        let map = "contributes=address-map@2\n";
         for (lines, expected) in [
             (
                 map,
@@ -3590,39 +3619,39 @@ mod tests {
                 "address-space=cpu:CPU:16: an address-space= line needs contributes=address-map before it",
             ),
             (
-                "contributes=address-map@1\naddress-space=cpu:CPU\n",
+                "contributes=address-map@2\naddress-space=cpu:CPU\n",
                 "address-space=cpu:CPU: expected address-space=<id>:<name>:<address bits>",
             ),
             (
-                "contributes=address-map@1\naddress-space=CPU:CPU:16\n",
+                "contributes=address-map@2\naddress-space=CPU:CPU:16\n",
                 "an address space id has 1 to 15",
             ),
             (
-                "contributes=address-map@1\naddress-space=cpu::16\n",
+                "contributes=address-map@2\naddress-space=cpu::16\n",
                 "an address space name has 1 to 40",
             ),
             (
-                "contributes=address-map@1\naddress-space=cpu:CPU:7\n",
+                "contributes=address-map@2\naddress-space=cpu:CPU:7\n",
                 "address-space=cpu:CPU:7: an address has 8 to 64 bits",
             ),
             (
-                "contributes=address-map@1\naddress-space=cpu:CPU:65\n",
+                "contributes=address-map@2\naddress-space=cpu:CPU:65\n",
                 "an address has 8 to 64 bits",
             ),
             (
-                "contributes=address-map@1\naddress-space=cpu:CPU:016\n",
+                "contributes=address-map@2\naddress-space=cpu:CPU:016\n",
                 "an address has 8 to 64 bits",
             ),
             (
-                "contributes=address-map@1\naddress-space=cpu:CPU:16\naddress-space=ppu:PPU:14\n",
+                "contributes=address-map@2\naddress-space=cpu:CPU:16\naddress-space=ppu:PPU:14\n",
                 "address-space=ppu:PPU:14: a module declares one address space",
             ),
             (
-                "contributes=address-map@1\nreads=image\naddress-space=cpu:CPU:16\n",
+                "contributes=address-map@2\nreads=image\naddress-space=cpu:CPU:16\n",
                 "contributes=address-map needs an address-space= line",
             ),
             (
-                "contributes=address-map@1\naddress-space=cpu:CPU:16\nreads=image\ncpu=x:y:z\n",
+                "contributes=address-map@2\naddress-space=cpu:CPU:16\nreads=image\ncpu=x:y:z\n",
                 "cpu= is there twice",
             ),
         ] {
@@ -3630,23 +3659,27 @@ mod tests {
             assert!(error.contains(expected), "{lines:?}: {error}");
         }
         // The map reads the document, so the plugin needs that input.
-        let error = parsed("contributes=address-map@1\naddress-space=cpu:CPU:16\n").unwrap_err();
+        let error = parsed("contributes=address-map@2\naddress-space=cpu:CPU:16\n").unwrap_err();
         assert!(
             error.contains("contributes=address-map needs input=document"),
             "{error}"
         );
-        assert!(document_plugin("contributes=address-map@1\naddress-space=cpu:CPU:16\n").is_ok());
+        assert!(document_plugin("contributes=address-map@2\naddress-space=cpu:CPU:16\n").is_ok());
     }
 
     #[test]
-    fn a_format_view_reads_the_document_and_may_edit_its_fields() {
+    fn a_format_view_reads_the_document_and_leaves_values_to_the_command() {
         let manifest = document_plugin(
             "format=0:48444631\n\
-             contributes=format-view@1\n\
+             contributes=format-view@2\n\
+             output=bytes\n\
+             argument=query:text:Query:summary\n\
              capability=edit\n",
         )
         .unwrap();
         assert_eq!(manifest.edits, Some(EditCapability::Overwrite));
+        assert_eq!(manifest.output, Some(OutputKind::Bytes));
+        assert_eq!(manifest.arguments.len(), 1);
         let view = manifest.format_view().unwrap();
         assert_eq!(view.plugin.as_str(), "int3-runs");
         assert_eq!(view.title, "Int3 padding runs");
@@ -3654,35 +3687,30 @@ mod tests {
         assert!(manifest.traits().contains("shows F8 pages"));
         assert!(!manifest.traits().contains("opens with F8"));
         // Without signatures the view opens only when the user names it.
-        let named = document_plugin("contributes=format-view@1\n").unwrap();
+        let named = document_plugin("contributes=format-view@2\n").unwrap();
         assert!(named.format_view().unwrap().signatures.is_empty());
         assert!(parsed("").unwrap().format_view().is_none());
         for (lines, expected) in [
             (
-                "format=0:48444631\ncontributes=format-view@1\ncapability=resize\n",
+                "format=0:48444631\ncontributes=format-view@2\ncapability=resize\n",
                 "a format view proposes same-length edits: use capability=edit",
             ),
             // Without the point a format reader still cannot edit, and a
             // document module cannot use capability=edit.
             (
                 "format=0:48444631\ncapability=edit\n",
-                "capability=edit needs input=block or input=window, or contributes=format-view@1",
+                "capability=edit needs input=block or input=window, or contributes=format-view@2",
             ),
-            // F8 opens the pages at once, without a form.
+            // The keys of a screen come from the module.
             (
-                "contributes=format-view@1\nargument=a:text:A:\n",
-                "a module that opens a format cannot ask for values",
-            ),
-            // The pages have their own keys.
-            (
-                "contributes=format-view@1\nkey=F5:Again:Ask again\n",
-                "a format view takes no key= lines: its pages use Enter, F3 and Esc",
+                "contributes=format-view@2\nkey=F5:Again:Ask again\n",
+                "a format view takes no key= lines: its screens name their own keys",
             ),
         ] {
             let error = document_plugin(lines).unwrap_err();
             assert!(error.contains(expected), "{lines:?}: {error}");
         }
-        let error = parsed("contributes=format-view@1\n").unwrap_err();
+        let error = parsed("contributes=format-view@2\n").unwrap_err();
         assert!(
             error.contains("contributes=format-view needs input=document"),
             "{error}"
@@ -3690,91 +3718,52 @@ mod tests {
     }
 
     #[test]
-    fn version_2_of_a_map_names_the_decoder_of_its_addresses() {
-        let map = |version: u16, code: &str| {
+    fn a_map_names_the_decoder_and_the_label_of_its_addresses() {
+        let map = |code: &str| {
             document_plugin(&format!(
                 "format=0:4E45531A\n\
                  contributes=decoder@1\n\
-                 contributes=address-map@{version}\n\
+                 contributes=address-map@2\n\
                  decoder=toy:Toy CPU:3:1:16\n\
                  address-space=cpu:CPU:16\n\
                  {code}"
             ))
         };
-        let manifest = map(2, "code=toy\n").unwrap();
-        let [space] = &manifest.address_spaces()[..] else {
-            panic!("expected one address space");
-        };
-        assert_eq!(space.code.unwrap().as_str(), "int3-runs.toy");
-        assert!(space.names_unmapped);
-        // The line is optional, and version 1 is as it was.
-        let [space] = &map(2, "").unwrap().address_spaces()[..] else {
-            panic!("expected one address space");
-        };
-        assert_eq!(space.code, None);
-        let [space] = &map(1, "").unwrap().address_spaces()[..] else {
-            panic!("expected one address space");
-        };
-        assert!(!space.names_unmapped);
-        for (version, code, expected) in [
+        for (lines, code, label) in [
+            ("", None, None),
+            ("code=toy\n", Some("int3-runs.toy"), None),
+            ("label=TOY\n", None, Some("TOY")),
+            ("code=toy\nlabel=TOY\n", Some("int3-runs.toy"), Some("TOY")),
+        ] {
+            let manifest = map(lines).unwrap();
+            let [space] = &manifest.address_spaces()[..] else {
+                panic!("expected one address space");
+            };
+            assert_eq!(space.code.as_ref().map(ContributedName::as_str), code);
+            assert_eq!(space.label.as_deref(), label);
+        }
+        for (code, expected) in [
             (
-                1,
-                "code=toy\n",
-                "code=toy: a code= line needs contributes=address-map@2 before it",
-            ),
-            (
-                2,
                 "code=other\n",
                 "code=other: a code= line names the id of a decoder= line",
             ),
-            (2, "code=toy\ncode=toy\n", "code= is there twice"),
-            (2, "reads=image\ncode=toy\n", "code= is there twice, or after"),
+            ("code=toy\ncode=toy\n", "code= is there twice"),
+            (
+                "label=LONG\n",
+                "a label= line has 1 to 3 printable ASCII characters",
+            ),
+            ("label=A B\n", "a label= line has 1 to 3"),
+            ("label=TOY\ncode=toy\n", "code= is there twice, or after"),
+            ("reads=image\ncode=toy\n", "code= is there twice, or after"),
         ] {
-            let error = map(version, code).unwrap_err();
+            let error = map(code).unwrap_err();
             assert!(error.contains(expected), "{code:?}: {error}");
         }
-    }
-
-    #[test]
-    fn version_2_of_a_format_view_leaves_values_and_output_to_the_command() {
-        let lines = |version: u16| {
-            format!(
-                "format=0:4E45531A\n\
-                 contributes=format-view@{version}\n\
-                 output=bytes\n\
-                 argument=query:text:Query:summary\n\
-                 capability=edit\n"
-            )
-        };
-        let manifest = document_plugin(&lines(2)).unwrap();
-        assert_eq!(manifest.edits, Some(EditCapability::Overwrite));
-        assert_eq!(manifest.output, Some(OutputKind::Bytes));
-        assert_eq!(manifest.arguments.len(), 1);
-        assert!(manifest.format_view().unwrap().screens);
+        let error = document_plugin("code=toy\n").unwrap_err();
         assert!(
-            !document_plugin("contributes=format-view@1\n")
-                .unwrap()
-                .format_view()
-                .unwrap()
-                .screens
-        );
-        let error = document_plugin(&lines(1)).unwrap_err();
-        assert!(
-            error.contains("either proposes an edit or derives output"),
+            error.contains("a code= line needs an address-space= line before it"),
             "{error}"
         );
-        // The keys of a screen come from the module, and its edits keep the
-        // length of the file.
-        for (line, expected) in [
-            ("key=F5:Again:Ask again\n", "a format view takes no key= lines"),
-            (
-                "capability=resize\n",
-                "a format view proposes same-length edits",
-            ),
-        ] {
-            let error = document_plugin(&format!("contributes=format-view@2\n{line}")).unwrap_err();
-            assert!(error.contains(expected), "{line:?}: {error}");
-        }
     }
 
     /// A command and a pixels view of a document module, after `lines`.
@@ -3895,12 +3884,12 @@ mod tests {
                 "contributes=pixels@2: this version of hiewbie implements pixels@1",
             ),
             (
-                "contributes=format-view@3\n",
-                "contributes=format-view@3: this version of hiewbie implements format-view@1 and format-view@2",
+                "contributes=format-view@1\n",
+                "contributes=format-view@1: this version of hiewbie implements format-view@2",
             ),
             (
-                "contributes=address-map@3\n",
-                "contributes=address-map@3: this version of hiewbie implements address-map@1 and address-map@2",
+                "contributes=address-map@1\n",
+                "contributes=address-map@1: this version of hiewbie implements address-map@2",
             ),
             (
                 "contributes=sound@1\n",
@@ -4936,6 +4925,31 @@ mod tests {
     }
 
     #[test]
+    fn a_command_without_values_takes_the_defaults_of_the_manifest() {
+        let manifest = |arguments: &str, taken: &str| {
+            let text = analysis(&[])
+                + arguments
+                + &format!(
+                    "command=run:{taken}:Run:Run it\nplacement=run:index\napplies=run:document\n"
+                );
+            let Descriptor::Analysis(manifest) = Descriptor::parse(&text).unwrap() else {
+                panic!("expected an analysis manifest");
+            };
+            let command = manifest.integration.as_ref().unwrap().commands[0].clone();
+            manifest.values_without_form(&command)
+        };
+        assert_eq!(manifest("", "-"), Some(Vec::new()));
+        let optional = "argument=query:text:Query:all\nargument=map:file:Map:optional\n";
+        assert_eq!(
+            manifest(optional, "-"),
+            Some(vec![b"all".to_vec(), Vec::new()])
+        );
+        assert_eq!(manifest(optional, "query"), None);
+        // The user has to name this file, so the form opens.
+        assert_eq!(manifest("argument=map:file:Map:\n", "-"), None);
+    }
+
+    #[test]
     fn arguments_turn_entered_text_into_bytes() {
         let lines = "argument=key:hex:Key bytes:DE ad\nargument=count:number:Count:10\n\
                      argument=note:text:Note:a:b\n";
@@ -5060,6 +5074,22 @@ mod tests {
         ] {
             assert_eq!(values(path, len), Err((0, message.to_owned())));
         }
+
+        // One that the manifest calls optional can stay out.
+        let Descriptor::Analysis(optional) = parse("argument=list:file:List:optional\n").unwrap()
+        else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(optional.default_arguments(), [""]);
+        let mut read = |_: usize, _: &str, _: usize| Ok(vec![7]);
+        assert_eq!(
+            optional.argument_values(&[String::new()], &mut read),
+            Ok(vec![Vec::new()])
+        );
+        assert_eq!(
+            optional.argument_values(&["a".into()], &mut read),
+            Ok(vec![vec![7]])
+        );
 
         // A larger one needs a module that reads it in parts.
         assert!(parse("argument=other:large-file:Other:/etc/hosts\n").is_err());

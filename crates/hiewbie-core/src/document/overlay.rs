@@ -220,20 +220,6 @@ impl Overlay {
         Ok(())
     }
 
-    /// Whether any byte in `range` is pending. An unreadable disk tier
-    /// reports pending bytes.
-    pub(super) fn any_in(&self, range: Range<u64>) -> bool {
-        if self.memory.range(range.clone()).next().is_some() {
-            return true;
-        }
-        if !self.is_spilled() {
-            return false;
-        }
-        let mut any = false;
-        self.for_each(range, |_, _| any = true)
-            .map_or(true, |()| any)
-    }
-
     /// Only small in-memory splices move the map's entries directly.
     pub(super) fn memory(&self) -> &BTreeMap<u64, u8> {
         debug_assert!(!self.is_spilled());

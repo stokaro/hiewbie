@@ -27,7 +27,6 @@ impl<S: ByteSource> Ui<S> {
         match self.dialog.as_mut()? {
             Dialog::Help(help) => Some(help),
             Dialog::Analysis(dialog) => dialog.help.as_mut(),
-            Dialog::Nes(panel) => panel.help.as_mut(),
             Dialog::PeChecksum(dialog) => dialog.help.as_mut(),
             Dialog::LogicalSection(section) => section.help.as_mut(),
             Dialog::Search(search) => search.help.as_mut(),
@@ -114,7 +113,6 @@ pub(super) enum HelpTopic {
     CryptPath,
     SearchAssembly,
     ExecutableMetadata(AnalysisPage),
-    Nes,
     ExtensionScreen,
     PeHeader,
     PeHeaderEdit,
@@ -228,7 +226,6 @@ impl HelpTopic {
             Self::CryptPath => "[Crypt file]",
             Self::SearchAssembly => "[Search assembler]",
             Self::ExecutableMetadata(_) => "[Executable metadata]",
-            Self::Nes => "[NES cartridge]",
             Self::ExtensionScreen => "[Extension view]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeHeaderEdit => "[HeaderEdit]",
@@ -344,7 +341,6 @@ impl HelpTopic {
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
             Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
-            Self::Nes => [NES_CARTRIDGE, &[], &[]],
             Self::ExtensionScreen => [EXTENSION_SCREEN, &[], &[]],
             Self::ExecutableMetadata(page) | Self::PeMetadata(page) => {
                 let selection = match page {
@@ -2091,56 +2087,13 @@ const REFERENCE_RESULTS: &[Entry] = &[
 ];
 
 const EXTENSION_SCREEN: &[Entry] = &[
-    key("Enter", "Open the selected item, or apply reviewed bytes once"),
-    key("Escape", "Discard a review, close a window or leave the view"),
-];
-
-const NES_CARTRIDGE: &[Entry] = &[
-    key("Up / Down", "Read each diagnostic on the cartridge header"),
-    key("1 / 2 / 3", "Follow NMI, RESET or IRQ in the current mode"),
-    key(
-        "P / C",
-        "Select the next UxROM PRG or CNROM CHR inspection bank",
-    ),
-    key(
-        "Arrows",
-        "Browse banks, select a pixel or move inside an asset",
-    ),
     key(
         "Enter",
-        "Select a bank, inspect a table or follow a CPU pointer",
+        "Open the selected item, or apply reviewed bytes once",
     ),
-    key("G", "Open the selected source bytes in Hex"),
-    key("[ / ]", "Previous or next 8 by 8 tile"),
-    key(
-        "L / H",
-        "Open the low or high bitplane byte of the selected pixel",
-    ),
-    key("0..3", "Preview a pixel index change in Tiles"),
-    key("L", "Load a local JSON profile in Assets"),
-    key("A", "Open the selected nametable cell's attribute byte"),
-    key(
-        "Space",
-        "Switch between IDs and a profile-defined background",
-    ),
-    key(
-        "F7 in a map",
-        "Open the selected tile with its background palette",
-    ),
-    key(
-        "M / B / T",
-        "Select mirroring, battery or NES 2.0 timing in Edit",
-    ),
-    key(
-        "Tab in Edit",
-        "Enter a numeric value for the selected field",
-    ),
-    key("D", "Go directly to RESET in the main Code view"),
-    key("R in Dir", "Open the record's source bytes in Hex"),
-    key("F9 in Assets", "Store raw or decoded bytes in a new file"),
     key(
         "Escape",
-        "Cancel a review, leave a table or close the dialog",
+        "Discard a review, close a window or leave the view",
     ),
 ];
 

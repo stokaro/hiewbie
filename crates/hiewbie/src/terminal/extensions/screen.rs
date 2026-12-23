@@ -1,4 +1,4 @@
-//! The screens of a format view (ADR 0015, format-view point 2).
+//! The screens of a format view (ADR 0015).
 //!
 //! F8 opens the screen that the module describes, and each key is one call of
 //! the module, whose reply replaces the screen. The host draws the windows in
@@ -21,19 +21,20 @@ use ratatui::{
     layout::{Margin, Rect},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::{Paragraph, Wrap},
+    widgets::{Clear, Paragraph, Wrap},
 };
 
 use std::path::PathBuf;
 use std::time::Duration;
 
+use super::super::analysis::AnalysisPage;
 use super::super::field::TextField;
 use super::super::help::{Help, HelpTopic};
 use super::super::modal_keys::{self, Bar, NamedKey};
 use super::super::mouse::{ListFrame, ListGesture};
 use super::super::render::{
-    DialogSurface, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, centered_table, dimmed_dialog_layout,
-    render_compact_alert, row,
+    BASE, DialogSurface, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, centered_table,
+    dimmed_dialog_layout, render_compact_alert, row,
 };
 use super::super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
 use super::{ExtensionAction, HELP_KEYS, REVIEW_KEYS};
@@ -91,6 +92,9 @@ pub(in crate::terminal) struct ScreenPanel {
     proposal: Option<ProposedEdit>,
     after: After,
     message: Option<String>,
+    /// What the module or the host says on the status row while the screen is
+    /// open.
+    status: Option<String>,
     alert: Option<String>,
     pub(in crate::terminal) help: Option<Help>,
 }
@@ -110,6 +114,7 @@ impl ScreenPanel {
             proposal: None,
             after: After::default(),
             message: None,
+            status: None,
             alert: None,
             help: None,
         }
@@ -185,6 +190,9 @@ impl ScreenPanel {
 
     /// Draw the windows, and over them what the host asks or says.
     pub(in crate::terminal) fn render(&self, frame: &mut Frame<'_>, area: Rect) -> ListFrame {
+        if let Some(status) = &self.status {
+            render_status(frame, area, status);
+        }
         let mut targets = ListFrame::default();
         for window in &self.screen.windows {
             targets = render_window(frame, area, window);
@@ -283,12 +291,22 @@ fn window_surface(frame: &mut Frame<'_>, area: Rect, window: &ScreenWindow) -> D
             surface.content = surface.content.inner(Margin::new(1, 0));
             surface
         }
-        WindowForm::Table => {
-            centered_table(frame, area, width, height, title, window.bottom.as_str().into())
-        }
-        WindowForm::List => {
-            centered_table(frame, area, width, height, title.centered(), Line::default())
-        }
+        WindowForm::Table => centered_table(
+            frame,
+            area,
+            width,
+            height,
+            title,
+            window.bottom.as_str().into(),
+        ),
+        WindowForm::List => centered_table(
+            frame,
+            area,
+            width,
+            height,
+            title.centered(),
+            Line::default(),
+        ),
     }
 }
 
@@ -298,7 +316,13 @@ fn render_window(frame: &mut Frame<'_>, area: Rect, window: &ScreenWindow) -> Li
     let body = surface.content;
     for (y, line) in window.lines.iter().enumerate() {
         let (text, style) = styled_line(window.form, line);
+        let cut = window.form == WindowForm::Fields && text.width() > usize::from(body.width);
         draw_line(frame, body, y, text, style);
+        // HIEW's header list says when a row is longer than the screen shows.
+        if cut && y < usize::from(body.height) && body.width != 0 {
+            let last = Rect::new(body.right() - 1, body.y + y as u16, 1, 1);
+            frame.render_widget(Paragraph::new("\u{2192}").style(style), last);
+        }
     }
     let Some((top, first)) = window
         .lines
@@ -364,6 +388,17 @@ fn render_alert(frame: &mut Frame<'_>, area: Rect, alert: &str) -> ListFrame {
     ListFrame::close(surface.close)
 }
 
+/// The status row, as every header list has it.
+fn render_status(frame: &mut Frame<'_>, area: Rect, status: &str) {
+    if area.height < 2 || area.width < 2 {
+        return;
+    }
+    let row = Rect::new(area.x + 1, area.bottom() - 2, area.width - 1, 1);
+    frame.render_widget(Clear, row);
+    let style = BASE.fg(Color::Yellow);
+    frame.render_widget(Paragraph::new(status).style(style), row);
+}
+
 fn render_message(frame: &mut Frame<'_>, area: Rect, message: &str) {
     let width = u16::try_from(message.chars().count())
         .unwrap_or(u16::MAX)
@@ -419,7 +454,7 @@ impl<S: ByteSource> Ui<S> {
         let opened = match kept {
             Some(kept) => {
                 panel.guest = Some(kept.guest);
-                self.call_screen(&mut panel, Call::Event, |guest| guest.page(0))
+                self.call_screen(&mut panel, Call::Event, Analysis::first_screen)
             }
             None => self.start_screen(&mut panel),
         };
@@ -432,7 +467,7 @@ impl<S: ByteSource> Ui<S> {
     fn start_screen(&mut self, panel: &mut ScreenPanel) -> Result<(), String> {
         let given = Given {
             view: panel.size,
-            page: Some(0),
+            screen: true,
             ..Given::default()
         };
         let mut run = self.prepare_run(&panel.manifest, given, None)?;
@@ -659,7 +694,7 @@ impl<S: ByteSource> Ui<S> {
             .after
             .notice
             .take()
-            .unwrap_or_else(|| proposal.staged());
+            .unwrap_or_else(|| format!("{}; F9 saves, Ctrl+Z undoes", proposal.staged()));
         self.finish_screen_action(panel, Some(staged));
     }
 
@@ -670,10 +705,10 @@ impl<S: ByteSource> Ui<S> {
         let After { action, notice } = std::mem::take(&mut panel.after);
         let Some(action) = action else {
             if let Some(staged) = staged {
-                panel.message = Some(staged);
+                panel.status = Some(staged);
                 self.redraw_screen(&mut panel);
-            } else if let Some(notice) = notice {
-                panel.message = Some(notice);
+            } else {
+                panel.status = notice;
             }
             self.dialog = Some(Dialog::Screen(panel));
             return;
@@ -686,6 +721,9 @@ impl<S: ByteSource> Ui<S> {
                     return;
                 }
                 self.close_screen(*panel);
+                if action == ScreenAction::Header {
+                    self.open_analysis(AnalysisPage::Overview);
+                }
                 match staged.or(notice) {
                     Some(text) => self.notice(text),
                     None if action == ScreenAction::Close => self.hint("Dialog canceled"),
@@ -711,7 +749,7 @@ impl<S: ByteSource> Ui<S> {
                 .map_err(|error| error.to_string())
         };
         let mode = match action {
-            ScreenAction::Close => return Ok(()),
+            ScreenAction::Close | ScreenAction::Header => return Ok(()),
             ScreenAction::Bank { slot, bank } => {
                 return dispatch(Command::SelectBank { slot, bank });
             }
@@ -736,7 +774,7 @@ impl<S: ByteSource> Ui<S> {
             JumpMode::Code => dispatch(Command::SetMode(ViewMode::Code))?,
         }
         self.top = self.editor.cursor().get();
-        self.hex_unaligned = self.editor.mode() == ViewMode::Hex && self.top % 16 != 0;
+        self.hex_unaligned = false;
         self.show_hex_message = false;
         Ok(())
     }
@@ -839,8 +877,7 @@ impl<S: ByteSource> Ui<S> {
         };
         let (decision, saved) = match action {
             Some(ExtensionAction::Help) => {
-                panel.help =
-                    Some(Help::new(HelpTopic::ExtensionScreen).with_bindings(REVIEW_KEYS));
+                panel.help = Some(Help::new(HelpTopic::ExtensionScreen).with_bindings(REVIEW_KEYS));
                 (None, false)
             }
             Some(ExtensionAction::Allow) => (Some(Decision::Allow), false),

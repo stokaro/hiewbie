@@ -9390,20 +9390,6 @@ fn raw_base_prompt_returns_to_the_same_decoder_selection() {
 }
 
 #[test]
-fn decoder_picker_exposes_the_in_tree_2a03_backend() {
-    let mut app = ui(&[0xA9, 0x42, 0x60]); // LDA #$42; RTS
-    control(&mut app, KeyCode::Char('a'));
-    key(&mut app, KeyCode::Char('7'));
-    key(&mut app, KeyCode::F(1));
-    assert!(screen(&mut app, 80, 35).contains("2A03: hiewbie 2A03"));
-    key(&mut app, KeyCode::Esc);
-    key(&mut app, KeyCode::Enter);
-    assert_eq!(app.editor.decode_context().mode, Some(DecodeMode::Nes2a03));
-    app.dispatch(Command::SetMode(ViewMode::Code));
-    assert!(screen(&mut app, 80, 25).contains("LDA #$42"));
-}
-
-#[test]
 fn pe_header_navigates_checked_signature_entry_sections_and_field_bytes() {
     let mut ui = ui(&pe_fixture());
     control(&mut ui, KeyCode::Char('o'));

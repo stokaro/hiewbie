@@ -344,33 +344,6 @@ impl<S: ByteSource> Document<S> {
             && (self.layout.is_modified(offset.get()) || self.overlay.contains(offset.get()))
     }
 
-    /// Return a raw source address only if the entire logical range descends
-    /// from consecutive source bytes. Work is bounded by the piece count.
-    pub(crate) fn range_provenance(&self, start: u64, len: u64) -> (Option<FileOffset>, bool) {
-        let Some(end) = start
-            .checked_add(len)
-            .filter(|&end| len != 0 && end <= self.len)
-        else {
-            return (None, false);
-        };
-        let mut source = self.layout.source_offset(start);
-        let mut modified = self.overlay.any_in(start..end);
-        for piece in &self.layout.pieces[self.layout.first_piece(start)..] {
-            if piece.start >= end {
-                break;
-            }
-            modified |= !matches!(piece.origin, Origin::Source(_));
-            let at = start.max(piece.start);
-            if source.and_then(|base| base.checked_add(at - start))
-                != piece.origin.source_at(at - piece.start)
-            {
-                source = None;
-                modified = true;
-            }
-        }
-        (source.map(FileOffset::new), modified)
-    }
-
     /// Logical byte revision. Searches reject the exhausted `u64::MAX` state.
     #[must_use]
     pub const fn generation(&self) -> u64 {

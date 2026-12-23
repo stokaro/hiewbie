@@ -1,6 +1,6 @@
-//! Version 2 of the format-view point of ADR 0015 over the plugin runtime.
+//! The screens of the format-view point of ADR 0015 over the plugin runtime.
 //!
-//! F8 calls `hiewbie_page(document length, 0)` on the module's instance for
+//! F8 calls `hiewbie_screen(document length)` on the module's instance for
 //! this document, which stays while the document is open. Each key then goes
 //! to `hiewbie_event(value, key)`, and every reply describes the whole
 //! screen, one record per line:
@@ -20,6 +20,7 @@
 //! E <offset> <hexadecimal bytes>                  bytes to write, after a review
 //! Q <text>                                        what the review says about them
 //! A close                                         what the editor does
+//! A header
 //! A offset <offset> <mode>
 //! A address <address> <mode>
 //! A mark <offset> <length>
@@ -27,12 +28,10 @@
 //! N <notice>                                      what the editor says after the action
 //! ```
 //!
-//! Numbers are decimal. Each call has [`crate::MAX_PAGE_FUEL`] and
-//! [`crate::MAX_PAGE_TIME`]. A reply that breaks a rule stops the view.
+//! Numbers are decimal. Each call has [`crate::MAX_SCREEN_FUEL`] and
+//! [`crate::MAX_SCREEN_TIME`]. A reply that breaks a rule stops the view.
 
 use hiewbie_core::FileOffset;
-use hiewbie_core::extensions::OutputKind;
-use hiewbie_core::formats::{FileRange, VirtualAddress};
 use hiewbie_core::extension_screen::{
     JumpMode, LinePart, LineRole, MAX_KEY_LABEL_CHARS, MAX_LINE_CHARS, MAX_PROMPT_CHARS,
     MAX_PROMPT_FILE_BYTES, MAX_REVIEW_LINES, MAX_SCREEN_ITEM, MAX_SCREEN_MESSAGE_CHARS,
@@ -40,9 +39,11 @@ use hiewbie_core::extension_screen::{
     Screen, ScreenAction, ScreenKey, ScreenLine, ScreenPrompt, ScreenWindow, WindowForm,
     is_plain_file_name, is_screen_char,
 };
+use hiewbie_core::extensions::OutputKind;
+use hiewbie_core::formats::{FileRange, VirtualAddress};
 
 use crate::format_view::{Patches, canonical};
-use crate::{Analysis, MAX_MAP_SLOTS, Phase, Plugin, Rejection, Report, abi2};
+use crate::{Analysis, MAX_MAP_SLOTS, Phase, Rejection, Report, abi2};
 
 /// What the user did on a screen.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -74,6 +75,54 @@ pub enum ScreenKeyPress {
 }
 
 impl ScreenKeyPress {
+    /// The keys that a script or a page names by a word.
+    const NAMED: [(&str, Self); 11] = [
+        ("Enter", Self::Enter),
+        ("Tab", Self::Tab),
+        ("Esc", Self::Escape),
+        ("Up", Self::Up),
+        ("Down", Self::Down),
+        ("Left", Self::Left),
+        ("Right", Self::Right),
+        ("PgUp", Self::PageUp),
+        ("PgDn", Self::PageDown),
+        ("Home", Self::Home),
+        ("End", Self::End),
+    ];
+
+    /// The key with this name: a word in any case, `F2` to `F12`, or one
+    /// printable ASCII character.
+    #[must_use]
+    pub fn named(text: &str) -> Option<Self> {
+        let mut words = Self::NAMED.iter();
+        if let Some((_, key)) = words.find(|(name, _)| name.eq_ignore_ascii_case(text)) {
+            return Some(*key);
+        }
+        let mut characters = text.chars();
+        if let (Some(character @ ' '..='~'), None) = (characters.next(), characters.next()) {
+            return Some(Self::Char(character));
+        }
+        text.strip_prefix(['F', 'f'])
+            .filter(|slot| slot.bytes().all(|digit| digit.is_ascii_digit()))
+            .filter(|slot| !slot.starts_with('0'))
+            .and_then(|slot| slot.parse::<u8>().ok())
+            .filter(|slot| (2..=12).contains(slot))
+            .map(Self::Function)
+    }
+
+    /// The name of a key of the keyboard, empty for what has none.
+    #[must_use]
+    pub fn name(self) -> String {
+        match self {
+            Self::Function(slot) => format!("F{slot}"),
+            Self::Char(character) => character.to_string(),
+            key => Self::NAMED
+                .iter()
+                .find(|(_, named)| *named == key)
+                .map_or_else(String::new, |(name, _)| (*name).to_owned()),
+        }
+    }
+
     /// The arguments of `hiewbie_event`.
     const fn arguments(self) -> (i32, i32) {
         match self {
@@ -100,21 +149,7 @@ impl ScreenKeyPress {
     }
 }
 
-impl Plugin {
-    /// Whether the format view describes screens (version 2).
-    #[must_use]
-    pub fn draws_screens(&self) -> bool {
-        self.view.as_ref().is_some_and(|view| view.screens)
-    }
-}
-
 impl Analysis {
-    /// Whether the calls describe the screens of a format view of version 2.
-    #[must_use]
-    pub const fn draws_screens(&self) -> bool {
-        self.screens && self.paged
-    }
-
     /// Say which bank the user selected in each slot of the plugin's address
     /// map, for `hiewbie.context(abi2::CONTEXT_BANK + slot)`.
     pub fn set_banks(&mut self, banks: &hiewbie_core::address_map::BankSelection) {
@@ -130,9 +165,9 @@ impl Analysis {
     }
 
     /// Pass a key to the screens. Returns false unless the last call of a
-    /// format view of version 2 succeeded.
+    /// format view succeeded.
     pub fn screen_key(&mut self, key: ScreenKeyPress) -> bool {
-        if !self.draws_screens() || !matches!(self.phase, Phase::Finished) {
+        if !self.draws || !matches!(self.phase, Phase::Finished) {
             return false;
         }
         if let ScreenKeyPress::Char(character) = key
@@ -149,15 +184,15 @@ impl Analysis {
     /// Pass the answer of prompt `id` to the module: a line of text or the
     /// bytes of a file.
     pub fn screen_answer(&mut self, id: u16, answer: Vec<u8>) -> bool {
-        if !self.draws_screens()
+        if !self.draws
             || !matches!(self.phase, Phase::Finished)
             || answer.len() > MAX_PROMPT_FILE_BYTES
         {
             return false;
         }
         self.restart();
-        self.field = Some(answer);
-        self.phase = Phase::FieldInput(id);
+        self.answer = Some(answer);
+        self.phase = Phase::AnswerInput(id);
         true
     }
 }
@@ -196,9 +231,7 @@ fn role(name: &str) -> Result<LineRole, Rejection> {
     LineRole::ALL
         .into_iter()
         .find(|role| role.name() == name)
-        .ok_or(Rejection::Output(
-            "a role is plain, heading or selected",
-        ))
+        .ok_or(Rejection::Output("a role is plain, heading or selected"))
 }
 
 fn color(value: &str) -> Result<Option<[u8; 3]>, Rejection> {
@@ -398,12 +431,13 @@ impl Parser {
     }
 
     fn action(&mut self, fields: &str) -> Result<(), Rejection> {
-        const FORM: &str = "expected A close, A offset <offset> <mode>, A address <address> <mode>, A mark <offset> <length> or A bank <slot> <bank>";
+        const FORM: &str = "expected A close, A header, A offset <offset> <mode>, A address <address> <mode>, A mark <offset> <length> or A bank <slot> <bank>";
         let parts: Vec<&str> = fields.split(' ').collect();
         let len = self.rights.document_len;
         let form = || Rejection::Output(FORM);
         let action = match parts[..] {
             ["close"] => ScreenAction::Close,
+            ["header"] => ScreenAction::Header,
             ["offset", offset, name] => {
                 let offset: u64 = number(offset).ok_or_else(form)?;
                 if offset >= len {
@@ -532,4 +566,3 @@ pub(crate) fn parse_screen_reply(reply: &[u8], rights: ScreenRights) -> Result<R
         ..Report::default()
     })
 }
-

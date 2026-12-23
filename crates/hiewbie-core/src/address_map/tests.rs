@@ -7,7 +7,7 @@ fn space(bits: u8) -> ContributedAddressSpace {
         address_bits: bits,
         signatures: Vec::new(),
         code: None,
-        names_unmapped: false,
+        label: None,
     }
 }
 

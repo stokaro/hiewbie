@@ -288,7 +288,6 @@ fn ctrl_a_opens_the_decoder_chooser_in_the_select_mode_frame() {
             "║ ARM                        ║",
             "║ Thumb                      ║",
             "║ AArch64                    ║",
-            "║ 2A03                       ║",
             "╟────────────────────────────╢",
             "║ Endian        auto, little ║",
             "║ Raw                    off ║",
@@ -310,7 +309,7 @@ fn ctrl_a_opens_the_decoder_chooser_in_the_select_mode_frame() {
         assert_eq!((focused.fg, focused.bg), (Color::White, Color::Black));
         let other = &frame[(left + 2, top + 2)];
         assert_eq!((other.fg, other.bg), (Color::Blue, Color::Cyan));
-        let setting = &frame[(left + 2, top + 10)];
+        let setting = &frame[(left + 2, top + 9)];
         assert_eq!((setting.fg, setting.bg), (Color::Black, Color::Cyan));
     }
     let mut app = ui(&fixture("macho64-main"));
@@ -330,21 +329,21 @@ fn the_decoder_chooser_keys_change_the_settings_rows() {
         chooser_row(&frame, 25, 5 + row)
     };
     key(&mut app, KeyCode::F(2));
-    assert_eq!(setting(&mut app, 10), "║ Endian              little ║");
+    assert_eq!(setting(&mut app, 9), "║ Endian              little ║");
     key(&mut app, KeyCode::F(2));
-    assert_eq!(setting(&mut app, 10), "║ Endian                 big ║");
+    assert_eq!(setting(&mut app, 9), "║ Endian                 big ║");
     key(&mut app, KeyCode::F(2));
-    assert_eq!(setting(&mut app, 10), "║ Endian        auto, little ║");
+    assert_eq!(setting(&mut app, 9), "║ Endian        auto, little ║");
     // The letters keep working.
     type_text(&mut app, "b");
-    assert_eq!(setting(&mut app, 10), "║ Endian                 big ║");
+    assert_eq!(setting(&mut app, 9), "║ Endian                 big ║");
     type_text(&mut app, "e");
 
     key(&mut app, KeyCode::F(3));
-    assert_eq!(setting(&mut app, 11), "║ Raw                     on ║");
-    assert_ne!(setting(&mut app, 12), "║ Raw base             image ║");
+    assert_eq!(setting(&mut app, 10), "║ Raw                     on ║");
+    assert_ne!(setting(&mut app, 11), "║ Raw base             image ║");
     key(&mut app, KeyCode::F(3));
-    assert_eq!(setting(&mut app, 11), "║ Raw                    off ║");
+    assert_eq!(setting(&mut app, 10), "║ Raw                    off ║");
 
     key(&mut app, KeyCode::F(4));
     assert!(matches!(
@@ -354,13 +353,13 @@ fn the_decoder_chooser_keys_change_the_settings_rows() {
     type_text(&mut app, "4000");
     key(&mut app, KeyCode::Enter);
     assert_eq!(page(&app), Some((AnalysisPage::Profiles, 0)));
-    assert_eq!(setting(&mut app, 11), "║ Raw                     on ║");
-    assert_eq!(setting(&mut app, 12), "║ Raw base              4000 ║");
+    assert_eq!(setting(&mut app, 10), "║ Raw                     on ║");
+    assert_eq!(setting(&mut app, 11), "║ Raw base              4000 ║");
 
     for revision in ["armv6", "armv6t2", "any"] {
         key(&mut app, KeyCode::F(5));
         assert_eq!(
-            setting(&mut app, 13),
+            setting(&mut app, 12),
             format!("║ ARM revision {revision:>13} ║")
         );
     }
@@ -370,7 +369,7 @@ fn the_decoder_chooser_keys_change_the_settings_rows() {
     key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::F(6));
-    assert_ne!(setting(&mut app, 14), "║ CPU                    off ║");
+    assert_ne!(setting(&mut app, 13), "║ CPU                    off ║");
     assert_eq!(page(&app), Some((AnalysisPage::Profiles, 3)));
     assert_eq!(bytes(&mut app), fixture("macho64-main"));
 }
@@ -382,7 +381,7 @@ fn decoder_rows_scroll_and_the_settings_stay_on_a_short_screen() {
     key(&mut app, KeyCode::End);
     let output = screen(&mut app, 80, 16);
     assert!(
-        output.contains("║ 2A03                       ║"),
+        output.contains("║ AArch64                    ║"),
         "{output}"
     );
     assert!(!output.contains("║ Auto "), "{output}");

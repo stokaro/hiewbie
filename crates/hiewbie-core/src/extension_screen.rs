@@ -1,4 +1,4 @@
-//! Screens that extensions describe for F8 (ADR 0015, format-view point 2).
+//! Screens that extensions describe for F8 (ADR 0015).
 //!
 //! A plugin that declares `contributes=format-view@2` answers each key with a
 //! whole screen: windows from back to front, the function keys, a message, a
@@ -233,6 +233,8 @@ impl JumpMode {
 pub enum ScreenAction {
     /// Close the screen.
     Close,
+    /// Show the editor's own header page of the file instead.
+    Header,
     /// Go to a file offset and close the screen.
     Offset(FileOffset, JumpMode),
     /// Go to an address of the plugin's address map and close the screen.
@@ -244,7 +246,7 @@ pub enum ScreenAction {
     Bank { slot: usize, bank: usize },
 }
 
-/// A checked reply of a format view of version 2.
+/// A checked reply of a format view.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Screen {
     /// From back to front.
@@ -342,7 +344,7 @@ mod tests {
 
     #[test]
     fn a_suggested_file_name_has_no_directory() {
-        assert!(is_plain_file_name("NES_00004510.bin"));
+        assert!(is_plain_file_name("DATA_00004510.bin"));
         for name in ["", ".profile", "../x", "a/b", "a\\b", "C:x", "a b"] {
             assert!(!is_plain_file_name(name), "{name}");
         }

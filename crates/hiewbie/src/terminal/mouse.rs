@@ -597,16 +597,6 @@ impl<S: ByteSource> Ui<S> {
             let gesture = self.shortcut_pointer.gesture(event, now)?;
             return self.screen_mouse(gesture);
         }
-        if matches!(self.dialog, Some(Dialog::Nes(_)))
-            || (matches!(self.dialog, Some(Dialog::Analysis(_)))
-                && self
-                    .editor
-                    .executable()
-                    .is_some_and(|image| image.nes.is_some()))
-        {
-            let gesture = self.shortcut_pointer.gesture(event, now)?;
-            return self.nes_mouse(gesture);
-        }
         if matches!(self.dialog, Some(Dialog::Extensions(_))) {
             return self.extension_mouse(event, now);
         }

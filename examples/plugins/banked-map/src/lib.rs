@@ -1,6 +1,6 @@
 //! Example hiewbie address-map plugin, plugin ABI 2.
 //!
-//! The manifest line `contributes=address-map@1` gives the editor the CPU
+//! The manifest line `contributes=address-map@2` gives the editor the CPU
 //! addresses of a BNK1 cartridge, a toy format made up for this example:
 //!
 //! ```text

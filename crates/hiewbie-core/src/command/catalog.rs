@@ -503,9 +503,8 @@ choices!(ArmRevision, "arm-revision", {
 /// `<plugin>.<decoder>` names, which the editor accepts only while it is loaded.
 impl Argument for DecodeMode {
     const KIND: &'static str = "decode-mode";
-    const CHOICES: &'static [&'static str] = &[
-        "2a03", "x86-16", "x86-32", "x86-64", "arm", "thumb", "aarch64",
-    ];
+    const CHOICES: &'static [&'static str] =
+        &["x86-16", "x86-32", "x86-64", "arm", "thumb", "aarch64"];
 
     fn decode(value: &Value) -> Option<Self> {
         let text = value.as_str()?;

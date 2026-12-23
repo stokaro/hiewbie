@@ -19,7 +19,7 @@ fn contributions() -> Contributions {
     Contributions {
         points: vec![Contribution {
             point: ContributionPoint::AddressMap,
-            version: 1,
+            version: 2,
         }],
         decoders: Vec::new(),
         address_space: Some(AddressSpaceDeclaration {
@@ -27,6 +27,7 @@ fn contributions() -> Contributions {
             name: "Toy CPU".into(),
             address_bits: 16,
             code: None,
+            label: None,
         }),
     }
 }
@@ -260,9 +261,9 @@ fn every_rule_of_a_map_reply_has_its_own_rejection() {
         (many_vectors, "more than 64 vectors"),
         // Records.
         (String::new(), "the map has no range"),
-        (" \n".into(), "not R, S, B, M or E"),
-        ("R 0 255 - - r\n\n".into(), "not R, S, B, M or E"),
-        ("X 0 255\n".into(), "not R, S, B, M or E"),
+        (" \n".into(), "not R, S, B, M, E or N"),
+        ("R 0 255 - - r\n\n".into(), "not R, S, B, M, E or N"),
+        ("X 0 255\n".into(), "not R, S, B, M, E or N"),
         ("R 0 255 - r\n".into(), "expected R <start> <end>"),
         ("R 0 0xff - - r\n".into(), "not decimal"),
         ("R 00 255 - - r\n".into(), "not decimal"),

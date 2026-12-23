@@ -115,9 +115,6 @@ mod symbol_fixtures;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 mod macho_fixtures;
 #[cfg(test)]
-#[path = "../../../tests/fixtures/nes_images.rs"]
-mod nes_images;
-#[cfg(test)]
 mod symbol_navigation_tests;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/te_images.rs"]

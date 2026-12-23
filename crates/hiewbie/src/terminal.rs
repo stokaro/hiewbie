@@ -46,7 +46,6 @@ mod mouse;
 mod multi_search;
 mod name_transfer;
 mod ne_header;
-mod nes;
 mod netware_header;
 mod ordinal_names;
 mod palette;
@@ -1465,7 +1464,6 @@ fn run_session(
             UiAction::SaveExtensionOutput { path, append } => {
                 ui.save_extension_output(&path, append);
             }
-            UiAction::SaveNesResource(path) => ui.save_nes_resource(&path),
             UiAction::CarryOutRow => ui.carry_out_row(),
             UiAction::SaveStrings => {
                 let Some(path) = ui.strings_store_path() else {
@@ -1974,7 +1972,6 @@ enum UiAction {
     SaveScreen,
     SaveStrings,
     CryptFile(transform::FileOperation, PathBuf),
-    SaveNesResource(PathBuf),
     SaveExtensionOutput {
         path: PathBuf,
         append: bool,
@@ -2157,7 +2154,6 @@ enum Dialog {
     LineFeed(text_view::LineFeed),
     TextEncoding(text_encoding::EncodingPicker),
     Analysis(AnalysisDialog),
-    Nes(Box<nes::Panel>),
     LogicalSection(Box<logical_section::LogicalSectionDialog>),
     AddressMap(address_map::MapPicker),
 }
@@ -3016,7 +3012,6 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
                 Some(Dialog::TextPatch(panel)) => panel.paste_limit(),
                 Some(Dialog::Analysis(dialog)) => dialog.paste_limit(),
-                Some(Dialog::Nes(panel)) => panel.paste_limit(),
                 Some(Dialog::Strings(browser)) => browser.paste_limit(),
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
                 Some(Dialog::Screen(panel)) => panel.paste_limit(),
@@ -3091,7 +3086,6 @@ impl<S: ByteSource> Ui<S> {
                     self.notice(error);
                 }
             }
-            Some(Dialog::Nes(panel)) => panel.paste(data),
             Some(Dialog::Strings(browser)) => browser.paste(data),
             Some(Dialog::Crypt(panel)) => panel.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
@@ -3653,7 +3647,6 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Analysis(dialog)) => {
                 dialog.paste_limit().is_some() || dialog.pe_edit_caret()
             }
-            Some(Dialog::Nes(panel)) => panel.paste_limit().is_some(),
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())
@@ -4296,7 +4289,6 @@ impl<S: ByteSource> Ui<S> {
                 self.analysis_key(dialog, key);
                 UiAction::Continue
             }
-            Dialog::Nes(panel) => self.nes_key(*panel, key),
             Dialog::Strings(strings) => self.strings_key(strings, key),
             Dialog::References(browser) => self.reference_list_key(browser, key),
             Dialog::Patches(patches) => self.patches_key(patches, key),

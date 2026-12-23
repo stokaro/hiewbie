@@ -520,6 +520,17 @@ impl ReferenceScan {
         let mode = context.mode.ok_or(Error::Unavailable(
             "select an instruction profile to find references",
         ))?;
+        // The scan has decoders and address rules only for x86 and ARM.
+        if matches!(mode, DecodeMode::Contributed(_)) {
+            return Err(Error::Unavailable(
+                "Reference search has no support for the decoders of extensions",
+            ));
+        }
+        if analysis.active_map().is_some() {
+            return Err(Error::Unavailable(
+                "Reference search has no support for the address maps of extensions",
+            ));
+        }
         let ne = analysis
             .executable
             .as_ref()

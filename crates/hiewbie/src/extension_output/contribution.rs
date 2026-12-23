@@ -6,7 +6,6 @@
 //! failure of the module ends the command with its reason before anything is
 //! printed, and no byte changes.
 
-use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
@@ -17,9 +16,8 @@ use hiewbie_core::address_map::{
     AddressMap, AddressMaps, ContributedAddressSpace, MAX_MAP_BANKS, MAX_MAP_SLOTS, MapChoice,
 };
 use hiewbie_core::extensions::{
-    AnalysisManifest, Artifact, ContributionPoint, Descriptor, ProposedEdit, ResidentViewKind,
+    AnalysisManifest, Artifact, ContributionPoint, Descriptor, ResidentViewKind,
 };
-use hiewbie_core::format_view::{FormatField, FormatPage, MAX_PAGE_DEPTH};
 use hiewbie_core::formats::VirtualAddress;
 use hiewbie_core::instructions::{
     ContributedArchitecture, ContributedInstruction, ContributedName, DecodeRequest,
@@ -39,14 +37,17 @@ use crate::settings::extension_data;
 use crate::startup::FileStartup;
 use crate::terminal::escaped_text;
 
-const SCHEMA_VERSION: u32 = 2;
-/// Instructions without `--count`, as many as `--nes-disasm` printed.
+mod screens;
+
+use screens::ScreenRecords;
+pub(crate) use screens::{MAX_KEYS, Press};
+
+const SCHEMA_VERSION: u32 = 3;
+/// Instructions without `--count`.
 const DEFAULT_COUNT: usize = 16;
 /// The most instructions of one command. Each batch of up to 64 has the
 /// decoder's own fuel and time, so this bounds the whole run.
 pub(crate) const MAX_COUNT: usize = 1024;
-/// The most pages of one walk through a format view.
-const MAX_WALK_PAGES: usize = 64;
 
 /// What `--contribution` names.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -55,8 +56,8 @@ pub(crate) enum Point {
     Decoder(Option<String>),
     /// `address-map[:ID]`: the space of the `address-space=` line.
     AddressMap(Option<String>),
-    /// `format-view[:PAGE]`: that page, or page 0 and the pages below it.
-    FormatView(Option<u16>),
+    /// `format-view`: the screens of F8.
+    FormatView,
     /// `pixels[:VIEW]`: a `view=` line of the kind `pixels`.
     Pixels(Option<String>),
 }
@@ -78,20 +79,11 @@ impl Point {
             "decoder" => local(id).map(Self::Decoder),
             "address-map" => local(id).map(Self::AddressMap),
             "pixels" => local(id).map(Self::Pixels),
-            "format-view" => match id {
-                None => Ok(Self::FormatView(None)),
-                Some(page) => {
-                    let canonical = page == "0" || !page.starts_with('0');
-                    page.parse::<u16>()
-                        .ok()
-                        .filter(|_| canonical && page.bytes().all(|byte| byte.is_ascii_digit()))
-                        .map(|page| Self::FormatView(Some(page)))
-                        .ok_or_else(|| {
-                            "--contribution format-view:PAGE needs a decimal page from 0 to 65535"
-                                .to_owned()
-                        })
-                }
-            },
+            "format-view" if id.is_none() => Ok(Self::FormatView),
+            "format-view" => Err(
+                "--contribution format-view takes no page; --extension-key presses the keys of its screens"
+                    .into(),
+            ),
             _ => Err(format!(
                 "--contribution needs decoder, address-map, format-view or pixels; {} is none of them",
                 escaped_text(point)
@@ -103,7 +95,7 @@ impl Point {
         match self {
             Self::Decoder(_) => ContributionPoint::Decoder,
             Self::AddressMap(_) => ContributionPoint::AddressMap,
-            Self::FormatView(_) => ContributionPoint::FormatView,
+            Self::FormatView => ContributionPoint::FormatView,
             Self::Pixels(_) => ContributionPoint::Pixels,
         }
     }
@@ -124,11 +116,12 @@ impl Point {
                 "--cpu",
             ],
             Self::AddressMap(_) => &["--offset", "--address", "--bank"],
-            Self::FormatView(_) => &[
+            Self::FormatView => &[
                 "--offset",
                 "--entry",
                 "--end",
-                "--extension-field",
+                "--bank",
+                "--extension-key",
                 "--extension-copy",
                 "--extension-service",
                 "--extension-allow",
@@ -175,8 +168,8 @@ pub(crate) struct Contribution {
     pub(crate) count: Option<usize>,
     /// `--bank SLOT:BANK`, each slot once.
     pub(crate) banks: Vec<(usize, usize)>,
-    /// `--extension-field FIELD=VALUE`.
-    pub(crate) field: Option<(u16, String)>,
+    /// `--extension-key KEY`, in order.
+    pub(crate) keys: Vec<Press>,
     /// `--arch PLUGIN.DECODER`.
     pub(crate) architecture: Option<ContributedName>,
     /// `--cpu PLUGIN.DECODER.PROFILE`.
@@ -191,7 +184,7 @@ impl Contribution {
             positioned: false,
             count: None,
             banks: Vec::new(),
-            field: None,
+            keys: Vec::new(),
             architecture: None,
             profile: None,
         }
@@ -217,19 +210,6 @@ pub(crate) fn parse_bank(text: &str) -> Result<(usize, usize), String> {
         .ok_or_else(invalid)
 }
 
-/// `FIELD=VALUE`: a decimal field number and the value as F3 takes it.
-pub(crate) fn parse_field(text: &str) -> Result<(u16, String), String> {
-    let (field, value) = text
-        .split_once('=')
-        .ok_or("--extension-field needs FIELD=VALUE")?;
-    let field = field
-        .parse::<u16>()
-        .ok()
-        .filter(|_| field.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or("--extension-field needs a decimal field number from 0 to 65535")?;
-    Ok((field, value.to_owned()))
-}
-
 /// Run the point that `contribution` names and print its records.
 pub(crate) fn run(
     editor: &mut Editor<FileSource>,
@@ -251,10 +231,11 @@ pub(crate) fn run(
     let point = contribution.point.kind();
     if !manifest.contributions.declares(point) {
         return Err(format!(
-            "{} does not contribute {}: its manifest has no contributes={}@1 line",
+            "{} does not contribute {}: its manifest has no contributes={}@{} line",
             manifest.name,
             point.name(),
-            point.name()
+            point.name(),
+            point.version()
         ));
     }
     if request.copy.is_some() {
@@ -281,12 +262,11 @@ pub(crate) fn run(
         Point::AddressMap(id) => {
             Records::AddressMap(map(editor, &module, id.as_deref(), contribution, startup)?)
         }
-        Point::FormatView(page) => Records::FormatView(pages(
+        Point::FormatView => Records::FormatView(screens::screens(
             editor,
             &module,
             request,
-            *page,
-            contribution.field.as_ref(),
+            contribution,
             startup,
         )?),
         Point::Pixels(id) => {
@@ -391,6 +371,24 @@ impl Module<'_> {
     }
 }
 
+/// Select banks of the module's address map for a run without a contribution.
+pub(super) fn select_banks(
+    editor: &mut Editor<FileSource>,
+    manifest: &AnalysisManifest,
+    plugin: &Arc<Plugin>,
+    banks: &[(usize, usize)],
+) -> Result<(), String> {
+    let module = Module {
+        manifest,
+        plugin,
+        decisions: None,
+        data: None,
+    };
+    module
+        .install_map(editor, |_| MapChoice::Auto, banks)
+        .map(|_| ())
+}
+
 /// Why the address map that applies failed for the document.
 fn map_problem(editor: &Editor<FileSource>) -> Result<(), String> {
     match editor.address_map_problem() {
@@ -422,7 +420,7 @@ struct Output<'a> {
 enum Records {
     Decoder(DecoderRecords),
     AddressMap(MapRecords),
-    FormatView(PageRecords),
+    FormatView(ScreenRecords),
     Pixels(PixelRecords),
 }
 
@@ -438,7 +436,7 @@ impl PointRow {
     fn new(point: ContributionPoint, name: String, title: &str) -> Self {
         Self {
             point: point.name(),
-            version: 1,
+            version: point.version(),
             name,
             title: title.to_owned(),
         }
@@ -1154,388 +1152,6 @@ impl MapRecords {
     }
 }
 
-// ------------------------------------------------------------ format view
-
-#[derive(Serialize)]
-struct PageRecords {
-    contribution: PointRow,
-    pages: Vec<PageRow>,
-    /// Pages that rows open and that the walk did not show.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pages_not_shown: Vec<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    field_edit: Option<FieldEditRow>,
-}
-
-#[derive(Serialize)]
-struct PageRow {
-    page: u16,
-    /// The page whose row opened it.
-    parent: Option<u16>,
-    message: Option<String>,
-    rows: Vec<PageLineRow>,
-}
-
-#[derive(Serialize)]
-struct PageLineRow {
-    text: String,
-    target: Option<RangeRow>,
-    /// The child page that the row opens.
-    page: Option<u16>,
-    field: Option<FieldRow>,
-}
-
-#[derive(Serialize)]
-struct FieldRow {
-    field: u16,
-    #[serde(flatten)]
-    range: RangeRow,
-    kind: &'static str,
-    name: String,
-    /// The value as F3 shows it first.
-    value: String,
-    options: Vec<OptionRow>,
-}
-
-#[derive(Serialize)]
-struct OptionRow {
-    value: String,
-    label: String,
-}
-
-#[derive(Serialize)]
-struct FieldEditRow {
-    field: u16,
-    value: String,
-    message: Option<String>,
-    proposed_edit: Option<EditRow>,
-}
-
-impl FieldRow {
-    fn new(field: &FormatField, current: &[u8]) -> Self {
-        Self {
-            field: field.id,
-            range: RangeRow::new(field.offset.get(), u64::from(field.len)),
-            kind: field.kind.name(),
-            name: field.name.clone(),
-            value: field.shown(current),
-            options: field
-                .options
-                .iter()
-                .map(|option| OptionRow {
-                    value: decimal(option.value),
-                    label: option.label.clone(),
-                })
-                .collect(),
-        }
-    }
-}
-
-/// One page of a format view as the module answered it.
-struct Answered {
-    row: PageRow,
-    page: FormatPage,
-}
-
-fn answered(
-    editor: &mut Editor<FileSource>,
-    run: &PendingRun,
-    (number, parent): (u16, Option<u16>),
-    report: Report,
-) -> Result<Answered, String> {
-    let base = run.source.as_ref().map_or(0, |source| source.base.get());
-    let page = report.page.unwrap_or_default();
-    let mut rows = Vec::with_capacity(report.view.len());
-    for (index, row) in report.view.into_iter().enumerate() {
-        let field = match page.field(index) {
-            Some(field) => {
-                let mut current = vec![0; usize::from(field.len)];
-                editor
-                    .read_for_extension(&run.revision, field.offset, &mut current)
-                    .map_err(|error| error.to_string())?;
-                Some(FieldRow::new(field, &current))
-            }
-            None => None,
-        };
-        rows.push(PageLineRow {
-            text: row.text,
-            target: row
-                .link
-                .map(|(offset, len)| RangeRow::new(base + offset, len)),
-            page: page.link(index),
-            field,
-        });
-    }
-    Ok(Answered {
-        row: PageRow {
-            page: number,
-            parent,
-            message: report.message,
-            rows,
-        },
-        page,
-    })
-}
-
-/// The pages of the format view, and the proposal for a field.
-fn pages(
-    editor: &mut Editor<FileSource>,
-    module: &Module<'_>,
-    request: &Request,
-    page: Option<u16>,
-    field: Option<&(u16, String)>,
-    startup: &FileStartup,
-) -> Result<PageRecords, String> {
-    let manifest = module.manifest;
-    let view = module
-        .plugin
-        .format_view()
-        .ok_or("the module declares contributes=format-view without a view")?
-        .clone();
-    if field.is_some() && !module.plugin.edits_fields() {
-        return Err(format!(
-            "{} has no editable fields: its manifest has no capability=edit",
-            manifest.name
-        ));
-    }
-    let services = module.services(request)?;
-    startup.apply(editor)?;
-    let first = page.unwrap_or(0);
-    let given = Given {
-        view: ViewSize::default(),
-        page: Some(first),
-        ..Given::default()
-    };
-    let mut run = PendingRun::prepare(
-        editor,
-        manifest,
-        module.plugin,
-        services.iter(),
-        given,
-        module.data,
-        None,
-    )?;
-    allow_outside(
-        &mut run.outside,
-        manifest,
-        &request.allowed,
-        module.decisions,
-    )?;
-    let what = format!("the format view of {}", view.plugin);
-    let report = module.finish(&mut run, editor, &what)?;
-    let shown = answered(editor, &run, (first, None), report)?;
-    let mut records = PageRecords {
-        contribution: PointRow::new(
-            ContributionPoint::FormatView,
-            view.plugin.to_string(),
-            &view.title,
-        ),
-        pages: Vec::new(),
-        pages_not_shown: Vec::new(),
-        field_edit: None,
-    };
-    if let Some((id, value)) = field {
-        records.field_edit = Some(edit_field(
-            editor,
-            module,
-            request,
-            (&mut run, &what),
-            (first, &shown.page),
-            (*id, value),
-        )?);
-        records.pages.push(shown.row);
-        return Ok(records);
-    }
-    if page.is_some() {
-        records.pages.push(shown.row);
-        return Ok(records);
-    }
-    // Page 0 and each page below it once, in the order of their rows, as
-    // Enter would open them.
-    let mut seen = BTreeSet::from([first]);
-    let mut waiting = Vec::new();
-    push_links(&mut waiting, &shown.page, first, 1);
-    records.pages.push(shown.row);
-    while let Some((number, parent, depth)) = waiting.pop() {
-        if !seen.insert(number) {
-            continue;
-        }
-        if records.pages.len() == MAX_WALK_PAGES {
-            records.pages_not_shown.push(number);
-            continue;
-        }
-        if !run.analysis.page(number) {
-            return Err(format!("{what} cannot open page {number}"));
-        }
-        let report = module.finish(&mut run, editor, &what)?;
-        let shown = answered(editor, &run, (number, Some(parent)), report)?;
-        push_links(&mut waiting, &shown.page, number, depth + 1);
-        records.pages.push(shown.row);
-    }
-    records.pages_not_shown.sort_unstable();
-    Ok(records)
-}
-
-/// Wait to show the pages that the rows of `page` open, the first row on
-/// top, unless they would open deeper than the editor opens pages. Page 0
-/// has depth 0.
-fn push_links(waiting: &mut Vec<(u16, u16, usize)>, page: &FormatPage, parent: u16, depth: usize) {
-    if depth < MAX_PAGE_DEPTH {
-        waiting.extend(
-            page.links
-                .iter()
-                .rev()
-                .map(|link| (link.page, parent, depth)),
-        );
-    }
-}
-
-/// Pass a value to a field of the page the module showed, as F3 does, and
-/// write the proposal to a copy when a saved decision allows it.
-fn edit_field(
-    editor: &mut Editor<FileSource>,
-    module: &Module<'_>,
-    request: &Request,
-    (run, what): (&mut PendingRun, &str),
-    (number, page): (u16, &FormatPage),
-    (id, value): (u16, &str),
-) -> Result<FieldEditRow, String> {
-    let manifest = module.manifest;
-    let field = page
-        .fields
-        .iter()
-        .map(|row| &row.field)
-        .find(|field| field.id == id)
-        .ok_or_else(|| format!("page {number} of {} has no field {id}", manifest.name))?;
-    let bytes = field
-        .encode(value)
-        .map_err(|error| format!("--extension-field {id}: {error}"))?;
-    if !run.analysis.edit_field(id, bytes) {
-        return Err(format!("{what} cannot take a value for field {id}"));
-    }
-    let report = module.finish(run, editor, what)?;
-    let proposal = match report.edited {
-        Some(edited) => ProposedEdit::new(
-            editor.document_mut(),
-            FileOffset::new(0),
-            run.revision.clone(),
-            Vec::new(),
-            edited,
-        )
-        .map_err(|error| error.to_string())?,
-        None => None,
-    };
-    let proposed_edit = match (&proposal, &request.copy) {
-        (None, None) => None,
-        (None, Some(_)) => {
-            return Err(format!(
-                "{}; no copy written",
-                report
-                    .message
-                    .as_deref()
-                    .map_or_else(|| "the extension proposed no change".into(), escaped_text)
-            ));
-        }
-        (Some(proposal), copy) => {
-            // The decision can change while the module runs.
-            let approval = Approval::of(manifest, module.decisions)?;
-            if let Some(path) = copy {
-                approval.check(manifest)?;
-                editor
-                    .apply_extension_field_edit(proposal)
-                    .map_err(|error| error.to_string())?;
-                write_copy(editor.document_mut(), path)
-                    .map_err(|error| format!("cannot write the copy: {error}"))?;
-            }
-            Some(EditRow::new(proposal, approval, copy.is_some()))
-        }
-    };
-    Ok(FieldEditRow {
-        field: id,
-        value: value.to_owned(),
-        message: report.message,
-        proposed_edit,
-    })
-}
-
-impl PageRecords {
-    fn write(&self, output: &mut impl Write) -> io::Result<()> {
-        writeln!(
-            output,
-            "Format view: {} ({})",
-            escaped_text(&self.contribution.title),
-            self.contribution.name
-        )?;
-        for page in &self.pages {
-            match page.parent {
-                Some(parent) => writeln!(output, "Page {} (from page {parent}):", page.page)?,
-                None => writeln!(output, "Page {}:", page.page)?,
-            }
-            if let Some(message) = &page.message {
-                writeln!(output, "  Message: {}", escaped_text(message))?;
-            }
-            for row in &page.rows {
-                writeln!(output, "  {}", escaped_text(&row.text))?;
-                if let Some(field) = &row.field {
-                    writeln!(
-                        output,
-                        "    Field {}: {} {}, {} {}",
-                        field.field,
-                        field.kind,
-                        escaped_text(&field.name),
-                        field.range,
-                        escaped_text(&field.value)
-                    )?;
-                    if !field.options.is_empty() {
-                        let options: Vec<String> = field
-                            .options
-                            .iter()
-                            .map(|option| {
-                                format!("{}={}", option.value, escaped_text(&option.label))
-                            })
-                            .collect();
-                        writeln!(output, "    Options: {}", options.join(", "))?;
-                    }
-                } else if let Some(target) = &row.target {
-                    writeln!(output, "    Target: {target}")?;
-                }
-                if let Some(child) = row.page {
-                    writeln!(output, "    Opens page {child}")?;
-                }
-            }
-        }
-        if !self.pages_not_shown.is_empty() {
-            let pages: Vec<String> = self
-                .pages_not_shown
-                .iter()
-                .map(ToString::to_string)
-                .collect();
-            writeln!(
-                output,
-                "Pages not shown: {}; name one with --contribution format-view:PAGE",
-                pages.join(", ")
-            )?;
-        }
-        if let Some(edit) = &self.field_edit {
-            write!(
-                output,
-                "Field {} = {}",
-                edit.field,
-                escaped_text(&edit.value)
-            )?;
-            match &edit.message {
-                Some(message) => writeln!(output, ": {}", escaped_text(message))?,
-                None => writeln!(output)?,
-            }
-            match &edit.proposed_edit {
-                Some(edit) => edit.write(output)?,
-                None => writeln!(output, "No change proposed")?,
-            }
-        }
-        Ok(())
-    }
-}
-
 // ----------------------------------------------------------------- pixels
 
 #[derive(Serialize)]
@@ -1750,14 +1366,7 @@ mod tests {
             Ok(Point::Decoder(Some("chip8".into())))
         );
         assert_eq!(Point::parse("address-map"), Ok(Point::AddressMap(None)));
-        assert_eq!(
-            Point::parse("format-view:0"),
-            Ok(Point::FormatView(Some(0)))
-        );
-        assert_eq!(
-            Point::parse("format-view:65535"),
-            Ok(Point::FormatView(Some(65535)))
-        );
+        assert_eq!(Point::parse("format-view"), Ok(Point::FormatView));
         assert_eq!(
             Point::parse("pixels:grid"),
             Ok(Point::Pixels(Some("grid".into())))
@@ -1768,10 +1377,8 @@ mod tests {
             "decoder:",
             "decoder:Z80",
             "decoder:sixteen-letters-x",
-            "format-view:01",
-            "format-view:65536",
-            "format-view:-1",
-            "format-view:+1",
+            "format-view:",
+            "format-view:0",
             "pixels:a.b",
         ] {
             assert!(Point::parse(invalid).is_err(), "accepted {invalid:?}");
@@ -1779,17 +1386,11 @@ mod tests {
     }
 
     #[test]
-    fn banks_and_fields_are_decimal() {
+    fn banks_are_decimal() {
         assert_eq!(parse_bank("0:1"), Ok((0, 1)));
         assert_eq!(parse_bank("15:1023"), Ok((15, 1023)));
         for invalid in ["16:0", "0:1024", "0", ":1", "0:", "a:1", "0x1:1", "+1:1"] {
             assert!(parse_bank(invalid).is_err(), "accepted {invalid:?}");
-        }
-        assert_eq!(parse_field("6=1234"), Ok((6, "1234".into())));
-        assert_eq!(parse_field("3=A=B"), Ok((3, "A=B".into())));
-        assert_eq!(parse_field("3="), Ok((3, String::new())));
-        for invalid in ["6", "x=1", "65536=1", "+6=1", "=1"] {
-            assert!(parse_field(invalid).is_err(), "accepted {invalid:?}");
         }
     }
 
@@ -1811,8 +1412,8 @@ mod tests {
                 .is_err()
         );
         assert!(
-            Point::FormatView(None)
-                .check_options(&[("--extension-field", true), ("--bank", false)])
+            Point::FormatView
+                .check_options(&[("--extension-key", true), ("--bank", true)])
                 .is_ok()
         );
         assert!(

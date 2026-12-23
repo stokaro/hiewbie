@@ -1142,18 +1142,9 @@ impl<S: ByteSource> Ui<S> {
                     close.bind(&mut self.shortcut_pointer);
                 }
             }
-            Some(Dialog::Screen(panel)) => panel
-                .render(frame, area)
-                .bind(&mut self.shortcut_pointer),
-            Some(Dialog::Nes(panel)) => panel
-                .render(
-                    frame,
-                    area,
-                    self.editor
-                        .executable()
-                        .map_or(&[], |image| image.notes.as_slice()),
-                )
-                .bind(&mut self.shortcut_pointer),
+            Some(Dialog::Screen(panel)) => {
+                panel.render(frame, area).bind(&mut self.shortcut_pointer)
+            }
             Some(Dialog::LogicalSection(section)) => {
                 self.render_logical_section(frame, area, section)
             }
@@ -1528,10 +1519,6 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         if let Some(Dialog::Screen(panel)) = self.dialog.as_ref() {
-            panel.render_functions(frame, area, self.held_modifiers);
-            return;
-        }
-        if let Some(Dialog::Nes(panel)) = self.dialog.as_ref() {
             panel.render_functions(frame, area, self.held_modifiers);
             return;
         }
@@ -2173,17 +2160,6 @@ pub(super) fn titled_file_prompt_surface(
         PANEL,
         DialogFrame::TitledFilePrompt(footer),
     )
-}
-
-pub(super) fn render_header_columns_with_widths<const N: usize>(
-    frame: &mut Frame<'_>,
-    body: Rect,
-    rows: [[(&str, String); 2]; N],
-    left_width: u16,
-    right_width: u16,
-) {
-    let rows = rows.map(|row| row.map(|(label, value)| (label, value, false)));
-    render_marked_header_columns(frame, body, rows, left_width, right_width);
 }
 
 /// Header columns whose marked values fail their checks and show in red

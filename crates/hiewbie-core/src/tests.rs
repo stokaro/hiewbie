@@ -4588,7 +4588,7 @@ fn f8_opens_an_extension_view_by_the_rules_of_address_maps() {
     let view = |plugin: &str, signature: &str| {
         let manifest = format!(
             "hiewbie-extension 4\nkind=plugin\nid={plugin}\nname=Fields\nversion=1.0.0\n\
-             input=document\nformat=0:{signature}\ncontributes=format-view@1\n"
+             input=document\nformat=0:{signature}\ncontributes=format-view@2\n"
         );
         let Ok(crate::extensions::Descriptor::Analysis(manifest)) =
             crate::extensions::Descriptor::parse(&manifest)
@@ -4637,13 +4637,13 @@ fn f8_opens_an_extension_view_by_the_rules_of_address_maps() {
     assert!(editor.dispatch(Command::SetFormatView(unknown)).is_err());
     assert_eq!(editor.format_view_choice(), other);
 
-    // A built-in format claims a cartridge, even when a signature matches;
+    // A built-in format claims a PE file, even when a signature matches;
     // the view opens there only by name.
-    let mut image = Editor::new(memory(&crate::nes_images::homebrew()), false);
+    let mut image = Editor::new(memory(&crate::symbol_fixtures::pe64()), false);
     let mut claimed = views[1].clone();
     claimed.signatures = vec![crate::extensions::Signature {
         offset: offset(0),
-        bytes: b"NES".to_vec(),
+        bytes: b"MZ".to_vec(),
     }];
     image.set_format_views(vec![claimed.clone()]);
     assert_eq!(opened(&mut image), Ok(None));
@@ -4710,12 +4710,12 @@ fn a_pixel_view_opens_by_the_rules_of_address_maps_or_by_name() {
     assert!(editor.dispatch(Command::SetPixelView(unknown)).is_err());
     assert_eq!(editor.pixel_view_choice(), PixelChoice::Selected(other));
 
-    // A built-in format claims a cartridge, even when a signature matches.
-    let mut image = Editor::new(memory(&crate::nes_images::homebrew()), false);
+    // A built-in format claims a PE file, even when a signature matches.
+    let mut image = Editor::new(memory(&crate::symbol_fixtures::pe64()), false);
     let mut claimed = views[1].clone();
     claimed.signatures = vec![crate::extensions::Signature {
         offset: offset(0),
-        bytes: b"NES".to_vec(),
+        bytes: b"MZ".to_vec(),
     }];
     image.set_pixel_views(vec![claimed]);
     assert!(image.pixel_view_applies(tiles).is_err());
