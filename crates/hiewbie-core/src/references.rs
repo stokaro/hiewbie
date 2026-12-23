@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::analysis::{Analysis, BranchInstruction, InstructionWindow, Interpretation};
+use crate::analysis::{Analysis, BranchInstruction, InstructionWindow, Interpretation, ScanWindow};
 use crate::document::DocumentRevision;
 use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress, RelocatedValue,
@@ -8,7 +8,7 @@ use crate::formats::{
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
-    InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState, X86ReferenceOperands,
+    InstructionProfile, MAX_INSTRUCTION_BYTES, MAX_ROW_BYTES, ThumbItState, X86ReferenceOperands,
     decode_reference_candidate, scan_dos_references, scan_linear_references, scan_ne_references,
     scan_netware_references, scan_pe_import_slot_references, scan_references, thumb_encoded_width,
 };
@@ -267,11 +267,9 @@ impl ReferenceQuery {
     pub const fn classes(self) -> &'static str {
         if matches!(self.mode, DecodeMode::Contributed(_)) {
             return match (self.domain, self.raw_pointers) {
-                (ReferenceDomain::Raw, false) => "None: an extension's code is not searched",
-                (ReferenceDomain::Raw, true) => {
-                    "Raw pointer candidate; an extension's code is not searched"
-                }
-                _ => "Relocation; an extension's code is not searched",
+                (ReferenceDomain::Raw, false) => "Branch, memory",
+                (ReferenceDomain::Raw, true) => "Branch, memory, raw pointer candidate",
+                _ => "Branch, memory, relocation",
             };
         }
         if matches!(
@@ -336,6 +334,9 @@ pub enum ReferenceKind {
     AbsoluteMemory,
     /// An encoded integer equals the address. It may be ordinary program data.
     AddressLiteral,
+    /// An extension's decoder names the address as one that the instruction
+    /// reads, writes or takes a vector from.
+    Memory,
     RawPointer,
     Relocation {
         record: FileRange,
@@ -366,6 +367,7 @@ impl std::fmt::Display for ReferenceKind {
             Self::PcRelative => "PC-relative",
             Self::AbsoluteMemory => "Absolute memory",
             Self::AddressLiteral => "Literal candidate",
+            Self::Memory => "Memory",
             Self::RawPointer => "Raw pointer candidate",
             Self::Relocation { .. } => "Relocated pointer",
             Self::RelativeFixup { .. } => "Relative fixup",
@@ -381,7 +383,7 @@ pub struct ReferenceHit {
     pub destination: VirtualAddress,
     pub instruction_mode: Option<DecodeMode>,
     pub(crate) thumb_it: Option<(VirtualAddress, ThumbItState)>,
-    bytes: [u8; MAX_INSTRUCTION_BYTES],
+    bytes: [u8; MAX_ROW_BYTES],
 }
 
 impl ReferenceHit {
@@ -393,7 +395,7 @@ impl ReferenceHit {
         instruction_mode: Option<DecodeMode>,
         thumb_it: Option<(VirtualAddress, ThumbItState)>,
     ) -> Self {
-        let mut backing = [0; MAX_INSTRUCTION_BYTES];
+        let mut backing = [0; MAX_ROW_BYTES];
         let length = bytes.len().min(backing.len());
         backing[..length].copy_from_slice(&bytes[..length]);
         Self {
@@ -411,7 +413,7 @@ impl ReferenceHit {
 
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
-        &self.bytes[..self.source.len.min(MAX_INSTRUCTION_BYTES as u64) as usize]
+        &self.bytes[..self.source.len.min(MAX_ROW_BYTES as u64) as usize]
     }
 
     pub(crate) fn relocation(self) -> Option<ReferenceRelocation> {
@@ -487,6 +489,10 @@ enum PendingArmTarget {
 #[derive(Clone, Debug)]
 pub(crate) struct ReferenceScan {
     target: VirtualAddress,
+    /// The byte that `target` shows. An extension's address map can show it
+    /// at more than one address.
+    target_file: FileOffset,
+    pointer_width: usize,
     pub(crate) netware_file_target: Option<FileOffset>,
     pe_import_slots: Option<Arc<[VirtualAddress]>>,
     thumb_state_relocations: bool,
@@ -676,6 +682,10 @@ impl ReferenceScan {
             && thumb_state_candidate(analysis, document, cursor, target, target_is_code);
         Ok(Self {
             target,
+            target_file: cursor,
+            pointer_width: analysis
+                .contributed_pointer_width(mode)
+                .unwrap_or((mode.bitness() / 8) as usize),
             netware_file_target,
             pe_import_slots: None,
             thumb_state_relocations,
@@ -921,6 +931,7 @@ impl ReferenceScan {
         let image = analysis.executable.as_ref();
         let (address, span_end) = match image {
             Some(image) => mapping_run(image, start, scope_end),
+            None if analysis.active_map().is_some() => analysis.map_run(self.next, scope_end),
             None => {
                 let span_end = scope_end.min(analysis.raw_addressable_end());
                 // The rest of the file has no address under this raw base.
@@ -939,9 +950,12 @@ impl ReferenceScan {
             && profile.arm_revision != Some(ArmRevision::V6)
             && !self.bytewise;
         if let Some(address) = address {
-            let limit = (span_end - start).min(budget.min(MAX_STEP_BYTES) as u64) as usize;
+            let contributed = analysis.contributed_scan_limits(profile.mode);
+            let (step_bytes, lookahead) = contributed.unwrap_or((MAX_STEP_BYTES, LOOKAHEAD_BYTES));
+            let step_bytes = step_bytes.min(MAX_READ_BYTES - lookahead);
+            let limit = (span_end - start).min(budget.min(step_bytes) as u64) as usize;
             let requested_end = start
-                .saturating_add((limit + LOOKAHEAD_BYTES) as u64)
+                .saturating_add((limit + lookahead) as u64)
                 .min(self.end);
             let read_end = if let Some(image) = image
                 && requested_end > span_end
@@ -992,6 +1006,35 @@ impl ReferenceScan {
                 || code >= stop
             {
                 (code.max(stop), None)
+            } else if let DecodeMode::Contributed(name) = profile.mode {
+                let window = ScanWindow {
+                    bytes: instructions,
+                    file: self.next,
+                    address,
+                };
+                let (advanced, found) = analysis.scan_contributed(
+                    document,
+                    name,
+                    window,
+                    code..stop,
+                    self.bytewise,
+                    |address| {
+                        address == self.target || analysis.map_shows(address, self.target_file)
+                    },
+                )?;
+                (
+                    advanced,
+                    found.map(|found| InstructionReference {
+                        start: found.start,
+                        len: found.length,
+                        kind: if found.kind.is_code() {
+                            ReferenceKind::Branch
+                        } else {
+                            ReferenceKind::Memory
+                        },
+                        thumb_it: None,
+                    }),
+                )
             } else if let (Some(segment), Some(image)) = (self.dos_segment, &analysis.executable) {
                 let segment_base = DosAddress { segment, offset: 0 }.linear().get();
                 let offset = code_address
@@ -1224,8 +1267,10 @@ impl ReferenceScan {
                 self.next_code
             };
             // Resume decoding before publishing a later data hit if the
-            // pointer budget ran out before reaching that hit's start.
-            let slot = slot.filter(|_| hit.is_some() || !probes.exhausted() || advanced >= stop);
+            // pointer budget or the decoder calls of this step ran out before
+            // reaching that hit's start.
+            let unfinished = probes.exhausted() || contributed.is_some();
+            let slot = slot.filter(|_| hit.is_some() || !unfinished || advanced >= stop);
             if let Some(hit) = hit
                 && slot.is_none_or(|slot| {
                     slot.kind == ReferenceKind::RawPointer
@@ -1336,7 +1381,7 @@ impl ReferenceScan {
         bytes: &[u8],
         limit: usize,
     ) -> Option<ReferenceHit> {
-        let width = (self.profile.mode.bitness() / 8) as usize;
+        let width = self.pointer_width;
         let encoding = match self.endian {
             Endian::Little => self.target.get().to_le_bytes(),
             Endian::Big => self.target.get().to_be_bytes(),

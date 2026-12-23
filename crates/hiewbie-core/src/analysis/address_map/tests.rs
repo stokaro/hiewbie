@@ -11,7 +11,9 @@ use crate::address_map::{
 use crate::extensions::Signature;
 use crate::formats::VirtualAddress;
 use crate::instructions::{ContributedName, DecodeMode};
-use crate::{Command, Document, Editor, Error, FileOffset, MemorySource, ViewMode};
+use crate::{
+    Command, Document, Editor, Error, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
+};
 
 const HEADER: usize = 0x10;
 const BANK: usize = 0x1000;
@@ -495,4 +497,54 @@ fn built_in_formats_and_raw_settings_keep_their_mapping_until_a_map_is_chosen() 
         error.contains("No loaded extension maps other.cpu"),
         "{error}"
     );
+}
+
+#[test]
+fn a_reference_scan_uses_the_addresses_of_the_map() {
+    let toy = Toy::new(Behavior::Map);
+    let mut bytes = cartridge();
+    // x86-16 code: E8 rel16 is CALL. F010: CALL 8010, and bank 0 has CALL
+    // 8010 at 8000, bank 1 at 8020. The header has the bytes of a call too.
+    let call = |at: u16, target: u16| {
+        let [low, high] = target.wrapping_sub(at.wrapping_add(3)).to_le_bytes();
+        [0xe8, low, high]
+    };
+    bytes.fill(0x90);
+    bytes[..5].copy_from_slice(b"BNK1\x02");
+    bytes[8..11].copy_from_slice(&call(8, 0x8010));
+    bytes[FIXED + 0x10..][..3].copy_from_slice(&call(0xf010, 0x8010));
+    bytes[SWITCHABLE..][..3].copy_from_slice(&call(0x8000, 0x8010));
+    bytes[SWITCHABLE + BANK + 0x20..][..3].copy_from_slice(&call(0x8020, 0x8010));
+    let mut editor = editor_for(bytes, &toy);
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    for (bank, expected) in [
+        (0, [FIXED + 0x10, SWITCHABLE]),
+        (1, [FIXED + 0x10, SWITCHABLE + BANK + 0x20]),
+    ] {
+        editor
+            .dispatch(Command::SelectBank { slot: 0, bank })
+            .unwrap();
+        goto(&mut editor, 0x8010).unwrap();
+        for budget in [1, 4096] {
+            editor
+                .dispatch(Command::OpenReferenceList {
+                    scope: None,
+                    raw_pointers: None,
+                })
+                .unwrap();
+            while editor.step_reference_list(budget).unwrap() == ReferenceListProgress::Scanning {}
+            let list = editor.reference_list().unwrap();
+            assert_eq!(list.progress(), ReferenceListProgress::Complete);
+            assert_eq!(
+                list.hits()
+                    .iter()
+                    .map(|hit| hit.source.offset.get() as usize)
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
 }

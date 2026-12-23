@@ -4560,6 +4560,74 @@ fn the_decoder_window_shows_the_profile_that_the_header_selected() {
     assert!(screen(&mut ui, 100, 35).contains("║ CPU     auto, Toy extended ║"));
 }
 
+/// Open the reference list on the cursor and scan to its end.
+fn reference_list(ui: &mut Ui<MemorySource>) -> String {
+    ui.dispatch(Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    });
+    while ui.editor.step_reference_list(4096).unwrap()
+        == hiewbie_core::ReferenceListProgress::Scanning
+    {}
+    screen(ui, 80, 25)
+}
+
+#[test]
+fn the_reference_list_finds_the_targets_that_a_decoder_names() {
+    use toy_machine_images as images;
+
+    let target = images::CODE_OFFSET + 0x10;
+    let mut image = images::elf(images::MACHINE, 0);
+    // LDA +10 in the place of LDI R1.
+    image[images::CODE_OFFSET as usize..][..4].copy_from_slice(&[0x05, 0x07, 0, 0]);
+    let mut ui = toy_machine(&image, target);
+    let list = reference_list(&mut ui);
+    for expected in [
+        "Branch, memory, relocation",
+        "0000000000000100  Memory                    0507",
+        "0000000000000104  Branch                    0305",
+        "2 hits  end",
+    ] {
+        assert!(list.contains(expected), "{expected}: {list}");
+    }
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), images::CODE_OFFSET + 4);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    key(&mut ui, KeyCode::Backspace);
+    assert!(matches!(ui.dialog, Some(Dialog::References(_))));
+}
+
+#[test]
+fn the_reference_list_says_why_a_decoder_stopped_and_keeps_its_hits() {
+    // NOP, with JSR +10 at 0 and an opcode at 180h that stops the plugin.
+    let mut image = vec![0; 0x200];
+    image[..2].copy_from_slice(&[0x03, 0x07]);
+    image[0x180] = 0xee;
+    let mut ui = toy_machine(&image, 0x10);
+    let name = ui.editor.contributed_architectures()[0].name;
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))));
+    let list = reference_list(&mut ui);
+    for expected in [
+        "Page 1  1 hits  incomplete ",
+        "0000000000000000  Branch                    0307",
+        "toy-machine stopped for this document: invalid decoder reply: an ",
+        "instruction length is 0 or more than the declared longest instruction",
+    ] {
+        assert!(list.contains(expected), "{expected}: {list}");
+    }
+    // The hit opens. Another search gives the reason at once.
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    ui.dispatch(Command::FindReferences);
+    let refused = screen(&mut ui, 100, 25);
+    assert!(
+        refused.contains("toy-machine stopped for this document"),
+        "{refused}"
+    );
+    assert!(!ui.editor.is_searching());
+}
+
 /// The BNK1 cartridge of the `banked-map` README: a fixed bank with
 /// `LDA #1; JSR 8000; JMP F005; RTI` at F000 and the vectors at FFFA, then
 /// bank 0 with `LDX #0; RTS` and bank 1 with `LDY #1; NOP; RTS`.

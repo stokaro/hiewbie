@@ -165,12 +165,11 @@ once.
 The host uses a claim only for a machine that hiewbie does not decode itself,
 so a plugin cannot replace the x86, ARM, AArch64 or 2A03 decoder. In
 automatic mode Code, stepping and the jump table then use the claiming
-decoder. The reference search does not call modules yet (#1205): it finds the
-relocations of such a file and says that the code is not searched. If several loaded plugins claim the value, the first
-loaded one decodes the file, and the F8 header window names it. An explicit
-architecture, profile or byte order wins and stays when the plugin is loaded
-again. Without the plugin the file behaves as before. COFF object files are
-not a format that hiewbie opens, so `pe` does not cover them.
+decoder. If several loaded plugins claim the value, the first loaded one
+decodes the file, and the F8 header window names it. An explicit architecture,
+profile or byte order wins and stays when the plugin is loaded again. Without
+the plugin the file behaves as before. COFF object files are not a format that
+hiewbie opens, so `pe` does not cover them.
 
 A module may also export
 `hiewbie_profile(decoder: i32, format: i32, machine: i32, subtype: i32, flags: i32, layout: i32) -> i32`
@@ -490,7 +489,8 @@ has the options of each point.
   past a window that was not cut there is decoded again in the next one. Here
   `--arch PLUGIN.DECODER` and `--cpu PLUGIN.DECODER.PROFILE` are accepted;
   without `--contribution decoder` they are still refused, with a message that
-  names this command and Ctrl+A.
+  names this command and Ctrl+A. With `--references` the command lists the
+  places that refer to the address, as the reference list of the editor does.
 - `address-map` selects the module's space by name, applies `--bank SLOT:BANK`
   as Enter on a bank does, and prints the ranges, mirrors, slots, banks and
   vectors. `--address` gives the file offset of an address and a position
@@ -535,12 +535,30 @@ Decided in step 6, compared with the record above:
   `address_bits` and `end` for a decoder, `address_bits` for a map,
   `field_edit` and `pages_not_shown` for a format view.
 
+### Reference search
+
+F6 and the reference list decode with the module (#1205). A step reads up to
+256 of the longest instructions, decodes them in the batches of Code with the
+same checks, context bytes and byte order, and compares every target with the
+address. `jump`, `branch` and `call` are branches; `read`, `write` and
+`vector` are memory references. Instructions start at the scope and at mapped
+bounds, then at the declared alignment. A scan does not use the cache of Code,
+which holds one screen, and does not fill it. If the module fails, it stops for
+the document as after a failure in Code, and the list keeps its hits.
+
+An address map gives the scan its runs of addresses, for the built-in
+architectures too (#1207). A target in a mirror counts when it shows the byte
+that the user searches for.
+
 ### Limits and failures
 
 Each call runs under the existing fuel, time and memory limits of ADR 0008.
 Decoder calls get a smaller budget, 20 million fuel and 100 ms per batch
 (`MAX_DECODE_FUEL` and `MAX_DECODE_TIME`), because Code calls them while the
 user scrolls. Each batch runs in a fresh instance and cannot call the host.
+A busy computer can stop the thread for longer than 100 ms, so a call that ran
+out of time runs again, up to three times (`DEADLINE_ATTEMPTS`), before the
+plugin stops. The fuel limits its work in any case.
 A map call gets 50 million fuel and 500 ms (`MAX_MAP_FUEL` and
 `MAX_MAP_TIME`) and may only read the document and the context. A page or
 field call of a format view and each call of a pixels view get 50 million

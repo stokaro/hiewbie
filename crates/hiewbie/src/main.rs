@@ -107,6 +107,7 @@ Options:
       --address ADDR  Address of the first instruction, or an address to look up in
                       the map (hex, or decimal with suffix t)
       --count N       Decode up to N instructions (1–1024, decimal, default 16)
+      --references    List up to N places that refer to the address instead
       --bank SLOT:BANK  Select a bank of the extension's map first (decimal, repeatable)
       --extension-field FIELD=VALUE  Propose a value for a field of the format view
       --run-hem MODULE  Run an original 32-bit HEM module through the installed isolated helper
@@ -412,6 +413,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut contribution = None;
     let mut contribution_address = None;
     let mut contribution_count = None;
+    let mut contribution_references = false;
     let mut contribution_banks = Vec::<(usize, usize)>::new();
     let mut extension_field = None;
     let mut preferences = settings::Options::default();
@@ -774,6 +776,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                             contribution::MAX_COUNT
                         ))?;
                     set_once(&mut contribution_count, count, "--count")?;
+                    continue;
+                }
+                Some("--references") => {
+                    contribution_references = true;
                     continue;
                 }
                 Some("--bank") => {
@@ -1156,6 +1162,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if contribution.is_none()
         && (contribution_address.is_some()
             || contribution_count.is_some()
+            || contribution_references
             || !contribution_banks.is_empty()
             || extension_field.is_some())
     {
@@ -1296,6 +1303,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 ("--end", end),
                 ("--address", contribution_address.is_some()),
                 ("--count", contribution_count.is_some()),
+                ("--references", contribution_references),
                 ("--bank", !contribution_banks.is_empty()),
                 ("--arch", architecture.is_some()),
                 ("--cpu", cpu.is_some()),
@@ -1330,6 +1338,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             selected.address = contribution_address.take();
             selected.positioned = position_requested;
             selected.count = contribution_count.take();
+            selected.references = contribution_references;
             selected.banks = std::mem::take(&mut contribution_banks);
             selected.field = extension_field.take();
             selected.architecture = match architecture.take() {
