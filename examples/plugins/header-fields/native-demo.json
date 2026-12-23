@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "header-fields",
   "title": "Hiewbie native: HDF1 header",
-  "source_commit": "9ca6de9dc9a896f7a86debb285e233ba2dc9247c",
-  "binary_sha256": "2b869472271f7a10e95b3b1fbf302ad85f3089a1fecfa1011049a8538a233948",
+  "source_commit": "69fa2af24b89395983b8de574f4d63b37127cce9",
+  "binary_sha256": "28cec0dbdd3911b1cbb3ca4ba861d51fd62cfb79fb3a782c1ae068e158f676ba",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -29,7 +29,7 @@
   },
   "scenario": {
     "name": "plugin_demo_formats::header_fields",
-    "sha256": "aa7727ad3e4f6fd2d1794fa0f260e52dc52e3d6b3ec703b38a6b185f8abd231d"
+    "sha256": "13aa7e1324797f945c9016ddaee19423336aa486b16d963d7f309ad27d74f505"
   },
   "producer": {
     "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
@@ -41,23 +41,23 @@
       "visible": null
     },
     {
-      "caption": "F11: open the Extensions catalog",
-      "visible": "Extensions"
-    },
-    {
-      "caption": "F2: choose the HXE extension",
-      "visible": "Path:"
-    },
-    {
-      "caption": "Type header-fields.hxe; this file contains code and metadata",
-      "visible": "header-fields.hxe"
-    },
-    {
-      "caption": "Enter: load HDF1 header",
+      "caption": "F11: the installed plugin is in the list",
       "visible": "HDF1 header"
     },
     {
-      "caption": "Esc: finish one-time installation and return to the editor",
+      "caption": "Down: select HDF1 header",
+      "visible": "shows F8 pages"
+    },
+    {
+      "caption": "Enter: the plugin lists the fields of the file",
+      "visible": "Load address    8000"
+    },
+    {
+      "caption": "Esc: return to the list",
+      "visible": "shows F8 pages"
+    },
+    {
+      "caption": "Esc: return to the editor",
       "visible": null
     },
     {
@@ -108,7 +108,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "482434f26fb8377c3e8406f4d9cb2d12840a88c45df7b8800c529331f9482acc"
+    "sha256": "17df164637370003e0426516379f96f4c8238eb6eba80ace56a1752307e67c47"
   },
   "rendering": {
     "frames": 16,
@@ -116,109 +116,109 @@
     "height": 733,
     "duration_ms": 35200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2880,
-    "selected_until_ms": 2845,
+    "capture_duration_ms": 3002,
+    "selected_until_ms": 2967,
     "source_cast": "native-demo.cast",
-    "source_sha256": "482434f26fb8377c3e8406f4d9cb2d12840a88c45df7b8800c529331f9482acc",
+    "source_sha256": "17df164637370003e0426516379f96f4c8238eb6eba80ace56a1752307e67c47",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Header fields: a generated 64-byte HDF1 file",
         "marker_time_ms": 381,
         "capture_time_ms": 381,
-        "last_output_time_ms": 280
+        "last_output_time_ms": 281
       },
       {
-        "caption": "F11: open the Extensions catalog",
+        "caption": "F11: the installed plugin is in the list",
         "marker_time_ms": 381,
         "capture_time_ms": 539,
-        "last_output_time_ms": 382
+        "last_output_time_ms": 383
       },
       {
-        "caption": "F2: choose the HXE extension",
+        "caption": "Down: select HDF1 header",
         "marker_time_ms": 539,
-        "capture_time_ms": 696,
+        "capture_time_ms": 699,
         "last_output_time_ms": 540
       },
       {
-        "caption": "Type header-fields.hxe; this file contains code and metadata",
-        "marker_time_ms": 696,
-        "capture_time_ms": 853,
-        "last_output_time_ms": 697
+        "caption": "Enter: the plugin lists the fields of the file",
+        "marker_time_ms": 699,
+        "capture_time_ms": 913,
+        "last_output_time_ms": 797
       },
       {
-        "caption": "Enter: load HDF1 header",
-        "marker_time_ms": 853,
-        "capture_time_ms": 1010,
-        "last_output_time_ms": 855
+        "caption": "Esc: return to the list",
+        "marker_time_ms": 913,
+        "capture_time_ms": 1093,
+        "last_output_time_ms": 949
       },
       {
-        "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1010,
-        "capture_time_ms": 1171,
-        "last_output_time_ms": 1046
+        "caption": "Esc: return to the editor",
+        "marker_time_ms": 1093,
+        "capture_time_ms": 1255,
+        "last_output_time_ms": 1129
       },
       {
         "caption": "F8: the plugin shows the header page of the file",
-        "marker_time_ms": 1171,
-        "capture_time_ms": 1333,
-        "last_output_time_ms": 1173
+        "marker_time_ms": 1255,
+        "capture_time_ms": 1430,
+        "last_output_time_ms": 1257
       },
       {
         "caption": "Down: the Flag bits row opens a child page",
-        "marker_time_ms": 1333,
-        "capture_time_ms": 1494,
-        "last_output_time_ms": 1359
+        "marker_time_ms": 1430,
+        "capture_time_ms": 1605,
+        "last_output_time_ms": 1457
       },
       {
         "caption": "Enter: the page of the flag bits",
-        "marker_time_ms": 1494,
-        "capture_time_ms": 1657,
-        "last_output_time_ms": 1495
+        "marker_time_ms": 1605,
+        "capture_time_ms": 1778,
+        "last_output_time_ms": 1607
       },
       {
         "caption": "Esc: return to the header page",
-        "marker_time_ms": 1657,
-        "capture_time_ms": 1826,
-        "last_output_time_ms": 1694
+        "marker_time_ms": 1778,
+        "capture_time_ms": 1949,
+        "last_output_time_ms": 1815
       },
       {
         "caption": "F3 on Load address: the prompt has the value now",
-        "marker_time_ms": 1826,
-        "capture_time_ms": 2008,
-        "last_output_time_ms": 1850
+        "marker_time_ms": 1949,
+        "capture_time_ms": 2139,
+        "last_output_time_ms": 1973
       },
       {
         "caption": "1234: the new load address",
-        "marker_time_ms": 2008,
-        "capture_time_ms": 2168,
-        "last_output_time_ms": 2009
+        "marker_time_ms": 2139,
+        "capture_time_ms": 2299,
+        "last_output_time_ms": 2140
       },
       {
         "caption": "Enter: the plugin proposes the field and its checksum",
-        "marker_time_ms": 2168,
-        "capture_time_ms": 2347,
-        "last_output_time_ms": 2170
+        "marker_time_ms": 2299,
+        "capture_time_ms": 2470,
+        "last_output_time_ms": 2301
       },
       {
         "caption": "Enter: stage the change as one undo step",
-        "marker_time_ms": 2347,
-        "capture_time_ms": 2517,
-        "last_output_time_ms": 2352
+        "marker_time_ms": 2470,
+        "capture_time_ms": 2636,
+        "last_output_time_ms": 2476
       },
       {
         "caption": "Esc: close the header",
-        "marker_time_ms": 2517,
-        "capture_time_ms": 2680,
-        "last_output_time_ms": 2554
+        "marker_time_ms": 2636,
+        "capture_time_ms": 2799,
+        "last_output_time_ms": 2673
       },
       {
         "caption": "F9: save the edited generated file",
-        "marker_time_ms": 2680,
-        "capture_time_ms": 2845,
-        "last_output_time_ms": 2694
+        "marker_time_ms": 2799,
+        "capture_time_ms": 2967,
+        "last_output_time_ms": 2816
       }
     ],
-    "sha256": "7878f992d7a596e61e1d52cd20d9d2b12dd2d97d92b990c4108b0544ce8e4678"
+    "sha256": "3cbdbfd581d5ea336e5abfdcdf6444c6e34ec3f336f1649b97e616b8e7ce1f15"
   }
 }
