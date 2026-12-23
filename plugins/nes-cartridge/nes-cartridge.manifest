@@ -9,6 +9,7 @@ contributes=decoder@1
 contributes=address-map@2
 contributes=format-view@2
 decoder=2a03:2A03:3:1:16
+cpu=2a03:undocumented:Undocumented opcodes
 address-space=cpu:NES CPU:16
 code=2a03
 label=NES
@@ -22,13 +23,14 @@ applies=inspect:document,format
 capability=edit
 help=F8 shows the header of an iNES or NES 2.0 file, its banks,
 help=CHR tiles and the resources of an asset profile. Code decodes
-help=the 2A03 at the CPU addresses of the selected bank.
+help=the 2A03 at the CPU addresses of the selected bank. Ctrl+A
+help=and C in Code add the stable undocumented opcodes.
 help=
 help=The index lists the same records as rows. Enter on a window, a
 help=vector or a pointer opens its target in Hex. Enter on a bank
 help=or an asset marks its bytes for export.
 help=
-help=Query takes header, json, cpu=, ppu=, disasm=, tile=,
-help=tile-bytes=, extract= or decoded=. Without one the answer is
-help=the index. The command line writes json and the bytes to the
-help=file of --extension-output.
+help=Query takes header, json, cpu=, ppu=, disasm=, undocumented,
+help=tile=, tile-bytes=, extract= or decoded=. Without one the
+help=answer is the index. The command line writes json and the
+help=bytes to the file of --extension-output.

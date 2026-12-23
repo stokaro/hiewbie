@@ -128,6 +128,53 @@ fn a_disassembly_uses_the_same_qualified_cpu_mapping() {
 }
 
 #[test]
+fn undocumented_opcodes_are_a_choice_of_the_disassembly() {
+    // SLO at the last byte of bank 0 and the first two bytes of bank 1, an
+    // unstable opcode, an official neighbor, and SLO at the last address.
+    let mut image = nes::uxrom(2);
+    let edge = nes::HEADER + nes::PRG_BANK;
+    image[edge - 1..edge + 6].copy_from_slice(&[0x0f, 0x34, 0x12, 0x9e, 0xa9, 0x01, 0x02]);
+    let last = nes::HEADER + 2 * nes::PRG_BANK - 1;
+    image[last] = 0x0f;
+    let bench = Bench::new(image);
+    let ask = |query: &str| bench.text(&["--bank", "0:0", "--extension-argument", query]);
+    let text = ask("query=disasm=BFFF");
+    assert!(
+        text.contains("CPU $BFFF FO 400F 0F       .byte $0F ; undocumented"),
+        "{text}"
+    );
+    let text = ask("query=disasm=BFFF undocumented");
+    for row in [
+        "CPU $BFFF FO 400F 0F 34 12 SLO $1234 ; ASL+ORA",
+        "CPU $C002 FO 4012 9E       .byte $9E ; unstable opcode",
+        "CPU $C003 FO 4013 A9 01    LDA #$01",
+        "CPU $C005 FO 4015 02       JAM ; stops the CPU",
+    ] {
+        assert!(text.contains(row), "{row}: {text}");
+    }
+    let text = ask("query=undocumented disasm=FFFF");
+    let row = "CPU $FFFF FO 800F 0F       .byte $0F ; truncated instruction";
+    assert!(text.contains(row), "{text}");
+    // Without a bank the first byte is known only in the fixed window.
+    let refusal = bench.refusal(&["--extension-argument", "query=disasm=BFFF undocumented"]);
+    assert!(refusal.contains("no qualified PRG backing"), "{refusal}");
+    let refusal = bench.refusal(&["--extension-argument", "query=undocumented"]);
+    assert!(refusal.contains("undocumented needs disasm="), "{refusal}");
+
+    let rows = bench.text(&[
+        "--contribution",
+        "decoder:2a03",
+        "--cpu",
+        "nes-cartridge.2a03.undocumented",
+        "--offset",
+        "4010",
+        "--count",
+        "2",
+    ]);
+    assert!(rows.contains("unstable opcode"), "{rows}");
+}
+
+#[test]
 fn bank_selection_is_explicit_and_unqualified_failures_are_reported() {
     let ux = Bench::new(nes::uxrom(3));
     let text = ux.text(&ask("query=header cpu=8000"));

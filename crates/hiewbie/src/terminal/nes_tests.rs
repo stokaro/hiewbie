@@ -822,6 +822,48 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
 }
 
 #[test]
+fn nes_undocumented_opcodes_need_their_cpu_profile() {
+    let mut image = nes_images::homebrew();
+    let reset = nes_images::HEADER + nes_images::PRG_BANK + 0x100;
+    // LAX $12; AXS #$FC; the unstable ANE; SED; an official JMP to the start.
+    image[reset..reset + 10]
+        .copy_from_slice(&[0xa7, 0x12, 0xcb, 0xfc, 0x8b, 0xea, 0xf8, 0x4c, 0x00, 0xc1]);
+    let mut app = ui(&image);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('d'));
+    let code = screen(&mut app, 80, 25);
+    assert!(code.contains(".byte $A7 ; undocumented"), "{code}");
+    assert!(!code.contains("LAX"), "{code}");
+
+    control(&mut app, KeyCode::Char('a'));
+    key(&mut app, KeyCode::Char('c'));
+    let window = screen(&mut app, 80, 25);
+    assert!(window.contains("CPU   Undocumented opcodes"), "{window}");
+    key(&mut app, KeyCode::Enter);
+    let code = screen(&mut app, 80, 25);
+    for row in [
+        "LAX         $12 ; LDA+TAX",
+        "AXS         #$FC ; X=(A&X)-imm",
+        ".byte $8B ; unstable opcode",
+        "NOP",
+        "SED         ; ADC/SBC stay binary",
+        "JMP         $C100",
+    ] {
+        assert!(code.contains(row), "{row}: {code}");
+    }
+    assert_eq!(app.editor.cursor().get(), reset as u64);
+    // The keys of official targets stay.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.editor.cursor().get(), reset as u64);
+    // A narrow window cuts the comment, not the instruction.
+    let narrow = screen(&mut app, 60, 25);
+    assert!(narrow.contains("LAX $12 ; LDA+TAX"), "{narrow}");
+    assert!(narrow.contains("AXS #$FC ; X=(A&X"), "{narrow}");
+    assert_eq!(bytes(&mut app), image);
+}
+
+#[test]
 fn reviewed_header_pixel_and_asset_edits_verify_as_a_patch_and_save_exact_bytes() {
     use hiewbie_core::patch::{PatchEncoder, PatchPlan, PatchProgress};
 

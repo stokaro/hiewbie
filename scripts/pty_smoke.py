@@ -11918,7 +11918,8 @@ def nes_fixture() -> bytearray:
     original[4:8] = bytes([2, 1, 1, 8])
     prg = 16
     original[prg:prg + 32768] = b"\xEA" * 32768
-    original[prg + 0x4100:prg + 0x4103] = bytes([0x20, 0x10, 0xC1])
+    # JSR $C110 and the undocumented LAX $12.
+    original[prg + 0x4100:prg + 0x4105] = bytes([0x20, 0x10, 0xC1, 0xA7, 0x12])
     original[prg + 0x4110] = 0x60
     original[0x4410:0x4418] = b"HB263NES"
     original[0x4510:0x4516] = b"HELLO\x00"
@@ -12020,6 +12021,9 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
         session.wait_for_screen("RTS", "NES branch destination did not decode")
         session.send(b"0", "Return to the reset disassembly")
         session.wait_for_screen("JSR         $C110", "NES Code return failed")
+        session.send(b"\x01" + b"c\r", "Select the profile with the undocumented opcodes")
+        session.wait_for_screen("LAX         $12 ; LDA+TAX", "The undocumented opcode did not decode")
+        session.wait_for_screen("JSR         $C110", "The profile changed an official row")
         session.send(F8 + F7, "Open CHR tiles")
         session.wait_for_screen("NES CHR tiles", "NES CHR tile panel did not open")
         session.send(b"3", "Preview pixel 0,0 as color index 3")

@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 
 use crate::Source;
+use crate::cpu::Opcodes;
 use crate::panel::{Key, Panel, View};
 use crate::profile::Profile;
 use crate::{decoder, map, report};
@@ -222,7 +223,7 @@ pub extern "C" fn hiewbie_decode(
     address: i64,
     count: i32,
     _decoder: i32,
-    _profile: i32,
+    profile: i32,
 ) -> i32 {
     with(|guest| {
         let window = guest.input(len);
@@ -231,7 +232,12 @@ pub extern "C" fn hiewbie_decode(
             return -1;
         };
         let count = usize::try_from(count).unwrap_or(0);
-        guest.answer(decoder::reply(&window, address, count))
+        // The manifest has one `cpu=` line.
+        let opcodes = match profile {
+            0 => Opcodes::Undocumented,
+            _ => Opcodes::Official,
+        };
+        guest.answer(decoder::reply(&window, address, count, opcodes))
     })
 }
 

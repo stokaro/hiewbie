@@ -12,6 +12,9 @@ format references. It is independently written MIT Rust. The generated
 The original [2A03 decoder](../plugins/nes-cartridge/src/cpu.rs)
 uses opcode facts from the [NESdev instruction reference](https://www.nesdev.org/wiki/Instruction_reference)
 and [standard opcode matrix](https://www.masswerk.at/6502/instruction-tables/).
+The sources of its undocumented opcodes are in the
+[CPU catalog](cpu-encodings.md#ricoh-2a03-and-2a07-undocumented-opcodes).
+`da65` of cc65 2.19 was a comparison tool for their text only.
 No third-party decoder code or dependency is included. Cartridge and
 graphics details follow the NESdev [CPU vectors](https://www.nesdev.org/wiki/CPU_ALL),
 [PPU memory](https://www.nesdev.org/wiki/PPU_memory_map),

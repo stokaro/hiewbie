@@ -501,7 +501,7 @@ fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
             &path,
             &["--disassemble", "--arch", mode, "--cpu=intel-x87"],
         ));
-        assert!(report.contains("CPU: intel-x87 (catalog v3)"), "{report}");
+        assert!(report.contains("CPU: intel-x87 (catalog v4)"), "{report}");
         assert!(report.contains("DCD1  fcom st(1) ; Intel reserved alias"));
         assert!(report.contains("DFC7  ffreep st(7) ; Intel free + pop"));
         assert!(report.contains("0000000000000006  DF  db 0xdf ; truncated instruction"));
@@ -532,7 +532,7 @@ fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
             &path,
             &["--disassemble", "--arch", mode, "--cpu=amd-f17-m31-s0"],
         ));
-        assert!(rome.contains("CPU: amd-830f10 (catalog v3)"), "{rome}");
+        assert!(rome.contains("CPU: amd-830f10 (catalog v4)"), "{rome}");
     }
     for bad in [
         &["--disassemble", "--cpu=intel-90673"][..],
@@ -561,7 +561,7 @@ fn cpu_catalog_reports_arm_core_notes_only_for_their_architecture() {
         &path,
         &["--disassemble", "--arch=arm", "--cpu=cortex-a9-r2p0"],
     ));
-    assert!(a9.contains("CPU: cortex-a9-r2p0 (catalog v3)"), "{a9}");
+    assert!(a9.contains("CPU: cortex-a9-r2p0 (catalog v4)"), "{a9}");
     assert!(
         a9.contains("9F0F9101  ldrexeq r0, [r1] ; LDREXcc monitor risk"),
         "{a9}"
@@ -575,7 +575,7 @@ fn cpu_catalog_reports_arm_core_notes_only_for_their_architecture() {
         &path,
         &["--disassemble", "--arch=aarch64", "--cpu=cortex-a53-r0p4"],
     ));
-    assert!(a53.contains("CPU: cortex-a53-r0p4 (catalog v3)"), "{a53}");
+    assert!(a53.contains("CPU: cortex-a53-r0p4 (catalog v4)"), "{a53}");
     assert!(
         a53.contains("3F2303D5  paciasp ; NOP without PAuth"),
         "{a53}"

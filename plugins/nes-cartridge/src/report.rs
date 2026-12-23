@@ -9,7 +9,7 @@ use crate::cartridge::{
     Version,
 };
 use crate::chr::{TILE_BYTES, Tile};
-use crate::cpu::{self, CpuInstructionStatus, CpuRow};
+use crate::cpu::{self, CpuInstructionStatus, CpuRow, Opcodes};
 use crate::json;
 use crate::map;
 use crate::profile::{Asset, AssetKind, NametableCell, Profile, Resource};
@@ -57,6 +57,8 @@ struct Query {
     cpu: Option<u16>,
     ppu: Option<u16>,
     disasm: Option<u16>,
+    /// The opcodes that the disassembly knows.
+    opcodes: Opcodes,
     tile: Option<u64>,
     /// The 16 bytes of a tile.
     tile_bytes: Option<u64>,
@@ -96,11 +98,12 @@ impl Query {
                 "cpu" => query.cpu = Some(address()?),
                 "ppu" => query.ppu = Some(address()?),
                 "disasm" => query.disasm = Some(address()?),
+                "undocumented" if value.is_empty() => query.opcodes = Opcodes::Undocumented,
                 "tile" => query.tile = Some(index()?),
                 "tile-bytes" => query.tile_bytes = Some(index()?),
                 _ => {
                     return Err(
-                        "Ask for header, json, cpu=, ppu=, disasm=, tile=, tile-bytes=, extract= or decoded="
+                        "Ask for header, json, cpu=, ppu=, disasm=, undocumented, tile=, tile-bytes=, extract= or decoded="
                             .into(),
                     );
                 }
@@ -111,6 +114,9 @@ impl Query {
             query.tile_bytes.is_some(),
             query.extract.is_some(),
         ];
+        if query.opcodes == Opcodes::Undocumented && query.disasm.is_none() {
+            return Err("undocumented needs disasm=".into());
+        }
         if outputs.into_iter().filter(|asked| *asked).count() > 1 {
             return Err("Ask for json, tile-bytes= or one resource, not for several".into());
         }
@@ -319,13 +325,14 @@ impl<'a> Cart<'a> {
         Ok((bank, offset, tile))
     }
 
-    fn disassembly(&mut self, start: u16) -> Result<Vec<CpuRow>, String> {
+    fn disassembly(&mut self, start: u16, opcodes: Opcodes) -> Result<Vec<CpuRow>, String> {
         let rows = cpu::rows(
             &mut *self.source,
             &self.image.cartridge,
             self.banks,
             start,
             DISASSEMBLY_ROWS,
+            opcodes,
         )?;
         if rows.is_empty() {
             return Err("NES disassembly start has no qualified PRG backing".into());
@@ -497,7 +504,7 @@ impl<'a> Cart<'a> {
             None => None,
         };
         let disassembly = match query.disasm {
-            Some(start) => self.disassembly(start)?,
+            Some(start) => self.disassembly(start, query.opcodes)?,
             None => Vec::new(),
         };
         self.header(out);
@@ -776,7 +783,7 @@ impl<'a> Cart<'a> {
             fields.push(("ppu", mapping_json(mapping)));
         }
         if let Some(start) = query.disasm {
-            let rows = self.disassembly(start)?;
+            let rows = self.disassembly(start, query.opcodes)?;
             fields.push(("disassembly", json::list(rows.iter().map(instruction_json))));
         }
         if let Some(index) = query.tile {

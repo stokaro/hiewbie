@@ -106,13 +106,45 @@ A truncated word, an unresolved bank, or a destination without ROM backing has
 no follow action. Available bytes remain inspectable.
 
 The independently written [2A03 decoder](../plugins/nes-cartridge/src/cpu.rs)
-covers all 151 official NMOS opcodes. Only Code or an explicit disassembly
+covers all 151 official NMOS opcodes, and the stable undocumented ones in a
+[CPU profile](#undocumented-opcodes). Only Code or an explicit disassembly
 request decodes instructions. In the main editor, header bytes, CHR, inactive
 banks and instructions spanning discontiguous file ranges appear as data.
 The CPU-addressed report can assemble an instruction from distinct checked
 bank sources. Unknown opcodes and truncated tails advance one byte. Indirect
-JMP has no guessed destination. This capability excludes assembly, unofficial
-opcodes and execution. Broader ISA support follows [#81](https://github.com/stokaro/hiewbie/issues/81).
+JMP has no guessed destination. This capability excludes assembly and
+execution. Broader ISA support follows
+[#81](https://github.com/stokaro/hiewbie/issues/81).
+
+### Undocumented opcodes
+
+A few games use opcodes that MOS Technology did not document. They are unknown
+bytes at first:
+
+```text
+unknown: .byte $A7 ; undocumented
+```
+
+In Code press **Ctrl+A**, then **C** until the CPU row shows `Undocumented
+opcodes`, and **Enter**. The rows then read
+
+```text
+LAX         $12 ; LDA+TAX
+AXS         #$FC ; X=(A&X)-imm
+unknown: .byte $8B ; unstable opcode
+SED         ; ADC/SBC stay binary
+```
+
+The comment names the operation. Seven opcodes have a result that depends on the
+chip or on DMA, so they stay unknown bytes. The choice does not change the other
+instructions, their keys or the CPU map. A file does not say whether it uses
+these opcodes: data that is read as code also contains them. The
+[catalog](cpu-encodings.md#ricoh-2a03-and-2a07-undocumented-opcodes) has the
+opcodes, the sources and the other processors.
+
+Without a terminal, use `--contribution decoder` with
+`--cpu nes-cartridge.2a03.undocumented`, or add the word `undocumented` to a
+`disasm=` query.
 
 ## Profiles and provenance
 
@@ -179,6 +211,7 @@ hiewbie --run-extension nes-cartridge.hxe --extension-argument query=tile-bytes=
 | `header` | The header, the mappings and the diagnostics as text |
 | `cpu=ADDR`, `ppu=ADDR` | What the hexadecimal address shows, in the text or the JSON |
 | `disasm=ADDR` | 16 instructions from a CPU address, in the text or the JSON |
+| `undocumented` | With `disasm=`: decode the [undocumented opcodes](#undocumented-opcodes) too |
 | `tile=N` | The planes and color indices of a CHR tile, in the text or the JSON |
 | `json` | The [snapshot](format-records.md#nes-cartridge-records) |
 | `tile-bytes=N` | The 16 bytes of a tile |

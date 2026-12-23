@@ -2,12 +2,12 @@
 
 use std::fmt::Write;
 
-use crate::cpu::{CpuInstructionStatus, Flow, decode_2a03};
+use crate::cpu::{CpuInstructionStatus, Flow, Opcodes, decode_2a03};
 
 /// Decode up to `count` instructions of `window`, whose first byte has the
 /// CPU address `address`. The editor maps the window, so its bytes follow each
 /// other in the file and in the address space.
-pub fn reply(window: &[u8], address: u16, count: usize) -> String {
+pub fn reply(window: &[u8], address: u16, count: usize, opcodes: Opcodes) -> String {
     let mut out = String::new();
     let mut at = 0;
     let mut next = Some(address);
@@ -15,7 +15,7 @@ pub fn reply(window: &[u8], address: u16, count: usize) -> String {
         let Some(address) = next else {
             break;
         };
-        let Some(instruction) = decode_2a03(&window[at..], address) else {
+        let Some(instruction) = decode_2a03(&window[at..], address, opcodes) else {
             break;
         };
         let status = match instruction.status {
@@ -44,7 +44,8 @@ pub fn reply(window: &[u8], address: u16, count: usize) -> String {
 
 /// The mnemonic, the number and the index register of an instruction.
 fn spans(out: &mut String, text: &str) {
-    let (mnemonic, operand) = text.split_once(' ').unwrap_or((text, ""));
+    let code = text.split_once(" ; ").map_or(text, |(code, _)| code);
+    let (mnemonic, operand) = code.split_once(' ').unwrap_or((code, ""));
     let _ = writeln!(out, "O 0 {} mnemonic", mnemonic.len());
     let base = mnemonic.len() + 1;
     if operand == "A" {
@@ -75,6 +76,10 @@ fn spans(out: &mut String, text: &str) {
 mod tests {
     use super::*;
 
+    fn reply(window: &[u8], address: u16, count: usize) -> String {
+        super::reply(window, address, count, Opcodes::Official)
+    }
+
     #[test]
     fn records_have_lengths_spans_and_checked_targets() {
         let code = [0x78, 0x20, 0x10, 0xc1, 0xb1, 0x12, 0x02, 0xa9];
@@ -83,7 +88,7 @@ mod tests {
             "I 1 ok SEI\nO 0 3 mnemonic\n\
              I 3 ok JSR $C110\nO 0 3 mnemonic\nO 4 9 address\nT call 49424\n\
              I 2 ok LDA ($12),Y\nO 0 3 mnemonic\nO 5 8 address\nO 10 11 register\n\
-             I 1 unknown .byte $02 ; unofficial/unknown opcode\n\
+             I 1 unknown .byte $02 ; undocumented\n\
              I 1 truncated .byte $A9 ; truncated instruction\n"
         );
         assert_eq!(reply(&code, 0xc100, 1), "I 1 ok SEI\nO 0 3 mnemonic\n");
@@ -91,6 +96,25 @@ mod tests {
             reply(&[0x0a, 0xa2, 0x40], 0x8000, 2),
             "I 1 ok ASL A\nO 0 3 mnemonic\nO 4 5 register\n\
              I 2 ok LDX #$40\nO 0 3 mnemonic\nO 4 8 immediate\n"
+        );
+    }
+
+    #[test]
+    fn a_comment_has_no_spans_of_its_own() {
+        assert_eq!(
+            super::reply(
+                &[0xb3, 0x12, 0xcb, 0xfc, 0xf8, 0x1a, 0x8b, 0x0f, 0x34],
+                0x8000,
+                9,
+                Opcodes::Undocumented,
+            ),
+            "I 2 ok LAX ($12),Y ; LDA+TAX\nO 0 3 mnemonic\nO 5 8 address\nO 10 11 register\n\
+             I 2 ok AXS #$FC ; X=(A&X)-imm\nO 0 3 mnemonic\nO 4 8 immediate\n\
+             I 1 ok SED ; ADC/SBC stay binary\nO 0 3 mnemonic\n\
+             I 1 ok NOP ; undocumented\nO 0 3 mnemonic\n\
+             I 1 unknown .byte $8B ; unstable opcode\n\
+             I 1 truncated .byte $0F ; truncated instruction\n\
+             I 1 truncated .byte $34 ; truncated instruction\n"
         );
     }
 
