@@ -59,17 +59,12 @@ The guest has a separate lockfile and is outside the example plugin set.
 
 ```sh
 cargo test --locked --manifest-path plugins/nes-cartridge/Cargo.toml
-cargo build --manifest-path plugins/nes-cartridge/Cargo.toml --release --locked \
-  --target wasm32-unknown-unknown --target-dir target/nes-extension
-cargo xtask extension pack --manifest plugins/nes-cartridge/nes-cartridge.manifest \
-  --module target/nes-extension/wasm32-unknown-unknown/release/hiewbie_nes_cartridge.wasm \
-  --output plugins/nes-cartridge/nes-cartridge.hxe --check
+sh plugins/nes-cartridge/build.sh --check
 cargo test --locked -p hiewbie --test nes_cli
 cargo test --locked -p hiewbie --bin hiewbie nes_
 ```
 
-Use `--force` in place of `--check` to refresh the package after a source
-change. The [terminal tests](../../crates/hiewbie/src/terminal/nes_tests.rs) run
+Without `--check` the script writes the package again, after a source change. The [terminal tests](../../crates/hiewbie/src/terminal/nes_tests.rs) run
 the packaged file through the screens, edits and bank changes, and
 `cargo xtask check` fails if NES code returns to the editor. The
 [recording](../../docs/assets/nes-void-lancer-demo.mp4) shows the workflow on a
