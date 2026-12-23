@@ -66,6 +66,11 @@ pub enum Error {
     ReferenceArmMappingsIncomplete,
     /// Automatic AArch64 ELF code boundaries could not be fully established.
     ReferenceAarch64MappingsIncomplete,
+    /// An extension failed while a reference scan called its decoder.
+    DecoderStopped {
+        plugin: String,
+        reason: String,
+    },
     /// The generation counter cannot represent another changed document.
     GenerationExhausted,
 }
@@ -119,6 +124,9 @@ impl fmt::Display for Error {
                 .write_str("Reference scan incomplete: ARM ELF mapping symbols unavailable"),
             Self::ReferenceAarch64MappingsIncomplete => formatter
                 .write_str("Reference scan incomplete: AArch64 ELF mapping symbols unavailable"),
+            Self::DecoderStopped { plugin, reason } => {
+                write!(formatter, "{plugin} stopped for this document: {reason}")
+            }
             Self::GenerationExhausted => formatter.write_str("document generation is exhausted"),
         }
     }

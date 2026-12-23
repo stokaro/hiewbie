@@ -2,7 +2,12 @@ use hiewbie_core::{
     ByteSource, Command, FileOffset, ReferenceDomain, ReferenceList, ReferenceListProgress,
     ReferenceScope, ViewMode,
 };
-use ratatui::{Frame, layout::Rect, text::Line, widgets::Paragraph};
+use ratatui::{
+    Frame,
+    layout::Rect,
+    text::Line,
+    widgets::{Paragraph, Wrap},
+};
 
 use super::modal_keys::{self, Bar, HELP_KEYS};
 use super::render::{FOCUSED_ROW, HEADER, dialog_surface, row};
@@ -208,11 +213,39 @@ impl ReferenceBrowser {
         } else {
             ""
         };
-        let status = format!(
+        let mut status = format!(
             "Page {}  {}{back}",
             list.page(),
             self.error.as_deref().unwrap_or(&progress)
         );
+        // The reason of an extension can be longer than the line. Then it
+        // goes below the hits, where the list has free rows.
+        let below = list
+            .incomplete_reason()
+            .filter(|_| self.error.is_none() && status.len() > usize::from(content.width))
+            .and_then(|reason| {
+                let used = u16::try_from(list.hits().len()).ok()?.checked_add(5)?;
+                let height = content.height.checked_sub(used).filter(|rows| *rows >= 3)?;
+                let area = Rect {
+                    y: content.y + used,
+                    height,
+                    ..content
+                };
+                Some((area, reason))
+            });
+        if let Some((area, reason)) = below {
+            status = format!(
+                "Page {}  {} hits  incomplete{back}",
+                list.page(),
+                list.hits().len()
+            );
+            frame.render_widget(
+                Paragraph::new(escaped_text(reason))
+                    .style(HEADER)
+                    .wrap(Wrap { trim: true }),
+                area,
+            );
+        }
         for (index, line) in [summary.as_str(), boundary, kinds, status.as_str()]
             .into_iter()
             .enumerate()

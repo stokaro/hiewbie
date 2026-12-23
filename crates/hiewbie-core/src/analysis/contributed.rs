@@ -15,7 +15,7 @@ use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
     AddressOperand, BranchTarget, ContributedArchitecture, ContributedInstruction, ContributedName,
     CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, MAX_ROW_BYTES,
-    MachineFacts, check_batch, contributed_decoded, mapped_data,
+    MachineFacts, TargetKind, check_batch, contributed_decoded, mapped_data,
 };
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
@@ -24,6 +24,11 @@ mod tests;
 
 /// The most instructions kept for one document. A screen needs a few dozen.
 const MAX_CACHED_INSTRUCTIONS: usize = 4096;
+/// The most instructions that one step of a reference scan asks for. Each
+/// call has its own time limit, and a scan can be canceled only between two
+/// steps, so a call counts as at least [`MIN_SCAN_CALL`] instructions.
+const MAX_SCAN_INSTRUCTIONS: usize = 4 * MAX_BATCH_INSTRUCTIONS;
+const MIN_SCAN_CALL: usize = 16;
 
 type MapAddress = fn(&Executable, FileOffset) -> Result<VirtualAddress, formats::AddressError>;
 
@@ -37,6 +42,24 @@ struct Bound {
     facts: MachineFacts,
     /// `None` when no loaded plugin claims the machine.
     decoder: Option<(ContributedName, Option<ContributedName>)>,
+}
+
+/// The bytes that one step of a reference scan read: the first one is at
+/// `file` and `address`, and each next one has the next address.
+#[derive(Clone, Copy)]
+pub(crate) struct ScanWindow<'a> {
+    pub bytes: &'a [u8],
+    pub file: FileOffset,
+    pub address: VirtualAddress,
+}
+
+/// An instruction of a scan step that names a wanted address.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ScanMatch {
+    /// Index of its first byte in the window.
+    pub start: usize,
+    pub length: usize,
+    pub kind: TargetKind,
 }
 
 /// The decoders of the loaded extensions and what they decoded.
@@ -162,7 +185,21 @@ impl Contributed {
         });
     }
 
-    fn stop(&mut self, plugin: &str, reason: String) {
+    /// Run one call and check its reply. An error is the reason to stop the
+    /// plugin.
+    fn batch(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String> {
+        let name = request.architecture.name;
+        let decoders = self
+            .decoders
+            .as_deref()
+            .ok_or_else(|| format!("no loaded extension decodes {name}"))?;
+        let batch = decoders.decode(request)?;
+        check_batch(request, &batch)
+            .map_err(|problem| format!("invalid decoder reply: {problem}"))?;
+        Ok(batch)
+    }
+
+    pub(crate) fn stop(&mut self, plugin: &str, reason: String) {
         if self.stopped(plugin).is_none() {
             self.stopped.push((plugin.to_owned(), reason));
         }
@@ -188,6 +225,8 @@ impl Analysis {
         state.key = None;
         state.cache.clear();
         state.bound = None;
+        // A scan that another set of decoders started cannot continue.
+        self.reference_revision = self.reference_revision.saturating_add(1);
         self.bind_machine();
     }
 
@@ -412,12 +451,6 @@ impl Analysis {
         if let Some(cached) = self.contributed.cache.get(&(offset.get(), address.get())) {
             return Ok(Ok(cached.clone()));
         }
-        let Some(decoders) = self.contributed.decoders.clone() else {
-            return Ok(Err(format!(
-                "no loaded extension decodes {}",
-                architecture.name
-            )));
-        };
         let longest = usize::from(architecture.longest);
         let (len, boundary) = self.contributed_window(
             document,
@@ -445,13 +478,8 @@ impl Analysis {
             endian,
             count: MAX_BATCH_INSTRUCTIONS,
         };
-        let batch = decoders.decode(&request).and_then(|batch| {
-            check_batch(&request, &batch)
-                .map(|()| batch)
-                .map_err(|problem| format!("invalid decoder reply: {problem}"))
-        });
         let plugin = architecture.name.plugin();
-        let batch = match batch {
+        let batch = match self.contributed.batch(&request) {
             Ok(batch) => batch,
             Err(reason) => {
                 let message = format!("{plugin} stopped for this document: {reason}");
@@ -481,6 +509,175 @@ impl Analysis {
             }
         }
         Ok(first.ok_or_else(|| format!("{plugin} returned no instruction")))
+    }
+
+    /// How many bytes one step of a reference scan can decode in `mode`, and
+    /// how many more the last instruction of the step may need.
+    pub(crate) fn contributed_scan_limits(&self, mode: DecodeMode) -> Option<(usize, usize)> {
+        let DecodeMode::Contributed(name) = mode else {
+            return None;
+        };
+        let longest = usize::from(self.contributed.architecture(name)?.longest);
+        Some((MAX_SCAN_INSTRUCTIONS * longest, longest - 1))
+    }
+
+    /// Bytes of an address of this architecture that data can hold.
+    pub(crate) fn contributed_pointer_width(&self, mode: DecodeMode) -> Option<usize> {
+        let DecodeMode::Contributed(name) = mode else {
+            return None;
+        };
+        let bits = usize::from(self.contributed.architecture(name)?.address_bits);
+        Some(bits.div_ceil(8).next_power_of_two())
+    }
+
+    /// Decode the instructions that start in `starts` until one names a
+    /// `wanted` address, and return where the next one starts. The result is
+    /// before the end of `starts` when the step asked for all it may.
+    pub(crate) fn scan_contributed<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        name: ContributedName,
+        window: ScanWindow<'_>,
+        starts: std::ops::Range<usize>,
+        bytewise: bool,
+        wanted: impl Fn(VirtualAddress) -> bool,
+    ) -> Result<(usize, Option<ScanMatch>), Error> {
+        let stopped = |reason| Error::DecoderStopped {
+            plugin: name.plugin().to_owned(),
+            reason,
+        };
+        if let Some(reason) = self.contributed.stopped(name.plugin()) {
+            return Err(stopped(reason.to_owned()));
+        }
+        let architecture = self
+            .contributed
+            .architecture(name)
+            .ok_or_else(|| stopped(format!("no loaded extension decodes {name}")))?;
+        let profile = self.contributed_profile(architecture);
+        let endian = self.context().endian;
+        let step = if bytewise {
+            1
+        } else {
+            u64::from(architecture.alignment)
+        };
+        let longest = usize::from(architecture.longest);
+        // One batch can hold later starts of a bytewise scan too.
+        let mut decoded: HashMap<usize, (usize, Option<TargetKind>)> = HashMap::new();
+        let mut asked = 0;
+        let mut count = if bytewise {
+            MIN_SCAN_CALL
+        } else {
+            MAX_BATCH_INSTRUCTIONS
+        };
+        let mut at = starts.start;
+        while at < starts.end {
+            let address = window.address.get().checked_add(at as u64);
+            let Some(address) = address.filter(|address| architecture.contains(*address)) else {
+                return Ok((starts.end, None));
+            };
+            let misalignment = address % step;
+            if misalignment != 0 {
+                at += (step - misalignment) as usize;
+                continue;
+            }
+            if !decoded.contains_key(&at) {
+                let cost = count.max(MIN_SCAN_CALL);
+                if asked + cost > MAX_SCAN_INSTRUCTIONS {
+                    return Ok((at, None));
+                }
+                asked += cost;
+                let address = VirtualAddress::new(address);
+                let file = FileOffset::new(window.file.get() + at as u64);
+                let before =
+                    self.scan_context(document, architecture, window, at, (file, address))?;
+                // The room ends with the address space, which has `address`.
+                let room = architecture
+                    .address_end()
+                    .map_or(u64::MAX - address.get(), |end| end - address.get() - 1);
+                let len = (window.bytes.len() - at).min(count * longest).min(
+                    usize::try_from(room)
+                        .unwrap_or(usize::MAX)
+                        .saturating_add(1),
+                );
+                let bytes = &window.bytes[at..at + len];
+                let batch = self
+                    .contributed
+                    .batch(&DecodeRequest {
+                        architecture,
+                        profile,
+                        address,
+                        before: &before,
+                        bytes,
+                        endian,
+                        count,
+                    })
+                    .map_err(stopped)?;
+                // The first instruction has all its bytes. A later one may
+                // lack some when the batch, not the window, ends there.
+                let boundary = at + len == window.bytes.len();
+                let mut start = at;
+                let mut known = None;
+                for (index, instruction) in batch.into_iter().enumerate() {
+                    if decoded.contains_key(&start) {
+                        known = Some(index);
+                        break;
+                    }
+                    if start == at || boundary || start - at + longest <= len {
+                        let kind = instruction
+                            .targets
+                            .iter()
+                            .find(|target| wanted(target.address))
+                            .map(|target| target.kind);
+                        decoded.insert(start, (instruction.length, kind));
+                    }
+                    start += instruction.length;
+                }
+                // Decoding from an odd byte often falls in with the starts of
+                // an earlier batch. Then the next one asks for less.
+                count = known.unwrap_or((2 * count).min(MAX_BATCH_INSTRUCTIONS));
+            }
+            let Some(&(length, kind)) = decoded.get(&at) else {
+                return Err(stopped("the reply has no instruction".into()));
+            };
+            let next = at + if bytewise { 1 } else { length };
+            if let Some(kind) = kind {
+                let found = ScanMatch {
+                    start: at,
+                    length,
+                    kind,
+                };
+                return Ok((next, Some(found)));
+            }
+            at = next;
+        }
+        Ok((at, None))
+    }
+
+    /// The bytes right before `window.bytes[at]` that the decoder may see.
+    fn scan_context<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        architecture: &ContributedArchitecture,
+        window: ScanWindow<'_>,
+        at: usize,
+        (file, address): (FileOffset, VirtualAddress),
+    ) -> Result<Vec<u8>, Error> {
+        let wanted = architecture.context_bytes();
+        if wanted <= at {
+            return Ok(window.bytes[at - wanted..at].to_vec());
+        }
+        let room = self.context_room(
+            architecture,
+            (file, address, true),
+            Executable::unique_file_to_va,
+        );
+        let mut before = vec![0; room];
+        if room > 0
+            && document.read_at(FileOffset::new(file.get() - room as u64), &mut before)? != room
+        {
+            before.clear();
+        }
+        Ok(before)
     }
 
     /// The bytes of one batch at `offset`, and whether the window ends at

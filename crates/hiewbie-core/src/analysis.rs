@@ -23,6 +23,7 @@ mod contributed;
 mod thumb_it;
 
 pub(crate) use address_map::MapView;
+pub(crate) use contributed::ScanWindow;
 
 /// Maximum instructions requested in one viewport/navigation operation.
 pub const MAX_CODE_ROWS: usize = 256;

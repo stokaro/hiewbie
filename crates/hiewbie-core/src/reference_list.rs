@@ -29,6 +29,14 @@ pub struct ReferenceList {
     next: Option<(ReferenceScan, ReferenceHit)>,
     number: u64,
     progress: ReferenceListProgress,
+    /// Why the extension that decodes the file ended the scan.
+    failure: Option<Failure>,
+}
+
+#[derive(Debug)]
+struct Failure {
+    error: Error,
+    text: String,
 }
 
 impl ReferenceList {
@@ -42,7 +50,13 @@ impl ReferenceList {
             next: None,
             number: 1,
             progress: ReferenceListProgress::Scanning,
+            failure: None,
         }
+    }
+
+    /// The error of an extension's decoder that ended the scan.
+    pub(crate) fn decoder_failure(&self) -> Option<&Error> {
+        self.failure.as_ref().map(|failure| &failure.error)
     }
 
     pub const fn query(&self) -> ReferenceQuery {
@@ -62,7 +76,10 @@ impl ReferenceList {
     }
 
     /// Why an exhausted list could not prove complete coverage.
-    pub fn incomplete_reason(&self) -> Option<&'static str> {
+    pub fn incomplete_reason(&self) -> Option<&str> {
+        if let Some(failure) = &self.failure {
+            return Some(&failure.text);
+        }
         (self.progress == ReferenceListProgress::Incomplete).then_some(
             if self.query.arm_mappings_incomplete {
                 if matches!(self.query.mode, crate::instructions::DecodeMode::Aarch64) {
@@ -163,6 +180,14 @@ impl ReferenceList {
                 | Error::ReferenceArmMappingsIncomplete
                 | Error::ReferenceAarch64MappingsIncomplete,
             ) => self.progress = ReferenceListProgress::Incomplete,
+            // The hits that the extension found before stay.
+            Err(error @ Error::DecoderStopped { .. }) => {
+                self.progress = ReferenceListProgress::Incomplete;
+                self.failure = Some(Failure {
+                    text: error.to_string(),
+                    error,
+                });
+            }
             Err(error) => return Err(error),
         }
         Ok(self.progress)
