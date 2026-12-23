@@ -212,9 +212,48 @@ Raw bytes have no header. When the detectors of #1027 find an instruction set
 that hiewbie does not decode itself, the host looks for a claim with the ELF
 values of that set, so a loaded RISC-V plugin also decodes raw RISC-V code.
 
+#### Instruction modes
+
+Some processors have a second instruction encoding, which bit 0 of a code
+address selects: Thumb next to ARM, MIPS16e and microMIPS next to MIPS (#965).
+A plugin declares one decoder for each encoding and connects them after the
+`machine=` lines:
+
+```text
+decoder=mips:MIPS:4:4:64
+decoder=mips16:MIPS16e:4:2:64
+decoder=micromips:microMIPS:4:2:64
+machine=mips:elf:8
+odd=mips:mips16
+odd=mips:micromips
+```
+
+`odd=<decoder>:<decoder>` says that the second decoder has the code at odd
+addresses. A decoder can have several such lines. Each decoder of odd addresses
+is in one line and has none of its own. The host then reads bit 0 of a code
+address as the mode and not as a part of the address, in the entry point, in
+function symbols and in the `T` records `jump`, `branch` and `call` of all
+these decoders. A data address stays as it is.
+
+An odd entry point selects the other decoder in automatic mode. Following a
+target or a symbol of the other mode switches the decoder, and going back
+restores it, with the code that does this for ARM and Thumb. For ELF files
+with machine 8 or 10 the symbol reader also turns the MIPS16 and microMIPS
+marks of `st_other` into the mode.
+
+The host calls `hiewbie_profile` for each of these decoders. For a decoder of
+odd addresses the result can be -2: the file has no code of that decoder. The
+first remaining one gets the odd addresses. So the flags of a MIPS file decide
+between MIPS16e and microMIPS. -2 for the decoder of the `machine=` line stops
+the plugin for the document.
+
+A plugin without `odd=` lines has no modes, and its odd addresses are
+addresses.
+
 `tests/fixtures/plugins/toy-machine` is the test module: an instruction set
-that no real file uses. The real ones are in `plugins/`, from
-[`plugins/riscv`](../../plugins/riscv/README.md) (#967) on. They share
+that no real file uses. The real ones are in `plugins/`:
+[`plugins/riscv`](../../plugins/riscv/README.md) (#967) and
+[`plugins/mips`](../../plugins/mips/README.md) (#965). They share
 `crates/hiewbie-decoder-guest`, which walks the window, writes the records and
 keeps the limits, so a plugin has only its decode function.
 

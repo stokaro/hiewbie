@@ -31,11 +31,11 @@ use std::time::Duration;
 use hiewbie_core::instructions::{
     ContributedArchitecture, ContributedInstruction, ContributedStatus, DecodeRequest, Decoders,
     MAX_BATCH_INSTRUCTIONS, MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_OPERAND_SPANS,
-    MAX_STATIC_TARGETS, MachineFacts, OperandRole, OperandSpan, StaticTarget, TargetKind,
-    check_batch,
+    MAX_STATIC_TARGETS, MachineFacts, OperandRole, OperandSpan, ProfileChoice, StaticTarget,
+    TargetKind, check_batch,
 };
 
-use hiewbie_core::formats::{Endian, VirtualAddress};
+use hiewbie_core::formats::Endian;
 
 use crate::{
     Access, DEADLINE_ATTEMPTS, DecodeCall, DecoderCall, DocumentInfo, MAX_DECODE_FUEL,
@@ -89,7 +89,7 @@ impl Plugin {
         };
         self.run_decoder(
             [request.before, request.bytes].concat(),
-            DecoderCall::Decode(call, declared.clone()),
+            DecoderCall::Decode(call, Box::new(declared.clone())),
             clock,
         )?
         .decoded
@@ -98,13 +98,13 @@ impl Plugin {
     }
 
     /// Ask the plugin for the CPU profile of a file that a `machine=` line
-    /// of `architecture` claims. `None` means the profile of that line.
+    /// claims, for its decoder or for one that an `odd=` line names.
     pub fn choose_profile(
         &self,
         architecture: &ContributedArchitecture,
         facts: &MachineFacts,
         clock: fn() -> Duration,
-    ) -> Result<Option<usize>, Rejection> {
+    ) -> Result<ProfileChoice, Rejection> {
         let declared = self
             .decoders
             .get(architecture.index)
@@ -113,7 +113,7 @@ impl Plugin {
                 "the plugin does not declare this decoder",
             ))?;
         if !self.chooses_profile {
-            return Ok(None);
+            return Ok(ProfileChoice::Declared);
         }
         let call = ProfileCall {
             decoder: architecture.index as i32,
@@ -124,8 +124,9 @@ impl Plugin {
             .chosen
             .ok_or(Rejection::Trap)?;
         match usize::try_from(answer) {
-            Ok(index) if index < declared.profiles.len() => Ok(Some(index)),
-            Err(_) if answer == -1 => Ok(None),
+            Ok(index) if index < declared.profiles.len() => Ok(ProfileChoice::Profile(index)),
+            Err(_) if answer == -1 => Ok(ProfileChoice::Declared),
+            Err(_) if answer == -2 && declared.even.is_some() => Ok(ProfileChoice::Absent),
             _ => Err(Rejection::Decoded(
                 "hiewbie_profile returned neither -1 nor the index of a cpu= line",
             )),
@@ -326,10 +327,9 @@ pub(crate) fn parse_reply(
                 })?;
                 let address =
                     number(address).ok_or(Rejection::Decoded("a target address is not decimal"))?;
-                instruction.targets.push(StaticTarget {
-                    kind,
-                    address: VirtualAddress::new(address),
-                });
+                instruction
+                    .targets
+                    .push(StaticTarget::new(request.architecture, kind, address));
             }
             _ => {
                 return Err(Rejection::Decoded(
@@ -412,7 +412,7 @@ impl Decoders for PluginDecoders {
         &self,
         architecture: &ContributedArchitecture,
         facts: &MachineFacts,
-    ) -> Result<Option<usize>, String> {
+    ) -> Result<ProfileChoice, String> {
         let plugin = self.plugin(architecture)?;
         within_deadline(|| plugin.choose_profile(architecture, facts, self.clock))
     }

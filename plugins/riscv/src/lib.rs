@@ -6,5 +6,5 @@ pub mod decode;
 
 #[cfg(target_arch = "wasm32")]
 mod exports {
-    hiewbie_decoder_guest::decoder_exports!(crate::decode::decode, crate::decode::profile);
+    hiewbie_decoder_guest::decoder_exports!((crate::decode::decode, crate::decode::profile));
 }

@@ -5,12 +5,12 @@
 use std::sync::Arc;
 
 use hiewbie_core::extensions::Artifact;
-use hiewbie_core::formats::VirtualAddress;
+use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{ContributedName, CpuProfile, DecodeMode, DecodeStatus};
 use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
 
-use super::machine::{load, open, profile, texts};
+use super::machine::{load, open, profile, references, texts};
 use super::*;
 
 #[path = "../../../../tests/fixtures/isa_images.rs"]
@@ -18,6 +18,7 @@ mod images;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
+const MIPS: &[u8] = include_bytes!("../../../../plugins/mips/mips.hxe");
 const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
@@ -27,15 +28,22 @@ fn plugin(bytes: &[u8]) -> Arc<Plugin> {
     Arc::new(Plugin::load(bytes, &manifest).unwrap())
 }
 
-/// An editor in Code on raw `bytes` at `base`, with a named decoder and
-/// profile of the plugin.
+/// An editor in Code on raw `bytes` at `base`, with a profile of the plugin's
+/// first decoder, or with `decoder.profile`.
 fn raw(plugin: &Arc<Plugin>, bytes: Vec<u8>, base: u64, cpu: &str) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
     load(&mut editor, vec![plugin.clone()]);
     editor
         .dispatch(Command::SetRawBase(VirtualAddress::new(base)))
         .unwrap();
-    let architecture = &editor.contributed_architectures()[0];
+    let architectures = editor.contributed_architectures();
+    let (decoder, cpu) = cpu
+        .split_once('.')
+        .unwrap_or((architectures[0].name.local(), cpu));
+    let architecture = architectures
+        .iter()
+        .find(|loaded| loaded.name.local() == decoder)
+        .unwrap();
     let mode = DecodeMode::Contributed(architecture.name);
     let cpu = architecture
         .profiles
@@ -90,7 +98,7 @@ fn vectors(module: &[u8], table: &str) -> usize {
                 if *text == "?" {
                     assert_eq!(row.instruction.status, DecodeStatus::Unknown, "{place}");
                 } else {
-                    assert_eq!(row.instruction.display_text().to_string(), *text, "{place}");
+                    assert_eq!(row.instruction.text, *text, "{place}");
                 }
                 address += row.instruction.length as u64;
                 count += 1;
@@ -113,6 +121,13 @@ fn rows(code: u64, listing: &[(u64, &str)]) -> Vec<(u64, String)> {
         (code + at, text)
     });
     listing.collect()
+}
+
+/// `text` in a delay slot.
+macro_rules! slot {
+    ($text:literal) => {
+        concat!($text, " ; delay slot")
+    };
 }
 
 fn unknown(bytes: &str) -> String {
@@ -274,5 +289,309 @@ fn detected_raw_riscv_code_uses_the_loaded_decoder() {
         assert_eq!(editor.automatic_decode_mode(), Some(DecodeMode::X86_32));
         editor.set_raw_detection(RawDetection::STANDARD).unwrap();
         assert_eq!(profile(&editor), Some(cpu));
+    }
+}
+
+/// The local name of the decoder in use.
+fn decoder(editor: &Editor<MemorySource>) -> String {
+    match editor.decode_context().mode {
+        Some(DecodeMode::Contributed(name)) => name.local().to_owned(),
+        mode => format!("{mode:?}"),
+    }
+}
+
+/// A 32-bit big-endian ELF file of the o32 ABI.
+fn mips_elf(entry: u64, flags: u32, code: &[u8]) -> Vec<u8> {
+    let header = Header {
+        machine: images::EM_MIPS,
+        wide: false,
+        big: true,
+        flags,
+    };
+    images::elf_at(header, entry, code)
+}
+
+const EF_MIPS_ARCH_32R2: u32 = 0x7000_1000;
+const EF_MIPS_MICROMIPS: u32 = 0x0200_0000;
+
+#[test]
+fn mips_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/mips-decode.tsv");
+    assert!(vectors(MIPS, table) > 10_000);
+}
+
+#[test]
+fn a_mips_header_selects_the_profile_and_the_byte_order() {
+    let wide = [
+        (0x00, "jal @1c"),
+        (0x04, slot!("li a0,5")),
+        (0x08, "beqz v0,@0"),
+        (0x0c, slot!("lw a1,8(sp)")),
+        (0x10, "ld a2,16(sp)"),
+        (0x14, "jr ra"),
+        (0x18, slot!("nop")),
+        (0x1c, "addiu sp,sp,-32"),
+        (0x20, "j @0"),
+        (0x24, slot!("sw ra,28(sp)")),
+    ];
+    let little = images::swapped(&images::MIPS, 4);
+    // The architecture level of the ELF flags, the class and the n32 flag.
+    for (flags, class, cpu) in [
+        (0x0000_0000, false, "mips1"),
+        (0x1000_0000, false, "mips2"),
+        (0x2000_0000, true, "mips3"),
+        (0x2000_0020, false, "mips3"),
+        (0x2000_0000, false, "mips3o32"),
+        (0x3000_0000, true, "mips4"),
+        (0x3000_0000, false, "mips4o32"),
+        (0x4000_0000, true, "mips5"),
+        (0x5000_0000, false, "mips32"),
+        (0x6000_0000, true, "mips64"),
+        (0x7000_0000, false, "mips32r2"),
+        (0x8000_0000, true, "mips64r2"),
+        (0x9000_0000, false, "mips32r6"),
+        (0xa000_0000, true, "mips64r6"),
+    ] {
+        for (machine, big) in [
+            (images::EM_MIPS, true),
+            (images::EM_MIPS, false),
+            (images::EM_MIPS_RS3_LE, false),
+        ] {
+            let header = Header {
+                machine,
+                wide: class,
+                big,
+                flags,
+            };
+            let code = if big { &images::MIPS[..] } else { &little };
+            let image = images::elf(header, code);
+            let mut editor = open(image.clone(), vec![plugin(MIPS)], ELF_OFFSET);
+            assert_eq!(profile(&editor), Some(cpu), "{flags:x}");
+            let ld = unknown(if big {
+                "0xdf, 0xa6, 0x00, 0x10"
+            } else {
+                "0x10, 0x00, 0xa6, 0xdf"
+            });
+            let mut listing = wide;
+            if cpu == "mips2" {
+                // The opcode was one of coprocessor 3 before MIPS III.
+                listing[4].1 = "ldc3 $6,16(sp)";
+            } else if cpu == "mips1" || cpu.starts_with("mips32") {
+                listing[4].1 = &ld;
+            }
+            // Release 6 has JALR with the zero register in place of JR.
+            let jr = unknown(if big {
+                "0x03, 0xe0, 0x00, 0x08"
+            } else {
+                "0x08, 0x00, 0xe0, 0x03"
+            });
+            if cpu.ends_with("r6") {
+                (listing[5].1, listing[6].1) = (&jr, "nop");
+            }
+            assert_eq!(
+                texts(&mut editor, listing.len()),
+                rows(ELF_CODE, &listing),
+                "{cpu}, big {big}"
+            );
+            // Without the plugin the file shows its raw bytes.
+            let mut plain = open(image, Vec::new(), ELF_OFFSET);
+            assert_eq!(plain.decode_context().mode, None);
+            assert!(plain.code_rows(4).is_err());
+        }
+    }
+}
+
+#[test]
+fn a_mips_pe_image_selects_the_profile_of_its_machine() {
+    for (machine, cpu) in images::PE_MIPS {
+        let mut code = images::swapped(&images::MIPS, 4);
+        // The two jumps of the fixture have the addresses of the ELF file.
+        for (at, target) in [(0x00, 0x1c), (0x20, 0x00)] {
+            let index = ((PE_CODE + target) >> 2) as u32;
+            let opcode = u32::from(code[at + 3]) << 24;
+            code[at..at + 4].copy_from_slice(&(opcode | index).to_le_bytes());
+        }
+        let image = images::pe(machine, false, &code);
+        let mut editor = open(image, vec![plugin(MIPS)], PE_OFFSET);
+        assert_eq!(profile(&editor), Some(cpu), "{machine:x}");
+        assert_eq!(decoder(&editor), "mips");
+        let shown = texts(&mut editor, 5);
+        assert_eq!(shown[0], (PE_CODE, "jal 0x40101c".to_owned()));
+        assert_eq!(shown[2], (PE_CODE + 8, "beqz v0,0x401000".to_owned()));
+        assert_eq!(shown[4].1 == "ld a2,16(sp)", cpu != "mips1", "{cpu}");
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), PE_OFFSET + 0x1c);
+
+        // An odd entry point is one of MIPS16 code.
+        let mut code = images::MIPS16[images::MIPS16_FUNCTION as usize..].to_vec();
+        code = images::swapped(&code, 2);
+        let mut image = images::pe(machine, false, &code);
+        image[0x68] |= 1;
+        let mut editor = open(image, vec![plugin(MIPS)], PE_OFFSET);
+        assert_eq!(decoder(&editor), "mips16");
+        let shown = texts(&mut editor, 2);
+        assert_eq!(shown[0], (PE_CODE, "addiu sp,-32".to_owned()));
+        assert_eq!(shown[1], (PE_CODE + 2, "beqz v0,0x401000".to_owned()));
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), PE_OFFSET);
+    }
+}
+
+#[test]
+fn release_6_gives_old_mips_encodings_another_meaning() {
+    let words = [0x2043_0002, 0x0085_1018, 0x7443_0010];
+    let code: Vec<u8> = words
+        .iter()
+        .flat_map(|word: &u32| word.to_le_bytes())
+        .collect();
+    for (cpu, expected) in [
+        ("mips32r2", ["addi v1,v0,2", "db", "jalx 0x10c0040"]),
+        ("mips32r6", ["beqc v0,v1,0x1000c", "db", "db"]),
+        ("mips64r6", ["beqc v0,v1,0x1000c", "db", "daui v1,v0,0x10"]),
+    ] {
+        let mut editor = raw(&plugin(MIPS), code.clone(), 0x10000, cpu);
+        for ((_, text), expected) in texts(&mut editor, 3).iter().zip(expected) {
+            assert!(text.starts_with(expected), "{cpu}: {text}");
+        }
+        // The compact branch has no delay slot.
+        let rows = editor.code_rows(2).unwrap();
+        assert!(!rows[1].instruction.delay_slot, "{cpu}");
+    }
+}
+
+#[test]
+fn a_mips_jump_with_exchange_switches_the_decoder_and_back() {
+    let mips = [
+        (0x00, "jalx @10"),
+        (0x04, slot!("nop")),
+        (0x08, "beqz v0,@0"),
+        (0x0c, slot!("nop")),
+    ];
+    // The branches of MIPS16e have no delay slot, only its jumps.
+    let short = [
+        (0x10, "addiu sp,-32"),
+        (0x12, "beqz v0,@10"),
+        (0x14, "lw a0,8(sp)"),
+        (0x16, "jal @10"),
+        (0x1a, slot!("nop")),
+        (0x1c, "jalx @0"),
+        (0x20, slot!("nop")),
+        (0x22, "jr ra"),
+        (0x24, slot!("nop")),
+    ];
+    let function = ELF_OFFSET + images::MIPS16_FUNCTION;
+    let image = mips_elf(ELF_CODE, EF_MIPS_ARCH_32R2, &images::MIPS16);
+    // Once with the decoder of the header, once with an explicit one.
+    for explicit in [false, true] {
+        let mut editor = open(image.clone(), vec![plugin(MIPS)], ELF_OFFSET);
+        if explicit {
+            let mode = editor.decode_context().mode;
+            editor.dispatch(Command::SetDecodeMode(mode)).unwrap();
+        }
+        assert_eq!(decoder(&editor), "mips");
+        assert_eq!(texts(&mut editor, 4), rows(ELF_CODE, &mips));
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), function);
+        assert_eq!(decoder(&editor), "mips16");
+        assert_eq!(texts(&mut editor, 9), rows(ELF_CODE, &short));
+        // A call inside the function keeps the mode, and JALX leaves it.
+        let numbers: Vec<Option<usize>> = editor
+            .code_rows(9)
+            .unwrap()
+            .iter()
+            .map(|row| row.branch_number)
+            .collect();
+        editor
+            .dispatch(Command::FollowBranch(numbers[3].unwrap()))
+            .unwrap();
+        assert_eq!(editor.cursor().get(), function);
+        assert_eq!(decoder(&editor), "mips16");
+        let _ = editor.code_rows(9).unwrap();
+        editor
+            .dispatch(Command::FollowBranch(numbers[5].unwrap()))
+            .unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET);
+        assert_eq!(decoder(&editor), "mips");
+        for (cursor, name) in [
+            (function, "mips16"),
+            (function, "mips16"),
+            (ELF_OFFSET, "mips"),
+        ] {
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor().get(), cursor);
+            assert_eq!(decoder(&editor), name);
+        }
+    }
+}
+
+#[test]
+fn a_reference_search_finds_calls_of_a_mips16_function() {
+    let function = ELF_OFFSET + images::MIPS16_FUNCTION;
+    let image = mips_elf(ELF_CODE, EF_MIPS_ARCH_32R2, &images::MIPS16);
+    let mut editor = open(image, vec![plugin(MIPS)], function);
+    // The 32-bit code calls it with JALX.
+    let hit = |at: u64, bytes| (ELF_OFFSET + at, "Branch".to_owned(), bytes);
+    assert_eq!(references(&mut editor, 4096), [hit(0x00, 4)]);
+    let name = ContributedName::parse_architecture("mips.mips16").unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))))
+        .unwrap();
+    assert_eq!(references(&mut editor, 4096), [hit(0x12, 2), hit(0x16, 4)]);
+}
+
+#[test]
+fn an_odd_mips_entry_point_opens_its_instruction_mode() {
+    let flags = EF_MIPS_ARCH_32R2 | EF_MIPS_MICROMIPS;
+    let image = mips_elf(ELF_CODE | 1, flags, &images::MICROMIPS);
+    let mut editor = open(image, vec![plugin(MIPS)], 0);
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.cursor().get(), ELF_OFFSET);
+    assert_eq!(decoder(&editor), "micromips");
+    assert_eq!(profile(&editor), Some("32"));
+    let listing = [
+        (0x00, "addiu sp,sp,-32"),
+        (0x02, "beqz v0,@0"),
+        (0x04, slot!("nop")),
+        (0x06, "jal @0"),
+        (0x0a, slot!("nop")),
+        (0x0e, "bnezc a0,@0"),
+        (0x12, "jr ra"),
+        (0x14, slot!("nop")),
+    ];
+    assert_eq!(texts(&mut editor, 8), rows(ELF_CODE, &listing));
+    // Each slot is also known at the top of the screen.
+    for (at, text) in listing {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(ELF_OFFSET + at)))
+            .unwrap();
+        assert_eq!(texts(&mut editor, 1), rows(ELF_CODE, &[(at, text)]));
+    }
+
+    // The same code without the flag is one of MIPS16.
+    let image = mips_elf(ELF_CODE | 1, EF_MIPS_ARCH_32R2, &images::MICROMIPS);
+    let editor = open(image, vec![plugin(MIPS)], ELF_OFFSET);
+    assert_eq!(decoder(&editor), "mips16");
+}
+
+#[test]
+fn a_mips_instruction_at_the_end_of_the_file_is_truncated() {
+    let plugin = plugin(MIPS);
+    for (cpu, bytes) in [
+        ("mips.mips32r2", &[0x05, 0x00, 0x04][..]),
+        // One byte, a jump, a prefix, and a 32-bit microMIPS instruction.
+        ("mips16.32", &[0x00]),
+        ("mips16.32", &[0x00, 0x18]),
+        ("mips16.32", &[0x00, 0xf0, 0x00]),
+        ("micromips.32", &[0x00]),
+        ("micromips.32", &[0x00, 0x00, 0x00]),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, cpu);
+        editor
+            .dispatch(Command::SetEndian(Some(Endian::Little)))
+            .unwrap();
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1, "{cpu} {bytes:x?}");
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
     }
 }

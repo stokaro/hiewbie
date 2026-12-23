@@ -33,6 +33,7 @@ fn contributions() -> Contributions {
                 name: "COSMAC VIP".into(),
             }],
             machines: Vec::new(),
+            odd: Vec::new(),
         }],
         address_space: None,
     }
@@ -123,6 +124,7 @@ fn a_decoder_reply_becomes_checked_instructions() {
                 targets: vec![StaticTarget {
                     kind: TargetKind::Jump,
                     address: VirtualAddress::new(0x228),
+                    odd: false,
                 }],
             },
             ContributedInstruction {
@@ -491,6 +493,7 @@ fn the_shipped_chip8_decoder_decodes_through_the_runtime() {
         [StaticTarget {
             kind: TargetKind::Read,
             address: VirtualAddress::new(0x20c),
+            odd: false,
         }]
     );
     assert_eq!(decoded[2].targets[0].kind, TargetKind::Jump);

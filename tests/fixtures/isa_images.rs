@@ -18,8 +18,14 @@ pub struct Header {
     pub flags: u32,
 }
 
-/// An ELF file with one executable segment.
+/// An ELF file with one executable segment, whose code starts at the entry
+/// point.
 pub fn elf(header: Header, code: &[u8]) -> Vec<u8> {
+    elf_at(header, ELF_CODE, code)
+}
+
+/// An ELF file with the entry point `entry`.
+pub fn elf_at(header: Header, entry: u64, code: &[u8]) -> Vec<u8> {
     let Header {
         machine,
         wide,
@@ -50,7 +56,7 @@ pub fn elf(header: Header, code: &[u8]) -> Vec<u8> {
     put(2, 2);
     put(2, machine.into());
     put(4, 1);
-    put(long, ELF_CODE);
+    put(long, entry);
     put(long, header_size);
     put(long, 0);
     put(4, flags.into());
@@ -175,3 +181,69 @@ pub const RISCV: [u8; 28] = [
 pub const EM_RISCV: u16 = 243;
 pub const PE_RISCV32: u16 = 0x5032;
 pub const PE_RISCV64: u16 = 0x5064;
+
+/// Big-endian MIPS III code, assembled with GNU as 2.44 for [`ELF_CODE`]. The
+/// `ld` needs a 64-bit profile.
+#[rustfmt::skip]
+pub const MIPS: [u8; 40] = [
+    0x0c, 0x00, 0x40, 0x47, // 00 jal 1c
+    0x24, 0x04, 0x00, 0x05, // 04 li a0,5
+    0x10, 0x40, 0xff, 0xfd, // 08 beqz v0,00
+    0x8f, 0xa5, 0x00, 0x08, // 0c lw a1,8(sp)
+    0xdf, 0xa6, 0x00, 0x10, // 10 ld a2,16(sp)
+    0x03, 0xe0, 0x00, 0x08, // 14 jr ra
+    0x00, 0x00, 0x00, 0x00, // 18 nop
+    0x27, 0xbd, 0xff, 0xe0, // 1c addiu sp,sp,-32
+    0x08, 0x00, 0x40, 0x40, // 20 j 00
+    0xaf, 0xbf, 0x00, 0x1c, // 24 sw ra,28(sp)
+];
+/// Big-endian MIPS32 code that calls a MIPS16e function at 10h, which calls
+/// itself and the MIPS32 code. From the same assembler.
+#[rustfmt::skip]
+pub const MIPS16: [u8; 38] = [
+    0x74, 0x00, 0x40, 0x44, // 00 jalx 10
+    0x00, 0x00, 0x00, 0x00, // 04 nop
+    0x10, 0x40, 0xff, 0xfd, // 08 beqz v0,00
+    0x00, 0x00, 0x00, 0x00, // 0c nop
+    0x63, 0xfc,             // 10 addiu sp,-32
+    0x22, 0xfe,             // 12 beqz v0,10
+    0x94, 0x02,             // 14 lw a0,8(sp)
+    0x18, 0x00, 0x40, 0x44, // 16 jal 10
+    0x65, 0x00,             // 1a nop
+    0x1c, 0x00, 0x40, 0x40, // 1c jalx 00
+    0x65, 0x00,             // 20 nop
+    0xe8, 0x20,             // 22 jr ra
+    0x65, 0x00,             // 24 nop
+];
+/// Where the MIPS16e function starts in [`MIPS16`].
+pub const MIPS16_FUNCTION: u64 = 0x10;
+/// Big-endian microMIPS code, whose entry point is odd.
+#[rustfmt::skip]
+pub const MICROMIPS: [u8; 22] = [
+    0x4f, 0xf1,             // 00 addiu sp,sp,-32
+    0x8d, 0x7e,             // 02 beqz v0,00
+    0x0c, 0x00,             // 04 nop
+    0xf4, 0x00, 0x80, 0x80, // 06 jal 00
+    0x00, 0x00, 0x00, 0x00, // 0a nop
+    0x40, 0xa4, 0xff, 0xf7, // 0e bnezc a0,00
+    0x45, 0x9f,             // 12 jr ra
+    0x0c, 0x00,             // 14 nop
+];
+pub const EM_MIPS: u16 = 8;
+pub const EM_MIPS_RS3_LE: u16 = 10;
+/// The PE machines of MIPS and the CPU profile of each.
+pub const PE_MIPS: [(u16, &str); 7] = [
+    (0x162, "mips1"),
+    (0x166, "mips3o32"),
+    (0x168, "mips4o32"),
+    (0x169, "mips3o32"),
+    (0x266, "mips3o32"),
+    (0x366, "mips4o32"),
+    (0x466, "mips4o32"),
+];
+
+/// The code in the other byte order, for instruction units of `unit` bytes.
+pub fn swapped(code: &[u8], unit: usize) -> Vec<u8> {
+    let units = code.chunks(unit);
+    units.flat_map(|unit| unit.iter().rev().copied()).collect()
+}

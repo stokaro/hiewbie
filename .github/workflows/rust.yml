@@ -843,7 +843,7 @@ jobs:
         env:
           CARGO_TARGET_DIR: target/example-plugins
         run: |
-          for isa in riscv; do
+          for isa in riscv mips; do
             cargo build --locked --release --manifest-path "plugins/$isa/Cargo.toml" --target "$BUILD_TARGET"
             cargo xtask extension pack --manifest "plugins/$isa/$isa.manifest" \
               --module "$CARGO_TARGET_DIR/$BUILD_TARGET/release/hiewbie_$isa.wasm" \

@@ -5,6 +5,8 @@ use hiewbie_decoder_guest::{Call, Code, Instruction, MAX_OUTPUT, MAX_TEXT, Statu
 
 use crate::word;
 
+#[path = "../../../plugins/mips/src/decode.rs"]
+mod mips;
 #[path = "../../../plugins/riscv/src/decode.rs"]
 mod riscv;
 
@@ -16,12 +18,32 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 1] = [Decoder {
-    decode: riscv::decode,
-    profile: riscv::profile,
-    longest: 22,
-    profiles: 4,
-}];
+const DECODERS: [Decoder; 4] = [
+    Decoder {
+        decode: riscv::decode,
+        profile: riscv::profile,
+        longest: 22,
+        profiles: 4,
+    },
+    Decoder {
+        decode: mips::mips,
+        profile: mips::mips_profile,
+        longest: 4,
+        profiles: 15,
+    },
+    Decoder {
+        decode: mips::mips16,
+        profile: mips::mips16_profile,
+        longest: 4,
+        profiles: 2,
+    },
+    Decoder {
+        decode: mips::micromips,
+        profile: mips::micromips_profile,
+        longest: 4,
+        profiles: 2,
+    },
+];
 
 pub(crate) fn check(data: &[u8]) {
     let selector = usize::from(data.first().copied().unwrap_or(0));
@@ -34,11 +56,13 @@ pub(crate) fn check(data: &[u8]) {
     let big_endian = settings & 1 != 0;
 
     let mut out = Instruction::new();
+    let mut previous = None;
     let mut at = 0;
     while at < window.len() {
         let code = Code {
             bytes: &window[at..],
             before: &window[..at],
+            previous,
             address: address.wrapping_add(at as u64),
             profile: Some(profile).filter(|profile| *profile < decoder.profiles),
             big_endian,
@@ -51,6 +75,7 @@ pub(crate) fn check(data: &[u8]) {
         assert!(out.text().bytes().all(|byte| (0x20..0x7f).contains(&byte)));
         assert_eq!(out.text().trim(), out.text());
         at += out.length();
+        previous = Some(out.length());
     }
 
     // The whole call, as the export of the plugin makes it.
@@ -76,5 +101,6 @@ pub(crate) fn check(data: &[u8]) {
         address as u32,
         i32::from(settings & 3),
     );
-    assert!((-1..decoder.profiles as i32).contains(&chosen));
+    // -2 says that the file has no code of the decoder.
+    assert!((-2..decoder.profiles as i32).contains(&chosen));
 }

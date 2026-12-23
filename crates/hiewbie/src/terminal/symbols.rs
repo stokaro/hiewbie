@@ -369,12 +369,16 @@ fn render_symbols(
 
 pub(super) fn target_text(target: SymbolTarget) -> String {
     match target {
-        SymbolTarget::Virtual(address) => format!("VA {:X}", address.get()),
+        SymbolTarget::Virtual(address) | SymbolTarget::State { address, .. } => {
+            format!("VA {:X}", address.get())
+        }
         SymbolTarget::Arm(address) => format!("ARM VA {:X}", address.get()),
         SymbolTarget::Thumb(address) => format!("Thumb VA {:X}", address.get()),
         SymbolTarget::ArmFile(offset) => format!("ARM FO {:X}", offset.get()),
         SymbolTarget::ThumbFile(offset) => format!("Thumb FO {:X}", offset.get()),
-        SymbolTarget::File(offset) => format!("FO {:X}", offset.get()),
+        SymbolTarget::File(offset) | SymbolTarget::StateFile { offset, .. } => {
+            format!("FO {:X}", offset.get())
+        }
         SymbolTarget::ImportSlot(address) => format!("slot VA {:X}", address.get()),
         SymbolTarget::PeExportForwarder(source) => {
             format!("forwarder FO {:X}", source.offset.get())

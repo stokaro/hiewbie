@@ -1294,7 +1294,8 @@ impl<S: ByteSource> Editor<S> {
 
     /// The loaded architecture whose `machine=` line claims the open file, or
     /// the instruction set that the detectors found in raw bytes. The first
-    /// loaded plugin wins. Call `refresh_analysis` first.
+    /// loaded plugin wins, and an odd entry point selects its decoder of odd
+    /// code addresses. Call `refresh_analysis` first.
     #[must_use]
     pub fn machine_decoder(&self) -> Option<&crate::instructions::ContributedArchitecture> {
         let declared = match self.executable() {
@@ -1304,15 +1305,25 @@ impl<S: ByteSource> Editor<S> {
         if !declared {
             return None;
         }
-        let name = self.analysis.contributed.bound()?;
+        let name = self.analysis.machine_decoder()?;
         self.analysis.contributed.architecture(name)
     }
 
     /// The CPU profile that the file's header selects for its decoder.
     #[must_use]
     pub fn machine_profile(&self) -> Option<&crate::instructions::ContributedProfile> {
-        let architecture = self.machine_decoder()?;
-        let mode = DecodeMode::Contributed(architecture.name);
+        self.header_profile(self.machine_decoder()?.name)
+    }
+
+    /// The CPU profile that the file's header selects for the decoder `name`:
+    /// the one of the file, or one for its other instruction state.
+    #[must_use]
+    pub fn header_profile(
+        &self,
+        name: crate::instructions::ContributedName,
+    ) -> Option<&crate::instructions::ContributedProfile> {
+        let architecture = self.analysis.contributed.architecture(name)?;
+        let mode = DecodeMode::Contributed(name);
         match self.analysis.contributed.bound_profile(mode)? {
             CpuProfile::Contributed(name) => architecture
                 .profiles
@@ -1320,6 +1331,24 @@ impl<S: ByteSource> Editor<S> {
                 .find(|profile| profile.name == name),
             _ => None,
         }
+    }
+
+    /// The decoder at a code target of `name` when it is another one, because
+    /// the target has the other instruction state.
+    #[must_use]
+    pub fn exchange_decoder(
+        &self,
+        name: crate::instructions::ContributedName,
+        target: &crate::instructions::StaticTarget,
+    ) -> Option<crate::instructions::ContributedName> {
+        let states = self
+            .analysis
+            .contributed
+            .architecture(name)
+            .is_some_and(crate::instructions::ContributedArchitecture::has_states);
+        let decoder = (states && target.kind.is_code())
+            .then(|| self.analysis.contributed.state_decoder(name, target.odd))?;
+        (decoder != name).then_some(decoder)
     }
 
     /// Why Code cannot decode a contributed architecture now: its extension
@@ -2417,8 +2446,11 @@ impl<S: ByteSource> Editor<S> {
             .filter(|entry| entry.name == name)
         {
             let address = match entry.target {
-                SymbolTarget::Virtual(address) | SymbolTarget::ImportSlot(address) => address,
+                SymbolTarget::Virtual(address)
+                | SymbolTarget::State { address, .. }
+                | SymbolTarget::ImportSlot(address) => address,
                 SymbolTarget::File(offset)
+                | SymbolTarget::StateFile { offset, .. }
                 | SymbolTarget::ArmFile(offset)
                 | SymbolTarget::ThumbFile(offset) => {
                     let (address, true) = self.analysis.address_at(offset).ok()? else {
@@ -4289,7 +4321,10 @@ impl<S: ByteSource> Editor<S> {
                     return Err(analysis_error("symbol position is outside the document"));
                 }
                 let symbol_mode = if follow_target {
-                    target.instruction_mode()
+                    target.instruction_mode().or_else(|| {
+                        let mode = self.analysis.state_mode(target.state()?)?;
+                        (Some(mode) != self.analysis.inferred_mode()).then_some(mode)
+                    })
                 } else {
                     None
                 };

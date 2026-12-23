@@ -961,7 +961,12 @@ fn target<S: ByteSource>(
     reader.range(section.offset, section.size)?;
     let arm_function = image.machine == Machine::Arm && entry.kind == 2;
     let thumb = arm_function && entry.value & 1 != 0;
-    let value = if thumb { entry.value & !1 } else { entry.value };
+    let state = mips_state(image.machine, entry.kind, entry.other);
+    let value = if thumb || state == Some(true) {
+        entry.value & !1
+    } else {
+        entry.value
+    };
     let relative = if file_type == 1 {
         Some(value)
     } else if section.flags & SHF_ALLOC != 0 {
@@ -983,7 +988,12 @@ fn target<S: ByteSource>(
     // The section extent is checked above, and relative is strictly inside it.
     let file = reader.range(section.offset + relative, 1)?.offset;
     if file_type == 1 {
-        return Ok(if thumb {
+        return Ok(if let Some(odd) = state {
+            (
+                SymbolTarget::StateFile { offset: file, odd },
+                "relocatable section offset; no linked virtual address",
+            )
+        } else if thumb {
             (SymbolTarget::ThumbFile(file), "relocatable Thumb function")
         } else if arm_function && value.is_multiple_of(4) {
             (SymbolTarget::ArmFile(file), "relocatable ARM function")
@@ -1002,14 +1012,18 @@ fn target<S: ByteSource>(
         ));
     }
     Ok((
-        if thumb {
+        if let Some(odd) = state {
+            SymbolTarget::State { address, odd }
+        } else if thumb {
             SymbolTarget::Thumb(VirtualAddress::new(entry.value))
         } else if arm_function {
             SymbolTarget::Arm(address)
         } else {
             SymbolTarget::Virtual(address)
         },
-        if thumb {
+        if state == Some(true) {
+            mips_state_name(entry.other)
+        } else if thumb {
             "Thumb function address"
         } else if arm_function {
             "ARM function address"
@@ -1017,6 +1031,23 @@ fn target<S: ByteSource>(
             "link-time virtual address"
         },
     ))
+}
+
+/// Bit 0 of a pointer to a MIPS function: `st_other` marks MIPS16 and
+/// microMIPS code, whose symbol values can have the bit or not.
+fn mips_state(machine: Machine, kind: u8, other: u8) -> Option<bool> {
+    const EM_MIPS: u32 = 8;
+    const EM_MIPS_RS3_LE: u32 = 10;
+    (kind == 2 && matches!(machine, Machine::Other(EM_MIPS | EM_MIPS_RS3_LE)))
+        .then_some(other & 0xf0 == 0xf0 || other & 0xc0 == 0x80)
+}
+
+fn mips_state_name(other: u8) -> &'static str {
+    if other & 0xf0 == 0xf0 {
+        "MIPS16 function address"
+    } else {
+        "microMIPS function address"
+    }
 }
 
 fn binding_name(binding: u8) -> String {

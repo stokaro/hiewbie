@@ -4728,6 +4728,57 @@ fn riscv_code_shows_its_rows_and_follows_calls_and_branches() {
     assert!(row.ends_with("2jal         Start --↓1"), "{row}");
 }
 
+#[test]
+fn mips_code_shows_delay_slots_and_follows_an_exchange_to_mips16() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_MIPS,
+        wide: false,
+        big: true,
+        flags: 0x7400_1000,
+    };
+    let image = images::elf(header, &images::MIPS16);
+    let start = images::ELF_OFFSET;
+    let function = start + images::MIPS16_FUNCTION;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/mips/mips.hxe", start);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".00010100: 74004044 "), "{code}");
+        let rows = |code: &str, expected: &[&str]| {
+            for row in expected {
+                let mut lines = code.lines().map(str::trim_end);
+                assert!(lines.any(|line| line.ends_with(row)), "{row}: {code}");
+            }
+        };
+        rows(
+            &code,
+            &[
+                "2jalx       .000010110 --↓1",
+                " nop ; delay slot",
+                " beqz        v0,.000010100 --↑2",
+            ],
+        );
+        key(&mut ui, KeyCode::Char('1'));
+        assert_eq!(ui.editor.cursor().get(), function);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".00010110: 63FC "), "{code}");
+        rows(
+            &code,
+            &[
+                " beqz        v0,.000010110 --↑1",
+                " lw          a0,8(sp)",
+                " jal        .000010110 --↑1",
+                " jalx       .000010100 --↑2",
+            ],
+        );
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor().get(), start);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".00010100: 74004044 "), "{code}");
+    }
+}
+
 /// The BNK1 cartridge of the `banked-map` README: a fixed bank with
 /// `LDA #1; JSR 8000; JMP F005; RTI` at F000 and the vectors at FFFA, then
 /// bank 0 with `LDX #0; RTS` and bank 1 with `LDY #1; NOP; RTS`.

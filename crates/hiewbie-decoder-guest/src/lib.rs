@@ -38,6 +38,10 @@ pub struct Code<'a> {
     pub bytes: &'a [u8],
     /// The bytes in front of the instruction, as far as they are known.
     pub before: &'a [u8],
+    /// The length of the instruction in front, when the same call decoded it.
+    /// An instruction set with several lengths cannot always tell it from the
+    /// bytes.
+    pub previous: Option<usize>,
     pub address: u64,
     /// The position of the selected `cpu=` line, or `None`.
     pub profile: Option<usize>,
@@ -364,6 +368,7 @@ pub fn reply(
     let mut writer = Writer { output, len: 0 };
     let mut instruction = Instruction::new();
     let mut address = call.address as u64;
+    let mut previous = None;
     for _ in 0..count.min(MAX_BATCH) {
         let (Some(bytes), Some(before)) = (input.get(at..), input.get(..at)) else {
             break;
@@ -376,6 +381,7 @@ pub fn reply(
             &Code {
                 bytes,
                 before,
+                previous,
                 address,
                 profile: usize::try_from(call.profile).ok(),
                 big_endian: call.order == 1,
@@ -391,6 +397,7 @@ pub fn reply(
             break;
         }
         at += instruction.length;
+        previous = Some(instruction.length);
         address = address.wrapping_add(instruction.length as u64);
     }
     writer.len as i32
@@ -461,13 +468,32 @@ impl Writer<'_> {
     }
 }
 
-/// The exports of a plugin with one decoder: `decode` is a
-/// `fn(&Code, &mut Instruction)` and `profile` a
-/// `fn(format, subtype, flags, layout) -> i32` with the arguments of
-/// `hiewbie_profile`.
+/// The two functions of a decoder.
+#[derive(Clone, Copy)]
+pub struct Decoder {
+    pub decode: fn(&Code<'_>, &mut Instruction),
+    /// `format`, `subtype`, `flags` and `layout` of `hiewbie_profile`.
+    pub profile: fn(i32, i32, u32, i32) -> i32,
+}
+
+/// The decoder at a position that the host gives, which is the position of
+/// its `decoder=` line.
+pub fn decoder(decoders: &[Decoder], position: i32) -> Option<Decoder> {
+    decoders.get(usize::try_from(position).ok()?).copied()
+}
+
+/// The exports of a plugin. For each `decoder=` line of the manifest, in the
+/// same order, it takes `decode`, a `fn(&Code, &mut Instruction)`, and
+/// `profile`, a `fn(format, subtype, flags, layout) -> i32` with the
+/// arguments of `hiewbie_profile`.
 #[macro_export]
 macro_rules! decoder_exports {
-    ($decode:path, $profile:path) => {
+    ($(($decode:path, $profile:path)),+ $(,)?) => {
+        const DECODERS: &[$crate::Decoder] = &[$($crate::Decoder {
+            decode: $decode,
+            profile: $profile,
+        }),+];
+
         static mut INPUT: [u8; $crate::MAX_INPUT] = [0; $crate::MAX_INPUT];
         static mut OUTPUT: [u8; $crate::MAX_OUTPUT] = [0; $crate::MAX_OUTPUT];
 
@@ -493,14 +519,16 @@ macro_rules! decoder_exports {
 
         #[unsafe(no_mangle)]
         pub extern "C" fn hiewbie_profile(
-            _decoder: i32,
+            decoder: i32,
             format: i32,
             _machine: i32,
             subtype: i32,
             flags: i32,
             layout: i32,
         ) -> i32 {
-            $profile(format, subtype, flags as u32, layout)
+            $crate::decoder(DECODERS, decoder).map_or(-1, |decoder| {
+                (decoder.profile)(format, subtype, flags as u32, layout)
+            })
         }
 
         #[unsafe(no_mangle)]
@@ -508,11 +536,14 @@ macro_rules! decoder_exports {
             length: i32,
             address: i64,
             count: i32,
-            _decoder: i32,
+            decoder: i32,
             profile: i32,
             before: i32,
             order: i32,
         ) -> i32 {
+            let Some(decoder) = $crate::decoder(DECODERS, decoder) else {
+                return -1;
+            };
             // SAFETY: the host calls one export at a time, on one thread, and
             // does not touch these buffers during a call.
             let (input, output) = unsafe {
@@ -532,7 +563,7 @@ macro_rules! decoder_exports {
                     order,
                 },
                 output,
-                $decode,
+                decoder.decode,
             )
         }
 

@@ -3459,6 +3459,11 @@ editing shows the part of the row where the cursor is.
 [Reference search](#reference-search) also finds the targets that the plugin
 names.
 
+Some instruction sets have a second mode for compact code, such as MIPS16e and
+microMIPS. A branch that changes the mode, an odd entry point and a function
+symbol of the other mode then switch the decoder, and Backspace switches it
+back, as between ARM and Thumb.
+
 The rows of an extension have the columns and colors of the x86 and ARM rows
 when the plugin says where the mnemonic, the registers and the numbers are.
 With addresses of 32 bits or more, a branch target is written as in those rows:
@@ -3467,6 +3472,7 @@ command line show the text of the plugin.
 
 | Plugin | Instruction set |
 | --- | --- |
+| [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
 
 An extension can also give a file its CPU addresses with an address map
@@ -4642,7 +4648,9 @@ prints a schema version 2 object: `extension`, `contribution` with the point,
 its version, the full name and the title, and then `instructions` with
 `profile`, `address_bits` and `end`; `address_map` with `address_bits`;
 `pages` with `field_edit`; or `pixels`. Offsets, lengths and addresses are
-decimal text, as in version 1.
+decimal text, as in version 1. A target of an instruction has a `decoder` when
+the code there needs another one; the text output has its name in parentheses
+after the address.
 
 The command exits with status 0 when it printed its result, and with status 1
 for any error, as the other commands do. An invalid option, a module without

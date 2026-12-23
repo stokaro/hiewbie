@@ -622,11 +622,21 @@ fn definition<S: ByteSource>(
         _ => {
             let arm = loader.image.machine == Machine::Arm && entry.kind == 2;
             let thumb = arm && entry.value & 1 != 0;
-            let value = if thumb { entry.value & !1 } else { entry.value };
+            let state = super::mips_state(loader.image.machine, entry.kind, entry.other);
+            let value = if thumb || state == Some(true) {
+                entry.value & !1
+            } else {
+                entry.value
+            };
             return if loader.mapped(reader, value, entry.size.max(1)).is_ok() {
                 let address = VirtualAddress::new(entry.value);
                 (
-                    if thumb {
+                    if let Some(odd) = state {
+                        SymbolTarget::State {
+                            address: VirtualAddress::new(value),
+                            odd,
+                        }
+                    } else if thumb {
                         SymbolTarget::Thumb(address)
                     } else if arm {
                         SymbolTarget::Arm(address)
