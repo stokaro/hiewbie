@@ -283,7 +283,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// Year, month from zero and day for days since 1970-01-01.
-fn civil(days: i64) -> (i64, usize, i64) {
+pub(crate) fn civil(days: i64) -> (i64, usize, i64) {
     // Years start in March here, so a leap day ends a year.
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);

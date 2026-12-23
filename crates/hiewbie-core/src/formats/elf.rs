@@ -6,6 +6,7 @@ use super::{
 use crate::{ByteSource, MAX_READ_BYTES};
 
 pub(crate) mod dynamic;
+pub(crate) mod identity;
 mod inspect;
 mod layout;
 pub(crate) mod metadata;

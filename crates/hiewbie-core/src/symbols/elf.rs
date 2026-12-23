@@ -355,6 +355,20 @@ pub(super) fn start_reference_load<S: ByteSource>(
     ElfReferenceLoad::new(reader, image, table, relocation_compressed_spans(image))
 }
 
+/// The names of the libraries that the image needs, in its order.
+pub(super) fn libraries<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+) -> Result<Vec<String>, FormatError> {
+    match &image.elf_dynamic {
+        Some(DynamicMetadata::Table(table)) => {
+            dynamic::libraries(reader, image, table, &relocation_compressed_spans(image))
+        }
+        // The notes of the image say why a table is unavailable.
+        Some(DynamicMetadata::Unavailable) | None => Ok(Vec::new()),
+    }
+}
+
 pub(super) fn branch_pointers<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,

@@ -1,19 +1,21 @@
 //! Descriptions of generated files. The expected text comes from `file` 5.48,
 //! which described the same bytes. To repeat that, write the samples out with
 //! `HIEWBIE_WRITE_IDENTIFY_SAMPLES=DIR cargo test -p hiewbie-core --test identify`.
-//! Two differences are intended: a line break inside a description is left out,
-//! and an ELF line ends before what `file` reads from the section and program
-//! headers ("statically linked, not stripped").
+//! One difference is intended: a line break inside a description is left out.
 
 use std::path::PathBuf;
 
-use hiewbie_core::{Document, FileOffset, MemorySource, magic};
+use identity::Elf;
+
+use hiewbie_core::{Document, FileOffset, MemorySource, magic, summary};
 
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos;
 #[path = "../../../tests/fixtures/elf_structures.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod elf;
+#[path = "../../../tests/fixtures/identity_images.rs"]
+mod identity;
 #[path = "../../../tests/fixtures/linear_images.rs"]
 mod linear;
 #[path = "../../../tests/fixtures/macho_images.rs"]
@@ -163,19 +165,29 @@ fn samples() -> Vec<(&'static str, Vec<u8>, &'static str)> {
             "PE32+ executable for MS Windows 0.00 (console), x86-64",
         ),
         (
+            "pe64-signed",
+            identity::signed_pe_with_overlay(64),
+            "PE32+ executable for MS Windows 6.01 (console), x86-64, 2 sections",
+        ),
+        (
+            "pe32-dotnet",
+            identity::pe(32),
+            "PE32 executable for MS Windows 6.01 (console), Intel i386 Mono/.Net assembly, 2 sections",
+        ),
+        (
             "elf32-big-object",
             elf::elf(32, true, 1),
-            "ELF 32-bit MSB relocatable, Intel i386, version 1 (SYSV)",
+            "ELF 32-bit MSB relocatable, Intel i386, version 1 (SYSV), not stripped",
         ),
         (
             "elf64-program",
             elf::elf(64, false, 2),
-            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV)",
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, not stripped",
         ),
         (
             "elf64-shared",
             elf::elf(64, false, 3),
-            "ELF 64-bit LSB shared object, x86-64, version 1 (SYSV)",
+            "ELF 64-bit LSB shared object, x86-64, version 1 (SYSV), statically linked, not stripped",
         ),
         (
             "macho-x86-64",
@@ -288,9 +300,219 @@ fn samples() -> Vec<(&'static str, Vec<u8>, &'static str)> {
     ]
 }
 
+/// Link details and notes, which are not part of the rules.
+fn elf_samples() -> Vec<(String, Vec<u8>, &'static str)> {
+    let words = |values: &[u32]| -> Vec<u8> {
+        values
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect()
+    };
+    let program = Elf {
+        interpreter: Some("/lib64/ld-linux-x86-64.so.2"),
+        libraries: Some(&["libc.so.6"]),
+        shared: true,
+        pie: true,
+        sections: true,
+        ..Elf::default()
+    };
+    let mut kit = words(&[29]);
+    kit.extend(b"r21e");
+    kit.resize(68, 0);
+    kit.extend(b"7075529");
+    kit.resize(132, 0);
+    let mut samples = vec![
+        ("bare", Elf::default().image(), "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header"),
+        ("program", program.image(), "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, stripped"),
+        (
+            "gnu-linux",
+            Elf {
+                symbols: true,
+                notes: &[
+                    ("GNU", 1, &words(&[0, 3, 2, 0])),
+                    ("GNU", 3, &[0xa5; 20]),
+                ],
+                ..program
+            }
+            .image(),
+            "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5, not stripped",
+        ),
+        (
+            "without-sections",
+            Elf {
+                sections: false,
+                notes: &[
+                    ("GNU", 3, &[0x5a; 16]),
+                    ("GNU", 1, &words(&[1, 0, 2, 0])),
+                ],
+                ..program
+            }
+            .image(),
+            "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), BuildID[md5/uuid]=5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a, for GNU/Hurd 0.2.0, dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, no section header",
+        ),
+        (
+            "static-pie",
+            Elf {
+                interpreter: None,
+                libraries: Some(&[]),
+                debug_info: true,
+                notes: &[("GNU", 3, &[0x11; 8])],
+                ..program
+            }
+            .image(),
+            "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[xxHash]=1111111111111111, with debug_info, not stripped",
+        ),
+        (
+            "library",
+            Elf {
+                interpreter: None,
+                pie: false,
+                notes: &[("GNU", 3, &[1, 2, 3, 4])],
+                ..program
+            }
+            .image(),
+            "ELF 64-bit LSB shared object, x86-64, version 1 (SYSV), dynamically linked, BuildID[unknown]=01020304, stripped",
+        ),
+        (
+            "object",
+            Elf {
+                object: true,
+                sections: true,
+                symbols: true,
+                ..Elf::default()
+            }
+            .image(),
+            "ELF 64-bit LSB relocatable, x86-64, version 1 (SYSV), not stripped",
+        ),
+        (
+            "go",
+            Elf {
+                sections: true,
+                notes: &[("Go\0", 4, b"abc_123/def")],
+                ..Elf::default()
+            }
+            .image(),
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=abc_123/def, stripped",
+        ),
+        (
+            "android",
+            Elf {
+                interpreter: Some("/system/bin/linker64"),
+                notes: &[("Android", 1, &kit)],
+                ..program
+            }
+            .image(),
+            "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /system/bin/linker64, for Android 29, built by NDK r21e (7075529), stripped",
+        ),
+        (
+            "big-endian",
+            Elf {
+                big: true,
+                notes: &[("OpenBSD", 1, &[0; 4])],
+                ..program
+            }
+            .image(),
+            "ELF 64-bit MSB pie executable, 64-bit PowerPC or cisco 7500, Unspecified or Power ELF V1 ABI, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for OpenBSD, stripped",
+        ),
+        (
+            "empty-interpreter",
+            Elf {
+                interpreter: Some(""),
+                ..program
+            }
+            .image(),
+            "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter *empty*, stripped",
+        ),
+    ]
+    .into_iter()
+    .map(|(name, bytes, expected)| (format!("elf-{name}"), bytes, expected))
+    .collect::<Vec<_>>();
+    for (owner, version, expected) in [
+        (
+            "FreeBSD",
+            1_400_097,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for FreeBSD 14.0 (1400097), stripped",
+        ),
+        (
+            "FreeBSD",
+            1_302_001,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for FreeBSD 13.2, stripped",
+        ),
+        (
+            "FreeBSD",
+            503_010,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for FreeBSD 5.3.1, stripped",
+        ),
+        (
+            "FreeBSD",
+            491_000,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for FreeBSD 4.10, stripped",
+        ),
+        (
+            "FreeBSD",
+            460_002,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for FreeBSD 4.6.2, stripped",
+        ),
+        (
+            "FreeBSD",
+            451_000,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for FreeBSD 4.5.1, stripped",
+        ),
+        (
+            "NetBSD",
+            1_000_000_100,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for NetBSD 10.0.1, stripped",
+        ),
+        (
+            "NetBSD",
+            999_010_000,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for NetBSD 9.99.100, stripped",
+        ),
+        (
+            "NetBSD",
+            502_000_300,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for NetBSD 5.2.3, stripped",
+        ),
+        (
+            "NetBSD",
+            499_280_000,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for NetBSD 4.99ZB, stripped",
+        ),
+        (
+            "NetBSD",
+            199_905,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for NetBSD, stripped",
+        ),
+        (
+            "DragonFly",
+            600_400,
+            "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, for DragonFly 6.0.400, stripped",
+        ),
+    ] {
+        let image = Elf {
+            sections: true,
+            notes: &[(owner, 1, &words(&[version]))],
+            ..Elf::default()
+        };
+        samples.push((format!("elf-{owner}-{version}"), image.image(), expected));
+    }
+    samples
+}
+
+fn all_samples() -> Vec<(String, Vec<u8>, &'static str)> {
+    samples()
+        .into_iter()
+        .map(|(name, bytes, expected)| (name.to_owned(), bytes, expected))
+        .chain(elf_samples())
+        .collect()
+}
+
 fn identify(bytes: &[u8]) -> magic::FileType {
     let mut document = Document::new(MemorySource::new(bytes.to_vec()));
     let found = magic::identify(&mut document);
+    if let Some(summary) = summary::summarize(&mut document) {
+        assert!(!summary.facts.is_empty() || !summary.notes.is_empty());
+    }
     assert!(!document.is_dirty());
     let mut kept = vec![0; bytes.len()];
     let count = document.read_at(FileOffset::new(0), &mut kept).unwrap();
@@ -302,9 +524,9 @@ fn identify(bytes: &[u8]) -> magic::FileType {
 fn generated_files_are_described_as_file_does() {
     let folder = std::env::var_os("HIEWBIE_WRITE_IDENTIFY_SAMPLES").map(PathBuf::from);
     let mut wrong = Vec::new();
-    for (name, bytes, expected) in samples() {
+    for (name, bytes, expected) in all_samples() {
         if let Some(folder) = &folder {
-            std::fs::write(folder.join(name), &bytes).unwrap();
+            std::fs::write(folder.join(&name), &bytes).unwrap();
         }
         let found = identify(&bytes);
         assert_eq!(found.limit, None, "{name}");
@@ -317,7 +539,7 @@ fn generated_files_are_described_as_file_does() {
 
 #[test]
 fn damaged_files_always_get_an_answer() {
-    for (name, bytes, _) in samples() {
+    for (name, bytes, _) in all_samples() {
         let step = (bytes.len() / 12).max(1);
         for length in (0..bytes.len().min(6)).chain((6..bytes.len()).step_by(step)) {
             let found = identify(&bytes[..length]);
