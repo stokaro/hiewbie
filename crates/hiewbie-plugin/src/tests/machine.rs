@@ -2,6 +2,7 @@
 //! and its profile. The `toy-machine` test plugin decodes an instruction set
 //! that no real file uses.
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use hiewbie_core::extensions::{
@@ -9,9 +10,12 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::{
-    CpuProfile, DecodeMode, DecodeStatus, MachineBinding, MachineFacts, MachineFormat,
+    CpuProfile, DecodeMode, DecodeStatus, Decoders, MachineBinding, MachineFacts, MachineFormat,
 };
-use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, SearchProgress,
+    ViewMode,
+};
 
 use super::*;
 
@@ -28,13 +32,13 @@ fn toy() -> Arc<Plugin> {
     Arc::new(Plugin::load(bytes, &manifest).unwrap())
 }
 
-fn load(editor: &mut Editor<MemorySource>, plugins: Vec<Arc<Plugin>>) {
+pub(super) fn load(editor: &mut Editor<MemorySource>, plugins: Vec<Arc<Plugin>>) {
     let decoders = PluginDecoders::new(plugins, monotonic).unwrap();
     editor.set_decoders(Some(Arc::new(decoders)));
     editor.refresh_analysis();
 }
 
-fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySource> {
+pub(super) fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
     if !plugins.is_empty() {
         load(&mut editor, plugins);
@@ -46,7 +50,7 @@ fn open(image: Vec<u8>, plugins: Vec<Arc<Plugin>>, code: u64) -> Editor<MemorySo
     editor
 }
 
-fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> {
+pub(super) fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> {
     editor
         .code_rows(count)
         .unwrap()
@@ -60,7 +64,7 @@ fn texts(editor: &mut Editor<MemorySource>, count: usize) -> Vec<(u64, String)> 
         .collect()
 }
 
-fn profile(editor: &Editor<MemorySource>) -> Option<&str> {
+pub(super) fn profile(editor: &Editor<MemorySource>) -> Option<&str> {
     editor.machine_profile().map(|profile| profile.name.local())
 }
 
@@ -258,34 +262,214 @@ fn a_branch_with_a_delay_slot_is_followed() {
     assert_eq!(editor.cursor().get(), CODE_OFFSET);
 }
 
-#[test]
-fn a_reference_search_says_that_it_does_not_read_the_code_of_an_extension() {
-    // A big-endian file is not refused as x86 code.
-    for image in [images::elf(MACHINE, 0), images::macho(CPU_TYPE, 0)] {
-        let mut editor = open(image, vec![toy()], CODE_OFFSET);
-        editor
-            .dispatch(Command::OpenReferenceList {
-                scope: None,
-                raw_pointers: None,
-            })
-            .unwrap();
-        assert_eq!(
-            editor.reference_list().unwrap().query().classes(),
-            "Relocation; an extension's code is not searched"
-        );
+/// Run F6 to its result.
+fn search(editor: &mut Editor<MemorySource>) -> Result<SearchProgress, String> {
+    for _ in 0..10_000 {
+        match editor
+            .step_search(4096)
+            .map_err(|error| error.to_string())?
+        {
+            Some(SearchProgress::Pending { .. }) => {}
+            Some(progress) => return Ok(progress),
+            None => panic!("no search is active"),
+        }
     }
-    // A raw file has no relocations, so F6 would find nothing.
-    let mut editor = open(images::PROGRAM.to_vec(), vec![toy()], 0);
+    panic!("the search does not end")
+}
+
+/// The hits of the complete reference list, as offset, kind and byte count.
+fn references(editor: &mut Editor<MemorySource>, budget: usize) -> Vec<(u64, String, usize)> {
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    let mut hits = Vec::new();
+    loop {
+        let progress = editor.step_reference_list(budget).unwrap();
+        let list = editor.reference_list().unwrap();
+        match progress {
+            ReferenceListProgress::Scanning => continue,
+            ReferenceListProgress::More | ReferenceListProgress::Complete => {
+                hits.extend(list.hits().iter().map(|hit| {
+                    let bytes = hit.bytes().len();
+                    (hit.source.offset.get(), hit.kind.to_string(), bytes)
+                }));
+            }
+            ReferenceListProgress::Incomplete => panic!("{:?}", list.incomplete_reason()),
+        }
+        if progress == ReferenceListProgress::Complete {
+            return hits;
+        }
+        editor
+            .dispatch(Command::ChangeReferencePage(false))
+            .unwrap();
+    }
+}
+
+/// [`images::PROGRAM`] with a read, a call and a branch that name +10.
+fn referring() -> [u8; 54] {
+    let mut program = images::PROGRAM;
+    // LDA +10 instead of LDI R1; BRA +10 in the place of BRA +0.
+    program[..4].copy_from_slice(&[0x05, 0x07, 0, 0]);
+    program[0x0b] = 0x02;
+    program
+}
+
+fn with_program(mut image: Vec<u8>, at: u64, program: &[u8]) -> Vec<u8> {
+    image[at as usize..][..program.len()].copy_from_slice(program);
+    image
+}
+
+#[test]
+fn a_reference_search_decodes_with_the_extension() {
+    let raw = |bytes: Vec<u8>| {
+        let mut editor = open(bytes, vec![toy()], 0);
+        let name = editor.contributed_architectures()[0].name;
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))))
+            .unwrap();
+        editor
+    };
+    for (mut editor, code, classes) in [
+        (raw(referring().to_vec()), 0, "Branch, memory"),
+        (
+            open(
+                with_program(images::elf(MACHINE, 0), CODE_OFFSET, &referring()),
+                vec![toy()],
+                CODE_OFFSET,
+            ),
+            CODE_OFFSET,
+            "Branch, memory, relocation",
+        ),
+        (
+            open(
+                with_program(images::pe(MACHINE), PE_CODE_OFFSET, &referring()),
+                vec![toy()],
+                PE_CODE_OFFSET,
+            ),
+            PE_CODE_OFFSET,
+            "Branch, memory, relocation",
+        ),
+        (
+            open(
+                with_program(images::macho(CPU_TYPE, 0), CODE_OFFSET, &referring()),
+                vec![toy()],
+                CODE_OFFSET,
+            ),
+            CODE_OFFSET,
+            "Branch, memory, relocation",
+        ),
+    ] {
+        let target = FileOffset::new(code + 0x10);
+        editor.dispatch(Command::Goto(target)).unwrap();
+        // F6 stops at each instruction, and repeating it continues.
+        editor.dispatch(Command::FindReferences).unwrap();
+        for at in [0x00, 0x04, 0x0a] {
+            assert_eq!(
+                search(&mut editor),
+                Ok(SearchProgress::Found(FileOffset::new(code + at)))
+            );
+            assert_eq!(editor.cursor().get(), code + at);
+            assert_eq!(editor.mode(), ViewMode::Code);
+            editor.dispatch(Command::NextReference).unwrap();
+        }
+        assert_eq!(search(&mut editor), Ok(SearchProgress::NotFound));
+
+        // The list has the same hits, whatever the size of a step.
+        editor.dispatch(Command::Goto(target)).unwrap();
+        for budget in [1, 7, 4096] {
+            assert_eq!(
+                references(&mut editor, budget),
+                [
+                    (code, "Memory".to_owned(), 2),
+                    (code + 0x04, "Branch".to_owned(), 2),
+                    (code + 0x0a, "Branch".to_owned(), 2),
+                ]
+            );
+        }
+        assert_eq!(editor.reference_list().unwrap().query().classes(), classes);
+    }
+}
+
+#[test]
+fn a_bytewise_reference_search_decodes_at_every_byte() {
+    // At +1, inside NOP 05, LDA names +10; decoding by instructions skips it.
+    let mut program = vec![0; 0x40];
+    program[1..3].copy_from_slice(&[0x05, 0x06]);
+    let mut editor = open(program, vec![toy()], 0x0f);
     let name = editor.contributed_architectures()[0].name;
     editor
         .dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))))
         .unwrap();
-    assert_eq!(
+    assert_eq!(references(&mut editor, 4096), []);
+    editor.dispatch(Command::ToggleReferenceAlignment).unwrap();
+    for budget in [1, 4096] {
+        assert_eq!(
+            references(&mut editor, budget),
+            [(1, "Memory".to_owned(), 2)]
+        );
+    }
+}
+
+#[test]
+fn a_reference_search_repeats_a_late_call_and_stops_at_the_time_limit() {
+    thread_local! {
+        /// The time in milliseconds, and how many calls are late.
+        static CLOCK: Cell<(u64, usize)> = const { Cell::new((0, 0)) };
+    }
+    /// A late decoder call reads the clock twice, 200 ms apart.
+    fn clock() -> Duration {
+        let (mut now, late) = CLOCK.get();
+        if late > 0 {
+            now += 200;
+        }
+        CLOCK.set((now, late.saturating_sub(1)));
+        Duration::from_millis(now)
+    }
+    let open = || {
+        let mut editor = open(referring().to_vec(), Vec::new(), 0);
+        let decoders = PluginDecoders::new([toy()], clock).unwrap();
+        let name = decoders.architectures()[0].name;
+        editor.set_decoders(Some(Arc::new(decoders)));
         editor
-            .dispatch(Command::FindReferences)
-            .unwrap_err()
-            .to_string(),
-        "reference search does not decode with an extension"
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))))
+            .unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x10)))
+            .unwrap();
+        editor
+    };
+    let mut editor = open();
+    let expected = references(&mut editor, 4096);
+    assert_eq!(expected.len(), 3);
+
+    // The last attempt is in time.
+    let mut editor = open();
+    CLOCK.set((0, 2 * (DEADLINE_ATTEMPTS - 1)));
+    assert_eq!(references(&mut editor, 4096), expected);
+    assert_eq!(CLOCK.get().1, 0);
+
+    // No attempt is in time: the list says why it is not complete.
+    let mut editor = open();
+    CLOCK.set((0, 2 * DEADLINE_ATTEMPTS));
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    assert_eq!(
+        editor.step_reference_list(4096).unwrap(),
+        ReferenceListProgress::Incomplete
+    );
+    assert_eq!(CLOCK.get().1, 0);
+    let list = editor.reference_list().unwrap();
+    assert!(list.hits().is_empty());
+    assert_eq!(
+        list.incomplete_reason(),
+        Some("toy-machine stopped for this document: module exceeded its 100 ms time limit")
     );
 }
 

@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     ArmMapping, ArmMappingKind, BinaryFormat, ElfSymbolRow, Endian, Executable, FormatError,
-    MAX_SYMBOL_NAME_BYTES, MAX_SYMBOL_READ_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind,
-    SymbolTable, SymbolTarget, VirtualAddress, cut_name, merged_spans, row, u16_at, u32_at, u64_at,
+    MAX_SYMBOL_NAME_BYTES, MAX_SYMBOLS, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget,
+    VirtualAddress, cut_name, merged_spans, row, u16_at, u32_at, u64_at,
 };
 use crate::document::MAX_READ_BYTES;
 use crate::formats::compressed::{LogicalLocation, LogicalOffset};
@@ -447,6 +447,9 @@ fn compressed_spans<S: ByteSource>(
     Ok(merged_spans(compressed))
 }
 
+/// The largest stride of section headers, in headers, whose padding is read.
+const MAX_PADDED_STRIDE: usize = 4;
+
 fn read_sections<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     layout: &Layout,
@@ -455,17 +458,10 @@ fn read_sections<S: ByteSource>(
     let size = table.minimum_stride;
     let count = table.count();
     let mut sections = Vec::with_capacity(count);
-    // The padding of a large table is read too, so that a sparse file does not
-    // get one request for each entry.
-    let (width, batch) = if table.stride == size || count > MAX_FORMAT_ENTRIES {
-        let length = count as u64 * table.stride as u64;
-        reader.range(table.offset, length)?;
-        if length > MAX_SYMBOL_READ_BYTES.saturating_sub(reader.read_bytes) as u64 {
-            return Err(FormatError::Limit {
-                resource: "symbol read bytes",
-                limit: MAX_SYMBOL_READ_BYTES,
-            });
-        }
+    // The padding of a large table is read too, so that it does not take one
+    // request for each entry. Wide padding costs more than the requests.
+    let narrow = table.stride <= MAX_PADDED_STRIDE * size;
+    let (width, batch) = if table.stride == size || count > MAX_FORMAT_ENTRIES && narrow {
         (table.stride, (MAX_READ_BYTES / table.stride).max(1))
     } else {
         (size, 1)
@@ -473,7 +469,12 @@ fn read_sections<S: ByteSource>(
     let mut buffer = vec![0; batch.min(count) * width];
     for first in (0..count).step_by(batch) {
         let bytes = &mut buffer[..batch.min(count - first) * width];
-        reader.read_into(table.offset + first as u64 * table.stride as u64, bytes)?;
+        let at = table.offset + first as u64 * table.stride as u64;
+        if narrow {
+            reader.read_into(at, bytes)?;
+        } else {
+            reader.read_apart(at, bytes)?;
+        }
         for (index, bytes) in bytes.chunks_exact(width).enumerate() {
             sections.push(Section::from_header(&bytes[..size], first + index, layout));
         }

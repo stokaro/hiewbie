@@ -3456,8 +3456,18 @@ plugin is loaded again. An instruction in the delay slot of a branch has the
 comment `; delay slot`. Instructions may have up to 32 bytes: when the opcode
 column shows all bytes it grows for them as far as the window has room, and
 editing shows the part of the row where the cursor is.
-Reference search does not read code through an extension: it lists relocations
-in an executable and is refused in a raw file.
+[Reference search](#reference-search) also finds the targets that the plugin
+names.
+
+The rows of an extension have the columns and colors of the x86 and ARM rows
+when the plugin says where the mnemonic, the registers and the numbers are.
+With addresses of 32 bits or more, a branch target is written as in those rows:
+in the current address mode, or as the name of the target. The browser and the
+command line show the text of the plugin.
+
+| Plugin | Instruction set |
+| --- | --- |
+| [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
 
 An extension can also give a file its CPU addresses with an address map
 ([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,
@@ -3611,9 +3621,9 @@ candidate decides. Between two, the higher confidence decides only with a lead
 of 25 points; otherwise the profile's `raw_decoder` stays. x86 has no detector,
 because it is the usual default.
 
-hiewbie has no RISC-V decoder yet, so a RISC-V file also keeps the default
-([#967](https://github.com/stokaro/hiewbie/issues/967)). `--disassemble` names
-every result under its profile line:
+RISC-V needs the [`riscv` plugin](../plugins/riscv/README.md). While it is
+loaded, a recognized file uses its decoder; without it the default stays.
+`--disassemble` loads no plugin. It names every result under its profile line:
 
 ```text
 Profile: aarch64; little-endian; backend yaxpeax-arm 0.5.0; raw
@@ -3895,6 +3905,19 @@ keeps the current byte selected. A miss displays `Target not found` and leaves
 the cursor on its previous byte. The scan yields after at most 256 indirect
 branch probes per step so Esc remains responsive in files with many pointer
 slots. The result list shares the same bound and keeps hits in file order.
+
+With the decoder of an extension the search calls the plugin as Code does. An
+instruction whose jump, branch or call target is the address is a `Branch`, and
+one that reads, writes or takes a vector from it is `Memory`. All targets that
+the plugin names count, also those that a Code row has no room for. A step
+asks for at most 256 instructions, so Esc works with a slow plugin too. If the
+plugin stops, the search ends with the reason, and the list keeps the hits
+found before. Alt+F9 decodes at every byte; without it the search starts at
+the scope and mapped bounds and follows the alignment that the plugin declares.
+
+While an extension's address map applies, the search goes through its ranges
+with their addresses. Bytes that the map does not have, and banks that are not
+selected, are skipped.
 
 In the browser, F6 DatRef in Hex and F6 Refer in Decode use the same search.
 Ctrl+F6 continues the query.
@@ -4546,6 +4569,7 @@ result:
 ```sh
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 game.ch8
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder:chip8 --offset 0 --address 200 --count 4 --cpu chip8-decoder.chip8.schip game.ch8
+hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 --address 22A --references game.ch8
 hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --offset 2010 game.bnk
 hiewbie --run-extension header-fields.hxe --contribution format-view --json file.hdf
 hiewbie --run-extension header-fields.hxe --contribution format-view:0 --extension-field 3=1234 --extension-copy new.hdf file.hdf
@@ -4578,6 +4602,12 @@ or the status, `delay slot` for such an instruction, and the static targets;
 JSON also has the operand spans, `delay_slot` and `profile_from_header`. The
 last line says why decoding ended: the count, the end of the file, of the
 address space or of the map's range.
+
+`--references` lists what refers to that address instead, as the
+[reference list](#reference-search) of the editor does for the whole file or
+image: the file offset, the address, the bytes and the kind of up to `--count`
+places. The last line says whether the search reached the end of the file or
+the count, or what it could not check.
 
 `address-map[:ID]` prints the ranges, mirrors, slots, banks and vectors of the
 module's map for the file, as Shift+F8 lists them. `--bank SLOT:BANK` selects

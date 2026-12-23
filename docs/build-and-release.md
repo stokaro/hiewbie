@@ -1395,7 +1395,9 @@ optimizers/stripping before this packaging step; post-package tooling must
 explicitly preserve `hiewbie.manifest` and the final
 artifact must be validated again. Install, publish, and copy only `.hxe` files.
 
-The Wasm compile job also rebuilds the [NES cartridge index](../plugins/nes-cartridge/README.md)
+The Wasm compile job also rebuilds the [instruction set plugins](../plugins/riscv/README.md)
+and compares their packages byte for byte.
+It rebuilds the [NES cartridge index](../plugins/nes-cartridge/README.md)
 and compares its complete package with `pack --check`. The native NES CLI and
 terminal tests exercise the packaged index on generated cartridges. The index
 is distributed separately from the 29 example extensions.

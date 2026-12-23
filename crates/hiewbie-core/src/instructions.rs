@@ -283,6 +283,9 @@ pub struct DecodedInstruction {
     /// The instruction runs before the branch in front of it takes effect.
     /// Only a decoder of an extension reports this.
     pub delay_slot: bool,
+    /// The parts of the text in order. Only a decoder of an extension
+    /// reports them.
+    pub operand_spans: Vec<OperandSpan>,
 }
 
 /// The comment of an instruction in the delay slot of a branch.
@@ -437,6 +440,7 @@ fn instruction(
         x86_address_displacement: None,
         x86_rip_relative: false,
         delay_slot: false,
+        operand_spans: Vec::new(),
     }
 }
 

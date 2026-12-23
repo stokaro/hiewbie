@@ -179,11 +179,11 @@ impl Reply<'_> {
                 };
                 self.hex(number.into(), 4);
             }
-            2 | 3 => {
-                let (name, kind): (&[u8], &[u8]) = if opcode == 2 {
-                    (b"BRA ", b"\nT jump ")
-                } else {
-                    (b"JSR ", b"\nT call ")
+            2 | 3 | 5 => {
+                let (name, kind): (&[u8], &[u8]) = match opcode {
+                    2 => (b"BRA ", b"\nT jump "),
+                    3 => (b"JSR ", b"\nT call "),
+                    _ => (b"LDA ", b"\nT read "),
                 };
                 self.start(size, slot, name);
                 let distance = 2 + 2 * i64::from(operand as i8);

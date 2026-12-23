@@ -751,6 +751,15 @@ impl<S: ByteSource> Reader<'_, S> {
         Ok(())
     }
 
+    /// Read a record that is far from the one before it. A window around it
+    /// would hold no other record.
+    fn read_apart(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), FormatError> {
+        let windows = self.windows.take();
+        let read = self.read_into(offset, bytes);
+        self.windows = windows;
+        read
+    }
+
     /// Read from the window around `at`. A request that crosses a window, and
     /// one whose window cannot be read, goes to the document.
     fn read_window(&mut self, at: u64, out: &mut [u8]) -> Result<usize, FormatError> {

@@ -9,6 +9,7 @@ mod edits;
 mod extensions;
 mod formats;
 mod identify;
+mod isa;
 mod native_encoding;
 mod search;
 mod source;

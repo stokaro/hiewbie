@@ -761,7 +761,7 @@ struct ReferencePage {
     page: String,
     state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    incomplete_reason: Option<&'static str>,
+    incomplete_reason: Option<String>,
     position: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     metadata_bytes_read: Option<usize>,
@@ -835,7 +835,7 @@ impl ReferencePage {
                 ReferenceListProgress::Complete => "complete",
                 ReferenceListProgress::Incomplete => "incomplete",
             },
-            incomplete_reason: list.incomplete_reason(),
+            incomplete_reason: list.incomplete_reason().map(str::to_owned),
             position: format!("{:X}", list.position().get()),
             metadata_bytes_read: metadata_bytes_read
                 .filter(|_| list.progress() == ReferenceListProgress::Scanning),
@@ -6418,6 +6418,11 @@ mod linear_fixture;
 
 #[cfg(test)]
 #[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
+#[path = "../../../tests/fixtures/isa_images.rs"]
+mod isa_images;
+
+#[cfg(test)]
+#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
 #[path = "../../../tests/fixtures/toy_machine_images.rs"]
 mod toy_machine_images;
 
@@ -6599,6 +6604,47 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_riscv_with_the_plugin() {
+        use super::isa_images as images;
+        const RISCV: &[u8] = include_bytes!("../../../plugins/riscv/riscv.hxe");
+        let header = images::Header {
+            machine: images::EM_RISCV,
+            wide: true,
+            big: false,
+            flags: 5,
+        };
+        let image = images::elf(header, &images::RISCV);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(RISCV);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "riscv.riscv riscv.riscv.rv64gc");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "jal 0x1010c",
+            "beqz a0,0x10100",
+            "li a0,5",
+            "ret",
+            "addi sp,sp,-16",
+            "ld a5,8(sp)",
+            "ecall",
+            "j 0x10100",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_a_file_whose_machine_an_extension_claims() {
         use super::toy_machine_images as images;
         const TOY: &[u8] =
@@ -6641,6 +6687,24 @@ mod tests {
                 "{expected}: {text:#?}"
             );
         }
+
+        session.request(Request::Goto {
+            input: "110".into(),
+        });
+        session.request(Request::ReferenceOpen {
+            scope: "image".into(),
+            bytewise: false,
+            raw_pointers: false,
+        });
+        for _ in 0..8 {
+            session.request(Request::ReferenceStep);
+        }
+        let page = session.frame().reference_page.unwrap();
+        assert_eq!((page.state, page.rows.len()), ("complete", 1));
+        assert_eq!(page.classes, "Branch, memory, relocation");
+        assert_eq!(page.rows[0].offset, "0000000000000104");
+        assert_eq!(page.rows[0].kind, "Branch");
+        assert_eq!(page.rows[0].bytes, "0305");
     }
 
     #[test]

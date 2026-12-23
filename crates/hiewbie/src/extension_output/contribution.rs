@@ -22,11 +22,11 @@ use hiewbie_core::extensions::{
 use hiewbie_core::format_view::{FormatField, FormatPage, MAX_PAGE_DEPTH};
 use hiewbie_core::formats::VirtualAddress;
 use hiewbie_core::instructions::{
-    ContributedArchitecture, ContributedInstruction, ContributedName, DELAY_SLOT, DecodeRequest,
-    Decoders, MAX_BATCH_INSTRUCTIONS, valid_local_id,
+    ContributedArchitecture, ContributedInstruction, ContributedName, CpuProfile, DELAY_SLOT,
+    DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, valid_local_id,
 };
 use hiewbie_core::pixels::PixelGrid;
-use hiewbie_core::{Command, Editor, FileOffset, ViewMode};
+use hiewbie_core::{Command, Editor, FileOffset, MAX_READ_BYTES, ReferenceListProgress, ViewMode};
 use hiewbie_plugin::{
     Given, Plugin, PluginAddressMaps, PluginDecoders, Report, ViewSize, abi2, monotonic,
 };
@@ -119,6 +119,7 @@ impl Point {
                 "--end",
                 "--address",
                 "--count",
+                "--references",
                 "--bank",
                 "--raw",
                 "--base",
@@ -176,6 +177,8 @@ pub(crate) struct Contribution {
     pub(crate) positioned: bool,
     /// `--count`, 1 to [`MAX_COUNT`].
     pub(crate) count: Option<usize>,
+    /// `--references`: list what refers to the address instead of decoding.
+    pub(crate) references: bool,
     /// `--bank SLOT:BANK`, each slot once.
     pub(crate) banks: Vec<(usize, usize)>,
     /// `--extension-field FIELD=VALUE`.
@@ -193,6 +196,7 @@ impl Contribution {
             address: None,
             positioned: false,
             count: None,
+            references: false,
             banks: Vec::new(),
             field: None,
             architecture: None,
@@ -459,13 +463,40 @@ struct DecoderRecords {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     profile_from_header: bool,
     address_bits: u8,
-    instructions: Vec<InstructionRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instructions: Option<Vec<InstructionRow>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    references: Option<ReferenceRows>,
     /// Why decoding ended: `count`, `file`, `address_space` or `map_range`.
+    /// A search for references ends with `count`, `file` or `incomplete`.
     end: &'static str,
     #[serde(skip)]
     profile_title: Option<String>,
     #[serde(skip)]
     longest: u8,
+}
+
+#[derive(Serialize)]
+struct ReferenceRows {
+    /// The address that the rows refer to.
+    target: String,
+    rows: Vec<ReferenceRow>,
+    /// Which parts of the file the search could not check.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    incomplete_reason: Option<String>,
+    #[serde(skip)]
+    value: u64,
+}
+
+#[derive(Serialize)]
+struct ReferenceRow {
+    offset: String,
+    address: String,
+    kind: String,
+    /// The bytes in hexadecimal.
+    bytes: String,
+    #[serde(skip)]
+    values: (u64, u64),
 }
 
 #[derive(Serialize)]
@@ -508,6 +539,7 @@ enum End {
     File,
     AddressSpace,
     MapRange,
+    Incomplete,
 }
 
 impl End {
@@ -517,6 +549,7 @@ impl End {
             Self::File => "file",
             Self::AddressSpace => "address_space",
             Self::MapRange => "map_range",
+            Self::Incomplete => "incomplete",
         }
     }
 }
@@ -703,14 +736,24 @@ fn decode(
         .take_while(|back| precedes(*back as u64))
         .count();
     let count = contribution.count.unwrap_or(DEFAULT_COUNT);
-    let (instructions, end) = decode_run(
-        editor,
-        module.plugin,
-        (architecture, profile),
-        (start.get(), address, map_end),
-        context,
-        count,
-    )?;
+    let (instructions, references, end) = if contribution.references {
+        if !mapped {
+            return Err("--references needs an address that the file or its map has".into());
+        }
+        let chosen = contribution.profile.map(CpuProfile::Contributed);
+        let (rows, end) = references(editor, (architecture.name, chosen), address, count)?;
+        (None, Some(rows), end)
+    } else {
+        let (rows, end) = decode_run(
+            editor,
+            module.plugin,
+            (architecture, profile),
+            (start.get(), address, map_end),
+            context,
+            count,
+        )?;
+        (Some(rows), None, end)
+    };
     let profile = profile.map(|index| &architecture.profiles[index]);
     Ok(DecoderRecords {
         contribution: PointRow {
@@ -725,10 +768,85 @@ fn decode(
         profile: profile.map(|profile| profile.name.to_string()),
         address_bits: architecture.address_bits,
         instructions,
+        references,
         end: end.name(),
         profile_title: profile.map(|profile| profile.title.clone()),
         longest: architecture.longest,
     })
+}
+
+/// Search the file as the reference list of the editor does, for up to
+/// `count` places that refer to the cursor, which is at `address`.
+fn references(
+    editor: &mut Editor<FileSource>,
+    (architecture, profile): (ContributedName, Option<CpuProfile>),
+    address: u64,
+    count: usize,
+) -> Result<(ReferenceRows, End), String> {
+    for command in [
+        Command::SetDecodeMode(Some(DecodeMode::Contributed(architecture))),
+        Command::SetCpuProfile(profile),
+        Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        },
+    ] {
+        editor
+            .dispatch(command)
+            .map_err(|error| error.to_string())?;
+    }
+    let mut found = ReferenceRows {
+        target: decimal(address),
+        rows: Vec::new(),
+        incomplete_reason: None,
+        value: address,
+    };
+    let end = loop {
+        let progress = editor
+            .step_reference_list(MAX_READ_BYTES)
+            .map_err(|error| error.to_string())?;
+        if progress == ReferenceListProgress::Scanning {
+            continue;
+        }
+        if let Some(problem) = editor.contributed_problem(architecture) {
+            return Err(format!("the decoder {architecture}: {problem}"));
+        }
+        let list = editor
+            .reference_list()
+            .ok_or("the file changed while it was searched")?;
+        for hit in list.hits() {
+            let offset = hit.source.offset;
+            let address = editor.view_address(offset).0;
+            found.rows.push(ReferenceRow {
+                offset: decimal(offset.get()),
+                address: decimal(address),
+                kind: hit.kind.to_string(),
+                bytes: hit
+                    .bytes()
+                    .iter()
+                    .map(|byte| format!("{byte:02X}"))
+                    .collect(),
+                values: (offset.get(), address),
+            });
+        }
+        if found.rows.len() > count {
+            found.rows.truncate(count);
+            break End::Count;
+        }
+        match progress {
+            ReferenceListProgress::Incomplete => {
+                found.incomplete_reason = list.incomplete_reason().map(str::to_owned);
+                break End::Incomplete;
+            }
+            ReferenceListProgress::More => {
+                editor
+                    .dispatch(Command::ChangeReferencePage(false))
+                    .map_err(|error| error.to_string())?;
+            }
+            _ => break End::File,
+        }
+    };
+    Ok((found, end))
 }
 
 /// Call the decoder batch after batch. A batch has the window that Code
@@ -883,7 +1001,22 @@ impl DecoderRecords {
             }
             _ => writeln!(output, "Profile: the decoder's default")?,
         }
-        for row in &self.instructions {
+        if let Some(found) = &self.references {
+            writeln!(output, "References to {:0digits$X}:", found.value)?;
+            let width = found.rows.iter().map(|row| row.bytes.len()).max();
+            for row in &found.rows {
+                writeln!(
+                    output,
+                    "FO {:016X} {:0digits$X}  {:<width$}  {}",
+                    row.values.0,
+                    row.values.1,
+                    row.bytes,
+                    row.kind,
+                    width = width.unwrap_or(0)
+                )?;
+            }
+        }
+        for row in self.instructions.iter().flatten() {
             write!(
                 output,
                 "FO {:016X} {:0digits$X}  {:<width$}  ",
@@ -912,9 +1045,15 @@ impl DecoderRecords {
             output,
             "End: {}",
             match self.end {
+                "count" if self.references.is_some() => "the count of references",
                 "count" => "the count of instructions",
                 "file" => "the end of the file",
                 "address_space" => "the end of the address space",
+                "incomplete" => self
+                    .references
+                    .as_ref()
+                    .and_then(|found| found.incomplete_reason.as_deref())
+                    .unwrap_or("incomplete"),
                 _ => "the end of the map's range",
             }
         )
@@ -1891,8 +2030,8 @@ mod tests {
         assert_eq!(
             error,
             "--contribution decoder does not take --extension-copy; it takes --offset, \
-             --entry, --end, --address, --count, --bank, --raw, --base, --arch, --cpu, --endian \
-             and --json"
+             --entry, --end, --address, --count, --references, --bank, --raw, --base, --arch, \
+             --cpu, --endian and --json"
         );
         assert!(
             Point::AddressMap(None)

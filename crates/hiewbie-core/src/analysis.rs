@@ -23,6 +23,7 @@ mod contributed;
 mod thumb_it;
 
 pub(crate) use address_map::MapView;
+pub(crate) use contributed::ScanWindow;
 
 /// Maximum instructions requested in one viewport/navigation operation.
 pub const MAX_CODE_ROWS: usize = 256;
@@ -1349,6 +1350,7 @@ impl Analysis {
         self.symbol_mode.or(inferred).or_else(|| {
             self.automatic_raw().then(|| {
                 self.raw_detected
+                    .or_else(|| self.contributed.bound().map(DecodeMode::Contributed))
                     .or(self.raw_decode_default)
                     .unwrap_or(DecodeMode::X86_32)
             })

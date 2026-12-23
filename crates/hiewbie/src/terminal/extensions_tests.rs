@@ -4356,7 +4356,14 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
         Some(DecodeMode::Contributed(chip8))
     );
     let code = screen(&mut ui, 96, 30);
-    for text in ["CLS", "LD I, #20C", "DRW V0, V1, #5", "JP #20A", "CHIP"] {
+    for text in [
+        " CLS",
+        " LD          I, #20C --↓",
+        " DRW         V0, V1, #5",
+        // Below 32 address bits the target keeps the notation of the plugin.
+        "JP          #20A --↑",
+        "CHIP",
+    ] {
         assert!(code.contains(text), "{text}: {code}");
     }
 
@@ -4404,11 +4411,19 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
 /// A file for the `toy-machine` test plugin, with that plugin loaded and
 /// Code open at `code`.
 fn toy_machine(image: &[u8], code: u64) -> Ui<MemorySource> {
+    let module = "tests/fixtures/plugins/toy-machine/toy-machine.hxe";
+    with_decoder(image, module, code)
+}
+
+/// A file with the plugin at `module` in the repository loaded and Code open
+/// at `code`.
+fn with_decoder(image: &[u8], module: &str, code: u64) -> Ui<MemorySource> {
     let mut ui = ui(image);
     load(
         &mut ui,
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/plugins/toy-machine/toy-machine.hxe"),
+            .join("../..")
+            .join(module),
     );
     key(&mut ui, KeyCode::Esc);
     ui.editor
@@ -4558,6 +4573,159 @@ fn the_decoder_window_shows_the_profile_that_the_header_selected() {
     key(&mut ui, KeyCode::Char('c'));
     key(&mut ui, KeyCode::Char('c'));
     assert!(screen(&mut ui, 100, 35).contains("║ CPU     auto, Toy extended ║"));
+}
+
+/// Open the reference list on the cursor and scan to its end.
+fn reference_list(ui: &mut Ui<MemorySource>) -> String {
+    ui.dispatch(Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: None,
+    });
+    while ui.editor.step_reference_list(4096).unwrap()
+        == hiewbie_core::ReferenceListProgress::Scanning
+    {}
+    screen(ui, 80, 25)
+}
+
+#[test]
+fn the_reference_list_finds_the_targets_that_a_decoder_names() {
+    use toy_machine_images as images;
+
+    let target = images::CODE_OFFSET + 0x10;
+    let mut image = images::elf(images::MACHINE, 0);
+    // LDA +10 in the place of LDI R1.
+    image[images::CODE_OFFSET as usize..][..4].copy_from_slice(&[0x05, 0x07, 0, 0]);
+    let mut ui = toy_machine(&image, target);
+    let list = reference_list(&mut ui);
+    for expected in [
+        "Branch, memory, relocation",
+        "0000000000000100  Memory                    0507",
+        "0000000000000104  Branch                    0305",
+        "2 hits  end",
+    ] {
+        assert!(list.contains(expected), "{expected}: {list}");
+    }
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), images::CODE_OFFSET + 4);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    key(&mut ui, KeyCode::Backspace);
+    assert!(matches!(ui.dialog, Some(Dialog::References(_))));
+}
+
+#[test]
+fn the_reference_list_says_why_a_decoder_stopped_and_keeps_its_hits() {
+    // NOP, with JSR +10 at 0 and an opcode at 180h that stops the plugin.
+    let mut image = vec![0; 0x200];
+    image[..2].copy_from_slice(&[0x03, 0x07]);
+    image[0x180] = 0xee;
+    let mut ui = toy_machine(&image, 0x10);
+    let name = ui.editor.contributed_architectures()[0].name;
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))));
+    let list = reference_list(&mut ui);
+    for expected in [
+        "Page 1  1 hits  incomplete ",
+        "0000000000000000  Branch                    0307",
+        "toy-machine stopped for this document: invalid decoder reply: an ",
+        "instruction length is 0 or more than the declared longest instruction",
+    ] {
+        assert!(list.contains(expected), "{expected}: {list}");
+    }
+    // The hit opens. Another search gives the reason at once.
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 0);
+    ui.dispatch(Command::FindReferences);
+    let refused = screen(&mut ui, 100, 25);
+    assert!(
+        refused.contains("toy-machine stopped for this document"),
+        "{refused}"
+    );
+    assert!(!ui.editor.is_searching());
+}
+
+#[test]
+fn riscv_code_shows_its_rows_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_RISCV,
+        wide: true,
+        big: false,
+        flags: 5,
+    };
+    let image = images::elf(header, &images::RISCV);
+    let start = images::ELF_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/riscv/riscv.hxe", start);
+        let code = screen(&mut ui, width, height);
+        // The mnemonic has HIEW's column of 12 cells. A target that is the
+        // first operand starts one cell to the left, so its digits align.
+        assert!(code.contains(".00010100: EF00C000 "), "{code}");
+        for row in [
+            "2jal        .00001010C --↓1",
+            " beqz        a0,.000010100 --↑2",
+            " li          a0,5",
+            " ret",
+            "1addi        sp,sp,-16",
+            " ld          a5,8(sp)",
+            " ecall",
+            " j          .000010100 --↑2",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The keys follow the call and the branch, and Backspace returns.
+        for (from, label, target) in [(0, '1', 0x0c), (4, '2', 0)] {
+            ui.dispatch(Command::Goto(FileOffset::new(start + from)));
+            let _ = screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start + from);
+        }
+    }
+
+    // The operands follow the address mode of the rows.
+    let mut ui = with_decoder(&image, "plugins/riscv/riscv.hxe", start);
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+    let code = screen(&mut ui, 80, 25);
+    assert!(code.contains(" 00000100: EF00C000"), "{code}");
+    assert!(
+        line_with(&code, "jal ").contains("jal         00000010C --↓1"),
+        "{code}"
+    );
+    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+
+    // The kinds of operands have the colors of an ARM row.
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let row = 5;
+    let text: String = (0..80).map(|x| buffer[(x, row)].symbol()).collect();
+    let cell = |needle: &str| {
+        let at = text
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {text}"));
+        let column = text[..at].chars().count() as u16;
+        buffer[(column, row)].style()
+    };
+    let color = |needle: &str| cell(needle).fg;
+    assert_eq!(color("addi"), Some(ratatui::style::Color::LightCyan));
+    assert_eq!(color("sp"), Some(ratatui::style::Color::Reset));
+    assert_eq!(color("-16"), Some(ratatui::style::Color::LightGreen));
+
+    // A name replaces the address of the target.
+    ui.dispatch(Command::Goto(FileOffset::new(start + 0x0c)));
+    ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
+        hiewbie_core::annotations::TextAnnotation::Name,
+    )));
+    type_text(&mut ui, "Start");
+    key(&mut ui, KeyCode::Enter);
+    ui.dispatch(Command::Goto(FileOffset::new(start)));
+    let code = screen(&mut ui, 80, 25);
+    let row = line_with(&code, "jal ");
+    assert!(row.ends_with("2jal         Start --↓1"), "{row}");
 }
 
 /// The BNK1 cartridge of the `banked-map` README: a fixed bank with

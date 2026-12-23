@@ -374,6 +374,27 @@ impl AddressMap {
             .min()
     }
 
+    /// The address of `offset`, or `None` when no range has it, and the file
+    /// offset where that answer stops: up to there, each next byte has the
+    /// next address, or no address either.
+    #[must_use]
+    pub fn run(&self, offset: FileOffset, alias: Option<u64>) -> (Option<u64>, Option<u64>) {
+        let Some(address) = self.address_of(offset, alias) else {
+            return (None, self.next_mapped_offset(offset.get()));
+        };
+        let end = self
+            .room(address)
+            .and_then(|room| offset.get().checked_add(room));
+        // An earlier range that starts inside this one wins there.
+        let next = self
+            .ranges
+            .iter()
+            .filter_map(|range| Some(range.file?.get()))
+            .filter(|start| *start > offset.get())
+            .min();
+        (Some(address), end.into_iter().chain(next).min())
+    }
+
     /// The vector that F5 Entry follows.
     #[must_use]
     pub fn entry(&self) -> Option<&MapVector> {
