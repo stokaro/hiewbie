@@ -141,14 +141,13 @@ In view mode, `$` copies the displayed address in Text and Hex and the current
 instruction address in Code. The native editor uses the desktop clipboard when
 available and shows the address when copying fails; the browser selects the
 address in a dialog when clipboard access fails. Mapped addresses retain a
-leading dot and 64-bit addresses use the split eight-digit form. In Goto, an
-entry consisting of `$` uses the last successful Calculator result as an
-unsigned hexadecimal number with the ordinary raw or Base address rules.
-Errors and out-of-range results preserve the cursor and return history.
+leading dot and 64-bit addresses use the split eight-digit form.
 In assembly input, `$` is the current instruction address for that assembly
 operation; it never reads the Calculator result or invokes address copy.
 These are later-version additions tracked in the
 [post-8.63 inventory](post-8.63-inventory.md).
+
+In Goto and Base, `$` enters the [last Calculator result](#calculator).
 
 In Hex and Code view, Shift+F9 (OffTbl) lists complete little-endian pointers
 at the cursor stride. Enter follows the selected value in the current view.
@@ -1077,7 +1076,8 @@ reference scan within the current image or raw file, using the selected
 string's checked address. The scan inherits the existing raw and mapped
 reference rules. G always goes to the data bytes and R explicitly searches
 references. F5 opens Goto for an arbitrary checked address. It uses the same
-raw, mapped, Base, and Calculator `$` rules as document Goto. A failed address
+raw, mapped, and Base rules as document Goto, and `$` enters the last
+Calculator result there too. A failed address
 keeps the prompt and list open. The field starts empty so a raw string offset
 cannot be mistaken for a mapped or Base-adjusted address; Enter on the list
 already follows the selected string. Esc closes only the prompt. After a successful
@@ -1504,7 +1504,12 @@ capture. The download leaves the selected file and edit transaction untouched.
 ### Prompt editing and history
 
 Left and Right move across the field. Home and End select an endpoint.
-Insert or Ctrl+T toggles character overwrite and insertion. Ctrl+U or Page Up
+Every field opens in overwrite mode, where a typed character replaces the one
+under the cursor. Insert or Ctrl+T switches the open field to insertion and
+back, and the [cursor](#terminal-focus) shows the mode. The
+next field opens in overwrite mode again. The profile setting
+[`line_edit_mode`](settings.md#cursor) opens every field in insert mode
+instead. Ctrl+U or Page Up
 clears the field. Ctrl+End or Alt+X truncates at the caret. Page Down opens a history
 chooser where Enter recalls a value into the draft and Esc restores the prior
 draft. A second Enter applies the recalled value using the active prompt's
@@ -1591,14 +1596,18 @@ to the current source and caret. Enter still closes Help.
 CodePg hides the field caret while its Help is open and restores it at the
 same digit when Help closes.
 
-A paired byte highlight marks the current byte while viewing. An underline
-marks the next Hex digit, ASCII byte, active search field, or Goto entry.
-On Windows, hiewbie requests the observed HIEW height of 12% and restores
-the console buffer's prior cursor size when the buffer supports native
-sizing. A buffer that keeps its old size and other terminals receive
-DECSCUSR underline and user-default reset requests. Terminal emulators
-control their presentation. Caret position and visibility are controlled
-independently.
+A paired byte highlight marks the current byte while viewing. In byte editing
+an underline marks the next Hex digit or character. In an edit field the cursor
+shows the mode, as in HIEW: an underline in overwrite mode and a tall cursor in
+insert mode. Insert mode of a Hex edit has the tall cursor too.
+
+In the Windows console the cursor has HIEW's heights, 12% and 90% of the cell.
+Other terminals have no height and get an underline or a block. Windows
+Terminal is such a terminal: the console behind it keeps the height to itself.
+When the cursor hides, hiewbie gives the terminal its previous size and style
+back. The profile sets [other shapes](settings.md#cursor) or leaves the cursor
+of the terminal alone. Terminal emulators control their presentation. Caret
+position and visibility are controlled independently.
 
 At 80 columns, Hex fits 16 bytes in each row, with groups of four and a
 CP437 display column. [Wide rows](#hex-viewport-movement) fit up to 32 bytes.
@@ -1622,9 +1631,20 @@ bar dims unsupported commands.
 Alt+= or Ctrl+L opens the Calculator in view or edit mode. Enter evaluates
 the expression. Insert toggles between overwrite and insert, Page Up clears
 the input, and Esc closes the dialog. Reopening restores the expression and
-the last result. F1 shows operators, number bases, and the cursor-value tags.
+the last result. `$` in an expression is the last successful result, so `$+10`
+continues a calculation. F1 shows operators, number bases, and the cursor-value
+tags.
 The [expression contract](calculator.md) specifies precedence, associativity,
 limits, errors and the distinction between observed HIEW behavior and additions.
+
+In the address entries of Goto, `$` enters the last Calculator result as 16
+hexadecimal digits, as in HIEW 8.63. It replaces what was typed. A `+`, a `-`
+or a dot at the start stays, so `+$` moves forward by the result and `.$` goes
+to it as a mapped address. The result is 0 before the first calculation, and an
+error keeps the last good one. Enter then goes to the entered address by the
+ordinary raw, Base or mapped rules. `$` works the same in the Goto of Strings
+and in the Base window, where the result has eight digits. A number in these
+entries may end with `h`.
 
 The shared `Editor::calculate` uses hexadecimal by default. Use `0x` or
 `h` for explicit hexadecimal, or the `i`, `o`, and `t` suffixes for

@@ -32,6 +32,7 @@ use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_ful
 use super::restore_offer::ReservedPath;
 use super::wildcard_filter as filter;
 use super::{TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char};
+use crate::settings::cursor::CaretMode;
 use filter::FilterInput;
 pub(super) use information::FileInformation;
 
@@ -392,6 +393,17 @@ impl FilePicker {
         }
     }
 
+    fn caret(&self) -> Option<CaretMode> {
+        let device = self.device.as_ref().filter(|prompt| prompt.has_caret());
+        let filter = self
+            .filter_input
+            .as_ref()
+            .filter(|input| input.has_caret() && self.help.is_none());
+        device
+            .map(device::Prompt::caret_mode)
+            .or(filter.map(FilterInput::caret_mode))
+    }
+
     fn read_action(
         &mut self,
         terminal: &mut Terminal<EditorBackend<impl Write>>,
@@ -399,15 +411,7 @@ impl FilePicker {
         editor: Option<&mut Ui<FileSource>>,
     ) -> io::Result<Action> {
         let panel = editor.is_some() && super::license::holds_panel(self.held.get());
-        guard.set_input_caret(
-            !panel
-                && (self.device.as_ref().is_some_and(device::Prompt::has_caret)
-                    || self
-                        .filter_input
-                        .as_ref()
-                        .is_some_and(FilterInput::has_caret)
-                        && self.help.is_none()),
-        )?;
+        guard.set_input_caret(if panel { None } else { self.caret() })?;
         terminal.draw(|frame| self.render_over(frame, editor))?;
         let action = loop {
             let event = guard.wait_for_input()?;

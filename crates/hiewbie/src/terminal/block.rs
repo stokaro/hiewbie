@@ -24,6 +24,7 @@ use super::render::{
 use super::{AnalysisDialog, Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
 use crate::clipboard::Copied;
 use crate::hiew_xlt::TextTables;
+use crate::settings::cursor::CaretMode;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct BlockExportRequest {
@@ -219,6 +220,11 @@ impl BlockWrite {
         self.selected_table()
             .filter(|table| !table.output_is_reversible())
             .map(|_| "This XLT can map distinct source bytes to the same byte.")
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.focused_input()
+            .map_or(CaretMode::Overwrite, |(input, _)| input.caret_mode())
     }
 
     pub(super) fn has_caret(&self) -> bool {

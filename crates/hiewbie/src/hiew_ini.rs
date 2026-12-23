@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::settings::cursor::{Cursor, LineEditMode};
 use crate::settings::{Decoder, HexLineWidth, Newline, PositionBar, StartupView, Text};
 
 use hiewbie::file::FileSource;
@@ -42,6 +43,8 @@ pub(crate) struct Settings {
     pub(crate) bar: PositionBar,
     pub(crate) hex_line_width: Option<HexLineWidth>,
     pub(crate) hem_directory: Option<PathBuf>,
+    pub(crate) cursor: Cursor,
+    pub(crate) line_edit_mode: LineEditMode,
     additive_equivalents: Vec<&'static str>,
     intentional_differences: Vec<&'static str>,
     later_applied: Vec<&'static str>,
@@ -65,6 +68,8 @@ impl Default for Settings {
             bar: PositionBar::default(),
             hex_line_width: None,
             hem_directory: None,
+            cursor: Cursor::default(),
+            line_edit_mode: LineEditMode::default(),
             additive_equivalents: Vec::new(),
             intentional_differences: Vec::new(),
             later_applied: Vec::new(),
@@ -131,7 +136,6 @@ const ADDITIVE_EQUIVALENTS: &[&str] = &[
     "GetBlockAtCursor",
     "HexDelimiterChar",
     "KeysOtherNextSwap",
-    "LineEditMode",
     "MacroPath",
     "MinStringLength",
     "NamesAutosave",
@@ -150,7 +154,6 @@ const INTENTIONAL_DIFFERENCES: &[&str] = &[
     "Beep",
     "ConfirmDestructiveOperations",
     "ConfirmExitByEsc",
-    "CursorShapeInvert",
     "DllNameInComment",
     "IgnoreDiskError",
     "MacroDelay",
@@ -349,6 +352,8 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
     let mut later_inactive = Vec::new();
     let mut newline = None;
     let mut hem_directory = None;
+    let mut cursor_invert = None;
+    let mut line_edit_mode = None;
     let mut additive_equivalents = Vec::new();
     let mut intentional_differences = Vec::new();
     let mut unknown = Vec::new();
@@ -454,6 +459,23 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
                 PathBuf::from(path),
                 "HemPath may be specified only once",
             )?;
+        } else if name.eq_ignore_ascii_case("CursorShapeInvert") {
+            ini_once(
+                &mut cursor_invert,
+                parse_toggle(value).ok_or("CursorShapeInvert requires On or Off")?,
+                "CursorShapeInvert may be specified only once",
+            )?;
+        } else if name.eq_ignore_ascii_case("LineEditMode") {
+            let mode = match value.to_ascii_lowercase().as_str() {
+                "overwrite" => LineEditMode::Overwrite,
+                "insert" => LineEditMode::Insert,
+                _ => return Err("LineEditMode requires Overwrite or Insert"),
+            };
+            ini_once(
+                &mut line_edit_mode,
+                mode,
+                "LineEditMode may be specified only once",
+            )?;
         } else if name.eq_ignore_ascii_case("ColorCodeNumber") {
             parse_color(&mut number, value)?;
         } else if name.eq_ignore_ascii_case("ColorCodeMemory") {
@@ -538,6 +560,8 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
             ..Text::default()
         },
         hem_directory,
+        cursor: Cursor::from_invert(cursor_invert.unwrap_or(false)),
+        line_edit_mode: line_edit_mode.unwrap_or_default(),
         additive_equivalents,
         intentional_differences,
         later_applied,
@@ -618,9 +642,11 @@ mod tests {
         ("ColorCodeMemory", "0x1A"),
         ("ColorCodeName", "0x1E"),
         ("ColorCodeNumber", "0x1D"),
+        ("CursorShapeInvert", "Off"),
         ("DefaultCodesize", "16"),
         ("JumpTable", "\"ZQS\""),
         ("KbdFlush", "Off"),
+        ("LineEditMode", "Overwrite"),
         ("LineFeed", "Auto"),
         ("Mouse", "On"),
         ("StartMode", "Text"),
@@ -643,6 +669,23 @@ mod tests {
     }
 
     #[test]
+    fn imports_the_edit_mode_and_the_cursor_exchange() {
+        let parse = |text: &str| parse_settings(format!("[HiewIni 5.03]\n{text}").as_bytes());
+        let settings = parse("CursorShapeInvert = On\nLineEditMode = insert\n").unwrap();
+        assert_eq!(settings.cursor, Cursor::from_invert(true));
+        assert_ne!(settings.cursor, Cursor::default());
+        assert_eq!(settings.line_edit_mode, LineEditMode::Insert);
+        for wrong in [
+            "CursorShapeInvert = 1",
+            "LineEditMode = On",
+            "LineEditMode = Insert\nLineEditMode = Insert",
+            "CursorShapeInvert = On\nCursorShapeInvert = On",
+        ] {
+            assert!(parse(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn inventories_every_key_name_in_the_owner_hiew_863_configuration() {
         let mut ini = String::from("[HiewIni 5.03]\n");
         for (name, value) in APPLIED_REFERENCE_KEYS {
@@ -655,7 +698,7 @@ mod tests {
             ini.push_str(&format!("{name} = private-value-not-retained\n"));
         }
         let settings = parse_settings(ini.as_bytes()).unwrap();
-        assert_eq!(APPLIED_REFERENCE_KEYS.len(), 14);
+        assert_eq!(APPLIED_REFERENCE_KEYS.len(), 16);
         assert_eq!(settings.additive_equivalents, ADDITIVE_EQUIVALENTS);
         assert_eq!(settings.intentional_differences, INTENTIONAL_DIFFERENCES);
         assert_eq!(
@@ -666,6 +709,8 @@ mod tests {
         );
         assert!(settings.unknown.is_empty());
         assert!(!settings.autoload_ordinals);
+        assert_eq!(settings.cursor, Cursor::default());
+        assert_eq!(settings.line_edit_mode, LineEditMode::Overwrite);
         assert_eq!(settings.code_colors.number, 0x1D);
         assert_eq!(settings.code_colors.memory, 0x1A);
         assert_eq!(settings.code_colors.name, 0x1E);

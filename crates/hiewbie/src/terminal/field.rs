@@ -1,6 +1,7 @@
 //! Bounded prompt edits and in-session history. These keys never edit file bytes.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -11,12 +12,18 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use hiewbie_core::calculator::result_entry;
+
+use crate::settings::cursor::{CaretMode, LineEditMode};
+
 use super::render::{FOCUSED_ROW, HEADER, dialog_surface, list_menu_surface, row};
 use super::{escaped_text, is_control_char, unsafe_terminal_character};
 
 const HISTORY_LIMIT: usize = 32;
 pub(super) const COMMAND_ARGUMENT_LIMIT: usize = 32 * 1024;
 const HISTORY_VISIBLE: usize = 7;
+/// The digits of a Calculator result that `$` puts into Goto.
+pub(super) const ADDRESS_DIGITS: usize = 16;
 
 pub(super) fn normalize_numeric_paste(text: &str) -> Cow<'_, str> {
     let (sign, number) = match text.as_bytes().first() {
@@ -39,6 +46,21 @@ pub(super) fn toggles_insert(key: KeyEvent) -> bool {
     (key.code, key.modifiers) == (KeyCode::Insert, KeyModifiers::NONE) || is_control_char(key, 't')
 }
 
+thread_local! {
+    /// The profile sets the mode once, before the interface thread opens its
+    /// first field.
+    static LINE_EDIT_MODE: Cell<LineEditMode> = const { Cell::new(LineEditMode::Overwrite) };
+}
+
+pub(super) fn set_line_edit_mode(mode: LineEditMode) {
+    LINE_EDIT_MODE.set(mode);
+}
+
+/// Whether a field opens in insert mode.
+pub(super) fn opens_inserting() -> bool {
+    LINE_EDIT_MODE.get() == LineEditMode::Insert
+}
+
 #[derive(Clone)]
 pub(super) struct Field<T> {
     values: Vec<T>,
@@ -58,16 +80,19 @@ impl<T> Field<T> {
         Self {
             caret: values.len(),
             values,
-            insert: false,
+            insert: opens_inserting(),
             replace_on_input: false,
         }
     }
 
-    pub(super) fn inserting(values: Vec<T>) -> Self {
-        Self {
-            insert: true,
-            ..Self::new(values)
-        }
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        CaretMode::field(self.insert)
+    }
+
+    /// Go back to the mode in which a field opens. The text stays.
+    pub(super) fn reopen(&mut self) {
+        self.insert = opens_inserting();
+        self.move_to_end();
     }
 
     pub(super) fn values(&self) -> &[T] {
@@ -182,6 +207,30 @@ impl Field<char> {
     pub(super) fn type_char(&mut self, character: char, limit: usize) -> Result<(), &'static str> {
         self.put(vec![character], limit, |ch| ch.len_utf8())
     }
+
+    /// Type `text` into an address entry, where each `$` puts in the last
+    /// Calculator result with at least `digits` digits.
+    pub(super) fn put_address(
+        &mut self,
+        text: &str,
+        limit: usize,
+        last: u64,
+        digits: usize,
+    ) -> Result<(), &'static str> {
+        let mut parts = text.split('$');
+        self.put_text(parts.next().unwrap_or_default(), limit)?;
+        for part in parts {
+            // The first key replaces the entry of the previous dialog.
+            let entry = if self.replace_on_input {
+                String::new()
+            } else {
+                self.text()
+            };
+            self.set(result_entry(&entry, last, digits).chars().collect());
+            self.put_text(part, limit)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -288,7 +337,6 @@ impl TextField {
     /// The first digit replaces it. Subsequent digits overwrite in place.
     pub(super) fn fixed_integer(text: &str) -> Self {
         let mut field = Self::integer(text);
-        field.input.insert = false;
         field.input.move_to_end();
         field
     }
@@ -313,15 +361,15 @@ impl TextField {
     fn new(text: &str, kind: TextKind) -> Self {
         let input = match kind {
             TextKind::Path | TextKind::FileNumber => Field::default(),
-            TextKind::MacroName | TextKind::CommandFilter | TextKind::CommandArguments => {
-                Field::new(text.chars().collect())
-            }
-            TextKind::Filter
+            TextKind::MacroName
+            | TextKind::CommandFilter
+            | TextKind::CommandArguments
+            | TextKind::Filter
             | TextKind::CodePage
             | TextKind::Delay
-            | TextKind::ExtensionArgument => Field::inserting(text.chars().collect()),
+            | TextKind::ExtensionArgument => Field::new(text.chars().collect()),
             TextKind::Integer => {
-                let mut input = Field::inserting(Vec::new());
+                let mut input = Field::default();
                 input.reset(text.chars().collect(), 0);
                 input
             }
@@ -355,6 +403,10 @@ impl TextField {
 
     pub(super) fn text(&self) -> String {
         self.input.text()
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.input.caret_mode()
     }
 
     pub(super) fn active_caret(&self) -> Option<usize> {
@@ -416,6 +468,34 @@ impl TextField {
         }
         check_paste(text, self.limit())?;
         self.put(text)
+    }
+
+    /// Paste into an address entry, where `$` is the last Calculator result.
+    pub(super) fn paste_address(
+        &mut self,
+        data: Result<&str, &'static str>,
+        last: u64,
+    ) -> Result<(), &'static str> {
+        let text = data?;
+        if !text.contains('$') {
+            return self.paste(Ok(text));
+        }
+        check_paste(text, self.limit())?;
+        self.kind.validate(text)?;
+        self.replace_prefill = false;
+        self.input
+            .put_address(text, self.limit(), last, ADDRESS_DIGITS)
+    }
+
+    /// Edit an address entry, where `$` is the last Calculator result.
+    pub(super) fn edit_address(&mut self, key: KeyEvent, last: u64) -> Result<bool, &'static str> {
+        if key.code == KeyCode::Char('$')
+            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+        {
+            self.paste_address(Ok("$"), last).map(|()| true)
+        } else {
+            self.edit(key)
+        }
     }
 
     fn put(&mut self, text: &str) -> Result<(), &'static str> {

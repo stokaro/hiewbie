@@ -1,5 +1,6 @@
 use std::io;
 
+use crate::calculator::result_entry;
 use crate::formats::{Endian, VirtualAddress};
 use crate::instructions::DecodeMode;
 use crate::{
@@ -72,9 +73,7 @@ fn grouped_high_address_copies_and_goto_remain_exact() {
     editor.goto_display_expression("FFFFFFFF`FFFFFFFE").unwrap();
     assert_eq!(editor.cursor(), offset(high));
     editor.dispatch(Command::Goto(offset(0))).unwrap();
-    editor
-        .goto_display_calculator_result("$", Some(high))
-        .unwrap();
+    editor.goto_display_expression("FFFFFFFFFFFFFFFEh").unwrap();
     assert_eq!(editor.cursor(), offset(high));
     for malformed in [
         "1`2",
@@ -89,35 +88,37 @@ fn grouped_high_address_copies_and_goto_remain_exact() {
 }
 
 #[test]
-fn calculator_goto_uses_existing_address_domains_without_failed_jumps() {
+fn a_calculator_result_in_goto_uses_the_address_domains() {
     let mut editor = editor(&crate::symbol_fixtures::pe64());
     editor.refresh_analysis();
-    editor
-        .goto_display_calculator_result("$", Some(0x200))
-        .unwrap();
+    let entry = |typed: &str, result| result_entry(typed, result, 16);
+    editor.goto_display_expression(&entry("", 0x200)).unwrap();
     assert_eq!(editor.cursor(), offset(0x200));
+    editor.goto_display_expression(&entry("+", 0x10)).unwrap();
+    assert_eq!(editor.cursor(), offset(0x210));
+    editor.goto_display_expression(&entry("-", 0x20)).unwrap();
+    assert_eq!(editor.cursor(), offset(0x1F0));
+    let address = editor.executable().unwrap().entry.unwrap().get();
+    let copied = format!(".{address:X}");
+    editor
+        .goto_display_expression(&entry(".", address))
+        .unwrap();
+    let mapped = editor.cursor();
+    editor.dispatch(Command::Goto(offset(0))).unwrap();
+    editor.goto_display_expression(&copied).unwrap();
+    assert_eq!(editor.cursor(), mapped);
+    assert_ne!(mapped, offset(0));
     editor
         .dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)))
         .unwrap();
-    editor
-        .goto_display_calculator_result("$", Some(0x310))
-        .unwrap();
+    editor.goto_display_expression(&entry("", 0x310)).unwrap();
     assert_eq!(editor.cursor(), offset(0x210));
 
     let before = (editor.cursor(), editor.navigation_order());
-    for (expression, result) in [
-        ("$", None),
-        ("$", Some(u64::MAX)),
-        (".$", Some(u64::MAX)),
-        ("+$", Some(u64::MAX)),
-        ("-$", Some(0x10)),
-        ("$+1", Some(0x210)),
-    ] {
+    for expression in [entry("", u64::MAX), entry("+", u64::MAX), "0x10h".into()] {
         assert!(
-            editor
-                .goto_display_calculator_result(expression, result)
-                .is_err(),
-            "{expression}, {result:?}"
+            editor.goto_display_expression(&expression).is_err(),
+            "{expression}"
         );
         assert_eq!((editor.cursor(), editor.navigation_order()), before);
     }

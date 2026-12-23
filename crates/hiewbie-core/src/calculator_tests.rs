@@ -6,6 +6,84 @@ fn document(bytes: &[u8]) -> Document<MemorySource> {
     Document::new(MemorySource::new(bytes.to_vec()))
 }
 
+/// Evaluate before the first result, when `$` is zero.
+fn evaluate<S: ByteSource>(
+    expression: &str,
+    document: &mut Document<S>,
+    cursor: FileOffset,
+    local: Option<u64>,
+) -> Result<u64, CalculationError> {
+    super::evaluate(expression, document, cursor, local, 0)
+}
+
+fn evaluate_checked<S: ByteSource>(
+    expression: &str,
+    document: &mut Document<S>,
+    cursor: FileOffset,
+    local: Option<u64>,
+) -> Result<u64, CalculationError> {
+    super::evaluate_checked(expression, document, cursor, local, 0)
+}
+
+#[test]
+fn a_dollar_sign_is_the_last_result() {
+    let mut data = document(&[]);
+    let start = FileOffset::new(0);
+    // HIEW 8.63: 5*4, then each expression in a new dialog.
+    for (expression, last, expected) in [
+        ("$", 0, 0),
+        ("$+10", 0, 0x10),
+        ("$", 0x14, 0x14),
+        ("$+10", 0x14, 0x24),
+        ("$*$", 0x14, 0x190),
+        (" ( $ ) ", 0x14, 0x14),
+        ("-$", 1, u64::MAX),
+        ("$", u64::MAX, u64::MAX),
+    ] {
+        for value in [
+            super::evaluate(expression, &mut data, start, None, last),
+            super::evaluate_checked(expression, &mut data, start, None, last),
+        ] {
+            assert_eq!(value.unwrap(), expected, "{expression} after {last:X}");
+        }
+    }
+    // HIEW marks the second character of both as a syntax error.
+    for expression in ["2$", "$$", "$2"] {
+        assert!(
+            matches!(
+                super::evaluate(expression, &mut data, start, None, 0x14),
+                Err(CalculationError::Syntax { at: 1, .. })
+            ),
+            "{expression}"
+        );
+    }
+    assert!(matches!(
+        super::evaluate_checked("$+1", &mut data, start, None, i64::MAX as u64),
+        Err(CalculationError::ArithmeticOverflow { at: 1 })
+    ));
+}
+
+#[test]
+fn a_result_replaces_the_entry_and_keeps_its_sign_or_dot() {
+    // HIEW 8.63 with the result 14h, in Goto and in the narrower Base field.
+    for (entry, expected) in [
+        ("", "0000000000000014h"),
+        ("10", "0000000000000014h"),
+        ("5%", "0000000000000014h"),
+        ("0000000000000014", "0000000000000014h"),
+        ("+", "+0000000000000014h"),
+        ("+5", "+0000000000000014h"),
+        ("-", "-0000000000000014h"),
+        ("-5", "-0000000000000014h"),
+        (".", ".0000000000000014h"),
+    ] {
+        assert_eq!(result_entry(entry, 0x14, 16), expected, "{entry}");
+    }
+    assert_eq!(result_entry("+", 0x14, 8), "+00000014h");
+    assert_eq!(result_entry("", 0x1_2345_6789, 8), "123456789h");
+    assert_eq!(result_entry("", u64::MAX, 16), "FFFFFFFFFFFFFFFFh");
+}
+
 #[test]
 fn hiew_arithmetic_literals_and_operator_precedence() {
     let mut data = document(&[]);
@@ -178,12 +256,12 @@ fn editor_evaluates_the_overlay_without_mutating_it() {
     let mut editor = Editor::new(document(&[0xFE, 0x80]), false);
     let offset = FileOffset::new(0);
     editor.document_mut().overwrite(offset, &[0xA5]).unwrap();
-    assert_eq!(editor.calculate("@B").unwrap(), 0xA5);
-    assert_eq!(editor.calculate_checked("@B+@o").unwrap(), 0xA5);
+    assert_eq!(editor.calculate("@B", 0).unwrap(), 0xA5);
+    assert_eq!(editor.calculate_checked("@B+@o", 0).unwrap(), 0xA5);
     assert_eq!(editor.cursor(), offset);
     assert!(editor.document().is_dirty());
     assert!(editor.document_mut().undo().unwrap());
-    assert_eq!(editor.calculate("@B").unwrap(), 0xFE);
+    assert_eq!(editor.calculate("@B", 0).unwrap(), 0xFE);
     assert!(!editor.document().is_dirty());
     assert_eq!(Command::OpenCalculator.id(), "tools.calculator");
 }
@@ -195,10 +273,10 @@ fn calculator_local_address_falls_back_to_file_offset_for_unmapped_image_bytes()
     bytes.push(0xA5);
     let mut editor = Editor::new(document(&bytes), true);
     editor.dispatch(Command::Goto(overlay)).unwrap();
-    assert_eq!(editor.calculate("@o").unwrap(), overlay.get());
-    assert_eq!(editor.calculate_checked("@o").unwrap(), overlay.get());
-    assert_eq!(editor.calculate("@O").unwrap(), overlay.get());
-    assert_eq!(editor.calculate("@B:be").unwrap(), 0xA5);
+    assert_eq!(editor.calculate("@o", 0).unwrap(), overlay.get());
+    assert_eq!(editor.calculate_checked("@o", 0).unwrap(), overlay.get());
+    assert_eq!(editor.calculate("@O", 0).unwrap(), overlay.get());
+    assert_eq!(editor.calculate("@B:be", 0).unwrap(), 0xA5);
     assert!(editor.executable().unwrap().file_to_va(overlay).is_err());
     assert_eq!(editor.cursor(), overlay);
     assert_eq!(editor.document().generation(), 0);
@@ -216,19 +294,19 @@ fn calculator_raw_base_overflow_keeps_file_offsets_and_byte_reads_available() {
         )))
         .unwrap();
     editor.dispatch(Command::Goto(FileOffset::new(1))).unwrap();
-    assert_eq!(editor.calculate("@o").unwrap(), u64::MAX);
-    assert_eq!(editor.calculate("@O").unwrap(), 1);
+    assert_eq!(editor.calculate("@o", 0).unwrap(), u64::MAX);
+    assert_eq!(editor.calculate("@O", 0).unwrap(), 1);
     editor.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
     assert!(matches!(
-        editor.calculate("@o"),
+        editor.calculate("@o", 0),
         Err(CalculationError::LocalOffsetOverflow { at: 0 })
     ));
     assert!(matches!(
-        editor.calculate_checked("@o"),
+        editor.calculate_checked("@o", 0),
         Err(CalculationError::LocalOffsetOverflow { at: 0 })
     ));
-    assert_eq!(editor.calculate("@O").unwrap(), 2);
-    assert_eq!(editor.calculate_checked("@B:be").unwrap(), 0xCC);
+    assert_eq!(editor.calculate("@O", 0).unwrap(), 2);
+    assert_eq!(editor.calculate_checked("@B:be", 0).unwrap(), 0xCC);
     assert_eq!(editor.cursor(), FileOffset::new(2));
     assert_eq!(editor.document().generation(), 0);
     assert!(!editor.document().is_dirty());
@@ -615,15 +693,15 @@ fn evaluation_preserves_transaction_history_cursor_and_search_continuation() {
     for checked in [false, true] {
         for (expression, expected) in [("@W:be", 0x102), ("@W:le", 0x201), ("@o+@W:be", 0x103)] {
             let actual = if checked {
-                editor.calculate_checked(expression)
+                editor.calculate_checked(expression, 0)
             } else {
-                editor.calculate(expression)
+                editor.calculate(expression, 0)
             };
             assert_eq!(actual.unwrap(), expected);
         }
     }
     for expression in ["@W:native", "1/0", "7FFFFFFFFFFFFFFF+1"] {
-        assert!(editor.calculate_checked(expression).is_err());
+        assert!(editor.calculate_checked(expression, 0).is_err());
     }
     assert_eq!(editor.cursor(), FileOffset::new(1));
     assert_eq!(editor.mode(), mode);
@@ -641,8 +719,8 @@ fn evaluation_preserves_transaction_history_cursor_and_search_continuation() {
             next: FileOffset::new(2)
         })
     );
-    assert_eq!(editor.calculate("@W:be").unwrap(), 0x102);
-    assert!(editor.calculate_checked("@O:be").is_err());
+    assert_eq!(editor.calculate("@W:be", 0).unwrap(), 0x102);
+    assert!(editor.calculate_checked("@O:be", 0).is_err());
     assert!(editor.is_searching());
     assert_eq!(
         editor.step_search(7).unwrap(),

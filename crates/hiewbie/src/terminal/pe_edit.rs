@@ -28,6 +28,7 @@ use super::super::{
     KeyEvent, KeyModifiers, Ui, ViewMode, escaped_text, is_control_char,
 };
 use super::{AnalysisAction, AnalysisDialog, AnalysisPage};
+use crate::settings::cursor::CaretMode;
 
 /// The header list on magenta, as HIEW 8.63 draws its HeaderEdit panel.
 const LIST: Style = Style::new().fg(Color::Black).bg(Color::Magenta);
@@ -233,27 +234,29 @@ impl PeEdit {
         }
     }
 
-    /// Whether an input field or the bits editor shows a caret.
-    pub(super) fn has_caret(&self) -> bool {
+    /// The caret of an input field or the bits editor.
+    pub(super) fn caret(&self) -> Option<CaretMode> {
         let list = match self {
             Self::Header(list) | Self::Dos(list) => list,
             Self::Sections(edit) => match &edit.sub {
-                Some(SectionDialog::Shift(shift)) => return !shift.invalid,
+                Some(SectionDialog::Shift(shift)) => {
+                    return (!shift.invalid).then(|| shift.input.caret_mode());
+                }
                 Some(SectionDialog::Record(_, list)) => list,
-                _ => return false,
+                _ => return None,
             },
-            Self::SummaryFlags => return false,
+            Self::SummaryFlags => return None,
         };
-        matches!(
-            &list.editor,
-            Some(
-                Editor::Value {
-                    too_great: false,
-                    ..
-                } | Editor::Name { .. }
-                    | Editor::Bits { .. }
-            )
-        )
+        match list.editor.as_ref()? {
+            Editor::Value {
+                input,
+                too_great: false,
+                ..
+            }
+            | Editor::Name { input, .. } => Some(input.caret_mode()),
+            Editor::Bits { .. } => Some(CaretMode::Edit),
+            _ => None,
+        }
     }
 }
 

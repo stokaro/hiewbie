@@ -118,14 +118,17 @@ impl std::error::Error for CalculationError {
 /// sign-extend and uppercase tags zero-extend 8/16/32/64-bit values.
 /// The byte-order suffix is a hiewbie extension to the original cursor tags.
 /// The caller supplies the local coordinate for `@o`, or `None` when the local
-/// address overflows. `@O` always yields `cursor`.
+/// address overflows. `@O` always yields `cursor`. `$` yields `last`, the last
+/// successful result, which is zero before the first one.
 pub fn evaluate<S: ByteSource>(
     expression: &str,
     document: &mut Document<S>,
     cursor: FileOffset,
     local: Option<u64>,
+    last: u64,
 ) -> Result<u64, CalculationError> {
-    evaluate_with(expression, document, cursor, local, Arithmetic::Wrapping)
+    let arithmetic = Arithmetic::Wrapping;
+    evaluate_with(expression, document, cursor, local, last, arithmetic)
 }
 
 /// Evaluate the same expression with checked signed 64-bit arithmetic.
@@ -135,8 +138,25 @@ pub fn evaluate_checked<S: ByteSource>(
     document: &mut Document<S>,
     cursor: FileOffset,
     local: Option<u64>,
+    last: u64,
 ) -> Result<u64, CalculationError> {
-    evaluate_with(expression, document, cursor, local, Arithmetic::Checked)
+    let arithmetic = Arithmetic::Checked;
+    evaluate_with(expression, document, cursor, local, last, arithmetic)
+}
+
+/// What an address entry becomes when `$` is typed into it, as in HIEW 8.63:
+/// the last result in at least `digits` hexadecimal digits replaces the entry.
+/// A `+`, a `-` or a dot at its start stays, so the result can also be a
+/// distance or a mapped address.
+#[must_use]
+pub fn result_entry(entry: &str, last: u64, digits: usize) -> String {
+    let start = entry
+        .chars()
+        .next()
+        .filter(|first| matches!(first, '+' | '-' | '.'));
+    let mut result = String::from_iter(start);
+    result.push_str(&format!("{last:0digits$X}h"));
+    result
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -150,6 +170,7 @@ fn evaluate_with<S: ByteSource>(
     document: &mut Document<S>,
     cursor: FileOffset,
     local: Option<u64>,
+    last: u64,
     arithmetic: Arithmetic,
 ) -> Result<u64, CalculationError> {
     if expression.len() > MAX_EXPRESSION_BYTES {
@@ -162,11 +183,14 @@ fn evaluate_with<S: ByteSource>(
         document,
         cursor,
         local,
+        last,
         arithmetic,
     };
     let value = parser.expression(1, 0)?;
     match parser.rest().as_bytes().first() {
-        Some(byte) if byte.is_ascii_hexdigit() => return Err(parser.expected("an operator")),
+        Some(byte) if byte.is_ascii_hexdigit() || *byte == b'$' => {
+            return Err(parser.expected("an operator"));
+        }
         Some(_) => return Err(CalculationError::InvalidOperator { at: parser.index }),
         None => {}
     }
@@ -179,6 +203,7 @@ struct Parser<'a, S: ByteSource> {
     document: &'a mut Document<S>,
     cursor: FileOffset,
     local: Option<u64>,
+    last: u64,
     arithmetic: Arithmetic,
 }
 
@@ -237,6 +262,10 @@ impl<S: ByteSource> Parser<'_, S> {
                 }
             }
             Some(b'@' | b'#') => self.read_value(),
+            Some(b'$') => {
+                self.index += 1;
+                Ok(self.last)
+            }
             Some(b'"') => self.quoted(),
             Some(first) if first.is_ascii_hexdigit() => self.number(),
             Some(_) => Err(CalculationError::InvalidOperator { at: self.index }),

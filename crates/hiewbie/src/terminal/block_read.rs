@@ -13,6 +13,7 @@ use super::render::{PANEL, dialog_surface, row};
 use super::{
     Dialog, Help, HelpTopic, Ui, UiAction, escaped_native_name, escaped_text, is_control_char,
 };
+use crate::settings::cursor::CaretMode;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct ImportRequest {
@@ -103,6 +104,10 @@ impl BlockRead {
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
         self.has_caret().then(|| self.fields[self.focus].limit())
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.fields[self.focus].caret_mode()
     }
 
     pub(super) fn has_caret(&self) -> bool {

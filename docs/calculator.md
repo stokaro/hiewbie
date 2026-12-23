@@ -2,7 +2,8 @@
 
 Requirements: **CALC-001**, **CALC-002**. Reference scenario: **H23**; UX row:
 **UX-ADV-02**. This contract describes the shared evaluator used by the native
-Calculator and `Editor::calculate` / `Editor::calculate_checked`.
+Calculator and `Editor::calculate` / `Editor::calculate_checked`. The caller
+passes the last result, the value of `$`.
 
 ## Evidence and compatibility
 
@@ -121,6 +122,15 @@ byte-order suffixes. Where executable mapping has no usable address, `@o` keeps
 the existing file-offset fallback. An overflowing raw-base address fails
 explicitly. Unknown width tags and missing/unsupported orders also fail
 explicitly; an invalid read qualifier is rejected before issuing that read.
+
+## Last result
+
+`$` is an operand with the last successful result of Enter or Ctrl+E. It is 0
+before the first one. An error does not change it. After `5*4`, `$+10` is
+`24h` and `$*$` is `190h`. `2$` and `$$` are syntax errors at the second
+character. HIEW 8.63 has the same [rules](reference/hiew-8.63.md#last-result).
+The value is kept when another file is opened. Goto and Base
+[take it too](commands.md#calculator).
 
 ## State and work bounds
 

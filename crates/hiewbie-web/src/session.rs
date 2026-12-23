@@ -1136,8 +1136,6 @@ struct CalculatorFrame {
     checked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<String>,
-    #[serde(skip)]
-    result: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1438,6 +1436,8 @@ pub(crate) struct Frame {
     strings: Option<StringsFrame>,
     logical: Option<LogicalFrame>,
     calculator: Option<CalculatorFrame>,
+    /// The last successful result in hexadecimal, the value of `$`.
+    calculator_last: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     crypt: Option<CryptFrame>,
     text: TextFrame,
@@ -1595,6 +1595,7 @@ pub(crate) struct Session<S: ByteSource> {
     strings_return: Option<StringsReturn>,
     logical_review: Option<LogicalReview>,
     calculator: Option<CalculatorFrame>,
+    calculator_last: u64,
     crypt_panel: Option<CryptPanel>,
     crypt_settings: TransformSource,
     crypt_changed_draft: bool,
@@ -1682,6 +1683,7 @@ impl<S: ByteSource> Session<S> {
             strings_return: None,
             logical_review: None,
             calculator: None,
+            calculator_last: 0,
             crypt_panel: None,
             crypt_settings: TransformSource::default(),
             crypt_changed_draft: false,
@@ -2484,16 +2486,7 @@ impl<S: ByteSource> Session<S> {
             }
             Request::Goto { input } => {
                 self.capture_viewport();
-                if input.contains('$') {
-                    self.editor.goto_display_calculator_result(
-                        &input,
-                        self.calculator
-                            .as_ref()
-                            .and_then(|calculator| calculator.result),
-                    )?;
-                } else {
-                    self.editor.goto_display_expression(&input)?;
-                }
+                self.editor.goto_display_expression(&input)?;
                 self.low_nibble = false;
                 return Ok(());
             }
@@ -3311,16 +3304,7 @@ impl<S: ByteSource> Session<S> {
                     reference_order: self.editor.navigation_order(),
                 };
                 self.capture_viewport();
-                if input.contains('$') {
-                    self.editor.goto_display_calculator_result(
-                        &input,
-                        self.calculator
-                            .as_ref()
-                            .and_then(|calculator| calculator.result),
-                    )?;
-                } else {
-                    self.editor.goto_display_expression(&input)?;
-                }
+                self.editor.goto_display_expression(&input)?;
                 self.low_nibble = false;
                 let order = self.editor.navigation_order();
                 origin.navigation_order = order;
@@ -3896,17 +3880,19 @@ impl<S: ByteSource> Session<S> {
                 checked,
             } => {
                 let result = if checked {
-                    self.editor.calculate_checked(&input)
+                    self.editor.calculate_checked(&input, self.calculator_last)
                 } else {
-                    self.editor.calculate(&input)
+                    self.editor.calculate(&input, self.calculator_last)
                 };
+                if let Ok(value) = result {
+                    self.calculator_last = value;
+                }
                 self.calculator = Some(match result {
                     Ok(value) => CalculatorFrame {
                         ticket,
                         input,
                         checked,
                         value: Some(format!("{value:016X} · {}t", value as i64)),
-                        result: Some(value),
                         ..CalculatorFrame::default()
                     },
                     Err(error) => CalculatorFrame {
@@ -5948,6 +5934,7 @@ impl<S: ByteSource> Session<S> {
             strings,
             logical,
             calculator: self.calculator.clone(),
+            calculator_last: format!("{:X}", self.calculator_last),
             crypt: self.crypt_frame(),
             text,
             text_detection: self.text_detection.take(),
@@ -13697,28 +13684,31 @@ mod tests {
     }
 
     #[test]
-    fn browser_goto_uses_the_exact_calculator_bits_and_rejects_stale_results() {
+    fn the_last_calculator_result_survives_errors_and_is_the_dollar_sign() {
         let source: Vec<u8> = (0_u8..32).collect();
         let mut session = Session::new(MemorySource::new(source.clone()));
-        request(&mut session, r#"{"action":"goto","input":"$"}"#);
-        assert_eq!(session.editor.cursor(), FileOffset::new(0));
-
+        assert_eq!(session.frame().calculator_last, "0");
+        for (ticket, input, checked, last) in [
+            (1, "5*2", false, "A"),
+            (2, "$+$", true, "14"),
+            (3, "1/0", false, "14"),
+            (4, "$$", false, "14"),
+            (5, "$-15", false, "FFFFFFFFFFFFFFFF"),
+            (6, "$+10", false, "F"),
+        ] {
+            let text = format!(
+                r#"{{"action":"calculate","ticket":{ticket},"input":"{input}","checked":{checked}}}"#
+            );
+            request(&mut session, &text);
+            assert_eq!(session.frame().calculator_last, last, "{input}");
+        }
+        // The page puts the result into the address entry in this form.
         request(
             &mut session,
-            r#"{"action":"calculate","ticket":1,"input":"A","checked":false}"#,
+            r#"{"action":"goto","input":"000000000000000Fh"}"#,
         );
-        request(&mut session, r#"{"action":"goto","input":"$"}"#);
-        assert_eq!(session.editor.cursor(), FileOffset::new(10));
-        assert_eq!(session.frame().address_copy.as_deref(), Some("0000000A"));
+        assert_eq!(session.editor.cursor(), FileOffset::new(15));
         request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
-        assert_eq!(session.editor.cursor(), FileOffset::new(0));
-        assert_eq!(session.frame().address_copy.as_deref(), Some("00000000"));
-
-        request(
-            &mut session,
-            r#"{"action":"calculate","ticket":2,"input":"1/0","checked":false}"#,
-        );
-        request(&mut session, r#"{"action":"goto","input":"$"}"#);
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
         assert!(!session.dirty());
         assert_eq!(session.editor.document().source().as_slice(), source);

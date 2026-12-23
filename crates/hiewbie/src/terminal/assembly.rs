@@ -19,6 +19,7 @@ use super::render::{
 use super::{
     Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, escaped_text, is_control_char,
 };
+use crate::settings::cursor::CaretMode;
 
 pub(super) struct AssemblyInput {
     source: AssemblyField,
@@ -90,6 +91,10 @@ impl AssemblyInput {
         })
     }
 
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.source.caret_mode()
+    }
+
     pub(super) fn has_caret(&self) -> bool {
         self.error.is_none()
             && self.help.is_none()
@@ -134,7 +139,7 @@ pub(super) struct AssemblyField {
 impl AssemblyField {
     pub(super) fn new(text: &str) -> Self {
         Self {
-            text: Field::inserting(text.chars().collect()),
+            text: Field::new(text.chars().collect()),
             history: None,
         }
     }
@@ -151,6 +156,10 @@ impl AssemblyField {
         let mut field = Self::new(text);
         field.text.replace_on_next_input();
         field
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.text.caret_mode()
     }
 
     pub(super) fn browsing_history(&self) -> bool {

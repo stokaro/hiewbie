@@ -1,56 +1,68 @@
 use winconsole::console::{get_cursor_size, set_cursor_size};
 
-const HIEW_CURSOR_PERCENT: u8 = 12;
-
+/// The cursor height of the console, which is set back at the end.
 pub(super) struct ConsoleCursor {
-    original_size: u8,
+    original_size: Option<u8>,
 }
 
 impl ConsoleCursor {
-    pub(super) fn underline() -> Option<Self> {
-        let original_size = get_cursor_size().ok()?;
-        set_cursor_size(HIEW_CURSOR_PERCENT).ok()?;
-        // Some alternate buffers accept the native request while retaining the old size.
-        if get_cursor_size().ok() != Some(HIEW_CURSOR_PERCENT) {
-            let _ = set_cursor_size(original_size);
-            return None;
+    pub(super) fn capture() -> Self {
+        Self {
+            original_size: get_cursor_size().ok(),
         }
-        Some(Self { original_size })
+    }
+
+    /// A console that refuses the height keeps the cursor style.
+    pub(super) fn resize(&self, percent: u8) {
+        if self.original_size.is_some() {
+            let _ = set_cursor_size(percent);
+        }
     }
 }
 
 impl Drop for ConsoleCursor {
     fn drop(&mut self) {
-        let _ = set_cursor_size(self.original_size);
+        if let Some(size) = self.original_size {
+            let _ = set_cursor_size(size);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::terminal::lifecycle::{ActiveCaret, TerminalGuard};
+    use crate::settings::cursor::{CaretMode, Cursor, CursorShape};
+    use crate::terminal::lifecycle::TerminalGuard;
 
     #[test]
     #[ignore = "requires an attached Windows console"]
     fn restores_the_previous_console_cursor_height() {
         let original = get_cursor_size().expect("read the primary console cursor height");
-        {
-            let _cursor =
-                ConsoleCursor::underline().expect("set the primary console cursor height");
-            assert_eq!(get_cursor_size().unwrap(), HIEW_CURSOR_PERCENT);
-        }
-        assert_eq!(get_cursor_size().unwrap(), original);
-
         let mut terminal = TerminalGuard::enter(false).expect("attach to the Windows console");
         let alternate_original = get_cursor_size().expect("read the alternate cursor height");
-        terminal.set_input_caret(true).unwrap();
-        let expected_size = match terminal.caret.as_ref().unwrap() {
-            ActiveCaret::Native(_) => HIEW_CURSOR_PERCENT,
-            ActiveCaret::Ansi => alternate_original,
-        };
-        assert_eq!(get_cursor_size().unwrap(), expected_size);
-        terminal.set_input_caret(false).unwrap();
+        for (mode, height) in [
+            (Some(CaretMode::Overwrite), 12),
+            (Some(CaretMode::Insert), 90),
+            (Some(CaretMode::Edit), 12),
+            (None, alternate_original),
+        ] {
+            terminal.set_input_caret(mode).unwrap();
+            assert_eq!(get_cursor_size().unwrap(), height, "{mode:?}");
+        }
+        // A named shape has no height.
+        terminal.set_cursor(Cursor {
+            insert: CursorShape::Bar,
+            ..Cursor::default()
+        });
+        terminal
+            .set_input_caret(Some(CaretMode::Overwrite))
+            .unwrap();
+        terminal.set_input_caret(Some(CaretMode::Insert)).unwrap();
         assert_eq!(get_cursor_size().unwrap(), alternate_original);
+        terminal
+            .set_input_caret(Some(CaretMode::Overwrite))
+            .unwrap();
+        assert_eq!(get_cursor_size().unwrap(), 12);
         drop(terminal);
         assert_eq!(get_cursor_size().unwrap(), original);
     }

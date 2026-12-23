@@ -14,8 +14,11 @@ use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{FOCUSED_ROW, HEADER, base_surface, render_edit_field};
 use super::{Dialog, PROMPT_LIMIT, Ui, UiAction, escaped_text, is_control_char};
+use crate::settings::cursor::CaretMode;
 
 const PRESET_COUNT: usize = 8;
+/// HIEW 8.63 puts a Calculator result into this field with eight digits.
+const RESULT_DIGITS: usize = 8;
 
 #[derive(Clone, Copy)]
 enum BaseCommand {
@@ -55,11 +58,18 @@ pub(super) struct BaseDialog {
 }
 
 impl BaseDialog {
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.draft
+            .as_ref()
+            .map_or(CaretMode::Overwrite, Field::caret_mode)
+    }
+
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none() && self.draft.is_some()
     }
 
-    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+    /// `last` is the last Calculator result, the value of `$`.
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>, last: u64) {
         if self.help.is_some() {
             return;
         }
@@ -71,9 +81,12 @@ impl BaseDialog {
             let normalized = normalize_numeric_paste(text);
             check_paste(&normalized, PROMPT_LIMIT)?;
             if !normalized.is_empty() {
-                self.draft
-                    .get_or_insert_with(Field::default)
-                    .put_text(&normalized, PROMPT_LIMIT)?;
+                self.draft.get_or_insert_with(Field::default).put_address(
+                    &normalized,
+                    PROMPT_LIMIT,
+                    last,
+                    RESULT_DIGITS,
+                )?;
             }
             Ok(())
         });
@@ -127,8 +140,16 @@ impl BaseDialog {
             if row == self.selected
                 && let Some(draft) = &self.draft
             {
+                let width = usize::from(field.width);
                 let caret = self.has_caret().then(|| draft.caret());
-                render_edit_field(frame, field, &draft.text(), caret, FOCUSED_ROW, true);
+                // A full field keeps its first character: the caret stands on
+                // the blank cell before the frame, as in HIEW 8.63.
+                let after = caret == Some(width) && draft.values().len() == width;
+                let shown = caret.filter(|_| !after);
+                render_edit_field(frame, field, &draft.text(), shown, FOCUSED_ROW, true);
+                if after {
+                    frame.set_cursor_position((field.right(), field.y));
+                }
             } else {
                 let style = if row == self.selected {
                     FOCUSED_ROW
@@ -197,7 +218,12 @@ impl<S: ByteSource> Ui<S> {
             dialog.error = dialog
                 .draft
                 .get_or_insert_with(Field::default)
-                .type_char(character, PROMPT_LIMIT)
+                .put_address(
+                    character.encode_utf8(&mut [0; 4]),
+                    PROMPT_LIMIT,
+                    self.calculator.last_result(),
+                    RESULT_DIGITS,
+                )
                 .err()
                 .map(str::to_owned);
         } else if let Some(draft) = &mut dialog.draft {

@@ -173,7 +173,7 @@ fn wait_for_choice(
     guard: &mut TerminalGuard,
     mut draw: impl FnMut(&mut Frame<'_>),
 ) -> io::Result<bool> {
-    guard.set_input_caret(false)?;
+    guard.set_input_caret(None)?;
     loop {
         terminal.draw(&mut draw)?;
         match guard.wait_for_input()? {

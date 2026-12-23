@@ -5,6 +5,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
+use crate::settings::cursor::CaretMode;
 use crate::terminal::field::{Field, History, HistoryMenu, check_paste};
 use crate::terminal::render::{PANEL, dialog_surface_layout, render_edit_field};
 
@@ -36,6 +37,10 @@ impl FilterInput {
         } else {
             self.pattern.text()
         }
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.pattern.caret_mode()
     }
 
     pub(super) fn has_caret(&self) -> bool {

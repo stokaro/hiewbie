@@ -2,6 +2,7 @@ mod catalog;
 
 use super::field::TextField;
 use super::modal_keys::{self, Bar, Binding};
+use crate::settings::cursor::CaretMode;
 use std::sync::Arc;
 
 use hiewbie_core::codepage::{
@@ -805,6 +806,13 @@ impl EncodingPicker {
             .unwrap_or(0)
     }
 
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.code_page
+            .as_ref()
+            .map_or(&self.filter, |input| &input.field)
+            .caret_mode()
+    }
+
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none()
             && self.chart.is_none()
@@ -1100,14 +1108,17 @@ impl<S: ByteSource> Ui<S> {
         if picker.kind == PickerKind::Catalog
             && matches!(
                 key.code,
-                KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete
+                KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete | KeyCode::Insert
             )
             && (key.modifiers.is_empty()
                 || key.modifiers == KeyModifiers::SHIFT
                 || is_control_char(key, 'u'))
         {
+            let query = picker.filter.text();
             let _ = picker.filter.edit(key);
-            picker.refilter(&self.text.encoding);
+            if picker.filter.text() != query {
+                picker.refilter(&self.text.encoding);
+            }
             self.dialog = Some(Dialog::TextEncoding(picker));
             return;
         }

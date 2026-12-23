@@ -17,6 +17,7 @@ use ratatui::widgets::Paragraph;
 use super::decoder_chooser::{self, Setting};
 use super::field::{Field, History, TextField};
 use super::list_scroll::ListScroll;
+use crate::settings::cursor::CaretMode;
 
 /// HIEW 8.63's Decode state behind Shift+F1 and Ctrl+F1: an instruction set,
 /// x86 or ARM, and a width that is automatic or chosen. Shift+F1 switches
@@ -2092,13 +2093,19 @@ impl AnalysisDialog {
         }
     }
 
-    /// Whether a PE header or section editor shows an input caret.
-    pub(super) fn pe_edit_caret(&self) -> bool {
-        self.help.is_none()
-            && self
-                .pe_edit
-                .as_ref()
-                .is_some_and(pe_edit::PeEdit::has_caret)
+    /// The caret of a header editor or a filter.
+    pub(super) fn caret(&self) -> Option<CaretMode> {
+        if self.help.is_some() {
+            return None;
+        }
+        if let Some(caret) = self.pe_edit.as_ref().and_then(pe_edit::PeEdit::caret) {
+            return Some(caret);
+        }
+        self.paste_limit()?;
+        match &self.resource_filter_input {
+            Some(input) => Some(input.caret_mode()),
+            None => self.wildcard_filter().map(FilterInput::caret_mode),
+        }
     }
 
     #[cfg(test)]

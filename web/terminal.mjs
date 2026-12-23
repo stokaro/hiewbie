@@ -1872,6 +1872,20 @@ function bindDataOnlyPaste(field, error, { validate = () => true, byteLimit = fi
     });
 }
 
+// `$` in an address entry becomes the last Calculator result, as in HIEW 8.63.
+// A sign or a dot at the start stays, so the result can also be a distance or
+// a mapped address.
+function bindCalculatorResult(field, digits) {
+    field.addEventListener("input", () => {
+        const { value, selectionEnd } = field;
+        if (!value.includes("$")) return;
+        const start = /^[-+.]/.exec(value)?.[0] ?? "";
+        const result = frame.calculator_last.padStart(digits, "0");
+        const rest = value.slice(value.lastIndexOf("$") + 1, selectionEnd);
+        field.value = `${start}${result}h${rest}`;
+    });
+}
+
 function inputPanel(title, label, initial, action, {
     options = [], validatePaste, normalizePaste, waitForResult = true, maxLength, pasteByteLimit,
     cancel = closePanel,
@@ -2047,9 +2061,10 @@ function renderTextPatch(patch) {
 
 function goto() {
     if (frame && !frame.searching) {
-        inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }),
+        const field = inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }),
             { validatePaste: isPrintableAscii,
                 normalizePaste: normalizeNumericPaste });
+        bindCalculatorResult(field, 16);
     }
 }
 
@@ -3051,9 +3066,10 @@ function closeStrings() {
 function showStringsGoto() {
     const panel = stringsPanel;
     if (!panel || panel.version !== documentVersion || frame?.strings?.state === "stale") return;
-    inputPanel("Strings Goto", "Offset", "",
+    const field = inputPanel("Strings Goto", "Offset", "",
         (input) => send("strings_goto", { ticket: panel.ticket, input }),
         { validatePaste: isPrintableAscii, normalizePaste: normalizeNumericPaste, maxLength: 32 });
+    bindCalculatorResult(field, 16);
 }
 
 function showStrings(start = true, current = null) {
@@ -3798,9 +3814,10 @@ function showOffsetTable() {
 
 function showDisplayBase() {
     if (!frame || frame.mode === "Text" || frame.editing || frame.searching || exporting) return;
-    inputPanel("Display base", "Base or current=target", frame.display_base, (expression) =>
+    const field = inputPanel("Display base", "Base or current=target", frame.display_base, (expression) =>
         send("named", { id: "view.set-display-base", arguments: { expression } }),
     { validatePaste: isPrintableAscii, normalizePaste: normalizeNumericPaste });
+    bindCalculatorResult(field, 8);
 }
 
 async function showAnnotations(kind = "list") {
@@ -6354,7 +6371,7 @@ function showHelp() {
         "Edit > Edit a numeric value opens numeric editors in Hex edit.",
         "F9 Files · Open a local file",
         "F4 Mode · Text, Hex, Decode",
-        "F5 Goto · File offset, relative offset, mapped address, or $ for the last Calculator result",
+        "F5 Goto · File offset, relative offset or mapped address. $ enters the last Calculator result",
         "$ in a document view copies the current displayed address; $ in assembly uses the current instruction address.",
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",

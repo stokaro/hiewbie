@@ -5,6 +5,7 @@ use ratatui::text::{Line, Span};
 use ratatui::{Frame, layout::Position, widgets::Paragraph};
 
 use super::{Action, BODY, HEADER};
+use crate::settings::cursor::CaretMode;
 use crate::terminal::{
     clipboard, escaped_text,
     field::TextField,
@@ -41,6 +42,10 @@ impl Prompt {
             error: None,
             help: None,
         }
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.path.caret_mode()
     }
 
     pub(super) fn has_caret(&self) -> bool {

@@ -62,6 +62,7 @@ pub(super) fn observe(
     }
     if PASTE_PROBE.get() && app.has_input_caret() {
         check_paste_boundary(app, context);
+        check_caret_shape(app, context);
     }
     let probe = KEY_PROBE.with_borrow_mut(|probe| {
         let probe = probe.as_mut()?;
@@ -335,6 +336,36 @@ thread_local! {
 
 /// Rejected paste must leave the draft, caret, dialog, and bytes unchanged, both
 /// for terminal paste and for explicit clipboard activation.
+/// The caret of every field shows its insert mode, and Insert switches it.
+fn check_caret_shape(app: &mut Ui<MemorySource>, context: &str) {
+    // The first key changes the function bar of the block pattern window.
+    let body = |app: &mut _| screen_text(app).chars().take(100 * 29).collect::<String>();
+    let before = app.input_caret();
+    let screen = body(app);
+    let mut modes = vec![before];
+    for _ in 0..2 {
+        if matches!(app.dialog, Some(Dialog::BlockRead(_))) {
+            // Insert alone chooses how the block goes into the file.
+            control(app, KeyCode::Insert);
+        } else {
+            key(app, KeyCode::Insert);
+        }
+        modes.push(app.input_caret());
+    }
+    let expected = if before == Some(CaretMode::Edit) {
+        // Bits have no insert mode. HIEW 8.63 keeps the shape there.
+        [CaretMode::Edit; 3]
+    } else {
+        [
+            CaretMode::Overwrite,
+            CaretMode::Insert,
+            CaretMode::Overwrite,
+        ]
+    };
+    assert_eq!(modes, expected.map(Some), "{context}");
+    assert_eq!(body(app), screen, "{context}: Insert changed the field");
+}
+
 fn check_paste_boundary(app: &mut Ui<MemorySource>, context: &str) {
     // A rejection message can add a dialog row above the field, so compare the
     // caret column and the field row rather than the absolute caret position.

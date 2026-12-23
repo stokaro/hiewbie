@@ -25,6 +25,7 @@ use super::render::{
 };
 use super::text_encoding::HexTable;
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
+use crate::settings::cursor::CaretMode;
 
 /// The two cells before the color name of a color mark in Names.
 const SWATCH: &str = "■■";
@@ -233,6 +234,26 @@ impl Panel {
         }
     }
 
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        match self {
+            Self::Text { input, .. }
+            | Self::List {
+                prompt:
+                    Some(
+                        ListPrompt::Filter(input)
+                        | ListPrompt::Shift { input, .. }
+                        | ListPrompt::ImportShift { input, .. },
+                    ),
+                ..
+            } => input.caret_mode(),
+            Self::List {
+                prompt: Some(ListPrompt::File(prompt)),
+                ..
+            } => prompt.caret_mode(),
+            _ => CaretMode::Overwrite,
+        }
+    }
+
     pub(super) fn has_caret(&self) -> bool {
         matches!(
             self,
@@ -358,7 +379,7 @@ impl ListPrompt {
 
     /// The distance field of F6 and of F12 Import, `+0` until a key replaces it.
     fn distance() -> Field<char> {
-        let mut input = Field::inserting("+0".chars().collect());
+        let mut input = Field::new("+0".chars().collect());
         input.replace_on_next_input();
         input
     }
@@ -430,7 +451,7 @@ impl<S: ByteSource> Ui<S> {
                         | (TextAnnotation::Comment, AnnotationValue::Comment(_))
                 )
         });
-        let mut input = Field::inserting(
+        let mut input = Field::new(
             saved
                 .and_then(|entry| entry.value.text())
                 .unwrap_or_default()
@@ -827,8 +848,7 @@ impl<S: ByteSource> Ui<S> {
                             }
                         }
                         ListAction::Filter => {
-                            let mut input =
-                                Field::inserting(self.names_view.filter.chars().collect());
+                            let mut input = Field::new(self.names_view.filter.chars().collect());
                             input.replace_on_next_input();
                             *prompt = Some(ListPrompt::Filter(input));
                         }
@@ -2446,7 +2466,7 @@ fn revision_work<T: Send>(
 ) -> io::Result<Option<io::Result<T>>> {
     use super::render::{FilePreparation, render_file_preparation};
     let resumed = std::cell::Cell::new(false);
-    guard.set_input_caret(false)?;
+    guard.set_input_caret(None)?;
     terminal
         .draw(|frame| render_file_preparation(frame, None, FilePreparation::Annotations, false))?;
     let result = super::save::prepare_cancellable_with_events(

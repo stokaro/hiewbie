@@ -11,6 +11,7 @@ use super::field::TextField;
 use super::modal_keys::{self, Binding};
 use super::render::titled_file_prompt_surface;
 use super::{escaped_native_name, is_control_char};
+use crate::settings::cursor::CaretMode;
 
 /// HIEW proposes `hiew.sav`. Hiewbie writes its own JSON state, so it proposes
 /// another name instead of replacing a HIEW state file in the same folder.
@@ -90,6 +91,10 @@ impl StatePrompt {
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
         self.error = self.field.paste(data).err().map(str::to_owned);
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.field.caret_mode()
     }
 
     pub(super) fn has_caret(&self) -> bool {

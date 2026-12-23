@@ -108,7 +108,7 @@ fn cleanup_failure_does_not_skip_other_releases_or_repeat_a_release() {
 fn a_panic_with_an_active_caret_restores_every_acquired_mode() {
     let panic = std::panic::catch_unwind(|| {
         let mut guard = TerminalGuard::enter_with(true, record, || true).unwrap();
-        guard.set_ansi_caret().unwrap();
+        guard.set_input_caret(Some(CaretMode::Overwrite)).unwrap();
         panic!("render panic");
     });
     assert_eq!(
@@ -120,12 +120,52 @@ fn a_panic_with_an_active_caret_restores_every_acquired_mode() {
             .iter()
             .map(|&mode| (mode, true))
             .chain([
-                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), true),
+                (Mode::CaretShape(SetCursorStyle::SteadyUnderScore), true),
                 (Mode::Colors, false),
                 (Mode::CaretShape(SetCursorStyle::DefaultUserShape), false),
             ])
             .chain(MODES.iter().rev().map(|&mode| (mode, false))),
     );
+}
+
+#[test]
+fn the_caret_takes_the_shape_of_each_mode_once() {
+    use crate::settings::cursor::KeepCursor;
+
+    let shape = |style, set| (Mode::CaretShape(style), set);
+    let mut guard = TerminalGuard::enter_with(false, record, || false).unwrap();
+    ACTIONS.with_borrow_mut(Vec::clear);
+    for mode in [
+        Some(CaretMode::Edit),
+        Some(CaretMode::Overwrite),
+        Some(CaretMode::Insert),
+        Some(CaretMode::Insert),
+        Some(CaretMode::Overwrite),
+        None,
+        None,
+    ] {
+        guard.set_input_caret(mode).unwrap();
+    }
+    assert_actions([
+        shape(SetCursorStyle::SteadyUnderScore, true),
+        shape(SetCursorStyle::SteadyBlock, true),
+        shape(SetCursorStyle::SteadyUnderScore, true),
+        shape(SetCursorStyle::DefaultUserShape, false),
+    ]);
+
+    // The setting for Windows Terminal leaves its cursor alone.
+    guard.set_cursor(Cursor {
+        keep: KeepCursor::WindowsTerminal,
+        ..Cursor::default()
+    });
+    guard.windows_terminal = true;
+    for mode in [Some(CaretMode::Edit), Some(CaretMode::Insert), None] {
+        guard.set_input_caret(mode).unwrap();
+    }
+    assert_actions([]);
+    guard.windows_terminal = false;
+    guard.set_input_caret(Some(CaretMode::Insert)).unwrap();
+    assert_actions([shape(SetCursorStyle::SteadyBlock, true)]);
 }
 
 #[cfg(windows)]
@@ -160,7 +200,7 @@ fn an_error_restores_the_inherited_windows_console() {
 
     fn editor_session() -> io::Result<()> {
         let mut guard = TerminalGuard::enter(true)?;
-        guard.set_input_caret(true)?;
+        guard.set_input_caret(Some(CaretMode::Overwrite))?;
         Err(io::Error::other("editor failure"))
     }
 
@@ -195,8 +235,10 @@ fn only_the_kitty_protocol_tells_ctrl_7_from_ctrl_slash() {
 #[test]
 fn failed_caret_change_still_restores_the_shape_and_modes() {
     let mut guard = TerminalGuard::enter_with(false, record, || false).unwrap();
-    fail_at(Mode::CaretShape(SetCursorStyle::DefaultUserShape), true);
-    let error = guard.set_ansi_caret().unwrap_err();
+    fail_at(Mode::CaretShape(SetCursorStyle::SteadyUnderScore), true);
+    let error = guard
+        .set_input_caret(Some(CaretMode::Overwrite))
+        .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
     fail_at(Mode::CaretShape(SetCursorStyle::DefaultUserShape), false);
     drop(guard);
@@ -206,7 +248,7 @@ fn failed_caret_change_still_restores_the_shape_and_modes() {
             .iter()
             .map(|&mode| (mode, true))
             .chain([
-                (Mode::CaretShape(SetCursorStyle::DefaultUserShape), true),
+                (Mode::CaretShape(SetCursorStyle::SteadyUnderScore), true),
                 (Mode::Colors, false),
                 (Mode::CaretShape(SetCursorStyle::DefaultUserShape), false),
             ])

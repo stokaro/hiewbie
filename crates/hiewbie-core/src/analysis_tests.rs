@@ -812,13 +812,13 @@ fn calculator_reads_virtual_and_file_positions_from_current_metadata() {
     editor
         .dispatch(Command::Goto(FileOffset::new(0x200)))
         .unwrap();
-    assert_eq!(editor.calculate("@o").unwrap(), 0x401000);
-    assert_eq!(editor.calculate("@O").unwrap(), 0x200);
+    assert_eq!(editor.calculate("@o", 0).unwrap(), 0x401000);
+    assert_eq!(editor.calculate("@O", 0).unwrap(), 0x200);
     editor
         .document_mut()
         .overwrite(FileOffset::new(0xB4), &0x500000u32.to_le_bytes())
         .unwrap();
-    assert_eq!(editor.calculate("@o").unwrap(), 0x501000);
+    assert_eq!(editor.calculate("@o", 0).unwrap(), 0x501000);
     assert_eq!(editor.cursor().get(), 0x200);
 }
 

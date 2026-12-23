@@ -13,6 +13,7 @@ use super::hex_view::pc_glyph;
 use super::modal_keys::{self, Binding};
 use super::render::{PANEL, dialog_surface, render_edit_field, row};
 use super::{Dialog, Ui, escaped_text, is_control_char};
+use crate::settings::cursor::CaretMode;
 
 const FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
 const UNSIGNED_GUIDE: &str = "                            .       |       .       .       .";
@@ -23,7 +24,8 @@ pub(super) struct Calculator {
     menu: Option<HistoryMenu>,
     error: Option<&'static str>,
     answer: Result<u64, CalculationError>,
-    has_result: bool,
+    /// The last successful result, the value of `$`. An error keeps it.
+    last: u64,
     checked_answer: bool,
     pub(super) help: Option<Help>,
 }
@@ -36,7 +38,7 @@ impl Default for Calculator {
             menu: None,
             error: None,
             answer: Ok(0),
-            has_result: false,
+            last: 0,
             checked_answer: false,
             help: None,
         }
@@ -55,24 +57,38 @@ impl Calculator {
     }
 
     pub(super) fn reopen(&mut self) {
-        self.expression.move_to_end();
+        self.expression.reopen();
         self.error = None;
     }
 
     pub(super) fn take_history_from(&mut self, previous: &mut Self) {
         self.history = std::mem::take(&mut previous.history);
+        self.last = previous.last;
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.expression.caret_mode()
     }
 
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none() && self.menu.is_none()
     }
 
-    pub(super) fn result(&self) -> Option<u64> {
-        if self.has_result {
-            self.answer.as_ref().ok().copied()
-        } else {
-            None
+    pub(super) fn last_result(&self) -> u64 {
+        self.last
+    }
+
+    /// Show an answer. A successful one becomes the value of `$`.
+    fn show(&mut self, answer: Result<u64, CalculationError>, expression: String, checked: bool) {
+        if let Ok(value) = answer {
+            self.last = value;
+            if !expression.is_empty() {
+                self.history.remember(expression);
+            }
         }
+        self.answer = answer;
+        self.checked_answer = checked;
+        self.error = None;
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
@@ -106,23 +122,13 @@ impl<S: ByteSource> Ui<S> {
             match (key.code, key.modifiers) {
                 _ if is_control_char(key, 'e') => {
                     let expression = calculator.expression.text();
-                    calculator.answer = self.editor.calculate_checked(&expression);
-                    calculator.has_result = calculator.answer.is_ok();
-                    calculator.checked_answer = true;
-                    calculator.error = None;
-                    if calculator.answer.is_ok() && !expression.is_empty() {
-                        calculator.history.remember(expression);
-                    }
+                    let answer = self.editor.calculate_checked(&expression, calculator.last);
+                    calculator.show(answer, expression, true);
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
                     let expression = calculator.expression.text();
-                    calculator.answer = self.editor.calculate(&expression);
-                    calculator.has_result = calculator.answer.is_ok();
-                    calculator.checked_answer = false;
-                    calculator.error = None;
-                    if calculator.answer.is_ok() && !expression.is_empty() {
-                        calculator.history.remember(expression);
-                    }
+                    let answer = self.editor.calculate(&expression, calculator.last);
+                    calculator.show(answer, expression, false);
                 }
                 _ if modal_keys::action(calculator.functions(), key).is_some() => {
                     calculator.help = Some(Help::new(HelpTopic::Calculator));

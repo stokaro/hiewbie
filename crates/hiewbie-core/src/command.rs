@@ -2614,15 +2614,20 @@ impl<S: ByteSource> Editor<S> {
 
     /// Evaluate with wrapping arithmetic and the same mapped or raw address used for Code rows.
     /// Value tags default to little endian; `:le` and `:be` select an explicit read order.
-    pub fn calculate(&mut self, expression: &str) -> Result<u64, CalculationError> {
+    /// `last` is the last successful result, the value of `$`.
+    pub fn calculate(&mut self, expression: &str, last: u64) -> Result<u64, CalculationError> {
         let local = self.calculator_local(expression);
-        calculator::evaluate(expression, &mut self.document, self.cursor, local)
+        calculator::evaluate(expression, &mut self.document, self.cursor, local, last)
     }
 
     /// Evaluate with checked signed arithmetic and the same endian-aware cursor tags.
-    pub fn calculate_checked(&mut self, expression: &str) -> Result<u64, CalculationError> {
+    pub fn calculate_checked(
+        &mut self,
+        expression: &str,
+        last: u64,
+    ) -> Result<u64, CalculationError> {
         let local = self.calculator_local(expression);
-        calculator::evaluate_checked(expression, &mut self.document, self.cursor, local)
+        calculator::evaluate_checked(expression, &mut self.document, self.cursor, local, last)
     }
 
     fn calculator_local(&mut self, expression: &str) -> Option<u64> {
@@ -2706,21 +2711,6 @@ impl<S: ByteSource> Editor<S> {
             };
         let offset = base.file_offset(address)?;
         self.dispatch(Command::GotoFileTarget(offset))
-    }
-
-    /// Resolve the later Goto `$` form through the ordinary address rules.
-    /// No result or an invalid target leaves the current position and
-    /// navigation history untouched.
-    pub fn goto_display_calculator_result(
-        &mut self,
-        expression: &str,
-        result: Option<u64>,
-    ) -> Result<Effect, Error> {
-        if expression.trim() != "$" {
-            return Err(Error::InvalidGoto("expected $"));
-        }
-        let value = result.ok_or(Error::InvalidGoto("no valid calculator result"))?;
-        self.goto_display_expression(&format!("{value:X}"))
     }
 
     #[must_use]

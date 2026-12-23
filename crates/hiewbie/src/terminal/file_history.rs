@@ -807,7 +807,11 @@ impl FileSession {
             // HIEW 8.63 does in every state.
             let panel = super::license::holds_panel(dialog.held.get());
             guard.set_input_caret(
-                !panel && dialog.alternate.is_some() && dialog.alternate_field_available(),
+                dialog
+                    .alternate
+                    .as_ref()
+                    .filter(|_| !panel && dialog.alternate_field_available())
+                    .map(alternate::AlternateOpen::caret_mode),
             )?;
             terminal.draw(|frame| dialog.render_over(frame, ui, self, &current))?;
             let action = loop {

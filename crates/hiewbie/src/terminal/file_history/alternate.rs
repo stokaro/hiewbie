@@ -5,6 +5,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Margin, Rect};
 use ratatui::text::Line;
 
+use crate::settings::cursor::CaretMode;
 use crate::terminal::field::TextField;
 use crate::terminal::render::file_prompt_surface;
 use crate::terminal::{clipboard, escaped_native_name, is_control_char};
@@ -33,6 +34,10 @@ impl AlternateOpen {
             field: prefill.unwrap_or_else(TextField::path),
             error: None,
         }
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.field.caret_mode()
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {

@@ -15,6 +15,7 @@ use serde_json::Map;
 use super::field::{History, TextField};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
 use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
+use crate::settings::cursor::CaretMode;
 
 #[derive(Default)]
 pub(super) struct CommandHistory {
@@ -111,6 +112,10 @@ impl CommandIndex {
 
     fn active_field(&self) -> &TextField {
         self.arguments.as_ref().unwrap_or(&self.filter)
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.active_field().caret_mode()
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
