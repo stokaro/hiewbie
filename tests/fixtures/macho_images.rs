@@ -304,6 +304,7 @@ pub fn unix_thread(cpu: u32, big: bool, thumb: bool) -> Vec<u8> {
         0x0100_0007 => (4, 42, 128),
         12 => (1, 17, 60),
         0x0100_000c => (6, 68, 256),
+        14 => (1, 19, 4),
         18 => (1, 40, 0),
         0x0100_0012 => (5, 76, 0),
         _ => panic!("fixture has no thread state for this CPU"),

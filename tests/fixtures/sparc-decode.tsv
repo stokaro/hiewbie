@@ -1,0 +1,4553 @@
+# GNU objdump (GNU Binutils for Debian) 2.44
+# scripts/generate_isa_vectors.py sparc; the first address of a profile is 0x10000
+# profile	bytes	text, or ? for an encoding without an instruction
+v8	9e05c000	add %l7,%g0,%o7
+v8	8007c000	add %i7,%g0,%g0
+v8	9e000000	add %g0,%g0,%o7
+v8	d203c000	ld [ %o7 ],%o1
+v8	df03e008	ld [ %o7 + 8 ],%f15
+v8	ff883fff	ld [ -1 ],%csr
+v8	80002001	inc %g0
+v8	92026001	inc %o1
+v8	9e03e001	inc %o7
+v8	8c083866	and %g0,-1946,%g6
+v8	800bc009	and %o7,%o1,%g0
+v8	9e0bc000	and %o7,%g0,%o7
+v8	cc080000	ldub [ %g0 ],%g6
+v8	c00bc009	ldub [ %o7 + %o1 ],%g0
+v8	de0bc000	ldub [ %o7 ],%o7
+v8	8010001a	mov %i2,%g0
+v8	8013c000	mov %o7,%g0
+v8	92103ff8	mov -8,%o1
+v8	e8130019	lduh [ %o4 + %i1 ],%l4
+v8	c013c009	lduh [ %o7 + %o1 ],%g0
+v8	de13c000	lduh [ %o7 ],%o7
+v8	8015800f	or %l6,%o7,%g0
+v8	8013e008	or %o7,8,%g0
+v8	9e17c009	or %i7,%o1,%o7
+v8	c021b0b2	clr [ %g6 + -3918 ]
+v8	c0208009	clr [ %g2 + %o1 ]
+v8	c027e001	clr [ %i7 + 1 ]
+v8	a6187124	xor %g1,-3804,%l3
+v8	801bc009	xor %o7,%o1,%g0
+v8	9e1bc000	xor %o7,%g0,%o7
+v8	c41fa30c	ldd [ %fp + 0x30c ],%g2
+v8	f91e4000	ldd [ %i1 ],%f28
+v8	c19bfff8	ldd [ %o7 + -8 ],%c0
+v8	8020001c	neg %i4,%g0
+v8	90200000	neg %g0,%o0
+v8	92200009	neg %o1
+v8	de23e008	st %o7,[ %o7 + 8 ]
+v8	c12bc009	st %fsr,[ %o7 + %o1 ]
+v8	c1afe446	st %csr,[ %i7 + 0x446 ]
+v8	8e244000	sub %l1,%g0,%g7
+v8	80202000	sub %g0,0,%g0
+v8	9e23c000	sub %o7,%g0,%o7
+v8	80202001	dec %g0
+v8	92226001	dec %o1
+v8	9e23e001	dec %o7
+v8	ba28001f	andn %g0,%i7,%i5
+v8	802bc009	andn %o7,%o1,%g0
+v8	9e2bc000	andn %o7,%g0,%o7
+v8	f22cc006	stb %i1,[ %l3 + %g6 ]
+v8	d22a4000	stb %o1,[ %o1 ]
+v8	de282000	stb %o7,[ %g0 ]
+v8	c02ff531	clrb [ %i7 + -2767 ]
+v8	c0280009	clrb [ %g0 + %o1 ]
+v8	c0282008	clrb [ 8 ]
+v8	be303be1	orn %g0,-1055,%i7
+v8	8033c009	orn %o7,%o1,%g0
+v8	9e33c000	orn %o7,%g0,%o7
+v8	c036ebf1	clrh [ %i3 + 0xbf1 ]
+v8	c037c000	clrh [ %i7 ]
+v8	c0302008	clrh [ 8 ]
+v8	e030000b	sth %l0,[ %g0 + %o3 ]
+v8	d237c000	sth %o1,[ %i7 ]
+v8	de33e000	sth %o7,[ %o7 ]
+v8	ae38e341	xnor %g3,0x341,%l7
+v8	803bc009	xnor %o7,%o1,%g0
+v8	9e3bc000	xnor %o7,%g0,%o7
+v8	d2380009	std %o1,[ %g0 + %o1 ]
+v8	d939001f	std %f12,[ %g4 + %i7 ]
+v8	f9b82000	std %c28,[ %g0 ]
+v8	ae45e2fd	addx %l7,0x2fd,%l7
+v8	8043c009	addx %o7,%o1,%g0
+v8	9e43c000	addx %o7,%g0,%o7
+v8	d263e001	?
+v8	c0c5206f	?
+v8	c0f82001	?
+v8	915270b0	?
+v8	ff760003	?
+v8	9fa00000	?
+v8	fff802e0	?
+v8	952a7853	?
+v8	95327870	?
+v8	87ab4001	?
+v8	9ba802bf	?
+v8	99ab8540	?
+v8	81ab07f7	?
+v8	81a80b20	?
+v8	85a80dc0	?
+v8	81a0106d	?
+v8	81af1308	?
+v8	81a81590	?
+v8	87a8183a	?
+v8	89a2db1b	?
+v8	afa01da9	?
+v8	87a82032	?
+v8	87a822cf	?
+v8	87a8255d	?
+v8	afafe7f0	?
+v8	bdac2a80	?
+v8	a5a92d10	?
+v8	81a02fbf	?
+v8	bda03233	?
+v8	83a834de	?
+v8	87afb760	?
+v8	81a839ff	?
+v8	81a83c9f	?
+v8	81a83f26	?
+v8	a37a3c00	?
+v8	89724009	?
+v8	955a6009	?
+v8	a3524009	?
+v8	af6a6009	?
+v8	bd402000	?
+v8	f84fffff	ldsb [ %i7 + -1 ],%i4
+v8	c04bc009	ldsb [ %o7 + %o1 ],%g0
+v8	de4bc000	ldsb [ %o7 ],%o7
+v8	8055e000	umul %l7,0,%g0
+v8	8053c009	umul %o7,%o1,%g0
+v8	9e53c000	umul %o7,%g0,%o7
+v8	c055c000	ldsh [ %l7 ],%g0
+v8	c053c009	ldsh [ %o7 + %o1 ],%g0
+v8	de53c000	ldsh [ %o7 ],%o7
+v8	a6582151	smul %g0,0x151,%l3
+v8	805bc009	smul %o7,%o1,%g0
+v8	9e5bc000	smul %o7,%g0,%o7
+v8	9a614000	subx %g5,%g0,%o5
+v8	8063c009	subx %o7,%o1,%g0
+v8	9e63c000	subx %o7,%g0,%o7
+v8	ee682000	ldstub [ %g0 ],%l7
+v8	c06bc009	ldstub [ %o7 + %o1 ],%g0
+v8	de6bc000	ldstub [ %o7 ],%o7
+v8	90768005	udiv %i2,%g5,%o0
+v8	8073c009	udiv %o7,%o1,%g0
+v8	9e73c000	udiv %o7,%g0,%o7
+v8	80780008	sdiv %g0,%o0,%g0
+v8	807bc009	sdiv %o7,%o1,%g0
+v8	9e7bc000	sdiv %o7,%g0,%o7
+v8	c0780000	swap [ %g0 ],%g0
+v8	c07bc009	swap [ %o7 + %o1 ],%g0
+v8	de7bc000	swap [ %o7 ],%o7
+v8	88800013	addcc %g0,%l3,%g4
+v8	8087c000	addcc %i7,%g0,%g0
+v8	9e800000	addcc %g0,%g0,%o7
+v8	de83c009	lda [ %o7 + %o1 ] (0),%o7
+v8	d2828cab	lda [ %o2 + %o3 ] (101),%o1
+v8	d28299eb	lda [ %o2 + %o3 ] (207),%o1
+v8	80802001	inccc %g0
+v8	92826001	inccc %o1
+v8	9e83e001	inccc %o7
+v8	a48bc018	andcc %o7,%i0,%l2
+v8	928bc009	andcc %o7,%o1,%o1
+v8	9e8be000	andcc %o7,0,%o7
+v8	c08b8140	lduba [ %sp ] (10),%g0
+v8	c08fc000	lduba [ %i7 ] (0),%g0
+v8	de8bc000	lduba [ %o7 ] (0),%o7
+v8	fe8fd17b	lduba [ %i7 + %i3 ] (139),%i7
+v8	d282916b	lda [ %o2 + %o3 ] (139),%o1
+v8	d3e2916b	casa [ %o2 ] (139),%o3,%o1
+v8	80882f9c	btst 0xf9c,%g0
+v8	808ac000	btst %o3,%g0
+v8	808fe001	btst 1,%i7
+v8	c0b4d04a	stha %g0,[ %l3 + %o2 ] (130)
+v8	c0f81050	swapa [ %g0 + %l0 ] (130),%g0
+v8	d3e2904b	casa [ %o2 ] (130),%o3,%o1
+v8	8e94f037	orcc %l3,-4041,%g7
+v8	8093e001	orcc %o7,1,%g0
+v8	9e900009	orcc %g0,%o1,%o7
+v8	c094003f	lduha [ %l0 + %i7 ] (1),%g0
+v8	f2900270	lduha [ %g0 + %l0 ] (19),%i1
+v8	d293c009	lduha [ %o7 + %o1 ] (0),%o1
+v8	8090001c	tst %i4
+v8	8093c000	tst %o7
+v8	80902000	tst %g0
+v8	fe901020	lduha [ %g0 ] (129),%i7
+v8	d282902b	lda [ %o2 + %o3 ] (129),%o1
+v8	d3e2902b	casa [ %o2 ] (129),%o3,%o1
+v8	c097c311	lduha [ %i7 + %l1 ] (24),%g0
+v8	f2e80317	ldstuba [ %g0 + %l7 ] (24),%i1
+v8	d3e2830b	casa [ %o2 ] (24),%o3,%o1
+v8	a4980001	xorcc %g0,%g1,%l2
+v8	809bc009	xorcc %o7,%o1,%g0
+v8	9e9bc000	xorcc %o7,%g0,%o7
+v8	de9d4491	ldda [ %l5 + %l1 ] (36),%o7
+v8	c09f4e7c	ldda [ %i5 + %i4 ] (115),%g0
+v8	d29fc009	ldda [ %i7 + %o1 ] (0),%o1
+v8	c49fc096	ldda [ %i7 + %l6 ] (4),%g2
+v8	d282808b	lda [ %o2 + %o3 ] (4),%o1
+v8	d3e2808b	casa [ %o2 ] (4),%o3,%o1
+v8	aca03fff	subcc %g0,-1,%l6
+v8	92a00009	subcc %g0,%o1,%o1
+v8	9ea02000	subcc %g0,0,%o7
+v8	c0a01fa0	sta %g0,[ %g0 ] (253)
+v8	d4a19b7f	sta %o2,[ %g6 + %i7 ] (219)
+v8	d2a3c009	sta %o1,[ %o7 + %o1 ] (0)
+v8	80a32000	cmp %o4,0
+v8	80a53fff	cmp %l4,-1
+v8	80a02008	cmp %g0,8
+v8	eca01100	sta %l6,[ %g0 ] (136)
+v8	d282910b	lda [ %o2 + %o3 ] (136),%o1
+v8	d3e2910b	casa [ %o2 ] (136),%o3,%o1
+v8	e4a2c18b	sta %l2,[ %o3 + %o3 ] (12)
+v8	d282818b	lda [ %o2 + %o3 ] (12),%o1
+v8	d3e2818b	casa [ %o2 ] (12),%o3,%o1
+v8	dea7c21f	sta %o7,[ %i7 + %i7 ] (16)
+v8	d6b0021d	stha %o3,[ %g0 + %i5 ] (16)
+v8	d3e2820b	casa [ %o2 ] (16),%o3,%o1
+v8	80a02001	deccc %g0
+v8	92a26001	deccc %o1
+v8	9ea3e001	deccc %o7
+v8	baab801f	andncc %sp,%i7,%i5
+v8	80abc009	andncc %o7,%o1,%g0
+v8	9eabc000	andncc %o7,%g0,%o7
+v8	caaf5ee9	stba %g5,[ %i5 + %o1 ] (247)
+v8	feaadfa0	stba %i7,[ %o3 ] (253)
+v8	d2afc009	stba %o1,[ %i7 + %o1 ] (0)
+v8	feae8220	stba %i7,[ %i2 ] (17)
+v8	d282822b	lda [ %o2 + %o3 ] (17),%o1
+v8	d3e2822b	casa [ %o2 ] (17),%o3,%o1
+v8	aab43f4f	orncc %l0,-177,%l5
+v8	80b3c009	orncc %o7,%o1,%g0
+v8	9eb3c000	orncc %o7,%g0,%o7
+v8	f8b40b40	stha %i4,[ %l0 ] (90)
+v8	c0b00000	stha %g0,[ %g0 ] (0)
+v8	deb00000	stha %o7,[ %g0 ] (0)
+v8	beb80000	xnorcc %g0,%g0,%i7
+v8	80bbc009	xnorcc %o7,%o1,%g0
+v8	9ebbc000	xnorcc %o7,%g0,%o7
+v8	febc4580	stda %i7,[ %l1 ] (44)
+v8	c0b80000	stda %g0,[ %g0 ] (0)
+v8	deb80000	stda %o7,[ %g0 ] (0)
+v8	d8b8032c	stda %o4,[ %g0 + %o4 ] (25)
+v8	d282832b	lda [ %o2 + %o3 ] (25),%o1
+v8	d3e2832b	casa [ %o2 ] (25),%o3,%o1
+v8	bec7c017	addxcc %i7,%l7,%i7
+v8	80c3c009	addxcc %o7,%o1,%g0
+v8	9ec3c000	addxcc %o7,%g0,%o7
+v8	f0c80f84	ldsba [ %g0 + %g4 ] (124),%i0
+v8	fecd5bc0	ldsba [ %l5 ] (222),%i7
+v8	d2cbc009	ldsba [ %o7 + %o1 ] (0),%o1
+v8	bad278b1	umulcc %o1,-1871,%i5
+v8	80d3c009	umulcc %o7,%o1,%g0
+v8	9ed3c000	umulcc %o7,%g0,%o7
+v8	e8d608a0	ldsha [ %i0 ] (69),%l4
+v8	c0d00127	ldsha [ %g0 + %g7 ] (9),%g0
+v8	d2d7c009	ldsha [ %i7 + %o1 ] (0),%o1
+v8	80d80007	smulcc %g0,%g7,%g0
+v8	80dbc009	smulcc %o7,%o1,%g0
+v8	9edbc000	smulcc %o7,%g0,%o7
+v8	80e68000	subxcc %i2,%g0,%g0
+v8	80e3c009	subxcc %o7,%o1,%g0
+v8	9ee3c000	subxcc %o7,%g0,%o7
+v8	c0efdfa8	ldstuba [ %i7 + %o0 ] (253),%g0
+v8	c0edc702	ldstuba [ %l7 + %g2 ] (56),%g0
+v8	d2ebc009	ldstuba [ %o7 + %o1 ] (0),%o1
+v8	bef4eba2	udivcc %l3,0xba2,%i7
+v8	80f3c009	udivcc %o7,%o1,%g0
+v8	9ef3c000	udivcc %o7,%g0,%o7
+v8	80fd7978	sdivcc %l5,-1672,%g0
+v8	80fbc009	sdivcc %o7,%o1,%g0
+v8	9efbc000	sdivcc %o7,%g0,%o7
+v8	c2fc997e	swapa [ %l2 + %fp ] (203),%g1
+v8	f6ffc2a9	swapa [ %i7 + %o1 ] (21),%i3
+v8	d2fbc009	swapa [ %o7 + %o1 ] (0),%o1
+v8	b107c000	taddcc %i7,%g0,%i0
+v8	8103c009	taddcc %o7,%o1,%g0
+v8	9f03c000	taddcc %o7,%g0,%o7
+v8	810ae000	tsubcc %o3,0,%g0
+v8	810bc009	tsubcc %o7,%o1,%g0
+v8	9f0bc000	tsubcc %o7,%g0,%o7
+v8	81100010	taddcctv %g0,%l0,%g0
+v8	8113c009	taddcctv %o7,%o1,%g0
+v8	9f13c000	taddcctv %o7,%g0,%o7
+v8	bf180007	tsubcctv %g0,%g7,%i7
+v8	811bc009	tsubcctv %o7,%o1,%g0
+v8	9f1bc000	tsubcctv %o7,%g0,%o7
+v8	a1200007	mulscc %g0,%g7,%l0
+v8	8123c009	mulscc %o7,%o1,%g0
+v8	9f23c000	mulscc %o7,%g0,%o7
+v8	ad2d0012	sll %l4,%l2,%l6
+v8	9f2bc000	sll %o7,%g0,%o7
+v8	952a6004	sll %o1,4,%o2
+v8	8136801e	srl %i2,%fp,%g0
+v8	9f33c000	srl %o7,%g0,%o7
+v8	95326004	srl %o1,4,%o2
+v8	813a4017	sra %o1,%l7,%g0
+v8	9f3fc000	sra %i7,%g0,%o7
+v8	953a6005	sra %o1,5,%o2
+v8	81468000	rd %asr26,%g0
+v8	93468000	rd %asr26,%o1
+v8	81468000	rd %asr26,%g0
+v8	81454000	rd %asr21,%g0
+v8	93454000	rd %asr21,%o1
+v8	81454000	rd %asr21,%g0
+v8	9347c000	rd %asr31,%o1
+v8	8147c000	rd %asr31,%g0
+v8	8147c000	rd %asr31,%g0
+v8	9d400000	rd %y,%sp
+v8	9d400000	rd %y,%sp
+v8	9f400000	rd %y,%o7
+v8	8f400000	rd %y,%g7
+v8	af400000	rd %y,%l7
+v8	81478000	rd %asr30,%g0
+v8	93478000	rd %asr30,%o1
+v8	81478000	rd %asr30,%g0
+v8	81474000	rd %asr29,%g0
+v8	93474000	rd %asr29,%o1
+v8	81474000	rd %asr29,%g0
+v8	81408000	rd %asr2,%g0
+v8	93408000	rd %asr2,%o1
+v8	81408000	rd %asr2,%g0
+v8	81458000	rd %asr22,%g0
+v8	93458000	rd %asr22,%o1
+v8	81458000	rd %asr22,%g0
+v8	81450000	rd %asr20,%g0
+v8	93450000	rd %asr20,%o1
+v8	81450000	rd %asr20,%g0
+v8	89424000	rd %asr9,%g4
+v8	95424000	rd %asr9,%o2
+v8	b1424000	rd %asr9,%i0
+v8	8143c000	stbar
+v8	8143c000	stbar
+v8	8143c000	stbar
+v8	9f43c000	rd %asr15,%o7
+v8	9343c000	rd %asr15,%o1
+v8	9343c000	rd %asr15,%o1
+v8	93480000	rd %psr,%o1
+v8	8d480000	rd %psr,%g6
+v8	af480000	rd %psr,%l7
+v8	81500000	rd %wim,%g0
+v8	91500000	rd %wim,%o0
+v8	af500000	rd %wim,%l7
+v8	81580000	rd %tbr,%g0
+v8	91580000	rd %tbr,%o0
+v8	af580000	rd %tbr,%l7
+v8	a187e000	wr %i7,%asr16
+v8	a1800009	wr %o1,%asr16
+v8	a1802009	wr 9,%asr16
+v8	b985400c	wr %l5,%o4,%asr28
+v8	b9800009	wr %o1,%asr28
+v8	b9802009	wr 9,%asr28
+v8	89800000	wr %g0,%asr4
+v8	89824009	wr %o1,%o1,%asr4
+v8	89802009	wr 9,%asr4
+v8	ab800000	wr %g0,%asr21
+v8	ab824009	wr %o1,%o1,%asr21
+v8	ab802009	wr 9,%asr21
+v8	8187e000	wr %i7,%y
+v8	81820000	wr %o0,%y
+v8	8185c000	wr %l7,%y
+v8	b782e000	wr %o3,%asr27
+v8	b7824009	wr %o1,%o1,%asr27
+v8	b7802009	wr 9,%asr27
+v8	a5822000	wr %o0,%asr18
+v8	a5824009	wr %o1,%o1,%asr18
+v8	a5802009	wr 9,%asr18
+v8	91800000	wr %g0,%asr8
+v8	91824009	wr %o1,%o1,%asr8
+v8	91802009	wr 9,%asr8
+v8	bf846000	wr %l1,%asr31
+v8	bf824000	wr %o1,%asr31
+v8	bf826000	wr %o1,%asr31
+v8	a9803629	wr -2519,%asr20
+v8	a9824009	wr %o1,%o1,%asr20
+v8	a9802009	wr 9,%asr20
+v8	9b803fc4	wr -60,%asr13
+v8	9b824009	wr %o1,%o1,%asr13
+v8	9b802009	wr 9,%asr13
+v8	af800000	wr %g0,%asr23
+v8	af824009	wr %o1,%o1,%asr23
+v8	af802009	wr 9,%asr23
+v8	bb800000	wr %g0,%asr29
+v8	bb824009	wr %o1,%o1,%asr29
+v8	bb802009	wr 9,%asr29
+v8	8f800000	wr %g0,%asr7
+v8	8f824009	wr %o1,%o1,%asr7
+v8	8f802009	wr 9,%asr7
+v8	bd800019	wr %i1,%asr30
+v8	bd824009	wr %o1,%o1,%asr30
+v8	bd802009	wr 9,%asr30
+v8	9987c008	wr %i7,%o0,%asr12
+v8	99824009	wr %o1,%o1,%asr12
+v8	99802009	wr 9,%asr12
+v8	93878008	wr %fp,%o0,%asr9
+v8	93878000	wr %fp,%asr9
+v8	93878000	wr %fp,%asr9
+v8	a3800000	wr %g0,%asr17
+v8	a3824009	wr %o1,%o1,%asr17
+v8	a3802009	wr 9,%asr17
+v8	9f83c000	wr %o7,%asr15
+v8	9f83e001	wr %o7,1,%asr15
+v8	9f800009	wr %o1,%asr15
+v8	93800000	wr %g0,%asr9
+v8	93828000	wr %o2,%asr9
+v8	93860000	wr %i0,%asr9
+v8	a7800000	wr %g0,%asr19
+v8	a7824009	wr %o1,%o1,%asr19
+v8	a7802009	wr 9,%asr19
+v8	97800000	wr %g0,%asr11
+v8	97824009	wr %o1,%o1,%asr11
+v8	97802009	wr 9,%asr11
+v8	85800000	wr %g0,%asr2
+v8	85824009	wr %o1,%o1,%asr2
+v8	85802009	wr 9,%asr2
+v8	87800000	wr %g0,%asr3
+v8	87824009	wr %o1,%o1,%asr3
+v8	87802009	wr 9,%asr3
+v8	9d800000	wr %g0,%asr14
+v8	9d824009	wr %o1,%o1,%asr14
+v8	9d802009	wr 9,%asr14
+v8	95800000	wr %g0,%asr10
+v8	95824009	wr %o1,%o1,%asr10
+v8	95802009	wr 9,%asr10
+v8	b5800000	wr %g0,%asr26
+v8	b5824009	wr %o1,%o1,%asr26
+v8	b5802009	wr 9,%asr26
+v8	8d800000	wr %g0,%asr6
+v8	8d824009	wr %o1,%o1,%asr6
+v8	8d802009	wr 9,%asr6
+v8	818fc009	wr %i7,%o1,%psr
+v8	818a0000	wr %o0,%psr
+v8	818dc000	wr %l7,%psr
+v8	81902001	wr 1,%wim
+v8	81924000	wr %o1,%wim
+v8	81960000	wr %i0,%wim
+v8	8193801f	wr %sp,%i7,%wim
+v8	81938000	wr %sp,%wim
+v8	81938000	wr %sp,%wim
+v8	81982000	wr %g0,%tbr
+v8	819a0000	wr %o0,%tbr
+v8	819dc000	wr %l7,%tbr
+v8	819b801d	wr %sp,%i5,%tbr
+v8	819b8000	wr %sp,%tbr
+v8	819b8000	wr %sp,%tbr
+v8	b5b5e2e8	cpop1 [ %l7 + %o0 ],%i2
+v8	81b3c009	cpop1 [ %o7 + %o1 ],%g0
+v8	9fb3c000	cpop1 [ %o7 + %g0 ],%o7
+v8	afb8001c	cpop2 [ %g0 + %i4 ],%l7
+v8	81bbc009	cpop2 [ %o7 + %o1 ],%g0
+v8	9fbbc000	cpop2 [ %o7 + %g0 ],%o7
+v8	81c58000	jmp %l6
+v8	81c02cd5	jmp 0xcd5
+v8	81c02001	jmp 1
+v8	a3c038e4	jmpl -1820,%l1
+v8	9dc5800e	jmpl %l6 + %sp,%sp
+v8	93c26001	jmpl %o1 + 1,%o1
+v8	9fc3c000	call %o7
+v8	9fc3e000	call %o7
+v8	9fc03ff8	call -8
+v8	81c3e008	retl
+v8	81c3e008	retl
+v8	81c7e008	ret
+v8	81c7e008	ret
+v8	81c8333d	rett -3267
+v8	81cbc000	rett %o7
+v8	81c82008	rett 8
+v8	81d00002	tn %g0 + %g2
+v8	81d00009	tn %g0 + %o1
+v8	81d02008	tn 8
+v8	87d7c019	tl %i7 + %i1
+v8	87d7a002	tl %fp + 2
+v8	87d3e019	tl %o7 + 0x19
+v8	9dd7e000	tpos %i7 + 0
+v8	9dd6a01e	tpos %i2 + 0x1e
+v8	9dd7e000	tpos %i7 + 0
+v8	85d28000	tle %o2
+v8	85d4200a	tle %l0 + 0xa
+v8	85d6e01f	tle %i3 + 0x1f
+v8	89d02000	tleu 0
+v8	89d62019	tleu %i0 + 0x19
+v8	89d26000	tleu %o1 + 0
+v8	8fd3c00e	tvs %o7 + %sp
+v8	8fd52000	tvs %l4 + 0
+v8	8fd6e000	tvs %i3 + 0
+v8	93d7c000	tne %i7
+v8	93d7e000	tne %i7 + 0
+v8	93d7e008	tne %i7 + 8
+v8	9fd7c000	tvc %i7
+v8	9fd7e000	tvc %i7 + 0
+v8	9fd7e008	tvc %i7 + 8
+v8	97d7e000	tge %i7 + 0
+v8	97d26010	tge %o1 + 0x10
+v8	97d3a014	tge %sp + 0x14
+v8	9bd00000	tcc %g0
+v8	9bd36000	tcc %o5 + 0
+v8	9bd2a017	tcc %o2 + 0x17
+v8	81d82000	flush %g0
+v8	81d80000	flush %g0
+v8	81d82008	flush 8
+v8	81e026a9	save %g0,0x6a9,%g0
+v8	81e3c009	save %o7,%o1,%g0
+v8	9fe3c000	save %o7,%g0,%o7
+v8	c1e00009	casa [ %g0 ] (0),%o1,%g0
+v8	d3e287cb	casa [ %o2 ] (62),%o3,%o1
+v8	d3e2984b	casa [ %o2 ] (194),%o3,%o1
+v8	c1e3d120	casa [ %o7 ] (137),%g0,%g0
+v8	d282912b	lda [ %o2 + %o3 ] (137),%o1
+v8	d3e2912b	casa [ %o2 ] (137),%o3,%o1
+v8	81ebc00e	restore %o7,%sp,%g0
+v8	81ebc009	restore %o7,%o1,%g0
+v8	9febc000	restore %o7,%g0,%o7
+v8	81f1fad8	umac %g7,-1320,%g0
+v8	81f3c009	umac %o7,%o1,%g0
+v8	9ff3c000	umac %o7,%g0,%o7
+v8	81fca000	smac %l2,0,%g0
+v8	81fbc009	smac %o7,%o1,%g0
+v8	9ffbc000	smac %o7,%g0,%o7
+v8	83a00020	fmovs %f0,%f1
+v8	95a00024	fmovs %f4,%f10
+v8	81a0003e	fmovs %f30,%f0
+v8	95a000bf	fnegs %f31,%f10
+v8	81a000a4	fnegs %f4,%f0
+v8	81a000bc	fnegs %f28,%f0
+v8	93a00122	fabss %f2,%f9
+v8	b9a00120	fabss %f0,%f28
+v8	bfa00135	fabss %f21,%f31
+v8	81a00534	fsqrts %f20,%f0
+v8	b7a00537	fsqrts %f23,%f27
+v8	ada00520	fsqrts %f0,%f22
+v8	bda00540	fsqrtd %f0,%f30
+v8	81a00540	fsqrtd %f0,%f0
+v8	81a0056c	fsqrtq %f12,%f0
+v8	81a00820	fadds %f0,%f0,%f0
+v8	a5a4c821	fadds %f19,%f1,%f18
+v8	a9a0083b	fadds %f0,%f27,%f20
+v8	81a00856	faddd %f0,%f22,%f0
+v8	81a00840	faddd %f0,%f0,%f0
+v8	95a00840	faddd %f0,%f0,%f10
+v8	99a00860	faddq %f0,%f0,%f12
+v8	81a00860	faddq %f0,%f0,%f0
+v8	81a00874	faddq %f0,%f20,%f0
+v8	a3a008b9	fsubs %f0,%f25,%f17
+v8	81a008a0	fsubs %f0,%f0,%f0
+v8	a7a008a3	fsubs %f0,%f3,%f19
+v8	81a008c0	fsubd %f0,%f0,%f0
+v8	81a108c0	fsubd %f4,%f0,%f0
+v8	81a008c2	fsubd %f0,%f2,%f0
+v8	81a308e0	fsubq %f12,%f0,%f0
+v8	a9a008e0	fsubq %f0,%f0,%f20
+v8	b3a0092a	fmuls %f0,%f10,%f25
+v8	bfa0092c	fmuls %f0,%f12,%f31
+v8	81a00939	fmuls %f0,%f25,%f0
+v8	99a00940	fmuld %f0,%f0,%f12
+v8	81a00940	fmuld %f0,%f0,%f0
+v8	81a00940	fmuld %f0,%f0,%f0
+v8	b1a00960	fmulq %f0,%f0,%f24
+v8	81a00960	fmulq %f0,%f0,%f0
+v8	afa009b7	fdivs %f0,%f23,%f23
+v8	81a4c9bf	fdivs %f19,%f31,%f0
+v8	bfa009a0	fdivs %f0,%f0,%f31
+v8	8da009c0	fdivd %f0,%f0,%f6
+v8	81a009c0	fdivd %f0,%f0,%f0
+v8	ada309d4	fdivd %f12,%f20,%f22
+v8	81a009e0	fdivq %f0,%f0,%f0
+v8	81a80a3c	fcmps %f0,%f28
+v8	81aa0a23	fcmps %f8,%f3
+v8	81ad0a2b	fcmps %f20,%f11
+v8	81a80a40	fcmpd %f0,%f0
+v8	81a80a54	fcmpd %f0,%f20
+v8	81a80a54	fcmpd %f0,%f20
+v8	81a80a60	fcmpq %f0,%f0
+v8	81a80a70	fcmpq %f0,%f16
+v8	81af0a78	fcmpq %f28,%f24
+v8	81a80ab5	fcmpes %f0,%f21
+v8	81afcaa8	fcmpes %f31,%f8
+v8	81ac8aa3	fcmpes %f18,%f3
+v8	81ab8ac0	fcmped %f14,%f0
+v8	81a80ac0	fcmped %f0,%f0
+v8	81a80ac0	fcmped %f0,%f0
+v8	81af0ae0	fcmpeq %f28,%f0
+v8	81af0ae0	fcmpeq %f28,%f0
+v8	81af0ae0	fcmpeq %f28,%f0
+v8	a5a00d20	fsmuld %f0,%f0,%f18
+v8	bda00d3c	fsmuld %f0,%f28,%f30
+v8	81a00d3f	fsmuld %f0,%f31,%f0
+v8	81a00dca	fdmulq %f0,%f10,%f0
+v8	81a00dc0	fdmulq %f0,%f0,%f0
+v8	a9a00dc0	fdmulq %f0,%f0,%f20
+v8	81a01881	fitos %f1,%f0
+v8	b3a0189f	fitos %f31,%f25
+v8	93a01880	fitos %f0,%f9
+v8	81a018ca	fdtos %f10,%f0
+v8	81a018ca	fdtos %f10,%f0
+v8	9ba018c0	fdtos %f0,%f13
+v8	81a018e8	fqtos %f8,%f0
+v8	a3a018fc	fqtos %f28,%f17
+v8	ada018e0	fqtos %f0,%f22
+v8	9da01900	fitod %f0,%f14
+v8	81a01900	fitod %f0,%f0
+v8	81a0191b	fitod %f27,%f0
+v8	81a01930	fstod %f16,%f0
+v8	81a01923	fstod %f3,%f0
+v8	81a0192f	fstod %f15,%f0
+v8	81a01960	fqtod %f0,%f0
+v8	ada01968	fqtod %f8,%f22
+v8	8da01960	fqtod %f0,%f6
+v8	b1a01997	fitoq %f23,%f24
+v8	a9a01980	fitoq %f0,%f20
+v8	81a01985	fitoq %f5,%f0
+v8	81a019a0	fstoq %f0,%f0
+v8	81a019ad	fstoq %f13,%f0
+v8	81a019a0	fstoq %f0,%f0
+v8	a1a019c0	fdtoq %f0,%f16
+v8	81a019c8	fdtoq %f8,%f0
+v8	81a019c0	fdtoq %f0,%f0
+v8	81a01a20	fstoi %f0,%f0
+v8	81a01a20	fstoi %f0,%f0
+v8	85a01a29	fstoi %f9,%f2
+v8	bfa01a52	fdtoi %f18,%f31
+v8	81a01a4a	fdtoi %f10,%f0
+v8	bfa01a4e	fdtoi %f14,%f31
+v8	bfa01a60	fqtoi %f0,%f31
+v8	83a01a60	fqtoi %f0,%f1
+v8	81a01a78	fqtoi %f24,%f0
+v8	83d30000	te %o4
+v8	83d34019	te %o5 + %i1
+v8	83d06006	te %g1 + 6
+v8	8bd1801a	tcs %g6 + %i2
+v8	8bd5800e	tcs %l6 + %sp
+v8	8bd4a006	tcs %l2 + 6
+v8	8dd10012	tneg %g4 + %l2
+v8	8dd6400b	tneg %i1 + %o3
+v8	8dd5e01d	tneg %l7 + 0x1d
+v8	91d7801c	ta %fp + %i4
+v8	91d3c000	ta %o7
+v8	91d5a01c	ta %l6 + 0x1c
+v8	95d08000	tg %g2
+v8	95d6000c	tg %i0 + %o4
+v8	95d4600d	tg %l1 + 0xd
+v8	99d14000	tgu %g5
+v8	99d7c000	tgu %i7
+v8	99d12000	tgu %g4 + 0
+v8	93404000	rd %asr1,%o1
+v8	81404000	rd %asr1,%g0
+v8	81404000	rd %asr1,%g0
+v8	83824000	wr %o1,%asr1
+v8	83802000	wr %g0,%asr1
+v8	83802009	wr 9,%asr1
+v8	838a4000	pwr %o1,%psr
+v8	83882000	pwr %g0,%psr
+v8	83882009	pwr 9,%psr
+v8	9340c000	rd %asr3,%o1
+v8	8140c000	rd %asr3,%g0
+v8	8140c000	rd %asr3,%g0
+v8	93410000	rd %asr4,%o1
+v8	81410000	rd %asr4,%g0
+v8	81410000	rd %asr4,%g0
+v8	93414000	rd %asr5,%o1
+v8	81414000	rd %asr5,%g0
+v8	81414000	rd %asr5,%g0
+v8	8b824000	wr %o1,%asr5
+v8	8b802000	wr %g0,%asr5
+v8	8b802009	wr 9,%asr5
+v8	93418000	rd %asr6,%o1
+v8	81418000	rd %asr6,%g0
+v8	81418000	rd %asr6,%g0
+v8	9341c000	rd %asr7,%o1
+v8	8141c000	rd %asr7,%g0
+v8	8141c000	rd %asr7,%g0
+v8	93420000	rd %asr8,%o1
+v8	81420000	rd %asr8,%g0
+v8	81420000	rd %asr8,%g0
+v8	93428000	rd %asr10,%o1
+v8	81428000	rd %asr10,%g0
+v8	81428000	rd %asr10,%g0
+v8	9342c000	rd %asr11,%o1
+v8	8142c000	rd %asr11,%g0
+v8	8142c000	rd %asr11,%g0
+v8	93430000	rd %asr12,%o1
+v8	81430000	rd %asr12,%g0
+v8	81430000	rd %asr12,%g0
+v8	93434000	rd %asr13,%o1
+v8	81434000	rd %asr13,%g0
+v8	81434000	rd %asr13,%g0
+v8	93438000	rd %asr14,%o1
+v8	81438000	rd %asr14,%g0
+v8	81438000	rd %asr14,%g0
+v8	9d480000	rd %psr,%sp
+v8	9d500000	rd %wim,%sp
+v8	9d580000	rd %tbr,%sp
+v8	81838000	wr %sp,%y
+v8	81838000	wr %sp,%y
+v8	81838000	wr %sp,%y
+v8	818b8000	wr %sp,%psr
+v8	818b8000	wr %sp,%psr
+v8	818b8000	wr %sp,%psr
+v8	9d424000	rd %asr9,%sp
+v8	93838000	wr %sp,%asr9
+v8	93838000	wr %sp,%asr9
+v8	93838000	wr %sp,%asr9
+v8	93440000	rd %asr16,%o1
+v8	81440000	rd %asr16,%g0
+v8	81440000	rd %asr16,%g0
+v8	93444000	rd %asr17,%o1
+v8	81444000	rd %asr17,%g0
+v8	81444000	rd %asr17,%g0
+v8	93448000	rd %asr18,%o1
+v8	81448000	rd %asr18,%g0
+v8	81448000	rd %asr18,%g0
+v8	9344c000	rd %asr19,%o1
+v8	8144c000	rd %asr19,%g0
+v8	8144c000	rd %asr19,%g0
+v8	ad824000	wr %o1,%asr22
+v8	ad802000	wr %g0,%asr22
+v8	ad802009	wr 9,%asr22
+v8	9345c000	rd %asr23,%o1
+v8	8145c000	rd %asr23,%g0
+v8	8145c000	rd %asr23,%g0
+v8	93460000	rd %asr24,%o1
+v8	81460000	rd %asr24,%g0
+v8	81460000	rd %asr24,%g0
+v8	b1824000	wr %o1,%asr24
+v8	b1802000	wr %g0,%asr24
+v8	b1802009	wr 9,%asr24
+v8	93464000	rd %asr25,%o1
+v8	81464000	rd %asr25,%g0
+v8	81464000	rd %asr25,%g0
+v8	b3824000	wr %o1,%asr25
+v8	b3802000	wr %g0,%asr25
+v8	b3802009	wr 9,%asr25
+v8	9346c000	rd %asr27,%o1
+v8	8146c000	rd %asr27,%g0
+v8	8146c000	rd %asr27,%g0
+v8	93470000	rd %asr28,%o1
+v8	81470000	rd %asr28,%g0
+v8	81470000	rd %asr28,%g0
+v8	bd400000	rd %y,%fp
+v8	bd480000	rd %psr,%fp
+v8	bd500000	rd %wim,%fp
+v8	bd580000	rd %tbr,%fp
+v8	81878000	wr %fp,%y
+v8	81878000	wr %fp,%y
+v8	81878000	wr %fp,%y
+v8	818f8000	wr %fp,%psr
+v8	818f8000	wr %fp,%psr
+v8	818f8000	wr %fp,%psr
+v8	81978000	wr %fp,%wim
+v8	81978000	wr %fp,%wim
+v8	81978000	wr %fp,%wim
+v8	819f8000	wr %fp,%tbr
+v8	819f8000	wr %fp,%tbr
+v8	819f8000	wr %fp,%tbr
+v8	bd424000	rd %asr9,%fp
+v8	d282900b	lda [ %o2 + %o3 ] (128),%o1
+v8	d3e2900b	casa [ %o2 ] (128),%o3,%o1
+v8	d282906b	lda [ %o2 + %o3 ] (131),%o1
+v8	d3e2906b	casa [ %o2 ] (131),%o3,%o1
+v8	d282914b	lda [ %o2 + %o3 ] (138),%o1
+v8	d3e2914b	casa [ %o2 ] (138),%o3,%o1
+v8	01000000	nop
+v8	00e19875	?
+v8	026c766a	?
+v8	043912be	?
+v8	06029afc	?
+v8	074e3ff5	?
+v8	08db15fa	?
+v8	0a64be3d	?
+v8	0c31dc63	?
+v8	0d7d5498	?
+v8	0f46612f	?
+v8	10d237d6	?
+v8	125cb700	?
+v8	14288fae	?
+v8	15753d19	?
+v8	16ffa4f6	?
+v8	18cbe2f5	?
+v8	1a5752df	?
+v8	1c206097	?
+v8	1d6d1ff3	?
+v8	1ef8143d	?
+v8	20c28ce5	?
+v8	224fbbae	?
+v8	241a843b	?
+v8	25655526	?
+v8	26f12b4f	?
+v8	287d0baa	?
+v8	2a47535e	?
+v8	2c131ef8	?
+v8	2d5fd366	?
+v8	2ee83693	?
+v8	30746581	?
+v8	323efd28	?
+v8	340adbe8	?
+v8	35577b43	?
+v8	36e06e10	?
+v8	386cf4fc	?
+v8	3a3817ba	?
+v8	3c0202e1	?
+v8	3d4f12f9	?
+v8	3edaf4f0	?
+v8	000aeef7	unimp 0xaeef7
+v8	00210646	unimp 0x210646
+v8	0034f0b0	unimp 0x34f0b0
+v8	008bddd5	bn 0x3083b0
+v8	00a09016	bn 0xff834cb8
+v8	00b47f0c	bn 0xffd30894
+v8	0b146516	sethi %hi(0x51945800),%g5
+v8	2100514a	sethi %hi(0x1452800),%l0
+v8	352a88d1	sethi %hi(0xaa234400),%i2
+v8	018ada2e	fbn 0x2c752c
+v8	01a17942	fbn 0xff86f180
+v8	01b471af	fbn 0xffd2d338
+v8	01caff40	cbn 0x2d0980
+v8	01e03d39	cbn 0xff820168
+v8	01f46c89	cbn 0xffd2beac
+v8	028b0e99	be 0x2d46f0
+v8	02a0fde3	be 0xff85041c
+v8	02b5c68e	be 0xffd826cc
+v8	038b763c	fbne 0x2ee588
+v8	03a160a4	fbne 0xff868f2c
+v8	03b4da6d	fbne 0xffd47654
+v8	03cb3e93	cb123 0x2e06f0
+v8	03e1ebc9	cb123 0xff88bbcc
+v8	03f5a450	cb123 0xffd79dec
+v8	048a272a	ble 0x29a958
+v8	04a0cb5d	ble 0xff843a28
+v8	04b57c94	ble 0xffd6ff08
+v8	058bc50f	fblg 0x3020f8
+v8	05a07b03	fblg 0xff82f8cc
+v8	05b54c19	fblg 0xffd63d28
+v8	05cb7a86	cb12 0x2ef6e0
+v8	05e18f19	cb12 0xff874930
+v8	05f4fada	cb12 0xffd4f838
+v8	068a4b44	bl 0x2a39e4
+v8	06a073d4	bl 0xff82dc28
+v8	06b4b613	bl 0xffd3e528
+v8	078aa26c	fbul 0x2b9690
+v8	07a12a8a	fbul 0xff85b70c
+v8	07b4b30b	fbul 0xffd3d914
+v8	07ca9cc7	cb13 0x2b8008
+v8	07e0f9e4	cb13 0xff84f480
+v8	07f57886	cb13 0xffd6ef0c
+v8	088b6171	bleu 0x2e92bc
+v8	08a08c9d	bleu 0xff833f70
+v8	08b5d8e2	bleu 0xffd87088
+v8	098ab5a9	fbl 0x2be3a8
+v8	09a113dd	fbl 0xff855c7c
+v8	09b56d07	fbl 0xffd6c128
+v8	09cad337	cb1 0x2c59ec
+v8	09e17575	cb1 0xff86e2e8
+v8	09f5648a	cb1 0xffd69f40
+v8	0a8a3fbe	bcs 0x2a0c14
+v8	0aa16b2e	bcs 0xff86b9d8
+v8	0ab5e6f7	bcs 0xffd8a900
+v8	0b8b2ab0	fbug 0x2db7e8
+v8	0ba0be91	fbug 0xff840770
+v8	0bb56fa4	fbug 0xffd6cbc0
+v8	0bcbdfda	cb23 0x308c9c
+v8	0be18b55	cb23 0xff873a8c
+v8	0bf4a456	cb23 0xffd39e94
+v8	0c8afbcc	bneg 0x2cfc70
+v8	0ca078c7	bneg 0xff82f060
+v8	0cb577bc	bneg 0xffd6ec38
+v8	0d8bc2c4	fbg 0x30185c
+v8	0da01d7c	fbg 0xff818340
+v8	0db484e5	fbg 0xffd320e8
+v8	0dcbec8b	cb2 0x30bf84
+v8	0de121b3	cb2 0xff859428
+v8	0df5bbf4	cb2 0xffd7fd30
+v8	0e8b54c9	bvs 0x2e6088
+v8	0ea09607	bvs 0xff836584
+v8	0eb468ba	bvs 0xffd2b054
+v8	0f8b853f	fbu 0x2f226c
+v8	0fa1afde	fbu 0xff87ccec
+v8	0fb5d364	fbu 0xffd85b08
+v8	0fcb9d6f	cb3 0x2f8338
+v8	0fe10ffb	cb3 0xff854d6c
+v8	0ff5952d	cb3 0xffd76238
+v8	108aff69	b 0x2d0b2c
+v8	10a01ab8	b 0xff81786c
+v8	10b587bf	b 0xffd72c8c
+v8	118aecf5	fb 0x2cc168
+v8	11a0f640	fb 0xff84e698
+v8	11b4f3b7	fb 0xffd4dc78
+v8	11cbceeb	cb 0x30494c
+v8	11e18640	cb 0xff8726a4
+v8	11f576a1	cb 0xffd6e82c
+v8	128bc288	bne 0x3017cc
+v8	12a14fbf	bne 0xff864cac
+v8	12b41303	bne 0xffd159c0
+v8	138a702e	fbe 0x2ace70
+v8	13a047d1	fbe 0xff822d00
+v8	13b518ee	fbe 0xffd57178
+v8	13cbde43	cb0 0x3086d0
+v8	13e063f7	cb0 0xff829da4
+v8	13f42d55	cb0 0xffd1c320
+v8	148afa0e	bg 0x2cf608
+v8	14a1e743	bg 0xff88aae0
+v8	14b5c22d	bg 0xffd8168c
+v8	158ab521	fbue 0x2be260
+v8	15a08bd1	fbue 0xff833d24
+v8	15b4351e	fbue 0xffd1e25c
+v8	15ca28bc	cb03 0x29b0d8
+v8	15e18db3	cb03 0xff8744b8
+v8	15f47c1a	cb03 0xffd2fe58
+v8	168ad38d	bge 0x2c5c28
+v8	16a04f1b	bge 0xff824a64
+v8	16b49b14	bge 0xffd37a4c
+v8	178a29a2	fbge 0x29b488
+v8	17a0b678	fbge 0xff83e7e4
+v8	17b5c700	fbge 0xffd82a08
+v8	17cadae6	cb02 0x2c79a4
+v8	17e0a48e	cb02 0xff83a048
+v8	17f4aedc	cb02 0xffd3c984
+v8	188a06af	bgu 0x2928d4
+v8	18a18850	bgu 0xff872f5c
+v8	18b546f9	bgu 0xffd62a04
+v8	198bbedd	fbuge 0x300998
+v8	19a1a85d	fbuge 0xff87af9c
+v8	19b49213	fbuge 0xffd35678
+v8	19cb46b8	cb023 0x2e2910
+v8	19e1ba00	cb023 0xff87f634
+v8	19f49ad2	cb023 0xffd37980
+v8	1a8a556a	bcc 0x2a63e4
+v8	1aa17cf2	bcc 0xff870208
+v8	1ab59e39	bcc 0xffd78728
+v8	1b8b31ed	fble 0x2dd5fc
+v8	1ba043ce	fble 0xff821d84
+v8	1bb463bb	fble 0xffd29d3c
+v8	1bca8074	cb01 0x2b1024
+v8	1be1d9dd	cb01 0xff8875cc
+v8	1bf554e2	cb01 0xffd661e4
+v8	1c8bde0a	bpos 0x308688
+v8	1ca06ca9	bpos 0xff82c108
+v8	1cb5c0bd	bpos 0xffd8115c
+v8	1d8af947	fbule 0x2cf388
+v8	1da0fac0	fbule 0xff84f970
+v8	1db5c6ea	fbule 0xffd82a1c
+v8	1dcae715	cb013 0x2caacc
+v8	1de050eb	cb013 0xff825228
+v8	1df40658	cb013 0xffd127e0
+v8	1e8a6f68	bvc 0x2acc24
+v8	1ea0d0cc	bvc 0xff8451b8
+v8	1eb597b0	bvc 0xffd76d4c
+v8	1f8a2d02	fbo 0x29c298
+v8	1fa0314d	fbo 0xff81d3c8
+v8	1fb46c0c	fbo 0xffd2bec8
+v8	1fcb8ef8	cb012 0x2f4a7c
+v8	1fe0f4a2	cb012 0xff84e128
+v8	1ff405f7	cb012 0xffd12680
+v8	208b8776	bn,a 0x2f2c80
+v8	20a12b3d	bn,a 0xff85bba0
+v8	20b5d0fe	bn,a 0xffd852a8
+v8	218ac6db	fbn,a 0x2c2a20
+v8	21a05006	fbn,a 0xff824ed0
+v8	21b4321c	fbn,a 0xffd1d72c
+v8	21cb22b1	cbn,a 0x2d9984
+v8	21e1297e	cbn,a 0xff85b4bc
+v8	21f5cc57	cbn,a 0xffd84024
+v8	228b86de	be,a 0x2f2a44
+v8	22a11766	be,a 0xff856c68
+v8	22b42e43	be,a 0xffd1c7e0
+v8	238b48f6	fbne,a 0x2e32b0
+v8	23a1d0dc	fbne,a 0xff88524c
+v8	23b49a92	fbne,a 0xffd37928
+v8	23ca1bdd	cb123,a 0x297e58
+v8	23e1a675	cb123,a 0xff87a8bc
+v8	23f5048c	cb123,a 0xffd5211c
+v8	248b57ac	ble,a 0x2e6da0
+v8	24a1b0d5	ble,a 0xff87d248
+v8	24b45819	ble,a 0xffd26f5c
+v8	258a502f	fblg,a 0x2a4fb8
+v8	25a1c59c	fblg,a 0xff882570
+v8	25b5367a	fblg,a 0xffd5e8ec
+v8	25cab678	cb12,a 0x2be8e8
+v8	25e1c7fc	cb12,a 0xff882efc
+v8	25f57cd7	cb12,a 0xffd7026c
+v8	268a97fb	bl,a 0x2b6f00
+v8	26a110b7	bl,a 0xff8551f4
+v8	26b4061f	bl,a 0xffd12798
+v8	278b7bed	fbul,a 0x2efed4
+v8	27a13542	fbul,a 0xff85e42c
+v8	27b5ab4b	fbul,a 0xffd7bc54
+v8	27cb2342	cb13,a 0x2d9c34
+v8	27e0cd3d	cb13,a 0xff844424
+v8	27f5f6f1	cb13,a 0xffd8eaf8
+v8	288b5e10	bleu,a 0x2e8778
+v8	28a16435	bleu,a 0xff86a010
+v8	28b5a8b4	bleu,a 0xffd7b210
+v8	298bad51	fbl,a 0x2fc488
+v8	29a1345f	fbl,a 0xff85e0c4
+v8	29b5861a	fbl,a 0xffd727b4
+v8	29cb9c0f	cb1,a 0x2f7f8c
+v8	29e134bc	cb1,a 0xff85e244
+v8	29f4ed9a	cb1,a 0xffd4c5c0
+v8	2a8b855f	bcs,a 0x2f24d8
+v8	2aa1b551	bcs,a 0xff87e4a4
+v8	2ab47e0c	bcs,a 0xffd30794
+v8	2b8b0a14	fbug,a 0x2d37b8
+v8	2ba16878	fbug,a 0xff86b14c
+v8	2bb55d0b	fbug,a 0xffd6839c
+v8	2bcbece6	cb23,a 0x30c30c
+v8	2be17c02	cb23,a 0xff86ff80
+v8	2bf52dcb	cb23,a 0xffd5c6a8
+v8	2c8a75b1	bneg,a 0x2ae644
+v8	2ca0b09f	bneg,a 0xff83d200
+v8	2cb4c7b2	bneg,a 0xffd42e50
+v8	2d8ab77e	fbg,a 0x2bed84
+v8	2da1f6d8	fbg,a 0xff88eaf0
+v8	2db4b5e9	fbg,a 0xffd3e738
+v8	2dcb6ba0	cb2,a 0x2ebe18
+v8	2de1c33e	cb2,a 0xff881c94
+v8	2df51ec8	cb2,a 0xffd58ac0
+v8	2e8b32a1	bvs,a 0x2dda28
+v8	2ea12baa	bvs,a 0xff85be50
+v8	2eb5e424	bvs,a 0xffd8a03c
+v8	2f8beec7	fbu,a 0x30cacc
+v8	2fa135cc	fbu,a 0xff85e6e4
+v8	2fb5a786	fbu,a 0xffd7add0
+v8	2fcaf284	cb3,a 0x2cd9cc
+v8	2fe1dbbf	cb3,a 0xff887ebc
+v8	2ff4c101	cb3,a 0xffd413c8
+v8	308bed9a	b,a 0x30c630
+v8	30a1fbc6	b,a 0xff88fee4
+v8	30b52044	b,a 0xffd590e0
+v8	318b7e19	fb,a 0x2f0838
+v8	31a136d6	fb,a 0xff85eb30
+v8	31b45730	fb,a 0xffd26c9c
+v8	31cbbe2a	cb,a 0x300888
+v8	31e19d3a	cb,a 0xff8784cc
+v8	31f4d339	cb,a 0xffd45ccc
+v8	328ba9ce	bne,a 0x2fb724
+v8	32a10175	bne,a 0xff8515c4
+v8	32b52bdc	bne,a 0xffd5bf64
+v8	338ba982	fbe,a 0x2fb600
+v8	33a1ace2	fbe,a 0xff87c384
+v8	33b5bcee	fbe,a 0xffd803b8
+v8	33ca3179	cb0,a 0x29d5e8
+v8	33e0406d	cb0,a 0xff8211bc
+v8	33f496d7	cb0,a 0xffd36b68
+v8	348a093c	bg,a 0x293500
+v8	34a1f584	bg,a 0xff88e624
+v8	34b40fcf	bg,a 0xffd14f54
+v8	358b9f69	fbue,a 0x2f8dc0
+v8	35a00262	fbue,a 0xff8119a8
+v8	35b56b0c	fbue,a 0xffd6bc54
+v8	35cb4be2	cb03,a 0x2e3fb0
+v8	35e0750e	cb03,a 0xff82e464
+v8	35f41eb7	cb03,a 0xffd18b0c
+v8	368a11fe	bge,a 0x29582c
+v8	36a17729	bge,a 0xff86ecdc
+v8	36b5ae88	bge,a 0xffd7ca5c
+v8	378a2219	fbge,a 0x2998a4
+v8	37a0b21d	fbge,a 0xff83d8b8
+v8	37b44f45	fbge,a 0xffd24d5c
+v8	37cb13bf	cb02,a 0x2d5f48
+v8	37e16dbb	cb02,a 0xff86c73c
+v8	37f49d37	cb02,a 0xffd38530
+v8	388b9e62	bgu,a 0x2f89e0
+v8	38a1937a	bgu,a 0xff875e44
+v8	38b5ca16	bgu,a 0xffd838b8
+v8	398a1df4	fbuge,a 0x298834
+v8	39a0fde2	fbuge,a 0xff8507f0
+v8	39b50ba9	fbuge,a 0xffd53f10
+v8	39cbde09	cb023,a 0x308894
+v8	39e07453	cb023,a 0xff82e1c0
+v8	39f5dcbd	cb023,a 0xffd8836c
+v8	3a8b8603	bcc,a 0x2f2888
+v8	3aa03fc9	bcc,a 0xff820fa4
+v8	3ab4cbe1	bcc,a 0xffd44008
+v8	3b8b1212	fble,a 0x2d58d0
+v8	3ba1acb9	fble,a 0xff87c370
+v8	3bb4e3c3	fble,a 0xffd49f9c
+v8	3bcbc663	cb01,a 0x302a20
+v8	3be03e6f	cb01,a 0xff820a54
+v8	3bf44168	cb01,a 0xffd2163c
+v8	3c8a63df	bpos,a 0x2aa01c
+v8	3ca0df97	bpos,a 0xff848f00
+v8	3cb56718	bpos,a 0xffd6ad08
+v8	3d8a57b3	fbule,a 0x2a6f78
+v8	3da0e433	fbule,a 0xff84a17c
+v8	3db4b32f	fbule,a 0xffd3dd70
+v8	3dca1299	cb013,a 0x295b1c
+v8	3de1a58d	cb013,a 0xff87a6f0
+v8	3df585c5	cb013,a 0xffd727d4
+v8	3e8b86d7	bvc,a 0x2f2c20
+v8	3ea00f9f	bvc,a 0xff814f44
+v8	3eb43273	bvc,a 0xffd1da98
+v8	3f8b4d27	fbo,a 0x2e456c
+v8	3fa163fe	fbo,a 0xff86a0cc
+v8	3fb59f38	fbo,a 0xffd78db8
+v8	3fcb2fa2	cb012,a 0x2dcf64
+v8	3fe00c89	cb012,a 0xff814304
+v8	3ff4cc54	cb012,a 0xffd44234
+v8	4b3a3b61	call 0x2ce9fe6c
+v8	746d83c2	call 0xd1b71ff4
+v8	4445ae7d	call 0x1117cae4
+v8plus	96002d47	add %g0,0xd47,%o3
+v8plus	8007c000	add %i7,%g0,%g0
+v8plus	9e000000	add %g0,%g0,%o7
+v8plus	c0068019	ld [ %i2 + %i1 ],%g0
+v8plus	ed076000	ld [ %i5 ],%f22
+v8plus	df003ff8	ld [ -8 ],%f15
+v8plus	80002001	inc %g0
+v8plus	92026001	inc %o1
+v8plus	9e03e001	inc %o7
+v8plus	9e0d400b	and %l5,%o3,%o7
+v8plus	800bc009	and %o7,%o1,%g0
+v8plus	9e0bc000	and %o7,%g0,%o7
+v8plus	de0d61fc	ldub [ %l5 + 0x1fc ],%o7
+v8plus	c00bc009	ldub [ %o7 + %o1 ],%g0
+v8plus	de0bc000	ldub [ %o7 ],%o7
+v8plus	ba14c012	or %l3,%l2,%i5
+v8plus	8013e008	or %o7,8,%g0
+v8plus	9e17c009	or %i7,%o1,%o7
+v8plus	c0100015	lduh [ %g0 + %l5 ],%g0
+v8plus	c013c009	lduh [ %o7 + %o1 ],%g0
+v8plus	de13c000	lduh [ %o7 ],%o7
+v8plus	80102164	mov 0x164,%g0
+v8plus	8013c000	mov %o7,%g0
+v8plus	92103ff8	mov -8,%o1
+v8plus	9e102000	clr %o7
+v8plus	c023e93e	clr [ %o7 + 0x93e ]
+v8plus	c023e001	clr [ %o7 + 1 ]
+v8plus	8e1d401f	xor %l5,%i7,%g7
+v8plus	801bc009	xor %o7,%o1,%g0
+v8plus	9e1bc000	xor %o7,%g0,%o7
+v8plus	ce1d400a	ldtw [ %l5 + %o2 ],%g7
+v8plus	c01bc009	ldtw [ %o7 + %o1 ],%g0
+v8plus	de1bc000	ldtw [ %o7 ],%o7
+v8plus	8c21c01a	sub %g7,%i2,%g6
+v8plus	80202000	sub %g0,0,%g0
+v8plus	9e23c000	sub %o7,%g0,%o7
+v8plus	d2224009	st %o1,[ %o1 + %o1 ]
+v8plus	c126b029	st %f0,[ %i2 + -4055 ]
+v8plus	c12e77a2	st %fsr,[ %i1 + -2142 ]
+v8plus	a420001c	neg %i4,%l2
+v8plus	80200012	neg %l2,%g0
+v8plus	92200009	neg %o1
+v8plus	80202001	dec %g0
+v8plus	92226001	dec %o1
+v8plus	9e23e001	dec %o7
+v8plus	aa280011	andn %g0,%l1,%l5
+v8plus	802bc009	andn %o7,%o1,%g0
+v8plus	9e2bc000	andn %o7,%g0,%o7
+v8plus	ea28001f	stb %l5,[ %g0 + %i7 ]
+v8plus	d22fc000	stb %o1,[ %i7 ]
+v8plus	de2be000	stb %o7,[ %o7 ]
+v8plus	c02ac015	clrb [ %o3 + %l5 ]
+v8plus	c02bc000	clrb [ %o7 ]
+v8plus	c0282008	clrb [ 8 ]
+v8plus	8035e000	orn %l7,0,%g0
+v8plus	8033c009	orn %o7,%o1,%g0
+v8plus	9e33c000	orn %o7,%g0,%o7
+v8plus	e435bb1b	sth %l2,[ %l6 + -1253 ]
+v8plus	d2300009	sth %o1,[ %g0 + %o1 ]
+v8plus	de33e000	sth %o7,[ %o7 ]
+v8plus	c037c000	clrh [ %i7 ]
+v8plus	c033c000	clrh [ %o7 ]
+v8plus	c0302008	clrh [ 8 ]
+v8plus	8c3a2df8	xnor %o0,0xdf8,%g6
+v8plus	803bc009	xnor %o7,%o1,%g0
+v8plus	9e3bc000	xnor %o7,%g0,%o7
+v8plus	cc3a2000	sttw %g6,[ %o0 ]
+v8plus	c03bc009	sttw %g0,[ %o7 + %o1 ]
+v8plus	de3bc000	sttw %o7,[ %o7 ]
+v8plus	ba44c000	addc %l3,%g0,%i5
+v8plus	8043c009	addc %o7,%o1,%g0
+v8plus	9e43c000	addc %o7,%g0,%o7
+v8plus	fa44c018	ldsw [ %l3 + %i0 ],%i5
+v8plus	c043c009	ldsw [ %o7 + %o1 ],%g0
+v8plus	de43c000	ldsw [ %o7 ],%o7
+v8plus	be48e000	mulx %g3,0,%i7
+v8plus	804bc009	mulx %o7,%o1,%g0
+v8plus	9e4bc000	mulx %o7,%g0,%o7
+v8plus	fe48e000	ldsb [ %g3 ],%i7
+v8plus	c04bc009	ldsb [ %o7 + %o1 ],%g0
+v8plus	de4bc000	ldsb [ %o7 ],%o7
+v8plus	8054f605	umul %l3,-2555,%g0
+v8plus	8053c009	umul %o7,%o1,%g0
+v8plus	9e53c000	umul %o7,%g0,%o7
+v8plus	c054c01a	ldsh [ %l3 + %i2 ],%g0
+v8plus	c053c009	ldsh [ %o7 + %o1 ],%g0
+v8plus	de53c000	ldsh [ %o7 ],%o7
+v8plus	925c7fff	smul %l1,-1,%o1
+v8plus	805bc009	smul %o7,%o1,%g0
+v8plus	9e5bc000	smul %o7,%g0,%o7
+v8plus	d25c61fd	ldx [ %l1 + 0x1fd ],%o1
+v8plus	c05fc009	ldx [ %i7 + %o1 ],%g0
+v8plus	de5fc000	ldx [ %i7 ],%o7
+v8plus	8067c01c	subc %i7,%i4,%g0
+v8plus	8063c009	subc %o7,%o1,%g0
+v8plus	9e63c000	subc %o7,%g0,%o7
+v8plus	a2e826a2	?
+v8plus	d34bc000	?
+v8plus	8174a000	?
+v8plus	93a3fff8	?
+v8plus	dfd82001	?
+v8plus	952a5850	?
+v8plus	95325815	?
+v8plus	953a5059	?
+v8plus	81a9c0c0	?
+v8plus	81afc305	?
+v8plus	81a80560	?
+v8plus	bfa00795	?
+v8plus	83a00b00	?
+v8plus	81aecd71	?
+v8plus	bfa80f80	?
+v8plus	85ab520c	?
+v8plus	afa01410	?
+v8plus	81a0166a	?
+v8plus	8baa9906	?
+v8plus	81ab1b77	?
+v8plus	87ad9dc0	?
+v8plus	b3a59fe0	?
+v8plus	a9a02223	?
+v8plus	97a02420	?
+v8plus	81a8269f	?
+v8plus	9da6a8d0	?
+v8plus	81a82b11	?
+v8plus	81a02d40	?
+v8plus	a7a02f6b	?
+v8plus	87ae71b3	?
+v8plus	b1a033d1	?
+v8plus	91a03626	?
+v8plus	81a8f820	?
+v8plus	bfa83a80	?
+v8plus	8fa03cd3	?
+v8plus	81a03f1f	?
+v8plus	85982000	?
+v8plus	97424009	?
+v8plus	819cc000	?
+v8plus	b74a6009	?
+v8plus	ba6c4000	udivx %l1,%g0,%i5
+v8plus	806bc009	udivx %o7,%o1,%g0
+v8plus	9e6bc000	udivx %o7,%g0,%o7
+v8plus	fa6c401a	ldstub [ %l1 + %i2 ],%i5
+v8plus	c06bc009	ldstub [ %o7 + %o1 ],%g0
+v8plus	de6bc000	ldstub [ %o7 ],%o7
+v8plus	8072a000	udiv %o2,0,%g0
+v8plus	8073c009	udiv %o7,%o1,%g0
+v8plus	9e73c000	udiv %o7,%g0,%o7
+v8plus	c074a86f	clrx [ %l2 + 0x86f ]
+v8plus	c077c000	clrx [ %i7 ]
+v8plus	c0702008	clrx [ 8 ]
+v8plus	f070ad0f	stx %i0,[ %g2 + 0xd0f ]
+v8plus	d277c000	stx %o1,[ %i7 ]
+v8plus	de73e000	stx %o7,[ %o7 ]
+v8plus	82782a88	sdiv %g0,0xa88,%g1
+v8plus	807bc009	sdiv %o7,%o1,%g0
+v8plus	9e7bc000	sdiv %o7,%g0,%o7
+v8plus	c278000e	swap [ %g0 + %sp ],%g1
+v8plus	c07bc009	swap [ %o7 + %o1 ],%g0
+v8plus	de7bc000	swap [ %o7 ],%o7
+v8plus	80800002	addcc %g0,%g2,%g0
+v8plus	8087c000	addcc %i7,%g0,%g0
+v8plus	9e800000	addcc %g0,%g0,%o7
+v8plus	d2824000	lda [ %o1 ] (0),%o1
+v8plus	df83e001	lda [ %o7 + 1 ] %asi,%f15
+v8plus	d282958b	lda [ %o2 + %o3 ] (172),%o1
+v8plus	d89b9120	ldtwa [ %sp ] #ASI_S_L,%o4
+v8plus	d3f2d133	casxa [ %o3 ] #ASI_S_L,%l3,%o1
+v8plus	d3e2912b	casa [ %o2 ] #ASI_S_L,%o3,%o1
+v8plus	c0cb4180	ldsba [ %o5 ] #ASI_N_L,%g0
+v8plus	d282818b	lda [ %o2 + %o3 ] #ASI_N_L,%o1
+v8plus	d3f2818b	casxa [ %o2 ] #ASI_N_L,%o3,%o1
+v8plus	80802001	inccc %g0
+v8plus	92826001	inccc %o1
+v8plus	9e83e001	inccc %o7
+v8plus	808effac	btst -84,%i3
+v8plus	80880000	btst %g0,%g0
+v8plus	80882008	btst 8,%g0
+v8plus	c08ecad1	lduba [ %i3 + %l1 ] (86),%g0
+v8plus	c08bc009	lduba [ %o7 + %o1 ] (0),%g0
+v8plus	de8bc000	lduba [ %o7 ] (0),%o7
+v8plus	ac882000	andcc %g0,0,%l6
+v8plus	928bc009	andcc %o7,%o1,%o1
+v8plus	9e8be000	andcc %o7,0,%o7
+v8plus	b692ac01	orcc %o2,0xc01,%i3
+v8plus	8093e001	orcc %o7,1,%g0
+v8plus	9e900009	orcc %g0,%o1,%o7
+v8plus	f69281e0	lduha [ %o2 ] (15),%i3
+v8plus	c097c009	lduha [ %i7 + %o1 ] (0),%g0
+v8plus	de93c000	lduha [ %o7 ] (0),%o7
+v8plus	80978000	tst %fp
+v8plus	8093c000	tst %o7
+v8plus	80902000	tst %g0
+v8plus	c096d000	lduha [ %i3 ] #ASI_P,%g0
+v8plus	d282900b	lda [ %o2 + %o3 ] #ASI_P,%o1
+v8plus	c0980080	ldtwa [ %g0 ] #ASI_N,%g0
+v8plus	d282808b	lda [ %o2 + %o3 ] #ASI_N,%o1
+v8plus	d3f2808b	casxa [ %o2 ] #ASI_N,%o3,%o1
+v8plus	ac9d8000	xorcc %l6,%g0,%l6
+v8plus	809bc009	xorcc %o7,%o1,%g0
+v8plus	9e9bc000	xorcc %o7,%g0,%o7
+v8plus	c09fbc9d	ldtwa [ %fp + -867 ] %asi,%g0
+v8plus	c0982000	ldtwa [ %g0 ] %asi,%g0
+v8plus	de9bc000	ldtwa [ %o7 ] (0),%o7
+v8plus	c0b44326	stha %g0,[ %l1 + %g6 ] #ASI_AIUS_L
+v8plus	cdbfc327	stda %f6,[ %i7 + %g7 ] #ASI_AIUS_L
+v8plus	d3e2832b	casa [ %o2 ] #ASI_AIUS_L,%o3,%o1
+v8plus	80a67aa5	cmp %i1,-1371
+v8plus	80a030a3	cmp %g0,-3933
+v8plus	80a02008	cmp %g0,8
+v8plus	c0a02000	sta %g0,[ %g0 ] %asi
+v8plus	dea7fff8	sta %o7,[ %i7 + -8 ] %asi
+v8plus	d3a00009	sta %f9,[ %g0 + %o1 ] (0)
+v8plus	b8a32000	subcc %o4,0,%i4
+v8plus	92a24009	subcc %o1,%o1,%o1
+v8plus	9ea02000	subcc %g0,0,%o7
+v8plus	80a02001	deccc %g0
+v8plus	92a26001	deccc %o1
+v8plus	9ea3e001	deccc %o7
+v8plus	90a80001	andncc %g0,%g1,%o0
+v8plus	80abc009	andncc %o7,%o1,%g0
+v8plus	9eabc000	andncc %o7,%g0,%o7
+v8plus	c0a81ebf	stba %g0,[ %g0 + %i7 ] (245)
+v8plus	c0abc009	stba %g0,[ %o7 + %o1 ] (0)
+v8plus	deabc000	stba %o7,[ %o7 ] (0)
+v8plus	f8ae5100	stba %i4,[ %i1 ] #ASI_P_L
+v8plus	d282910b	lda [ %o2 + %o3 ] #ASI_P_L,%o1
+v8plus	80b7c01a	orncc %i7,%i2,%g0
+v8plus	80b3c009	orncc %o7,%o1,%g0
+v8plus	9eb3c000	orncc %o7,%g0,%o7
+v8plus	deb03590	stha %o7,[ -2672 ] %asi
+v8plus	c0b02000	stha %g0,[ %g0 ] %asi
+v8plus	deb3c000	stha %o7,[ %o7 ] (0)
+v8plus	e4b4503f	stha %l2,[ %l1 + %i7 ] #ASI_S
+v8plus	d282902b	lda [ %o2 + %o3 ] #ASI_S,%o1
+v8plus	d3f2902b	casxa [ %o2 ] #ASI_S,%o3,%o1
+v8plus	c0d01140	ldsha [ %g0 ] #ASI_PNF_L,%g0
+v8plus	c1901140	ldqa [ %g0 ] #ASI_PNF_L,%f0
+v8plus	d3e2914b	casa [ %o2 ] #ASI_PNF_L,%o3,%o1
+v8plus	80b83fff	xnorcc %g0,-1,%g0
+v8plus	80bbc009	xnorcc %o7,%o1,%g0
+v8plus	9ebbc000	xnorcc %o7,%g0,%o7
+v8plus	feb81060	sttwa %i7,[ %g0 ] #ASI_SNF
+v8plus	d282906b	lda [ %o2 + %o3 ] #ASI_SNF,%o1
+v8plus	d3f2906b	casxa [ %o2 ] #ASI_SNF,%o3,%o1
+v8plus	c0b82f42	sttwa %g0,[ 0xf42 ] %asi
+v8plus	c0bbc009	sttwa %g0,[ %o7 + %o1 ] (0)
+v8plus	debbc000	sttwa %o7,[ %o7 ] (0)
+v8plus	8ec03282	addccc %g0,-3454,%g7
+v8plus	80c3c009	addccc %o7,%o1,%g0
+v8plus	9ec3c000	addccc %o7,%g0,%o7
+v8plus	cec00fe0	ldswa [ %g0 ] (127),%g7
+v8plus	c0c3c009	ldswa [ %o7 + %o1 ] (0),%g0
+v8plus	dec3c000	ldswa [ %o7 ] (0),%o7
+v8plus	ecc9fe5c	ldsba [ %g7 + -420 ] %asi,%l6
+v8plus	c0cfc009	ldsba [ %i7 + %o1 ] (0),%g0
+v8plus	decbc000	ldsba [ %o7 ] (0),%o7
+v8plus	c8ccc302	ldsba [ %l3 + %g2 ] #ASI_AIUP_L,%g4
+v8plus	d3e2830b	casa [ %o2 ] #ASI_AIUP_L,%o3,%o1
+v8plus	d3f2830b	casxa [ %o2 ] #ASI_AIUP_L,%o3,%o1
+v8plus	9cd03fff	umulcc %g0,-1,%sp
+v8plus	80d3c009	umulcc %o7,%o1,%g0
+v8plus	9ed3c000	umulcc %o7,%g0,%o7
+v8plus	ded006bb	ldsha [ %g0 + %i3 ] (53),%o7
+v8plus	c0d3c009	ldsha [ %o7 + %o1 ] (0),%g0
+v8plus	ded3c000	ldsha [ %o7 ] (0),%o7
+v8plus	b0d82532	smulcc %g0,0x532,%i0
+v8plus	80dbc009	smulcc %o7,%o1,%g0
+v8plus	9edbc000	smulcc %o7,%g0,%o7
+v8plus	fed81d00	ldxa [ %g0 ] (232),%i7
+v8plus	c0dbc009	ldxa [ %o7 + %o1 ] (0),%g0
+v8plus	dedbc000	ldxa [ %o7 ] (0),%o7
+v8plus	bce4bfff	subccc %l2,-1,%fp
+v8plus	80e3c009	subccc %o7,%o1,%g0
+v8plus	9ee3c000	subccc %o7,%g0,%o7
+v8plus	c0ed18be	ldstuba [ %l4 + %fp ] (197),%g0
+v8plus	c0ebc009	ldstuba [ %o7 + %o1 ] (0),%g0
+v8plus	deebc000	ldstuba [ %o7 ] (0),%o7
+v8plus	c8e80200	ldstuba [ %g0 ] #ASI_AIUP,%g4
+v8plus	d282820b	lda [ %o2 + %o3 ] #ASI_AIUP,%o1
+v8plus	d3f2820b	casxa [ %o2 ] #ASI_AIUP,%o3,%o1
+v8plus	b0f7e000	udivcc %i7,0,%i0
+v8plus	80f3c009	udivcc %o7,%o1,%g0
+v8plus	9ef3c000	udivcc %o7,%g0,%o7
+v8plus	daf67fc6	stxa %o5,[ %i1 + -58 ] %asi
+v8plus	c0f02000	stxa %g0,[ %g0 ] %asi
+v8plus	def3c000	stxa %o7,[ %o7 ] (0)
+v8plus	e2f0116d	stxa %l1,[ %g0 + %o5 ] #ASI_SNF_L
+v8plus	d282916b	lda [ %o2 + %o3 ] #ASI_SNF_L,%o1
+v8plus	d3f2916b	casxa [ %o2 ] #ASI_SNF_L,%o3,%o1
+v8plus	80fa0016	sdivcc %o0,%l6,%g0
+v8plus	80fbc009	sdivcc %o7,%o1,%g0
+v8plus	9efbc000	sdivcc %o7,%g0,%o7
+v8plus	dcf827f6	swapa [ 0x7f6 ] %asi,%sp
+v8plus	c0fbc009	swapa [ %o7 + %o1 ] (0),%g0
+v8plus	defbc000	swapa [ %o7 ] (0),%o7
+v8plus	81024000	taddcc %o1,%g0,%g0
+v8plus	8103c009	taddcc %o7,%o1,%g0
+v8plus	9f03c000	taddcc %o7,%g0,%o7
+v8plus	8d080000	tsubcc %g0,%g0,%g6
+v8plus	810bc009	tsubcc %o7,%o1,%g0
+v8plus	9f0bc000	tsubcc %o7,%g0,%o7
+v8plus	8d102000	taddcctv %g0,0,%g6
+v8plus	8113c009	taddcctv %o7,%o1,%g0
+v8plus	9f13c000	taddcctv %o7,%g0,%o7
+v8plus	cb17e000	ldq [ %i7 ],%f36
+v8plus	c1100009	ldq [ %g0 + %o1 ],%f0
+v8plus	d3126000	ldq [ %o1 ],%f40
+v8plus	811ff6d4	tsubcctv %i7,-2348,%g0
+v8plus	811bc009	tsubcctv %o7,%o1,%g0
+v8plus	9f1bc000	tsubcctv %o7,%g0,%o7
+v8plus	c11fe000	ldd [ %i7 ],%f0
+v8plus	c11bc009	ldd [ %o7 + %o1 ],%f0
+v8plus	df1bc000	ldd [ %o7 ],%f46
+v8plus	81260000	mulscc %i0,%g0,%g0
+v8plus	8123c009	mulscc %o7,%o1,%g0
+v8plus	9f23c000	mulscc %o7,%g0,%o7
+v8plus	81290001	sll %g4,%g1,%g0
+v8plus	9f2bc000	sll %o7,%g0,%o7
+v8plus	952a6004	sll %o1,4,%o2
+v8plus	8130c00e	srl %g3,%sp,%g0
+v8plus	9f33e001	srl %o7,1,%o7
+v8plus	95326008	srl %o1,8,%o2
+v8plus	c134c01b	stq %f0,[ %l3 + %i3 ]
+v8plus	c1302000	stq %f0,[ %g0 ]
+v8plus	d333e000	stq %f40,[ %o7 ]
+v8plus	81300000	clruw %g0
+v8plus	81300000	clruw %g0
+v8plus	9f300000	clruw %g0,%o7
+v8plus	bf380015	sra %g0,%l5,%i7
+v8plus	9f3fe001	sra %i7,1,%o7
+v8plus	953a6009	sra %o1,9,%o2
+v8plus	c1390018	std %f0,[ %g4 + %i0 ]
+v8plus	c13bc009	std %f0,[ %o7 + %o1 ]
+v8plus	df3bc000	std %f46,[ %o7 ]
+v8plus	81380000	signx %g0
+v8plus	81380000	signx %g0
+v8plus	9f380000	signx %g0,%o7
+v8plus	81438000	rd %asr14,%g0
+v8plus	93438000	rd %asr14,%o1
+v8plus	81438000	rd %asr14,%g0
+v8plus	9544c000	rd %asr19,%o2
+v8plus	9344c000	rd %asr19,%o1
+v8plus	8144c000	rd %asr19,%g0
+v8plus	93400000	rd %y,%o1
+v8plus	8d400000	rd %y,%g6
+v8plus	af400000	rd %y,%l7
+v8plus	81428000	rd %asr10,%g0
+v8plus	93428000	rd %asr10,%o1
+v8plus	81428000	rd %asr10,%g0
+v8plus	bd47c000	rd %asr31,%fp
+v8plus	8143c000	stbar
+v8plus	8143c000	stbar
+v8plus	8143c000	stbar
+v8plus	9347c000	rd %asr31,%o1
+v8plus	8147c000	rd %asr31,%g0
+v8plus	8147c000	rd %asr31,%g0
+v8plus	8143e000	membar 0
+v8plus	8143e000	membar 0
+v8plus	8143e001	membar #LoadLoad
+v8plus	8143e001	membar #LoadLoad
+v8plus	8143e008	membar #StoreStore
+v8plus	8143e008	membar #StoreStore
+v8plus	8b424000	rd %asr9,%g5
+v8plus	95424000	rd %asr9,%o2
+v8plus	b1424000	rd %asr9,%i0
+v8plus	9f43c000	rd %asr15,%o7
+v8plus	9343c000	rd %asr15,%o1
+v8plus	9343c000	rd %asr15,%o1
+v8plus	93500000	rdpr %tpc,%o1
+v8plus	91500000	rdpr %tpc,%o0
+v8plus	af500000	rdpr %tpc,%l7
+v8plus	81510000	rdpr %tick,%g0
+v8plus	93510000	rdpr %tick,%o1
+v8plus	81510000	rdpr %tick,%g0
+v8plus	81518000	rdpr %pstate,%g0
+v8plus	93518000	rdpr %pstate,%o1
+v8plus	81518000	rdpr %pstate,%g0
+v8plus	9f53c000	rdpr %fq,%o7
+v8plus	8153c000	rdpr %fq,%g0
+v8plus	8153c000	rdpr %fq,%g0
+v8plus	9357c000	rdpr %ver,%o1
+v8plus	8157c000	rdpr %ver,%g0
+v8plus	8157c000	rdpr %ver,%g0
+v8plus	8b524000	rdpr %cwp,%g5
+v8plus	95524000	rdpr %cwp,%o2
+v8plus	b1524000	rdpr %cwp,%i0
+v8plus	81580000	flushw
+v8plus	81580000	flushw
+v8plus	81580000	flushw
+v8plus	8b67c000	movvc %icc,%g0,%g5
+v8plus	9f67c009	movvc %icc,%o1,%o7
+v8plus	8167c000	movvc %icc,%g0,%g0
+v8plus	9162d800	movge %fcc3,%g0,%o0
+v8plus	8166f1f9	movge %xcc,0x1f9,%g0
+v8plus	8166c000	movge %icc,%g0,%g0
+v8plus	93600009	movn %fcc0,%o1,%o1
+v8plus	91602000	movn %fcc0,0,%o0
+v8plus	af602000	movn %fcc0,0,%l7
+v8plus	bf604000	movne %fcc0,%g0,%i7
+v8plus	87666403	movne %icc,-1021,%g3
+v8plus	93664000	movne %icc,%g0,%o1
+v8plus	81629000	movue %fcc2,%g0,%g0
+v8plus	bf62ba0b	movue %fcc3,0x20b,%i7
+v8plus	81628000	movue %fcc0,%g0,%g0
+v8plus	83624000	move %fcc0,%g0,%g1
+v8plus	9b624000	move %fcc0,%g0,%o5
+v8plus	b3624000	move %fcc0,%g0,%i1
+v8plus	8163fff8	movo %fcc3,-8,%g0
+v8plus	9f63e008	movo %fcc0,8,%o7
+v8plus	8163c000	movo %fcc0,%g0,%g0
+v8plus	91630800	movuge %fcc1,%g0,%o0
+v8plus	81633800	movuge %fcc3,0,%g0
+v8plus	81630000	movuge %fcc0,%g0,%g0
+v8plus	a567a000	movpos %icc,0,%l2
+v8plus	93678000	movpos %icc,%g0,%o1
+v8plus	93678000	movpos %icc,%g0,%o1
+v8plus	af60c81d	movul %fcc1,%i5,%l7
+v8plus	8160f800	movul %fcc3,0,%g0
+v8plus	8160c000	movul %fcc0,%g0,%g0
+v8plus	9360881f	movlg %fcc1,%i7,%o1
+v8plus	9b60b7ff	movlg %fcc2,-1,%o5
+v8plus	81608000	movlg %fcc0,%g0,%g0
+v8plus	99650017	movleu %icc,%l7,%o4
+v8plus	81650000	movleu %icc,%g0,%g0
+v8plus	93650000	movleu %icc,%g0,%o1
+v8plus	a3622400	mova %fcc0,-1024,%l1
+v8plus	bf6637ff	mova %xcc,-1,%i7
+v8plus	81660000	mova %icc,%g0,%g0
+v8plus	8161a800	movg %fcc1,0,%g0
+v8plus	b166b507	movg %xcc,-761,%i0
+v8plus	81668000	movg %icc,%g0,%g0
+v8plus	81676000	movcc %icc,0,%g0
+v8plus	93674000	movcc %icc,%g0,%o1
+v8plus	93674000	movcc %icc,%g0,%o1
+v8plus	87656009	movcs %icc,9,%g3
+v8plus	93654000	movcs %icc,%g0,%o1
+v8plus	93654000	movcs %icc,%g0,%o1
+v8plus	936ffff8	sdivx %i7,-8,%o1
+v8plus	936ac000	sdivx %o3,%g0,%o1
+v8plus	816e4000	sdivx %i1,%g0,%g0
+v8plus	c1680007	prefetch [ %g0 + %g7 ],#n_reads
+v8plus	c16fc000	prefetch [ %i7 ],#n_reads
+v8plus	c1682008	prefetch [ 8 ],#n_reads
+v8plus	c5682347	prefetch [ 0x347 ],#n_writes
+v8plus	c56b2000	prefetch [ %o4 ],#n_writes
+v8plus	c56a6000	prefetch [ %o1 ],#n_writes
+v8plus	d36a4000	prefetch [ %o1 ],9
+v8plus	df680000	prefetch [ %g0 ],15
+v8plus	df6ffff8	prefetch [ %i7 + -8 ],15
+v8plus	c16f8001	prefetch [ %fp + %g1 ],#n_reads
+v8plus	c9680000	prefetch [ %g0 ],#page
+v8plus	c96a6d42	prefetch [ %o1 + 0xd42 ],#page
+v8plus	c16ba8cf	prefetch [ %sp + 0x8cf ],#n_reads
+v8plus	93702001	popc 1,%o1
+v8plus	95700009	popc %o1,%o2
+v8plus	b1702009	popc 9,%i0
+v8plus	937bfff8	movrgez %o7,-8,%o1
+v8plus	8b7abce8	movrgez %o2,0xe8,%g5
+v8plus	817e1c00	movrgez %i0,%g0,%g0
+v8plus	8f792c1c	movrlz %g4,0x1c,%g7
+v8plus	817bec1a	movrlz %o7,0x1a,%g0
+v8plus	957eac0a	movrlz %i2,0xa,%o2
+v8plus	b378f800	movrgz %g3,0,%i1
+v8plus	bf7bb800	movrgz %sp,0,%i7
+v8plus	817ebae6	movrgz %i2,-282,%g0
+v8plus	8f793400	movrne %g4,0,%g7
+v8plus	bb7bf5e3	movrne %o7,0x1e3,%i5
+v8plus	957e9400	movrne %i2,%g0,%o2
+v8plus	b9792806	movrlez %g4,6,%i4
+v8plus	8f7be81f	movrlez %o7,0x1f,%g7
+v8plus	b37ea800	movrlez %i2,0,%i1
+v8plus	81790400	movre %g4,%g0,%g0
+v8plus	a17bc400	movre %o7,%g0,%l0
+v8plus	817e8415	movre %i2,%l5,%g0
+v8plus	8183c009	wr %o7,%o1,%y
+v8plus	81820000	wr %o0,%y
+v8plus	8185c000	wr %l7,%y
+v8plus	a7800000	wr %g0,%asr19
+v8plus	a7824009	wr %o1,%o1,%asr19
+v8plus	a7802009	wr 9,%asr19
+v8plus	bf83e000	wr %o7,%asr31
+v8plus	bf824000	wr %o1,%asr31
+v8plus	bf826000	wr %o1,%asr31
+v8plus	ab85202d	wr %l4,0x2d,%asr21
+v8plus	ab824009	wr %o1,%o1,%asr21
+v8plus	ab802009	wr 9,%asr21
+v8plus	a3800000	wr %g0,%asr17
+v8plus	a3824009	wr %o1,%o1,%asr17
+v8plus	a3802009	wr 9,%asr17
+v8plus	95850000	wr %l4,%asr10
+v8plus	95824009	wr %o1,%o1,%asr10
+v8plus	95802009	wr 9,%asr10
+v8plus	93800000	wr %g0,%asr9
+v8plus	93828000	wr %o2,%asr9
+v8plus	93860000	wr %i0,%asr9
+v8plus	b5800000	wr %g0,%asr26
+v8plus	b5824009	wr %o1,%o1,%asr26
+v8plus	b5802009	wr 9,%asr26
+v8plus	b3800000	wr %g0,%asr25
+v8plus	b3824009	wr %o1,%o1,%asr25
+v8plus	b3802009	wr 9,%asr25
+v8plus	a1800000	wr %g0,%asr16
+v8plus	a1824009	wr %o1,%o1,%asr16
+v8plus	a1802009	wr 9,%asr16
+v8plus	bb83400d	wr %o5,%o5,%asr29
+v8plus	bb824000	wr %o1,%asr29
+v8plus	bb826000	wr %o1,%asr29
+v8plus	87800000	wr %g0,%g0,%asi
+v8plus	87824009	wr %o1,%o1,%asi
+v8plus	87802009	wr %g0,9,%asi
+v8plus	8183afd0	wr %sp,0xfd0,%y
+v8plus	81838000	wr %sp,%y
+v8plus	81838000	wr %sp,%y
+v8plus	8187bdd0	wr %fp,-560,%y
+v8plus	81878000	wr %fp,%y
+v8plus	81878000	wr %fp,%y
+v8plus	97800000	wr %g0,%asr11
+v8plus	97824009	wr %o1,%o1,%asr11
+v8plus	97802009	wr 9,%asr11
+v8plus	8f800000	wr %g0,%asr7
+v8plus	8f824009	wr %o1,%o1,%asr7
+v8plus	8f802009	wr 9,%asr7
+v8plus	9b800000	wr %g0,%asr13
+v8plus	9b824009	wr %o1,%o1,%asr13
+v8plus	9b802009	wr 9,%asr13
+v8plus	8d800000	wr %g0,%g0,%fprs
+v8plus	8d824009	wr %o1,%o1,%fprs
+v8plus	8d802009	wr %g0,9,%fprs
+v8plus	b9800000	wr %g0,%asr28
+v8plus	b9824009	wr %o1,%o1,%asr28
+v8plus	b9802009	wr 9,%asr28
+v8plus	89800000	wr %g0,%asr4
+v8plus	89824009	wr %o1,%o1,%asr4
+v8plus	89802009	wr 9,%asr4
+v8plus	cd981057	ldda [ %g0 + %l7 ] #ASI_PNF,%f6
+v8plus	d282904b	lda [ %o2 + %o3 ] #ASI_PNF,%o1
+v8plus	d3f2904b	casxa [ %o2 ] #ASI_PNF,%o3,%o1
+v8plus	b987801f	wr %fp,%i7,%asr28
+v8plus	bd800000	wr %g0,%asr30
+v8plus	bd824009	wr %o1,%o1,%asr30
+v8plus	bd802009	wr 9,%asr30
+v8plus	a5800000	wr %g0,%asr18
+v8plus	a5824009	wr %o1,%o1,%asr18
+v8plus	a5802009	wr 9,%asr18
+v8plus	b780001e	wr %fp,%asr27
+v8plus	9d800000	wr %g0,%asr14
+v8plus	9d824009	wr %o1,%o1,%asr14
+v8plus	9d802009	wr 9,%asr14
+v8plus	b1800000	wr %g0,%asr24
+v8plus	b1824009	wr %o1,%o1,%asr24
+v8plus	b1802009	wr 9,%asr24
+v8plus	9f800009	wr %o1,%asr15
+v8plus	9f87e001	wr %i7,1,%asr15
+v8plus	9f824000	wr %o1,%asr15
+v8plus	9f802001	sir 1
+v8plus	9f803ff8	sir -8
+v8plus	9f802009	sir 9
+v8plus	81880000	saved
+v8plus	81880000	saved
+v8plus	81880000	saved
+v8plus	93900000	wrpr %g0,%cwp
+v8plus	93928000	wrpr %o2,%cwp
+v8plus	93960000	wrpr %i0,%cwp
+v8plus	c1966898	ldqa [ %i1 + 0x898 ] %asi,%f0
+v8plus	c193c009	ldqa [ %o7 + %o1 ] (0),%f0
+v8plus	d393e000	ldqa [ %o7 ] %asi,%f40
+v8plus	81902000	wrpr 0,%tpc
+v8plus	81920000	wrpr %o0,%tpc
+v8plus	8195c000	wrpr %l7,%tpc
+v8plus	8d95401c	wrpr %l5,%i4,%pstate
+v8plus	8d924009	wrpr %o1,%o1,%pstate
+v8plus	8d902009	wrpr 9,%pstate
+v8plus	99900000	wrpr %g0,%cleanwin
+v8plus	99924009	wrpr %o1,%o1,%cleanwin
+v8plus	99902009	wrpr 9,%cleanwin
+v8plus	8190400e	wrpr %g1,%sp,%tpc
+v8plus	81938000	wrpr %sp,%tpc
+v8plus	81938000	wrpr %sp,%tpc
+v8plus	87900000	wrpr %g0,%tt
+v8plus	87924009	wrpr %o1,%o1,%tt
+v8plus	87902009	wrpr 9,%tt
+v8plus	9d900000	wrpr %g0,%wstate
+v8plus	9d924009	wrpr %o1,%o1,%wstate
+v8plus	9d902009	wrpr 9,%wstate
+v8plus	9b900000	wrpr %g0,%otherwin
+v8plus	9b924009	wrpr %o1,%o1,%otherwin
+v8plus	9b902009	wrpr 9,%otherwin
+v8plus	89903071	wrpr -3983,%tick
+v8plus	89900009	wrpr %g0,%o1,%tick
+v8plus	89902009	wrpr 9,%tick
+v8plus	8f900000	wrpr %g0,%tl
+v8plus	8f924009	wrpr %o1,%o1,%tl
+v8plus	8f902009	wrpr 9,%tl
+v8plus	9397b31c	wrpr %fp,-3300,%cwp
+v8plus	93978000	wrpr %fp,%cwp
+v8plus	93978000	wrpr %fp,%cwp
+v8plus	83900000	wrpr %g0,%tnpc
+v8plus	83924009	wrpr %o1,%o1,%tnpc
+v8plus	83902009	wrpr 9,%tnpc
+v8plus	91900000	wrpr %g0,%pil
+v8plus	91924009	wrpr %o1,%o1,%pil
+v8plus	91902009	wrpr 9,%pil
+v8plus	d3986000	ldda [ %g1 ] %asi,%f40
+v8plus	c1982000	ldda [ %g0 ] %asi,%f0
+v8plus	df9bc000	ldda [ %o7 ] (0),%f46
+v8plus	a3b50000	impdep1 %l4,%g0,%l1
+v8plus	81b3c009	impdep1 %o7,%o1,%g0
+v8plus	9fb3c000	impdep1 %o7,%g0,%o7
+v8plus	e1b5f50f	stqa %f16,[ %l7 + -2801 ] %asi
+v8plus	c1b3e001	stqa %f0,[ %o7 + 1 ] %asi
+v8plus	d3b02001	stqa %f40,[ 1 ] %asi
+v8plus	81bb4000	impdep2 %o5,%g0,%g0
+v8plus	81bbc009	impdep2 %o7,%o1,%g0
+v8plus	9fbbc000	impdep2 %o7,%g0,%o7
+v8plus	fbbfd65d	stda %f60,[ %i7 + %i5 ] (178)
+v8plus	c1bfc009	stda %f0,[ %i7 + %o1 ] (0)
+v8plus	dfbbc000	stda %f46,[ %o7 ] (0)
+v8plus	81c00000	jmp %g0
+v8plus	81c00009	jmp %g0 + %o1
+v8plus	81c02008	jmp 8
+v8plus	99c7c009	jmpl %i7 + %o1,%o4
+v8plus	9dc0222a	jmpl 0x22a,%sp
+v8plus	93c7e000	jmpl %i7,%o1
+v8plus	9fc3c000	call %o7
+v8plus	9fc3e000	call %o7
+v8plus	9fc03ff8	call -8
+v8plus	81c3e008	retl
+v8plus	81c3e008	retl
+v8plus	81c7e008	ret
+v8plus	81c7e008	ret
+v8plus	81cfe7e7	return %i7 + 0x7e7
+v8plus	81cfc000	return %i7
+v8plus	81c82008	return 8
+v8plus	9fd7c000	tvc %i7
+v8plus	9fd02001	tvc 1
+v8plus	9fd6801f	tvc %i2 + %i7
+v8plus	93d24000	tne %o1
+v8plus	93d7e000	tne %i7 + 0
+v8plus	93d5800f	tne %l6 + %o7
+v8plus	97d0000c	tge %g0 + %o4
+v8plus	97d4601f	tge %l1 + 0x1f
+v8plus	97d26018	tge %o1 + 0x18
+v8plus	81d00000	tn %g0
+v8plus	81d3c009	tn %o7 + %o1
+v8plus	81d3e008	tn %o7 + 8
+v8plus	89d02000	tleu 0
+v8plus	89d5a000	tleu %l6 + 0
+v8plus	89d5a01d	tleu %l6 + 0x1d
+v8plus	87d14000	tl %g5
+v8plus	87d4201a	tl %l0 + 0x1a
+v8plus	87d51000	tl %xcc,%l4
+v8plus	91d40000	ta %l0
+v8plus	91d4c00c	ta %l3 + %o4
+v8plus	91d4c018	ta %l3 + %i0
+v8plus	8dd6001c	tneg %i0 + %i4
+v8plus	8dd7a000	tneg %fp + 0
+v8plus	8dd3e000	tneg %o7 + 0
+v8plus	95d3c00f	tg %o7 + %o7
+v8plus	95d3e01e	tg %o7 + 0x1e
+v8plus	95d7a010	tg %fp + 0x10
+v8plus	81d8c01d	flush [ %g3 + %i5 ]
+v8plus	81d80000	flush [ %g0 ]
+v8plus	81d82008	flush [ 8 ]
+v8plus	9be1bda3	save %g6,-605,%o5
+v8plus	81e3c009	save %o7,%o1,%g0
+v8plus	9fe3c000	save %o7,%g0,%o7
+v8plus	c1e3c000	casa [ %o7 ] (0),%g0,%g0
+v8plus	d3e287ab	casa [ %o2 ] (61),%o3,%o1
+v8plus	d3e2982b	casa [ %o2 ] (193),%o3,%o1
+v8plus	bde92e15	restore %g4,0xe15,%fp
+v8plus	81ebc009	restore %o7,%o1,%g0
+v8plus	9febc000	restore %o7,%g0,%o7
+v8plus	c1eca5f0	prefetcha [ %l2 + 0x5f0 ] %asi,#n_reads
+v8plus	d3efc000	prefetcha [ %i7 ] (0),9
+v8plus	dfefe008	prefetcha [ %i7 + 8 ] %asi,15
+v8plus	c1f00009	casxa [ %g0 ] (0),%o1,%g0
+v8plus	d3f287cb	casxa [ %o2 ] (62),%o3,%o1
+v8plus	d3f2984b	casxa [ %o2 ] (194),%o3,%o1
+v8plus	83f00000	retry
+v8plus	81f00000	done
+v8plus	81f00000	done
+v8plus	952a5010	sllx %o1,%l0,%o2
+v8plus	952a7010	sllx %o1,0x10,%o2
+v8plus	952a7030	sllx %o1,0x30,%o2
+v8plus	95325010	srlx %o1,%l0,%o2
+v8plus	95327010	srlx %o1,0x10,%o2
+v8plus	95327030	srlx %o1,0x30,%o2
+v8plus	953a5010	srax %o1,%l0,%o2
+v8plus	953a7010	srax %o1,0x10,%o2
+v8plus	953a7030	srax %o1,0x30,%o2
+v8plus	aba0003e	fmovs %f30,%f21
+v8plus	bfa00020	fmovs %f0,%f31
+v8plus	95a00023	fmovs %f3,%f10
+v8plus	95a80023	fmovsn %fcc0,%f3,%f10
+v8plus	83a8183f	fmovsn %fcc3,%f31,%f1
+v8plus	83a82029	fmovsn %icc,%f9,%f1
+v8plus	93ab8024	fmovsule %fcc0,%f4,%f9
+v8plus	bbab9038	fmovsule %fcc2,%f24,%f29
+v8plus	83ab9038	fmovsule %fcc2,%f24,%f1
+v8plus	b7ab4828	fmovsle %fcc1,%f8,%f27
+v8plus	bfab5020	fmovsle %fcc2,%f0,%f31
+v8plus	81ab5839	fmovsle %fcc3,%f25,%f0
+v8plus	85a9c020	fmovsu %fcc0,%f0,%f2
+v8plus	85a9d036	fmovsu %fcc2,%f22,%f2
+v8plus	81a9d830	fmovsu %fcc3,%f16,%f0
+v8plus	bfa00058	fmovd %f24,%f62
+v8plus	8fa00040	fmovd %f0,%f38
+v8plus	bba0005f	fmovd %f62,%f60
+v8plus	83aac05f	fmovdge %fcc0,%f62,%f32
+v8plus	81aae040	fmovdge %icc,%f0,%f0
+v8plus	abaaf05f	fmovdge %xcc,%f62,%f52
+v8plus	83a80840	fmovdn %fcc1,%f0,%f32
+v8plus	87a81840	fmovdn %fcc3,%f0,%f34
+v8plus	9ba82046	fmovdn %icc,%f6,%f44
+v8plus	81abc040	fmovdo %fcc0,%f0,%f0
+v8plus	81abc040	fmovdo %fcc0,%f0,%f0
+v8plus	83a88044	fmovdlg %fcc0,%f4,%f32
+v8plus	85a88857	fmovdlg %fcc1,%f54,%f2
+v8plus	85a8904d	fmovdlg %fcc2,%f44,%f2
+v8plus	81a00078	fmovq %f24,%f0
+v8plus	9ba00060	fmovq %f0,%f44
+v8plus	81a00078	fmovq %f24,%f0
+v8plus	83a80060	fmovqn %fcc0,%f0,%f32
+v8plus	83a81060	fmovqn %fcc2,%f0,%f32
+v8plus	81a83060	fmovqn %xcc,%f0,%f0
+v8plus	81ab806c	fmovqule %fcc0,%f12,%f0
+v8plus	81ab806c	fmovqule %fcc0,%f12,%f0
+v8plus	81a000a0	fnegs %f0,%f0
+v8plus	81a000a0	fnegs %f0,%f0
+v8plus	bba000a0	fnegs %f0,%f29
+v8plus	81a000d7	fnegd %f54,%f0
+v8plus	87a000c0	fnegd %f0,%f34
+v8plus	81a000c0	fnegd %f0,%f0
+v8plus	81a000e0	fnegq %f0,%f0
+v8plus	83a000e0	fnegq %f0,%f32
+v8plus	89a000e0	fnegq %f0,%f4
+v8plus	81a00120	fabss %f0,%f0
+v8plus	81a00127	fabss %f7,%f0
+v8plus	97a00120	fabss %f0,%f11
+v8plus	a3a00159	fabsd %f56,%f48
+v8plus	93a00141	fabsd %f32,%f40
+v8plus	a9a00147	fabsd %f38,%f20
+v8plus	81a00160	fabsq %f0,%f0
+v8plus	89a00160	fabsq %f0,%f4
+v8plus	81abc4bc	fmovrse %o7,%f28,%f0
+v8plus	81afc4b3	fmovrse %i7,%f19,%f0
+v8plus	81af84a0	fmovrse %fp,%f0,%f0
+v8plus	81a804c0	fmovrde %g0,%f0,%f0
+v8plus	bfaac4c0	fmovrde %o3,%f0,%f62
+v8plus	93a804ce	fmovrde %g0,%f14,%f40
+v8plus	9bac84e5	fmovrqe %l2,%f36,%f44
+v8plus	81afc4ed	fmovrqe %i7,%f44,%f0
+v8plus	b3abc4e0	fmovrqe %o7,%f0,%f56
+v8plus	81a00520	fsqrts %f0,%f0
+v8plus	a3a00535	fsqrts %f21,%f17
+v8plus	81a0052c	fsqrts %f12,%f0
+v8plus	91a00548	fsqrtd %f8,%f8
+v8plus	89a00556	fsqrtd %f22,%f4
+v8plus	bfa00544	fsqrtd %f4,%f62
+v8plus	81a00565	fsqrtq %f36,%f0
+v8plus	81a00560	fsqrtq %f0,%f0
+v8plus	b9a00560	fsqrtq %f0,%f28
+v8plus	8ba00820	fadds %f0,%f0,%f5
+v8plus	85a00820	fadds %f0,%f0,%f2
+v8plus	81a5c820	fadds %f23,%f0,%f0
+v8plus	81aa0833	fmovsa %fcc1,%f19,%f0
+v8plus	afaa2026	fmovsa %icc,%f6,%f23
+v8plus	87aa2026	fmovsa %icc,%f6,%f3
+v8plus	85aa4820	fmovse %fcc1,%f0,%f2
+v8plus	85aa4820	fmovse %fcc1,%f0,%f2
+v8plus	b1a00840	faddd %f0,%f0,%f24
+v8plus	b5a08857	faddd %f2,%f54,%f26
+v8plus	81a00840	faddd %f0,%f0,%f0
+v8plus	81aa485b	fmovde %fcc1,%f58,%f0
+v8plus	87aa5050	fmovde %fcc2,%f16,%f34
+v8plus	81a8605e	fmovde %icc,%f30,%f0
+v8plus	81ab0840	fmovduge %fcc1,%f0,%f0
+v8plus	83ab0840	fmovduge %fcc1,%f0,%f32
+v8plus	81ab185b	fmovduge %fcc3,%f58,%f0
+v8plus	81aa884d	fmovdue %fcc1,%f44,%f0
+v8plus	81aa9840	fmovdue %fcc3,%f0,%f0
+v8plus	81aa9840	fmovdue %fcc3,%f0,%f0
+v8plus	bfa9485f	fmovdug %fcc1,%f62,%f62
+v8plus	87a9485f	fmovdug %fcc1,%f62,%f34
+v8plus	a1a90840	fmovdl %fcc1,%f0,%f16
+v8plus	81a90840	fmovdl %fcc1,%f0,%f0
+v8plus	81a34864	faddq %f44,%f4,%f0
+v8plus	81a14868	faddq %f36,%f8,%f0
+v8plus	81a00878	faddq %f0,%f24,%f0
+v8plus	81ab4864	fmovqle %fcc1,%f4,%f0
+v8plus	81ab4864	fmovqle %fcc1,%f4,%f0
+v8plus	81a94868	fmovqug %fcc1,%f8,%f0
+v8plus	81a94868	fmovqug %fcc1,%f8,%f0
+v8plus	9da448a0	fsubs %f17,%f0,%f14
+v8plus	bfa008ba	fsubs %f0,%f26,%f31
+v8plus	93a008a7	fsubs %f0,%f7,%f9
+v8plus	85ac48a0	fmovrslez %l1,%f0,%f2
+v8plus	bfa808ba	fmovrslez %g0,%f26,%f31
+v8plus	93a808a7	fmovrslez %g0,%f7,%f9
+v8plus	99a048db	fsubd %f32,%f58,%f12
+v8plus	8fa008ca	fsubd %f0,%f10,%f38
+v8plus	bfa008cf	fsubd %f0,%f46,%f62
+v8plus	81a848db	fmovrdlez %g1,%f58,%f0
+v8plus	8faa88ca	fmovrdlez %o2,%f10,%f38
+v8plus	bfafc8cf	fmovrdlez %i7,%f46,%f62
+v8plus	a3a508f9	fsubq %f20,%f56,%f48
+v8plus	81a008e0	fsubq %f0,%f0,%f0
+v8plus	81a008e8	fsubq %f0,%f8,%f0
+v8plus	a3ad08f9	fmovrqlez %l4,%f56,%f48
+v8plus	81a888e0	fmovrqlez %g2,%f0,%f0
+v8plus	81aec8ed	fmovrqlez %i3,%f44,%f0
+v8plus	b7a00920	fmuls %f0,%f0,%f27
+v8plus	9fa5c928	fmuls %f23,%f8,%f15
+v8plus	8ba0093f	fmuls %f0,%f31,%f5
+v8plus	b3a00940	fmuld %f0,%f0,%f56
+v8plus	b7a78940	fmuld %f30,%f0,%f58
+v8plus	81a00940	fmuld %f0,%f0,%f0
+v8plus	89a00960	fmulq %f0,%f0,%f4
+v8plus	81a00960	fmulq %f0,%f0,%f0
+v8plus	81a1097c	fmulq %f4,%f28,%f0
+v8plus	afa509af	fdivs %f20,%f15,%f23
+v8plus	b1a209b8	fdivs %f8,%f24,%f24
+v8plus	b1a309b9	fdivs %f12,%f25,%f24
+v8plus	bfa009d1	fdivd %f0,%f48,%f62
+v8plus	99a7c9df	fdivd %f62,%f62,%f12
+v8plus	a1a1c9d8	fdivd %f38,%f24,%f16
+v8plus	81a009f9	fdivq %f0,%f56,%f0
+v8plus	81a249e0	fdivq %f40,%f0,%f0
+v8plus	8ba009e0	fdivq %f0,%f0,%f36
+v8plus	81a80a3a	fcmps %f0,%f26
+v8plus	85a80a20	fcmps %fcc2,%f0,%f0
+v8plus	81ab4a33	fcmps %f13,%f19
+v8plus	87a80a40	fcmpd %fcc3,%f0,%f0
+v8plus	81ad4a47	fcmpd %f52,%f38
+v8plus	87ae8a56	fcmpd %fcc3,%f26,%f22
+v8plus	87ad4a6c	fcmpq %fcc3,%f52,%f12
+v8plus	81a80a6d	fcmpq %f0,%f44
+v8plus	83ad4a60	fcmpq %fcc1,%f52,%f0
+v8plus	81ab0ab2	fcmpes %f12,%f18
+v8plus	85a80aa2	fcmpes %fcc2,%f0,%f2
+v8plus	81a80aa0	fcmpes %f0,%f0
+v8plus	81ad4ac6	fcmped %f52,%f6
+v8plus	85a80ac5	fcmped %fcc2,%f0,%f36
+v8plus	85aecacb	fcmped %fcc2,%f58,%f42
+v8plus	81a84ae8	fcmpeq %f32,%f8
+v8plus	81a80ae0	fcmpeq %f0,%f0
+v8plus	81ad4ae8	fcmpeq %f52,%f8
+v8plus	81ac0cb1	fmovrslz %l0,%f17,%f0
+v8plus	87a80cbf	fmovrslz %g0,%f31,%f3
+v8plus	81a94ca0	fmovrslz %g5,%f0,%f0
+v8plus	81a80cc0	fmovrdlz %g0,%f0,%f0
+v8plus	9ba80cc0	fmovrdlz %g0,%f0,%f44
+v8plus	bfa98cc0	fmovrdlz %g6,%f0,%f62
+v8plus	81ae0ce0	fmovrqlz %i0,%f0,%f0
+v8plus	81a80ce0	fmovrqlz %g0,%f0,%f0
+v8plus	81a88ce0	fmovrqlz %g2,%f0,%f0
+v8plus	9ba64d2c	fsmuld %f25,%f12,%f44
+v8plus	b3a64d28	fsmuld %f25,%f8,%f56
+v8plus	bfa00d28	fsmuld %f0,%f8,%f62
+v8plus	81a0cdc0	fdmulq %f34,%f0,%f0
+v8plus	81a00dda	fdmulq %f0,%f26,%f0
+v8plus	b9a38dda	fdmulq %f14,%f26,%f28
+v8plus	95a01036	fstox %f22,%f10
+v8plus	81a0102c	fstox %f12,%f0
+v8plus	81a0103e	fstox %f30,%f0
+v8plus	b3aa9020	fmovsue %fcc2,%f0,%f25
+v8plus	83aa9020	fmovsue %fcc2,%f0,%f1
+v8plus	83ab1024	fmovsuge %fcc2,%f4,%f1
+v8plus	83ab1024	fmovsuge %fcc2,%f4,%f1
+v8plus	81a0104a	fdtox %f10,%f0
+v8plus	bfa01040	fdtox %f0,%f62
+v8plus	aba01043	fdtox %f34,%f52
+v8plus	bfaa1052	fmovda %fcc2,%f18,%f62
+v8plus	81aa1840	fmovda %fcc3,%f0,%f0
+v8plus	81aa1840	fmovda %fcc3,%f0,%f0
+v8plus	a3a85040	fmovdne %fcc2,%f0,%f48
+v8plus	81aa6042	fmovdne %icc,%f2,%f0
+v8plus	81aa6042	fmovdne %icc,%f2,%f0
+v8plus	b5a01064	fqtox %f4,%f26
+v8plus	9fa01064	fqtox %f4,%f46
+v8plus	bfa01060	fqtox %f0,%f62
+v8plus	b1a9906d	fmovqg %fcc2,%f44,%f24
+v8plus	8ba99860	fmovqg %fcc3,%f0,%f36
+v8plus	83a99860	fmovqg %fcc3,%f0,%f32
+v8plus	81a8d078	fmovqul %fcc2,%f24,%f0
+v8plus	81a8d078	fmovqul %fcc2,%f24,%f0
+v8plus	81a01099	fxtos %f56,%f0
+v8plus	bda01080	fxtos %f0,%f30
+v8plus	8ba01090	fxtos %f16,%f5
+v8plus	8da01112	fxtod %f18,%f6
+v8plus	a7a0111f	fxtod %f62,%f50
+v8plus	87a01100	fxtod %f0,%f34
+v8plus	bba01197	fxtoq %f54,%f60
+v8plus	81a0118c	fxtoq %f12,%f0
+v8plus	81a0118b	fxtoq %f42,%f0
+v8plus	85ae54a7	fmovrsne %i1,%f7,%f2
+v8plus	81ab14b1	fmovrsne %o4,%f17,%f0
+v8plus	81a814a9	fmovrsne %g0,%f9,%f0
+v8plus	87a814c5	fmovrdne %g0,%f36,%f34
+v8plus	81a854df	fmovrdne %g1,%f62,%f0
+v8plus	a3aed4d3	fmovrdne %i3,%f50,%f48
+v8plus	81ad54e8	fmovrqne %l5,%f8,%f0
+v8plus	81a814e0	fmovrqne %g0,%f0,%f0
+v8plus	81a854e0	fmovrqne %g1,%f0,%f0
+v8plus	81a89823	fmovslg %fcc3,%f3,%f0
+v8plus	81a89823	fmovslg %fcc3,%f3,%f0
+v8plus	85a8d842	fmovdul %fcc3,%f2,%f2
+v8plus	87a8d855	fmovdul %fcc3,%f52,%f34
+v8plus	81a8d84b	fmovdul %fcc3,%f42,%f0
+v8plus	81aa9868	fmovque %fcc3,%f8,%f0
+v8plus	81aa9868	fmovque %fcc3,%f8,%f0
+v8plus	81a01885	fitos %f5,%f0
+v8plus	bfa01890	fitos %f16,%f31
+v8plus	bfa01880	fitos %f0,%f31
+v8plus	81a898a6	fmovrsgz %g2,%f6,%f0
+v8plus	81a918a9	fmovrsgz %g4,%f9,%f0
+v8plus	81a858b5	fmovrsgz %g1,%f21,%f0
+v8plus	81a818ce	fmovrdgz %g0,%f14,%f0
+v8plus	81a818c8	fmovrdgz %g0,%f8,%f0
+v8plus	8ba898cd	fmovrdgz %g2,%f44,%f36
+v8plus	81a018c0	fdtos %f0,%f0
+v8plus	81a018c8	fdtos %f8,%f0
+v8plus	81a018db	fdtos %f58,%f0
+v8plus	9ba018e0	fqtos %f0,%f13
+v8plus	89a018e0	fqtos %f0,%f4
+v8plus	81a018e0	fqtos %f0,%f0
+v8plus	bbadd8e0	fmovrqgz %l7,%f0,%f60
+v8plus	81ac98e8	fmovrqgz %l2,%f8,%f0
+v8plus	81ac98e0	fmovrqgz %l2,%f0,%f0
+v8plus	9ba01900	fitod %f0,%f44
+v8plus	99a01900	fitod %f0,%f12
+v8plus	81a0191f	fitod %f31,%f0
+v8plus	b7a01930	fstod %f16,%f58
+v8plus	81a0193f	fstod %f31,%f0
+v8plus	89a01920	fstod %f0,%f4
+v8plus	83a01979	fqtod %f56,%f32
+v8plus	b1a01979	fqtod %f56,%f24
+v8plus	81a01968	fqtod %f8,%f0
+v8plus	81a01999	fitoq %f25,%f0
+v8plus	89a01981	fitoq %f1,%f4
+v8plus	b1a01982	fitoq %f2,%f24
+v8plus	91a019aa	fstoq %f10,%f8
+v8plus	81a019a7	fstoq %f7,%f0
+v8plus	81a019a0	fstoq %f0,%f0
+v8plus	a1a019d8	fdtoq %f24,%f16
+v8plus	8ba019c0	fdtoq %f0,%f36
+v8plus	bba019db	fdtoq %f58,%f60
+v8plus	89a01a20	fstoi %f0,%f4
+v8plus	81a01a3f	fstoi %f31,%f0
+v8plus	83a01a20	fstoi %f0,%f1
+v8plus	bfa01a44	fdtoi %f4,%f31
+v8plus	95a01a5f	fdtoi %f62,%f10
+v8plus	81a01a40	fdtoi %f0,%f0
+v8plus	a9a01a60	fqtoi %f0,%f20
+v8plus	a5a01a60	fqtoi %f0,%f18
+v8plus	bfa01a60	fqtoi %f0,%f31
+v8plus	87a81cbf	fmovrsgez %g0,%f31,%f3
+v8plus	81aa5ca0	fmovrsgez %o1,%f0,%f0
+v8plus	aba81ca2	fmovrsgez %g0,%f2,%f21
+v8plus	87aadcc0	fmovrdgez %o3,%f0,%f34
+v8plus	adabdcc0	fmovrdgez %o7,%f0,%f22
+v8plus	85acdcc5	fmovrdgez %l3,%f36,%f2
+v8plus	a9a81ce1	fmovrqgez %g0,%f32,%f20
+v8plus	81a81cf5	fmovrqgez %g0,%f52,%f0
+v8plus	81ab1cf9	fmovrqgez %o4,%f56,%f0
+v8plus	bfaae03d	fmovsge %icc,%f29,%f31
+v8plus	87aae03d	fmovsge %icc,%f29,%f3
+v8plus	99a9e02f	fmovsvs %icc,%f15,%f12
+v8plus	bda9f026	fmovsvs %xcc,%f6,%f30
+v8plus	85a9f026	fmovsvs %xcc,%f6,%f2
+v8plus	b1ab6027	fmovscc %icc,%f7,%f24
+v8plus	81ab6027	fmovscc %icc,%f7,%f0
+v8plus	83a96020	fmovscs %icc,%f0,%f1
+v8plus	83a96020	fmovscs %icc,%f0,%f1
+v8plus	afa8e032	fmovsl %icc,%f18,%f23
+v8plus	87a8e032	fmovsl %icc,%f18,%f3
+v8plus	81a8a04e	fmovdle %icc,%f14,%f0
+v8plus	93a8b055	fmovdle %xcc,%f52,%f40
+v8plus	83a8b055	fmovdle %xcc,%f52,%f32
+v8plus	85a9a040	fmovdneg %icc,%f0,%f2
+v8plus	87a9b05e	fmovdneg %xcc,%f30,%f34
+v8plus	81a9b040	fmovdneg %xcc,%f0,%f0
+v8plus	93abe079	fmovqvc %icc,%f56,%f40
+v8plus	a3abf060	fmovqvc %xcc,%f0,%f48
+v8plus	83abf060	fmovqvc %xcc,%f0,%f32
+v8plus	81aa6060	fmovqne %icc,%f0,%f0
+v8plus	81aa6060	fmovqne %icc,%f0,%f0
+v8plus	83aab039	fmovsg %xcc,%f25,%f1
+v8plus	81aab02c	fmovsg %xcc,%f12,%f0
+v8plus	81aab03f	fmovsg %xcc,%f31,%f0
+v8plus	b3ab3020	fmovsgu %xcc,%f0,%f25
+v8plus	83ab3020	fmovsgu %xcc,%f0,%f1
+v8plus	81abf030	fmovsvc %xcc,%f16,%f0
+v8plus	81abf030	fmovsvc %xcc,%f16,%f0
+v8plus	abab305f	fmovdgu %xcc,%f62,%f52
+v8plus	83ab305f	fmovdgu %xcc,%f62,%f32
+v8plus	81a97040	fmovdcs %xcc,%f0,%f0
+v8plus	81a97040	fmovdcs %xcc,%f0,%f0
+v8plus	bd612c03	movl %fcc1,-1021,%fp
+v8plus	81610000	movl %fcc0,%g0,%g0
+v8plus	8164c000	movl %icc,%g0,%g0
+v8plus	8d616007	movug %fcc0,7,%g6
+v8plus	97617ad3	movug %fcc3,0x2d3,%o3
+v8plus	81614000	movug %fcc0,%g0,%g0
+v8plus	a361e01f	movu %fcc0,0x1f,%l1
+v8plus	8161f800	movu %fcc3,0,%g0
+v8plus	8161c000	movu %fcc0,%g0,%g0
+v8plus	93636800	movle %fcc1,0,%o1
+v8plus	a364b400	movle %xcc,-1024,%l1
+v8plus	81648000	movle %icc,%g0,%g0
+v8plus	81639800	movule %fcc3,%g0,%g0
+v8plus	bf63b8aa	movule %fcc3,0xaa,%i7
+v8plus	81638000	movule %fcc0,%g0,%g0
+v8plus	8165a41e	movneg %icc,-994,%g0
+v8plus	93658000	movneg %icc,%g0,%o1
+v8plus	93658000	movneg %icc,%g0,%o1
+v8plus	8565e000	movvs %icc,0,%g2
+v8plus	9365c000	movvs %icc,%g0,%o1
+v8plus	9365c000	movvs %icc,%g0,%o1
+v8plus	b367240e	movgu %icc,-1010,%i1
+v8plus	93670000	movgu %icc,%g0,%o1
+v8plus	93670000	movgu %icc,%g0,%o1
+v8plus	83d3900c	te %xcc,%sp + %o4
+v8plus	83d3c010	te %o7 + %l0
+v8plus	83d4601e	te %l1 + 0x1e
+v8plus	85d54000	tle %l5
+v8plus	85d22000	tle %o0 + 0
+v8plus	85d5e012	tle %l7 + 0x12
+v8plus	8bd4000e	tcs %l0 + %sp
+v8plus	8bd0401e	tcs %g1 + %fp
+v8plus	8bd6201c	tcs %i0 + 0x1c
+v8plus	8fd2d00b	tvs %xcc,%o3 + %o3
+v8plus	8fd5c000	tvs %l7
+v8plus	8fd2e013	tvs %o3 + 0x13
+v8plus	99d2c008	tgu %o3 + %o0
+v8plus	99d4800d	tgu %l2 + %o5
+v8plus	99d4a01f	tgu %l2 + 0x1f
+v8plus	9bd74016	tcc %i5 + %l6
+v8plus	9bd7201f	tcc %i4 + 0x1f
+v8plus	9bd0e000	tcc %g3 + 0
+v8plus	9dd7c012	tpos %i7 + %l2
+v8plus	9dd68000	tpos %i2
+v8plus	9dd4a000	tpos %l2 + 0
+v8plus	93404000	rd %asr1,%o1
+v8plus	81404000	rd %asr1,%g0
+v8plus	81404000	rd %asr1,%g0
+v8plus	93504000	rdpr %tnpc,%o1
+v8plus	81504000	rdpr %tnpc,%g0
+v8plus	81504000	rdpr %tnpc,%g0
+v8plus	83824000	wr %o1,%asr1
+v8plus	83802000	wr %g0,%asr1
+v8plus	83802009	wr 9,%asr1
+v8plus	83880000	restored
+v8plus	c36faa50	prefetch [ %fp + 0xa50 ],#one_read
+v8plus	93408000	rd %ccr,%o1
+v8plus	81408000	rd %ccr,%g0
+v8plus	81408000	rd %ccr,%g0
+v8plus	93508000	rdpr %tstate,%o1
+v8plus	81508000	rdpr %tstate,%g0
+v8plus	81508000	rdpr %tstate,%g0
+v8plus	85824000	wr %o1,%g0,%ccr
+v8plus	85802000	wr %g0,0,%ccr
+v8plus	85802009	wr %g0,9,%ccr
+v8plus	85924000	wrpr %o1,%tstate
+v8plus	85902000	wrpr 0,%tstate
+v8plus	85902009	wrpr 9,%tstate
+v8plus	c56fa4d1	prefetch [ %fp + 0x4d1 ],#n_writes
+v8plus	9340c000	rd %asi,%o1
+v8plus	8140c000	rd %asi,%g0
+v8plus	8140c000	rd %asi,%g0
+v8plus	9350c000	rdpr %tt,%o1
+v8plus	8150c000	rdpr %tt,%g0
+v8plus	8150c000	rdpr %tt,%g0
+v8plus	c76ba187	prefetch [ %sp + 0x187 ],#one_write
+v8plus	93410000	rd %tick,%o1
+v8plus	81410000	rd %tick,%g0
+v8plus	81410000	rd %tick,%g0
+v8plus	93414000	rd %pc,%o1
+v8plus	81414000	rd %pc,%g0
+v8plus	81414000	rd %pc,%g0
+v8plus	93514000	rdpr %tba,%o1
+v8plus	81514000	rdpr %tba,%g0
+v8plus	81514000	rdpr %tba,%g0
+v8plus	8b824000	wr %o1,%asr5
+v8plus	8b802000	wr %g0,%asr5
+v8plus	8b802009	wr 9,%asr5
+v8plus	8b924000	wrpr %o1,%tba
+v8plus	8b902000	wrpr 0,%tba
+v8plus	8b902009	wrpr 9,%tba
+v8plus	93418000	rd %fprs,%o1
+v8plus	81418000	rd %fprs,%g0
+v8plus	81418000	rd %fprs,%g0
+v8plus	9341c000	rd %asr7,%o1
+v8plus	8141c000	rd %asr7,%g0
+v8plus	8141c000	rd %asr7,%g0
+v8plus	9351c000	rdpr %tl,%o1
+v8plus	8151c000	rdpr %tl,%g0
+v8plus	8151c000	rdpr %tl,%g0
+v8plus	93420000	rd %asr8,%o1
+v8plus	81420000	rd %asr8,%g0
+v8plus	81420000	rd %asr8,%g0
+v8plus	93520000	rdpr %pil,%o1
+v8plus	81520000	rdpr %pil,%g0
+v8plus	81520000	rdpr %pil,%g0
+v8plus	91824000	wr %o1,%asr8
+v8plus	91802000	wr %g0,%asr8
+v8plus	91802009	wr 9,%asr8
+v8plus	93528000	rdpr %cansave,%o1
+v8plus	81528000	rdpr %cansave,%g0
+v8plus	81528000	rdpr %cansave,%g0
+v8plus	95924000	wrpr %o1,%cansave
+v8plus	95902000	wrpr 0,%cansave
+v8plus	95902009	wrpr 9,%cansave
+v8plus	9342c000	rd %asr11,%o1
+v8plus	8142c000	rd %asr11,%g0
+v8plus	8142c000	rd %asr11,%g0
+v8plus	9352c000	rdpr %canrestore,%o1
+v8plus	8152c000	rdpr %canrestore,%g0
+v8plus	8152c000	rdpr %canrestore,%g0
+v8plus	97924000	wrpr %o1,%canrestore
+v8plus	97902000	wrpr 0,%canrestore
+v8plus	97902009	wrpr 9,%canrestore
+v8plus	93430000	rd %asr12,%o1
+v8plus	81430000	rd %asr12,%g0
+v8plus	81430000	rd %asr12,%g0
+v8plus	93530000	rdpr %cleanwin,%o1
+v8plus	81530000	rdpr %cleanwin,%g0
+v8plus	81530000	rdpr %cleanwin,%g0
+v8plus	99824000	wr %o1,%asr12
+v8plus	99802000	wr %g0,%asr12
+v8plus	99802009	wr 9,%asr12
+v8plus	93434000	rd %asr13,%o1
+v8plus	81434000	rd %asr13,%g0
+v8plus	81434000	rd %asr13,%g0
+v8plus	93534000	rdpr %otherwin,%o1
+v8plus	81534000	rdpr %otherwin,%g0
+v8plus	81534000	rdpr %otherwin,%g0
+v8plus	9d400000	rd %y,%sp
+v8plus	93538000	rdpr %wstate,%o1
+v8plus	81538000	rdpr %wstate,%g0
+v8plus	81538000	rdpr %wstate,%g0
+v8plus	9d500000	rdpr %tpc,%sp
+v8plus	9d424000	rd %asr9,%sp
+v8plus	9d524000	rdpr %cwp,%sp
+v8plus	93838000	wr %sp,%asr9
+v8plus	93838000	wr %sp,%asr9
+v8plus	93838000	wr %sp,%asr9
+v8plus	93938000	wrpr %sp,%cwp
+v8plus	93938000	wrpr %sp,%cwp
+v8plus	93938000	wrpr %sp,%cwp
+v8plus	93440000	rd %asr16,%o1
+v8plus	81440000	rd %asr16,%g0
+v8plus	81440000	rd %asr16,%g0
+v8plus	93444000	rd %asr17,%o1
+v8plus	81444000	rd %asr17,%g0
+v8plus	81444000	rd %asr17,%g0
+v8plus	93448000	rd %asr18,%o1
+v8plus	81448000	rd %asr18,%g0
+v8plus	81448000	rd %asr18,%g0
+v8plus	93450000	rd %asr20,%o1
+v8plus	81450000	rd %asr20,%g0
+v8plus	81450000	rd %asr20,%g0
+v8plus	a9824000	wr %o1,%asr20
+v8plus	a9802000	wr %g0,%asr20
+v8plus	a9802009	wr 9,%asr20
+v8plus	93454000	rd %asr21,%o1
+v8plus	81454000	rd %asr21,%g0
+v8plus	81454000	rd %asr21,%g0
+v8plus	93458000	rd %asr22,%o1
+v8plus	81458000	rd %asr22,%g0
+v8plus	81458000	rd %asr22,%g0
+v8plus	ad824000	wr %o1,%asr22
+v8plus	ad802000	wr %g0,%asr22
+v8plus	ad802009	wr 9,%asr22
+v8plus	9345c000	rd %asr23,%o1
+v8plus	8145c000	rd %asr23,%g0
+v8plus	8145c000	rd %asr23,%g0
+v8plus	af824000	wr %o1,%asr23
+v8plus	af802000	wr %g0,%asr23
+v8plus	af802009	wr 9,%asr23
+v8plus	93460000	rd %asr24,%o1
+v8plus	81460000	rd %asr24,%g0
+v8plus	81460000	rd %asr24,%g0
+v8plus	93464000	rd %asr25,%o1
+v8plus	81464000	rd %asr25,%g0
+v8plus	81464000	rd %asr25,%g0
+v8plus	93468000	rd %asr26,%o1
+v8plus	81468000	rd %asr26,%g0
+v8plus	81468000	rd %asr26,%g0
+v8plus	9346c000	rd %asr27,%o1
+v8plus	8146c000	rd %asr27,%g0
+v8plus	8146c000	rd %asr27,%g0
+v8plus	b7824000	wr %o1,%asr27
+v8plus	b7802000	wr %g0,%asr27
+v8plus	b7802009	wr 9,%asr27
+v8plus	93470000	rd %asr28,%o1
+v8plus	81470000	rd %asr28,%g0
+v8plus	81470000	rd %asr28,%g0
+v8plus	93474000	rd %asr29,%o1
+v8plus	81474000	rd %asr29,%g0
+v8plus	81474000	rd %asr29,%g0
+v8plus	93478000	rd %asr30,%o1
+v8plus	81478000	rd %asr30,%g0
+v8plus	81478000	rd %asr30,%g0
+v8plus	bd400000	rd %y,%fp
+v8plus	bd500000	rdpr %tpc,%fp
+v8plus	81978000	wrpr %fp,%tpc
+v8plus	81978000	wrpr %fp,%tpc
+v8plus	81978000	wrpr %fp,%tpc
+v8plus	bd424000	rd %asr9,%fp
+v8plus	bd524000	rdpr %cwp,%fp
+v8plus	93878000	wr %fp,%asr9
+v8plus	93878000	wr %fp,%asr9
+v8plus	93878000	wr %fp,%asr9
+v8plus	8143e002	membar #StoreLoad
+v8plus	8143e004	membar #LoadStore
+v8plus	8143e010	membar #Lookaside
+v8plus	8143e020	membar #MemIssue
+v8plus	8143e040	membar #Sync
+v8plus	8143e00f	membar #StoreStore|#LoadStore|#StoreLoad|#LoadLoad
+v8plus	8143e07f	membar #Sync|#MemIssue|#Lookaside|#StoreStore|#LoadStore|#StoreLoad|#LoadLoad
+v8plus	d282822b	lda [ %o2 + %o3 ] #ASI_AIUS,%o1
+v8plus	d3e2822b	casa [ %o2 ] #ASI_AIUS,%o3,%o1
+v8plus	d3f2822b	casxa [ %o2 ] #ASI_AIUS,%o3,%o1
+v8plus	d3e2900b	cas [ %o2 ],%o3,%o1
+v8plus	d3f2900b	casx [ %o2 ],%o3,%o1
+v8plus	d3e2910b	casl [ %o2 ],%o3,%o1
+v8plus	d3f2910b	casxl [ %o2 ],%o3,%o1
+v8plus	01000000	nop
+v8plus	006f0001	iprefetch 0xfffd1330
+v8plus	006a3797	iprefetch 0x9f18c
+v8plus	006fa53f	iprefetch 0xffffa830
+v8plus	000ae70a	illtrap 0xae70a
+v8plus	0021928a	illtrap 0x21928a
+v8plus	0035b583	illtrap 0x35b583
+v8plus	00437a47	bn,pn %icc,0xefc60
+v8plus	00611d28	bn,pn %xcc,0x587e8
+v8plus	00656cf2	bn,pn %xcc,0xfff6c714
+v8plus	0084fd32	bn 0x150818
+v8plus	009dc090	bn 0x781594
+v8plus	00b46dc8	bn 0xffd2ca78
+v8plus	00e9a196	?
+v8plus	023bca2c	?
+v8plus	060cc739	?
+v8plus	081d6baa	?
+v8plus	08ee8bfb	?
+v8plus	0c01fd2e	?
+v8plus	0e13cd5e	?
+v8plus	1025f230	?
+v8plus	10f4f84e	?
+v8plus	12c64f5d	?
+v8plus	1419ea79	?
+v8plus	14eb7ef4	?
+v8plus	163d3909	?
+v8plus	180ceaa1	?
+v8plus	18de0948	?
+v8plus	1a30de72	?
+v8plus	1c02d50b	?
+v8plus	1cd53634	?
+v8plus	1e24dcea	?
+v8plus	1ef7c544	?
+v8plus	20c86377	?
+v8plus	221a8b2c	?
+v8plus	242d6649	?
+v8plus	263c7241	?
+v8plus	28ce9c5a	?
+v8plus	2a21c5b5	?
+v8plus	2c33402d	?
+v8plus	30041eb8	?
+v8plus	30d5607c	?
+v8plus	322661e0	?
+v8plus	32f888b9	?
+v8plus	34cb161d	?
+v8plus	361ccdf5	?
+v8plus	36ec669e	?
+v8plus	383e22cd	?
+v8plus	3a11b0f6	?
+v8plus	3ae3979d	?
+v8plus	3c34bb64	?
+v8plus	3e047af0	?
+v8plus	3ed7f0d6	?
+v8plus	0b14590a	sethi %hi(0x51642800),%g5
+v8plus	2100788d	sethi %hi(0x1e23400),%l0
+v8plus	352a98a8	sethi %hi(0xaa62a000),%i2
+v8plus	01441adb	fbn,pn %fcc0,0xfff17f74
+v8plus	0161eddf	fbn,pn %fcc2,0x8cb88
+v8plus	0172052c	fbn,pn %fcc3,0x928c0
+v8plus	0168f44e	fbn %fcc2,0x4e54c
+v8plus	0191fb98	fbn 0x490278
+v8plus	01b126bf	fbn 0xffc5af18
+v8plus	02423c2d	be,pn %icc,0xa04d4
+v8plus	0261ee1e	be,pn %xcc,0x8cc9c
+v8plus	02642978	be,pn %xcc,0xfff1ba08
+v8plus	026d2e9c	be %xcc,0xfff5ce9c
+v8plus	0298fbb6	be 0x650308
+v8plus	02b2a996	be 0xffcbba8c
+v8plus	02c5f8ae	brz,pn %l7,0x1f6f0
+v8plus	02e11502	brz,pn %g4,0xffff6844
+v8plus	02f20db3	brz,pn %o0,0x4b0c
+v8plus	02cccd3b	brz %l3,0x14930
+v8plus	02e9bbe1	brz %g6,0x3cc
+v8plus	02fad0ac	brz %o3,0x56fc
+v8plus	0345d4a5	fbne,pn %fcc0,0xfff866e4
+v8plus	0360012f	fbne,pn %fcc2,0x11910
+v8plus	03734656	fbne,pn %fcc3,0xe2db0
+v8plus	0369ef76	fbne %fcc2,0x8d234
+v8plus	0391a132	fbne 0x479928
+v8plus	03b1e625	fbne 0xffc8acf8
+v8plus	04427404	ble,pn %icc,0xae478
+v8plus	04603380	ble,pn %xcc,0x1e26c
+v8plus	046415f9	ble,pn %xcc,0xfff16c54
+v8plus	046ded10	ble %xcc,0xfff8c8b4
+v8plus	04991a23	ble 0x657d04
+v8plus	04b2a1a5	ble 0xffcb9b10
+v8plus	04c5b650	brlez,pn %l6,0x1edc0
+v8plus	04e11807	brlez,pn %g4,0xffff74a0
+v8plus	04f2c3a8	brlez,pn %o3,0x2328
+v8plus	04ccdde2	brlez %l3,0x18c14
+v8plus	04e8fb5f	brlez %g3,0x20c
+v8plus	04fb3f42	brlez %o4,0x1119c
+v8plus	0545aa2d	fblg,pn %fcc0,0xfff7bd4c
+v8plus	05602576	fblg,pn %fcc2,0x1aa74
+v8plus	05720337	fblg,pn %fcc3,0x9217c
+v8plus	0568180a	fblg %fcc2,0x174cc
+v8plus	05901988	fblg 0x417ac8
+v8plus	05b09823	fblg 0xffc37538
+v8plus	064337b5	bl,pn %icc,0xdf384
+v8plus	0661644c	bl,pn %xcc,0x6a5e4
+v8plus	06646166	bl,pn %xcc,0xfff29a50
+v8plus	066cc2cb	bl %xcc,0xfff41fe8
+v8plus	0698c957	bl 0x643a1c
+v8plus	06b25b7c	bl 0xffca82b4
+v8plus	06c46d28	brlz,pn %l1,0x1c968
+v8plus	06e18209	brlz,pn %g6,0xffff1cf0
+v8plus	06f2ec7e	brlz,pn %o3,0xc6c8
+v8plus	06cd4ab9	brlz %l5,0x13fb8
+v8plus	06e94240	brlz %g5,0xffff1dd8
+v8plus	06fb7050	brlz %o5,0xd61c
+v8plus	07447b79	fbul,pn %fcc0,0xfff302c4
+v8plus	07610ed9	fbul,pn %fcc2,0x55048
+v8plus	07727d5d	fbul,pn %fcc3,0xb0a5c
+v8plus	0768ebcc	fbul %fcc2,0x4c41c
+v8plus	079039d4	fbul 0x41fc40
+v8plus	07b106db	fbul 0xffc53060
+v8plus	084252f1	bleu,pn %icc,0xa60bc
+v8plus	08602507	bleu,pn %xcc,0x1a918
+v8plus	08641004	bleu,pn %xcc,0xfff15510
+v8plus	086c339a	bleu %xcc,0xfff1e36c
+v8plus	0899ac7a	bleu 0x67c6f0
+v8plus	08b2f3b9	bleu 0xffcce3f0
+v8plus	0945d593	fbl,pn %fcc0,0xfff86b5c
+v8plus	0960633b	fbl,pn %fcc2,0x2a200
+v8plus	09721efb	fbl,pn %fcc3,0x99104
+v8plus	09686f08	fbl %fcc2,0x2d13c
+v8plus	0990552f	fbl 0x4269dc
+v8plus	09b00227	fbl 0xffc11dc0
+v8plus	0a43b18b	bcs,pn %icc,0xfdb54
+v8plus	0a60753f	bcs,pn %xcc,0x2ea28
+v8plus	0a6510bc	bcs,pn %xcc,0xfff55820
+v8plus	0a6cefc1	bcs %xcc,0xfff4d438
+v8plus	0a989fb2	bcs 0x639400
+v8plus	0ab20636	bcs 0xffc92e14
+v8plus	0ac5a3a8	brnz,pn %l6,0x1a3e0
+v8plus	0ae08d81	brnz,pn %g2,0xffff4b48
+v8plus	0af38cc2	brnz,pn %sp,0x4850
+v8plus	0acd2517	brnz %l4,0x1a9a8
+v8plus	0ae8eb56	brnz %g3,0xffffc2a8
+v8plus	0afa9a4c	brnz %o2,0x7e84
+v8plus	0b45c728	fbug,pn %fcc0,0xfff831f8
+v8plus	0b607398	fbug,pn %fcc2,0x2e3bc
+v8plus	0b7374f6	fbug,pn %fcc3,0xee938
+v8plus	0b682563	fbug %fcc2,0x1aaf0
+v8plus	0b90d33a	fbug 0x446250
+v8plus	0bb10466	fbug 0xffc52704
+v8plus	0c42f22c	bneg,pn %icc,0xcde20
+v8plus	0c610d0f	bneg,pn %xcc,0x549b0
+v8plus	0c655952	bneg,pn %xcc,0xfff67ac0
+v8plus	0c6de4a8	bneg %xcc,0xfff8a81c
+v8plus	0c9873b9	bneg 0x62e464
+v8plus	0cb2e0fa	bneg 0xffcc996c
+v8plus	0cc5e27b	brgz,pn %l7,0x19f74
+v8plus	0ce10838	brgz,pn %g4,0xffff366c
+v8plus	0cf336d0	brgz,pn %o4,0xf0d0
+v8plus	0ccc2aff	brgz %l0,0x1c190
+v8plus	0ce86b40	brgz %g1,0xffffc298
+v8plus	0cfbdfcd	brgz %o7,0x94d0
+v8plus	0d4523fb	fbg,pn %fcc0,0xfff5a58c
+v8plus	0d61729f	fbg,pn %fcc2,0x6e020
+v8plus	0d723644	fbg,pn %fcc3,0x9eeb8
+v8plus	0d696566	fbg %fcc2,0x6ab44
+v8plus	0d90eddc	fbg 0x44cd20
+v8plus	0db09984	fbg 0xffc37bc4
+v8plus	0e4222b0	bvs,pn %icc,0x9a078
+v8plus	0e61bc3a	bvs,pn %xcc,0x806a4
+v8plus	0e644b1b	bvs,pn %xcc,0xfff2422c
+v8plus	0e6dad22	bvs %xcc,0xfff7ca4c
+v8plus	0e98afe3	bvs 0x63d554
+v8plus	0eb3a958	bvs 0xffcfbb2c
+v8plus	0ec484f8	brgez,pn %l2,0x129b0
+v8plus	0ee19a05	brgez,pn %g6,0xffff7de8
+v8plus	0ef33cc3	brgez,pn %o4,0x108e4
+v8plus	0ecd0687	brgez %l4,0x12ff8
+v8plus	0ee93995	brgez %g4,0xfffffc34
+v8plus	0efb5582	brgez %o5,0x6bec
+v8plus	0f44836a	fbu,pn %fcc0,0xfff32390
+v8plus	0f6156a2	fbu,pn %fcc2,0x67074
+v8plus	0f73b894	fbu,pn %fcc3,0xff840
+v8plus	0f690391	fbu %fcc2,0x52438
+v8plus	0f913312	fbu 0x45e240
+v8plus	0fb156d1	fbu 0xffc67140
+v8plus	1042a85c	b,pn %icc,0xbb770
+v8plus	10618447	b,pn %xcc,0x72720
+v8plus	10640373	b,pn %xcc,0xfff123d4
+v8plus	106cb30b	b %xcc,0xfff3e238
+v8plus	10985e24	b 0x628ea0
+v8plus	10b23022	b 0xffc9d69c
+v8plus	11451f2a	fb,pn %fcc0,0xfff592c0
+v8plus	11619180	fb,pn %fcc2,0x75c1c
+v8plus	11725d96	fb,pn %fcc3,0xa8c78
+v8plus	11680652	fb %fcc2,0x12f6c
+v8plus	1190bac5	fb 0x44013c
+v8plus	11b15702	fb 0xffc67234
+v8plus	12432f8e	bne,pn %icc,0xdd468
+v8plus	12611e81	bne,pn %xcc,0x59038
+v8plus	1265d97a	bne,pn %xcc,0xfff87c20
+v8plus	126ce68c	bne %xcc,0xfff4b06c
+v8plus	1298ca8f	bne 0x64407c
+v8plus	12b3dfde	bne 0xffd095bc
+v8plus	1344eed2	fbe,pn %fcc0,0xfff4d190
+v8plus	13615b12	fbe,pn %fcc2,0x68294
+v8plus	13738660	fbe,pn %fcc3,0xf2fd0
+v8plus	1369df4c	fbe %fcc2,0x89384
+v8plus	139058d8	fbe 0x4279b8
+v8plus	13b1e9b2	fbe 0xffc8bd24
+v8plus	144227e1	bg,pn %icc,0x9b5e4
+v8plus	14612786	bg,pn %xcc,0x5b47c
+v8plus	146463bc	bg,pn %xcc,0xfff2a558
+v8plus	146d0c02	bg %xcc,0xfff54674
+v8plus	1498798a	bg 0x62fc98
+v8plus	14b2db62	bg 0xffcc83fc
+v8plus	15441860	fbue,pn %fcc0,0xfff177f8
+v8plus	15609597	fbue,pn %fcc2,0x36cd8
+v8plus	157252c9	fbue,pn %fcc3,0xa61a4
+v8plus	1568d463	fbue %fcc2,0x46810
+v8plus	159046a7	fbue 0x423124
+v8plus	15b1db33	fbue 0xffc88358
+v8plus	16433e32	bge,pn %icc,0xe0f58
+v8plus	16601b04	bge,pn %xcc,0x182a4
+v8plus	16658227	bge,pn %xcc,0xfff71f34
+v8plus	166d6b1d	bge %xcc,0xfff6c310
+v8plus	16996794	bge 0x66b4f0
+v8plus	16b275f4	bge 0xffcaee74
+v8plus	1745c942	fbge,pn %fcc0,0xfff83bb0
+v8plus	1760b593	fbge,pn %fcc2,0x3ecf8
+v8plus	17722cc0	fbge,pn %fcc3,0x9c9b0
+v8plus	17692b6f	fbge %fcc2,0x5c470
+v8plus	17903e11	fbge 0x420efc
+v8plus	17b04a35	fbge 0xffc23f90
+v8plus	18439c0a	bgu,pn %icc,0xf86e8
+v8plus	1861c00d	bgu,pn %xcc,0x816f8
+v8plus	1864822f	bgu,pn %xcc,0xfff31f84
+v8plus	186c9897	bgu %xcc,0xfff37928
+v8plus	18982ab2	bgu 0x61c198
+v8plus	18b3fc64	bgu 0xffd10864
+v8plus	1944f3bb	fbuge,pn %fcc0,0xfff4e5c4
+v8plus	19602425	fbuge,pn %fcc2,0x1a770
+v8plus	19736ddd	fbuge,pn %fcc3,0xece54
+v8plus	1968d68d	fbuge %fcc2,0x47118
+v8plus	1991b8a6	fbuge 0x47f980
+v8plus	19b00e35	fbuge 0xffc14fc0
+v8plus	1a437c51	bcc,pn %icc,0xf0834
+v8plus	1a617cae	bcc,pn %xcc,0x709ac
+v8plus	1a648755	bcc,pn %xcc,0xfff3344c
+v8plus	1a6d6b8d	bcc %xcc,0xfff6c530
+v8plus	1a98c290	bcc 0x642140
+v8plus	1ab20915	bcc 0xffc93b58
+v8plus	1b4563fb	fble,pn %fcc0,0xfff6a6f4
+v8plus	1b6056d9	fble,pn %fcc2,0x27270
+v8plus	1b73abed	fble,pn %fcc3,0xfc6c4
+v8plus	1b68c69b	fble %fcc2,0x43180
+v8plus	1b914e9f	fble 0x465194
+v8plus	1bb12933	fble 0xffc5bbe8
+v8plus	1c4312b5	bpos,pn %icc,0xd61f4
+v8plus	1c6151ec	bpos,pn %xcc,0x65ed4
+v8plus	1c653ae6	bpos,pn %xcc,0xfff602c0
+v8plus	1c6cf74e	bpos %xcc,0xfff4f464
+v8plus	1c98f09f	bpos 0x64d9ac
+v8plus	1cb3b8de	bpos 0xffcffaac
+v8plus	1d44494b	fbule,pn %fcc0,0xfff23c64
+v8plus	1d608cf0	fbule,pn %fcc2,0x34afc
+v8plus	1d72d669	fbule,pn %fcc3,0xc70e4
+v8plus	1d68de3d	fbule %fcc2,0x49038
+v8plus	1d91c806	fbule 0x483760
+v8plus	1db1f28d	fbule 0xffc8e180
+v8plus	1e434679	bvc,pn %icc,0xe3134
+v8plus	1e6149db	bvc,pn %xcc,0x63ec0
+v8plus	1e6589b2	bvc,pn %xcc,0xfff73e20
+v8plus	1e6ca57a	bvc %xcc,0xfff3ad44
+v8plus	1e99b491	bvc 0x67e9a4
+v8plus	1eb25f81	bvc 0xffca9568
+v8plus	1f44b262	fbo,pn %fcc0,0xfff3e0f0
+v8plus	1f616eb8	fbo,pn %fcc2,0x6d24c
+v8plus	1f739f1c	fbo,pn %fcc3,0xf93e0
+v8plus	1f68da72	fbo %fcc2,0x4813c
+v8plus	1f90437f	fbo 0x422574
+v8plus	1fb0e91a	fbo 0xffc4bbe4
+v8plus	20420aa4	bn,a,pn %icc,0x94210
+v8plus	2060be33	bn,a,pn %xcc,0x41050
+v8plus	20659dcd	bn,a,pn %xcc,0xfff78ebc
+v8plus	206dd36f	bn,a %xcc,0xfff86548
+v8plus	2098a8c0	bn,a 0x63ba90
+v8plus	20b20153	bn,a 0xffc91ce0
+v8plus	21444f76	fbn,a,pn %fcc0,0xfff25570
+v8plus	21615d1e	fbn,a,pn %fcc2,0x68c14
+v8plus	217367ea	fbn,a,pn %fcc3,0xeb748
+v8plus	216958d7	fbn,a %fcc2,0x67b00
+v8plus	21911e56	fbn,a 0x459100
+v8plus	21b1dc87	fbn,a 0xffc889c8
+v8plus	2242033b	be,a,pn %icc,0x9249c
+v8plus	22608808	be,a,pn %xcc,0x337d4
+v8plus	2264a43f	be,a,pn %xcc,0xfff3a8b4
+v8plus	226c9f36	be,a %xcc,0xfff39494
+v8plus	2298db77	be,a 0x64859c
+v8plus	22b244ed	be,a 0xffca2b78
+v8plus	22c45b20	brz,a,pn %l1,0x18448
+v8plus	22e0aa6e	brz,a,pn %g2,0xffffc184
+v8plus	22f380c6	brz,a,pn %sp,0x1ae8
+v8plus	22cc3be2	brz,a %l0,0x2075c
+v8plus	22e9fe1d	brz,a %g7,0x104c
+v8plus	22fbc5b2	brz,a %o7,0x2ea4
+v8plus	23446cbc	fbne,a,pn %fcc0,0xfff2cad0
+v8plus	23601175	fbne,a,pn %fcc2,0x15db8
+v8plus	237396ef	fbne,a,pn %fcc3,0xf73a4
+v8plus	2368071c	fbne,a %fcc2,0x1345c
+v8plus	2391fab0	fbne,a 0x4902b0
+v8plus	23b10982	fbne,a 0xffc53dfc
+v8plus	2443bb0a	ble,a,pn %icc,0x100420
+v8plus	2460d33a	ble,a,pn %xcc,0x464e4
+v8plus	246522ed	ble,a,pn %xcc,0xfff5a3b4
+v8plus	246d2d57	ble,a %xcc,0xfff5cd60
+v8plus	24988f78	ble,a 0x6355e8
+v8plus	24b3f270	ble,a 0xffd0e1cc
+v8plus	24c522a1	brlez,a,pn %l4,0x1a294
+v8plus	24e16c85	brlez,a,pn %g5,0xffffca28
+v8plus	24f3c9fe	brlez,a,pn %o7,0x4010
+v8plus	24cdc89a	brlez,a %l7,0x13a84
+v8plus	24e91c3e	brlez,a %g4,0xffff8918
+v8plus	24fa3ba1	brlez,a %o0,0x106a8
+v8plus	2544f1f5	fblg,a,pn %fcc0,0xfff4dffc
+v8plus	25605530	fblg,a,pn %fcc2,0x26cec
+v8plus	257393b0	fblg,a,pn %fcc3,0xf66f0
+v8plus	256998d9	fblg,a %fcc2,0x77b98
+v8plus	2591d091	fblg,a 0x485a7c
+v8plus	25b17742	fblg,a 0xffc6f544
+v8plus	26426706	bl,a,pn %icc,0xab458
+v8plus	26615819	bl,a,pn %xcc,0x678a8
+v8plus	2665a43b	bl,a,pn %xcc,0xfff7a934
+v8plus	266dbe2a	bl,a %xcc,0xfff810f4
+v8plus	2699331b	bl,a 0x65e4bc
+v8plus	26b3a2ba	bl,a 0xffcfa33c
+v8plus	26c48313	brlz,a,pn %l2,0x124a4
+v8plus	26e1f8c8	brlz,a,pn %g7,0xfffffb7c
+v8plus	26f33618	brlz,a,pn %o4,0xf0c0
+v8plus	26cd580c	brlz,a %l5,0x17894
+v8plus	26e92175	brlz,a %g4,0xffff9e3c
+v8plus	26fa8659	brlz,a %o2,0x31d0
+v8plus	27440908	fbul,a,pn %fcc0,0xfff13c90
+v8plus	2761bdad	fbul,a,pn %fcc2,0x80f28
+v8plus	2773794a	fbul,a,pn %fcc3,0xefda0
+v8plus	27683a81	fbul,a %fcc2,0x20280
+v8plus	2790ad39	fbul,a 0x43cd64
+v8plus	27b12595	fbul,a 0xffc5aed8
+v8plus	284205f9	bleu,a,pn %icc,0x9306c
+v8plus	2861ca19	bleu,a,pn %xcc,0x840f0
+v8plus	286546f9	bleu,a,pn %xcc,0xfff63474
+v8plus	286d59f4	bleu,a %xcc,0xfff68064
+v8plus	2898a80f	bleu,a 0x63b8d4
+v8plus	28b270b3	bleu,a 0xffcadb68
+v8plus	2945d38a	fbl,a,pn %fcc0,0xfff866c8
+v8plus	2960cccb	fbl,a,pn %fcc2,0x44bd0
+v8plus	29723605	fbl,a,pn %fcc3,0x9f0bc
+v8plus	296815a4	fbl,a %fcc2,0x16f3c
+v8plus	299003ba	fbl,a 0x412798
+v8plus	29b118ff	fbl,a 0xffc57cb0
+v8plus	2a43f77e	bcs,a,pn %icc,0x10f6b0
+v8plus	2a61d742	bcs,a,pn %xcc,0x875c4
+v8plus	2a65885a	bcs,a,pn %xcc,0xfff73a28
+v8plus	2a6d0069	bcs,a %xcc,0xfff51a68
+v8plus	2a984b0a	bcs,a 0x6244f0
+v8plus	2ab26308	bcs,a 0xffcaa4ec
+v8plus	2ac5399f	brnz,a,pn %l4,0x1ff4c
+v8plus	2ae01cfb	brnz,a,pn %g0,0xffff8cc0
+v8plus	2af2cddf	brnz,a,pn %o3,0x5054
+v8plus	2acc2628	brnz,a %l0,0x1b17c
+v8plus	2ae9065d	brnz,a %g4,0xffff3254
+v8plus	2afa6724	brnz,a %o1,0xb574
+v8plus	2b442383	fbug,a,pn %fcc0,0xfff1a6f4
+v8plus	2b61eac3	fbug,a,pn %fcc2,0x8c3f8
+v8plus	2b723dd2	fbug,a,pn %fcc3,0xa1038
+v8plus	2b68f0c6	fbug,a %fcc2,0x4dc0c
+v8plus	2b909194	fbug,a 0x435f48
+v8plus	2bb1273a	fbug,a 0xffc5b5e4
+v8plus	2c43dae0	bneg,a,pn %icc,0x108480
+v8plus	2c61ac11	bneg,a,pn %xcc,0x7c948
+v8plus	2c65ae13	bneg,a,pn %xcc,0xfff7d154
+v8plus	2c6c5532	bneg,a %xcc,0xfff26dd4
+v8plus	2c99d235	bneg,a 0x6861e4
+v8plus	2cb287c2	bneg,a 0xffcb381c
+v8plus	2cc4c9b2	brgz,a,pn %l3,0x13fe0
+v8plus	2ce16b9d	brgz,a,pn %g5,0xffffc790
+v8plus	2cf3232e	brgz,a,pn %o4,0xa5d8
+v8plus	2ccd363f	brgz,a %l4,0x1f220
+v8plus	2ce8f27f	brgz,a %g3,0xffffe324
+v8plus	2cfa040a	brgz,a %o0,0x2954
+v8plus	2d4523d0	fbg,a,pn %fcc0,0xfff5a870
+v8plus	2d6069cb	fbg,a,pn %fcc2,0x2c060
+v8plus	2d738064	fbg,a,pn %fcc3,0xf1ac8
+v8plus	2d68d002	fbg,a %fcc2,0x45944
+v8plus	2d917be4	fbg,a 0x4708d0
+v8plus	2db199f4	fbg,a 0xffc78114
+v8plus	2e420b2c	bvs,a,pn %icc,0x945f8
+v8plus	2e614d71	bvs,a,pn %xcc,0x64f10
+v8plus	2e65b401	bvs,a,pn %xcc,0xfff7e954
+v8plus	2e6d77bd	bvs,a %xcc,0xfff6f848
+v8plus	2e99dcca	bvs,a 0x688c80
+v8plus	2eb223e0	bvs,a 0xffc9a8dc
+v8plus	2ec58d01	brgez,a,pn %l6,0x14d64
+v8plus	2ee0bfc7	brgez,a,pn %g2,0x1880
+v8plus	2ef3d05b	brgez,a,pn %o7,0x5ad4
+v8plus	2ecdd922	brgez,a %l7,0x17df4
+v8plus	2ee9f4cd	brgez,a %g7,0xffffeca4
+v8plus	2efa8371	brgez,a %o2,0x2738
+v8plus	2f443ae3	fbu,a,pn %fcc0,0xfff20504
+v8plus	2f604b5c	fbu,a,pn %fcc2,0x246ec
+v8plus	2f725141	fbu,a,pn %fcc3,0xa5e84
+v8plus	2f692688	fbu,a %fcc2,0x5b3a4
+v8plus	2f90a68d	fbu,a 0x43b3bc
+v8plus	2fb1c1a8	fbu,a 0xffc8202c
+v8plus	304235c7	b,a,pn %icc,0x9f0ac
+v8plus	30613b4d	b,a,pn %xcc,0x606c8
+v8plus	306427d1	b,a,pn %xcc,0xfff1b8dc
+v8plus	306dcd80	b,a %xcc,0xfff84f9c
+v8plus	3099eab1	b,a 0x68c464
+v8plus	30b30b6b	b,a 0xffcd4750
+v8plus	31446416	fb,a,pn %fcc0,0xfff2aa00
+v8plus	31604d1d	fb,a,pn %fcc2,0x24e20
+v8plus	31731b98	fb,a,pn %fcc3,0xd8810
+v8plus	3169dfff	fb,a %fcc2,0x899b0
+v8plus	31914da4	fb,a 0x465048
+v8plus	31b1e479	fb,a 0xffc8aba0
+v8plus	3243086b	bne,a,pn %icc,0xd3b6c
+v8plus	32606656	bne,a,pn %xcc,0x2b31c
+v8plus	32656e66	bne,a,pn %xcc,0xfff6d360
+v8plus	326c069c	bne,a %xcc,0xfff1343c
+v8plus	32989829	bne,a 0x637a74
+v8plus	32b22172	bne,a 0xffc99f9c
+v8plus	33446ffa	fbe,a,pn %fcc0,0xfff2d9c0
+v8plus	33605989	fbe,a,pn %fcc2,0x28000
+v8plus	33734c86	fbe,a,pn %fcc3,0xe4bf8
+v8plus	3369a194	fbe,a %fcc2,0x7a034
+v8plus	33904820	fbe,a 0x423a68
+v8plus	33b14dae	fbe,a 0xffc650a4
+v8plus	3443339a	bg,a,pn %icc,0xde858
+v8plus	346006af	bg,a,pn %xcc,0x134b0
+v8plus	3465cbad	bg,a,pn %xcc,0xfff848ac
+v8plus	346d1a9c	bg,a %xcc,0xfff5846c
+v8plus	3498c55e	bg,a 0x642f78
+v8plus	34b215ba	bg,a 0xffc970ec
+v8plus	35458e3f	fbue,a,pn %fcc0,0xfff75304
+v8plus	35615849	fbue,a,pn %fcc2,0x67b30
+v8plus	3572fb19	fbue,a,pn %fcc3,0xd0674
+v8plus	3569e536	fbue,a %fcc2,0x8aeec
+v8plus	35902428	fbue,a 0x41aab8
+v8plus	35b19f63	fbue,a 0xffc797a8
+v8plus	3642b9e9	bge,a,pn %icc,0xc01c4
+v8plus	36602a99	bge,a,pn %xcc,0x1c488
+v8plus	36647e5a	bge,a,pn %xcc,0xfff31390
+v8plus	366ce8e5	bge,a %xcc,0xfff4bdc0
+v8plus	36988244	bge,a 0x632340
+v8plus	36b3543a	bge,a 0xffce6b1c
+v8plus	3745f307	fbge,a,pn %fcc0,0xfff8e654
+v8plus	3761822e	fbge,a,pn %fcc2,0x722f4
+v8plus	3772ef93	fbge,a,pn %fcc3,0xcd88c
+v8plus	3769db4b	fbge,a %fcc2,0x88770
+v8plus	37919372	fbge,a 0x476810
+v8plus	37b116f1	fbge,a 0xffc57610
+v8plus	3842161e	bgu,a,pn %icc,0x972c8
+v8plus	3861f265	bgu,a,pn %xcc,0x8e3e8
+v8plus	3865ec42	bgu,a,pn %xcc,0xfff8cb60
+v8plus	386c0819	bgu,a %xcc,0xfff13ac0
+v8plus	38989947	bgu,a 0x637f7c
+v8plus	38b227f8	bgu,a 0xffc9ba44
+v8plus	39452e68	fbuge,a,pn %fcc0,0xfff5d408
+v8plus	396079df	fbuge,a,pn %fcc2,0x301e8
+v8plus	3973f87e	fbuge,a,pn %fcc3,0x10fc68
+v8plus	3969ae55	fbuge,a %fcc2,0x7d3c8
+v8plus	3991544c	fbuge,a 0x466ba8
+v8plus	39b0bba5	fbuge,a 0xffc40910
+v8plus	3a43d4ad	bcc,a,pn %icc,0x106d34
+v8plus	3a6199af	bcc,a,pn %xcc,0x78140
+v8plus	3a6490d2	bcc,a,pn %xcc,0xfff35dd0
+v8plus	3a6cdb10	bcc,a %xcc,0xfff486cc
+v8plus	3a98b830	bcc,a 0x63fb50
+v8plus	3ab2e03e	bcc,a 0xffcc9b8c
+v8plus	3b451407	fble,a,pn %fcc0,0xfff56ab4
+v8plus	3b601ddf	fble,a,pn %fcc2,0x19218
+v8plus	3b7206c7	fble,a,pn %fcc3,0x935bc
+v8plus	3b68e075	fble,a %fcc2,0x49c78
+v8plus	3b91e7b9	fble,a 0x48b98c
+v8plus	3bb0660b	fble,a 0xffc2b2d8
+v8plus	3c43a895	bpos,a,pn %icc,0xfbd04
+v8plus	3c617077	bpos,a,pn %xcc,0x6dc90
+v8plus	3c657cc5	bpos,a,pn %xcc,0xfff70dcc
+v8plus	3c6d5f3c	bpos,a %xcc,0xfff697ac
+v8plus	3c990e9f	bpos,a 0x65553c
+v8plus	3cb3061e	bpos,a 0xffcd333c
+v8plus	3d4525cd	fbule,a,pn %fcc0,0xfff5b1fc
+v8plus	3d602304	fbule,a,pn %fcc2,0x1a6dc
+v8plus	3d73046c	fbule,a,pn %fcc3,0xd2c80
+v8plus	3d6963a6	fbule,a %fcc2,0x6a96c
+v8plus	3d9072e9	fbule,a 0x42e67c
+v8plus	3db14003	fbule,a 0xffc61ae8
+v8plus	3e437350	bvc,a,pn %icc,0xee820
+v8plus	3e603ec8	bvc,a,pn %xcc,0x21604
+v8plus	3e647098	bvc,a,pn %xcc,0xfff2dd48
+v8plus	3e6cc68f	bvc,a %xcc,0xfff43528
+v8plus	3e998010	bvc,a 0x671b30
+v8plus	3eb363b3	bvc,a 0xffcea9c0
+v8plus	3f44115d	fbo,a,pn %fcc0,0xfff1606c
+v8plus	3f61bdf1	fbo,a,pn %fcc2,0x812c0
+v8plus	3f73afee	fbo,a,pn %fcc3,0xfdab8
+v8plus	3f68c255	fbo,a %fcc2,0x42458
+v8plus	3f91a26f	fbo,a 0x47a4c4
+v8plus	3fb19464	fbo,a 0xffc76c9c
+v8plus	4ad9d8bd	call 0x2b687e04
+v8plus	762ed9c0	call 0xd8bc8214
+v8plus	42583d3e	call 0x9621010
+v9	8200772e	add %g1,-2258,%g1
+v9	8007c000	add %i7,%g0,%g0
+v9	9e000000	add %g0,%g0,%o7
+v9	dc022000	ld [ %o0 ],%sp
+v9	cf068001	ld [ %i2 + %g1 ],%f7
+v9	df03e001	ld [ %o7 + 1 ],%f15
+v9	80002001	inc %g0
+v9	92026001	inc %o1
+v9	9e03e001	inc %o7
+v9	800dff1f	and %l7,-225,%g0
+v9	800bc009	and %o7,%o1,%g0
+v9	9e0bc000	and %o7,%g0,%o7
+v9	c00de000	ldub [ %l7 ],%g0
+v9	c00bc009	ldub [ %o7 + %o1 ],%g0
+v9	de0bc000	ldub [ %o7 ],%o7
+v9	80130009	or %o4,%o1,%g0
+v9	8017c009	or %i7,%o1,%g0
+v9	9e13c009	or %o7,%o1,%o7
+v9	c0167223	lduh [ %i1 + -3549 ],%g0
+v9	c013c009	lduh [ %o7 + %o1 ],%g0
+v9	de13c000	lduh [ %o7 ],%o7
+v9	aa100000	mov %g0,%l5
+v9	80100009	mov %o1,%g0
+v9	9e100000	mov %g0,%o7
+v9	9e102000	clr %o7
+v9	c027e0ca	clr [ %i7 + 0xca ]
+v9	c027e001	clr [ %i7 + 1 ]
+v9	b01b000c	xor %o4,%o4,%i0
+v9	801bc009	xor %o7,%o1,%g0
+v9	9e1bc000	xor %o7,%g0,%o7
+v9	f01b0000	ldtw [ %o4 ],%i0
+v9	c01bc009	ldtw [ %o7 + %o1 ],%g0
+v9	de1bc000	ldtw [ %o7 ],%o7
+v9	be22c000	sub %o3,%g0,%i7
+v9	80202000	sub %g0,0,%g0
+v9	9e27c000	sub %i7,%g0,%o7
+v9	d2200009	st %o1,[ %g0 + %o1 ]
+v9	cf20aee5	st %f7,[ %g2 + 0xee5 ]
+v9	c12fc016	st %fsr,[ %i7 + %l6 ]
+v9	be200009	neg %o1,%i7
+v9	a0200000	neg %g0,%l0
+v9	92200000	neg %g0,%o1
+v9	80202001	dec %g0
+v9	92226001	dec %o1
+v9	9e23e001	dec %o7
+v9	9229c014	andn %g7,%l4,%o1
+v9	802bc009	andn %o7,%o1,%g0
+v9	9e2bc000	andn %o7,%g0,%o7
+v9	c02c4004	clrb [ %l1 + %g4 ]
+v9	c02bc000	clrb [ %o7 ]
+v9	c0282008	clrb [ 8 ]
+v9	fe29c000	stb %i7,[ %g7 ]
+v9	d2280009	stb %o1,[ %g0 + %o1 ]
+v9	de2be000	stb %o7,[ %o7 ]
+v9	a4300014	orn %g0,%l4,%l2
+v9	8033c009	orn %o7,%o1,%g0
+v9	9e33c000	orn %o7,%g0,%o7
+v9	ca306000	sth %g5,[ %g1 ]
+v9	d2300000	sth %o1,[ %g0 ]
+v9	de302000	sth %o7,[ %g0 ]
+v9	c030e000	clrh [ %g3 ]
+v9	c033c009	clrh [ %o7 + %o1 ]
+v9	c033e008	clrh [ %o7 + 8 ]
+v9	9238f717	xnor %g3,-2281,%o1
+v9	803bc009	xnor %o7,%o1,%g0
+v9	9e3bc000	xnor %o7,%g0,%o7
+v9	d238c005	sttw %o1,[ %g3 + %g5 ]
+v9	c03bc009	sttw %g0,[ %o7 + %o1 ]
+v9	de3bc000	sttw %o7,[ %o7 ]
+v9	80402273	addc %g0,0x273,%g0
+v9	8043c009	addc %o7,%o1,%g0
+v9	9e43c000	addc %o7,%g0,%o7
+v9	c0402000	ldsw [ %g0 ],%g0
+v9	c043c009	ldsw [ %o7 + %o1 ],%g0
+v9	de43c000	ldsw [ %o7 ],%o7
+v9	80480000	mulx %g0,%g0,%g0
+v9	804bc009	mulx %o7,%o1,%g0
+v9	9e4bc000	mulx %o7,%g0,%o7
+v9	c0480007	ldsb [ %g0 + %g7 ],%g0
+v9	c04bc009	ldsb [ %o7 + %o1 ],%g0
+v9	de4bc000	ldsb [ %o7 ],%o7
+v9	a052a000	umul %o2,0,%l0
+v9	8053c009	umul %o7,%o1,%g0
+v9	9e53c000	umul %o7,%g0,%o7
+v9	e052801b	ldsh [ %o2 + %i3 ],%l0
+v9	c053c009	ldsh [ %o7 + %o1 ],%g0
+v9	de53c000	ldsh [ %o7 ],%o7
+v9	80596000	smul %g5,0,%g0
+v9	805bc009	smul %o7,%o1,%g0
+v9	9e5bc000	smul %o7,%g0,%o7
+v9	c0596000	ldx [ %g5 ],%g0
+v9	c05fc009	ldx [ %i7 + %o1 ],%g0
+v9	de5fc000	ldx [ %i7 ],%o7
+v9	b0644018	subc %l1,%i0,%i0
+v9	8063c009	subc %o7,%o1,%g0
+v9	9e63c000	subc %o7,%g0,%o7
+v9	9ae80000	?
+v9	c14ffff8	?
+v9	fd70800f	?
+v9	93a27ff8	?
+v9	dfdbe000	?
+v9	952a584c	?
+v9	95325811	?
+v9	953a5055	?
+v9	91a800d1	?
+v9	85a00306	?
+v9	81a00580	?
+v9	bfab4780	?
+v9	81a80b13	?
+v9	81a98d62	?
+v9	bfa80fa3	?
+v9	a1a75200	?
+v9	81a01427	?
+v9	bdafd66c	?
+v9	bfaed913	?
+v9	9ba01b7f	?
+v9	83ab1dd4	?
+v9	bfae9fd7	?
+v9	81a82220	?
+v9	81a82420	?
+v9	87afe680	?
+v9	bfa028b9	?
+v9	bfacab08	?
+v9	a7ae2d40	?
+v9	81a96f76	?
+v9	87a831a0	?
+v9	81a8f3c0	?
+v9	b3a0363e	?
+v9	81adf820	?
+v9	81afba80	?
+v9	bfa03cdf	?
+v9	bfa03f00	?
+v9	85982000	?
+v9	97424009	?
+v9	819cc000	?
+v9	b74a6009	?
+v9	be680012	udivx %g0,%l2,%i7
+v9	806bc009	udivx %o7,%o1,%g0
+v9	9e6bc000	udivx %o7,%g0,%o7
+v9	fe680005	ldstub [ %g0 + %g5 ],%i7
+v9	c06bc009	ldstub [ %o7 + %o1 ],%g0
+v9	de6bc000	ldstub [ %o7 ],%o7
+v9	be702448	udiv %g0,0x448,%i7
+v9	8073c009	udiv %o7,%o1,%g0
+v9	9e73c000	udiv %o7,%g0,%o7
+v9	fe700015	stx %i7,[ %g0 + %l5 ]
+v9	d277c009	stx %o1,[ %i7 + %o1 ]
+v9	de77e000	stx %o7,[ %i7 ]
+v9	c077e1a9	clrx [ %i7 + 0x1a9 ]
+v9	c077c00a	clrx [ %i7 + %o2 ]
+v9	c077e001	clrx [ %i7 + 1 ]
+v9	80780002	sdiv %g0,%g2,%g0
+v9	807bc009	sdiv %o7,%o1,%g0
+v9	9e7bc000	sdiv %o7,%g0,%o7
+v9	c0780000	swap [ %g0 ],%g0
+v9	c07bc009	swap [ %o7 + %o1 ],%g0
+v9	de7bc000	swap [ %o7 ],%o7
+v9	80828000	addcc %o2,%g0,%g0
+v9	8087c000	addcc %i7,%g0,%g0
+v9	9e800000	addcc %g0,%g0,%o7
+v9	d2824000	lda [ %o1 ] (0),%o1
+v9	df87e001	lda [ %i7 + 1 ] %asi,%f15
+v9	d282958b	lda [ %o2 + %o3 ] (172),%o1
+v9	da80907f	lda [ %g2 + %i7 ] #ASI_SNF,%o5
+v9	d282906b	lda [ %o2 + %o3 ] #ASI_SNF,%o1
+v9	d3f2906b	casxa [ %o2 ] #ASI_SNF,%o3,%o1
+v9	fda01168	sta %f30,[ %g0 + %o0 ] #ASI_SNF_L
+v9	dbe91160	prefetcha [ %g4 ] #ASI_SNF_L,13
+v9	d3e2916b	casa [ %o2 ] #ASI_SNF_L,%o3,%o1
+v9	80802001	inccc %g0
+v9	92826001	inccc %o1
+v9	9e83e001	inccc %o7
+v9	be886817	andcc %g1,0x817,%i7
+v9	928a4009	andcc %o1,%o1,%o1
+v9	9e8be000	andcc %o7,0,%o7
+v9	c08e4485	lduba [ %i1 + %g5 ] (36),%g0
+v9	c08bc009	lduba [ %o7 + %o1 ] (0),%g0
+v9	de8bc000	lduba [ %o7 ] (0),%o7
+v9	808e76fc	btst -2308,%i1
+v9	80880000	btst %g0,%g0
+v9	80882008	btst 8,%g0
+v9	eca5030e	sta %l6,[ %l4 + %sp ] #ASI_AIUP_L
+v9	c1e80300	prefetcha [ %g0 ] #ASI_AIUP_L,#n_reads
+v9	d3e2830b	casa [ %o2 ] #ASI_AIUP_L,%o3,%o1
+v9	8097c000	tst %i7
+v9	80900000	tst %g0
+v9	80902000	tst %g0
+v9	c8903fff	lduha [ -1 ] %asi,%g4
+v9	c093c009	lduha [ %o7 + %o1 ] (0),%g0
+v9	de93c000	lduha [ %o7 ] (0),%o7
+v9	bc90eebd	orcc %g3,0xebd,%fp
+v9	8093e001	orcc %o7,1,%g0
+v9	9e900009	orcc %g0,%o1,%o7
+v9	f0a7d140	sta %i0,[ %i7 ] #ASI_PNF_L
+v9	eedc9150	ldxa [ %l2 + %l0 ] #ASI_PNF_L,%l7
+v9	d3e2914b	casa [ %o2 ] #ASI_PNF_L,%o3,%o1
+v9	be9d8000	xorcc %l6,%g0,%i7
+v9	809bc009	xorcc %o7,%o1,%g0
+v9	9e9bc000	xorcc %o7,%g0,%o7
+v9	c09d8ca9	ldtwa [ %l6 + %o1 ] (101),%g0
+v9	c09fc009	ldtwa [ %i7 + %o1 ] (0),%g0
+v9	de9bc000	ldtwa [ %o7 ] (0),%o7
+v9	cec0102b	ldswa [ %g0 + %o3 ] #ASI_S,%g7
+v9	e8ea5029	ldstuba [ %o1 + %o1 ] #ASI_S,%l4
+v9	d3e2902b	casa [ %o2 ] #ASI_S,%o3,%o1
+v9	d8d41100	ldsha [ %l0 ] #ASI_P_L,%o4
+v9	faf05100	stxa %i5,[ %g1 ] #ASI_P_L
+v9	d282910b	lda [ %o2 + %o3 ] #ASI_P_L,%o1
+v9	d6b81120	sttwa %o3,[ %g0 ] #ASI_S_L
+v9	c1b9913d	stda %f0,[ %g6 + %i5 ] #ASI_S_L
+v9	d3e2912b	casa [ %o2 ] #ASI_S_L,%o3,%o1
+v9	b0a165e8	subcc %g5,0x5e8,%i0
+v9	92a3c000	subcc %o7,%g0,%o1
+v9	9ea7c009	subcc %i7,%o1,%o7
+v9	dca717c4	sta %sp,[ %i4 + %g4 ] (190)
+v9	dea7fff8	sta %o7,[ %i7 + -8 ] %asi
+v9	d3a00009	sta %f9,[ %g0 + %o1 ] (0)
+v9	80a122e2	cmp %g4,0x2e2
+v9	80a00000	cmp %g0,%g0
+v9	80a02008	cmp %g0,8
+v9	80a02001	deccc %g0
+v9	92a26001	deccc %o1
+v9	9ea3e001	deccc %o7
+v9	baa80000	andncc %g0,%g0,%i5
+v9	80abc009	andncc %o7,%o1,%g0
+v9	9eabc000	andncc %o7,%g0,%o7
+v9	faa82000	stba %i5,[ %g0 ] %asi
+v9	c0abc009	stba %g0,[ %o7 + %o1 ] (0)
+v9	deabc000	stba %o7,[ %o7 ] (0)
+v9	eaa81040	stba %l5,[ %g0 ] #ASI_PNF
+v9	d282904b	lda [ %o2 + %o3 ] #ASI_PNF,%o1
+v9	d3f2904b	casxa [ %o2 ] #ASI_PNF,%o3,%o1
+v9	a2b03873	orncc %g0,-1933,%l1
+v9	80b3c009	orncc %o7,%o1,%g0
+v9	9eb3c000	orncc %o7,%g0,%o7
+v9	feb174ea	stha %i7,[ %g5 + -2838 ] %asi
+v9	c0b3c009	stha %g0,[ %o7 + %o1 ] (0)
+v9	deb3c000	stha %o7,[ %o7 ] (0)
+v9	c0b0023f	stha %g0,[ %g0 + %i7 ] #ASI_AIUS
+v9	d3e2822b	casa [ %o2 ] #ASI_AIUS,%o3,%o1
+v9	d3f2822b	casxa [ %o2 ] #ASI_AIUS,%o3,%o1
+v9	80b80000	xnorcc %g0,%g0,%g0
+v9	80bbc009	xnorcc %o7,%o1,%g0
+v9	9ebbc000	xnorcc %o7,%g0,%o7
+v9	c0b82652	sttwa %g0,[ 0x652 ] %asi
+v9	c0bfc009	sttwa %g0,[ %i7 + %o1 ] (0)
+v9	debbc000	sttwa %o7,[ %o7 ] (0)
+v9	c0b8100d	sttwa %g0,[ %g0 + %o5 ] #ASI_P
+v9	c190101a	ldqa [ %g0 + %i2 ] #ASI_P,%f0
+v9	d282900b	lda [ %o2 + %o3 ] #ASI_P,%o1
+v9	bec00002	addccc %g0,%g2,%i7
+v9	80c3c009	addccc %o7,%o1,%g0
+v9	9ec3c000	addccc %o7,%g0,%o7
+v9	fec01940	ldswa [ %g0 ] (202),%i7
+v9	c0c7c009	ldswa [ %i7 + %o1 ] (0),%g0
+v9	dec3c000	ldswa [ %o7 ] (0),%o7
+v9	c2c4c08d	ldswa [ %l3 + %o5 ] #ASI_N,%g1
+v9	d282808b	lda [ %o2 + %o3 ] #ASI_N,%o1
+v9	d3f2808b	casxa [ %o2 ] #ASI_N,%o3,%o1
+v9	cac83d43	ldsba [ -701 ] %asi,%g5
+v9	c0cbc009	ldsba [ %o7 + %o1 ] (0),%g0
+v9	decbc000	ldsba [ %o7 ] (0),%o7
+v9	92d70000	umulcc %i4,%g0,%o1
+v9	80d3c009	umulcc %o7,%o1,%g0
+v9	9ed3c000	umulcc %o7,%g0,%o7
+v9	c0d03cff	ldsha [ -769 ] %asi,%g0
+v9	c0d3c009	ldsha [ %o7 + %o1 ] (0),%g0
+v9	ded3c000	ldsha [ %o7 ] (0),%o7
+v9	80d8001f	smulcc %g0,%i7,%g0
+v9	80dbc009	smulcc %o7,%o1,%g0
+v9	9edbc000	smulcc %o7,%g0,%o7
+v9	c0dfdc55	ldxa [ %i7 + %l5 ] (226),%g0
+v9	c0dfc009	ldxa [ %i7 + %o1 ] (0),%g0
+v9	dedbc000	ldxa [ %o7 ] (0),%o7
+v9	94e4001f	subccc %l0,%i7,%o2
+v9	80e3c009	subccc %o7,%o1,%g0
+v9	9ee3c000	subccc %o7,%g0,%o7
+v9	dce83fff	ldstuba [ -1 ] %asi,%sp
+v9	c0efc009	ldstuba [ %i7 + %o1 ] (0),%g0
+v9	deebc000	ldstuba [ %o7 ] (0),%o7
+v9	8cf0000d	udivcc %g0,%o5,%g6
+v9	80f3c009	udivcc %o7,%o1,%g0
+v9	9ef3c000	udivcc %o7,%g0,%o7
+v9	ccf02000	stxa %g6,[ %g0 ] %asi
+v9	c0f7c009	stxa %g0,[ %i7 + %o1 ] (0)
+v9	def3c000	stxa %o7,[ %o7 ] (0)
+v9	c0f5c181	stxa %g0,[ %l7 + %g1 ] #ASI_N_L
+v9	d3e2818b	casa [ %o2 ] #ASI_N_L,%o3,%o1
+v9	d3f2818b	casxa [ %o2 ] #ASI_N_L,%o3,%o1
+v9	90ffe775	sdivcc %i7,0x775,%o0
+v9	80fbc009	sdivcc %o7,%o1,%g0
+v9	9efbc000	sdivcc %o7,%g0,%o7
+v9	f8ffd960	swapa [ %i7 ] (203),%i4
+v9	c0fbc009	swapa [ %o7 + %o1 ] (0),%g0
+v9	defbc000	swapa [ %o7 ] (0),%o7
+v9	bf00bd18	taddcc %g2,-744,%i7
+v9	8103c009	taddcc %o7,%o1,%g0
+v9	9f03c000	taddcc %o7,%g0,%o7
+v9	bf083739	tsubcc %g0,-2247,%i7
+v9	810bc009	tsubcc %o7,%o1,%g0
+v9	9f0bc000	tsubcc %o7,%g0,%o7
+v9	97102000	taddcctv %g0,0,%o3
+v9	8113c009	taddcctv %o7,%o1,%g0
+v9	9f13c000	taddcctv %o7,%g0,%o7
+v9	c117350e	ldq [ %i4 + -2802 ],%f0
+v9	c113c009	ldq [ %o7 + %o1 ],%f0
+v9	d313e000	ldq [ %o7 ],%f40
+v9	81180000	tsubcctv %g0,%g0,%g0
+v9	811bc009	tsubcctv %o7,%o1,%g0
+v9	9f1bc000	tsubcctv %o7,%g0,%o7
+v9	c1182ab9	ldd [ 0xab9 ],%f0
+v9	c11bc009	ldd [ %o7 + %o1 ],%f0
+v9	df1bc000	ldd [ %o7 ],%f46
+v9	8126bfff	mulscc %i2,-1,%g0
+v9	8123c009	mulscc %o7,%o1,%g0
+v9	9f23c000	mulscc %o7,%g0,%o7
+v9	bf280000	sll %g0,%g0,%i7
+v9	9f2bc000	sll %o7,%g0,%o7
+v9	952a6004	sll %o1,4,%o2
+v9	8930001f	srl %g0,%i7,%g4
+v9	9f302001	srl %g0,1,%o7
+v9	95326008	srl %o1,8,%o2
+v9	c131fa40	stq %f0,[ %g7 + -1472 ]
+v9	c1300009	stq %f0,[ %g0 + %o1 ]
+v9	d3326000	stq %f40,[ %o1 ]
+v9	85300000	clruw %g0,%g2
+v9	81300000	clruw %g0
+v9	9f33c000	clruw %o7
+v9	f5380015	std %f26,[ %g0 + %l5 ]
+v9	c13bc009	std %f0,[ %o7 + %o1 ]
+v9	df3bc000	std %f46,[ %o7 ]
+v9	9f3fe000	sra %i7,0,%o7
+v9	9f3be001	sra %o7,1,%o7
+v9	953a6009	sra %o1,9,%o2
+v9	bf380000	signx %g0,%i7
+v9	81380000	signx %g0
+v9	9f3bc000	signx %o7
+v9	8141c000	rd %asr7,%g0
+v9	9341c000	rd %asr7,%o1
+v9	8141c000	rd %asr7,%g0
+v9	81400000	rd %y,%g0
+v9	91400000	rd %y,%o0
+v9	af400000	rd %y,%l7
+v9	9747c000	rd %asr31,%o3
+v9	9347c000	rd %asr31,%o1
+v9	9347c000	rd %asr31,%o1
+v9	81410000	rd %tick,%g0
+v9	93410000	rd %tick,%o1
+v9	81410000	rd %tick,%g0
+v9	81450000	rd %asr20,%g0
+v9	81450000	rd %asr20,%g0
+v9	81450000	rd %asr20,%g0
+v9	81414000	rd %pc,%g0
+v9	93414000	rd %pc,%o1
+v9	81414000	rd %pc,%g0
+v9	81434000	rd %asr13,%g0
+v9	93434000	rd %asr13,%o1
+v9	81434000	rd %asr13,%g0
+v9	8143c000	stbar
+v9	8143c000	stbar
+v9	8143c000	stbar
+v9	8143e000	membar 0
+v9	8143e000	membar 0
+v9	8143e001	membar #LoadLoad
+v9	8143e001	membar #LoadLoad
+v9	8143e008	membar #StoreStore
+v9	8143e008	membar #StoreStore
+v9	8b424000	rd %asr9,%g5
+v9	95424000	rd %asr9,%o2
+v9	b1424000	rd %asr9,%i0
+v9	9f43c000	rd %asr15,%o7
+v9	9343c000	rd %asr15,%o1
+v9	9343c000	rd %asr15,%o1
+v9	81514000	rdpr %tba,%g0
+v9	93514000	rdpr %tba,%o1
+v9	81514000	rdpr %tba,%g0
+v9	8151c000	rdpr %tl,%g0
+v9	9351c000	rdpr %tl,%o1
+v9	8151c000	rdpr %tl,%g0
+v9	81508000	rdpr %tstate,%g0
+v9	93508000	rdpr %tstate,%o1
+v9	81508000	rdpr %tstate,%g0
+v9	81500000	rdpr %tpc,%g0
+v9	91500000	rdpr %tpc,%o0
+v9	af500000	rdpr %tpc,%l7
+v9	9f53c000	rdpr %fq,%o7
+v9	8153c000	rdpr %fq,%g0
+v9	8153c000	rdpr %fq,%g0
+v9	9357c000	rdpr %ver,%o1
+v9	8157c000	rdpr %ver,%g0
+v9	8157c000	rdpr %ver,%g0
+v9	8b524000	rdpr %cwp,%g5
+v9	95524000	rdpr %cwp,%o2
+v9	b1524000	rdpr %cwp,%i0
+v9	81580000	flushw
+v9	81580000	flushw
+v9	81580000	flushw
+v9	a163a009	movule %fcc0,9,%l0
+v9	8163bb62	movule %fcc3,0x362,%g0
+v9	81638000	movule %fcc0,%g0,%g0
+v9	81603ff8	movn %fcc3,-8,%g0
+v9	91600000	movn %fcc0,%g0,%o0
+v9	af600009	movn %fcc0,%o1,%l7
+v9	83624000	move %fcc0,%g0,%g1
+v9	9b624000	move %fcc0,%g0,%o5
+v9	b3624000	move %fcc0,%g0,%i1
+v9	83658000	movneg %icc,%g0,%g1
+v9	81658000	movneg %icc,%g0,%g0
+v9	93658000	movneg %icc,%g0,%o1
+v9	8767a000	movpos %icc,0,%g3
+v9	93678000	movpos %icc,%g0,%o1
+v9	93678000	movpos %icc,%g0,%o1
+v9	bf622401	mova %fcc0,-1023,%i7
+v9	8b6637ff	mova %xcc,-1,%g5
+v9	81660000	mova %icc,%g0,%g0
+v9	ad62e404	movge %fcc0,-1020,%l6
+v9	9d66f6dd	movge %xcc,-291,%sp
+v9	8166c000	movge %icc,%g0,%g0
+v9	bd605007	movne %fcc2,%g7,%fp
+v9	8d66705a	movne %xcc,0x5a,%g6
+v9	81664000	movne %icc,%g0,%g0
+v9	9b630815	movuge %fcc1,%l5,%o5
+v9	816337ff	movuge %fcc2,-1,%g0
+v9	81630000	movuge %fcc0,%g0,%g0
+v9	9f619000	movg %fcc2,%g0,%o7
+v9	b166a412	movg %icc,-1006,%i0
+v9	93668000	movg %icc,%g0,%o1
+v9	81650007	movleu %icc,%g7,%g0
+v9	81650000	movleu %icc,%g0,%g0
+v9	93650000	movleu %icc,%g0,%o1
+v9	bf616008	movug %fcc0,8,%i7
+v9	8d617ab1	movug %fcc3,0x2b1,%g6
+v9	81614000	movug %fcc0,%g0,%g0
+v9	bb612400	movl %fcc0,-1024,%i5
+v9	8b64f575	movl %xcc,-651,%g5
+v9	8164c000	movl %icc,%g0,%g0
+v9	9d65e006	movvs %icc,6,%sp
+v9	9365c000	movvs %icc,%g0,%o1
+v9	9365c000	movvs %icc,%g0,%o1
+v9	9363c000	movo %fcc0,%g0,%o1
+v9	9f63e008	movo %fcc0,8,%o7
+v9	8163c000	movo %fcc0,%g0,%g0
+v9	8167c009	movvc %icc,%o1,%g0
+v9	9f67e000	movvc %icc,0,%o7
+v9	8167c000	movvc %icc,%g0,%g0
+v9	81609000	movlg %fcc2,%g0,%g0
+v9	8960b477	movlg %fcc2,-905,%g4
+v9	81608000	movlg %fcc0,%g0,%g0
+v9	8f671000	movgu %xcc,%g0,%g7
+v9	81670000	movgu %icc,%g0,%g0
+v9	93670000	movgu %icc,%g0,%o1
+v9	bf636000	movle %fcc0,0,%i7
+v9	a564b280	movle %xcc,0x280,%l2
+v9	81648000	movle %icc,%g0,%g0
+v9	936ffff8	sdivx %i7,-8,%o1
+v9	936ac000	sdivx %o3,%g0,%o1
+v9	816e4000	sdivx %i1,%g0,%g0
+v9	c1680004	prefetch [ %g0 + %g4 ],#n_reads
+v9	c16bc009	prefetch [ %o7 + %o1 ],#n_reads
+v9	c16be008	prefetch [ %o7 + 8 ],#n_reads
+v9	c36d0000	prefetch [ %l4 ],#one_read
+v9	c368401a	prefetch [ %g1 + %i2 ],#one_read
+v9	c369ee6b	prefetch [ %g7 + 0xe6b ],#one_read
+v9	cf6fe3b3	prefetch [ %i7 + 0x3b3 ],7
+v9	d3683ff8	prefetch [ -8 ],9
+v9	df683ff8	prefetch [ -8 ],15
+v9	c96c001f	prefetch [ %l0 + %i7 ],#page
+v9	c96e221b	prefetch [ %i0 + 0x21b ],#page
+v9	db68001e	prefetch [ %g0 + %fp ],13
+v9	cb6fad1a	prefetch [ %fp + 0xd1a ],5
+v9	d96fa147	prefetch [ %fp + 0x147 ],12
+v9	c56823cb	prefetch [ 0x3cb ],#n_writes
+v9	c5692e78	prefetch [ %g4 + 0xe78 ],#n_writes
+v9	c768000a	prefetch [ %g0 + %o2 ],#one_write
+v9	c76ce034	prefetch [ %l3 + 0x34 ],#one_write
+v9	cf68000e	prefetch [ %g0 + %sp ],7
+v9	81703ff8	popc -8,%g0
+v9	93702000	popc 0,%o1
+v9	b1702000	popc 0,%i0
+v9	8d78ec1f	movrlz %g3,0x1f,%g6
+v9	bf7bcc14	movrlz %o7,%l4,%i7
+v9	957e8c18	movrlz %i2,%i0,%o2
+v9	b3792400	movre %g4,0,%i1
+v9	a97be414	movre %o7,0x14,%l4
+v9	817ea41a	movre %i2,0x1a,%g0
+v9	bf78f400	movrne %g3,0,%i7
+v9	bf7bf561	movrne %o7,0x161,%i7
+v9	817ed400	movrne %i3,%g0,%g0
+v9	937bfff8	movrgez %o7,-8,%o1
+v9	817a1c00	movrgez %o0,%g0,%g0
+v9	817e3c00	movrgez %i0,0,%g0
+v9	9978f800	movrgz %g3,0,%o4
+v9	bd7bb981	movrgz %sp,0x181,%fp
+v9	ab7ebb68	movrgz %i2,-152,%l5
+v9	bf802000	wr %g0,%asr31
+v9	bf824000	wr %o1,%asr31
+v9	bf826000	wr %o1,%asr31
+v9	99800000	wr %g0,%asr12
+v9	99800009	wr %o1,%asr12
+v9	99802009	wr 9,%asr12
+v9	81800009	wr %o1,%y
+v9	8181c000	wr %g7,%y
+v9	8185c000	wr %l7,%y
+v9	a584e9e9	wr %l3,0x9e9,%asr18
+v9	a5800009	wr %o1,%asr18
+v9	a5802009	wr 9,%asr18
+v9	bd84c019	wr %l3,%i1,%asr30
+v9	bd824009	wr %o1,%o1,%asr30
+v9	bd802009	wr 9,%asr30
+v9	b5876000	wr %i5,%asr26
+v9	b5824009	wr %o1,%o1,%asr26
+v9	b5802009	wr 9,%asr26
+v9	91800000	wr %g0,%asr8
+v9	91824009	wr %o1,%o1,%asr8
+v9	91802009	wr 9,%asr8
+v9	93800000	wr %g0,%asr9
+v9	93828000	wr %o2,%asr9
+v9	93860000	wr %i0,%asr9
+v9	95803a50	wr -1456,%asr10
+v9	95824009	wr %o1,%o1,%asr10
+v9	95802009	wr 9,%asr10
+v9	bb80001d	wr %i5,%asr29
+v9	bb824009	wr %o1,%o1,%asr29
+v9	bb802009	wr 9,%asr29
+v9	87800000	wr %g0,%g0,%asi
+v9	87824009	wr %o1,%o1,%asi
+v9	87802009	wr %g0,9,%asi
+v9	b1866c11	wr %i1,0xc11,%asr24
+v9	b1824009	wr %o1,%o1,%asr24
+v9	b1802009	wr 9,%asr24
+v9	a9800000	wr %g0,%asr20
+v9	a9824009	wr %o1,%o1,%asr20
+v9	a9802009	wr 9,%asr20
+v9	9f87c000	wr %i7,%asr15
+v9	9f83e001	wr %o7,1,%asr15
+v9	9f824000	wr %o1,%asr15
+v9	85800000	wr %g0,%g0,%ccr
+v9	85824009	wr %o1,%o1,%ccr
+v9	85802009	wr %g0,9,%ccr
+v9	8b800000	wr %g0,%asr5
+v9	8b824009	wr %o1,%o1,%asr5
+v9	8b802009	wr 9,%asr5
+v9	9b800000	wr %g0,%asr13
+v9	9b824009	wr %o1,%o1,%asr13
+v9	9b802009	wr 9,%asr13
+v9	a3800000	wr %g0,%asr17
+v9	a3824009	wr %o1,%o1,%asr17
+v9	a3802009	wr 9,%asr17
+v9	bf87afd3	wr %fp,0xfd3,%asr31
+v9	b3802ee9	wr 0xee9,%asr25
+v9	b3824009	wr %o1,%o1,%asr25
+v9	b3802009	wr 9,%asr25
+v9	8d800000	wr %g0,%g0,%fprs
+v9	8d824009	wr %o1,%o1,%fprs
+v9	8d802009	wr %g0,9,%fprs
+v9	83800000	wr %g0,%asr1
+v9	83824009	wr %o1,%o1,%asr1
+v9	83802009	wr 9,%asr1
+v9	9f802001	sir 1
+v9	9f803ff8	sir -8
+v9	9f802009	sir 9
+v9	81880000	saved
+v9	81880000	saved
+v9	81880000	saved
+v9	81902001	wrpr 1,%tpc
+v9	81924000	wrpr %o1,%tpc
+v9	81960000	wrpr %i0,%tpc
+v9	d9902a61	ldqa [ 0xa61 ] %asi,%f12
+v9	c197c009	ldqa [ %i7 + %o1 ] (0),%f0
+v9	d393e000	ldqa [ %o7 ] %asi,%f40
+v9	89900000	wrpr %g0,%tick
+v9	89900009	wrpr %g0,%o1,%tick
+v9	89902009	wrpr 9,%tick
+v9	8193b2e4	wrpr %sp,-3356,%tpc
+v9	81938000	wrpr %sp,%tpc
+v9	81938000	wrpr %sp,%tpc
+v9	95900000	wrpr %g0,%cansave
+v9	95924009	wrpr %o1,%o1,%cansave
+v9	95902009	wrpr 9,%cansave
+v9	8f900000	wrpr %g0,%tl
+v9	8f924009	wrpr %o1,%o1,%tl
+v9	8f902009	wrpr 9,%tl
+v9	99900000	wrpr %g0,%cleanwin
+v9	99924009	wrpr %o1,%o1,%cleanwin
+v9	99902009	wrpr 9,%cleanwin
+v9	83900000	wrpr %g0,%tnpc
+v9	83924009	wrpr %o1,%o1,%tnpc
+v9	83902009	wrpr 9,%tnpc
+v9	93900000	wrpr %g0,%cwp
+v9	93928000	wrpr %o2,%cwp
+v9	93960000	wrpr %i0,%cwp
+v9	8791b307	wrpr %g6,-3321,%tt
+v9	87900009	wrpr %g0,%o1,%tt
+v9	87902009	wrpr 9,%tt
+v9	8d963c37	wrpr %i0,-969,%pstate
+v9	8d924009	wrpr %o1,%o1,%pstate
+v9	8d902009	wrpr 9,%pstate
+v9	9b900000	wrpr %g0,%otherwin
+v9	9b924009	wrpr %o1,%o1,%otherwin
+v9	9b902009	wrpr 9,%otherwin
+v9	d5980ab8	ldda [ %g0 + %i0 ] (85),%f10
+v9	c19bc009	ldda [ %o7 + %o1 ] (0),%f0
+v9	df9bc000	ldda [ %o7 ] (0),%f46
+v9	bfb2ebe3	impdep1 %o3,0xbe3,%i7
+v9	81b3c009	impdep1 %o7,%o1,%g0
+v9	9fb3c000	impdep1 %o7,%g0,%o7
+v9	c1b03958	stqa %f0,[ -1704 ] %asi
+v9	c1b3e001	stqa %f0,[ %o7 + 1 ] %asi
+v9	d3b02001	stqa %f40,[ 1 ] %asi
+v9	8db8c015	impdep2 %g3,%l5,%g6
+v9	81bbc009	impdep2 %o7,%o1,%g0
+v9	9fbbc000	impdep2 %o7,%g0,%o7
+v9	cdb8e000	stda %f6,[ %g3 ] %asi
+v9	c1bbc009	stda %f0,[ %o7 + %o1 ] (0)
+v9	dfbbc000	stda %f46,[ %o7 ] (0)
+v9	bfc0e710	jmpl %g3 + 0x710,%i7
+v9	b1c6a444	jmpl %i2 + 0x444,%i0
+v9	93c7e000	jmpl %i7,%o1
+v9	81c5c010	jmp %l7 + %l0
+v9	81c00000	jmp %g0
+v9	81c7e001	jmp %i7 + 1
+v9	9fc3c000	call %o7
+v9	9fc3e000	call %o7
+v9	9fc03ff8	call -8
+v9	81c3e008	retl
+v9	81c3e008	retl
+v9	81c7e008	ret
+v9	81c7e008	ret
+v9	81cffdb8	return %i7 + -584
+v9	81cfc000	return %i7
+v9	81c82008	return 8
+v9	97d18000	tge %g6
+v9	97d2200a	tge %o0 + 0xa
+v9	97d5d000	tge %xcc,%l7
+v9	85d2a000	tle %o2 + 0
+v9	85d5e014	tle %l7 + 0x14
+v9	85d2601d	tle %o1 + 0x1d
+v9	91d00013	ta %g0 + %l3
+v9	91d11000	ta %xcc,%g4
+v9	91d0c000	ta %g3
+v9	89d02000	tleu 0
+v9	89d32004	tleu %o4 + 4
+v9	89d05000	tleu %xcc,%g1
+v9	81d6c006	tn %i3 + %g6
+v9	81d7c000	tn %i7
+v9	81d02008	tn 8
+v9	95d64013	tg %i1 + %l3
+v9	95d7c000	tg %i7
+v9	95d6a007	tg %i2 + 7
+v9	93d7c000	tne %i7
+v9	93d02001	tne 1
+v9	93d40001	tne %l0 + %g1
+v9	9fd00009	tvc %g0 + %o1
+v9	9fd02001	tvc 1
+v9	9fd5801e	tvc %l6 + %fp
+v9	81dd7513	flush [ %l5 + -2797 ]
+v9	81dbc000	flush [ %o7 ]
+v9	81d82008	flush [ 8 ]
+v9	a3e62000	save %i0,0,%l1
+v9	81e3c009	save %o7,%o1,%g0
+v9	9fe3c000	save %o7,%g0,%o7
+v9	c1e7c000	casa [ %i7 ] (0),%g0,%g0
+v9	d3e287ab	casa [ %o2 ] (61),%o3,%o1
+v9	d3e2982b	casa [ %o2 ] (193),%o3,%o1
+v9	a9e8fd15	restore %g3,-747,%l4
+v9	81ebc009	restore %o7,%o1,%g0
+v9	9febc000	restore %o7,%g0,%o7
+v9	d9e81935	prefetcha [ %g0 + %l5 ] (201),12
+v9	d3efc000	prefetcha [ %i7 ] (0),9
+v9	dfefe008	prefetcha [ %i7 + 8 ] %asi,15
+v9	c1f3c000	casxa [ %o7 ] (0),%g0,%g0
+v9	d3f287ab	casxa [ %o2 ] (61),%o3,%o1
+v9	d3f2982b	casxa [ %o2 ] (193),%o3,%o1
+v9	81f00000	done
+v9	81f00000	done
+v9	952a5010	sllx %o1,%l0,%o2
+v9	952a7010	sllx %o1,0x10,%o2
+v9	952a7030	sllx %o1,0x30,%o2
+v9	95325010	srlx %o1,%l0,%o2
+v9	95327010	srlx %o1,0x10,%o2
+v9	95327030	srlx %o1,0x30,%o2
+v9	953a5010	srax %o1,%l0,%o2
+v9	953a7010	srax %o1,0x10,%o2
+v9	953a7030	srax %o1,0x30,%o2
+v9	8ba00020	fmovs %f0,%f5
+v9	b1a00020	fmovs %f0,%f24
+v9	a7a0002d	fmovs %f13,%f19
+v9	83abc02c	fmovso %fcc0,%f12,%f1
+v9	a5abd020	fmovso %fcc2,%f0,%f18
+v9	bdabd03f	fmovso %fcc2,%f31,%f30
+v9	83ab8020	fmovsule %fcc0,%f0,%f1
+v9	bdab903e	fmovsule %fcc2,%f30,%f30
+v9	9fab9820	fmovsule %fcc3,%f0,%f15
+v9	87a8002d	fmovsn %fcc0,%f13,%f3
+v9	81a8183f	fmovsn %fcc3,%f31,%f0
+v9	a3a8302a	fmovsn %xcc,%f10,%f17
+v9	bba90020	fmovsl %fcc0,%f0,%f29
+v9	95a8f023	fmovsl %xcc,%f3,%f10
+v9	85a8f023	fmovsl %xcc,%f3,%f2
+v9	85a98020	fmovsg %fcc0,%f0,%f2
+v9	85a9903c	fmovsg %fcc2,%f28,%f2
+v9	8daab026	fmovsg %xcc,%f6,%f6
+v9	b7a00040	fmovd %f0,%f58
+v9	81a00046	fmovd %f6,%f0
+v9	b9a00040	fmovd %f0,%f28
+v9	bba8005f	fmovdn %fcc0,%f62,%f60
+v9	8ba81840	fmovdn %fcc3,%f0,%f36
+v9	85a83059	fmovdn %xcc,%f56,%f2
+v9	81a8804e	fmovdlg %fcc0,%f14,%f0
+v9	81a8804e	fmovdlg %fcc0,%f14,%f0
+v9	81ab0040	fmovduge %fcc0,%f0,%f0
+v9	87ab104c	fmovduge %fcc2,%f12,%f34
+v9	85ab1858	fmovduge %fcc3,%f24,%f2
+v9	ada9004f	fmovdl %fcc0,%f46,%f22
+v9	81a9185f	fmovdl %fcc3,%f62,%f0
+v9	81a9185f	fmovdl %fcc3,%f62,%f0
+v9	b9a94040	fmovdug %fcc0,%f0,%f28
+v9	a7a9484b	fmovdug %fcc1,%f42,%f50
+v9	87a9484b	fmovdug %fcc1,%f42,%f34
+v9	81a00060	fmovq %f0,%f0
+v9	8ba00060	fmovq %f0,%f36
+v9	81a00060	fmovq %f0,%f0
+v9	81a8087c	fmovqn %fcc1,%f28,%f0
+v9	81a81860	fmovqn %fcc3,%f0,%f0
+v9	a1a83078	fmovqn %xcc,%f24,%f16
+v9	81a8c060	fmovqul %fcc0,%f0,%f0
+v9	81a8c060	fmovqul %fcc0,%f0,%f0
+v9	81a94060	fmovqug %fcc0,%f0,%f0
+v9	81a94060	fmovqug %fcc0,%f0,%f0
+v9	abaa4064	fmovqe %fcc0,%f4,%f52
+v9	83aa4064	fmovqe %fcc0,%f4,%f32
+v9	b1a000ac	fnegs %f12,%f24
+v9	81a000a0	fnegs %f0,%f0
+v9	9fa000a0	fnegs %f0,%f15
+v9	81a000d6	fnegd %f22,%f0
+v9	9ba000cc	fnegd %f12,%f44
+v9	83a000d0	fnegd %f16,%f32
+v9	8ba000e0	fnegq %f0,%f36
+v9	89a000e0	fnegq %f0,%f4
+v9	81a000e5	fnegq %f36,%f0
+v9	99a00134	fabss %f20,%f12
+v9	9fa0012d	fabss %f13,%f15
+v9	9ba00126	fabss %f6,%f13
+v9	9da0015b	fabsd %f58,%f14
+v9	afa00148	fabsd %f8,%f54
+v9	afa00152	fabsd %f18,%f54
+v9	8ba00160	fabsq %f0,%f36
+v9	81a00160	fabsq %f0,%f0
+v9	81a00160	fabsq %f0,%f0
+v9	87af04a4	fmovrse %i4,%f4,%f3
+v9	81a804b2	fmovrse %g0,%f18,%f0
+v9	85afc4ad	fmovrse %i7,%f13,%f2
+v9	81ad44d0	fmovrde %l5,%f16,%f0
+v9	83a944c3	fmovrde %g5,%f34,%f32
+v9	81aac4c0	fmovrde %o3,%f0,%f0
+v9	81a804f9	fmovrqe %g0,%f56,%f0
+v9	83aa04fd	fmovrqe %o0,%f60,%f32
+v9	81afc4f9	fmovrqe %i7,%f56,%f0
+v9	9fa00533	fsqrts %f19,%f15
+v9	ada00520	fsqrts %f0,%f22
+v9	8da00527	fsqrts %f7,%f6
+v9	81a00540	fsqrtd %f0,%f0
+v9	95a00544	fsqrtd %f4,%f10
+v9	8fa00553	fsqrtd %f50,%f38
+v9	89a00560	fsqrtq %f0,%f4
+v9	81a00560	fsqrtq %f0,%f0
+v9	81a00560	fsqrtq %f0,%f0
+v9	8da00820	fadds %f0,%f0,%f6
+v9	91a0083f	fadds %f0,%f31,%f8
+v9	81a00836	fadds %f0,%f22,%f0
+v9	81a84820	fmovsne %fcc1,%f0,%f0
+v9	b5a85820	fmovsne %fcc3,%f0,%f26
+v9	85a85820	fmovsne %fcc3,%f0,%f2
+v9	81aa4836	fmovse %fcc1,%f22,%f0
+v9	81aa4836	fmovse %fcc1,%f22,%f0
+v9	81a24844	faddd %f40,%f4,%f0
+v9	81a0c85f	faddd %f34,%f62,%f0
+v9	97a0084a	faddd %f0,%f10,%f42
+v9	81aa885f	fmovdue %fcc1,%f62,%f0
+v9	81aa885f	fmovdue %fcc1,%f62,%f0
+v9	81aa4844	fmovde %fcc1,%f4,%f0
+v9	93aa584c	fmovde %fcc3,%f12,%f40
+v9	83aa584c	fmovde %fcc3,%f12,%f32
+v9	83aac85f	fmovdge %fcc1,%f62,%f32
+v9	bfaad047	fmovdge %fcc2,%f38,%f62
+v9	87aaf05f	fmovdge %xcc,%f62,%f34
+v9	81a8c85f	fmovdul %fcc1,%f62,%f0
+v9	9ba8d851	fmovdul %fcc3,%f48,%f44
+v9	83a8d851	fmovdul %fcc3,%f48,%f32
+v9	81a84845	fmovdne %fcc1,%f36,%f0
+v9	83aa605f	fmovdne %icc,%f62,%f32
+v9	83aa7040	fmovdne %xcc,%f0,%f32
+v9	81a0087c	faddq %f0,%f28,%f0
+v9	b3a00860	faddq %f0,%f0,%f56
+v9	a1a00860	faddq %f0,%f0,%f16
+v9	afa7c8ba	fsubs %f31,%f26,%f23
+v9	bfa008a0	fsubs %f0,%f0,%f31
+v9	9ba008af	fsubs %f0,%f15,%f13
+v9	87afc8ba	fmovrslez %i7,%f26,%f3
+v9	bfa808a0	fmovrslez %g0,%f0,%f31
+v9	9baf08af	fmovrslez %i4,%f15,%f13
+v9	9da008c0	fsubd %f0,%f0,%f14
+v9	81a008de	fsubd %f0,%f30,%f0
+v9	81a008c0	fsubd %f0,%f0,%f0
+v9	85ac48c0	fmovrdlez %l1,%f0,%f2
+v9	81a808de	fmovrdlez %g0,%f30,%f0
+v9	81a888c0	fmovrdlez %g2,%f0,%f0
+v9	81a008f8	fsubq %f0,%f24,%f0
+v9	81a008e0	fsubq %f0,%f0,%f0
+v9	81a008f8	fsubq %f0,%f24,%f0
+v9	81ac08f8	fmovrqlez %l0,%f24,%f0
+v9	81abc8e0	fmovrqlez %o7,%f0,%f0
+v9	81ae88f8	fmovrqlez %i2,%f24,%f0
+v9	bfa1c920	fmuls %f7,%f0,%f31
+v9	97a00920	fmuls %f0,%f0,%f11
+v9	87a4c924	fmuls %f19,%f4,%f3
+v9	a9a00941	fmuld %f0,%f32,%f20
+v9	a9a00940	fmuld %f0,%f0,%f20
+v9	81a0095f	fmuld %f0,%f62,%f0
+v9	89a00960	fmulq %f0,%f0,%f4
+v9	81a00960	fmulq %f0,%f0,%f0
+v9	99a00968	fmulq %f0,%f8,%f12
+v9	afa4c9bd	fdivs %f19,%f29,%f23
+v9	b5a109aa	fdivs %f4,%f10,%f26
+v9	bda009b8	fdivs %f0,%f24,%f30
+v9	8ba7c9c1	fdivd %f62,%f32,%f36
+v9	99a489df	fdivd %f18,%f62,%f12
+v9	b9a009df	fdivd %f0,%f62,%f28
+v9	8ba009f1	fdivq %f0,%f48,%f36
+v9	81a009e1	fdivq %f0,%f32,%f0
+v9	81a709ec	fdivq %f28,%f12,%f0
+v9	83a80a30	fcmps %fcc1,%f0,%f16
+v9	81a90a27	fcmps %f4,%f7
+v9	81ac4a20	fcmps %f17,%f0
+v9	81af4a42	fcmpd %f60,%f2
+v9	81a80a40	fcmpd %f0,%f0
+v9	81a80a5f	fcmpd %f0,%f62
+v9	85a80a60	fcmpq %fcc2,%f0,%f0
+v9	87a80a60	fcmpq %fcc3,%f0,%f0
+v9	81a80a60	fcmpq %f0,%f0
+v9	83a80aa0	fcmpes %fcc1,%f0,%f0
+v9	87afcab7	fcmpes %fcc3,%f31,%f23
+v9	87a84ab7	fcmpes %fcc3,%f1,%f23
+v9	83a80ac4	fcmped %fcc1,%f0,%f4
+v9	81a80ac0	fcmped %f0,%f0
+v9	83a80ac6	fcmped %fcc1,%f0,%f6
+v9	81a80ae0	fcmpeq %f0,%f0
+v9	81ad0af9	fcmpeq %f20,%f56
+v9	87a80af5	fcmpeq %fcc3,%f0,%f52
+v9	81aa8ca8	fmovrslz %o2,%f8,%f0
+v9	93a80ca1	fmovrslz %g0,%f1,%f9
+v9	a7ad8cb7	fmovrslz %l6,%f23,%f19
+v9	83a80cc0	fmovrdlz %g0,%f0,%f32
+v9	81ab8ccf	fmovrdlz %sp,%f46,%f0
+v9	8fa80cd3	fmovrdlz %g0,%f50,%f38
+v9	81a80cfd	fmovrqlz %g0,%f60,%f0
+v9	81afccfd	fmovrqlz %i7,%f60,%f0
+v9	83ab8cf8	fmovrqlz %sp,%f24,%f32
+v9	9da34d23	fsmuld %f13,%f3,%f14
+v9	81a54d20	fsmuld %f21,%f0,%f0
+v9	81a04d3f	fsmuld %f1,%f31,%f0
+v9	9ba00dc0	fdmulq %f0,%f0,%f44
+v9	9ba00dc0	fdmulq %f0,%f0,%f44
+v9	a3a00dde	fdmulq %f0,%f30,%f48
+v9	83a0103f	fstox %f31,%f32
+v9	bfa01020	fstox %f0,%f62
+v9	bfa01020	fstox %f0,%f62
+v9	99a89020	fmovslg %fcc2,%f0,%f12
+v9	81a89020	fmovslg %fcc2,%f0,%f0
+v9	81a8d020	fmovsul %fcc2,%f0,%f0
+v9	85a8d820	fmovsul %fcc3,%f0,%f2
+v9	85a8d820	fmovsul %fcc3,%f0,%f2
+v9	81a01040	fdtox %f0,%f0
+v9	b3a01040	fdtox %f0,%f56
+v9	81a01040	fdtox %f0,%f0
+v9	bfab5040	fmovdle %fcc2,%f0,%f62
+v9	87ab5040	fmovdle %fcc2,%f0,%f34
+v9	81a9d040	fmovdu %fcc2,%f0,%f0
+v9	81a9d040	fmovdu %fcc2,%f0,%f0
+v9	83aa1040	fmovda %fcc2,%f0,%f32
+v9	87aa185f	fmovda %fcc3,%f62,%f34
+v9	83aa2040	fmovda %icc,%f0,%f32
+v9	81a01060	fqtox %f0,%f0
+v9	b3a01060	fqtox %f0,%f56
+v9	81a01065	fqtox %f36,%f0
+v9	81a0108e	fxtos %f14,%f0
+v9	81a01080	fxtos %f0,%f0
+v9	81a01094	fxtos %f20,%f0
+v9	81a0111f	fxtod %f62,%f0
+v9	97a01100	fxtod %f0,%f42
+v9	a7a01103	fxtod %f34,%f50
+v9	81a01180	fxtoq %f0,%f0
+v9	91a01185	fxtoq %f36,%f8
+v9	bba01181	fxtoq %f32,%f60
+v9	87a814a0	fmovrsne %g0,%f0,%f3
+v9	b1aa14a0	fmovrsne %o0,%f0,%f24
+v9	81add4bf	fmovrsne %l7,%f31,%f0
+v9	85a814c0	fmovrdne %g0,%f0,%f2
+v9	adab14d2	fmovrdne %o4,%f18,%f22
+v9	91a9d4cd	fmovrdne %g7,%f44,%f8
+v9	81a814fd	fmovrqne %g0,%f60,%f0
+v9	99ad94e0	fmovrqne %l6,%f0,%f12
+v9	81aa14f5	fmovrqne %o0,%f52,%f0
+v9	bfa9d820	fmovsu %fcc3,%f0,%f31
+v9	87a9d820	fmovsu %fcc3,%f0,%f3
+v9	bfa99844	fmovdg %fcc3,%f4,%f62
+v9	87a99844	fmovdg %fcc3,%f4,%f34
+v9	89a0188a	fitos %f10,%f4
+v9	8da01896	fitos %f22,%f6
+v9	9fa0189f	fitos %f31,%f15
+v9	87aad8af	fmovrsgz %o3,%f15,%f3
+v9	81a858a0	fmovrsgz %g1,%f0,%f0
+v9	b5a898a0	fmovrsgz %g2,%f0,%f26
+v9	89a018c0	fdtos %f0,%f4
+v9	bda018c0	fdtos %f0,%f30
+v9	b1a018c3	fdtos %f34,%f24
+v9	85a818c0	fmovrdgz %g0,%f0,%f2
+v9	b1ae18ca	fmovrdgz %i0,%f10,%f24
+v9	8bad58c0	fmovrdgz %l5,%f0,%f36
+v9	87a018e0	fqtos %f0,%f3
+v9	b1a018e0	fqtos %f0,%f24
+v9	81a018e0	fqtos %f0,%f0
+v9	81af98e0	fmovrqgz %fp,%f0,%f0
+v9	81a818f4	fmovrqgz %g0,%f20,%f0
+v9	81ac98e0	fmovrqgz %l2,%f0,%f0
+v9	99a01900	fitod %f0,%f12
+v9	91a0191f	fitod %f31,%f8
+v9	bfa01913	fitod %f19,%f62
+v9	a7a0193f	fstod %f31,%f50
+v9	81a0192a	fstod %f10,%f0
+v9	87a01920	fstod %f0,%f34
+v9	81a01979	fqtod %f56,%f0
+v9	87a01960	fqtod %f0,%f34
+v9	9da01960	fqtod %f0,%f14
+v9	81a0199a	fitoq %f26,%f0
+v9	81a01980	fitoq %f0,%f0
+v9	8ba01983	fitoq %f3,%f36
+v9	8ba019a1	fstoq %f1,%f36
+v9	91a019bf	fstoq %f31,%f8
+v9	aba019a8	fstoq %f8,%f52
+v9	81a019c7	fdtoq %f38,%f0
+v9	91a019c0	fdtoq %f0,%f8
+v9	81a019de	fdtoq %f30,%f0
+v9	81a01a2b	fstoi %f11,%f0
+v9	b9a01a21	fstoi %f1,%f28
+v9	81a01a3f	fstoi %f31,%f0
+v9	81a01a4b	fdtoi %f42,%f0
+v9	bfa01a40	fdtoi %f0,%f31
+v9	81a01a40	fdtoi %f0,%f0
+v9	81a01a75	fqtoi %f52,%f0
+v9	95a01a70	fqtoi %f16,%f10
+v9	87a01a60	fqtoi %f0,%f3
+v9	87af5ca0	fmovrsgez %i5,%f0,%f3
+v9	8fa81cae	fmovrsgez %g0,%f14,%f7
+v9	bba8dcba	fmovrsgez %g3,%f26,%f29
+v9	81aedcc0	fmovrdgez %i3,%f0,%f0
+v9	81a9dcc0	fmovrdgez %g7,%f0,%f0
+v9	bba85cc0	fmovrdgez %g1,%f0,%f60
+v9	81a81ce0	fmovrqgez %g0,%f0,%f0
+v9	81ab1ce1	fmovrqgez %o4,%f32,%f0
+v9	83aadce0	fmovrqgez %o3,%f0,%f32
+v9	81ab203a	fmovsgu %icc,%f26,%f0
+v9	b9ab303f	fmovsgu %xcc,%f31,%f28
+v9	81ab303f	fmovsgu %xcc,%f31,%f0
+v9	81a9e020	fmovsvs %icc,%f0,%f0
+v9	83a9e03f	fmovsvs %icc,%f31,%f1
+v9	87a9f03e	fmovsvs %xcc,%f30,%f3
+v9	91abe023	fmovsvc %icc,%f3,%f8
+v9	81abe023	fmovsvc %icc,%f3,%f0
+v9	a9a9205c	fmovdleu %icc,%f28,%f20
+v9	81a9205c	fmovdleu %icc,%f28,%f0
+v9	aba96061	fmovqcs %icc,%f32,%f52
+v9	83a96061	fmovqcs %icc,%f32,%f32
+v9	a9a9a065	fmovqneg %icc,%f36,%f20
+v9	81a9a065	fmovqneg %icc,%f36,%f0
+v9	8da93033	fmovsleu %xcc,%f19,%f6
+v9	85a93033	fmovsleu %xcc,%f19,%f2
+v9	83a9b048	fmovdneg %xcc,%f8,%f32
+v9	83a9b048	fmovdneg %xcc,%f8,%f32
+v9	81ab705a	fmovdcc %xcc,%f26,%f0
+v9	81ab705a	fmovdcc %xcc,%f26,%f0
+v9	81a9f061	fmovqvs %xcc,%f32,%f0
+v9	81a9f061	fmovqvs %xcc,%f32,%f0
+v9	89aa3060	fmovqa %xcc,%f0,%f4
+v9	81aa3060	fmovqa %xcc,%f0,%f0
+v9	b560e01c	movul %fcc0,0x1c,%i2
+v9	9360f800	movul %fcc3,0,%o1
+v9	8160c000	movul %fcc0,%g0,%g0
+v9	b761e41b	movu %fcc0,-997,%i3
+v9	8161fc00	movu %fcc3,-1024,%g0
+v9	9361c000	movu %fcc0,%g0,%o1
+v9	8d62a41f	movue %fcc0,-993,%g6
+v9	a762bdeb	movue %fcc3,-533,%l3
+v9	93628000	movue %fcc0,%g0,%o1
+v9	83656400	movcs %icc,-1024,%g1
+v9	93654000	movcs %icc,%g0,%o1
+v9	93654000	movcs %icc,%g0,%o1
+v9	81676412	movcc %icc,-1006,%g0
+v9	93674000	movcc %icc,%g0,%o1
+v9	93674000	movcc %icc,%g0,%o1
+v9	8b79480c	movrlez %g5,%o4,%g5
+v9	bb7c0819	movrlez %l0,%i1,%i5
+v9	af7ea80c	movrlez %i2,0xc,%l7
+v9	83d40000	te %l0
+v9	83d0401f	te %g1 + %i7
+v9	83d42002	te %l0 + 2
+v9	87d38017	tl %sp + %l7
+v9	87d1800e	tl %g6 + %sp
+v9	87d7e019	tl %i7 + 0x19
+v9	8bd4c01d	tcs %l3 + %i5
+v9	8bd2e012	tcs %o3 + 0x12
+v9	8bd6200e	tcs %i0 + 0xe
+v9	8dd28006	tneg %o2 + %g6
+v9	8dd32008	tneg %o4 + 8
+v9	8dd5a00b	tneg %l6 + 0xb
+v9	8fd1c01d	tvs %g7 + %i5
+v9	8fd40009	tvs %l0 + %o1
+v9	8fd02009	tvs 9
+v9	99d6d000	tgu %xcc,%i3
+v9	99d4400c	tgu %l1 + %o4
+v9	99d2a000	tgu %o2 + 0
+v9	9bd20008	tcc %o0 + %o0
+v9	9bd7a01c	tcc %fp + 0x1c
+v9	9bd5a000	tcc %l6 + 0
+v9	9dd69000	tpos %xcc,%i2
+v9	9dd3c001	tpos %o7 + %g1
+v9	9dd16000	tpos %g5 + 0
+v9	93404000	rd %asr1,%o1
+v9	81404000	rd %asr1,%g0
+v9	81404000	rd %asr1,%g0
+v9	93504000	rdpr %tnpc,%o1
+v9	81504000	rdpr %tnpc,%g0
+v9	81504000	rdpr %tnpc,%g0
+v9	83880000	restored
+v9	93408000	rd %ccr,%o1
+v9	81408000	rd %ccr,%g0
+v9	81408000	rd %ccr,%g0
+v9	85924000	wrpr %o1,%tstate
+v9	85902000	wrpr 0,%tstate
+v9	85902009	wrpr 9,%tstate
+v9	9340c000	rd %asi,%o1
+v9	8140c000	rd %asi,%g0
+v9	8140c000	rd %asi,%g0
+v9	9350c000	rdpr %tt,%o1
+v9	8150c000	rdpr %tt,%g0
+v9	8150c000	rdpr %tt,%g0
+v9	93510000	rdpr %tick,%o1
+v9	81510000	rdpr %tick,%g0
+v9	81510000	rdpr %tick,%g0
+v9	89824000	wr %o1,%asr4
+v9	89802000	wr %g0,%asr4
+v9	89802009	wr 9,%asr4
+v9	8b924000	wrpr %o1,%tba
+v9	8b902000	wrpr 0,%tba
+v9	8b902009	wrpr 9,%tba
+v9	93418000	rd %fprs,%o1
+v9	81418000	rd %fprs,%g0
+v9	81418000	rd %fprs,%g0
+v9	93518000	rdpr %pstate,%o1
+v9	81518000	rdpr %pstate,%g0
+v9	81518000	rdpr %pstate,%g0
+v9	8f824000	wr %o1,%asr7
+v9	8f802000	wr %g0,%asr7
+v9	8f802009	wr 9,%asr7
+v9	93420000	rd %asr8,%o1
+v9	81420000	rd %asr8,%g0
+v9	81420000	rd %asr8,%g0
+v9	93520000	rdpr %pil,%o1
+v9	81520000	rdpr %pil,%g0
+v9	81520000	rdpr %pil,%g0
+v9	91924000	wrpr %o1,%pil
+v9	91902000	wrpr 0,%pil
+v9	91902009	wrpr 9,%pil
+v9	93428000	rd %asr10,%o1
+v9	81428000	rd %asr10,%g0
+v9	81428000	rd %asr10,%g0
+v9	93528000	rdpr %cansave,%o1
+v9	81528000	rdpr %cansave,%g0
+v9	81528000	rdpr %cansave,%g0
+v9	9342c000	rd %asr11,%o1
+v9	8142c000	rd %asr11,%g0
+v9	8142c000	rd %asr11,%g0
+v9	9352c000	rdpr %canrestore,%o1
+v9	8152c000	rdpr %canrestore,%g0
+v9	8152c000	rdpr %canrestore,%g0
+v9	97824000	wr %o1,%asr11
+v9	97802000	wr %g0,%asr11
+v9	97802009	wr 9,%asr11
+v9	97924000	wrpr %o1,%canrestore
+v9	97902000	wrpr 0,%canrestore
+v9	97902009	wrpr 9,%canrestore
+v9	93430000	rd %asr12,%o1
+v9	81430000	rd %asr12,%g0
+v9	81430000	rd %asr12,%g0
+v9	93530000	rdpr %cleanwin,%o1
+v9	81530000	rdpr %cleanwin,%g0
+v9	81530000	rdpr %cleanwin,%g0
+v9	93534000	rdpr %otherwin,%o1
+v9	81534000	rdpr %otherwin,%g0
+v9	81534000	rdpr %otherwin,%g0
+v9	93438000	rd %asr14,%o1
+v9	81438000	rd %asr14,%g0
+v9	81438000	rd %asr14,%g0
+v9	9d400000	rd %y,%sp
+v9	93538000	rdpr %wstate,%o1
+v9	81538000	rdpr %wstate,%g0
+v9	81538000	rdpr %wstate,%g0
+v9	9d500000	rdpr %tpc,%sp
+v9	81838000	wr %sp,%y
+v9	81838000	wr %sp,%y
+v9	81838000	wr %sp,%y
+v9	9d824000	wr %o1,%asr14
+v9	9d802000	wr %g0,%asr14
+v9	9d802009	wr 9,%asr14
+v9	9d924000	wrpr %o1,%wstate
+v9	9d902000	wrpr 0,%wstate
+v9	9d902009	wrpr 9,%wstate
+v9	9d424000	rd %asr9,%sp
+v9	9d524000	rdpr %cwp,%sp
+v9	93838000	wr %sp,%asr9
+v9	93838000	wr %sp,%asr9
+v9	93838000	wr %sp,%asr9
+v9	93938000	wrpr %sp,%cwp
+v9	93938000	wrpr %sp,%cwp
+v9	93938000	wrpr %sp,%cwp
+v9	93440000	rd %asr16,%o1
+v9	81440000	rd %asr16,%g0
+v9	81440000	rd %asr16,%g0
+v9	a1824000	wr %o1,%asr16
+v9	a1802000	wr %g0,%asr16
+v9	a1802009	wr 9,%asr16
+v9	93444000	rd %asr17,%o1
+v9	81444000	rd %asr17,%g0
+v9	81444000	rd %asr17,%g0
+v9	93448000	rd %asr18,%o1
+v9	81448000	rd %asr18,%g0
+v9	81448000	rd %asr18,%g0
+v9	9344c000	rd %asr19,%o1
+v9	8144c000	rd %asr19,%g0
+v9	8144c000	rd %asr19,%g0
+v9	a7824000	wr %o1,%asr19
+v9	a7802000	wr %g0,%asr19
+v9	a7802009	wr 9,%asr19
+v9	93454000	rd %asr21,%o1
+v9	81454000	rd %asr21,%g0
+v9	81454000	rd %asr21,%g0
+v9	ab824000	wr %o1,%asr21
+v9	ab802000	wr %g0,%asr21
+v9	ab802009	wr 9,%asr21
+v9	93458000	rd %asr22,%o1
+v9	81458000	rd %asr22,%g0
+v9	81458000	rd %asr22,%g0
+v9	ad824000	wr %o1,%asr22
+v9	ad802000	wr %g0,%asr22
+v9	ad802009	wr 9,%asr22
+v9	9345c000	rd %asr23,%o1
+v9	8145c000	rd %asr23,%g0
+v9	8145c000	rd %asr23,%g0
+v9	af824000	wr %o1,%asr23
+v9	af802000	wr %g0,%asr23
+v9	af802009	wr 9,%asr23
+v9	93460000	rd %asr24,%o1
+v9	81460000	rd %asr24,%g0
+v9	81460000	rd %asr24,%g0
+v9	93464000	rd %asr25,%o1
+v9	81464000	rd %asr25,%g0
+v9	81464000	rd %asr25,%g0
+v9	93468000	rd %asr26,%o1
+v9	81468000	rd %asr26,%g0
+v9	81468000	rd %asr26,%g0
+v9	9346c000	rd %asr27,%o1
+v9	8146c000	rd %asr27,%g0
+v9	8146c000	rd %asr27,%g0
+v9	b7824000	wr %o1,%asr27
+v9	b7802000	wr %g0,%asr27
+v9	b7802009	wr 9,%asr27
+v9	93470000	rd %asr28,%o1
+v9	81470000	rd %asr28,%g0
+v9	81470000	rd %asr28,%g0
+v9	b9824000	wr %o1,%asr28
+v9	b9802000	wr %g0,%asr28
+v9	b9802009	wr 9,%asr28
+v9	93474000	rd %asr29,%o1
+v9	81474000	rd %asr29,%g0
+v9	81474000	rd %asr29,%g0
+v9	93478000	rd %asr30,%o1
+v9	81478000	rd %asr30,%g0
+v9	81478000	rd %asr30,%g0
+v9	bd400000	rd %y,%fp
+v9	bd500000	rdpr %tpc,%fp
+v9	81878000	wr %fp,%y
+v9	81878000	wr %fp,%y
+v9	81878000	wr %fp,%y
+v9	81978000	wrpr %fp,%tpc
+v9	81978000	wrpr %fp,%tpc
+v9	81978000	wrpr %fp,%tpc
+v9	bd424000	rd %asr9,%fp
+v9	bd524000	rdpr %cwp,%fp
+v9	93878000	wr %fp,%asr9
+v9	93878000	wr %fp,%asr9
+v9	93878000	wr %fp,%asr9
+v9	93978000	wrpr %fp,%cwp
+v9	93978000	wrpr %fp,%cwp
+v9	93978000	wrpr %fp,%cwp
+v9	8143e002	membar #StoreLoad
+v9	8143e004	membar #LoadStore
+v9	8143e010	membar #Lookaside
+v9	8143e020	membar #MemIssue
+v9	8143e040	membar #Sync
+v9	8143e00f	membar #StoreStore|#LoadStore|#StoreLoad|#LoadLoad
+v9	8143e07f	membar #Sync|#MemIssue|#Lookaside|#StoreStore|#LoadStore|#StoreLoad|#LoadLoad
+v9	d282820b	lda [ %o2 + %o3 ] #ASI_AIUP,%o1
+v9	d3e2820b	casa [ %o2 ] #ASI_AIUP,%o3,%o1
+v9	d3f2820b	casxa [ %o2 ] #ASI_AIUP,%o3,%o1
+v9	d282832b	lda [ %o2 + %o3 ] #ASI_AIUS_L,%o1
+v9	d3e2832b	casa [ %o2 ] #ASI_AIUS_L,%o3,%o1
+v9	d3f2832b	casxa [ %o2 ] #ASI_AIUS_L,%o3,%o1
+v9	d3e2900b	cas [ %o2 ],%o3,%o1
+v9	d3f2900b	casx [ %o2 ],%o3,%o1
+v9	d3e2910b	casl [ %o2 ],%o3,%o1
+v9	d3f2910b	casxl [ %o2 ],%o3,%o1
+v9	01000000	nop
+v9	006f0001	iprefetch 0xfffffffffffd131c
+v9	006b86fd	iprefetch 0xf2f10
+v9	006f7105	iprefetch 0xfffffffffffed734
+v9	000a5ecb	illtrap 0xa5ecb
+v9	00204a65	illtrap 0x204a65
+v9	0034b1cb	illtrap 0x34b1cb
+v9	00432010	bn,pn %icc,0xd9370
+v9	006151e7	bn,pn %xcc,0x65ad0
+v9	0064a263	bn,pn %xcc,0xfffffffffff39cc4
+v9	008403f2	bn 0x112304
+v9	009d0edb	bn 0x754eac
+v9	00b5cad9	bn 0xffffffffffd83ea8
+v9	00e8c0af	?
+v9	023b936d	?
+v9	060d7bf4	?
+v9	081cae8c	?
+v9	08eed4ce	?
+v9	0c00bf42	?
+v9	0e12b902	?
+v9	10247771	?
+v9	10f51c35	?
+v9	12c725b0	?
+v9	1419a3aa	?
+v9	14eb3342	?
+v9	163c3511	?
+v9	180da986	?
+v9	18de669c	?
+v9	1a31d815	?
+v9	1c032bc1	?
+v9	1cd4d3a2	?
+v9	1e25d5cf	?
+v9	1ef65bc7	?
+v9	20c8f1c5	?
+v9	221bd1fc	?
+v9	242ca522	?
+v9	263d148d	?
+v9	28cf3744	?
+v9	2a202cbd	?
+v9	2c33b623	?
+v9	30042bd6	?
+v9	30d503f8	?
+v9	3226c68d	?
+v9	32f959a4	?
+v9	34cb2283	?
+v9	361c7580	?
+v9	36ec2788	?
+v9	383fba38	?
+v9	3a109499	?
+v9	3ae34d6f	?
+v9	3c34d370	?
+v9	3e04d535	?
+v9	3ed6f095	?
+v9	0b141ec2	sethi %hi(0x507b0800),%g5
+v9	210057f9	sethi %hi(0x15fe400),%l0
+v9	352a6284	sethi %hi(0xa98a1000),%i2
+v9	01451b41	fbn,pn %fcc0,0xfffffffffff580f8
+v9	01612c3c	fbn,pn %fcc2,0x5c4e8
+v9	0173cc52	fbn,pn %fcc3,0x104544
+v9	0168933d	fbn %fcc2,0x360f4
+v9	019062d9	fbn 0x429f68
+v9	01b1074b	fbn 0xffffffffffc53134
+v9	02427028	be,pn %icc,0xad4ac
+v9	0260fcc3	be,pn %xcc,0x5071c
+v9	0265a3a5	be,pn %xcc,0xfffffffffff7a2a8
+v9	026df671	be %xcc,0xfffffffffff8eddc
+v9	0298b757	be 0x63f178
+v9	02b2bb81	be 0xffffffffffcc0224
+v9	02c51585	brz,pn %l4,0x16a38
+v9	02e036fd	brz,pn %g0,0xfffffffffffff01c
+v9	02f253c5	brz,pn %o1,0x6340
+v9	02cdab80	brz %l6,0x1c230
+v9	02e9a335	brz %g6,0xffffffffffffa108
+v9	02fa13d3	brz %o0,0x6384
+v9	03443471	fbne,pn %fcc0,0xfffffffffff1e600
+v9	036160ff	fbne,pn %fcc2,0x6983c
+v9	0373536c	fbne,pn %fcc3,0xe61f4
+v9	03688257	fbne %fcc2,0x31da4
+v9	0391008a	fbne 0x451674
+v9	03b026e0	fbne 0xffffffffffc1afd0
+v9	04420b26	ble,pn %icc,0x940ec
+v9	04605a34	ble,pn %xcc,0x27d28
+v9	04653e40	ble,pn %xcc,0xfffffffffff60d5c
+v9	046d0fd3	ble %xcc,0xfffffffffff553ac
+v9	0499636f	ble 0x66a220
+v9	04b3448e	ble 0xffffffffffce26a0
+v9	04c4b076	brlez,pn %l2,0x1d644
+v9	04e19c12	brlez,pn %g6,0xffffffffffff84b8
+v9	04f35cde	brlez,pn %o5,0x87ec
+v9	04cc01e6	brlez %l0,0x11c10
+v9	04e88e93	brlez %g2,0xffffffffffff4ec8
+v9	04fbad87	brlez %sp,0xca9c
+v9	0545f3b7	fblg,pn %fcc0,0xfffffffffff8e360
+v9	0560ddb1	fblg,pn %fcc2,0x48b4c
+v9	05730657	fblg,pn %fcc3,0xd2de8
+v9	05696858	fblg %fcc2,0x6b5f0
+v9	0590d027	fblg 0x445530
+v9	05b09c41	fblg 0xffffffffffc3859c
+v9	0643570a	bl,pn %icc,0xe70c4
+v9	06603729	bl,pn %xcc,0x1f144
+v9	0664688c	bl,pn %xcc,0xfffffffffff2b6d4
+v9	066d8a71	bl %xcc,0xfffffffffff73e6c
+v9	0699d36a	bl 0x686254
+v9	06b2c2be	bl 0xffffffffffcc1fa8
+v9	06c4bb4d	brlz,pn %l2,0x201e8
+v9	06e0e3bb	brlz,pn %g3,0xffffffffffffa3a4
+v9	06f2790c	brlz,pn %o1,0xf8ec
+v9	06cd5cad	brlz %l5,0x18774
+v9	06e8bce1	brlz %g2,0x848
+v9	06fafd9b	brlz %o3,0x10b34
+v9	0744006d	fbul,pn %fcc0,0xfffffffffff11680
+v9	0760d7e9	fbul,pn %fcc2,0x47474
+v9	07723c82	fbul,pn %fcc3,0xa06dc
+v9	0769e16d	fbul %fcc2,0x89a8c
+v9	0791e8bf	fbul 0x48b7d8
+v9	07b1efb8	fbul 0xffffffffffc8d3c0
+v9	08422546	bleu,pn %icc,0x9a9fc
+v9	0860a4bb	bleu,pn %xcc,0x3a7d4
+v9	08641da8	bleu,pn %xcc,0xfffffffffff18b8c
+v9	086de91c	bleu %xcc,0xfffffffffff8b960
+v9	0899c552	bleu 0x682a3c
+v9	08b2df35	bleu 0xffffffffffcc91cc
+v9	094400e7	fbl,pn %fcc0,0xfffffffffff11898
+v9	096121cd	fbl,pn %fcc2,0x59c34
+v9	09721642	fbl,pn %fcc3,0x96e0c
+v9	09685328	fbl %fcc2,0x261a8
+v9	0991eb38	fbl 0x48c1ec
+v9	09b1c6d1	fbl 0xffffffffffc83054
+v9	0a42ac06	bcs,pn %icc,0xbc52c
+v9	0a618256	bcs,pn %xcc,0x71e70
+v9	0a647151	bcs,pn %xcc,0xfffffffffff2da60
+v9	0a6c072a	bcs %xcc,0xfffffffffff131c8
+v9	0a9880ed	bcs 0x6318d8
+v9	0ab356f3	bcs 0xffffffffffce70f4
+v9	0ac457fa	brnz,pn %l1,0x17514
+v9	0ae06e90	brnz,pn %g1,0xffffffffffffcf70
+v9	0af237c8	brnz,pn %o0,0xf454
+v9	0acc8da1	brnz %l2,0x14bbc
+v9	0ae9d7aa	brnz %g7,0xffffffffffff73e4
+v9	0afae64f	brnz %o3,0xae7c
+v9	0b44cbaa	fbug,pn %fcc0,0xfffffffffff443ec
+v9	0b60b336	fbug,pn %fcc2,0x3e220
+v9	0b72563e	fbug,pn %fcc3,0xa6e44
+v9	0b682d3b	fbug %fcc2,0x1ca3c
+v9	0b90aed3	fbug 0x43d0a0
+v9	0bb0d37e	fbug 0xffffffffffc46350
+v9	0c4275fb	bneg,pn %icc,0xaed48
+v9	0c61df2f	bneg,pn %xcc,0x8921c
+v9	0c653f5b	bneg,pn %xcc,0xfffffffffff612d0
+v9	0c6d2261	bneg %xcc,0xfffffffffff59eec
+v9	0c99a48e	bneg 0x67a7a4
+v9	0cb3a6b7	bneg 0xffffffffffcfb04c
+v9	0cc4f8e0	brgz,pn %l3,0x1f8f4
+v9	0ce0055c	brgz,pn %g0,0xffffffffffff2ae8
+v9	0cf2e97a	brgz,pn %o3,0xbb64
+v9	0ccd259d	brgz %l4,0x1abf4
+v9	0ce8f062	brgz %g3,0xffffffffffffd70c
+v9	0cfb6162	brgz %o5,0x9b10
+v9	0d45f070	fbg,pn %fcc0,0xfffffffffff8d74c
+v9	0d60f3c9	fbg,pn %fcc2,0x4e4b4
+v9	0d73913f	fbg,pn %fcc3,0xf5a90
+v9	0d683376	fbg %fcc2,0x1e370
+v9	0d91e55c	fbg 0x48ab0c
+v9	0db04703	fbg 0xffffffffffc231ac
+v9	0e42aea0	bvs,pn %icc,0xbd024
+v9	0e6141d7	bvs,pn %xcc,0x61d04
+v9	0e6572fc	bvs,pn %xcc,0xfffffffffff6e19c
+v9	0e6d72f3	bvs %xcc,0xfffffffffff6e17c
+v9	0e98bd7f	bvs 0x640bb0
+v9	0eb2406d	bvs 0xffffffffffca176c
+v9	0ec43508	brgez,pn %l0,0x1e9dc
+v9	0ee055d6	brgez,pn %g1,0xffffffffffff6d18
+v9	0ef3aa4e	brgez,pn %sp,0xbefc
+v9	0ecd107f	brgez %l4,0x157c4
+v9	0ee88a0f	brgez %g2,0xffffffffffff3e08
+v9	0efb8bf4	brgez %sp,0x45a0
+v9	0f45aabe	fbu,pn %fcc0,0xfffffffffff7c0cc
+v9	0f60e481	fbu,pn %fcc2,0x4a7dc
+v9	0f73195f	fbu,pn %fcc3,0xd7b58
+v9	0f68c9cc	fbu %fcc2,0x43d10
+v9	0f919a28	fbu 0x477e84
+v9	0fb145c9	fbu 0xffffffffffc62d0c
+v9	10427c72	b,pn %icc,0xb07b4
+v9	10614713	b,pn %xcc,0x6323c
+v9	1065c7e4	b,pn %xcc,0xfffffffffff83584
+v9	106c16d2	b %xcc,0xfffffffffff17140
+v9	1098e2ca	b 0x64a124
+v9	10b3aade	b 0xffffffffffcfc178
+v9	114452fc	fb,pn %fcc0,0xfffffffffff261f4
+v9	116063ec	fb,pn %fcc2,0x2a5b8
+v9	11721501	fb,pn %fcc3,0x96a10
+v9	1169d96e	fb %fcc2,0x87bc8
+v9	11911e44	fb 0x458f24
+v9	11b0e3f9	fb 0xffffffffffc4a5fc
+v9	124248ec	bne,pn %icc,0xa39cc
+v9	1260f2ac	bne,pn %xcc,0x4e0d0
+v9	1264c948	bne,pn %xcc,0xfffffffffff43b44
+v9	126cfd89	bne %xcc,0xfffffffffff50c4c
+v9	1298c1c5	bne 0x641d40
+v9	12b3f2ed	bne 0xffffffffffd0e1e4
+v9	13441470	fbe,pn %fcc0,0xfffffffffff167f4
+v9	13613ad2	fbe,pn %fcc2,0x60180
+v9	1373113c	fbe,pn %fcc3,0xd5b2c
+v9	13690579	fbe %fcc2,0x52c24
+v9	1391c640	fbe 0x482f44
+v9	13b14645	fbe 0xffffffffffc62f5c
+v9	144271ba	bg,pn %icc,0xadd34
+v9	14610621	bg,pn %xcc,0x52ed4
+v9	14654022	bg,pn %xcc,0xfffffffffff616dc
+v9	146c825e	bg %xcc,0xfffffffffff31fd0
+v9	1498a61c	bg 0x63aecc
+v9	14b27168	bg 0xffffffffffcadc00
+v9	1545ba8c	fbue,pn %fcc0,0xfffffffffff80094
+v9	15603a85	fbue,pn %fcc2,0x2007c
+v9	1572dd11	fbue,pn %fcc3,0xc8ab0
+v9	1569629b	fbue %fcc2,0x6a0dc
+v9	15902a36	fbue 0x41bf4c
+v9	15b1ce3d	fbue 0xffffffffffc84f6c
+v9	16437623	bge,pn %icc,0xeef08
+v9	1661c4e8	bge,pn %xcc,0x82a20
+v9	1664b0be	bge,pn %xcc,0xfffffffffff3d97c
+v9	166d26fa	bge %xcc,0xfffffffffff5b270
+v9	16997f73	bge 0x671458
+v9	16b2ca80	bge 0xffffffffffcc4090
+v9	17449f76	fbge,pn %fcc0,0xfffffffffff3946c
+v9	17614b69	fbge,pn %fcc2,0x6443c
+v9	17726c83	fbge,pn %fcc3,0xac8a8
+v9	176962f1	fbge %fcc2,0x6a264
+v9	1790dd50	fbge 0x448be4
+v9	17b1fb23	fbge 0xffffffffffc90334
+v9	1842c49d	bgu,pn %icc,0xc2920
+v9	18604611	bgu,pn %xcc,0x22ef4
+v9	1865792c	bgu,pn %xcc,0xfffffffffff6fb64
+v9	186dd9ca	bgu %xcc,0xfffffffffff87de0
+v9	1898e5e3	bgu 0x64ae48
+v9	18b36d09	bgu 0xffffffffffcecae4
+v9	1944a961	fbuge,pn %fcc0,0xfffffffffff3bc48
+v9	19614698	fbuge,pn %fcc2,0x63128
+v9	1973ae17	fbuge,pn %fcc3,0xfcf28
+v9	1968c76d	fbuge %fcc2,0x43484
+v9	199065ca	fbuge 0x42adfc
+v9	19b02e37	fbuge 0xffffffffffc1cfb4
+v9	1a4321a1	bcc,pn %icc,0xd9d60
+v9	1a601d87	bcc,pn %xcc,0x18cfc
+v9	1a65ee21	bcc,pn %xcc,0xfffffffffff8cf68
+v9	1a6c2b51	bcc %xcc,0xfffffffffff1c42c
+v9	1a990469	bcc 0x652890
+v9	1ab3de26	bcc 0xffffffffffd08f88
+v9	1b45ed9e	fble,pn %fcc0,0xfffffffffff8cd6c
+v9	1b603f90	fble,pn %fcc2,0x21538
+v9	1b72d959	fble,pn %fcc3,0xc7c60
+v9	1b691bac	fble %fcc2,0x585b0
+v9	1b901baf	fble 0x4185c0
+v9	1bb0ba53	fble 0xffffffffffc40054
+v9	1c430ba4	bpos,pn %icc,0xd459c
+v9	1c613e81	bpos,pn %xcc,0x61114
+v9	1c65a9cd	bpos,pn %xcc,0xfffffffffff7be48
+v9	1c6cf442	bpos %xcc,0xfffffffffff4e820
+v9	1c9833ff	bpos 0x61e718
+v9	1cb24db5	bpos 0xffffffffffca4df4
+v9	1d441d31	fbule,pn %fcc0,0xfffffffffff18be8
+v9	1d61c677	fbule,pn %fcc2,0x83104
+v9	1d7234e9	fbule,pn %fcc3,0x9ead0
+v9	1d6970e3	fbule %fcc2,0x6dabc
+v9	1d907d28	fbule 0x430bd4
+v9	1db1aaa0	fbule 0xffffffffffc7c1b8
+v9	1e428ccb	bvc,pn %icc,0xb4a68
+v9	1e60ca94	bvc,pn %xcc,0x44190
+v9	1e640786	bvc,pn %xcc,0xfffffffffff1355c
+v9	1e6d59cb	bvc %xcc,0xfffffffffff67e74
+v9	1e98aa2a	bvc 0x63bff4
+v9	1eb32641	bvc 0xffffffffffcdb054
+v9	1f447dc3	fbo,pn %fcc0,0xfffffffffff30e60
+v9	1f61d61c	fbo,pn %fcc2,0x86fc8
+v9	1f73f6e0	fbo,pn %fcc3,0x10f2dc
+v9	1f68a95b	fbo %fcc2,0x3bccc
+v9	1f918f5d	fbo 0x4754d8
+v9	1fb16892	fbo 0xffffffffffc6b9b0
+v9	20438e82	bn,a,pn %icc,0xf5174
+v9	20603dd8	bn,a,pn %xcc,0x20ed0
+v9	2064e732	bn,a,pn %xcc,0xfffffffffff4b43c
+v9	206d70ab	bn,a %xcc,0xfffffffffff6da24
+v9	2098d3ef	bn,a 0x646738
+v9	20b3382f	bn,a 0xffffffffffcdf83c
+v9	21458ded	fbn,a,pn %fcc0,0xfffffffffff74f38
+v9	2160a710	fbn,a,pn %fcc2,0x3b3c8
+v9	217392e4	fbn,a,pn %fcc3,0xf631c
+v9	2169a1ad	fbn,a %fcc2,0x79e44
+v9	2190de90	fbn,a 0x4491d4
+v9	21b06568	fbn,a 0xffffffffffc2ad38
+v9	22438959	be,a,pn %icc,0xf3d00
+v9	2260de9d	be,a,pn %xcc,0x49214
+v9	226450dc	be,a,pn %xcc,0xfffffffffff25b14
+v9	226d423e	be,a %xcc,0xfffffffffff620a0
+v9	2298a78a	be,a 0x63b5d4
+v9	22b24eda	be,a 0xffffffffffca5318
+v9	22c4ffcc	brz,a,pn %l3,0x216e4
+v9	22e0fe7a	brz,a,pn %g3,0x11a0
+v9	22f33b03	brz,a,pn %o4,0x103c8
+v9	22cd5339	brz,a %l5,0x164a4
+v9	22e815a6	brz,a %g0,0xffffffffffff6e5c
+v9	22fa0f7b	brz,a %o0,0x55b4
+v9	2345e035	fbne,a,pn %fcc0,0xfffffffffff898a0
+v9	2360194d	fbne,a,pn %fcc2,0x17d04
+v9	237362bc	fbne,a,pn %fcc3,0xea2c4
+v9	2369940a	fbne,a %fcc2,0x76800
+v9	2390c899	fbne,a 0x443a40
+v9	23b0d783	fbne,a 0xffffffffffc475ec
+v9	244332d8	ble,a,pn %icc,0xde344
+v9	24607d23	ble,a,pn %xcc,0x30c74
+v9	24641520	ble,a,pn %xcc,0xfffffffffff16c6c
+v9	246c9fb5	ble,a %xcc,0xfffffffffff396c4
+v9	249942c8	ble,a 0x662314
+v9	24b242ed	ble,a 0xffffffffffca23ac
+v9	24c51b73	brlez,a,pn %l4,0x185c8
+v9	24e11507	brlez,a,pn %g4,0xffffffffffff6c1c
+v9	24f3eb7b	brlez,a,pn %o7,0xc5f0
+v9	24ccd2f4	brlez,a %l3,0x163d8
+v9	24e8a16d	brlez,a %g2,0xffffffffffff9dc0
+v9	24fb99a7	brlez,a %sp,0x7eac
+v9	2544e322	fblg,a,pn %fcc0,0xfffffffffff4a49c
+v9	2561712c	fblg,a,pn %fcc2,0x6dcc8
+v9	2572af64	fblg,a,pn %fcc3,0xbd5ac
+v9	25687e32	fblg,a %fcc2,0x310e8
+v9	25907ab6	fblg,a 0x4302fc
+v9	25b1b7e4	fblg,a 0xffffffffffc7f7b8
+v9	2643ba60	bl,a,pn %icc,0x1001ac
+v9	2660bb0a	bl,a,pn %xcc,0x40458
+v9	2665c77c	bl,a,pn %xcc,0xfffffffffff83624
+v9	266d804a	bl,a %xcc,0xfffffffffff71960
+v9	26997e08	bl,a 0x67105c
+v9	26b3d2fd	bl,a 0xffffffffffd06434
+v9	26c51c03	brlz,a,pn %l4,0x18850
+v9	26e01220	brlz,a,pn %g0,0xffffffffffff60c8
+v9	26f378b4	brlz,a,pn %o5,0xfb1c
+v9	26cc610c	brlz,a %l1,0x19c80
+v9	26e9d6fa	brlz,a %g7,0xffffffffffff743c
+v9	26fa9af7	brlz,a %o2,0x8434
+v9	27454eff	fbul,a,pn %fcc0,0xfffffffffff65458
+v9	2760df26	fbul,a,pn %fcc2,0x494f8
+v9	27728db5	fbul,a,pn %fcc3,0xb4f38
+v9	2769e5ce	fbul,a %fcc2,0x8afa0
+v9	27905829	fbul,a 0x427910
+v9	27b0c82f	fbul,a 0xffffffffffc4392c
+v9	28438e85	bleu,a,pn %icc,0xf5288
+v9	286051dd	bleu,a,pn %xcc,0x25fec
+v9	2865cdbc	bleu,a,pn %xcc,0xfffffffffff84f6c
+v9	286c1533	bleu,a %xcc,0xfffffffffff16d4c
+v9	2899cef3	bleu,a 0x685450
+v9	28b3105c	bleu,a 0xffffffffffcd59f8
+v9	29458ea1	fbl,a,pn %fcc0,0xfffffffffff75310
+v9	2961dbbd	fbl,a,pn %fcc2,0x88784
+v9	2972c39a	fbl,a,pn %fcc3,0xc26fc
+v9	2969ff51	fbl,a %fcc2,0x915dc
+v9	29918bd7	fbl,a 0x4747f8
+v9	29b0b997	fbl,a 0xffffffffffc3fefc
+v9	2a43a69a	bcs,a,pn %icc,0xfb30c
+v9	2a609089	bcs,a,pn %xcc,0x35acc
+v9	2a65ab12	bcs,a,pn %xcc,0xfffffffffff7c4f4
+v9	2a6c3eb4	bcs,a %xcc,0xfffffffffff21380
+v9	2a98b2b1	bcs,a 0x63e378
+v9	2ab38063	bcs,a 0xffffffffffcf1a44
+v9	2ac40012	brnz,a,pn %l0,0x11904
+v9	2ae11689	brnz,a,pn %g4,0xffffffffffff72e4
+v9	2af276ba	brnz,a,pn %o1,0xf3ac
+v9	2acc69fd	brnz,a %l1,0x1c0bc
+v9	2ae8057c	brnz,a %g0,0xffffffffffff2ebc
+v9	2afaecb4	brnz,a %o3,0xcba0
+v9	2b4435b1	fbug,a,pn %fcc0,0xfffffffffff1ef98
+v9	2b60f21c	fbug,a,pn %fcc2,0x4e148
+v9	2b721896	fbug,a,pn %fcc3,0x97b34
+v9	2b69040e	fbug,a %fcc2,0x52918
+v9	2b917b06	fbug,a 0x4704fc
+v9	2bb0f77d	fbug,a 0xffffffffffc4f6dc
+v9	2c432180	bneg,a,pn %icc,0xd9eec
+v9	2c6011f0	bneg,a,pn %xcc,0x160b0
+v9	2c6566ac	bneg,a,pn %xcc,0xfffffffffff6b3a4
+v9	2c6c1868	bneg,a %xcc,0xfffffffffff17a98
+v9	2c987cd9	bneg,a 0x630c60
+v9	2cb219fc	bneg,a 0xffffffffffc980f0
+v9	2cc45ad3	brgz,a,pn %l1,0x18450
+v9	2ce07b99	brgz,a,pn %g1,0x76c
+v9	2cf29a9a	brgz,a,pn %o2,0x8374
+v9	2ccc86d9	brgz,a %l2,0x13474
+v9	2ce8e446	brgz,a %g3,0xffffffffffffaa2c
+v9	2cfba284	brgz,a %sp,0xa328
+v9	2d4441b9	fbg,a,pn %fcc0,0xfffffffffff22000
+v9	2d6081dd	fbg,a,pn %fcc2,0x32094
+v9	2d730a93	fbg,a,pn %fcc3,0xd4370
+v9	2d690b70	fbg,a %fcc2,0x546e8
+v9	2d91c12a	fbg,a 0x481dd4
+v9	2db133a6	fbg,a 0xffffffffffc5e7c8
+v9	2e428376	bvs,a,pn %icc,0xb270c
+v9	2e611b63	bvs,a,pn %xcc,0x586c4
+v9	2e65395a	bvs,a,pn %xcc,0xfffffffffff5fea4
+v9	2e6d3b85	bvs,a %xcc,0xfffffffffff60754
+v9	2e993d68	bvs,a 0x660ee4
+v9	2eb2215f	bvs,a 0xffffffffffc99ec4
+v9	2ec4c2c5	brgez,a,pn %l3,0x12460
+v9	2ee19092	brgez,a,pn %g6,0xffffffffffff5b98
+v9	2ef30dd6	brgez,a,pn %o4,0x50ac
+v9	2ecc784f	brgez,a %l1,0x1fa94
+v9	2ee9b9f9	brgez,a %g6,0x140
+v9	2efb1b87	brgez,a %o4,0x877c
+v9	2f4582db	fbu,a,pn %fcc0,0xfffffffffff724d0
+v9	2f619bca	fbu,a,pn %fcc2,0x78890
+v9	2f73d192	fbu,a,pn %fcc3,0x105fb4
+v9	2f690d75	fbu,a %fcc2,0x54f44
+v9	2f90bb4f	fbu,a 0x4406b0
+v9	2fb0d513	fbu,a 0xffffffffffc46dc4
+v9	3042b043	b,a,pn %icc,0xbda88
+v9	30603295	b,a,pn %xcc,0x1e3d4
+v9	3065b31d	b,a,pn %xcc,0xfffffffffff7e5f8
+v9	306cd5d2	b,a %xcc,0xfffffffffff470d0
+v9	3098deb1	b,a 0x649450
+v9	30b38299	b,a 0xffffffffffcf23f4
+v9	3144ec6c	fb,a,pn %fcc0,0xfffffffffff4cb44
+v9	3160b3f0	fb,a,pn %fcc2,0x3e958
+v9	31733d77	fb,a,pn %fcc3,0xe0f78
+v9	3168ad98	fb,a %fcc2,0x3d000
+v9	3190eba9	fb,a 0x44c848
+v9	31b12400	fb,a 0xffffffffffc5a9a8
+v9	3243bcdd	bne,a,pn %icc,0x100d20
+v9	3260df63	bne,a,pn %xcc,0x4973c
+v9	32652a26	bne,a,pn %xcc,0xfffffffffff5c24c
+v9	326c1017	bne,a %xcc,0xfffffffffff15a14
+v9	32992988	bne,a 0x65bfdc
+v9	32b24a45	bne,a 0xffffffffffca42d4
+v9	33444ede	fbe,a,pn %fcc0,0xfffffffffff2553c
+v9	3361b1f0	fbe,a,pn %fcc2,0x7e188
+v9	337237e8	fbe,a,pn %fcc3,0x9f96c
+v9	3368867c	fbe,a %fcc2,0x333c0
+v9	33918e5d	fbe,a 0x475348
+v9	33b05d82	fbe,a 0xffffffffffc28fe0
+v9	344269a4	bg,a,pn %icc,0xac06c
+v9	3460b7ae	bg,a,pn %xcc,0x3f898
+v9	346451ed	bg,a,pn %xcc,0xfffffffffff26198
+v9	346db474	bg,a %xcc,0xfffffffffff7ebb8
+v9	3499ff21	bg,a 0x691670
+v9	34b2dae2	bg,a 0xffffffffffcc8578
+v9	3544d9a0	fbue,a,pn %fcc0,0xfffffffffff48074
+v9	3560be83	fbue,a,pn %fcc2,0x41404
+v9	3573e447	fbue,a,pn %fcc3,0x10ab18
+v9	3568cb00	fbue,a %fcc2,0x44600
+v9	3591bede	fbue,a 0x48157c
+v9	35b1946a	fbue,a 0xffffffffffc76bb0
+v9	3642712a	bge,a,pn %icc,0xadeb4
+v9	3661525a	bge,a,pn %xcc,0x66378
+v9	366576a8	bge,a,pn %xcc,0xfffffffffff6f4b4
+v9	366d90f4	bge,a %xcc,0xfffffffffff75de8
+v9	3698e8ee	bge,a 0x64bdd4
+v9	36b3abe7	bge,a 0xffffffffffcfc9bc
+v9	3744a5b3	fbge,a,pn %fcc0,0xfffffffffff3b0f0
+v9	3760051a	fbge,a,pn %fcc2,0x12e90
+v9	3773b85e	fbge,a,pn %fcc3,0xffba4
+v9	3769f97e	fbge,a %fcc2,0x90028
+v9	379183ee	fbge,a 0x4729ec
+v9	37b0dac1	fbge,a 0xffffffffffc4853c
+v9	3843c6d3	bgu,a,pn %icc,0x103588
+v9	38610bad	bgu,a,pn %xcc,0x548f4
+v9	38644460	bgu,a,pn %xcc,0xfffffffffff22bc4
+v9	386ca2e5	bgu,a %xcc,0xfffffffffff3a5dc
+v9	3899495e	bgu,a 0x663fc4
+v9	38b36e8f	bgu,a 0xffffffffffced48c
+v9	3945a559	fbuge,a,pn %fcc0,0xfffffffffff7afb8
+v9	396002a7	fbuge,a,pn %fcc2,0x124f4
+v9	3973a8f2	fbuge,a,pn %fcc3,0xfbe24
+v9	3968a5ea	fbuge,a %fcc2,0x3b208
+v9	39918fa2	fbuge,a 0x4758ec
+v9	39b1761b	fbuge,a 0xffffffffffc6f2d4
+v9	3a43f064	bcc,a,pn %icc,0x10dbfc
+v9	3a6000f3	bcc,a,pn %xcc,0x11e3c
+v9	3a654419	bcc,a,pn %xcc,0xfffffffffff62ad8
+v9	3a6cf46c	bcc,a %xcc,0xfffffffffff4ec28
+v9	3a98e0e2	bcc,a 0x649e04
+v9	3ab3a0c4	bcc,a 0xffffffffffcf9d90
+v9	3b45e0c9	fble,a,pn %fcc0,0xfffffffffff89da8
+v9	3b61d37c	fble,a,pn %fcc2,0x86878
+v9	3b72497f	fble,a,pn %fcc3,0xa4088
+v9	3b6991a5	fble,a %fcc2,0x76124
+v9	3b90ef04	fble,a 0x44d6a4
+v9	3bb17fbd	fble,a 0xffffffffffc7198c
+v9	3c4334b4	bpos,a,pn %icc,0xded6c
+v9	3c60323f	bpos,a,pn %xcc,0x1e39c
+v9	3c645466	bpos,a,pn %xcc,0xfffffffffff26c3c
+v9	3c6c891f	bpos,a %xcc,0xfffffffffff33f24
+v9	3c982a04	bpos,a 0x61c2bc
+v9	3cb2878f	bpos,a 0xffffffffffcb38ec
+v9	3d444159	fbule,a,pn %fcc0,0xfffffffffff22018
+v9	3d614d7c	fbule,a,pn %fcc2,0x650a8
+v9	3d738883	fbule,a,pn %fcc3,0xf3cc8
+v9	3d6870f1	fbule,a %fcc2,0x2de84
+v9	3d9079e6	fbule,a 0x43025c
+v9	3db0ad4b	fbule,a 0xffffffffffc3cff4
+v9	3e422c54	bvc,a,pn %icc,0x9cc1c
+v9	3e617248	bvc,a,pn %xcc,0x6e3f0
+v9	3e653b0c	bvc,a,pn %xcc,0xfffffffffff60704
+v9	3e6cf6bd	bvc,a %xcc,0xfffffffffff4f5cc
+v9	3e99b1a5	bvc,a 0x67e170
+v9	3eb362e9	bvc,a 0xffffffffffcea684
+v9	3f444f24	fbo,a,pn %fcc0,0xfffffffffff25774
+v9	3f6065bd	fbo,a,pn %fcc2,0x2b1dc
+v9	3f730d8b	fbo,a,pn %fcc3,0xd5118
+v9	3f695408	fbo,a %fcc2,0x66b10
+v9	3f91ea11	fbo,a 0x48c338
+v9	3fb15c77	fbo,a 0xffffffffffc68cd4
+v9	4f8da4f2	call 0x3e37aec4
+v9	69c1ad89	call 0xffffffffa707d124
+v9	55096671	call 0x5426b4c8

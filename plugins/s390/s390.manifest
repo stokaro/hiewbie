@@ -1,0 +1,24 @@
+hiewbie-extension 4
+kind=plugin
+id=s390
+name=S/390
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=s390:S/390:6:2:64
+cpu=s390:z17:z/Architecture, z17
+cpu=s390:z16:z/Architecture, z16
+cpu=s390:z15:z/Architecture, z15
+cpu=s390:z14:z/Architecture, z14
+cpu=s390:z13:z/Architecture, z13
+cpu=s390:zec12:z/Architecture, zEC12
+cpu=s390:z196:z/Architecture, z196
+cpu=s390:z10:z/Architecture, z10
+cpu=s390:z9:z/Architecture, z9
+cpu=s390:z990:z/Architecture, z990
+cpu=s390:z900:z/Architecture, z900
+cpu=s390:esa:ESA/390
+machine=s390:elf:22
+help=Code decodes S/390 files: ESA/390 for 32-bit ELF files and
+help=z/Architecture for 64-bit ones.
+help=Ctrl+A and C in Code change the profile.

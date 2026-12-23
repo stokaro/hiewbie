@@ -423,6 +423,7 @@ fn old_thread_entries_use_declared_cpu_word_order_and_exact_layout() {
         (0x0100_0007, Machine::X86_64, 128),
         (12, Machine::Arm, 60),
         (0x0100_000c, Machine::Aarch64, 256),
+        (14, Machine::Other(14), 4),
         (18, Machine::Other(18), 0),
         (0x0100_0012, Machine::Other(0x0100_0012), 0),
     ] {

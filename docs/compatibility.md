@@ -316,7 +316,7 @@ table does not imply that a selected backend implements every extension.
 | ISA-005 | MIPS 32/64 | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e and microMIPS with an [optional plugin](../plugins/mips/README.md) | Evaluate independently | #965 |
 | ISA-006 | PowerPC 32/64 | 601 to 750, G4, 970 and Power ISA 2.07 to 3.1 with an [optional plugin](../plugins/ppc/README.md) | Evaluate independently | #966 |
 | ISA-007 | RISC-V 32/64 | RV32GC and RV64GC with an [optional plugin](../plugins/riscv/README.md) | Evaluate independently | #967 |
-| ISA-008 | Additional backend architectures | Explicit roadmap entries | No implied support | Proposed |
+| ISA-008 | Additional backend architectures | Explicit roadmap entries; LoongArch LA64 and LA32, SPARC V8, V8+ and V9, and ESA/390 and z/Architecture with optional plugins ([`loongarch`](../plugins/loongarch/README.md), [`sparc`](../plugins/sparc/README.md), [`s390`](../plugins/s390/README.md)) | No implied support | #968, #969, #970 |
 
 For [#680](https://github.com/stokaro/hiewbie/issues/680) the project owner
 confirmed these acceptance boundaries on 2026-12-16.
