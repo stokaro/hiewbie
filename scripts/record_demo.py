@@ -84,7 +84,7 @@ def scene_recorder(session, directory, title, detail, public_folder="builds", *,
         # reaches the PTY. Keep only the public directory name in the GIF.
         if any(">UP---DIR<" in row for row in rows):
             for index, row in enumerate(rows):
-                path = re.search(rf"╔([^═]*?/{re.escape(public_folder)})(?=═)", row)
+                path = re.search(rf"╔═*([^═]*?/{re.escape(public_folder)})(?=═)", row)
                 if path:
                     start, end = path.span(1)
                     name = public_folder

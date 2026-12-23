@@ -635,7 +635,14 @@ try {
     $nesSaved = [byte[]] $nesBytes.Clone()
     $nesSaved[$chrStart + 8] = 0x8F
     $nesRoot = Join-Path ([IO.Path]::GetTempPath()) ('hiewbie-nes-' + [Guid]::NewGuid())
-    $null = [IO.Directory]::CreateDirectory($nesRoot)
+    # The plugin is all the NES support there is. The editor loads it from the
+    # extension directory of a configuration that only these scenarios use.
+    $nesExtensions = Join-Path $nesRoot 'config\hiewbie\extensions'
+    $null = [IO.Directory]::CreateDirectory($nesExtensions)
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\plugins\nes-cartridge\nes-cartridge.hxe') `
+        -Destination $nesExtensions
+    $userConfiguration = $env:APPDATA
+    $env:APPDATA = Join-Path $nesRoot 'config'
     Exercise 'nes-cartridge.nes' $nesBytes {
         Send-Key F8
         Expect-Screen 'NES 2.0 cartridge'
@@ -682,10 +689,9 @@ try {
         Expect-Screen 'NES 2.0 cartridge'
         Send-Key F7
         Expect-Screen 'NES CHR tiles'
+        # Every extension edit is refused before its review.
         Send-Key D1 49
-        Expect-Screen 'Review pixel'
-        Send-Key Enter 13
-        Expect-Screen 'the document is open read-only'
+        Expect-Screen 'the document is open read-only' 'Review pixel'
         Assert-Unchanged
         Send-Key Escape 27
         Expect-Screen 'NES CHR tiles' 'the document is open read-only'
@@ -787,6 +793,7 @@ try {
         Send-Key H 104
         Expect-Screen '0000A019' 'NES CHR tiles'
     } -FixtureDirectory $nesRoot
+    $env:APPDATA = $userConfiguration
     $workflowSaved = [byte[]](0x90,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)
     Exercise 'workflow.bin' ([byte[]](0xEB,0x04,0x90,0x90,0x90,0x90,0xC3,0x5A)) {
         Send-Key F4; Send-Key F1

@@ -75,6 +75,10 @@ def banked_map(demo: Any) -> None:
     """Goto, branch and bank switching through the map of the plugin."""
     original = banked_cartridge()
     path = demo.write("demo.bnk", original)
+    # The map has no decoder of its own; the 2A03 is in the NES plugin.
+    nes = (Path(__file__).parents[1] / "plugins/nes-cartridge/nes-cartridge.hxe").read_bytes()
+    demo.write("config/hiewbie/extensions/nes-cartridge.hxe", nes)
+    demo.modules["nes-cartridge"] = {"artifact_sha256": hashlib.sha256(nes).hexdigest()}
     demo.open(path, caption="Banked map: a generated toy cartridge with two switchable banks",
               editor_options=HEX_OPTIONS)
     demo.load("banked-map")
@@ -82,7 +86,7 @@ def banked_map(demo: Any) -> None:
     demo.press(F5 + bracketed_paste(b".F000") + ENTER,
                "F5, .F000: the plugin maps CPU address F000 to the fixed bank",
                visible="0000F000")
-    demo.press(CTRL_A + b"7" + ENTER, "Ctrl+A, 7, Enter: decode the 6502 code as 2A03",
+    demo.press(CTRL_A + b"7" + ENTER, "Ctrl+A, 7, Enter: decode with the 2A03 of the installed NES plugin",
                visible="JSR $8000")
     demo.press(b"1", "1: follow JSR 8000 into the selected bank 0", visible="LDX #$00")
     demo.press(SHIFT_F8, "Shift+F8: the slot, its banks and the vectors of the map",
@@ -104,7 +108,7 @@ def hdf1_file() -> bytes:
 
 
 def header_fields(demo: Any) -> None:
-    """The F8 pages of the plugin, a child page, and a reviewed field edit."""
+    """The F8 screens of the plugin, a child page, and a reviewed field edit."""
     original = hdf1_file()
     expected = bytearray(original)
     expected[6:8] = b"\x12\x34"
@@ -120,16 +124,16 @@ def header_fields(demo: Any) -> None:
                visible="Flag bits \u25ba")
     demo.press(ENTER, "Enter: the page of the flag bits", visible="Payload checksum")
     demo.press(ESC, "Esc: return to the header page", visible="Load address    8000")
-    demo.press(UP * 5 + F3, "F3 on Load address: enter a new value",
-               visible="Now: 8000")
-    demo.press(b"1234", "1234: the new load address", visible="New: 1234")
+    demo.press(UP * 5 + F3, "F3 on Load address: the prompt has the value now",
+               visible="Value: 8000")
+    demo.press(b"1234", "1234: the new load address", visible="Value: 1234")
     demo.press(ENTER, "Enter: the plugin proposes the field and its checksum",
-               visible="HDF1 header proposes changes")
+               visible="the checksum follows it")
     demo.session.expect_file(original)
     demo.press(ENTER, "Enter: stage the change as one undo step",
                visible="Load address    1234")
     demo.session.expect_file(original)
-    demo.press(ESC, "Esc: close the pages")
+    demo.press(ESC, "Esc: close the header")
     demo.press(F9, "F9: save the edited generated file", commit_path=path)
     demo.session.expect_file(bytes(expected))
     demo.finish(expected_bytes=bytes(expected), escapes=1)

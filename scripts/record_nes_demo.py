@@ -23,22 +23,37 @@ ASSETS_CHAPTER = "Load the homebrew asset profile"
 PROFILE = Path(__file__).resolve().parents[1] / "plugins/nes-cartridge/profiles/void-lancer.json"
 
 
+def install_plugin(directory: Path) -> dict[str, str]:
+    """Install the NES plugin, and return the environment that finds it."""
+    installed = directory / "config/hiewbie/extensions"
+    installed.mkdir(parents=True)
+    package = PROFILE.parents[1] / "nes-cartridge.hxe"
+    shutil.copyfile(package, installed / package.name)
+    return {
+        "XDG_CONFIG_HOME": str(directory / "config"),
+        "XDG_STATE_HOME": str(directory / "state"),
+        "XDG_CACHE_HOME": str(directory / "cache"),
+    }
+
+
 def capture(directory: Path, binary: Path, rom: Path):
     """Film the original and the generated examples in isolated PTYs."""
-    main = list(homebrew(directory, binary, rom))
+    environment = install_plugin(directory)
+    main = list(homebrew(directory, binary, rom, environment))
     cut = next(i for i, scene in enumerate(main) if scene.title == ASSETS_CHAPTER)
     yield from main[:cut]
-    yield from switch_banks(directory, binary)
-    yield from decoded_asset(directory, binary)
+    yield from switch_banks(directory, binary, environment)
+    yield from decoded_asset(directory, binary, environment)
     yield from main[cut:]
 
 
-def switch_banks(directory, binary):
+def switch_banks(directory, binary, environment):
     for board, data in zip(("UxROM", "CNROM"), nes_switch_carts()):
         path = directory / (board.lower() + ".nes")
         path.write_bytes(data)
         with PtySession(
             binary.resolve(), path, board, record=True, read_only=True, session_seconds=60,
+            editor_environment=environment,
             editor_options=("--ini", str(directory / "hiew8.ini"), "--mode", "hex"),
         ) as session:
             _, press = scene_recorder(session, directory, "Select a switchable bank",
@@ -69,7 +84,7 @@ def switch_banks(directory, binary):
             session.expect_file(data)
 
 
-def decoded_asset(directory, binary):
+def decoded_asset(directory, binary, environment):
     path = directory / "runs.nes"
     original = bytes(nes_fixture())
     path.write_bytes(original)
@@ -78,6 +93,7 @@ def decoded_asset(directory, binary):
     with PtySession(
         binary.resolve(), path, "NES run-length decoding", record=True, read_only=True,
         session_seconds=60, editor_options=("--ini", str(directory / "hiew8.ini"), "--mode", "hex"),
+        editor_environment=environment,
     ) as session:
         _, press = scene_recorder(session, directory, "Export a compressed resource",
                                   "Generated example  /  RLE pairs", settle=True)
@@ -100,7 +116,7 @@ def decoded_asset(directory, binary):
         session.expect_file(original)
 
 
-def homebrew(directory: Path, binary: Path, rom: Path):
+def homebrew(directory: Path, binary: Path, rom: Path, environment: dict[str, str]):
     original = rom.read_bytes()
     if original[:4] != b"NES\x1a":
         raise ValueError("An iNES cartridge is required")
@@ -113,15 +129,6 @@ def homebrew(directory: Path, binary: Path, rom: Path):
     os.utime(copy, (1796947229, 1796947229))
     ini = directory / "hiew8.ini"
     ini.write_text("[HiewIni 5.03]\n", encoding="utf-8")
-    environment = {
-        "XDG_CONFIG_HOME": str(directory / "config"),
-        "XDG_STATE_HOME": str(directory / "state"),
-        "XDG_CACHE_HOME": str(directory / "cache"),
-    }
-    installed = directory / "config/hiewbie/extensions"
-    installed.mkdir(parents=True)
-    package = PROFILE.parents[1] / "nes-cartridge.hxe"
-    shutil.copyfile(package, installed / package.name)
     with PtySession(
         binary.resolve(), copy, "NES homebrew", record=True, start_in_picker=True,
         read_only=False, editor_options=("--ini", str(ini)),

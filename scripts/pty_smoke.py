@@ -11883,12 +11883,21 @@ def nes_switch_carts() -> tuple[bytes, bytes]:
 def nes_cartridge(binary: Path, directory: Path) -> None:
     """Exercise the NES header, bank contexts, native Code, assets and byte publication."""
     directory.mkdir()
+    # The plugin is all the NES support there is, and the editor loads it from
+    # the extension directory.
+    root = Path(__file__).resolve().parents[1]
+    extensions = directory / "config" / "hiewbie" / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "nes-cartridge.hxe").write_bytes(
+        (root / "plugins" / "nes-cartridge" / "nes-cartridge.hxe").read_bytes())
+    environment = {"XDG_CONFIG_HOME": str(directory / "config")}
     path = directory / "homebrew.nes"
     original = nes_fixture()
     prg = 16
     chr_start = prg + 32768
     path.write_bytes(original)
-    with PtySession(binary, path, "NES cartridge tile review and save") as session:
+    with PtySession(binary, path, "NES cartridge tile review and save",
+                    editor_environment=environment) as session:
         session.send(F8, "Open NES cartridge")
         session.wait_for_screen("NES 2.0 cartridge", "Native NES metadata did not open")
         session.wait_for_screen("0000800C   $C100", "Missing RESET mapping")
@@ -11927,8 +11936,10 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit cartridge view", expect_exit=True)
         session.finish()
         session.expect_file(bytes(expected))
-    with PtySession(binary, path, "NES cartridge read-only refusal", read_only=True) as session:
-        session.send(F8 + F7 + b"1\r", "Reject a changed pixel in read-only mode")
+    with PtySession(binary, path, "NES cartridge read-only refusal",
+                    editor_environment=environment, read_only=True) as session:
+        # Every extension edit is refused before its review.
+        session.send(F8 + F7 + b"1", "Reject a changed pixel in read-only mode")
         session.wait_for_screen("the document is open read-only", "Read-only pixel rejection was not visible")
         session.expect_file(bytes(expected))
         session.send(ESC, "Dismiss the read-only error")
@@ -11939,10 +11950,10 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(bytes(expected))
 
-
-    profile = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "nes-assets.json"
+    profile = root / "tests" / "fixtures" / "nes-assets.json"
     (directory / "assets.json").write_bytes(profile.read_bytes())
-    with PtySession(binary, path, "NES pointer to asset to exact byte save") as session:
+    with PtySession(binary, path, "NES pointer to asset to exact byte save",
+                    editor_environment=environment) as session:
         session.send(F8 + F9 + b"l", "Load a local asset profile")
         session.wait_for_screen("JSON file name", "Missing path field")
         session.send(bracketed_paste(b"assets.json") + b"\r", "Check ROM and profile marker")
@@ -11986,7 +11997,8 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
 
     ux, cn = nes_switch_carts()
     path.write_bytes(ux)
-    with PtySession(binary, path, "NES explicit UxROM switching") as session:
+    with PtySession(binary, path, "NES explicit UxROM switching",
+                    editor_environment=environment) as session:
         session.send(F8 + F6, "Inspect UxROM")
         session.wait_for_screen("unresolved", "A lower PRG bank was guessed")
         session.send(b"pp", "Select physical PRG bank 1")
@@ -12000,7 +12012,8 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(ux))
 
     path.write_bytes(cn)
-    with PtySession(binary, path, "NES explicit CNROM switching") as session:
+    with PtySession(binary, path, "NES explicit CNROM switching",
+                    editor_environment=environment) as session:
         session.send(F8 + F7, "Open unresolved CNROM pattern table")
         session.wait_for_screen("Select a CNROM CHR bank", "A CHR bank was guessed")
         session.send(b"cc", "Select physical CHR bank 1")
