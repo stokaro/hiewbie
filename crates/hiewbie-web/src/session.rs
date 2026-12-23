@@ -6734,6 +6734,48 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_sparc_with_the_plugin() {
+        use super::isa_images as images;
+        const SPARC: &[u8] = include_bytes!("../../../plugins/sparc/sparc.hxe");
+        let header = images::Header {
+            machine: images::EM_SPARC32PLUS,
+            wide: false,
+            big: true,
+            flags: 0,
+        };
+        let image = images::elf(header, &images::SPARC);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(SPARC);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "sparc.sparc sparc.sparc.v8plus");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "call 0x10128",
+            "mov 5,%o0 ; delay slot",
+            "bne,a 0x10100",
+            "inc %o0 ; delay slot",
+            "mulx %i0,%i1,%i0",
+            "restore ; delay slot",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+        // The annul bit removes the delay slot of `b,a`.
+        let after = text.iter().find(|line| line.contains("sethi")).unwrap();
+        assert!(!after.contains("delay slot"), "{after}");
+    }
+
+    #[test]
     fn browser_decodes_powerpc_with_the_plugin() {
         use super::isa_images as images;
         const PPC: &[u8] = include_bytes!("../../../plugins/ppc/ppc.hxe");

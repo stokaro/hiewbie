@@ -2397,6 +2397,64 @@ fn a_loongarch_file_decodes_headless_with_the_profile_of_its_header() {
 }
 
 #[test]
+fn sparc_files_decode_headless_with_the_profile_of_their_header() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/sparc/sparc.hxe");
+    for (machine, wide, profile, mulx) in [
+        (
+            images::EM_SPARC,
+            false,
+            "SPARC V8 (sparc.sparc.v8)",
+            "B04E0019",
+        ),
+        (
+            images::EM_SPARC32PLUS,
+            false,
+            "SPARC V8+ (sparc.sparc.v8plus)",
+            "  mulx %i0,%i1,%i0\n",
+        ),
+        (
+            images::EM_SPARCV9,
+            true,
+            "SPARC V9 (sparc.sparc.v9)",
+            "  mulx %i0,%i1,%i0\n",
+        ),
+    ] {
+        let header = images::Header {
+            machine,
+            wide,
+            big: true,
+            flags: 0,
+        };
+        fs::write(root.join("sample"), images::elf(header, &images::SPARC)).unwrap();
+        let plugin = plugin.to_str().unwrap();
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "decoder"];
+        arguments.extend(["--entry", "--count", "16", "sample"]);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        let heading = format!("Profile: {profile}, from the file's header\n");
+        for row in [
+            &heading[..],
+            "0000000000010100  4000000A",
+            "  call 0x10128  -> call 0000000000010128\n",
+            "  mov 5,%o0 ; delay slot\n",
+            "  bne,a 0x10100  -> branch 0000000000010100\n",
+            "  inc %o0 ; delay slot\n",
+            "  b,a 0x10100  -> jump 0000000000010100\n",
+            "  sethi %hi(0x12345400),%g1\n",
+            mulx,
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
+        assert_eq!(listing.contains("mulx"), machine != images::EM_SPARC);
+    }
+}
+
+#[test]
 fn powerpc_files_decode_headless() {
     use isa_images as images;
 

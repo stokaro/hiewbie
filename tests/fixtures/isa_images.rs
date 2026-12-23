@@ -204,6 +204,34 @@ pub const EM_LOONGARCH: u16 = 258;
 pub const PE_LOONGARCH32: u16 = 0x6232;
 pub const PE_LOONGARCH64: u16 = 0x6264;
 
+/// SPARC code, assembled with GNU as 2.44. A taken `bne,a` executes its delay
+/// slot and `b,a` never does. V8 has no `mulx`.
+#[rustfmt::skip]
+pub const SPARC: [u8; 64] = [
+    0x40, 0x00, 0x00, 0x0a, // 00 call 28
+    0x90, 0x10, 0x20, 0x05, // 04 mov 5,%o0
+    0x80, 0xa2, 0x00, 0x10, // 08 cmp %o0,%l0
+    0x32, 0xbf, 0xff, 0xfd, // 0c bne,a 00
+    0x90, 0x02, 0x20, 0x01, // 10 inc %o0
+    0x02, 0x80, 0x00, 0x05, // 14 be 28
+    0x01, 0x00, 0x00, 0x00, // 18 nop
+    0x30, 0xbf, 0xff, 0xf9, // 1c b,a 00
+    0x03, 0x04, 0x8d, 0x15, // 20 sethi %hi(0x12345400),%g1
+    0xd2, 0x00, 0x62, 0x78, // 24 ld [ %g1 + 0x278 ],%o1
+    0x9d, 0xe3, 0xbf, 0xa0, // 28 save %sp,-96,%sp
+    0xf0, 0x27, 0xbf, 0xfc, // 2c st %i0,[ %fp + -4 ]
+    0x85, 0xa0, 0x08, 0x21, // 30 fadds %f0,%f1,%f2
+    0xb0, 0x4e, 0x00, 0x19, // 34 mulx %i0,%i1,%i0
+    0x81, 0xc7, 0xe0, 0x08, // 38 ret
+    0x81, 0xe8, 0x00, 0x00, // 3c restore
+];
+/// Where the function starts in [`SPARC`].
+pub const SPARC_FUNCTION: u64 = 0x28;
+pub const EM_SPARC: u16 = 2;
+pub const EM_SPARC32PLUS: u16 = 18;
+pub const EM_SPARCV9: u16 = 43;
+pub const CPU_TYPE_SPARC: u32 = 14;
+
 /// Big-endian MIPS III code, assembled with GNU as 2.44 for [`ELF_CODE`]. The
 /// `ld` needs a 64-bit profile.
 #[rustfmt::skip]

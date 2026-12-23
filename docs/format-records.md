@@ -1458,9 +1458,10 @@ An invalid command boundary still rejects interpretation.
 Supported thread states use fixed counts of 32-bit words, including for 64-bit
 machines: x86 state32 flavor 1/count 16, x86 state64 flavor 4/count 42, ARM
 state32 flavor 1 or 9/count 17, ARM64 state64 flavor 6/count 68, PowerPC state32
-flavor 1/count 40, and PowerPC state64 flavor 5/count 76, whose program counter
-is SRR0. ARM CPSR's state bit supplies the entry ARM/Thumb hint. Duplicate supported PC states and
-malformed flavor/count spans leave the command's raw bytes and its diagnostic.
+flavor 1/count 40 and state64 flavor 5/count 76, whose program counter is SRR0,
+and SPARC registers flavor 1/count 19. ARM CPSR's state bit supplies the entry
+ARM/Thumb hint. Duplicate supported PC states and malformed flavor/count spans
+leave the command's raw bytes and its diagnostic.
 A declared `LC_MAIN` takes precedence even when its entry is unavailable.
 A valid thread-state record remains independently navigable. A truncated
 load-command envelope still prevents locating later commands.

@@ -13,6 +13,8 @@ mod mips;
 mod ppc;
 #[path = "../../../plugins/riscv/src/decode.rs"]
 mod riscv;
+#[path = "../../../plugins/sparc/src/decode.rs"]
+mod sparc;
 
 /// A decoder with its longest instruction and the number of its profiles.
 struct Decoder {
@@ -22,7 +24,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 6] = [
+const DECODERS: [Decoder; 7] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -58,6 +60,12 @@ const DECODERS: [Decoder; 6] = [
         profile: loongarch::profile,
         longest: 4,
         profiles: 2,
+    },
+    Decoder {
+        decode: sparc::decode,
+        profile: sparc::profile,
+        longest: 4,
+        profiles: 3,
     },
 ];
 

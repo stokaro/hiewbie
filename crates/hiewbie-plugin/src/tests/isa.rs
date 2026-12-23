@@ -24,6 +24,7 @@ const LOONGARCH: &[u8] = include_bytes!("../../../../plugins/loongarch/loongarch
 const MIPS: &[u8] = include_bytes!("../../../../plugins/mips/mips.hxe");
 const PPC: &[u8] = include_bytes!("../../../../plugins/ppc/ppc.hxe");
 const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
+const SPARC: &[u8] = include_bytes!("../../../../plugins/sparc/sparc.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
     let Descriptor::Analysis(manifest) = Artifact::parse(bytes).unwrap().descriptor else {
@@ -871,4 +872,149 @@ fn loongarch_shows_the_end_of_a_file_and_the_instructions_of_extensions_as_bytes
         rows.iter()
             .all(|row| row.instruction.status == DecodeStatus::Unknown)
     );
+}
+
+#[test]
+fn sparc_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/sparc-decode.tsv");
+    assert!(vectors(SPARC, table) > 4500);
+}
+
+fn sparc_rows(address: u64, cpu: &str) -> Vec<(u64, String)> {
+    let mulx = unknown("0xb0, 0x4e, 0x00, 0x19");
+    let listing = [
+        (0x00, "call @28"),
+        (0x04, slot!("mov 5,%o0")),
+        (0x08, "cmp %o0,%l0"),
+        (0x0c, "bne,a @0"),
+        (0x10, slot!("inc %o0")),
+        (0x14, "be @28"),
+        (0x18, slot!("nop")),
+        // The annul bit of a branch that is always taken removes the slot.
+        (0x1c, "b,a @0"),
+        (0x20, "sethi %hi(0x12345400),%g1"),
+        (0x24, "ld [ %g1 + 0x278 ],%o1"),
+        (0x28, "save %sp,-96,%sp"),
+        (0x2c, "st %i0,[ %fp + -4 ]"),
+        (0x30, "fadds %f0,%f1,%f2"),
+        (
+            0x34,
+            if cpu == "v8" {
+                &mulx
+            } else {
+                "mulx %i0,%i1,%i0"
+            },
+        ),
+        (0x38, "ret"),
+        (0x3c, slot!("restore")),
+    ];
+    rows(address, &listing)
+}
+
+#[test]
+fn a_sparc_header_selects_the_profile() {
+    let mut files = Vec::new();
+    for (machine, wide, cpu) in [
+        (images::EM_SPARC, false, "v8"),
+        (images::EM_SPARC32PLUS, false, "v8plus"),
+        (images::EM_SPARCV9, true, "v9"),
+    ] {
+        let header = Header {
+            machine,
+            wide,
+            big: true,
+            flags: 0,
+        };
+        let image = images::elf(header, &images::SPARC);
+        files.push((image, ELF_OFFSET, ELF_CODE, cpu));
+    }
+    // NeXTSTEP.
+    let mut image = macho::unix_thread(images::CPU_TYPE_SPARC, true, false);
+    image[macho::ENTRY..macho::ENTRY + images::SPARC.len()].copy_from_slice(&images::SPARC);
+    files.push((image, macho::ENTRY as u64, 0x1500, "v8"));
+    for (image, offset, address, cpu) in files {
+        let mut editor = open(image.clone(), vec![plugin(SPARC)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some(cpu));
+        let expected = sparc_rows(address, cpu);
+        assert_eq!(texts(&mut editor, expected.len()), expected, "{cpu}");
+        // Follow the call and return.
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), offset + images::SPARC_FUNCTION);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_reference_search_finds_sparc_calls_and_branches() {
+    let header = Header {
+        machine: images::EM_SPARC,
+        wide: false,
+        big: true,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::SPARC);
+    let hit = |at: u64| (ELF_OFFSET + at, "Branch".to_owned(), 4);
+    for (target, expected) in [
+        (0, vec![hit(0x0c), hit(0x1c)]),
+        (images::SPARC_FUNCTION, vec![hit(0x00), hit(0x14)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(SPARC)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected);
+    }
+}
+
+#[test]
+fn a_sparc_delay_slot_depends_on_the_annul_bit() {
+    let plugin = plugin(SPARC);
+    let nop = 0x0100_0000u32;
+    // The branch, and whether the next instruction is in its delay slot for V8
+    // and for V9.
+    for (word, v8, v9) in [
+        (0x4000_0002, true, true),   // call
+        (0x81c3_e008, true, true),   // retl
+        (0x81cf_e008, true, true),   // rett, return
+        (0x1080_0002, true, true),   // b
+        (0x3080_0002, false, false), // b,a
+        (0x0080_0002, true, true),   // bn
+        (0x2080_0002, false, false), // bn,a
+        (0x0280_0002, true, true),   // be
+        (0x2280_0002, true, true),   // be,a
+        (0x1180_0002, true, true),   // fb
+        (0x3180_0002, false, false), // fb,a
+        (0x3380_0002, true, true),   // fbe,a
+        (0x3068_0002, false, false), // b,a %xcc
+        (0x2268_0002, false, true),  // be,a %xcc
+        (0x02c8_4002, false, true),  // brz
+        (0x3148_0002, false, false), // fb,a %fcc0
+        (0x11c0_0002, true, false),  // cb
+        (0x31c0_0002, false, false), // cb,a
+        (0x91d0_2008, false, false), // ta
+    ] {
+        for (cpu, expected) in [("v8", v8), ("v9", v9)] {
+            let bytes = [word, nop].map(u32::to_be_bytes).concat();
+            let mut editor = raw(&plugin, bytes, 0x10000, cpu);
+            let rows = editor.code_rows(2).unwrap();
+            assert_eq!(rows[1].instruction.delay_slot, expected, "{cpu} {word:08x}");
+        }
+    }
+}
+
+#[test]
+fn a_sparc_instruction_at_the_end_of_the_file_is_truncated() {
+    let plugin = plugin(SPARC);
+    for bytes in [&[0x01][..], &[0x01, 0x00, 0x00]] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "v9");
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
 }

@@ -494,6 +494,177 @@ def loongarch_text(profile, _data, text):
     return text.replace(", ", ",")
 
 
+def sparc_words(random_bits):
+    """Format 3 with every opcode, both forms of the second source and zero in
+    the reserved fields, and the instructions that have more fields."""
+    words = []
+
+    def add(op, rd, op3, rs1, low):
+        words.append(op << 30 | rd << 25 | op3 << 19 | rs1 << 14 | low)
+
+    def source():
+        rs2, immediate = fields(random_bits, 5, 13)
+        return 0x2000 | immediate if random_bits(1) else rs2
+
+    for op3 in range(64):
+        for _ in range(60):
+            rd, rs1 = fields(random_bits, 5, 5)
+            add(2, rd, op3, rs1, source())
+            # The address space of the loads and stores that have one.
+            space = random_bits(8) << 5 if op3 & 0x10 else 0
+            add(3, rd, op3, rs1, (0 if (low := source()) & 0x2000 else space) | low)
+        # The synthetic instructions.
+        for rd in (0, 9, 15):
+            for low in (0, 9, 0x2000, 0x2001, 0x2008, 0x3FF8):
+                for rs1 in (0, rd, 15, 31):
+                    add(2, rd, op3, rs1, low)
+                    add(3, rd, op3, rs1, low)
+    # Shifts, the operations of the floating-point unit and the moves.
+    for op3 in (0x25, 0x26, 0x27):
+        for low in range(0x4000):
+            if low & 0xF80 in (0, 0x800) or low & 0x2FC0 == 0x2000:
+                add(2, 10, op3, 9, low & 0x3FFF)
+    for opf in range(512):
+        for _ in range(16):
+            rd, rs1, rs2 = fields(random_bits, 5, 5, 5)
+            add(2, rd, 0x34, rs1 if random_bits(1) else 0, opf << 5 | rs2)
+            add(2, rd, 0x35, rs1, opf << 5 | rs2)
+            add(2, rd & 3, 0x35, rs1, opf << 5 | rs2)
+    for op3 in (0x2C, 0x2F, 0x3A):
+        for rs1 in range(32):
+            for high in range(16):
+                rd, rs2, immediate = fields(random_bits, 5, 5, 10)
+                low = immediate if high & 4 else rs2
+                if op3 == 0x3A:
+                    rd, low = rs1 & 15, immediate & 127 if high & 4 else rs2
+                add(2, rd, op3, random_bits(5) if op3 == 0x3A else rs1, (high << 10 | low) & 0x3FFF)
+    # The state and privileged registers, the barriers and the prefetches.
+    for number in range(32):
+        for low in (0, 9, 0x2000, 0x2009):
+            for other in (0, 9):
+                for op3 in range(0x28, 0x34):
+                    add(2, other, op3, number, 0)
+                    add(2, number, op3, other, low)
+        for op3 in (0x2D, 0x3D):
+            add(3, number, op3, random_bits(5), 0x2000 | random_bits(12))
+    for mask in (0, 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x0F, 0x7F):
+        add(2, 0, 0x28, 15, 0x2000 | mask)
+    # The address spaces, with the compare and swap instructions.
+    for space in range(256):
+        for op3 in (0x10, 0x3C, 0x3E):
+            add(3, 9, op3, 10, space << 5 | 11)
+    words += [0x81C3E008, 0x81C7E008, 0x81E80000, 0x81E00000, 0x8143C000]
+    return [struct.pack(">I", word) for word in words]
+
+
+def sparc_branches(random_bits):
+    """Every opcode, condition and prediction of a branch."""
+    words = [0x01000000, 0x006FFFFF, 0x006F0001]
+    for high in range(1 << 13):
+        words.append(high << 17 | random_bits(17))
+    words += [1 << 30 | random_bits(30) for _ in range(8)]
+    return [struct.pack(">I", word) for word in words]
+
+
+# The names of the address spaces in V9.
+SPARC_SPACES = re.compile(r"#ASI_(N|AIUP|AIUS|P|S|PNF|SNF)(_L)?\b")
+
+
+def sparc_group(text):
+    name = text.split(" ")[0]
+    if name in ("rd", "wr", "rdpr", "wrpr", "prefetch", "membar"):
+        # A vector for each special register, function and barrier.
+        return name + "".join(re.findall(r"%(?![golfi]\d)\w+|#\w+", text))
+    space = SPARC_SPACES.search(text)
+    return space.group() if space else name
+
+
+def sparc_differs(profile, data, text):
+    word = int.from_bytes(data, "big")
+    v8 = profile == "v8"
+    op, op2, op3, rd = word >> 30, word >> 22 & 7, word >> 19 & 63, word >> 25 & 31
+    immediate, unused = word >> 13 & 1, word >> 5 & 0xFF
+    if op == 0:
+        # The reserved condition codes and the coprocessor, which V9 has not.
+        return not v8 and (op2 == 7 or (op2 == 1 and word >> 20 & 1))
+    # The registers of a double or quad operand that do not exist.
+    odd = 1 if v8 else 0
+    for number in re.findall(r"%f(\d+)", text):
+        if op == 3 and op3 & 0x2F in (0x22, 0x26, 0x23, 0x27):
+            quad = op3 & 1 == 0
+            if int(number) & (3 if quad else odd) or (v8 and int(number) > 31):
+                return True
+    if op == 2 and op3 in (0x34, 0x35):
+        # `fmovr` has a zero in place of the immediate bit, and `fcmp` before
+        # the number of the condition codes.
+        reserved = (text.startswith("fmovr") and immediate) or (text.startswith("fcmp") and rd > 3)
+        return reserved or sparc_float_differs(v8, word, text)
+    if op == 3:
+        plain = op3 < 0x10 or 0x20 <= op3 < 0x30 or (v8 and 0x30 <= op3 < 0x38)
+        # objdump does not know a quad store with an address space.
+        store = op3 == 0x36 and not v8 and not immediate and unused
+        # The functions of a processor.
+        prefetch = op3 in (0x2D, 0x3D) and rd > 15
+        return (plain and not immediate and unused) or store or prefetch
+    if op != 2:
+        return False
+    if op3 == 0x3A:
+        codes, number = word >> 11 & 3, word >> 7 & 15
+        reserved = number if immediate else word >> 5 & 63
+        return rd > 15 or reserved or codes & 1 or (codes and (v8 or immediate))
+    if op3 == 0x38:
+        # `ret` and `retl` that write a register.
+        return rd and text.startswith("ret")
+    if op3 in (0x39, 0x3B):
+        return rd
+    if op3 == 0x2C and not v8:
+        return not immediate and word >> 5 & 63
+    if op3 == 0x2F and not v8:
+        return not immediate and word >> 5 & 31
+    if op3 == 0x31 and not v8:
+        # Instructions of later processors.
+        return rd > 1
+    if op3 == 0x2A and not v8:
+        return word >> 14 & 31 == 16
+    if op3 == 0x32 and not v8 and rd > 14:
+        return True
+    return 0x30 <= op3 <= 0x33 and not immediate and unused
+
+
+def sparc_float_differs(v8, word, text):
+    """An operand of 2 or 4 words whose register number does not exist."""
+    name = text.split(" ")[0]
+    numbers = [int(number) for number in re.findall(r"%f(\d+)\b", text)]
+    sizes = {"s": 1, "i": 1, "d": 2, "x": 2, "q": 4}
+    if match := re.match(r"f([sdqxi])to([sdqxi])$", name):
+        words = [sizes[match[1]], sizes[match[2]]]
+    elif match := re.match(r"f([sd])mul([dq])$", name):
+        words = [sizes[match[1]]] * 2 + [sizes[match[2]]]
+    elif match := re.match(r"f(?:mov|neg|abs|sqrt|add|sub|mul|div|cmpe?)r?([sdq])", name):
+        words = [sizes[match[1]]] * len(numbers)
+    else:
+        return False
+    return any(
+        number % count or (v8 and number > 31) for number, count in zip(numbers, words)
+    )
+
+
+def sparc_text(profile, data, text):
+    word = int.from_bytes(data, "big")
+    text = text.replace(", ", ",")
+    if text.startswith(("unimp", "illtrap")):
+        # The manuals give the constant no sign.
+        return f"{text.split(' ')[0]} {word & 0x3FFFFF:#x}"
+    if profile == "v8" or not SPARC_SPACES.search(text):
+        # The number of an address space that the manual gives no name.
+        text = re.sub(r"#ASI_\w+", f"({word >> 5 & 0xFF})", text)
+    return text
+
+
+def mnemonic(text):
+    return text.split(" ")[0]
+
+
 # For each set: the profiles with their objdump options, the generators of
 # instructions, and the encodings that are left out because objdump and the
 # architecture manual differ. The README of the plugin gives the reasons.
@@ -533,6 +704,22 @@ SETS = {
         "comment": re.compile(r"\s*#.*$"),
         "skip": lambda profile, data, text: riscv_differs(profile, data, text),
         "text": lambda _profile, _data, text: text,
+        # Each named register has a vector of its own.
+        "group": lambda text: text if mnemonic(text) == "csrr" and ",0x" not in text else mnemonic(text),
+    },
+    "sparc": {
+        "each": 3,
+        "profiles": {
+            "v8": ["-EB", "-m", "sparc"],
+            "v8plus": ["-EB", "-m", "sparc:v8plus"],
+            "v9": ["-EB", "-m", "sparc:v9"],
+        },
+        "generators": lambda _profile: [sparc_words, sparc_branches],
+        "unknown": re.compile(r"unknown\b"),
+        "comment": re.compile(r"\s*!.*$"),
+        "skip": sparc_differs,
+        "text": sparc_text,
+        "group": sparc_group,
     },
 }
 
@@ -597,10 +784,8 @@ def main():
                 # No text: objdump took the bytes as the end of another one.
                 if not text or chosen["skip"](profile, data, text):
                     continue
-                name = "?" if chosen["unknown"].match(text) else text.split(" ")[0]
-                # Each named register has a vector of its own.
-                if name == "csrr" and ",0x" not in text:
-                    name = text
+                group = chosen.get("group", mnemonic)
+                name = "?" if chosen["unknown"].match(text) else group(text)
                 groups.setdefault(name, []).append(data)
             for name, group in groups.items():
                 limit = min(len(group), 40 if name == "?" else each)

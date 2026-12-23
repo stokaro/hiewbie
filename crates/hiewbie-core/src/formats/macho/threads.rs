@@ -6,6 +6,7 @@ use super::super::{
 };
 use crate::ByteSource;
 
+const CPU_TYPE_SPARC: u32 = 14;
 const CPU_TYPE_POWERPC: u32 = 18;
 const CPU_TYPE_POWERPC64: u32 = 0x0100_0012;
 
@@ -121,6 +122,7 @@ fn parse<S: ByteSource>(
             // SRR0 holds the program counter.
             (Machine::Other(CPU_TYPE_POWERPC), 1) => Some((40, 0, 4, "PPC_THREAD_STATE")),
             (Machine::Other(CPU_TYPE_POWERPC64), 5) => Some((76, 0, 8, "PPC_THREAD_STATE64")),
+            (Machine::Other(CPU_TYPE_SPARC), 1) => Some((19, 4, 4, "SPARC_THREAD_STATE_REGS")),
             _ => None,
         };
         if let Some((expected, pc_offset, width, layout_name)) = layout {

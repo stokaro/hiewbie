@@ -187,7 +187,7 @@ NetWare stories remain unchanged. Closing this roadmap does not complete
 | Thumb textual assembly: compact firmware patching | Existing Thumb decoding stays unchanged | asm-rs ARM module or LLVM Thumb targets are candidates [A, L-ARM] | 16/32-bit selection, branch range, IT context and ARM/Thumb exchange require separate proof | No additional reference or linker support is implied by an assembler candidate | Thumb symbol mode bits remain distinct from aligned addresses; assembly symbol resolution is unqualified | A mode bit in a symbol must remain distinct from the aligned file address |
 
 These are source-level candidate evaluations. Upstream mode names do not prove
-hiewbie adapter semantics. LoongArch, MIPS, PowerPC and RISC-V decoding are delivered as
+hiewbie adapter semantics. LoongArch, MIPS, PowerPC, RISC-V and SPARC decoding are delivered as
 plugins of [ADR 0015](adr/0015-extension-contribution-points.md), which need no
 backend in the executable. No other candidate from this table is accepted for delivery. Reconsideration
 requires an implementation issue with a bounded ISA family list, licensing and
@@ -223,6 +223,7 @@ browser execution evidence, not just a successful native probe.
 | --- | --- | --- |
 | eBPF bytecode inspection for kernel-program analysis | Deferred. Capstone exposes BPF with separate classic/extended modes [C]; no eBPF engine or kernel execution is introduced | Generated 8-byte instruction, double-width immediate, branch and truncation; verify bounds and distinguish classic BPF. Textual assembly is a separate deferred operation |
 | LoongArch: Linux binaries and UEFI firmware of Loongson machines | Decoded by the optional [`loongarch` plugin](../plugins/loongarch/README.md): LA64 and LA32 with the integer, floating-point and privileged instructions, original Rust (#968). LSX, LASX, LBT and LVZ are not | Relocations and text assembly are separate decisions |
+| SPARC: Solaris and older Unix binaries, NeXTSTEP and LEON firmware | Decoded by the optional [`sparc` plugin](../plugins/sparc/README.md): V8, V8+ and V9, original Rust (#969). VIS and the later processor extensions are not | Relocations and text assembly are separate decisions |
 | WebAssembly module inspection for browser artifacts | Deferred. A bounded module/container reader would be separate from a WASM host build and from an opcode backend | Generated module with one function, bounded LEB128 sizes, unknown section and malformed/truncated section; preserve exact byte offsets |
 | ar archive-member inspection for static libraries | Deferred. Start with ordinary archive members; thin-archive external paths require a separate policy | Generated two-member archive, odd-byte padding, long-name table and malformed size; never follow external member paths implicitly |
 

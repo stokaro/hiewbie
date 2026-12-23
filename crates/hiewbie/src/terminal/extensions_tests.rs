@@ -4822,6 +4822,53 @@ fn loongarch_code_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn sparc_code_marks_delay_slots_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_SPARCV9,
+        wide: true,
+        big: true,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::SPARC);
+    let start = images::ELF_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/sparc/sparc.hxe", start);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".00010100: 4000000A "), "{code}");
+        for row in [
+            "2call       .000010128 --↓1",
+            " mov         5,%o0 ; delay slot",
+            " bne,a      .000010100 --↑2",
+            " inc         %o0 ; delay slot",
+            " be         .000010128 --↓1",
+            " nop ; delay slot",
+            // The annul bit of a branch that is always taken removes the slot.
+            " b,a        .000010100 --↑2",
+            " sethi       %hi(0x12345400),%g1",
+            " ld          [ %g1 + 0x278 ],%o1",
+            "1save        %sp,-96,%sp",
+            " mulx        %i0,%i1,%i0",
+            " restore ; delay slot",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The keys follow the call and the branch, and Backspace returns.
+        for (from, label, target) in [(0, '1', images::SPARC_FUNCTION), (0x0c, '2', 0)] {
+            ui.dispatch(Command::Goto(FileOffset::new(start + from)));
+            let _ = screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start + from);
+        }
+    }
+}
+
+#[test]
 fn powerpc_code_shows_its_rows_and_follows_calls_and_branches() {
     use isa_images as images;
 
