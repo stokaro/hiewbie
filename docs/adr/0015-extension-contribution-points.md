@@ -13,14 +13,15 @@ support for version 1. This record describes the points as built after #875.
 ## Context
 
 This section describes the state before #874. A plugin can read bytes, add
-commands and resident views, propose reviewed edits and keep names ([ADR 0008](0008-wasm-plugin-runtime.md),
-[ADR 0013](0013-integrated-plugin-workflows.md),
-[ADR 0014](0014-single-file-hxe.md)). It cannot decode instructions for the
-Code view, map CPU addresses to file offsets, own F8 for a file format or draw
-a picture of the bytes. Support for a platform therefore has to go into the
-core. The NES 2A03 decoder, the cartridge parser, the bank mapping and the
-tile and resource views live in `hiewbie-core` and the terminal frontend
-(#263), and the `nes-cartridge` plugin only adds an index.
+commands and resident views, propose reviewed edits and keep names ([ADR
+0008](0008-wasm-plugin-runtime.md), [ADR
+0013](0013-integrated-plugin-workflows.md), [ADR
+0014](0014-single-file-hxe.md)). It cannot decode instructions for the Code
+view, map CPU addresses to file offsets, own F8 for a file format or draw a
+picture of the bytes. Support for a platform therefore has to go into the core.
+The NES 2A03 decoder, the cartridge parser, the bank mapping and the tile and
+resource views live in `hiewbie-core` and the terminal frontend (#263), and the
+`nes-cartridge` plugin only adds an index.
 
 Today the core has no decoder registry: `DecodeMode` is a closed enum and
 `decode_in_profile` one `match`. Address mapping, F5 Entry and Goto with a dot
@@ -100,16 +101,15 @@ the plugin is loaded. Its profiles are `<plugin>.<id>.<profile>` in
 selected profile the plugin uses its default. The alignment is the width of a
 data row and of a step back from an unknown position.
 
-The export is
-`hiewbie_decode(length: i32, address: i64, count: i32, decoder: i32, profile: i32) -> i32`.
-The host writes a window of `length` bytes through `hiewbie_input`, gives the
-address of its first byte and asks for up to `count` instructions (at most
-64). `decoder` is the position of the `decoder=` line among those of the
-manifest, from 0. `profile` is the position of the selected `cpu=` line of that
-decoder, from 0, or -1 when no profile is selected. The result is the length
-of the reply, which the host reads with `hiewbie_output`, as for an analysis.
-The reply has one `I` record per instruction, in order, each followed by its
-`O` and `T` records:
+The export is `hiewbie_decode(length: i32, address: i64, count: i32, decoder:
+i32, profile: i32) -> i32`. The host writes a window of `length` bytes through
+`hiewbie_input`, gives the address of its first byte and asks for up to `count`
+instructions (at most 64). `decoder` is the position of the `decoder=` line
+among those of the manifest, from 0. `profile` is the position of the selected
+`cpu=` line of that decoder, from 0, or -1 when no profile is selected. The
+result is the length of the reply, which the host reads with `hiewbie_output`,
+as for an analysis. The reply has one `I` record per instruction, in order,
+each followed by its `O` and `T` records:
 
 ```text
 I <length> <status>[ <text>]     status: ok, unknown, truncated, data
@@ -170,31 +170,31 @@ before `address-space=`. A module has at most 32, and each format and value
 once.
 
 The host uses a claim only for a machine that hiewbie does not decode itself,
-so a plugin cannot replace the x86, ARM or AArch64 decoder. In
-automatic mode Code, stepping and the jump table then use the claiming
-decoder. The reference search does not call modules yet (#1205): it finds the
-relocations of such a file and says that the code is not searched. If several loaded plugins claim the value, the first
-loaded one decodes the file, and the F8 header window names it. An explicit
-architecture, profile or byte order wins and stays when the plugin is loaded
-again. Without the plugin the file behaves as before. COFF object files are
-not a format that hiewbie opens, so `pe` does not cover them.
+so a plugin cannot replace the x86, ARM or AArch64 decoder. In automatic mode
+Code, stepping and the jump table then use the claiming decoder. The reference
+search does not call modules yet (#1205): it finds the relocations of such a
+file and says that the code is not searched. If several loaded plugins claim
+the value, the first loaded one decodes the file, and the F8 header window
+names it. An explicit architecture, profile or byte order wins and stays when
+the plugin is loaded again. Without the plugin the file behaves as before. COFF
+object files are not a format that hiewbie opens, so `pe` does not cover them.
 
-A module may also export
-`hiewbie_profile(decoder: i32, format: i32, machine: i32, subtype: i32, flags: i32, layout: i32) -> i32`
-to choose the profile from the header. The host calls it once for a file that
-a `machine=` line claims. `format` is 1 for ELF, 2 for PE and TE and 3 for
-Mach-O. `subtype` is the Mach-O `cpusubtype`, otherwise 0. `flags` is
-`e_flags`, the COFF characteristics or the Mach-O flags. Bit 0 of `layout` is
-set for a 64-bit format and bit 1 for a big-endian one. The result is the
-position of a `cpu=` line of the decoder, or -1 for the profile of the
-`machine=` line. Any other result stops the plugin for the document. The
-export needs a decoder with a `cpu=` and a `machine=` line.
+A module may also export `hiewbie_profile(decoder: i32, format: i32, machine:
+i32, subtype: i32, flags: i32, layout: i32) -> i32` to choose the profile from
+the header. The host calls it once for a file that a `machine=` line claims.
+`format` is 1 for ELF, 2 for PE and TE and 3 for Mach-O. `subtype` is the
+Mach-O `cpusubtype`, otherwise 0. `flags` is `e_flags`, the COFF
+characteristics or the Mach-O flags. Bit 0 of `layout` is set for a 64-bit
+format and bit 1 for a big-endian one. The result is the position of a `cpu=`
+line of the decoder, or -1 for the profile of the `machine=` line. Any other
+result stops the plugin for the document. The export needs a decoder with a
+`cpu=` and a `machine=` line.
 
-`hiewbie_decode` takes two more arguments:
-`hiewbie_decode(length: i32, address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32) -> i32`.
-The first `before` bytes of the window precede `address`, at most one longest
-instruction and only as far as they are contiguous in the file and in the
-address space. The module reads them to recognize a delay slot and does not
+`hiewbie_decode` takes two more arguments: `hiewbie_decode(length: i32,
+address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32)
+-> i32`. The first `before` bytes of the window precede `address`, at most one
+longest instruction and only as far as they are contiguous in the file and in
+the address space. The module reads them to recognize a delay slot and does not
 decode them. With an alignment smaller than the longest instruction the bytes
 may also be the end of a longer one, so this is a hint. `order` is 0 for
 little-endian and 1 for big-endian data, from the file or from the Endian
@@ -224,18 +224,18 @@ contributes=address-map@2
 address-space=cpu:BNK1 CPU:16
 ```
 
-`address-space=<id>:<name>:<address bits>` declares the one address space of
-a plugin. The id and name follow the rules of `decoder=`, and an address has 8
-to 64 bits. The line follows the `decoder=` and `cpu=` lines, needs
+`address-space=<id>:<name>:<address bits>` declares the one address space of a
+plugin. The id and name follow the rules of `decoder=`, and an address has 8 to
+64 bits. The line follows the `decoder=`, `cpu=` and `machine=` lines, needs
 `contributes=address-map@2` before it, and `contributes=address-map@2` needs
 it. Two optional lines may follow it, in this order, such as `code=2a03` and
-`label=NES` of the NES plugin. `code=<decoder id>` names
-a `decoder=` line of the same manifest: Code uses that decoder while the map
-applies and the user chose no architecture. `label=<text>` has 1 to 3
-printable ASCII characters, which the title shows in Hex as the format name
-while the map applies, in the place where HIEW shows `PE`. The map reads the document, so the manifest needs `input=document`. The
-space is `<plugin>.<id>` in `analysis.set-address-map`; the plugin's `format=`
-lines are its signatures for the automatic choice below.
+`label=NES` of the NES plugin. `code=<decoder id>` names a `decoder=` line of
+the same manifest: Code uses that decoder while the map applies and the user
+chose no architecture. `label=<text>` has 1 to 3 printable ASCII characters,
+which the title shows in Hex as the format name while the map applies, in the
+place where HIEW shows `PE`. The map reads the document, so the manifest needs
+`input=document`. The space is `<plugin>.<id>` in `analysis.set-address-map`;
+the plugin's `format=` lines are its signatures for the automatic choice below.
 
 The export is `hiewbie_map(length: i64) -> i32`, called once per document
 revision and bank selection. The guest reads the document with
@@ -256,9 +256,9 @@ N <file offset> <length> <name>                     a named part of the file wit
 Numbers are decimal and `<end>` is the last address of a range. The access is
 `-` or `r`, `w` and `x` in this order; it is checked and kept but does not
 restrict anything yet. A slot or bank name has 1 to 40 printable ASCII
-characters and does not start or end with a space; the bank name is the rest
-of the line, and so is the name of an `N` record, which has the same limits. A vector name has 1 to 16 printable ASCII characters without a
-space.
+characters and does not start or end with a space; the bank name is the rest of
+the line, and so is the name of an `N` record, which has the same limits. A
+vector name has 1 to 16 printable ASCII characters without a space.
 
 The host checks the whole map. Ranges are sorted and do not overlap; ranges,
 mirrors and vectors fit the address bits; file ranges and banks lie inside
@@ -298,8 +298,8 @@ LE and the others), without a raw base, a DOS `.COM` choice or forced
 raw addressing, and whose first bytes match one of the plugin's `format=`
 signatures. An explicit `<plugin>.<id>` wins over all of these until the user
 chooses `auto` or `none`. `none` turns maps off. The F6 reference
-search has decoders and address rules only for x86 and ARM, so with a plugin's
-map or decoder it says that it does not support them.
+search has address rules only for the built-in formats, so with a plugin's map
+it says that it does not support the map.
 
 The core has `address_map::AddressMaps`, a trait that the frontends implement
 over the plugin runtime, and checks every map with `check_map`; it does not
