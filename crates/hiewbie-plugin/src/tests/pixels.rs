@@ -316,7 +316,7 @@ fn a_pixels_view_has_the_budget_of_a_page() {
     assert!(
         matches!(
             stopped,
-            Some(Rejection::Fuel | Rejection::Deadline(MAX_PAGE_TIME))
+            Some(Rejection::Fuel | Rejection::Deadline(MAX_SCREEN_TIME))
         ),
         "{stopped:?}"
     );

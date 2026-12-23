@@ -15,17 +15,19 @@
 //! ```
 //!
 //! With `capability=edit`, the reply to a key may propose bytes with up to
-//! [`MAX_FIELD_PATCHES`] `E` records; its grid then shows the cells as they
+//! [`MAX_PATCHES`] `E` records; its grid then shows the cells as they
 //! would be after the change. The host reviews the proposal like any other
-//! extension edit. Each call has [`MAX_PAGE_FUEL`] and [`MAX_PAGE_TIME`].
+//! extension edit. Each call has [`MAX_SCREEN_FUEL`] and [`MAX_SCREEN_TIME`].
 //!
-//! [`MAX_FIELD_PATCHES`]: hiewbie_core::format_view::MAX_FIELD_PATCHES
+//! [`MAX_PATCHES`]: hiewbie_core::format_view::MAX_PATCHES
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::pixels::{CellRange, GridBuilder, MAX_GRID_CELLS};
 
 use crate::format_view::{Patches, canonical};
-use crate::{Analysis, MAX_MESSAGE_CHARS, MAX_PAGE_FUEL, MAX_PAGE_TIME, Phase, Plugin, Rejection};
+use crate::{
+    Analysis, MAX_MESSAGE_CHARS, MAX_SCREEN_FUEL, MAX_SCREEN_TIME, Phase, Plugin, Rejection,
+};
 use crate::{Report, label};
 
 impl Plugin {
@@ -44,7 +46,7 @@ impl Plugin {
 }
 
 impl Analysis {
-    /// Draw a pixels view instead of a list, with the budget of a page for
+    /// Draw a pixels view instead of a list, with the budget of a screen for
     /// each call. Call this on a fresh analysis of a module with
     /// `contributes=pixels@1`; it returns false for any other.
     pub fn with_pixels(&mut self) -> bool {
@@ -52,8 +54,8 @@ impl Analysis {
             return false;
         }
         self.pixels = true;
-        self.budget = MAX_PAGE_FUEL;
-        self.run_time = MAX_PAGE_TIME;
+        self.budget = MAX_SCREEN_FUEL;
+        self.run_time = MAX_SCREEN_TIME;
         self.long = false;
         true
     }

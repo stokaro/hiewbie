@@ -37,7 +37,7 @@ fn example(tamper: bool) -> (tempfile::TempDir, std::path::PathBuf) {
     (directory, path)
 }
 
-fn load<S: ByteSource>(ui: &mut Ui<S>, manifest: &std::path::Path) {
+pub(super) fn load<S: ByteSource>(ui: &mut Ui<S>, manifest: &std::path::Path) {
     key(ui, KeyCode::F(11));
     key(ui, KeyCode::F(2));
     ui.paste(manifest.to_str().unwrap());
@@ -4239,7 +4239,7 @@ fn a_link_is_shown_before_a_browser_gets_it() {
 }
 
 #[test]
-fn nes_index_matches_logical_bytes_at_open_and_dispatch_without_shadowing_f8() {
+fn nes_index_matches_logical_bytes_at_open_and_dispatch_beside_f8() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../plugins/nes-cartridge/nes-cartridge.hxe");
     let installed = |input: &[u8]| {
@@ -4251,11 +4251,15 @@ fn nes_index_matches_logical_bytes_at_open_and_dispatch_without_shadowing_f8() {
     };
     let mut cart = installed(&nes_images::homebrew());
     key(&mut cart, KeyCode::F(8));
-    assert!(matches!(cart.dialog, Some(Dialog::Analysis(_))));
+    assert!(cart.run_pending_extension());
+    assert!(matches!(cart.dialog, Some(Dialog::Screen(_))));
     assert!(screen(&mut cart, 80, 25).contains("NES 2.0 cartridge"));
     key(&mut cart, KeyCode::Esc);
-    index_command(&mut cart, "nes cartridge index");
     assert!(cart.run_pending_extension());
+    assert!(cart.dialog.is_none());
+    index_command(&mut cart, "nes cartridge index");
+    let shown = screen(&mut cart, 80, 25);
+    assert!(cart.run_pending_extension(), "{shown}");
     let result = screen(&mut cart, 80, 25);
     assert!(result.contains("Mapper 0  NROM"), "{result}");
     assert!(result.contains("00000010 CPU $8000"));
@@ -4319,7 +4323,7 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     let before = screen(&mut ui, 96, 30);
     assert!(!before.contains("chip8-decoder"), "{before}");
     assert!(
-        before.contains("║ 2A03                       ║\n"),
+        before.contains("║ AArch64                    ║\n"),
         "{before}"
     );
     key(&mut ui, KeyCode::Esc);
@@ -4330,7 +4334,7 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     assert!(catalog.contains("decodes code"), "{catalog}");
     key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('a'));
-    type_text(&mut ui, "8v200");
+    type_text(&mut ui, "7v200");
     key(&mut ui, KeyCode::Enter);
     let listed = screen(&mut ui, 96, 30);
     // DEC-01 with HDR-04: the decoder id, then the extension's name.
@@ -4405,7 +4409,7 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     control(&mut ui, KeyCode::Char('a'));
     let after = screen(&mut ui, 96, 30);
     assert!(!after.contains("chip8-decoder.chip8"), "{after}");
-    assert!(after.contains("║ 2A03                       ║"), "{after}");
+    assert!(after.contains("║ AArch64                    ║"), "{after}");
 }
 
 /// A file for the `toy-machine` test plugin, with that plugin loaded and
@@ -5000,6 +5004,12 @@ fn a_plugin_address_map_drives_goto_entry_branches_and_the_bank_list() {
     assert!(!bar.contains("Banks"), "{bar}");
 
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    // The map has no decoder of its own; the NES plugin has the 2A03.
+    load(
+        &mut ui,
+        &examples.join("../../plugins/nes-cartridge/nes-cartridge.hxe"),
+    );
+    key(&mut ui, KeyCode::Esc);
     load(&mut ui, &examples.join("banked-map/banked-map.hxe"));
     let catalog = screen(&mut ui, 80, 25);
     assert!(catalog.contains("maps addresses"), "{catalog}");
@@ -5117,145 +5127,320 @@ fn opened_with_header_fields(mut ui: Ui<MemorySource>) -> Ui<MemorySource> {
     ui
 }
 
-/// Select the row of the page whose text starts with `start`.
-fn select_row<S: ByteSource>(ui: &mut Ui<S>, start: &str) {
-    key(ui, KeyCode::Home);
-    for _ in 0..16 {
-        if screen_row(ui).starts_with(start) {
-            return;
-        }
-        key(ui, KeyCode::Down);
-    }
-    panic!("no row starts with {start}");
+/// Press a key and let the module answer it.
+fn press<S: ByteSource>(ui: &mut Ui<S>, code: KeyCode) {
+    key(ui, code);
+    while ui.run_pending_extension() {}
 }
 
-/// The text of the selected view row.
-fn screen_row<S: ByteSource>(ui: &Ui<S>) -> String {
-    let Some(Dialog::Extensions(picker)) = &ui.dialog else {
-        return String::new();
-    };
-    picker.selected_view_row().unwrap_or_default()
+/// Select the line of the header page with `text` in it.
+fn select_field(ui: &mut Ui<MemorySource>, text: &str) {
+    press(ui, KeyCode::Home);
+    for _ in 0..10 {
+        if selected_line(ui).contains(text) {
+            return;
+        }
+        press(ui, KeyCode::Down);
+    }
+    panic!("no row has {text}");
+}
+
+/// The text of the white on black line in the rows of the front window.
+fn selected_line(ui: &mut Ui<MemorySource>) -> String {
+    let cells = screen_cells(ui, 80, 25);
+    (1..23)
+        .rev()
+        .find(|&y| {
+            let cell = &cells[(40, y)];
+            (cell.fg, cell.bg) == (Color::White, Color::Black)
+        })
+        .map(|y| cells_text(&cells, 6, y, 68).trim_end().to_owned())
+        .unwrap_or_default()
+}
+
+/// A file for the `unruly-screen` test plugin, with that plugin loaded.
+fn unruly() -> Ui<MemorySource> {
+    let mut bytes = b"UNR1".to_vec();
+    bytes.resize(64, 0);
+    let mut ui = ui(&bytes);
+    load(
+        &mut ui,
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/plugins/unruly-screen/unruly-screen.hxe"),
+    );
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    press(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unruly"));
+    ui
 }
 
 #[test]
-fn a_format_view_opens_its_pages_and_reviews_field_edits() {
+fn escape_leaves_a_format_view_whatever_its_module_answers() {
+    for answer in ['p', 'b', 'x'] {
+        let mut ui = unruly();
+        press(&mut ui, KeyCode::Char(answer));
+        press(&mut ui, KeyCode::Esc);
+        assert!(ui.dialog.is_some(), "{answer}");
+        let presses = (0..100)
+            .take_while(|_| {
+                press(&mut ui, KeyCode::Esc);
+                ui.dialog.is_some()
+            })
+            .count();
+        // Every other Escape closes the prompt or the red window.
+        assert!(presses < 40, "{answer}: {presses}");
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn keys_typed_before_a_review_or_a_failure_was_drawn_do_not_answer_it() {
+    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    let queued = || {
+        let mut deferred = save::DeferredInputs::default();
+        for code in [KeyCode::Enter, KeyCode::F(5), KeyCode::Char('0')] {
+            let key = KeyEvent::new(code, KeyModifiers::NONE);
+            deferred.defer(super::input::InputEvent::Terminal(Event::Key(key)));
+        }
+        (deferred, VecDeque::from([Event::Key(enter)]))
+    };
+    for slot in [3, 7] {
+        let mut ui = unruly();
+        assert!(!ui.screen_asks(), "F{slot}: nothing to answer yet");
+        press(&mut ui, KeyCode::F(slot));
+        let (mut deferred, mut scanned) = queued();
+        assert!(ui.screen_asks(), "F{slot}");
+        deferred.discard_presses(&mut scanned);
+        assert!(deferred.is_empty() && scanned.is_empty(), "F{slot}");
+        // The next key is typed at a screen that shows the question.
+        assert!(!ui.screen_asks(), "F{slot}");
+        assert!(!ui.editor.document().is_dirty(), "F{slot}");
+        press(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.document().is_dirty(), slot == 3, "F{slot}");
+    }
+    // A second review is a new question.
+    let mut ui = unruly();
+    for _ in 0..2 {
+        press(&mut ui, KeyCode::F(3));
+        assert!(ui.screen_asks());
+        press(&mut ui, KeyCode::Esc);
+        assert!(!ui.screen_asks());
+    }
+}
+
+#[test]
+fn a_format_view_cannot_use_the_address_map_of_another_plugin() {
+    let mut ui = ui(&banked_cartridge());
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    load(
+        &mut ui,
+        &root.join("examples/plugins/banked-map/banked-map.hxe"),
+    );
+    key(&mut ui, KeyCode::Esc);
+    load(
+        &mut ui,
+        &root.join("tests/fixtures/plugins/unruly-screen/unruly-screen.hxe"),
+    );
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::SetFormatView("unruly-screen".parse().unwrap()));
+    ui.editor.refresh_analysis();
+    assert!(ui.editor.address_map().is_some());
+    press(&mut ui, KeyCode::F(8));
+    let (cursor, bank) = (ui.editor.cursor(), ui.editor.selected_bank(0));
+    for slot in [4, 5] {
+        press(&mut ui, KeyCode::F(slot));
+        let refused = screen(&mut ui, 80, 25);
+        assert!(
+            refused.contains("The address map of this extension does not apply"),
+            "F{slot}: {refused}"
+        );
+        press(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.selected_bank(0), bank);
+    }
+}
+
+#[test]
+fn a_review_shows_the_start_of_a_long_change_and_a_later_mark_says_what_it_needs() {
+    let mut ui = unruly();
+    press(&mut ui, KeyCode::F(3));
+    let review = screen(&mut ui, 80, 25);
+    assert!(review.contains("00000008: 00000000"), "{review}");
+    assert!(review.contains("... -> AAAAAAAA"), "{review}");
+    assert!(review.contains(" more"), "{review}");
+    press(&mut ui, KeyCode::Enter);
+    press(&mut ui, KeyCode::F(2));
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("Save or undo the open edit first"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_click_selects_the_item_of_its_line() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+
+    let mut ui = unruly();
+    let drawn = screen(&mut ui, 80, 25);
+    let row = |text: &str| {
+        let row = drawn.lines().position(|line| line.contains(text));
+        row.unwrap() as u16
+    };
+    for (text, status) in [
+        ("fifth", Some("Item 5")),
+        ("first", Some("Another item")),
+        ("heading", None),
+    ] {
+        let before = screen(&mut ui, 80, 25);
+        for kind in [Down(Left), Up(Left)] {
+            let event = MouseEvent {
+                kind,
+                column: 30,
+                row: row(text),
+                modifiers: KeyModifiers::NONE,
+            };
+            ui.mouse_at(event, std::time::Instant::now());
+            screen(&mut ui, 80, 25);
+        }
+        while ui.run_pending_extension() {}
+        let after = screen(&mut ui, 80, 25);
+        match status {
+            Some(status) => assert!(after.contains(status), "{text}: {after}"),
+            None => assert_eq!(after, before),
+        }
+    }
+}
+
+#[test]
+fn a_closed_format_view_leaves_no_summary_on_the_status_row() {
+    let sample = hdf1();
+    for leave in [KeyCode::Esc, KeyCode::Enter] {
+        let mut ui = with_header_fields(&sample);
+        let before = screen(&mut ui, 80, 25);
+        press(&mut ui, KeyCode::F(8));
+        assert!(screen(&mut ui, 80, 25).contains("HDF1 header, version 1"));
+        press(&mut ui, leave);
+        // The first row is the magic, and Enter goes to its bytes at 0.
+        assert_eq!(screen(&mut ui, 80, 25), before, "{leave:?}");
+    }
+}
+
+#[test]
+fn a_format_view_opens_its_screens_and_reviews_field_edits() {
     let sample = hdf1();
     let mut ui = with_header_fields(&sample);
-    key(&mut ui, KeyCode::F(8));
-    assert!(ui.run_pending_extension());
+    press(&mut ui, KeyCode::F(8));
     let header = screen(&mut ui, 80, 25);
     for text in [
-        "Version         1",
-        "Flags           00000101",
-        "Region          Europe",
-        "Checksum        02D1 correct",
-        "Flag bits",
+        "00000004: Version         1",
+        "00000005: Flags           00000101",
+        "00000018: Region          Europe",
+        "0000001E: Checksum        02D1 correct",
         "HDF1 header, version 1",
+        "1Help",
         "3Edit",
         "8Header",
     ] {
         assert!(header.contains(text), "{text}: {header}");
     }
-    assert!(!header.contains("3Mark"), "{header}");
 
-    // Enter on a child page row, marked with an arrow, opens it; Escape
-    // returns to the row.
-    select_row(&mut ui, "Flag bits");
-    assert!(screen(&mut ui, 80, 25).contains("Flag bits \u{25ba}"));
-    key(&mut ui, KeyCode::Enter);
-    assert!(ui.run_pending_extension());
+    // Enter on a row with an arrow opens its page; Escape returns to the row.
+    select_field(&mut ui, "Flag bits \u{25ba}");
+    press(&mut ui, KeyCode::Enter);
     let flags = screen(&mut ui, 80, 25);
     assert!(flags.contains("Bit 0     Payload checksum  set"), "{flags}");
+    assert!(flags.contains("Flags 00000101"), "{flags}");
     assert!(!flags.contains("3Edit"), "{flags}");
-    key(&mut ui, KeyCode::Esc);
-    assert!(ui.run_pending_extension());
-    assert_eq!(screen_row(&ui), "Flag bits");
+    press(&mut ui, KeyCode::Esc);
+    assert!(selected_line(&mut ui).contains("Flag bits"));
 
     // F3 asks for the value; the module proposes the field and the checksum.
-    select_row(&mut ui, "Version");
-    key(&mut ui, KeyCode::F(3));
-    let form = screen(&mut ui, 80, 25);
-    assert!(
-        form.contains("Version: 1 byte at 00000004, uint-le"),
-        "{form}"
-    );
-    assert!(form.contains("Now: 01"), "{form}");
+    select_field(&mut ui, "Version");
+    press(&mut ui, KeyCode::F(3));
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains(" Version "), "{prompt}");
+    assert!(prompt.contains("Value: 1"), "{prompt}");
     type_text(&mut ui, "2");
-    key(&mut ui, KeyCode::Enter);
-    assert!(ui.run_pending_extension());
+    press(&mut ui, KeyCode::Enter);
     let review = screen(&mut ui, 80, 25);
-    assert!(review.contains("HDF1 header proposes changes"), "{review}");
     assert!(
-        review.contains("Version changed; the checksum follows it"),
+        review.contains("Version changes, and the checksum follows it"),
         "{review}"
     );
+    assert!(review.contains("5Allow"), "{review}");
     assert_unchanged(&mut ui, &sample);
-    // Escape discards, and the page stays.
-    key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("Changes discarded"));
+    // Escape discards, and the screen stays.
+    press(&mut ui, KeyCode::Esc);
+    assert!(selected_line(&mut ui).contains("Version         1"));
     assert_unchanged(&mut ui, &sample);
 
-    key(&mut ui, KeyCode::F(3));
+    press(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "2");
-    key(&mut ui, KeyCode::Enter);
-    assert!(ui.run_pending_extension());
-    key(&mut ui, KeyCode::Enter);
-    // The page shows the staged bytes.
-    assert!(ui.run_pending_extension());
+    press(&mut ui, KeyCode::Enter);
+    press(&mut ui, KeyCode::Enter);
+    // The screen shows the staged bytes, and the status row says so.
     let staged = screen(&mut ui, 80, 25);
     assert!(staged.contains("Version         2"), "{staged}");
     assert!(staged.contains("Checksum        02D2 correct"), "{staged}");
-    assert!(staged.contains("Staged 2 changed bytes"), "{staged}");
+    let status = staged.lines().nth(23).unwrap();
+    assert!(status.contains("Staged 2 changed bytes"), "{status}");
     let mut expected = sample.clone();
     (expected[4], expected[30]) = (2, 0xd2);
     assert_eq!(bytes(&mut ui), expected);
+    // The next key gives the row back to the module.
+    press(&mut ui, KeyCode::Up);
+    let status = screen(&mut ui, 80, 25);
+    let status = status.lines().nth(23).unwrap();
+    assert!(status.contains("HDF1 header, version 2"), "{status}");
 
-    // A choice field cycles its options; a second field joins the edit.
-    select_row(&mut ui, "Region");
-    key(&mut ui, KeyCode::F(3));
-    assert!(screen(&mut ui, 80, 25).contains("< Europe >"));
-    key(&mut ui, KeyCode::Left);
-    assert!(screen(&mut ui, 80, 25).contains("< Americas >"));
-    key(&mut ui, KeyCode::Enter);
-    assert!(ui.run_pending_extension());
-    key(&mut ui, KeyCode::F(5));
-    assert!(ui.run_pending_extension());
+    // A field with known values opens HIEW's value list over the header.
+    select_field(&mut ui, "Region");
+    press(&mut ui, KeyCode::F(3));
+    let regions = screen(&mut ui, 80, 25);
+    for text in [" Region ", "Any", "Japan", "Americas", "Europe"] {
+        assert!(regions.contains(text), "{text}: {regions}");
+    }
+    press(&mut ui, KeyCode::Up);
+    press(&mut ui, KeyCode::Enter);
+    press(&mut ui, KeyCode::F(5));
     let allowed = screen(&mut ui, 80, 25);
     assert!(allowed.contains("Region          Americas"), "{allowed}");
-    assert!(allowed.contains("edits allowed until unload"), "{allowed}");
     (expected[24], expected[30]) = (2, 0xd1);
     assert_eq!(bytes(&mut ui), expected);
 
     // Allowed edits apply at once; a refusal changes nothing.
-    select_row(&mut ui, "Load address");
-    key(&mut ui, KeyCode::F(3));
+    select_field(&mut ui, "Load address");
+    press(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "1234");
-    key(&mut ui, KeyCode::Enter);
-    assert!(ui.run_pending_extension());
-    assert!(ui.run_pending_extension());
+    press(&mut ui, KeyCode::Enter);
     (expected[6], expected[7]) = (0x12, 0x34);
     let sum = expected[..30]
         .iter()
         .fold(0u16, |sum, byte| sum.wrapping_add(u16::from(*byte)));
     expected[30..32].copy_from_slice(&sum.to_le_bytes());
     assert_eq!(bytes(&mut ui), expected);
-    select_row(&mut ui, "Version");
-    key(&mut ui, KeyCode::F(3));
-    type_text(&mut ui, "0");
-    key(&mut ui, KeyCode::Enter);
-    assert!(ui.run_pending_extension());
-    assert!(screen(&mut ui, 80, 25).contains("Version 0 is not valid; nothing changed"));
-    assert_eq!(bytes(&mut ui), expected);
-    // A value that does not fit is refused before the module sees it.
-    key(&mut ui, KeyCode::F(3));
-    type_text(&mut ui, "100");
-    key(&mut ui, KeyCode::Enter);
-    assert!(!ui.run_pending_extension());
-    assert!(screen(&mut ui, 80, 25).contains("Version takes at most FF in 1 byte"));
-    key(&mut ui, KeyCode::Esc);
+    for (value, refusal) in [
+        ("0", "Version 0 is not valid; nothing changed"),
+        ("100", "The value is too large for the field"),
+    ] {
+        select_field(&mut ui, "Version");
+        press(&mut ui, KeyCode::F(3));
+        type_text(&mut ui, value);
+        press(&mut ui, KeyCode::Enter);
+        let refused = screen(&mut ui, 80, 25);
+        assert!(refused.contains(refusal), "{refused}");
+        // The next key only closes the red window.
+        press(&mut ui, KeyCode::Down);
+        assert!(!screen(&mut ui, 80, 25).contains(refusal));
+        assert!(selected_line(&mut ui).contains("Version"));
+        assert_eq!(bytes(&mut ui), expected);
+    }
 
     // Each applied proposal is one undo step.
-    key(&mut ui, KeyCode::Esc);
+    press(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
     for _ in 0..3 {
         ui.dispatch(Command::Undo);
@@ -5264,43 +5449,42 @@ fn a_format_view_opens_its_pages_and_reviews_field_edits() {
 }
 
 #[test]
-fn a_failed_field_call_leaves_the_bytes_and_ends_the_view() {
+fn a_failed_screen_call_leaves_the_bytes_and_ends_the_view() {
     let sample = hdf1();
     let mut ui = with_header_fields(&sample);
-    key(&mut ui, KeyCode::F(8));
-    assert!(ui.run_pending_extension());
-    select_row(&mut ui, "Version");
-    key(&mut ui, KeyCode::F(3));
+    press(&mut ui, KeyCode::F(8));
+    select_field(&mut ui, "Version");
+    press(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "2");
     key(&mut ui, KeyCode::Enter);
     let run = ui.take_extension_run().unwrap();
     ui.finish_extension_run(run, None, None);
     let stopped = screen(&mut ui, 80, 25);
-    assert!(
-        stopped.contains("Canceled; the view no longer takes keys"),
-        "{stopped}"
-    );
+    assert!(stopped.contains("Canceled."), "{stopped}");
     assert_unchanged(&mut ui, &sample);
+    // The next key closes the message and the view that cannot go on.
     key(&mut ui, KeyCode::F(3));
-    assert!(screen(&mut ui, 80, 25).contains("The view no longer takes keys"));
-    select_row(&mut ui, "Flag bits");
-    key(&mut ui, KeyCode::Enter);
-    assert!(!ui.run_pending_extension());
+    assert!(ui.dialog.is_none() && !ui.run_pending_extension());
+    // F8 starts the module anew.
+    press(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Version         1"));
     assert_unchanged(&mut ui, &sample);
 
     // A read-only document cannot take a field.
     let document = Document::new(MemorySource::new(sample.clone()));
     let mut read_only =
         opened_with_header_fields(Ui::new(Editor::new(document, true), "fixture.bin".into()));
-    key(&mut read_only, KeyCode::F(8));
-    assert!(read_only.run_pending_extension());
-    select_row(&mut read_only, "Version");
-    key(&mut read_only, KeyCode::F(3));
+    press(&mut read_only, KeyCode::F(8));
+    select_field(&mut read_only, "Version");
+    press(&mut read_only, KeyCode::F(3));
+    type_text(&mut read_only, "2");
+    press(&mut read_only, KeyCode::Enter);
     let refused = screen(&mut read_only, 80, 25);
     assert!(
-        refused.contains("The field cannot change: the document is open read-only"),
+        refused.contains("Proposed changes discarded: the document is open read-only"),
         "{refused}"
     );
+    assert_unchanged(&mut read_only, &sample);
 }
 
 #[test]
@@ -5331,7 +5515,7 @@ fn a_format_view_applies_by_the_rules_of_address_maps() {
     key(&mut program, KeyCode::F(8));
     assert!(program.run_pending_extension());
     // F8 in the view still shows the editor's own page.
-    key(&mut program, KeyCode::F(8));
+    press(&mut program, KeyCode::F(8));
     assert!(own_page(&program));
     key(&mut program, KeyCode::Esc);
 
@@ -5356,10 +5540,9 @@ fn cells_text(cells: &ratatui::buffer::Buffer, x: u16, y: u16, width: u16) -> St
 }
 
 #[test]
-fn format_view_pages_take_hiews_header_list_at_80x25_and_100x35() {
+fn format_view_screens_take_hiews_header_list_at_80x25_and_100x35() {
     let mut ui = with_header_fields(&hdf1());
-    key(&mut ui, KeyCode::F(8));
-    assert!(ui.run_pending_extension());
+    press(&mut ui, KeyCode::F(8));
     for (width, height) in [(80u16, 25u16), (100, 35)] {
         let x = 4 + (width - 80) / 2;
         // Ten rows: a 14-row surface, lower-centered as HIEW's F3 list.
@@ -5395,7 +5578,7 @@ fn format_view_pages_take_hiews_header_list_at_80x25_and_100x35() {
         assert_eq!(colors(1, height - 2), (Color::Yellow, Color::Blue));
         let text = screen(&mut ui, width, height);
         let bar = text.lines().last().unwrap();
-        assert!(bar.contains("3Edit") && bar.contains("8Header"), "{bar}");
+        assert!(bar.contains("8Header"), "{bar}");
         for hint in ["Enter goes", "Esc returns", "F3 Edit", "Extensions"] {
             assert!(!text.contains(hint), "{hint}: {text}");
         }
@@ -5415,47 +5598,19 @@ fn format_view_pages_take_hiews_header_list_at_80x25_and_100x35() {
             },
             std::time::Instant::now(),
         );
+        while ui.run_pending_extension() {}
     }
-    assert_eq!(screen_row(&ui), "Region          Europe");
-    // Errors and results of edits replace the summary on the status row.
-    select_row(&mut ui, "Version");
-    key(&mut ui, KeyCode::F(3));
-    type_text(&mut ui, "100");
-    key(&mut ui, KeyCode::Enter);
-    assert!(!ui.run_pending_extension());
-    let refused = screen(&mut ui, 80, 25);
-    assert!(
-        refused.contains("Version takes at most FF in 1 byte"),
-        "{refused}"
-    );
-}
+    assert!(selected_line(&mut ui).contains("Region          Europe"));
 
-#[test]
-fn format_view_rows_mark_cut_text_instead_of_hiding_it() {
-    use ratatui::text::{Line, Span};
-    let text = |line: &Line<'_>| -> String {
-        line.spans
-            .iter()
-            .map(|span| span.content.as_ref())
-            .collect()
-    };
-    let long = format!("{}{}", "a".repeat(40), "b".repeat(30));
-    let line = Line::from(vec![Span::raw("00000000: "), Span::raw(long.clone())]);
-    // Cut on the right: the last cell is an arrow.
-    let fitted = super::super::extensions::fit_list_line(line.clone(), 58, false, false);
-    assert_eq!(
-        text(&fitted),
-        format!("00000000: {}{}\u{2192}", "a".repeat(40), "b".repeat(17))
-    );
-    // Scrolled: the first cell is an arrow too.
-    let fitted = super::super::extensions::fit_list_line(line, 58, true, false);
-    assert!(text(&fitted).starts_with("00000000: \u{2190}a"));
-    // A short row keeps its text and gains the page arrow.
-    let short = Line::from(vec![Span::raw("          "), Span::raw("Flag bits")]);
-    let fitted = super::super::extensions::fit_list_line(short, 58, false, true);
-    assert_eq!(text(&fitted), "          Flag bits \u{25ba}");
-    // An empty row scrolled past its text still shows that it was cut.
-    let empty = Line::from(vec![Span::raw("          ")]);
-    let fitted = super::super::extensions::fit_list_line(empty, 58, true, false);
-    assert_eq!(text(&fitted), "          \u{2190}");
+    // On a screen narrower than a row, the row ends in an arrow.
+    press(&mut ui, KeyCode::End);
+    press(&mut ui, KeyCode::Enter);
+    let narrow = screen(&mut ui, 50, 25);
+    let row = narrow
+        .lines()
+        .find(|line| line.contains("The sum of bytes"))
+        .unwrap();
+    assert!(row.contains('\u{2192}'), "{narrow}");
+    assert!(!narrow.contains("modulo 10000h"), "{narrow}");
+    assert!(screen(&mut ui, 80, 25).contains("modulo 10000h"));
 }

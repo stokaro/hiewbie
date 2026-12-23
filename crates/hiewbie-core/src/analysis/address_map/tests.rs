@@ -10,7 +10,10 @@ use crate::address_map::{
 };
 use crate::extensions::Signature;
 use crate::formats::VirtualAddress;
-use crate::instructions::{ContributedName, DecodeMode};
+use crate::instructions::{
+    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedStatus,
+    DecodeMode, DecodeRequest, Decoders, StaticTarget, TargetKind,
+};
 use crate::{
     Command, Document, Editor, Error, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
 };
@@ -65,8 +68,8 @@ impl Toy {
                 name: name(),
                 title: "Toy CPU".into(),
                 address_bits: 16,
-                // It also claims iNES files, so that a test can show that
-                // the built-in NES format keeps its own mapping.
+                // It also claims PE files, so that a test can show that a
+                // built-in format keeps its own mapping.
                 signatures: vec![
                     Signature {
                         offset: FileOffset::new(0),
@@ -74,9 +77,11 @@ impl Toy {
                     },
                     Signature {
                         offset: FileOffset::new(0),
-                        bytes: b"NES\x1a".to_vec(),
+                        bytes: b"MZ".to_vec(),
                     },
                 ],
+                code: None,
+                label: None,
             }],
             behavior,
             calls: Mutex::new(Vec::new()),
@@ -169,12 +174,88 @@ impl AddressMaps for Toy {
                     entry: false,
                 },
             ],
+            notes: Vec::new(),
         })
+    }
+}
+
+/// The few 6502 instructions of the toy cartridge.
+struct ToyCpu([ContributedArchitecture; 1]);
+
+fn cpu() -> DecodeMode {
+    DecodeMode::Contributed(ContributedName::parse_architecture("toy.6502").unwrap())
+}
+
+impl ToyCpu {
+    fn new() -> Arc<Self> {
+        Arc::new(Self([ContributedArchitecture {
+            name: ContributedName::parse_architecture("toy.6502").unwrap(),
+            title: "Toy 6502".into(),
+            index: 0,
+            longest: 3,
+            alignment: 1,
+            address_bits: 16,
+            profiles: Vec::new(),
+            version: 1,
+            machines: Vec::new(),
+            odd: Vec::new(),
+            even: None,
+        }]))
+    }
+}
+
+impl Decoders for ToyCpu {
+    fn architectures(&self) -> &[ContributedArchitecture] {
+        &self.0
+    }
+
+    fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String> {
+        let mut bytes = request.bytes;
+        let mut instructions = Vec::new();
+        while let (&[first, ..], true) = (bytes, instructions.len() < request.count) {
+            let (name, length, kind) = match first {
+                0x20 => ("JSR", 3, Some(TargetKind::Call)),
+                0x4c => ("JMP", 3, Some(TargetKind::Jump)),
+                0xa0 => ("LDY", 2, None),
+                0xa2 => ("LDX", 2, None),
+                0xa9 => ("LDA", 2, None),
+                0x40 => ("RTI", 1, None),
+                0x60 => ("RTS", 1, None),
+                0xea => ("NOP", 1, None),
+                _ => ("", 1, None),
+            };
+            let status = match name {
+                "" => ContributedStatus::Unknown,
+                _ if length > bytes.len() => ContributedStatus::Truncated,
+                _ => ContributedStatus::Decoded,
+            };
+            let length = length.min(bytes.len());
+            let (whole, rest) = bytes.split_at(length);
+            let targets = match (kind, whole) {
+                (Some(kind), &[_, low, high]) => vec![StaticTarget {
+                    kind,
+                    address: VirtualAddress::new(u16::from_le_bytes([low, high]).into()),
+                    odd: false,
+                }],
+                _ => Vec::new(),
+            };
+            instructions.push(ContributedInstruction {
+                length,
+                status,
+                text: name.into(),
+                operands: Vec::new(),
+                targets,
+                delay_slot: false,
+            });
+            bytes = rest;
+        }
+        Ok(instructions)
     }
 }
 
 fn editor_for(bytes: Vec<u8>, toy: &Arc<Toy>) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.set_decoders(Some(ToyCpu::new()));
     editor.set_address_maps(Some(toy.clone()));
     editor.refresh_analysis();
     editor
@@ -241,14 +322,14 @@ fn goto_entry_and_branches_resolve_through_the_map() {
     assert_eq!(editor.cursor(), FileOffset::new(FIXED as u64));
     assert_eq!(editor.mode(), ViewMode::Hex);
 
-    // Code with the built-in 2A03 decoder: the header is data, the JSR has
+    // Code with the toy decoder: the header is data, the JSR has
     // a key and its target is in the selected bank.
     editor
-        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .dispatch(Command::SetDecodeMode(Some(cpu())))
         .unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
-    let rows = editor.code_rows(8).unwrap();
+    let rows = editor.code_rows(HEADER + 8).unwrap();
     assert!(
         rows[0]
             .instruction
@@ -304,7 +385,7 @@ fn bank_selection_moves_the_window_and_history_restores_it() {
     let toy = Toy::new(Behavior::Map);
     let mut editor = editor(&toy);
     editor
-        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .dispatch(Command::SetDecodeMode(Some(cpu())))
         .unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     goto(&mut editor, 0x8000).unwrap();
@@ -386,7 +467,7 @@ fn a_mirror_keeps_its_own_addresses_in_history() {
     assert_eq!(editor.cursor(), FileOffset::new(FIXED as u64 + 4));
     assert_eq!(address(&editor), (0xe004, true));
     editor
-        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .dispatch(Command::SetDecodeMode(Some(cpu())))
         .unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     let rows = editor.code_rows(2).unwrap();
@@ -452,14 +533,14 @@ fn a_broken_map_is_dropped_with_its_reason() {
 #[test]
 fn built_in_formats_and_raw_settings_keep_their_mapping_until_a_map_is_chosen() {
     let toy = Toy::new(Behavior::Map);
-    // The NES cartridge is a built-in format: the automatic choice leaves
-    // it alone even though the toy plugin is loaded and claims its magic.
-    let mut nes = editor_for(crate::nes_images::homebrew(), &toy);
-    assert!(nes.address_map().is_none());
-    assert_eq!(
-        goto(&mut nes, 0xc100).unwrap(),
-        FileOffset::new(0x4010 + 0x100)
-    );
+    // PE is a built-in format: the automatic choice leaves it alone even
+    // though the toy plugin is loaded and claims its magic.
+    let mut image = editor_for(crate::symbol_fixtures::pe64(), &toy);
+    assert!(image.address_map().is_none());
+    let entry = image.executable().unwrap().entry.unwrap();
+    let start = goto(&mut image, entry.get()).unwrap();
+    assert_eq!(address(&image), (entry.get(), true));
+    assert_ne!(start.get(), entry.get());
     assert!(toy.calls().is_empty());
 
     let mut editor = editor(&toy);

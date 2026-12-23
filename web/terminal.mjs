@@ -595,6 +595,13 @@ let checksumPanel = null;
 let checksumTicket = 0;
 let stringsPanel = null;
 let extensionResultsPanel = null;
+// The screen of a format view: what it shows, and the field of its prompt.
+let extensionScreenPanel = null;
+// What the user does on a screen reaches the module in this order. While a
+// long call runs, the next event waits, and Esc drops all that wait.
+let extensionScreenQueue = Promise.resolve();
+let extensionScreenWaiters = [];
+let extensionScreenTyped = 0;
 // The question about a request of the running extension.
 let extensionRequestPanel = null;
 // Original HEM request or review shown for the active file session.
@@ -606,10 +613,6 @@ let openAlertPanel = null;
 let extensionViewColumn = 0;
 // The row that had the focus last, for a key or a button of the view.
 let extensionViewRow = 0;
-// The rows of a format view that opened the child pages shown, so that Escape
-// returns to the row it left.
-const extensionPageRows = [];
-let extensionReturnRow = null;
 // What the module was told last, so that one size is sent once.
 let extensionViewSize = "";
 let extensionOutputUrl;
@@ -1051,6 +1054,7 @@ function renderFrame(next, name, id, requestId) {
     // close the extension panel before the list opens.
     closeExtensionRequest(frame.extension_run);
     if (!frame.extension_results) renderExtensionResults(null);
+    if (!frame.extension_screen) renderExtensionScreen(null);
     renderReferencePanel(frame.reference_page);
     renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);
@@ -1059,6 +1063,7 @@ function renderFrame(next, name, id, requestId) {
     renderChecksumReview(frame.checksum_review);
     renderStrings(frame.strings);
     renderExtensionResults(frame.extension_results);
+    if (frame.extension_screen) renderExtensionScreen(frame.extension_screen);
     renderResidentExtension(frame.extension_resident);
     askExtensionRequest(frame.extension_run);
     renderHem(frame.hem);
@@ -1070,6 +1075,10 @@ function renderFrame(next, name, id, requestId) {
     renderAnalysis(frame.analysis);
     renderOffsetTable(frame.offset_table);
     renderOpenAlert(frame.open_alert);
+    if (frame.own_header) showAnalysis();
+    if (!frame.extension_run) {
+        for (const resume of extensionScreenWaiters.splice(0)) resume();
+    }
     if (!exporting && (download.hidden || downloadKind === "screen")) {
         status.textContent = frame.block_fill
             ? "Checking block fill · " + frame.block_fill.checked + " / " + frame.block_fill.total + " bytes · Esc cancels"
@@ -1295,7 +1304,8 @@ function handleWorkerMessage(session, data) {
         if (session === activeSession && extensionResultsPanel?.ticket === data.ticket) {
             if (data.copy) copyExtensionOutput(data.blob);
             else offerExtensionOutput(data.blob);
-        }
+        } else if (session === activeSession && extensionScreenPanel?.prompt?.kind === "store"
+            && extensionScreenPanel.data.ticket === data.ticket) offerScreenOutput(data.blob);
         break;
     case "screen_download":
         if (session === activeSession && data.version === documentVersion && !exporting) {
@@ -1505,6 +1515,11 @@ function openPanel(title, controls, mode = false) {
             selectionDirection: active?.selectionDirection,
         });
     }
+    fillPanel(title, controls, mode);
+}
+
+// Show other controls in the panel on top.
+function fillPanel(title, controls, mode = false) {
     pendingAssemblySeed = null;
     dialogTitle.textContent = title;
     const content = document.createElement("div");
@@ -3474,9 +3489,8 @@ function renderLogical(data) {
     panel.parts.dispatchEvent(new Event("change"));
 }
 
-// Show the header of the file: the view of an extension that names its format,
-// or the executable inspection.
-// The pages of an extension's format view come first (ADR 0015); when the view
+// Show the header of the file: the screens or the view of an extension that
+// names its format, or the executable inspection. When the format view that
 // the user named cannot open, the status says why and the inspection opens.
 async function showHeader() {
     if (frame?.format_view && !operationBusy() && !frame.editing) {
@@ -4495,7 +4509,10 @@ function extensionHelpButton(index) {
 function showExtensionHelp(extension) {
     const text = document.createElement("div");
     text.className = "context-help extension-help-text";
-    text.textContent = extension.help.join("\n");
+    // The keys of an open screen, as the native Help lists them.
+    const keys = panelStack.length ? [] : extensionScreenPanel?.data.keys ?? [];
+    text.textContent = [...extension.help,
+        ...keys.map(({ slot, label, description }) => `F${slot} ${label.trim()}: ${description}`)].join("\n");
     openPanel(`Help · ${extension.name} ${extension.version}`,
         [text, button("Editor help", showHelp), button("Esc", closePanel)]);
 }
@@ -4562,53 +4579,6 @@ function askExtensionValue(data, { key, label, description, asks }, index) {
         const next = await send("extension_view_value",
             { ticket: data.ticket, index, column: extensionViewColumn, key, value: field.value });
         // The new view can be there before this answer.
-        if (!dialogForm.contains(pass)) return;
-        if (next && !next.request_failed) {
-            closePanel();
-            return;
-        }
-        note.textContent = next?.status ?? "The extension did not get the value.";
-        note.hidden = false;
-        pass.disabled = false;
-    };
-}
-
-// Opens over the page of a format view, so Cancel returns there. The worker
-// checks the value; the module answers with a proposal to review.
-function askExtensionField(data, field) {
-    const note = extensionNote();
-    const lines = [`${field.name}: ${field.length} byte${field.length === 1 ? "" : "s"} at ${field.offset}, ${field.kind}`,
-        `Now: ${field.value}`].map((text) => {
-        const line = document.createElement("p");
-        line.textContent = text;
-        return line;
-    });
-    let entry;
-    if (field.options.length) {
-        const wrapper = document.createElement("label");
-        const choice = document.createElement("select");
-        choice.replaceChildren(...field.options.map((label) => new Option(label, label)));
-        if (field.options.includes(field.value)) choice.value = field.value;
-        wrapper.append("New", choice);
-        entry = { wrapper, field: choice };
-    } else {
-        entry = input("New", field.value);
-        entry.field.maxLength = 256;
-        entry.field.placeholder = field.hint;
-        entry.field.title = `Enter ${field.hint}`;
-        bindDataOnlyPaste(entry.field, note);
-    }
-    const pass = button("Ask the extension", null, "submit");
-    openPanel(`${data.name}: the new value of a field`, [...lines, entry.wrapper, note, pass,
-        button("Cancel", closePanel)]);
-    entry.field.focus();
-    entry.field.select?.();
-    dialogForm.onsubmit = async (event) => {
-        event.preventDefault();
-        if (pass.disabled) return;
-        pass.disabled = true;
-        const next = await send("extension_field", { ticket: data.ticket, index: field.row, value: entry.field.value });
-        // The answer of the module can be there before this one.
         if (!dialogForm.contains(pass)) return;
         if (next && !next.request_failed) {
             closePanel();
@@ -4792,17 +4762,268 @@ function closeExtensionResults() {
         cancelOperation();
         return;
     }
-    // A child page of a format view goes back to the page that opened it.
-    if (extensionResultsPanel?.back) {
-        extensionReturnRow = extensionPageRows.pop() ?? 0;
-        send("extension_page_back", { ticket: extensionResultsPanel.ticket });
-        return;
-    }
     releaseExtensionOutput();
     extensionResultsPanel = null;
     send("extension_results_close");
     closePanel();
 }
+
+// Pass what the user did on the open screen to the session. A screen that
+// changed in the meantime refuses what named the old one.
+function sendScreen(event, ticket) {
+    const session = activeSession;
+    const typed = extensionScreenTyped;
+    const pass = async () => {
+        if (frame?.extension_run) await new Promise((resolve) => extensionScreenWaiters.push(resolve));
+        const shown = session === activeSession && typed === extensionScreenTyped && frame?.extension_screen;
+        return shown ? send("extension_screen", { ticket: ticket ?? shown.ticket, ...event }) : null;
+    };
+    extensionScreenQueue = extensionScreenQueue.then(pass, pass);
+    return extensionScreenQueue;
+}
+
+// One element for each part of a line. Every character takes one cell, also
+// one that another font draws, and half blocks fill their cell.
+function fillScreenLine(element, line) {
+    for (const { text, role, color, background } of line.segments) {
+        for (const piece of text.match(/\u2580+|\u2584+|[\u2190-\u25ff]|[^\u2190-\u25ff]+/gu) ?? []) {
+            const part = document.createElement("span");
+            part.textContent = piece;
+            part.style.width = `${[...piece].length}ch`;
+            if (role) part.className = `screen-${role}`;
+            if (color) part.style.color = color;
+            if (background) part.style.background = background;
+            if (piece[0] === "\u2580" || piece[0] === "\u2584") {
+                const halves = [color ?? "currentColor", background ?? "transparent"];
+                if (piece[0] === "\u2584") halves.reverse();
+                part.style.background = `linear-gradient(${halves[0]} 50%, ${halves[1]} 50%)`;
+                part.style.color = "transparent";
+            }
+            element.append(part);
+        }
+    }
+}
+
+function screenWindow(data, front) {
+    const shown = document.createElement("section");
+    shown.className = `screen-window screen-${data.form}`;
+    const title = document.createElement("h2");
+    title.textContent = data.title.trim();
+    title.hidden = !title.textContent;
+    const lines = document.createElement("div");
+    lines.className = "screen-lines";
+    lines.style.minWidth = `${data.columns}ch`;
+    lines.setAttribute("aria-label", title.textContent || data.form);
+    const list = data.lines.some(({ item }) => item !== undefined);
+    lines.setAttribute("role", list ? "listbox" : "group");
+    for (const line of data.lines) {
+        const row = document.createElement("div");
+        row.className = `screen-line screen-${line.role}`;
+        fillScreenLine(row, line);
+        if (line.item !== undefined) {
+            row.dataset.item = line.item;
+            row.setAttribute("role", "option");
+            row.setAttribute("aria-selected", String(line.role === "selected"));
+            if (front && line.role === "selected") {
+                row.id = "extension-screen-selected";
+                lines.setAttribute("aria-activedescendant", row.id);
+            }
+        }
+        lines.append(row);
+    }
+    if (front) lines.tabIndex = 0;
+    const bottom = document.createElement("p");
+    bottom.textContent = data.bottom.trim();
+    bottom.hidden = !bottom.textContent;
+    shown.append(title, lines, bottom);
+    shown.inert = !front;
+    return shown;
+}
+
+// What the page asks or says over the windows of a screen: a red message, the
+// prompt of the module, or the bytes that it proposes.
+function screenOverlay(data, note) {
+    const box = document.createElement("section");
+    box.className = "screen-window screen-dialog screen-overlay";
+    const line = (text) => {
+        const shown = document.createElement("p");
+        shown.textContent = text;
+        return shown;
+    };
+    const dismiss = (label) => button(label, () => sendScreen({ event: "dismiss" }, data.ticket));
+    if (data.alert) {
+        box.classList.add("screen-alert");
+        box.setAttribute("role", "alert");
+        box.append(line(data.alert));
+        return { box, actions: [dismiss("Esc")] };
+    }
+    if (data.review) {
+        const decide = (label, title, action, decision = {}) => {
+            const control = button(label, () => send(action, { ticket: data.ticket, ...decision }));
+            control.title = title;
+            return control;
+        };
+        box.append(...data.review.map((text) => line(text.trim())),
+            line("Applied bytes stay pending until F9 saves the session; Undo reverts them."), note);
+        return { box, actions: [
+            decide("Apply", "Stage these bytes", "extension_apply"),
+            decide("Allow", "Apply, and apply this module's later proposals until the page reloads",
+                "extension_apply", { session: true }),
+            decide("Deny", "Discard, and discard this module's later proposals until the page reloads",
+                "extension_discard", { session: true }),
+            decide("Always", "Apply, and save the decision to apply this module's proposals",
+                "extension_apply", { session: true, save: true }),
+            decide("Never", "Discard, and save the decision to discard this module's proposals",
+                "extension_discard", { session: true, save: true }),
+            decide("Cancel", "Discard these bytes", "extension_discard"),
+        ] };
+    }
+    const { kind, title, label, value, length } = data.prompt;
+    const heading = document.createElement("h2");
+    heading.textContent = title.trim();
+    // Without a label the title names the field.
+    heading.hidden = !label || !heading.textContent;
+    // A new size of the page draws the windows again, but what the user has
+    // typed stays.
+    const same = JSON.stringify(data.prompt);
+    const kept = extensionScreenPanel?.prompt;
+    const entry = kept?.same === same ? kept.entry : input(label || title.trim(), value);
+    if (kept?.same !== same) {
+        entry.field.maxLength = 256;
+        if (kind === "file") entry.field.type = "file";
+        else bindDataOnlyPaste(entry.field, note);
+    }
+    box.append(heading, entry.wrapper, note);
+    const accept = button({ text: "OK", file: "Load", store: `Save ${length} bytes` }[kind], null, "submit");
+    if (kind === "store") accept.classList.add("extension-output");
+    return { box, actions: [accept, dismiss("Cancel")], prompt: { same, entry, kind, length }, submit: () => {
+        const [file] = entry.field.files ?? [];
+        if (kind === "text") sendScreen({ event: "answer", text: entry.field.value }, data.ticket);
+        else if (kind === "store") {
+            worker.postMessage({ kind: "extension_output", ticket: data.ticket, copy: false, text: false });
+        } else if (!file || file.size > length) {
+            note.textContent = file ? `${file.name} has more than ${length / 2 ** 20} MiB.` : "Choose a file.";
+            note.hidden = false;
+        } else worker.postMessage({ kind: "extension_screen_file", ticket: data.ticket, file });
+    } };
+}
+
+// The module derived the bytes, and the browser asks where to save them.
+function offerScreenOutput(blob) {
+    const { data, prompt } = extensionScreenPanel;
+    const save = dialogForm.querySelector(".extension-output");
+    if (!save || !blob) return;
+    releaseExtensionOutput();
+    extensionOutputUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.className = "extension-output";
+    link.href = extensionOutputUrl;
+    link.download = prompt.entry.field.value.trim() || data.prompt.value || "data.bin";
+    link.textContent = `Download ${link.download}`;
+    link.addEventListener("click", () => sendScreen({ event: "stored" }, data.ticket));
+    save.replaceWith(link);
+    link.focus();
+}
+
+function renderExtensionScreen(data) {
+    if (!data) {
+        if (extensionScreenPanel) {
+            extensionScreenPanel = null;
+            closePanelStack();
+        }
+        return;
+    }
+    if (extensionScreenPanel?.data.ticket === data.ticket) return;
+    const opened = !extensionScreenPanel;
+    // Help can cover the screen.
+    while (panelStack.length) closePanel();
+    const screen = document.createElement("div");
+    screen.className = "extension-screen";
+    screen.append(...data.windows.map((shown, index) => screenWindow(shown, index === data.windows.length - 1)));
+    const status = document.createElement("p");
+    status.className = "screen-status";
+    status.setAttribute("role", "status");
+    status.textContent = data.message ?? data.status ?? "";
+    const note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    note.textContent = frame.request_failed ? frame.status : "";
+    note.hidden = !note.textContent;
+    const covered = data.alert || data.prompt || data.review;
+    let actions;
+    let overlay = {};
+    if (covered) {
+        for (const shown of screen.children) shown.inert = true;
+        overlay = screenOverlay(data, note);
+        screen.append(overlay.box);
+        ({ actions } = overlay);
+    } else {
+        const keyButtons = data.keys.filter(({ label }) => label.trim()).map(({ slot, label, description, available }) => {
+            const control = button(`F${slot} ${label.trim()}`, () => pressScreen(`F${slot}`));
+            control.title = description;
+            control.disabled = !available;
+            return control;
+        });
+        const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
+        actions = [...keyButtons, ...help, button("Esc", () => pressScreen("Esc"))];
+    }
+    extensionScreenPanel = { data, prompt: overlay.prompt };
+    const show = opened ? openPanel : fillPanel;
+    show(`Extensions · ${data.name}`, [screen, status, ...actions]);
+    if (overlay.submit) {
+        dialogForm.onsubmit = (event) => {
+            event.preventDefault();
+            overlay.submit();
+        };
+        overlay.prompt.entry.field.focus();
+        overlay.prompt.entry.field.select?.();
+        return;
+    }
+    dialogForm.onsubmit = (event) => event.preventDefault();
+    if (covered) {
+        dialogForm.querySelector(".dialog-actions button")?.focus();
+        return;
+    }
+    screen.querySelector(".screen-window:last-child .screen-lines")?.focus({ preventScroll: true });
+    screen.querySelector("#extension-screen-selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function pressScreen(key) {
+    if (key === "Esc" && frame?.extension_run) {
+        extensionScreenTyped++;
+        cancelOperation();
+    } else sendScreen({ event: "key", key });
+}
+
+// What a key does while the screen of a format view has the keyboard. The
+// fields and buttons of the page keep their own keys.
+function extensionScreenKey(event, layer) {
+    const { key } = event;
+    if (!extensionScreenPanel || panelStack.length || layer !== "normal" && layer !== "shift") return null;
+    if (key === "Escape") return () => dialogState.dismiss?.click();
+    const { data } = extensionScreenPanel;
+    if (data.alert || data.prompt || data.review) return null;
+    if (/^F([2-9]|1[0-2])$/.test(key)) return layer === "normal" ? () => pressScreen(key) : () => {};
+    const active = document.activeElement;
+    if (active?.closest(".dialog-actions") || key === "Tab" && layer === "shift") return null;
+    const name = {
+        Enter: "Enter", Tab: "Tab", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+        PageUp: "PgUp", PageDown: "PgDn", Home: "Home", End: "End",
+    }[key] ?? (/^[ -~]$/.test(key) ? key : null);
+    return name && (() => pressScreen(name));
+}
+
+// A click selects the item of a line, and a second one opens it. The first
+// click draws the screen again, so the browser may not see a double click.
+let extensionScreenClick = null;
+dialogForm.addEventListener("click", (event) => {
+    const row = event.target.closest?.(".extension-screen [data-item]");
+    if (!row || !extensionScreenPanel) return;
+    const item = Number(row.dataset.item);
+    const last = extensionScreenClick;
+    const open = last?.item === item && event.timeStamp - last.time < 500;
+    extensionScreenClick = open ? null : { item, time: event.timeStamp };
+    sendScreen({ event: "item", item, open });
+});
 
 function renderExtensionResults(data) {
     if (!data) {
@@ -4818,10 +5039,8 @@ function renderExtensionResults(data) {
     const shown = {
         ticket: data.ticket, reviewing, marked: data.marked, interactive: data.interactive,
         kept: data.kept, markAvailable: data.mark_available, keepAvailable: data.keep_available,
-        live: data.live, earlier: data.earlier, back: Boolean(data.page?.back),
+        live: data.live, earlier: data.earlier,
     };
-    // A child page of a format view has its title after the name.
-    const title = `Extensions · ${data.name}${data.page?.title ? ` · ${data.page.title}` : ""}`;
     const problem = [];
     if (data.problem) {
         problem.push(document.createElement("p"));
@@ -4832,15 +5051,12 @@ function renderExtensionResults(data) {
     if (extensionResultsPanel && ((frame?.extension_run && !data.live)
         || Object.entries(shown).every(([name, value]) => extensionResultsPanel[name] === value))) return;
     const opened = !extensionResultsPanel;
-    if (opened) {
-        extensionViewColumn = extensionViewRow = 0;
-        extensionPageRows.length = 0;
-    }
+    if (opened) extensionViewColumn = extensionViewRow = 0;
     // The question of a function key can still cover the view it is about.
     else while (panelStack.length) closePanel();
     const previous = extensionResultsPanel && dialogForm.querySelector(".extension-view");
     const position = previous && {
-        row: extensionReturnRow ?? [...previous.children].indexOf(document.activeElement),
+        row: [...previous.children].indexOf(document.activeElement),
         // New rows of a running analysis come into view, unless the user
         // scrolled away from the end.
         scrollTop: data.live && previous.scrollTop + previous.clientHeight >= previous.scrollHeight - 1
@@ -4848,7 +5064,6 @@ function renderExtensionResults(data) {
         scrollLeft: previous.scrollLeft,
         action: document.activeElement?.dataset.extensionKey,
     };
-    extensionReturnRow = null;
     if (extensionResultsPanel) {
         // Replace the review with the findings instead of stacking them.
         panelStack.length = 0;
@@ -4880,7 +5095,7 @@ function renderExtensionResults(data) {
         const never = button("Never",
             () => send("extension_discard", { ticket: data.ticket, session: true, save: true }));
         never.title = "Discard, and save the decision to discard this module's proposals";
-        openPanel(title, [...lines, summary, ...problem, note,
+        openPanel(`Extensions · ${data.name}`, [...lines, summary, ...problem, note,
             button("Apply", () => send("extension_apply", { ticket: data.ticket })),
             allow, deny, always, never, button("Esc Discard", discardExtensionProposal)]);
         return;
@@ -4979,19 +5194,8 @@ function renderExtensionResults(data) {
             });
             return entry;
         };
-        const links = new Set(data.page?.links ?? []);
         for (const [index, row] of data.view.entries()) {
-            if (links.has(index)) {
-                // A row of a format view that opens a child page.
-                const entry = fill(button("", async () => {
-                    const next = await send("extension_page", { ticket: data.ticket, index });
-                    if (next && !next.request_failed) extensionPageRows.push(index);
-                }), row);
-                const opens = document.createElement("small");
-                opens.textContent = " · opens the page";
-                entry.append(opens);
-                list.append(entry);
-            } else if (row.parts) {
+            if (row.parts) {
                 const entry = partRow(index, row);
                 entry.disabled = data.live;
                 list.append(entry);
@@ -5052,20 +5256,8 @@ function renderExtensionResults(data) {
         entry.dataset.extensionKey = key;
         return entry;
     });
-    // F3 changes the field of the selected row of a format view page.
-    const fields = data.page?.fields ?? [];
-    if (fields.length) {
-        const edit = button("F3 Edit", () => {
-            const field = fields.find(({ row }) => row === extensionViewRow);
-            if (field) askExtensionField(data, field);
-            else status.textContent = "This row has no field";
-        });
-        edit.title = "Enter a new value for the field of the selected row; the change is reviewed";
-        edit.dataset.extensionKey = "F3";
-        actions.push(edit);
-    }
     const findingActions = [];
-    if (data.mark_available && !fields.length) {
+    if (data.mark_available) {
         const mark = button(data.marked ? "F3 Clear marks" : "F3 Mark in views",
             () => send("extension_mark", { ticket: data.ticket }));
         mark.title = data.marked
@@ -5096,7 +5288,7 @@ function renderExtensionResults(data) {
     }
     if (data.live) {
         // The run owns the session. Escape stops it and keeps these rows.
-        openPanel(title, [summary, ...view, ...rows, button("Esc Stop", closeExtensionResults)]);
+        openPanel(`Extensions · ${data.name}`, [summary, ...view, ...rows, button("Esc Stop", closeExtensionResults)]);
         if (view.length) view[0].scrollTo(position?.scrollLeft ?? 0, position?.scrollTop ?? Number.MAX_SAFE_INTEGER);
         return;
     }
@@ -5106,9 +5298,9 @@ function renderExtensionResults(data) {
         header[0].title = "Show the editor's own page for this file";
     }
     const help = extensionHelpButton(frame.extensions.findIndex(({ name }) => name === data.name));
-    openPanel(title,
+    openPanel(`Extensions · ${data.name}`,
         [summary, ...problem, ...view, ...actions, ...rows, ...save, ...findingActions, ...header, ...help,
-            button(data.page?.back ? "Esc Back" : "Esc", closeExtensionResults)]);
+            button("Esc", closeExtensionResults)]);
     if (position && view.length) {
         const [list] = view;
         if (position.row >= 0) {
@@ -5947,7 +6139,7 @@ async function runContributedCommand(id) {
         return false;
     }
     closePanelStack();
-    if (extension.arguments.length) {
+    if (command.asks) {
         showExtensionArguments(extension, command.extension, command.id);
     } else {
         await runExtension(extension, command.extension, [], command.id);
@@ -6411,6 +6603,11 @@ function keySlots(layer = physicalKeyLayer) {
         }
     }
     if (layer !== "normal") return slots;
+    if (extensionScreenPanel && !panelStack.length) {
+        const { data } = extensionScreenPanel;
+        if (data.alert || data.prompt || data.review) return slots;
+        for (const { slot, label, description, available } of data.keys) slots[slot - 1] = [label, available, description];
+    }
     if (!slots[0][0]) slots[0] = ["Help", true];
     const prompt = dialogState?.search;
     if (prompt) {
@@ -7044,7 +7241,7 @@ document.addEventListener("keydown", (event) => {
     }
     let action;
     if (!popup.hidden) {
-        const navigate = dialogActionNavigation(event);
+        const navigate = extensionScreenKey(event, layer) ?? dialogActionNavigation(event);
         if (navigate) action = navigate;
         else if (layer === "normal" && dialogState?.search && Object.hasOwn(dialogState.search, key)) {
             action = () => dialogState.search[key].click();

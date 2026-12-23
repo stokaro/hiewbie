@@ -15,7 +15,6 @@ mod hiew_ini;
 mod hiew_xlt;
 mod identify_output;
 mod logical_output;
-mod nes_output;
 mod recovery_output;
 mod search_output;
 mod settings;
@@ -58,18 +57,6 @@ Options:
       --dump          Print at most 16 hex rows without requiring a terminal
       --headers       Print bounded executable fields, load mappings, and slices
       --structures    Print a page of format records and checked target ranges
-      --nes-cartridge  Inspect NES header, banks, mappings, tiles, and opt-in assets
-      --nes-json       Write structured cartridge records and selected mappings
-      --nes-prg-bank N Select a UxROM PRG bank for CPU mapping (decimal)
-      --nes-chr-bank N Select a CNROM CHR bank for PPU mapping (decimal)
-      --nes-cpu HEX    Resolve one CPU address under the selected bank context
-      --nes-disasm HEX Decode 16 official 2A03 instructions from a CPU address
-      --nes-ppu HEX    Resolve one PPU address under the selected bank context
-      --nes-tile N     Show one CHR tile's two planes and color indices
-      --nes-extract-tile N  Write exactly 16 CHR bytes to stdout
-      --nes-extract-decoded NAME  Write an explicitly decoded resource
-      --nes-profile PATH  Load an explicitly authored JSON resource profile
-      --nes-extract NAME  Write one declared resource's exact bytes to stdout
       --ranges        Print file-backed ranges, padding, overlays, and zero-fill
       --pe-checksum   Print a PE checksum preview without writing
       --recovery      Verify an interrupted F9 save and report its state
@@ -103,13 +90,15 @@ Options:
       --extension-service FILE.hxe   Load a service the extension uses (repeatable)
       --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
       --contribution POINT[:ID]  Run one contribution point of the extension instead:
-                      decoder[:ID], address-map[:ID], format-view[:PAGE], or pixels[:VIEW]
+                      decoder[:ID], address-map[:ID], format-view, or pixels[:VIEW]
       --address ADDR  Address of the first instruction, or an address to look up in
                       the map (hex, or decimal with suffix t)
       --count N       Decode up to N instructions (1–1024, decimal, default 16)
       --references    List up to N places that refer to the address instead
       --bank SLOT:BANK  Select a bank of the extension's map first (decimal, repeatable)
-      --extension-field FIELD=VALUE  Propose a value for a field of the format view
+      --extension-key KEY  Press a key on the screens of the format view (repeatable,
+                      in order): F2-F12, Enter, Tab, Esc, Up, Down, Left, Right, PgUp,
+                      PgDn, Home, End, a character, or =TEXT to answer a prompt
       --run-hem MODULE  Run an original 32-bit HEM module through the installed isolated helper
       --hem-answer TEXT Answer its next question: a key, a menu item, text, text:TEXT,
                         hex:BYTES, Esc, or Break for a waiting loop (repeatable, in order)
@@ -126,7 +115,7 @@ Options:
       --identify FILE...  Say what each file is and list facts about executables; must
                       come first. With --brief, print only one line per file
       --json          Emit a schema v1 report (with --identify, --capabilities, --commands,
-                      --encodings, or an extension run; schema v2 with --contribution)
+                      --encodings, or an extension run; schema v3 with --contribution)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --replay-offset OFFSET  Start --macro or --replay-commands at this file offset
@@ -137,7 +126,7 @@ Options:
       --end           Start at the last byte, or byte zero for an empty file
       --mode MODE     Start in text, hex, or decode (also code) when viewing
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
-      --arch MODE     auto, 2a03, x86-16, x86-32, x86-64, arm, thumb, or aarch64;
+      --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64;
                       PLUGIN.DECODER with --contribution decoder
       --cpu PROFILE   Qualify x86 Decode: intel-x87, intel-90672, amd-x87,
                       amd-SIGNATURE, amd-fFAMILY-mMODEL-sSTEPPING, or x86-strict;
@@ -185,7 +174,6 @@ Examples:
   hiewbie --dump --offset 256t program.bin
   hiewbie --headers program.exe
   hiewbie --structures --structure-page 0 firmware.te
-  hiewbie --nes-cartridge --nes-tile 0 homebrew.nes
   hiewbie --imports program.exe
   hiewbie --symbols --slice 1 universal-macho
   hiewbie --disassemble --entry program.exe
@@ -239,7 +227,6 @@ enum OutputMode {
     Dump,
     Headers,
     Structures,
-    Nes,
     Ranges,
     RangeBytes(usize),
     PeChecksum,
@@ -266,7 +253,6 @@ struct Options {
     header_page: usize,
     range_page: usize,
     section_page: usize,
-    nes: nes_output::Options,
     preferences: settings::Options,
     startup_macro: Option<PathBuf>,
     /// Where the startup macro starts: the recorded mode and offset, or
@@ -399,8 +385,6 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut header_page = None;
     let mut range_page = None;
     let mut section_page = None;
-    let mut nes = nes_output::Options::default();
-    let mut nes_option_seen = false;
     let mut search = search_output::Options::default();
     let mut extension_block = None;
     let mut extension_copy = None;
@@ -416,7 +400,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut contribution_count = None;
     let mut contribution_references = false;
     let mut contribution_banks = Vec::<(usize, usize)>::new();
-    let mut extension_field = None;
+    let mut extension_keys = Vec::new();
     let mut preferences = settings::Options::default();
     let mut startup_macro = None;
     let mut replay_start = ReplayStart::default();
@@ -464,81 +448,6 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--read-only" | "-r") => {
                     read_only = true;
-                    continue;
-                }
-                Some("--nes-json") => {
-                    if nes.json {
-                        return Err("--nes-json may be supplied only once".into());
-                    }
-                    nes.json = true;
-                    nes_option_seen = true;
-                    continue;
-                }
-                Some("--nes-prg-bank" | "--nes-chr-bank" | "--nes-tile" | "--nes-extract-tile") => {
-                    let value = args
-                        .next()
-                        .and_then(|value| value.to_str()?.parse::<u64>().ok())
-                        .ok_or_else(|| {
-                            format!("{} requires a decimal number", arg.to_string_lossy())
-                        })?;
-                    match arg.to_str() {
-                        Some("--nes-prg-bank") => {
-                            set_once(&mut nes.prg_bank, value, "--nes-prg-bank")?
-                        }
-                        Some("--nes-chr-bank") => {
-                            set_once(&mut nes.chr_bank, value, "--nes-chr-bank")?
-                        }
-                        Some("--nes-extract-tile") => {
-                            set_once(&mut nes.extract_tile, value, "--nes-extract-tile")?
-                        }
-                        _ => set_once(&mut nes.tile, value, "--nes-tile")?,
-                    }
-                    nes_option_seen = true;
-                    continue;
-                }
-                Some("--nes-cpu" | "--nes-ppu" | "--nes-disasm") => {
-                    let value = args
-                        .next()
-                        .and_then(|value| value.into_string().ok())
-                        .ok_or_else(|| {
-                            format!("{} requires a hexadecimal address", arg.to_string_lossy())
-                        })?;
-                    let digits = value
-                        .strip_prefix("0x")
-                        .or_else(|| value.strip_prefix("0X"))
-                        .unwrap_or(&value);
-                    let address = u16::from_str_radix(digits, 16).map_err(|_| {
-                        format!(
-                            "{} requires a 16-bit hexadecimal address",
-                            arg.to_string_lossy()
-                        )
-                    })?;
-                    match arg.to_str() {
-                        Some("--nes-cpu") => set_once(&mut nes.cpu, address, "--nes-cpu")?,
-                        Some("--nes-disasm") => set_once(&mut nes.disasm, address, "--nes-disasm")?,
-                        _ => set_once(&mut nes.ppu, address, "--nes-ppu")?,
-                    }
-                    nes_option_seen = true;
-                    continue;
-                }
-                Some("--nes-profile") => {
-                    let path = args
-                        .next()
-                        .filter(|value| !value.is_empty())
-                        .ok_or("--nes-profile requires a JSON file path")?;
-                    set_once(&mut nes.profile, PathBuf::from(path), "--nes-profile")?;
-                    nes_option_seen = true;
-                    continue;
-                }
-                Some("--nes-extract" | "--nes-extract-decoded") => {
-                    let name = args
-                        .next()
-                        .and_then(|value| value.into_string().ok())
-                        .filter(|value| !value.is_empty())
-                        .ok_or("--nes-extract requires a resource name")?;
-                    nes.decoded = arg == "--nes-extract-decoded";
-                    set_once(&mut nes.extract, name, "--nes-extract")?;
-                    nes_option_seen = true;
                     continue;
                 }
                 Some("--device" | "--device-write") => {
@@ -616,6 +525,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         services: Vec::new(),
                         allowed: Vec::new(),
                         json: false,
+                        banks: Vec::new(),
                         contribution: None,
                     });
                     if output.replace(OutputMode::Extension(request)).is_some() {
@@ -795,16 +705,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     contribution_banks.push((slot, bank));
                     continue;
                 }
-                Some("--extension-field") => {
+                Some("--extension-key") => {
                     let value = args
                         .next()
                         .and_then(|value| value.into_string().ok())
-                        .ok_or("--extension-field requires FIELD=VALUE in UTF-8")?;
-                    set_once(
-                        &mut extension_field,
-                        contribution::parse_field(&value)?,
-                        "--extension-field",
-                    )?;
+                        .ok_or("--extension-key requires KEY in UTF-8")?;
+                    if extension_keys.len() == contribution::MAX_KEYS {
+                        return Err(format!(
+                            "--extension-key can be given at most {} times",
+                            contribution::MAX_KEYS
+                        ));
+                    }
+                    extension_keys.push(contribution::Press::parse(&value)?);
                     continue;
                 }
                 Some("--search-limit") => {
@@ -817,14 +729,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     continue;
                 }
                 Some(
-                    "--dump" | "--headers" | "--structures" | "--nes-cartridge" | "--ranges"
-                    | "--disassemble" | "--symbols" | "--imports" | "--exports" | "--pe-checksum",
+                    "--dump" | "--headers" | "--structures" | "--ranges" | "--disassemble"
+                    | "--symbols" | "--imports" | "--exports" | "--pe-checksum",
                 ) => {
                     let mode = match arg.to_str() {
                         Some("--dump") => OutputMode::Dump,
                         Some("--headers") => OutputMode::Headers,
                         Some("--structures") => OutputMode::Structures,
-                        Some("--nes-cartridge") => OutputMode::Nes,
                         Some("--ranges") => OutputMode::Ranges,
                         Some("--pe-checksum") => OutputMode::PeChecksum,
                         Some("--symbols") => OutputMode::Symbols,
@@ -1164,12 +1075,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         && (contribution_address.is_some()
             || contribution_count.is_some()
             || contribution_references
-            || !contribution_banks.is_empty()
-            || extension_field.is_some())
+            || !extension_keys.is_empty())
     {
-        return Err(
-            "--address, --count, --bank and --extension-field require --contribution".into(),
-        );
+        return Err("--address, --count and --extension-key require --contribution".into());
+    }
+    if !contribution_banks.is_empty() && !matches!(output, Some(OutputMode::Extension(_))) {
+        return Err("--bank requires --run-extension".into());
     }
     if contribution.is_some() && !matches!(output, Some(OutputMode::Extension(_))) {
         return Err("--contribution requires --run-extension".into());
@@ -1308,7 +1219,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 ("--bank", !contribution_banks.is_empty()),
                 ("--arch", architecture.is_some()),
                 ("--cpu", cpu.is_some()),
-                ("--extension-field", extension_field.is_some()),
+                ("--extension-key", !extension_keys.is_empty()),
                 ("--extension-copy", extension_copy.is_some()),
                 ("--extension-service", !extension_services.is_empty()),
                 ("--extension-allow", !extension_allowed.is_empty()),
@@ -1329,10 +1240,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 ("--endian", endian.is_some()),
                 ("--arm-revision", arm_revision.is_some()),
             ])?;
-            if extension_copy.is_some() && extension_field.is_none() {
+            if extension_copy.is_some() && extension_keys.is_empty() {
                 return Err(
-                    "--extension-copy with --contribution format-view needs --extension-field"
-                        .into(),
+                    "--extension-copy with --contribution format-view needs --extension-key".into(),
                 );
             }
             let mut selected = contribution::Contribution::new(point);
@@ -1341,7 +1251,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             selected.count = contribution_count.take();
             selected.references = contribution_references;
             selected.banks = std::mem::take(&mut contribution_banks);
-            selected.field = extension_field.take();
+            selected.keys = std::mem::take(&mut extension_keys);
             selected.architecture = match architecture.take() {
                 None => None,
                 Some(Some(DecodeMode::Contributed(name))) => Some(name),
@@ -1373,6 +1283,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         request.arguments = extension_arguments;
         request.services = extension_services;
         request.allowed = extension_allowed;
+        request.banks = contribution_banks;
         request.json = json;
     } else if extension_block.is_some()
         || extension_copy.is_some()
@@ -1446,38 +1357,6 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
 
     if structure_page.is_some() && output != Some(OutputMode::Structures) {
         return Err("--structure-page requires --structures".into());
-    }
-    if nes_option_seen
-        && output != Some(OutputMode::Nes)
-        && !(matches!(output, Some(OutputMode::Extension(_))) && nes.context_only())
-    {
-        return Err("--nes-* options require --nes-cartridge".into());
-    }
-    if nes.extract.is_some() && nes.profile.is_none() {
-        return Err("--nes-extract requires --nes-profile".into());
-    }
-    if nes.extract_tile.is_some()
-        && (nes.tile.is_some()
-            || nes.extract.is_some()
-            || nes.profile.is_some()
-            || nes.cpu.is_some()
-            || nes.ppu.is_some()
-            || nes.disasm.is_some()
-            || nes.prg_bank.is_some()
-            || nes.json)
-    {
-        return Err("--nes-extract-tile only accepts an optional --nes-chr-bank".into());
-    }
-    if nes.extract.is_some()
-        && (nes.tile.is_some()
-            || nes.json
-            || nes.cpu.is_some()
-            || nes.disasm.is_some()
-            || nes.ppu.is_some()
-            || nes.prg_bank.is_some()
-            || nes.chr_bank.is_some())
-    {
-        return Err("--nes-extract cannot be combined with bank or address inspection".into());
     }
     if header_page.is_some() && output != Some(OutputMode::Headers) {
         return Err("--header-page requires --headers".into());
@@ -1608,7 +1487,6 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         header_page: header_page.unwrap_or(0),
         range_page: range_page.unwrap_or(0),
         section_page: section_page.unwrap_or(0),
-        nes,
         preferences,
         startup_macro,
         macro_start: replay_start.policy(),
@@ -1818,8 +1696,6 @@ fn run(mut options: Options) -> Result<(), String> {
         {
             // The point applies the position options itself, after it gave
             // the editor the module's address map.
-            nes_output::apply_context(&mut editor, &options.nes)
-                .map_err(|error| error.to_string())?;
             let name = options.path.file_name().unwrap_or_default();
             editor.set_file_name(&name.to_string_lossy());
             return contribution::run(
@@ -1845,8 +1721,6 @@ fn run(mut options: Options) -> Result<(), String> {
             );
         }
         if let OutputMode::Extension(request) = &options.output {
-            nes_output::apply_context(&mut editor, &options.nes)
-                .map_err(|error| error.to_string())?;
             let name = options.path.file_name().unwrap_or_default();
             editor.set_file_name(&name.to_string_lossy());
             return extension_output::run(
@@ -1865,7 +1739,6 @@ fn run(mut options: Options) -> Result<(), String> {
             OutputMode::Structures => {
                 structure_output::write(&mut editor, options.structure_page, &mut output)
             }
-            OutputMode::Nes => nes_output::write(&mut editor, &options.nes, &mut output),
             OutputMode::Ranges => {
                 structure_output::write_ranges(&mut editor, options.range_page, &mut output)
             }
@@ -2739,7 +2612,6 @@ mod tests {
                 header_page: 0,
                 range_page: 0,
                 section_page: 0,
-                nes: nes_output::Options::default(),
                 preferences: settings::Options::default(),
                 startup_macro: None,
                 macro_start: PlaybackStart::default(),
@@ -2982,13 +2854,7 @@ mod tests {
             ),
             (&["--address", "200", "file"], "require --contribution"),
             (
-                &[
-                    "--run-extension",
-                    "a.hxe",
-                    "--extension-field",
-                    "1=2",
-                    "file",
-                ],
+                &["--run-extension", "a.hxe", "--extension-key", "F3", "file"],
                 "require --contribution",
             ),
             (
@@ -3037,7 +2903,7 @@ mod tests {
                     "o",
                     "file",
                 ],
-                "needs --extension-field",
+                "needs --extension-key",
             ),
             (
                 &[

@@ -186,7 +186,7 @@ impl Summary {
             BinaryFormat::Nlm | BinaryFormat::Dsk | BinaryFormat::Lan => {
                 dos::describe_netware(self, image);
             }
-            BinaryFormat::Com | BinaryFormat::Nes => {
+            BinaryFormat::Com => {
                 self.address("entry", "Entry", image.entry.map(|entry| entry.get()));
             }
         }
@@ -233,7 +233,6 @@ impl Summary {
                 | BinaryFormat::Nlm
                 | BinaryFormat::Dsk
                 | BinaryFormat::Lan
-                | BinaryFormat::Nes
         ) {
             return;
         }

@@ -500,7 +500,6 @@ mod arm_tests {
             DecodeMode::Arm,
             DecodeMode::Thumb,
             DecodeMode::Aarch64,
-            DecodeMode::Nes2a03,
         ] {
             assert_eq!(
                 a9.applies_to(mode),
@@ -541,7 +540,7 @@ mod arm_tests {
             picker(Some("cortex-a53-r0p4"), thumb).as_deref(),
             Some("cortex-a9-r2p0")
         );
-        for mode in [None, Some(DecodeMode::X86_32), Some(DecodeMode::Nes2a03)] {
+        for mode in [None, Some(DecodeMode::X86_32)] {
             assert_eq!(picker(None, mode).as_deref(), Some("intel-x87"));
             assert_eq!(
                 picker(Some("amd-830f10"), mode).as_deref(),

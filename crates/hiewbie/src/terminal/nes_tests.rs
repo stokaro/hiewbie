@@ -1,6 +1,56 @@
-//! NES navigation, modal geometry, and reviewed changes.
+//! The NES cartridge plugin in the terminal: navigation, modal geometry, and
+//! reviewed changes.
 
 use super::*;
+
+fn install<S: ByteSource>(mut app: Ui<S>) -> Ui<S> {
+    let package =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/nes-cartridge/nes-cartridge.hxe");
+    extensions_tests::load(&mut app, &package);
+    super::key(&mut app, KeyCode::Esc);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app
+}
+
+/// An editor in Hex with the packaged plugin loaded.
+fn ui(bytes: &[u8]) -> Ui<MemorySource> {
+    install(super::ui(bytes))
+}
+
+/// Let the module answer, as the event loop does between two keys.
+fn settle<S: ByteSource>(app: &mut Ui<S>) {
+    while app.run_pending_extension() {}
+}
+
+fn key<S: ByteSource>(app: &mut Ui<S>, code: KeyCode) {
+    super::key(app, code);
+    settle(app);
+}
+
+fn type_text<S: ByteSource>(app: &mut Ui<S>, text: &str) {
+    for character in text.chars() {
+        key(app, KeyCode::Char(character));
+    }
+}
+
+fn fit<S: ByteSource>(app: &mut Ui<S>, width: u16, height: u16) {
+    app.fit_extension_view(Rect::new(0, 0, width, height));
+    settle(app);
+}
+
+fn screen<S: ByteSource>(app: &mut Ui<S>, width: u16, height: u16) -> String {
+    fit(app, width, height);
+    super::screen(app, width, height)
+}
+
+fn screen_cells<S: ByteSource>(
+    app: &mut Ui<S>,
+    width: u16,
+    height: u16,
+) -> ratatui::buffer::Buffer {
+    fit(app, width, height);
+    super::screen_cells(app, width, height)
+}
 
 #[test]
 fn nes_keyboard_tile_review_cancel_apply_and_stale_refusal() {
@@ -8,7 +58,7 @@ fn nes_keyboard_tile_review_cancel_apply_and_stale_refusal() {
     let mut app = ui(&original);
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::F(6));
-    assert!(matches!(app.dialog, Some(Dialog::Nes(_))));
+    assert!(matches!(app.dialog, Some(Dialog::Screen(_))));
     assert!(screen(&mut app, 100, 30).contains("PRG bank  Offset"));
     key(&mut app, KeyCode::Tab);
     let tile_screen = screen(&mut app, 100, 30);
@@ -49,15 +99,21 @@ fn nes_keyboard_tile_review_cancel_apply_and_stale_refusal() {
         .unwrap();
     assert_eq!(bytes, original);
 
-    app.open_nes_action(nes::Action::Banks, 0);
+    // The module reads the document on each key, so a header that changes
+    // behind the open window shows at once.
+    let mut app = ui(&original);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    assert!(screen(&mut app, 100, 30).contains("NROM"));
     app.editor
         .document_mut()
         .replace_literal(FileOffset::new(8), 1, &[1])
         .unwrap();
-    let cursor = app.editor.cursor();
-    key(&mut app, KeyCode::Char('g'));
-    assert_eq!(app.editor.cursor(), cursor);
-    assert!(matches!(app.dialog, Some(Dialog::Nes(_))));
+    key(&mut app, KeyCode::Down);
+    let changed = screen(&mut app, 100, 30);
+    assert!(changed.contains("unqualified"), "{changed}");
+    assert!(matches!(app.dialog, Some(Dialog::Screen(_))));
+    key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Esc);
     assert!(app.dialog.is_none());
 }
@@ -81,6 +137,7 @@ fn nes_keyboard_profile_asset_edit_and_bank_selection() {
     )
     .unwrap();
     let mut app = ui(&original);
+    app.extension_data_directory = Some(temp.path().join("state"));
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::Char('c'));
     key(&mut app, KeyCode::Char('r'));
@@ -164,7 +221,8 @@ fn nes_keyboard_header_review_refuses_invalid_value_and_applies_one_field() {
     key(&mut app, KeyCode::Char('e'));
     type_text(&mut app, "T=4");
     key(&mut app, KeyCode::Enter);
-    assert!(screen(&mut app, 100, 30).contains("cannot be edited safely"));
+    let refused = screen(&mut app, 100, 30);
+    assert!(refused.contains("cannot be edited safely"), "{refused}");
     assert!(!app.editor.document().is_dirty());
     key(&mut app, KeyCode::Char('e'));
     type_text(&mut app, "M=0");
@@ -231,6 +289,7 @@ fn nes_nametable_map_focus_traces_cell_to_exact_source_byte() {
         ]
     }).to_string()).unwrap();
     let mut app = ui(&nes_images::homebrew());
+    app.extension_data_directory = Some(temp.path().join("state"));
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::Char('c'));
     key(&mut app, KeyCode::Char('r'));
@@ -332,7 +391,7 @@ fn nes_vector_navigation_uses_the_selected_bank_context() {
     let cursor = ux.editor.cursor();
     key(&mut ux, KeyCode::Char('1'));
     assert_eq!(ux.editor.cursor(), cursor);
-    assert!(matches!(ux.dialog, Some(Dialog::Nes(_))));
+    assert!(matches!(ux.dialog, Some(Dialog::Screen(_))));
     assert!(screen(&mut ux, 80, 25).contains("Vector target is unresolved"));
     key(&mut ux, KeyCode::Esc);
     key(&mut ux, KeyCode::Char('p'));
@@ -357,12 +416,15 @@ fn nes_entry_preserves_mode_and_hex_enter_decodes_the_same_byte() {
         if mode == ViewMode::Hex {
             let frame = screen(&mut app, 80, 25);
             assert!(frame.contains(".0000C100:  78 D8 4C 00-C1"), "{frame}");
-            assert!(!frame.contains("JMP $C100"));
+            // The title names the format, as it names PE or ELF.
+            let title = frame.lines().next().unwrap();
+            assert!(title.contains(" NES         .0000C100"), "{title}");
+            assert!(!frame.contains("JMP         $C100"));
             key(&mut app, KeyCode::Enter);
         }
         assert_eq!(app.editor.mode(), ViewMode::Code);
         assert_eq!(app.editor.cursor().get(), 0x4110);
-        assert!(screen(&mut app, 80, 25).contains("JMP $C100"));
+        assert!(screen(&mut app, 80, 25).contains("JMP         $C100"));
         key(&mut app, KeyCode::F(8));
         key(&mut app, KeyCode::F(4));
         assert_eq!(app.editor.cursor().get(), 0);
@@ -393,7 +455,7 @@ fn nes_entry_on_the_first_decode_page_keeps_it_until_home() {
         assert_eq!(app.editor.mode(), ViewMode::Code);
         assert_eq!(app.editor.cursor().get(), 0x10);
         assert_eq!(app.top, 0);
-        assert!(code.contains("LDX #$40") && code.contains("NES header"));
+        assert!(code.contains("LDX         #$40") && code.contains("NES header"));
         key(&mut app, KeyCode::Home);
         let aligned = screen(&mut app, width, height);
         assert_eq!(app.editor.cursor().get(), 0x10);
@@ -555,7 +617,9 @@ fn nes_mouse_uses_only_the_front_window_and_cannot_stage_a_review() {
             click(&mut app, 18 + dx, 10);
         }
         assert_eq!(screen(&mut app, width, height), review);
-        click(&mut app, 70 + dx, 10 + dy);
+        // The review has one row more than the windows of HIEW's form: the
+        // bytes that the editor itself read from the proposal.
+        click(&mut app, 70 + dx, 9 + dy);
         let fields = screen(&mut app, width, height);
         assert!(fields.contains("Signature / N") && !fields.contains("Review Mirroring"));
         let (fx, fy) = close_control(&fields);
@@ -636,7 +700,7 @@ fn nes_native_functions_show_header_fields_and_checked_sources_at_80_columns() {
     key(&mut app, KeyCode::Enter);
     assert_eq!(app.editor.mode(), ViewMode::Code);
     assert_eq!(app.editor.cursor().get(), 0x4110);
-    assert!(screen(&mut app, 80, 25).contains("JMP $C100"));
+    assert!(screen(&mut app, 80, 25).contains("JMP         $C100"));
 }
 
 #[test]
@@ -741,11 +805,137 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
     assert!(app.dialog.is_none());
     assert!(code.contains("2A03"), "{code}");
     assert!(code.contains("C100"), "{code}");
-    assert!(code.contains("JSR $C110"), "{code}");
+    assert!(code.contains("JSR         $C110"), "{code}");
     key(&mut app, KeyCode::Char('1'));
     assert_eq!(app.editor.cursor().get(), (reset + 0x10) as u64);
     assert!(screen(&mut app, 100, 30).contains("RTS"));
     key(&mut app, KeyCode::Char('0'));
     assert_eq!(app.editor.cursor().get(), reset as u64);
-    assert!(screen(&mut app, 100, 30).contains("JSR $C110"));
+    assert!(screen(&mut app, 100, 30).contains("JSR         $C110"));
+    // F6 on the routine finds the call through the map of the plugin.
+    key(&mut app, KeyCode::Char('1'));
+    key(&mut app, KeyCode::F(6));
+    while app.editor.is_searching() {
+        app.advance_search();
+    }
+    assert_eq!(app.editor.cursor().get(), reset as u64 + 2);
+}
+
+#[test]
+fn reviewed_header_pixel_and_asset_edits_verify_as_a_patch_and_save_exact_bytes() {
+    use hiewbie_core::patch::{PatchEncoder, PatchPlan, PatchProgress};
+
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source.nes");
+    let original = nes_images::homebrew();
+    std::fs::write(&source, &original).unwrap();
+    let editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), false);
+    let mut app = install(Ui::new(editor, "source.nes".into()));
+    let press = |app: &mut Ui<FileSource>, keys: &[KeyCode]| {
+        assert!(app.open_format_extension());
+        settle(app);
+        for code in keys {
+            key(app, *code);
+        }
+    };
+    use KeyCode::{Char, Down, Enter, F, Right, Up};
+    press(&mut app, &[F(3), Char('m'), F(3), Up, Enter, Enter]);
+    press(&mut app, &[F(7), Char('3'), Enter]);
+    press(&mut app, &[F(9), F(10)]);
+    let profile =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/nes-assets.json");
+    app.paste(profile.to_str().unwrap());
+    for code in [Enter, Down, Down, Down, Enter, Right, F(3)] {
+        key(&mut app, code);
+    }
+    app.paste("41");
+    for code in [Enter, Enter] {
+        key(&mut app, code);
+    }
+    assert!(app.dialog.is_none());
+
+    let mut expected = original.clone();
+    expected[6] = 0;
+    let chr = nes_images::HEADER + 2 * nes_images::PRG_BANK;
+    expected[chr + 8] = 0x8f;
+    expected[nes_images::HEADER + nes_images::PRG_BANK + 0x501] = b'A';
+    assert_eq!(bytes(&mut app), expected);
+    for _ in 0..3 {
+        app.editor.dispatch(Command::Undo).unwrap();
+    }
+    assert_eq!(bytes(&mut app), original);
+    assert!(!app.editor.document().is_dirty());
+    for _ in 0..3 {
+        app.editor.dispatch(Command::Redo).unwrap();
+    }
+    assert_eq!(bytes(&mut app), expected);
+
+    let plan = PatchPlan::new(app.editor.document()).unwrap();
+    assert_eq!(plan.ranges().len(), 3);
+    let mut encoder = PatchEncoder::new(plan);
+    let mut encoded = Vec::new();
+    while encoder
+        .step(app.editor.document_mut(), &mut encoded)
+        .unwrap()
+        != PatchProgress::Complete
+    {}
+    let (patch, rebuilt) = (
+        temp.path().join("change.patch"),
+        temp.path().join("new.nes"),
+    );
+    std::fs::write(&patch, &encoded).unwrap();
+    let verified = std::process::Command::new("python3")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/patch_verify.py"))
+        .args([&source, &patch, &rebuilt])
+        .output()
+        .unwrap();
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+    assert_eq!(std::fs::read(&rebuilt).unwrap(), expected);
+    assert_eq!(std::fs::read(&source).unwrap(), original);
+
+    hiewbie::file::save_document(app.editor.document_mut()).unwrap();
+    assert_eq!(std::fs::read(&source).unwrap(), expected);
+}
+
+#[test]
+fn nes_index_shows_the_resources_of_the_profile_that_f8_loaded() {
+    let state = tempfile::tempdir().unwrap();
+    let index = |app: &mut Ui<MemorySource>| {
+        index_command(app, "nes cartridge index");
+        settle(app);
+        assert!(matches!(app.dialog, Some(Dialog::Extensions(_))));
+        key(app, KeyCode::End);
+        let shown = screen(app, 80, 25);
+        key(app, KeyCode::Esc);
+        shown
+    };
+    let mut app = ui(&nes_images::homebrew());
+    app.extension_data_directory = Some(state.path().to_path_buf());
+    let before = index(&mut app);
+    assert!(!before.contains("Asset"), "{before}");
+
+    let profile =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/nes-assets.json");
+    for code in [KeyCode::F(8), KeyCode::F(9), KeyCode::F(10)] {
+        key(&mut app, code);
+    }
+    app.paste(profile.to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 80, 25).contains("Asset 1/5"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    let after = index(&mut app);
+    assert!(after.contains("Asset runs"), "{after}");
+
+    // The profile describes one cartridge and stays out of another.
+    let mut other = ui(&nes_images::uxrom(3));
+    other.extension_data_directory = Some(state.path().to_path_buf());
+    let shown = index(&mut other);
+    assert!(shown.contains("PRG"), "{shown}");
+    assert!(!shown.contains("Asset"), "{shown}");
 }

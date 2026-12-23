@@ -1,6 +1,6 @@
-//! Address maps that extensions contribute (ADR 0015, address-map point 1).
+//! Address maps that extensions contribute (ADR 0015, address-map point).
 //!
-//! A plugin that declares `contributes=address-map@1` and an
+//! A plugin that declares `contributes=address-map@2` and an
 //! `address-space=` line describes how the addresses of a CPU reach the bytes
 //! of a document: ranges, switchable slots with their banks, mirrors and
 //! vectors. A frontend implements [`AddressMaps`] over the plugin runtime.
@@ -27,10 +27,16 @@ pub const MAX_MAP_VECTORS: usize = 64;
 pub const MAX_MAP_NAME_CHARS: usize = 40;
 /// The most characters of the name of a vector, which has no spaces.
 pub const MAX_VECTOR_NAME_CHARS: usize = 16;
+/// The most named parts of the file outside a map.
+pub const MAX_MAP_NOTES: usize = 64;
 
 /// The bank the user chose for each slot, by slot number. `None` leaves the
 /// slot to the plugin's default.
 pub type BankSelection = [Option<u16>; MAX_MAP_SLOTS];
+
+/// The most characters of a format name in the Hex title, as HIEW has room
+/// for `PE+`.
+pub const MAX_FORMAT_LABEL: usize = 3;
 
 /// An address space that a loaded plugin declares with an
 /// `address-space=<id>:<name>:<bits>` line.
@@ -45,6 +51,12 @@ pub struct ContributedAddressSpace {
     /// The `format=` signatures of the plugin. A file that one of them
     /// matches and that no built-in format claims uses the map by itself.
     pub signatures: Vec<Signature>,
+    /// The plugin's decoder that Code uses while the map applies and the
+    /// user chose no architecture.
+    pub code: Option<ContributedName>,
+    /// The short format name of the `label=` line, which the Hex title shows
+    /// while the map applies.
+    pub label: Option<String>,
 }
 
 impl ContributedAddressSpace {
@@ -210,6 +222,15 @@ pub struct MapVector {
     pub entry: bool,
 }
 
+/// `N <file offset> <length> <name>`: what the bytes of a part of the file are
+/// when no address shows them, such as a file header.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MapNote {
+    pub file: FileOffset,
+    pub length: u64,
+    pub name: String,
+}
+
 /// A checked reply of one map call.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AddressMap {
@@ -220,6 +241,8 @@ pub struct AddressMap {
     /// Sorted by address, without overlap with each other or with a range.
     pub mirrors: Vec<MapMirror>,
     pub vectors: Vec<MapVector>,
+    /// Sorted by file offset, without overlap.
+    pub notes: Vec<MapNote>,
 }
 
 /// Where an address leads.
@@ -342,10 +365,26 @@ impl AddressMap {
             .find(|bank| bank.contains(offset) && self.current_bank(bank.slot) != Some(bank.bank))
     }
 
+    /// The name of the part of the file that has the byte at `offset`.
+    #[must_use]
+    pub fn note_at(&self, offset: u64) -> Option<&MapNote> {
+        let index = self
+            .notes
+            .partition_point(|note| note.file.get() <= offset)
+            .checked_sub(1)?;
+        self.notes
+            .get(index)
+            .filter(|note| offset - note.file.get() < note.length)
+    }
+
     /// Why the byte at `offset` has no address in this map of `space`: the
-    /// bank that has it is not selected, or no range has it.
+    /// plugin's name for that part of the file, the bank that has it and is
+    /// not selected, or no range that has it.
     #[must_use]
     pub fn unmapped_reason(&self, space: &ContributedAddressSpace, offset: FileOffset) -> String {
+        if let Some(note) = self.note_at(offset.get()) {
+            return note.name.clone();
+        }
         match self.hidden_bank_at(offset.get()) {
             Some(bank) => {
                 let slot = self.slot(bank.slot).map_or("", |slot| slot.name.as_str());
@@ -625,6 +664,22 @@ pub fn check_map(request: &MapRequest<'_>, map: &AddressMap) -> Result<(), &'sta
     }
     if entries > 1 {
         return Err("more than one vector is the entry");
+    }
+    if map.notes.len() > MAX_MAP_NOTES {
+        return Err("the map names more than 64 parts of the file");
+    }
+    let mut after = 0;
+    for note in &map.notes {
+        if note.length == 0 || !inside(note.file, note.length) {
+            return Err("a named part has no bytes or extends past the end of the document");
+        }
+        if note.file.get() < after {
+            return Err("named parts must not overlap");
+        }
+        after = note.file.get() + note.length;
+        if !valid_map_name(&note.name) {
+            return Err("the name of a part must be 1 to 40 printable ASCII characters");
+        }
     }
     Ok(())
 }

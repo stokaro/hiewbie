@@ -127,6 +127,8 @@ jobs:
           $probe = Join-Path $env:RUNNER_TEMP 'probe'
           New-Item -ItemType Directory -Path (Join-Path $probe 'candidate') | Out-Null
           Copy-Item -Recurse -LiteralPath scripts -Destination $probe
+          New-Item -ItemType Directory -Path (Join-Path $probe 'plugins') | Out-Null
+          Copy-Item -Recurse -LiteralPath plugins/nes-cartridge -Destination (Join-Path $probe 'plugins')
           python build/host_inspection.py (Join-Path $probe 'host-inspection')
           if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare TEST-006 images.' }
           Copy-Item -LiteralPath (Join-Path $tested "native-conpty-$target\hiewbie.exe"),
@@ -260,6 +262,8 @@ jobs:
           $probe = Join-Path $env:RUNNER_TEMP 'probe'
           $inputDir = Join-Path $env:RUNNER_TEMP "zips\$env:TARGET"
           Copy-Item -Recurse -LiteralPath scripts -Destination $probe
+          New-Item -ItemType Directory -Path (Join-Path $probe 'plugins') | Out-Null
+          Copy-Item -Recurse -LiteralPath plugins/nes-cartridge -Destination (Join-Path $probe 'plugins')
           Copy-Item -Path "$inputDir\*" -Destination $probe
           python build/host_inspection.py (Join-Path $probe 'images')
           if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare TEST-006 images.' }

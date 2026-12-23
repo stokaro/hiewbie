@@ -552,11 +552,17 @@ fn ctrl_f1_visits_each_width_and_returns_to_automatic_like_hiew() {
     ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::CONTROL));
     assert_eq!(ui.editor.decode_mode_override(), None);
     key(&mut ui, KeyCode::Enter);
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    extensions_tests::load(&mut ui, &examples.join("chip8-decoder/chip8-decoder.hxe"));
+    key(&mut ui, KeyCode::Esc);
+    let chip8 =
+        hiewbie_core::instructions::ContributedName::parse_architecture("chip8-decoder.chip8");
+    let other = DecodeMode::Contributed(chip8.unwrap());
     ui.editor
-        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Nes2a03)))
+        .dispatch(Command::SetDecodeMode(Some(other)))
         .unwrap();
     ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::CONTROL));
-    assert_eq!(ui.editor.decode_mode_override(), Some(DecodeMode::Nes2a03));
+    assert_eq!(ui.editor.decode_mode_override(), Some(other));
     assert_unchanged(&mut ui, &image);
 }
 

@@ -191,12 +191,7 @@ impl<S: ByteSource> Ui<S> {
         if needs_draw {
             self.cancel_macro();
             self.hem.clear_console_input();
-            let cancel = |key: KeyEvent| key.code == KeyCode::Esc || is_control_char(key, 'c');
-            deferred
-                .entries
-                .retain(|entry| matches!(entry, DeferredInput::Key(key) if cancel(*key)));
-            deferred.paste_bytes = 0;
-            scanned.retain(|event| !matches!(event, Event::Key(key) if !cancel(*key)));
+            deferred.discard_presses(scanned);
         }
         needs_draw
     }
@@ -715,6 +710,26 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
     completion: Completion,
     prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
+    redraw: impl FnMut(bool) -> io::Result<()>,
+    deferred: &mut DeferredInputs,
+) -> io::Result<CancellablePreparation<T, E>> {
+    prepare_cancellable_when(
+        completion,
+        prepare,
+        next_event,
+        cancels_worker,
+        redraw,
+        deferred,
+    )
+}
+
+/// Like [`prepare_cancellable_with_cancel_event`], where `cancels` tells the
+/// keys that end the worker from those that wait for its result.
+pub(super) fn prepare_cancellable_when<T: Send, E: From<io::Error> + Send>(
+    completion: Completion,
+    prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
+    next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
+    cancels: impl Fn(KeyEvent) -> bool,
     mut redraw: impl FnMut(bool) -> io::Result<()>,
     deferred: &mut DeferredInputs,
 ) -> io::Result<CancellablePreparation<T, E>> {
@@ -726,7 +741,7 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
         |event, _| {
             let resized = matches!(event, Some(InputEvent::Terminal(Event::Resize(_, _))));
             let cancel = match event {
-                Some(InputEvent::Terminal(Event::Key(key))) if cancels_worker(key) => Some(key),
+                Some(InputEvent::Terminal(Event::Key(key))) if cancels(key) => Some(key),
                 Some(event) => {
                     deferred.defer(event);
                     None
@@ -751,7 +766,7 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
 }
 
 /// Escape and Ctrl+C cancel a worker; deferred input never replays them.
-fn cancels_worker(key: KeyEvent) -> bool {
+pub(super) fn cancels_worker(key: KeyEvent) -> bool {
     key.kind != KeyEventKind::Release && (key.code == KeyCode::Esc || is_control_char(key, 'c'))
 }
 
@@ -795,6 +810,16 @@ pub(super) struct DeferredInputs {
 }
 
 impl DeferredInputs {
+    /// Forget the keys and pastes typed before a question was on the screen,
+    /// here and in `scanned`. Escape and Ctrl+C stay: they never confirm.
+    pub(super) fn discard_presses(&mut self, scanned: &mut VecDeque<Event>) {
+        let cancel = |key: KeyEvent| key.code == KeyCode::Esc || is_control_char(key, 'c');
+        self.entries
+            .retain(|entry| matches!(entry, DeferredInput::Key(key) if cancel(*key)));
+        self.paste_bytes = 0;
+        scanned.retain(|event| !matches!(event, Event::Key(key) if !cancel(*key)));
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

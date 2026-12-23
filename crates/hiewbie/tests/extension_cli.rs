@@ -1441,7 +1441,7 @@ fn the_chip8_decoder_runs_headless_as_a_contribution() {
 
     // The raw base gives the addresses, as in Code.
     let json = report(&decode(&["decoder", "--base", "200", "--json"]));
-    assert_eq!(json["schema_version"], 2, "{json}");
+    assert_eq!(json["schema_version"], 3, "{json}");
     assert_eq!(json["contribution"]["point"], "decoder");
     assert_eq!(json["contribution"]["version"], 1);
     assert_eq!(json["contribution"]["name"], "chip8-decoder.chip8");
@@ -1973,85 +1973,121 @@ fn the_banked_map_runs_headless_as_a_contribution() {
 }
 
 #[test]
-fn the_header_fields_pages_run_headless_and_edit_only_a_copy() {
+fn the_header_fields_screens_run_headless_and_edit_only_a_copy() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let file = hdf1_file();
     fs::write(root.join("demo.hdf"), &file).unwrap();
     let plugin = example("header-fields");
     let plugin = plugin.to_str().unwrap();
-    let pages = |options: &[&str]| {
-        let mut arguments = vec!["--run-extension", plugin, "--contribution"];
+    let screens = |keys: &[&str], options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "format-view"];
+        for key in keys {
+            arguments.extend(["--extension-key", key]);
+        }
         arguments.extend(options);
         arguments.push("demo.hdf");
         invoke(root, &arguments)
     };
+    let shown = |keys: &[&str]| report(&screens(keys, &["--json"]));
 
-    // Page 0 and the pages its rows open, in row order.
-    let json = report(&pages(&["format-view", "--json"]));
+    // The first screen, as F8 shows it.
+    let json = shown(&[]);
     assert_eq!(json["contribution"]["point"], "format-view", "{json}");
     assert_eq!(json["contribution"]["name"], "header-fields");
-    let shown = json["pages"].as_array().unwrap();
+    assert_eq!(json["contribution"]["version"], 2);
+    assert_eq!(json["keys"], json!([]));
+    assert_eq!(json["windows"].as_array().unwrap().len(), 1);
+    assert_eq!(json["windows"][0]["form"], "fields");
+    let lines = &json["windows"][0]["lines"];
     assert_eq!(
-        shown
-            .iter()
-            .map(|page| (page["page"].clone(), page["parent"].clone()))
-            .collect::<Vec<_>>(),
-        [
-            (json!(0), json!(null)),
-            (json!(1), json!(0)),
-            (json!(2), json!(0))
-        ]
+        lines[0],
+        json!({"text": "00000000: Magic           HDF1", "role": "selected", "item": 0})
     );
-    assert_eq!(shown[0]["message"], "HDF1 header, version 1");
-    let rows = &shown[0]["rows"];
-    assert_eq!(rows[0]["text"], "Magic           HDF1");
-    assert_eq!(rows[0]["target"], json!({"offset": "0", "length": "4"}));
-    assert_eq!(rows[0]["field"], Value::Null);
+    assert_eq!(lines[3]["text"], "00000006: Load address    8000");
+    assert_eq!(lines[8]["text"], "          Flag bits \u{25ba}");
     assert_eq!(
-        rows[3]["field"],
-        json!({
-            "field": 2,
-            "offset": "6",
-            "length": "2",
-            "kind": "uint-be",
-            "name": "Load address",
-            "value": "8000",
-            "options": [],
-        })
+        json["function_keys"],
+        json!([
+            {
+                "key": "F3",
+                "label": "Edit",
+                "description": "This row has no field",
+                "available": false,
+            },
+            {
+                "key": "F8",
+                "label": "Header",
+                "description": "Show the editor's own header page for this file",
+                "available": true,
+            },
+        ])
     );
-    assert_eq!(
-        rows[5]["field"]["options"][3],
-        json!({"value": "3", "label": "Europe"})
-    );
-    assert_eq!(rows[8]["text"], "Flag bits");
-    assert_eq!(rows[8]["page"], 1);
-    assert_eq!(shown[2]["message"], "Checksum 02D1 correct");
+    assert_eq!(json["notice"], "HDF1 header, version 1");
+    assert_eq!(json["proposed_edit"], Value::Null);
 
-    let text = pages(&["format-view:1"]);
+    // Enter opens the page of a row, Esc goes back, and Esc closes the view.
+    let json = shown(&["End", "Up", "Enter"]);
+    assert_eq!(json["keys"], json!(["End", "Up", "Enter"]));
+    assert_eq!(json["notice"], "Flags 00000101");
+    assert_eq!(
+        json["windows"][0]["lines"][0]["text"],
+        "00000005: Bit 0     Payload checksum  set"
+    );
+    let json = shown(&["End", "Up", "Enter", "Esc"]);
+    assert_eq!(json["notice"], "HDF1 header, version 1");
+    assert_eq!(json["action"], Value::Null);
+    let json = shown(&["End", "Up", "Enter", "Esc", "Esc"]);
+    assert_eq!(json["action"], json!({"action": "close"}));
+    // A row without a page goes to its bytes.
+    let json = shown(&["Down", "Enter"]);
+    assert_eq!(
+        json["action"],
+        json!({"action": "offset", "offset": "4", "mode": "keep"})
+    );
+
+    // A list over the header page.
+    let region = ["Down", "Down", "Down", "Down", "Down", "F3"];
+    let json = shown(&region);
+    assert_eq!(json["windows"][1]["form"], "list");
+    assert_eq!(json["windows"][1]["title"], " Region ");
+    assert_eq!(
+        json["windows"][1]["lines"][3],
+        json!({"text": "Europe", "role": "selected", "item": 3})
+    );
+    let json = shown(&[&region[..], &["Home", "Enter"]].concat());
+    assert_eq!(
+        json["review"][0],
+        " Region changes, and the checksum follows it"
+    );
+
+    let text = screens(&["Down", "F3"], &[]);
     assert!(text.status.success(), "{text:?}");
     let text = String::from_utf8(text.stdout).unwrap();
     assert!(
         text.starts_with(
-            "Extension: HDF1 header 1.0.0 (header-fields)\n\
+            "Extension: HDF1 header 2.0.0 (header-fields)\n\
              Format view: HDF1 header (header-fields)\n\
-             Page 1:\n  Message: Flags 00000101\n"
+             Keys: Down F3\n\
+             Window: fields\n  00000000: Magic           HDF1\n\
+             > 00000004: Version         1\n"
         ),
         "{text}"
     );
+    assert!(
+        text.ends_with("Prompt: Version, Value: 1 (text)\n"),
+        "{text}"
+    );
 
-    // A value for a field gives the module's proposal, not applied.
-    let json = report(&pages(&[
-        "format-view",
-        "--extension-field",
-        "3=1234",
-        "--json",
-    ]));
-    let edit = &json["field_edit"];
-    assert_eq!(edit["field"], 3, "{json}");
-    assert_eq!(edit["message"], "Title changed; the checksum follows it");
+    // An answer gives the module's proposal, not applied.
+    let title = ["Down", "Down", "Down", "Down", "F3", "=1234"];
+    let json = shown(&title);
     assert_eq!(
-        edit["proposed_edit"],
+        json["review"][0],
+        " Title changes, and the checksum follows it"
+    );
+    assert_eq!(
+        json["proposed_edit"],
         json!({
             "offset": "8",
             "length": "23",
@@ -2062,63 +2098,95 @@ fn the_header_fields_pages_run_headless_and_edit_only_a_copy() {
             "copied": false,
         })
     );
-    assert_eq!(json["pages"].as_array().unwrap().len(), 1);
     // The copy needs the saved Always decision and leaves the input as it was.
-    let copy = [
-        "format-view",
-        "--extension-field",
-        "3=1234",
-        "--extension-copy",
-        "copy.hdf",
-    ];
-    let error = refusal(&pages(&copy));
+    let copy = ["--extension-copy", "copy.hdf"];
+    let error = refusal(&screens(&title, &copy));
     assert!(error.contains("approval required"), "{error}");
     assert!(!root.join("copy.hdf").exists());
     let sha256 = artifact_hash(&example("header-fields"));
     decide(root, "header-fields", &sha256, "allow");
-    let json = report(&pages(&[&copy[..], &["--json"]].concat()));
-    assert_eq!(
-        json["field_edit"]["proposed_edit"]["copied"], true,
-        "{json}"
-    );
-    assert_eq!(json["field_edit"]["proposed_edit"]["approval"], "allowed");
+    let json = report(&screens(&title, &[&copy[..], &["--json"]].concat()));
+    assert_eq!(json["proposed_edit"]["copied"], true, "{json}");
+    assert_eq!(json["proposed_edit"]["approval"], "allowed");
     let copied = fs::read(root.join("copy.hdf")).unwrap();
     assert_eq!(&copied[8..12], b"1234");
     assert_eq!(&copied[30..32], [0x76, 0x02]);
     assert_eq!(copied.len(), file.len());
     assert_eq!(fs::read(root.join("demo.hdf")).unwrap(), file);
     // An existing file is never replaced.
-    let error = refusal(&pages(&copy));
+    let error = refusal(&screens(&title, &copy));
     assert!(error.contains("already exists"), "{error}");
     assert_eq!(fs::read(root.join("copy.hdf")).unwrap(), copied);
 
-    for (options, expected) in [
+    // A key that the editor would not pass on ends the command.
+    let load = ["Down", "Down", "Down", "F3"];
+    let too_large = [&load[..], &["=12345"]].concat();
+    assert_eq!(
+        shown(&too_large)["alert"],
+        "The value is too large for the field"
+    );
+    for (keys, options, expected) in [
         (
-            &["format-view", "--extension-field", "2=12345"][..],
-            "--extension-field 2: Load address takes at most FFFF in 2 bytes",
+            &["F3"][..],
+            &[][..],
+            "--extension-key F3: This row has no field",
         ),
         (
-            &["format-view:1", "--extension-field", "2=1"],
-            "page 1 of HDF1 header has no field 2",
+            &["F4"],
+            &[],
+            "--extension-key F4: the screen has no such key",
+        ),
+        (&["=1"], &[], "--extension-key =1: no prompt is open"),
+        (
+            &[&load[..], &["Down"]].concat(),
+            &[],
+            "--extension-key Down: the prompt Load address is open",
         ),
         (
-            &["format-view", "--extension-field", "x=1"],
-            "decimal field number",
+            &[&too_large[..], &["Enter"]].concat(),
+            &[],
+            "--extension-key Enter: the screen says: The value is too large",
         ),
         (
-            &["format-view", "--extension-copy", "x.hdf"],
-            "needs --extension-field",
+            &[&title[..], &["Down"]].concat(),
+            &[],
+            "--extension-key Down: the screen already proposes a change",
         ),
-        (&["format-view:01"], "decimal page from 0 to 65535"),
         (
-            &["format-view", "--address", "1"],
-            "does not take --address",
+            &["Esc", "Down"],
+            &[],
+            "--extension-key Down: the view is closed",
         ),
-        (&["decoder"], "does not contribute decoder"),
+        (&["Shift+F3"], &[], "--extension-key Shift+F3 is not a key"),
+        (
+            &["Down"],
+            &["--extension-copy", "x.hdf"],
+            "the extension proposed no change; no copy written",
+        ),
+        (&[], &["--extension-copy", "x.hdf"], "needs --extension-key"),
+        (&[], &["--address", "1"], "does not take --address"),
     ] {
-        let error = refusal(&pages(options));
-        assert!(error.contains(expected), "{options:?}: {error}");
+        let error = refusal(&screens(keys, options));
+        assert!(error.contains(expected), "{keys:?} {options:?}: {error}");
     }
+    let point = |point| {
+        refusal(&invoke(
+            root,
+            &[
+                "--run-extension",
+                plugin,
+                "--contribution",
+                point,
+                "demo.hdf",
+            ],
+        ))
+    };
+    assert!(point("format-view:1").contains("takes no page"));
+    assert!(
+        point("decoder")
+            .contains("does not contribute decoder: its manifest has no contributes=decoder line")
+    );
+    assert!(!root.join("x.hdf").exists());
     assert_eq!(fs::read(root.join("demo.hdf")).unwrap(), file);
 }
 
@@ -2190,8 +2258,8 @@ fn the_tile_pixels_grid_runs_headless_as_a_contribution() {
             "does not take --extension-copy",
         ),
         (
-            &["pixels", "--extension-field", "0=1"],
-            "does not take --extension-field",
+            &["pixels", "--extension-key", "F3"],
+            "does not take --extension-key",
         ),
     ] {
         let error = refusal(&grid(options, "demo.pxt"));
@@ -2200,16 +2268,16 @@ fn the_tile_pixels_grid_runs_headless_as_a_contribution() {
     assert_eq!(fs::read(root.join("demo.pxt")).unwrap(), file);
 }
 
-/// A module whose `hiewbie_analyze`, `hiewbie_update`, `hiewbie_decode`,
-/// `hiewbie_map` and `hiewbie_page` run `unreachable`, encoded by the
-/// `Guest` builder of the hiewbie-plugin tests.
-const TRAPPING_MODULE: &str = "0061736d0100000001520e6000017f60017f017f60000060027f7f017f6000017e\
-60037e7f7f017f60027f7f0060037f7f7f017f60047e7e7f7f0060047f7e7f7f017f60017f017e60057f7e7f7f7f017f\
-60017e017f60027e7f017f02100107686965776269650472656164000503090800010100010b0c0d050401010102078a\
-0109066d656d6f727902000b686965776269655f61626900010d686965776269655f696e70757400020f686965776269\
-655f616e616c797a6500030e686965776269655f6f757470757400040e686965776269655f75706461746500050e6869\
-65776269655f6465636f646500060b686965776269655f6d617000070c686965776269655f7061676500080a26080400\
-41020b0600418080020b0300000b040041000b0300000b0300000b0300000b0300000b";
+/// A module whose `hiewbie_analyze`, `hiewbie_event`, `hiewbie_update`,
+/// `hiewbie_decode`, `hiewbie_map` and `hiewbie_screen` run `unreachable`,
+/// encoded by the `Guest` builder of the hiewbie-plugin tests.
+const TRAPPING_MODULE: &str = "0061736d01000000014c0d6000017f60017f017f60000060027f7f017f6000017e60\
+037e7f7f017f60027f7f0060037f7f7f017f60047e7e7f7f0060047f7e7f7f017f60017f017e60057f7e7f7f7f017f60017\
+e017f021001076869657762696504726561640005030a090001010003010b0c0c050401010102079c010a066d656d6f7279\
+02000b686965776269655f61626900010d686965776269655f696e70757400020f686965776269655f616e616c797a65000\
+30e686965776269655f6f757470757400040d686965776269655f6576656e7400050e686965776269655f75706461746500\
+060e686965776269655f6465636f646500070b686965776269655f6d617000080e686965776269655f73637265656e00090\
+a2a09040041010b0600418080020b0300000b040041000b0300000b0300000b0300000b0300000b0300000b";
 
 #[test]
 fn a_contribution_that_fails_prints_nothing_and_changes_no_byte() {
@@ -2220,8 +2288,8 @@ fn a_contribution_that_fails_prints_nothing_and_changes_no_byte() {
         .map(|at| u8::from_str_radix(&TRAPPING_MODULE[at..at + 2], 16).unwrap())
         .collect();
     let manifest = "hiewbie-extension 4\nkind=plugin\nid=trapping\nname=Trapping\nversion=1\n\
-         input=document\ncontributes=decoder@1\ncontributes=address-map@1\n\
-         contributes=format-view@1\ncontributes=pixels@1\ndecoder=one:One:1:1:8\n\
+         input=document\ncontributes=decoder@1\ncontributes=address-map@2\n\
+         contributes=format-view@2\ncontributes=pixels@1\ndecoder=one:One:1:1:8\n\
          address-space=cpu:CPU:8\ncommand=show:-:Show:Show the grid\nplacement=show:index\n\
          applies=show:document,idle\nview=grid:show:Grid:pixels\nsubscribe=grid:revision\n";
     fs::write(

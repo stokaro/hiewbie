@@ -7,19 +7,25 @@ use std::mem::discriminant;
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use hiewbie_core::extension_screen::{
+    MAX_KEY_LABEL_CHARS, MAX_LINE_CHARS, MAX_PROMPT_CHARS, MAX_SCREEN_MESSAGE_CHARS,
+    MAX_SCREEN_WINDOWS, MAX_WINDOW_LINES, MAX_WINDOW_SIZE, PromptKind, ScreenAction,
+    is_screen_char,
+};
 use hiewbie_core::extensions::{
     Action, ActionKey, AnalysisManifest, Argument, ArgumentKind, Artifact, ArtifactIdentity,
-    CommandPlacement, ContextEvent, Descriptor, EditCapability, Edited, Input, KeyMap, MAX_ACTIONS,
-    MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES, MAX_SIGNATURES, OutputKind, Service,
-    Signature, is_printable, pack,
+    CommandPlacement, ContextEvent, Contribution, ContributionPoint, Descriptor, EditCapability,
+    Edited, Input, KeyMap, MAX_ACTIONS, MAX_ARGUMENTS, MAX_ORIGINS, MAX_PROGRAMS, MAX_SERVICES,
+    MAX_SIGNATURES, OutputKind, Service, Signature, is_printable, pack,
 };
+use hiewbie_core::format_view::{MAX_PATCH_BYTES, MAX_PATCHES};
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES, ViewMode};
 use hiewbie_plugin::{
-    ABI, Access, Analysis, Answer, DocumentInfo, MAX_DERIVED_BYTES, MAX_FINDINGS,
+    ABI, Access, Analysis, Answer, DocumentInfo, INTEGRATED_ABI, MAX_DERIVED_BYTES, MAX_FINDINGS,
     MAX_GUEST_READ_BYTES, MAX_INPUT_BYTES, MAX_LABEL_CHARS, MAX_LONG_RUN_TIME, MAX_MESSAGE_CHARS,
     MAX_MODIFIED, MAX_OUTPUT_BYTES, MAX_PROGRESS_CHARS, MAX_REASON_CHARS, MAX_REPLACED_RANGES,
     MAX_REPLACEMENT_BYTES, MAX_STATE_BYTES, MAX_VIEW_ROW_CHARS, MAX_VIEW_ROWS, News, Plugin,
-    Rejection, Report, Request, RowEffect, ViewEvent, ViewKey, ViewSize, Wanted,
+    Rejection, Report, Request, RowEffect, ScreenKeyPress, ViewEvent, ViewKey, ViewSize, Wanted,
 };
 
 use super::word;
@@ -37,11 +43,12 @@ pub(super) fn check(input: &[u8]) {
     let Some((&choice, data)) = input.split_first() else {
         return;
     };
-    match choice % 5 {
+    match choice % 6 {
         0 => check_manifest(data),
         1 => check_report(data),
         2 => check_calls(data),
         3 => check_module(data),
+        5 => check_screen(data),
         _ => check_artifact(data),
     }
 }
@@ -90,9 +97,19 @@ fn check_manifest(data: &[u8]) {
     );
     if manifest.edits.is_some() {
         // Only a module that works alone on given bytes may propose an edit.
-        assert!(manifest.output.is_none() && manifest.uses.is_empty());
+        // A format view also stores data, and its fields and the cells of
+        // pixels name the bytes that they replace.
+        let fields = manifest
+            .contributions
+            .declares(ContributionPoint::FormatView);
+        let cells = manifest.contributions.declares(ContributionPoint::Pixels);
+        assert!(manifest.uses.is_empty());
+        assert!(manifest.output.is_none() || fields);
         assert!(
-            manifest.input != Input::Document || manifest.edits == Some(EditCapability::Resize)
+            manifest.input != Input::Document
+                || manifest.edits == Some(EditCapability::Resize)
+                || fields
+                || cells
         );
     }
     assert_eq!(
@@ -128,6 +145,10 @@ fn check_manifest(data: &[u8]) {
                 ArgumentKind::Text => assert_eq!(value, text.as_bytes()),
                 ArgumentKind::Number => assert_eq!(value.len(), 8),
                 ArgumentKind::Hex => assert!(!value.is_empty() && value.len() * 2 <= text.len()),
+                // A file that the manifest calls optional can stay out.
+                ArgumentKind::File | ArgumentKind::LargeFile if text.is_empty() => {
+                    assert!(argument.optional && value.is_empty());
+                }
                 ArgumentKind::File | ArgumentKind::LargeFile => assert_eq!(value, [0x5a]),
                 ArgumentKind::Choice => {
                     assert!(argument.choices.contains(text));
@@ -302,6 +323,31 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             .iter()
             .map(|Signature { offset, bytes }| format!("format={:x}:{}", offset.get(), hex(bytes))),
     );
+    let contributions = &manifest.contributions;
+    lines.extend(
+        contributions
+            .points
+            .iter()
+            .map(|declared| format!("contributes={}@{}", declared.point.name(), declared.version)),
+    );
+    lines.extend(contributions.decoders.iter().map(|decoder| {
+        format!(
+            "decoder={}:{}:{}:{}:{}",
+            decoder.id, decoder.name, decoder.longest, decoder.alignment, decoder.address_bits
+        )
+    }));
+    lines.extend(contributions.decoders.iter().flat_map(|decoder| {
+        let profiles = decoder.profiles.iter();
+        profiles.map(|profile| format!("cpu={}:{}:{}", decoder.id, profile.id, profile.name))
+    }));
+    if let Some(space) = &contributions.address_space {
+        lines.push(format!(
+            "address-space={}:{}:{}",
+            space.id, space.name, space.address_bits
+        ));
+        lines.extend(space.code.iter().map(|decoder| format!("code={decoder}")));
+        lines.extend(space.label.iter().map(|label| format!("label={label}")));
+    }
     lines.extend(manifest.names.then(|| "reads=names".into()));
     lines.extend(manifest.image.then(|| "reads=image".into()));
     lines.extend(manifest.view.then(|| "reads=view".into()));
@@ -329,6 +375,9 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
         let rest = if argument.kind == ArgumentKind::Choice {
             assert_eq!(argument.default, argument.choices[0]);
             argument.choices.join("|")
+        } else if argument.optional {
+            assert!(argument.default.is_empty() && argument.kind.file_limit().is_some());
+            "optional".into()
         } else {
             argument.default.clone()
         };
@@ -483,6 +532,120 @@ fn check_report(data: &[u8]) {
     assert_eq!(parsed(written.as_bytes(), extent), Ok(report));
 }
 
+/// The reply of a format view breaks a rule, or every frontend can draw it:
+/// its text takes one cell for each character, and what it names is there.
+fn check_screen(data: &[u8]) {
+    let (mut analysis, extent) = drawing(data);
+    let (first, news) = run(&mut analysis);
+    assert_eq!(news, News::default());
+    let Ok(report) = first else {
+        return;
+    };
+    let screen = report.screen.as_ref().unwrap();
+    let printable = |text: &str, limit: usize| {
+        assert!(text.chars().count() <= limit && text.chars().all(is_screen_char));
+    };
+    assert!(screen.windows.len() <= MAX_SCREEN_WINDOWS);
+    for window in &screen.windows {
+        let size = 1..=MAX_WINDOW_SIZE;
+        assert!(size.contains(&window.columns) && size.contains(&window.rows));
+        assert!(window.lines.len() <= MAX_WINDOW_LINES);
+        printable(&window.title, MAX_LINE_CHARS);
+        printable(&window.bottom, MAX_LINE_CHARS);
+        for line in &window.lines {
+            printable(&line.text, MAX_LINE_CHARS);
+            let segments = line.segments();
+            assert!(segments.iter().all(|(text, _)| !text.is_empty()));
+            assert_eq!(
+                String::from_iter(segments.into_iter().map(|(text, _)| text)),
+                line.text
+            );
+        }
+    }
+    assert!(
+        screen
+            .keys
+            .is_sorted_by(|left, right| left.slot < right.slot)
+    );
+    for key in &screen.keys {
+        assert!((2..=12).contains(&key.slot));
+        printable(&key.label, MAX_KEY_LABEL_CHARS);
+        printable(&key.description, MAX_SCREEN_MESSAGE_CHARS);
+    }
+    for message in [&screen.message, &screen.alert, &screen.notice] {
+        printable(
+            message.as_deref().unwrap_or_default(),
+            MAX_SCREEN_MESSAGE_CHARS,
+        );
+    }
+    if let Some(prompt) = &screen.prompt {
+        // A module suggests a name, never the place of a file.
+        assert!(prompt.kind == PromptKind::Text || !prompt.value.contains(['/', '\\', ':']));
+        assert!(report.edited.is_none());
+        printable(&prompt.value, MAX_PROMPT_CHARS);
+    }
+    match screen.action {
+        Some(ScreenAction::Offset(offset, _)) => assert!(offset.get() < extent),
+        Some(ScreenAction::Mark(range)) => {
+            assert!(range.len > 0);
+            assert!(range.offset.get().checked_add(range.len).unwrap() <= extent);
+        }
+        // A bank belongs to an address map, and this module has none.
+        Some(ScreenAction::Bank { .. }) => {}
+        Some(ScreenAction::Address(..) | ScreenAction::Close | ScreenAction::Header) => {}
+        None => assert!(!screen.windows.is_empty()),
+    }
+    match &report.edited {
+        Some(Edited::Fields(patches)) => {
+            assert!((1..=MAX_PATCHES).contains(&patches.len()));
+            let mut end = 0;
+            for (offset, bytes) in patches {
+                assert!(offset.get() >= end && (1..=MAX_PATCH_BYTES).contains(&bytes.len()));
+                end = offset.get().checked_add(bytes.len() as u64).unwrap();
+                assert!(end <= extent);
+            }
+        }
+        edited => assert_eq!(*edited, None),
+    }
+    // A key gets the same screen from the same reply.
+    assert!(analysis.screen_key(ScreenKeyPress::Redraw));
+    assert_eq!(run(&mut analysis).0, Ok(report));
+}
+
+/// A format view that answers every call with the text of the input, and the
+/// length of its document.
+fn drawing(data: &[u8]) -> (Analysis, u64) {
+    let extent = (word(data, 0) & i64::MAX as u64) >> (data.get(8).unwrap_or(&0) & 63);
+    let text = data.get(9..).unwrap_or_default();
+    let mut manifest = manifest(Input::Document);
+    manifest.edits = Some(EditCapability::Overwrite);
+    manifest.output = Some(OutputKind::Bytes);
+    manifest.contributions.points = vec![Contribution {
+        point: ContributionPoint::FormatView,
+        version: ContributionPoint::FormatView.newest(),
+    }];
+    // Every call returns the text.
+    let reply = i32_const(text.len() as i32);
+    let event = Some(&reply[..]);
+    let module = module_with_event(
+        &[Import::Read, Import::Emit],
+        0,
+        text,
+        &reply,
+        0,
+        event,
+        event,
+    );
+    let plugin = load_module(&module, &manifest).unwrap();
+    let document = DocumentInfo {
+        len: extent,
+        cursor: 0,
+    };
+    let mut analysis = plugin.start_document(document).unwrap();
+    assert!(analysis.with_screen());
+    (analysis, extent)
+}
+
 fn assert_bounded(report: &Report, extent: u64) {
     let printable = |text: &str, limit: usize| {
         assert!(text.chars().count() <= limit && !text.chars().any(char::is_control));
@@ -630,7 +793,7 @@ fn echo(early: bool) -> Plugin {
     };
     body.extend([0x20, 0]);
     let event = i32_const(0);
-    let module = module_with_event(imports, 0, &[], &body, 0, Some(&event));
+    let module = module_with_event(imports, 0, &[], &body, 0, Some(&event), None);
     load_module(&module, &manifest).unwrap()
 }
 
@@ -800,11 +963,11 @@ fn module(
     analyze: &[u8],
     output_at: i32,
 ) -> Vec<u8> {
-    module_with_event(imports, input_at, data, analyze, output_at, None)
+    module_with_event(imports, input_at, data, analyze, output_at, None, None)
 }
 
 /// Encode a module with one page of memory. The type of each import precedes
-/// the types of the exports.
+/// the types of the exports. A module with a `screen` has plugin ABI 2.
 fn module_with_event(
     imports: &[Import],
     input_at: i32,
@@ -812,10 +975,16 @@ fn module_with_event(
     analyze: &[u8],
     output_at: i32,
     event: Option<&[u8]>,
+    screen: Option<&[u8]>,
 ) -> Vec<u8> {
-    let exported = 4 + event.iter().len() as u8;
+    let exported = 4 + (event.iter().len() + screen.iter().len()) as u8;
     let base = imports.len() as u8;
-    let mut types = vec![base + 3];
+    let abi = if screen.is_some() {
+        INTEGRATED_ABI
+    } else {
+        ABI
+    };
+    let mut types = vec![base + 4];
     let mut imported = vec![base];
     for (index, import) in imports.iter().enumerate() {
         let (field, params, result) = import.signature();
@@ -829,19 +998,21 @@ fn module_with_event(
     }
     types.extend([0x60, 0, 1, I32, 0x60, 1, I32, 1, I32]);
     types.extend([0x60, 2, I32, I32, 1, I32]);
+    types.extend([0x60, 1, I64, 1, I32]);
 
     let mut exports = vec![1 + exported];
     name("memory", &mut exports);
     exports.extend([2, 0]);
     let mut code = vec![exported];
     for (index, (export, body)) in [
-        ("hiewbie_abi", i32_const(ABI)),
+        ("hiewbie_abi", i32_const(abi)),
         ("hiewbie_input", i32_const(input_at)),
         ("hiewbie_analyze", analyze.to_vec()),
         ("hiewbie_output", i32_const(output_at)),
     ]
     .into_iter()
     .chain(event.map(|event| ("hiewbie_event", event.to_vec())))
+    .chain(screen.map(|screen| ("hiewbie_screen", screen.to_vec())))
     .enumerate()
     {
         name(export, &mut exports);
@@ -859,6 +1030,7 @@ fn module_with_event(
 
     let mut functions = vec![exported, base, base + 1, base + 1, base];
     functions.extend(event.map(|_| base + 2));
+    functions.extend(screen.map(|_| base + 3));
 
     let mut module = b"\0asm\x01\0\0\0".to_vec();
     for (id, body) in [
@@ -949,6 +1121,7 @@ fn argument(index: usize) -> Argument {
         kind: ArgumentKind::Text,
         label: "Value".into(),
         default: String::new(),
+        optional: false,
         choices: Vec::new(),
     }
 }
@@ -1650,6 +1823,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
     }
     let mut seeds = Vec::new();
     for (name, manifest, artifact, header) in [
+        example!("banked-map", 2, 0),
         example!("base64-decoder", 3, 0),
         example!("base64-text", 1, 0x80),
         example!("block-sum", 0, 0x20),
@@ -1658,6 +1832,7 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         example!("copy-as-c", 0, 0x08),
         example!("dwords-in-range", 1, 0x40),
         example!("file-diff", 34, 0x24),
+        example!("header-fields", 2, 0),
         example!("hex-to-bytes", 0, 0x10),
         example!("int3-runs", 1, 0),
         example!("int3-to-nop", 4, 0),
@@ -1682,6 +1857,29 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
                 [&header, module.as_slice()].concat(),
             ));
         }
+    }
+    // Three replies of a format view, over a document of 2^63 - 1 bytes.
+    for (name, reply) in [
+        (
+            "windows",
+            "W dialog 40 8 Header\nT plain ready\nW table 74 9 Items\nB 1/2\n\
+             R 0 selected 00000000 \u{2580}\u{2584}\nS 0 8 heading\nC 9 11 102030 -\n\
+             K 3 Edit|Change it\nU 5 Entry|There is none\nM ready\nX stop\n",
+        ),
+        (
+            "prompt",
+            "W fields 40 8\nT plain a\nI 7 file 30 Load|Name|data.bin\nN stored\n",
+        ),
+        (
+            "edit",
+            "W list 40 8\nT plain a\nE 16 41424344\nQ four bytes\nA offset 16 hex\n",
+        ),
+    ] {
+        let header = [&[5][..], &u64::MAX.to_le_bytes(), &[0]].concat();
+        seeds.push((
+            format!("screen-{name}"),
+            [&header, reply.as_bytes()].concat(),
+        ));
     }
     // Send a request, read its answer, and report the answer as a view row.
     let request = format!("V GET {SERVER}/a?b\naccept: text/plain\n\n");
@@ -1834,11 +2032,25 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CALL_BYTES, Descriptor, Import, check, seeds};
+    use super::{CALL_BYTES, Descriptor, Import, check, drawing, run, seeds};
 
     /// Text for reports and progress, in lines of 32 bytes.
     const LINES: &[u8; 64] =
         b"V a row of the view \xce\xb2 and more\nG 3 4 bytes three to six or so\n\n";
+
+    #[test]
+    fn the_screen_seeds_draw_a_screen() {
+        let seeds = seeds().into_iter();
+        let drawn = seeds.filter(|(name, _)| name.starts_with("screen-"));
+        let mut count = 0;
+        for (name, bytes) in drawn {
+            let (mut analysis, _) = drawing(&bytes[1..]);
+            let (report, _) = run(&mut analysis);
+            assert!(report.is_ok(), "{name}: {report:?}");
+            count += 1;
+        }
+        assert_eq!(count, 3);
+    }
 
     #[test]
     fn the_written_manifests_parse() {

@@ -23,22 +23,37 @@ ASSETS_CHAPTER = "Load the homebrew asset profile"
 PROFILE = Path(__file__).resolve().parents[1] / "plugins/nes-cartridge/profiles/void-lancer.json"
 
 
+def install_plugin(directory: Path) -> dict[str, str]:
+    """Install the NES plugin, and return the environment that finds it."""
+    installed = directory / "config/hiewbie/extensions"
+    installed.mkdir(parents=True)
+    package = PROFILE.parents[1] / "nes-cartridge.hxe"
+    shutil.copyfile(package, installed / package.name)
+    return {
+        "XDG_CONFIG_HOME": str(directory / "config"),
+        "XDG_STATE_HOME": str(directory / "state"),
+        "XDG_CACHE_HOME": str(directory / "cache"),
+    }
+
+
 def capture(directory: Path, binary: Path, rom: Path):
     """Film the original and the generated examples in isolated PTYs."""
-    main = list(homebrew(directory, binary, rom))
+    environment = install_plugin(directory)
+    main = list(homebrew(directory, binary, rom, environment))
     cut = next(i for i, scene in enumerate(main) if scene.title == ASSETS_CHAPTER)
     yield from main[:cut]
-    yield from switch_banks(directory, binary)
-    yield from decoded_asset(directory, binary)
+    yield from switch_banks(directory, binary, environment)
+    yield from decoded_asset(directory, binary, environment)
     yield from main[cut:]
 
 
-def switch_banks(directory, binary):
+def switch_banks(directory, binary, environment):
     for board, data in zip(("UxROM", "CNROM"), nes_switch_carts()):
         path = directory / (board.lower() + ".nes")
         path.write_bytes(data)
         with PtySession(
             binary.resolve(), path, board, record=True, read_only=True, session_seconds=60,
+            editor_environment=environment,
             editor_options=("--ini", str(directory / "hiew8.ini"), "--mode", "hex"),
         ) as session:
             _, press = scene_recorder(session, directory, "Select a switchable bank",
@@ -53,7 +68,7 @@ def switch_banks(directory, binary):
                 yield from press(b"1", "1  ·  Follow NMI to the selected PRG bank",
                                  ("1", "Go to NMI in Hex"), 1600, visible="A9 42 60")
                 yield from press(b"\r", "Enter  ·  Decode the selected bank at $8000",
-                                 ("Enter", "Switch to Code"), 2200, visible="LDA #$42")
+                                 ("Enter", "Switch to Code"), 2200, visible="LDA         #$42")
             else:
                 yield from press(F8 + F7, "F8, F7  ·  Choose a CHR bank for the PPU",
                                  ("F8, F7", "Inspect CNROM"), 2000, visible="Select a CNROM CHR bank")
@@ -69,7 +84,7 @@ def switch_banks(directory, binary):
             session.expect_file(data)
 
 
-def decoded_asset(directory, binary):
+def decoded_asset(directory, binary, environment):
     path = directory / "runs.nes"
     original = bytes(nes_fixture())
     path.write_bytes(original)
@@ -78,6 +93,7 @@ def decoded_asset(directory, binary):
     with PtySession(
         binary.resolve(), path, "NES run-length decoding", record=True, read_only=True,
         session_seconds=60, editor_options=("--ini", str(directory / "hiew8.ini"), "--mode", "hex"),
+        editor_environment=environment,
     ) as session:
         _, press = scene_recorder(session, directory, "Export a compressed resource",
                                   "Generated example  /  RLE pairs", settle=True)
@@ -100,7 +116,7 @@ def decoded_asset(directory, binary):
         session.expect_file(original)
 
 
-def homebrew(directory: Path, binary: Path, rom: Path):
+def homebrew(directory: Path, binary: Path, rom: Path, environment: dict[str, str]):
     original = rom.read_bytes()
     if original[:4] != b"NES\x1a":
         raise ValueError("An iNES cartridge is required")
@@ -113,15 +129,6 @@ def homebrew(directory: Path, binary: Path, rom: Path):
     os.utime(copy, (1796947229, 1796947229))
     ini = directory / "hiew8.ini"
     ini.write_text("[HiewIni 5.03]\n", encoding="utf-8")
-    environment = {
-        "XDG_CONFIG_HOME": str(directory / "config"),
-        "XDG_STATE_HOME": str(directory / "state"),
-        "XDG_CACHE_HOME": str(directory / "cache"),
-    }
-    installed = directory / "config/hiewbie/extensions"
-    installed.mkdir(parents=True)
-    package = PROFILE.parents[1] / "nes-cartridge.hxe"
-    shutil.copyfile(package, installed / package.name)
     with PtySession(
         binary.resolve(), copy, "NES homebrew", record=True, start_in_picker=True,
         read_only=False, editor_options=("--ini", str(ini)),
@@ -180,10 +187,10 @@ def homebrew(directory: Path, binary: Path, rom: Path):
         if "2A03" in "".join(cell.data for cell in reset.cells[0]):
             session.fail("Entry changed the view before Enter")
         opened = yield from press(b"\r", "Enter  ·  Decode the same bytes in the editor",
-                                  ("Enter", "Switch to Code"), 2100, visible="LDX #$40")
+                                  ("Enter", "Switch to Code"), 2100, visible="LDX         #$40")
         at(opened, 0x8000, 0)
         aligned = yield from press(HOME, "Home  ·  Bring RESET to the first line",
-                                   ("Home", "Start at $8000"), 2700, visible="BMI $801F")
+                                   ("Home", "Start at $8000"), 2700, visible="BMI         $801F")
         at(aligned, 0x8000, 0x8000)
 
         frame, press = chapter("Follow a branch and return", "NES  /  Ricoh 2A03  /  Code")
@@ -196,22 +203,22 @@ def homebrew(directory: Path, binary: Path, rom: Path):
             at(stepped, address, 0x8000)
             yield stepped
         jumped = yield from press(b"1", "1  ·  Follow BMI to the next BIT $2002 at $801F",
-                                  ("1", "Follow the branch"), 3000, visible="BMI $8027")
+                                  ("1", "Follow the branch"), 3000, visible="BMI         $8027")
         at(jumped, 0x801F, 0x801F)
         returned = yield from press(b"0", "0  ·  Restore the cursor and the original viewport",
-                                    ("0", "Return to $801A"), 2700, visible="BMI $801F")
+                                    ("0", "Return to $801A"), 2700, visible="BMI         $801F")
         at(returned, 0x801A, 0x8000)
 
         yield from press(F5 + b".8045", "F5, .8045  ·  Address the CPU window with a dot",
                          ("F5, .8045", "Type the CPU address"), 1900, visible=".8045")
         call = yield from press(b"\r", "Enter  ·  Locate the call to $8B46",
-                                ("Enter", "Go to $8045"), 2300, visible="JSR $8B46")
+                                ("Enter", "Go to $8045"), 2300, visible="JSR         $8B46")
         at(call, 0x8045, 0x8045)
         subroutine = yield from press(b"1", "1  ·  Read the subroutine at $8B46",
-                                      ("1", "Follow JSR"), 2800, visible="LDA #$F8")
+                                      ("1", "Follow JSR"), 2800, visible="LDA         #$F8")
         at(subroutine, 0x8B46, 0x8B46)
         returned = yield from press(b"0", "0  ·  Return to the call site",
-                                    ("0", "Back to the caller"), 1900, visible="JSR $8B46")
+                                    ("0", "Back to the caller"), 1900, visible="JSR         $8B46")
         at(returned, 0x8045, 0x8045)
 
         frame, press = chapter("Trace a CHR pixel to its bytes", "NES  /  CHR-ROM  /  2 bpp")

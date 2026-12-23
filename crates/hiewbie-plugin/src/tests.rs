@@ -4,11 +4,11 @@ use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 
 mod address_map;
 mod decoder;
-mod format_view;
 mod isa;
 mod machine;
 mod pixels;
 mod probe;
+mod screen;
 
 const INPUT: i32 = 32768;
 
@@ -101,8 +101,8 @@ struct Guest {
     profile: Option<Vec<u8>>,
     /// The body of `hiewbie_map(length)`, when exported.
     map: Option<Vec<u8>>,
-    /// The body of `hiewbie_page(length, page)`, when exported.
-    page: Option<Vec<u8>>,
+    /// The body of `hiewbie_screen(length)`, when exported.
+    screen: Option<Vec<u8>>,
     manifest_contributions: hiewbie_core::extensions::Contributions,
     manifest_formats: Vec<hiewbie_core::extensions::Signature>,
 }
@@ -145,7 +145,7 @@ impl Guest {
             decode_two: false,
             profile: None,
             map: None,
-            page: None,
+            screen: None,
             manifest_contributions: hiewbie_core::extensions::Contributions::default(),
             manifest_formats: Vec::new(),
         }
@@ -201,9 +201,9 @@ impl Guest {
         // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> (),
         // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> (),
         // (i32, i64, i32, i32) -> i32, (i32) -> i64,
-        // (i32, i64, i32, i32, i32) -> i32, (i64) -> i32, (i64, i32) -> i32,
+        // (i32, i64, i32, i32, i32) -> i32, (i64) -> i32,
         // (i32, i64, i32 x 5) -> i32, (i32 x 6) -> i32.
-        let mut types = vec![16, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        let mut types = vec![15, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
@@ -213,7 +213,6 @@ impl Guest {
         types.extend([0x60, 1, 0x7f, 1, 0x7e]);
         types.extend([0x60, 5, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 1, 0x7e, 1, 0x7f]);
-        types.extend([0x60, 2, 0x7e, 0x7f, 1, 0x7f]);
         types.extend([0x60, 7, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 6, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         section(1, &types, &mut module);
@@ -241,19 +240,19 @@ impl Guest {
         }
         let decode = base + functions.len() as u8;
         if self.decode.is_some() {
-            functions.push(if self.decode_two { 14 } else { 11 });
+            functions.push(if self.decode_two { 13 } else { 11 });
         }
         let map = base + functions.len() as u8;
         if self.map.is_some() {
             functions.push(12);
         }
-        let page = base + functions.len() as u8;
-        if self.page.is_some() {
-            functions.push(13);
+        let screen = base + functions.len() as u8;
+        if self.screen.is_some() {
+            functions.push(12);
         }
         let profile = base + functions.len() as u8;
         if self.profile.is_some() {
-            functions.push(15);
+            functions.push(14);
         }
         let mut declared = vec![functions.len() as u8];
         declared.extend(functions);
@@ -285,7 +284,7 @@ impl Guest {
                 + u8::from(self.update.is_some())
                 + u8::from(self.decode.is_some())
                 + u8::from(self.map.is_some())
-                + u8::from(self.page.is_some())
+                + u8::from(self.screen.is_some())
                 + u8::from(self.profile.is_some()),
         ];
         name("memory", &mut exports);
@@ -318,9 +317,9 @@ impl Guest {
             name("hiewbie_map", &mut exports);
             exports.extend([0, map]);
         }
-        if self.page.is_some() {
-            name("hiewbie_page", &mut exports);
-            exports.extend([0, page]);
+        if self.screen.is_some() {
+            name("hiewbie_screen", &mut exports);
+            exports.extend([0, screen]);
         }
         if self.profile.is_some() {
             name("hiewbie_profile", &mut exports);
@@ -359,8 +358,8 @@ impl Guest {
         if let Some(map) = &self.map {
             bodies.push((0, map.clone()));
         }
-        if let Some(page) = &self.page {
-            bodies.push((0, page.clone()));
+        if let Some(screen) = &self.screen {
+            bodies.push((0, screen.clone()));
         }
         if let Some(profile) = &self.profile {
             bodies.push((0, profile.clone()));
@@ -1292,7 +1291,7 @@ fn guest_failures_and_malformed_reports_are_rejected() {
             Rejection::Output("a finding needs a decimal offset and length"),
         ),
         (
-            Guest::report("X unknown\n"),
+            Guest::report("Z unknown\n"),
             Rejection::Output("unknown record"),
         ),
         (
@@ -3264,6 +3263,7 @@ fn argument(id: &str, kind: ArgumentKind) -> Argument {
         label: id.into(),
         default: String::new(),
         choices: Vec::new(),
+        optional: false,
     }
 }
 

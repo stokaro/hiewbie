@@ -22,6 +22,7 @@ mod display_base;
 mod document;
 pub mod encoding;
 mod error;
+pub mod extension_screen;
 pub mod extensions;
 pub mod format_view;
 pub mod formats;
@@ -115,9 +116,6 @@ mod symbol_fixtures;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/macho_images.rs"]
 mod macho_fixtures;
-#[cfg(test)]
-#[path = "../../../tests/fixtures/nes_images.rs"]
-mod nes_images;
 #[cfg(test)]
 mod symbol_navigation_tests;
 #[cfg(test)]

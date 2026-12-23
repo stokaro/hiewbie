@@ -68,10 +68,10 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.structure-hex` | `StructureRef` with generation, slice and record index | Follow a checked structure target and switch to Hex as one navigation step |
 | `navigate.structure-record` | `StructureRef` with generation, slice and record index | Follow the exact metadata record bytes independently of interpretation status |
 | `analysis.select-slice` | Zero-based slice index | Select a fat Mach-O image and refresh its interpretation |
-| `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb, AArch64, or 2A03, or `<plugin>.<decoder>` for the decoder of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)); `None` restores inferred architecture. An extension's name is refused while its plugin is not loaded |
+| `analysis.set-architecture` | Optional `DecodeMode` | Select x86-16/32/64, ARM, Thumb or AArch64, or `<plugin>.<decoder>` for the decoder of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)); `None` restores inferred architecture. An extension's name is refused while its plugin is not loaded |
 | `analysis.set-cpu-profile` | Optional `profile` | Select `intel-x87`, `intel-90672`, `amd-x87`, an AMD signature such as `amd-800f12`, or `x86-strict` for x86 Decode, or an Arm core revision such as `cortex-a9-r2p0` for ARM and Thumb or `cortex-a53-r0p4` and `cortex-a710-r2p1` for AArch64. For an extension's decoder, use `<plugin>.<decoder>.<profile>` from its `cpu=` lines. Use `null` to restore the backend default. |
 | `analysis.set-address-map` | `auto`, `none` or `<plugin>.<space>` | Choose the address map of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, applies a map only to a file that no built-in format claims and that matches the plugin's `format=` signature; `<plugin>.<space>` applies it to any file; `none` turns maps off |
-| `analysis.set-format-view` | `auto`, `none` or `<plugin>` | Choose the F8 pages of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, opens a plugin's pages only for a file that no built-in format claims and that matches the plugin's `format=` signature; a plugin id opens its pages for any file; `none` keeps F8 on the editor's own views. A plugin id that is not loaded makes F8 say so |
+| `analysis.set-format-view` | `auto`, `none` or `<plugin>` | Choose the F8 screens of a loaded extension ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, opens a plugin's screens only for a file that no built-in format claims and that matches the plugin's `format=` signature; a plugin id opens its screens for any file; `none` keeps F8 on the editor's own views. A plugin id that is not loaded makes F8 say so |
 | `analysis.set-pixel-view` | `auto`, `none` or `<plugin>.<view>` | Choose when the pixel view of a loaded extension opens ([ADR 0015](adr/0015-extension-contribution-points.md)). `auto`, the default, opens a plugin's pixel view only for a file that no built-in format claims and that matches the plugin's `format=` signature; `<plugin>.<view>` opens it for any file; `none` keeps pixel views closed. A view whose plugin failed stays closed for the document |
 | `analysis.select-bank` | `slot`, `bank` | Show a bank in a switchable slot of the extension's address map; refused when no map applies or the slot has no such bank |
 | `analysis.open-address-map` | None | List the slots, banks and vectors of the extension's address map (Shift+F8 in Hex and Code while a map applies) |
@@ -3403,9 +3403,9 @@ switches to x86-32 or x86-64 ([SHIFT-02](ux-deviations.md#shift-02),
 [SHIFT-03](ux-deviations.md#shift-03)). Hex and Text leave Shift+F1 blank.
 Ctrl+A opens the decoder chooser in the frame of HIEW's F4 Select mode
 window ([HDR-04](ux-deviations.md#hdr-04)): the decoders as rows, a divider,
-and the current settings as label and value rows. Keys 0–7 or the arrows
-choose automatic architecture, x86-16, x86-32, x86-64, ARM, Thumb, AArch64 or
-2A03; the Auto row shows the decoder it resolves to. Enter applies it and
+and the current settings as label and value rows. Keys 0–6 or the arrows
+choose automatic architecture, x86-16, x86-32, x86-64, ARM, Thumb or AArch64;
+the Auto row shows the decoder it resolves to. Enter applies it and
 opens Code. Automatic uses image metadata. For an unrecognized file it uses
 the [detected architecture](#raw-code-detection), or x86-32 when none is
 clear. F2 Endian cycles little, big and inferred byte order,
@@ -3434,7 +3434,7 @@ F1 or Ctrl+G opens Help in the decoder picker and the raw base field.
 
 The decoders of loaded extensions ([ADR 0015](adr/0015-extension-contribution-points.md))
 follow the built-in rows as `<plugin>.<decoder>` with the extension's name on
-the right, from key 8 on, and leave the
+the right, from key 7 on, and leave the
 list when their plugin unloads. C cycles the profiles of their `cpu=` lines,
 then off, which leaves the choice to the plugin. On the command line `--arch`
 and `--cpu` accept these names only with
@@ -3490,7 +3490,10 @@ it, and Hex and Code show its addresses. An address outside the map, or in a
 range without file bytes, is refused with that reason. Shift+F8, which HIEW
 8.63 leaves unbound, lists the slots, banks and vectors of the map in Hex and
 Code; Enter on a bank shows it in its slot and keeps the cursor at the same
-address, and Enter on a vector goes to it. Backspace returns to the previous
+address, and Enter on a vector goes to it. A map can name a decoder of the same
+plugin, which Code then uses without a choice in Ctrl+A, and a short format
+name, which the title shows in Hex where HIEW shows `PE`. F6 has no address
+rules for such a map and says so. Backspace returns to the previous
 bank and address, and two mirrors of the same bytes stay separate history
 entries. `analysis.select-bank`, `analysis.set-address-map` and
 `analysis.open-address-map` are the commands; the browser has the first two.
@@ -3498,19 +3501,20 @@ Built-in formats keep their own addresses unless a map is chosen by name. The
 [`banked-map` example](../examples/plugins/banked-map/README.md) shows the
 workflow.
 
-A loaded extension with `contributes=format-view@1` gives F8 its own pages by
+A loaded extension with `contributes=format-view@2` gives F8 its own screens by
 the same rule: for a file that no built-in format claims and that matches the
 plugin's signature, or for any file after `analysis.set-format-view` names the
-plugin. The pages take HIEW's header list, as the F3 lists do
-([EXT-01](ux-deviations.md#ext-01)): each row is its offset and the plugin's
-text, a row that opens a page ends in `►`, and text cut at either edge ends
-in an arrow; Left and Right scroll it. The summary or an error is on the
-status row. Enter on a row that opens a page shows the child page, and Esc returns
-to the page before it. F3 on a field row asks for a new value; the plugin
-proposes the bytes, which go through the usual review and become one undo
-step. Without such a plugin F8 is unchanged. The
-[`header-fields` example](../examples/plugins/header-fields/README.md) shows
-the workflow.
+plugin. The screens use HIEW's windows: the gray window of the PE header, the
+magenta field list, the cyan table and the cyan value list
+([EXT-01](ux-deviations.md#ext-01), [NES-02](ux-deviations.md#nes-02)). The
+plugin moves its own cursor and names its function keys; the editor draws the
+windows and the key bar. F1 lists the keys of the screen, and Esc goes back one
+window. A dimmed key does nothing now and says why. When the plugin asks for a
+value, a file to read or a new file to write, the editor opens the prompt.
+Proposed bytes go through the usual review and become one undo step. An error
+is a red window that the next key closes. Without such a plugin F8 is
+unchanged. The [`header-fields` example](../examples/plugins/header-fields/README.md)
+and the [NES cartridge plugin](nes-cartridges.md) show the workflow.
 
 A loaded extension with `contributes=pixels@1` draws a grid of colored cells
 in a resident view, by the same rule; `analysis.set-pixel-view` names the view
@@ -4367,6 +4371,10 @@ or `contributes=decoder@2` with its `decoder=` and `cpu=` lines adds an
 [architecture to Code](adr/0015-extension-contribution-points.md#decoder),
 `machine=` lines let the header of a file
 [choose it](adr/0015-extension-contribution-points.md#decoder-version-2),
+`contributes=address-map@2` with its `address-space=`, `code=` and `label=` lines an
+[address map](adr/0015-extension-contribution-points.md#address-map),
+`contributes=format-view@2` the [F8 screens](adr/0015-extension-contribution-points.md#format-view)
+and `contributes=pixels@1` a [grid of cells](adr/0015-extension-contribution-points.md#pixels),
 `reads=names` gives the module your
 [names and comments](#names-for-a-module), `reads=image` gives it the
 [sections and addresses](#sections-for-a-module), `storage=private` lets it
@@ -4570,7 +4578,9 @@ name the file, so no saved decision is needed.
 
 `--extension-argument ID=VALUE` sets one value the module asks for and can be
 repeated. The other values keep the defaults from the manifest. A value that does
-not fit its kind ends the command before the module runs.
+not fit its kind ends the command before the module runs. `--bank SLOT:BANK` selects a
+bank of the module's own [address map](#contribution-points-on-the-command-line)
+first and can be repeated for other slots.
 
 ### Contribution points on the command line
 
@@ -4586,7 +4596,7 @@ hiewbie --run-extension chip8-decoder.hxe --contribution decoder:chip8 --offset 
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 --address 22A --references game.ch8
 hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --offset 2010 game.bnk
 hiewbie --run-extension header-fields.hxe --contribution format-view --json file.hdf
-hiewbie --run-extension header-fields.hxe --contribution format-view:0 --extension-field 3=1234 --extension-copy new.hdf file.hdf
+hiewbie --run-extension header-fields.hxe --contribution format-view --extension-key Down --extension-key Down --extension-key Down --extension-key F3 --extension-key =1234 --extension-copy new.hdf file.hdf
 hiewbie --run-extension tile-pixels.hxe --contribution pixels:grid --json tiles.pxt
 ```
 
@@ -4630,17 +4640,18 @@ a bank first, as Enter on a bank does, and can be repeated for other slots.
 prints the address of that file offset; when there is none, the line gives the
 reason, and the command still succeeds.
 
-`format-view` prints page 0 and each page that its rows open, in row order,
-at most 64 pages and 16 levels deep, as F8 and Enter show them. Pages that do
-not fit are listed by number. `format-view:PAGE` prints one page. A row shows
-its file range, the page it opens, or its field: number, kind, name, range,
-current value and the choices of a choice field.
-`--extension-field FIELD=VALUE` passes a value to a field of that page, page 0
-by default, as F3 does. The host checks the value against the field first.
-The module's answer is printed as a proposed edit that is not applied, or as
-its message when it changes nothing. With `--extension-copy OUTPUT` the copy
-rules of the analysis command above apply: a saved **Always** decision, a new
-file, and an input file that never changes.
+`format-view` prints the first screen that F8 shows in a terminal of 80 by 25
+cells: each window with its form, title and lines, the function keys, and the
+message, prompt or notice of the module. The selected line starts with `>`.
+`--extension-key KEY` presses a key first and can be repeated up to 256 times,
+in order: `F2` to `F12`, `Enter`, `Tab`, `Esc`, `Up`, `Down`, `Left`, `Right`,
+`PgUp`, `PgDn`, `Home`, `End` or one character. `=TEXT` answers an open prompt;
+for a file prompt it is the path of the file. The command prints the screen
+after the last key. A key that the editor would not pass to the module ends the
+command with an error. Proposed bytes are printed as an edit that is not
+applied, and the keys after them see the unchanged file. With
+`--extension-copy OUTPUT` the copy rules of the analysis command above apply: a
+saved **Always** decision, a new file, and an input file that never changes.
 
 `pixels[:VIEW]` prints the grid of a `view=` line of the kind `pixels`: its
 size, the palette as RGB hex, one hex digit per cell for its palette index,
@@ -4652,11 +4663,12 @@ command; the module sees the view's invocation and a view of 80 columns by
 A format view or a pixel view reads and keeps the module's private data as
 in the editor. Options that a point does not take are refused, and so are
 `--extension-block`, `--extension-output` and `--extension-append`. `--json`
-prints a schema version 2 object: `extension`, `contribution` with the point,
+prints a schema version 3 object: `extension`, `contribution` with the point,
 its version, the full name and the title, and then `instructions` with
-`profile`, `address_bits` and `end`; `address_map` with `address_bits`;
-`pages` with `field_edit`; or `pixels`. Offsets, lengths and addresses are
-decimal text, as in version 1. A target of an instruction has a `decoder` when
+`profile`, `address_bits` and `end`; `address_map` with `address_bits`; the
+screen as `keys`, `windows`, `function_keys`, `message`, `alert`, `prompt`,
+`action`, `notice`, `review` and `proposed_edit`; or `pixels`. Offsets, lengths
+and addresses are decimal text. A target of an instruction has a `decoder` when
 the code there needs another one; the text output has its name in parentheses
 after the address.
 
@@ -4886,6 +4898,14 @@ Left and Right go through the list, Home and End go to its ends, and a letter go
 the next text that starts with it. On the command line, give the text as it is in the
 manifest. The [block-sum example](../examples/plugins/README.md) computes the checksum
 that you choose.
+
+A `file` or `large-file` with the default `optional` may stay empty; the module then
+gets no bytes for it. The [NES plugin](../plugins/nes-cartridge/README.md) asks for its
+asset profile this way:
+
+```text
+argument=profile:file:Asset profile:optional
+```
 
 The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
@@ -5264,13 +5284,15 @@ compares the open file with another one and lists the differences.
 
 ### Opening a format
 
-For an [NES or Famicom cartridge](nes-cartridges.md), choose F4, F2 for
-Hex, then F8 for the native header. F5 follows RESET in the current mode.
+For an [NES or Famicom cartridge](nes-cartridges.md), install or load the
+[NES plugin](../plugins/nes-cartridge/README.md); without it the editor shows
+the file as ordinary bytes. Then choose F4, F2 for
+Hex, then F8 for the cartridge header. F5 follows RESET in the current mode.
 In Hex, press Enter to decode the same bytes in the editor. Home places the
 selected instruction at the top. F2 shows flags, F3 opens the field editor,
 F4 goes to the header bytes and F6 selects banks. F7 browses CHR tiles,
-F9 or F12 opens profile assets and F10 lists the cartridge records. The optional [NES index](../plugins/nes-cartridge/README.md)
-appears under F1, / after installation. Commands with a format condition
+F9 or F12 opens profile assets and F10 lists the cartridge records. The index
+of the plugin is under F1, /. Commands with a format condition
 check the current document signature when you open the list and again
 when you invoke the command.
 
@@ -5319,10 +5341,7 @@ executable the format, the base address, the entry point, the mapped ranges and 
 sections. So it can show virtual addresses and work on one section without its own
 parser. The catalog shows `reads sections` for such an entry. The
 [section-entropy example](../examples/plugins/README.md) lists the sections with their
-entropy. On cartridges, the same import includes [NES bank and resource
-records](format-records.md#nes-cartridge-records). A headless extension run
-accepts `--nes-prg-bank`, `--nes-chr-bank` and `--nes-profile` to specify
-the inspection context.
+entropy.
 
 ### Size of a view
 

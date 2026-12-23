@@ -1,7 +1,7 @@
 [package]
 name = "hiewbie-nes-cartridge"
-description = "Jump to NES bank, vector, and asset records from the hiewbie extension index"
-version = "1.0.0"
+description = "NES cartridges for hiewbie: CPU address map, 2A03 decoder, F8 screens and asset profiles"
+version = "2.0.0"
 license = "MIT"
 edition = "2024"
 publish = false

@@ -997,6 +997,17 @@ self.onmessage = async ({ data: message }) => {
             wasm.hx_set_extension_file(index, argument);
             break;
         }
+        case "extension_screen_file": {
+            const { file, ticket } = message;
+            if (!source || !(file instanceof File)) throw new Error("Choose a file for the extension.");
+            const pointer = wasm.hx_reserve_extension_file(file.size) >>> 0;
+            if (!pointer) throw new Error(`${file.name} is too large.`);
+            const bytes = new Uint8Array(reader.readAsArrayBuffer(file));
+            new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+            wasm.hx_answer_extension_screen(ticket);
+            publish();
+            break;
+        }
         case "export":
             await prepareDownload();
             break;

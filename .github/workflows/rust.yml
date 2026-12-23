@@ -828,16 +828,16 @@ jobs:
         env:
           CARGO_TARGET_DIR: target/example-plugins
         run: sh examples/plugins/build.sh --check
-      - name: Rebuild the NES cartridge index and compare its bytes
+      - name: Test the NES cartridge plugin
         if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
         env:
           CARGO_TARGET_DIR: target/example-plugins
-        run: |
-          guest=plugins/nes-cartridge
-          cargo build --locked --release --manifest-path "$guest/Cargo.toml" --target "$BUILD_TARGET"
-          cargo xtask extension pack --manifest "$guest/nes-cartridge.manifest" \
-            --module "$CARGO_TARGET_DIR/$BUILD_TARGET/release/hiewbie_nes_cartridge.wasm" \
-            --output "$guest/nes-cartridge.hxe" --check
+        run: cargo test --locked --manifest-path plugins/nes-cartridge/Cargo.toml
+      - name: Rebuild the NES cartridge plugin and compare its bytes
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: sh plugins/nes-cartridge/build.sh --check
       - name: Rebuild the instruction set plugins and compare their bytes
         if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
         env:

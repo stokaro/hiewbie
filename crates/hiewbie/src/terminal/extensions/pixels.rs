@@ -3,9 +3,9 @@
 //! A pixels view is a resident view whose reports draw a grid of palette
 //! indices. Each character shows two cells of a column with a half block,
 //! the upper cell in its foreground color and the lower one in its
-//! background color, as the background preview of the NES views does. The
-//! host owns the cell cursor; a printable key goes to the plugin with the
-//! cell, and its reply may propose bytes that the extension review decides.
+//! background color. The host owns the cell cursor; a printable key goes to
+//! the plugin with the cell, and its reply may propose bytes that the
+//! extension review decides.
 
 use hiewbie_core::extensions::{Decision, Permission, ProposedEdit};
 use hiewbie_core::pixels::{CellCursor, PixelGrid};

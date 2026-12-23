@@ -87,7 +87,8 @@ def rust_checks(targets):
                 compile_checks.extend((
                     "Link and run the standalone WebAssembly assembler probe",
                     "Rebuild the example analysis plugin and compare its bytes",
-                    "Rebuild the NES cartridge index and compare its bytes",
+                    "Test the NES cartridge plugin",
+                    "Rebuild the NES cartridge plugin and compare its bytes",
                 ))
             else:
                 compile_checks.append("Check the standalone HXE utility for native targets")

@@ -17,7 +17,6 @@ pub(crate) struct NavigationPosition {
     pub viewport: BookmarkViewport,
     pub interpretation: Interpretation,
     pub symbol_mode: Option<DecodeMode>,
-    pub nes_upper_window: bool,
     /// The banks and the mirror of an extension's address map.
     pub map_view: MapView,
     pub generation: u64,
@@ -28,7 +27,6 @@ impl NavigationPosition {
     fn same_location(self, other: Self) -> bool {
         self.offset == other.offset
             && self.mode == other.mode
-            && self.nes_upper_window == other.nes_upper_window
             && self.map_view == other.map_view
             && self.interpretation == other.interpretation
             && self.symbol_mode == other.symbol_mode

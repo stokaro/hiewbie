@@ -75,23 +75,31 @@ def banked_map(demo: Any) -> None:
     """Goto, branch and bank switching through the map of the plugin."""
     original = banked_cartridge()
     path = demo.write("demo.bnk", original)
+    # The map has no decoder of its own; the 2A03 is in the NES plugin.
+    install(demo, "examples/plugins/banked-map/banked-map.hxe",
+            "plugins/nes-cartridge/nes-cartridge.hxe")
     demo.open(path, caption="Banked map: a generated toy cartridge with two switchable banks",
               editor_options=HEX_OPTIONS)
-    demo.load("banked-map")
-    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.press(F11, "F11: the installed plugins are in the list",
+               visible="Banked cartridge map")
+    demo.press(DOWN * 2, "Down: select Banked cartridge map", visible="maps addresses")
+    demo.press(ENTER, "Enter: the plugin lists the ranges, banks and vectors",
+               visible="Switchable bank 1")
+    demo.press(ESC, "Esc: return to the list", visible="maps addresses")
+    demo.press(ESC, "Esc: return to the editor")
     demo.press(F5 + bracketed_paste(b".F000") + ENTER,
                "F5, .F000: the plugin maps CPU address F000 to the fixed bank",
                visible="0000F000")
-    demo.press(CTRL_A + b"7" + ENTER, "Ctrl+A, 7, Enter: decode the 6502 code as 2A03",
-               visible="JSR $8000")
-    demo.press(b"1", "1: follow JSR 8000 into the selected bank 0", visible="LDX #$00")
+    demo.press(CTRL_A + b"7" + ENTER, "Ctrl+A, 7, Enter: decode with the 2A03 of the installed NES plugin",
+               visible="JSR         $8000")
+    demo.press(b"1", "1: follow JSR 8000 into the selected bank 0", visible="LDX         #$00")
     demo.press(SHIFT_F8, "Shift+F8: the slot, its banks and the vectors of the map",
                visible="Switchable")
-    demo.press(DOWN + ENTER, "Down, Enter: show bank 1 at 8000", visible="LDY #$01")
+    demo.press(DOWN + ENTER, "Down, Enter: show bank 1 at 8000", visible="LDY         #$01")
     demo.press(BACKSPACE, "Backspace: return to bank 0 at the same address",
-               visible="LDX #$00")
+               visible="LDX         #$00")
     demo.press(SHIFT_F8 + DOWN + DOWN + DOWN + ENTER,
-               "Shift+F8, RESET: go to the entry vector", visible="JSR $8000")
+               "Shift+F8, RESET: go to the entry vector", visible="JSR         $8000")
     demo.press(F5 + bracketed_paste(b".E000") + ENTER,
                "F5, .E000: the mirror shows the same bytes at E000", visible="0000E000")
     demo.finish(expected_bytes=original, escapes=1)
@@ -103,33 +111,48 @@ def hdf1_file() -> bytes:
     return header + struct.pack("<H", sum(header) & 0xFFFF) + bytes(range(32))
 
 
+def install(demo: Any, *packages: str) -> None:
+    """Put the packages into the extension directory of the session. The
+    editor finds them there without a path."""
+    for package in packages:
+        source = Path(__file__).parents[1] / package
+        demo.write(f"config/hiewbie/extensions/{source.name}", source.read_bytes())
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        demo.modules[source.stem] = {"artifact_sha256": digest}
+
+
 def header_fields(demo: Any) -> None:
-    """The F8 pages of the plugin, a child page, and a reviewed field edit."""
+    """The F8 screens of the plugin, a child page, and a reviewed field edit."""
     original = hdf1_file()
     expected = bytearray(original)
     expected[6:8] = b"\x12\x34"
     expected[30:32] = struct.pack("<H", sum(expected[:30]) & 0xFFFF)
     path = demo.write("demo.hdf", original)
+    install(demo, "examples/plugins/header-fields/header-fields.hxe")
     demo.open(path, caption="Header fields: a generated 64-byte HDF1 file",
               editor_options=HEX_OPTIONS)
-    demo.load("header-fields")
-    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.press(F11, "F11: the installed plugin is in the list", visible="HDF1 header")
+    demo.press(DOWN * 2, "Down: select HDF1 header", visible="shows F8 pages")
+    demo.press(ENTER, "Enter: the plugin lists the fields of the file",
+               visible="Load address    8000")
+    demo.press(ESC, "Esc: return to the list", visible="shows F8 pages")
+    demo.press(ESC, "Esc: return to the editor")
     demo.press(F8, "F8: the plugin shows the header page of the file",
                visible="Load address    8000")
     demo.press(DOWN * 8, "Down: the Flag bits row opens a child page",
                visible="Flag bits \u25ba")
     demo.press(ENTER, "Enter: the page of the flag bits", visible="Payload checksum")
     demo.press(ESC, "Esc: return to the header page", visible="Load address    8000")
-    demo.press(UP * 5 + F3, "F3 on Load address: enter a new value",
-               visible="Now: 8000")
-    demo.press(b"1234", "1234: the new load address", visible="New: 1234")
+    demo.press(UP * 5 + F3, "F3 on Load address: the prompt has the value now",
+               visible="Value: 8000")
+    demo.press(b"1234", "1234: the new load address", visible="Value: 1234")
     demo.press(ENTER, "Enter: the plugin proposes the field and its checksum",
-               visible="HDF1 header proposes changes")
+               visible="the checksum follows it")
     demo.session.expect_file(original)
     demo.press(ENTER, "Enter: stage the change as one undo step",
                visible="Load address    1234")
     demo.session.expect_file(original)
-    demo.press(ESC, "Esc: close the pages")
+    demo.press(ESC, "Esc: close the header")
     demo.press(F9, "F9: save the edited generated file", commit_path=path)
     demo.session.expect_file(bytes(expected))
     demo.finish(expected_bytes=bytes(expected), escapes=1)

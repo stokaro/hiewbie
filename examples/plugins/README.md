@@ -8,7 +8,7 @@ ABI 2 for the `decoder` contribution point of
 [ADR 0015](../../docs/adr/0015-extension-contribution-points.md): it adds an
 instruction set to Code view. `banked-map` uses the `address-map` point of the
 same ADR: it gives the editor the CPU addresses of a cartridge.
-`header-fields` uses its `format-view` point: F8 shows its pages of a header,
+`header-fields` uses its `format-view` point: F8 shows its screens of a header,
 and F3 changes a field through a reviewed edit. `tile-pixels` uses its
 `pixels` point: a resident view draws tiles, and a digit changes a pixel
 through a reviewed edit. The
@@ -31,7 +31,7 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 
 | Plugin | Input | Reports |
 | --- | --- | --- |
-| [banked-map](banked-map) | The whole file | The CPU addresses of BNK1, a toy cartridge format, for Goto with a leading dot, Entry, the branch targets of Code and the history: a fixed bank, a switchable slot with its banks, a mirror and the NMI, RESET and IRQ vectors. Its manifest has `contributes=address-map@1` and an `address-space=` line. Shift+F8 lists the banks and vectors; `analysis.select-bank` shows another bank. The `extension.banked-map.layout` command lists the map as rows |
+| [banked-map](banked-map) | The whole file | The CPU addresses of BNK1, a toy cartridge format, for Goto with a leading dot, Entry, the branch targets of Code and the history: a fixed bank, a switchable slot with its banks, a mirror and the NMI, RESET and IRQ vectors. Its manifest has `contributes=address-map@2` and an `address-space=` line. Shift+F8 lists the banks and vectors; `analysis.select-bank` shows another bank. The `extension.banked-map.layout` command lists the map as rows |
 | [base64-decoder](base64-decoder) | A request of another module | Nothing to you: it provides the service `base64` version 1 to other modules; its manifest has `input=request` and a `provides=` line |
 | [base64-text](base64-text) | 64 KiB from the cursor | The `extension.base64-text.inspect` command lists Base64 text and what it decodes to, with the service of `base64-decoder`; `ready` applicability disables it until that dependency is loaded |
 | [block-sum](block-sum) | The marked block | The `extension.block-sum.checksum` command opens a choice of CRC-32, CRC-16, Adler-32, the sum or the XOR of the bytes |
@@ -42,7 +42,7 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | [dwords-in-range](dwords-in-range) | 64 KiB from the cursor | The `extension.dwords-in-range.find` command finds 32-bit values between two entered bounds, for example addresses that point into one section; its manifest has two `argument=` lines |
 | [entropy-map](entropy-map) | The whole file | The `extension.entropy-map.open` command opens a resident entropy map whose rows recalculate after document edits or resize. Its initial `run=long` invocation reports progress and early rows |
 | [file-diff](file-diff) | The whole file | The `extension.file-diff.compare` command compares another selected file at the same offsets, with navigable differences and F3 marks. The other file can have 64 MiB; its manifest has a `large-file` argument and reads both files in parts |
-| [header-fields](header-fields) | The header of the whole file | F8 pages of HDF1, a toy header format: the fields with their offsets, a page of flag bits and a checksum page. F3 enters a new value for a number, bits, text or choice field; the module proposes the field and the checksum, which you review as one edit. Its manifest has `contributes=format-view@1` and `capability=edit`. The `extension.header-fields.fields` command lists the fields as rows |
+| [header-fields](header-fields) | The header of the whole file | F8 screens of HDF1, a toy header format: the fields with their offsets, a page of flag bits and a checksum page. F3 enters a new value for a number, bits, text or choice field; the module proposes the field and the checksum, which you review as one edit. Its manifest has `contributes=format-view@2` and `capability=edit`. The `extension.header-fields.fields` command lists the fields as rows |
 | [hex-to-bytes](hex-to-bytes) | The marked block | The `extension.hex-to-bytes.decode` command proposes the bytes spelled by hexadecimal text in place of the block, making the file shorter; its manifest declares `capability=resize` |
 | [int3-runs](int3-runs) | 64 KiB from the cursor | The `extension.int3-runs.find` command reports runs of four or more 0xCC bytes, which compilers use as padding between functions |
 | [int3-to-nop](int3-to-nop) | The marked block | The `extension.int3-to-nop.replace` command proposes 0x90 (NOP) in place of Int3 padding runs; its manifest declares `capability=edit` |

@@ -151,18 +151,19 @@ run file-type code.bin
 run chip8-decoder --extension-block 0:11 chip8.bin
 # The layout command of an address map; Goto and Code use the map itself.
 run banked-map banked.bin
-# The fields command of a format view; F8 shows the pages and edits them.
+# The fields command of a format view; F8 shows the screens and edits them.
 run header-fields fields.bin
 # The tiles command of a pixels view; the view draws the tiles and edits them.
 run tile-pixels tiles.bin
-# The contribution points of the same four modules. The field value is only
+# The contribution points of the same four modules. The new title is only
 # proposed: nobody saved a decision here.
 contribute chip8-decoder decoder --base 200 chip8.bin
 contribute chip8-decoder decoder:chip8 --cpu chip8-decoder.chip8.schip --offset A --address 20A --count 2 chip8.bin
 contribute banked-map address-map --address E005 --offset 2010 banked.bin
 contribute banked-map address-map --bank 0:1 --address 8000 banked.bin
 contribute header-fields format-view fields.bin
-contribute header-fields format-view:0 --extension-field 3=1234 fields.bin
+contribute header-fields format-view --extension-key End --extension-key Enter fields.bin
+contribute header-fields format-view --extension-key Down --extension-key Down --extension-key Down --extension-key Down --extension-key F3 --extension-key =1234 fields.bin
 contribute tile-pixels pixels tiles.bin
 cat block.c >>report.txt
 

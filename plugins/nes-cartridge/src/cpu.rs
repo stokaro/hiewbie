@@ -1,22 +1,21 @@
-//! Bounded Ricoh 2A03 instruction decoding over qualified CPU-to-PRG mappings.
+//! Bounded Ricoh 2A03 instruction decoding.
 //!
 //! The 2A03 executes the documented NMOS 6502 opcodes. Unofficial opcodes are
 //! left as one-byte unknowns; no runtime mapper state or code/data boundary is
 //! inferred from a ROM. Opcode facts follow the NESdev 6502 instruction
 //! reference and the standard opcode matrix at masswerk.at.
 
-use super::{BankContext, Cartridge, Mapping};
-use crate::{ByteSource, Document, Error, FileOffset};
+use crate::Source;
+use crate::cartridge::{Banks, Cartridge, Mapping};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CpuInstructionStatus {
     Decoded,
     Unknown,
     Truncated,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CpuInstruction {
     pub address: u16,
     pub bytes: [u8; 3],
@@ -25,18 +24,28 @@ pub struct CpuInstruction {
     pub status: CpuInstructionStatus,
     /// Direct CPU destination only. An indirect JMP requires runtime memory.
     pub branch: Option<u16>,
+    pub flow: Flow,
+}
+
+/// How a direct destination is reached.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Flow {
+    #[default]
+    None,
+    Jump,
+    Call,
+    Branch,
 }
 
 impl CpuInstruction {
-    #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.bytes[..usize::from(self.len)]
     }
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug)]
 pub struct CpuRow {
-    pub source: FileOffset,
+    pub source: u64,
     pub instruction: CpuInstruction,
     /// A target may be unresolved, RAM, I/O, or not uniquely file-backed.
     pub target: Option<Mapping>,
@@ -198,7 +207,6 @@ fn opcode(byte: u8) -> Option<Op> {
 
 /// Decode one instruction at a CPU address. Empty input has no instruction.
 /// Unknown and truncated input consumes one byte, preserving raw navigation.
-#[must_use]
 pub fn decode_2a03(input: &[u8], address: u16) -> Option<CpuInstruction> {
     let first = *input.first()?;
     let info = opcode(first);
@@ -230,6 +238,7 @@ pub fn decode_2a03(input: &[u8], address: u16) -> Option<CpuInstruction> {
             ),
             status,
             branch: None,
+            flow: Flow::None,
         });
     }
     let info = info?;
@@ -264,77 +273,85 @@ pub fn decode_2a03(input: &[u8], address: u16) -> Option<CpuInstruction> {
         text: format!("{}{}", info.name, operand),
         status,
         branch,
+        flow: match first {
+            0x20 => Flow::Call,
+            0x4c => Flow::Jump,
+            _ if branch.is_some() => Flow::Branch,
+            _ => Flow::None,
+        },
     })
 }
 
-impl Cartridge {
-    /// Read one CPU instruction through the selected mapper context. Each
-    /// instruction byte is mapped separately, including a bank-window edge.
-    pub fn cpu_instruction<S: ByteSource>(
-        &self,
-        document: &mut Document<S>,
-        context: BankContext,
-        address: u16,
-    ) -> Result<Option<CpuRow>, Error> {
-        if !self.is_current(document) {
-            return Err(Error::Unavailable("NES disassembly is stale"));
-        }
-        let Some(source) = self.cpu(context, address).file else {
-            return Ok(None);
+/// Read one CPU instruction through the selected banks. Each byte is mapped
+/// separately, including those over the edge of a bank window.
+pub fn instruction_at(
+    source: &mut dyn Source,
+    cartridge: &Cartridge,
+    banks: Banks,
+    address: u16,
+) -> Result<Option<CpuRow>, String> {
+    let Some(start) = cartridge.cpu(banks, address).file else {
+        return Ok(None);
+    };
+    let mut bytes = [0; 3];
+    let mut count = 0;
+    for (step, byte) in bytes.iter_mut().enumerate() {
+        let file = address
+            .checked_add(step as u16)
+            .and_then(|address| cartridge.cpu(banks, address).file);
+        let Some(file) = file else {
+            break;
         };
-        let mut bytes = [0; 3];
-        let mut count = 0;
-        for (index, destination) in bytes.iter_mut().enumerate() {
-            let Some(cpu) = address.checked_add(index as u16) else {
-                break;
-            };
-            let Some(file) = self.cpu(context, cpu).file else {
-                break;
-            };
-            if document.read_at(file, std::slice::from_mut(destination))? != 1 {
-                break;
-            }
-            count += 1;
-        }
-        let Some(instruction) = decode_2a03(&bytes[..count], address) else {
-            return Ok(None);
-        };
-        let target = instruction.branch.map(|branch| self.cpu(context, branch));
-        Ok(Some(CpuRow {
-            source,
+        source.read(file, std::slice::from_mut(byte))?;
+        count += 1;
+    }
+    Ok(
+        decode_2a03(&bytes[..count], address).map(|instruction| CpuRow {
+            source: start,
+            target: instruction
+                .branch
+                .map(|branch| cartridge.cpu(banks, branch)),
             instruction,
-            target,
-        }))
-    }
+        }),
+    )
+}
 
-    /// Decode at most 32 sequential CPU instructions without guessing a bank.
-    pub fn cpu_rows<S: ByteSource>(
-        &self,
-        document: &mut Document<S>,
-        context: BankContext,
-        start: u16,
-        limit: usize,
-    ) -> Result<Vec<CpuRow>, Error> {
-        let mut rows = Vec::with_capacity(limit.min(32));
-        let mut address = start;
-        for _ in 0..limit.min(32) {
-            let Some(row) = self.cpu_instruction(document, context, address)? else {
-                break;
-            };
-            let Some(next) = address.checked_add(u16::from(row.instruction.len)) else {
-                rows.push(row);
-                break;
-            };
-            rows.push(row);
-            address = next;
-        }
-        Ok(rows)
+/// Decode up to `limit` sequential CPU instructions without guessing a bank.
+pub fn rows(
+    source: &mut dyn Source,
+    cartridge: &Cartridge,
+    banks: Banks,
+    start: u16,
+    limit: usize,
+) -> Result<Vec<CpuRow>, String> {
+    let mut rows = Vec::new();
+    let mut next = Some(start);
+    while let Some(address) = next.filter(|_| rows.len() < limit) {
+        let Some(row) = instruction_at(source, cartridge, banks, address)? else {
+            break;
+        };
+        next = address.checked_add(u16::from(row.instruction.len));
+        rows.push(row);
     }
+    Ok(rows)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_direct_control_flow_has_a_kind() {
+        for (bytes, flow) in [
+            (&[0x20, 0, 0xc1][..], Flow::Call),
+            (&[0x4c, 0, 0xc1][..], Flow::Jump),
+            (&[0xd0, 0xfc][..], Flow::Branch),
+            (&[0x6c, 0, 0xc1][..], Flow::None),
+            (&[0xad, 0, 0xc1][..], Flow::None),
+        ] {
+            assert_eq!(decode_2a03(bytes, 0x8000).unwrap().flow, flow);
+        }
+    }
 
     #[test]
     fn exactly_the_151_official_opcodes_are_recognized() {

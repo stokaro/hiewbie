@@ -168,6 +168,9 @@ impl<S: ByteSource> Ui<S> {
         let file_offsets = !editing && self.editor.shows_file_offsets();
         let show_virtual = !editing && !file_offsets && !based;
         let mapped_names = show_virtual && !context.raw;
+        // A format, a raw base or an extension's map gives the addresses.
+        let addressed =
+            !context.raw || context.base.get() != 0 || self.editor.address_map().is_some();
         if mapped_names
             && self
                 .editor
@@ -262,7 +265,7 @@ impl<S: ByteSource> Ui<S> {
         // Share one column across the viewport without changing the user's setting.
         let mut instructions = Vec::with_capacity(rows.len());
         for row in &rows {
-            let mapped = row.mapped && show_virtual && (!context.raw || context.base.get() != 0);
+            let mapped = row.mapped && show_virtual && addressed;
             let import = if import_view
                 && row.mapped
                 && row.mode.is_some_and(DecodeMode::is_x86)

@@ -540,7 +540,8 @@ Arm questions that remain open:
 - **Other cores.** The Cortex-A510, A76 and A77 notices have not been
   reviewed for static candidates.
 
-Other ISA work uses separate profile keys and evidence. See
+Other ISA work uses separate profile keys and evidence. The 2A03 is an
+architecture of the [NES plugin](nes-cartridges.md). See
 [NES 2A03 #734](https://github.com/stokaro/hiewbie/issues/734),
 [RISC-V #735](https://github.com/stokaro/hiewbie/issues/735),
 [MIPS #736](https://github.com/stokaro/hiewbie/issues/736),

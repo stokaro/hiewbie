@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "banked-map",
   "title": "Hiewbie native: Banked cartridge map",
-  "source_commit": "121e059130c319ac5570bf7f0bc1962655275fca",
-  "binary_sha256": "e81538cd3270698d0b604438a8cce908df2d2bcf58228ed0c7c3958a2b3b9cb2",
+  "source_commit": "69fa2af24b89395983b8de574f4d63b37127cce9",
+  "binary_sha256": "28cec0dbdd3911b1cbb3ca4ba861d51fd62cfb79fb3a782c1ae068e158f676ba",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -24,12 +24,15 @@
   },
   "modules": {
     "banked-map": {
-      "artifact_sha256": "24debfad17342c1cc8ed643b5654b85855d71468c61a99ba1644152f874b28d9"
+      "artifact_sha256": "3a52c69b4212f56a7d88be520b1f27e601e639692de2cb38291d935c31f5169d"
+    },
+    "nes-cartridge": {
+      "artifact_sha256": "6d5931eb7fe05e56ec8998760b173b8bfeab131b898ff71c705a8311551f6fca"
     }
   },
   "scenario": {
     "name": "plugin_demo_formats::banked_map",
-    "sha256": "a6d6ccb3554afac03d6591bde9ec1f99e74ac0ea49c6726bed2974d90903b5c6"
+    "sha256": "1f26482e54c0c52d6b235fd8145d26db19fc1986b55ae25ea75bc3e00a988e46"
   },
   "producer": {
     "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
@@ -41,23 +44,23 @@
       "visible": null
     },
     {
-      "caption": "F11: open the Extensions catalog",
-      "visible": "Extensions"
-    },
-    {
-      "caption": "F2: choose the HXE extension",
-      "visible": "Path:"
-    },
-    {
-      "caption": "Type banked-map.hxe; this file contains code and metadata",
-      "visible": "banked-map.hxe"
-    },
-    {
-      "caption": "Enter: load Banked cartridge map",
+      "caption": "F11: the installed plugins are in the list",
       "visible": "Banked cartridge map"
     },
     {
-      "caption": "Esc: finish one-time installation and return to the editor",
+      "caption": "Down: select Banked cartridge map",
+      "visible": "maps addresses"
+    },
+    {
+      "caption": "Enter: the plugin lists the ranges, banks and vectors",
+      "visible": "Switchable bank 1"
+    },
+    {
+      "caption": "Esc: return to the list",
+      "visible": "maps addresses"
+    },
+    {
+      "caption": "Esc: return to the editor",
       "visible": null
     },
     {
@@ -65,12 +68,12 @@
       "visible": "0000F000"
     },
     {
-      "caption": "Ctrl+A, 7, Enter: decode the 6502 code as 2A03",
-      "visible": "JSR $8000"
+      "caption": "Ctrl+A, 7, Enter: decode with the 2A03 of the installed NES plugin",
+      "visible": "JSR         $8000"
     },
     {
       "caption": "1: follow JSR 8000 into the selected bank 0",
-      "visible": "LDX #$00"
+      "visible": "LDX         #$00"
     },
     {
       "caption": "Shift+F8: the slot, its banks and the vectors of the map",
@@ -78,15 +81,15 @@
     },
     {
       "caption": "Down, Enter: show bank 1 at 8000",
-      "visible": "LDY #$01"
+      "visible": "LDY         #$01"
     },
     {
       "caption": "Backspace: return to bank 0 at the same address",
-      "visible": "LDX #$00"
+      "visible": "LDX         #$00"
     },
     {
       "caption": "Shift+F8, RESET: go to the entry vector",
-      "visible": "JSR $8000"
+      "visible": "JSR         $8000"
     },
     {
       "caption": "F5, .E000: the mirror shows the same bytes at E000",
@@ -100,7 +103,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "3865dcc090fbc32f20c2489a3b31cb0d4c94e61c37c28444275c04fc5ecf178e"
+    "sha256": "bdf3534881e6bc52d13f47d0cd5a5cdd990586503eb783caee939fd849dea758"
   },
   "rendering": {
     "frames": 14,
@@ -108,97 +111,97 @@
     "height": 733,
     "duration_ms": 30800,
     "hold_ms": 2200,
-    "capture_duration_ms": 2506,
-    "selected_until_ms": 2471,
+    "capture_duration_ms": 2633,
+    "selected_until_ms": 2598,
     "source_cast": "native-demo.cast",
-    "source_sha256": "3865dcc090fbc32f20c2489a3b31cb0d4c94e61c37c28444275c04fc5ecf178e",
+    "source_sha256": "bdf3534881e6bc52d13f47d0cd5a5cdd990586503eb783caee939fd849dea758",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Banked map: a generated toy cartridge with two switchable banks",
-        "marker_time_ms": 347,
-        "capture_time_ms": 348,
-        "last_output_time_ms": 247
+        "marker_time_ms": 408,
+        "capture_time_ms": 408,
+        "last_output_time_ms": 307
       },
       {
-        "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 348,
-        "capture_time_ms": 506,
-        "last_output_time_ms": 349
+        "caption": "F11: the installed plugins are in the list",
+        "marker_time_ms": 408,
+        "capture_time_ms": 570,
+        "last_output_time_ms": 415
       },
       {
-        "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 506,
-        "capture_time_ms": 665,
-        "last_output_time_ms": 506
+        "caption": "Down: select Banked cartridge map",
+        "marker_time_ms": 570,
+        "capture_time_ms": 726,
+        "last_output_time_ms": 571
       },
       {
-        "caption": "Type banked-map.hxe; this file contains code and metadata",
-        "marker_time_ms": 665,
-        "capture_time_ms": 827,
-        "last_output_time_ms": 666
+        "caption": "Enter: the plugin lists the ranges, banks and vectors",
+        "marker_time_ms": 726,
+        "capture_time_ms": 939,
+        "last_output_time_ms": 824
       },
       {
-        "caption": "Enter: load Banked cartridge map",
-        "marker_time_ms": 827,
-        "capture_time_ms": 983,
-        "last_output_time_ms": 828
+        "caption": "Esc: return to the list",
+        "marker_time_ms": 939,
+        "capture_time_ms": 1108,
+        "last_output_time_ms": 975
       },
       {
-        "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 983,
-        "capture_time_ms": 1145,
-        "last_output_time_ms": 1018
+        "caption": "Esc: return to the editor",
+        "marker_time_ms": 1108,
+        "capture_time_ms": 1270,
+        "last_output_time_ms": 1144
       },
       {
         "caption": "F5, .F000: the plugin maps CPU address F000 to the fixed bank",
-        "marker_time_ms": 1145,
-        "capture_time_ms": 1314,
-        "last_output_time_ms": 1147
+        "marker_time_ms": 1270,
+        "capture_time_ms": 1430,
+        "last_output_time_ms": 1271
       },
       {
-        "caption": "Ctrl+A, 7, Enter: decode the 6502 code as 2A03",
-        "marker_time_ms": 1314,
-        "capture_time_ms": 1474,
-        "last_output_time_ms": 1317
+        "caption": "Ctrl+A, 7, Enter: decode with the 2A03 of the installed NES plugin",
+        "marker_time_ms": 1430,
+        "capture_time_ms": 1599,
+        "last_output_time_ms": 1436
       },
       {
         "caption": "1: follow JSR 8000 into the selected bank 0",
-        "marker_time_ms": 1474,
-        "capture_time_ms": 1638,
-        "last_output_time_ms": 1476
+        "marker_time_ms": 1599,
+        "capture_time_ms": 1765,
+        "last_output_time_ms": 1602
       },
       {
         "caption": "Shift+F8: the slot, its banks and the vectors of the map",
-        "marker_time_ms": 1638,
-        "capture_time_ms": 1796,
-        "last_output_time_ms": 1639
+        "marker_time_ms": 1765,
+        "capture_time_ms": 1927,
+        "last_output_time_ms": 1767
       },
       {
         "caption": "Down, Enter: show bank 1 at 8000",
-        "marker_time_ms": 1796,
-        "capture_time_ms": 1958,
-        "last_output_time_ms": 1799
+        "marker_time_ms": 1927,
+        "capture_time_ms": 2091,
+        "last_output_time_ms": 1931
       },
       {
         "caption": "Backspace: return to bank 0 at the same address",
-        "marker_time_ms": 1958,
-        "capture_time_ms": 2136,
-        "last_output_time_ms": 1961
+        "marker_time_ms": 2091,
+        "capture_time_ms": 2254,
+        "last_output_time_ms": 2093
       },
       {
         "caption": "Shift+F8, RESET: go to the entry vector",
-        "marker_time_ms": 2136,
-        "capture_time_ms": 2303,
-        "last_output_time_ms": 2145
+        "marker_time_ms": 2254,
+        "capture_time_ms": 2427,
+        "last_output_time_ms": 2260
       },
       {
         "caption": "F5, .E000: the mirror shows the same bytes at E000",
-        "marker_time_ms": 2303,
-        "capture_time_ms": 2471,
-        "last_output_time_ms": 2308
+        "marker_time_ms": 2427,
+        "capture_time_ms": 2598,
+        "last_output_time_ms": 2431
       }
     ],
-    "sha256": "a5f3da62098f9ebc4d7d40911a9274e9f3cc6a93235734328513fc48db6065a0"
+    "sha256": "98aaab2a9bf39f41d3e700ca8cb02905bf04ca16e30ebca6ebae95ab06a71c27"
   }
 }

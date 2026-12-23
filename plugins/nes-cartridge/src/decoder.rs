@@ -1,0 +1,102 @@
+//! The 2A03 as a contributed instruction decoder (ADR 0015, decoder point 1).
+
+use std::fmt::Write;
+
+use crate::cpu::{CpuInstructionStatus, Flow, decode_2a03};
+
+/// Decode up to `count` instructions of `window`, whose first byte has the
+/// CPU address `address`. The editor maps the window, so its bytes follow each
+/// other in the file and in the address space.
+pub fn reply(window: &[u8], address: u16, count: usize) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    let mut next = Some(address);
+    for _ in 0..count {
+        let Some(address) = next else {
+            break;
+        };
+        let Some(instruction) = decode_2a03(&window[at..], address) else {
+            break;
+        };
+        let status = match instruction.status {
+            CpuInstructionStatus::Decoded => "ok",
+            CpuInstructionStatus::Unknown => "unknown",
+            CpuInstructionStatus::Truncated => "truncated",
+        };
+        let _ = writeln!(out, "I {} {status} {}", instruction.len, instruction.text);
+        if instruction.status == CpuInstructionStatus::Decoded {
+            spans(&mut out, &instruction.text);
+        }
+        let kind = match instruction.flow {
+            Flow::None => None,
+            Flow::Jump => Some("jump"),
+            Flow::Call => Some("call"),
+            Flow::Branch => Some("branch"),
+        };
+        if let Some((kind, target)) = kind.zip(instruction.branch) {
+            let _ = writeln!(out, "T {kind} {target}");
+        }
+        at += usize::from(instruction.len);
+        next = address.checked_add(u16::from(instruction.len));
+    }
+    out
+}
+
+/// The mnemonic, the number and the index register of an instruction.
+fn spans(out: &mut String, text: &str) {
+    let (mnemonic, operand) = text.split_once(' ').unwrap_or((text, ""));
+    let _ = writeln!(out, "O 0 {} mnemonic", mnemonic.len());
+    let base = mnemonic.len() + 1;
+    if operand == "A" {
+        let _ = writeln!(out, "O {base} {} register", base + 1);
+        return;
+    }
+    let Some(dollar) = operand.find('$') else {
+        return;
+    };
+    let (start, role) = if operand.starts_with('#') {
+        (0, "immediate")
+    } else {
+        (dollar, "address")
+    };
+    let digits = operand[dollar + 1..]
+        .bytes()
+        .take_while(u8::is_ascii_hexdigit)
+        .count();
+    let end = dollar + 1 + digits;
+    let _ = writeln!(out, "O {} {} {role}", base + start, base + end);
+    if let Some(index) = operand[end..].find(['X', 'Y']) {
+        let at = base + end + index;
+        let _ = writeln!(out, "O {at} {} register", at + 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records_have_lengths_spans_and_checked_targets() {
+        let code = [0x78, 0x20, 0x10, 0xc1, 0xb1, 0x12, 0x02, 0xa9];
+        assert_eq!(
+            reply(&code, 0xc100, 9),
+            "I 1 ok SEI\nO 0 3 mnemonic\n\
+             I 3 ok JSR $C110\nO 0 3 mnemonic\nO 4 9 address\nT call 49424\n\
+             I 2 ok LDA ($12),Y\nO 0 3 mnemonic\nO 5 8 address\nO 10 11 register\n\
+             I 1 unknown .byte $02 ; unofficial/unknown opcode\n\
+             I 1 truncated .byte $A9 ; truncated instruction\n"
+        );
+        assert_eq!(reply(&code, 0xc100, 1), "I 1 ok SEI\nO 0 3 mnemonic\n");
+        assert_eq!(
+            reply(&[0x0a, 0xa2, 0x40], 0x8000, 2),
+            "I 1 ok ASL A\nO 0 3 mnemonic\nO 4 5 register\n\
+             I 2 ok LDX #$40\nO 0 3 mnemonic\nO 4 8 immediate\n"
+        );
+    }
+
+    #[test]
+    fn decoding_stops_at_the_end_of_the_address_space() {
+        let text = reply(&[0xea, 0xea], 0xffff, 5);
+        assert_eq!(text.lines().filter(|line| line.starts_with('I')).count(), 1);
+    }
+}

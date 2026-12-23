@@ -593,15 +593,9 @@ impl<S: ByteSource> Ui<S> {
             return matches!(dialog.pointer.gesture(event, now), Some(ListGesture::Close))
                 .then(|| self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
         }
-        if matches!(self.dialog, Some(Dialog::Nes(_)))
-            || (matches!(self.dialog, Some(Dialog::Analysis(_)))
-                && self
-                    .editor
-                    .executable()
-                    .is_some_and(|image| image.nes.is_some()))
-        {
+        if matches!(self.dialog, Some(Dialog::Screen(_))) {
             let gesture = self.shortcut_pointer.gesture(event, now)?;
-            return self.nes_mouse(gesture);
+            return self.screen_mouse(gesture);
         }
         if matches!(self.dialog, Some(Dialog::Extensions(_))) {
             return self.extension_mouse(event, now);

@@ -1,0 +1,13 @@
+hiewbie-extension 4
+kind=plugin
+id=unruly-screen
+name=Unruly view
+version=1.0.0
+input=document
+format=0:554E5231
+contributes=format-view@2
+command=run:-:Unruly view:Say that the test plugin has no report
+placement=run:index
+applies=run:document
+capability=edit
+help=A test plugin whose view asks for what it must not get.

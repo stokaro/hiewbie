@@ -19,13 +19,15 @@ fn contributions() -> Contributions {
     Contributions {
         points: vec![Contribution {
             point: ContributionPoint::AddressMap,
-            version: 1,
+            version: 2,
         }],
         decoders: Vec::new(),
         address_space: Some(AddressSpaceDeclaration {
             id: "cpu".into(),
             name: "Toy CPU".into(),
             address_bits: 16,
+            code: None,
+            label: None,
         }),
     }
 }
@@ -158,6 +160,7 @@ fn a_map_reply_becomes_a_checked_map() {
                     entry: true,
                 },
             ],
+            notes: Vec::new(),
         }
     );
     assert_eq!(
@@ -258,9 +261,9 @@ fn every_rule_of_a_map_reply_has_its_own_rejection() {
         (many_vectors, "more than 64 vectors"),
         // Records.
         (String::new(), "the map has no range"),
-        (" \n".into(), "not R, S, B, M or E"),
-        ("R 0 255 - - r\n\n".into(), "not R, S, B, M or E"),
-        ("X 0 255\n".into(), "not R, S, B, M or E"),
+        (" \n".into(), "not R, S, B, M, E or N"),
+        ("R 0 255 - - r\n\n".into(), "not R, S, B, M, E or N"),
+        ("X 0 255\n".into(), "not R, S, B, M, E or N"),
         ("R 0 255 - r\n".into(), "expected R <start> <end>"),
         ("R 0 0xff - - r\n".into(), "not decimal"),
         ("R 00 255 - - r\n".into(), "not decimal"),
@@ -302,6 +305,36 @@ fn every_rule_of_a_map_reply_has_its_own_rejection() {
     // A reply over 256 KiB is not read.
     let guest = mapping(i32_const(MAX_OUTPUT_BYTES as i32 + 1));
     assert_eq!(map(&guest), Err(Rejection::Output(REPORT_LENGTH)));
+}
+
+#[test]
+fn named_parts_come_in_any_order_and_do_not_overlap() {
+    let ranges = "R 0 255 - 4096 r\n";
+    let reply = format!("N 512 8 Title\n{ranges}N 0 16 File header\nN 16 496 Trainer\n");
+    let map_of_parts = map(&replying(&reply)).unwrap();
+    let name = |offset| map_of_parts.note_at(offset).map(|note| note.name.as_str());
+    for (offset, expected) in [
+        (0, Some("File header")),
+        (15, Some("File header")),
+        (16, Some("Trainer")),
+        (519, Some("Title")),
+        (520, None),
+    ] {
+        assert_eq!(name(offset), expected, "{offset}");
+    }
+    let many: String = (0..65).map(|part| format!("N {part} 1 A\n")).collect();
+    for (parts, expected) in [
+        ("N 8 16 B\nN 0 9 A\n", "named parts must not overlap"),
+        ("N 0 0 A\n", "a named part has no bytes"),
+        ("N 12304 1 A\n", "extends past the end of the document"),
+        ("N 18446744073709551615 2 A\n", "extends past the end"),
+        ("N 0 1  A\n", "the name of a part must be 1 to 40"),
+        ("N 0 1\n", "expected N <file offset> <length> <name>"),
+        (many.as_str(), "more than 64 parts of the file"),
+    ] {
+        let refused = map(&replying(&format!("{ranges}{parts}"))).unwrap_err();
+        assert!(refused.to_string().contains(expected), "{parts}: {refused}");
+    }
 }
 
 #[test]
@@ -431,7 +464,7 @@ fn map_exports_and_declarations_match_both_ways() {
     assert_eq!(
         undeclared.load().err(),
         Some(Rejection::Manifest(
-            "hiewbie_map needs contributes=address-map@1 and an address-space= line"
+            "hiewbie_map needs contributes=address-map and an address-space= line"
         ))
     );
     let old = Guest {

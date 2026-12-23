@@ -3,7 +3,6 @@
 use std::fmt::Write;
 
 use crate::encoding::is_display_control;
-use crate::formats::nes::{AddressDomain, CartridgeSnapshot, Mapping, MappingStatus, RecordKind};
 use crate::formats::{Executable, FileRange};
 use crate::{ByteSource, Editor, FileOffset};
 
@@ -46,11 +45,6 @@ impl<S: ByteSource> Editor<S> {
     /// entry ADDRESS
     /// region OFFSET LEN ADDRESS MEMORY rwx NAME
     /// section OFFSET LEN ADDRESS|- MEMORY NAME
-    /// nes SCHEMA GENERATION REVISION MAPPER|- PROFILE
-    /// nes-window cpu|ppu ADDRESS BANK|- OFFSET|- STATUS
-    /// nes-source OFFSET|- LEN RAW|- MODIFIED ID
-    /// nes-target cpu ADDRESS BANK|- OFFSET|- STATUS ID
-    /// nes-more OMITTED
     /// ```
     ///
     /// Regions are what the loader maps and translate addresses. Sections are
@@ -112,80 +106,7 @@ impl<S: ByteSource> Editor<S> {
                 plain(section.name),
             );
         }
-        if image.nes.is_some()
-            && let Ok(snapshot) = self.nes_snapshot()
-        {
-            append_cartridge(&mut lines, &snapshot);
-        }
         lines
-    }
-}
-
-// Emit complete records in one bounded image import. The portable snapshot
-// remains the source of truth for both the terminal and headless consumers.
-fn append_cartridge(lines: &mut String, snapshot: &CartridgeSnapshot) {
-    fn number(value: Option<u64>) -> String {
-        value.map_or_else(|| "-".into(), |n| n.to_string())
-    }
-    fn mapping(value: Mapping) -> String {
-        let domain = if value.domain == AddressDomain::Ppu {
-            "ppu"
-        } else {
-            "cpu"
-        };
-        let status = match value.status {
-            MappingStatus::Fixed => "fixed",
-            MappingStatus::Selected => "selected",
-            MappingStatus::Unresolved => "unresolved",
-            MappingStatus::Ram => "ram",
-            MappingStatus::Io => "io",
-            MappingStatus::Missing => "missing",
-            MappingStatus::Unqualified => "unqualified",
-        };
-        format!(
-            "{domain} {} {} {} {status}",
-            value.address,
-            number(value.bank),
-            number(value.file.map(FileOffset::get))
-        )
-    }
-    let cart = &snapshot.cartridge;
-    let _ = writeln!(
-        lines,
-        "nes {} {} {} {} {}",
-        snapshot.schema,
-        cart.generation,
-        snapshot.context.revision,
-        number(cart.mapper.map(u64::from)),
-        cart.profile.label()
-    );
-    for window in snapshot.windows {
-        let _ = writeln!(lines, "nes-window {}", mapping(window));
-    }
-    for (index, record) in snapshot.records.iter().enumerate() {
-        // Leave room for a maximum-length identifier, its optional second
-        // line and the omission count in a 128 KiB guest buffer.
-        if lines.len() > 127 * 1024 {
-            let _ = writeln!(lines, "nes-more {}", snapshot.records.len() - index);
-            break;
-        }
-        let id = plain(&record.id);
-        if let Some(source) = record.source {
-            let _ = writeln!(
-                lines,
-                "nes-source {} {} {} {} {id}",
-                source.logical.get(),
-                source.len,
-                number(source.raw.map(FileOffset::get)),
-                u8::from(source.modified)
-            );
-        } else {
-            let _ = writeln!(lines, "nes-source - 0 - 0 {id}");
-        }
-        if let RecordKind::Vector { target, .. } | RecordKind::Pointer { target, .. } = record.kind
-        {
-            let _ = writeln!(lines, "nes-target {} {id}", mapping(target));
-        }
     }
 }
 

@@ -379,6 +379,14 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// The format name of the extension whose address map applies.
+    fn map_label(&self) -> &str {
+        self.editor
+            .address_map()
+            .and_then(|(space, _)| space.label.as_deref())
+            .unwrap_or_default()
+    }
+
     fn hex_presentation_address(&self, offset: FileOffset) -> (i128, bool) {
         if self.editor.display_base().delta() == 0
             && !self.editor.is_editing()
@@ -485,7 +493,10 @@ impl<S: ByteSource> Ui<S> {
             || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
             || wide_display_address(address);
         let address = display_address(address, self.title_address_marker(mapped), wide);
-        let mode = format.map_or("", title_format_label);
+        let mode = match format {
+            Some(format) => title_format_label(format),
+            None => self.map_label(),
+        };
         let detail = match format {
             Some(BinaryFormat::Pe32) => pe32_title_detail("", &address),
             Some(
@@ -570,7 +581,6 @@ impl<S: ByteSource> Ui<S> {
                     .to_uppercase();
                 contributed.as_str()
             }
-            (Some(DecodeMode::Nes2a03), _, _) => "2A03",
             (Some(DecodeMode::Arm), _, Some(ArmRevision::V6)) => "ARMv6",
             (Some(DecodeMode::Arm), _, Some(ArmRevision::V6T2)) => "ARMv6T2",
             (Some(DecodeMode::Thumb), _, Some(ArmRevision::V6)) => "THM v6",
@@ -1036,7 +1046,6 @@ pub(super) const fn wide_display_address(value: i128) -> bool {
 /// HIEW labels the image format next to the title address.
 const fn title_format_label(format: BinaryFormat) -> &'static str {
     match format {
-        BinaryFormat::Nes => "NES",
         BinaryFormat::Mz => "MZ",
         BinaryFormat::Com => "COM",
         BinaryFormat::Ne => "NE",

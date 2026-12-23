@@ -163,7 +163,6 @@ impl<S: ByteSource> Session<S> {
                     live: false,
                     earlier: 0,
                     problem: None,
-                    pages: None,
                     cells: true,
                 });
             }

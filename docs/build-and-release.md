@@ -1401,10 +1401,10 @@ artifact must be validated again. Install, publish, and copy only `.hxe` files.
 
 The Wasm compile job also rebuilds the [instruction set plugins](../plugins/riscv/README.md)
 and compares their packages byte for byte.
-It rebuilds the [NES cartridge index](../plugins/nes-cartridge/README.md)
-and compares its complete package with `pack --check`. The native NES CLI and
-terminal tests exercise the packaged index on generated cartridges. The index
-is distributed separately from the 29 example extensions.
+It tests and rebuilds the [NES cartridge plugin](../plugins/nes-cartridge/README.md)
+and compares its complete package with `pack --check`. The native NES CLI,
+terminal and browser tests exercise the packaged plugin on generated
+cartridges. The plugin is distributed separately from the 29 example extensions.
 
 Native guest acceptance (`build/extension-check.sh`) and packaged browser smoke
 report the SHA-256 of the entire final artifact, so metadata differences are

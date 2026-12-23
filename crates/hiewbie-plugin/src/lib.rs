@@ -58,18 +58,18 @@
 //! in a fresh instance with the smaller budget of [`MAX_DECODE_FUEL`] and
 //! [`MAX_DECODE_TIME`]; see [`Plugin::decode`] and [`PluginDecoders`].
 //!
-//! A module whose manifest says `contributes=address-map@1` exports
+//! A module whose manifest says `contributes=address-map` exports
 //! `hiewbie_map` and maps the addresses of one address space to the document.
 //! A call runs in a fresh instance with [`MAX_MAP_FUEL`] and [`MAX_MAP_TIME`]
 //! and can only read the document; see [`Plugin::map`] and
 //! [`PluginAddressMaps`].
 //!
-//! A module whose manifest says `contributes=format-view@1` exports
-//! `hiewbie_page` and shows its own pages on F8. The instance stays while the
-//! pages are open, and each call has [`MAX_PAGE_FUEL`] and [`MAX_PAGE_TIME`].
-//! With `capability=edit` the host passes the bytes of an edited field to
-//! `hiewbie_event`, and the reply proposes the change; see
-//! [`Analysis::edit_field`].
+//! A module whose manifest says `contributes=format-view` exports
+//! `hiewbie_screen` and draws the screens of F8. The instance stays while the
+//! document is open, and each call has [`MAX_SCREEN_FUEL`] and
+//! [`MAX_SCREEN_TIME`]. Keys and the answers of prompts go to
+//! `hiewbie_event`, whose reply may propose bytes with `capability=edit`; see
+//! [`Analysis::screen_key`] and [`Analysis::screen_answer`].
 //!
 //! Guests may use the Wasm 1.0 instruction set plus the mutable-global,
 //! sign-extension, saturating float-to-int, multi-value, bulk-memory, and
@@ -109,6 +109,7 @@ mod host;
 mod network;
 mod pixels;
 mod probe;
+mod screen;
 
 use network::Asked;
 
@@ -121,6 +122,7 @@ pub use network::{Answer, Failure, Job, MAX_REQUESTS, Method, Request, Wanted};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub use network::{Exchanged, Network, NoNetwork};
 pub use probe::{AbiProbeError, MAX_ABI_PROBE_TABLE_ELEMENTS};
+pub use screen::ScreenKeyPress;
 
 /// The original analysis ABI version. Version 1 remains supported unchanged.
 pub const ABI: i32 = 1;
@@ -144,13 +146,28 @@ pub mod abi2 {
     pub const CONTEXT_VIEW_ROW: i32 = 9;
     pub const CONTEXT_VIEW_COLUMN: i32 = 10;
     pub const CONTEXT_ACTION: i32 = 11;
-    /// During `hiewbie_map`, kind `CONTEXT_BANK + slot` returns the bank
+    /// During `hiewbie_map` and the calls of a format view, kind
+    /// `CONTEXT_BANK + slot` returns the bank
     /// the user selected for slots 0 to 15, or -1 without a selection.
     pub const CONTEXT_BANK: i32 = 16;
 
-    /// The key of `hiewbie_event` for an edited field of a format view. The
-    /// row argument is then the number of the field in its `W` record.
-    pub const KEY_FIELD: i32 = 4096;
+    /// The keys of a format view that have no character code:
+    /// `hiewbie_event(value, key)`. The value is 0 except for the last four.
+    pub const KEY_UP: i32 = 4097;
+    pub const KEY_DOWN: i32 = 4098;
+    pub const KEY_LEFT: i32 = 4099;
+    pub const KEY_RIGHT: i32 = 4100;
+    pub const KEY_PAGE_UP: i32 = 4101;
+    pub const KEY_PAGE_DOWN: i32 = 4102;
+    pub const KEY_HOME: i32 = 4103;
+    pub const KEY_END: i32 = 4104;
+    /// A click or a double click on the line of item `value`.
+    pub const KEY_SELECT: i32 = 4105;
+    pub const KEY_OPEN: i32 = 4106;
+    /// The answer of prompt `value` is where `hiewbie_input` said.
+    pub const KEY_ANSWER: i32 = 4107;
+    /// The derived data of prompt `value` was written to its new file.
+    pub const KEY_STORED: i32 = 4108;
 
     pub const MODE_HEX: i64 = 0;
     pub const MODE_TEXT: i64 = 1;
@@ -227,11 +244,11 @@ pub const DEADLINE_ATTEMPTS: usize = 3;
 pub const MAX_MAP_FUEL: u64 = 50_000_000;
 /// The deadline of one address map call, checked between fuel slices.
 pub const MAX_MAP_TIME: Duration = Duration::from_millis(500);
-/// Fuel for one page of a format view or one edited field. The user waits
-/// for each after a key.
-pub const MAX_PAGE_FUEL: u64 = 50_000_000;
-/// The deadline of one page or one edited field.
-pub const MAX_PAGE_TIME: Duration = Duration::from_secs(1);
+/// Fuel for one screen of a format view or one grid of a pixels view. The
+/// user waits for it after each key.
+pub const MAX_SCREEN_FUEL: u64 = 50_000_000;
+/// The deadline of one screen or one grid.
+pub const MAX_SCREEN_TIME: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Rejection {
@@ -269,6 +286,8 @@ pub enum Rejection {
     /// The guest asked for a program that its manifest does not have, or gave
     /// it too much input. Nothing was started.
     Program(String),
+    /// The module cannot answer for this input and gives the reason.
+    Refused(String),
     /// A decoder's reply broke a rule of the decoder point.
     Decoded(&'static str),
     /// An address map broke a rule of the address-map point.
@@ -334,6 +353,7 @@ impl fmt::Display for Rejection {
             Self::Service(service, reason) => write!(formatter, "service {service}: {reason}"),
             Self::Request(reason) => write!(formatter, "invalid request: {reason}"),
             Self::Program(reason) => write!(formatter, "cannot run a program: {reason}"),
+            Self::Refused(reason) => formatter.write_str(reason),
             Self::Decoded(problem) => write!(formatter, "invalid decoder reply: {problem}"),
             Self::Mapped(problem) => write!(formatter, "invalid address map: {problem}"),
             Self::Canceled => formatter.write_str("analysis canceled"),
@@ -535,9 +555,9 @@ struct Rights {
     actions: Vec<ActionKey>,
     links: Vec<String>,
     modified_time: bool,
-    /// A page may declare editable fields: `capability=edit` with
-    /// `contributes=format-view@1`.
-    fields: bool,
+    /// The reply to a key of a format view may propose bytes:
+    /// `capability=edit` with `contributes=format-view@2`.
+    screens: bool,
     /// The module declares `contributes=pixels@1`.
     pixels: bool,
     /// The reply to a key on a cell may propose bytes: `capability=edit`
@@ -686,12 +706,11 @@ pub struct Report {
     /// Why the last request or program of the call failed. The guest knows only
     /// the kind of the failure.
     pub problem: Option<String>,
-    /// The child pages and the fields of a page of a format view. `None` for
-    /// any other report, including the reply to an edited field.
-    pub page: Option<hiewbie_core::format_view::FormatPage>,
     /// The grid of a pixels view, checked against the limits of
     /// [`hiewbie_core::pixels`]. `None` for any other report.
     pub pixels: Option<hiewbie_core::pixels::PixelGrid>,
+    /// The screen of a format view. `None` for any other report.
+    pub screen: Option<hiewbie_core::extension_screen::Screen>,
 }
 
 impl Report {
@@ -797,7 +816,7 @@ pub struct Plugin {
     chooses_profile: bool,
     /// What the `address-space=` line declares.
     space: Option<ContributedAddressSpace>,
-    /// The F8 view of `contributes=format-view@1`.
+    /// The F8 view of a `contributes=format-view` line.
     view: Option<hiewbie_core::format_view::ContributedFormatView>,
 }
 
@@ -857,10 +876,10 @@ struct Exports {
     /// With `machine=` lines: `hiewbie_profile(decoder, format, machine,
     /// subtype, flags, layout)`.
     profile: Option<TypedFunc<ProfileArguments, i32>>,
-    /// With `contributes=address-map@1`: `hiewbie_map(document length)`.
+    /// With `contributes=address-map`: `hiewbie_map(document length)`.
     map: Option<TypedFunc<i64, i32>>,
-    /// With `contributes=format-view@1`: `hiewbie_page(document length, page)`.
-    page: Option<TypedFunc<(i64, i32), i32>>,
+    /// With `contributes=format-view`: `hiewbie_screen(document length)`.
+    screen: Option<TypedFunc<i64, i32>>,
 }
 
 /// `hiewbie_profile(decoder, format, machine, subtype, flags, layout)`.
@@ -971,15 +990,12 @@ pub struct Analysis {
     map: Option<MapCall>,
     /// The checked reply of an address map call.
     mapped: Option<AddressMap>,
-    /// The page a format view starts with, instead of the analysis.
-    first_page: Option<u16>,
-    /// The calls are pages of a format view, whose replies may have `P`, `W`
-    /// and `O` records.
-    paged: bool,
-    /// The bytes of the field the current call edits.
-    field: Option<Vec<u8>>,
+    /// The calls draw the screens of a format view.
+    draws: bool,
+    /// The answer of a prompt that the current call passes.
+    answer: Option<Vec<u8>>,
     /// The module reads the document itself; `hiewbie_input` then only takes
-    /// the bytes of an edited field.
+    /// the answers of prompts.
     reads_document: bool,
     /// The calls draw a pixels view, whose replies are grids.
     pixels: bool,
@@ -1123,12 +1139,14 @@ enum Phase {
     Decode(DecodeCall),
     Profile(ProfileCall),
     Map,
-    /// `hiewbie_page(document length, page)`.
-    Page(u16),
-    /// `hiewbie_input(length)` for the bytes of an edited field.
-    FieldInput(u16),
-    /// `hiewbie_event(field, KEY_FIELD)`.
-    Field(u16),
+    /// `hiewbie_screen(document length)`.
+    Screen,
+    /// `hiewbie_input(length)` for the answer of a prompt.
+    AnswerInput(u16),
+    /// `hiewbie_event(prompt, KEY_ANSWER)`.
+    Answer(u16),
+    /// `hiewbie_event(value, key)` for a key on a screen.
+    ScreenKey(i32, i32),
     Output(usize),
     /// The last call returned a report.
     Finished,
@@ -1141,10 +1159,9 @@ fn check_exports(
     input: Input,
     decoders: &[ContributedArchitecture],
     maps: bool,
-    view: Option<bool>,
+    draws: bool,
 ) -> Result<(), Rejection> {
     let decodes = !decoders.is_empty();
-    let fields = view == Some(true);
     let signature =
         |name: &str, params: &[ValType], results: &[ValType], required: bool| match module
             .exports()
@@ -1164,7 +1181,7 @@ fn check_exports(
         "hiewbie_input",
         &[ValType::I32],
         &[ValType::I32],
-        input != Input::Document || decodes || fields,
+        input != Input::Document || decodes || draws,
     )?;
     signature("hiewbie_analyze", &[ValType::I32], &[ValType::I32], true)?;
     signature("hiewbie_output", &[], &[ValType::I32], true)?;
@@ -1175,7 +1192,7 @@ fn check_exports(
         false,
     )?;
     signature("hiewbie_update", &[ValType::I32], &[ValType::I32], false)?;
-    format_view::check_exports(module, view)?;
+    format_view::check_exports(module, draws)?;
     decoder::check_exports(module, decoders)?;
     match module
         .exports()
@@ -1183,7 +1200,7 @@ fn check_exports(
     {
         Some(_) if !maps => {
             return Err(Rejection::Manifest(
-                "hiewbie_map needs contributes=address-map@1 and an address-space= line",
+                "hiewbie_map needs contributes=address-map and an address-space= line",
             ));
         }
         Some(export) => match export.ty() {
@@ -1514,7 +1531,7 @@ impl Plugin {
         let decoders = manifest.architectures();
         let space = manifest.address_spaces().into_iter().next();
         let view = manifest.format_view();
-        let fields = view.is_some() && manifest.edits == Some(EditCapability::Overwrite);
+        let screens = view.is_some() && manifest.edits == Some(EditCapability::Overwrite);
         let pixels = manifest
             .contributions
             .declares(hiewbie_core::extensions::ContributionPoint::Pixels);
@@ -1524,7 +1541,7 @@ impl Plugin {
             manifest.input,
             &decoders,
             space.is_some(),
-            view.is_some().then_some(fields),
+            view.is_some(),
         )?;
         let chooses_profile = module
             .exports()
@@ -1550,7 +1567,7 @@ impl Plugin {
                 actions: manifest.actions.iter().map(|action| action.key).collect(),
                 links: manifest.links.clone(),
                 modified_time: manifest.modified_time,
-                fields,
+                screens,
                 pixels,
                 cells,
             },
@@ -1665,7 +1682,7 @@ impl Plugin {
                 .get_typed_func(&store, "hiewbie_abi")
                 .map_err(missing)?,
             input: match self.input {
-                Input::Document if !decoding && !self.rights.fields => None,
+                Input::Document if !decoding && self.view.is_none() => None,
                 _ => Some(
                     instance
                         .get_typed_func(&store, "hiewbie_input")
@@ -1725,10 +1742,10 @@ impl Plugin {
                 ),
                 None => None,
             },
-            page: match instance.get_export(&store, "hiewbie_page") {
+            screen: match instance.get_export(&store, "hiewbie_screen") {
                 Some(_) => Some(
                     instance
-                        .get_typed_func(&store, "hiewbie_page")
+                        .get_typed_func(&store, "hiewbie_screen")
                         .map_err(missing)?,
                 ),
                 None => None,
@@ -1778,9 +1795,8 @@ impl Plugin {
             chosen: None,
             map: None,
             mapped: None,
-            first_page: None,
-            paged: false,
-            field: None,
+            draws: false,
+            answer: None,
             reads_document: self.input == Input::Document && !decoding,
             pixels: false,
             acting: false,
@@ -1961,8 +1977,7 @@ impl Analysis {
         {
             return false;
         }
-        // The pages of a format view take only pages and fields.
-        if self.exports.event.is_none() || self.paged || !matches!(self.phase, Phase::Finished) {
+        if !self.takes_row_events() || !matches!(self.phase, Phase::Finished) {
             return false;
         }
         self.store.data_mut().column = event.column;
@@ -1977,6 +1992,13 @@ impl Analysis {
         }
         self.phase = Phase::Event(event);
         true
+    }
+
+    /// Whether `hiewbie_event` is about the rows of a report. That of a
+    /// module with a format view gets the keys of its screens; see
+    /// [`Self::screen_key`].
+    fn takes_row_events(&self) -> bool {
+        self.exports.event.is_some() && self.exports.screen.is_none()
     }
 
     /// Run about one fuel slice, including the document reads it makes.
@@ -2112,25 +2134,30 @@ impl Analysis {
                     (Some(map), Some(call)) => map.call_resumable(&mut self.store, call.length),
                     _ => return Err(Rejection::Trap),
                 },
-                Phase::Page(page) => match &exports.page {
+                Phase::Screen => match &exports.screen {
                     Some(call) => {
                         // A document is at most i64::MAX bytes long.
                         let length = self.store.data().document.len as i64;
-                        call.call_resumable(&mut self.store, (length, i32::from(page)))
+                        call.call_resumable(&mut self.store, length)
                     }
                     None => return Err(Rejection::Trap),
                 },
-                Phase::FieldInput(_) => match (&exports.input, &self.field) {
-                    // A field has at most 64 bytes.
-                    (Some(call), Some(value)) => {
-                        call.call_resumable(&mut self.store, value.len() as i32)
+                Phase::AnswerInput(_) => match (&exports.input, &self.answer) {
+                    // An answer has at most 1 MiB.
+                    (Some(call), Some(answer)) => {
+                        call.call_resumable(&mut self.store, answer.len() as i32)
                     }
                     _ => return Err(Rejection::Trap),
                 },
-                Phase::Field(field) => match &exports.event {
+                Phase::Answer(prompt) => match &exports.event {
                     Some(call) => {
-                        call.call_resumable(&mut self.store, (i32::from(field), abi2::KEY_FIELD))
+                        let arguments = (i32::from(prompt), abi2::KEY_ANSWER);
+                        call.call_resumable(&mut self.store, arguments)
                     }
+                    None => return Err(Rejection::Trap),
+                },
+                Phase::ScreenKey(value, key) => match &exports.event {
+                    Some(call) => call.call_resumable(&mut self.store, (value, key)),
                     None => return Err(Rejection::Trap),
                 },
                 Phase::Output(_) => exports.output.call_resumable(&mut self.store, ()),
@@ -2171,8 +2198,9 @@ impl Analysis {
                         | Phase::Event(_)
                         | Phase::Update(_)
                         | Phase::Map
-                        | Phase::Page(_)
-                        | Phase::Field(_)
+                        | Phase::Screen
+                        | Phase::Answer(_)
+                        | Phase::ScreenKey(..)
                 ) {
                     return Err(Rejection::Trap);
                 }
@@ -2586,7 +2614,7 @@ impl Analysis {
         }
         self.charge(len)?;
         let report = self.guest_bytes(from, len)?;
-        self.shown = Some(parse_report(&report, self.extent, &self.rights, false)?);
+        self.shown = Some(parse_report(&report, self.extent, &self.rights)?);
         Ok(())
     }
 
@@ -2744,8 +2772,8 @@ impl Analysis {
                     Phase::Profile(*call)
                 } else if self.map.is_some() {
                     Phase::Map
-                } else if let Some(page) = self.first_page {
-                    Phase::Page(page)
+                } else if self.draws {
+                    Phase::Screen
                 } else if self.exports.input.is_none() || self.reads_document {
                     Phase::Analyze
                 } else {
@@ -2768,14 +2796,14 @@ impl Analysis {
                 self.phase = Phase::Finished;
                 return Ok(Some(Report::default()));
             }
-            Phase::FieldInput(field) => {
+            Phase::AnswerInput(prompt) => {
                 let at = pointer()?;
-                let value = self.field.as_deref().unwrap_or_default();
+                let answer = self.answer.as_deref().unwrap_or_default();
                 self.exports
                     .memory
-                    .write(&mut self.store, at, value)
+                    .write(&mut self.store, at, answer)
                     .map_err(|_| Rejection::MemoryLimit)?;
-                Phase::Field(field)
+                Phase::Answer(prompt)
             }
             Phase::Analyze if self.serves => Phase::Output(
                 usize::try_from(value)
@@ -2790,8 +2818,9 @@ impl Analysis {
             | Phase::Update(_)
             | Phase::Decode(_)
             | Phase::Map
-            | Phase::Page(_)
-            | Phase::Field(_) => Phase::Output(
+            | Phase::Screen
+            | Phase::Answer(_)
+            | Phase::ScreenKey(..) => Phase::Output(
                 usize::try_from(value)
                     .ok()
                     .filter(|len| *len <= MAX_OUTPUT_BYTES)
@@ -2833,8 +2862,31 @@ impl Analysis {
                     self.phase = Phase::Finished;
                     return Ok(Some(Report::default()));
                 }
-                if self.field.take().is_some() {
-                    let report = format_view::parse_field_reply(&report, self.extent)?;
+                if self.draws {
+                    self.answer = None;
+                    let rights = screen::ScreenRights {
+                        edits: self.rights.screens,
+                        output: self.output,
+                        document_len: self.extent,
+                    };
+                    let mut report = screen::parse_screen_reply(&report, rights)?;
+                    let derived = std::mem::take(&mut self.derived);
+                    let stores = report.screen.as_ref().is_some_and(|screen| {
+                        screen.prompt.as_ref().is_some_and(|prompt| {
+                            prompt.kind == hiewbie_core::extension_screen::PromptKind::Store
+                        })
+                    });
+                    if stores == derived.is_empty() {
+                        return Err(Rejection::Output(
+                            "a store prompt and the data to store come in the same call",
+                        ));
+                    }
+                    report.derived = stores.then_some(derived);
+                    report.problem = self.network.problem.take();
+                    if self.state != self.saved_state {
+                        self.saved_state.clone_from(&self.state);
+                        report.stored = Some(self.state.clone());
+                    }
                     self.phase = Phase::Finished;
                     return Ok(Some(report));
                 }
@@ -2853,8 +2905,8 @@ impl Analysis {
                     self.phase = Phase::Finished;
                     return Ok(Some(report));
                 }
-                let mut report = parse_report(&report, self.extent, &self.rights, self.paged)?;
-                report.interactive = self.exports.event.is_some() && !report.view.is_empty();
+                let mut report = parse_report(&report, self.extent, &self.rights)?;
+                report.interactive = self.takes_row_events() && !report.view.is_empty();
                 // Only the analysis proposes an edit, never an event.
                 let access = std::mem::replace(&mut self.access, Access::Read);
                 if access == Access::Edit {
@@ -3140,23 +3192,17 @@ fn printable(text: &str) -> String {
 /// are decimal. `K <color>` gives the finding before it a color, and
 /// `S <column> <length> <style>` styles a part of the row before it.
 /// `U <key> <reason>` says that a key of the manifest, one of `actions`, does
-/// nothing in this view.
-fn parse_report(
-    report: &[u8],
-    input_len: u64,
-    rights: &Rights,
-    paged: bool,
-) -> Result<Report, Rejection> {
+/// nothing in this view. `X <reason>` alone, instead of a report, says why the
+/// module has no answer.
+fn parse_report(report: &[u8], input_len: u64, rights: &Rights) -> Result<Report, Rejection> {
     let text =
         std::str::from_utf8(report).map_err(|_| Rejection::Output("the report is not UTF-8"))?;
+    if let Some(reason) = text.strip_prefix("X ") {
+        let reason = reason.strip_suffix('\n').unwrap_or(reason);
+        return Err(Rejection::Refused(label(reason, MAX_MESSAGE_CHARS)?));
+    }
     let mut parsed = Report::default();
-    let mut page = paged.then(format_view::PageParser::default);
     for line in text.lines() {
-        if let Some(page) = &mut page
-            && page.record(line, &mut parsed, input_len, rights)?
-        {
-            continue;
-        }
         if let Some(message) = line.strip_prefix("M ") {
             if parsed.message.is_some() {
                 return Err(Rejection::Output("more than one message"));
@@ -3261,13 +3307,10 @@ fn parse_report(
             }
             row.styles.push(span);
         } else if let Some(part) = line.strip_prefix("L ") {
-            let opens_page = page
-                .as_ref()
-                .is_some_and(|page| page.opens_page(parsed.view.len().wrapping_sub(1)));
             let row = parsed
                 .view
                 .last_mut()
-                .filter(|row| row.command.is_none() && row.effect.is_none() && !opens_page)
+                .filter(|row| row.command.is_none() && row.effect.is_none())
                 .ok_or(Rejection::Output(
                     "a linked part needs a view row without a command before it",
                 ))?;
@@ -3295,9 +3338,6 @@ fn parse_report(
         } else if !line.is_empty() {
             return Err(Rejection::Output("unknown record"));
         }
-    }
-    if let Some(page) = page {
-        parsed.page = Some(page.finish()?);
     }
     Ok(parsed)
 }

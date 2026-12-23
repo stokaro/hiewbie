@@ -49,9 +49,10 @@ retained in the metadata.
 
 ## What the recordings demonstrate
 
-Every recording shows one-time loading from a single `.hxe` artifact, then returns to the
-editor and runs the migrated everyday workflow through the ordinary command
-index. The service-only Base64 decoder is instead demonstrated through its
+The recordings of `header-fields` and `banked-map` start with the plugins in the
+extension directory and select one in the F11 list. The other recordings load a
+single `.hxe` artifact by its path. They then return to the editor and run the
+everyday workflow through the ordinary command index. The service-only Base64 decoder is instead demonstrated through its
 consumer command. Scenarios then exercise the useful result: navigation, an
 argument choice, a filter, an output file, a permission decision, or an edit
 review and save.
@@ -65,8 +66,8 @@ review and save.
 | `copy-as-c`, `names-to-header`, `nm-names` | Export exact generated text or keep mapped names and save their sidecar. |
 | `hex-to-bytes`, `int3-to-nop`, `pe-checksum` | Open the contributed edit/repair command through the ordinary index, review a proposed change, apply it, save it, and verify exact resulting bytes. The Int3 demo also discards its first proposal. |
 | `chip8-decoder` | Choose the decoder of the plugin with Ctrl+A, set the raw base to 200h, follow the `LD I` target into Hex and back, and switch the CPU profile to SUPER-CHIP 1.1. |
-| `banked-map` | Go to `.F000` through the map of the plugin, decode 2A03 with Ctrl+A, follow `JSR $8000` into bank 0, show bank 1 with Shift+F8, return with Backspace, go to the RESET vector and show the mirror at `.E000`. |
-| `header-fields` | Open the F8 pages of the plugin, open the Flag bits page and return with Esc, enter a new load address with F3, review the proposed field and checksum, stage them and save the file. |
+| `banked-map` | Go to `.F000` through the map of the plugin, decode with the 2A03 of the installed [NES plugin](../plugins/nes-cartridge/README.md) through Ctrl+A, follow `JSR $8000` into bank 0, show bank 1 with Shift+F8, return with Backspace, go to the RESET vector and show the mirror at `.E000`. |
+| `header-fields` | Open the F8 screen of the plugin, open the Flag bits page and return with Esc, enter a new load address in the F3 prompt, review the proposed field and checksum, stage them and save the file. |
 | `tile-pixels` | Open the pixels view of the plugin from the command index, select a pixel, propose a new value with a digit and discard it with Esc, propose it again and stage it, change a pixel of a 2-bit tile in both planes, and save the file. |
 | `mz-header`, `library-symbols`, `png-chunks`, `zip-entries` | Browse headers, fold sections, filter symbols, mark a deliberately wrong PNG CRC, and page through a ZIP directory. |
 | `command-menu` | Open the contributed command through the ordinary index, calculate `1+2*3`, collect generated strings, and jump to a string from editor tools opened through plugin rows. |

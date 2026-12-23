@@ -60,9 +60,9 @@ pub struct Given {
     /// Exact invocation snapshot. Without one, [`start`] captures the editor
     /// state with sequence zero and editor focus.
     pub context: Option<ContextSnapshot>,
-    /// Show this page of the module's format view instead of running its
-    /// analysis: 0 for the header that F8 opens.
-    pub page: Option<u16>,
+    /// Draw the first screen of the module's format view instead of running
+    /// its analysis.
+    pub screen: bool,
 }
 
 /// Capture the ABI 2 fields that are shared by native and browser frontends.
@@ -132,8 +132,13 @@ pub fn start<S: ByteSource>(
     plugin: &Plugin,
     manifest: &AnalysisManifest,
     editor: &mut Editor<S>,
-    given: Given,
+    mut given: Given,
 ) -> Result<Started, StartError> {
+    if given.screen {
+        // The arguments of the manifest belong to the commands. A screen asks
+        // for its own values.
+        given.arguments = vec![Vec::new(); manifest.arguments.len()];
+    }
     if given.arguments.len() != manifest.arguments.len() {
         return Err(StartError::Input(Error::Analysis(
             "Extension: enter its values first".into(),
@@ -195,13 +200,12 @@ pub fn start<S: ByteSource>(
         .with_image(image)
         .with_invocation(given.invocation);
     analysis.set_context(context);
-    if let Some(page) = given.page
-        && !analysis.with_page(page)
-    {
+    if given.screen && !analysis.with_screen() {
         return Err(StartError::Plugin(Rejection::Manifest(
             "the module has no format view",
         )));
     }
+    analysis.set_banks(&editor.selected_banks(&manifest.id));
     if draws_pixels && !analysis.with_pixels() {
         return Err(StartError::Plugin(Rejection::Manifest(
             "a pixels view needs contributes=pixels@1",

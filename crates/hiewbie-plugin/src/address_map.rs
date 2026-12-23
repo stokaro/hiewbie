@@ -12,6 +12,7 @@
 //! B <slot> <bank> <file offset> <length> <name>
 //! M <start> <end> <of>
 //! E <address> <name>[ entry]
+//! N <file offset> <length> <name>
 //! ```
 //!
 //! Numbers are decimal, and `<end>` is the last address of a range. A call
@@ -23,9 +24,9 @@ use std::time::Duration;
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::address_map::{
-    AddressMap, AddressMaps, ContributedAddressSpace, DocumentReader, MAX_MAP_BANKS,
-    MAX_MAP_RANGES, MAX_MAP_SLOTS, MAX_MAP_VECTORS, MapBank, MapMirror, MapRange, MapRequest,
-    MapSlot, MapVector, RangeAccess, check_map,
+    AddressMap, AddressMaps, ContributedAddressSpace, DocumentReader, MAX_MAP_BANKS, MAX_MAP_NOTES,
+    MAX_MAP_RANGES, MAX_MAP_SLOTS, MAX_MAP_VECTORS, MapBank, MapMirror, MapNote, MapRange,
+    MapRequest, MapSlot, MapVector, RangeAccess, check_map,
 };
 
 use crate::{Access, DocumentInfo, MAX_MAP_FUEL, MAX_MAP_TIME, MapCall, Plugin, Reader, Rejection};
@@ -118,7 +119,7 @@ pub(crate) fn parse_map_reply(
     }
     for line in text.split('\n') {
         let (kind, rest) = line.split_once(' ').ok_or(Rejection::Mapped(
-            "a record is not R, S, B, M or E with its fields",
+            "a record is not R, S, B, M, E or N with its fields",
         ))?;
         match kind {
             "R" | "M" if map.ranges.len() + map.mirrors.len() == MAX_MAP_RANGES => {
@@ -206,13 +207,32 @@ pub(crate) fn parse_map_reply(
                     entry,
                 });
             }
+            "N" => {
+                if map.notes.len() == MAX_MAP_NOTES {
+                    return Err(Rejection::Mapped(
+                        "the map names more than 64 parts of the file",
+                    ));
+                }
+                let fields: Vec<&str> = rest.splitn(3, ' ').collect();
+                let [file, length, name] = fields[..] else {
+                    return Err(Rejection::Mapped(
+                        "expected N <file offset> <length> <name>",
+                    ));
+                };
+                map.notes.push(MapNote {
+                    file: FileOffset::new(number(file)?),
+                    length: number(length)?,
+                    name: name.to_owned(),
+                });
+            }
             _ => {
                 return Err(Rejection::Mapped(
-                    "a record is not R, S, B, M or E with its fields",
+                    "a record is not R, S, B, M, E or N with its fields",
                 ));
             }
         }
     }
+    map.notes.sort_by_key(|note| note.file);
     check_map(request, &map).map_err(Rejection::Mapped)?;
     Ok(map)
 }

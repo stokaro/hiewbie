@@ -5,20 +5,22 @@
 `decoder@2`.**
 
 The owner approved the proposal on 2026-12-17. On 2026-12-18 the owner
-reviewed and accepted the changes made during implementation, which this
-record describes as built.
+reviewed and accepted the changes made during implementation. On 2026-12-23
+the owner approved version 2 of `format-view` and `address-map`, which the NES
+move (#875) needs.
 
 ## Context
 
-A plugin can read bytes, add commands and resident views, propose reviewed
-edits and keep names ([ADR 0008](0008-wasm-plugin-runtime.md),
-[ADR 0013](0013-integrated-plugin-workflows.md),
-[ADR 0014](0014-single-file-hxe.md)). It cannot decode instructions for the
-Code view, map CPU addresses to file offsets, own F8 for a file format or draw
-a picture of the bytes. Support for a platform therefore has to go into the
-core. The NES 2A03 decoder, the cartridge parser, the bank mapping and the
-tile and resource views live in `hiewbie-core` and the terminal frontend
-(#263), and the `nes-cartridge` plugin only adds an index.
+This section describes the state before #874. A plugin can read bytes, add
+commands and resident views, propose reviewed edits and keep names ([ADR
+0008](0008-wasm-plugin-runtime.md), [ADR
+0013](0013-integrated-plugin-workflows.md), [ADR
+0014](0014-single-file-hxe.md)). It cannot decode instructions for the Code
+view, map CPU addresses to file offsets, own F8 for a file format or draw a
+picture of the bytes. Support for a platform therefore has to go into the core.
+The NES 2A03 decoder, the cartridge parser, the bank mapping and the tile and
+resource views live in `hiewbie-core` and the terminal frontend (#263), and the
+`nes-cartridge` plugin only adds an index.
 
 Today the core has no decoder registry: `DecodeMode` is a closed enum and
 `decode_in_profile` one `match`. Address mapping, F5 Entry and Goto with a dot
@@ -41,8 +43,8 @@ and never writes bytes.
 | Point | What the plugin supplies | What the host does with it |
 | --- | --- | --- |
 | `decoder` | Length, text, operand spans and static targets of instructions at an address | Code rows, stepping, the jump-table keys and labels; `--contribution decoder` without a terminal |
-| `address-map` | Ranges from addresses to file offsets, switchable banks, mirrors, entry points | Goto `.address`, F5 Entry, vector lists, branch targets, history |
-| `format-view` | F8 pages: header rows, diagnostics, field lists, child pages, editable fields | The F8 screen, field editing through the proposal and review path |
+| `address-map` | Ranges from addresses to file offsets, switchable banks, mirrors, entry points, names of the unmapped parts | Goto `.address`, F5 Entry, vector lists, branch targets, history |
+| `format-view` | F8 screens: windows in HIEW's forms with their lines, function keys, prompts, proposed bytes | The frames, colors and key bar, the prompts and files, the review, jumps |
 | `pixels` | A grid of palette indices with the byte range of each cell | A resident view drawn by the host, cell selection, reviewed edits |
 
 ### Declaration and versions
@@ -52,16 +54,15 @@ may repeat, names a point and its version:
 
 ```text
 contributes=decoder@1
-contributes=address-map@1
+contributes=address-map@2
 ```
 
-Each point has its own version, starting at 1. The host lists the versions it
-implements for each point. At load it rejects a manifest that names an unknown
-point or version, an export that no declaration asks for, or a declaration
-whose export is missing, with a message that names the line. This is the rule
-that imports and resident views already follow. A later version of one point
-does not change the others. Plugins without `contributes=` lines load and run
-exactly as before; their `.hxe` files do not change.
+Each point has its own version, starting at 1. The host implements
+`decoder@1`, `decoder@2`, `address-map@2`, `format-view@2` and `pixels@1`. At
+load it rejects a manifest that names an unknown point or version, an export
+that no declaration asks for, or a declaration whose export is missing, with a
+message that names the line. This is the rule that imports and resident views
+already follow. A later version of one point does not change the others.
 
 The plugin ABI stays 2. Each point adds exports that exist only when the point
 is declared; ABI 1 modules cannot declare points.
@@ -93,16 +94,15 @@ the plugin is loaded. Its profiles are `<plugin>.<id>.<profile>` in
 selected profile the plugin uses its default. The alignment is the width of a
 data row and of a step back from an unknown position.
 
-The export is
-`hiewbie_decode(length: i32, address: i64, count: i32, decoder: i32, profile: i32) -> i32`.
-The host writes a window of `length` bytes through `hiewbie_input`, gives the
-address of its first byte and asks for up to `count` instructions (at most
-64). `decoder` is the position of the `decoder=` line among those of the
-manifest, from 0. `profile` is the position of the selected `cpu=` line of that
-decoder, from 0, or -1 when no profile is selected. The result is the length
-of the reply, which the host reads with `hiewbie_output`, as for an analysis.
-The reply has one `I` record per instruction, in order, each followed by its
-`O` and `T` records:
+The export is `hiewbie_decode(length: i32, address: i64, count: i32, decoder:
+i32, profile: i32) -> i32`. The host writes a window of `length` bytes through
+`hiewbie_input`, gives the address of its first byte and asks for up to `count`
+instructions (at most 64). `decoder` is the position of the `decoder=` line
+among those of the manifest, from 0. `profile` is the position of the selected
+`cpu=` line of that decoder, from 0, or -1 when no profile is selected. The
+result is the length of the reply, which the host reads with `hiewbie_output`,
+as for an analysis. The reply has one `I` record per instruction, in order,
+each followed by its `O` and `T` records:
 
 ```text
 I <length> <status>[ <text>]     status: ok, unknown, truncated, data
@@ -167,30 +167,30 @@ before `address-space=`. A module has at most 32, and each format and value
 once.
 
 The host uses a claim only for a machine that hiewbie does not decode itself,
-so a plugin cannot replace the x86, ARM, AArch64 or 2A03 decoder. In
-automatic mode Code, stepping and the jump table then use the claiming
-decoder. If several loaded plugins claim the value, the first loaded one
-decodes the file, and the F8 header window names it. An explicit architecture,
-profile or byte order wins and stays when the plugin is loaded again. Without
-the plugin the file behaves as before. COFF object files are not a format that
-hiewbie opens, so `pe` does not cover them.
+so a plugin cannot replace the x86, ARM or AArch64 decoder. In automatic mode
+Code, stepping and the jump table then use the claiming decoder. If several
+loaded plugins claim the value, the first loaded one decodes the file, and the
+F8 header window names it. An explicit architecture, profile or byte order wins
+and stays when the plugin is loaded again. Without the plugin the file behaves
+as before. COFF object files are not a format that hiewbie opens, so `pe` does
+not cover them.
 
-A module may also export
-`hiewbie_profile(decoder: i32, format: i32, machine: i32, subtype: i32, flags: i32, layout: i32) -> i32`
-to choose the profile from the header. The host calls it once for a file that
-a `machine=` line claims. `format` is 1 for ELF, 2 for PE and TE and 3 for
-Mach-O. `subtype` is the Mach-O `cpusubtype`, otherwise 0. `flags` is
-`e_flags`, the COFF characteristics or the Mach-O flags. Bit 0 of `layout` is
-set for a 64-bit format and bit 1 for a big-endian one. The result is the
-position of a `cpu=` line of the decoder, or -1 for the profile of the
-`machine=` line. Any other result stops the plugin for the document. The
-export needs a decoder with a `cpu=` and a `machine=` line.
+A module may also export `hiewbie_profile(decoder: i32, format: i32, machine:
+i32, subtype: i32, flags: i32, layout: i32) -> i32` to choose the profile from
+the header. The host calls it once for a file that a `machine=` line claims.
+`format` is 1 for ELF, 2 for PE and TE and 3 for Mach-O. `subtype` is the
+Mach-O `cpusubtype`, otherwise 0. `flags` is `e_flags`, the COFF
+characteristics or the Mach-O flags. Bit 0 of `layout` is set for a 64-bit
+format and bit 1 for a big-endian one. The result is the position of a `cpu=`
+line of the decoder, or -1 for the profile of the `machine=` line. Any other
+result stops the plugin for the document. The export needs a decoder with a
+`cpu=` and a `machine=` line.
 
-`hiewbie_decode` takes two more arguments:
-`hiewbie_decode(length: i32, address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32) -> i32`.
-The first `before` bytes of the window precede `address`, at most one longest
-instruction and only as far as they are contiguous in the file and in the
-address space. The module reads them to recognize a delay slot and does not
+`hiewbie_decode` takes two more arguments: `hiewbie_decode(length: i32,
+address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32)
+-> i32`. The first `before` bytes of the window precede `address`, at most one
+longest instruction and only as far as they are contiguous in the file and in
+the address space. The module reads them to recognize a delay slot and does not
 decode them. With an alignment smaller than the longest instruction the bytes
 may also be the end of a longer one, so this is a hint. `order` is 0 for
 little-endian and 1 for big-endian data, from the file or from the Endian
@@ -262,17 +262,22 @@ keeps the limits, so a plugin has only its decode function.
 ```text
 input=document
 format=0:424E4B31
-contributes=address-map@1
+contributes=address-map@2
 address-space=cpu:BNK1 CPU:16
 ```
 
-`address-space=<id>:<name>:<address bits>` declares the one address space of
-a plugin. The id and name follow the rules of `decoder=`, and an address has 8
-to 64 bits. The line follows the `decoder=` and `cpu=` lines, needs
-`contributes=address-map@1` before it, and `contributes=address-map@1` needs
-it. The map reads the document, so the manifest needs `input=document`. The
-space is `<plugin>.<id>` in `analysis.set-address-map`; the plugin's `format=`
-lines are its signatures for the automatic choice below.
+`address-space=<id>:<name>:<address bits>` declares the one address space of a
+plugin. The id and name follow the rules of `decoder=`, and an address has 8 to
+64 bits. The line follows the `decoder=`, `cpu=` and `machine=` lines, needs
+`contributes=address-map@2` before it, and `contributes=address-map@2` needs
+it. Two optional lines may follow it, in this order, such as `code=2a03` and
+`label=NES` of the NES plugin. `code=<decoder id>` names a `decoder=` line of
+the same manifest: Code uses that decoder while the map applies and the user
+chose no architecture. `label=<text>` has 1 to 3 printable ASCII characters,
+which the title shows in Hex as the format name while the map applies, in the
+place where HIEW shows `PE`. The map reads the document, so the manifest needs
+`input=document`. The space is `<plugin>.<id>` in `analysis.set-address-map`;
+the plugin's `format=` lines are its signatures for the automatic choice below.
 
 The export is `hiewbie_map(length: i64) -> i32`, called once per document
 revision and bank selection. The guest reads the document with
@@ -287,14 +292,15 @@ S <slot> <name> <bank count>                        a switchable slot
 B <slot> <bank> <file offset> <length> <name>       a bank of a slot
 M <start> <end> <of>                                <start>-<end> shows the addresses from <of>
 E <address> <name>[ entry]                          a vector; one may be the entry
+N <file offset> <length> <name>                     a named part of the file without an address
 ```
 
 Numbers are decimal and `<end>` is the last address of a range. The access is
 `-` or `r`, `w` and `x` in this order; it is checked and kept but does not
 restrict anything yet. A slot or bank name has 1 to 40 printable ASCII
-characters and does not start or end with a space; the bank name is the rest
-of the line. A vector name has 1 to 16 printable ASCII characters without a
-space.
+characters and does not start or end with a space; the bank name is the rest of
+the line, and so is the name of an `N` record, which has the same limits. A
+vector name has 1 to 16 printable ASCII characters without a space.
 
 The host checks the whole map. Ranges are sorted and do not overlap; ranges,
 mirrors and vectors fit the address bits; file ranges and banks lie inside
@@ -302,8 +308,10 @@ the document. A mirror lies outside every range and other mirror and refers
 to addresses inside one range. Each slot has a `B` record for each bank, each
 range of a slot lies inside one of its banks, all ranges of a slot show the
 same bank, and that bank is the one the user selected, if any. At most one
-vector is the entry. Limits: 256 ranges and mirrors together, 16 slots, 1,024
-banks, 64 vectors and a 256 KiB reply. A call runs in a fresh instance with
+vector is the entry. Named parts lie inside the document and do not overlap;
+their records may come in any order.
+Limits: 256 ranges and mirrors together, 16 slots, 1,024 banks, 64 vectors, 64
+named parts and a 256 KiB reply. A call runs in a fresh instance with
 50 million fuel and 500 ms (`MAX_MAP_FUEL` and `MAX_MAP_TIME`), and can call
 only the host functions that read the document and the context. An empty reply
 is invalid ("the map has no range"): a plugin answers this way for a file it
@@ -312,8 +320,9 @@ cannot map.
 Goto with a leading dot, Entry, the vectors and the branch targets of Code,
 including the `T` records of a contributed decoder, go through the map. Hex
 and Code show the mapped addresses; bytes outside the map keep their file
-offsets in Hex and are data rows in Code with the reason, such as
-`Switchable bank 0 is not selected`. An unmapped address stays unavailable
+offsets in Hex and are data rows in Code with the reason: the name of the `N`
+record that has the byte, such as `iNES header`, or `Switchable bank 0 is not
+selected`. An unmapped address stays unavailable
 with a precise message: `address 4000 is not in the address map of BNK1 CPU
 (banked-map.cpu)` or `address 100 has no file bytes in ...`. History keeps the
 address space, the address and the bank selection, so two mirrors of the same
@@ -328,10 +337,10 @@ but no list yet.
 Built-in formats keep their mapping. `analysis.set-address-map` takes
 `auto` (the default), `none` or `<plugin>.<id>`. With `auto`, a plugin's map
 applies only to a file that no built-in format claims (PE, ELF, Mach-O, NE,
-LE, NES and the others), without a raw base, a DOS `.COM` choice or forced
+LE and the others), without a raw base, a DOS `.COM` choice or forced
 raw addressing, and whose first bytes match one of the plugin's `format=`
-signatures. An explicit `<plugin>.<id>` wins over all of these, including the
-NES mapping, until the user chooses `auto` or `none`. `none` turns maps off.
+signatures. An explicit `<plugin>.<id>` wins over all of these until the user
+chooses `auto` or `none`. `none` turns maps off.
 
 The core has `address_map::AddressMaps`, a trait that the frontends implement
 over the plugin runtime, and checks every map with `check_map`; it does not
@@ -343,21 +352,21 @@ selection.
 ```text
 input=document
 format=0:48444631
-contributes=format-view@1
+contributes=format-view@2
 capability=edit
 ```
 
-The pages read the document, so the manifest needs `input=document`.
-`capability=edit` is optional and allows editable fields; with
-`input=document` it is accepted only for a format view, which proposes
+The screens read the document, so the manifest needs `input=document`.
+`capability=edit` is optional and allows proposed bytes; with
+`input=document` it is accepted only for a view of this record, which proposes
 same-length edits. `capability=resize` is refused with this point. A module
-with a format view cannot ask for values with `argument=` lines, as a module
-that opens a format through ADR 0008 cannot. A format-view module never opens
-on F8 through the older `format=` path of ADR 0008; its `format=` lines are the
+with a format view can have `argument=` lines for its `hiewbie_analyze`
+command; F8 does not ask for them. A format-view module never opens on F8
+through the older `format=` path of ADR 0008; its `format=` lines are the
 signatures of its view.
 
 The view applies by the rules of an address map. With `auto`, the default,
-F8 opens the plugin's pages only for a file that no built-in format claims,
+F8 opens the plugin's screens only for a file that no built-in format claims,
 without a raw base, a DOS `.COM` choice or forced raw addressing, and whose
 first bytes match one of the plugin's `format=` signatures. The command
 `analysis.set-format-view` takes `auto`, `none` or a plugin id; a named view
@@ -365,67 +374,144 @@ opens for any file, an executable included, until the user chooses `auto` or
 `none`. A named plugin that is not loaded makes F8 say so and open the built-in
 view. Without a plugin view F8 does what it does in HIEW 8.63.
 
-The native editor draws the pages as it draws built-in header lists, which
-is the convention for every format view ([EXT-01](../ux-deviations.md#ext-01)).
-A row is its offset and the plugin's text in HIEW's header list. The plugin
-keeps its columns and colors, a row that opens a page ends in `►`, and cut
-text is marked with arrows and scrolls. The summary is on the status row and
-the keys are on the key bar.
+The plugin describes the whole screen in words of HIEW, and the host draws it.
+The plugin names one of four window forms and the role of each line and
+part; the host owns the frames, shadows, colors, cut marks and the key bar
+([EXT-01](../ux-deviations.md#ext-01), [NES-02](../ux-deviations.md#nes-02)):
 
-The export is `hiewbie_page(length: i64, page: i32) -> i32`; the result is the
-length of the reply, read with `hiewbie_output`. Page 0 is the header. The
-instance stays while the pages are open, so that pages and field edits share
-the module's state, and each call has 50 million fuel and 1 second
-(`MAX_PAGE_FUEL` and `MAX_PAGE_TIME`). A call may use the host functions that
-the module imports, as an event of an interactive view does. The reply uses the
-row records of ADR 0008 (`V`, `G`, `C`, `S`, `L`, `F`, `M`) and adds:
+| Form | HIEW window | Columns that the frame takes |
+| --- | --- | --- |
+| `dialog` | The gray window of the PE header | 6 |
+| `fields` | The magenta list of the header field editor | 8 |
+| `table` | The cyan table with column names in the upper border and a summary in the lower one | 8 |
+| `list` | The cyan list of values to choose from | 8 |
 
-```text
-P <page> <title>                             a row that opens child page 1 to 65535
-W <field> <offset> <length> <kind> <name>    the row before is an editable field
-O <value> <label>                            an option of the choice field before it
-```
-
-`P` is a row of its own: Enter opens the page, and the row has no range, link
-or command. Esc on a child page calls `hiewbie_page` again for the page that
-opened it and returns to the same row; Esc on page 0 closes the view. Pages
-open at most 16 deep. `W` needs `capability=edit` and a row before it that
-opens no page and runs no command; if that row has no range, the field's range
-becomes its range. The kinds are `uint-le`, `uint-be`, `bits` and `choice`,
-of 1 to 8 bytes, and `text`, of 1 to 64 bytes. Field numbers are unique on a
-page, each row has at most one field, and a name has 1 to 40 printable
-characters. A `choice` field needs 1 to 16 `O` records after it, with distinct
-values and labels; other kinds have none. A page has at most 64 child pages
-and 256 fields, and the whole reply at most 256 KiB.
-
-F3 on a field row asks for the new value: a hexadecimal number, or decimal
-with the suffix `t`; binary digits; printable ASCII, padded with zero bytes;
-or one of the options. The host checks that the value fits the field, writes
-its bytes with `hiewbie_input` and calls `hiewbie_event(field, 4096)`. The
-reply has only `E` records and at most one `M` record:
+The export is `hiewbie_screen(length: i64) -> i32`, which F8 calls first. Each
+key then goes to `hiewbie_event(value, key)`. Both return the length of a
+reply, read with `hiewbie_output`, and every reply describes the whole screen
+again. `hiewbie.context(7)` and `hiewbie.context(8)` give the columns and rows
+of the terminal or panel, and `hiewbie.context(16 + slot)` the bank that the
+user selected in the plugin's own address map. The instance stays while the
+document is open, also after the screen closes, so that F8 can return to the
+same place. Each call has 50 million fuel and 1 second (`MAX_SCREEN_FUEL` and
+`MAX_SCREEN_TIME`) and may use the host functions that the module imports, as
+an event of an interactive view does. The reply has one record per line:
 
 ```text
-E <offset> <hexadecimal bytes>               bytes to write at a file offset
-M <message>                                  why, or why nothing changes
+W <form> <columns> <rows>[ <title>]             a window over the ones before it
+B <text>                                        the text in the lower border of a table
+T <role>[ <text>]                               the next line of the window
+R <item> <role>[ <text>]                        the next line, which shows a list item
+S <start> <end> <role>                          the role of a part of the line before
+C <start> <end> <rrggbb>|- <rrggbb>|-           text and background colors of a part
+K <slot> <label>|<description>                  a function key, F2 to F12
+U <slot> <label>|<reason>                       a function key that does nothing now
+M <message>                                     a line over the status row
+X <message>                                     a red window that the next key closes
+I <id> <kind> <columns> <title>|<label>|<value> a prompt: text, file or store
+E <offset> <hexadecimal bytes>                  bytes to write, after a review
+Q <text>                                        what the review says about them
+A close                                         what the editor does
+A header
+A offset <offset> <mode>
+A address <address> <mode>
+A mark <offset> <length>
+A bank <slot> <bank>
+N <notice>                                      what the editor says after the action
 ```
 
-A reply has at most 16 ranges of 1 to 256 bytes, in order, not overlapping,
-inside the document and within 64 KiB. A reply without `E` records changes
-nothing and shows its message. Otherwise the host makes a proposal, which goes
-through the existing review: Enter applies it once, the consent rules of
-`capability=edit` decide later proposals, and Esc discards it. An applied
-proposal is one undo step. It may join an edit transaction that is already
-open, as a built-in header field does; it is refused in Text mode, on a
-read-only document and during a search, fill or block transfer. The view then
-calls `hiewbie_page` again for the page shown. A trap, a timeout or an
-invalid reply stops the view and changes no byte.
+Roles are `plain`, `heading` and `selected`; modes are `keep`, `hex` and
+`code`. `C` is for the colors of the image itself, such as a palette. Every
+character of a text takes one cell: printable ASCII, Latin-1, Greek, Cyrillic,
+arrows, and the box, block and shade characters. Limits: 8 windows, 256
+lines of 256 characters in each, 8,192 styled parts, 240 characters for a
+message or a description, 8 for the label of a key, 2 `Q` lines, one prompt
+and one action, and 256 KiB for the reply.
+
+| Key | `hiewbie_event(value, key)` |
+| --- | --- |
+| Show the screen again | `(0, 0)` |
+| A printable ASCII character, Tab, Enter, Esc | `(0, code)`: 32 to 126, 9, 13, 27 |
+| F2 to F12 | `(0, 256 + n)` |
+| Up, Down, Left, Right, PgUp, PgDn, Home, End | `(0, 4097)` to `(0, 4104)` |
+| A click or a double click on the line of an `R` record | `(item, 4105)` or `(item, 4106)` |
+| The answer of a prompt, read with `hiewbie_input` | `(prompt id, 4107)` |
+| The file of a store prompt was written | `(prompt id, 4108)` |
+
+The host asks for the screen again after a review was discarded, after bytes
+were applied without an action, after `A bank` and after a new size of the
+terminal. F1 stays with the host and lists the keys of the screen with their
+descriptions. A function key that the screen does not declare does nothing,
+and one with `U` shows its reason. Keys typed while a call runs reach the
+screen in order. A call that takes longer than a moment shows the progress
+window, and Esc then stops it.
+
+A `text` prompt returns the line that the user entered. A `file` prompt
+returns the bytes of the file with that name, up to 1 MiB. A `store` prompt
+writes the bytes that the module passed to `hiewbie.emit` in the same call, up
+to 16 MiB, to a new file; it needs an `output=` line. The user always enters
+the name: the plugin may suggest one without a directory and never learns the
+path.
+
+`E` needs `capability=edit`. A reply has at most 16 ranges of 1 to 256 bytes,
+in order, not overlapping, inside the document and within 64 KiB. The host
+makes a proposal of them, which goes through the existing review: the window
+shows the `Q` lines and the old and new bytes, Enter or F5 applies it once, Esc
+or F8 discards it, and the consent rules of `capability=edit` decide later
+proposals. The screen under the review is the one in the same reply. An
+applied proposal is one undo step. It may join an edit transaction that is
+already open, as a built-in header field does; it is refused in Text mode, on
+a read-only document and during a search, fill or block transfer. An action in
+the same reply runs after the bytes were applied, and only then. `A mark` and
+`A bank` cannot come with `E` records: the applied bytes are an open edit, and
+both need it saved or undone first. The review always shows the first old and
+new bytes, with `...` and the number of the others when a run does not fit.
+Keys typed before the review was on the screen do not answer it.
+
+`A close` closes the screen, `A offset` and `A address` go to a byte or to an
+address of the plugin's map, `A mark` selects a block in Hex, `A bank` shows a
+bank of the plugin's map and stays, and `A header` opens the header page that
+the editor has for the file. The action moves the view only. `A address` and
+`A bank` are refused while the map of another plugin applies to the file.
+
+Esc goes to the plugin, which may close one of its windows. The host closes the
+view when the reply to Esc has the windows of the screen before it and no
+prompt, action or red window, and after 16 presses in a row whatever the reply
+has. A plugin cannot keep the user in its view.
+
+A trap, a timeout or an invalid reply stops the view and changes no byte. A red
+window shows the reason, and the next key closes it and the view. F8 then
+starts the view again in a new instance.
 
 `--run-extension` alone runs the module's `hiewbie_analyze` command;
-`--contribution format-view` prints the pages and proposes field values
-without a terminal ([Headless use](#headless-use)).
+`--contribution format-view` prints a screen and presses keys on it without a
+terminal ([Headless use](#headless-use)).
 
-After #875, NES is no longer a built-in format, and the NES plugin owns F8 for
-cartridges. Built-in formats still win for the files they claim.
+Built-in formats still win for the files they claim. NES is no longer a
+built-in format, and the
+[`nes-cartridge`](../../plugins/nes-cartridge/README.md) plugin owns F8 for
+cartridges.
+
+#### Why the plugin describes whole screens
+
+The cartridge workflow of [the NES document](../nes-cartridges.md) sets the
+requirements: the F8 header is a gray window of HIEW's PE form (NES-02), the
+bank and asset lists are tables, tiles and maps need a cursor of their own and
+colors, assets load a profile and store decoded data, and most screens have
+more function keys than F3 and F8. Two ways were considered:
+
+- The plugin returns pages of rows with typed fields, and the host asks for the
+  new value. Windows, prompts, keys and cells would be additions to it, so the
+  host would own the cursor of some screens and the plugin that of others, with
+  two sets of rules for the same keys.
+- The plugin describes every screen and owns the cursor. The host keeps the
+  frames, colors, prompts, files, reviews and jumps. This is the decision.
+
+A plugin with only a field list needs more code this way:
+[`header-fields`](../../examples/plugins/header-fields/README.md) moves its own
+cursor and checks the values that the user enters. In return the host has no
+typed fields, and a plugin can follow any HIEW window that has one of the four
+forms.
 
 ### Pixels
 
@@ -453,11 +539,11 @@ first bytes match one of the plugin's `format=` signatures; otherwise it says
 that the view does not apply. The command `analysis.set-pixel-view` takes
 `auto`, `none` or `<plugin>.<view>`; a named view opens for any file, and
 `none` keeps pixel views closed. Without a plugin view the editor does what it
-does in HIEW 8.63, and the NES views are unchanged.
+does in HIEW 8.63.
 
 The view calls `hiewbie_analyze` for the first grid and `hiewbie_update` for
 each event it subscribes to, as other resident views do. Each call has
-50 million fuel and 1 second (`MAX_PAGE_FUEL` and `MAX_PAGE_TIME`). Every
+50 million fuel and 1 second (`MAX_SCREEN_FUEL` and `MAX_SCREEN_TIME`). Every
 reply is the whole grid:
 
 ```text
@@ -515,14 +601,14 @@ the module in place of its analysis command:
 ```text
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder:chip8 --offset 0 --address 200 --count 16 --json game.ch8
 hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --json game.bnk
-hiewbie --run-extension header-fields.hxe --contribution format-view:0 --extension-field 3=1234 --json file.hdf
+hiewbie --run-extension header-fields.hxe --contribution format-view --extension-key Down --extension-key F3 --json file.hdf
 hiewbie --run-extension tile-pixels.hxe --contribution pixels:grid --json tiles.pxt
 ```
 
 The module goes through the same calls, host checks and limits as in the
 editor: `check_batch` and the decoder budget for each batch, the map checks
-and its budget, `PendingRun` and the page or view budget for a page, a field
-value and a grid. The id may be left out when the module declares one
+and its budget, `PendingRun` and the screen budget for a screen, a key and a
+grid. The id may be left out when the module declares one
 decoder, one address space or one pixel view. The command line names the
 module, so its point applies to any file, as a choice by name does in the
 editor, and `format=` lines are not checked. The
@@ -546,21 +632,28 @@ has the options of each point.
   vectors. `--address` gives the file offset of an address and a position
   option the address of a file offset, or the reason that there is none; a
   lookup without a result is not an error.
-- `format-view` prints page 0 and the pages that its rows open, depth first in
-  row order, each once, at most 64 pages and 16 levels deep; `format-view:PAGE`
-  prints one page. `--extension-field FIELD=VALUE` passes a value to a field of
-  that page as F3 does, after the host check of the field. The reply becomes
-  the proposal of the analysis command: it is printed and not applied, and
-  `--extension-copy` writes it to a new file only after a saved **Always**
-  decision.
+- `format-view` prints the first screen for a terminal of 80 by 25 cells, or
+  the screen after the keys of `--extension-key KEY`, at most 256 of them. A
+  key has the name that the keyboard has, or is one character; `=TEXT` answers
+  a prompt, and for a file prompt TEXT is the path of the file. The keys follow
+  the rules of the editor: a key that the screen does not declare, an answer
+  without a prompt or a key after the screen closed ends the command with an
+  error. `A bank` applies as in the editor. A proposal is printed and not
+  applied, and `--extension-copy` writes it to a new file only after a saved
+  **Always** decision.
 - `pixels` prints the grid of a `view=` line of the kind `pixels`, with the
   view's invocation and a view of 80 columns by 20 rows, the default of a headless
   report.
 
-`--json` keeps `schema_version` 1 for existing invocations and uses 2 for a
+`--bank SLOT:BANK` also works without `--contribution`: the analysis command
+of the module then reads the selected banks with `hiewbie.context(16 + slot)`.
+
+`--json` keeps `schema_version` 1 for existing invocations and uses 3 for a
 contribution, with `extension`, `contribution` (point, version, name and
-title) and then `instructions`, `address_map`, `pages` or `pixels`. Offsets,
-lengths and addresses are decimal text, as in version 1.
+title) and then `instructions`, `address_map`, the screen or `pixels`. A
+screen is `keys`, `windows`, `function_keys`, `message`, `alert`, `prompt`,
+`action`, `notice`, `review` and `proposed_edit`. Offsets, lengths and
+addresses are decimal text.
 
 Status 0 means the result was printed. Any error ends with status 1, as for
 every other command: an invalid option, a module without the point, a trap, a
@@ -570,20 +663,13 @@ standard output stays empty and no byte changes. A separate status for module
 failures was considered and not added, because scripts already treat 1 as
 the failure of a headless command.
 
-Platform options such as `--nes-*` are not needed in `hiewbie` once #875 moves
-NES onto these points.
-
 Decided in step 6, compared with the record above:
 
 - The decoder table named `--disassemble` for headless use. `--disassemble`
   loads no module, so it still refuses an extension's architecture, and
   `--contribution decoder` decodes instead.
-- `format-view` without a page walks the child pages, and field edits through
-  `--extension-field` and `--extension-copy` were added; the record listed
-  only pages.
 - The JSON of each point has more than its main key: `profile`,
-  `address_bits` and `end` for a decoder, `address_bits` for a map,
-  `field_edit` and `pages_not_shown` for a format view.
+  `address_bits` and `end` for a decoder and `address_bits` for a map.
 
 ### Reference search
 
@@ -610,9 +696,9 @@ A busy computer can stop the thread for longer than 100 ms, so a call that ran
 out of time runs again, up to three times (`DEADLINE_ATTEMPTS`), before the
 plugin stops. The fuel limits its work in any case.
 A map call gets 50 million fuel and 500 ms (`MAX_MAP_FUEL` and
-`MAX_MAP_TIME`) and may only read the document and the context. A page or
-field call of a format view and each call of a pixels view get 50 million
-fuel and 1 second (`MAX_PAGE_FUEL` and `MAX_PAGE_TIME`).
+`MAX_MAP_TIME`) and may only read the document and the context. Each call of a
+format view and of a pixels view gets 50 million fuel and 1 second
+(`MAX_SCREEN_FUEL` and `MAX_SCREEN_TIME`).
 Replies are limited to 256 KiB.
 Results carry the document revision they were computed for, and the host
 discards results for an older revision.
@@ -635,9 +721,8 @@ traps and timeouts.
 
 ## Delivery
 
-1. This record, manifest parsing and `contributes=` validation. Done in #874:
-   `decoder@1`, `address-map@1`, `format-view@1` and `pixels@1` load. #964
-   added `decoder@2`.
+1. This record, manifest parsing and `contributes=` validation. Done in #874
+   with version 1 of each point. #964 added `decoder@2`.
 2. The decoder point, the core trait and an example plugin that decodes CHIP-8.
    Done in #874 with [`chip8-decoder`](../../examples/plugins/chip8-decoder/README.md).
 3. The address map and an example with two switchable banks and a mirror.
@@ -651,8 +736,12 @@ traps and timeouts.
    tests and in `build/extension-check.sh`.
 
 Each step runs its example natively on macOS, Linux, Windows and FreeBSD and in
-the browser, as the existing examples do. #875 then moves NES onto these points
-and #873 adds Z80.
+the browser, as the existing examples do.
+
+#875 moved NES onto these points. It also changed two things outside them: a
+`file` or `large-file` argument may have the default `optional`, so that the
+command runs without the file, and an analysis may answer `X <reason>` instead
+of a report, which ends the command with that error. #873 adds Z80.
 
 ## Consequences
 
