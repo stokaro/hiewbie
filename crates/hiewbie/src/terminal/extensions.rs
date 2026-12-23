@@ -3763,8 +3763,16 @@ pub(super) fn run(
         show(false)?;
     }
     let resumed = Cell::new(false);
-    let (result, canceled_by) = save::prepare_cancellable_with_cancel_event(
-        save::Completion::AwaitCancel,
+    // Keys typed ahead on the screens of a format view reach them in order.
+    // Escape stops a call only when the user can see that it runs.
+    let screens = run.analysis.draws_screens();
+    let completion = if screens {
+        save::Completion::Drain
+    } else {
+        save::Completion::AwaitCancel
+    };
+    let (result, canceled_by) = save::prepare_cancellable_when(
+        completion,
         |canceled| {
             run.run(&mut ui.editor, canceled, &mut |news| {
                 let mut latest = latest.lock().unwrap_or_else(PoisonError::into_inner);
@@ -3781,6 +3789,7 @@ pub(super) fn run(
             }
             guard.borrow_mut().poll_worker_input(timeout, &resumed)
         },
+        |key| save::cancels_worker(key) && (!screens || shown.get() || key.code != KeyCode::Esc),
         |canceled| {
             redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
             show(canceled)

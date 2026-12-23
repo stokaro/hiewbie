@@ -715,6 +715,26 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
     completion: Completion,
     prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
+    redraw: impl FnMut(bool) -> io::Result<()>,
+    deferred: &mut DeferredInputs,
+) -> io::Result<CancellablePreparation<T, E>> {
+    prepare_cancellable_when(
+        completion,
+        prepare,
+        next_event,
+        cancels_worker,
+        redraw,
+        deferred,
+    )
+}
+
+/// Like [`prepare_cancellable_with_cancel_event`], where `cancels` tells the
+/// keys that end the worker from those that wait for its result.
+pub(super) fn prepare_cancellable_when<T: Send, E: From<io::Error> + Send>(
+    completion: Completion,
+    prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
+    next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
+    cancels: impl Fn(KeyEvent) -> bool,
     mut redraw: impl FnMut(bool) -> io::Result<()>,
     deferred: &mut DeferredInputs,
 ) -> io::Result<CancellablePreparation<T, E>> {
@@ -726,7 +746,7 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
         |event, _| {
             let resized = matches!(event, Some(InputEvent::Terminal(Event::Resize(_, _))));
             let cancel = match event {
-                Some(InputEvent::Terminal(Event::Key(key))) if cancels_worker(key) => Some(key),
+                Some(InputEvent::Terminal(Event::Key(key))) if cancels(key) => Some(key),
                 Some(event) => {
                     deferred.defer(event);
                     None
@@ -751,7 +771,7 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
 }
 
 /// Escape and Ctrl+C cancel a worker; deferred input never replays them.
-fn cancels_worker(key: KeyEvent) -> bool {
+pub(super) fn cancels_worker(key: KeyEvent) -> bool {
     key.kind != KeyEventKind::Release && (key.code == KeyCode::Esc || is_control_char(key, 'c'))
 }
 

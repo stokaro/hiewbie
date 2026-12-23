@@ -1648,6 +1648,46 @@ fn analysis_final_drain_catches_delayed_escape_after_buffered_input() {
     );
 }
 
+/// Escape typed ahead of a short call belongs to what the call shows.
+#[test]
+fn a_key_that_does_not_cancel_waits_for_the_result_in_order() {
+    let keys = [KeyCode::Esc, KeyCode::Down, KeyCode::Esc]
+        .map(|code| KeyEvent::new(code, KeyModifiers::NONE));
+    let mut typed = VecDeque::from(keys);
+    let (typed_tx, typed_rx) = std::sync::mpsc::sync_channel(0);
+    let mut waiting = Some(typed_tx);
+    let mut deferred = save::DeferredInputs::default();
+    let (result, canceled_by) = save::prepare_cancellable_when(
+        save::Completion::Drain,
+        move |canceled| -> Result<bool, hiewbie_core::Error> {
+            typed_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            Ok(canceled.load(std::sync::atomic::Ordering::Acquire))
+        },
+        |_| {
+            let next = typed
+                .pop_front()
+                .map(|key| InputEvent::Terminal(Event::Key(key)));
+            if next.is_none()
+                && let Some(typed) = waiting.take()
+            {
+                typed.send(()).unwrap();
+            }
+            Ok(next)
+        },
+        |key| key.code != KeyCode::Esc,
+        |_| Ok(()),
+        &mut deferred,
+    )
+    .unwrap();
+    // Down cancels here, and both Escapes stay.
+    assert!(result.is_none());
+    assert_eq!(canceled_by.unwrap().code, KeyCode::Down);
+    assert_eq!(
+        deferred_entries(&mut deferred),
+        [keys[0], keys[2]].map(save::DeferredInput::Key)
+    );
+}
+
 fn deferred_entries(deferred: &mut save::DeferredInputs) -> Vec<save::DeferredInput> {
     std::iter::from_fn(|| deferred.pop_front()).collect()
 }
