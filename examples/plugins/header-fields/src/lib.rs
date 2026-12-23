@@ -414,8 +414,8 @@ pub extern "C" fn hiewbie_event(item: i32, key: i32) -> i32 {
     let Some(header) = Header::read() else {
         return reply(state, |out| {
             match key {
-                KEY_ESCAPE => out.text(b"A close\n"),
-                KEY_F8 => out.text(b"A header\n"),
+                KEY_ESCAPE => out.leave(b"A close\n"),
+                KEY_F8 => out.leave(b"A header\n"),
                 _ => {}
             }
         });
@@ -444,15 +444,15 @@ pub extern "C" fn hiewbie_event(item: i32, key: i32) -> i32 {
     let row = *selected;
     match key {
         KEY_ESCAPE if page != 0 => state.page = 0,
-        KEY_ESCAPE => return reply(state, |out| out.text(b"A close\n")),
-        KEY_F8 => return reply(state, |out| out.text(b"A header\n")),
+        KEY_ESCAPE => return reply(state, |out| out.leave(b"A close\n")),
+        KEY_F8 => return reply(state, |out| out.leave(b"A header\n")),
         KEY_ENTER | KEY_OPEN if page == 0 && row >= ROW_FLAGS => {
             state.page = row - ROW_FLAGS + 1;
         }
         KEY_ENTER | KEY_OPEN => {
             return reply(state, |out| {
                 if let Some(offset) = row_offset(page, row) {
-                    out.text(b"A offset ");
+                    out.leave(b"A offset ");
                     out.number(offset);
                     out.text(b" keep\n");
                 }
@@ -581,7 +581,7 @@ fn propose(out: &mut Writer<'_>, header: &Header, field: &Field, value: &[u8]) {
         return out.text(b"M The value is already there\n");
     }
     let sum = checksum(&edited).to_le_bytes();
-    out.proposes = true;
+    out.summary = false;
     out.text(b"E ");
     out.number(field.offset as u64);
     out.text(b" ");
@@ -605,7 +605,7 @@ fn reply(state: &State, more: impl FnOnce(&mut Writer<'_>)) -> i32 {
     let mut out = writer();
     draw(&mut out, state);
     more(&mut out);
-    if !out.proposes {
+    if out.summary {
         status(&mut out, state);
     }
     out.len as i32
@@ -650,7 +650,7 @@ fn writer() -> Writer<'static> {
     Writer {
         bytes: unsafe { &mut *addr_of_mut!(OUTPUT) },
         len: 0,
-        proposes: false,
+        summary: true,
     }
 }
 
@@ -658,11 +658,18 @@ fn writer() -> Writer<'static> {
 struct Writer<'a> {
     bytes: &'a mut [u8],
     len: usize,
-    /// The reply has bytes for a review.
-    proposes: bool,
+    /// The status row has the summary. A review has its own text, and the
+    /// editor would keep the summary after the screen is gone.
+    summary: bool,
 }
 
 impl Writer<'_> {
+    /// Start an action that closes the screen.
+    fn leave(&mut self, action: &[u8]) {
+        self.summary = false;
+        self.text(action);
+    }
+
     fn text(&mut self, text: &[u8]) {
         for &byte in text {
             if let Some(slot) = self.bytes.get_mut(self.len) {

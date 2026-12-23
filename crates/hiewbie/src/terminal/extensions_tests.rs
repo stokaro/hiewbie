@@ -4746,6 +4746,20 @@ fn selected_line(ui: &mut Ui<MemorySource>) -> String {
 }
 
 #[test]
+fn a_closed_format_view_leaves_no_summary_on_the_status_row() {
+    let sample = hdf1();
+    for leave in [KeyCode::Esc, KeyCode::Enter] {
+        let mut ui = with_header_fields(&sample);
+        let before = screen(&mut ui, 80, 25);
+        press(&mut ui, KeyCode::F(8));
+        assert!(screen(&mut ui, 80, 25).contains("HDF1 header, version 1"));
+        press(&mut ui, leave);
+        // The first row is the magic, and Enter goes to its bytes at 0.
+        assert_eq!(screen(&mut ui, 80, 25), before, "{leave:?}");
+    }
+}
+
+#[test]
 fn a_format_view_opens_its_screens_and_reviews_field_edits() {
     let sample = hdf1();
     let mut ui = with_header_fields(&sample);
