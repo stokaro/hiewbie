@@ -3,7 +3,8 @@
 Issue [#28](https://github.com/stokaro/hiewbie/issues/28) adds five bounded
 invariant handlers, deterministic corpus replay, and a separate libFuzzer
 campaign. [Crypt](crypt.md) adds a sixth handler and the
-[extension runtime](adr/0008-wasm-plugin-runtime.md) a seventh. The production core does
+[extension runtime](adr/0008-wasm-plugin-runtime.md) a seventh, and the
+[file type rules](adr/0018-file-type-rules.md) an eighth. The production core does
 not depend on libFuzzer, a nightly compiler, Python, Node, or a C++ runtime.
 
 The [replay crate](../fuzz/replay/src/lib.rs) supplies the same handlers to three
@@ -24,6 +25,7 @@ complete format or command compatibility.
 | `edit_commands` | A bounded full-byte snapshot model checks the core's sparse overlay, cursor, edit/read-only state, mode, generation and undo/redo effects across command sequences; out-of-range/oversized edits and rejected commands preserve bytes and history; save completion, discard, undo and redo have explicit expected transitions. A second model, a plain byte vector, covers the commands that change the length or work on a block: insert, delete, truncate, block delete, copy, move and fill, XOR patterns, integer writes and the range edits of an extension. Offsets and lengths go past 32 and 64 bits |
 | `crypt` | Arbitrary and generated programs, settings round trips, budgeted execution, output length and completion, and an independent XOR round trip across all four widths and both traversals. |
 | `extensions` | Everything an extension can send to the host. Manifests: an accepted one reads the same when it is written again, only a file argument opens a file, and a key map changes only ASCII keys into characters that the screen can show. Reports: ranges inside the document, text and style limits, and the same result when the report is written again or shown early. Host calls: sequences with valid, borderline and extreme arguments against a byte model of guest memory, private data, arguments, names, derived output, replaced ranges and service replies; what the calls return, the report and the kind of failure must agree. A module whose manifest lacks one of its capabilities never loads. Arbitrary modules: loading, a few fuel slices, one view key and the deadline, without a panic |
+| `identify` | The [file type rules](adr/0018-file-type-rules.md) on any bytes: the answer is one bounded, printable line and is the same when the source returns seven bytes at a time; a document of 2^64 - 1 bytes keeps the read budget; bytes, generation and edits do not change |
 
 Each input is at most **4,096 bytes**. The edit model uses at most 64 document
 bytes and 128 commands, and the model for lengths and blocks starts with at most

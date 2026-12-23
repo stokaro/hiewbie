@@ -4,6 +4,11 @@ crates/hiewbie-core/src/encoding/*.bin -text
 crates/hiewbie-core/src/encoding/catalog_data.rs text eol=lf
 docs/encoding-support.md text eol=lf
 
+# The file(1) rules are compared with a recorded hash. Their trailing spaces
+# are part of the rules.
+data/magic/** -text
+data/magic/magic.txt -whitespace
+
 # The generated command inventories are compared byte for byte with LF output.
 docs/reference/command-routes.md text eol=lf
 docs/reference/native-document-functions.md text eol=lf

@@ -675,6 +675,14 @@ impl fmt::Display for AddressError {
 impl error::Error for AddressError {}
 
 impl Executable {
+    /// Whether this is an ELF program that can load at any address. The ELF
+    /// type of such a file is that of a shared library.
+    pub(crate) fn is_elf_program(&self) -> bool {
+        self.elf_dynamic
+            .as_ref()
+            .is_some_and(elf::DynamicMetadata::is_program)
+    }
+
     /// Checked universal directory in complete-file coordinates.
     ///
     /// Patch review uses the persisted directory rather than the current

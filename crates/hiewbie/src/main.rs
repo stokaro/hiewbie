@@ -13,6 +13,7 @@ mod hem_run;
 mod hem_screen;
 mod hiew_ini;
 mod hiew_xlt;
+mod identify_output;
 mod logical_output;
 mod nes_output;
 mod recovery_output;
@@ -121,8 +122,9 @@ Options:
       --capabilities  Report compiled features, backends, and limitations
       --commands      List semantic command IDs and argument schemas
       --encodings     List native encodings and individual operation capabilities
-      --json          Emit a schema v1 report (with --capabilities, --commands, --encodings,
-                      or an extension run; schema v2 with --contribution)
+      --identify FILE...  Print one line per file that says what it is; must come first
+      --json          Emit a schema v1 report (with --identify, --capabilities, --commands,
+                      --encodings, or an extension run; schema v2 with --contribution)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --replay-offset OFFSET  Start --macro or --replay-commands at this file offset
@@ -171,6 +173,7 @@ Capability reporting accepts no files or inspection options.
 
 Examples:
   hiewbie program.bin
+  hiewbie --identify *.exe
   hiewbie --capabilities --json
   hiewbie --commands --json
   hiewbie --replay-commands scenario.json program.bin
@@ -282,6 +285,7 @@ enum Invocation {
     Help,
     Version,
     KeyReport,
+    Identify(identify_output::Request),
     Capabilities {
         json: bool,
     },
@@ -327,6 +331,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         } else {
             Err("--key-report must be used by itself".into())
         };
+    }
+    if args.peek().is_some_and(|argument| argument == "--identify") {
+        args.next();
+        return identify_output::Request::parse(args).map(Invocation::Identify);
     }
     if args
         .peek()
@@ -435,6 +443,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         );
                     }
                     continue;
+                }
+                Some("--identify") => {
+                    return Err("--identify must come first, followed by files".into());
                 }
                 Some("--replay-commands") => {
                     return Err(
@@ -1366,7 +1377,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         );
     } else if json {
         return Err(
-            "--json requires --capabilities, --commands, --encodings or --run-extension".into(),
+            "--json requires --identify, --capabilities, --commands, --encodings or --run-extension"
+                .into(),
         );
     }
     if let Some(Some(DecodeMode::Contributed(name))) = architecture {
@@ -2462,6 +2474,7 @@ fn main() -> ExitCode {
                 Err("--key-report requires terminal input and output".into())
             }
         }
+        Ok(Invocation::Identify(request)) => request.run(&mut io::stdout().lock()),
         Ok(Invocation::Capabilities { json }) => {
             match capability_output::write(json, &mut io::stdout().lock()) {
                 Ok(()) => Ok(()),

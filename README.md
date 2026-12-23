@@ -341,6 +341,10 @@ inspected, never applied. [Format-record scope and fixtures](docs/format-records
 explain unsupported commands, loader-specific relocations, TE machine labels,
 and source provenance. TE symbol/import/export tables remain unavailable.
 
+`hiewbie --identify FILE...` says what any files are, in the words of the `file`
+program: packers, installers, archives, images, scripts and text encodings.
+See [file types](docs/commands.md#file-types-on-the-command-line).
+
 `--capabilities` reports the backends compiled into this executable without
 opening a file. Add `--json` for the versioned, machine-readable contract shared
 with headless consumers. Decoding, text assembly, references, symbols, formats,
