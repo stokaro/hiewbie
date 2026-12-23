@@ -375,6 +375,32 @@ public static class PromptConsole {
         SendKeys(records.ToArray());
     }
 
+    public static void PressAlt() {
+        BringTerminalToFront();
+        SendKeys(new NativeInput[] { PhysicalKeyRecord(0x12, false) });
+    }
+
+    // Alt+Tab gives the release of Alt to the other window. A window of this
+    // process stands for it, because the task switcher takes no test keys.
+    public static void ReleaseAltInAnotherWindow() {
+        const int visibleWindow = 0x10CF0000;
+        var other = CreateWindowEx(0, "STATIC", "Another window", visibleWindow, 40, 40, 320, 120,
+            IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        if (other == IntPtr.Zero) throw LastError();
+        try {
+            for (int attempt = 0; GetForegroundWindow() != other; attempt++) {
+                if (attempt == 50) throw new InvalidOperationException("The other window is not in front.");
+                SetForegroundWindow(other);
+                Thread.Sleep(100);
+            }
+        } finally {
+            SendKeys(new NativeInput[] { PhysicalKeyRecord(0x12, true) });
+            Thread.Sleep(100);
+            DestroyWindow(other);
+        }
+        BringTerminalToFront();
+    }
+
     // Presses and releases each key in turn with one call, as SendKeys does.
     public static void PhysicalKeys(ushort[] keys) {
         BringTerminalToFront();

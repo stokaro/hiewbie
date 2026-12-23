@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use hiewbie_windows_input::{DiagnosticKey, EncodedKey, Transition};
+use hiewbie_windows_input::{DiagnosticKey, EncodedKey, Modifiers};
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, parse_windows_key_record,
     parse_windows_vt_event, reportable_key_wire, unsupported_vt_key,
@@ -16,11 +16,11 @@ const MAX_PASTE_UNITS: usize = COMMAND_ARGUMENT_LIMIT;
 const PASTE_BEGIN: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 
-pub(super) fn held_modifiers(transition: Transition) -> KeyModifiers {
+pub(super) fn held_modifiers(modifiers: Modifiers) -> KeyModifiers {
     let mut held = KeyModifiers::empty();
-    held.set(KeyModifiers::SHIFT, transition.held.shift);
-    held.set(KeyModifiers::CONTROL, transition.held.control);
-    held.set(KeyModifiers::ALT, transition.held.alt);
+    held.set(KeyModifiers::SHIFT, modifiers.shift);
+    held.set(KeyModifiers::CONTROL, modifiers.control);
+    held.set(KeyModifiers::ALT, modifiers.alt);
     held
 }
 
@@ -82,15 +82,25 @@ impl WindowsVt {
     }
 
     /// The bytes of a sequence that the console stream began to give, which
-    /// the reader forgets.
+    /// the reader forgets. The next reader gets the release of a modifier that
+    /// is held now.
     pub(super) fn take_started(&mut self) -> Vec<u8> {
+        self.set_held_modifiers(KeyModifiers::NONE);
         self.stream.pending_escape = None;
         std::mem::take(&mut self.stream.sequence)
     }
 
     pub(super) fn push(&mut self, unit: u16, now: Instant, report: bool) -> Option<ReportedInput> {
         match self.stream.push(unit, now, report)? {
-            Decoded::Input(input) => Some(input),
+            Decoded::Input(input) => {
+                if matches!(
+                    input.event,
+                    Some(InputEvent::Terminal(Event::FocusLost | Event::FocusGained))
+                ) {
+                    self.set_held_modifiers(KeyModifiers::NONE);
+                }
+                Some(input)
+            }
             // Pasted text stays text: a terminal that frames a paste in key
             // records sends the frame through the typed stream.
             Decoded::Key(key)
@@ -103,6 +113,29 @@ impl WindowsVt {
     }
 
     fn push_key(&mut self, key: &EncodedKey, now: Instant, report: bool) -> Option<ReportedInput> {
+        // Every record has the modifiers held with it. After Alt+Tab the
+        // release of Alt goes to the other window, so the last transition
+        // read here can be out of date.
+        self.set_held_modifiers(held_modifiers(key.held()));
+        let escape = if ends_escape(key) {
+            self.typed.finish_escape(report)
+        } else {
+            None
+        };
+        let input = self.decode_key(key, now, report);
+        if escape.is_some() {
+            self.ready = input;
+            return escape;
+        }
+        input
+    }
+
+    fn decode_key(
+        &mut self,
+        key: &EncodedKey,
+        now: Instant,
+        report: bool,
+    ) -> Option<ReportedInput> {
         if let Some(unit) = key.text()
             && (key.is_plain() || self.typed.is_busy())
         {
@@ -117,27 +150,22 @@ impl WindowsVt {
             };
         }
         let event = if let Some(transition) = key.modifier() {
-            let held = held_modifiers(transition);
-            self.set_held_modifiers(held);
             if self.is_pasting() {
                 return None;
             }
             Some(InputEvent::Modifier {
-                held,
+                held: held_modifiers(transition.held),
                 pressed: transition.pressed,
             })
         } else {
-            let event = parse_windows_key_record(
+            parse_windows_key_record(
                 key.virtual_key(),
                 key.scan_code(),
                 key.unit(),
                 key.pressed(),
                 key.control_flags(),
-            );
-            if let Some(Event::Key(decoded)) = &event {
-                self.observe_console_key(*decoded);
-            }
-            event.map(InputEvent::Terminal)
+            )
+            .map(InputEvent::Terminal)
         };
         if self.is_pasting() {
             if key.pressed() {
@@ -153,15 +181,17 @@ impl WindowsVt {
         if input.event.is_none() && input.key.is_none() {
             return None;
         }
-        // A key that follows Esc tells that this was not the start of a sequence.
-        if key.pressed()
-            && key.modifier().is_none()
-            && let Some(escape) = self.typed.finish_escape(report)
-        {
-            self.ready = Some(input);
-            return Some(escape);
-        }
         Some(input)
+    }
+}
+
+/// Whether this key tells that an Esc typed before it did not start a
+/// sequence. Alt with a key arrives as one record, so only the frame of a
+/// paste continues an Esc.
+fn ends_escape(key: &EncodedKey) -> bool {
+    match key.text() {
+        Some(unit) => unit != u16::from(b'[') || !key.is_plain(),
+        None => key.pressed() && key.modifier().is_none(),
     }
 }
 
@@ -204,9 +234,14 @@ impl VtStream {
             {
                 *modifiers |= key.modifiers;
             }
-        } else if !key.modifiers.contains(KeyModifiers::CONTROL) {
-            self.held_modifiers.remove(KeyModifiers::CONTROL);
         }
+        // The release of a modifier can go to another window, so a key without
+        // it shows the release. A character can have consumed its Shift.
+        let mut reported = key.modifiers;
+        if matches!(key.code, KeyCode::Char(_)) {
+            reported |= KeyModifiers::SHIFT;
+        }
+        self.held_modifiers &= reported;
     }
 
     fn is_pasting(&self) -> bool {
@@ -589,6 +624,104 @@ mod tests {
             .and_then(|input| input.event);
         assert!(matches!(escape,
             Some(InputEvent::Terminal(Event::Key(key))) if key.code == KeyCode::Esc));
+    }
+
+    fn is_key(event: Option<&InputEvent>, code: KeyCode, modifiers: KeyModifiers) -> bool {
+        matches!(event, Some(InputEvent::Terminal(Event::Key(key)))
+            if key.code == code && key.modifiers == modifiers)
+    }
+
+    #[test]
+    fn escape_is_plain_after_alt_was_released_in_another_window() {
+        const ALT_PRESS: &str = "\x1b[18;56;0;1;2;1_";
+        let now = Instant::now();
+        let expired = |vt: &mut WindowsVt| {
+            vt.expire(now + ESCAPE_WAIT, false)
+                .and_then(|input| input.event)
+        };
+
+        let mut vt = WindowsVt::default();
+        assert_eq!(feed(&mut vt, ALT_PRESS, now).len(), 1);
+        assert!(feed(&mut vt, &record(0x1b, '\x1b', 0), now).is_empty());
+        // An Alt pressed after Esc does not belong to it either.
+        let release = feed(&mut vt, "\x1b[27;1;27;0;2;1_", now);
+        assert_eq!(release.len(), 1);
+        assert!(is_key(
+            expired(&mut vt).as_ref(),
+            KeyCode::Esc,
+            KeyModifiers::NONE
+        ));
+
+        // A console that sends Esc as a character. The key read before it, or
+        // the report of the focus, tells that Alt is up.
+        for before in ["\x1b[O", "\x1b[I"] {
+            let mut vt = WindowsVt::default();
+            vt.set_held_modifiers(KeyModifiers::ALT);
+            assert_eq!(feed(&mut vt, before, now).len(), 1);
+            assert!(feed(&mut vt, "\x1b", now).is_empty());
+            assert!(is_key(
+                expired(&mut vt).as_ref(),
+                KeyCode::Esc,
+                KeyModifiers::NONE
+            ));
+        }
+        for kind in [KeyEventKind::Press, KeyEventKind::Release] {
+            let mut vt = WindowsVt::default();
+            vt.set_held_modifiers(KeyModifiers::ALT);
+            vt.observe_console_key(KeyEvent::new_with_kind(
+                KeyCode::F(7),
+                KeyModifiers::NONE,
+                kind,
+            ));
+            assert!(feed(&mut vt, "\x1b", now).is_empty());
+            assert!(is_key(
+                expired(&mut vt).as_ref(),
+                KeyCode::Esc,
+                KeyModifiers::NONE
+            ));
+        }
+
+        let mut vt = WindowsVt::default();
+        vt.set_held_modifiers(KeyModifiers::ALT);
+        assert!(vt.take_started().is_empty());
+        assert!(feed(&mut vt, "\x1b", now).is_empty());
+        assert!(is_key(
+            expired(&mut vt).as_ref(),
+            KeyCode::Esc,
+            KeyModifiers::NONE
+        ));
+    }
+
+    #[test]
+    fn a_key_typed_right_after_an_encoded_escape_is_no_alt_chord() {
+        let now = Instant::now();
+        for (input, code, modifiers) in [
+            (record(0x41, 'a', 0), KeyCode::Char('a'), KeyModifiers::NONE),
+            (record(0x0d, '\r', 0), KeyCode::Enter, KeyModifiers::NONE),
+            (record(0x50, 'p', 2), KeyCode::Char('p'), KeyModifiers::ALT),
+            (
+                record(0x50, '\x10', 8),
+                KeyCode::Char('p'),
+                KeyModifiers::CONTROL,
+            ),
+        ] {
+            let mut vt = WindowsVt::default();
+            let mut events = feed(&mut vt, &record(0x1b, '\x1b', 0), now);
+            events.extend(feed(&mut vt, &input, now));
+            assert_eq!(events.len(), 1, "{input:?}");
+            assert!(is_key(events.first(), KeyCode::Esc, KeyModifiers::NONE));
+            let key = vt.take_ready().and_then(|input| input.event);
+            assert!(is_key(key.as_ref(), code, modifiers), "{input:?}");
+            assert!(!vt.typed.is_busy());
+        }
+
+        let mut vt = WindowsVt::default();
+        assert!(feed(&mut vt, &record(0x1b, '\x1b', 0), now).is_empty());
+        let events = feed(&mut vt, &record(0x1b, '\x1b', 0), now);
+        assert_eq!(events.len(), 1);
+        assert!(is_key(events.first(), KeyCode::Esc, KeyModifiers::NONE));
+        assert!(vt.take_ready().is_none());
+        assert_eq!(vt.wait_for(now, Duration::from_secs(1)), ESCAPE_WAIT);
     }
 
     #[test]

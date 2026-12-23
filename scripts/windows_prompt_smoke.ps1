@@ -393,6 +393,21 @@ function Check-WindowsTerminalHostInput {
         Expect-Screen 'host-input.bin' 'Forward'
         Assert-Unchanged
     }
+    # Alt goes down in the terminal and up in another window, as with Alt+Tab.
+    # The function bar must not keep the Alt layer, and Esc must stay Esc.
+    Exercise 'alt-tab.bin' ([byte[]](65,66,67)) {
+        [PromptConsole]::PressAlt()
+        try { Expect-Screen 'Global' 'Files' } finally { [PromptConsole]::ReleaseAltInAnotherWindow() }
+        Expect-Screen 'Files' 'Global'
+        Send-HostKey F7
+        Expect-Screen 'Forward'
+        [PromptConsole]::PressAlt()
+        Start-Sleep -Milliseconds 300
+        [PromptConsole]::ReleaseAltInAnotherWindow()
+        Send-HostKey Escape
+        Expect-Screen 'alt-tab.bin' 'Forward'
+        Assert-Unchanged
+    }
     Invoke-Check 'windows-terminal-modified-key' { Check-WindowsTerminalModifiedKey }
     Invoke-Check 'windows-terminal-exit-key-typeahead' { Check-WindowsTerminalExitKey }
     if ($SessionTests) {

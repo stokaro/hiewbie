@@ -8,14 +8,16 @@ use std::{
 
 use ratatui::crossterm::{
     cursor::{Hide, SetCursorStyle, Show},
-    event::{DisableBracketedPaste, EnableBracketedPaste, Event},
+    event::{
+        DisableBracketedPaste, DisableFocusChange, EnableBracketedPaste, EnableFocusChange, Event,
+    },
     execute,
     style::ResetColor,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 #[cfg(unix)]
 use ratatui::crossterm::{
-    event::{self, DisableFocusChange, EnableFocusChange},
+    event,
     terminal::{TerminalSessionStatus, discard_late_input, query_terminal_session_status},
 };
 
@@ -52,7 +54,6 @@ enum Mode {
     MouseCoordinates,
     #[cfg(unix)]
     KeyboardEnhancement,
-    #[cfg(unix)]
     FocusEvents,
     #[cfg(unix)]
     Private(u16),
@@ -94,9 +95,7 @@ impl Mode {
             (Self::Private(number), enable) => xterm_mode(number, enable),
             #[cfg(unix)]
             (Self::KeyboardEnhancement, enable) => super::input::enhance_keyboard(enable),
-            #[cfg(unix)]
             (Self::FocusEvents, true) => execute!(io::stdout(), EnableFocusChange),
-            #[cfg(unix)]
             (Self::FocusEvents, false) => execute!(io::stdout(), DisableFocusChange),
             (Self::Colors, _) => execute!(io::stdout(), ResetColor),
             (Self::CaretShape(_), true) => execute!(io::stdout(), SetCursorStyle::SteadyUnderScore),
@@ -284,6 +283,12 @@ impl TerminalGuard {
         }
         #[cfg(not(unix))]
         let _ = keyboard;
+        // With VT input the console gives no focus record. The report clears
+        // the modifiers whose release goes to another window.
+        #[cfg(windows)]
+        if bracketed {
+            self.acquire(Mode::FocusEvents)?;
+        }
         if mouse {
             self.mouse_enabled = self.acquire(Mode::Mouse).is_ok();
             #[cfg(unix)]

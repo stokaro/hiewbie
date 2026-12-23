@@ -416,6 +416,13 @@ session test in the replay window. Both passed in
 Windows Terminal 1.23.20211.0 on build 26100 x64 and 1.25.3131.0 on build 26200 ARM64,
 together with the other 51 scenarios of each replay.
 
+### Alt+Tab in Windows Terminal
+
+For [#1229](https://github.com/stokaro/hiewbie/issues/1229) the scenario `alt-tab.bin`
+presses Alt in Windows Terminal with `SendInput`, brings another window to the front,
+and releases Alt there. The function bar must return to its plain layer without another
+key. Then the same happens with the Search dialog open, and one Escape must close it.
+
 ### First HEM key in Windows Terminal
 
 For [#909](https://github.com/stokaro/hiewbie/issues/909), the x64

@@ -16138,6 +16138,57 @@ fn goto_percentage_places_the_row_like_the_reference() {
 }
 
 #[test]
+fn a_signed_goto_percentage_places_the_rows_like_the_reference() {
+    // HIEW 8.63 at 80×25. In Text the share counts from the top of the page.
+    let source = numbered_lines();
+    let text: &[(&str, &str)] = &[
+        ("+10%", "↑000816 abc"),
+        ("+10%", "↑001632 abc"),
+        ("+10%", "↑002448 abc"),
+        ("-10%", "↑001264 abc"),
+        ("-10%", "↑000080 abc"),
+        ("50%", "↑004816 abc"),
+        ("+10%", "↑005632 abc"),
+        ("+100", "↑005712 abc"),
+        ("-50%", "↑000528 abc"),
+    ];
+    let code: &[(&str, &str)] = &[
+        ("+10%", "↑ 000003C3:"),
+        ("+10%", "↑ 000007A8:"),
+        ("+10%", "↑ 00000B93:"),
+        ("-10%", "↑ 000007A8:"),
+        ("50%", "↑ 00001367:"),
+        ("+10%", "↑ 00001748:"),
+    ];
+    let hex: &[(&str, &str)] = &[
+        ("+10%", "↑ 00000330:"),
+        ("+10%", "↑ 00000710:"),
+        ("-10%", "↑ 00000330:"),
+    ];
+    for (mode, expected) in [
+        (ViewMode::Text, text),
+        (ViewMode::Code, code),
+        (ViewMode::Hex, hex),
+    ] {
+        let mut ui = ui(&source);
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+        ui.dispatch(Command::SetMode(mode));
+        screen(&mut ui, 80, 25);
+        for (step, (input, row)) in expected.iter().enumerate() {
+            key(&mut ui, KeyCode::F(5));
+            type_text(&mut ui, input);
+            key(&mut ui, KeyCode::Enter);
+            let output = screen(&mut ui, 80, 25);
+            assert!(
+                output.lines().nth(1).unwrap().starts_with(row),
+                "{mode:?} {step} {input}: {output}"
+            );
+        }
+        assert_unchanged(&mut ui, &source);
+    }
+}
+
+#[test]
 fn position_bar_moves_right_or_becomes_a_percentage_like_the_reference() {
     use crate::settings::PositionBar;
 

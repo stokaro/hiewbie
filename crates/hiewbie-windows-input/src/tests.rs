@@ -70,6 +70,24 @@ fn encoded_records_keep_their_numbers_and_separate_text_from_chords() {
         })
     );
     assert_eq!(held.text(), None);
+    for (flags, shift, control, alt) in [
+        (0, false, false, false),
+        (0x10, true, false, false),
+        (0x02, false, false, true),
+        (0x0a, false, true, true),
+        // AltGr, and the lock keys, which are not held.
+        (0x09, false, false, false),
+        (0xe0, false, false, false),
+    ] {
+        assert_eq!(
+            key(&format!("\x1b[27;1;27;1;{flags};1_")).held(),
+            Modifiers {
+                shift,
+                control,
+                alt
+            }
+        );
+    }
 
     // Vk, Sc and Uc; what the record enters as text; whether it is plain.
     for (sequence, text, plain) in [
