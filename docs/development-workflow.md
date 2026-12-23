@@ -232,6 +232,10 @@ python3 scripts/p0_replay.py --binary target/debug/hiewbie --pty
 cargo test --locked -p hiewbie-core --test p0_search
 ```
 
+`pty_smoke.py --jobs 2` splits the scenarios between two processes, as CI does.
+Each process prints the name and the time of its scenarios, and a failure in one
+of them fails the command. `--shard 0/2` runs one of the parts alone.
+
 The [shared P0 checks](evidence/shared-p0.md) exercise the same input bytes
 and edit expectations in the packaged browser and the Windows prompt job.
 For the full Windows profile, run
