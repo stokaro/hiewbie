@@ -6693,6 +6693,128 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_loongarch_with_the_plugin() {
+        use super::isa_images as images;
+        const LOONGARCH: &[u8] = include_bytes!("../../../plugins/loongarch/loongarch.hxe");
+        let header = images::Header {
+            machine: images::EM_LOONGARCH,
+            wide: true,
+            big: false,
+            flags: 0x43,
+        };
+        let image = images::elf(header, &images::LOONGARCH);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(LOONGARCH);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(
+            frame.profile,
+            "loongarch.loongarch loongarch.loongarch.la64"
+        );
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "bl 0x10118",
+            "beqz $a0,0x10100",
+            "add.d $a0,$a0,$a1",
+            "ret",
+            "b 0x10100",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_s390_with_the_plugin() {
+        use super::isa_images as images;
+        const S390: &[u8] = include_bytes!("../../../plugins/s390/s390.hxe");
+        let header = images::Header {
+            machine: images::EM_S390,
+            wide: true,
+            big: true,
+            flags: 0,
+        };
+        let image = images::elf(header, &images::S390);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(S390);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "s390.s390 s390.s390.z17");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "brasl %r14,0x10124",
+            "je 0x10124",
+            "la %r1,8(%r2,%r3)",
+            "lg %r4,160(%r15)",
+            "mvc 0(16,%r2),8(%r4)",
+            "br %r14",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_sparc_with_the_plugin() {
+        use super::isa_images as images;
+        const SPARC: &[u8] = include_bytes!("../../../plugins/sparc/sparc.hxe");
+        let header = images::Header {
+            machine: images::EM_SPARC32PLUS,
+            wide: false,
+            big: true,
+            flags: 0,
+        };
+        let image = images::elf(header, &images::SPARC);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(SPARC);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "sparc.sparc sparc.sparc.v8plus");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "call 0x10128",
+            "mov 5,%o0 ; delay slot",
+            "bne,a 0x10100",
+            "inc %o0 ; delay slot",
+            "mulx %i0,%i1,%i0",
+            "restore ; delay slot",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+        // The annul bit removes the delay slot of `b,a`.
+        let after = text.iter().find(|line| line.contains("sethi")).unwrap();
+        assert!(!after.contains("delay slot"), "{after}");
+    }
+
+    #[test]
     fn browser_decodes_powerpc_with_the_plugin() {
         use super::isa_images as images;
         const PPC: &[u8] = include_bytes!("../../../plugins/ppc/ppc.hxe");

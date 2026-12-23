@@ -421,10 +421,401 @@ def ppc_profiles():
     }
 
 
+def loongarch_words(random_bits):
+    """Every value of the 17 bits that hold the opcode of most instructions,
+    and all instructions with two operands."""
+    words = [high << 15 | random_bits(15) for high in range(1 << 17)]
+    for high in (0x000, 0x004, 0x019, 0x0E1):
+        words += [high << 22 | low << 10 | random_bits(10) for low in range(1 << 12)]
+    return [struct.pack("<I", word) for word in words]
+
+
+def loongarch_aliases(random_bits):
+    """Instructions with a mnemonic of their own for one value of a field, and
+    those with fixed bits below the opcode."""
+    words = [0x03400000, 0x4C000020]
+    words += [0x06482000 | low << 10 for low in range(8)]
+    # The comparisons of floating-point numbers, the moves of flags and the
+    # address checks.
+    for condition in range(32):
+        words += [base | condition << 15 | random_bits(10) << 5 | random_bits(3) for base in (0x0C100000, 0x0C200000)]
+    for _ in range(4):
+        words += [0x0114C000 | random_bits(5) << 5 | random_bits(2), 0x0114C800 | random_bits(2) << 5 | random_bits(5)]
+        words += [0x0114D000 | random_bits(5) << 5 | random_bits(3), 0x0114D400 | random_bits(3) << 5 | random_bits(5)]
+        words += [0x0114D800 | random_bits(5) << 5 | random_bits(3), 0x0114DC00 | random_bits(3) << 5 | random_bits(5)]
+        words += [0x00010000 | random_bits(10) << 5, 0x00018000 | random_bits(10) << 5]
+    for base in (0x02800000, 0x02C00000, 0x03800000):
+        words += [base | random_bits(12) << 10 | random_bits(5) for _ in range(4)]
+    for base in (0x60000000, 0x64000000):
+        for _ in range(4):
+            words.append(base | random_bits(16) << 10 | (random_bits(5) | 1))
+            words.append(base | random_bits(16) << 10 | (random_bits(5) | 1) << 5)
+    words += [0x4C000000 | random_bits(5) << 5 for _ in range(4)]
+    words += [0x00150000 | random_bits(10) for _ in range(4)]
+    words += [base | random_bits(14) << 10 | random_bits(5) for base in (0x04000000, 0x04000020) for _ in range(4)]
+    return [struct.pack("<I", word) for word in words]
+
+
+# The integer instructions that LA32 has, from the reference manual. objdump
+# does not separate the word sizes.
+LA32 = set(
+    """
+    add.w addi.w alsl.w and andi andn b beq beqz bge bgeu bgez bgtz bitrev.4b
+    bitrev.w bl blez blt bltu bltz bne bnez break bstrins.w bstrpick.w
+    bytepick.w cacop clo.w clz.w cpucfg csrrd csrwr csrxchg cto.w ctz.w dbar
+    dbcl div.w div.wu ertn ext.w.b ext.w.h ibar idle invtlb iocsrrd.b iocsrrd.h
+    iocsrrd.w iocsrwr.b iocsrwr.h iocsrwr.w jirl jr ld.b ld.bu ld.h ld.hu ld.w
+    lddir ldpte li.w ll.w lu12i.w maskeqz masknez mod.w mod.wu move mul.w
+    mulh.w mulh.wu nop nor or ori orn pcaddi pcaddu12i pcalau12i preld
+    rdtimeh.w rdtimel.w ret revb.2h rotr.w rotri.w sc.w sll.w slli.w slt slti
+    sltu sltui sra.w srai.w srl.w srli.w st.b st.h st.w sub.w syscall tlbclr
+    tlbfill tlbflush tlbrd tlbsrch tlbwr xor xori
+    """.split()
+)
+# Vectors, binary translation and virtualization, which other volumes describe.
+LOONGARCH_EXTENSIONS = re.compile(
+    r"x?v|x86|arm|set(x86|arm)|jiscr|gcsr|hvcl|gtlb|(adc|sbc|rcri?)\.|rotri?\.[bh]\b"
+    r"|addu12i|(ld|st)[lr]\.|fcvt\.(d\.ld|u?[ld]d?\.d)|mov(gr2scr|scr2gr)"
+)
+
+
+def loongarch_text(profile, _data, text):
+    name = text.split(" ")[0]
+    if profile == "la32":
+        # Only the floating-point loads and stores with an index or a bound
+        # check need LA64.
+        if name.startswith("f"):
+            narrow = not re.match(r"f(ld|st)(x|gt|le)\.", name)
+        else:
+            narrow = name in LA32 or name.startswith(("bceqz", "bcnez", "movgr2", "movfr", "movcf", "movfcsr"))
+        text = text if narrow else "?"
+    # The target of a branch in place of the distance.
+    text = re.sub(r"-?\d+ # (0x[0-9a-f]+)$", r"\1", text)
+    return text.replace(", ", ",")
+
+
+def sparc_words(random_bits):
+    """Format 3 with every opcode, both forms of the second source and zero in
+    the reserved fields, and the instructions that have more fields."""
+    words = []
+
+    def add(op, rd, op3, rs1, low):
+        words.append(op << 30 | rd << 25 | op3 << 19 | rs1 << 14 | low)
+
+    def source():
+        rs2, immediate = fields(random_bits, 5, 13)
+        return 0x2000 | immediate if random_bits(1) else rs2
+
+    for op3 in range(64):
+        for _ in range(60):
+            rd, rs1 = fields(random_bits, 5, 5)
+            add(2, rd, op3, rs1, source())
+            # The address space of the loads and stores that have one.
+            space = random_bits(8) << 5 if op3 & 0x10 else 0
+            add(3, rd, op3, rs1, (0 if (low := source()) & 0x2000 else space) | low)
+        # The synthetic instructions.
+        for rd in (0, 9, 15):
+            for low in (0, 9, 0x2000, 0x2001, 0x2008, 0x3FF8):
+                for rs1 in (0, rd, 15, 31):
+                    add(2, rd, op3, rs1, low)
+                    add(3, rd, op3, rs1, low)
+    # Shifts, the operations of the floating-point unit and the moves.
+    for op3 in (0x25, 0x26, 0x27):
+        for low in range(0x4000):
+            if low & 0xF80 in (0, 0x800) or low & 0x2FC0 == 0x2000:
+                add(2, 10, op3, 9, low & 0x3FFF)
+    for opf in range(512):
+        for _ in range(16):
+            rd, rs1, rs2 = fields(random_bits, 5, 5, 5)
+            add(2, rd, 0x34, rs1 if random_bits(1) else 0, opf << 5 | rs2)
+            add(2, rd, 0x35, rs1, opf << 5 | rs2)
+            add(2, rd & 3, 0x35, rs1, opf << 5 | rs2)
+    for op3 in (0x2C, 0x2F, 0x3A):
+        for rs1 in range(32):
+            for high in range(16):
+                rd, rs2, immediate = fields(random_bits, 5, 5, 10)
+                low = immediate if high & 4 else rs2
+                if op3 == 0x3A:
+                    rd, low = rs1 & 15, immediate & 127 if high & 4 else rs2
+                add(2, rd, op3, random_bits(5) if op3 == 0x3A else rs1, (high << 10 | low) & 0x3FFF)
+    # The state and privileged registers, the barriers and the prefetches.
+    for number in range(32):
+        for low in (0, 9, 0x2000, 0x2009):
+            for other in (0, 9):
+                for op3 in range(0x28, 0x34):
+                    add(2, other, op3, number, 0)
+                    add(2, number, op3, other, low)
+        for op3 in (0x2D, 0x3D):
+            add(3, number, op3, random_bits(5), 0x2000 | random_bits(12))
+    for mask in (0, 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x0F, 0x7F):
+        add(2, 0, 0x28, 15, 0x2000 | mask)
+    # The address spaces, with the compare and swap instructions.
+    for space in range(256):
+        for op3 in (0x10, 0x3C, 0x3E):
+            add(3, 9, op3, 10, space << 5 | 11)
+    words += [0x81C3E008, 0x81C7E008, 0x81E80000, 0x81E00000, 0x8143C000]
+    return [struct.pack(">I", word) for word in words]
+
+
+def sparc_branches(random_bits):
+    """Every opcode, condition and prediction of a branch."""
+    words = [0x01000000, 0x006FFFFF, 0x006F0001]
+    for high in range(1 << 13):
+        words.append(high << 17 | random_bits(17))
+    words += [1 << 30 | random_bits(30) for _ in range(8)]
+    return [struct.pack(">I", word) for word in words]
+
+
+# The names of the address spaces in V9.
+SPARC_SPACES = re.compile(r"#ASI_(N|AIUP|AIUS|P|S|PNF|SNF)(_L)?\b")
+
+
+def sparc_group(text):
+    name = text.split(" ")[0]
+    if name in ("rd", "wr", "rdpr", "wrpr", "prefetch", "membar"):
+        # A vector for each special register, function and barrier.
+        return name + "".join(re.findall(r"%(?![golfi]\d)\w+|#\w+", text))
+    space = SPARC_SPACES.search(text)
+    return space.group() if space else name
+
+
+def sparc_differs(profile, data, text):
+    word = int.from_bytes(data, "big")
+    v8 = profile == "v8"
+    op, op2, op3, rd = word >> 30, word >> 22 & 7, word >> 19 & 63, word >> 25 & 31
+    immediate, unused = word >> 13 & 1, word >> 5 & 0xFF
+    if op == 0:
+        # The reserved condition codes and the coprocessor, which V9 has not.
+        return not v8 and (op2 == 7 or (op2 == 1 and word >> 20 & 1))
+    # The registers of a double or quad operand that do not exist.
+    odd = 1 if v8 else 0
+    for number in re.findall(r"%f(\d+)", text):
+        if op == 3 and op3 & 0x2F in (0x22, 0x26, 0x23, 0x27):
+            quad = op3 & 1 == 0
+            if int(number) & (3 if quad else odd) or (v8 and int(number) > 31):
+                return True
+    if op == 2 and op3 in (0x34, 0x35):
+        # `fmovr` has a zero in place of the immediate bit, and `fcmp` before
+        # the number of the condition codes.
+        reserved = (text.startswith("fmovr") and immediate) or (text.startswith("fcmp") and rd > 3)
+        return reserved or sparc_float_differs(v8, word, text)
+    if op == 3:
+        plain = op3 < 0x10 or 0x20 <= op3 < 0x30 or (v8 and 0x30 <= op3 < 0x38)
+        # objdump does not know a quad store with an address space.
+        store = op3 == 0x36 and not v8 and not immediate and unused
+        # The functions of a processor.
+        prefetch = op3 in (0x2D, 0x3D) and rd > 15
+        return (plain and not immediate and unused) or store or prefetch
+    if op != 2:
+        return False
+    if op3 == 0x3A:
+        codes, number = word >> 11 & 3, word >> 7 & 15
+        reserved = number if immediate else word >> 5 & 63
+        return rd > 15 or reserved or codes & 1 or (codes and (v8 or immediate))
+    if op3 == 0x38:
+        # `ret` and `retl` that write a register.
+        return rd and text.startswith("ret")
+    if op3 in (0x39, 0x3B):
+        return rd
+    if op3 == 0x2C and not v8:
+        return not immediate and word >> 5 & 63
+    if op3 == 0x2F and not v8:
+        return not immediate and word >> 5 & 31
+    if op3 == 0x31 and not v8:
+        # Instructions of later processors.
+        return rd > 1
+    if op3 == 0x2A and not v8:
+        return word >> 14 & 31 == 16
+    if op3 == 0x32 and not v8 and rd > 14:
+        return True
+    return 0x30 <= op3 <= 0x33 and not immediate and unused
+
+
+def sparc_float_differs(v8, word, text):
+    """An operand of 2 or 4 words whose register number does not exist."""
+    name = text.split(" ")[0]
+    numbers = [int(number) for number in re.findall(r"%f(\d+)\b", text)]
+    sizes = {"s": 1, "i": 1, "d": 2, "x": 2, "q": 4}
+    if match := re.match(r"f([sdqxi])to([sdqxi])$", name):
+        words = [sizes[match[1]], sizes[match[2]]]
+    elif match := re.match(r"f([sd])mul([dq])$", name):
+        words = [sizes[match[1]]] * 2 + [sizes[match[2]]]
+    elif match := re.match(r"f(?:mov|neg|abs|sqrt|add|sub|mul|div|cmpe?)r?([sdq])", name):
+        words = [sizes[match[1]]] * len(numbers)
+    else:
+        return False
+    return any(
+        number % count or (v8 and number > 31) for number, count in zip(numbers, words)
+    )
+
+
+def sparc_text(profile, data, text):
+    word = int.from_bytes(data, "big")
+    text = text.replace(", ", ",")
+    if text.startswith(("unimp", "illtrap")):
+        # The manuals give the constant no sign.
+        return f"{text.split(' ')[0]} {word & 0x3FFFFF:#x}"
+    if profile == "v8" or not SPARC_SPACES.search(text):
+        # The number of an address space that the manual gives no name.
+        text = re.sub(r"#ASI_\w+", f"({word >> 5 & 0xFF})", text)
+    return text
+
+
+def s390_length(first):
+    return (2, 4, 4, 6)[first >> 6]
+
+
+def s390_code(data):
+    """The operation code: the first byte and, for some of them, a part of
+    another byte."""
+    first = data[0]
+    if first in (0x01, 0xB2, 0xB3, 0xB9, 0xE5):
+        return first << 8 | data[1]
+    if first in (0xA5, 0xA7, 0xC0, 0xC2, 0xC4, 0xC6, 0xC8, 0xCC):
+        return first << 8 | data[1] & 15
+    if first in (0xE3, 0xE6, 0xE7, 0xEB, 0xEC, 0xED):
+        return first << 8 | data[5]
+    return first << 8
+
+
+def s390_instructions(random_bits):
+    """Every operation code. Half of the other digits are zero, because most
+    instructions have reserved ones."""
+    data = []
+    for first in range(256):
+        length = s390_length(first)
+        for second in range(256):
+            code = bytes([first, second, 0, 0, 0, second][:length])
+            if s390_code(code) & 0xFF != second and second:
+                continue
+            for _ in range(300):
+                value = int.from_bytes(
+                    [first, *(random_bits(8) for _ in range(length - 1))], "big"
+                )
+                for digit in range(2, 2 * length):
+                    if random_bits(1):
+                        value &= ~(15 << 4 * (2 * length - 1 - digit))
+                word = bytearray(value.to_bytes(length, "big"))
+                s390_put(word, second)
+                data.append(bytes(word))
+    return list(dict.fromkeys(data))
+
+
+def s390_put(word, second):
+    first = word[0]
+    if first in (0x01, 0xB2, 0xB3, 0xB9, 0xE5):
+        word[1] = second
+    elif first in (0xA5, 0xA7, 0xC0, 0xC2, 0xC4, 0xC6, 0xC8, 0xCC):
+        word[1] = word[1] & 0xF0 | second & 15
+    elif first in (0xE3, 0xE6, 0xE7, 0xEB, 0xEC, 0xED):
+        word[5] = second
+
+
+def s390_masks(random_bits):
+    """The vector instructions with the masks that give them other names."""
+    data = []
+    for first in (0xE6, 0xE7):
+        for second in range(256):
+            for number in range(6 * 5 * 4 * 4):
+                size, other = number // 6 % 5, number % 6
+                flags, single = number // 30 % 4, number // 120 * 4
+                # Two registers and three masks, or more registers.
+                registers = [random_bits(8), random_bits(4) << 4 | other - 1 if other else 0]
+                masks = [flags << 4 | single, size << 4 | random_bits(4)]
+                data.append(bytes([first, *registers, *masks, second]))
+    return data
+
+
+S390_UNKNOWN = re.compile(r"\.(long|short)\b")
+
+
+def s390_differs(profile, data, text):
+    first = data[0]
+    if first == 0xE7 and data[5] in (0x12, 0x13, 0x1A, 0x1B):
+        # The index vector 0, which is not the absence of an index.
+        return data[1] & 15 == 0 and data[4] & 4 == 0
+    if profile != "esa" or S390_UNKNOWN.match(text):
+        return False
+    # Targets beyond 31 bits, and the fields of later processors.
+    target = re.search(r"0x([0-9a-f]+)$", text)
+    return (target and int(target[1], 16) >> 31) or s390_later_fields(data)
+
+
+def s390_later_fields(data):
+    """Distances of 20 bits, and masks that an instruction did not have."""
+    first = data[0]
+    return (
+        (first in (0xE3, 0xEB) and data[4])
+        or (first == 0xB9 and 0x90 <= data[1] <= 0x93 and data[2] >> 4)
+        or (data[:2] == b"\xb2\x21" and data[2] & 15)
+    )
+
+
+# The processors after ESA/390, with the names of GNU as.
+S390_PROCESSORS = {
+    "z900": "z900", "z990": "z990", "z9": "z9-ec", "z10": "z10", "z196": "z196",
+    "zec12": "zEC12", "z13": "z13", "z14": "z14", "z15": "z15", "z16": "z16", "z17": "arch15",
+}
+
+
+def s390_processors(arguments, newest, groups):
+    """What each processor adds. objdump decodes for the newest one only, but
+    the assembler knows the processor of each mnemonic. A profile gets the
+    instructions that are new in it, and as unknown ones those that are new in
+    the next profile."""
+    if newest != "z17":
+        return {}
+    if not arguments.assembler:
+        raise SystemExit("s390 needs --assembler")
+    texts = {
+        name: min(group, key=lambda row: bool(s390_later_fields(row[0])))
+        for name, group in groups.items()
+        if name != "?"
+    }
+    source = "".join(re.sub(r"0x[0-9a-f]+$", ".", text) + "\n" for _, text in texts.values())
+    known = {}
+    for profile, processor in S390_PROCESSORS.items():
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "words.s")
+            path.write_text(source)
+            command = [arguments.assembler, "-m64", "-mzarch", f"-march={processor}"]
+            command += ["-o", str(path.with_suffix(".o")), str(path)]
+            output = subprocess.run(command, capture_output=True, text=True).stderr
+        missing = {int(line) for line in re.findall(r":(\d+): Error: Unrecognized opcode", output)}
+        known[profile] = {name for at, name in enumerate(texts, 1) if at not in missing}
+    selected = {}
+    profiles = list(S390_PROCESSORS)
+    for profile, later in zip(profiles, profiles[1:]):
+        earlier = known[profiles[profiles.index(profile) - 1]] if profile != "z900" else set()
+        codes = {s390_code(texts[name][0]) for name in known[profile]}
+        rows = [(texts[name][0], False) for name in texts if name in known[profile] - earlier]
+        for name in texts:
+            data = texts[name][0]
+            # A mask of a later processor gives a vector instruction no name.
+            mask = data[0] in (0xE6, 0xE7) and s390_code(data) in codes
+            if name in known[later] - known[profile] and not mask:
+                rows.append((data, True))
+        selected[profile] = rows
+    return selected
+
+
+def mnemonic(text):
+    return text.split(" ")[0]
+
+
 # For each set: the profiles with their objdump options, the generators of
 # instructions, and the encodings that are left out because objdump and the
 # architecture manual differ. The README of the plugin gives the reasons.
 SETS = {
+    "loongarch": {
+        "each": 3,
+        "profiles": {"la64": ["-m", "loongarch64"], "la32": ["-m", "Loongarch32"]},
+        "generators": lambda _profile: [loongarch_words, loongarch_aliases],
+        "unknown": re.compile(r"\.word\b"),
+        "comment": re.compile(r"$^"),
+        "skip": lambda _profile, _data, text: LOONGARCH_EXTENSIONS.match(text),
+        "text": loongarch_text,
+    },
     "mips": {
         "each": 2,
         "profiles": mips_profiles(),
@@ -451,6 +842,37 @@ SETS = {
         "comment": re.compile(r"\s*#.*$"),
         "skip": lambda profile, data, text: riscv_differs(profile, data, text),
         "text": lambda _profile, _data, text: text,
+        # Each named register has a vector of its own.
+        "group": lambda text: text if mnemonic(text) == "csrr" and ",0x" not in text else mnemonic(text),
+    },
+    "s390": {
+        "each": 2,
+        "profiles": {
+            "z17": ["-m", "s390:64-bit", "-M", "zarch"],
+            "esa": ["-m", "s390:31-bit", "-M", "esa"],
+        },
+        "generators": lambda _profile: [s390_instructions, s390_masks],
+        "unknown": S390_UNKNOWN,
+        "comment": re.compile(r"$^"),
+        "skip": s390_differs,
+        "text": lambda _profile, _data, text: text,
+        # objdump takes four bytes of an unknown instruction with six.
+        "slot": (16, b"\x07\x00"),
+        "processors": s390_processors,
+    },
+    "sparc": {
+        "each": 3,
+        "profiles": {
+            "v8": ["-EB", "-m", "sparc"],
+            "v8plus": ["-EB", "-m", "sparc:v8plus"],
+            "v9": ["-EB", "-m", "sparc:v9"],
+        },
+        "generators": lambda _profile: [sparc_words, sparc_branches],
+        "unknown": re.compile(r"unknown\b"),
+        "comment": re.compile(r"\s*!.*$"),
+        "skip": sparc_differs,
+        "text": sparc_text,
+        "group": sparc_group,
     },
 }
 
@@ -467,8 +889,12 @@ def riscv_differs(profile, data, text):
     return (exact and word & 0x7000) or (profile == "rv32gc" and shift)
 
 
-def disassemble(arguments, options, instructions):
-    """The text of each instruction, with the first one at BASE."""
+def disassemble(arguments, options, instructions, slot=None):
+    """The text of each instruction, with the first one at BASE. `slot` puts
+    each one at a multiple of a size, with a filler behind it."""
+    if slot:
+        size, filler = slot
+        instructions = [data + filler * ((size - len(data)) // len(filler)) for data in instructions]
     with tempfile.TemporaryDirectory() as directory:
         path = pathlib.Path(directory, "words.bin")
         path.write_bytes(b"".join(instructions))
@@ -494,6 +920,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("set", choices=SETS)
     parser.add_argument("--objdump", required=True)
+    parser.add_argument("--assembler", help="GNU as, for the processors of s390")
     parser.add_argument("--output", required=True, type=pathlib.Path)
     parser.add_argument("--each", type=int, help="vectors for each mnemonic")
     arguments = parser.parse_args()
@@ -506,29 +933,45 @@ def main():
         f"# scripts/generate_isa_vectors.py {arguments.set}; the first address of a profile is {BASE:#x}",
         "# profile\tbytes\ttext, or ? for an encoding without an instruction",
     ]
+    slot = chosen.get("slot")
+    processors = []
     for profile, options in chosen["profiles"].items():
-        selected = []
+        selected, texts = [], {}
         for generate in chosen["generators"](profile):
             candidates = generate(generator.getrandbits)
             groups = {}
-            for data, text in zip(candidates, disassemble(arguments, options, candidates)):
+            for data, text in zip(candidates, disassemble(arguments, options, candidates, slot)):
                 # No text: objdump took the bytes as the end of another one.
                 if not text or chosen["skip"](profile, data, text):
                     continue
-                name = "?" if chosen["unknown"].match(text) else text.split(" ")[0]
-                # Each named register has a vector of its own.
-                if name == "csrr" and ",0x" not in text:
-                    name = text
-                groups.setdefault(name, []).append(data)
+                group = chosen.get("group", mnemonic)
+                name = "?" if chosen["unknown"].match(text) else group(text)
+                groups.setdefault(name, []).append((data, " ".join(text.split())))
             for name, group in groups.items():
                 limit = min(len(group), 40 if name == "?" else each)
                 # Evenly spaced, so that the operands differ.
-                selected += [group[(2 * at + 1) * len(group) // (2 * limit)] for at in range(limit)]
+                selected += [group[(2 * at + 1) * len(group) // (2 * limit)][0] for at in range(limit)]
+                texts.setdefault(name, []).extend(group)
+        if "processors" in chosen:
+            processors.append((options, chosen["processors"](arguments, profile, texts)))
+        if slot:
+            # Unknown instructions last, where they hide no other one.
+            rows = zip(selected, disassemble(arguments, options, selected, slot))
+            unknown = {data for data, text in rows if chosen["unknown"].match(text)}
+            selected.sort(key=lambda data: data in unknown)
         for data, text in zip(selected, disassemble(arguments, options, selected)):
             text = "?" if chosen["unknown"].match(text) else chosen["comment"].sub("", text)
+            if slot and data in unknown:
+                text = "?"
             text = chosen["text"](profile, data, " ".join(text.split()))
             # A profile can have two sets of options, as `ppc32` and `ppc32@601`.
             lines.append(f"{profile.split('@')[0]}\t{data.hex()}\t{text}")
+    for options, added in processors:
+        for processor, rows in added.items():
+            known = [data for data, unknown in rows if not unknown]
+            for data, text in zip(known, disassemble(arguments, options, known)):
+                lines.append(f"{processor}\t{data.hex()}\t{' '.join(text.split())}")
+            lines += [f"{processor}\t{data.hex()}\t?" for data, unknown in rows if unknown]
     arguments.output.write_text("\n".join(lines) + "\n")
 
 

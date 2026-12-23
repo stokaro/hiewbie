@@ -1,0 +1,16 @@
+hiewbie-extension 4
+kind=plugin
+id=loongarch
+name=LoongArch
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=loongarch:LoongArch:4:4:64
+cpu=loongarch:la64:LA64
+cpu=loongarch:la32:LA32
+machine=loongarch:elf:258
+machine=loongarch:pe:25138:la32
+machine=loongarch:pe:25188:la64
+help=Code decodes LoongArch files: integer, floating-point and
+help=privileged instructions of LA64 and LA32, no LSX and LASX.
+help=Ctrl+A and C in Code change the profile.

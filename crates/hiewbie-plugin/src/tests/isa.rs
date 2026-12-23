@@ -20,9 +20,12 @@ mod macho;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
+const LOONGARCH: &[u8] = include_bytes!("../../../../plugins/loongarch/loongarch.hxe");
 const MIPS: &[u8] = include_bytes!("../../../../plugins/mips/mips.hxe");
 const PPC: &[u8] = include_bytes!("../../../../plugins/ppc/ppc.hxe");
 const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
+const SPARC: &[u8] = include_bytes!("../../../../plugins/sparc/sparc.hxe");
+const S390: &[u8] = include_bytes!("../../../../plugins/s390/s390.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
     let Descriptor::Analysis(manifest) = Artifact::parse(bytes).unwrap().descriptor else {
@@ -770,4 +773,376 @@ fn a_prefixed_powerpc_instruction_does_not_cross_64_bytes() {
     let shown = texts(&mut editor, 2);
     assert_eq!(shown[0], (0x3c, unknown("0x00, 0x00, 0x00, 0x06")));
     assert_eq!(shown[1], (0x40, "li r3,1".to_owned()));
+}
+
+#[test]
+fn loongarch_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/loongarch-decode.tsv");
+    assert!(vectors(LOONGARCH, table) > 1900);
+}
+
+#[test]
+fn a_loongarch_header_selects_the_profile() {
+    let wide = [
+        (0x00, "bl @18"),
+        (0x04, "beqz $a0,@0"),
+        (0x08, "addi.w $a0,$a0,5"),
+        (0x0c, "ld.w $a1,$sp,8"),
+        (0x10, "add.d $a0,$a0,$a1"),
+        (0x14, "ret"),
+        (0x18, "addi.w $sp,$sp,-16"),
+        (0x1c, "st.w $ra,$sp,12"),
+        (0x20, "bne $a0,$a1,@0"),
+        (0x24, "lu12i.w $t0,74565"),
+        (0x28, "jirl $ra,$t0,1656"),
+        (0x2c, "b @0"),
+    ];
+    let add = unknown("0x84, 0x94, 0x10, 0x00");
+    let mut narrow = wide;
+    narrow[4].1 = &add;
+    let elf = |wide| {
+        let header = Header {
+            machine: images::EM_LOONGARCH,
+            wide,
+            big: false,
+            flags: 0x43,
+        };
+        images::elf(header, &images::LOONGARCH)
+    };
+    let pe = |machine, wide| images::pe(machine, wide, &images::LOONGARCH);
+    let te = |machine| images::te(machine, &images::LOONGARCH);
+    let (la32, la64) = (images::PE_LOONGARCH32, images::PE_LOONGARCH64);
+    for (image, offset, code, cpu, listing) in [
+        (elf(true), ELF_OFFSET, ELF_CODE, "la64", &wide),
+        (elf(false), ELF_OFFSET, ELF_CODE, "la32", &narrow),
+        (pe(la64, true), PE_OFFSET, PE_CODE, "la64", &wide),
+        (pe(la32, false), PE_OFFSET, PE_CODE, "la32", &narrow),
+        (te(la64), TE_OFFSET, TE_CODE, "la64", &wide),
+        (te(la32), TE_OFFSET, TE_CODE, "la32", &narrow),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(LOONGARCH)], offset);
+        assert_eq!(
+            texts(&mut editor, listing.len()),
+            rows(code, listing),
+            "{cpu} at {code:x}"
+        );
+        assert_eq!(profile(&editor), Some(cpu));
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+
+    let header = Header {
+        machine: images::EM_LOONGARCH,
+        wide: true,
+        big: false,
+        flags: 0x43,
+    };
+    let image = images::elf(header, &images::LOONGARCH);
+    let mut editor = open(image, vec![plugin(LOONGARCH)], ELF_OFFSET);
+    let hits: Vec<u64> = references(&mut editor, 4096)
+        .into_iter()
+        .map(|(offset, ..)| offset - ELF_OFFSET)
+        .collect();
+    assert_eq!(hits, [0x04, 0x20, 0x2c]);
+    let function = FileOffset::new(ELF_OFFSET + images::LOONGARCH_FUNCTION);
+    editor.dispatch(Command::Goto(function)).unwrap();
+    assert_eq!(
+        references(&mut editor, 4096),
+        [(ELF_OFFSET, "Branch".to_owned(), 4)]
+    );
+}
+
+#[test]
+fn loongarch_shows_the_end_of_a_file_and_the_instructions_of_extensions_as_bytes() {
+    let plugin = plugin(LOONGARCH);
+    for bytes in [&[0x00][..], &[0x00, 0x18, 0x00]] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "la64");
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+    // LSX `vadd.b`, LASX `xvadd.b`, LVZ `hvcl` and LBT `x86inc.b`.
+    let words = [0x700a_0000u32, 0x740a_0000, 0x002b_8000, 0x0000_8000];
+    let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let mut editor = raw(&plugin, bytes, 0, "la64");
+    let rows = editor.code_rows(4).unwrap();
+    assert!(
+        rows.iter()
+            .all(|row| row.instruction.status == DecodeStatus::Unknown)
+    );
+}
+
+#[test]
+fn sparc_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/sparc-decode.tsv");
+    assert!(vectors(SPARC, table) > 4500);
+}
+
+fn sparc_rows(address: u64, cpu: &str) -> Vec<(u64, String)> {
+    let mulx = unknown("0xb0, 0x4e, 0x00, 0x19");
+    let listing = [
+        (0x00, "call @28"),
+        (0x04, slot!("mov 5,%o0")),
+        (0x08, "cmp %o0,%l0"),
+        (0x0c, "bne,a @0"),
+        (0x10, slot!("inc %o0")),
+        (0x14, "be @28"),
+        (0x18, slot!("nop")),
+        // The annul bit of a branch that is always taken removes the slot.
+        (0x1c, "b,a @0"),
+        (0x20, "sethi %hi(0x12345400),%g1"),
+        (0x24, "ld [ %g1 + 0x278 ],%o1"),
+        (0x28, "save %sp,-96,%sp"),
+        (0x2c, "st %i0,[ %fp + -4 ]"),
+        (0x30, "fadds %f0,%f1,%f2"),
+        (
+            0x34,
+            if cpu == "v8" {
+                &mulx
+            } else {
+                "mulx %i0,%i1,%i0"
+            },
+        ),
+        (0x38, "ret"),
+        (0x3c, slot!("restore")),
+    ];
+    rows(address, &listing)
+}
+
+#[test]
+fn a_sparc_header_selects_the_profile() {
+    let mut files = Vec::new();
+    for (machine, wide, cpu) in [
+        (images::EM_SPARC, false, "v8"),
+        (images::EM_SPARC32PLUS, false, "v8plus"),
+        (images::EM_SPARCV9, true, "v9"),
+    ] {
+        let header = Header {
+            machine,
+            wide,
+            big: true,
+            flags: 0,
+        };
+        let image = images::elf(header, &images::SPARC);
+        files.push((image, ELF_OFFSET, ELF_CODE, cpu));
+    }
+    // NeXTSTEP.
+    let mut image = macho::unix_thread(images::CPU_TYPE_SPARC, true, false);
+    image[macho::ENTRY..macho::ENTRY + images::SPARC.len()].copy_from_slice(&images::SPARC);
+    files.push((image, macho::ENTRY as u64, 0x1500, "v8"));
+    for (image, offset, address, cpu) in files {
+        let mut editor = open(image.clone(), vec![plugin(SPARC)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some(cpu));
+        let expected = sparc_rows(address, cpu);
+        assert_eq!(texts(&mut editor, expected.len()), expected, "{cpu}");
+        // Follow the call and return.
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), offset + images::SPARC_FUNCTION);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_reference_search_finds_sparc_calls_and_branches() {
+    let header = Header {
+        machine: images::EM_SPARC,
+        wide: false,
+        big: true,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::SPARC);
+    let hit = |at: u64| (ELF_OFFSET + at, "Branch".to_owned(), 4);
+    for (target, expected) in [
+        (0, vec![hit(0x0c), hit(0x1c)]),
+        (images::SPARC_FUNCTION, vec![hit(0x00), hit(0x14)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(SPARC)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected);
+    }
+}
+
+#[test]
+fn a_sparc_delay_slot_depends_on_the_annul_bit() {
+    let plugin = plugin(SPARC);
+    let nop = 0x0100_0000u32;
+    // The branch, and whether the next instruction is in its delay slot for V8
+    // and for V9.
+    for (word, v8, v9) in [
+        (0x4000_0002, true, true),   // call
+        (0x81c3_e008, true, true),   // retl
+        (0x81cf_e008, true, true),   // rett, return
+        (0x1080_0002, true, true),   // b
+        (0x3080_0002, false, false), // b,a
+        (0x0080_0002, true, true),   // bn
+        (0x2080_0002, false, false), // bn,a
+        (0x0280_0002, true, true),   // be
+        (0x2280_0002, true, true),   // be,a
+        (0x1180_0002, true, true),   // fb
+        (0x3180_0002, false, false), // fb,a
+        (0x3380_0002, true, true),   // fbe,a
+        (0x3068_0002, false, false), // b,a %xcc
+        (0x2268_0002, false, true),  // be,a %xcc
+        (0x02c8_4002, false, true),  // brz
+        (0x3148_0002, false, false), // fb,a %fcc0
+        (0x11c0_0002, true, false),  // cb
+        (0x31c0_0002, false, false), // cb,a
+        (0x91d0_2008, false, false), // ta
+    ] {
+        for (cpu, expected) in [("v8", v8), ("v9", v9)] {
+            let bytes = [word, nop].map(u32::to_be_bytes).concat();
+            let mut editor = raw(&plugin, bytes, 0x10000, cpu);
+            let rows = editor.code_rows(2).unwrap();
+            assert_eq!(rows[1].instruction.delay_slot, expected, "{cpu} {word:08x}");
+        }
+    }
+}
+
+#[test]
+fn a_sparc_instruction_at_the_end_of_the_file_is_truncated() {
+    let plugin = plugin(SPARC);
+    for bytes in [&[0x01][..], &[0x01, 0x00, 0x00]] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "v9");
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+}
+
+#[test]
+fn s390_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/s390-decode.tsv");
+    assert!(vectors(S390, table) > 10_000);
+}
+
+fn s390_rows(address: u64, cpu: &str) -> Vec<(u64, String)> {
+    let (lgr, lg) = (
+        unknown("0xb9, 0x04, 0x00, 0x32"),
+        unknown("0xe3, 0x40, 0xf0, 0xa0, 0x00, 0x04"),
+    );
+    let esa = cpu == "esa";
+    let listing = [
+        (0x00, "lhi %r2,10"),
+        (0x04, "brasl %r14,@24"),
+        (0x0a, "ltr %r2,%r2"),
+        (0x0c, "je @24"),
+        (0x10, "jne @0"),
+        (0x14, if esa { &lgr } else { "lgr %r3,%r2" }),
+        (0x18, "la %r1,8(%r2,%r3)"),
+        (0x1c, "basr %r14,%r1"),
+        (0x1e, "j @0"),
+        (0x22, "nopr %r7"),
+        (0x24, "stm %r6,%r15,24(%r15)"),
+        (0x28, if esa { &lg } else { "lg %r4,160(%r15)" }),
+        (0x2e, "mvc 0(16,%r2),8(%r4)"),
+        (0x34, "ar %r2,%r3"),
+        (0x36, "brct %r4,@34"),
+        (0x3a, "br %r14"),
+    ];
+    rows(address, &listing)
+}
+
+#[test]
+fn an_s390_header_selects_the_profile() {
+    // The class of the file, its flags and the profile. Flag 1 says that a
+    // 32-bit program uses the 64-bit registers of z/Architecture.
+    for (wide, flags, cpu) in [(false, 0, "esa"), (false, 1, "z17"), (true, 0, "z17")] {
+        let header = Header {
+            machine: images::EM_S390,
+            wide,
+            big: true,
+            flags,
+        };
+        let image = images::elf(header, &images::S390);
+        let mut editor = open(image.clone(), vec![plugin(S390)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some(cpu));
+        let expected = s390_rows(ELF_CODE, cpu);
+        assert_eq!(texts(&mut editor, expected.len()), expected, "{cpu}");
+        // Follow the call and return.
+        editor
+            .dispatch(Command::Goto(FileOffset::new(ELF_OFFSET + 4)))
+            .unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET + images::S390_FUNCTION);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET + 4);
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), ELF_OFFSET);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_reference_search_finds_s390_calls_and_branches() {
+    let header = Header {
+        machine: images::EM_S390,
+        wide: true,
+        big: true,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::S390);
+    let hit = |at: u64, length| (ELF_OFFSET + at, "Branch".to_owned(), length);
+    for (target, expected) in [
+        (0, vec![hit(0x10, 4), hit(0x1e, 4)]),
+        (images::S390_FUNCTION, vec![hit(0x04, 6), hit(0x0c, 4)]),
+        (0x34, vec![hit(0x36, 4)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(S390)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected);
+    }
+}
+
+#[test]
+fn an_s390_address_wraps_at_31_bits_in_esa_390() {
+    let plugin = plugin(S390);
+    // A branch by -2 halfwords, a load by -1 and a load with a distance that
+    // only later processors have.
+    let bytes = vec![
+        0xa7, 0xf4, 0xff, 0xfe, 0xc0, 0x10, 0xff, 0xff, 0xff, 0xfd, 0xe3, 0x10, 0x20, 0x00, 0x01,
+        0x1e,
+    ];
+    for (cpu, branch, address) in [
+        (
+            "z900",
+            "j 0xfffffffffffffffc",
+            "larl %r1,0xfffffffffffffffe",
+        ),
+        ("esa", "j 0x7ffffffc", "larl %r1,0x7ffffffe"),
+    ] {
+        let mut editor = raw(&plugin, bytes.clone(), 0, cpu);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[0].instruction.text, branch);
+        assert_eq!(rows[1].instruction.text, address);
+        assert_eq!(rows[2].instruction.status, DecodeStatus::Unknown);
+    }
+    let mut editor = raw(&plugin, bytes, 0, "z990");
+    let rows = editor.code_rows(3).unwrap();
+    assert_eq!(rows[2].instruction.text, "lrv %r1,4096(%r2)");
+}
+
+#[test]
+fn an_s390_instruction_at_the_end_of_the_file_is_truncated() {
+    let plugin = plugin(S390);
+    for bytes in [&[0xc0][..], &[0xa7, 0x28], &[0xc0, 0xe5, 0x00, 0x00, 0x00]] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "z17");
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
 }

@@ -1,0 +1,1994 @@
+# GNU objdump (GNU Binutils for Debian) 2.44
+# scripts/generate_isa_vectors.py loongarch; the first address of a profile is 0x10000
+# profile	bytes	text, or ? for an encoding without an instruction
+la64	eee97f07	?
+la64	0e2b120e	?
+la64	5f900834	?
+la64	2a32d938	?
+la64	ea8a773d	?
+la64	f971cb70	?
+la64	06ee3e77	?
+la64	2ce34c7c	?
+la64	cb14eb80	?
+la64	689f8985	?
+la64	350c288a	?
+la64	c8f0c68e	?
+la64	1b466593	?
+la64	bf8f0398	?
+la64	8a3aa29c	?
+la64	e98040a1	?
+la64	da03dfa5	?
+la64	47bd7daa	?
+la64	a8371caf	?
+la64	0fa9bab3	?
+la64	e7d658b8	?
+la64	9e55f7bc	?
+la64	60e195c1	?
+la64	9d7a34c6	?
+la64	60e4d2ca	?
+la64	9b2271cf	?
+la64	77af0fd4	?
+la64	1c1baed8	?
+la64	2fd74cdd	?
+la64	b27bebe1	?
+la64	5c8b89e6	?
+la64	693728eb	?
+la64	54e4c6ef	?
+la64	1de864f4	?
+la64	be2503f9	?
+la64	d5c4a1fd	?
+la64	05780801	?
+la64	e4d23401	?
+la64	5c015f06	?
+la64	1cf54438	?
+la64	cd480400	alsl.w $t1,$a2,$t6,0x1
+la64	daf80400	alsl.w $s3,$a2,$s7,0x2
+la64	66aa0500	alsl.w $a2,$t7,$a6,0x4
+la64	77490600	alsl.wu $s0,$a7,$t6,0x1
+la64	affa0600	alsl.wu $t3,$r21,$s7,0x2
+la64	9faa0700	alsl.wu $s8,$t8,$a6,0x4
+la64	bc480800	bytepick.w $s5,$a1,$t6,0x0
+la64	80fa0800	bytepick.w $zero,$t8,$s7,0x1
+la64	05a90900	bytepick.w $a1,$a4,$a6,0x3
+la64	24930c00	bytepick.d $a0,$s2,$a0,0x1
+la64	a1f10d00	bytepick.d $ra,$t1,$s5,0x3
+la64	77500f00	bytepick.d $s0,$sp,$t8,0x6
+la64	d5121000	add.w $r21,$fp,$a0
+la64	ed3d1000	add.w $t1,$t3,$t3
+la64	61681000	add.w $ra,$sp,$s3
+la64	0b921000	add.d $a7,$t4,$a0
+la64	96bc1000	add.d $fp,$a0,$t3
+la64	d6e91000	add.d $fp,$t2,$s3
+la64	9f101100	sub.w $s8,$a0,$a0
+la64	c03c1100	sub.w $zero,$a2,$t3
+la64	e1691100	sub.w $ra,$t3,$s3
+la64	3e901100	sub.d $s7,$ra,$a0
+la64	c1bf1100	sub.d $ra,$s7,$t3
+la64	b9e91100	sub.d $s2,$t1,$s3
+la64	33111200	slt $t7,$a5,$a0
+la64	cb3c1200	slt $a7,$a2,$t3
+la64	dc681200	slt $s5,$a2,$s3
+la64	84921200	sltu $a0,$t8,$a0
+la64	b6bd1200	sltu $fp,$t1,$t3
+la64	4be81200	sltu $a7,$tp,$s3
+la64	ec131300	maskeqz $t0,$s8,$a0
+la64	ce3d1300	maskeqz $t2,$t2,$t3
+la64	be681300	maskeqz $s7,$a1,$s3
+la64	96931300	masknez $fp,$s5,$a0
+la64	53bf1300	masknez $t7,$s3,$t3
+la64	fae91300	masknez $s3,$t3,$s3
+la64	00101400	nor $zero,$zero,$a0
+la64	bf3d1400	nor $s8,$t1,$t3
+la64	f66a1400	nor $fp,$s0,$s3
+la64	16931400	and $fp,$s1,$a0
+la64	71bc1400	and $t5,$sp,$t3
+la64	77eb1400	and $s0,$s4,$s3
+la64	4a161500	or $a6,$t6,$a1
+la64	ad411500	or $t1,$t1,$t4
+la64	4d6a1500	or $t1,$t6,$s3
+la64	d0901500	xor $t4,$a2,$a0
+la64	5fbc1500	xor $s8,$tp,$t3
+la64	c3e91500	xor $sp,$t2,$s3
+la64	d2131600	orn $t6,$s7,$a0
+la64	be3d1600	orn $s7,$t1,$t3
+la64	9a681600	orn $s3,$a0,$s3
+la64	50901600	andn $t4,$tp,$a0
+la64	96bc1600	andn $fp,$a0,$t3
+la64	21e91600	andn $ra,$a5,$s3
+la64	20101700	sll.w $zero,$ra,$a0
+la64	a43e1700	sll.w $a0,$r21,$t3
+la64	9c691700	sll.w $s5,$t0,$s3
+la64	3d931700	srl.w $s6,$s2,$a0
+la64	f6be1700	srl.w $fp,$s0,$t3
+la64	f9e91700	srl.w $s2,$t3,$s3
+la64	12121800	sra.w $t6,$t4,$a0
+la64	8e3d1800	sra.w $t2,$t0,$t3
+la64	dd6b1800	sra.w $s6,$s7,$s3
+la64	33921800	sll.d $t7,$t5,$a0
+la64	13be1800	sll.d $t7,$t4,$t3
+la64	c7eb1800	sll.d $a3,$s7,$s3
+la64	5b131900	srl.d $s4,$s3,$a0
+la64	f93e1900	srl.d $s2,$s0,$t3
+la64	d4691900	srl.d $t8,$t2,$s3
+la64	b8901900	sra.d $s1,$a1,$a0
+la64	c0bf1900	sra.d $zero,$s7,$t3
+la64	9cea1900	sra.d $s5,$t8,$s3
+la64	97101b00	rotr.w $s0,$a0,$a0
+la64	813f1b00	rotr.w $ra,$s5,$t3
+la64	55691b00	rotr.w $r21,$a6,$s3
+la64	32911b00	rotr.d $t6,$a5,$a0
+la64	33be1b00	rotr.d $t7,$t5,$t3
+la64	61eb1b00	rotr.d $ra,$s4,$s3
+la64	08111c00	mul.w $a4,$a4,$a0
+la64	773f1c00	mul.w $s0,$s4,$t3
+la64	1d681c00	mul.w $s6,$zero,$s3
+la64	ba901c00	mulh.w $s3,$a1,$a0
+la64	97bd1c00	mulh.w $s0,$t0,$t3
+la64	5ae91c00	mulh.w $s3,$a6,$s3
+la64	11121d00	mulh.wu $t5,$t4,$a0
+la64	643d1d00	mulh.wu $a0,$a7,$t3
+la64	55691d00	mulh.wu $r21,$a6,$s3
+la64	d9911d00	mul.d $s2,$t2,$a0
+la64	60be1d00	mul.d $zero,$t7,$t3
+la64	60ea1d00	mul.d $zero,$t7,$s3
+la64	30131e00	mulh.d $t4,$s2,$a0
+la64	3d3d1e00	mulh.d $s6,$a5,$t3
+la64	c9681e00	mulh.d $a5,$a2,$s3
+la64	11911e00	mulh.du $t5,$a4,$a0
+la64	6bbe1e00	mulh.du $a7,$t7,$t3
+la64	35e81e00	mulh.du $r21,$ra,$s3
+la64	65121f00	mulw.d.w $a1,$t7,$a0
+la64	2b3c1f00	mulw.d.w $a7,$ra,$t3
+la64	1d691f00	mulw.d.w $s6,$a4,$s3
+la64	21921f00	mulw.d.wu $ra,$t5,$a0
+la64	61bd1f00	mulw.d.wu $ra,$a7,$t3
+la64	8de91f00	mulw.d.wu $t1,$t0,$s3
+la64	ae132000	div.w $t2,$s6,$a0
+la64	1e3d2000	div.w $s7,$a4,$t3
+la64	63692000	div.w $sp,$a7,$s3
+la64	7c932000	mod.w $s5,$s4,$a0
+la64	2ebd2000	mod.w $t2,$a5,$t3
+la64	2feb2000	mod.w $t3,$s2,$s3
+la64	b9132100	div.wu $s2,$s6,$a0
+la64	123e2100	div.wu $t6,$t4,$t3
+la64	a0682100	div.wu $zero,$a1,$s3
+la64	96912100	mod.wu $fp,$t0,$a0
+la64	6bbd2100	mod.wu $a7,$a7,$t3
+la64	beeb2100	mod.wu $s7,$s6,$s3
+la64	94122200	div.d $t8,$t8,$a0
+la64	373c2200	div.d $s0,$ra,$t3
+la64	8b6a2200	div.d $a7,$t8,$s3
+la64	9c932200	mod.d $s5,$s5,$a0
+la64	69bd2200	mod.d $a5,$a7,$t3
+la64	96e92200	mod.d $fp,$t0,$s3
+la64	7d122300	div.du $s6,$t7,$a0
+la64	883e2300	div.du $a4,$t8,$t3
+la64	ca6a2300	div.du $a6,$fp,$s3
+la64	7f912300	mod.du $s8,$a7,$a0
+la64	d7bc2300	mod.du $s0,$a2,$t3
+la64	84ea2300	mod.du $a0,$t8,$s3
+la64	da132400	crc.w.b.w $s3,$s7,$a0
+la64	303c2400	crc.w.b.w $t4,$ra,$t3
+la64	f2692400	crc.w.b.w $t6,$t3,$s3
+la64	b5912400	crc.w.h.w $r21,$t1,$a0
+la64	5abc2400	crc.w.h.w $s3,$tp,$t3
+la64	22e92400	crc.w.h.w $tp,$a5,$s3
+la64	0d102500	crc.w.w.w $t1,$zero,$a0
+la64	003d2500	crc.w.w.w $zero,$a4,$t3
+la64	0a692500	crc.w.w.w $a6,$a4,$s3
+la64	d9932500	crc.w.d.w $s2,$s7,$a0
+la64	24bc2500	crc.w.d.w $a0,$ra,$t3
+la64	1fea2500	crc.w.d.w $s8,$t4,$s3
+la64	eb122600	crcc.w.b.w $a7,$s0,$a0
+la64	e13f2600	crcc.w.b.w $ra,$s8,$t3
+la64	d2692600	crcc.w.b.w $t6,$t2,$s3
+la64	68922600	crcc.w.h.w $a4,$t7,$a0
+la64	0abf2600	crcc.w.h.w $a6,$s1,$t3
+la64	10e82600	crcc.w.h.w $t4,$zero,$s3
+la64	8f122700	crcc.w.w.w $t3,$t8,$a0
+la64	e23f2700	crcc.w.w.w $tp,$s8,$t3
+la64	356b2700	crcc.w.w.w $r21,$s2,$s3
+la64	f4932700	crcc.w.d.w $t8,$s8,$a0
+la64	25be2700	crcc.w.d.w $a1,$t5,$t3
+la64	91e82700	crcc.w.d.w $t5,$a0,$s3
+la64	bd102a00	break 0x10bd
+la64	413e2a00	break 0x3e41
+la64	cc692a00	break 0x69cc
+la64	41922a00	dbcl 0x1241
+la64	8cbf2a00	dbcl 0x3f8c
+la64	f5e82a00	dbcl 0x68f5
+la64	53112b00	syscall 0x1153
+la64	8b3c2b00	syscall 0x3c8b
+la64	dd6b2b00	syscall 0x6bdd
+la64	ea492c00	alsl.d $a6,$t3,$t6,0x1
+la64	cff92c00	alsl.d $t3,$t2,$s7,0x2
+la64	5eab2d00	alsl.d $s7,$s3,$a6,0x4
+la64	16ca4000	slli.w $fp,$t4,0x12
+la64	95154100	slli.d $r21,$t0,0x5
+la64	0b9f4100	slli.d $a7,$s1,0x27
+la64	20b94400	srli.w $zero,$a5,0xe
+la64	267d4500	srli.d $a2,$a5,0x1f
+la64	35d84500	srli.d $r21,$ra,0x36
+la64	f9864800	srai.w $s2,$s0,0x1
+la64	25514900	srai.d $a1,$a5,0x14
+la64	d9d24900	srai.d $s2,$fp,0x34
+la64	9dc74c00	rotri.w $s6,$s5,0x11
+la64	7d024d00	rotri.d $s6,$t7,0x0
+la64	93eb4d00	rotri.d $t7,$s5,0x3a
+la64	2c1e6500	bstrins.w $t0,$t5,0x5,0x7
+la64	ef067000	bstrins.w $t3,$s0,0x10,0x1
+la64	ec3f7a00	bstrins.w $t0,$s8,0x1a,0xf
+la64	5aaf6500	bstrpick.w $s3,$s3,0x5,0xb
+la64	21847000	bstrpick.w $ra,$ra,0x10,0x1
+la64	fe937a00	bstrpick.w $s7,$s8,0x1a,0x4
+la64	a6cd8a00	bstrins.d $a2,$t1,0xa,0x33
+la64	7d5ca000	bstrins.d $s6,$sp,0x20,0x17
+la64	3f14b500	bstrins.d $s8,$ra,0x35,0x5
+la64	bef8ca00	bstrpick.d $s7,$a1,0xa,0x3e
+la64	fd73e000	bstrpick.d $s6,$s8,0x20,0x1c
+la64	3d33f500	bstrpick.d $s6,$s2,0x35,0xc
+la64	ba920001	fadd.s $fs2,$ft13,$fa4
+la64	a2bf0001	fadd.s $fa2,$fs5,$ft7
+la64	c3e90001	fadd.s $fa3,$ft6,$fs2
+la64	2b120101	fadd.d $ft3,$ft9,$fa4
+la64	a23e0101	fadd.d $fa2,$ft13,$ft7
+la64	d8680101	fadd.d $fs0,$fa6,$fs2
+la64	47920201	fsub.s $fa7,$ft10,$fa4
+la64	10be0201	fsub.s $ft8,$ft8,$ft7
+la64	fcea0201	fsub.s $fs4,$ft15,$fs2
+la64	85130301	fsub.d $fa5,$fs4,$fa4
+la64	223f0301	fsub.d $fa2,$fs1,$ft7
+la64	12690301	fsub.d $ft10,$ft0,$fs2
+la64	29920401	fmul.s $ft1,$ft9,$fa4
+la64	a6bf0401	fmul.s $fa6,$fs5,$ft7
+la64	6eea0401	fmul.s $ft6,$ft11,$fs2
+la64	20130501	fmul.d $fa0,$fs1,$fa4
+la64	513e0501	fmul.d $ft9,$ft10,$ft7
+la64	616a0501	fmul.d $fa1,$ft11,$fs2
+la64	c1930601	fdiv.s $fa1,$fs6,$fa4
+la64	1abc0601	fdiv.s $fs2,$fa0,$ft7
+la64	58e90601	fdiv.s $fs0,$ft2,$fs2
+la64	b7130701	fdiv.d $ft15,$fs5,$fa4
+la64	643f0701	fdiv.d $fa4,$fs3,$ft7
+la64	6b680701	fdiv.d $ft3,$fa3,$fs2
+la64	bd920801	fmax.s $fs5,$ft13,$fa4
+la64	93be0801	fmax.s $ft11,$ft12,$ft7
+la64	fcea0801	fmax.s $fs4,$ft15,$fs2
+la64	53120901	fmax.d $ft11,$ft10,$fa4
+la64	8c3d0901	fmax.d $ft4,$ft4,$ft7
+la64	47680901	fmax.d $fa7,$fa2,$fs2
+la64	0f900a01	fmin.s $ft7,$fa0,$fa4
+la64	2abc0a01	fmin.s $ft2,$fa1,$ft7
+la64	4deb0a01	fmin.s $ft5,$fs2,$fs2
+la64	37110b01	fmin.d $ft15,$ft1,$fa4
+la64	183d0b01	fmin.d $fs0,$ft0,$ft7
+la64	ad6b0b01	fmin.d $ft5,$fs5,$fs2
+la64	2f910c01	fmaxa.s $ft7,$ft1,$fa4
+la64	afbe0c01	fmaxa.s $ft7,$ft13,$ft7
+la64	7eea0c01	fmaxa.s $fs6,$ft11,$fs2
+la64	a3110d01	fmaxa.d $fa3,$ft5,$fa4
+la64	1f3c0d01	fmaxa.d $fs7,$fa0,$ft7
+la64	3a6a0d01	fmaxa.d $fs2,$ft9,$fs2
+la64	4a910e01	fmina.s $ft2,$ft2,$fa4
+la64	d7bc0e01	fmina.s $ft15,$fa6,$ft7
+la64	c5e90e01	fmina.s $fa5,$ft6,$fs2
+la64	d0110f01	fmina.d $ft8,$ft6,$fa4
+la64	ec3d0f01	fmina.d $ft4,$ft7,$ft7
+la64	8d680f01	fmina.d $ft5,$fa4,$fs2
+la64	f1901001	fscaleb.s $ft9,$fa7,$fa4
+la64	19bd1001	fscaleb.s $fs1,$ft0,$ft7
+la64	dae81001	fscaleb.s $fs2,$fa6,$fs2
+la64	b8121101	fscaleb.d $fs0,$ft13,$fa4
+la64	553e1101	fscaleb.d $ft13,$ft10,$ft7
+la64	7e691101	fscaleb.d $fs6,$ft3,$fs2
+la64	c5931201	fcopysign.s $fa5,$fs6,$fa4
+la64	0ebd1201	fcopysign.s $ft6,$ft0,$ft7
+la64	39e81201	fcopysign.s $fs1,$fa1,$fs2
+la64	c9101301	fcopysign.d $ft1,$fa6,$fa4
+la64	b83e1301	fcopysign.d $fs0,$ft13,$ft7
+la64	83681301	fcopysign.d $fa3,$fa4,$fs2
+la64	185a1401	frecip.d $fs0,$ft8
+la64	eb591401	frecip.d $ft3,$ft7
+la64	63091a01	ftintrm.w.d $fa3,$ft3
+la64	df0b1a01	ftintrm.w.d $fs7,$fs6
+la64	e3a91a01	ftintrz.l.d $fa3,$ft7
+la64	6bab1a01	ftintrz.l.d $ft3,$fs3
+la64	86c00a02	slti $a2,$a0,688
+la64	37432002	slti $s0,$s2,-2032
+la64	3e203502	slti $s7,$ra,-696
+la64	e5dd4a02	sltui $a1,$t3,695
+la64	b2286002	sltui $t6,$a1,-2038
+la64	6d597502	sltui $t1,$a7,-682
+la64	02e58a02	addi.w $tp,$a4,697
+la64	911ca002	addi.w $t5,$a0,-2041
+la64	3d88b502	addi.w $s6,$ra,-670
+la64	15a88f02	li.w $r21,1002
+la64	172cad02	li.w $s0,-1205
+la64	05ccb503	li.w $a1,0xd73
+la64	c1d3ca02	addi.d $ra,$s7,692
+la64	467de002	addi.d $a2,$a6,-2017
+la64	c3fdf502	addi.d $sp,$t2,-641
+la64	0264db02	li.d $tp,1753
+la64	1da8e302	li.d $s6,-1814
+la64	59f00a03	lu52i.d $s2,$tp,700
+la64	c2722003	lu52i.d $tp,$fp,-2020
+la64	d5203503	lu52i.d $r21,$a2,-696
+la64	34ab4a03	andi $t8,$s2,0x2aa
+la64	4c266003	andi $t0,$t6,0x809
+la64	d3427503	andi $t7,$fp,0xd50
+la64	5a348a03	ori $s3,$tp,0x28d
+la64	b25e9f03	ori $t6,$r21,0x7d7
+la64	fa80b403	ori $s3,$a3,0xd20
+la64	89daca03	xori $a5,$t8,0x2b6
+la64	9a46e003	xori $s3,$t8,0x811
+la64	e437f503	xori $a0,$s8,0xd4d
+la64	8a2d2c04	csrxchg $a6,$t0,0xb0b
+la64	8cf18004	csrxchg $t0,$t0,0x203c
+la64	3a3bd604	csrxchg $s3,$s2,0x358e
+la64	084c2704	csrrd $a4,0x9d3
+la64	05509804	csrrd $a1,0x2614
+la64	1950b304	csrrd $s2,0x2cd4
+la64	330c1f04	csrwr $t7,0x7c3
+la64	3ea85a04	csrwr $s7,0x16aa
+la64	2728c504	csrwr $a3,0x314a
+la64	b9b90a06	cacop 0x19,$t1,686
+la64	6a0b2006	cacop 0xa,$s4,-2046
+la64	a4763506	cacop 0x4,$r21,-675
+la64	27934006	lddir $a3,$s2,0x24
+la64	b5f24106	lddir $r21,$r21,0x7c
+la64	c6514306	lddir $a2,$t2,0xd4
+la64	c6904806	idle 0x10c6
+la64	4cbc4806	idle 0x3c4c
+la64	c0eb4806	idle 0x6bc0
+la64	0b914906	invtlb 0xb,$a4,$a0
+la64	9dbc4906	invtlb 0x1d,$a0,$t3
+la64	7be84906	invtlb 0x1b,$sp,$s3
+la64	5dbf1208	fmadd.s $fs5,$fs2,$ft7,$fa5
+la64	e7221808	fmadd.s $fa7,$ft15,$ft0,$ft8
+la64	243a1d08	fmadd.s $fa4,$ft9,$ft6,$fs2
+la64	02a22208	fmadd.d $fa2,$ft8,$ft0,$fa5
+la64	e03a2808	fmadd.d $fa0,$ft15,$ft6,$ft8
+la64	1f582d08	fmadd.d $fs7,$fa0,$ft14,$fs2
+la64	c4dc5208	fmsub.s $fa4,$fa6,$ft15,$fa5
+la64	62775808	fmsub.s $fa2,$fs3,$fs5,$ft8
+la64	94635d08	fmsub.s $ft12,$fs4,$fs0,$fs2
+la64	fca26208	fmsub.d $fs4,$ft15,$ft0,$fa5
+la64	79046808	fmsub.d $fs1,$fa3,$fa1,$ft8
+la64	db6d6d08	fmsub.d $fs3,$ft6,$fs3,$fs2
+la64	cca59208	fnmadd.s $ft4,$ft6,$ft1,$fa5
+la64	de4f9808	fnmadd.s $fs6,$fs6,$ft11,$ft8
+la64	046d9d08	fnmadd.s $fa4,$ft0,$fs3,$fs2
+la64	55d5a208	fnmadd.d $ft13,$ft2,$ft13,$fa5
+la64	ca4ca808	fnmadd.d $ft2,$fa6,$ft11,$ft8
+la64	786fad08	fnmadd.d $fs0,$fs3,$fs3,$fs2
+la64	56a4d208	fnmsub.s $ft14,$fa2,$ft1,$fa5
+la64	7849d808	fnmsub.s $fs0,$ft3,$ft10,$ft8
+la64	9350dd08	fnmsub.s $ft11,$fa4,$ft12,$fs2
+la64	fcd3e208	fnmsub.d $fs4,$fs7,$ft12,$fa5
+la64	7e1fe808	fnmsub.d $fs6,$fs3,$fa7,$ft8
+la64	f83ced08	fnmsub.d $fs0,$fa7,$ft7,$fs2
+la64	a6ca100c	fcmp.saf.s $fcc6,$ft13,$ft10
+la64	072d170c	fcmp.cule.s $fcc7,$ft0,$ft3
+la64	87d61a0c	fcmp.sor.s $fcc7,$ft12,$ft13
+la64	41f91c0c	fcmp.sune.s $fcc1,$ft2,$fs6
+la64	65a0200c	fcmp.saf.d $fcc5,$fa3,$ft0
+la64	6645210c	fcmp.clt.d $fcc6,$ft3,$ft9
+la64	6565230c	fcmp.cle.d $fcc5,$ft3,$fs1
+la64	c285230c	fcmp.sle.d $fcc2,$ft6,$fa1
+la64	85e2000d	fsel $fa5,$ft12,$fs0,$fcc1
+la64	413b020d	fsel $fa1,$fs2,$ft6,$fcc4
+la64	4e2e030d	fsel $ft6,$ft10,$ft3,$fcc6
+la64	f28eaa10	addu16i.d $t6,$s0,10915
+la64	84350012	addu16i.d $a0,$t0,-32755
+la64	f8015513	addu16i.d $s1,$t3,-10944
+la64	ff705514	lu12i.w $s8,174983
+la64	ae140015	lu12i.w $t2,-524123
+la64	e592aa15	lu12i.w $a1,-174953
+la64	23355516	lu32i.d $sp,174505
+la64	86620017	lu32i.d $a2,-523500
+la64	7493aa17	lu32i.d $t8,-174949
+la64	850a5518	pcaddi $a1,174164
+la64	14580019	pcaddi $t8,-523584
+la64	d6e3aa19	pcaddi $fp,-174306
+la64	8d0c551a	pcalau12i $t1,174180
+la64	411b001b	pcalau12i $ra,-524070
+la64	cdffaa1b	pcalau12i $t1,-174082
+la64	3b03551c	pcaddu12i $s4,174105
+la64	2937001d	pcaddu12i $a5,-523847
+la64	67d6aa1d	pcaddu12i $a3,-174413
+la64	2533551e	pcaddu18i $a1,174489
+la64	5434001f	pcaddu18i $t8,-523870
+la64	f6d1aa1f	pcaddu18i $fp,-174449
+la64	f9b52a20	ll.w $s2,$t3,10932
+la64	7e658020	ll.w $s7,$a7,-32668
+la64	b335d520	ll.w $t7,$t1,-10956
+la64	5ab52a21	sc.w $s3,$a6,10932
+la64	53018021	sc.w $t7,$a6,-32768
+la64	767ed521	sc.w $fp,$t7,-10884
+la64	9afb2a22	ll.d $s3,$s5,11000
+la64	22688022	ll.d $tp,$ra,-32664
+la64	e857d522	ll.d $a4,$s8,-10924
+la64	dd852a23	sc.d $s6,$t2,10884
+la64	da298023	sc.d $s3,$t2,-32728
+la64	f336d523	sc.d $t7,$s0,-10956
+la64	9ac62a24	ldptr.w $s3,$t8,10948
+la64	7e2e8024	ldptr.w $s7,$t7,-32724
+la64	dc03d524	ldptr.w $s5,$s7,-11008
+la64	a2932a25	stptr.w $tp,$s6,10896
+la64	f9258025	stptr.w $s2,$t3,-32732
+la64	c077d525	stptr.w $zero,$s7,-10892
+la64	54912a26	ldptr.d $t8,$a6,10896
+la64	61228026	ldptr.d $ra,$t7,-32736
+la64	1969d526	ldptr.d $s2,$a4,-10904
+la64	2dd22a27	stptr.d $t1,$t5,10960
+la64	6c228027	stptr.d $t0,$t7,-32736
+la64	1135d527	stptr.d $t5,$a4,-10956
+la64	f3d30a28	ld.b $t7,$s8,692
+la64	8a422028	ld.b $a6,$t8,-2032
+la64	53553528	ld.b $t7,$a6,-683
+la64	01854a28	ld.h $ra,$a4,673
+la64	cc196028	ld.h $t0,$t2,-2042
+la64	08537528	ld.h $a4,$s1,-684
+la64	36998a28	ld.w $fp,$a5,678
+la64	0b08a028	ld.w $a7,$zero,-2046
+la64	313bb528	ld.w $t5,$s2,-690
+la64	21ebca28	ld.d $ra,$s2,698
+la64	c020e028	ld.d $zero,$a2,-2040
+la64	2a44f528	ld.d $a6,$ra,-687
+la64	71850a29	st.b $t5,$a7,673
+la64	2d192029	st.b $t1,$a5,-2042
+la64	023b3529	st.b $tp,$s1,-690
+la64	ae9f4a29	st.h $t2,$s6,679
+la64	292a6029	st.h $a5,$t5,-2038
+la64	0f487529	st.h $t3,$zero,-686
+la64	95c58a29	st.w $r21,$t0,689
+la64	2d28a029	st.w $t1,$ra,-2038
+la64	222ab529	st.w $tp,$t5,-694
+la64	fd99ca29	st.d $s6,$t3,678
+la64	6447e029	st.d $a0,$s4,-2031
+la64	5a28f529	st.d $s3,$tp,-694
+la64	b4880a2a	ld.bu $t8,$a1,674
+la64	fa2e202a	ld.bu $s3,$s0,-2037
+la64	bd45352a	ld.bu $s6,$t1,-687
+la64	4afd4a2a	ld.hu $a6,$a6,703
+la64	746b602a	ld.hu $t8,$s4,-2022
+la64	3b67752a	ld.hu $s4,$s2,-679
+la64	48da8a2a	ld.wu $a4,$t6,694
+la64	1015a02a	ld.wu $t4,$a4,-2043
+la64	e66bb52a	ld.wu $a2,$s8,-678
+la64	64c5ca2a	preld 0x4,$a7,689
+la64	9b76e02a	preld 0x1b,$t8,-2019
+la64	c308f52a	preld 0x3,$a2,-702
+la64	89fd0a2b	fld.s $ft1,$t0,703
+la64	8921202b	fld.s $ft1,$t0,-2040
+la64	b91c352b	fld.s $fs1,$a1,-697
+la64	4c8c4a2b	fst.s $ft4,$tp,675
+la64	5415602b	fst.s $ft12,$a6,-2043
+la64	ad4b752b	fst.s $ft5,$s6,-686
+la64	13998a2b	fld.d $ft11,$a4,678
+la64	c912a02b	fld.d $ft1,$fp,-2044
+la64	7257b52b	fld.d $ft10,$s4,-683
+la64	7990ca2b	fst.d $fs1,$sp,676
+la64	646ae02b	fst.d $fa4,$t7,-2022
+la64	0c7cf52b	fst.d $ft4,$zero,-673
+la64	1a1e0038	ldx.b $s3,$t4,$a3
+la64	a6530438	ldx.h $a2,$s6,$t8
+la64	926c0838	ldx.w $t6,$a0,$s4
+la64	50750c38	ldx.d $t4,$a6,$s6
+la64	e94c1038	stx.b $a5,$a3,$t7
+la64	942e1438	stx.h $t8,$t8,$a7
+la64	b6531838	stx.w $fp,$s6,$t8
+la64	a7061c38	stx.d $a3,$r21,$ra
+la64	7c072038	ldx.bu $s5,$s4,$ra
+la64	454f2438	ldx.hu $a1,$s3,$t7
+la64	92212838	ldx.wu $t6,$t0,$a4
+la64	0c6a2c38	preldx 0xc,$t4,$s3
+la64	55253038	fldx.s $ft13,$a6,$a5
+la64	e77b3438	fldx.d $fa7,$s8,$s7
+la64	38153838	fstx.s $fs0,$a5,$a1
+la64	110c3c38	fstx.d $ft9,$zero,$sp
+la64	f9135738	sc.q $s2,$a0,$s8
+la64	483c5738	sc.q $a4,$t3,$tp
+la64	87685738	sc.q $a3,$s3,$a0
+la64	72875738	screl.w $t6,$s4
+la64	ae855738	screl.w $t2,$t1
+la64	c1135838	amcas.b $ra,$a0,$s7
+la64	a53c5838	amcas.b $a1,$t3,$a1
+la64	b76b5838	amcas.b $s0,$s3,$s6
+la64	34935838	amcas.h $t8,$a0,$s2
+la64	7abe5838	amcas.h $s3,$t3,$t7
+la64	36e85838	amcas.h $fp,$s3,$ra
+la64	e9115938	amcas.w $a5,$a0,$t3
+la64	453d5938	amcas.w $a1,$t3,$a6
+la64	65695938	amcas.w $a1,$s3,$a7
+la64	9a935938	amcas.d $s3,$a0,$s5
+la64	e5be5938	amcas.d $a1,$t3,$s0
+la64	11eb5938	amcas.d $t5,$s3,$s1
+la64	2f105a38	amcas_db.b $t3,$a0,$ra
+la64	323e5a38	amcas_db.b $t6,$t3,$t5
+la64	bf6b5a38	amcas_db.b $s8,$s3,$s6
+la64	b6925a38	amcas_db.h $fp,$a0,$r21
+la64	86bf5a38	amcas_db.h $a2,$t3,$s5
+la64	4ae85a38	amcas_db.h $a6,$s3,$tp
+la64	d7115b38	amcas_db.w $s0,$a0,$t2
+la64	eb3c5b38	amcas_db.w $a7,$t3,$a3
+la64	2c6a5b38	amcas_db.w $t0,$s3,$t5
+la64	c8915b38	amcas_db.d $a4,$a0,$t2
+la64	20be5b38	amcas_db.d $zero,$t3,$t5
+la64	72eb5b38	amcas_db.d $t6,$s3,$s4
+la64	37125c38	amswap.b $s0,$a0,$t5
+la64	6f3d5c38	amswap.b $t3,$t3,$a7
+la64	4f6a5c38	amswap.b $t3,$s3,$t6
+la64	81915c38	amswap.h $ra,$a0,$t0
+la64	87be5c38	amswap.h $a3,$t3,$t8
+la64	8ceb5c38	amswap.h $t0,$s3,$s5
+la64	ed115d38	amadd.b $t1,$a0,$t3
+la64	e23d5d38	amadd.b $tp,$t3,$t3
+la64	e9685d38	amadd.b $a5,$s3,$a3
+la64	17905d38	amadd.h $s0,$a0,$zero
+la64	1fbd5d38	amadd.h $s8,$t3,$a4
+la64	26e85d38	amadd.h $a2,$s3,$ra
+la64	31125e38	amswap_db.b $t5,$a0,$t5
+la64	9c3c5e38	amswap_db.b $s5,$t3,$a0
+la64	646b5e38	amswap_db.b $a0,$s3,$s4
+la64	21915e38	amswap_db.h $ra,$a0,$a5
+la64	26bd5e38	amswap_db.h $a2,$t3,$a5
+la64	86e95e38	amswap_db.h $a2,$s3,$t0
+la64	3c135f38	amadd_db.b $s5,$a0,$s2
+la64	d13d5f38	amadd_db.b $t5,$t3,$t2
+la64	4a6a5f38	amadd_db.b $a6,$s3,$t6
+la64	1b915f38	amadd_db.h $s4,$a0,$a4
+la64	c7bd5f38	amadd_db.h $a3,$t3,$t2
+la64	11e85f38	amadd_db.h $t5,$s3,$zero
+la64	2a136038	amswap.w $a6,$a0,$s2
+la64	f13c6038	amswap.w $t5,$t3,$a3
+la64	b3686038	amswap.w $t7,$s3,$a1
+la64	07936038	amswap.d $a3,$a0,$s1
+la64	1cbc6038	amswap.d $s5,$t3,$zero
+la64	62eb6038	amswap.d $tp,$s3,$s4
+la64	db106138	amadd.w $s4,$a0,$a2
+la64	433e6138	amadd.w $sp,$t3,$t6
+la64	dc696138	amadd.w $s5,$s3,$t2
+la64	30906138	amadd.d $t4,$a0,$ra
+la64	c1be6138	amadd.d $ra,$t3,$fp
+la64	3aea6138	amadd.d $s3,$s3,$t5
+la64	49136238	amand.w $a5,$a0,$s3
+la64	fe3c6238	amand.w $s7,$t3,$a3
+la64	e6696238	amand.w $a2,$s3,$t3
+la64	09936238	amand.d $a5,$a0,$s1
+la64	5dbd6238	amand.d $s6,$t3,$a6
+la64	54ea6238	amand.d $t8,$s3,$t6
+la64	e1116338	amor.w $ra,$a0,$t3
+la64	653c6338	amor.w $a1,$t3,$sp
+la64	38696338	amor.w $s1,$s3,$a5
+la64	46906338	amor.d $a2,$a0,$tp
+la64	7fbc6338	amor.d $s8,$t3,$sp
+la64	2ce86338	amor.d $t0,$s3,$ra
+la64	c2106438	amxor.w $tp,$a0,$a2
+la64	e03e6438	amxor.w $zero,$t3,$s0
+la64	c4696438	amxor.w $a0,$s3,$t2
+la64	cb936438	amxor.d $a7,$a0,$s7
+la64	09bc6438	amxor.d $a5,$t3,$zero
+la64	ffe96438	amxor.d $s8,$s3,$t3
+la64	20126538	ammax.w $zero,$a0,$t5
+la64	ce3e6538	ammax.w $t2,$t3,$fp
+la64	a6696538	ammax.w $a2,$s3,$t1
+la64	9b936538	ammax.d $s4,$a0,$s5
+la64	9ebd6538	ammax.d $s7,$t3,$t0
+la64	c8e96538	ammax.d $a4,$s3,$t2
+la64	72136638	ammin.w $t6,$a0,$s4
+la64	093e6638	ammin.w $a5,$t3,$t4
+la64	af6a6638	ammin.w $t3,$s3,$r21
+la64	85936638	ammin.d $a1,$a0,$s5
+la64	8dbd6638	ammin.d $t1,$t3,$t0
+la64	50eb6638	ammin.d $t4,$s3,$s3
+la64	ec106738	ammax.wu $t0,$a0,$a3
+la64	713e6738	ammax.wu $t5,$t3,$t7
+la64	ae6b6738	ammax.wu $t2,$s3,$s6
+la64	af926738	ammax.du $t3,$a0,$r21
+la64	e5bd6738	ammax.du $a1,$t3,$t3
+la64	4cea6738	ammax.du $t0,$s3,$t6
+la64	99126838	ammin.wu $s2,$a0,$t8
+la64	6e3f6838	ammin.wu $t2,$t3,$s4
+la64	376a6838	ammin.wu $s0,$s3,$t5
+la64	2a936838	ammin.du $a6,$a0,$s2
+la64	9cbc6838	ammin.du $s5,$t3,$a0
+la64	b1ea6838	ammin.du $t5,$s3,$r21
+la64	14136938	amswap_db.w $t8,$a0,$s1
+la64	073c6938	amswap_db.w $a3,$t3,$zero
+la64	b66a6938	amswap_db.w $fp,$s3,$r21
+la64	b2906938	amswap_db.d $t6,$a0,$a1
+la64	2ebd6938	amswap_db.d $t2,$t3,$a5
+la64	2eeb6938	amswap_db.d $t2,$s3,$s2
+la64	49116a38	amadd_db.w $a5,$a0,$a6
+la64	c63e6a38	amadd_db.w $a2,$t3,$fp
+la64	de6a6a38	amadd_db.w $s7,$s3,$fp
+la64	42906a38	amadd_db.d $tp,$a0,$tp
+la64	60bd6a38	amadd_db.d $zero,$t3,$a7
+la64	d6e96a38	amadd_db.d $fp,$s3,$t2
+la64	83126b38	amand_db.w $sp,$a0,$t8
+la64	853f6b38	amand_db.w $a1,$t3,$s5
+la64	036a6b38	amand_db.w $sp,$s3,$t4
+la64	f5916b38	amand_db.d $r21,$a0,$t3
+la64	a2bd6b38	amand_db.d $tp,$t3,$t1
+la64	50e86b38	amand_db.d $t4,$s3,$tp
+la64	32136c38	amor_db.w $t6,$a0,$s2
+la64	5e3d6c38	amor_db.w $s7,$t3,$a6
+la64	05686c38	amor_db.w $a1,$s3,$zero
+la64	67916c38	amor_db.d $a3,$a0,$a7
+la64	e1bf6c38	amor_db.d $ra,$t3,$s8
+la64	53e96c38	amor_db.d $t7,$s3,$a6
+la64	72106d38	amxor_db.w $t6,$a0,$sp
+la64	f23c6d38	amxor_db.w $t6,$t3,$a3
+la64	30686d38	amxor_db.w $t4,$s3,$ra
+la64	36916d38	amxor_db.d $fp,$a0,$a5
+la64	e6bd6d38	amxor_db.d $a2,$t3,$t3
+la64	ade96d38	amxor_db.d $t1,$s3,$t1
+la64	00136e38	ammax_db.w $zero,$a0,$s1
+la64	2e3c6e38	ammax_db.w $t2,$t3,$ra
+la64	7d696e38	ammax_db.w $s6,$s3,$a7
+la64	0a936e38	ammax_db.d $a6,$a0,$s1
+la64	bbbf6e38	ammax_db.d $s4,$t3,$s6
+la64	fceb6e38	ammax_db.d $s5,$s3,$s8
+la64	f5126f38	ammin_db.w $r21,$a0,$s0
+la64	c53c6f38	ammin_db.w $a1,$t3,$a2
+la64	66696f38	ammin_db.w $a2,$s3,$a7
+la64	d5916f38	ammin_db.d $r21,$a0,$t2
+la64	85bc6f38	ammin_db.d $a1,$t3,$a0
+la64	9eea6f38	ammin_db.d $s7,$s3,$t8
+la64	52137038	ammax_db.wu $t6,$a0,$s3
+la64	943f7038	ammax_db.wu $t8,$t3,$s5
+la64	dc687038	ammax_db.wu $s5,$s3,$a2
+la64	36937038	ammax_db.du $fp,$a0,$s2
+la64	43bd7038	ammax_db.du $sp,$t3,$a6
+la64	4be97038	ammax_db.du $a7,$s3,$a6
+la64	95107138	ammin_db.wu $r21,$a0,$a0
+la64	bb3e7138	ammin_db.wu $s4,$t3,$r21
+la64	4d687138	ammin_db.wu $t1,$s3,$tp
+la64	8b927138	ammin_db.du $a7,$a0,$t8
+la64	6abd7138	ammin_db.du $a6,$t3,$a7
+la64	10e87138	ammin_db.du $t4,$s3,$zero
+la64	6b117238	dbar 0x116b
+la64	ad3e7238	dbar 0x3ead
+la64	a96a7238	dbar 0x6aa9
+la64	51907238	ibar 0x1051
+la64	9ebf7238	ibar 0x3f9e
+la64	a7ea7238	ibar 0x6aa7
+la64	dc117438	fldgt.s $fs4,$t2,$a0
+la64	d63c7438	fldgt.s $ft14,$a2,$t3
+la64	156a7438	fldgt.s $ft13,$t4,$s3
+la64	01907438	fldgt.d $fa1,$zero,$a0
+la64	20bd7438	fldgt.d $fa0,$a5,$t3
+la64	83e87438	fldgt.d $fa3,$a0,$s3
+la64	df127538	fldle.s $fs7,$fp,$a0
+la64	f63e7538	fldle.s $ft14,$s0,$t3
+la64	93697538	fldle.s $ft11,$t0,$s3
+la64	b6907538	fldle.d $ft14,$a1,$a0
+la64	bbbd7538	fldle.d $fs3,$t1,$t3
+la64	58e97538	fldle.d $fs0,$a6,$s3
+la64	7f107638	fstgt.s $fs7,$sp,$a0
+la64	e53c7638	fstgt.s $fa5,$a3,$t3
+la64	726a7638	fstgt.s $ft10,$t7,$s3
+la64	3f917638	fstgt.d $fs7,$a5,$a0
+la64	e6be7638	fstgt.d $fa6,$s0,$t3
+la64	eee87638	fstgt.d $ft6,$a3,$s3
+la64	1d137738	fstle.s $fs5,$s1,$a0
+la64	1c3d7738	fstle.s $fs4,$a4,$t3
+la64	ef697738	fstle.s $ft7,$t3,$s3
+la64	87917738	fstle.d $fa7,$t0,$a0
+la64	21bd7738	fstle.d $fa1,$a5,$t3
+la64	57e97738	fstle.d $ft15,$a6,$s3
+la64	dc137838	ldgt.b $s5,$s7,$a0
+la64	563f7838	ldgt.b $fp,$s3,$t3
+la64	de6b7838	ldgt.b $s7,$s7,$s3
+la64	54907838	ldgt.h $t8,$tp,$a0
+la64	69bc7838	ldgt.h $a5,$sp,$t3
+la64	8ee97838	ldgt.h $t2,$t0,$s3
+la64	27107938	ldgt.w $a3,$ra,$a0
+la64	6f3e7938	ldgt.w $t3,$t7,$t3
+la64	956b7938	ldgt.w $r21,$s5,$s3
+la64	de907938	ldgt.d $s7,$a2,$a0
+la64	f9bc7938	ldgt.d $s2,$a3,$t3
+la64	e3ea7938	ldgt.d $sp,$s0,$s3
+la64	d9127a38	ldle.b $s2,$fp,$a0
+la64	3c3f7a38	ldle.b $s5,$s2,$t3
+la64	776a7a38	ldle.b $s0,$t7,$s3
+la64	16927a38	ldle.h $fp,$t4,$a0
+la64	d4bd7a38	ldle.h $t8,$t2,$t3
+la64	93e87a38	ldle.h $t7,$a0,$s3
+la64	c1137b38	ldle.w $ra,$s7,$a0
+la64	aa3c7b38	ldle.w $a6,$a1,$t3
+la64	c0687b38	ldle.w $zero,$a2,$s3
+la64	f6937b38	ldle.d $fp,$s8,$a0
+la64	afbf7b38	ldle.d $t3,$s6,$t3
+la64	16e97b38	ldle.d $fp,$a4,$s3
+la64	b4127c38	stgt.b $t8,$r21,$a0
+la64	8f3c7c38	stgt.b $t3,$a0,$t3
+la64	dd697c38	stgt.b $s6,$t2,$s3
+la64	5d907c38	stgt.h $s6,$tp,$a0
+la64	3bbc7c38	stgt.h $s4,$ra,$t3
+la64	41e97c38	stgt.h $ra,$a6,$s3
+la64	81127d38	stgt.w $ra,$t8,$a0
+la64	063c7d38	stgt.w $a2,$zero,$t3
+la64	996a7d38	stgt.w $s2,$t8,$s3
+la64	42927d38	stgt.d $tp,$t6,$a0
+la64	a7bf7d38	stgt.d $a3,$s6,$t3
+la64	a0e97d38	stgt.d $zero,$t1,$s3
+la64	bb127e38	stle.b $s4,$r21,$a0
+la64	093e7e38	stle.b $a5,$t4,$t3
+la64	966a7e38	stle.b $fp,$t8,$s3
+la64	a1927e38	stle.h $ra,$r21,$a0
+la64	38be7e38	stle.h $s1,$t5,$t3
+la64	95eb7e38	stle.h $r21,$s5,$s3
+la64	7b117f38	stle.w $s4,$a7,$a0
+la64	0a3f7f38	stle.w $a6,$s1,$t3
+la64	ed687f38	stle.w $t1,$a3,$s3
+la64	a4917f38	stle.d $a0,$t1,$a0
+la64	3cbd7f38	stle.d $s5,$a5,$t3
+la64	a0ea7f38	stle.d $zero,$r21,$s3
+la64	f0a1aa40	beqz $t3,0xffffffffffc1b5f4
+la64	17520042	beqz $t4,0xffffffffffdf0ba8
+la64	47285543	beqz $tp,0x206084
+la64	c9adaa44	bnez $t2,0x25b60c
+la64	7a620046	bnez $t7,0xffffffffffeb0bc4
+la64	82275547	bnez $s5,0xc608c
+la64	afddac48	bcnez $fcc5,0x3db848
+la64	f18df549	bcnez $fcc7,0xffffffffffc700fc
+la64	5505614b	bcnez $fcc2,0xffffffffffd86c78
+la64	4cbc9f48	bceqz $fcc2,0x31ab34
+la64	a164fe49	bceqz $fcc5,0x709e0
+la64	725c494b	bceqz $fcc3,0xffffffffffcc54dc
+la64	c499aa4c	jirl $a0,$t2,43672
+la64	0c49004e	jirl $t0,$a4,-131000
+la64	3012554f	jirl $t4,$t5,-43760
+la64	8184aa50	b 0x205b614
+la64	52660052	b 0xfffffffff94b0bf8
+la64	81355553	b 0x60860cc
+la64	2c99aa54	bl 0x4b1b634
+la64	29120056	bl 0xfffffffff8a70bb0
+la64	614c5557	bl 0x18860f0
+la64	00a7aa58	beq $s1,$zero,0x1b64c
+la64	1643005a	beq $s1,$fp,0xffffffffffff0bec
+la64	5d1c555b	beq $tp,$s6,0x60cc
+la64	9cc1aa5c	bne $t0,$s5,0x1b674
+la64	c617005e	bne $s7,$a2,0xffffffffffff0bcc
+la64	6968555f	bne $sp,$a5,0x6124
+la64	2936ab60	blt $t5,$a5,0x1b6f4
+la64	9c9b0262	blt $s5,$s5,0xffffffffffff0e5c
+la64	3e065763	blt $t5,$s7,0x62cc
+la64	801cb060	bltz $a0,0x1bbe8
+la64	c093e161	bltz $s7,0x2ed60
+la64	40e62463	bltz $t6,0x30b8
+la64	185c8760	bgtz $s1,0x19334
+la64	0b68fd61	bgtz $a7,0x30944
+la64	0cec5563	bgtz $t0,0x61cc
+la64	283aad64	bge $t5,$a4,0x1b91c
+la64	e76b0066	bge $s8,$a3,0xffffffffffff0c50
+la64	49b45367	bge $tp,$a5,0x5fa0
+la64	40c78564	bgez $s3,0x191b4
+la64	a094b765	bgez $a1,0x2c388
+la64	e0335767	bgez $s8,0x6328
+la64	0dc4a864	blez $t1,0x1b4c0
+la64	1c0c4666	blez $s5,0xffffffffffff520c
+la64	0de07167	blez $t1,0x7de4
+la64	f1eeaa68	bltu $s0,$t5,0x1b6f4
+la64	fb3a006a	bltu $s0,$s4,0xffffffffffff0c44
+la64	3300556b	bltu $ra,$t7,0x6110
+la64	f6adaa6c	bgeu $t3,$fp,0x1b6c0
+la64	7b2a006e	bgeu $t7,$s4,0xffffffffffff0c40
+la64	4a43556f	bgeu $s3,$a6,0x615c
+la64	a0100000	clo.w $zero,$a1
+la64	72150000	clz.w $t6,$a7
+la64	3f180000	cto.w $s8,$ra
+la64	091d0000	ctz.w $a5,$a4
+la64	71200000	clo.d $t5,$sp
+la64	b4260000	clz.d $t8,$r21
+la64	382b0000	cto.d $s1,$s2
+la64	7a2f0000	ctz.d $s3,$s4
+la64	68320000	revb.2h $a4,$t7
+la64	a3340000	revb.4h $sp,$a1
+la64	f3380000	revb.2w $t7,$a3
+la64	473c0000	revb.d $a3,$tp
+la64	94410000	revh.2w $t8,$t0
+la64	c4460000	revh.d $a0,$fp
+la64	1a4b0000	bitrev.4b $s3,$s1
+la64	fa4d0000	bitrev.8b $s3,$t3
+la64	f5530000	bitrev.w $r21,$s8
+la64	f1570000	bitrev.d $t5,$s8
+la64	3e590000	ext.w.h $s7,$a5
+la64	235f0000	ext.w.b $sp,$s2
+la64	90600000	rdtimel.w $t4,$a0
+la64	b4650000	rdtimeh.w $t8,$t1
+la64	3b6b0000	rdtime.d $s4,$s2
+la64	d16c0000	cpucfg $t5,$a2
+la64	609d0100	asrtgt.d $a7,$a3
+la64	60d70100	asrtgt.d $s4,$r21
+la64	c5021500	move $a1,$fp
+la64	8e071401	fabs.s $ft6,$fs4
+la64	22091401	fabs.d $fa2,$ft1
+la64	34171401	fneg.s $ft12,$fs1
+la64	2e1b1401	fneg.d $ft6,$fs1
+la64	2b261401	flogb.s $ft3,$ft9
+la64	0c2a1401	flogb.d $ft4,$ft8
+la64	48371401	fclass.s $ft0,$fs2
+la64	bd391401	fclass.d $fs5,$ft5
+la64	2b451401	fsqrt.s $ft3,$ft1
+la64	ed4b1401	fsqrt.d $ft5,$fs7
+la64	2f551401	frecip.s $ft7,$ft1
+la64	47661401	frsqrt.s $fa7,$ft10
+la64	fb691401	frsqrt.d $fs3,$ft7
+la64	10751401	frecipe.s $ft8,$ft0
+la64	947b1401	frecipe.d $ft12,$fs4
+la64	c2861401	frsqrte.s $fa2,$ft14
+la64	26881401	frsqrte.d $fa6,$fa1
+la64	47941401	fmov.s $fa7,$fa2
+la64	839a1401	fmov.d $fa3,$ft12
+la64	51a71401	movgr2fr.w $ft9,$s3
+la64	dcab1401	movgr2fr.d $fs4,$s7
+la64	d6ae1401	movgr2frh.w $ft14,$fp
+la64	f5b41401	movfr2gr.s $r21,$fa7
+la64	59ba1401	movfr2gr.d $s2,$ft10
+la64	a4be1401	movfrh2gr.s $a0,$ft13
+la64	24d81401	movgr2cf $fcc4,$ra
+la64	141b1901	fcvt.s.d $ft12,$fs0
+la64	74241901	fcvt.d.s $ft12,$fa3
+la64	c7041a01	ftintrm.w.s $fa7,$fa6
+la64	6c241a01	ftintrm.l.s $ft4,$fa3
+la64	972b1a01	ftintrm.l.d $ft15,$fs4
+la64	0e461a01	ftintrp.w.s $ft6,$ft8
+la64	68481a01	ftintrp.w.d $ft0,$fa3
+la64	02671a01	ftintrp.l.s $fa2,$fs0
+la64	5d681a01	ftintrp.l.d $fs5,$fa2
+la64	c2861a01	ftintrz.w.s $fa2,$ft14
+la64	da891a01	ftintrz.w.d $fs2,$ft6
+la64	84a51a01	ftintrz.l.s $fa4,$ft4
+la64	5bc71a01	ftintrne.w.s $fs3,$fs2
+la64	9cca1a01	ftintrne.w.d $fs4,$ft12
+la64	3be51a01	ftintrne.l.s $fs3,$ft1
+la64	8ee91a01	ftintrne.l.d $ft6,$ft4
+la64	e9071b01	ftint.w.s $ft1,$fs7
+la64	290a1b01	ftint.w.d $ft1,$ft9
+la64	aa271b01	ftint.l.s $ft2,$fs5
+la64	b2281b01	ftint.l.d $ft10,$fa5
+la64	0d101d01	ffint.s.w $ft5,$fa0
+la64	4c1b1d01	ffint.s.l $ft4,$fs2
+la64	71201d01	ffint.d.w $ft9,$fa3
+la64	122a1d01	ffint.d.l $ft10,$ft8
+la64	9c441e01	frint.s $fs4,$fa4
+la64	bd481e01	frint.d $fs5,$fa5
+la64	20394406	ldpte $a5,0xe
+la64	004e4506	ldpte $t4,0x53
+la64	a0604606	ldpte $a1,0x98
+la64	33004806	iocsrrd.b $t7,$ra
+la64	ae064806	iocsrrd.h $t2,$r21
+la64	700b4806	iocsrrd.w $t4,$s4
+la64	540d4806	iocsrrd.d $t8,$a6
+la64	66134806	iocsrwr.b $a2,$s4
+la64	c0174806	iocsrwr.h $zero,$s7
+la64	f9194806	iocsrwr.w $s2,$t3
+la64	741d4806	iocsrwr.d $t8,$a7
+la64	fd825738	llacq.w $s6,$s0
+la64	728b5738	llacq.d $t6,$s4
+la64	228e5738	screl.d $tp,$t5
+la64	00004003	nop
+la64	2000004c	ret
+la64	00204806	tlbclr
+la64	00244806	tlbflush
+la64	00284806	tlbsrch
+la64	002c4806	tlbrd
+la64	00304806	tlbwr
+la64	00344806	tlbfill
+la64	00384806	ertn
+la64	003c4806	?
+la64	4565190c	?
+la64	0545290c	?
+la64	e4d9190c	?
+la64	43c8290c	?
+la64	a4761b0c	?
+la64	07542b0c	?
+la64	a7a11b0c	?
+la64	26f02b0c	?
+la64	c33a1d0c	?
+la64	071b2d0c	?
+la64	85f31d0c	?
+la64	86942d0c	?
+la64	202f1e0c	?
+la64	85642e0c	?
+la64	86ee1e0c	?
+la64	45fa2e0c	?
+la64	c4751f0c	?
+la64	60342f0c	?
+la64	25bd1f0c	?
+la64	06a32f0c	?
+la64	8718100c	fcmp.caf.s $fcc7,$fa4,$fa6
+la64	a419200c	fcmp.caf.d $fcc4,$ft5,$fa6
+la64	27b5100c	fcmp.saf.s $fcc7,$ft1,$ft5
+la64	46c1200c	fcmp.saf.d $fcc6,$ft2,$ft8
+la64	007d110c	fcmp.clt.s $fcc0,$ft0,$fs7
+la64	002f210c	fcmp.clt.d $fcc0,$fs0,$ft3
+la64	e0b1110c	fcmp.slt.s $fcc0,$ft7,$ft4
+la64	c3c5210c	fcmp.slt.d $fcc3,$ft6,$ft9
+la64	c41e120c	fcmp.ceq.s $fcc4,$ft14,$fa7
+la64	2266220c	fcmp.ceq.d $fcc2,$ft9,$fs1
+la64	a7bc120c	fcmp.seq.s $fcc7,$fa5,$ft7
+la64	e6e5220c	fcmp.seq.d $fcc6,$ft7,$fs1
+la64	c03f130c	fcmp.cle.s $fcc0,$fs6,$ft7
+la64	451b230c	fcmp.cle.d $fcc5,$fs2,$fa6
+la64	23de130c	fcmp.sle.s $fcc3,$ft9,$ft15
+la64	00ec230c	fcmp.sle.d $fcc0,$fa0,$fs3
+la64	c120140c	fcmp.cun.s $fcc1,$fa6,$ft0
+la64	2411240c	fcmp.cun.d $fcc4,$ft1,$fa4
+la64	c6fd140c	fcmp.sun.s $fcc6,$ft6,$fs7
+la64	62f1240c	fcmp.sun.d $fcc2,$ft3,$fs4
+la64	8336150c	fcmp.cult.s $fcc3,$ft12,$ft5
+la64	6071250c	fcmp.cult.d $fcc0,$ft3,$fs4
+la64	c3bd150c	fcmp.sult.s $fcc3,$ft6,$ft7
+la64	22c2250c	fcmp.sult.d $fcc2,$ft9,$ft8
+la64	6344160c	fcmp.cueq.s $fcc3,$fa3,$ft9
+la64	0311260c	fcmp.cueq.d $fcc3,$ft0,$fa4
+la64	41dc160c	fcmp.sueq.s $fcc1,$fa2,$ft15
+la64	4480260c	fcmp.sueq.d $fcc4,$fa2,$fa0
+la64	e649170c	fcmp.cule.s $fcc6,$ft7,$ft10
+la64	2428270c	fcmp.cule.d $fcc4,$fa1,$ft2
+la64	67bb170c	fcmp.sule.s $fcc7,$fs3,$ft6
+la64	a0b6270c	fcmp.sule.d $fcc0,$ft13,$ft5
+la64	0579180c	fcmp.cne.s $fcc5,$ft0,$fs6
+la64	e649280c	fcmp.cne.d $fcc6,$ft7,$ft10
+la64	4194180c	fcmp.sne.s $fcc1,$fa2,$fa5
+la64	c5aa280c	fcmp.sne.d $fcc5,$ft14,$ft2
+la64	02781a0c	fcmp.cor.s $fcc2,$fa0,$fs6
+la64	e0442a0c	fcmp.cor.d $fcc0,$fa7,$ft9
+la64	e1ea1a0c	fcmp.sor.s $fcc1,$ft15,$fs2
+la64	25992a0c	fcmp.sor.d $fcc5,$ft1,$fa6
+la64	e14e1c0c	fcmp.cune.s $fcc1,$ft15,$ft11
+la64	40102c0c	fcmp.cune.d $fcc0,$fa2,$fa4
+la64	04db1c0c	fcmp.sune.s $fcc4,$fs0,$ft14
+la64	e5b02c0c	fcmp.sune.d $fcc5,$fa7,$ft4
+la64	22c31401	movgr2fcsr $fcsr2,$s2
+la64	43c21401	movgr2fcsr $fcsr3,$t6
+la64	02c11401	movgr2fcsr $fcsr2,$a4
+la64	6cc81401	movfcsr2gr $t0,$fcsr3
+la64	7bc81401	movfcsr2gr $s4,$fcsr3
+la64	2bc81401	movfcsr2gr $a7,$fcsr1
+la64	40d21401	movfr2cf $fcc0,$ft10
+la64	05d21401	movfr2cf $fcc5,$ft8
+la64	63d11401	movfr2cf $fcc3,$ft3
+la64	8ad41401	movcf2fr $ft2,$fcc4
+la64	58d41401	movcf2fr $fs0,$fcc2
+la64	98d41401	movcf2fr $fs0,$fcc4
+la64	24d81401	movgr2cf $fcc4,$ra
+la64	e1da1401	movgr2cf $fcc1,$s0
+la64	e7d91401	movgr2cf $fcc7,$t3
+la64	4adc1401	movcf2gr $a6,$fcc2
+la64	e4dc1401	movcf2gr $a0,$fcc7
+la64	63dc1401	movcf2gr $sp,$fcc3
+la64	20190100	asrtle.d $a5,$a2
+la64	805c0100	asrtle.d $a0,$s0
+la64	c0680100	asrtle.d $a2,$s3
+la64	20ea0100	asrtgt.d $t5,$s3
+la64	80b00100	asrtgt.d $a0,$t0
+la64	60d60100	asrtgt.d $t7,$r21
+la64	0588ac02	li.w $a1,-1246
+la64	11f8b503	li.w $t5,0xd7e
+la64	04909d03	li.w $a0,0x764
+la64	13b0e802	li.d $t7,-1492
+la64	1b78f402	li.d $s4,-738
+la64	09a0d202	li.d $a5,1192
+la64	1f883861	bgtz $s8,0x247bc
+la64	1b004b60	bgtz $s4,0x15a38
+la64	07989761	bgtz $a3,0x2a6d4
+la64	209c4961	bltz $ra,0x258dc
+la64	60652c60	bltz $a7,0x13ba8
+la64	60f19561	bltz $a7,0x2a538
+la64	1d3c1f67	blez $s6,0x2e88
+la64	11c4bb67	blez $t5,0xcb14
+la64	1fc4d366	blez $s8,0xffffffffffffe318
+la64	a08e3d66	bgez $r21,0xffffffffffff4ce4
+la64	a0545665	bgez $a1,0x265b0
+la64	60c66b64	bgez $t7,0x17b24
+la64	0000004c	jr $zero
+la64	e001004c	jr $t3
+la64	c001004c	jr $t2
+la64	49011500	move $a5,$a6
+la64	8e031500	move $t2,$s5
+la64	9e001500	move $s7,$a0
+la64	1e745404	csrrd $s7,0x151d
+la64	0fc8d104	csrrd $t3,0x3472
+la64	19a8c804	csrrd $s2,0x322a
+la64	21c87204	csrwr $ra,0x1cb2
+la64	27d48e04	csrwr $a3,0x23b5
+la64	38e4bd04	csrwr $s1,0x2f79
+la32	c0f17e07	?
+la32	2ede120e	?
+la32	b88b0934	?
+la32	be7bda38	?
+la32	0e77793d	?
+la32	7a889570	?
+la32	af5c1777	?
+la32	ea0b337c	?
+la32	ac57d280	?
+la32	5e017185	?
+la32	33fe108a	?
+la32	6f87af8e	?
+la32	65a74e93	?
+la32	fdc1ed97	?
+la32	718e8c9c	?
+la32	36b02ba1	?
+la32	e3a0caa5	?
+la32	97c969aa	?
+la32	6bed08af	?
+la32	97c8a7b3	?
+la32	c11947b8	?
+la32	bb3de6bc	?
+la32	045985c1	?
+la32	556524c6	?
+la32	7b6ac3ca	?
+la32	c11f62cf	?
+la32	f56601d4	?
+la32	4b6ca0d8	?
+la32	46353fdd	?
+la32	f27bdee1	?
+la32	ca9a7de6	?
+la32	78811ceb	?
+la32	8bc6bbef	?
+la32	f5ee5af4	?
+la32	e282f9f8	?
+la32	48c198fd	?
+la32	43630801	?
+la32	f3be3401	?
+la32	3af95e06	?
+la32	faf34438	?
+la32	0f490400	alsl.w $t3,$a4,$t6,0x1
+la32	a4fa0400	alsl.w $a0,$r21,$s7,0x2
+la32	6ca80500	alsl.w $t0,$sp,$a6,0x4
+la32	444a0600	?
+la32	60fa0600	?
+la32	8caa0700	?
+la32	5b4a0800	bytepick.w $s4,$t6,$t6,0x0
+la32	bff90800	bytepick.w $s8,$t1,$s7,0x1
+la32	f7ab0900	bytepick.w $s0,$s8,$a6,0x3
+la32	07900c00	?
+la32	e4f20d00	?
+la32	01530f00	?
+la32	fd111000	add.w $s6,$t3,$a0
+la32	7f3d1000	add.w $s8,$a7,$t3
+la32	9b691000	add.w $s4,$t0,$s3
+la32	a4911000	?
+la32	63bd1000	?
+la32	b0eb1000	?
+la32	8f131100	sub.w $t3,$s5,$a0
+la32	f93f1100	sub.w $s2,$s8,$t3
+la32	f8681100	sub.w $s1,$a3,$s3
+la32	33931100	?
+la32	babd1100	?
+la32	dce81100	?
+la32	ac111200	slt $t0,$t1,$a0
+la32	7a3e1200	slt $s3,$t7,$t3
+la32	b96b1200	slt $s2,$s6,$s3
+la32	eb911200	sltu $a7,$t3,$a0
+la32	88bc1200	sltu $a4,$a0,$t3
+la32	92e91200	sltu $t6,$t0,$s3
+la32	b9111300	maskeqz $s2,$t1,$a0
+la32	fe3d1300	maskeqz $s7,$t3,$t3
+la32	03691300	maskeqz $sp,$a4,$s3
+la32	ab921300	masknez $a7,$r21,$a0
+la32	83bd1300	masknez $sp,$t0,$t3
+la32	0ce81300	masknez $t0,$zero,$s3
+la32	88101400	nor $a4,$a0,$a0
+la32	9c3c1400	nor $s5,$a0,$t3
+la32	c5681400	nor $a1,$a2,$s3
+la32	28901400	and $a4,$ra,$a0
+la32	84be1400	and $a0,$t8,$t3
+la32	45eb1400	and $a1,$s3,$s3
+la32	15161500	or $r21,$t4,$a1
+la32	f5431500	or $r21,$s8,$t4
+la32	12691500	or $t6,$a4,$s3
+la32	fb911500	xor $s4,$t3,$a0
+la32	39bd1500	xor $s2,$a5,$t3
+la32	aee91500	xor $t2,$t1,$s3
+la32	d2101600	orn $t6,$a2,$a0
+la32	a63d1600	orn $a2,$t1,$t3
+la32	796b1600	orn $s2,$s4,$s3
+la32	d7921600	andn $s0,$fp,$a0
+la32	04bd1600	andn $a0,$a4,$t3
+la32	27ea1600	andn $a3,$t5,$s3
+la32	c0111700	sll.w $zero,$t2,$a0
+la32	e43c1700	sll.w $a0,$a3,$t3
+la32	526a1700	sll.w $t6,$t6,$s3
+la32	f1931700	srl.w $t5,$s8,$a0
+la32	a0bc1700	srl.w $zero,$a1,$t3
+la32	76ea1700	srl.w $fp,$t7,$s3
+la32	ff111800	sra.w $s8,$t3,$a0
+la32	283e1800	sra.w $a4,$t5,$t3
+la32	ab691800	sra.w $a7,$t1,$s3
+la32	4d931800	?
+la32	83bf1800	?
+la32	70e81800	?
+la32	f1101900	?
+la32	223f1900	?
+la32	0e681900	?
+la32	7d901900	?
+la32	a8be1900	?
+la32	9deb1900	?
+la32	12111b00	rotr.w $t6,$a4,$a0
+la32	833d1b00	rotr.w $sp,$t0,$t3
+la32	306b1b00	rotr.w $t4,$s2,$s3
+la32	cc921b00	?
+la32	75bc1b00	?
+la32	7be81b00	?
+la32	41101c00	mul.w $ra,$tp,$a0
+la32	8d3c1c00	mul.w $t1,$a0,$t3
+la32	6d6a1c00	mul.w $t1,$t7,$s3
+la32	61901c00	mulh.w $ra,$sp,$a0
+la32	17bd1c00	mulh.w $s0,$a4,$t3
+la32	dae81c00	mulh.w $s3,$a2,$s3
+la32	eb131d00	mulh.wu $a7,$s8,$a0
+la32	3e3d1d00	mulh.wu $s7,$a5,$t3
+la32	576a1d00	mulh.wu $s0,$t6,$s3
+la32	f5931d00	?
+la32	c8bc1d00	?
+la32	d6e81d00	?
+la32	d8101e00	?
+la32	e43f1e00	?
+la32	9e691e00	?
+la32	38931e00	?
+la32	6cbe1e00	?
+la32	14eb1e00	?
+la32	f2111f00	?
+la32	263f1f00	?
+la32	34691f00	?
+la32	ae901f00	?
+la32	18bc1f00	?
+la32	3de91f00	?
+la32	7c122000	div.w $s5,$t7,$a0
+la32	f63d2000	div.w $fp,$t3,$t3
+la32	c3682000	div.w $sp,$a2,$s3
+la32	c4932000	mod.w $a0,$s7,$a0
+la32	72bd2000	mod.w $t6,$a7,$t3
+la32	7de82000	mod.w $s6,$sp,$s3
+la32	7c102100	div.wu $s5,$sp,$a0
+la32	753c2100	div.wu $r21,$sp,$t3
+la32	956a2100	div.wu $r21,$t8,$s3
+la32	af912100	mod.wu $t3,$t1,$a0
+la32	eabc2100	mod.wu $a6,$a3,$t3
+la32	adea2100	mod.wu $t1,$r21,$s3
+la32	1d112200	?
+la32	b63f2200	?
+la32	7c682200	?
+la32	99912200	?
+la32	19bd2200	?
+la32	a3e92200	?
+la32	0b112300	?
+la32	623f2300	?
+la32	1d6b2300	?
+la32	a2932300	?
+la32	5dbc2300	?
+la32	b6e92300	?
+la32	6e102400	?
+la32	e53c2400	?
+la32	e56b2400	?
+la32	de912400	?
+la32	1ebc2400	?
+la32	9de92400	?
+la32	ea132500	?
+la32	673f2500	?
+la32	a0692500	?
+la32	2a912500	?
+la32	89bf2500	?
+la32	30e92500	?
+la32	5a112600	?
+la32	2a3c2600	?
+la32	1f6a2600	?
+la32	6a912600	?
+la32	3cbd2600	?
+la32	5beb2600	?
+la32	09132700	?
+la32	353f2700	?
+la32	d96b2700	?
+la32	eb922700	?
+la32	b9be2700	?
+la32	ede92700	?
+la32	c8112a00	break 0x11c8
+la32	df3d2a00	break 0x3ddf
+la32	d56b2a00	break 0x6bd5
+la32	30932a00	dbcl 0x1330
+la32	fbbe2a00	dbcl 0x3efb
+la32	49e82a00	dbcl 0x6849
+la32	af122b00	syscall 0x12af
+la32	f53f2b00	syscall 0x3ff5
+la32	15692b00	syscall 0x6915
+la32	5b482c00	?
+la32	7af82c00	?
+la32	e0a92d00	?
+la32	e8dc4000	slli.w $a4,$a3,0x17
+la32	925c4100	?
+la32	1adb4100	?
+la32	23ec4400	srli.w $sp,$ra,0x1b
+la32	87044500	?
+la32	d1944500	?
+la32	89d04800	srai.w $a5,$a0,0x14
+la32	a01a4900	?
+la32	77c64900	?
+la32	46dd4c00	rotri.w $a2,$a6,0x17
+la32	b9094d00	?
+la32	cebd4d00	?
+la32	d7396500	bstrins.w $s0,$t2,0x5,0xe
+la32	90357000	bstrins.w $t4,$t0,0x10,0xd
+la32	286c7a00	bstrins.w $a4,$ra,0x1a,0x1b
+la32	6a9c6500	bstrpick.w $a6,$sp,0x5,0x7
+la32	cbb97000	bstrpick.w $a7,$t2,0x10,0xe
+la32	17a27a00	bstrpick.w $s0,$t4,0x1a,0x8
+la32	cca48a00	?
+la32	5e03a000	?
+la32	4708b500	?
+la32	ca91ca00	?
+la32	f620e000	?
+la32	407ef500	?
+la32	ab920001	fadd.s $ft3,$ft13,$fa4
+la32	60bc0001	fadd.s $fa0,$fa3,$ft7
+la32	b8e90001	fadd.s $fs0,$ft5,$fs2
+la32	14130101	fadd.d $ft12,$fs0,$fa4
+la32	0a3d0101	fadd.d $ft2,$ft0,$ft7
+la32	1b690101	fadd.d $fs3,$ft0,$fs2
+la32	7e930201	fsub.s $fs6,$fs3,$fa4
+la32	22be0201	fsub.s $fa2,$ft9,$ft7
+la32	30e80201	fsub.s $ft8,$fa1,$fs2
+la32	35110301	fsub.d $ft13,$ft1,$fa4
+la32	133d0301	fsub.d $ft11,$ft0,$ft7
+la32	6d6a0301	fsub.d $ft5,$ft11,$fs2
+la32	06910401	fmul.s $fa6,$ft0,$fa4
+la32	edbe0401	fmul.s $ft5,$ft15,$ft7
+la32	e4ea0401	fmul.s $fa4,$ft15,$fs2
+la32	20120501	fmul.d $fa0,$ft9,$fa4
+la32	c03d0501	fmul.d $fa0,$ft6,$ft7
+la32	996a0501	fmul.d $fs1,$ft12,$fs2
+la32	3b920601	fdiv.s $fs3,$ft9,$fa4
+la32	5cbd0601	fdiv.s $fs4,$ft2,$ft7
+la32	7fe90601	fdiv.s $fs7,$ft3,$fs2
+la32	3d100701	fdiv.d $fs5,$fa1,$fa4
+la32	bd3f0701	fdiv.d $fs5,$fs5,$ft7
+la32	606a0701	fdiv.d $fa0,$ft11,$fs2
+la32	80910801	fmax.s $fa0,$ft4,$fa4
+la32	6fbc0801	fmax.s $ft7,$fa3,$ft7
+la32	9ee80801	fmax.s $fs6,$fa4,$fs2
+la32	34120901	fmax.d $ft12,$ft9,$fa4
+la32	533e0901	fmax.d $ft11,$ft10,$ft7
+la32	94690901	fmax.d $ft12,$ft4,$fs2
+la32	ee930a01	fmin.s $ft6,$fs7,$fa4
+la32	e0bd0a01	fmin.s $fa0,$ft7,$ft7
+la32	6be80a01	fmin.s $ft3,$fa3,$fs2
+la32	59120b01	fmin.d $fs1,$ft10,$fa4
+la32	b73f0b01	fmin.d $ft15,$fs5,$ft7
+la32	b76b0b01	fmin.d $ft15,$fs5,$fs2
+la32	d6930c01	fmaxa.s $ft14,$fs6,$fa4
+la32	21bd0c01	fmaxa.s $fa1,$ft1,$ft7
+la32	8de90c01	fmaxa.s $ft5,$ft4,$fs2
+la32	c1100d01	fmaxa.d $fa1,$fa6,$fa4
+la32	e73e0d01	fmaxa.d $fa7,$ft15,$ft7
+la32	716a0d01	fmaxa.d $ft9,$ft11,$fs2
+la32	9b920e01	fmina.s $fs3,$ft12,$fa4
+la32	76bf0e01	fmina.s $ft14,$fs3,$ft7
+la32	4be80e01	fmina.s $ft3,$fa2,$fs2
+la32	89120f01	fmina.d $ft1,$ft12,$fa4
+la32	6b3e0f01	fmina.d $ft3,$ft11,$ft7
+la32	68680f01	fmina.d $ft0,$fa3,$fs2
+la32	db931001	fscaleb.s $fs3,$fs6,$fa4
+la32	9ebf1001	fscaleb.s $fs6,$fs4,$ft7
+la32	4de91001	fscaleb.s $ft5,$ft2,$fs2
+la32	5e131101	fscaleb.d $fs6,$fs2,$fa4
+la32	e23c1101	fscaleb.d $fa2,$fa7,$ft7
+la32	d56b1101	fscaleb.d $ft13,$fs6,$fs2
+la32	f6901201	fcopysign.s $ft14,$fa7,$fa4
+la32	16bc1201	fcopysign.s $ft14,$fa0,$ft7
+la32	39eb1201	fcopysign.s $fs1,$fs1,$fs2
+la32	1c111301	fcopysign.d $fs4,$ft0,$fa4
+la32	453d1301	fcopysign.d $fa5,$ft2,$ft7
+la32	13691301	fcopysign.d $ft11,$ft0,$fs2
+la32	7a671401	frsqrt.s $fs2,$fs3
+la32	66661401	frsqrt.s $fa6,$ft11
+la32	06d60a02	slti $a2,$t4,693
+la32	5d702002	slti $s6,$tp,-2020
+la32	13123502	slti $t7,$t4,-700
+la32	f5c74a02	sltui $r21,$s8,689
+la32	e1156002	sltui $ra,$t3,-2043
+la32	170b7502	sltui $s0,$s1,-702
+la32	e9638b02	addi.w $a5,$s8,728
+la32	2a50a002	addi.w $a6,$ra,-2028
+la32	40c2b502	addi.w $zero,$t6,-656
+la32	17ec8802	li.w $s0,571
+la32	14a8b102	li.w $t8,-918
+la32	00a08603	li.w $zero,0x1a8
+la32	f597ca02	?
+la32	ad7ee002	?
+la32	8f2ef502	?
+la32	908c0a03	?
+la32	a0382003	?
+la32	236a3503	?
+la32	58ea4a03	andi $s1,$t6,0x2ba
+la32	785a6003	andi $s1,$t7,0x816
+la32	a9707503	andi $a5,$a1,0xd5c
+la32	670b8b03	ori $a3,$s4,0x2c2
+la32	6ef6a003	ori $t2,$t7,0x83d
+la32	50acb503	ori $t4,$tp,0xd6b
+la32	21e7ca03	xori $ra,$s2,0x2b9
+la32	ec03e003	xori $t0,$s8,0x800
+la32	3608f503	xori $fp,$ra,0xd42
+la32	2d302104	csrwr $t1,0x84c
+la32	3d5c9b04	csrwr $s6,0x26d7
+la32	2ce8e204	csrwr $t0,0x38ba
+la32	1a252c04	csrxchg $s3,$a4,0xb09
+la32	0c7b7f04	csrxchg $t0,$s1,0x1fde
+la32	754ad404	csrxchg $r21,$t7,0x3512
+la32	0e541804	csrrd $t2,0x615
+la32	19005004	csrrd $s2,0x1400
+la32	074cbb04	csrrd $a3,0x2ed3
+la32	68ba0a06	cacop 0x8,$t7,686
+la32	7d792006	cacop 0x1d,$a7,-2018
+la32	58683506	cacop 0x18,$tp,-678
+la32	89904006	lddir $a5,$a0,0x24
+la32	cbf34106	lddir $a7,$s7,0x7c
+la32	b0524306	lddir $t4,$r21,0xd4
+la32	e7904806	idle 0x10e7
+la32	f6bf4806	idle 0x3ff6
+la32	e7e94806	idle 0x69e7
+la32	8e924906	invtlb 0xe,$t8,$a0
+la32	80bc4906	invtlb 0x0,$a0,$t3
+la32	8be94906	invtlb 0xb,$t0,$s3
+la32	fba81208	fmadd.s $fs3,$fa7,$ft2,$fa5
+la32	5a6b1808	fmadd.s $fs2,$fs2,$fs2,$ft8
+la32	00621d08	fmadd.s $fa0,$ft8,$fs0,$fs2
+la32	07ee2208	fmadd.d $fa7,$ft8,$fs3,$fa5
+la32	e3442808	fmadd.d $fa3,$fa7,$ft9,$ft8
+la32	56712d08	fmadd.d $ft14,$ft2,$fs4,$fs2
+la32	1cd55208	fmsub.s $fs4,$ft0,$ft13,$fa5
+la32	71305808	fmsub.s $ft9,$fa3,$ft4,$ft8
+la32	2a055d08	fmsub.s $ft2,$ft1,$fa1,$fs2
+la32	a6e66208	fmsub.d $fa6,$ft13,$fs1,$fa5
+la32	820b6808	fmsub.d $fa2,$fs4,$fa2,$ft8
+la32	e8406d08	fmsub.d $ft0,$fa7,$ft8,$fs2
+la32	d2cb9208	fnmadd.s $ft10,$fs6,$ft10,$fa5
+la32	ab229808	fnmadd.s $ft3,$ft13,$ft0,$ft8
+la32	7e1d9d08	fnmadd.s $fs6,$ft3,$fa7,$fs2
+la32	4bc4a208	fnmadd.d $ft3,$fa2,$ft9,$fa5
+la32	9b65a808	fnmadd.d $fs3,$ft4,$fs1,$ft8
+la32	af45ad08	fnmadd.d $ft7,$ft5,$ft9,$fs2
+la32	c5c5d208	fnmsub.s $fa5,$ft6,$ft9,$fa5
+la32	2e58d808	fnmsub.s $ft6,$fa1,$ft14,$ft8
+la32	1760dd08	fnmsub.s $ft15,$fa0,$fs0,$fs2
+la32	159be208	fnmsub.d $ft13,$fs0,$fa6,$fa5
+la32	a036e808	fnmsub.d $fa0,$ft13,$ft5,$ft8
+la32	676eed08	fnmsub.d $fa7,$ft11,$fs3,$fs2
+la32	0767140c	fcmp.cun.s $fcc7,$fs0,$fs1
+la32	c674170c	fcmp.cule.s $fcc6,$fa6,$fs5
+la32	401b180c	fcmp.cne.s $fcc0,$fs2,$fa6
+la32	662c1c0c	fcmp.cune.s $fcc6,$fa3,$ft3
+la32	46bf210c	fcmp.slt.d $fcc6,$fs2,$ft7
+la32	6181230c	fcmp.sle.d $fcc1,$ft3,$fa0
+la32	41a6240c	fcmp.sun.d $fcc1,$ft10,$ft1
+la32	a729250c	fcmp.cult.d $fcc7,$ft5,$ft2
+la32	06e2270c	fcmp.sule.d $fcc6,$ft8,$fs0
+la32	a5602c0c	fcmp.cune.d $fcc5,$fa5,$fs0
+la32	64fb000d	fsel $fa4,$fs3,$fs6,$fcc1
+la32	6e72020d	fsel $ft6,$ft11,$fs4,$fcc4
+la32	d243030d	fsel $ft10,$fs6,$ft8,$fcc6
+la32	f0f6aa10	?
+la32	930c0012	?
+la32	65025513	?
+la32	d6125514	lu12i.w $fp,174230
+la32	6e510015	lu12i.w $t2,-523637
+la32	e1e7aa15	lu12i.w $ra,-174273
+la32	455b5516	?
+la32	c55f0017	?
+la32	7a85aa17	?
+la32	a05d5518	pcaddi $zero,174829
+la32	de250019	pcaddi $s7,-523986
+la32	b4cdaa19	pcaddi $t8,-174483
+la32	ec5c551a	pcalau12i $t0,174823
+la32	f77a001b	pcalau12i $s0,-523305
+la32	64efaa1b	pcalau12i $a0,-174213
+la32	7b15551c	pcaddu12i $s4,174251
+la32	de45001d	pcaddu12i $s7,-523730
+la32	62a1aa1d	pcaddu12i $tp,-174837
+la32	0d70551e	?
+la32	2249001f	?
+la32	91cfaa1f	?
+la32	b2b22a20	ll.w $t6,$r21,10928
+la32	082d8020	ll.w $a4,$a4,-32724
+la32	5a63d520	ll.w $s3,$s3,-10912
+la32	bea62a21	sc.w $s7,$r21,10916
+la32	bf498021	sc.w $s8,$t1,-32696
+la32	e928d521	sc.w $a5,$a3,-10968
+la32	1d922a22	?
+la32	df178022	?
+la32	0e3bd522	?
+la32	e8ef2a23	?
+la32	63768023	?
+la32	9f4cd523	?
+la32	87cf2a24	?
+la32	9c4e8024	?
+la32	9677d524	?
+la32	99fb2a25	?
+la32	a33e8025	?
+la32	e86ed525	?
+la32	5d922a26	?
+la32	46348026	?
+la32	0b1cd526	?
+la32	2dae2a27	?
+la32	7d378027	?
+la32	8664d527	?
+la32	84a90a28	ld.b $a0,$t0,682
+la32	3e6b2028	ld.b $s7,$s2,-2022
+la32	e9713528	ld.b $a5,$t3,-676
+la32	ebe44a28	ld.h $a7,$a3,697
+la32	c67c6028	ld.h $a2,$a2,-2017
+la32	1d7b7528	ld.h $s6,$s1,-674
+la32	a9d78a28	ld.w $a5,$s6,693
+la32	7123a028	ld.w $t5,$s4,-2040
+la32	6021b528	ld.w $zero,$a7,-696
+la32	1fabca28	?
+la32	750ae028	?
+la32	1222f528	?
+la32	f5910a29	st.b $r21,$t3,676
+la32	736e2029	st.b $t7,$t7,-2021
+la32	96583529	st.b $fp,$a0,-682
+la32	02f24a29	st.h $tp,$t4,700
+la32	966f6029	st.h $fp,$s5,-2021
+la32	676d7529	st.h $a3,$a7,-677
+la32	a8e58a29	st.w $a4,$t1,697
+la32	ba52a029	st.w $s3,$r21,-2028
+la32	573fb529	st.w $s0,$s3,-689
+la32	17faca29	?
+la32	8e34e029	?
+la32	f051f529	?
+la32	afaa0a2a	ld.bu $t3,$r21,682
+la32	5768202a	ld.bu $s0,$tp,-2022
+la32	4a78352a	ld.bu $a6,$tp,-674
+la32	428d4a2a	ld.hu $tp,$a6,675
+la32	b423602a	ld.hu $t8,$s6,-2040
+la32	b34e752a	ld.hu $t7,$r21,-685
+la32	04d78a2a	?
+la32	7e31a02a	?
+la32	d03fb52a	?
+la32	0c8cca2a	preld 0xc,$zero,675
+la32	882ce02a	preld 0x8,$a0,-2037
+la32	9736f52a	preld 0x17,$t8,-691
+la32	c0e20a2b	fld.s $fa0,$fp,696
+la32	5d03202b	fld.s $fs5,$s3,-2048
+la32	085c352b	fld.s $ft0,$zero,-681
+la32	7c9f4a2b	fst.s $fs4,$s4,679
+la32	a331602b	fst.s $fa3,$t1,-2036
+la32	2840752b	fst.s $ft0,$ra,-688
+la32	2f858a2b	fld.d $ft7,$a5,673
+la32	f64fa02b	fld.d $ft14,$s8,-2029
+la32	c906b52b	fld.d $ft1,$fp,-703
+la32	4cd0ca2b	fst.d $ft4,$tp,692
+la32	cb2ee02b	fst.d $ft3,$fp,-2037
+la32	4d18f52b	fst.d $ft5,$tp,-698
+la32	74270038	?
+la32	12410438	?
+la32	06630838	?
+la32	6e400c38	?
+la32	6e581038	?
+la32	9b171438	?
+la32	e47a1838	?
+la32	5c6f1c38	?
+la32	b1342038	?
+la32	f82a2438	?
+la32	03312838	?
+la32	70652c38	?
+la32	95583038	?
+la32	0c013438	?
+la32	e25a3838	?
+la32	51673c38	?
+la32	9a125738	?
+la32	9d3f5738	?
+la32	996a5738	?
+la32	c5135838	?
+la32	8d3e5838	?
+la32	0a6b5838	?
+la32	0b915838	?
+la32	d4be5838	?
+la32	99e85838	?
+la32	55125938	?
+la32	873f5938	?
+la32	fd685938	?
+la32	3e915938	?
+la32	a8bc5938	?
+la32	0eeb5938	?
+la32	6e115a38	?
+la32	1e3d5a38	?
+la32	f26a5a38	?
+la32	79935a38	?
+la32	aabf5a38	?
+la32	15e95a38	?
+la32	29125b38	?
+la32	da3f5b38	?
+la32	886b5b38	?
+la32	8f925b38	?
+la32	7cbd5b38	?
+la32	3ce85b38	?
+la32	00105c38	?
+la32	b33c5c38	?
+la32	75695c38	?
+la32	85905c38	?
+la32	dbbd5c38	?
+la32	62eb5c38	?
+la32	7e105d38	?
+la32	363e5d38	?
+la32	38695d38	?
+la32	02915d38	?
+la32	27bc5d38	?
+la32	f5e85d38	?
+la32	16105e38	?
+la32	393d5e38	?
+la32	4b685e38	?
+la32	77915e38	?
+la32	b5bd5e38	?
+la32	42ea5e38	?
+la32	08105f38	?
+la32	873d5f38	?
+la32	106a5f38	?
+la32	29935f38	?
+la32	f4be5f38	?
+la32	00ea5f38	?
+la32	7a116038	?
+la32	4e3f6038	?
+la32	44686038	?
+la32	24926038	?
+la32	7ebc6038	?
+la32	46ea6038	?
+la32	ae116138	?
+la32	8f3f6138	?
+la32	36696138	?
+la32	1c916138	?
+la32	c2bd6138	?
+la32	54ea6138	?
+la32	fd106238	?
+la32	593e6238	?
+la32	e26b6238	?
+la32	72906238	?
+la32	ecbc6238	?
+la32	dfeb6238	?
+la32	6d106338	?
+la32	023e6338	?
+la32	666a6338	?
+la32	2d926338	?
+la32	62bc6338	?
+la32	34eb6338	?
+la32	33116438	?
+la32	8b3d6438	?
+la32	ee6b6438	?
+la32	35936438	?
+la32	22be6438	?
+la32	13e86438	?
+la32	01106538	?
+la32	1c3f6538	?
+la32	5d6a6538	?
+la32	8e906538	?
+la32	63bc6538	?
+la32	80e86538	?
+la32	f9116638	?
+la32	9c3f6638	?
+la32	01686638	?
+la32	dd936638	?
+la32	87bc6638	?
+la32	4fea6638	?
+la32	eb126738	?
+la32	7d3c6738	?
+la32	11686738	?
+la32	a7936738	?
+la32	29bf6738	?
+la32	daeb6738	?
+la32	d9126838	?
+la32	8b3d6838	?
+la32	18686838	?
+la32	a5916838	?
+la32	d7bc6838	?
+la32	b0e86838	?
+la32	06126938	?
+la32	9c3d6938	?
+la32	4e6a6938	?
+la32	93936938	?
+la32	dcbe6938	?
+la32	3ae96938	?
+la32	5d126a38	?
+la32	003c6a38	?
+la32	af686a38	?
+la32	be916a38	?
+la32	a2be6a38	?
+la32	23e96a38	?
+la32	bd106b38	?
+la32	093c6b38	?
+la32	ca686b38	?
+la32	4e936b38	?
+la32	30bd6b38	?
+la32	1be86b38	?
+la32	3c116c38	?
+la32	1f3e6c38	?
+la32	5a6a6c38	?
+la32	ee936c38	?
+la32	90bc6c38	?
+la32	02eb6c38	?
+la32	4a106d38	?
+la32	7a3e6d38	?
+la32	9f6a6d38	?
+la32	54906d38	?
+la32	73be6d38	?
+la32	43e86d38	?
+la32	16126e38	?
+la32	f73e6e38	?
+la32	38686e38	?
+la32	d1936e38	?
+la32	fcbe6e38	?
+la32	c3eb6e38	?
+la32	c5126f38	?
+la32	9a3e6f38	?
+la32	18696f38	?
+la32	e4916f38	?
+la32	1dbe6f38	?
+la32	eee86f38	?
+la32	78137038	?
+la32	9f3f7038	?
+la32	dd697038	?
+la32	fe927038	?
+la32	cfbd7038	?
+la32	36ea7038	?
+la32	f8137138	?
+la32	283f7138	?
+la32	b36b7138	?
+la32	c7937138	?
+la32	c9bc7138	?
+la32	8eea7138	?
+la32	d2107238	dbar 0x10d2
+la32	ab3d7238	dbar 0x3dab
+la32	a06b7238	dbar 0x6ba0
+la32	4e917238	ibar 0x114e
+la32	58bc7238	ibar 0x3c58
+la32	9ceb7238	ibar 0x6b9c
+la32	6a107438	?
+la32	c83f7438	?
+la32	b0687438	?
+la32	44917438	?
+la32	81bc7438	?
+la32	95e87438	?
+la32	6f127538	?
+la32	d43c7538	?
+la32	75697538	?
+la32	9f927538	?
+la32	0cbe7538	?
+la32	deeb7538	?
+la32	06117638	?
+la32	1a3d7638	?
+la32	e0697638	?
+la32	72907638	?
+la32	24bd7638	?
+la32	00eb7638	?
+la32	01127738	?
+la32	113d7738	?
+la32	b6687738	?
+la32	25937738	?
+la32	4fbc7738	?
+la32	0feb7738	?
+la32	8a107838	?
+la32	563c7838	?
+la32	c1687838	?
+la32	7a917838	?
+la32	55be7838	?
+la32	7be97838	?
+la32	d6117938	?
+la32	fd3e7938	?
+la32	6c697938	?
+la32	16937938	?
+la32	bbbc7938	?
+la32	4be97938	?
+la32	89137a38	?
+la32	683d7a38	?
+la32	926a7a38	?
+la32	fe907a38	?
+la32	39bc7a38	?
+la32	55e87a38	?
+la32	88127b38	?
+la32	9e3f7b38	?
+la32	d36a7b38	?
+la32	37927b38	?
+la32	6cbc7b38	?
+la32	43eb7b38	?
+la32	8a127c38	?
+la32	c83f7c38	?
+la32	d9687c38	?
+la32	92917c38	?
+la32	1ebd7c38	?
+la32	27e87c38	?
+la32	74117d38	?
+la32	8b3e7d38	?
+la32	87687d38	?
+la32	0d907d38	?
+la32	9abc7d38	?
+la32	1eeb7d38	?
+la32	c8117e38	?
+la32	a33d7e38	?
+la32	ab6b7e38	?
+la32	fd937e38	?
+la32	42bf7e38	?
+la32	64e87e38	?
+la32	13117f38	?
+la32	8f3e7f38	?
+la32	79687f38	?
+la32	2d927f38	?
+la32	f8bf7f38	?
+la32	93e87f38	?
+la32	aedaaa40	beqz $r21,0x39b614
+la32	a1290042	beqz $t1,0x70b68
+la32	4b4d5543	beqz $a6,0x306090
+la32	60bcaa44	bnez $sp,0x1b604
+la32	90480046	bnez $a0,0xffc30b94
+la32	281b5547	bnez $s2,0x246068
+la32	b5b1a148	bcnez $fcc5,0xffd5ad04
+la32	8bf5de49	bcnez $fcc4,0x2eea4c
+la32	fd89364b	bcnez $fcc7,0xfff841e4
+la32	0cccb248	bceqz $fcc0,0x31be2c
+la32	6f00ff49	bceqz $fcc3,0x3f0a64
+la32	f9c8544b	bceqz $fcc7,0xffe86030
+la32	3bbaaa4c	jirl $s4,$t5,43704
+la32	c237004e	jirl $tp,$s7,-131020
+la32	500e554f	jirl $t4,$t6,-43764
+la32	05c2aa50	b 0xf815b638
+la32	ee2e0052	b 0xfbbb0ba8
+la32	1a6a5553	b 0xf86c60e8
+la32	2c97aa54	bl 0xfcb1b618
+la32	457f0056	bl 0xfd170c04
+la32	466b5557	bl 0xfd1c60f4
+la32	13b9aa58	beq $a4,$t7,0x1b648
+la32	892e005a	beq $t8,$a5,0xffff0bc0
+la32	eb64555b	beq $a3,$a7,0x60fc
+la32	09eeaa5c	bne $t4,$a5,0x1b688
+la32	a63c005e	bne $a1,$a2,0xffff0bdc
+la32	eb51555f	bne $t3,$a7,0x60f4
+la32	5ae4a960	blt $tp,$s3,0x1b58c
+la32	cad30062	blt $s7,$a6,0xffff0c7c
+la32	3a9f5463	blt $s2,$s3,0x604c
+la32	1d70bd60	bgtz $s6,0x1c924
+la32	08dc2862	bgtz $a4,0xffff3494
+la32	0d346763	bgtz $t1,0x72f0
+la32	40bc9f60	bltz $tp,0x1ab7c
+la32	4090a061	bltz $tp,0x2ac54
+la32	a0b35f63	bltz $s6,0x6b78
+la32	85aea864	bge $t8,$a1,0x1b478
+la32	bb9c0466	bge $a1,$s4,0xffff106c
+la32	f0165567	bge $s0,$t4,0x60e8
+la32	e0b6a664	bgez $s0,0x1b28c
+la32	4020ce65	bgez $tp,0x2d9fc
+la32	20fb4767	bgez $s2,0x53d8
+la32	0ea0b964	blez $t2,0x1c584
+la32	167cec65	blez $fp,0x2f864
+la32	01e47d67	blez $ra,0x89d0
+la32	9da3aa68	bltu $s5,$s6,0x1b690
+la32	db35006a	bltu $t2,$s4,0xffff0c28
+la32	2b0d556b	bltu $a5,$a7,0x6104
+la32	b0e1aa6c	bgeu $t1,$t4,0x1b6dc
+la32	5569006e	bgeu $a6,$r21,0xffff0c68
+la32	3f31556f	bgeu $a5,$s8,0x6134
+la32	1d120000	clo.w $s6,$t4
+la32	3b160000	clz.w $s4,$t5
+la32	b6190000	cto.w $fp,$t1
+la32	a61c0000	ctz.w $a2,$a1
+la32	c7210000	?
+la32	e6260000	?
+la32	1b2b0000	?
+la32	542d0000	?
+la32	45300000	revb.2h $a1,$tp
+la32	18350000	?
+la32	f43a0000	?
+la32	033f0000	?
+la32	2d420000	?
+la32	8b450000	?
+la32	554a0000	bitrev.4b $r21,$t6
+la32	7f4d0000	?
+la32	06510000	bitrev.w $a2,$a4
+la32	8d540000	?
+la32	575a0000	ext.w.h $s0,$t6
+la32	415e0000	ext.w.b $ra,$t6
+la32	31620000	rdtimel.w $t5,$t5
+la32	bf650000	rdtimeh.w $s8,$t1
+la32	1c690000	?
+la32	9c6e0000	cpucfg $s5,$t8
+la32	a0bd0100	?
+la32	c0c10100	?
+la32	6f031500	move $t3,$s4
+la32	f7071401	fabs.s $ft15,$fs7
+la32	01081401	fabs.d $fa1,$fa0
+la32	90151401	fneg.s $ft8,$ft4
+la32	7c1b1401	fneg.d $fs4,$fs3
+la32	7e241401	flogb.s $fs6,$fa3
+la32	3a2b1401	flogb.d $fs2,$fs1
+la32	c9341401	fclass.s $ft1,$fa6
+la32	5f3b1401	fclass.d $fs7,$fs2
+la32	d0461401	fsqrt.s $ft8,$ft14
+la32	00491401	fsqrt.d $fa0,$ft0
+la32	f9561401	frecip.s $fs1,$ft15
+la32	0f581401	frecip.d $ft7,$fa0
+la32	206b1401	frsqrt.d $fa0,$fs1
+la32	e5751401	frecipe.s $fa5,$ft7
+la32	9d7a1401	frecipe.d $fs5,$ft12
+la32	de871401	frsqrte.s $fs6,$fs6
+la32	768b1401	frsqrte.d $ft14,$fs3
+la32	eb951401	fmov.s $ft3,$ft7
+la32	d6991401	fmov.d $ft14,$ft6
+la32	16a51401	movgr2fr.w $ft14,$a4
+la32	04a91401	movgr2fr.d $fa4,$a4
+la32	35af1401	movgr2frh.w $ft13,$s2
+la32	70b51401	movfr2gr.s $t4,$ft3
+la32	c2b81401	movfr2gr.d $tp,$fa6
+la32	71be1401	movfrh2gr.s $t5,$ft11
+la32	7bdc1401	movcf2gr $s4,$fcc3
+la32	c0191901	fcvt.s.d $fa0,$ft6
+la32	86241901	fcvt.d.s $fa6,$fa4
+la32	01061a01	ftintrm.w.s $fa1,$ft8
+la32	a00b1a01	ftintrm.w.d $fa0,$fs5
+la32	84261a01	ftintrm.l.s $fa4,$ft12
+la32	522b1a01	ftintrm.l.d $ft10,$fs2
+la32	2c441a01	ftintrp.w.s $ft4,$fa1
+la32	cf4b1a01	ftintrp.w.d $ft7,$fs6
+la32	dc651a01	ftintrp.l.s $fs4,$ft6
+la32	12691a01	ftintrp.l.d $ft10,$ft0
+la32	2e861a01	ftintrz.w.s $ft6,$ft9
+la32	998b1a01	ftintrz.w.d $fs1,$fs4
+la32	13a51a01	ftintrz.l.s $ft11,$ft0
+la32	68aa1a01	ftintrz.l.d $ft0,$ft11
+la32	06c51a01	ftintrne.w.s $fa6,$ft0
+la32	97ca1a01	ftintrne.w.d $ft15,$ft12
+la32	7de61a01	ftintrne.l.s $fs5,$ft11
+la32	09ea1a01	ftintrne.l.d $ft1,$ft8
+la32	ba071b01	ftint.w.s $fs2,$fs5
+la32	410b1b01	ftint.w.d $fa1,$fs2
+la32	4e241b01	ftint.l.s $ft6,$fa2
+la32	f92b1b01	ftint.l.d $fs1,$fs7
+la32	3c111d01	ffint.s.w $fs4,$ft1
+la32	e4191d01	ffint.s.l $fa4,$ft7
+la32	8b221d01	ffint.d.w $ft3,$ft12
+la32	482b1d01	ffint.d.l $ft0,$fs2
+la32	90461e01	frint.s $ft8,$ft12
+la32	764a1e01	frint.d $ft14,$ft11
+la32	20434406	ldpte $s2,0x10
+la32	c06f4606	ldpte $s7,0x9b
+la32	a0534706	ldpte $s6,0xd4
+la32	ac004806	iocsrrd.b $t0,$a1
+la32	c9054806	iocsrrd.h $a5,$t2
+la32	c30a4806	iocsrrd.w $sp,$fp
+la32	800f4806	?
+la32	78134806	iocsrwr.b $s1,$s4
+la32	4a174806	iocsrwr.h $a6,$s3
+la32	4c184806	iocsrwr.w $t0,$tp
+la32	b31c4806	?
+la32	d9835738	?
+la32	5d845738	?
+la32	fb895738	?
+la32	2e8c5738	?
+la32	00004003	nop
+la32	2000004c	ret
+la32	00204806	tlbclr
+la32	00244806	tlbflush
+la32	00284806	tlbsrch
+la32	002c4806	tlbrd
+la32	00304806	tlbwr
+la32	00344806	tlbfill
+la32	00384806	ertn
+la32	003c4806	?
+la32	0238190c	?
+la32	426b290c	?
+la32	a182190c	?
+la32	a4b2290c	?
+la32	04781b0c	?
+la32	e5382b0c	?
+la32	81971b0c	?
+la32	27b92b0c	?
+la32	05251d0c	?
+la32	450b2d0c	?
+la32	e3de1d0c	?
+la32	06912d0c	?
+la32	636d1e0c	?
+la32	422c2e0c	?
+la32	c3e71e0c	?
+la32	67d32e0c	?
+la32	c75d1f0c	?
+la32	60452f0c	?
+la32	429f1f0c	?
+la32	65912f0c	?
+la32	6205100c	fcmp.caf.s $fcc2,$ft3,$fa1
+la32	e502200c	fcmp.caf.d $fcc5,$ft15,$fa0
+la32	85cf100c	fcmp.saf.s $fcc5,$fs4,$ft11
+la32	8385200c	fcmp.saf.d $fcc3,$ft4,$fa1
+la32	834a110c	fcmp.clt.s $fcc3,$ft12,$ft10
+la32	a171210c	fcmp.clt.d $fcc1,$ft5,$fs4
+la32	45e4110c	fcmp.slt.s $fcc5,$fa2,$fs1
+la32	e38e210c	fcmp.slt.d $fcc3,$ft15,$fa3
+la32	4253120c	fcmp.ceq.s $fcc2,$fs2,$ft12
+la32	e128220c	fcmp.ceq.d $fcc1,$fa7,$ft2
+la32	61e6120c	fcmp.seq.s $fcc1,$ft11,$fs1
+la32	44e2220c	fcmp.seq.d $fcc4,$ft10,$fs0
+la32	833f130c	fcmp.cle.s $fcc3,$fs4,$ft7
+la32	866c230c	fcmp.cle.d $fcc6,$fa4,$fs3
+la32	24c9130c	fcmp.sle.s $fcc4,$ft1,$ft10
+la32	44c9230c	fcmp.sle.d $fcc4,$ft2,$ft10
+la32	a649140c	fcmp.cun.s $fcc6,$ft5,$ft10
+la32	253e240c	fcmp.cun.d $fcc5,$ft9,$ft7
+la32	a091140c	fcmp.sun.s $fcc0,$ft5,$fa4
+la32	e4fe240c	fcmp.sun.d $fcc4,$ft15,$fs7
+la32	e551150c	fcmp.cult.s $fcc5,$ft7,$ft12
+la32	832d250c	fcmp.cult.d $fcc3,$ft4,$ft3
+la32	45c6150c	fcmp.sult.s $fcc5,$ft10,$ft9
+la32	41c1250c	fcmp.sult.d $fcc1,$ft2,$ft8
+la32	2204160c	fcmp.cueq.s $fcc2,$fa1,$fa1
+la32	0701260c	fcmp.cueq.d $fcc7,$ft0,$fa0
+la32	84b8160c	fcmp.sueq.s $fcc4,$fa4,$ft6
+la32	66f8260c	fcmp.sueq.d $fcc6,$fa3,$fs6
+la32	c175170c	fcmp.cule.s $fcc1,$ft6,$fs5
+la32	e26c270c	fcmp.cule.d $fcc2,$fa7,$fs3
+la32	85de170c	fcmp.sule.s $fcc5,$ft12,$ft15
+la32	07b2270c	fcmp.sule.d $fcc7,$ft8,$ft4
+la32	c544180c	fcmp.cne.s $fcc5,$fa6,$ft9
+la32	2633280c	fcmp.cne.d $fcc6,$fs1,$ft4
+la32	80aa180c	fcmp.sne.s $fcc0,$ft12,$ft2
+la32	07e0280c	fcmp.sne.d $fcc7,$fa0,$fs0
+la32	23601a0c	fcmp.cor.s $fcc3,$fa1,$fs0
+la32	82712a0c	fcmp.cor.d $fcc2,$ft4,$fs4
+la32	03801a0c	fcmp.sor.s $fcc3,$fa0,$fa0
+la32	67ec2a0c	fcmp.sor.d $fcc7,$fa3,$fs3
+la32	e4151c0c	fcmp.cune.s $fcc4,$ft7,$fa5
+la32	c5592c0c	fcmp.cune.d $fcc5,$ft6,$ft14
+la32	a3ef1c0c	fcmp.sune.s $fcc3,$fs5,$fs3
+la32	47cc2c0c	fcmp.sune.d $fcc7,$fa2,$ft11
+la32	a1c11401	movgr2fcsr $fcsr1,$t1
+la32	c3c31401	movgr2fcsr $fcsr3,$s7
+la32	a3c11401	movgr2fcsr $fcsr3,$t1
+la32	7bc81401	movfcsr2gr $s4,$fcsr3
+la32	23c81401	movfcsr2gr $sp,$fcsr1
+la32	68c81401	movfcsr2gr $a4,$fcsr3
+la32	06d11401	movfr2cf $fcc6,$ft0
+la32	64d31401	movfr2cf $fcc4,$fs3
+la32	46d01401	movfr2cf $fcc6,$fa2
+la32	f7d41401	movcf2fr $ft15,$fcc7
+la32	ecd41401	movcf2fr $ft4,$fcc7
+la32	bed41401	movcf2fr $fs6,$fcc5
+la32	e5da1401	movgr2cf $fcc5,$s0
+la32	05d91401	movgr2cf $fcc5,$a4
+la32	60db1401	movgr2cf $fcc0,$s4
+la32	cbdc1401	movcf2gr $a7,$fcc6
+la32	e4dc1401	movcf2gr $a0,$fcc7
+la32	eadc1401	movcf2gr $a6,$fcc7
+la32	406a0100	?
+la32	00080100	?
+la32	207c0100	?
+la32	60ef0100	?
+la32	60d40100	?
+la32	20a50100	?
+la32	1af89602	li.w $s3,1470
+la32	05388a03	li.w $a1,0x28e
+la32	108c9503	li.w $t4,0x563
+la32	1bf8d702	?
+la32	0808f402	?
+la32	10d0fc02	?
+la32	17786961	bgtz $s0,0x278a0
+la32	19f0c263	bgtz $s2,0xd21c
+la32	1bcca063	bgtz $s4,0xaffc
+la32	207ef060	bltz $t5,0x1ffb0
+la32	e0971062	bltz $s8,0xffff1fcc
+la32	60025f61	bltz $t7,0x26e3c
+la32	19780065	blez $s2,0x20fb8
+la32	0d38d064	blez $t1,0x1df7c
+la32	05101164	blez $a1,0x12058
+la32	2092ee67	bgez $t5,0xfddc
+la32	603f6d66	bgez $s4,0xffff7c8c
+la32	20b3ac65	bgez $s2,0x2bc04
+la32	c001004c	jr $t2
+la32	4001004c	jr $a6
+la32	0000004c	jr $zero
+la32	76001500	move $fp,$sp
+la32	d0021500	move $t4,$fp
+la32	33031500	move $t7,$s2
+la32	18d03404	csrrd $s1,0xd34
+la32	00483704	csrrd $zero,0xdd2
+la32	1bd4d004	csrrd $s4,0x3435
+la32	37a8e904	csrwr $s0,0x3a6a
+la32	39b81f04	csrwr $s2,0x7ee
+la32	20785304	csrwr $zero,0x14de

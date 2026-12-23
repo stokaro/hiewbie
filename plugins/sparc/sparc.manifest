@@ -1,0 +1,18 @@
+hiewbie-extension 4
+kind=plugin
+id=sparc
+name=SPARC
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=sparc:SPARC:4:4:64
+cpu=sparc:v8:SPARC V8
+cpu=sparc:v8plus:SPARC V8+
+cpu=sparc:v9:SPARC V9
+machine=sparc:elf:2:v8
+machine=sparc:elf:18:v8plus
+machine=sparc:elf:43:v9
+machine=sparc:macho:14:v8
+help=Code decodes SPARC files: the instructions of V8 and V9,
+help=no VIS and no other processor extensions.
+help=Ctrl+A and C in Code change the profile.
