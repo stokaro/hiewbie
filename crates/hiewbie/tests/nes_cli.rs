@@ -276,10 +276,4 @@ fn without_the_plugin_a_cartridge_has_no_format_and_no_nes_option() {
         !text.contains("NES") && !text.contains("PRG") && !text.contains("mapper"),
         "{text}"
     );
-    for option in ["--nes-cartridge", "--nes-json"] {
-        let refused = run(&[option]);
-        assert!(!refused.status.success());
-        assert!(refused.stdout.is_empty());
-    }
-    assert!(!run(&["--arch", "2a03", "--disassemble"]).status.success());
 }

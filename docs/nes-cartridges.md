@@ -194,33 +194,6 @@ CNROM. A run by name does not use the profile that F8 loaded.
 map, the instructions and the F8 screens without a terminal, see
 [the command guide](commands.md#contribution-points-on-the-command-line).
 
-### From the NES options
-
-hiewbie 0.1.0 had these `--nes-*` options. Later versions do not have them, and there
-are no aliases: the editor contains no NES code that could serve them. The
-second column is what to give to `hiewbie --run-extension nes-cartridge.hxe`.
-Queries go to `--extension-argument`, such as `--extension-argument
-'query=header cpu=C100'`.
-
-| hiewbie 0.1.0 | Now |
-| --- | --- |
-| `--nes-cartridge` | `query=header` |
-| `--nes-cartridge --nes-cpu C100` | `query=header cpu=C100` |
-| `--nes-cartridge --nes-ppu 0000` | `query=header ppu=0000` |
-| `--nes-cartridge --nes-disasm 8000` | `query=header disasm=8000` |
-| `--nes-cartridge --nes-tile 0` | `query=header tile=0` |
-| `--nes-cartridge --nes-json > FILE` | `query=json` and `--extension-output FILE` |
-| `--nes-cartridge --nes-extract-tile 6 > FILE` | `query=tile-bytes=6` and `--extension-output FILE` |
-| `--nes-cartridge --nes-extract NAME > FILE` | `query=extract=NAME` and `--extension-output FILE` |
-| `--nes-cartridge --nes-extract-decoded NAME > FILE` | `query=decoded=NAME` and `--extension-output FILE` |
-| `--nes-profile assets.json` | `--extension-argument profile=assets.json` |
-| `--nes-prg-bank N`, `--nes-chr-bank N` | `--bank 0:N` |
-| `--arch 2a03 --disassemble` | `--contribution decoder` |
-
-The JSON has the same schema 1 and the same values as in 0.1.0. The output
-goes to a file instead of standard output. `--structures` and the other
-options of the editor treat a cartridge as an ordinary file.
-
 ## Recording and checks
 
 Build [VOID LANCER](https://github.com/Riyoway/void-lancer-nes/tree/f936b33073cb40915e3195a653710d6f3ec767b5)

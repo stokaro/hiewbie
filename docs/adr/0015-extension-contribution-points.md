@@ -6,9 +6,8 @@
 
 The owner approved the proposal on 2026-12-17. On 2026-12-18 the owner
 reviewed and accepted the changes made during implementation. On 2026-12-23
-the owner decided that the NES move (#875) replaces version 1 of
-`format-view` and `address-map` with version 2 and that the host keeps no
-support for version 1. This record describes the points as built after #875.
+the owner approved version 2 of `format-view` and `address-map`, which the NES
+move (#875) needs.
 
 ## Context
 
@@ -64,12 +63,6 @@ load it rejects a manifest that names an unknown point or version, an export
 that no declaration asks for, or a declaration whose export is missing, with a
 message that names the line. This is the rule that imports and resident views
 already follow. A later version of one point does not change the others.
-
-Version 1 of `address-map` and `format-view` was in the release `v0.1.0`. A
-package that declares one of them does not load, and the message names the
-version that does: `this version of hiewbie implements format-view@2`. Such a
-plugin has to be built again for version 2. Plugins without `contributes=`
-lines load and run exactly as before; their `.hxe` files do not change.
 
 The plugin ABI stays 2. Each point adds exports that exist only when the point
 is declared; ABI 1 modules cannot declare points.
@@ -449,28 +442,26 @@ built-in format, and the
 [`nes-cartridge`](../../plugins/nes-cartridge/README.md) plugin owns F8 for
 cartridges.
 
-#### Why version 1 of the format view was replaced
+#### Why the plugin describes whole screens
 
-Version 1 had pages of rows (`hiewbie_page`), child pages (`P`) and typed
-fields (`W` and `O`), and the host asked for the new value. The cartridge
-workflow of [the NES document](../nes-cartridges.md) does not fit it: the F8
-header is a gray window of HIEW's PE form (NES-02), the bank and asset lists
-are tables, tiles and maps need a cursor of their own and colors, assets load
-a profile and store decoded data, and most screens have more function keys
-than F3 and F8. Two ways were considered:
+The cartridge workflow of [the NES document](../nes-cartridges.md) sets the
+requirements: the F8 header is a gray window of HIEW's PE form (NES-02), the
+bank and asset lists are tables, tiles and maps need a cursor of their own and
+colors, assets load a profile and store decoded data, and most screens have
+more function keys than F3 and F8. Two ways were considered:
 
-- Keep version 1 and add records for windows, prompts, keys and cells. The
-  host would then own the cursor of some screens and the plugin that of
-  others, with two sets of rules for the same keys.
-- Let the plugin describe every screen and own the cursor, and keep the
-  frames, colors, prompts, files, reviews and jumps in the host. This is
-  version 2.
+- The plugin returns pages of rows with typed fields, and the host asks for the
+  new value. Windows, prompts, keys and cells would be additions to it, so the
+  host would own the cursor of some screens and the plugin that of others, with
+  two sets of rules for the same keys.
+- The plugin describes every screen and owns the cursor. The host keeps the
+  frames, colors, prompts, files, reviews and jumps. This is the decision.
 
-Version 2 needs more code in a plugin with only a field list:
-[`header-fields`](../../examples/plugins/header-fields/README.md) now moves its
-own cursor and checks the values that the user enters. In return the host has
-no typed fields, and a plugin can follow any HIEW window that has one of the
-four forms.
+A plugin with only a field list needs more code this way:
+[`header-fields`](../../examples/plugins/header-fields/README.md) moves its own
+cursor and checks the values that the user enters. In return the host has no
+typed fields, and a plugin can follow any HIEW window that has one of the four
+forms.
 
 ### Pixels
 
@@ -611,9 +602,8 @@ of the module then reads the selected banks with `hiewbie.context(16 + slot)`.
 contribution, with `extension`, `contribution` (point, version, name and
 title) and then `instructions`, `address_map`, the screen or `pixels`. A
 screen is `keys`, `windows`, `function_keys`, `message`, `alert`, `prompt`,
-`action`, `notice`, `review` and `proposed_edit`. Version 2, in `v0.1.0`, had
-`pages` and `field_edit`. Offsets,
-lengths and addresses are decimal text, as in version 1.
+`action`, `notice`, `review` and `proposed_edit`. Offsets, lengths and
+addresses are decimal text.
 
 Status 0 means the result was printed. Any error ends with status 1, as for
 every other command: an invalid option, a module without the point, a trap, a
@@ -622,10 +612,6 @@ cannot be written. Standard error has one line with the point and the reason,
 standard output stays empty and no byte changes. A separate status for module
 failures was considered and not added, because scripts already treat 1 as
 the failure of a headless command.
-
-The `--nes-*` options of `v0.1.0` are gone; the
-[NES document](../nes-cartridges.md#from-the-nes-options) has the command that
-replaces each of them.
 
 Decided in step 6, compared with the record above:
 
@@ -702,9 +688,8 @@ traps and timeouts.
 Each step runs its example natively on macOS, Linux, Windows and FreeBSD and in
 the browser, as the existing examples do.
 
-#875 moved NES onto these points and replaced version 1 of `address-map` and
-`format-view` with version 2. It also changed two things outside the points:
-a `file` or `large-file` argument may have the default `optional`, so that the
+#875 moved NES onto these points. It also changed two things outside them: a
+`file` or `large-file` argument may have the default `optional`, so that the
 command runs without the file, and an analysis may answer `X <reason>` instead
 of a report, which ends the command with that error. #873 adds Z80.
 
@@ -719,6 +704,4 @@ of a report, which ends the command with that error. #873 adds Z80.
   and the revision cache keep the number of calls small; the decoder budget
   bounds a slow plugin.
 - Each point is versioned on its own, so a change to the pixel grid does not
-  break decoders. A new version may keep the old one, as `decoder@2` does, or
-  replace it, as version 2 of `address-map` and `format-view` does. Plugins of
-  a replaced version have to be built again.
+  break decoders.

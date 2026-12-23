@@ -39,7 +39,7 @@ hiewbie --run-extension plugins/nes-cartridge/nes-cartridge.hxe \
 ```
 
 The [user guide](../../docs/nes-cartridges.md#headless-inspection) lists the
-queries and the replacements for the `--nes-*` options of hiewbie 0.1.0.
+queries.
 
 ## What it may do
 
