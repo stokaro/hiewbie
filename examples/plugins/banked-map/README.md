@@ -31,7 +31,8 @@ as on a 6502. RESET is the entry.
 
 [Original terminal recording](native-demo.cast) · [How to record it again](../../../docs/plugin-demos.md)
 
-The recording loads the plugin, goes to `.F000`, decodes the code as 2A03,
+The recording loads the plugin and the [NES plugin](../../../plugins/nes-cartridge/README.md),
+which has the 2A03 decoder, goes to `.F000`, decodes the code as 2A03,
 follows the `JSR` into bank 0, shows bank 1 with Shift+F8, returns with
 Backspace, goes to the RESET vector and shows the mirror at `.E000`. The GIF
 adds reading time between the captured actions.
@@ -65,10 +66,12 @@ The fixed bank starts with `LDA #1; JSR $8000; JMP $F005; RTI` and pads with
 ## Use it in the native editor
 
 1. Open `demo.bnk`, press F11, then F2, enter the path of `banked-map.hxe` and
-   press Enter. The catalog row says *maps addresses*. Press Esc.
+   press Enter. The catalog row says *maps addresses*. The map has no decoder
+   of its own, so load [nes-cartridge.hxe](../../../plugins/nes-cartridge/nes-cartridge.hxe)
+   with F2 as well for its 2A03. Press Esc.
 2. Press F5 and enter `.F000`. The cursor is on the first byte of the fixed
    bank, file offset 10h, and Hex shows the addresses `.0000F000` and on.
-3. Press Ctrl+A, then 7 for `2a03`, then Enter. Code shows the 6502 code with
+3. Press Ctrl+A, then 7 for `nes-cartridge.2a03`, then Enter. Code shows the 6502 code with
    the cartridge's addresses. The header bytes are data rows that say they are
    not in the address map.
 4. Press 1, the jump-table key of `JSR $8000`. The cursor goes to bank 0:
@@ -94,12 +97,12 @@ do the same as the list and choose another map or none; see
 
 1. Open `demo.bnk` in [online.hiewbie.com](https://online.hiewbie.com/).
 2. Choose **Extensions → Load extension**, select `banked-map.hxe` and wait for
-   *Extension registered*.
+   *Extension registered*. Load `nes-cartridge.hxe` the same way for the 2A03.
 3. Click **F5 Goto** and enter `.8000`. The cursor goes to bank 0.
 4. Open **Commands → Advanced commands**, select `analysis.select-bank` and
    run it with `{"slot":0,"bank":1}`. The cursor stays at 8000 and now shows
    the bytes of bank 1.
-5. Click **F8 Header**, choose `2a03` in **Decode architecture** and close the
+5. Click **F8 Header**, choose `nes-cartridge.2a03` in **Decode architecture** and close the
    panel with **Esc**. Switch to **Code** with **F4 Mode** and double-click a
    row to follow it.
 6. For the layout rows, select `extension.banked-map.layout` in **Advanced
@@ -154,7 +157,7 @@ FO 0000000000001010: Switchable bank 0 is not selected
 ```text
 input=document
 format=0:424E4B31
-contributes=address-map@1
+contributes=address-map@2
 address-space=cpu:BNK1 CPU:16
 ```
 

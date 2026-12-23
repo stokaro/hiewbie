@@ -1,7 +1,16 @@
 # NES and Famicom cartridges
 
+The [NES plugin](../plugins/nes-cartridge/README.md) is the only source of NES
+support in hiewbie. Without it the editor opens a `.nes` file as ordinary
+bytes: no cartridge header, no CPU addresses and no 2A03 code. Copy
+[nes-cartridge.hxe](../plugins/nes-cartridge/nes-cartridge.hxe) into the
+[extension directory](commands.md#opening-a-format), or load it with
+**F11 → F2**.
+
 Open a `.nes` file in Files. Choose **F4 → F2 Hex**, then press **F8**.
-The editor recognizes the header by its signature. **F5 Entry** goes to
+The plugin recognizes the header by its signature. Extensions from the
+extension directory load with the first F8, F11 or F1 list of a session, so
+until then Hex shows file offsets. **F5 Entry** goes to
 RESET in the current mode. From Hex, press **Enter** to disassemble the
 same byte in the main editor. **Home** puts it on the first line. Press
 **F8 → F7** for CHR tiles or **F8 → F9** for game resources.
@@ -12,6 +21,9 @@ Files and ends on the first stage map. Each key appears over the previous
 screen before the editor responds.
 
 The cartridge workflow extends the editor for [#263](https://github.com/stokaro/hiewbie/issues/263).
+Since [#875](https://github.com/stokaro/hiewbie/issues/875) it is a plugin that
+uses the `decoder`, `address-map` and `format-view` points of
+[ADR 0015](adr/0015-extension-contribution-points.md).
 The header, field editor and resource list follow the corresponding PE
 windows in HIEW 8.63. The NES fields, mappings and graphics are specific
 to hiewbie. The [design code](../.agents/skills/hiew-design-code/SKILL.md)
@@ -47,18 +59,24 @@ records the scope of each reviewed difference.
 | Profiled background | Space, F7, Esc | Toggle the ID grid and the color preview, inspect the selected CHR tile with its cell palette, and return to the same map cell. |
 | Assets | F9 Store | The prompt suggests a name based on the source offset, such as `NES_00004510.bin`. Type or paste to replace it. Store writes a new file and refuses to overwrite an existing one. For RLE pairs this saves the decoded bytes. F2 marks the encoded source. Structured RLE write-back is unavailable. |
 
+**F1** on any of these screens lists its keys. The
+[browser](https://online.hiewbie.com/) has the same screens after **Extensions →
+Load extension** with `nes-cartridge.hxe`.
+
 In the structure, field, value, bank, resource and pointer lists, click to
 select a row, turn the wheel to move the selection, or double-click to use
 Enter. The close mark works like Esc in the front window. In a review,
-only the keyboard can confirm a change.
+a click inside the window changes nothing: use the keyboard or the key bar.
 
 In Hex, **Enter** uses the [ordinary Code viewport](reference/hiew-8.63.md).
 A RESET near the start of the file can share the first page with header
 bytes. **Home** starts decoding at the selected byte without changing the
 address. A RESET beyond that page already appears on the first line.
 
-In a review, **Esc** cancels. **Enter** stages a single undoable change and
-positions Hex on the first changed byte. **Ctrl+Z** and **Ctrl+Y** undo and
+A review is the one of every extension edit. **Esc** or **F8** cancels.
+**Enter** or **F5** stages a single undoable change and positions Hex on the
+first changed byte. F5 and F8 also decide for the later changes of the plugin
+until it is unloaded, and with Alt always. **Ctrl+Z** and **Ctrl+Y** undo and
 redo. **F9** saves through the normal editor transaction. The usual patch
 export works on the same pending bytes. Read-only mode still allows inspection
 and extraction to a new file.
@@ -87,7 +105,7 @@ a running program's mapper registers, uploaded CHR-RAM, or sprite placement.
 A truncated word, an unresolved bank, or a destination without ROM backing has
 no follow action. Available bytes remain inspectable.
 
-The independently written [2A03 decoder](../crates/hiewbie-core/src/formats/nes/disasm.rs)
+The independently written [2A03 decoder](../plugins/nes-cartridge/src/cpu.rs)
 covers all 151 official NMOS opcodes. Only Code or an explicit disassembly
 request decodes instructions. In the main editor, header bytes, CHR, inactive
 banks and instructions spanning discontiguous file ranges appear as data.
@@ -129,7 +147,10 @@ A version 1 profile is limited to 64 KiB of JSON, 128 uniquely named
 resources, 80 bytes per name and 1,024 source bytes per resource. Each
 source names a physical PRG bank and an offset within it. Every marker,
 resource, background association and transform must validate before the
-editor accepts the profile. A failed load preserves the previous selection.
+plugin accepts the profile. A failed load preserves the previous selection.
+The profile stays loaded for the open document. The index command uses the
+profile that F8 accepted last when it describes the open cartridge. The plugin
+keeps that profile as its [private data](commands.md#private-data).
 
 The [independent generated fixture](../tests/fixtures/nes_images.rs) and
 [matching profile](../tests/fixtures/nes-assets.json) cover nametable,
@@ -142,22 +163,63 @@ definitions and qualified transformations.
 
 ## Headless inspection
 
+`--run-extension` runs the index of the plugin, and its `query` argument asks
+for something else. The words of a query have a space between them.
+
 ```sh
-hiewbie --structures image.nes
-hiewbie --nes-cartridge --nes-cpu C100 --nes-ppu 0000 image.nes
-hiewbie --nes-cartridge --nes-prg-bank 1 --nes-disasm 8000 uxrom.nes
-hiewbie --nes-cartridge --nes-chr-bank 1 --nes-tile 0 cnrom.nes
-hiewbie --nes-cartridge --nes-extract-tile 6 image.nes > tile.bin
-hiewbie --nes-cartridge --nes-json --nes-profile assets.json image.nes
-hiewbie --nes-cartridge --nes-profile assets.json --nes-extract message image.nes > message.bin
-hiewbie --nes-cartridge --nes-profile assets.json --nes-extract-decoded runs image.nes > runs.bin
+hiewbie --run-extension nes-cartridge.hxe image.nes
+hiewbie --run-extension nes-cartridge.hxe --extension-argument 'query=header cpu=C100 ppu=0000' image.nes
+hiewbie --run-extension nes-cartridge.hxe --bank 0:1 --extension-argument 'query=header disasm=8000' uxrom.nes
+hiewbie --run-extension nes-cartridge.hxe --extension-argument query=tile-bytes=6 --extension-output tile.bin image.nes
 ```
 
-The [schema 1 snapshot](format-records.md#nes-cartridge-records) contains
-the selected context, checked spans, mappings, stable IDs and profile.
-The [optional NES extension](../plugins/nes-cartridge/README.md) consumes
-the same model. It adds a searchable index of source ranges and destinations.
-Normal F8 and Code work without installing an extension or a profile.
+| Word of the query | Answer |
+| --- | --- |
+| none | The index of windows, sections, banks, vectors and resources |
+| `header` | The header, the mappings and the diagnostics as text |
+| `cpu=ADDR`, `ppu=ADDR` | What the hexadecimal address shows, in the text or the JSON |
+| `disasm=ADDR` | 16 instructions from a CPU address, in the text or the JSON |
+| `tile=N` | The planes and color indices of a CHR tile, in the text or the JSON |
+| `json` | The [snapshot](format-records.md#nes-cartridge-records) |
+| `tile-bytes=N` | The 16 bytes of a tile |
+| `extract=NAME` | The stored bytes of a resource. The name takes the rest of the query |
+| `decoded=NAME` | The decoded bytes of a resource. The name takes the rest of the query |
+
+The last four answers are a file, which `--extension-output` writes. It never
+replaces an existing file. `--extension-argument profile=FILE` loads an asset
+profile, and `--bank 0:N` selects the PRG bank of UxROM or the CHR bank of
+CNROM. A run by name does not use the profile that F8 loaded.
+
+`--contribution address-map`, `decoder` and `format-view` print the address
+map, the instructions and the F8 screens without a terminal, see
+[the command guide](commands.md#contribution-points-on-the-command-line).
+
+### From the NES options
+
+hiewbie 0.1.0 had these `--nes-*` options. Later versions do not have them, and there
+are no aliases: the editor contains no NES code that could serve them. The
+second column is what to give to `hiewbie --run-extension nes-cartridge.hxe`.
+Queries go to `--extension-argument`, such as `--extension-argument
+'query=header cpu=C100'`.
+
+| hiewbie 0.1.0 | Now |
+| --- | --- |
+| `--nes-cartridge` | `query=header` |
+| `--nes-cartridge --nes-cpu C100` | `query=header cpu=C100` |
+| `--nes-cartridge --nes-ppu 0000` | `query=header ppu=0000` |
+| `--nes-cartridge --nes-disasm 8000` | `query=header disasm=8000` |
+| `--nes-cartridge --nes-tile 0` | `query=header tile=0` |
+| `--nes-cartridge --nes-json > FILE` | `query=json` and `--extension-output FILE` |
+| `--nes-cartridge --nes-extract-tile 6 > FILE` | `query=tile-bytes=6` and `--extension-output FILE` |
+| `--nes-cartridge --nes-extract NAME > FILE` | `query=extract=NAME` and `--extension-output FILE` |
+| `--nes-cartridge --nes-extract-decoded NAME > FILE` | `query=decoded=NAME` and `--extension-output FILE` |
+| `--nes-profile assets.json` | `--extension-argument profile=assets.json` |
+| `--nes-prg-bank N`, `--nes-chr-bank N` | `--bank 0:N` |
+| `--arch 2a03 --disassemble` | `--contribution decoder` |
+
+The JSON has the same schema 1 and the same values as in 0.1.0. The output
+goes to a file instead of standard output. `--structures` and the other
+options of the editor treat a cartridge as an ordinary file.
 
 ## Recording and checks
 
@@ -181,9 +243,10 @@ use a disposable homebrew copy. The recorder checks branch positions,
 the Hex and Code positions before and after Home, the exported tile,
 the decoded bytes, every saved byte and the unchanged
 source ROM. The [MIT notice](assets/nes-void-lancer-LICENSE.txt) accompanies
-the video. No game ROM is distributed here.
+the video. No game ROM is distributed here. The recorder installs the
+checked-in plugin before it starts the editor.
 
-[Core fixtures](../crates/hiewbie-core/src/formats/nes_tests.rs),
+[Tests of the plugin](../plugins/nes-cartridge/src/tests.rs),
 [terminal controls](../crates/hiewbie/src/terminal/nes_tests.rs) and
 [process tests](../crates/hiewbie/tests/nes_cli.rs) exercise malformed
 inputs, exact source navigation, bank changes, revision invalidation,
@@ -191,5 +254,6 @@ cancellation, transactions, save, reopen and patch verification.
 Run the [Unix PTY replay](../scripts/pty_smoke.py) with
 `python3 scripts/pty_smoke.py --binary target/debug/hiewbie --only-nes-cartridge`.
 The [Windows ConPTY suite](../scripts/windows_prompt_smoke.ps1) drives the
-Windows executable separately. Each platform's CI job reports its own
-runtime result. See [source and license notes](references-and-reuse.md).
+Windows executable separately, and the
+[browser smoke test](../scripts/web_smoke.mjs) loads the plugin into the page.
+Each platform's CI job reports its own runtime result. See [source and license notes](references-and-reuse.md).

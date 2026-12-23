@@ -1,6 +1,6 @@
 # References and source reuse
 
-The NES cartridge implementation uses the public
+The [NES cartridge plugin](../plugins/nes-cartridge/README.md) uses the public
 [NESdev iNES](https://www.nesdev.org/wiki/INES),
 [NES 2.0](https://www.nesdev.org/wiki/NES_2.0),
 [NROM](https://www.nesdev.org/wiki/NROM),
@@ -9,7 +9,7 @@ The NES cartridge implementation uses the public
 [nametable](https://www.nesdev.org/wiki/PPU_nametables) descriptions as
 format references. It is independently written MIT Rust. The generated
 [fixture](../tests/fixtures/nes_images.rs) contains no proprietary ROM bytes.
-The original in-tree [2A03 decoder](../crates/hiewbie-core/src/formats/nes/disasm.rs)
+The original [2A03 decoder](../plugins/nes-cartridge/src/cpu.rs)
 uses opcode facts from the [NESdev instruction reference](https://www.nesdev.org/wiki/Instruction_reference)
 and [standard opcode matrix](https://www.masswerk.at/6502/instruction-tables/).
 No third-party decoder code or dependency is included. Cartridge and

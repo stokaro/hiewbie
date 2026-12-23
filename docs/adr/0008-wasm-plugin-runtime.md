@@ -714,6 +714,8 @@ ask for one argument, which is not a file: the user chooses a file before a run.
 run starts with the new value as well. A view without rows takes no keys, so a module that
 found nothing needs a row that says so.
 
+A report that is only `X <reason>` says why the module has no answer for this input;
+the command then ends with that error and shows no result.
 A `U <key> <reason>` record says that a key does nothing in this view. The bar then
 shows the label dimmed, and the help and the last line of the dialog give the reason, of
 up to 48 characters. The host does not call the module for such a key. Each report says

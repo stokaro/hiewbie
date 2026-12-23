@@ -1583,7 +1583,7 @@ extension's name on the right, and Help names the engine as an extension.
 
 **Approved by the owner on 2026-12-19** for item 7 of
 [#957](https://github.com/stokaro/hiewbie/issues/957). Load an HXE plugin
-with `contributes=format-view@1`, such as
+with `contributes=format-view@2` (version 1 at the time of the decision), such as
 [`header-fields`](../examples/plugins/header-fields/README.md), and press F8
 on a file it claims. HIEW 8.63 has no format views from extensions. Hiewbie
 drew the pages in its 74-column Extensions window, with the summary and a
@@ -1609,9 +1609,39 @@ The [extension tests](../crates/hiewbie/src/terminal/extensions_tests.rs)
 keep the cells and colors at 80×25 and 100×35, the status row, a click, the
 child page, the F3 review and the cut marks.
 
+## EXT-02
+
+**Proposed in [#875](https://github.com/stokaro/hiewbie/issues/875); not
+approved yet.** With version 2 of the format view the plugin names a window
+form of HIEW for each of its screens, and the NES cartridge screens moved from
+the editor to a plugin. HIEW 8.63 has no screens from extensions. These parts
+differ from the decisions above and from hiewbie 0.1.0:
+
+- A value of a field is asked in HIEW's one-line prompt and a choice in its
+  cyan value list, in place of the form of [VIEW-02](#view-02).
+- An error of the plugin is a red window that the next key closes, not a line
+  on the status row.
+- Enter on an ordinary row of `header-fields` goes to its bytes. Left and Right
+  do not scroll these rows; a cut row still ends in `→`.
+- The review lists the changed bytes under the plugin's own two lines, so it
+  has one row more than the NES review of 0.1.0. Its key bar has `1Help`,
+  `5Allow` and `8Deny`, as every extension edit.
+- F1 opens a list of the keys on every screen, the Flags window and the value
+  lists included.
+- F3 `Edit` is dimmed in the NES assets list until a profile is loaded.
+- After an applied edit the title shows `FWO` and the format name `NES`, as for
+  an executable.
+- The first F8, F11 or F1 list of a session loads the extension directory. Until
+  then an installed plugin has no effect, and a cartridge shows file offsets in
+  Hex and x86 rows in Code.
+- F6 says that the reference search does not support an extension's decoder or
+  address map.
+- In the code of an extension's decoder a followed branch puts its target on the
+  first row, and the return key restores the previous rows, as HIEW does for x86.
+
 ## MAP-01
 
-**Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=address-map@1`, such as
+**Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=address-map@2` (version 1 at the time of the decision), such as
 [`banked-map`](../examples/plugins/banked-map/README.md), open a file that its
 map applies to, and hold Shift in Hex or Code at 80×25. HIEW 8.63 has no
 address maps from extensions and leaves Shift+F8 unbound in these views. The
@@ -1658,9 +1688,10 @@ messages.
 
 ## VIEW-01
 
-**Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=format-view@1`, such as
+**Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=format-view@2` (version 1 at the time of the decision), such as
 [`header-fields`](../examples/plugins/header-fields/README.md), open a file
-that its view applies to, and press F8 in Hex at 80×25. HIEW 8.63 has no format
+that its view applies to, and press F8 in Hex at 80×25. [EXT-01](#ext-01)
+replaced the box below. HIEW 8.63 has no format
 views from extensions; its F8 shows only its own executable information. The
 candidate opens the plugin's header page in the box that extension results
 already use, 74 cells wide, with the close mark `[x]` above its top right
@@ -1713,7 +1744,8 @@ and their keys line, and Esc returning to the parent page.
 
 ## VIEW-02
 
-**Approved by the owner on 2026-12-17.** In the same state, select *Load address* and press F3. HIEW 8.63
+**Approved by the owner on 2026-12-17; #875 replaces the form, see
+[EXT-02](#ext-02).** In the same state, select *Load address* and press F3. HIEW 8.63
 has no fields from extensions. The candidate labels F3 `Edit` in the function
 bar and in the keys line of a page that has editable fields, in place of
 `Mark`, which these pages do not offer. F3 opens a form, 62 cells wide:
