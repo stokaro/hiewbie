@@ -5132,9 +5132,14 @@ impl<S: ByteSource> Editor<S> {
         let indirect = matches!(row.operand, Some(AddressOperand::Indirect { .. }));
         let arm_literal =
             indirect && matches!(target_mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
+        // HIEW puts the target on the first row and returns to the old rows.
+        // The decoders of extensions follow it as x86 does.
         let hiew_code_branch = self.mode == ViewMode::Code
-            && self.analysis.hiew_x86
-            && row.mode.is_some_and(DecodeMode::is_x86);
+            && match row.mode {
+                Some(DecodeMode::Contributed(_)) => true,
+                Some(mode) => self.analysis.hiew_x86 && mode.is_x86(),
+                None => false,
+            };
         let position_viewport = changes_context || arm_literal || hiew_code_branch;
         let kind = if position_viewport || indirect {
             LocationKind::CodeViewportBranch(self.navigation_position().viewport)

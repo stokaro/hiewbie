@@ -11,7 +11,7 @@ use crate::instructions::{
     ContributedStatus, CpuProfile, DecodeMode, DecodeRequest, DecodeStatus, Decoders, StaticTarget,
     TargetKind,
 };
-use crate::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
+use crate::{Command, Document, Editor, Effect, FileOffset, MemorySource, ViewMode};
 
 /// How the toy decoder answers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -216,7 +216,12 @@ fn a_contributed_decoder_drives_code_rows_and_branches() {
     // are those of the rows last shown.
     editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
     let _ = editor.code_rows(16).unwrap();
-    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    // The target goes to the first row, also when it is on the screen, as
+    // HIEW does for x86.
+    assert_eq!(
+        editor.dispatch(Command::FollowBranch(1)).unwrap(),
+        Effect::PositionViewport(FileOffset::new(6))
+    );
     assert_eq!(editor.cursor(), FileOffset::new(6));
     assert_eq!(editor.mode(), ViewMode::Code);
     assert_eq!(
