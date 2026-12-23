@@ -1,3 +1,4 @@
+mod boundary;
 mod evidence;
 mod extension;
 mod inspection;
@@ -167,6 +168,7 @@ fn run() -> Result<()> {
         }
         Invocation::Check => {
             check_reference_material(&root)?;
+            boundary::check_nes(&root)?;
             run_cargo(&root, &["fmt", "--all", "--", "--check"], &BTreeMap::new())?;
             run_cargo(
                 &root,
