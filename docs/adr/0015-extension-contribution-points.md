@@ -1,7 +1,8 @@
 # 0015. Extension contribution points for platforms and instruction sets
 
 **Status: Accepted by #874. The `decoder`, `address-map`, `format-view` and
-`pixels` points and their headless use are implemented.**
+`pixels` points and their headless use are implemented. #964 added
+`decoder@2`.**
 
 The owner approved the proposal on 2026-12-17. On 2026-12-18 the owner
 reviewed and accepted the changes made during implementation, which this
@@ -137,6 +138,75 @@ caches up to 4,096 complete instructions by document revision, architecture,
 profile, offset and address, so scrolling does not call the plugin again.
 Targets resolve through the file's own mapping, or through the address map
 when one applies.
+
+### Decoder version 2
+
+`decoder@2` (#964) lets the header of an executable choose the decoder and its
+profile, takes longer instructions and knows delay slots. Version 1 stays:
+its manifests, `.hxe` files, call and reply do not change.
+
+```text
+contributes=decoder@2
+decoder=toy:Toy machine:18:2:64
+cpu=toy:base:Toy base
+cpu=toy:extended:Toy extended
+machine=toy:elf:60000
+machine=toy:pe:60000:extended
+machine=toy:macho:16777312
+```
+
+The longest instruction is 1 to 32 bytes and a decoder has up to 16 profiles.
+`machine=<decoder>:<format>:<value>[:<profile>]` claims a machine value of a
+file format, in decimal: `elf` for `e_machine`, `pe` for the `Machine` field
+of PE and TE images, `macho` for `cputype`. The lines follow `cpu=` and come
+before `address-space=`. A module has at most 32, and each format and value
+once.
+
+The host uses a claim only for a machine that hiewbie does not decode itself,
+so a plugin cannot replace the x86, ARM, AArch64 or 2A03 decoder. In
+automatic mode Code, stepping and the jump table then use the claiming
+decoder. The reference search does not call modules yet (#1205): it finds the
+relocations of such a file and says that the code is not searched. If several loaded plugins claim the value, the first
+loaded one decodes the file, and the F8 header window names it. An explicit
+architecture, profile or byte order wins and stays when the plugin is loaded
+again. Without the plugin the file behaves as before. COFF object files are
+not a format that hiewbie opens, so `pe` does not cover them.
+
+A module may also export
+`hiewbie_profile(decoder: i32, format: i32, machine: i32, subtype: i32, flags: i32, layout: i32) -> i32`
+to choose the profile from the header. The host calls it once for a file that
+a `machine=` line claims. `format` is 1 for ELF, 2 for PE and TE and 3 for
+Mach-O. `subtype` is the Mach-O `cpusubtype`, otherwise 0. `flags` is
+`e_flags`, the COFF characteristics or the Mach-O flags. Bit 0 of `layout` is
+set for a 64-bit format and bit 1 for a big-endian one. The result is the
+position of a `cpu=` line of the decoder, or -1 for the profile of the
+`machine=` line. Any other result stops the plugin for the document. The
+export needs a decoder with a `cpu=` and a `machine=` line.
+
+`hiewbie_decode` takes two more arguments:
+`hiewbie_decode(length: i32, address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32) -> i32`.
+The first `before` bytes of the window precede `address`, at most one longest
+instruction and only as far as they are contiguous in the file and in the
+address space. The module reads them to recognize a delay slot and does not
+decode them. With an alignment smaller than the longest instruction the bytes
+may also be the end of a longer one, so this is a hint. `order` is 0 for
+little-endian and 1 for big-endian data, from the file or from the Endian
+setting.
+
+The statuses `ok,slot` and `unknown,slot` mark an instruction in the delay
+slot of the branch in front of it. Code adds the comment `delay slot` to the
+row. The host refuses a slot with another status, and a slot as the first
+instruction of a window without preceding bytes.
+
+A step back in Code decodes from up to eight longest instructions earlier and
+takes the last row that ends at the current one. When no start reaches it, the
+step is the alignment, as in version 1.
+
+The cost is the same as in version 1: a fresh instance with 20 million fuel
+and 100 ms for each call of either export, and no host calls.
+
+`tests/fixtures/plugins/toy-machine` is the test module: an instruction set
+that no real file uses. #965 to #974 add the real architectures.
 
 ### Address map
 
@@ -498,7 +568,8 @@ traps and timeouts.
 ## Delivery
 
 1. This record, manifest parsing and `contributes=` validation. Done in #874:
-   `decoder@1`, `address-map@1`, `format-view@1` and `pixels@1` load.
+   `decoder@1`, `address-map@1`, `format-view@1` and `pixels@1` load. #964
+   added `decoder@2`.
 2. The decoder point, the core trait and an example plugin that decodes CHIP-8.
    Done in #874 with [`chip8-decoder`](../../examples/plugins/chip8-decoder/README.md).
 3. The address map and an example with two switchable banks and a mirror.

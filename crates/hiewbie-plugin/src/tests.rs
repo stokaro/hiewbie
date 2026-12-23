@@ -5,6 +5,7 @@ use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 mod address_map;
 mod decoder;
 mod format_view;
+mod machine;
 mod pixels;
 mod probe;
 
@@ -92,6 +93,11 @@ struct Guest {
     /// The body of `hiewbie_decode(length, address, count, decoder, profile)`,
     /// when exported.
     decode: Option<Vec<u8>>,
+    /// `hiewbie_decode` takes `before` and `order` too, as decoder@2 does.
+    decode_two: bool,
+    /// The body of `hiewbie_profile(decoder, format, machine, subtype,
+    /// flags, layout)`, when exported.
+    profile: Option<Vec<u8>>,
     /// The body of `hiewbie_map(length)`, when exported.
     map: Option<Vec<u8>>,
     /// The body of `hiewbie_page(length, page)`, when exported.
@@ -135,6 +141,8 @@ impl Guest {
             event: None,
             update: None,
             decode: None,
+            decode_two: false,
+            profile: None,
             map: None,
             page: None,
             manifest_contributions: hiewbie_core::extensions::Contributions::default(),
@@ -192,8 +200,9 @@ impl Guest {
         // () -> i64, (i64, i32, i32) -> i32, (i32, i32) -> (),
         // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> (),
         // (i32, i64, i32, i32) -> i32, (i32) -> i64,
-        // (i32, i64, i32, i32, i32) -> i32, (i64) -> i32, (i64, i32) -> i32.
-        let mut types = vec![14, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // (i32, i64, i32, i32, i32) -> i32, (i64) -> i32, (i64, i32) -> i32,
+        // (i32, i64, i32 x 5) -> i32, (i32 x 6) -> i32.
+        let mut types = vec![16, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
@@ -204,6 +213,8 @@ impl Guest {
         types.extend([0x60, 5, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 1, 0x7e, 1, 0x7f]);
         types.extend([0x60, 2, 0x7e, 0x7f, 1, 0x7f]);
+        types.extend([0x60, 7, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
+        types.extend([0x60, 6, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -229,7 +240,7 @@ impl Guest {
         }
         let decode = base + functions.len() as u8;
         if self.decode.is_some() {
-            functions.push(11);
+            functions.push(if self.decode_two { 14 } else { 11 });
         }
         let map = base + functions.len() as u8;
         if self.map.is_some() {
@@ -238,6 +249,10 @@ impl Guest {
         let page = base + functions.len() as u8;
         if self.page.is_some() {
             functions.push(13);
+        }
+        let profile = base + functions.len() as u8;
+        if self.profile.is_some() {
+            functions.push(15);
         }
         let mut declared = vec![functions.len() as u8];
         declared.extend(functions);
@@ -269,7 +284,8 @@ impl Guest {
                 + u8::from(self.update.is_some())
                 + u8::from(self.decode.is_some())
                 + u8::from(self.map.is_some())
-                + u8::from(self.page.is_some()),
+                + u8::from(self.page.is_some())
+                + u8::from(self.profile.is_some()),
         ];
         name("memory", &mut exports);
         exports.extend([2, 0]);
@@ -304,6 +320,10 @@ impl Guest {
         if self.page.is_some() {
             name("hiewbie_page", &mut exports);
             exports.extend([0, page]);
+        }
+        if self.profile.is_some() {
+            name("hiewbie_profile", &mut exports);
+            exports.extend([0, profile]);
         }
         section(7, &exports, &mut module);
         if self.start {
@@ -340,6 +360,9 @@ impl Guest {
         }
         if let Some(page) = &self.page {
             bodies.push((0, page.clone()));
+        }
+        if let Some(profile) = &self.profile {
+            bodies.push((0, profile.clone()));
         }
         let mut code = vec![bodies.len() as u8];
         for (locals, mut instructions) in bodies {

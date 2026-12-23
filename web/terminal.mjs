@@ -3676,7 +3676,9 @@ function renderAnalysis(analysis) {
     panel.summary.textContent = analysis.raw
         ? `Raw bytes · ${analysis.slice_length} bytes · ${analysis.profile || "profile not selected"}`
         : `${analysis.format} · ${analysis.machine} · ${analysis.bitness}-bit · ${analysis.endian} · ${analysis.profile}`
-            + `${analysis.entry ? ` · entry ${analysis.entry}` : ""}`;
+            + `${analysis.entry ? ` · entry ${analysis.entry}` : ""}`
+            + (analysis.machine_decoder
+                ? ` · decoder ${analysis.machine_decoder.filter(Boolean).join(", ")}` : "");
     panel.problem.textContent = analysis.problem ?? "";
     panel.problem.hidden = !analysis.problem;
     panel.fields.replaceChildren(...analysis.fields.map((field) =>

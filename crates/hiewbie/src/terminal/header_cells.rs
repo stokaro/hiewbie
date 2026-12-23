@@ -4,6 +4,8 @@
 use hiewbie_core::formats::{Executable, FieldState};
 use ratatui::style::Color;
 
+use super::portable_header::clipped;
+
 /// The color of a stored value that fails its check.
 pub(super) const INVALID: Color = Color::Red;
 
@@ -65,4 +67,17 @@ pub(super) fn cell(image: &Executable, name: &str) -> Option<Cell> {
         (FieldState::Invalid(_), Some(value)) => Cell::Invalid(value),
         _ => Cell::Missing(field.hex()),
     })
+}
+
+/// The label of the last header row when a loaded extension decodes the
+/// file's machine (UX register DEC-02).
+pub(super) const DECODER: &str = "Decoder";
+
+/// The name of that decoder and the column where it starts: `column`, where
+/// the other values start, or earlier when the name needs more of the cells
+/// before `end`.
+pub(super) fn decoder_value(decoder: &str, column: usize, end: usize) -> (String, usize) {
+    let value = clipped(decoder, end.saturating_sub(DECODER.len() + 2));
+    let column = column.min(end.saturating_sub(value.chars().count()));
+    (value, column)
 }

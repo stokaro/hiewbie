@@ -265,6 +265,15 @@ impl ReferenceQuery {
     }
 
     pub const fn classes(self) -> &'static str {
+        if matches!(self.mode, DecodeMode::Contributed(_)) {
+            return match (self.domain, self.raw_pointers) {
+                (ReferenceDomain::Raw, false) => "None: an extension's code is not searched",
+                (ReferenceDomain::Raw, true) => {
+                    "Raw pointer candidate; an extension's code is not searched"
+                }
+                _ => "Relocation; an extension's code is not searched",
+            };
+        }
         if matches!(
             self.boundaries,
             ReferenceBoundaries::ArmElf {
@@ -556,7 +565,7 @@ impl ReferenceScan {
         }
         if context.endian == Endian::Big {
             match mode {
-                DecodeMode::Arm | DecodeMode::Thumb => {}
+                DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Contributed(_) => {}
                 DecodeMode::Aarch64 => {
                     return Err(Error::Unavailable(
                         "AArch64 reference search requires little-endian instruction bytes",

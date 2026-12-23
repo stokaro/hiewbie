@@ -1579,6 +1579,36 @@ covers the picker rows, the short Code title and the profile names in the CPU
 field. Since [HDR-04](#hdr-04) the row reads `<plugin>.<decoder>` with the
 extension's name on the right, and Help names the engine as an extension.
 
+## DEC-02
+
+**Pending** in [#964](https://github.com/stokaro/hiewbie/issues/964). Load an
+HXE plugin with `contributes=decoder@2` and `machine=` lines, open an ELF, PE,
+TE or Mach-O file with one of its machine values and press F8. HIEW 8.63 has no
+decoders from extensions. The proposal keeps HIEW's header windows and adds one row at the end, `Decoder`
+with `<plugin>.<decoder>`, in the label and value columns of that window. In
+the PE summary the row crosses both columns as the Overlay row does. The row
+exists only while a loaded plugin decodes the file, so other files show HIEW's
+window as before. In the Decoder window CPU reads `auto, <profile name>` while
+the header selects the profile.
+[`the_header_windows_name_the_decoder_of_a_plugin`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+and
+[`the_decoder_window_shows_the_profile_that_the_header_selected`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+check it.
+
+## DEC-03
+
+**Pending** in [#964](https://github.com/stokaro/hiewbie/issues/964). Open the
+same file in Code at a branch with a delay slot. HIEW 8.63 decodes no
+architecture with delay slots. The proposal adds ` ; delay slot` after the
+instruction, in the comment color, and changes neither the order of the rows
+nor their indentation. The right edge may cut the comment, as it cuts a long
+instruction. An instruction of more than 15 bytes widens the opcode column when
+the column shows all bytes, and at least 30 cells stay for the text.
+[`a_file_whose_machine_a_plugin_claims_opens_in_code_with_its_delay_slots`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+and
+[`the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+check it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

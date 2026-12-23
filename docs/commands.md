@@ -3392,6 +3392,20 @@ with the reason; Hex and the bytes are not affected. The
 [`chip8-decoder` example](../examples/plugins/chip8-decoder/README.md) shows
 the workflow.
 
+A plugin with `machine=` lines decodes ELF, PE, TE and Mach-O files with those
+machine values as soon as it is loaded, unless hiewbie has its own decoder for
+the machine. The header may also select the CPU profile, for example from the
+ELF flags. The Decoder window then shows the decoder at Auto and the profile as
+`auto, <name>`, and the last row of the F8 header names the decoder. If two
+loaded plugins claim the machine, the one loaded first decodes the file. An
+architecture, CPU profile or byte order that you choose wins, also after the
+plugin is loaded again. An instruction in the delay slot of a branch has the
+comment `; delay slot`. Instructions may have up to 32 bytes: when the opcode
+column shows all bytes it grows for them as far as the window has room, and
+editing shows the part of the row where the cursor is.
+Reference search does not read code through an extension: it lists relocations
+in an executable and is refused in a raw file.
+
 An extension can also give a file its CPU addresses with an address map
 ([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,
 Goto with a leading dot, Entry, the vectors and the branch targets of Code use
@@ -4259,8 +4273,10 @@ block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 size. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `format=` lines make F8
 [open the module](#opening-a-format) for matching files, `contributes=decoder@1`
-with its `decoder=` and `cpu=` lines adds an
+or `contributes=decoder@2` with its `decoder=` and `cpu=` lines adds an
 [architecture to Code](adr/0015-extension-contribution-points.md#decoder),
+`machine=` lines let the header of a file
+[choose it](adr/0015-extension-contribution-points.md#decoder-version-2),
 `reads=names` gives the module your
 [names and comments](#names-for-a-module), `reads=image` gives it the
 [sections and addresses](#sections-for-a-module), `storage=private` lets it
@@ -4496,12 +4512,17 @@ applies, the virtual address of an executable, or the raw base of `--base`.
 `--address ADDR` alone goes to that address as Goto `.ADDR` does; with a
 position option it names the address of that position. `--arch` may repeat
 the decoder as `PLUGIN.DECODER`, and `--cpu PLUGIN.DECODER.PROFILE` selects one
-of its profiles; without `--cpu` the module uses its default. The decoder gets
+of its profiles; without `--cpu` the header of the file selects it when the
+module claims the machine of the file, and otherwise the module uses its
+default. Such a claim also selects the decoder when the module has several.
+`--endian little` or `--endian big` overrides the byte order of the file for a
+decoder of version 2. The decoder gets
 the windows that Code gives it: batches of up to 64 instructions, cut at the
 end of the file, of the address space and of a mapped range, and an
 instruction that may continue past a window is decoded again at the start of
 the next one. Each row has the file offset, the address, the bytes, the text
-or the status, and the static targets; JSON also has the operand spans. The
+or the status, `delay slot` for such an instruction, and the static targets;
+JSON also has the operand spans, `delay_slot` and `profile_from_header`. The
 last line says why decoding ended: the count, the end of the file, of the
 address space or of the map's range.
 
