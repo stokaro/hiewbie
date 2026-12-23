@@ -295,6 +295,35 @@ records immediate insertion in HIEW 8.63. Hiewbie reports a missing saved
 source value on pending inserted bytes and retains the insertion for undo
 or discard. F3 and Backspace can restore the newly saved value after F9.
 
+### File types on the command line
+
+`hiewbie --identify FILE...` says what each file is, one line per file:
+
+```console
+$ hiewbie --identify game.exe setup.exe notes.txt
+game.exe: MS-DOS executable, MZ for MS-DOS, LZEXE v0.91 compressed
+setup.exe: PE32 executable for MS Windows 4.00 (GUI), Intel i386, 5 sections
+notes.txt: ASCII text, with CRLF line terminators
+```
+
+The wording comes from the rules of the `file` program, version 5.48, which are
+part of hiewbie. [ADR 0018](adr/0018-file-type-rules.md) lists the differences.
+An ELF line stops after the machine and the version.
+
+`--identify` must be the first option. Only `--json` and `--` may follow it, and
+the rest are files. Files are opened for reading. A directory is reported as
+`directory`; devices, pipes and other special files are refused. A file that
+cannot be opened gets a line with the reason, the other files are still
+described, and the exit status is 1.
+
+The rules read at most 64 MiB of a file and stop at a work limit. The line then
+ends with `(partial: ...)` and the reason.
+
+With `--json` the output is one object with `schema_version` 1 and `files`, an
+array in the order of the arguments. Every entry has `path` and either `error` or
+`type`. `size` is the length in bytes and is absent for a directory. `partial`
+gives the reason when the answer is not complete.
+
 ### Command catalog and replay
 
 Use `hiewbie --commands --json` to inspect schema version 1. Entries give the

@@ -756,6 +756,20 @@ pub fn seeds() -> Vec<Seed> {
         "elf32-full-program-table",
         full_elf32_program_table(),
     );
+    for (name, bytes) in crate::identify::seeds() {
+        add(Target::Identify, name, bytes);
+    }
+    for (name, bytes) in [
+        ("mz", dos_fixture::mz()),
+        ("ne", ne_fixture::ne()),
+        ("lx", linear_fixture::compact_with_fixups(true)),
+        ("pe64", pe_fixture::runtime_sample(0x8664)),
+        ("elf64", elf()),
+        ("macho64", macho()),
+        ("fat-macho", fat_macho()),
+    ] {
+        add(Target::Identify, name, bytes);
+    }
     seeds
 }
 

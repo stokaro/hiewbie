@@ -28,6 +28,7 @@ pub mod formats;
 mod hex_layout;
 pub mod instructions;
 mod jump_table;
+pub mod magic;
 mod navigation;
 mod offset;
 pub mod pixels;

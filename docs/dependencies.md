@@ -17,7 +17,7 @@ notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 | Workspace component | Third-party dependency boundary |
 | --- | --- |
-| `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
+| `hiewbie-core` | Three exact-pinned Rust dependencies provide instruction interpretation: `iced-x86`, `yaxpeax-arm`, and `yaxpeax-arch`. Serde serializes the shared capability contract. `regex-lite` runs the regular expressions of the [file type rules](#regular-expressions-of-the-file-type-rules). The document model, bounded executable readers, address mapping, and application commands are hiewbie code. No native filesystem, terminal adapter, or C engine enters this crate. |
 | `hiewbie` | Ratatui/Crossterm provide terminal rendering and input; `tempfile`, `same-file`, and target-specific platform helpers support native persistence. `time` formats Files timestamps; Serde JSON emits the core capability report. ureq sends the [HTTP requests of extensions](#http-requests-of-extensions), and nothing else in the editor uses the network. The application depends on the local MIT-licensed `hiewbie-core`. |
 | `hiewbie-web` | The Wasm worker and its native tests use the locked Serde, Serde JSON and SHA-256 crates plus the [Text layout dependencies](#browser-text-layout). The worker uses local core and plugin crates. |
 | `hiewbie-plugin` | Wasmi 2.0.6 validates and interprets WebAssembly analysis modules. It uses `hiewbie-core` for the list of commands a view row may name and the input a manifest declares. The native editor and the browser adapter depend on this crate; the portable core does not. |
@@ -343,6 +343,19 @@ encoder. [ADR 0006](adr/0006-text-assembler-selection.md) records the
 independently locked evaluation of asm-rs 0.2.0. That package is confined to
 the [research probe](../experiments/assembler/README.md).
 
+## Regular expressions of the file type rules
+
+The [file type rules](adr/0018-file-type-rules.md) contain POSIX regular
+expressions. `hiewbie-core` rewrites them and runs them with
+[regex-lite](https://docs.rs/regex-lite/0.1.9/regex_lite/) `=0.1.9` on at most
+8 KiB of a file. The matching time is linear in the input. The features are `std`
+and `string`, and the package has no dependencies. It is `MIT OR Apache-2.0`; the archive has
+`LICENSE-MIT` and `LICENSE-APACHE` with the notice of The Rust Project Developers.
+
+The rules are data of the `file` project under BSD-2-Clause. Their
+[source and license](references-and-reuse.md#file-type-rules) are recorded
+separately.
+
 ## Terminal backend and workspace tools
 
 | Package and API reference | Locked version | Relationship and purpose | Declared license and inspected package files |
@@ -557,6 +570,7 @@ the package root, which can differ from the repository root.
 | `iced-x86 1.22.0` | [cae65b1e90451f22c65f580d4acc752c8a486754](https://github.com/icedland/iced/tree/cae65b1e90451f22c65f580d4acc752c8a486754), package path `src/rust/iced-x86` |
 | `yaxpeax-arm 0.5.0` | [a2723ae2043777472dd373feef4b9c40d52569bb](https://github.com/iximeow/yaxpeax-arm/tree/a2723ae2043777472dd373feef4b9c40d52569bb) |
 | `yaxpeax-arch 0.3.3` | [d369694a22e2b10aca1c497fc31cdc94fa9a6f41](https://github.com/iximeow/yaxpeax-arch/tree/d369694a22e2b10aca1c497fc31cdc94fa9a6f41) |
+| `regex-lite 0.1.9` | [0c07fae444adf0802d84455e689f1143d2dd7790](https://github.com/rust-lang/regex/tree/0c07fae444adf0802d84455e689f1143d2dd7790), package path `regex-lite` |
 
 The two yaxpeax packages report repositories at `git.iximeow.net`; the links
 above use the inspected GitHub mirrors at those exact reported commits. The

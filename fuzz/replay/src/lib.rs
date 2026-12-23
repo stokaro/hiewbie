@@ -8,6 +8,7 @@ mod decoder;
 mod edits;
 mod extensions;
 mod formats;
+mod identify;
 mod native_encoding;
 mod search;
 mod source;
@@ -86,10 +87,11 @@ pub enum Target {
     EditCommands,
     Crypt,
     Extensions,
+    Identify,
 }
 
 impl Target {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::FormatsSymbols,
         Self::Decoder,
         Self::Addresses,
@@ -97,6 +99,7 @@ impl Target {
         Self::EditCommands,
         Self::Crypt,
         Self::Extensions,
+        Self::Identify,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -108,6 +111,7 @@ impl Target {
             Self::EditCommands => "edit_commands",
             Self::Crypt => "crypt",
             Self::Extensions => "extensions",
+            Self::Identify => "identify",
         }
     }
 
@@ -125,6 +129,7 @@ impl Target {
             Self::EditCommands => edits::check(data),
             Self::Crypt => crypt::check(data),
             Self::Extensions => extensions::check(data),
+            Self::Identify => identify::check(data),
         }
     }
 }

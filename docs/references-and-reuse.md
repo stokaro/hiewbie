@@ -379,6 +379,25 @@ and [GetOEMCP](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-win
 The adapter still uses the bundled tables for conversion and single-byte
 glyph decoding. It does not use Win32 best-fit conversions for source edits.
 
+## File type rules
+
+`hiewbie --identify` uses the magic database of
+[`file` 5.48](https://github.com/file/file/tree/eb754ace19fed5481d8142426543100a2d6bae4e),
+commit `eb754ace19fed5481d8142426543100a2d6bae4e`, reviewed on 2026-12-23. The
+license of the project, BSD-2-Clause, is in
+[`data/magic/COPYING`](../data/magic/COPYING). Of its 357 rule files, `os9` has its
+own BSD-2-Clause notice, `compress` and `diff` contain parts with a free-use
+notice, and `biosig` and `r` name another author. These notices stay in
+[`magic.txt`](../data/magic/magic.txt) and are repeated in the
+[third-party notices](../THIRD_PARTY_NOTICES.md#rules-of-the-file1-magic-database).
+
+[`data/magic/README.md`](../data/magic/README.md) has the update steps and what the
+import leaves out. The interpreter is hiewbie code. It was written from the
+`magic(5)` manual and by reading the control flow of `softmagic.c`,
+`apprentice.c`, `ascmagic.c`, `encoding.c`, `is_tar.c`, `is_json.c`, `is_csv.c` and
+`der.c` at that commit, and follows the order of their tests. The test files of
+`file` are not copied, because their origin is mixed.
+
 ## ELF section and relocation references
 
 The [ELF structure implementation](elf-structures.md) and
